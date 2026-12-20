@@ -32,7 +32,8 @@
 //! told of dummyPlane's `make_worktree`. What cannot be read for sure goes on.
 //!
 //! Inside its own folder an agent deletes what it likes (`node_modules`, build output, a worktree), and so it does
-//! below the root of a worktree it made with `make_worktree`.
+//! below the root of a worktree it made with `make_worktree`. A link there that leads out of it is followed (`links`): what
+//! is behind it is **asked** about like any path outside, and the link itself goes as it likes.
 //! Where nobody can answer (`dontAsk`) an ask is a refusal that says what to do instead.
 //!
 //! A command is read in linear time: a script too long or too tangled to be read within the
@@ -50,6 +51,7 @@ use super::hooks_server::valid_node_id;
 
 mod forms;
 mod git;
+mod links;
 mod shell;
 mod vars;
 mod worktrees;
@@ -58,6 +60,8 @@ mod worktrees;
 mod forms_tests;
 #[cfg(test)]
 mod git_tests;
+#[cfg(test)]
+mod links_tests;
 #[cfg(test)]
 mod tail_tests;
 #[cfg(test)]
@@ -279,11 +283,16 @@ fn process_env() -> HashMap<String, String> {
     .collect()
 }
 
-/// Whether a drive path exists: a network share is not asked, which could hold the hook up.
+/// Whether a drive path exists: a network share is not asked, which could hold the hook up, nor a drive that does not answer
+/// waited for (`links::in_time`).
 fn on_disk(path: &str) -> Option<bool> {
     let drive = path.as_bytes();
     let local = drive.len() >= 2 && drive[0].is_ascii_alphabetic() && drive[1] == b':';
-    (local || !cfg!(windows)).then(|| std::fs::symlink_metadata(path).is_ok())
+    if local || !cfg!(windows) {
+        links::exists(path)
+    } else {
+        None
+    }
 }
 
 // PowerShell is the shell's own name, not the enum's.
@@ -385,6 +394,8 @@ struct Run<'a> {
     exists: &'a dyn Fn(&str) -> Option<bool>,
     found: Found,
     stats: usize,
+    /// Where the links of its paths lead.
+    links: links::Looks,
     /// The command was too long, or too tangled, to be read to its end.
     over: bool,
 }
@@ -1066,6 +1077,7 @@ impl Guard {
             exists,
             found: Found::default(),
             stats: 0,
+            links: links::Looks::default(),
             over: false,
         };
         let mut cx = Cx::root(self.cwd.clone());
@@ -1196,6 +1208,9 @@ impl Guard {
                         }
                         None => targets.push(format!("${{{WALK}}}")),
                     }
+                }
+                if shell == Shell::Cmd && recursive && matches!(name.as_str(), "del" | "erase") {
+                    links::gone_into(&mut targets);
                 }
                 self.judge(shell, recursive || reach, &targets, cx, run);
             }
@@ -1554,8 +1569,10 @@ impl Guard {
                 Resolved::DriveRelative => Some(drive_relative(shell, target)),
                 _ if !recursive => None,
                 Resolved::Unknown => self.unresolved(target, None, None),
-                Resolved::Below { folder, bare } => self.judge_below(&folder, bare, target),
-                Resolved::Path { path, glob } => self.judge_path(&path, glob, run),
+                Resolved::Below { folder, bare } => {
+                    self.judge_below_led(&folder, bare, target, run)
+                }
+                Resolved::Path { path, glob } => self.judge_path_led(target, &path, glob, cx, run),
             };
             if let Some(verdict) = verdict {
                 run.found.add(verdict);
