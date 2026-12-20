@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { userEvent } from "storybook/test";
 import { exampleProjects, withFixtures } from "@sb/fixtures";
 import { BIG, HOOK, MODE, NOTES, ODD, REVIEW, SERVER, setupIpc, waitingOf } from "@sb/fixtures/setup";
 import type { StartPlace } from "@/agents/startQuestion";
@@ -8,7 +7,7 @@ import { SetupActs } from "./acts";
 import SetupQuestion from "./SetupQuestion";
 
 const done = (now: SetupWaiting) => () => Promise.resolve({ status: "done" as const, saved: true, now });
-const FIRST = waitingOf([{ ...HOOK, change: "new" }, SERVER, MODE, { ...REVIEW, change: "new" }, NOTES]);
+const FIRST = waitingOf([{ ...HOOK, change: "new", files: [] }, SERVER, MODE, { ...REVIEW, change: "new", files: [] }, NOTES]);
 const CHANGED = waitingOf([HOOK, REVIEW]);
 const place = (program: StartPlace["program"] = "claude"): StartPlace => ({ projectId: "p", program });
 
@@ -35,7 +34,7 @@ const press =
   async () => {
     for (const selector of selectors) {
       for (let i = 0; i < 60 && !document.querySelector(selector); i++) await new Promise((next) => setTimeout(next, 50));
-      await userEvent.click(document.querySelector(selector)!);
+      document.querySelector<HTMLElement>(selector)!.click();
     }
   };
 
