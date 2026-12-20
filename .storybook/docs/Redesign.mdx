@@ -2,23 +2,20 @@ import { Meta } from "@storybook/addon-docs/blocks";
 
 <Meta title="Docs/Redesign" />
 
-# Redesign, FounderOS style
+# The redesign, before and now
 
-Six components of dummyPlane beside a mock-up of each, redesigned with ideas taken from FounderOS. The left side is the
-real component, fed by fixtures in the scene the mock-ups draw: Hulk working (1.9 GB), Thor waiting, Wanda done, Rogue
-stopped, Storm asleep, Nehemia failed, Loki working (4.6 GB), Sif with the Decider. The mock-ups are pictures: nothing
-of them is built.
+Six screens with a redesign drawn in December 2026. Until one is built, its two sides show the same look. Left, or above,
+a picture of the app before; right, or under it, the real component as it is now, in the same scene: Hulk working, Thor waiting, Wanda done, Rogue stopped, Storm asleep,
+Nehemia failed, Loki working with a lot of memory, Sif with the Decider.
 
-The pictures load only where `.storybook/redesign-dir.local` (git-ignored) or `STORYBOOK_REDESIGN_DIR` names their
-folder. The `mockups` control of a story picks the render: `after` (current), `after-aurora` (the older Aurora one) or
-`after-85` (85 % panes). The mock-ups are drawn in one dark look; keep the toolbar on Expressive
-to compare like with like.
+The pictures load only where `.storybook/redesign-dir.local` (git-ignored) or `STORYBOOK_REDESIGN_DIR` names the folder
+that holds `before/expressive` and `before/calm`. They follow the toolbar's theme.
 
-- **Home**: Home: a status line, Needs you, figure tiles, a Set up N of M card. [Three projects](?path=/story/redesign-home--three-projects).
-- **Agents panel**: One job per surface: who is here and where each stands. [Alone](?path=/story/redesign-agentspanel--alone), [On the canvas](?path=/story/redesign-agentspanel--on-the-canvas).
-- **Notifications**: An inbox grouped by what you must do. [Inbox](?path=/story/redesign-notifications--inbox), [On the canvas](?path=/story/redesign-notifications--on-the-canvas).
-- **Zoomed-out canvas**: Zoom levels: a terminal's body becomes a status card. [At 35 %](?path=/story/redesign-zoomedcanvas--at-thirty-five-percent) (today is a picture).
-- **RAM popover**: Spend this month: one figure, a bar, rows. [Within limits](?path=/story/redesign-rampopover--within-limits), [Over 4 GB](?path=/story/redesign-rampopover--over-4-gb).
-- **New preset dialog**: A template picker: search, chips, compact rows, preview, one action. [Template](?path=/story/redesign-newpresetdialog--template), [Blank](?path=/story/redesign-newpresetdialog--blank), [Over Settings](?path=/story/redesign-newpresetdialog--over-settings).
+- **Home**: [Three projects](?path=/story/redesign-home--three-projects).
+- **Agents dropdown**: [Alone](?path=/story/redesign-agentspanel--alone), [On the canvas](?path=/story/redesign-agentspanel--on-the-canvas).
+- **Notifications**: [Inbox](?path=/story/redesign-notifications--inbox), [On the canvas](?path=/story/redesign-notifications--on-the-canvas).
+- **Zoomed-out canvas**: [At 35 %](?path=/story/redesign-zoomedcanvas--at-thirty-five-percent), [At 18 %](?path=/story/redesign-zoomedcanvas--at-eighteen-percent).
+- **Memory popover**: [Within limits](?path=/story/redesign-rampopover--within-limits), [Over 4 GB](?path=/story/redesign-rampopover--over-4-gb).
+- **New preset dialog**: [Template](?path=/story/redesign-newpresetdialog--template), [Blank](?path=/story/redesign-newpresetdialog--blank), [Over Settings](?path=/story/redesign-newpresetdialog--over-settings).
 
-Each story's Docs page lists what changes, and says which changes are new behaviour rather than a new look.
+Each story's Docs page lists what changed.

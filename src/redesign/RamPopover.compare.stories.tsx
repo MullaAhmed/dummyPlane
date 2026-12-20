@@ -2,18 +2,14 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Compare } from "@sb/blocks/Compare";
 import { withFixtures } from "@sb/fixtures";
 import { press } from "@sb/fixtures/agentsArea";
-import { describeRedesign, MOCKUP_ARG_TYPES, MOCKUP_ARGS, sceneFixtures, type MockupSet } from "@sb/fixtures/redesign";
+import { describeRedesign, sceneFixtures } from "@sb/fixtures/redesign";
 import type { AgentProcess } from "@/ipc/agentRam";
 import { TerminalHeader } from "@/nodes/terminal/TerminalHeader";
 import { useActivity } from "@/store/agentActivity";
 import { terminalOf, useNodes } from "@/store/nodes";
 import { useTerminalStatus } from "@/store/terminalStatus";
 
-const meta: Meta<{ mockups: MockupSet }> = {
-  title: "Redesign/RamPopover",
-  args: MOCKUP_ARGS,
-  argTypes: MOCKUP_ARG_TYPES,
-};
+const meta: Meta = { title: "Redesign/RamPopover" };
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -37,10 +33,10 @@ function Terminal({ id }: { id: string }) {
   );
 }
 
-const story = (id: string, mockup: string, processes: AgentProcess[], docs: ReturnType<typeof describeRedesign>): Story => ({
-  render: ({ mockups }) => (
+const story = (id: string, before: string, processes: AgentProcess[], docs: ReturnType<typeof describeRedesign>): Story => ({
+  render: (_, { globals }) => (
     <div className="p-6">
-      <Compare mockup={`${mockups}/${mockup}`} height={450}>
+      <Compare before={before} palette={globals.palette} width={746} height={450}>
         <Terminal id={id} />
       </Compare>
     </div>
@@ -56,9 +52,9 @@ const story = (id: string, mockup: string, processes: AgentProcess[], docs: Retu
 /** Hulk, 1.9 GB: the menu opens on the chip. */
 export const WithinLimits: Story = story(
   "t-hulk",
-  "04-ram-popover.png",
+  "ram-menu",
   HULK,
-  describeRedesign("FounderOS Spend this month: one figure, a bar, rows.", [
+  describeRedesign("One figure, where it goes, then the rows.", [
     "One big figure in mono, a line on what it is made of",
     "A bar split by process, swatches match the rows",
     "Right-aligned figures, pid, Stop as a ghost word",
@@ -69,7 +65,7 @@ export const WithinLimits: Story = story(
 /** Loki, 4.6 GB: the chip takes the wait colour. */
 export const Over4GB: Story = story(
   "t-loki",
-  "04-ram-popover-large.png",
+  "ram-menu-large",
   LOKI,
   describeRedesign("Colour means news, with a triangle and a word.", ["Chip and figure take the wait colour with a triangle and A lot for one agent"]),
 );

@@ -1,61 +1,48 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Compare } from "@sb/blocks/Compare";
 import { withFixtures } from "@sb/fixtures";
-import { BARE_ARG_TYPES, BARE_ARGS, describeRedesign, MOCKUP_ARG_TYPES, MOCKUP_ARGS, placeView, sceneFixtures, sceneView, Screen, Stacked, type MockupSet } from "@sb/fixtures/redesign";
+import { BARE_ARG_TYPES, BARE_ARGS, describeRedesign, placeView, sceneFixtures, sceneView, Screen, Stacked } from "@sb/fixtures/redesign";
 import { NotificationsButton } from "@/notifications/NotificationPanel";
 import { notificationPanelStore } from "@/notifications/panelStore";
 import { ProjectView } from "@/shell/ProjectView";
 
-const meta: Meta<{ mockups: MockupSet; bare: boolean }> = {
-  title: "Redesign/Notifications",
-  args: { ...MOCKUP_ARGS, ...BARE_ARGS },
-  argTypes: { ...MOCKUP_ARG_TYPES, ...BARE_ARG_TYPES },
-};
+const meta: Meta<{ bare: boolean }> = { title: "Redesign/Notifications", args: BARE_ARGS, argTypes: BARE_ARG_TYPES };
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const open = () => notificationPanelStore.setState({ open: true, filter: "all" });
+const open = () => notificationPanelStore.setState({ open: true });
 
 const CHANGES = [
-  "Sections replace the type filters: Needs you 2 · With the Decider 1 · Finished 3",
-  "Thor's question in the question shape: accent Yes, quiet No, Open",
-  "Nehemia: Restart and Open as ghost words",
-  "With the Decider: its answer, a countdown, Steer",
-  "Unread by weight and ink, never a dot",
+  "Sections by what you must do take the place of filters by type: Needs you, With the Decider, Finished, Earlier",
+  "What the Decider answers for you shows, where the bell said nothing of it",
+  "The changes agents made keep a view of their own, with their Undo",
 ];
-const NOTES = [
-  "New behaviour: answering, Restart and Steer from the bell do not exist today.",
-  "Today the bell says nothing of Sif's question, the Decider's; its 3 h old \"Ready\" is a past row.",
-];
+const NOTES = ["The mock-up's Yes and No, its Restart and its countdown are not built: the app cannot answer an agent from here, and a wrong one-click Yes is dangerous."];
 
-/** The inbox alone: the bell's panel beside its bell. */
+/** The panel beside its bell. */
 export const Inbox: Story = {
-  render: ({ mockups }) => (
+  render: (_, { globals }) => (
     <div className="p-6">
-      <Compare mockup={`${mockups}/06-notifications-crop.png`} height={570}>
+      <Compare before="notifications-alone" palette={globals.palette} width={384} height={640}>
         <div className="flex h-full w-[440px] items-start justify-end">
           <NotificationsButton />
         </div>
       </Compare>
     </div>
   ),
-  parameters: {
-    pad: 0,
-    ...withFixtures(sceneFixtures({ apply: open })),
-    docs: { ...describeRedesign("An inbox grouped by what you must do.", CHANGES, NOTES), story: { height: "680px", autoplay: true } },
-  },
+  parameters: { pad: 0, ...withFixtures(sceneFixtures({ apply: open })), docs: { ...describeRedesign("An inbox grouped by what you must do.", CHANGES, NOTES), story: { height: "760px", autoplay: true } } },
 };
 
-/** The same panel in place, beside the rail of today's project view. */
+/** In place, beside the rail. */
 export const OnTheCanvas: Story = {
-  render: ({ mockups, bare }, { id, globals }) =>
+  render: ({ bare }, { id, globals }) =>
     bare ? (
       <ProjectView />
     ) : (
       <Stacked>
         <div className="p-6">
-          <Compare mockup={`${mockups}/06-notifications.png`}>
+          <Compare before="notifications-in-place" palette={globals.palette}>
             <Screen id={id} globals={globals} />
           </Compare>
         </div>
@@ -64,12 +51,5 @@ export const OnTheCanvas: Story = {
   play: async ({ args }) => {
     if (args.bare) await placeView();
   },
-  parameters: {
-    ground: "none",
-    ...withFixtures(sceneView(open)),
-    docs: {
-      ...describeRedesign("An inbox grouped by what you must do.", ["The same panel beside the rail"], ["The real project view with the scene on its canvas, in a frame for looking only; terminals have no output here.", ...NOTES]),
-      story: { height: "1320px", autoplay: true },
-    },
-  },
+  parameters: { ground: "none", ...withFixtures(sceneView(open)), docs: { ...describeRedesign("An inbox grouped by what you must do.", CHANGES, NOTES), story: { height: "1320px", autoplay: true } } },
 };

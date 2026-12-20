@@ -1,56 +1,46 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Compare } from "@sb/blocks/Compare";
 import { withFixtures } from "@sb/fixtures";
-import { BARE_ARG_TYPES, BARE_ARGS, describeRedesign, MOCKUP_ARG_TYPES, MOCKUP_ARGS, placeView, sceneFixtures, sceneView, Screen, Stacked, type MockupSet } from "@sb/fixtures/redesign";
+import { BARE_ARG_TYPES, BARE_ARGS, describeRedesign, placeView, sceneFixtures, sceneView, Screen, Stacked } from "@sb/fixtures/redesign";
 import { AgentsPanel } from "@/agents/AgentsPanel";
 import { ProjectView } from "@/shell/ProjectView";
 
-const meta: Meta<{ mockups: MockupSet; bare: boolean }> = {
-  title: "Redesign/AgentsPanel",
-  args: { ...MOCKUP_ARGS, ...BARE_ARGS },
-  argTypes: { ...MOCKUP_ARG_TYPES, ...BARE_ARG_TYPES },
-};
+const meta: Meta<{ bare: boolean }> = { title: "Redesign/AgentsPanel", args: BARE_ARGS, argTypes: BARE_ARG_TYPES };
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 const CHANGES = [
-  "Filters as 6px tags with mono counts: All 8 · Waiting 1 · Working 3 · Ready 1 · Stopped 3",
-  "Two-line rows: mark, name, CLI mark and label, state word; then the task, time · RAM in mono",
-  "Asleep has its own dashed ring; Sif reads With the Decider",
-  "Over 4 GB: a triangle with the figure",
-  "No questions, answers or reports: those live in Notifications",
+  "Two lines a row: who and where it stands, then its task, how long and its memory",
+  "A wait and a failure take their colour in the word too; Asleep has a mark of its own",
+  "A failed agent is no longer counted as Ready",
+  "The filters hold on one line",
 ];
-const NOTES = ["Nehemia's report is Failed: today it counts under Ready (Ready 2, Stopped 2), in the mock-up under Stopped."];
 
-/** The panel alone. */
+/** The dropdown alone. */
 export const Alone: Story = {
-  render: ({ mockups }) => (
+  render: (_, { globals }) => (
     <div className="p-6">
-      <Compare mockup={`${mockups}/02-agents-panel-crop.png`} height={604}>
-        {/* The lane's own offsets, cancelled: the panel stands at the top of its box, as tall as it. */}
-        <div className="relative h-full w-[356px] [&>aside]:top-0! [&>aside]:right-[10px]! [&>aside]:max-h-full!">
+      <Compare before="agents-alone" palette={globals.palette} width={336} height={760}>
+        {/* The lane's own offsets, cancelled: the dropdown stands at the top of its box, as tall as it. */}
+        <div className="relative h-full w-[336px] [&>aside]:top-0! [&>aside]:right-0! [&>aside]:max-h-full!">
           <AgentsPanel />
         </div>
       </Compare>
     </div>
   ),
-  parameters: {
-    pad: 0,
-    ...withFixtures(sceneFixtures()),
-    docs: { ...describeRedesign("One job per surface: who is here and where each stands.", CHANGES, NOTES), story: { height: "760px" } },
-  },
+  parameters: { pad: 0, ...withFixtures(sceneFixtures()), docs: { ...describeRedesign("One job: who is here and where each stands.", CHANGES), story: { height: "860px" } } },
 };
 
-/** The same roster in place, over today's canvas. */
+/** In place, over the canvas. */
 export const OnTheCanvas: Story = {
-  render: ({ mockups, bare }, { id, globals }) =>
+  render: ({ bare }, { id, globals }) =>
     bare ? (
       <ProjectView />
     ) : (
       <Stacked>
         <div className="p-6">
-          <Compare mockup={`${mockups}/02-agents-panel.png`}>
+          <Compare before="agents-in-place" palette={globals.palette}>
             <Screen id={id} globals={globals} />
           </Compare>
         </div>
@@ -59,12 +49,5 @@ export const OnTheCanvas: Story = {
   play: async ({ args }) => {
     if (args.bare) await placeView();
   },
-  parameters: {
-    ground: "none",
-    ...withFixtures(sceneView()),
-    docs: {
-      ...describeRedesign("One job per surface.", ["The same roster over today's canvas"], ["The real project view with the scene on its canvas, in a frame for looking only; terminals have no output here.", ...NOTES]),
-      story: { height: "1320px", autoplay: true },
-    },
-  },
+  parameters: { ground: "none", ...withFixtures(sceneView()), docs: { ...describeRedesign("One job: who is here and where each stands.", CHANGES, ["Terminals have no output here."]), story: { height: "1320px", autoplay: true } } },
 };

@@ -41,7 +41,7 @@ agree. A story that only makes sense in one theme, or over a picture, pins it: `
   | `settings/` · `agentPresets/`, `presets/` | `Settings/…` · `Presets/NewPresetDialog` |
   | `plugins/` · `skills/` · `memory/` · `notes/` · `suggestions/` | `Plugins/…` · `Skills/…` · `Memory/…` · `Notes/…` · `Suggestions/…` |
   | `studio/` · `review/` · `git/` · `loops/` · `widget/` | `Studio/…` · `Review/…` · `Git/…` · `Loops/…` · `Widget/…` |
-  | `redesign/` | `Redesign/…`: the real component beside its mock-up (Compare) |
+  | `redesign/` | `Redesign/…`: a picture of it before beside the real component (Compare) |
 
 - **Every state worth seeing is its own story**, named for the state: `Empty`, `Loading`, `Error`, `LongText`, one per
   status (`Working`, `Waiting`, `Ready`, `Done`, `Stopped`…), `Disabled`, a filter on, a menu open. A story that shows
@@ -136,12 +136,12 @@ A command no answer covers returns `null` (an empty list for `list_*`, `*_list`,
 console, `[ipc] no answer for "…"`, and listed in `window.__unmocked`: look there first when a story renders wrong.
 `settings` (the map behind `get_setting`) and `answerIpc({...})` are exported for a play function.
 
-## Today vs redesign
+## Before and now
 
-`<Compare mockup="after/02-agents-panel-crop.png" height={620}>…the real component…</Compare>` (`@sb/blocks/Compare`)
-shows the component beside a mock-up image. The PNGs are never in the repo: Storybook serves the `before*` and
-`after*` folders of `STORYBOOK_REDESIGN_DIR` (or of the folder named in the git-ignored `.storybook/redesign-dir.local`)
-at `/redesign/<folder>/`. Without it, the right side says so and nothing breaks. `hasMockups("after")` tells a story.
+`<Compare before="agents-alone" palette={globals.palette} height={620}>…the real component…</Compare>`
+(`@sb/blocks/Compare`) shows a picture taken before a change beside the component as it is now. The PNGs are never in
+the repo: Storybook serves the `before*` folders of `STORYBOOK_REDESIGN_DIR` (or of the folder named in the git-ignored
+`.storybook/redesign-dir.local`) at `/redesign/<folder>/`. Without it, the left side says so and nothing breaks.
 
 ## Never
 

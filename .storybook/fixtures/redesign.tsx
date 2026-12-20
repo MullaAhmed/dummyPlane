@@ -1,6 +1,6 @@
 /*
- * The scene of the redesign mock-ups, for the Redesign stories (src/redesign/): eight agents in two groups as the
- * mock-ups draw them, and what puts a whole screen of it in a story.
+ * The scene of the redesign, for the Redesign stories (src/redesign/) and the whole screens: eight agents in two groups as
+ * its mock-ups drew them, and what puts a whole screen of it in a story.
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { waitFor } from "storybook/test";
@@ -126,27 +126,18 @@ export async function placeView(view: { scrollX: number; scrollY: number; zoom: 
   api.updateScene({ appState: { scrollX: view.scrollX, scrollY: view.scrollY, zoom: { value: view.zoom as never } } });
 }
 
-/* ---------- The mock-ups ---------- */
+/* ---------- Before and now ---------- */
 
-/** The mock-up folders: the redesign as drawn, its first Aurora version, its 85 % panes. */
-export type MockupSet = "after" | "after-aurora" | "after-85";
-
-/** `meta.args` and `meta.argTypes` of a Redesign file: which folder of mock-ups stands on the right. */
-export const MOCKUP_ARGS = { mockups: "after" as MockupSet };
-export const MOCKUP_ARG_TYPES = {
-  mockups: { control: "inline-radio" as const, options: ["after", "after-aurora", "after-85"], description: "Which render of the mock-up: current, the older Aurora one, 85 % panes" },
-};
-
-/** A story's Docs description: the FounderOS idea, what changes, what to know when comparing. */
+/** A story's Docs description: the idea, what changed, what to know when comparing. */
 export function describeRedesign(idea: string, changes: string[], notes: string[] = []) {
   const list = (items: string[]) => items.map((item) => `- ${item}`).join("\n");
-  const story = [`**Idea:** ${idea}`, "**What changes**", list(changes), ...(notes.length ? ["**Note**", list(notes)] : [])].join("\n\n");
+  const story = [`**Idea:** ${idea}`, "**What changed**", list(changes), ...(notes.length ? ["**Note**", list(notes)] : [])].join("\n\n");
   return { description: { story } };
 }
 
 /**
- * A figure per row, each as wide as the story (Compare sets them side by side by default): a whole screen and its
- * mock-up then stand one over the other at the same scale.
+ * A figure per row, each as wide as the story (Compare sets them side by side by default): a whole screen then stands
+ * under its picture at the same scale.
  */
 export function Stacked({ children }: { children: ReactNode }) {
   return <div className="[&_figure]:w-full [&_figure>div]:w-full [&_img]:self-start">{children}</div>;
@@ -157,15 +148,15 @@ export const BARE_ARGS = { bare: false };
 export const BARE_ARG_TYPES = { bare: { table: { disable: true } } };
 
 /**
- * Today's side of a whole screen: this same story with `bare` on, in a frame of its own of `width` × `height`, scaled
- * to its room, for looking only. A frame, because the canvas puts the page's scroll back to 0 (@/canvas/scrollPin) and
- * an open dialog locks it: drawn in the page itself, either would keep the mock-up below out of reach.
+ * The live side of a whole screen: the story `id` (by default with `bare` on: the story it stands in), in a frame of its
+ * own of `width` × `height`, scaled to its room, for looking only. A frame, because the canvas puts the page's scroll back
+ * to 0 (@/canvas/scrollPin) and an open dialog locks it: drawn in the page itself, either would keep the picture out of reach.
  */
 export function Screen({ id, globals, width = 1440, height = 900 }: { id: string; globals: Record<string, unknown>; width?: number; height?: number }) {
   const look = `palette:${String(globals.palette)};ground:${String(globals.ground)}`;
   return (
     <Fit width={width} height={height}>
-      <iframe title="Today" tabIndex={-1} src={`iframe.html?id=${id}&viewMode=story&args=bare:!true&globals=${look}`} className="pointer-events-none block border-0" style={{ width, height }} />
+      <iframe title="Now" tabIndex={-1} src={`iframe.html?id=${id}&viewMode=story&args=bare:!true&globals=${look}`} className="pointer-events-none block border-0" style={{ width, height }} />
     </Fit>
   );
 }
