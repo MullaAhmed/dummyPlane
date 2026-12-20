@@ -1168,6 +1168,16 @@ pub async fn subagent_snapshot(state: State<'_, AgentState>) -> AppResult<Vec<Su
     Ok(lock(&state.subagents).snapshot())
 }
 
+/// Whose settings turn off every Claude hook in `project` (`claude_settings::hooks_off_by`): dummyPlane's agents have
+/// them on all the same, for the delete guard. A terminal's own profile is not looked at.
+#[tauri::command]
+pub async fn claude_hooks_off_by(
+    project: PathBuf,
+) -> AppResult<Option<claude_settings::HooksOffBy>> {
+    let user = claude_settings::settings_file_in(None);
+    Ok(claude_settings::hooks_off_by(&project, user.as_deref()))
+}
+
 /// The "Sub-agents open as terminals" setting, at boot and on each change: the
 /// hook server reads it at each call, so running sessions follow it too.
 #[tauri::command]
