@@ -5,6 +5,7 @@
  */
 import { messages } from "@/i18n";
 import { projectsOfNodes } from "@/ipc/db";
+import { toastError } from "@/lib/errorToast";
 import type { Attachment } from "./attachments";
 import { dropFiles, fileSent, giveBackFiles } from "./chatFiles";
 import { chatOf, chatStore, drawUnsent, sendingOf } from "./chatStore";
@@ -32,6 +33,9 @@ function keptFile({ name, state }: Attachment): KeptFile {
   return state.status === "ready" && sent ? { ...sent, id: state.uploadedId } : { name };
 }
 
+/** The person was told that what they type is not kept, and it has not been since. */
+let told = false;
+
 function save(storage: FieldStorage, { drafts, outbox, files }: ChatsState) {
   const chats: Record<string, Kept> = {};
   for (const id of new Set([...Object.keys(drafts), ...Object.keys(outbox), ...Object.keys(files)])) {
@@ -40,8 +44,13 @@ function save(storage: FieldStorage, { drafts, outbox, files }: ChatsState) {
   try {
     if (Object.keys(chats).length === 0) storage.removeItem(KEY);
     else storage.setItem(KEY, JSON.stringify(chats));
+    told = false;
   } catch (error) {
-    console.warn("what is in the chats' fields could not be kept", error);
+    // All fields are one entry: one too long for the storage stops every chat's words from being kept.
+    if (told) return;
+    told = true;
+    const t = messages(engineMessages).notKept;
+    toastError(t.title, { error, next: t.next });
   }
 }
 
