@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use super::{
-    Filling, On, add_worktree, branch_exists, git, native, no_commit, plain, worktrees_folder,
+    Filling, On, add_worktree, branch_exists, git, listed_worktrees, native, no_commit, plain,
+    worktrees_folder,
 };
 
 /// A file of git's own folder of a worktree (`.git/worktrees/<name>`): the id of the node whose agent asked for it. The
@@ -47,6 +48,23 @@ fn main_checkout(folder: &Path) -> Result<PathBuf, String> {
     git(folder, &["rev-parse", "--show-toplevel"])
         .map(|root| native(&root))
         .map_err(outside)
+}
+
+/// What reading the project of `folder` takes in: its main checkout, the folder of its worktrees (for those made
+/// later), and each worktree git lists elsewhere. None outside a repository.
+pub fn project_folders(folder: &Path) -> Vec<PathBuf> {
+    let Ok(root) = main_checkout(folder) else {
+        return Vec::new();
+    };
+    let listed = listed_worktrees(&root).unwrap_or_default();
+    let mut folders = vec![root.clone()];
+    folders.extend(worktrees_folder(&root).ok());
+    for path in listed.iter().map(|one| native(&one.path)) {
+        if !folders.iter().any(|taken| path.starts_with(taken)) {
+            folders.push(path);
+        }
+    }
+    folders
 }
 
 /// Why git cannot take `branch` as the name of a branch an agent works on, if it cannot.
@@ -174,6 +192,29 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&mark).unwrap(), "n1");
         run(&proj, &["worktree", "remove", &made.path]);
         assert!(!mark.exists());
+    }
+
+    #[test]
+    fn reading_a_project_takes_in_its_checkout_and_every_worktree_of_it() {
+        let Some((parent, proj)) = project() else {
+            return;
+        };
+        let inside = make(&proj, "n1", "first", None, None).unwrap();
+        let elsewhere = parent.path().join("elsewhere");
+        run(
+            &proj,
+            &["worktree", "add", "-b", "away", elsewhere.to_str().unwrap()],
+        );
+        let home = parent.path().join("proj.worktrees");
+        // The same from the checkout and from a worktree of it; the one in the folder has no entry of its own.
+        for folder in [proj.as_path(), Path::new(&inside.path)] {
+            let folders = project_folders(folder);
+            assert_eq!(folders.len(), 3, "{folders:?}");
+            for (found, wanted) in folders.iter().zip([&proj, &home, &elsewhere]) {
+                assert!(same(found, wanted), "{folders:?}");
+            }
+        }
+        assert_eq!(project_folders(parent.path()), Vec::<PathBuf>::new());
     }
 
     #[test]

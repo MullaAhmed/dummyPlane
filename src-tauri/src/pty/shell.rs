@@ -167,8 +167,8 @@ pub struct ClaudeLaunch {
     /// interface (`src/fleetTypes`) and put after its role prompt (`prompts::with_fleet_type`). Generic sends none.
     #[serde(default)]
     pub fleet_type: Option<String>,
-    /// The Decider of autonomous mode (`src/autonomy`): it always asks, whatever mode the user's own
-    /// settings start Claude in, so an edit or a command of its own waits for a yes and never just runs.
+    /// The Decider of autonomous mode (`src/autonomy`): whatever mode the user's own settings start Claude in, what
+    /// would ask is refused at once, so an edit or a command of its own never runs and never waits on the user.
     #[serde(default)]
     pub decider: bool,
     /// Opened under a chat, as `AgentLaunch::under_chat` says it.
@@ -797,9 +797,11 @@ fn claude_node_flags(
         // A fleet or a Manager at night has nobody to ask: what would prompt is refused instead, and its
         // deny list keeps it from editing and running commands whatever the team may do.
         (role, Some(_)) if role.reads_only() => Some("dontAsk"),
-        // `default`, which Claude takes under that name beside its newer `manual`. Ask alone passes no flag, so the mode
-        // of the user's settings would apply (auto, say) to the one agent that must never act by itself.
-        _ if launch.decider => Some("default"),
+        // The Decider must never act by itself, nor wait on the user for a tool of its own: a prompt in its terminal hands
+        // the question it was deciding back to them (`src/autonomy`). What would prompt is refused at once; what it
+        // reads its settings allow (`claude_settings::read_rules`). Never left to the user's settings, whose mode may
+        // be auto.
+        _ if launch.decider => Some("dontAsk"),
         // Nor to a chat's helper, which may do no more than the chat.
         (_, Some(Permission::Ask)) if launch.under_chat => Some("default"),
         (_, Some(Permission::Edits)) => Some("acceptEdits"),
@@ -3310,7 +3312,7 @@ mod tests {
     }
 
     #[test]
-    fn the_decider_always_asks_whatever_mode_the_users_settings_start_in() {
+    fn the_decider_is_refused_what_it_would_ask_whatever_mode_the_users_settings_start_in() {
         for permission in [None, Some(Permission::Ask), Some(Permission::Work)] {
             let launch = with_permission(permission).map(|launch| ClaudeLaunch {
                 decider: true,
@@ -3322,7 +3324,7 @@ mod tests {
                 &AgentHooks::default(),
             )
             .unwrap();
-            assert!(command.contains(" --permission-mode default"), "{command}");
+            assert!(command.contains(" --permission-mode dontAsk"), "{command}");
             assert_eq!(command.matches("--permission-mode").count(), 1, "{command}");
         }
     }

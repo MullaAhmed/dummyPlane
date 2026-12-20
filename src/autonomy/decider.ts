@@ -37,8 +37,9 @@ import { deciderWiring, isAutonomousRecord, isDeciderRecord } from "./roles";
  * The Decider: one Claude terminal per workspace that answers for the user the waits of the workspace's autonomous
  * agents (`./dispatch` hands them over, `@/mcp/deciderTools` are its tools). Opened beside the first autonomous agent
  * that needs it, then reused; a node like any agent, which the user may rename, watch, type into or close, recognised
- * by its payload's mark. It runs on the smartest model at its highest effort, in the Ask permission mode: an edit or a
- * command of its own would wait for the user rather than happen. A dotted wire joins it to each autonomous agent it
+ * by its payload's mark. It runs on the smartest model at its highest effort. It never waits on the user for a tool of
+ * its own: what Claude would ask it about is refused at once (`--permission-mode dontAsk`, in Rust's launch), so it
+ * edits nothing; it reads its project and worktrees. It is always a terminal, beside a chat too. A dotted wire joins it to each autonomous agent it
  * answers for (`syncDeciderWires`), and lights when a wait goes to it or its answer goes back: no agent link, so
  * neither end may message the other over it. It stands in the group of the agents it answers for (`homeDecider`,
  * `./deciderHome`), never one of its workers.

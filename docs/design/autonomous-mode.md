@@ -47,10 +47,15 @@ user for input, and the smartest model available decides."*
   recognised by a payload mark (`TerminalPayload.decider?: true` or a role), never by its name.
 - Claude, on **the smartest model**: one constant in `src/autonomy/` (`claude-fable-5-2`, "Fable 5.2"), not read
   from the level router (the router is being removed on another branch). Its effort at its highest.
-- It must not edit files: its brief says so, and it runs in the Ask permission mode so an edit would wait for the
-  user rather than happen. Its launch says so with a flag of its own (`--permission-mode default`, `decider` in the
-  launch block): Ask passes none for other agents, and the mode of the user's settings (auto, say) applied to it
-  until 2026-12-17.
+- It must not edit files, nor wait on the user for a tool of its own (2026-12-21: until then it ran in the Ask mode,
+  and on 2026-12-20 its permission prompt for a search outside its folder handed the user the question it was
+  deciding). Its launch says so (`decider` in the launch block): `--permission-mode dontAsk`, which refuses at once what
+  would ask, the delete guard's asks included, and never the mode of the user's settings (auto, say, which applied to
+  it until 2026-12-17). Its settings allow it to read and search the project's checkout and worktrees
+  (`claude_settings::read_rules`), never a drive's root or the home folder, nor what removed worktrees left in `.kept`
+  and `.trash`; its system prompt and brief tell it to
+  decide with what it has when refused, as Claude's refusal alone says to stop and ask. What the user's own settings
+  allow without asking stays allowed. It is a terminal also beside an autonomous chat.
 - Its brief (its first task): the user is away and trusts it to decide as they would; for each agent handed to it,
   read the dialog (`answer_dialog` without an option), read enough of the agent's work (its screen via `read_agent`,
   the repo read-only) to decide, pick the option that keeps the work moving and is safe and reversible, and write one

@@ -713,6 +713,14 @@ fn skills_project(app: &AppHandle, node_id: &str, cwd: &std::path::Path) -> Opti
         .or_else(|| skills::project_for_cwd(cwd))
 }
 
+/// The person's home folder, empty when the environment names none.
+fn user_home() -> PathBuf {
+    std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
+        .unwrap_or_default()
+}
+
 /// What a session without the skills' plugin is told of the project's skills (`skills::prompt_block`). A Manager runs
 /// the board and follows no skill: it has no `skills` tool either.
 fn skills_block(
@@ -1056,6 +1064,10 @@ fn hooks_with(
                 claude_settings::own_rules(&places.config, &app)
             });
             let ask = ask.unwrap_or_default();
+            // The Decider is refused what it would be asked: its project and worktrees it reads all the same.
+            let reads = claude.filter(|claude| claude.decider).map(|_| {
+                claude_settings::read_rules(&crate::mission::project_folders(cwd), &user_home())
+            });
             let addon = places
                 .as_ref()
                 .filter(|_| version.is_none_or(|version| version >= guard_addon::SINCE))
@@ -1082,6 +1094,7 @@ fn hooks_with(
                     addon: addon.is_some(),
                     left_out: left_out.as_deref().unwrap_or_default(),
                     ask: &ask,
+                    reads: reads.as_ref(),
                     ..Default::default()
                 },
                 places.as_ref(),
@@ -1129,14 +1142,17 @@ fn hooks_with(
                 &extensions::with_answer_style(
                     &hold.after(&memory::with_block(
                         &presets::prompt(
-                            &prompts::with_fleet_type(
-                                &prompts::with_presets_hint(
-                                    prompts::for_role(role),
+                            &prompts::with_decider(
+                                prompts::with_fleet_type(
+                                    &prompts::with_presets_hint(
+                                        prompts::for_role(role),
+                                        role,
+                                        claude.is_some_and(|c| c.presets_hint),
+                                    ),
                                     role,
-                                    claude.is_some_and(|c| c.presets_hint),
+                                    claude.and_then(|c| c.fleet_type.as_deref()),
                                 ),
-                                role,
-                                claude.and_then(|c| c.fleet_type.as_deref()),
+                                claude.is_some_and(|c| c.decider),
                             ),
                             preset,
                         ),

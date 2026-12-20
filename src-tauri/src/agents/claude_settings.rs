@@ -22,6 +22,7 @@ use crate::process::{hide_window, output_within};
 use crate::pty::shell::{Permission, Role};
 use crate::pty::shell::{real_program, which_locate};
 use crate::sync::lock;
+use crate::worktrees::safe::{KEPT_FOLDER, TRASH_FOLDER};
 
 const NOTIFICATIONS: &str =
     "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|idle_prompt";
@@ -383,6 +384,8 @@ pub struct Grants<'a> {
     pub left_out: &'a [String],
     /// Rules that keep a change the person's to allow (`own_rules`).
     pub ask: &'a [String],
+    /// What a Decider reads without being asked (`read_rules`): none for every other session.
+    pub reads: Option<&'a Reads>,
 }
 
 pub type Version = (u32, u32, u32);
@@ -542,26 +545,67 @@ pub fn chats_claude() -> Option<Version> {
     *lock(&CHATS_CLAUDE)
 }
 
+/// A path as a permission rule names it, from the filesystem's root.
+fn rule_path(path: &Path) -> String {
+    let slashed = path.to_string_lossy().replace('\\', "/");
+    match slashed.split_once(':') {
+        // A Windows drive as `//c/…`, the only form of it that holds (tried on 2.1.353).
+        Some((drive, rest)) if drive.len() == 1 => {
+            format!("//{}{rest}", drive.to_ascii_lowercase())
+        }
+        _ => format!("//{}", slashed.trim_start_matches('/')),
+    }
+}
+
+/// What the Decider reads without being asked, and what of that stays closed to it (`read_rules`).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Reads {
+    pub allow: Vec<String>,
+    pub deny: Vec<String>,
+}
+
+/// The Decider's reading, as it is refused what it would be asked (`--permission-mode dontAsk`): each of `folders`, its
+/// project's checkouts (`mission::project_folders`). A `Read` rule holds for Grep and Glob too, and lets nothing write
+/// (tried on 2.1.353). Never a drive's root, nor `home` or a folder around it (a home kept in git is no project), nor a
+/// path a rule would read as a pattern. Closed all the same, beside the worktrees: what a removed one left behind, its
+/// `.env*` files among it.
+pub fn read_rules(folders: &[PathBuf], home: &Path) -> Reads {
+    let named = |path: &Path| rule_path(path).trim_end_matches('/').to_string();
+    let key = |path: &Path| {
+        if cfg!(windows) {
+            named(path).to_lowercase()
+        } else {
+            named(path)
+        }
+    };
+    let home = format!("{}/", key(home));
+    let taken: Vec<&PathBuf> = folders
+        .iter()
+        .filter(|folder| folder.parent().is_some())
+        .filter(|folder| !home.starts_with(&format!("{}/", key(folder))))
+        .filter(|folder| !named(folder).contains(['*', '?', '[', ']', '{', '}', '(', ')']))
+        .collect();
+    let rule = |folder: &Path| format!("Read({}/**)", named(folder));
+    Reads {
+        allow: taken.iter().map(|folder| rule(folder)).collect(),
+        deny: taken
+            .iter()
+            .filter(|folder| folder.extension().is_some_and(|end| end == "worktrees"))
+            .flat_map(|folder| [KEPT_FOLDER, TRASH_FOLDER].map(|left| rule(&folder.join(left))))
+            .collect(),
+    }
+}
+
 /// Rules that keep a change to the person's Claude setup, and to the app's own add-ons, theirs to allow. `Edit` covers
 /// every tool that writes a file.
 pub fn own_rules(config: &Path, app: &[&Path]) -> Vec<String> {
-    let absolute = |path: &Path| {
-        let slashed = path.to_string_lossy().replace('\\', "/");
-        match slashed.split_once(':') {
-            // A Windows drive as `//c/…`, the only form of it that holds (tried on 2.1.353).
-            Some((drive, rest)) if drive.len() == 1 => {
-                format!("//{}{rest}", drive.to_ascii_lowercase())
-            }
-            _ => format!("//{}", slashed.trim_start_matches('/')),
-        }
-    };
-    let config = absolute(config);
+    let config = rule_path(config);
     let mut rules = vec![format!("Edit({config}/settings*.json)")];
     let folders = ["skills", "plugins", "dev-mods"];
     rules.extend(folders.map(|folder| format!("Edit({config}/{folder}/**)")));
     rules.extend(
         app.iter()
-            .map(|folder| format!("Edit({}/**)", absolute(folder))),
+            .map(|folder| format!("Edit({}/**)", rule_path(folder))),
     );
     rules
 }
@@ -639,6 +683,19 @@ pub fn write_with(
     apply_permission(&mut settings, grants.permission, role);
     if grants.linear {
         allow_linear(&mut settings);
+    }
+    if let Some(reads) = grants.reads {
+        for (list, rules) in [("allow", &reads.allow), ("deny", &reads.deny)] {
+            if rules.is_empty() {
+                continue;
+            }
+            let mut all = settings["permissions"][list]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            all.extend(rules.iter().map(|rule| json!(rule)));
+            settings["permissions"][list] = Value::Array(all);
+        }
     }
     if let Some(patch) = extensions {
         super::extensions::apply(&mut settings, patch);
@@ -961,6 +1018,68 @@ mod tests {
         assert_eq!(settings["permissions"]["ask"], json!(rules));
         assert_eq!(keep_what_claude_takes(&mut settings), Vec::<String>::new());
         assert_eq!(settings["permissions"]["ask"], json!(rules));
+    }
+
+    #[test]
+    fn the_decider_reads_its_project_and_worktrees_unasked_and_is_given_nothing_else() {
+        let folders = [
+            "C:\\Users\\a\\code\\proj",
+            "C:\\Users\\a\\code\\proj.worktrees",
+            "D:/else/wt/",
+        ]
+        .map(PathBuf::from);
+        let reads = read_rules(&folders, Path::new("C:\\Users\\a"));
+        assert_eq!(
+            reads.allow,
+            [
+                "Read(//c/Users/a/code/proj/**)",
+                "Read(//c/Users/a/code/proj.worktrees/**)",
+                "Read(//d/else/wt/**)",
+            ]
+        );
+        // What removed worktrees left behind stays closed: it holds their `.env*` files.
+        assert_eq!(
+            reads.deny,
+            [
+                "Read(//c/Users/a/code/proj.worktrees/.kept/**)",
+                "Read(//c/Users/a/code/proj.worktrees/.trash/**)",
+            ]
+        );
+        // A home kept in git, a folder around it, a drive and a name a rule reads as a pattern give no rule.
+        let wide = ["/home/a", "/home", "/", "/srv/p[1]"].map(PathBuf::from);
+        assert_eq!(read_rules(&wide, Path::new("/home/a")), Reads::default());
+
+        let dir = tempfile::tempdir().unwrap();
+        let written = |reads: Option<&Reads>| {
+            let grants = Grants {
+                permission: Some(Permission::Ask),
+                reads,
+                ..Grants::default()
+            };
+            let path = write_with(
+                dir.path(),
+                "n1",
+                URL,
+                Role::Agent,
+                None,
+                grants,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let settings: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+            settings["permissions"].clone()
+        };
+        let (without, with) = (written(None), written(Some(&reads)));
+        let added = |list: &str, rules: &[String]| {
+            let mut all = without[list].as_array().unwrap().clone();
+            all.extend(rules.iter().map(|rule| json!(rule)));
+            json!(all)
+        };
+        assert_eq!(with["allow"], added("allow", &reads.allow));
+        assert_eq!(with["deny"], added("deny", &reads.deny));
+        assert_eq!(with["ask"], without["ask"]);
     }
 
     #[test]

@@ -12,6 +12,7 @@ import { isDeciderWire } from "@/agents/wires";
 import { canvasStore } from "@/canvas/canvasStore";
 import { createGroupFrame } from "@/canvas/groups";
 import { createNodeElement } from "@/canvas/nodeElement";
+import { buildSpawnSpec } from "@/nodes/terminal/launch";
 import { ptySendText } from "@/ipc/pty";
 import { whenReady } from "@/mission/ready";
 import { freshText } from "@/nodes/terminal/registry";
@@ -139,6 +140,22 @@ describe("opening the Decider", () => {
       ["decider-1", "[dummyPlane] Odin waits"],
     ]);
     expect(heldLines("w1")).toEqual([]);
+  });
+
+  it("is a terminal that asks nothing beside a terminal and beside a chat alike", async () => {
+    await create("sif", { autonomous: true, engine: { threadId: "t-sif", model: "m" } }, "w3");
+    for (const beside of ["thor", "sif"]) {
+      resetDeciders();
+      vi.mocked(addTerminal).mockClear();
+      handOver(beside, `${beside} waits`, stands);
+      await flush();
+      const payload = vi.mocked(addTerminal).mock.calls[0][1];
+      expect(payload.engine).toBeUndefined();
+      // Rust starts a Claude so marked with `--permission-mode dontAsk`, in both shapes of the launch.
+      const spec = buildSpawnSpec(payload, "new");
+      expect(spec.claude?.decider).toBe(true);
+      expect(spec.launch?.decider).toBe(true);
+    }
   });
 
   it("opens a Decider of its own for each workspace", async () => {
