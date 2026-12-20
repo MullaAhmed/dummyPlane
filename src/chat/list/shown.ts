@@ -38,6 +38,8 @@ export interface ChatListActions {
   open: (id: string) => void;
   change: (ids: readonly string[], change: Change) => void;
   newChat: () => void;
+  /** The same in a worktree of its own: asked for in a window (`@/worktrees/fresh`). */
+  newWorktreeChat: () => void;
   setQuery: (query: string) => void;
   showOlder: () => void;
   showArchive: (open: boolean) => void;

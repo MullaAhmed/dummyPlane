@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { canvasStore } from "@/canvas/canvasStore";
-import { farAt, farStore } from "./farZoom";
+import { farAt } from "./farAt";
+import { farStore } from "./farZoom";
 
 const zoom = (value: number) => canvasStore.setState((s) => ({ view: { ...s.view, zoom: value } }));
 

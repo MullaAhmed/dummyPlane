@@ -20,6 +20,7 @@ export const settingsMessages = defineMessages({
     skills: "Skills",
     plugins: "Plugins",
     library: "Library",
+    worktrees: "Worktrees",
     menus: "Menus",
   },
   /** Under a section's name, in the page's header: what the section holds. */
@@ -32,6 +33,7 @@ export const settingsMessages = defineMessages({
     skills: "Procedures for one kind of work, for the agents of this repo",
     plugins: "Skills, subagents, servers and hooks, packed together for an agent to load",
     library: "Plugins, skills, presets and fleet types in this project's files, for everyone on it",
+    worktrees: "The folders agents and chats work in apart from yours, and which can be removed",
     /** `key`: the function palette's own shortcut, as the app registers it. */
     menus: (key: string) => `Pin, hide and move what each ring and menu shows; what you hide stays in the function palette (${key})`,
   },

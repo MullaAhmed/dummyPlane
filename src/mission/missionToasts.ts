@@ -13,9 +13,10 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
+import { isCoveredByCard } from "@/nodes/far/covered";
+import { FAR_IN, FAR_OUT } from "@/nodes/far/farAt";
 import { bodyRoom, footLift } from "./footLift";
 import { memberOf } from "./store";
-import { farStore } from "@/nodes/far/farZoom";
 
 /**
  * The toasts a mission leaves on screen until they are dealt with (`duration: Infinity`): a question to the user
@@ -139,7 +140,8 @@ function footInSight(fleetId: string): boolean {
   if (!api || !element) return false;
   const { scrollX, scrollY, zoom, width, height, offsetTop } = api.getAppState();
   // From afar the Fleet is its card (nodes/far): the panel, and the answers it asks for, are under it.
-  if (farStore.getState().far) return false;
+  // Read from the zoom, as the card is drawn a moment after it; between the two edges, from whether it is drawn.
+  if (zoom.value < FAR_IN || (zoom.value <= FAR_OUT && isCoveredByCard(fleetId))) return false;
   const left = (element.x + scrollX) * zoom.value;
   const right = (element.x + element.width + scrollX) * zoom.value;
   const drawn = drawnFootBottom(fleetId, element, { scrollY, zoom: zoom.value, height, offsetTop: offsetTop ?? 0 });
