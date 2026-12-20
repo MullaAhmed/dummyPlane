@@ -1,8 +1,8 @@
 import type { EngineConnection } from "./connection";
 import type { FeedInput } from "./feed";
-import type { ChatState, Raw } from "./reducer";
-import type { ThreadRequests } from "./requests";
-import type { RewindCheckpoint, RewindRun, RewindTurnItem } from "./rewind";
+import { isSettled, type ChatState, type Raw } from "./reducer";
+import { pendingRequests, type PendingRequests, type ThreadRequests } from "./requests";
+import { rewindTargets, type RewindCheckpoint, type RewindRun, type RewindTarget, type RewindTurnItem } from "./rewind";
 import { detailOf, failed, type StepDetail } from "./toolResult";
 
 /**
@@ -64,8 +64,25 @@ export function rewindInput(state: ChatState): { runs: RewindRun[]; checkpoints:
   };
 }
 
+/**
+ * The approvals and questions the chat waits on the person for. One whose run settled (stopped while it asked) waits on
+ * nothing, whatever the engine left its status at.
+ */
+export function waitingOn(threadId: string, state: ChatState): PendingRequests {
+  const standing = ({ requestId }: { requestId: string }) => {
+    const run = state.runs[state.requestRuns[requestId] ?? ""];
+    return !run || !isSettled(run.status);
+  };
+  const { approvals, questions } = pendingRequests(threadRequests(threadId, state));
+  // A question answered by a message outlives its run: the agent reads it when it goes on.
+  return { approvals: approvals.filter(standing), questions: questions.filter((question) => question.viaMessage || standing(question)) };
+}
+
+/** The person's messages that can be gone back to, by message id, and where each goes. */
+export const rewindable = (state: ChatState): Record<string, RewindTarget> => rewindTargets(rewindInput(state));
+
 /** A turn item as `./toolResult.ts` reads it: a search keeps its words and its results under names of its own. */
-const asStep = (item: Raw) => (item.type === "file_search" ? { type: "file_search", input: item.pattern, output: item.results } : { type: text(item.type) ?? "", input: item.input, output: item.output });
+const asStep = (item: Raw) => (item.type === "file_search" || item.type === "web_search" ? { type: item.type, input: item.pattern, output: item.results } : { type: text(item.type) ?? "", input: item.input, output: item.output });
 
 /**
  * What there is to see in a step when it is opened; null for nothing. An output the engine held back, for its length, is

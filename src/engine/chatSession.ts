@@ -5,8 +5,10 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { chatAgentState, forgetChat, reflectChat } from "./agentState";
 import { chatOf, chatStore, sendingOf, type ChatLink } from "./chatStore";
 import { messageOf, type EngineCallError } from "./connection";
+import { waitingOn } from "./chatView";
 import { ensureProject, modelSelection } from "./engine";
 import { followStream } from "./follow";
+import { engineGetting } from "./getting";
 import { engineLink } from "./link";
 import { engineMessages } from "./messages";
 import { activeRun, applyItem, emptyChat, holdsMessage, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed, withUnsent } from "./reducer";
@@ -71,6 +73,9 @@ let watching = false;
 function watchAgents() {
   if (watching) return;
   watching = true;
+  engineGetting.subscribe(() => {
+    for (const session of sessions.values()) hear(session, engineLink.link);
+  });
   chatStore.subscribe((state, previous) => {
     for (const nodeId of sessions.keys()) {
       const link = state.links[nodeId];
@@ -114,7 +119,7 @@ export function closeChat(nodeId: string) {
   const run = activeRun(chatOf(nodeId));
   if (session && run) {
     void engineLink.connection
-      ?.call("orchestration.dispatchCommand", { type: "run.interrupt", commandId: crypto.randomUUID(), threadId: session.threadId, runId: run.id })
+      ?.call("orchestration.dispatchCommand", { type: "run.interrupt", commandId: crypto.randomUUID(), threadId: session.threadId, runId: run.id, holdQueue: true })
       .catch((error: unknown) => console.warn("closed chat's run not stopped", error));
   }
   if (session) end(session);
@@ -132,6 +137,8 @@ function end(session: Session) {
   if (sessions.get(session.nodeId) === session) sessions.delete(session.nodeId);
 }
 
+const FAILED = new Set<ChatLink["state"] | undefined>(["error", "missing", "getFailed"]);
+
 /** What the app's link to the engine means for this chat. */
 function hear(session: Session, link: EngineLink) {
   if (session.over) return;
@@ -143,7 +150,9 @@ function hear(session: Session, link: EngineLink) {
     setLink(session.nodeId, failedLink(link.error));
   } else if (link.phase === "waiting" && link.error !== null) {
     setLink(session.nodeId, failedLink(link.error));
-  } else if (links[session.nodeId]?.state !== "error" && links[session.nodeId]?.state !== "missing") {
+  } else if (engineGetting.getState().now) {
+    setLink(session.nodeId, { state: "getting", ...engineGetting.getState().now! });
+  } else if (!FAILED.has(links[session.nodeId]?.state)) {
     // A failure stays in view through the next tries, until one succeeds.
     setLink(session.nodeId, { state: session.met ? "reconnecting" : "connecting" });
   }
@@ -155,9 +164,32 @@ function failedLink(error: unknown): ChatLink {
   if (path !== null) return { state: "missing", path };
   const [, code, detail] = /^engine-(\w+):\s*([\s\S]*)$/.exec(messageOf(error)) ?? [];
   const t = messages(engineMessages);
+  if (code === "fetch") return { state: "getFailed", reason: whyNotGot(detail) };
   if (code === "owned") return { state: "error", message: t.owned };
   if (code === "version") return { state: "error", message: `${t.version} (${detail})` };
   return { state: "error", message: detail ?? messageOf(error) };
+}
+
+/** Why the engine could not be got, from the one word its error starts with (`agents::engine_fetch`). */
+function whyNotGot(detail: string): string {
+  const t = messages(engineMessages).notGot;
+  const [, word, rest] = /^(\w+)\s*([\s\S]*)$/.exec(detail) ?? [];
+  switch (word) {
+    case "offline":
+      return t.offline;
+    case "cut":
+      return t.cut;
+    case "wrong":
+      return t.wrong;
+    case "refused":
+      return t.refused(rest);
+    case "room":
+      return t.room(rest);
+    case "disk":
+      return t.disk(rest);
+    default:
+      return detail;
+  }
 }
 
 async function setUp(session: Session) {
@@ -248,11 +280,11 @@ const modelOf = (session: Session) => terminalOf(nodesStore.getState().nodes[ses
  * Sends one command about the chat's thread. False when the engine is out of reach, or refused it: its reason is then
  * said in the chat.
  */
-export async function command(nodeId: string, what: { type: string } & Record<string, unknown>): Promise<boolean> {
+export async function command(nodeId: string, what: { type: string } & Record<string, unknown>, commandId: string = crypto.randomUUID()): Promise<boolean> {
   const live = ready(nodeId);
   if (!live) return false;
   try {
-    await live.connection.call("orchestration.dispatchCommand", { ...what, commandId: crypto.randomUUID(), threadId: live.session.threadId });
+    await live.connection.call("orchestration.dispatchCommand", { ...what, commandId, threadId: live.session.threadId });
     return true;
   } catch (error) {
     chatStore.getState().update(nodeId, (chat) => withError(chat, messageOf(error)));
@@ -380,7 +412,12 @@ async function handOver(nodeId: string, message: SentMessage, how: How): Promise
  * the text is then back in the field, or stays in the chat as not sent when something else is being written.
  */
 export async function sendDraft(nodeId: string, how: How = {}): Promise<boolean> {
-  if (!ready(nodeId)) return false;
+  const live = ready(nodeId);
+  if (!live || !sendingOf(nodeId).field.text.trim()) return false;
+  // A message takes the place of an answer: the agent would otherwise wait on it, and the message behind the agent.
+  for (const { requestId } of waitingOn(live.session.threadId, chatOf(nodeId)).approvals) {
+    if (!(await answerChat(nodeId, requestId, "decline"))) return false;
+  }
   const { state, message } = send(sendingOf(nodeId), freshIds());
   if (!message) return false;
   chatStore.getState().setSending(nodeId, state);
@@ -457,7 +494,10 @@ export async function sendChatLine(nodeId: string, text: string): Promise<void> 
   if (!(await reachable(nodeId)) || !(await sendChat(nodeId, text))) throw new Error(messages(engineMessages).notSent);
 }
 
-/** Stops the run under way. The engine can take seconds to settle it: the chat reads Stopping until it does. */
+/**
+ * Stops the run under way, and holds what waits its turn: a message sent before the stop must not start right after it
+ * (`resumeQueue` lets it go on). The engine can take seconds to settle the run: the chat reads Stopping until it does.
+ */
 export async function stopChat(nodeId: string) {
   const live = ready(nodeId);
   const run = activeRun(chatOf(nodeId));
@@ -465,13 +505,16 @@ export async function stopChat(nodeId: string) {
   const { update } = chatStore.getState();
   update(nodeId, (chat) => withStopAsked(chat, run.id));
   try {
-    await live.connection.call("orchestration.dispatchCommand", { type: "run.interrupt", commandId: crypto.randomUUID(), threadId: live.session.threadId, runId: run.id });
+    await live.connection.call("orchestration.dispatchCommand", { type: "run.interrupt", commandId: crypto.randomUUID(), threadId: live.session.threadId, runId: run.id, holdQueue: true });
   } catch (error) {
     update(nodeId, (chat) => withError(withStopFailed(chat, run.id), messageOf(error)));
   }
 }
 
-/** Allow (`accept`) or Deny (`decline`) what the agent asked; false when the answer did not reach the engine. */
-export async function answerChat(nodeId: string, requestId: string, decision: "accept" | "decline"): Promise<boolean> {
-  return command(nodeId, { type: "runtime-request.respond", requestId, decision });
+/**
+ * Allow what the agent asked, this once (`accept`) or for the rest of the chat (`acceptForSession`), or Deny it
+ * (`decline`), with the person's words when the request takes them. False when the answer did not reach the engine.
+ */
+export async function answerChat(nodeId: string, requestId: string, decision: "accept" | "acceptForSession" | "decline", feedback?: string): Promise<boolean> {
+  return command(nodeId, { type: "runtime-request.respond", requestId, decision, ...(feedback ? { feedback } : {}) });
 }

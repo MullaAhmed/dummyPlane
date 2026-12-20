@@ -9,6 +9,8 @@ export const engineMessages = defineMessages({
   notSent: "The chat did not take the message",
   /** A message cut on its way, which the engine turned out not to have: it is back in the field, or waits in the chat. */
   notArrived: "The connection to the engine was lost, and your message did not arrive",
+  /** Going back to a message while a turn runs. */
+  stopFirst: "Stop the agent first",
   /** A change asked for while the engine is being reached again. */
   outOfReach: "The engine is out of reach for a moment: nothing was changed",
   /** Under a message that did not arrive while something else was being written. */
@@ -29,6 +31,15 @@ export const engineMessages = defineMessages({
   failed: "The chat could not reach the engine",
   /** The engine runs once on a PC's data: another dummyPlane has it (`engine-owned:`). */
   owned: "Another dummyPlane is using the engine. Close it, then retry",
+  /** Why this PC could not get the engine, which it downloads once for each version. */
+  notGot: {
+    offline: "This PC is offline, or cannot reach GitHub",
+    refused: (status: string) => `The download was refused (${status})`,
+    cut: "The download was cut",
+    wrong: "What came was not the engine: it was deleted",
+    room: (megabytes: string) => `There is not enough room on the disk: it needs ${megabytes} MB`,
+    disk: (detail: string) => `It could not be written on the disk: ${detail}`,
+  },
   /** Not the version this dummyPlane was made for (`engine-version:`). */
   version: "The engine is not the version this dummyPlane needs",
   retry: "Retry",

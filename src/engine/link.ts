@@ -20,8 +20,8 @@ export const engineLink = superviseEngine({
     }
   },
   // No engine where dummyPlane looks, its home held by another dummyPlane, or one of another version: trying again
-  // by itself would find the same.
-  isBlocked: (error) => /^engine-(missing|owned|version):/.test(messageOf(error)),
+  // by itself would find the same. One that could not be got is a large download: it starts again when the person asks.
+  isBlocked: (error) => /^engine-(missing|owned|version|fetch):/.test(messageOf(error)),
 });
 
 // A PC that slept, or a window out of sight, may hold a connection that died in silence.
