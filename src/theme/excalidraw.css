@@ -141,6 +141,32 @@
   pointer-events: auto;
 }
 
+/* A chat out of view. Excalidraw gives it `display: none`, which throws its layout away: each card that came back while
+   the canvas was panned had its whole conversation laid out anew, in one frame. Hidden this way it keeps it, and is as
+   hidden: no keyboard, no search and no screen reader finds it (chat/ChatBody.tsx leaves it unmeasured meanwhile). */
+@supports (content-visibility: hidden) {
+  .excalidraw .excalidraw__embeddable-container[style*="display: none"]:has([data-chat]) {
+    display: block !important;
+    content-visibility: hidden;
+  }
+  /* The size it was last seen at (chat/ChatCard.tsx), not the 0 px Excalidraw gives its box meanwhile. */
+  .excalidraw .excalidraw__embeddable-container[style*="display: none"] [data-chat] {
+    width: var(--dp-card-width);
+    height: var(--dp-card-height);
+  }
+}
+/* Read by the card alone: what it holds is not styled again when it is resized. */
+@property --dp-card-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --dp-card-height {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* The keyboard's mark inside a node is the house ring (accent at /70, 2 px), as it is off the canvas.
    Excalidraw's own sheet draws `.excalidraw button:focus-visible, … input:focus-visible` as a 1 px shadow
    in `--color-brand-hover` over a transparent outline, unlayered, so it outranks every utility: 1,142 of

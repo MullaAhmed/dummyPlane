@@ -17,7 +17,7 @@ export function keepChatWheel(root: HTMLElement, scroller: () => HTMLElement | n
     const modifier = event.ctrlKey || event.metaKey || event.shiftKey;
     const box = scroller();
     if (modifier || !sameGesture(last, sample)) {
-      owned = !modifier && !startsSideways(event.deltaX, event.deltaY) && box !== null && box.scrollHeight > box.clientHeight && !coveredByCard(root) && over(root, event);
+      owned = !modifier && !startsSideways(event.deltaX, event.deltaY) && inView(root) && box !== null && box.scrollHeight > box.clientHeight && !coveredByCard(root) && over(root, event);
     }
     last = sample;
     if (!owned || !box) return;
@@ -30,6 +30,12 @@ export function keepChatWheel(root: HTMLElement, scroller: () => HTMLElement | n
   canvas.addEventListener("wheel", onWheel, { capture: true, passive: false });
   return () => canvas.removeEventListener("wheel", onWheel, { capture: true });
 }
+
+/**
+ * A chat out of view keeps its size and its layout, in the canvas's top left corner (theme/excalidraw.css): by its box
+ * alone, a wheel there would scroll it unseen, and the canvas would not move.
+ */
+const inView = (root: HTMLElement) => root.checkVisibility?.() !== false;
 
 /** The event is over the chat: its target is in it (the active node), else the pointer is in its box. */
 function over(root: HTMLElement, event: WheelEvent): boolean {

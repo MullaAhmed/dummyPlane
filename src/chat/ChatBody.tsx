@@ -120,11 +120,14 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
   const inner = useRef<HTMLDivElement>(null);
   const blocks = useBlocks(rows);
   const undrawn = useUndrawn(blocks.length);
+  // A card panned out of view has no size, and is not laid out: at 0 px it would read as at its bottom, and whoever was
+  // reading further up would find themselves there when it comes back. It is looked at again once it is seen.
+  const seen = () => box.current !== null && box.current.checkVisibility?.() !== false;
   const stay = () => {
-    if (box.current && atBottom.current) box.current.scrollTop = box.current.scrollHeight;
+    if (box.current && atBottom.current && seen()) box.current.scrollTop = box.current.scrollHeight;
   };
   const look = () => {
-    if (!box.current) return;
+    if (!box.current || !seen()) return;
     const { scrollHeight, scrollTop, clientHeight } = box.current;
     atBottom.current = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM_PX;
     setAway(!atBottom.current);
