@@ -170,15 +170,23 @@ are from their documentation.
   work goes on with what it started with.
 - The engine hands the settings over on the command line, which Windows limits. Past 24,000 characters the list of what may go unasked is
   dropped first, so the chat asks more, never less; past it still, the chat says why it does not start.
-- Of the project's variables, `T3CODE_*` are left out there, approved or not: they say which chat the delete guard hears. An approved
-  proxy goes on: a company's chat may reach its model by it alone.
+- Of the project's variables, `T3CODE_*` and `*_PROXY` are left out there, approved or not: the first say which chat the delete guard
+  hears, the others may send its question elsewhere (below).
 - A prompt you schedule in the engine runs without a message of the app's: it goes by the look of the chat's last turn.
 
-**A proxy does not lose the delete guard** (Claude Code 2.1.353, a stand-in for the model). With `HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy` or
-`ALL_PROXY` from the project, your own settings or the PC, or written in `settings.local.json` while it ran, the hook to `127.0.0.1` was
-heard each time and the command refused, for the hook of a terminal and that of a chat. The calls to the model did go to the proxy,
-even those to `127.0.0.1`. So nothing is set against it. Two things beside it:
+**What can take the delete guard away in Claude Code 2.1.353.** The guard is a hook, and a hook that does not arrive lets the command run.
+Claude Code takes its settings files up while it runs, and an agent can write its project's.
 
+- **A list of addresses** (`allowedHttpHookUrls`) without the app's: the hook was not sent, also when the list was written while it ran.
+  Claude Code joins the lists of all files, so the app's address is now in the settings of every start, held or not. Where nobody set
+  a list, `*` stands beside it and other hooks go on as before. A list of the variables hooks may send (`httpHookAllowedEnvVars`)
+  is met the same way, as a chat's hook names its chat by one.
+- These two, `sandbox.network`, a proxy and `T3CODE_*` in a project's settings wait like what gives rights, and the line says "It can
+  switch off dummyPlane's check before deletes". Of a sandbox that waits, the refused domains go on, but for those that name this PC.
+  What a sandbox's network rules do to the hook is not tried: there is no such sandbox on Windows.
+- **A proxy: open.** Run as `claude -p`, the hook to `127.0.0.1` went straight there with each of `HTTP_PROXY`, `HTTPS_PROXY` and
+  `ALL_PROXY`, the proxy alive or dead. Through the engine, a dead `HTTP_PROXY` of the project did lose it, and the command ran. Why
+  the two differ is not known yet.
 - The status line's `curl` did follow such a variable, and sent the app's token to the proxy. Its config now says `noproxy`.
 - `T3CODE_THREAD_ID` in a project's settings replaces the chat's own, and Claude Code takes it up while it runs. So the guard keeps to
   the chat a session was first heard as, which is before it could write one; its sub-agents are heard under the same session. A call

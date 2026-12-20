@@ -20,6 +20,51 @@ const NOTIFICATIONS: &str =
 /// What a fleet and a Manager are denied: they read the repository and run nothing in it.
 const READ_ONLY_DENIED: [&str; 5] = ["Edit", "Write", "NotebookEdit", "Bash", "PowerShell"];
 
+/// The key of the addresses hooks may call, and the one that stands for all of them.
+const HOOK_ADDRESSES: &str = "allowedHttpHookUrls";
+const ANYWHERE: &str = "*";
+
+/// The addresses the hooks of a session may call: ours, whatever a file says. A list without it, which an agent can write
+/// into its project's settings, has Claude send the delete guard nothing and run the command, from its next call on. Claude
+/// joins the lists of all files, so ours stays (tried on 2.1.353). And anywhere else, as without a list; `HookLimits`
+/// takes that back.
+pub fn hook_addresses(url: &str) -> Value {
+    let ours: Vec<&str> = url.split('/').take(3).collect();
+    json!([format!("{}/*", ours.join("/")), ANYWHERE])
+}
+
+/// What the settings a session reads limit their hooks to, as it starts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HookLimits {
+    /// Some file lists the addresses.
+    pub addresses: bool,
+    /// Some file lists the variables hooks may send.
+    pub variables: bool,
+}
+
+impl HookLimits {
+    pub fn of(files: &[Value]) -> HookLimits {
+        let set = |key: &str| files.iter().any(|file| file[key].is_array());
+        HookLimits {
+            addresses: set(HOOK_ADDRESSES),
+            variables: set("httpHookAllowedEnvVars"),
+        }
+    }
+
+    /// Leaves those limits as they are in `settings` (`hook_addresses`), but for our own hooks: `sends` is the variable
+    /// they name a chat with.
+    pub fn keep(self, settings: &mut Value, sends: Option<&str>) {
+        if let Some(addresses) = settings[HOOK_ADDRESSES].as_array_mut()
+            && self.addresses
+        {
+            addresses.retain(|address| address != ANYWHERE);
+        }
+        if let Some(variable) = sends.filter(|_| self.variables) {
+            settings["httpHookAllowedEnvVars"] = json!([variable]);
+        }
+    }
+}
+
 pub fn settings_json(url: &str, role: Role) -> Value {
     let hook = json!({ "type": "http", "url": url, "timeout": 2 });
     let every = json!([{ "hooks": [hook] }]);
@@ -65,6 +110,7 @@ pub fn settings_json(url: &str, role: Role) -> Value {
         // the interface says once (`hooks_off_by`). Claude Code 2.1.353 has no way to keep only ours on: it takes no
         // hooks from `--managed-settings`, and the file it does take them from is the whole PC's.
         "disableAllHooks": false,
+        HOOK_ADDRESSES: hook_addresses(url),
     })
 }
 
@@ -293,16 +339,18 @@ pub fn write(
     let grants = Grants {
         permission,
         linear: false,
+        hooks: HookLimits::default(),
     };
     write_with(dir, node_id, url, role, status, grants, None, None, None)
 }
 
 /// What a session is given beyond its role: a mission's permission, and Linear's read tools for a
-/// fleet whose night reads its tickets there.
+/// fleet whose night reads its tickets there. And what the user's and the project's files limit their hooks to.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Grants {
     pub permission: Option<Permission>,
     pub linear: bool,
+    pub hooks: HookLimits,
 }
 
 /// A terminal's own settings (`extensions::settings_patch`, a sub-agent's pick) with its output style added:
@@ -344,6 +392,7 @@ pub fn write_with(
     std::fs::create_dir_all(dir)?;
     let path = dir.join(format!("{node_id}.json"));
     let mut settings = settings_json(url, role);
+    grants.hooks.keep(&mut settings, None);
     apply_permission(&mut settings, grants.permission, role);
     if grants.linear {
         allow_linear(&mut settings);
@@ -698,6 +747,56 @@ mod tests {
             command.starts_with("'C:/Program Files/Git/bin/bash.exe' "),
             "{command}"
         );
+    }
+
+    /// Claude joins the lists of every file: ours in each session's settings, our hooks are heard whatever the others say.
+    #[test]
+    fn no_list_of_addresses_takes_our_hooks_away() {
+        let url = "http://127.0.0.1:4242/hook/claude/n1?t=k&scope=%2Fw";
+        let kept = |files: &[Value], sends: Option<&str>| {
+            let mut settings = settings_json(url, Role::Agent);
+            HookLimits::of(files).keep(&mut settings, sends);
+            (
+                settings["allowedHttpHookUrls"].clone(),
+                settings["httpHookAllowedEnvVars"].clone(),
+            )
+        };
+        // No list anywhere: every other hook goes on as it did.
+        let all = json!(["http://127.0.0.1:4242/*", "*"]);
+        assert_eq!(kept(&[json!({})], Some("ID")), (all.clone(), Value::Null));
+        // One that a file holds keeps its say on the others.
+        let ours = json!(["http://127.0.0.1:4242/*"]);
+        for list in [json!([]), json!(["https://example.com/*"])] {
+            let file = json!({ "allowedHttpHookUrls": list });
+            assert_eq!(kept(&[json!({}), file], None), (ours.clone(), Value::Null));
+        }
+        let file = json!({ "httpHookAllowedEnvVars": [] });
+        let variables = kept(std::slice::from_ref(&file), Some("ID"));
+        assert_eq!(variables, (all.clone(), json!(["ID"])));
+        assert_eq!(kept(&[file], None), (all, Value::Null));
+
+        // The files of a start, and what is written for it.
+        let dir = tempfile::tempdir().unwrap();
+        let grants = Grants {
+            hooks: HookLimits {
+                addresses: true,
+                variables: false,
+            },
+            ..Grants::default()
+        };
+        let path = write_with(
+            dir.path(),
+            "n1",
+            url,
+            Role::Agent,
+            None,
+            grants,
+            None,
+            None,
+            None,
+        );
+        let read: Value = serde_json::from_slice(&std::fs::read(path.unwrap()).unwrap()).unwrap();
+        assert_eq!(read["allowedHttpHookUrls"], ours);
     }
 
     #[test]

@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::claude_settings::config_dir_for;
+use super::claude_settings::{HookLimits, config_dir_for};
 use crate::library::hold::ClaudeHold;
 use crate::skills;
 
@@ -164,6 +164,11 @@ impl Places {
             plugins,
             hold: ClaudeHold::default(),
         })
+    }
+
+    /// What these files limit their hooks to.
+    pub fn hook_limits(&self) -> HookLimits {
+        HookLimits::of(&self.settings())
     }
 
     /// User, project, then local settings: a later file wins.

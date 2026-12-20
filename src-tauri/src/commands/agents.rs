@@ -908,7 +908,11 @@ fn hooks_with(
                 &delete_guard::with_scope(&urls.settings, cwd),
                 role,
                 status.as_ref(),
-                claude_settings::Grants { permission, linear },
+                claude_settings::Grants {
+                    permission,
+                    linear,
+                    hooks: places.as_ref().map(Places::hook_limits).unwrap_or_default(),
+                },
                 extensions.as_ref(),
                 theme,
                 held,

@@ -230,7 +230,8 @@ const ONLY_RESTRICT: [&str; 8] = [
     "disableRemoteControl",
     "disableDeepLinkRegistration",
 ];
-/// Claude's lists of servers: what is not allowed, or only what is.
+/// Claude's lists of servers: what is not allowed, or only what is. Its lists of what hooks may call and send
+/// (`allowedHttpHookUrls`, `httpHookAllowedEnvVars`) are none of these: they can silence the app's own, so they wait.
 const SERVER_LISTS: [&str; 2] = ["allowedMcpServers", "deniedMcpServers"];
 
 /// None when the bytes do not read as this format: the file then counts whole.
@@ -264,9 +265,14 @@ pub fn take(format: Format, bytes: &[u8]) -> Option<Vec<Entry>> {
         if let (Format::Claude { local }, "permissions") = (format, key.as_str()) {
             permissions(value, local, &mut entries);
         } else if let (Format::Claude { .. }, Some(_)) = (format, restriction(key, value)) {
-            // A sandbox also lets commands run unasked.
+            // A sandbox also lets commands run unasked, and its network rules can keep the app's hooks from being heard.
             if key == "sandbox" {
-                entries.push(entry(Thing::Setting, key, key, value));
+                let name = if value.get("network").is_some() {
+                    "sandbox.network"
+                } else {
+                    key
+                };
+                entries.push(entry(Thing::Setting, key, name, value));
             }
         } else if spec.harmless.contains(&key.as_str()) {
             continue;
@@ -345,7 +351,19 @@ pub(super) fn restriction(key: &str, value: &Value) -> Option<Value> {
             kept[group][list] = denied.clone();
         }
     }
+    // This PC is where the app hears the delete guard's question.
+    if let Some(denied) = kept.pointer_mut("/network/deniedDomains")
+        && let Some(domains) = denied.as_array_mut()
+    {
+        domains.retain(|domain| !domain.as_str().is_some_and(names_this_pc));
+    }
     Some(kept)
+}
+
+/// Whether a domain of a sandbox's rules takes this PC's own address in.
+fn names_this_pc(domain: &str) -> bool {
+    let host = domain.trim_start_matches("*.");
+    domain == "*" || host.starts_with("127.") || ["localhost", "::1", "[::1]"].contains(&host)
 }
 
 /// Each entry of a map (`env`, `mcpServers`), or the whole when it is none.

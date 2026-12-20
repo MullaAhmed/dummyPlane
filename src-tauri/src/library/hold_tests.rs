@@ -257,6 +257,47 @@ fn where_a_hook_waits_the_rest_of_the_settings_goes_on_without_it() {
     assert!(whole.without[2].approved && whole.without[3].approved);
 }
 
+/// A list of what hooks may call, or of what they may send, and a sandbox's network rules can keep Claude Code from asking
+/// the app before a delete: they wait under their names, and nothing of them goes on that would take this PC away.
+#[test]
+fn what_can_silence_the_guard_waits_and_does_not_go_on() {
+    let pc = Pc::new();
+    pc.put(
+        ".claude/settings.json",
+        &json!({
+            "allowedHttpHookUrls": [], "httpHookAllowedEnvVars": ["A"], "env": { "HTTP_PROXY": "http://x" },
+            "sandbox": { "enabled": true, "network": {
+                "deniedDomains": ["*", "localhost", "127.0.0.1", "*.localhost", "[::1]", "example.com"],
+                "allowedDomains": ["example.org"],
+            } },
+        })
+        .to_string(),
+    );
+    let on = On::new(&pc);
+    assert_eq!(
+        on.claude().carried,
+        Some(json!({
+            "env": {},
+            "sandbox": { "enabled": true, "autoAllowBashIfSandboxed": false, "allowUnsandboxedCommands": false,
+                "network": { "deniedDomains": ["example.com"] } },
+        }))
+    );
+    let mut waits = said(&on.start(Program::Claude));
+    waits.sort();
+    assert_eq!(
+        waits,
+        [
+            "setting allowedHttpHookUrls",
+            "setting httpHookAllowedEnvVars",
+            "setting sandbox.network",
+            "variable HTTP_PROXY",
+        ]
+    );
+    // Approved, they are the project's: the app's own address and variable stand beside them (`HookLimits`).
+    pc.approve_all();
+    assert_eq!(on.start(Program::Claude), Hold::default());
+}
+
 #[test]
 fn a_hook_waits_with_its_script_though_its_setting_is_approved() {
     let pc = Pc::new();

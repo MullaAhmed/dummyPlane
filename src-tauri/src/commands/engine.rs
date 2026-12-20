@@ -132,11 +132,20 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
         })?
         .unwrap_or_default();
     copy_skills(kits, spec, added.settings.as_ref(), &hold);
+    let folder = (spec.held.as_ref().map(|held| held.folder.as_path()))
+        .or(spec.choices.as_ref().map(|choices| choices.cwd.as_path()))
+        .or(spec.project.as_deref());
+    let config_dir = (spec.choices.as_ref()).and_then(|choices| choices.config_dir.as_deref());
+    let limits = folder
+        .and_then(|folder| Places::of(folder, config_dir))
+        .map(|places| places.hook_limits())
+        .unwrap_or_default();
     Ok(Composed {
         prompt: told(app, spec, added.rules.as_deref(), &hold),
         added: added.settings,
         servers: added.servers,
         hold,
+        limits,
     })
 }
 
