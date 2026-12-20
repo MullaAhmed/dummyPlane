@@ -19,6 +19,8 @@ interface Draft {
 }
 
 const drafts = new Map<string, Draft>();
+/** How many times the user pressed Enter in each terminal, outside a dialog: one more may answer what its agent asked. */
+const sent = new Map<string, number>();
 /** When each terminal last got a lone Escape: a second one right after clears the prompt (Claude's "Esc twice to clear"). */
 const lastEscape = new Map<string, number>();
 /** Two Escapes within this make one "clear". */
@@ -50,6 +52,8 @@ export function trackInput(nodeId: string, data: string, now = Date.now()) {
   if (isEscape(data)) return;
   for (const char of data) {
     // Enter sends; Ctrl+C and Ctrl+U clear what is written (Ctrl+D with text deletes, on an empty line it leaves).
+    // With no draft too: a suggestion taken with Tab, or a line brought back with the arrows, writes none.
+    if (char === "\r") sent.set(nodeId, (sent.get(nodeId) ?? 0) + 1);
     if (char === "\r" || char === "\x03" || char === "\x15") drafts.delete(nodeId);
     // Backspace, Ctrl+H, Ctrl+W (a word, counted as one: a draft cut to nothing by words leaves a count that Enter or
     // the idle time then ends).
@@ -64,6 +68,11 @@ function edit(nodeId: string, by: number, now: number) {
   const length = Math.max(0, (drafts.get(nodeId)?.length ?? 0) + by);
   if (length === 0) drafts.delete(nodeId);
   else drafts.set(nodeId, { length, at: now });
+}
+
+/** How many times the user pressed Enter in the terminal, a dialog's answers apart: it changes when they send something. */
+export function enterCount(nodeId: string): number {
+  return sent.get(nodeId) ?? 0;
 }
 
 /** Whether the user has text written in the terminal that nothing has sent or cleared, and has not left it for `DRAFT_IDLE_MS`. */

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 mod agent_worktree;
 mod skills;
 pub(crate) mod warm;
-pub use agent_worktree::{MADE_BY, Made, make};
+pub use agent_worktree::{MADE_BY, Made, make, project_folders};
 pub use skills::Selection;
 use warm::Filling;
 

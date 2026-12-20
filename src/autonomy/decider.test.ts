@@ -9,8 +9,10 @@ import { sceneAccess } from "@/agents/sceneAccess";
 import { pulseWire } from "@/agents/talkWires";
 import { addTerminal } from "@/agents/terminals";
 import { isDeciderWire } from "@/agents/wires";
+import { canvasStore } from "@/canvas/canvasStore";
 import { createGroupFrame } from "@/canvas/groups";
 import { createNodeElement } from "@/canvas/nodeElement";
+import { buildSpawnSpec } from "@/nodes/terminal/launch";
 import { ptySendText } from "@/ipc/pty";
 import { whenReady } from "@/mission/ready";
 import { freshText } from "@/nodes/terminal/registry";
@@ -19,10 +21,22 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { wakeFinished } from "@/agents/finishedStop";
-import { autonomousOf, DECLINE_SETTLE_MS, handOver, heldLines, installDeciderWatch, installDeciderWires, isAutonomous, resetDeciders, RETRY_MS, syncDeciderWires } from "./decider";
+import {
+  autonomousOf,
+  createDeciderHomeWatch,
+  DECLINE_SETTLE_MS,
+  handOver,
+  heldLines,
+  installDeciderWatch,
+  installDeciderWires,
+  isAutonomous,
+  resetDeciders,
+  RETRY_MS,
+  syncDeciderWires,
+} from "./decider";
 
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { warning: vi.fn() }) }));
-vi.mock("@/agents/terminals", () => ({ addTerminal: vi.fn() }));
+vi.mock("@/agents/terminals", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/agents/terminals")>()), addTerminal: vi.fn() }));
 vi.mock("@/agents/finishedStop", () => ({ wakeFinished: vi.fn(() => Promise.resolve(true)) }));
 vi.mock("@/agents/sceneAccess", () => ({ sceneAccess: vi.fn(() => null) }));
 vi.mock("@/agents/closedNode", () => ({ isClosedNode: vi.fn(() => false) }));
@@ -42,7 +56,7 @@ vi.mock("@/nodes/terminal/registry", () => ({
   relaunchTerminal: vi.fn(() => Promise.resolve()),
   isLiveInRust: vi.fn(() => false),
 }));
-vi.mock("@excalidraw/excalidraw", () => ({}));
+vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "i", NEVER: "n" }, newElementWith: (e: object, patch: object) => ({ ...e, ...patch }) }));
 
 const create = (id: string, extra: Record<string, unknown> = {}, workspaceId = "w1") =>
   nodesStore.getState().create(id, {
@@ -126,6 +140,22 @@ describe("opening the Decider", () => {
       ["decider-1", "[dummyPlane] Odin waits"],
     ]);
     expect(heldLines("w1")).toEqual([]);
+  });
+
+  it("is a terminal that asks nothing beside a terminal and beside a chat alike", async () => {
+    await create("sif", { autonomous: true, engine: { threadId: "t-sif", model: "m" } }, "w3");
+    for (const beside of ["thor", "sif"]) {
+      resetDeciders();
+      vi.mocked(addTerminal).mockClear();
+      handOver(beside, `${beside} waits`, stands);
+      await flush();
+      const payload = vi.mocked(addTerminal).mock.calls[0][1];
+      expect(payload.engine).toBeUndefined();
+      // Rust starts a Claude so marked with `--permission-mode dontAsk`, in both shapes of the launch.
+      const spec = buildSpawnSpec(payload, "new");
+      expect(spec.claude?.decider).toBe(true);
+      expect(spec.launch?.decider).toBe(true);
+    }
   });
 
   it("opens a Decider of its own for each workspace", async () => {
@@ -349,6 +379,105 @@ describe("the Decider's wires", () => {
     expect(typed()).toEqual([["old", "[dummyPlane] Thor waits"]]);
     expect(pulseWire).toHaveBeenCalledWith("thor", "old");
     expect(wires()).toContainEqual(["old", "thor"]);
+  });
+});
+
+describe("the Decider follows its agents' group", () => {
+  let scene: ExcalidrawElement[] = [];
+  let version = 0;
+  const rest = { selectedElementsAreBeingDragged: false, selectedElementIds: {}, isResizing: false, isRotating: false, newElement: null, editingFrame: null };
+  const dragging = { ...rest, selectedElementsAreBeingDragged: true, selectedElementIds: { old: true } };
+  let gesture: typeof rest = rest;
+  const updateScene = vi.fn((next: { elements: ExcalidrawElement[]; captureUpdate: string }) => void (scene = next.elements));
+  const group = (id: string, x: number) => ({ ...createGroupFrame({ x, y: -100, width: 1600, height: 1000 }, id, { role: "general", pantheon: "norse" }), id }) as unknown as ExcalidrawElement;
+  const terminal = (id: string, x: number) => ({ ...createNodeElement("terminal", { x, y: 0 }), id }) as unknown as ExcalidrawElement;
+  const move = (id: string, frameId: string | null) => void (scene = scene.map((e) => (e.id === id ? { ...e, frameId } : e)));
+  const frameOf = (id: string) => scene.find((e) => e.id === id)!.frameId;
+  let watch: ReturnType<typeof createDeciderHomeWatch>;
+
+  /** The canvas tells the watch of a change, then a frame passes. */
+  const change = async (now = rest) => {
+    gesture = now;
+    watch(scene, now as never, ++version);
+    await vi.advanceTimersByTimeAsync(20);
+  };
+  /** The user drags the Decider into `frameId` (null: out of its group) and lets go. */
+  const drag = async (frameId: string | null) => {
+    await change(dragging);
+    move("old", frameId);
+    await change();
+  };
+
+  beforeEach(async () => {
+    await existing();
+    scene = [group("asgard", 0), group("vanir", 4000), terminal("thor", 40), terminal("old", 9000)];
+    version = 0;
+    updateScene.mockClear();
+    canvasStore.setState({ api: { getSceneElementsIncludingDeleted: () => scene, getAppState: () => gesture, updateScene } as never });
+    vi.mocked(sceneAccess).mockImplementation(() => ({ shown: true, elements: () => scene, write: vi.fn() }));
+    watch = createDeciderHomeWatch("w1");
+    await change();
+  });
+
+  afterEach(() => {
+    canvasStore.setState({ api: null });
+    vi.mocked(sceneAccess).mockReset().mockReturnValue(null);
+  });
+
+  it("joins the group its agent gets later, and the one the agent moves to, with no undo entry", async () => {
+    expect(updateScene).not.toHaveBeenCalled();
+    move("thor", "asgard");
+    await change();
+    expect(frameOf("old")).toBe("asgard");
+    move("thor", "vanir");
+    await change();
+    expect(frameOf("old")).toBe("vanir");
+    expect(updateScene.mock.calls.map(([next]) => next.captureUpdate)).toEqual(["n", "n"]);
+  });
+
+  it("does not move while a drag goes on", async () => {
+    move("thor", "asgard");
+    await change({ ...rest, selectedElementsAreBeingDragged: true, selectedElementIds: { thor: true } });
+    expect(updateScene).not.toHaveBeenCalled();
+    await change();
+    expect(frameOf("old")).toBe("asgard");
+  });
+
+  it("stays out of the group the user dragged it out of", async () => {
+    move("thor", "asgard");
+    await change();
+    await drag(null);
+    move("thor", "vanir");
+    await change();
+    expect(frameOf("old")).toBeNull();
+  });
+
+  it("stays in the group the user dragged it into", async () => {
+    await drag("vanir");
+    move("thor", "asgard");
+    await change();
+    expect(frameOf("old")).toBe("vanir");
+  });
+
+  it("follows again once the drag is undone", async () => {
+    move("thor", "asgard");
+    await change();
+    await drag(null);
+    move("old", "asgard");
+    await change();
+    move("thor", "vanir");
+    await change();
+    expect(frameOf("old")).toBe("vanir");
+  });
+
+  it("takes a drag of its whole group for no placing of the user's", async () => {
+    move("thor", "asgard");
+    await change();
+    await change({ ...dragging, selectedElementIds: { old: true, asgard: true } });
+    await change();
+    move("thor", "vanir");
+    await change();
+    expect(frameOf("old")).toBe("vanir");
   });
 });
 

@@ -47,10 +47,15 @@ user for input, and the smartest model available decides."*
   recognised by a payload mark (`TerminalPayload.decider?: true` or a role), never by its name.
 - Claude, on **the smartest model**: one constant in `src/autonomy/` (`claude-fable-5-2`, "Fable 5.2"), not read
   from the level router (the router is being removed on another branch). Its effort at its highest.
-- It must not edit files: its brief says so, and it runs in the Ask permission mode so an edit would wait for the
-  user rather than happen. Its launch says so with a flag of its own (`--permission-mode default`, `decider` in the
-  launch block): Ask passes none for other agents, and the mode of the user's settings (auto, say) applied to it
-  until 2026-12-17.
+- It must not edit files, nor wait on the user for a tool of its own (2026-12-21: until then it ran in the Ask mode,
+  and on 2026-12-20 its permission prompt for a search outside its folder handed the user the question it was
+  deciding). Its launch says so (`decider` in the launch block): `--permission-mode dontAsk`, which refuses at once what
+  would ask, the delete guard's asks included, and never the mode of the user's settings (auto, say, which applied to
+  it until 2026-12-17). Its settings allow it to read and search the project's checkout and worktrees
+  (`claude_settings::read_rules`), never a drive's root or the home folder, nor what removed worktrees left in `.kept`
+  and `.trash`; its system prompt and brief tell it to
+  decide with what it has when refused, as Claude's refusal alone says to stop and ask. What the user's own settings
+  allow without asking stays allowed. It is a terminal also beside an autonomous chat.
 - Its brief (its first task): the user is away and trusts it to decide as they would; for each agent handed to it,
   read the dialog (`answer_dialog` without an option), read enough of the agent's work (its screen via `read_agent`,
   the repo read-only) to decide, pick the option that keeps the work moving and is safe and reversible, and write one
@@ -126,7 +131,10 @@ Installed at boot beside `installWaitingAlerts`. It hears activity changes and f
   what to do instead; that rest is handed back within 15 minutes, whatever the screen says).
 - **The turn-end question is read from the agent's screen** (`src/autonomy/turnQuestion.ts`): nothing else says what an
   agent said last (`onFinish` hears reports only). Read once an idle lasted 5 s; a courtesy question ("anything else?")
-  is no question; at most 5 per agent in 30 minutes; a sub-agent's or a mission member's is its parent's or Manager's.
+  is no question; a sub-agent's or a mission member's is its parent's or Manager's. As many as it asks, unless it loops
+  (2026-12-21, the user: "i get asked questions even if the decider is present"; five in 30 minutes was the cap): the
+  same question a third time in 30 minutes, after it was answered or given back twice, or 30 hand-overs in 30 minutes. A
+  question a later turn leaves unanswered, with nothing sent by the user meanwhile, goes to the Decider again.
 - **Lines to the Decider do not go through `notify`**: their own queue (`src/autonomy/decider.ts`) types them only while
   Claude's prompt box is on its screen (never into its shell), and holds them while it waits on a dialog of its own or the
   user types in it. A Decider that stopped is started again on its conversation; one started anew is briefed again.
@@ -135,8 +143,10 @@ Installed at boot beside `installWaitingAlerts`. It hears activity changes and f
   it needs to show that it is another agent"). It stands in the group holding the most of its autonomous agents (a tie
   keeps it where it is, else the group of the agent that needed it, else the first on the canvas; none in a group: it
   stays beside them; never a folded group, a group of groups nor a mission's group), placed so when it opens and moved
-  only when what it answers for changes, never on the user's drag (`src/autonomy/deciderHome.ts`, `homeDecider`); one on
-  a canvas saved before goes there at its first line after the app starts. It is a
+  when what it answers for changes or those agents' groups do (`src/autonomy/deciderHome.ts`, `homeDecider`; the
+  canvas's `createDeciderHomeWatch`, so for a canvas not shown, once it is: until 2026-12-21 a group the agent got later
+  left the Decider outside). The user's hand wins: dragged into a group or out of one, or taken out by "Remove from
+  group", it stays there (`withPutByHand`). It is a
   frame child, so it moves, folds and is arranged with the group, but `memberIds` leaves it out (`deciderIds`,
   `nodesShownIn` in `src/canvas/groups.ts`): it is no worker in counts, `@group`, Pause, Resume, Close, Fleet agents,
   listings or links, and closing the group sets it free where it stands. Its frame's hairline is dotted, as its wires

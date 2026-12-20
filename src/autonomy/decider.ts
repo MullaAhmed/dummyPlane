@@ -1,4 +1,6 @@
-import { CaptureUpdateAction } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { AppState } from "@excalidraw/excalidraw/types";
 import { toast } from "sonner";
 import { logInfo } from "@/app/log";
 import { missionGroups } from "@/agents/agentLinks";
@@ -15,6 +17,7 @@ import { pulseWire } from "@/agents/talkWires";
 import { addTerminal } from "@/agents/terminals";
 import { withDeciderWires } from "@/agents/wires";
 import { canvasStore } from "@/canvas/canvasStore";
+import { keptActive } from "@/canvas/keptActive";
 import { messages } from "@/i18n";
 import { ptySendText, ptyWrite } from "@/ipc/pty";
 import { deciderMessages } from "@/mcp/deciderMessages";
@@ -26,7 +29,7 @@ import { freshText, quietFor, typedAgo } from "@/nodes/terminal/registry";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
-import { deciderHomeOf, withDeciderHomed } from "./deciderHome";
+import { agentGroupsOf, deciderHomeOf, withDeciderHomed, withPutByHand } from "./deciderHome";
 import { autonomyMessages } from "./messages";
 import { deciderWiring, isAutonomousRecord, isDeciderRecord } from "./roles";
 
@@ -34,8 +37,9 @@ import { deciderWiring, isAutonomousRecord, isDeciderRecord } from "./roles";
  * The Decider: one Claude terminal per workspace that answers for the user the waits of the workspace's autonomous
  * agents (`./dispatch` hands them over, `@/mcp/deciderTools` are its tools). Opened beside the first autonomous agent
  * that needs it, then reused; a node like any agent, which the user may rename, watch, type into or close, recognised
- * by its payload's mark. It runs on the smartest model at its highest effort, in the Ask permission mode: an edit or a
- * command of its own would wait for the user rather than happen. A dotted wire joins it to each autonomous agent it
+ * by its payload's mark. It runs on the smartest model at its highest effort. It never waits on the user for a tool of
+ * its own: what Claude would ask it about is refused at once (`--permission-mode dontAsk`, in Rust's launch), so it
+ * edits nothing; it reads its project and worktrees. It is always a terminal, beside a chat too. A dotted wire joins it to each autonomous agent it
  * answers for (`syncDeciderWires`), and lights when a wait goes to it or its answer goes back: no agent link, so
  * neither end may message the other over it. It stands in the group of the agents it answers for (`homeDecider`,
  * `./deciderHome`), never one of its workers.
@@ -82,8 +86,8 @@ export function syncDeciderWires(workspaceId: string) {
 
 /**
  * Moves the Decider of `workspaceId` into the group of the autonomous agents it answers for (`./deciderHome`), outside
- * the user's undo history as its wires are. Called when what it answers for changes and when it opens, never on a drag:
- * one the user took out of its group stays where they left it until then.
+ * the user's undo history as its wires are. Called when what it answers for changes, when those agents' groups do
+ * (`createDeciderHomeWatch`) and when it opens: one the user put in or out of a group by hand stays there.
  */
 export function homeDecider(workspaceId: string) {
   const scene = sceneAccess(workspaceId);
@@ -93,8 +97,67 @@ export function homeDecider(workspaceId: string) {
   if (!deciderId) return;
   const next = withDeciderHomed(elements, nodes(), deciderId, { missionGroups: missionGroups(nodes()) }, { joined: withMemberJoined, left: withMemberLeft });
   if (next === elements) return;
-  if (scene.shown) canvasStore.getState().api?.updateScene({ elements: next, captureUpdate: CaptureUpdateAction.NEVER });
-  else scene.write(next);
+  if (scene.shown) {
+    const api = canvasStore.getState().api;
+    api?.updateScene({ elements: next, ...keptActive(api.getAppState?.(), next), captureUpdate: CaptureUpdateAction.NEVER });
+  } else scene.write(next);
+}
+
+/** Each workspace's autonomous agents' groups (`agentGroupsOf`) as the canvas's watch last placed its Decider by them. */
+const placedBy = new Map<string, string>();
+
+type Gesture = Pick<AppState, "selectedElementsAreBeingDragged" | "selectedElementIds" | "isResizing" | "isRotating" | "newElement" | "editingFrame">;
+const busy = (g: Gesture) => Boolean(g.selectedElementsAreBeingDragged || g.isResizing || g.isRotating || g.newElement || g.editingFrame);
+
+/**
+ * Watches the scene of `workspaceId` on screen, from its onChange, for what `homeDecider`'s callers do not hear: an
+ * autonomous agent that got or changed its group (a board opened, the user grouped nodes, an agent dragged across),
+ * and the user's own drag of the Decider into a group or out of one, which is theirs to keep (`withPutByHand`). Both
+ * read between gestures, a frame later, after the group watch settled what the drag says (`@/agents/groupItemsWatch`,
+ * which fits the frames too).
+ */
+export function createDeciderHomeWatch(workspaceId: string) {
+  /** The frame the Decider stood in as the user's drag of it began; undefined while they drag it not. */
+  let from: string | null | undefined;
+  let frame: number | null = null;
+  let lastVersion = -1;
+
+  const apply = () => {
+    frame = null;
+    const api = canvasStore.getState().api;
+    if (!api || busy(api.getAppState())) {
+      lastVersion = -1;
+      return;
+    }
+    let elements = api.getSceneElementsIncludingDeleted();
+    const { deciderId } = deciderWiring(elements, nodes());
+    const decider = elements.find((e) => e.id === deciderId);
+    const began = from;
+    from = undefined;
+    if (!decider) return;
+    if (began !== undefined && (decider.frameId ?? null) !== began) {
+      elements = elements.map((e) => (e === decider ? newElementWith(e, { customData: withPutByHand(e) }) : e));
+      api.updateScene({ elements: [...elements], ...keptActive(api.getAppState(), elements), captureUpdate: CaptureUpdateAction.NEVER });
+    }
+    const groups = agentGroupsOf(elements, nodes());
+    if (placedBy.get(workspaceId) === groups) return;
+    placedBy.set(workspaceId, groups);
+    homeDecider(workspaceId);
+  };
+
+  return (elements: readonly ExcalidrawElement[], appState: Gesture, version: number) => {
+    if (busy(appState)) {
+      lastVersion = -1;
+      if (from !== undefined || !appState.selectedElementsAreBeingDragged) return;
+      const held = elements.find((e) => !e.isDeleted && appState.selectedElementIds[e.id] && isDecider(e.id));
+      // Its frame dragged with it is the group moving, not the Decider put somewhere.
+      if (held && !(held.frameId && appState.selectedElementIds[held.frameId])) from = held.frameId ?? null;
+      return;
+    }
+    if (version === lastVersion) return;
+    lastVersion = version;
+    frame ??= requestAnimationFrame(apply);
+  };
 }
 
 /** What a workspace's Decider wires follow, as one line per workspace: its Deciders and its autonomous agents. */
@@ -419,6 +482,7 @@ export function resetDeciders() {
   retrying.clear();
   delivered.clear();
   homed.clear();
+  placedBy.clear();
   for (const timer of settling.values()) clearTimeout(timer);
   settling.clear();
 }

@@ -232,6 +232,19 @@ pub fn with_fleet_type(prompt: &str, role: Role, block: Option<&str>) -> String 
     }
 }
 
+/// Said to the Decider after its role: what it would be asked is refused (`--permission-mode dontAsk`), and Claude's own
+/// words for that end on stopping to ask the user, which would hand them the question it was deciding.
+const DECIDER_REFUSALS: &str = "You are the Decider: you answer for the user, who is away. A tool you may not use is refused at once, and nobody is asked. Whatever the refusal says, do not stop for it, do not ask the user for it, and do not work around it: decide with what you have (what answer_dialog and read_agent show, and the files of the project and its worktrees, with Read, Grep and Glob).";
+
+/// `prompt`, with what a Decider is told of its refusals.
+pub fn with_decider(prompt: String, decider: bool) -> String {
+    if decider {
+        format!("{prompt}\n\n{DECIDER_REFUSALS}\n")
+    } else {
+        prompt
+    }
+}
+
 /// What reads otherwise for a Codex session, in the agent's role: its sub-agents run
 /// Codex too, its built-in ones are not refused, and its tools are named after their server.
 const CODEX_AGENT: [(&str, &str); 8] = [
@@ -344,6 +357,17 @@ pub fn for_codex(role: Role) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_decider_alone_is_told_to_go_on_when_refused() {
+        let told = with_decider("Role.".to_string(), true);
+        assert!(told.starts_with("Role.\n\n"), "{told}");
+        assert!(
+            told.contains("do not stop for it, do not ask the user for it"),
+            "{told}"
+        );
+        assert_eq!(with_decider("Role.".to_string(), false), "Role.");
+    }
 
     const AGENT_TOOLS: [&str; 51] = [
         "make_worktree (arguments name, optional branch, optional base)",

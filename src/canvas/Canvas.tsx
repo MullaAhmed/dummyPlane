@@ -11,6 +11,7 @@ import { assignMissingNames } from "@/agents/naming";
 import { dismissResumeOffer, offerResumeAll } from "@/agents/ResumeAllToast";
 import { withSpawnedChildren } from "@/agents/spawnFamily";
 import { createGroupItemsWatch } from "@/agents/groupItemsWatch";
+import { createDeciderHomeWatch } from "@/autonomy/decider";
 import { createNestWatch } from "@/agents/nestWatch";
 import { createSpawnDragWatch, reflowSpawnTreesOf } from "@/agents/spawnTree";
 import { arrangeWorkspace } from "@/agents/arrangeCanvas";
@@ -273,6 +274,8 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
   const watchNests = useMemo(() => createNestWatch(), []);
   // An output or a board the user takes out of its agent's group stays out; an agent dropped into a group brings in its own (src/agents/groupItemsWatch.ts).
   const watchGroupItems = useMemo(() => createGroupItemsWatch(), []);
+  // The Decider follows its agents' group, unless the user put it in or out of one by hand (src/autonomy/decider.ts).
+  const watchDeciderHome = useMemo(() => createDeciderHomeWatch(workspaceId), [workspaceId]);
   const activateNote = useMemo(() => createNoteActivation(), []);
   // Auto-arrange: a node opened or closed, a terminal minimized or expanded, and the canvas tidies itself.
   const watchLayout = useMemo(() => createAutoArrangeWatch({ isMinimized, arrange: () => arrangeWorkspace(workspaceId, { undoable: false }) }), [workspaceId]);
@@ -297,6 +300,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
       watchBrowsers(elements);
       watchNests(elements, appState, version);
       watchGroupItems(elements, appState, version);
+      watchDeciderHome(elements, appState, version);
       activateNote(appState.activeEmbeddable);
       canvasStore.getState().setView(viewFrom(appState));
       const active = appState.activeEmbeddable;
@@ -313,7 +317,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
       const keepView = activated !== null && (activatedByPress(activated) || arrivedInPlace(activated));
       if (activated && api && !keepView) requestAnimationFrame(() => showAtFullSize(api, activated));
     },
-    [sync, guardRemovals, trackActivation, watchSpawnDrags, watchLayout, watchNotes, watchNests, watchGroupItems, activateNote, derive, workspaceId, api],
+    [sync, guardRemovals, trackActivation, watchSpawnDrags, watchLayout, watchNotes, watchNests, watchGroupItems, watchDeciderHome, activateNote, derive, workspaceId, api],
   );
 
   return (

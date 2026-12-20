@@ -69,7 +69,7 @@ pub struct AgentLaunch {
     /// it gets it (Gemini's `--skip-trust`). A launch by hand leaves the question to the person.
     #[serde(default)]
     pub by_agent: bool,
-    /// The Decider of autonomous mode (`src/autonomy`): it always asks (`ClaudeLaunch::decider`).
+    /// The Decider of autonomous mode (`src/autonomy`): what would ask is refused (`ClaudeLaunch::decider`).
     #[serde(default)]
     pub decider: bool,
     /// Opened for a chat of the engine, on another CLI's terminal, or under such a one: its Ask is written in full, so that
