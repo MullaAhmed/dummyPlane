@@ -24,6 +24,7 @@ import { onFlushAll } from "@/lib/flush";
 import { NodeHost } from "@/nodes/NodeHost";
 import { noteHostsOf, stackedNoteIds } from "@/nodes/note/link";
 import { createNoteActivation, createNoteWatch, onNodesGone } from "@/nodes/note/notes";
+import { onChatsGone, watchBrowsers } from "@/nodes/browser/watch";
 import { releaseTeamPermission, setFleetClosed } from "@/mission/store";
 import { disposeTerminal, focusTerminal } from "@/nodes/terminal/registry";
 import { nodesStore } from "@/store/nodes";
@@ -288,11 +289,14 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
       settleRemovals(verdict);
       // A note with text the user deleted is offered back; a closed terminal's or Fleet's notes all go with it, and come back with it (an undo).
       onNodesGone(workspaceId, verdict.dispose);
+      // A closed chat's browser goes with it, and comes back with it.
+      onChatsGone(verdict.dispose);
       // A closed spawned agent's tree closes up (flowchart layout).
       reflowSpawnTreesOf(workspaceId, verdict.dispose);
       watchSpawnDrags(elements, appState, version);
       watchLayout(elements, appState, version);
       watchNotes(elements, appState, version);
+      watchBrowsers(elements);
       watchNests(elements, appState, version);
       watchGroupItems(elements, appState, version);
       activateNote(appState.activeEmbeddable);

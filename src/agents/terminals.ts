@@ -9,6 +9,7 @@ import { foldedInOf, stripMarkOf, stripPlaceOf, withFoldedIn, withStripMark, wit
 import { fleetTypeIdFor } from "@/fleetTypes/choice";
 import { expandedSize } from "@/nodes/terminal/minimize";
 import { disposeTerminal, markForAutostart, startUnseen } from "@/nodes/terminal/registry";
+import { browsersLeavingWith, withBrowsersLeft } from "@/nodes/browser/link";
 import { notesLeavingWith, remapCopiedNotes, withNotesLeft } from "@/nodes/note/link";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
@@ -182,6 +183,11 @@ export async function adoptCopies(workspaceId: string, copies: readonly { id: st
       await nodesStore.getState().create(id, { workspaceId, kind: "file", payload: { ...source.payload } });
       continue;
     }
+    // A copy of a chat's browser shows the same chat's tabs: it opens none.
+    if (source.kind === "browser") {
+      await nodesStore.getState().create(id, { workspaceId, kind: "browser", payload: { ...source.payload } });
+      continue;
+    }
     if (source.kind === "output") {
       // A copied output shows the same content; its agent can only update the one it made.
       await nodesStore.getState().create(id, { workspaceId, kind: "output", payload: { ...source.payload } });
@@ -291,9 +297,11 @@ export function removeFromStoredScene(workspaceId: string, ids: ReadonlySet<stri
   const elements = scene.elements();
   const terminals = elements.filter((e) => ids.has(e.id) && nodeKindOf(e) === "terminal").map((e) => e.id);
   const leaving = new Set(notesLeavingWith(elements, ids));
-  scene.write(withNotesLeft(elements, leaving).map((e) => (ids.has(e.id) && !e.isDeleted ? newElementWith(e, { isDeleted: true }) : e)));
+  const { nodes } = nodesStore.getState();
+  const browsers = new Set(browsersLeavingWith(elements, ids, nodes));
+  scene.write(withBrowsersLeft(withNotesLeft(elements, leaving), browsers, nodes).map((e) => (ids.has(e.id) && !e.isDeleted ? newElementWith(e, { isDeleted: true }) : e)));
   // Their rows closed, as a closed terminal's: no late save of a note's text writes one again once the scene's save has purged it.
-  for (const id of leaving) nodesStore.getState().close(id);
+  for (const id of [...leaving, ...browsers]) nodesStore.getState().close(id);
   for (const id of terminals) disposeTerminal(id);
   reflowSpawnTreesOf(workspaceId, terminals);
 }
