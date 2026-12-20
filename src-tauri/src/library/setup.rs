@@ -537,7 +537,10 @@ impl Scan<'_> {
                     .copied()
                     .filter(|program| !(claude_above && *program == Claude))
                     .collect();
-                self.settings(format, &path, &shown, &by);
+                // Nothing reads it there: it is no part of this start.
+                if !by.is_empty() {
+                    self.settings(format, &path, &shown, &by);
+                }
             }
             Folders(what) => self.folders(what, &path, &shown, place.by),
             Files(what, ends) => self.each_file(what, &path, &shown, ends, &[], place.by),
