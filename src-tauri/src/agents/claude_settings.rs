@@ -565,7 +565,7 @@ pub struct Reads {
 }
 
 /// The Decider's reading, as it is refused what it would be asked (`--permission-mode dontAsk`): each of `folders`, its
-/// project's checkouts (`mission::project_folders`). A `Read` rule holds for Grep and Glob too, and lets nothing write
+/// project's main checkout and worktrees folder as real paths (`mission::project_folders`). A `Read` rule holds for Grep and Glob too, and lets nothing write
 /// (tried on 2.1.353). Never a drive's root, nor `home` or a folder around it (a home kept in git is no project), nor a
 /// path a rule would read as a pattern. Closed all the same, beside the worktrees: what a removed one left behind, its
 /// `.env*` files among it.

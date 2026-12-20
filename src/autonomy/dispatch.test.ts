@@ -287,6 +287,32 @@ describe("many questions of the end of a turn", () => {
     expect(handOver).toHaveBeenCalledTimes(SAME_QUESTION_LIMIT);
   });
 
+  it("tell the user when they stop, with the question's words, once however long the turn", async () => {
+    await agent("Thor");
+    for (let i = 0; i < SAME_QUESTION_LIMIT - 1; i++) {
+      await endsTurn("Thor", ASKING);
+      answerQuestion("Thor");
+    }
+    const since = await endsTurn("Thor", ASKING);
+    expect(handOver).toHaveBeenCalledTimes(SAME_QUESTION_LIMIT - 1);
+    // The release is what alerts (`@/shell/finishAlert`), with the words; the turn's own alert, whatever it worked, says nothing.
+    expect(deciderWaitsStore.getState().turnsBack.Thor).toEqual({ since, words: expect.stringContaining("run the migration now") });
+    expect(deciderTakesTurn("Thor")).toBe(true);
+    expect(askedQuestion("Thor")).toBeUndefined();
+    // The next turn is its own again.
+    become("Thor", "working");
+    expect(deciderTakesTurn("Thor")).toBe(false);
+  });
+
+  it("tell the user at the last stop too, whatever the questions' words", async () => {
+    await agent("Thor");
+    for (let i = 1; i <= MAX_TURN_QUESTIONS; i++) await endsTurn("Thor", step(i));
+    const since = await endsTurn("Thor", step(99));
+    expect(handOver).toHaveBeenCalledTimes(MAX_TURN_QUESTIONS);
+    expect(deciderWaitsStore.getState().turnsBack.Thor?.since).toBe(since);
+    expect(deciderTakesTurn("Thor")).toBe(true);
+  });
+
   it("counts one the Decider gave back as it counts one it answered", async () => {
     await agent("Thor");
     for (let i = 0; i < SAME_QUESTION_LIMIT - 1; i++) {
@@ -320,8 +346,13 @@ describe("a question a later turn leaves unanswered", () => {
     expect(askedQuestion("Thor")).toBeUndefined();
     const since = await endsTurn("Thor", STILL);
     expect(handOver).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(handOver).mock.calls[1][1]).toContain("Thor took another turn since it asked:");
-    expect(vi.mocked(handOver).mock.calls[1][1]).toContain("Should I run the migration now?");
+    const line = vi.mocked(handOver).mock.calls[1][1];
+    expect(line).toContain("Thor took another turn since it asked:");
+    expect(line).toContain("Should I run the migration now?");
+    // A message from its parent, its Manager or a linked agent may have answered it: never "nobody has".
+    expect(line).not.toMatch(/nobody has answered/i);
+    expect(line).toContain("may have been answered meanwhile, by the user or by a message from another agent");
+    expect(line).toContain("only if the question still stands open there");
     expect(askedQuestion("Thor")).toBe(since);
     expect(first()).toBe(false);
     expect(vi.mocked(handOver).mock.calls[1][2]()).toBe(true);
@@ -363,6 +394,17 @@ describe("a question a later turn leaves unanswered", () => {
     expect(deciderWaitsStore.getState().turnsBack.Thor).toBeUndefined();
     await vi.advanceTimersByTimeAsync(HOLD_CAP_MS / 2);
     expect(deciderWaitsStore.getState().turnsBack.Thor?.words).toContain("run the migration");
+  });
+
+  it("goes back at once, told once, when a turn ends after its time with the Decider has run out", async () => {
+    await agent("Thor");
+    await endsTurn("Thor", ASKING);
+    become("Thor", "working");
+    await vi.advanceTimersByTimeAsync(HOLD_CAP_MS);
+    const since = await endsTurn("Thor", STILL);
+    expect(handOver).toHaveBeenCalledTimes(1);
+    expect(deciderWaitsStore.getState().turnsBack.Thor?.since).toBe(since);
+    expect(deciderTakesTurn("Thor")).toBe(true);
   });
 
   it("is dropped once it went back to the user", async () => {
