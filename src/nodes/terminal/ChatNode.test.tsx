@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { chatStore, type ChatLink } from "@/engine/chatStore";
 import raw from "@/engine/fixtures/thread-stream.json";
-import { activeRun, applyItem, emptyChat, pendingApprovals, withSent, withStopAsked, type ChatState } from "@/engine/reducer";
+import { activeRun, applyItem, emptyChat, pendingApprovals, withSent, withStopAsked, withUnsent, type ChatState } from "@/engine/reducer";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { TerminalNode } from "./TerminalNode";
@@ -13,7 +13,16 @@ import { TerminalNode } from "./TerminalNode";
 const session = vi.hoisted(() => ({
   openChat: vi.fn(),
   retryChat: vi.fn(),
+  /** What left the field: `sendDraft` stands for the session's, whose own rules are tested in `@/engine/sending.test.ts`. */
   sendChat: vi.fn((_nodeId: string, _text: string) => Promise.resolve(true)),
+  sendDraft: (nodeId: string) => {
+    const text = chatStore.getState().drafts[nodeId] ?? "";
+    if (!text.trim()) return Promise.resolve(false);
+    chatStore.getState().setDraft(nodeId, "");
+    return session.sendChat(nodeId, text);
+  },
+  sendAgain: vi.fn((_nodeId: string, _messageId: string) => Promise.resolve(true)),
+  discardUnsent: vi.fn(),
   stopChat: vi.fn((_nodeId: string) => Promise.resolve()),
   answerChat: vi.fn((_nodeId: string, _requestId: string, _decision: string) => Promise.resolve(true)),
   closeChat: vi.fn(),
@@ -414,13 +423,14 @@ describe("writing to the chat", () => {
     expect(session.sendChat).not.toHaveBeenCalled();
   });
 
-  it("takes the text back into the field when it did not reach the engine", async () => {
-    session.sendChat.mockImplementation(() => Promise.resolve(false));
-    await mountChat({ link: { state: "ready" } });
-    await act(async () => type(field(), "try again"));
-    await act(async () => press(field(), "Enter"));
-    expect(session.sendChat).toHaveBeenCalledTimes(1);
-    expect(field().value).toBe("try again");
+  it("offers to send again, or remove, a message that did not arrive", async () => {
+    const view = await mountChat({ link: { state: "ready" }, chat: withUnsent(withSent(whole(), "m9", "Fix the login"), "m9"), draft: "something else" });
+    expect(host!.textContent).toContain("Not sent");
+    await act(async () => button("Send again")!.click());
+    expect(session.sendAgain).toHaveBeenCalledWith(view.nodeId, "m9");
+    await act(async () => button("Remove")!.click());
+    expect(session.discardUnsent).toHaveBeenCalledWith(view.nodeId, "m9");
+    expect(field().value).toBe("something else");
   });
 
   it("keeps a draft the node had before it was drawn again (a workspace switch)", async () => {
