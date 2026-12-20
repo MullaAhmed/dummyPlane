@@ -98,7 +98,7 @@ pub fn newer_base_window(path: &Path) -> Option<String> {
              3. Start dummyPlane again.",
             name(&copy)
         ),
-        None => "There is no copy beside it that this version could open.".to_string(),
+        None => "There is no copy from before the upgrade beside it.".to_string(),
     };
     Some(format!(
         "Your database comes from a newer version of dummyPlane. This version cannot open it, so it will close. Nothing in it was changed.\n\n\
@@ -119,13 +119,11 @@ fn version_of(path: &Path) -> Option<usize> {
     usize::try_from(version).ok()
 }
 
-/// The newest copy made before an upgrade that this version can open, read to be sure that it is one.
+/// The copy a newer version made of this version's base before it upgraded it, read to be sure that it is one. An older
+/// copy is not offered: it can be from long before.
 fn copy_to_go_back_to(path: &Path) -> Option<PathBuf> {
-    (1..=MIGRATIONS.len())
-        .rev()
-        .map(|version| (version, backup_path(path, version)))
-        .find(|(version, copy)| version_of(copy) == Some(*version))
-        .map(|(_, copy)| copy)
+    let copy = backup_path(path, MIGRATIONS.len());
+    (version_of(&copy) == Some(MIGRATIONS.len())).then_some(copy)
 }
 
 /// A base from a newer dummyPlane is left untouched; an older one is copied
@@ -852,7 +850,7 @@ mod tests {
         };
         set(&path, ours + 2);
         let alone = newer_base_window(&path).unwrap();
-        assert!(alone.contains("no copy beside it"), "{alone}");
+        assert!(alone.contains("no copy from before"), "{alone}");
         assert!(!alone.contains("Rename"), "{alone}");
 
         // The one of this version, not an older one, nor one only a newer version opens.
@@ -874,11 +872,9 @@ mod tests {
         let (latest, back) = (message.find("Install the latest"), message.find("go back"));
         assert!(latest.is_some() && latest < back, "{message}");
 
-        // A copy that does not read is not one to go back to: the one before it is named.
+        // A copy that does not read is not one to go back to, and an older one is not offered in its place.
         std::fs::write(backup_path(&path, ours), b"cut short").unwrap();
-        let message = newer_base_window(&path).unwrap();
-        let before = format!("dummyplane.v{}-backup.db", ours - 1);
-        assert!(message.contains(&before), "{message}");
+        assert_eq!(newer_base_window(&path).unwrap(), alone);
         // What the log takes of it names no folder.
         let logged = Db::open(&path).err().unwrap().to_string();
         assert!(
