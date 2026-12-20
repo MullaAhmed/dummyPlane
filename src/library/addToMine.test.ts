@@ -21,7 +21,7 @@ const preset = (over: Partial<AgentPreset> = {}): AgentPreset => ({
 });
 const TOKEN = [{ server: "docs", name: "TOKEN" }];
 const role = (name: string, presetId: string | null) => ({ name, description: "", presetId, level: null, maxAtOnce: null, isolation: "own" as const });
-const fleet = { id: "shared:fleet:audit", name: "Audit", description: "", playbook: "", roles: [role("Critic", "shared:preset:reviewer"), role("Second", "shared:preset:reviewer"), role("Free", null)], phases: [], switches: { budgets: "enforced" as const, planApproval: "plan" as const }, maxActive: null, reportsFolder: "", scratchFolder: "", templateId: null };
+const fleet = { id: "shared:fleet:audit", name: "Audit", description: "", playbook: "", roles: [role("Critic", "shared:preset:reviewer"), role("Second", "shared:preset:reviewer"), role("Free", null)], phases: [], switches: { budgets: "enforced" as const, planApproval: "phase" as const }, maxActive: null, reportsFolder: "", scratchFolder: "", templateId: null };
 const own = () => agentPresetsStore.getState().list(P);
 
 beforeEach(() => {
