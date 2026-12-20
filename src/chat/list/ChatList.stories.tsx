@@ -72,3 +72,10 @@ export const DeleteAsked: Story = {
     await userEvent.click(await find('[data-slot="dropdown-menu-item"][data-variant="destructive"]'));
   },
 };
+/** A row's menu with its Tags submenu open, drawn whole beside it. */
+export const RowSubmenu: Story = {
+  play: async () => {
+    await pressOn("t7", "Menu of");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}");
+  },
+};
