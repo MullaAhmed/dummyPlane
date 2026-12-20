@@ -234,7 +234,7 @@ fn a_wildcard_goes_through_a_link_too() {
         let reason = verdict
             .unwrap_or_else(|| panic!("{command}: goes on"))
             .reason;
-        for told in ["/real", " is a link", "a delete that leaves"] {
+        for told in ["/real", " is a link", "before a delete "] {
             assert!(reason.contains(told), "{command}: {told}: {reason}");
         }
     }
