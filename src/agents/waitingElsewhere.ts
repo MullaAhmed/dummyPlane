@@ -55,7 +55,7 @@ export function waitingElsewhere({ nodes, statuses, activities, openProjectId, o
 const asked = new Set<string>();
 
 /** Asks Rust the project of `agents` it is not known for, and keeps their workspaces' answers in the map. */
-function lookUpProjects(agents: readonly Pick<ElsewhereAgent, "id" | "workspaceId" | "projectId">[]) {
+export function lookUpProjects(agents: readonly Pick<ElsewhereAgent, "id" | "workspaceId" | "projectId">[]) {
   const unknown = agents.filter((a) => a.projectId === null && !asked.has(a.id));
   if (unknown.length === 0) return;
   for (const agent of unknown) asked.add(agent.id);

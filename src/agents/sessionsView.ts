@@ -1,4 +1,5 @@
 import type { SceneFrame } from "@/canvas/groups";
+import type { Project } from "@/ipc/db";
 import { readFleetPayload } from "@/nodes/types";
 import type { AgentActivity } from "@/store/agentActivity";
 import { terminalOf, type NodeRecord } from "@/store/nodes";
@@ -11,8 +12,8 @@ import { AGENTS } from "./catalog";
 /*
  * The Agents dropdown (AgentsPanel.tsx): the open project's agents, as a tree. It lists every agent of its canvases: the
  * canvas on screen by group (its frames are the only ones the app has), then its Fleets, then the agents of its other
- * canvases, each with its canvas. Another project's agents are not listed: the title bar's chip says which of them wait
- * (waitingElsewhere.ts).
+ * canvases, each with its canvas. Its second tab lists the other projects with an agent working or waiting
+ * (`elsewhereProjects`).
  */
 
 /** An agent of the tree outside the canvas on screen: a row that goes to its canvas. */
@@ -145,4 +146,71 @@ export function sessionsTree(input: SessionsInput): SessionsTree {
     active: tallyAgents(everyone.map((a) => a.id), nodes, input.statuses, input.activities).active,
     total: everyone.length,
   };
+}
+
+/** Another project with an agent working or waiting: its rows, the waiting ones first. */
+export interface ElsewhereProject {
+  id: string;
+  name: string;
+  rows: SessionRow[];
+}
+
+export interface ElsewhereInput extends Pick<SessionsInput, "workspaces" | "nodes" | "isClosed" | "statuses" | "activities" | "query"> {
+  /** Every project, in the picker's order. */
+  projects: readonly Project[];
+  openProjectId: string | null;
+  /** The project of every canvas read this run (`workspaceProjectsStore`). */
+  projectOf: Readonly<Record<string, string>>;
+}
+
+export interface Elsewhere {
+  /** In the picker's order; only those with a row under the search. */
+  projects: ElsewhereProject[];
+  /** How many agents of other projects work or wait, whatever the search: the tab's figure. */
+  total: number;
+  /** Those of them that wait, for the tab's head. */
+  waiting: number;
+  /** Such agents whose canvas's project is not known yet: the panel asks Rust (`lookUpProjects`). */
+  unplaced: { id: string; workspaceId: string; projectId: null }[];
+}
+
+/**
+ * The other projects' agents that work or wait. An agent's process starts only from its terminal on screen, so every
+ * one that runs anywhere is in memory: a project not opened this run has none.
+ */
+export function elsewhereProjects(input: ElsewhereInput): Elsewhere {
+  const { nodes, isClosed, projectOf } = input;
+  const query = folded(input.query.trim());
+  const has = (text: string) => query === "" || folded(text).includes(query);
+  const openTabs = new Set(input.workspaces.map((w) => w.id));
+  const rows = new Map<string, SessionRow[]>();
+  const unplaced: Elsewhere["unplaced"] = [];
+  let total = 0;
+  let waiting = 0;
+  for (const [id, record] of Object.entries(nodes)) {
+    const { workspaceId } = record;
+    if (openTabs.has(workspaceId) || !listed(record) || isClosed(id)) continue;
+    const projectId = projectOf[workspaceId];
+    // The open project's, a tab of its still being read included.
+    if (projectId !== undefined && projectId === input.openProjectId) continue;
+    const agent = readAgent(id, record, input);
+    if (agent.state !== "working" && agent.state !== "waiting") continue;
+    if (projectId === undefined) {
+      unplaced.push({ id, workspaceId, projectId: null });
+      continue;
+    }
+    const project = input.projects.find((p) => p.id === projectId);
+    if (!project) continue;
+    total++;
+    if (agent.state === "waiting") waiting++;
+    // Its canvas goes unnamed: another project's tabs are not read, the project's name stands for it.
+    const row: SessionRow = { ...agent, workspaceId, workspaceName: project.name, fleet: record.kind === "fleet" };
+    if (has(project.name) || has(row.name) || has(AGENTS[row.agent]?.label ?? "")) rows.set(projectId, [...(rows.get(projectId) ?? []), row]);
+  }
+  const order = (a: SessionRow, b: SessionRow) => Number(b.state === "waiting") - Number(a.state === "waiting") || a.name.localeCompare(b.name);
+  const projects = input.projects.flatMap((p) => {
+    const own = rows.get(p.id);
+    return own ? [{ id: p.id, name: p.name, rows: own.sort(order) }] : [];
+  });
+  return { projects, total, waiting, unplaced };
 }

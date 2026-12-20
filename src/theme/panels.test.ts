@@ -57,8 +57,8 @@ it("gives the floating panels one header: an icon, a title in text-sm medium, th
   for (const file of ["git/GitWindow.tsx", "review/ReviewPanel.tsx"]) {
     expect(files[file], `${file}: the panel header`).toContain(header);
   }
-  // The Agents dropdown is no panel of that kind: its head has no rule under it, its title, what runs and its actions.
-  expect(files["agents/AgentsPanel.tsx"]).toContain('<h2 className="shrink-0 text-sm font-medium text-dp-text">{t.title}</h2>');
+  // The Agents dropdown is no panel of that kind: its head has no rule under it, its two tabs, what runs and its actions.
+  expect(files["agents/AgentsPanel.tsx"]).toContain("<TabsList aria-label={t.views}");
   expect(files["agents/AgentsPanel.tsx"]).toContain("label={t.closePanel}");
 });
 

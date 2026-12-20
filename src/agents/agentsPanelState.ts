@@ -11,14 +11,18 @@ export const AGENTS_PANEL_KEY = "ui.agentsPanel";
 /** Narrower than this (CSS px) the panel would lie over the work it lists: it starts folded. */
 export const NARROW_WINDOW = 1100;
 
+/** The panel's two tabs: this project's agents, and the other projects with an agent working or waiting. */
+export type AgentsPanelView = "agents" | "projects";
+
 interface AgentsPanelState {
   open: boolean;
+  view: AgentsPanelView;
   filter: PanelFilter;
   /** A work window folded the panel, which was open: it comes back with the window unless the person chose since. */
   held: boolean;
 }
 
-export const agentsPanelStore = createStore<AgentsPanelState>()(() => ({ open: true, filter: "all", held: false }));
+export const agentsPanelStore = createStore<AgentsPanelState>()(() => ({ open: true, view: "agents", filter: "all", held: false }));
 
 export function useAgentsPanel<T>(selector: (state: AgentsPanelState) => T): T {
   return useStore(agentsPanelStore, selector);
@@ -45,8 +49,9 @@ export async function loadAgentsPanel(width = window.innerWidth) {
 
 /** The person's choice, saved; it also ends a fold a work window made (the person's choice wins). */
 export function setAgentsPanel(open: boolean) {
-  // Reopened from the rail, the panel shows everyone: a filter left by a counter is not remembered.
-  agentsPanelStore.setState((s) => ({ open, held: false, filter: open && !s.open ? "all" : s.filter }));
+  // Reopened from the rail, the panel shows this project's agents, everyone: neither the other tab nor a filter left
+  // by a counter is remembered.
+  agentsPanelStore.setState((s) => (open && !s.open ? { open, held: false, view: "agents", filter: "all" } : { open, held: false }));
   void setSetting(AGENTS_PANEL_KEY, open ? "open" : "closed").catch((error: unknown) => {
     toastError(messages(agentsMessages).settingNotSaved, { error, next: messages(agentsMessages).settingForNow });
   });
@@ -66,21 +71,26 @@ export function releaseAgentsPanel() {
 }
 
 /**
- * A filter as it is kept now: one that no longer exists (an older build's Idle)
- * becomes the one that took its place, any other unknown value, the removed Active
- * one included, All.
+ * A filter as it is kept now: one that no longer exists (an older build's Idle or
+ * Stopped) becomes the one that took its place, any other unknown value, the removed
+ * Active one included, All.
  */
 export function readAgentsFilter(raw: unknown): PanelFilter {
-  if (raw === "all" || raw === "waiting" || raw === "working" || raw === "done" || raw === "stopped") return raw;
-  return raw === "idle" ? "done" : "all";
+  if (raw === "all" || raw === "waiting" || raw === "working" || raw === "done") return raw;
+  return raw === "idle" || raw === "stopped" ? "done" : "all";
 }
 
 export function setAgentsFilter(filter: PanelFilter) {
   agentsPanelStore.setState({ filter: readAgentsFilter(filter) });
 }
 
+export function setAgentsView(view: AgentsPanelView) {
+  agentsPanelStore.setState({ view });
+}
+
 /** The title bar's Working count: the panel, on the agents at work. */
 export function showAgents(filter: PanelFilter) {
   setAgentsPanel(true);
+  setAgentsView("agents");
   setAgentsFilter(filter);
 }

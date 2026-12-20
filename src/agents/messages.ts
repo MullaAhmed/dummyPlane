@@ -59,8 +59,8 @@ export const agentsMessages = defineMessages({
       "star-wars": "Star Wars",
       "lord-of-the-rings": "Lord of the Rings",
     },
-    // The `done` filter (its id is kept, a saved choice names it) lists the agents at rest: the state table's Ready.
-    filters: { all: "All", waiting: stateWords.waiting, working: stateWords.working, done: stateWords.ready, stopped: "Stopped" },
+    // The `done` filter lists every agent not working nor waiting, the stopped ones too.
+    filters: { all: "All", waiting: stateWords.waiting, working: stateWords.working, done: stateWords.done },
     outsideGroup: "No group",
     // A group's label, worst first: "3 · 1 waiting · 1 working". Nobody waiting or working: every member at rest says "ready", else the count at rest.
     summary: {
@@ -201,6 +201,9 @@ export const agentsMessages = defineMessages({
     },
     panel: {
       title: "Agents",
+      views: "Show agents of",
+      projectsView: "Other projects",
+      noneElsewhere: "No agent working or waiting elsewhere",
       newConsole: "New console",
       newFleet: "New fleet",
       pauseAll: "Pause all",
@@ -222,6 +225,7 @@ export const agentsMessages = defineMessages({
       active: (count: number) => `Active ${count}`,
       search: "Search",
       searchAgents: "Search agents and workspaces",
+      searchProjects: "Search agents and projects",
       closeSearch: "Close the search",
       noMatch: "Nothing matches",
       newAgent: "New agent",

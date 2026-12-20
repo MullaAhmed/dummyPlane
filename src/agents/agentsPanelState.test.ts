@@ -123,14 +123,14 @@ describe("folded by a work window", () => {
   it("folds an open panel and brings it back, filter kept, saving nothing", () => {
     agentsPanelStore.setState({ open: true, filter: "waiting" });
     holdAgentsPanel();
-    expect(agentsPanelStore.getState()).toEqual({ open: false, filter: "waiting", held: true });
+    expect(agentsPanelStore.getState()).toEqual({ open: false, view: "agents", filter: "waiting", held: true });
     releaseAgentsPanel();
-    expect(agentsPanelStore.getState()).toEqual({ open: true, filter: "waiting", held: false });
+    expect(agentsPanelStore.getState()).toEqual({ open: true, view: "agents", filter: "waiting", held: false });
     expect(saved).toEqual([]);
   });
 
   it("leaves a panel that was closed closed", () => {
-    agentsPanelStore.setState({ open: false });
+    agentsPanelStore.setState({ open: false, held: false });
     holdAgentsPanel();
     expect(agentsPanelStore.getState()).toMatchObject({ open: false, held: false });
     releaseAgentsPanel();
@@ -188,9 +188,9 @@ describe("the panel's filter, as it is kept now", () => {
     expect(agentsPanelStore.getState().filter).toBe("all");
   });
 
-  it("moves a filter that no longer exists to the one that took its place: an older Idle to Ready (Stopped is a filter again)", () => {
+  it("moves a filter that no longer exists to the one that took its place: an older Idle or Stopped to Done", () => {
     expect(readAgentsFilter("idle")).toBe("done");
-    expect(readAgentsFilter("stopped")).toBe("stopped");
+    expect(readAgentsFilter("stopped")).toBe("done");
   });
 
   it("falls back to All on anything else", () => {
@@ -200,7 +200,7 @@ describe("the panel's filter, as it is kept now", () => {
   it("applies it wherever a filter is set, a former one's included", () => {
     mockIPC(() => undefined);
     setAgentsFilter("stopped" as never);
-    expect(agentsPanelStore.getState().filter).toBe("stopped");
+    expect(agentsPanelStore.getState().filter).toBe("done");
     showAgents("idle" as never);
     expect(agentsPanelStore.getState()).toMatchObject({ open: true, filter: "done" });
   });
