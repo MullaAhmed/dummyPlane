@@ -1,5 +1,5 @@
 import { onceAwake } from "@/agents/finishedStop";
-import { dialogText, heldByDialog, holdFor, pendingDialog } from "@/agents/dialogs";
+import { dialogOnScreen, dialogText, heldByDialog, holdFor, pendingDialog } from "@/agents/dialogs";
 import { isLaunching } from "@/agents/spawnFamily";
 import { spawnedBy } from "@/agents/spawnTree";
 import { talk } from "@/agents/talkWires";
@@ -43,9 +43,12 @@ const starting = new Set<string>();
 /** A line waits this long after the user's last keystroke, whether or not a draft is left: a key is still on its way. */
 export const TYPING_PAUSE_MS = 4000;
 
-/** How often a line held back by the user's unsent text looks at it again: the Enter that sends it ends the wait. */
+/**
+ * How often a line held back by the user's unsent text, or by a dialog on the screen, looks again: the Enter that sends
+ * the text, or the answer, ends the wait.
+ */
 export const DRAFT_RECHECK_MS = 1000;
-/** The terminals with a look at their draft programmed: one timer each, however many lines wait. */
+/** The terminals with that look programmed: one timer each, however many lines wait. */
 const rechecking = new Set<string>();
 
 /** A fleet takes a line while its Claude's prompt is up and no dialog waits for the user. */
@@ -67,7 +70,8 @@ function flush(fleetId: string) {
   }
   // Text the user has written and not sent: a line typed now would be spliced into it and sent with it. It waits for
   // the Enter (or Ctrl+C) that ends the draft, however long that takes, up to the time the user leaves it (./draft.ts).
-  if (hasUnsentInput(fleetId)) {
+  // A dialog on its screen: the line would be the user's answer to it. It waits for the last of its parts.
+  if (hasUnsentInput(fleetId) || dialogOnScreen(fleetId)) {
     if (!rechecking.has(fleetId)) {
       rechecking.add(fleetId);
       setTimeout(() => {

@@ -4,7 +4,7 @@ import { logInfo } from "@/app/log";
 import { missionGroups } from "@/agents/agentLinks";
 import { quietly } from "@/agents/arrivals";
 import { isClosedNode } from "@/agents/closedNode";
-import { holdFor } from "@/agents/dialogs";
+import { dialogOnScreen, holdFor } from "@/agents/dialogs";
 import { wakeFinished } from "@/agents/finishedStop";
 import { NODE_GAP } from "@/agents/groupLayout";
 import { withMemberJoined, withMemberLeft } from "@/agents/groups";
@@ -328,7 +328,7 @@ async function deliver(workspaceId: string) {
   }
   queues.set(workspaceId, live);
   const activity = agentActivityStore.getState().activities[id];
-  if (!takesLines(id) || activity?.activity === "waiting" || remoteBusy(id) || hasUnsentInput(id) || typedAgo(id) < TYPING_PAUSE_MS) {
+  if (!takesLines(id) || activity?.activity === "waiting" || dialogOnScreen(id) || remoteBusy(id) || hasUnsentInput(id) || typedAgo(id) < TYPING_PAUSE_MS) {
     later(workspaceId);
     return;
   }

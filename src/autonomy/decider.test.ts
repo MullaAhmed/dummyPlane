@@ -4,7 +4,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { isClosedNode } from "@/agents/closedNode";
-import { CLAUDE, PERMISSION } from "@/agents/dialogFixtures";
+import { CLAUDE, PERMISSION, QUESTION_TABS } from "@/agents/dialogFixtures";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { pulseWire } from "@/agents/talkWires";
 import { addTerminal } from "@/agents/terminals";
@@ -140,6 +140,17 @@ describe("opening the Decider", () => {
     expect(typed()).toContainEqual(["decider-1", "[dummyPlane] Thor waits"]);
     expect(typed()).toContainEqual(["decider-2", "[dummyPlane] Loki waits"]);
     expect(typed()).toHaveLength(4);
+  });
+
+  it("types nothing into a question still on the Decider's screen, though its first answer reads as work", async () => {
+    await existing();
+    vi.mocked(freshText).mockReturnValue(QUESTION_TABS);
+    handOver("thor", "Thor waits", stands);
+    await flush();
+    expect(typed()).toEqual([]);
+    vi.mocked(freshText).mockReturnValue(CLAUDE);
+    await vi.advanceTimersByTimeAsync(RETRY_MS);
+    expect(typed()).toEqual([["old", "[dummyPlane] Thor waits"]]);
   });
 
   it("reuses the Decider on the canvas, without briefing it again", async () => {
