@@ -7,6 +7,7 @@ import { wokeAt } from "./status";
 
 export const VISIT_THROTTLE_MS = 60_000;
 export const VISIT_RETRY_MS = 10_000;
+const VISIT_RETRY_MAX_MS = 10 * 60_000;
 
 export interface VisitDeps {
   chat: () => ListChat | undefined;
@@ -19,6 +20,7 @@ export function watchVisit(deps: VisitDeps): () => void {
   // What the engine was told last: how far the chat was seen, and when. Null until the open.
   let told: { visitedAt: string; at: number } | null = null;
   let retryAt = 0;
+  let failures = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let over = false;
 
@@ -46,12 +48,17 @@ export function watchVisit(deps: VisitDeps): () => void {
     }
     const before = told;
     told = { visitedAt, at: now };
-    deps.send({ visitedAt, ...(before ? {} : { opened: true as const }) }).catch(() => {
-      if (over) return;
-      told = before;
-      retryAt = Date.now() + VISIT_RETRY_MS;
-      later(VISIT_RETRY_MS);
-    });
+    deps.send({ visitedAt, ...(before ? {} : { opened: true as const }) }).then(
+      () => void (failures = 0),
+      () => {
+        if (over) return;
+        told = before;
+        // Longer each time: a visit the engine keeps refusing must not be asked every ten seconds for good.
+        const wait = Math.min(VISIT_RETRY_MS * 2 ** failures++, VISIT_RETRY_MAX_MS);
+        retryAt = Date.now() + wait;
+        later(wait);
+      },
+    );
   };
 
   const unhear = deps.subscribe(look);

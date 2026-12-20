@@ -99,6 +99,16 @@ describe("telling the engine a chat was seen", () => {
     expect(t.visits).toEqual([{ visitedAt: at(10), opened: true }]);
   });
 
+  it("waits longer each time a visit keeps failing", async () => {
+    const t = watch(open, false);
+    await pass(VISIT_RETRY_MS);
+    t.connect();
+    await pass(2 * VISIT_RETRY_MS - 1);
+    expect(t.visits).toEqual([]);
+    await pass(1);
+    expect(t.visits).toHaveLength(1);
+  });
+
   it("tells at once that a chat which woke was seen", async () => {
     const t = watch({ ...open, lastVisitedAt: at(10), snoozedAt: at(1), snoozedUntil: "2027-01-01T00:00:00.000Z" });
     await pass(5_000);
