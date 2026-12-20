@@ -145,7 +145,10 @@ export function forgetKit(connection: EngineConnection, instanceId: string | und
  */
 export async function standIn(connection: EngineConnection, gone: string, like: string): Promise<() => Promise<void>> {
   const launchArgs = registered.get(connection)?.get(like);
-  if (!gone.startsWith("dp-") || registered.get(connection)?.has(gone) || launchArgs === undefined) return () => Promise.resolve();
+  if (!gone.startsWith("dp-") || launchArgs === undefined) return () => Promise.resolve();
+  // The engine's own list, not this connection's: an instance it has may have chats at work, which a change would close.
+  const held = await inTime(connection.call<{ providerInstances?: Record<string, unknown> }>("server.getSettings", {}));
+  if (held.providerInstances?.[gone]) return () => Promise.resolve();
   await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: claudeInstance(gone, launchArgs) }));
   return async () => {
     await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: { operation: "remove", instanceId: gone } }));
@@ -192,7 +195,6 @@ async function sweepKits(connection: EngineConnection, kits: readonly string[]) 
   for (const instanceId of unused) await connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: { operation: "remove", instanceId } });
   // A kit no thread is on goes with its files.
   if (kits.some((id) => !used.has(id))) await engineSweepKits([...used]);
-  await engineSweepKits([...used]);
 }
 
 /**
