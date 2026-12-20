@@ -24,6 +24,7 @@ pub mod scratch;
 pub mod subagent_transcript;
 pub mod subagents;
 pub mod transcripts;
+pub mod unheard;
 
 use std::process::Command;
 
