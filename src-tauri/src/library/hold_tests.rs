@@ -565,38 +565,45 @@ fn a_launch_gives_what_goes_on_under_its_own_settings_and_what_is_off_over_them(
     assert_eq!(held(ours.clone(), &ClaudeHold::default()), ours);
 }
 
-/// For a try on the real Claude Code, by hand: `HOLD_TRY` is a scratch project, whose hold is written beside it as
-/// `<project>.hold.json`, with how long ten looks took. Nothing of it is approved, but what `HOLD_APPROVED` holds as well.
+/// For a try on the real Claude Code, by hand: `HOLD_TRY` lists folders to start in, as `PATH` does, each in a scratch
+/// repository. What a start there is held by is written beside the repository as `<folder>.hold.json`, with how long ten looks
+/// took. Nothing of it is approved.
 #[test]
-#[ignore = "by hand, on the project HOLD_TRY names"]
+#[ignore = "by hand, on the folders HOLD_TRY names"]
 fn what_a_scratch_project_is_held_by() {
-    let project = PathBuf::from(std::env::var_os("HOLD_TRY").unwrap());
-    let mut pc = Pc::new();
-    if let Some(approved) = std::env::var_os("HOLD_APPROVED") {
-        pc.project = PathBuf::from(approved);
-        pc.approve_all();
+    let folders = std::env::var_os("HOLD_TRY").expect("HOLD_TRY: the folders to start in");
+    for folder in std::env::split_paths(&folders) {
+        let mut pc = Pc::new();
+        pc.project = (folder.ancestors())
+            .find(|above| above.join(".git").exists())
+            .expect("a folder in a repository")
+            .to_path_buf();
+        let mut on = On::new(&pc);
+        on.folder = folder.clone();
+        let mut took = Vec::new();
+        for _ in 0..10 {
+            let at = std::time::Instant::now();
+            on.start(Program::Claude);
+            took.push(u64::try_from(at.elapsed().as_millis()).unwrap_or(u64::MAX));
+        }
+        let whole = on.start(Program::Claude);
+        let ours = json!({ "disableAllHooks": false, "permissions": { "deny": ["Bash(ours *)"] } });
+        let settings = whole
+            .claude()
+            .map_or_else(|| ours.clone(), |hold| held(ours.clone(), hold));
+        let made = json!({
+            "settings": settings,
+            "alone": whole.claude().is_some_and(|hold| hold.carried.is_some()),
+            "told": whole.told(),
+            "line": whole.line(),
+            "texts": whole.claude().map(|hold| hold.texts.clone()),
+            "took": took,
+        });
+        let name = format!(
+            "{}.hold.json",
+            folder.file_name().unwrap().to_string_lossy()
+        );
+        let beside = pc.project.parent().unwrap().join(name);
+        std::fs::write(beside, serde_json::to_vec_pretty(&made).unwrap()).unwrap();
     }
-    pc.project = project.clone();
-    let on = On::new(&pc);
-    let mut took = Vec::new();
-    for _ in 0..10 {
-        let at = std::time::Instant::now();
-        on.start(Program::Claude);
-        took.push(at.elapsed().as_millis() as u64);
-    }
-    let whole = on.start(Program::Claude);
-    let ours = json!({ "disableAllHooks": false, "permissions": { "deny": ["OursDenied"] } });
-    let settings = whole
-        .claude()
-        .map_or_else(|| ours.clone(), |hold| held(ours.clone(), hold));
-    let made = json!({
-        "settings": settings,
-        "alone": whole.claude().is_some_and(|hold| hold.carried.is_some()),
-        "told": whole.told(),
-        "line": whole.line(),
-        "texts": whole.claude().map(|hold| hold.texts.clone()),
-        "took": took,
-    });
-    let beside = project.with_extension("hold.json");
-    std::fs::write(beside, serde_json::to_vec_pretty(&made).unwrap()).unwrap();
 }
