@@ -923,6 +923,29 @@ fn installed_plugins(places: &Places, settings: &[(Source, Value)]) -> Vec<Plugi
     found
 }
 
+/// The version of the plugin `id` that Claude loads in these places, as its install record says it; none when it is not
+/// installed here (`installed_plugins` has the rule).
+pub fn installed_version(places: &Places, id: &str) -> Option<String> {
+    let installed = read_json(&places.plugins.join("installed_plugins.json"))?;
+    let record = installed.get("plugins")?.get(id)?;
+    let installs: Vec<&Value> = match record {
+        Value::Array(list) => list.iter().collect(),
+        other => vec![other],
+    };
+    let named = || {
+        places
+            .settings()
+            .iter()
+            .any(|file| file.get("enabledPlugins").and_then(|e| e.get(id)).is_some())
+    };
+    let install = installs
+        .iter()
+        .find(|install| applies(install, &places.cwd))
+        .or_else(|| installs.first().filter(|_| named()))?;
+    let version = install.get("version").and_then(Value::as_str);
+    Some(version.unwrap_or("unknown").to_string())
+}
+
 fn install_scope(install: &Value) -> Source {
     match install.get("scope").and_then(Value::as_str) {
         Some("project") => Source::Project,
