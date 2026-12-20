@@ -123,6 +123,11 @@ pub trait HookSink: Send + Sync + 'static {
     fn codex_thread(&self, _node_id: &str, _thread: &str) {}
     /// What a Claude session's status line was given: its usage.
     fn status(&self, _node_id: &str, _status: Value) {}
+    /// Whether a question for this terminal stays the person's to answer. Where it does not, the guard refuses
+    /// instead (`guard_addon`).
+    fn may_ask(&self, _node_id: &str) -> bool {
+        true
+    }
     /// A Claude session was heard: by its status line, else by one of its hooks (`unheard`).
     fn heard(&self, _node_id: &str, _status_line: bool) {}
     /// A Gemini turn ended: the file its conversation is kept in (`transcript_path`), to read what it has used.
@@ -682,6 +687,21 @@ fn pre_tool_use_unread(json: &Value, terminals: bool, manager: bool) -> Value {
     })
 }
 
+/// Where nobody but the person may not be sure to answer: a question becomes a refusal, saying what brings it back.
+fn refuse_instead(decision: &mut Value) {
+    let said = &mut decision["hookSpecificOutput"];
+    if said["permissionDecision"] != "ask" {
+        return;
+    }
+    let why = said["permissionDecisionReason"]
+        .as_str()
+        .unwrap_or_default();
+    said["permissionDecisionReason"] = json!(format!(
+        "{why} dummyPlane refused it instead of asking: in this terminal it cannot keep the question for the user (its add-on did not load, or this Claude Code is too old for it). Do not retry it or go round it: tell the user what you wanted to run, and that updating Claude Code (claude update) brings the question back."
+    ));
+    said["permissionDecision"] = json!("deny");
+}
+
 fn status_line_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> u16 {
     let header = token_header(request);
     let node_id = match parse_status_route(request.url(), token, header.as_deref()) {
@@ -753,6 +773,9 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
                 };
                 return match decision {
                     Some(mut decision) => {
+                        if !sink.may_ask(&node_id) {
+                            refuse_instead(&mut decision);
+                        }
                         if skill_command {
                             decision["hookSpecificOutput"]["hookEventName"] = json!(event);
                         }
@@ -1048,6 +1071,26 @@ mod tests {
             .unwrap_or("0")
             .parse()
             .unwrap()
+    }
+
+    #[test]
+    fn a_question_nobody_can_keep_for_the_person_is_a_refusal() {
+        let question = |decision: &str| json!({ "hookSpecificOutput": { "permissionDecision": decision, "permissionDecisionReason": "R." } });
+        let mut asked = question("ask");
+        refuse_instead(&mut asked);
+        let said = &asked["hookSpecificOutput"];
+        assert_eq!(said["permissionDecision"], "deny");
+        assert!(
+            said["permissionDecisionReason"]
+                .as_str()
+                .unwrap()
+                .contains("claude update")
+        );
+        for other in ["allow", "deny"] {
+            let mut kept = question(other);
+            refuse_instead(&mut kept);
+            assert_eq!(kept, question(other));
+        }
     }
 
     /// One accept error ends tiny_http's own thread and closes the port.

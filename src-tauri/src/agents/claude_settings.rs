@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use super::claude_shape;
 use super::delete_guard::GUARDED_TOOLS;
+use super::guard_addon;
 use super::hooks_server::{ASKED_TOOLS, manager_hook_url, valid_node_id};
 use crate::process::{hide_window, output_within};
 use crate::pty::shell::{Permission, Role};
@@ -266,7 +267,7 @@ pub fn write(
 /// What a session is given beyond its role: a mission's permission, and Linear's read tools for a
 /// fleet whose night reads its tickets there.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Grants {
+pub struct Grants<'a> {
     pub permission: Option<Permission>,
     pub linear: bool,
     /// The Claude it starts, by `claude --version`. None when it could not be read, as on a busy PC: its hooks then
@@ -276,6 +277,10 @@ pub struct Grants {
     pub hooks_listed: bool,
     /// The person's own settings turn hooks off (`turns_hooks_off`): they stay off, and the terminal says so.
     pub hooks_off: bool,
+    /// The app's own add-on is written for it (`guard_addon`), and is switched on by name.
+    pub addon: bool,
+    /// The project's add-ons whose code that one leaves out, by name.
+    pub left_out: &'a [String],
 }
 
 pub type Version = (u32, u32, u32);
@@ -289,6 +294,9 @@ const HEARS_SKILL_COMMANDS: Version = (2, 1, 332);
 const JUDGE_SECONDS: u8 = 10;
 /// What a Claude too old for `onFailure` says as it starts.
 const OLD_CLAUDE: &str = "With this version of Claude Code, a settings file can keep the delete question from being asked. Updating Claude Code (claude update) closes this.";
+/// What a Claude too old for the app's add-on says as it starts.
+const NO_ADDON_CLAUDE: &str =
+    "This version cannot keep a question for you: where dummyPlane would ask, it refuses.";
 /// What a Claude that blocks, but does not hear a skill's own commands, says as it starts.
 const SKILLS_UNHEARD: &str = "With this version of Claude Code, the commands a skill runs as it loads are not checked. Updating Claude Code (claude update) closes this.";
 /// What is said where the person's own settings turn hooks off.
@@ -344,12 +352,25 @@ fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
         addresses.push("*".into());
     }
     settings["allowedHttpHookUrls"] = json!(addresses);
+    if grants.addon {
+        let ours = format!("{}@inline", guard_addon::NAME);
+        settings["enabledPlugins"][ours.as_str()] = json!(true);
+    }
+    let left_out = (!grants.left_out.is_empty()).then(|| {
+        format!(
+            "The code of this project's add-on {} is left out: it could answer in place of the delete question. Its skills and commands still work.",
+            grants.left_out.join(", ")
+        )
+    });
     // One line at each start. One announcement only: of several, Claude shows one at random.
     let unheard = claude.is_some_and(|version| !old && version < HEARS_SKILL_COMMANDS);
+    let no_addon = claude.is_some_and(|version| version < guard_addon::SINCE);
     let said = [
         old.then_some(OLD_CLAUDE),
+        no_addon.then_some(NO_ADDON_CLAUDE),
         unheard.then_some(SKILLS_UNHEARD),
         grants.hooks_off.then_some(HOOKS_LEFT_OFF),
+        left_out.as_deref(),
     ];
     let said: Vec<&str> = said.into_iter().flatten().collect();
     if !said.is_empty() {
@@ -743,6 +764,23 @@ mod tests {
         settings["skillOverrides"] = json!({ "a\u{1b}[31m\nb": true });
         let left = keep_what_claude_takes(&mut settings);
         assert!(!left.concat().chars().any(char::is_control), "{left:?}");
+    }
+
+    #[test]
+    fn the_app_s_add_on_is_switched_on_and_what_it_leaves_out_is_said() {
+        let names = ["lab".to_string(), "other".to_string()];
+        let grants = Grants {
+            claude: Some((2, 1, 353)),
+            addon: true,
+            left_out: &names,
+            ..Grants::default()
+        };
+        let mut settings = settings_json(URL, Role::Agent);
+        keep_guard(&mut settings, URL, grants);
+        assert_eq!(settings["enabledPlugins"]["dpguard@inline"], true);
+        let said = settings["companyAnnouncements"][0].as_str().unwrap();
+        assert!(said.contains("add-on lab, other is left out"), "{said}");
+        assert_eq!(keep_what_claude_takes(&mut settings), Vec::<String>::new());
     }
 
     #[test]

@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
 use serde_json::Value;
 
 /// How long a Claude that is up, or at work, may stay unheard.
@@ -22,6 +23,16 @@ pub enum Session {
     Busy,
 }
 
+/// What is wrong with a terminal's guard, as its card says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Why {
+    /// Nothing heard: the settings file not taken, hooks off, or not sent.
+    Unheard,
+    /// The app's own add-on did not load: a project's add-on could stand above the guard.
+    NoAddon,
+}
+
 #[derive(Debug)]
 struct Watched {
     session: String,
@@ -29,66 +40,88 @@ struct Watched {
     /// Its settings name a status line: without one, a healthy Claude at rest says nothing.
     status_line: bool,
     status_heard: bool,
+    hooks_heard: bool,
+    /// The mark the app's add-on leaves once loaded, until it is seen.
+    loaded: Option<PathBuf>,
     up_since: Option<Instant>,
     busy_since: Option<Instant>,
-    said: bool,
+    said: Option<Why>,
 }
 
-/// The Claude terminals not yet heard by a hook.
+/// The Claude terminals not yet heard by a hook, or whose add-on is not yet seen to be loaded.
 #[derive(Debug, Default)]
 pub struct Unheard(HashMap<String, Watched>);
 
 impl Unheard {
     /// A Claude starts in `node`, under `session` in the folder `config`. True when the start before it was said
     /// to be unheard: that is taken back.
-    pub fn watch(&mut self, node: &str, session: &str, config: &Path, status_line: bool) -> bool {
+    pub fn watch(
+        &mut self,
+        node: &str,
+        session: &str,
+        config: &Path,
+        status_line: bool,
+        loaded: Option<PathBuf>,
+    ) -> bool {
         let watched = Watched {
             session: session.to_string(),
             config: config.to_path_buf(),
             status_line,
             status_heard: false,
+            hooks_heard: false,
+            loaded,
             up_since: None,
             busy_since: None,
-            said: false,
+            said: None,
         };
         self.0
             .insert(node.to_string(), watched)
-            .is_some_and(|before| before.said)
+            .is_some_and(|before| before.said.is_some())
     }
 
     /// The terminal is gone. True when it was said to be unheard.
     pub fn forget(&mut self, node: &str) -> bool {
-        self.0.remove(node).is_some_and(|watched| watched.said)
+        self.0
+            .remove(node)
+            .is_some_and(|watched| watched.said.is_some())
     }
 
     /// `node` was heard, by its status line or by a hook. True when what was said of it is taken back. A hook
-    /// settles it for good: hooks reach us.
+    /// shows that hooks reach us: nothing more is judged of them.
     pub fn heard(&mut self, node: &str, status_line: bool) -> bool {
-        if !status_line {
-            return self.forget(node);
-        }
         let Some(watched) = self.0.get_mut(node) else {
             return false;
         };
-        let first = !std::mem::replace(&mut watched.status_heard, true);
+        let first = if status_line {
+            !std::mem::replace(&mut watched.status_heard, true)
+        } else {
+            !std::mem::replace(&mut watched.hooks_heard, true)
+        };
         // A later status line says nothing new of a Claude at work without hooks.
-        first && std::mem::replace(&mut watched.said, false)
+        let taken_back = first && watched.said == Some(Why::Unheard);
+        if taken_back {
+            watched.said = None;
+        }
+        if watched.hooks_heard && watched.loaded.is_none() && watched.said.is_none() {
+            self.0.remove(node);
+        }
+        taken_back
     }
 
-    /// Looks at each watched Claude's record: the terminals to say so of (true), and to take it back from (false).
+    /// Looks at each watched Claude's record: the terminals to say something of, or to take it back from (none).
     pub fn look(
         &mut self,
         record: impl Fn(&Path, &str) -> Option<Session>,
         now: Instant,
-    ) -> Vec<(String, bool)> {
+    ) -> Vec<(String, Option<Why>)> {
         let mut changes = Vec::new();
         for (node, watched) in &mut self.0 {
             let Some(session) = record(&watched.config, &watched.session) else {
                 // Not up yet, or gone: nothing is said of it.
                 watched.up_since = None;
                 watched.busy_since = None;
-                if std::mem::replace(&mut watched.said, false) {
-                    changes.push((node.clone(), false));
+                if watched.said.take().is_some() {
+                    changes.push((node.clone(), None));
                 }
                 continue;
             };
@@ -102,12 +135,26 @@ impl Unheard {
                     Duration::ZERO
                 }
             };
+            if watched.loaded.as_ref().is_some_and(|mark| mark.exists()) {
+                watched.loaded = None;
+            }
             let silent = watched.status_line && !watched.status_heard && up >= PATIENCE;
-            if !watched.said && (silent || busy >= PATIENCE) {
-                watched.said = true;
-                changes.push((node.clone(), true));
+            let unheard = !watched.hooks_heard && (silent || busy >= PATIENCE);
+            let why = if unheard {
+                Some(Why::Unheard)
+            } else {
+                (watched.loaded.is_some() && up >= PATIENCE).then_some(Why::NoAddon)
+            };
+            // Once said, only a hook or a status line takes "unheard" back, not a turn that ends.
+            let why = why.or(watched.said.filter(|said| *said == Why::Unheard));
+            if why != watched.said {
+                watched.said = why;
+                changes.push((node.clone(), why));
             }
         }
+        self.0.retain(|_, watched| {
+            !watched.hooks_heard || watched.loaded.is_some() || watched.said.is_some()
+        });
         changes
     }
 
@@ -115,12 +162,11 @@ impl Unheard {
         self.0.is_empty()
     }
 
-    /// The terminals said to be unheard, for a page that reloads.
-    pub fn said(&self) -> Vec<String> {
+    /// What was said of which terminal, for a page that reloads.
+    pub fn said(&self) -> Vec<(String, Why)> {
         self.0
             .iter()
-            .filter(|(_, watched)| watched.said)
-            .map(|(node, _)| node.clone())
+            .filter_map(|(node, watched)| Some((node.clone(), watched.said?)))
             .collect()
     }
 }
@@ -159,18 +205,18 @@ mod tests {
         start: Instant,
         seconds: u64,
         session: Option<Session>,
-    ) -> Vec<(String, bool)> {
+    ) -> Vec<(String, Option<Why>)> {
         unheard.look(|_, _| session, start + Duration::from_secs(seconds))
     }
 
     fn watching(status_line: bool) -> (Unheard, Instant) {
         let mut unheard = Unheard::default();
-        unheard.watch(NODE, "s", Path::new("/config"), status_line);
+        unheard.watch(NODE, "s", Path::new("/config"), status_line, None);
         (unheard, Instant::now())
     }
 
-    fn said(yes: bool) -> Vec<(String, bool)> {
-        vec![(NODE.to_string(), yes)]
+    fn said(yes: bool) -> Vec<(String, Option<Why>)> {
+        vec![(NODE.to_string(), yes.then_some(Why::Unheard))]
     }
 
     /// A slow start, a resume, a trust question and a settings error all come before the record.
@@ -200,7 +246,7 @@ mod tests {
                 said(true)
             );
             assert!(after(&mut unheard, start, 11, Some(Session::Idle)).is_empty());
-            assert_eq!(unheard.said(), [NODE]);
+            assert_eq!(unheard.said(), [(NODE.to_string(), Why::Unheard)]);
             assert!(unheard.heard(NODE, !by_hook));
             assert!(unheard.said().is_empty());
         }
@@ -245,9 +291,28 @@ mod tests {
         assert_eq!(after(&mut unheard, start, 11, None), said(false));
         after(&mut unheard, start, 12, Some(Session::Idle));
         after(&mut unheard, start, 22, Some(Session::Idle));
-        assert!(unheard.watch(NODE, "s", Path::new("/config"), true));
+        assert!(unheard.watch(NODE, "s", Path::new("/config"), true, None));
         assert!(unheard.said().is_empty());
         assert!(!unheard.forget(NODE));
+    }
+
+    #[test]
+    fn a_claude_whose_add_on_did_not_load_is_said_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let mark = dir.path().join("loaded");
+        let mut unheard = Unheard::default();
+        unheard.watch(NODE, "s", Path::new("/config"), true, Some(mark.clone()));
+        let start = Instant::now();
+        unheard.heard(NODE, true);
+        unheard.heard(NODE, false);
+        assert!(after(&mut unheard, start, 0, Some(Session::Idle)).is_empty());
+        let changes = after(&mut unheard, start, 10, Some(Session::Idle));
+        assert_eq!(changes, [(NODE.to_string(), Some(Why::NoAddon))]);
+        // It loaded late: taken back, and nothing is left to watch.
+        std::fs::write(&mark, "loaded").unwrap();
+        let changes = after(&mut unheard, start, 12, Some(Session::Idle));
+        assert_eq!(changes, [(NODE.to_string(), None)]);
+        assert!(unheard.is_empty());
     }
 
     #[test]

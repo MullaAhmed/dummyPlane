@@ -1,13 +1,14 @@
 import { createStore } from "zustand/vanilla";
+import type { GuardFault } from "@/ipc/activity";
 
-/** The Claude terminals Rust says are unheard (`agents/unheard.rs`): their delete question cannot work. */
-export const agentUnheardStore = createStore<{ nodes: Record<string, true> }>()(() => ({ nodes: {} }));
+/** What Rust says is wrong with each Claude terminal's guard (`agents/unheard.rs`); a terminal not named has nothing. */
+export const agentUnheardStore = createStore<{ nodes: Record<string, GuardFault> }>()(() => ({ nodes: {} }));
 
-export function setUnheard(nodeId: string, unheard: boolean) {
+export function setUnheard(nodeId: string, why: GuardFault | null) {
   agentUnheardStore.setState(({ nodes }) => {
-    if ((nodes[nodeId] === true) === unheard) return { nodes };
+    if ((nodes[nodeId] ?? null) === why) return { nodes };
     const next = { ...nodes };
-    if (unheard) next[nodeId] = true;
+    if (why) next[nodeId] = why;
     else delete next[nodeId];
     return { nodes: next };
   });

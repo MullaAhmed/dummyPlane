@@ -43,8 +43,8 @@ export function MinimizedCard(props: { nodeId: string; payload: TerminalPayload;
   const { nodeId, payload, status, activity } = props;
   const all = useMessages(nodesMessages);
   const t = all.minimized;
-  // Nothing heard from its Claude: that takes the line's place, as the card has room for one.
-  const unheard = useStore(agentUnheardStore, (s) => s.nodes[nodeId] === true);
+  // What is wrong with its guard takes the line's place, as the card has room for one.
+  const why = useStore(agentUnheardStore, (s) => s.nodes[nodeId]);
   const task = useNodes(() => memberOf(nodeId, { evenClosed: true })?.member.task);
   const ref = useRef<HTMLDivElement>(null);
   const meta = AGENTS[payload.agent];
@@ -93,9 +93,9 @@ export function MinimizedCard(props: { nodeId: string; payload: TerminalPayload;
         </div>
       </div>
       {/* Under the name: the 16px icon and its 8px gap. */}
-      {unheard ? (
-        <p role="status" data-unheard-card={nodeId} title={all.unheard.what} className="truncate pl-6 leading-5 text-dp-danger">
-          {all.unheard.title}
+      {why ? (
+        <p role="status" data-unheard-card={nodeId} title={all.guard[why].what} className="truncate pl-6 leading-5 text-dp-danger">
+          {all.guard[why].title}
         </p>
       ) : (
         line && (

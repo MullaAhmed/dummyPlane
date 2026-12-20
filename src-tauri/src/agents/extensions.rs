@@ -162,6 +162,16 @@ impl Places {
         })
     }
 
+    /// The plugins the person switched on in their own settings, by `<name>@<marketplace>`.
+    pub fn own_plugins(&self) -> Vec<String> {
+        let user = read_json(&self.config.join("settings.json")).unwrap_or_default();
+        let enabled = user["enabledPlugins"].as_object().into_iter().flatten();
+        enabled
+            .filter(|(_, on)| **on != Value::Bool(false))
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
     /// Whether one of these files lists the addresses HTTP hooks may call (`claude_settings::Grants::hooks_listed`).
     pub fn lists_hook_addresses(&self) -> bool {
         self.settings()
