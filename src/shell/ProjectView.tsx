@@ -1,8 +1,6 @@
 import { lazy, Suspense, useEffect, type CSSProperties, type RefCallback } from "react";
 import { Canvas } from "@/canvas/Canvas";
 import { ErrorBoundary, QuietBoundary } from "@/components/ErrorBoundary";
-import { AgentsPanel } from "@/agents/AgentsPanel";
-import { useAgentsPanel } from "@/agents/agentsPanelState";
 import { useMessages } from "@/i18n";
 import { agentsStore } from "@/agents/agentsStore";
 import { LinkMode } from "@/agents/LinkMode";
@@ -91,7 +89,6 @@ export function ProjectView() {
   // too: they hide while it is open, kept mounted (the command bar keeps a draft being written). The Settings tab is a
   // workspace of its own, without them.
   const settingsOpen = useSettingsPage((s) => s.open);
-  const panelOpen = useAgentsPanel((s) => s.open);
   // The work area's right inset, published beside `--dp-bottom-band`: the activity rail's room, or the lane's while it has an occupant.
   const zones = { [LANE_ROOM_PROPERTY]: `${workArea(useLaneOccupied()).right}px` } as CSSProperties;
 
@@ -132,11 +129,6 @@ export function ProjectView() {
           </ErrorBoundary>
           {canvas && !settingsOpen && <ToolRail />}
           <ActivityRail />
-          {panelOpen && (
-            <ErrorBoundary scope="agents panel" fallback={panelCrash}>
-              <AgentsPanel />
-            </ErrorBoundary>
-          )}
           <WaitingNotice />
           {/* The canvas's floating bars: the code, notes and settings workspaces and an output's tab have their own. */}
           {canvas && (

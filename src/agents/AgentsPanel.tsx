@@ -157,6 +157,7 @@ function useElsewhere(filter: PanelFilter, query: string): Elsewhere {
  * the project's other canvases; its second tab lists the other projects with an active agent, under the same filters
  * (sessionsView.ts).
  */
+// Not on screen for now: the title bar's count is the agent list (@/shell/WorkingCount).
 export function AgentsPanel() {
   const t = useMessages(agentsMessages).panel;
   // On screen, it holds the lane: the work area, the work windows and the camera keep clear of it.

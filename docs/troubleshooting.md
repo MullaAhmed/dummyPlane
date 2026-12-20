@@ -39,7 +39,7 @@ dummyPlane never overwrites what an agent wrote meanwhile. If the file changed o
 
 ## An agent has disappeared from a group
 
-The group is probably **folded**: only its label shows, with its counters, while its agents keep running. Click the chevron on the label, or *Unfold the group* in its menu. Going to one of its agents from the Agents panel or `Ctrl+P` unfolds it too. A group cannot be folded while its agents are still starting; wait a moment and try again.
+The group is probably **folded**: only its label shows, with its counters, while its agents keep running. Click the chevron on the label, or *Unfold the group* in its menu. Going to one of its agents with `Ctrl+P` unfolds it too. A group cannot be folded while its agents are still starting; wait a moment and try again.
 
 ## A team preset deploys with a different agent
 

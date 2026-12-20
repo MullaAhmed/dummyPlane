@@ -3,15 +3,10 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { canvasStore } from "@/canvas/canvasStore";
-import { agentsPanelStore } from "@/agents/agentsPanelState";
 import { getByRole } from "@/lib/a11y";
-import { agentActivityStore } from "@/store/agentActivity";
-import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { openCodeWorkspace } from "@/studio/navigate";
 import { projectsStore } from "@/store/projects";
-import { terminalStatusStore } from "@/store/terminalStatus";
 import { ActivityRail } from "./ActivityRail";
 
 // Excalidraw does not load under Vitest (roughjs); the rail only reaches it through the settings menu's actions.
@@ -23,26 +18,18 @@ vi.mock("@/studio/navigate", () => ({ openCodeWorkspace: vi.fn(async () => undef
 beforeEach(() => mockIPC(() => undefined));
 afterEach(() => clearMocks());
 
-it("toggles the agents panel and shows how many agents wait", async () => {
-  await nodesStore.getState().create("alan", {
-    workspaceId: "w1",
-    kind: "terminal",
-    payload: { title: "Alan", name: "Alan", agent: "codex", cwd: "C:/code", shell: "default", command: "" },
-  });
-  terminalStatusStore.getState().set("alan", { state: "running" });
-  agentActivityStore.getState().apply({ nodeId: "alan", activity: "waiting", since: 0 });
-  canvasStore.getState().setNodeIds(["alan"]);
-  agentsPanelStore.setState({ open: false, filter: "all" });
+it("says the collaborative canvas is coming soon, beside its first button, which is no toggle", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   await act(async () => root.render(<ActivityRail />));
-  // The name carries the pip's number (WCAG 2.5.3 label in name).
-  const agents = getByRole(host, "button", "Agents, 1 waiting");
-  expect(agents.querySelector("[data-pip]")?.textContent).toBe("1");
-  await act(async () => agents.click());
-  expect(agentsPanelStore.getState().open).toBe(true);
-  expect(host.querySelector('[aria-label="Settings"]')).not.toBeNull();
+  const button = getByRole(host, "button", "Collaborative canvas, coming soon");
+  expect(host.querySelector("button")).toBe(button);
+  expect(button.hasAttribute("aria-pressed")).toBe(false);
+  expect(document.body.textContent).not.toContain("Coming soon");
+  await act(async () => button.click());
+  expect(document.body.textContent).toContain("Collaborative canvas");
+  expect(document.body.textContent).toContain("Coming soon");
   await act(async () => root.unmount());
   host.remove();
 });
