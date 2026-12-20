@@ -1290,7 +1290,7 @@ fn the_interface_gets_what_waits_as_it_expects_it() {
             "id": unit.id, "what": "hook", "name": "Stop", "runs": true, "programs": ["claude", "grok"],
             "path": ".claude/settings.json", "shown": "node .claude/hooks/a.mjs", "fingerprint": unit.fingerprint,
             "held": null, "change": "new", "declined": false,
-            "files": [{ "path": ".claude/hooks/a.mjs", "change": "new" }],
+            "files": [{ "path": ".claude/hooks/a.mjs", "change": "new" }], "unshown": 0,
         }],
         "ask": true, "fault": false, "subfolders": true, "unanswered": false,
     });

@@ -20,14 +20,14 @@ import { SetupActs } from "./setup/acts";
 import { useSetup } from "./setupStore";
 import { useLibrary } from "./store";
 import { libraryItem } from "./testItem";
-import type { ExportPreview, FolderWaits, LibraryItem, Notes, SetupText, SetupWaiting, SetupWaits, ShareOutcome } from "./types";
+import type { Arriving, Brought, Copied, ExportPreview, FolderWaits, LibraryItem, Notes, SetupText, SetupWaiting, SetupWaits, ShareOutcome } from "./types";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("./setup/holds", () => ({ STARTS_HOLD_BACK: true }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock("@/settings/settingsStore", () => ({ openSettings: vi.fn() }));
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), custom: vi.fn(), dismiss: vi.fn() }) }));
-const { save } = await import("@tauri-apps/plugin-dialog");
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), warning: vi.fn(), error: vi.fn(), custom: vi.fn(), dismiss: vi.fn() }) }));
+const { open, save } = await import("@tauri-apps/plugin-dialog");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -45,6 +45,9 @@ let waiting: SetupWaiting;
 let elsewhere: Record<string, SetupWaiting>;
 let folders: FolderWaits[];
 let approved: number;
+let copied: Copied | null;
+let arriving: Arriving[] | Error;
+let brought: Brought;
 let texts: SetupText[];
 let decided: unknown;
 let calls: [string, Record<string, unknown>][];
@@ -84,6 +87,9 @@ beforeEach(() => {
   elsewhere = {};
   folders = [];
   approved = 0;
+  copied = null;
+  arriving = [];
+  brought = { written: [], kept: [], failed: [] };
   texts = [];
   decided = { status: "done", saved: true, now: waitingFor() };
   exported = { items: [{ kind: "preset", key: "short" }], notes: notes(), size: 2048 };
@@ -91,6 +97,8 @@ beforeEach(() => {
   vi.mocked(save).mockReset();
   vi.mocked(toast.success).mockClear();
   vi.mocked(toast.error).mockClear();
+  vi.mocked(toast.warning).mockClear();
+  vi.mocked(open).mockReset();
   mockWindows("main");
   mockIPC((cmd, args) => {
     calls.push([cmd, args as Record<string, unknown>]);
@@ -108,6 +116,12 @@ beforeEach(() => {
     if (cmd === "library_waiting_folders") return folders;
     if (cmd === "library_approved") return approved;
     if (cmd === "library_take_back") return approved;
+    if (cmd === "library_copy") return copied;
+    if (cmd === "library_import_look") {
+      if (arriving instanceof Error) throw arriving;
+      return { digest: "d1", items: arriving };
+    }
+    if (cmd === "library_import") return brought;
     if (cmd === "library_texts") return texts;
     if (cmd === "library_origin") return { commit: null, uncommitted: 0 };
     if (cmd === "library_approve") return decided;
@@ -198,7 +212,7 @@ it("says of a preset what is missing, what each PC needs with a shape and a word
   await render();
   await press('[data-library-row="shared:preset:short"]');
   const page = one("[data-library-item]")!;
-  expect(page.textContent!.split("No agent can start from a shared preset")).toHaveLength(2);
+  expect(page.textContent).toContain("Add it to yours, and agents can start from it");
   expect(page.querySelector('[data-said="missing"]')!.textContent).toContain("The server docs needs a value for TOKEN");
   expect(page.querySelector('[data-said="missing"]')!.textContent).toContain("The skill review is not on this PC");
   expect(all("[data-need]").map((row) => [row.dataset.need, row.querySelector("svg") !== null, row.lastElementChild!.textContent])).toEqual([
@@ -398,6 +412,126 @@ const back = async () => {
   await act(async () => void window.dispatchEvent(new Event("focus")));
   await tick();
 };
+
+describe("adding a shared preset to one's own", () => {
+  const CONTENT = {
+    id: "shared:preset:short", name: "Short", agent: "claude" as const, model: "opus", effort: null, permission: "work" as const, skills: ["review"], plugins: ["kit@market"], mcpServers: ["search", "claude-in-chrome"], subagents: [],
+    carriedMcpServers: [{ name: "docs", command: "npx", args: ["docs-mcp", "--all\u202e"], env: { TOKEN: "", NODE_OPTIONS: "--require ./x.js" } }], instructions: "<b>Read</b> it all.",
+  };
+  const mine = () => agentPresetsStore.getState().list("p1").map(({ name }) => name);
+  const open_ = async (item = SHORT) => {
+    await press(`[data-library-row="${item.id}"]`);
+    await press("[data-add-to-mine]");
+  };
+  beforeEach(() => {
+    library = [SHORT, SKILL, HELD, libraryItem("preset", "new", { name: "New", approval: "waiting" }), libraryItem("plugin", "kit", { name: "Kit" })];
+    copied = { presets: [{ key: "short", content: CONTENT as never, missingValues: [{ server: "docs", name: "TOKEN" }] }], fleet: null };
+  });
+
+  it("is offered for an approved preset or fleet type alone", async () => {
+    await render();
+    for (const [row, there] of [["shared:preset:short", true], ["shared:preset:new", false], ["shared:preset:broken", false], ["shared:skill:lint", false], ["shared:plugin:kit", false]] as const) {
+      await press(`[data-library-row="${row}"]`);
+      expect(one("[data-add-to-mine]") !== null, row).toBe(there);
+    }
+  });
+
+  it("shows all it gives first, in full and as text, and saves nothing until the person says yes", async () => {
+    await render();
+    await open_();
+    const dialog = one("[data-add-dialog]")!;
+    const given = (what: string) => dialog.querySelector(`[data-gives="${what}"]`)!.textContent;
+    expect(given("permission")).toContain("Edit and runCommands run unasked; network and accounts open");
+    expect(given("chrome")).toContain("It works in your own Chrome, with your sign-ins");
+    expect(given("carried")).toContain("npx docs-mcp --all⟨U+202E⟩");
+    expect(given("carried")).toContain("NODE_OPTIONS=--require ./x.js");
+    expect(given("carried")).toContain("TOKEN: left out, for you to fill in");
+    expect(given("Plugins")).toContain("kit@market");
+    expect(given("model")).toContain("opus");
+    expect(given("instructions")).toContain("<b>Read</b> it all.");
+    expect(mine()).toEqual(["Mine"]);
+    await press("[data-confirm-add]");
+    expect(mine()).toEqual(["Mine", "Short"]);
+    expect(one("[data-add-dialog]")).toBeNull();
+    expect(toast.success).toHaveBeenCalledWith("Short is one of yours now", { description: "Its author left out TOKEN (docs). Fill it in before you use it." });
+    expect(openSettings).toHaveBeenCalled();
+  });
+
+  it("says the other name it gets, and opens the one the person has already in place of a second", async () => {
+    await agentPresetsStore.getState().create("p1", { name: "Short", instructions: "Another." });
+    await render();
+    await open_();
+    expect(one("[data-add-dialog]")!.textContent).toContain("You have another Short, so this one is called Short (2)");
+    await press("[data-confirm-add]");
+    expect(mine()).toEqual(["Mine", "Short", "Short (2)"]);
+    agentPresetsStore.setState((s) => ({ byProject: { p1: { ...s.byProject.p1, presets: [{ ...CONTENT, id: "own" }] as never } } }));
+    await press("[data-add-to-mine]");
+    expect(one("[data-confirm-add]")).toBeNull();
+    await press("[data-open-mine]");
+    expect(mine()).toEqual(["Short"]);
+  });
+
+  it("adds nothing when that version is gone by then: said, and the Library read again", async () => {
+    copied = null;
+    await render();
+    const reads = commands("library_list").length;
+    await open_();
+    expect(one("[data-add-dialog]")).toBeNull();
+    expect(toast.warning).toHaveBeenCalledWith("Something changed in the project's files. Look at it again before you add it.");
+    expect(commands("library_list").length).toBe(reads + 1);
+  });
+});
+
+describe("bringing an export in", () => {
+  const item = (key: string, over: Partial<Arriving> = {}): Arriving => ({ kind: "skill", key, name: key, description: "", files: ["SKILL.md"], held: null, there: "nothing", ...over });
+
+  it("shows what the file holds, why some of it stays out, and brings in what is ticked; its page opens for the approval", async () => {
+    arriving = [item("lint"), item("docs"), item("same", { there: "same" }), item("other", { there: "other" }), item("odd", { held: { why: "link", subject: "SKILL.md" } })];
+    vi.mocked(open).mockResolvedValue("D:/in/team.json" as never);
+    await render();
+    await press("[data-library-import]");
+    const dialog = one("[data-import-dialog]")!;
+    expect(dialog.textContent).toContain("Nothing of it is used until you approve it");
+    expect(dialog.textContent).toContain("D:/in/team.json");
+    const text = (key: string) => one(`[data-arriving="shared:skill:${key}"]`)!.textContent;
+    expect(text("same")).toContain("Here already, the very same");
+    expect(text("other")).toContain("Another of this name is here, and stays");
+    expect(text("odd")).toContain("SKILL.md is a link");
+    expect(commands("library_import")).toEqual([]);
+    await press('[data-arriving="shared:skill:docs"] button');
+    brought = { written: [{ kind: "skill", key: "lint" }], kept: [], failed: [] };
+    await press("[data-confirm-import]");
+    expect(commands("library_import")).toEqual([{ projectId: "p1", path: "D:/in/team.json", digest: "d1", chosen: [{ kind: "skill", key: "lint" }] }]);
+    expect(toast.success).toHaveBeenCalledWith("1 item brought in", { description: "Nothing of it is used until you approve it" });
+    expect(one("[data-import-dialog]")).toBeNull();
+    expect(one("[data-library-item]")!.dataset.libraryItem).toBe("shared:skill:lint");
+  });
+
+  it("says what did not come after all, and nothing of a closed file dialog", async () => {
+    vi.mocked(open).mockResolvedValueOnce(null);
+    await render();
+    await press("[data-library-import]");
+    expect(one("[data-import-dialog]")).toBeNull();
+    arriving = [item("lint")];
+    vi.mocked(open).mockResolvedValue("D:/in/team.json" as never);
+    await press("[data-library-import]");
+    brought = { written: [], kept: [{ kind: "skill", key: "lint" }], failed: [] };
+    await press("[data-confirm-import]");
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.warning).toHaveBeenCalledWith("1 item not brought in", { description: "lint: another of this name is here by now" });
+  });
+
+  it("is there with nothing shared, and says when a file is no export", async () => {
+    library = [];
+    arriving = new Error("not an export");
+    vi.mocked(open).mockResolvedValue("D:/in/notes.json" as never);
+    await render();
+    expect(one("[data-library-empty]")).not.toBeNull();
+    await press("[data-library-import]");
+    expect(one("[data-import-dialog]")).toBeNull();
+    expect(errorToasts(vi.mocked(toast.error)).at(-1)?.title).toBe("Could not read this file as an export");
+  });
+});
 
 describe("what waits for the person", () => {
   it("is the first row, with its count, and the page that opens; approving sends what it showed", async () => {

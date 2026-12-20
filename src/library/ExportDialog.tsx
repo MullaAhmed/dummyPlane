@@ -113,7 +113,7 @@ export function ExportDialog({
       <DialogContent showCloseButton={false} data-export-dialog className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t.exportTitle}</DialogTitle>
-          <DialogDescription>{t.importLater}</DialogDescription>
+          <DialogDescription>{t.exportHint}</DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-4">
           {items.length > 0 && (

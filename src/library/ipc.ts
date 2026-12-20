@@ -1,5 +1,5 @@
 import { call } from "@/ipc/invoke";
-import type { Chosen, ExportPreview, FolderWaits, ItemRef, LibraryItem, Own, SetupOrigin, SetupPlace, SetupText, SetupWaiting, ShareOutcome, SharePreview } from "./types";
+import type { Brought, Chosen, Copied, ExportPreview, FolderWaits, ImportLook, ItemRef, LibraryItem, Own, SetupOrigin, SetupPlace, SetupText, SetupWaiting, ShareOutcome, SharePreview } from "./types";
 
 /*
  * The Library through Rust's `commands/library.rs`, and what waits through `commands/approval.rs`. Only the user's own
@@ -24,6 +24,15 @@ export const previewExport = (projectId: string, chosen: Chosen) => call<ExportP
 
 /** Writes an export to `path`, a `.json` file the user picked; nothing is written when the answer's notes refuse something. */
 export const writeExport = (projectId: string, chosen: Chosen, path: string) => call<ExportPreview>("library_export", { projectId, chosen, path });
+
+/** What the export at `path` would bring in. Nothing is written. */
+export const lookAtImport = (projectId: string, path: string) => call<ImportLook>("library_import_look", { projectId, path });
+
+/** Writes the chosen items of the export that was shown (`digest`). They wait for the user like any file somebody else wrote. */
+export const bringIn = (projectId: string, path: string, digest: string, chosen: readonly ItemRef[]) => call<Brought>("library_import", { projectId, path, digest, chosen });
+
+/** A shared preset or fleet type as the user approved it; null when that version (`fingerprint`) is not there, or not approved. */
+export const approvedCopy = (projectId: string, { kind, key }: ItemRef, fingerprint: string, configDir?: string) => call<Copied | null>("library_copy", { projectId, item: { kind, key }, fingerprint, configDir: configDir ?? null });
 
 /** What waits in a folder of the project, and whether a start there asks. */
 export const setupWaiting = (projectId: string, { folder, program }: SetupPlace = {}) => call<SetupWaiting>("library_waiting", { projectId, folder: folder ?? null, program: program ?? null });

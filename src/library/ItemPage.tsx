@@ -10,9 +10,9 @@ import { cn } from "@/lib/utils";
 import { CARD, COLUMN, Fact, Facts, Head, PAGE, Part } from "@/plugins/parts";
 import { SETTING_HINT } from "@/settings/parts";
 import { openSettings } from "@/settings/settingsStore";
+import { AddToMine, canAdd } from "./AddDialog";
 import { libraryMessages } from "./messages";
 import { otherVersion } from "./own";
-import { STARTS_HOLD_BACK } from "./setup/holds";
 import { isPending, ItemApproval } from "./setup/ItemApproval";
 import { useLibrary } from "./store";
 import type { LibraryItem, Part as LibraryPart } from "./types";
@@ -23,18 +23,19 @@ import { hereOf, missingLines, partGroups } from "./view";
  * what it holds, to read only. Every word of it is other people's: plain text, never handed to anything that runs.
  */
 
-export function ItemPage({ projectId, item, items, onChoose }: { projectId: string; item: LibraryItem; items: readonly LibraryItem[]; onChoose: (id: string) => void }) {
+export function ItemPage({ projectId, item, items, configDir, onChoose, onStale }: { projectId: string; item: LibraryItem; items: readonly LibraryItem[]; configDir: string | null; onChoose: (id: string) => void; onStale: () => void }) {
   const t = useMessages(libraryMessages);
   const missing = missingLines(item);
   const groups = partGroups(item.parts);
   return (
     <section aria-label={item.name} data-library-item={item.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <Head title={item.name} aside={<Tag>{t.kind[item.kind]}</Tag>} />
+      <Head title={item.name} aside={<Tag>{t.kind[item.kind]}</Tag>}>
+        {canAdd(item) && <AddToMine key={item.id} projectId={projectId} item={item} configDir={configDir} onStale={onStale} />}
+      </Head>
       <div className={PAGE}>
         <div className={COLUMN}>
           <div className="flex flex-col gap-2">
-            {/* Once, over what cannot be used yet: a skill's folder reaches agents already. */}
-            {item.kind !== "skill" && <p className="text-xs text-dp-text-2">{t.notUsable(STARTS_HOLD_BACK)}</p>}
+            {item.kind !== "skill" && !item.held && <p className="text-xs text-dp-text-2">{item.kind === "plugin" || canAdd(item) ? t.useIt[item.kind] : t.useAfter}</p>}
             <p className="font-mono text-xs break-all text-dp-text-2">{item.path}</p>
             {item.description.trim() && <p className="text-(length:--text-ui) leading-5 text-pretty break-words text-dp-text">{item.description}</p>}
           </div>

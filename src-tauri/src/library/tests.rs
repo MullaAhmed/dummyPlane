@@ -7,6 +7,7 @@ use tempfile::TempDir;
 use super::acts::{self, Chosen, Shared};
 use super::approvals::Approvals;
 use super::bundle;
+use super::copy;
 use super::file::{self, Content};
 use super::fingerprint::{self, Part, What};
 use super::parts::{self, At};
@@ -744,6 +745,13 @@ fn approving_an_item_approves_all_it_names_and_nothing_else_until_one_of_them_ch
     let shown = look(root, Kind::Fleet, "audit");
     let print = shown.fingerprint.clone().unwrap();
     assert_eq!(stands(Kind::Fleet, "audit"), Some(Approval::Waiting));
+    // Copied among the user's own only in the version they approved.
+    let copied = |kind, key: &str, fingerprint: &str| {
+        let shelf = Shelf::new(at(root));
+        let known = approvals.of(&db, "p").0;
+        copy::of(&shelf, &known, &ItemRef::new(kind, key), fingerprint)
+    };
+    assert_eq!(copied(Kind::Fleet, "audit", &print), None);
 
     // All it would approve can be read first: its own file, and what each item it names runs or says.
     let texts = |id: &str| {
@@ -793,6 +801,20 @@ fn approving_an_item_approves_all_it_names_and_nothing_else_until_one_of_them_ch
     ] {
         assert_eq!(stands(kind, key), Some(Approval::Approved), "{key}");
     }
+    let team = copied(Kind::Fleet, "audit", &print).unwrap();
+    assert_eq!(team.fleet, Some(shown.content.clone()));
+    let keys: Vec<&str> = team.presets.iter().map(|one| one.key.as_str()).collect();
+    assert_eq!(keys, ["reviewer"]);
+    let reviewer = look(root, Kind::Preset, "reviewer");
+    let of_it = copied(
+        Kind::Preset,
+        "reviewer",
+        reviewer.fingerprint.as_deref().unwrap(),
+    );
+    assert_eq!(of_it.unwrap().presets[0].content, reviewer.content);
+    assert_eq!(copied(Kind::Preset, "reviewer", &print), None);
+    let steps = look(root, Kind::Skill, "steps").fingerprint.unwrap();
+    assert_eq!(copied(Kind::Skill, "steps", &steps), None);
     // The same files as the project's setup: what the item does not name still waits there.
     let (now, _) = waiting::look(&approvals, &db, "p", root, root, None);
     let left: Vec<&str> = now.waits.iter().map(|one| one.unit.name.as_str()).collect();
@@ -800,6 +822,9 @@ fn approving_an_item_approves_all_it_names_and_nothing_else_until_one_of_them_ch
 
     put(root, "tools/db.mjs", "changed");
     assert_eq!(stands(Kind::Fleet, "audit"), Some(Approval::Changed));
+    assert_eq!(copied(Kind::Fleet, "audit", &print), None);
+    let changed = look(root, Kind::Fleet, "audit").fingerprint.unwrap();
+    assert_eq!(copied(Kind::Fleet, "audit", &changed), None);
     let now = serde_json::to_value(texts(&shown.id)).unwrap();
     assert_eq!(
         now,
