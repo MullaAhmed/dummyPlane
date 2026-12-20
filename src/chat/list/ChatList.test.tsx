@@ -53,6 +53,10 @@ const opener = (id: string) => row(id).querySelector<HTMLElement>("[data-chat-op
 const click = (target: Element, init: MouseEventInit = {}) => act(async () => void target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init })));
 const bar = () => host.querySelector<HTMLElement>("[data-picked-bar]");
 const press = (text: string, within: ParentNode = document) => click([...within.querySelectorAll("button, [role=menuitem]")].find((each) => each.textContent?.trim() === text)!);
+/** The pointer comes over a row, and leaves it: a row's buttons are there only while it is pointed at or holds the keyboard. */
+const point = (id: string) => act(async () => void row(id).dispatchEvent(new PointerEvent("pointerover", { bubbles: true, relatedTarget: document.body })));
+const leave = (id: string) => act(async () => void row(id).dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })));
+const names = (id: string) => [...row(id).querySelectorAll("[data-row-actions] button")].map((each) => each.getAttribute("aria-label"));
 const key = (target: Element, name: string) => act(async () => void target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })));
 
 describe("the chat list", () => {
@@ -102,9 +106,36 @@ describe("the chat list", () => {
 
   it("offers no change the engine would refuse: a chat that asks is not settled from its row", async () => {
     await draw();
-    const names = (id: string) => [...row(id).querySelectorAll("[data-row-actions] button")].map((each) => each.getAttribute("aria-label"));
+    for (const id of ["a", "busy"]) await point(id);
     expect(names("a")).toEqual(["Snooze a", "Settle", "Menu of a"]);
     expect(names("busy")).toEqual(["Menu of Pay"]);
+  });
+
+  it("has a row's buttons for the pointer and for the keyboard alike, and puts them away after both", async () => {
+    await draw();
+    expect(names("a")).toEqual([]);
+    await act(async () => opener("a").focus());
+    expect(names("a")).toEqual(["Snooze a", "Settle", "Menu of a"]);
+    // Pointed at as well, it keeps them when the keyboard goes on.
+    await point("a");
+    await act(async () => opener("b").focus());
+    expect(names("a")).toHaveLength(3);
+    await leave("a");
+    expect(names("a")).toEqual([]);
+    expect(names("b")).toHaveLength(3);
+  });
+
+  it("keeps the buttons while their menu is open, wherever the pointer goes, and gives them the keyboard back", async () => {
+    await draw();
+    await point("a");
+    await act(async () => void row("a").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    await leave("a");
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    expect(names("a")).toHaveLength(3);
+    await act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Menu of a");
   });
 
   it("asks before it deletes, and says the card goes too", async () => {

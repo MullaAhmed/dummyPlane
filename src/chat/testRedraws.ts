@@ -11,8 +11,8 @@ interface Fiber {
   alternate: Fiber | null;
 }
 
-/** Function, class, forwardRef and memo components, by React's own tags. */
-const COMPONENT = new Set([0, 1, 11, 14, 15]);
+/** Function, class, forwardRef and simple memo components, by React's own tags; what another memo holds is one of them below it. */
+const COMPONENT = new Set([0, 1, 11, 15]);
 /** React's mark of a component that ran in this commit, the one its DevTools read. */
 const RAN = 1;
 
