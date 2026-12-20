@@ -171,10 +171,24 @@ describe("a chat's lines", () => {
     await chatLine("ada", "1", lineIds());
   });
 
+  it("asks again as a new command after a refusal, and as the same one after a lost connection", async () => {
+    ready(chat());
+    const ids = lineIds();
+    const { messageId, commandId } = ids;
+    for (const closed of [true, false]) {
+      Object.assign(engineLink, { connection: { closed } });
+      vi.mocked(threadCommand).mockRejectedValueOnce(new Error("no"));
+      await expect(chatLine("ada", "1", ids)).rejects.toThrow("no");
+      expect([ids.messageId === messageId, ids.commandId === commandId]).toEqual([true, closed]);
+    }
+    Object.assign(engineLink, { connection: null });
+  });
+
   it("opens or launches a chat that cannot take it yet", async () => {
     chatStore.setState({ links: {}, chats: {} });
-    await chatLine("ada", "hello", lineIds());
-    expect(sendChatLine).toHaveBeenCalledWith("ada", "hello", { by: "agent" });
+    const ids = lineIds();
+    await chatLine("ada", "hello", ids);
+    expect(sendChatLine).toHaveBeenCalledWith("ada", "hello", { by: "agent", ids });
     expect(threadCommand).not.toHaveBeenCalled();
   });
 });

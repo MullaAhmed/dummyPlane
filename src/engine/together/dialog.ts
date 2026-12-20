@@ -35,7 +35,7 @@ function ofApproval(approval: Approval): ChatDialog {
       guard: approval.guarded === true,
       id: approval.requestId,
     },
-    ...(!approval.prompt || cut || hidden.length > 0 ? { users: "unread" as const } : {}),
+    ...(!approval.prompt || approval.cut || cut || hidden.length > 0 ? { users: "unread" as const } : {}),
     pick: async (index) => {
       // Never for the rest of the chat: this once, or no.
       await answerApproval(approval, index === 0 ? "accept" : "decline");

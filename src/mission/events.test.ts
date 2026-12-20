@@ -515,7 +515,7 @@ describe("a chat run by the engine", () => {
     expect(pendingEvents("jarvis")).toEqual([]);
   });
 
-  it("sends a line it did not take again under the same ids, so the engine takes it once", async () => {
+  it("sends a line the engine refused again as the same message, by a new command: it goes on refusing the first", async () => {
     chatStore.setState({ links: { jarvis: { state: "ready" } } as never, chats: { jarvis: { ...emptyChat, launched: true } } });
     vi.mocked(threadCommand).mockReset().mockRejectedValueOnce(new Error("gone")).mockResolvedValue(undefined as never);
     notify("jarvis", "un");
@@ -523,10 +523,12 @@ describe("a chat run by the engine", () => {
     activity("jarvis", "working");
     activity("jarvis", "idle");
     await tick();
-    const [first, second] = vi.mocked(threadCommand).mock.calls;
-    expect(second).toEqual(first);
-    expect(pendingEvents("jarvis")).toEqual([]);
     chatStore.setState({ links: {}, chats: {} });
+    const [first, second] = vi.mocked(threadCommand).mock.calls;
+    // The thread and the message, its id with it; then the command's own id.
+    expect(second.slice(0, 2)).toEqual(first.slice(0, 2));
+    expect(second[2]).not.toBe(first[2]);
+    expect(pendingEvents("jarvis")).toEqual([]);
   });
 
   it("sends nothing for a command of its CLI: /rename means nothing to a chat", async () => {

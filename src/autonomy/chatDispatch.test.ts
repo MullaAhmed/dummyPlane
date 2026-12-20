@@ -77,6 +77,11 @@ describe("an autonomous chat", () => {
     expect(handOver).not.toHaveBeenCalled();
   });
 
+  it("keeps a request the engine shortened for the user, as the rest of it cannot be read", async () => {
+    await waitsOn(`mcp__notes__save: ${"x".repeat(500)}...`);
+    expect(handOver).not.toHaveBeenCalled();
+  });
+
   it("hands over a question its last reply ends on", async () => {
     chat({ entries: [{ kind: "message", id: "a", role: "assistant", text: "The column is added.\n\nShould I run the migration now?" }] as ChatState["entries"] });
     become("working");

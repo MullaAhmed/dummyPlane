@@ -376,6 +376,8 @@ interface How {
   steer?: boolean;
   /** Another agent's words, not the person's. */
   by?: "agent";
+  /** The message's own ids, kept by its sender for a next try: the engine takes one message of one id once. */
+  ids?: MessageIds;
 }
 
 const freshIds = (): MessageIds => ({ messageId: crypto.randomUUID(), commandId: crypto.randomUUID() });
@@ -546,7 +548,7 @@ export async function sendChat(nodeId: string, text: string, how: How = {}): Pro
   const live = ready(nodeId);
   if (!live || !text.trim()) return false;
   const { update } = chatStore.getState();
-  const message = { ...freshIds(), text };
+  const message = { ...(how.ids ?? freshIds()), text };
   update(nodeId, (chat) => withSent(chat, message.messageId, text));
   const why = await deliver(live.session, message, how);
   if (why === null) return true;
