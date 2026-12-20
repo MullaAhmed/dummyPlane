@@ -4,9 +4,12 @@ import { arrangedLayoutOf, type Rect } from "@/canvas/groups";
 import { NODE_SIZE, nodeKindOf } from "@/canvas/nodeElement";
 import { foldedIn, isFoldedIn, stripHeight, stripMarkOf, stripPlaceOf } from "@/canvas/strips";
 import { noteLinkOf, notesClearOfNodes, noteSpotFor, settleNotes } from "@/nodes/note/link";
+import { boxOfElements, drawingMembers } from "@/canvas/drawings";
+import { nestFrameAround } from "@/canvas/nests";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
+import { withDrawingPlaced, withItemPlaced } from "./agentWork";
 import { arrangeWorkspace } from "./arrangeCanvas";
 import { arrangeRecords, arrangeScene, FAMILY, FINISHED, LEAD, LOOSE, MADE, MEMBERS, NOTES, PAIR, SUBS } from "./arrangeFixture";
 import { ARRANGE_LAYOUTS, columnHeightsOf, type ArrangeLayout } from "./arrangeLayout";
@@ -14,6 +17,7 @@ import { familiesSettled, familiesToFold, withFamilyLaidOut, withStraysOut, with
 import { withGroupsFitted } from "./groupFit";
 import { withGroupItemsKept } from "./groupItemsWatch";
 import { COLUMN_GAP, GROUP_GAP, MAX_ROWS, NODE_GAP, overlap } from "./groupLayout";
+import { withNestsKept, withNewNest } from "./nests";
 import { spawnLayoutOf } from "./spawnTree";
 import { isHiddenWire, isWire, wireFlagsOf } from "./wires";
 
@@ -289,6 +293,57 @@ describe("a group that holds another agent beside the family", () => {
       expect(arrangedLayoutOf(get(next, FAMILY))).toBe(layout);
       expect(folded(next)).toEqual([...FINISHED]);
     }
+  });
+});
+
+describe("a group of groups around the family's", () => {
+  it.each(LAYOUTS)("as %s, its own Arrange, the family's and the canvas's leave the family whole", (layout) => {
+    const made = withNewNest(opened(), [FAMILY, PAIR], "marvel");
+    const nest = made.frame.id;
+    const start = familiesSettled(withNestsKept(made.elements));
+    for (const only of [[nest], [FAMILY], ["s2"], undefined]) {
+      const after = arranged(start, layout, only) ?? start;
+      sound(after, start);
+      expect(rect(get(after, nest)), String(only)).toEqual(rect(nestFrameAround([get(after, FAMILY), get(after, PAIR)])));
+      expect(withNestsKept(after)).toBe(after);
+      expect(arranged(after, layout, only)).toBeNull();
+    }
+  });
+});
+
+describe.each(LAYOUTS)("what an agent makes in a group arranged as %s", (layout) => {
+  const options = { pantheon: () => "marvel", parentOf: (id: string) => ((SUBS as readonly string[]).includes(id) ? LEAD : null), isManager: () => false, missionGroups: new Set<string>() };
+  /** Nothing on anything, the group holding its own, and nothing left to lay out; the other group moved only if the family's reaches it. */
+  const settled = (next: Scene, after: Scene, box: Rect) => {
+    const strip = folded(next);
+    expect(strip).toEqual([...FINISHED]);
+    const others = nodes(next).filter((e) => (!isFoldedIn(e) || e.id === strip[0]) && rect(e).x + rect(e).y !== box.x + box.y);
+    for (const e of others) expect(overlap(box, e), e.id).toBe(0);
+    const frame = get(next, FAMILY);
+    expect(box.x >= frame.x && box.y >= frame.y && box.x + box.width <= frame.x + frame.width && box.y + box.height <= frame.y + frame.height).toBe(true);
+    expect(withGroupItemsKept(next, next)).toBe(next);
+    expect(withFamilyLaidOut(next, LEAD)).toBeNull();
+    if (overlap(frame, get(after, PAIR)) === 0) expect(rect(get(next, PAIR))).toEqual(rect(get(after, PAIR)));
+  };
+
+  it("takes a cell right after it: an output", () => {
+    const after = arranged(opened(), layout, [FAMILY])!;
+    nodesStore.setState((s) => ({ nodes: { ...s.nodes, more: { workspaceId: "w", kind: "output", payload: { title: "", ui: "", source: "s2", updatedAt: 0 } } } }));
+    const output = { ...get(after, "out"), id: "more", frameId: null, boundElements: null, customData: { kind: "output" } } as unknown as ExcalidrawElement;
+    const next = withItemPlaced(after, output, "s2", options);
+    expect(get(next, "more").frameId).toBe(FAMILY);
+    settled(next, after, rect(get(next, "more")));
+  });
+
+  it("takes a cell right after it: a drawing", () => {
+    const after = arranged(opened(), layout, [FAMILY])!;
+    const mark = { dummyplane: { kind: "drawing", drawing: "d", drawnBy: "s2" } };
+    const part = (id: string, type: string, width: number, height: number) =>
+      ({ id, type, x: 0, y: 0, width, height, angle: 0, groupIds: ["d"], frameId: null, isDeleted: false, locked: false, boundElements: null, version: 1, versionNonce: 1, updated: 1, customData: mark }) as unknown as ExcalidrawElement;
+    const next = withDrawingPlaced(after, [part("d-box", "rectangle", 600, 300), part("d-text", "text", 100, 20)], "s2", options)!;
+    const members = drawingMembers(next, "d");
+    expect(members.map((m) => m.frameId)).toEqual([FAMILY, FAMILY]);
+    settled(next, after, boxOfElements(members));
   });
 });
 

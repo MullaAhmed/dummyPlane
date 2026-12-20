@@ -1198,7 +1198,7 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
   // picked: a family, which is all an "X's sub-agents" group holds, would else be one piece, the same in every layout. The
   // group keeps the layout on its frame, for the spawn reflow to lay it out in again (./spawnTree.ts `spawnLayoutOf`). Not
   // a tree the tree laid out downward whole, nor a Manager's (its team keeps the vertical tree); and not Auto-arrange,
-  // nor a group tidied by the canvas's Arrange: a tree moves whole there.
+  // nor a group tidied by the canvas's Arrange: a tree moves whole there, but for one that keeps a layout.
   // A group that keeps a layout of its own is laid out in it, and in the order it kept, by every other arrange: taken for
   // one block among the group's others, its family carried a hole where another agent stood between two of its own.
   const ownArrange = insideOne !== null && input.clearTreeMarks === true;
