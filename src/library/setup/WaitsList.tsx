@@ -63,8 +63,8 @@ function Waits({ projectId, folder, one }: { projectId: string; folder?: string;
           <p className="font-mono text-xs break-all text-dp-text-2">{one.path}</p>
         </div>
         {one.held === null && (
-          <Button type="button" size="xs" variant="ghost" aria-expanded={open} aria-controls={open ? texts : undefined} aria-label={`${t.showChanges}: ${one.name}`} data-show-changes="" onClick={() => setOpen(!open)} className="shrink-0 text-dp-text-2">
-            {open ? t.hideChanges : t.showChanges}
+          <Button type="button" size="xs" variant="ghost" aria-expanded={open} aria-controls={open ? texts : undefined} aria-label={`${t.show(one.change)}: ${one.name}`} data-show-changes="" onClick={() => setOpen(!open)} className="shrink-0 text-dp-text-2">
+            {open ? t.hide(one.change) : t.show(one.change)}
             <ChevronRight aria-hidden className={cn(open && "rotate-90")} />
           </Button>
         )}

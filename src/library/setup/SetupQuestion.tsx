@@ -78,7 +78,7 @@ export default function SetupQuestion({ project, place, waiting: first, onAnswer
             {t.cancel}
           </QuietButton>
           {acts && !wholeOnly && (
-            <Button type="button" variant="outline" size="lg" data-start-without="" disabled={busy} onClick={() => void decide(acts.startWithout, shown)}>
+            <Button type="button" variant="outline" size="lg" className="text-(length:--text-ui) font-normal" data-start-without="" disabled={busy} onClick={() => void decide(acts.startWithout, shown)}>
               {t.startWithout}
             </Button>
           )}
