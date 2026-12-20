@@ -14,7 +14,10 @@ import { watchVisit } from "./visits";
 type Raw = Readonly<Record<string, unknown>>;
 type Rows = Readonly<Record<string, Raw>>;
 
-/** The archive as last read: the list itself tells only of what is archived while it runs. */
+/**
+ * The archive as last read, and what was archived from here: the list tells of an archived chat by dropping it, as of a
+ * deleted one.
+ */
 const archive = createStore<{ rows: Rows }>()(() => ({ rows: {} }));
 
 let held: { records: Rows; archived: Rows; loaded: Rows; chats: Record<string, ListChat> } | null = null;
@@ -29,12 +32,26 @@ function chats() {
 }
 
 async function send(threadId: string, command: Command) {
+  // Read before the engine answers: by then the list may have dropped it.
+  const row = shellStore.getState().shell.records[threadId] ?? archive.getState().rows[threadId];
   await threadCommand(threadId, command);
-  if (command.type !== "thread.delete") return;
-  // The list tells of a deleted chat by leaving it out, which the archive read earlier cannot hear.
-  const { [threadId]: _gone, ...rows } = archive.getState().rows;
+  const rows = { ...archive.getState().rows };
+  if (command.type === "thread.delete") delete rows[threadId];
+  else if (command.type === "thread.archive" && row) rows[threadId] = { ...row, archivedAt: new Date().toISOString() };
+  else if (command.type === "thread.unarchive" && row) {
+    // Back in the list already: the list is the one that knows it. Else it shows from here until the list does.
+    if (shellStore.getState().shell.records[threadId]) delete rows[threadId];
+    else rows[threadId] = { ...row, archivedAt: null };
+  } else return;
   archive.setState({ rows });
 }
+
+// A row brought back is the list's again once the list has it: kept here, it would outlive a later removal.
+shellStore.subscribe(({ shell }) => {
+  const { rows } = archive.getState();
+  const back = Object.keys(rows).filter((id) => rows[id].archivedAt === null && shell.records[id]);
+  if (back.length > 0) archive.setState({ rows: Object.fromEntries(Object.entries(rows).filter(([id]) => !back.includes(id))) });
+});
 
 export const chatChanges = createChanges({
   chats,

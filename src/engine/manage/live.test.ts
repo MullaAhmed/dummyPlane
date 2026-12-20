@@ -30,4 +30,24 @@ describe("managing chats, wired to the engine", () => {
     await chatChanges.change(["old"], { type: "delete" });
     expect(archivedChats()).toEqual([]);
   });
+
+  it("keeps an archived chat for the archive and for Undo, though the list drops it", async () => {
+    vi.mocked(threadCommand).mockImplementation(async (threadId, command) => {
+      // As the engine does (seen on 0.1.16): archiving removes the chat from its list, unarchiving adds it again.
+      const { shell } = shellStore.getState();
+      const records = { ...shell.records };
+      if (command.type === "thread.archive") delete records[threadId];
+      if (command.type === "thread.unarchive") records[threadId] = engineRow(threadId);
+      shellStore.setState({ shell: { ...shell, records } });
+    });
+    shellStore.setState({ shell: { ...emptyShell, records: { b: engineRow("b") } } });
+    const result = await chatChanges.change(["b"], { type: "archive" });
+    expect(archivedChats().map((chat) => chat.id)).toEqual(["b"]);
+    expect((await result.undo?.())?.done).toEqual(["b"]);
+    expect(archivedChats()).toEqual([]);
+    expect(chatChanges.view().b.archivedAt).toBeNull();
+    // Removed from the list later on, it does not come back from what was kept here.
+    shellStore.setState({ shell: { ...emptyShell } });
+    expect(chatChanges.view().b).toBeUndefined();
+  });
 });
