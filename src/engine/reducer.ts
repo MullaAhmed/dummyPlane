@@ -91,6 +91,17 @@ export interface ChatState {
   snapshotSequence: number;
   /** Arrival counter: the order of entries within a run. */
   seen: number;
+  /** A piece of live text was lost: what is shown is right but not whole, and the thread must be read again. */
+  missed: boolean;
+}
+
+/** A message that waits its turn behind the work under way: out of the conversation until its run starts. */
+export interface QueuedMessage {
+  runId: string;
+  messageId: string;
+  text: string;
+  /** The queue does not move: the run before was stopped, and waits to be resumed. */
+  held: boolean;
 }
 
 export const emptyChat: ChatState = {
@@ -104,6 +115,7 @@ export const emptyChat: ChatState = {
   launched: false,
   snapshotSequence: -1,
   seen: 0,
+  missed: false,
 };
 
 /** A run that ended: everything else (queued, preparing, starting, running, waiting, or a status not known yet) still runs. */
@@ -409,7 +421,13 @@ export function activeRun(state: ChatState): ChatRun | undefined {
     .sort((a, b) => b.ordinal - a.ordinal)[0];
 }
 
-export type ChatPhase = "idle" | "running" | "stopping" | "interrupted" | "failed";
+/** The messages that wait their turn, in the order they will run. */
+export function queuedMessages(_state: ChatState): QueuedMessage[] {
+  throw new Error("queuedMessages is not written yet");
+}
+
+/** `queued`: nothing runs, and a message waits its turn. */
+export type ChatPhase = "idle" | "queued" | "running" | "stopping" | "interrupted" | "failed";
 
 /** Where the chat stands: a run under way (or being stopped), else how the last run ended. */
 export function chatPhase(state: ChatState): ChatPhase {
