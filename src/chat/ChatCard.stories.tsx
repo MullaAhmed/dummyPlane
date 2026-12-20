@@ -34,6 +34,57 @@ export const StepOpened: Story = {
 };
 /** It asks to run a command: pinned over the field, the next request counted. */
 export const Waiting: Story = { args: { chat: { rows: WORKING.slice(0, 3), phase: "running", approvals: [TEST_RUN, { ...TEST_RUN, id: "r2" }] } } };
+/** Something written while it asks: sending it denies the request, and the field says so. */
+export const WaitingAndWriting: Story = { args: { chat: { rows: WORKING.slice(0, 3), phase: "running", approvals: [TEST_RUN], draft: "Run only the totals tests" } } };
+/** It asks a question, with choices and room for one's own words. */
+export const Question: Story = {
+  args: {
+    chat: {
+      rows: WORKING.slice(0, 3),
+      phase: "running",
+      questions: [
+        {
+          requestId: "q1",
+          threadId: "t",
+          viaMessage: false,
+          questions: [
+            {
+              id: "where",
+              header: "After sign-in",
+              question: "Where should a person land when the page they asked for is gone?",
+              options: [
+                { label: "The dashboard", description: "What the old sign-in page did" },
+                { label: "A page that says it is gone", description: "With a link to the dashboard" },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => click(canvasElement, 'input[type="radio"]'),
+};
+/** It needs a secret: typed masked, out of the conversation. */
+export const Secret: Story = { args: { chat: { rows: WORKING.slice(0, 3), phase: "running", secrets: [{ id: "s1", label: "STAGING_TOKEN", reason: "To call the staging server in the sign-in tests.", placeholder: "Paste the token", status: "pending" }] } } };
+/** Files that go with the message: up, on its way, and failed with its reason. */
+export const Files: Story = {
+  args: {
+    chat: {
+      rows: FINISHED.slice(0, 1),
+      draft: "This is what I see after signing in",
+      files: [
+        { id: "f1", name: "after-sign-in.png", state: { status: "ready", uploadedId: "u1" } },
+        { id: "f2", name: "network.har", state: { status: "uploading", progress: 0.62 } },
+        { id: "f3", name: "recording.mov", state: { status: "failed", reason: "Files go up to 50 MB" } },
+      ],
+    },
+  },
+};
+/** Before it goes back to a message: what leaves the chat, and what stays. */
+export const GoBack: Story = {
+  args: { chat: { rows: [ask("q1", "The redirect after sign-in loops back to /login. Find why and fix it.", { files: [{ id: "u1", type: "image", name: "after-sign-in.png", mimeType: "image/png", sizeBytes: 4e5 }] }), ...FINISHED.slice(1)], canGoBack: () => true } },
+  play: async ({ canvasElement }) => click(canvasElement, 'button[aria-label="Go back to before this message"]'),
+};
 /** What a screen cannot show of a request is said before Allow. */
 export const HiddenCharacters: Story = { args: { chat: { rows: WORKING.slice(0, 3), phase: "running", approvals: [{ ...TEST_RUN, text: "rm -rf build⟨U+202E⟩ # gpj.sj", hidden: ["U+202E"] }] } } };
 /** Written while it works: Enter sends next, Send now hands it over. Two messages wait their turn. */
