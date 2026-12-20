@@ -4,6 +4,7 @@ import type { SetupOrigin, SetupWaits, SetupWhat } from "./types";
 
 /** What each thing of a project's setup is called, one and several. */
 const KIND: Record<SetupWhat, [one: string, many: string]> = {
+  code: ["add-on with code", "add-ons with code"],
   hook: ["hook", "hooks"],
   schedule: ["scheduled prompt", "scheduled prompts"],
   server: ["server", "servers"],
@@ -45,7 +46,7 @@ export const setupMessages = defineMessages({
   kind: (what: SetupWhat, count = 1) => `${count} ${KIND[what][count === 1 ? 0 : 1]}`,
   /** One line: what it is, and whether it is new. */
   line: ({ what, name, change }: Pick<SetupWaits, "what" | "name" | "change">): string =>
-    what === "mode" ? (MODE[name] ?? "Agents here would no longer ask") : `${cap(KIND[what][0])} ${name} ${change === "new" ? "is new" : "changed"}${(what === "setting" || what === "variable") && MUTES.test(name) ? ". It can switch off dummyPlane's check before deletes" : ""}`,
+    what === "mode" ? (MODE[name] ?? "Agents here would no longer ask") : `${cap(KIND[what][0])} ${name} ${change === "new" ? "is new" : "changed"}${(what === "setting" || what === "variable") && MUTES.test(name) ? ". It can switch off dummyPlane's check before deletes" : what === "code" ? ". It is code of this project that can answer dummyPlane's questions for you" : ""}`,
   origin: ({ commit, uncommitted }: SetupOrigin): string => {
     const from = commit ? `From commit ${commit.hash}, "${commit.subject}", by ${commit.author}. ` : "";
     return `${from}${uncommitted > 0 ? `${plural(uncommitted, "file is", "files are")} not committed.` : ""}`.trim();
@@ -73,12 +74,19 @@ export const setupMessages = defineMessages({
   waitingHint: "These files come with the project, and you have not approved them. Agents start without them.",
   waitingRow: "Agents start without these",
   waitingFailed: "Could not look at what waits for you",
+  /** Beside the press that approves, and after it: an agent at work does not have it at once. */
+  later: "Chats have it from their next message, terminals from their next start",
   approved: (count: number) => `${plural(count, "thing", "things")} approved`,
   nothingWaits: "Nothing waits for you",
   declined: "You started without this version",
   /** A thing that cannot be compared: why, then what it means. */
   held: (held: NonNullable<SetupWaits["held"]>) => `${libraryMessages.held(held)}. Agents start without it.`,
   notShown: "Too long to show here, or it may hold a secret",
+  /** On the row itself: it can be approved, though not all of it was shown. */
+  unshown: (count: number) => `${plural(count, "file", "files")} of it cannot be shown here: too long, not a text, or with a secret in it. Open ${count === 1 ? "it" : "them"} before you approve.`,
+  /** On its line, before it is approved: what nobody can read here. */
+  unseen: (paths: readonly string[]) =>
+    `Not shown here, as it is too long or may hold a secret: ${paths.slice(0, 3).join(", ")}${paths.length > 3 ? ` and ${paths.length - 3} more` : ""}. Read it in its file before you approve.`,
   beforeNotKept: "The version you approved was not kept",
   /** The answer to a press when something changed meanwhile. */
   changed: "Something changed since this was shown. Look at it again.",

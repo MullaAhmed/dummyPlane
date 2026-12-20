@@ -233,17 +233,26 @@ pub struct Composed {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeldIn {
     pub folder: PathBuf,
-    /// None of the project's own files is loaded: launch arguments say so, and a kit's never change.
+    /// None of the project's own files is loaded: launch arguments say so.
     pub alone: bool,
+    /// What is off and what goes on (`Hold::digest`). A running Claude keeps the settings it started with, so that a chat where
+    /// this changed goes to another kit, with a Claude that has what its report says. None of older records.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub what: String,
 }
 
 impl HeldIn {
     pub fn of(hold: &Hold, folder: &Path) -> Option<HeldIn> {
         (!hold.is_free()).then(|| HeldIn {
             folder: folder.to_path_buf(),
-            alone: hold.claude().is_some_and(|hold| hold.carried.is_some()),
+            alone: alone(hold),
+            what: hold.digest(),
         })
     }
+}
+
+fn alone(hold: &Hold) -> bool {
+    hold.claude().is_some_and(|hold| hold.carried.is_some())
 }
 
 /// The choices that make a kit, and name it. The instructions and the memory are not among them: they are rewritten
@@ -277,6 +286,14 @@ pub struct KitFiles {
     pub without: Option<String>,
     /// The app's own add-on (`guard_addon`), loaded before the project's skills.
     pub guard: Option<String>,
+    /// One of them may refuse a call.
+    pub without_refuses: bool,
+    /// The app could not read its own approvals.
+    pub without_fault: bool,
+    /// git did not say which subfolders have skills (`Hold::unsearched`): said with or without a line.
+    pub unsearched: bool,
+    /// What may refuse a call, is off, and the user neither approved nor started without: to ask about before a turn.
+    pub undecided: Vec<String>,
 }
 
 impl KitSpec {
@@ -771,11 +788,16 @@ pub fn write(
         prompt: slashes(&told),
         plugins: slashes(&plugins),
         mcp,
+        // As the settings just written go, not as its record says: a kit may be written again when something else waits.
         alone_in: (spec.held.as_ref())
-            .filter(|held| held.alone)
+            .filter(|_| alone(&composed.hold))
             .map(|held| slashes(&held.folder)),
         without: without_line(composed),
         guard: composed.addon.as_deref().map(slashes),
+        without_refuses: composed.hold.refuses(),
+        without_fault: composed.hold.fault,
+        unsearched: composed.hold.unsearched,
+        undecided: composed.hold.undecided.clone(),
     })
 }
 
@@ -1139,6 +1161,24 @@ mod tests {
         // The project's hooks beside the guard's do not make it look like another run's.
         assert!(asks_here(Path::new(&kit.settings), URL));
         assert!(!asks_here(Path::new(&kit.settings), "http://127.0.0.1:2/x"));
+
+        // Something else is held: another kit, with a Claude of its own. The same again is the same.
+        let more = Hold {
+            own_skills: ["b".to_string()].into(),
+            ..hold(&allow)
+        };
+        assert_ne!(spec(&more).id(), spec(&hold(&allow)).id());
+        assert_eq!(spec(&hold(&allow)).id(), kit.instance_id);
+        // Written again when nothing waits any more, its settings and its arguments say the same.
+        let freed = rewrite(dir.path(), &kit.instance_id, URL, |_| {
+            Ok(Composed::default())
+        })
+        .unwrap();
+        assert_eq!((freed.alone_in, freed.without), (None, None));
+        // A record of before this was said keeps its name.
+        let mut old = spec(&hold(&allow));
+        old.held.as_mut().unwrap().what.clear();
+        assert!(!serde_json::to_string(&old).unwrap().contains("what"));
 
         // Too long a list of what may go unasked: the chat starts, and asks.
         let long: Vec<String> = (0..2_000).map(|n| format!("Bash(tool-{n} *)")).collect();

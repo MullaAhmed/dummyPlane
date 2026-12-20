@@ -8,6 +8,7 @@ import { elbowWires } from "@/agents/wires";
 import { loadWorkspace, saveScene } from "@/ipc/db";
 import { withoutSubagents } from "@/nodes/subagent/scene";
 import { notesClearOfNodes, settleNotes } from "@/nodes/note/link";
+import { forgetSaving, keepSaving } from "@/store/keepSaving";
 import { nodesStore } from "@/store/nodes";
 import { withFoldedDrawingsShown } from "./groups";
 import { liveNodeIds, type SavedAppState } from "./sceneSync";
@@ -81,6 +82,25 @@ export function cachedElements(workspaceId: string): readonly ExcalidrawElement[
   return cache.get(workspaceId)?.initialData.elements ?? undefined;
 }
 
+const savingKey = (workspaceId: string) => `scene:${workspaceId}`;
+
+/**
+ * Saves the scene of a workspace: the one way to, for the canvas on screen and for a write to a stored one alike. A save
+ * that fails is tried again by itself until it lands, and only the last one given here is, whoever gave it: an older one
+ * tried again would put the canvas back as it was, without the cards made meanwhile. Tried again later, it keeps the rows
+ * of those cards: a save drops the rows of the nodes it does not name. A workspace forgotten meanwhile has nothing to save.
+ */
+export function keepScene(workspaceId: string, elementsJson: string, appStateJson: string, nodeIds: readonly string[]): Promise<void> {
+  let again = false;
+  return keepSaving(savingKey(workspaceId), () => {
+    if (!cache.has(workspaceId)) return Promise.resolve();
+    const { nodes, isClosed } = nodesStore.getState();
+    const since = again ? Object.keys(nodes).filter((id) => nodes[id].workspaceId === workspaceId && !isClosed(id)) : [];
+    again = true;
+    return saveScene(workspaceId, elementsJson, appStateJson, [...new Set([...nodeIds, ...since])]);
+  });
+}
+
 /**
  * Replaces the scene of a workspace that is not on screen, kept and saved as
  * the canvas would: the save purges the rows of nodes it does not list, so it
@@ -105,12 +125,11 @@ export function editStoredScene(workspaceId: string, edited: readonly Excalidraw
   const closed = new Set(elements.filter((e) => e.isDeleted).map((e) => e.id));
   const onTheirWay = Object.entries(nodesStore.getState().nodes).flatMap(([id, node]) => (node.workspaceId === workspaceId && !closed.has(id) ? [id] : []));
   const nodeIds = [...new Set([...liveNodeIds(elements), ...onTheirWay])];
-  void saveScene(workspaceId, JSON.stringify(live), JSON.stringify(scene.initialData.appState ?? {}), nodeIds).catch((error: unknown) =>
-    console.warn("stored scene not saved", error),
-  );
+  void keepScene(workspaceId, JSON.stringify(live), JSON.stringify(scene.initialData.appState ?? {}), nodeIds);
 }
 
 export function forgetScene(workspaceId: string) {
   cache.delete(workspaceId);
+  forgetSaving(savingKey(workspaceId));
   forgotten.set(workspaceId, (forgotten.get(workspaceId) ?? 0) + 1);
 }

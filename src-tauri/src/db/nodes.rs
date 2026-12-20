@@ -23,7 +23,7 @@ pub enum NodeKind {
     File,
     /// What an agent showed with show_output, in OpenUI Lang (migration 007).
     Output,
-    /// The engine's browser of a chat: its tabs are the engine's, the node only says whose they are.
+    /// The engine's browser of a chat: its tabs are the engine's, the node only says whose they are (migration 010).
     Browser,
 }
 
@@ -101,6 +101,44 @@ mod tests {
                         r.get(0)
                     })?;
                 assert_eq!(payload, r#"{"title":"b"}"#);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    /// A kind the table does not take can never be saved. One added does not compile here until it is in the list too.
+    #[test]
+    fn the_database_takes_every_kind_of_node_there_is() {
+        const KINDS: [NodeKind; 8] = [
+            NodeKind::Terminal,
+            NodeKind::Fleet,
+            NodeKind::Note,
+            NodeKind::Kanban,
+            NodeKind::Git,
+            NodeKind::File,
+            NodeKind::Output,
+            NodeKind::Browser,
+        ];
+        let place = |kind: NodeKind| match kind {
+            NodeKind::Terminal => 0,
+            NodeKind::Fleet => 1,
+            NodeKind::Note => 2,
+            NodeKind::Kanban => 3,
+            NodeKind::Git => 4,
+            NodeKind::File => 5,
+            NodeKind::Output => 6,
+            NodeKind::Browser => 7,
+        };
+        Db::open_in_memory()
+            .unwrap()
+            .with(|conn| {
+                let w = test_workspace(conn, "A")?;
+                for (at, kind) in KINDS.into_iter().enumerate() {
+                    assert_eq!(place(kind), at);
+                    save(conn, kind.as_str(), &w.id, kind, "{}")
+                        .unwrap_or_else(|err| panic!("{}: {err}", kind.as_str()));
+                }
+                assert_eq!(ids_of_workspace(conn, &w.id)?.len(), KINDS.len());
                 Ok(())
             })
             .unwrap();

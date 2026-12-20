@@ -1,4 +1,5 @@
 import { defineMessages, plural } from "@/i18n";
+import type { Permission } from "@/ipc/pty";
 import type { ChatMode } from "@/nodes/types";
 import type { MissionState, TitleHolder } from "@/mission/mission";
 
@@ -525,6 +526,11 @@ export const agentMessages = defineMessages({
       /** A choice of MCP servers holds back this PC's Claude servers only. */
       chatServers: "A chat keeps dummyPlane's and the engine's own tool servers besides.",
       chatElsewhere: (cli: string) => `It is a ${cli} terminal, not a chat: the user sends that level to ${cli}.`,
+      /** What a terminal opened under a chat may do: never full access (`holdUnderChat`). */
+      heldUnderChat: (permission: Permission, lowered: boolean) =>
+        `It ${permission === "ask" ? "asks before it edits or runs anything" : permission === "edits" ? "edits files in its folder unasked, and asks for what goes further" : "edits files and runs commands unasked, as the user lets its parent"}${lowered ? ", less than it would have had: a sub-agent under a chat is never looser than the chat, nor in full access" : ""}. It cannot run git push.`,
+      chatPlanElsewhere: (cli: string) =>
+        `Not opened: you are in plan mode, and the user sends that level to ${cli}, which has no plan mode to be held to. Nothing was started. Give a level that opens a chat, or go on once the user takes you out of plan mode.`,
       brief: (parent: string, task: string) =>
         `[dummyPlane · sub-agent of ${parent}] ${task}\n\nWhen you are done, commit if you changed files, then call report (summary, status): ${parent} reads it.`,
       notStarted: (name: string) => `${name} did not start: its task is not sent.`,
@@ -698,7 +704,8 @@ export const agentMessages = defineMessages({
       unknownStatus: (status: string) => `Unknown status: ${status} (done, blocked or failed).`,
       reported: (name: string, status: string, summary: string) => `${name} reported (${status}): ${summary}`,
       /** Added to a report: what of the project's setup the agent started without (`library::hold`, Rust). */
-      wentWithout: (line: string) => `It worked without ${line}: the user has not approved them.`,
+      wentWithout: (line: string, fault?: boolean) =>
+        `It worked without ${line}: ${fault ? "dummyPlane could not read what the user approved, so they may well be approved" : "the user has not approved them"}.`,
       /** Added to a report a manager hears while a board is wired to it: dummyPlane moves no card for it, it is the manager's to move. */
       boardNote: (status: string) => (status === "done" ? "its card on your board is yours to move: move_board_card to Done." : "its card on your board is yours to move: move_board_card to Blocked, not Done."),
       unheard: "Report saved, but the fleet is closed: nobody will read it for now.",

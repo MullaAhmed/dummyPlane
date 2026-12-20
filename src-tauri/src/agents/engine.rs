@@ -815,6 +815,7 @@ fn status_of(head: &[u8]) -> Option<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agents::browser_guard::tests::beside_engines;
     use crate::agents::engine_fetch::Pinned;
 
     fn launch(dir: &Path) -> Launch {
@@ -882,6 +883,7 @@ mod tests {
     /// with its reason, in a chat that asks before it acts and in one with full access.
     #[test]
     fn a_chat_of_no_kit_starts_with_the_floor_of_every_kit_and_what_it_is_told() {
+        let _engines = beside_engines();
         let dir = tempfile::tempdir().unwrap();
         let mut launch = launch(dir.path());
         launch.default_prompt = "told".into();
@@ -1315,6 +1317,7 @@ mod tests {
 
     #[test]
     fn an_engine_is_ready_only_when_the_one_started_here_answers() {
+        let _engines = beside_engines();
         let dir = tempfile::tempdir().unwrap();
         let state = EngineState::default();
         // Something answers on the port, but takes no token of this home: another server got there first.
@@ -1331,6 +1334,7 @@ mod tests {
 
     #[test]
     fn an_engine_that_ends_while_it_starts_is_said_at_once_with_its_last_words() {
+        let _engines = beside_engines();
         let dir = tempfile::tempdir().unwrap();
         let started = Instant::now();
         let error = EngineState::default()
@@ -1346,6 +1350,7 @@ mod tests {
 
     #[test]
     fn a_slow_start_is_waited_for_and_one_that_never_answers_is_said_and_ended() {
+        let _engines = beside_engines();
         // The first start on a fresh home took up to 45 s on a busy PC: a minute is too short.
         assert!(Limits::default().ready >= Duration::from_secs(180));
         let slow = tempfile::tempdir().unwrap();
@@ -1376,6 +1381,7 @@ mod tests {
 
     #[test]
     fn a_stop_ends_the_engine_and_all_it_started_though_they_still_write() {
+        let _engines = beside_engines();
         let dir = tempfile::tempdir().unwrap();
         let state = EngineState::default();
         let info = state.start(&stand_in(dir.path(), "chatter")).unwrap();
@@ -1393,6 +1399,7 @@ mod tests {
 
     #[test]
     fn a_start_right_after_a_stop_gives_a_new_engine() {
+        let _engines = beside_engines();
         let dir = tempfile::tempdir().unwrap();
         let state = EngineState::default();
         let first = state.start(&stand_in(dir.path(), "")).unwrap();
@@ -1406,6 +1413,7 @@ mod tests {
 
     #[test]
     fn a_session_token_the_engine_no_longer_takes_is_made_again() {
+        let _engines = beside_engines();
         let dir = tempfile::tempdir().unwrap();
         let state = EngineState::default();
         let first = state.start(&stand_in(dir.path(), "")).unwrap();
@@ -1433,6 +1441,7 @@ mod tests {
 
     #[test]
     fn a_refused_start_is_answered_by_the_copy_or_by_beginning_anew() {
+        let _engines = beside_engines();
         let dir = tempfile::tempdir().unwrap();
         let state = EngineState::default();
         let database = chats_database(dir.path());
@@ -1465,6 +1474,7 @@ mod tests {
 
     #[test]
     fn what_the_engine_calls_damaged_is_refused_the_same_way() {
+        let _engines = beside_engines();
         let dir = tempfile::tempdir().unwrap();
         let state = EngineState::default();
         let database = chats_database(dir.path());
@@ -1485,6 +1495,7 @@ mod tests {
 
     #[test]
     fn two_starts_at_once_give_one_engine() {
+        let _engines = beside_engines();
         let dir = tempfile::tempdir().unwrap();
         let state = EngineState::default();
         let launch = stand_in(dir.path(), "ready_after=500");
@@ -1499,6 +1510,7 @@ mod tests {
 
     #[test]
     fn an_engine_that_ended_is_started_again_when_asked_for() {
+        let _engines = beside_engines();
         let dir = tempfile::tempdir().unwrap();
         let state = EngineState::default();
         let first = state.start(&stand_in(dir.path(), "")).unwrap();
@@ -1518,6 +1530,7 @@ mod tests {
 
     #[test]
     fn an_engine_of_another_version_is_refused_and_ended() {
+        let _engines = beside_engines();
         let dir = tempfile::tempdir().unwrap();
         let state = EngineState::default();
         let error = state
@@ -1563,6 +1576,7 @@ mod tests {
 
     #[test]
     fn a_stop_asked_while_the_engine_starts_is_not_lost() {
+        let _engines = beside_engines();
         let dir = tempfile::tempdir().unwrap();
         let state = EngineState::default();
         let launch = stand_in(dir.path(), "ready_after=3000\nchatter");
@@ -1590,6 +1604,7 @@ mod tests {
 
     #[test]
     fn a_home_held_by_a_closing_engine_is_waited_for() {
+        let _engines = beside_engines();
         let dir = tempfile::tempdir().unwrap();
         let launch = stand_in(dir.path(), "");
         let held = home_of(dir.path()).join("held");
@@ -1608,6 +1623,7 @@ mod tests {
 
     #[test]
     fn a_home_another_engine_keeps_is_said_and_not_tried_for_ever() {
+        let _engines = beside_engines();
         let dir = tempfile::tempdir().unwrap();
         let launch = Launch {
             limits: Limits {

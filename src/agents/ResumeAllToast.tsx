@@ -5,7 +5,7 @@ import { QuestionCard, type Decision } from "@/shell/DecisionToast";
 import { liveNodeIds } from "@/canvas/sceneSync";
 import { createStore, useStore } from "zustand";
 import { isLiveInRust, resumeTerminal } from "@/nodes/terminal/registry";
-import { restartByHand } from "@/nodes/terminal/restartByHand";
+import { mayRestart, restartByHand } from "@/nodes/terminal/restartByHand";
 import { nodesStore, useNodes, type NodeRecord } from "@/store/nodes";
 import { isRunning, terminalStatusStore, type TerminalStatus } from "@/store/terminalStatus";
 import { useMessages } from "@/i18n";
@@ -70,18 +70,22 @@ function ResumeAllToast({ workspaceId }: { workspaceId: string }) {
     toast.dismiss(toastId(workspaceId));
     resumeOfferStore.setState({ open: false });
   };
-  const resumeAll = () => {
+  const resumeAll = async () => {
     answer();
+    // What others wrote in the project's setup is asked about once, before the first starts. Given up, they stay stopped.
+    const may = await mayRestart(ids);
     // Each the user's, at its turn: one restarted meanwhile (its menu, its card, its mission's restore) is not started
     // a second time, whether it is still starting or runs already: a start would kill the session just opened.
-    ids.forEach((id, i) => setTimeout(() => !isRunning(id) && restartByHand(id, () => resumeTerminal(id)), i * RELAUNCH_STAGGER_MS));
+    ids
+      .filter((id) => may.has(id))
+      .forEach((id, i) => setTimeout(() => !isRunning(id) && void restartByHand(id, () => resumeTerminal(id), { asked: true }), i * RELAUNCH_STAGGER_MS));
   };
 
   const offer: Decision = {
     title: t.title(ids.length),
     // Finished sub-agents stay on their saved screen: said, so the user knows why they were not counted.
     description: leftOut > 0 ? t.stayStopped(leftOut) : undefined,
-    action: { label: t.yes, onClick: resumeAll },
+    action: { label: t.yes, onClick: () => void resumeAll() },
     cancel: { label: t.no, onClick: answer },
   };
   return <QuestionCard data-resume-toast {...offer} />;

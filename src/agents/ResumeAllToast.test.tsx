@@ -5,6 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { canvasStore } from "@/canvas/canvasStore";
+import { workspacesStore } from "@/store/workspaces";
+import { answerStartsWith, type StartAnswer, type StartPlace } from "./startQuestion";
 import { resumeTerminal } from "@/nodes/terminal/registry";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
@@ -73,6 +75,24 @@ it("resumes the top agent and the working sub-agent, and leaves the finished sub
   await act(async () => yes.click());
   await act(async () => vi.runAllTimers());
   expect(vi.mocked(resumeTerminal).mock.calls.map(([nodeId]) => nodeId).sort()).toEqual([`${id}-top`, `${id}-working`]);
+});
+
+it("asks once before the first start, and starts none when the person gives up", async () => {
+  const id = restored();
+  workspacesStore.setState({ projectId: "p1", workspaces: [{ id, projectId: "p1" }] as never });
+  const asked = vi.fn((_place: StartPlace) => Promise.resolve<StartAnswer>("cancelled"));
+  answerStartsWith(asked);
+  try {
+    offerResumeAll(id);
+    await showOffer();
+    await act(async () => [...host.querySelectorAll("button")].find((button) => button.textContent === "Resume")!.click());
+    await act(async () => vi.runAllTimers());
+    expect(asked).toHaveBeenCalledOnce();
+    expect(resumeTerminal).not.toHaveBeenCalled();
+  } finally {
+    answerStartsWith(null);
+    workspacesStore.setState({ projectId: null, workspaces: [] });
+  }
 });
 
 it("does not start a second time a terminal restarted before its turn came (review 12 Nov)", async () => {

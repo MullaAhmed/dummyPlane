@@ -109,7 +109,10 @@ pub fn run() {
                     log::error!("base not opened: {err}");
                     // A blocking dialog with the file path, then stop. The one native
                     // alert left: without its database the interface cannot run to show its own.
-                    let (title, message) = database_failure(&path, &err);
+                    let (title, message) = match db::newer_base_window(&path) {
+                        Some(message) => (COULD_NOT_START.to_string(), message),
+                        None => database_failure(&path, &err),
+                    };
                     app.dialog()
                         .message(message)
                         .kind(MessageDialogKind::Error)
@@ -254,6 +257,9 @@ pub fn run() {
             commands::notes::notes_agent_delete,
             commands::notes::notes_remove,
             commands::approval::library_waiting,
+            commands::approval::library_waiting_folders,
+            commands::approval::library_approved,
+            commands::approval::library_take_back,
             commands::approval::library_texts,
             commands::approval::library_origin,
             commands::approval::library_approve,
@@ -331,12 +337,14 @@ pub fn run() {
     });
 }
 
+const COULD_NOT_START: &str = "dummyPlane could not start";
+
 /// The dialog of a database that does not open, in the app's voice (docs/design-system.md,
 /// Alerts): what failed and what to do, then the file, the error's own text last.
 fn database_failure(path: &std::path::Path, err: &dyn std::fmt::Display) -> (String, String) {
     let shown = path.display();
     (
-        "dummyPlane could not start".to_string(),
+        COULD_NOT_START.to_string(),
         format!(
             "dummyPlane could not open its database, so it will close.\n\nCheck that this file can be read and written, then start dummyPlane again:\n{shown}\n\nDetails: {err}"
         ),

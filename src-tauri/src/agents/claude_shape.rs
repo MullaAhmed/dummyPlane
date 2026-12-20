@@ -274,6 +274,7 @@ mod tests {
             assert_eq!(sifted(&mut settings), Vec::<String>::new(), "{role:?}");
             let choices = json!({ "skillOverrides": { "a": "off" }, "enabledPlugins": { "a@b": false }, "outputStyle": "default" });
             let grants = Grants {
+                permission: None,
                 linear: true,
                 ..Grants::default()
             };

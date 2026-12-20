@@ -1,9 +1,25 @@
+use std::sync::{PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
 use super::*;
 
 /// The engine's port and the hook server's, as the cases have them.
 const PORTS: [u16; 2] = [50111, 50222];
 
 /// The app's word, the same in every case: they share it.
+/// What the hooks keep from one call to the next is one for the whole app, and the start of an engine clears the calls still
+/// out: here it would be another test's, as they run side by side.
+static KEPT: RwLock<()> = RwLock::new(());
+
+/// For a test that leans on a call still out, or clears them: no other such test, and none that starts an engine, beside it.
+pub(in crate::agents) fn alone() -> RwLockWriteGuard<'static, ()> {
+    KEPT.write().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// For a test that starts an engine: others that do may run beside it.
+pub(in crate::agents) fn beside_engines() -> RwLockReadGuard<'static, ()> {
+    KEPT.read().unwrap_or_else(PoisonError::into_inner)
+}
+
 fn switch_on() {
     engine_browser_projects(vec!["/work/proj".into()]);
 }
@@ -454,6 +470,7 @@ fn a_port_of_this_machine_is_a_site_and_what_cannot_be_read_is_asked() {
 
 #[test]
 fn a_call_too_long_to_read_is_asked_and_the_hooks_answer_by_chat() {
+    let _alone = alone();
     let long =
         json!({ "hook_event_name": "PreToolUse", "tool_name": format!("{SERVER}preview_act") });
     assert!(reads(&long));
@@ -521,6 +538,7 @@ fn everything_is_refused_until_the_app_says_the_project_has_the_browser_on() {
 
 #[test]
 fn a_port_the_app_takes_is_no_longer_a_site_that_was_allowed() {
+    let _alone = alone();
     switch_on();
     let on = Some(Path::new("/work/proj"));
     let call = |event: &str| {

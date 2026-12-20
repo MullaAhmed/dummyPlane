@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { askBeforeStart, type StartPlace } from "@/agents/startQuestion";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -48,6 +48,9 @@ async function start(place = CLAUDE) {
   });
   return answer;
 }
+
+// Read once ahead: on a busy PC it takes longer than a test waits.
+beforeAll(() => import("./SetupQuestion"), 60_000);
 
 beforeEach(async () => {
   there = waiting(HOOK, SKILL);
@@ -98,6 +101,28 @@ describe("the question at a start", () => {
     expect($('[data-waits="lint"] code')!.textContent).toBe("node scripts/lint.mjs --fix");
     expect($("[data-origin]")!.textContent).toBe('From commit 4f1c2d, "Add checks", by Robin. 1 file is not committed.');
     expect(document.activeElement?.textContent).toBe("Cancel");
+  });
+
+  it("says on the row that something of it was not shown, though it can be approved", async () => {
+    there = waiting({ ...HOOK, unshown: 1 }, SKILL);
+    await start();
+    expect($('[data-waits="lint"]')!.textContent).toContain("1 file of it cannot be shown here");
+    expect($('[data-waits="review"]')!.textContent).not.toContain("cannot be shown");
+    expect($("[data-approve]")).not.toBeNull();
+  });
+
+  it("says on the line, unopened, what could not be shown, as it can still be approved", async () => {
+    there = waiting(HOOK);
+    texts = [
+      { path: ".claude/settings.json", before: null, now: "{}" },
+      { path: "scripts/lint.mjs", before: null, now: null },
+    ];
+    await start();
+    await settle();
+    const line = $('[data-waits="lint"]')!;
+    expect(line.querySelector("[data-text]")).toBeNull();
+    expect(line.textContent).toContain("Not shown here, as it is too long or may hold a secret: scripts/lint.mjs. Read it in its file before you approve.");
+    texts = [];
   });
 
   it("sends what it showed, whatever is there by then", async () => {

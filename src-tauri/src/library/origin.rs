@@ -38,7 +38,8 @@ pub fn of(folder: &Path, paths: &[String]) -> Origin {
     let paths: Vec<&str> = paths
         .iter()
         .map(String::as_str)
-        .filter(|path| !path.is_empty())
+        // One above the repository is none of git's.
+        .filter(|path| !path.is_empty() && !Path::new(path).is_absolute())
         .take(MAX_PATHS)
         .collect();
     if paths.is_empty() {

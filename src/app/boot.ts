@@ -21,6 +21,7 @@ import { installCloseWatch } from "@/mission/closeWatch";
 import { installRestartWatch } from "@/mission/restartWatch";
 import { installMissionRestore } from "@/mission/restore";
 import { installSubagentNodes } from "@/nodes/subagent/sync";
+import { keepWentWithout } from "@/nodes/wentWithout";
 import { forgetLivePty, setLivePtys } from "@/nodes/terminal/registry";
 import { installAnsweredDialogs } from "@/agents/answeredDialogs";
 import { installFinishedStops } from "@/agents/finishedStop";
@@ -41,7 +42,6 @@ import { installRoster } from "@/engine/roster";
 import { followBrowserSwitch } from "@/engine/browser/access";
 import { engineLink } from "@/engine/link";
 import { agentActivityStore } from "@/store/agentActivity";
-import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
 import { agentRamStore } from "@/store/agentRam";
 import { backgroundTasksStore } from "@/store/backgroundTasks";
 import { subagentsStore } from "@/store/subagents";
@@ -122,9 +122,7 @@ export function boot(): Promise<void> {
     // What each Claude turn left running behind it: an idle agent with a shell or a cron still going is not stopped.
     await onAgentBackground(({ nodeId, running }) => backgroundTasksStore.getState().set(nodeId, running));
     // What a launch went without, kept with its node for its report.
-    await onAgentWithout(({ nodeId, line }) => {
-      if ((sessionOf(nodesStore.getState().nodes[nodeId])?.wentWithout ?? null) !== line) updateSession(nodeId, { wentWithout: line ?? undefined });
-    });
+    await onAgentWithout(({ nodeId, ...without }) => keepWentWithout(nodeId, without));
     const activity = await agentActivitySnapshot();
     agentActivityStore.getState().load(activity.activities);
     // What the sessions ran before this page loaded: the count is not lost on a reload.

@@ -52,7 +52,10 @@ export function WaitsList({ projectId, folder, waiting }: { projectId: string; f
 function Waits({ projectId, folder, one }: { projectId: string; folder?: string; one: SetupWaits }) {
   const t = useMessages(setupMessages);
   const [open, setOpen] = useState(false);
-  const texts = useId();
+  const opened = useId();
+  // Read before anyone opens them: what cannot be shown is said on the line, where the yes is given.
+  const { texts, problem } = useTexts(projectId, folder, one.id, one.fingerprint);
+  const unseen = texts?.filter((text) => text.now === null).map(({ path }) => path) ?? [];
   // What a screen would not draw is named in its place: a yes is for what was read.
   const shown = useMemo(() => (one.shown === null ? null : approvalText(one.shown)), [one.shown]);
   return (
@@ -63,7 +66,7 @@ function Waits({ projectId, folder, one }: { projectId: string; folder?: string;
           <p className="font-mono text-xs break-all text-dp-text-2">{one.path}</p>
         </div>
         {one.held === null && (
-          <Button type="button" size="xs" variant="ghost" aria-expanded={open} aria-controls={open ? texts : undefined} aria-label={`${t.show(one.change)}: ${one.name}`} data-show-changes="" onClick={() => setOpen(!open)} className="shrink-0 text-dp-text-2">
+          <Button type="button" size="xs" variant="ghost" aria-expanded={open} aria-controls={open ? opened : undefined} aria-label={`${t.show(one.change)}: ${one.name}`} data-show-changes="" onClick={() => setOpen(!open)} className="shrink-0 text-dp-text-2">
             {open ? t.hide(one.change) : t.show(one.change)}
             <ChevronRight aria-hidden className={cn(open && "rotate-90")} />
           </Button>
@@ -76,21 +79,15 @@ function Waits({ projectId, folder, one }: { projectId: string; folder?: string;
       )}
       {shown && shown.hidden.length > 0 && <Warned>{t.hidden(shown.hidden)}</Warned>}
       {shown?.cut && <Warned>{t.tooLong}</Warned>}
+      {/* The count is known at once, the names once the texts are read. */}
+      {unseen.length > 0 ? <Warned>{t.unseen(unseen)}</Warned> : one.held === null && !!one.unshown && <Warned>{t.unshown(one.unshown)}</Warned>}
       {one.held && <Warned>{t.held(one.held)}</Warned>}
       {one.declined && <p className="text-xs leading-4 text-dp-text-2">{t.declined}</p>}
       {open && (
-        <div id={texts}>
-          <Changes projectId={projectId} folder={folder} one={one} />
-        </div>
+        <div id={opened}>{problem ?? (texts ? <TextList texts={texts} /> : <EmptyState grace>{t.reading}</EmptyState>)}</div>
       )}
     </li>
   );
-}
-
-function Changes({ projectId, folder, one }: { projectId: string; folder?: string; one: SetupWaits }) {
-  const t = useMessages(setupMessages);
-  const { texts, problem } = useTexts(projectId, folder, one.id, one.fingerprint);
-  return problem ?? (texts ? <TextList texts={texts} /> : <EmptyState grace>{t.reading}</EmptyState>);
 }
 
 /** The commit that brought it, asked for once the list is there: git can be slower than the list. */

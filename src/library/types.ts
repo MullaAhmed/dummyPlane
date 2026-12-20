@@ -157,9 +157,10 @@ export interface SetupPlace {
 /**
  * What a thing of the setup is. The first ten run programs or give rights. `schedule`: a prompt Claude Code starts by itself
  * at set times (`name`: when, or its file; `shown`: the prompt). `mode`: the agents would ask less, or no
- * longer (`name` says which mode). `file`: one that does not read as what it is, or whose use is not known.
+ * longer (`name` says which mode). `code`: an add-on of the project that may bring code to the agents' program. `file`: one that does not read as what it is, or whose use is not known.
  */
 export type SetupWhat =
+  | "code"
   | "hook"
   | "schedule"
   | "server"
@@ -197,6 +198,8 @@ export interface SetupWaits {
   declined: boolean;
   /** Its files that are not approved. */
   files: { path: string; change: "new" | "changed" }[];
+  /** Of those, how many cannot be shown: too long, no text, or one that may hold a secret. It can be approved all the same. */
+  unshown?: number;
 }
 
 /** What waits in one folder of the project. */
@@ -209,6 +212,8 @@ export interface SetupWaiting {
   fault: boolean;
   /** Whether the skills of subfolders were looked for; false outside a repository, or when git did not answer. */
   subfolders: boolean;
+  /** They were not, as git gave no answer: there may be some nobody was asked about. False outside a repository. */
+  unanswered?: boolean;
 }
 
 /** One file or setting of a thing that waits, as it was approved and as it is. */
@@ -235,4 +240,18 @@ export type Approvable = Pick<SetupWaits, "id" | "fingerprint">;
  * `done`: `saved` is false when the app could not write it, so that it counts only until the app closes. `changed`:
  * nothing was done, something is no longer what the user was shown: show `now` and ask again.
  */
+/** A folder of the project in which something waits: its own, a worktree, or where an agent runs. */
+export interface FolderWaits {
+  /** What `setupWaiting`, `approve` and `startWithout` take as `folder`. */
+  folder: string;
+  /** The project's own folder. */
+  own: boolean;
+  /** How many things wait there. */
+  waits: number;
+  /** Of those, the ones the user started without. */
+  declined: number;
+  /** Who runs there: each agent's node and name. */
+  agents: { node: string; name: string }[];
+}
+
 export type Decided = { status: "done"; saved: boolean; now: SetupWaiting } | { status: "changed"; now: SetupWaiting };

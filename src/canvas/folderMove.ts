@@ -3,6 +3,7 @@ import { AGENTS } from "@/agents/catalog";
 import { messages } from "@/i18n";
 import { folderAdoption, folderLockOf, sameFolder } from "@/nodes/terminal/folder";
 import { resumeTerminal } from "@/nodes/terminal/registry";
+import { restartByHand } from "@/nodes/terminal/restartByHand";
 import type { TerminalPayload } from "@/nodes/types";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
@@ -27,6 +28,12 @@ export function restartTerminal(nodeId: string) {
   forgetStartedChoice(nodeId);
   resumeTerminal(nodeId);
 }
+
+/**
+ * That restart by the user's press: what others wrote in the project's setup, in the folder it goes to, is asked about
+ * first. Given up, it goes on in the folder it runs in, with the offer still there.
+ */
+export const restartTerminalByHand = (nodeId: string) => restartByHand(nodeId, () => restartTerminal(nodeId));
 
 /** Long enough to read where it runs and to decide: the Folder row keeps the offer after it. */
 const OFFER_MS = 10_000;
@@ -54,7 +61,14 @@ export function announceFolderMove(nodeId: string, before: TerminalPayload, cwd:
   toast.info(t.folderMoveRunning(folderName(from)), {
     id: toastId(nodeId),
     description: claude ? t.folderMoveConversation(to) : undefined,
-    action: { label: t.restartIn(to), onClick: () => restartTerminal(nodeId) },
+    action: {
+      label: t.restartIn(to),
+      onClick: (event) => {
+        // The restart takes the toast away: given up at the question, its offer stays.
+        event.preventDefault();
+        void restartTerminalByHand(nodeId);
+      },
+    },
     duration: OFFER_MS,
   });
 }

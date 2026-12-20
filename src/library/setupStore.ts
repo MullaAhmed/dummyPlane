@@ -14,6 +14,9 @@ import type { Approvable, Decided, SetupPlace, SetupWaiting } from "./types";
  */
 export type Decide = (projectId: string, place: SetupPlace, shown: readonly Approvable[]) => Promise<Decided>;
 
+/** `takeBack` of `./approve.ts`, handed in as `Decide` is. */
+export type TakeBack = (projectId: string) => Promise<number>;
+
 export type SetupEntry =
   | { status: "loading"; waiting?: SetupWaiting }
   | { status: "ready"; waiting: SetupWaiting }
@@ -25,6 +28,8 @@ interface SetupState {
   load: (projectId: string, place?: SetupPlace) => Promise<void>;
   /** The user's press on Approve or "Start without them" (`how`): `shown` is what they saw, never read again for it. */
   decide: (how: Decide, projectId: string, place: SetupPlace, shown: readonly Approvable[]) => Promise<Decided>;
+  /** The user's press on "Take back": every place of the project read here is read again. How many were taken. */
+  takeBack: (how: TakeBack, projectId: string) => Promise<number>;
 }
 
 export const placeKey = (projectId: string, { folder, program }: SetupPlace = {}) => JSON.stringify([projectId, folder ?? null, program ?? null]);
@@ -57,6 +62,15 @@ export const useSetup = create<SetupState>()((set, get) => {
       put(key, { status: "ready", waiting: decided.now });
       if (projectId in useLibrary.getState().byProject) void useLibrary.getState().load(projectId);
       return decided;
+    },
+    takeBack: async (how, projectId) => {
+      const taken = await how(projectId);
+      for (const key of Object.keys(get().byPlace)) {
+        const [project, folder, program] = JSON.parse(key) as [string, string | null, SetupPlace["program"] | null];
+        if (project === projectId) void get().load(projectId, { folder: folder ?? undefined, program: program ?? undefined });
+      }
+      if (projectId in useLibrary.getState().byProject) void useLibrary.getState().load(projectId);
+      return taken;
     },
   };
 });

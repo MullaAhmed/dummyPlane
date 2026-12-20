@@ -98,6 +98,21 @@ it("gives a fleet of before its Claude session, and shows its terminal", async (
   host.remove();
 });
 
+it("says what its session went without, while it runs", async () => {
+  mockIPC(() => undefined);
+  const session: TerminalPayload = { title: "Claude", name: "Chef", agent: "claude", cwd: "C:/example-project", shell: "default", command: "", role: "orchestrator", wentWithout: 'hook "PreToolUse" (may refuse a call)', withoutRefuses: true };
+  await nodesStore.getState().create("sans", { workspaceId: "w1", kind: "fleet", payload: { name: "Chef", session } });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<FleetNode nodeId="sans" />));
+  expect(host.querySelector("[data-without]")).toBeNull();
+  await act(async () => terminalStatusStore.getState().set("sans", { state: "running" }));
+  expect(host.querySelector<HTMLElement>("[data-without]")!.dataset.without).toBe("refuses");
+  await act(async () => root.unmount());
+  host.remove();
+});
+
 it("does not flash « not found » while a copy's record is on its way", async () => {
   vi.useFakeTimers();
   const host = document.createElement("div");

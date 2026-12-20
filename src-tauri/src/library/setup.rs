@@ -2,10 +2,11 @@
 //! (docs/design/library.md, "What it covers"), as the things a user approves. Each is made of pieces: a file by its
 //! content, or one setting of a file by its value, each at its path from the repository's root. Looking changes nothing.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -70,8 +71,11 @@ pub struct Unit {
 pub struct Setup {
     /// What runs something first, then by kind and path.
     pub units: Vec<Unit>,
-    /// Whether the subfolders' skills were looked for.
+    /// Whether the subfolders' skills were looked for, all of them.
     pub subfolders: bool,
+    /// The folder is in a repository, and git did not say which subfolders have skills: the ones it last named were looked
+    /// at, and there may be more.
+    pub unanswered: bool,
     /// The text of each piece, when asked for: a whole file that is text, not too long and without a secret; a setting as
     /// it is shown.
     pub texts: HashMap<Piece, String>,
@@ -323,24 +327,26 @@ const MAX_ALL: usize = 40_000;
 const MAX_DEPTH: usize = 32;
 /// A text kept to show later what changed.
 const MAX_TEXT: usize = 64 * 1024;
-/// git's time to say which subfolders have skills.
+/// git's time to say which subfolders have skills, the repositories inside included.
 const GIT_LIMIT: Duration = Duration::from_secs(5);
+/// How many repositories inside one another are asked at once, and at most.
+const REPOS_AT_ONCE: usize = 8;
+const MAX_REPOS: usize = 256;
 /// What is read of a file for its front matter.
 const FRONT: usize = 64 * 1024;
 
 /// What a start in `folder` would load. `keep`: the texts too, for an approval.
 pub fn look(project: &Path, folder: &Path, keep: bool) -> Setup {
+    look_within(project, folder, keep, GIT_LIMIT)
+}
+
+/// `look`, with the time git has to answer (a test's own).
+pub(super) fn look_within(project: &Path, folder: &Path, keep: bool, limit: Duration) -> Setup {
     let repo = Repo::of(folder);
-    let mut scan = Scan {
-        repo: &repo,
-        files: Vec::new(),
-        known: HashMap::new(),
-        drafts: Vec::new(),
-        entry_texts: HashMap::new(),
-    };
+    let mut scan = Scan::new(&repo);
     std::thread::scope(|scope| {
         // git beside the reading of the folders: it is the slower of the two.
-        let nested = scope.spawn(|| nested_skills(folder));
+        let nested = scope.spawn(|| nested_skills(&repo, folder, limit));
         for (above, root) in repo.roots.iter().enumerate() {
             let own = is_home(root);
             for place in PLACES {
@@ -351,20 +357,75 @@ pub fn look(project: &Path, folder: &Path, keep: bool) -> Setup {
             }
         }
         scan.of_the_main_checkout();
+        // Outside a repository Claude Code goes on to the top of the disk (tried on 2.1.353).
+        if !repo.top.join(".git").exists() {
+            for above in folder.ancestors().skip(1).filter(|dir| !is_home(dir)) {
+                scan.of_another_folder(above);
+            }
+        }
         scan.folders(
             Thing::Skill,
             &project.join(".dummyplane").join("skills"),
             OWN_SKILLS,
             &[Claude, Codex, Gemini, Grok],
         );
-        let nested = nested.join().unwrap_or(None);
-        let subfolders = nested.is_some();
-        for dir in nested.unwrap_or_default() {
+        let nested = nested.join().unwrap_or_else(|_| Nested {
+            dirs: BTreeSet::new(),
+            answer: Answer::None,
+        });
+        for dir in nested.dirs {
             let shown = repo.shown(&dir);
             scan.folders(Thing::Skill, &dir, &shown, &[Claude]);
         }
-        scan.finish(subfolders, keep)
+        scan.finish(nested.answer, keep)
     })
+}
+
+/// What Claude Code loads of a folder a start is given beside its own (`--add-dir`): not its settings, nor its `CLAUDE.md`
+/// (tried on 2.1.353); and the skills of a folder below once it works there. Nothing of it is the project's, so that nobody
+/// approves it. False when there were too many folders to look in them all.
+pub fn of_added(dir: &Path) -> (Vec<Unit>, bool) {
+    let repo = Repo {
+        roots: vec![dir.to_path_buf()],
+        top: dir.to_path_buf(),
+    };
+    let mut scan = Scan::new(&repo);
+    scan.of_another_folder(dir);
+    let (below, whole) = skills_below(dir);
+    for path in below {
+        let shown = path.to_string_lossy().replace('\\', "/");
+        scan.one_of_claudes(".claude/skills", &path, &shown);
+    }
+    (scan.finish(Answer::Whole, false).units, whole)
+}
+
+/// The skills folders below one that is in no repository, each folder looked in, links not followed.
+fn skills_below(dir: &Path) -> (Vec<PathBuf>, bool) {
+    const MOST: usize = 5_000;
+    const LIMIT: Duration = Duration::from_millis(500);
+    let began = Instant::now();
+    let mut found = Vec::new();
+    let mut level = vec![dir.to_path_buf()];
+    let mut looked = 0;
+    while let Some(at) = level.pop() {
+        looked += 1;
+        if looked > MOST || began.elapsed() > LIMIT {
+            return (found, false);
+        }
+        for entry in std::fs::read_dir(&at).into_iter().flatten().flatten() {
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            let path = entry.path();
+            let claudes = entry.file_name().eq_ignore_ascii_case(".claude");
+            if !claudes {
+                level.push(path);
+            } else if at != dir && path.join("skills").is_dir() {
+                found.push(path.join("skills"));
+            }
+        }
+    }
+    (found, true)
 }
 
 /// Whether a folder is the user's own, whose `.claude` and the like are no project's.
@@ -397,34 +458,205 @@ fn same_folder(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// The `.claude/skills` folders under `folder`, its own left out, as git lists them: what is ignored is not loaded. None
-/// when git cannot say.
-fn nested_skills(folder: &Path) -> Option<Vec<PathBuf>> {
-    let mut command = git::command(folder, Asked::Unasked).ok()?;
-    command.args([
-        "ls-files",
-        "-z",
-        "--cached",
-        "--others",
-        "--exclude-standard",
-        "--",
-        ":(glob)**/.claude/skills/**",
-    ]);
-    let output = output_within(&mut command, GIT_LIMIT).ok()?;
-    if !output.status.success() {
-        return None;
+/// What git said of the subfolders.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Answer {
+    Whole,
+    /// None in time, or not from every repository inside.
+    None,
+    /// There is no repository to ask.
+    NoRepository,
+}
+
+struct Nested {
+    dirs: BTreeSet<PathBuf>,
+    answer: Answer,
+}
+
+/// The last whole answer for each folder, for a start at which git gives none.
+static LAST: LazyLock<Mutex<HashMap<PathBuf, BTreeSet<PathBuf>>>> = LazyLock::new(Default::default);
+
+/// The `.claude/skills` folders under `folder`, its own left out: as git lists them, or listed them last.
+fn nested_skills(repo: &Repo, folder: &Path, limit: Duration) -> Nested {
+    if !repo.top.join(".git").exists() {
+        return Nested {
+            dirs: BTreeSet::new(),
+            answer: Answer::NoRepository,
+        };
     }
-    let listed = String::from_utf8(output.stdout).ok()?;
-    let found: HashSet<&str> = listed
-        .split('\0')
-        .filter_map(|file| file.split_once("/.claude/skills/").map(|(at, _)| at))
-        .collect();
-    let mut dirs: Vec<PathBuf> = found
-        .into_iter()
-        .map(|at| within(folder, at).join(".claude").join("skills"))
-        .collect();
-    dirs.sort();
-    Some(dirs)
+    let (mut dirs, whole) = skills_under(folder, Instant::now() + limit);
+    dirs.remove(&skills_of(folder));
+    if whole {
+        lock(&LAST).insert(folder.to_path_buf(), dirs.clone());
+        return Nested {
+            dirs,
+            answer: Answer::Whole,
+        };
+    }
+    log::warn!("git did not say in time which subfolders have skills");
+    dirs.extend(lock(&LAST).get(folder).into_iter().flatten().cloned());
+    Nested {
+        dirs,
+        answer: Answer::None,
+    }
+}
+
+fn skills_of(folder: &Path) -> PathBuf {
+    folder.join(".claude").join("skills")
+}
+
+/// The skills folders in the repository at `folder` and in those inside it, and whether each of them answered by `until`.
+fn skills_under(folder: &Path, until: Instant) -> (BTreeSet<PathBuf>, bool) {
+    let mut found = BTreeSet::new();
+    let mut whole = true;
+    let mut asked = 0;
+    let mut level = vec![folder.to_path_buf()];
+    while !level.is_empty() {
+        asked += level.len();
+        if asked > MAX_REPOS {
+            return (found, false);
+        }
+        let mut below = Vec::new();
+        for some in level.chunks(REPOS_AT_ONCE) {
+            let answers: Vec<InRepo> = std::thread::scope(|scope| {
+                let asked: Vec<_> = some
+                    .iter()
+                    .map(|repo| scope.spawn(move || skills_in(repo, until)))
+                    .collect();
+                asked
+                    .into_iter()
+                    .map(|one| one.join().unwrap_or_default())
+                    .collect()
+            });
+            for answer in answers {
+                whole &= answer.whole;
+                found.extend(answer.skills);
+                below.extend(answer.repos);
+            }
+        }
+        level = below;
+    }
+    (found, whole)
+}
+
+#[derive(Default)]
+struct InRepo {
+    skills: BTreeSet<PathBuf>,
+    /// The repositories in it: of these git gives the folder and nothing more.
+    repos: Vec<PathBuf>,
+    /// Whether git gave both its lists. What one of them names counts without the other.
+    whole: bool,
+}
+
+/// What one repository has of them, from git's two lists: what is ignored is not loaded, unless it is committed.
+fn skills_in(repo: &Path, until: Instant) -> InRepo {
+    // With an index that is not there, every file counts as new. So git says of a submodule that it is a repository, and goes
+    // into a folder the index calls one and is none; with the index it says nothing of either.
+    let no_index = std::env::temp_dir().join(format!("dummyplane-{}", uuid::Uuid::new_v4()));
+    let list = |of: &[&str], index: Option<&Path>| -> Option<Vec<u8>> {
+        let mut command = git::command(repo, Asked::Unasked).ok()?;
+        command.args(["ls-files", "-z"]).args(of);
+        if let Some(index) = index {
+            command.env("GIT_INDEX_FILE", index);
+        }
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return None;
+        }
+        let output = output_within(&mut command, left).ok()?;
+        output.status.success().then_some(output.stdout)
+    };
+    let (committed, there) = std::thread::scope(|scope| {
+        // In any letters: Windows and macOS open `.Claude` as `.claude`, and git tells them apart.
+        let committed = scope.spawn(|| {
+            let places = [
+                ":(glob,icase)**/.claude/skills/**",
+                ":(glob,icase)**/.claude/skills",
+                ":(glob,icase)**/.claude",
+            ];
+            list(&[&["--cached", "--"][..], &places[..]].concat(), None)
+        });
+        let there = list(&["--others", "--exclude-standard"], Some(&no_index));
+        (committed.join().ok().flatten(), there)
+    });
+    let mut found = InRepo {
+        whole: committed.is_some() && there.is_some(),
+        ..InRepo::default()
+    };
+    for file in [committed, there]
+        .iter()
+        .flatten()
+        .flat_map(|listed| listed.split(|byte| *byte == 0))
+    {
+        let bare = file.strip_suffix(b"/").unwrap_or(file);
+        let is_repo = bare.len() < file.len();
+        let lower = [b"/".as_slice(), &bare.to_ascii_lowercase(), b"/"].concat();
+        // Or the folder above it alone: a repository of its own, or a link.
+        let at = (lower.windows(SKILLS_AT.len()))
+            .position(|part| part == SKILLS_AT)
+            .or_else(|| Some(lower.strip_suffix(b"/.claude/")?.len()));
+        if at.is_none() && !is_repo {
+            continue;
+        }
+        let Ok(bare) = std::str::from_utf8(bare) else {
+            found.whole = false;
+            continue;
+        };
+        if let Some(at) = at {
+            // Counted with the slash put before it: one less is the end of the folder that holds it.
+            let holds = &bare[..at.saturating_sub(1)];
+            found.skills.insert(skills_of(&within(repo, holds)));
+        }
+        let inside = within(repo, bare);
+        if is_repo && !is_claudes_worktree(&lower, &inside) {
+            found.repos.push(inside);
+        }
+    }
+    found
+}
+
+/// What an add-on may say of itself and bring nothing that decides for the program.
+const PLAIN: [&str; 16] = [
+    "$schema",
+    "name",
+    "version",
+    "description",
+    "displayName",
+    "author",
+    "homepage",
+    "repository",
+    "license",
+    "keywords",
+    "commands",
+    "agents",
+    "skills",
+    "outputStyles",
+    "mcpServers",
+    "lspServers",
+];
+
+/// Whether an add-on in a folder of skills brings hooks or code of its own, or says of itself what this does not know. Only its
+/// own folder's count for Claude Code 2.1.353, and all of its files are in its fingerprint.
+fn may_bring_code(dir: &Path) -> bool {
+    let manifest = dir.join(".claude-plugin").join("plugin.json");
+    let plain = fingerprint::read_within(&manifest, "plugin.json", MAX_SETTINGS)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|said| {
+            Some(
+                said.as_object()?
+                    .keys()
+                    .all(|key| PLAIN.contains(&key.as_str())),
+            )
+        });
+    dir.join("hooks").exists() || plain != Some(true)
+}
+
+const SKILLS_AT: &[u8] = b"/.claude/skills/";
+
+/// A worktree Claude Code made under `.claude/worktrees`: a whole copy of the project, looked at when a start is made there.
+fn is_claudes_worktree(lower: &[u8], folder: &Path) -> bool {
+    lower.starts_with(b"/.claude/worktrees/") && folder.join(".git").is_file()
 }
 
 fn within(root: &Path, path: &str) -> PathBuf {
@@ -484,6 +716,10 @@ pub fn place_of(project: &Path, path: &str) -> String {
 pub fn file_at(project: &Path, folder: &Path, path: &str) -> PathBuf {
     if path.starts_with(".dummyplane/") {
         return within(project, path);
+    }
+    // Above what is no repository, or in a folder added to a start.
+    if Path::new(path).is_absolute() {
+        return PathBuf::from(path);
     }
     let top = Repo::of(folder).top;
     let there = within(&top, path);
@@ -555,7 +791,37 @@ struct Scan<'a> {
     entry_texts: HashMap<Piece, String>,
 }
 
-impl Scan<'_> {
+impl<'a> Scan<'a> {
+    fn new(repo: &'a Repo) -> Scan<'a> {
+        Scan {
+            repo,
+            files: Vec::new(),
+            known: HashMap::new(),
+            drafts: Vec::new(),
+            entry_texts: HashMap::new(),
+        }
+    }
+
+    /// The skills, commands and subagents of a folder that is none of the repository's, each by its whole path.
+    fn of_another_folder(&mut self, dir: &Path) {
+        for at in FROM_MAIN {
+            let path = within(dir, at);
+            let shown = path.to_string_lossy().replace('\\', "/");
+            self.one_of_claudes(at, &path, &shown);
+        }
+    }
+
+    /// `at`: one of `FROM_MAIN`.
+    fn one_of_claudes(&mut self, at: &str, path: &Path, shown: &str) {
+        match at {
+            ".claude/skills" => self.folders(Thing::Skill, path, shown, &[Claude]),
+            ".claude/commands" => {
+                self.each_file(Thing::Command, path, shown, &["md"], &[], &[Claude]);
+            }
+            _ => self.each_file(Thing::Subagent, path, shown, &["md"], &[], &[Claude]),
+        }
+    }
+
     fn place(&mut self, place: &Place, root: &Path, above: bool) {
         let path = within(root, place.at);
         let shown = self.repo.shown(&path);
@@ -591,14 +857,7 @@ impl Scan<'_> {
             if own {
                 continue;
             }
-            let path = within(&main, at);
-            match at {
-                ".claude/skills" => self.folders(Thing::Skill, &path, at, &[Claude]),
-                ".claude/commands" => {
-                    self.each_file(Thing::Command, &path, at, &["md"], &[], &[Claude]);
-                }
-                _ => self.each_file(Thing::Subagent, &path, at, &["md"], &[], &[Claude]),
-            }
+            self.one_of_claudes(at, &within(&main, at), at);
         }
     }
 
@@ -647,6 +906,12 @@ impl Scan<'_> {
             }
         }
         true
+    }
+
+    /// Whether a folder is there to list, as `there` says it. A file in its place is none: no program loads anything by it. Git
+    /// on Windows writes a link as a small text file, so a repository whose `.claude/skills` is a link has one.
+    fn folder_there(&mut self, what: Thing, dir: &Path, shown: &str, by: &[Program]) -> bool {
+        self.there(what, dir, shown, by) && !matches!(kind_of(dir), Ok(Kind::File))
     }
 
     fn settings(&mut self, format: Format, path: &Path, shown: &str, by: &[Program]) {
@@ -737,7 +1002,7 @@ impl Scan<'_> {
 
     /// Each folder of `dir` as one thing, all its files included.
     fn folders(&mut self, what: Thing, dir: &Path, shown: &str, by: &[Program]) {
-        if !self.there(what, dir, shown, by) {
+        if !self.folder_there(what, dir, shown, by) {
             return;
         }
         let entries = match entries_of(dir, shown) {
@@ -757,7 +1022,11 @@ impl Scan<'_> {
                 }
             }
             let plugin = path.join(".claude-plugin").join("plugin.json").is_file();
-            let what = if plugin { Thing::Plugin } else { what };
+            let what = match plugin {
+                true if by.contains(&Claude) && may_bring_code(&path) => Thing::Code,
+                true => Thing::Plugin,
+                false => what,
+            };
             match files_of(&path, &shown) {
                 Ok(files) => {
                     let mut draft = self.draft(what, &name, &shown, by);
@@ -799,7 +1068,7 @@ impl Scan<'_> {
         but: &[&str],
         by: &[Program],
     ) {
-        if !self.there(what, dir, shown, by) {
+        if !self.folder_there(what, dir, shown, by) {
             return;
         }
         let entries = match entries_of(dir, shown) {
@@ -845,7 +1114,7 @@ impl Scan<'_> {
     }
 
     /// Reads every file once, on several threads, and makes the things of them.
-    fn finish(self, subfolders: bool, keep: bool) -> Setup {
+    fn finish(self, nested: Answer, keep: bool) -> Setup {
         let read = read_all(&self.files, keep);
         let mut texts = HashMap::new();
         let mut units: BTreeMap<String, Unit> = BTreeMap::new();
@@ -916,7 +1185,8 @@ impl Scan<'_> {
         });
         Setup {
             units,
-            subfolders,
+            subfolders: nested == Answer::Whole,
+            unanswered: nested == Answer::None,
             texts,
         }
     }

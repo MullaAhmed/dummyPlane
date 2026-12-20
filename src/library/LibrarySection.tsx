@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Library as LibraryIcon, Plus } from "lucide-react";
+import { useStore } from "zustand";
 import { loadAccounts, useAccounts } from "@/accounts/store";
 import { agentPresetsStore, useAgentPresets } from "@/agentPresets/store";
 import { EmptyState } from "@/components/EmptyState";
@@ -18,6 +19,7 @@ import { fleetTypesStore, useFleetTypes } from "@/fleetTypes/store";
 import { useMessages } from "@/i18n";
 import { listPlugins } from "@/plugins/ipc";
 import { EmptyPane, LIST_GROUP_LABEL, ListRow, SIDE_LIST } from "@/settings/parts";
+import { waitingAsked } from "@/nodes/without/waitingAsked";
 import { useProjects } from "@/store/projects";
 import { ExportDialog } from "./ExportDialog";
 import { previewShare } from "./ipc";
@@ -99,6 +101,13 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
     window.addEventListener("focus", read);
     return () => window.removeEventListener("focus", read);
   }, [read]);
+  // An agent's line asked to see what waits: shown, whatever was open here.
+  const asked = useStore(waitingAsked, (s) => s.times);
+  useEffect(() => {
+    if (asked === 0) return;
+    setChosen(WAITING);
+    read();
+  }, [asked, read]);
   useEffect(() => {
     void agentPresetsStore.getState().load(projectId).catch(() => undefined);
     void fleetTypesStore.getState().load(projectId).catch(() => undefined);

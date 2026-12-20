@@ -5,6 +5,7 @@ import type { ChatPhase, QueuedMessage } from "@/engine/reducer";
 import type { Question } from "@/engine/requests";
 import type { SecretAnswer, SecretRequest } from "@/engine/secretRequest";
 import type { Refusal } from "@/engine/together/choices";
+import type { Without } from "@/nodes/without/WithoutLine";
 import type { StepDetail } from "@/engine/toolResult";
 import type { ChatMode } from "@/nodes/types";
 import type { TurnLine } from "./turnLines";
@@ -68,6 +69,8 @@ export interface ChatShown {
   model: string;
   /** What was picked for it and cannot be given: it takes no message until the person answers. */
   refusal?: Pick<Refusal, "missing" | "why">;
+  /** What of its project it works without, as the person has not approved it. */
+  without?: Without;
   /** How far it goes without asking, in force now: a stricter one picked while it works counts at once. */
   mode: ChatMode;
   /** A looser one picked while it works: it waits for the next turn, as the engine would end this one for it. */
