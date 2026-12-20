@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { Project } from "@/ipc/db";
 import { projectsStore } from "@/store/projects";
@@ -19,6 +19,13 @@ const cyclops: Project = {
 describe("titleFor", () => {
   it("names the open project after the app", () => {
     expect(titleFor("project", [cyclops], "p1")).toBe("dummyPlane — Cyclops");
+  });
+
+  it("tells a build made to be tried from the app in use", () => {
+    vi.stubEnv("VITE_APP_NAME", "dummyPlane TEST");
+    expect(titleFor("project", [cyclops], "p1")).toBe("dummyPlane TEST — Cyclops");
+    expect(titleFor("home", [], null)).toBe("dummyPlane TEST");
+    vi.unstubAllEnvs();
   });
 
   it("is the app's name outside a project, or when the project is gone", () => {
