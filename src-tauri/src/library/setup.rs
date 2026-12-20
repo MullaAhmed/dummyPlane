@@ -101,11 +101,13 @@ enum How {
     Folders(Thing),
     /// Each file in it with one of these ends, at any depth; every file when there is none.
     Files(Thing, &'static [&'static str]),
-    /// Each other file in it, but those under one of these names.
-    Rest(&'static [&'static str]),
+    /// Each file in it, but those under one of these names.
+    Rest(Thing, &'static [&'static str]),
+    /// It is one thing, a file.
+    One(Thing),
 }
 
-use How::{Files, Folders, Rest, Settings};
+use How::{Files, Folders, One, Rest, Settings};
 
 const PLACES: &[Place] = &[
     Place {
@@ -117,6 +119,23 @@ const PLACES: &[Place] = &[
         at: ".claude/settings.local.json",
         how: Settings(Format::Claude { local: true }),
         by: &[Claude, Grok],
+    },
+    Place {
+        at: ".claude/scheduled_tasks.json",
+        how: Settings(Format::Schedule),
+        by: &[Claude],
+    },
+    // Prompts with a schedule of their own. 2.1.353 opens them at each start and has their switch off: nothing ran.
+    Place {
+        at: ".claude/routines",
+        how: Rest(Thing::Schedule, &[".state"]),
+        by: &[Claude],
+    },
+    // What a bare `/loop` does.
+    Place {
+        at: ".claude/loop.md",
+        how: One(Thing::Command),
+        by: &[Claude],
     },
     Place {
         at: ".mcp.json",
@@ -220,15 +239,18 @@ const PLACES: &[Place] = &[
     },
     Place {
         at: ".gemini",
-        how: Rest(&[
-            "settings.json",
-            "skills",
-            "extensions",
-            "commands",
-            "agents",
-            "policies",
-            "GEMINI.md",
-        ]),
+        how: Rest(
+            Thing::File,
+            &[
+                "settings.json",
+                "skills",
+                "extensions",
+                "commands",
+                "agents",
+                "policies",
+                "GEMINI.md",
+            ],
+        ),
         by: &[Gemini],
     },
     Place {
@@ -268,16 +290,19 @@ const PLACES: &[Place] = &[
     },
     Place {
         at: ".grok",
-        how: Rest(&[
-            "config.toml",
-            "skills",
-            "plugins",
-            "hooks",
-            "commands",
-            "agents",
-            "workflows",
-            "rules",
-        ]),
+        how: Rest(
+            Thing::File,
+            &[
+                "config.toml",
+                "skills",
+                "plugins",
+                "hooks",
+                "commands",
+                "agents",
+                "workflows",
+                "rules",
+            ],
+        ),
         by: &[Grok],
     },
     Place {
@@ -414,6 +439,14 @@ impl Repo {
     }
 }
 
+/// Whether a place is looked at for Claude Code.
+#[cfg(test)]
+pub fn covers(path: &str) -> bool {
+    PLACES
+        .iter()
+        .any(|place| place.at == path && place.by.contains(&Claude))
+}
+
 /// Where a path of the project stands in the pieces: from the repository's root, or from the project's folder for what is
 /// dummyPlane's.
 pub fn place_of(project: &Path, path: &str) -> String {
@@ -495,8 +528,9 @@ impl Scan<'_> {
         let shown = self.repo.shown(&path);
         match place.how {
             Settings(format) => {
-                // Claude Code reads its settings files from the folder it starts in alone.
-                let claude_above = above && matches!(format, Format::Claude { .. });
+                // Claude Code reads its settings files, and what it scheduled, from the folder it starts in alone.
+                let claude_above =
+                    above && matches!(format, Format::Claude { .. } | Format::Schedule);
                 let by: Vec<Program> = place
                     .by
                     .iter()
@@ -507,7 +541,8 @@ impl Scan<'_> {
             }
             Folders(what) => self.folders(what, &path, &shown, place.by),
             Files(what, ends) => self.each_file(what, &path, &shown, ends, &[], place.by),
-            Rest(but) => self.each_file(Thing::File, &path, &shown, &[], but, place.by),
+            Rest(what, but) => self.each_file(what, &path, &shown, &[], but, place.by),
+            One(what) => self.one_file(what, path, shown, place.by),
         }
     }
 
@@ -613,7 +648,7 @@ impl Scan<'_> {
             let mut draft = self.draft(entry.what, &entry.name, shown, by);
             // Several may stand at one place: its value tells them apart.
             draft.id = match entry.what {
-                Thing::Hook | Thing::Permission => format!(
+                Thing::Hook | Thing::Schedule | Thing::Permission => format!(
                     "{}:{shown}#{}:{}",
                     entry.what.word(),
                     entry.place,
@@ -711,6 +746,17 @@ impl Scan<'_> {
                 Err(held) => self.hold(what, &name, &shown, by, held),
             }
         }
+    }
+
+    fn one_file(&mut self, what: Thing, path: PathBuf, shown: String, by: &[Program]) {
+        if !self.there(what, &path, &shown, by) || !matches!(kind_of(&path), Ok(Kind::File)) {
+            return;
+        }
+        let name = shown.rsplit('/').next().unwrap_or(&shown);
+        let name = name.rsplit_once('.').map_or(name, |(name, _)| name);
+        let mut draft = self.draft(what, name, &shown, by);
+        draft.files.push(self.file(path, shown, false));
+        self.drafts.push(draft);
     }
 
     /// Each file of `dir` as one thing.
@@ -1181,7 +1227,6 @@ pub fn pieces_of(path: &str, bytes: &[u8]) -> Option<Vec<(Thing, Piece, String)>
                 .collect(),
             None => whole(Thing::File),
         }),
-        Folders(what) | Files(what, _) => Some(whole(what)),
-        Rest(_) => Some(whole(Thing::File)),
+        Folders(what) | Files(what, _) | Rest(what, _) | One(what) => Some(whole(what)),
     }
 }

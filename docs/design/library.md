@@ -37,7 +37,7 @@ agents' programs load by themselves. One approval covers both.
 
 | Program | Files of the project |
 |---|---|
-| Claude Code | `.claude/`: settings with their hooks, skills, commands, subagents, output styles, workflows, plugins kept in `skills/`; `.mcp.json` |
+| Claude Code | `.claude/`: settings with their hooks, skills, commands, subagents, output styles, workflows, plugins kept in `skills/`, scheduled prompts (`scheduled_tasks.json`, `routines/`), `loop.md`; `.mcp.json` |
 | Codex | `.codex/`: config, hooks, rules, skills, agents; `.agents/skills/` |
 | Gemini CLI | `.gemini/` but `GEMINI.md`; `.agents/skills/` |
 | Grok Build | `.grok/` but its `rules/`, and by its own documentation all of Claude Code's, `.cursor/` and `.agents/` |
@@ -48,10 +48,24 @@ agents' programs load by themselves. One approval covers both.
   own, the main checkout's; and a `skills` folder in any subfolder, which it finds once it works there. git says which subfolders
   have one; outside a repository, or when git does not answer, they are not searched, and the answer says so.
 - Only these places are read, never all of `.claude/`: its `worktrees/` can hold whole copies of the project.
-- **Runs programs or gives rights:** hooks, servers, plugins, rules, settings. Settings are compared one by one (below).
+- **Runs programs or gives rights:** hooks, scheduled prompts, servers, plugins, rules, settings. Settings are compared one by one (below).
 - **Text an agent follows:** skills (their scripts too), commands, subagents, output styles, workflows.
+- **Scheduled prompts.** Claude Code 2.1.353 runs what `.claude/scheduled_tasks.json` holds by itself, in any session that starts in
+  that folder, a terminal's or a chat's, with nobody asking: a file written by hand and brought by git is enough. Each prompt counts on
+  its own, by what it says and when; not the notes Claude keeps beside it, such as when it last ran. One your own agent schedules to
+  outlive its session is asked about once, at the next start.
 - **Not covered:** `CLAUDE.md`, `AGENTS.md` and Claude's `rules/`. They change most often and only tell an agent something, as
   any file it opens does.
+- **Every name Claude Code knows beside `.claude/`** (read from the program, 2.1.353, and tried in a session):
+
+| What happens to it | Names |
+|---|---|
+| Covered | `settings.json`, `settings.local.json`, `skills`, `commands`, `agents`, `output-styles`, `workflows`, `scheduled_tasks.json`, `routines` (opened at each start, its switch is off in this version), `loop.md` (what a bare `/loop` does) |
+| Only a text an agent opens | `CLAUDE.md`, `AGENTS.md`, `rules`, `agent-memory`, `agent-memory-local` (a subagent's own notes), `plans` |
+| Not opened in a project when a session starts | `hooks` (a script waits with the hook that names it), `plugins`, `keybindings.json`, `worktrees`, `mailbox`, `remote`, `state`, `jobs`, `checkpoints`, `first-run`, `agent-registry.json`, `code-review`, `classifiers`, `approvals.yml`, `hillclimb`, and the names of the user's own folder |
+
+- That list is data in `library/claude_names.rs`. A test run by hand when a new version comes reads the program on this PC, and fails on
+  a name that is not in it.
 - **`.claude/settings.local.json`,** this PC's own file: what it runs (hooks, helpers, variables, plugins) is covered, as an agent
   could write a hook there. Its permissions are not asked about: the program writes your "don't ask again" answers there. Its
   `defaultMode` is no such answer: it is asked about when it is looser than what you approved, never when it is stricter, and the
@@ -115,6 +129,7 @@ It starts without what waits, and only that where its program allows. Nothing is
 | Claude Code 2.1.353 | a skill, a command | `skillOverrides: off` in its `--settings`. The model is not told of it |
 | | a subagent | `Agent(<name>)` denied. The model is not told of it, and a call to it is refused, even with permissions bypassed |
 | | a server of `.mcp.json` | `disabledMcpjsonServers`. Not started |
+| | a scheduled prompt, `loop.md` | `CLAUDE_CODE_DISABLE_CRON=1` in the `env` of its `--settings`: nothing of `scheduled_tasks.json` runs. It takes `/loop` and scheduling away from that session too. `--setting-sources user` alone does not stop them |
 | | a setting or a hook | `--setting-sources user`: nothing of the project loads, its skills and `CLAUDE.md` included (the app then passes `CLAUDE.md` itself). No finer way exists. With `user,local` the local file stays, its hooks too: only while that file is approved |
 | Codex 0.175.0 | a skill | `-c skills.config=[{path=…, enabled=false}]`. Gone from its prompt |
 | | anything else | `-c projects={'<folder>'={trust_level="untrusted"}}`: no config, server, hook or rule of the project, nor `AGENTS.md` (passed by the app), even where your own settings trust the folder. Your own rules stay. **Its skills still load,** so each is turned off as above |

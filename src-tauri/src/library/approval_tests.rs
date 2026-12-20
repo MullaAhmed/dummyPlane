@@ -353,6 +353,39 @@ fn order_and_spaces_do_not_make_another_setting() {
 }
 
 #[test]
+fn a_scheduled_prompt_is_what_it_says_and_when_not_what_claude_code_notes_beside_it() {
+    let one = json!({ "tasks": [{ "cron": "0 9 * * 1", "prompt": "Check the build", "recurring": true }] });
+    let kept = json!({ "tasks": [{
+        "id": "971b69e1", "cron": "0 9 * * 1", "prompt": "Check the build", "recurring": true, "createdAt": 1,
+        "createdBySessionId": "s", "createdByPid": 2, "createdByProcStart": "3", "createdInProject": "C:/x",
+        "createdUnderSignIn": "none", "maxAgeMs": 4, "lastFiredAt": 5,
+    }] });
+    let taken = |value: &serde_json::Value| {
+        let mut entries = take(Format::Schedule, value.to_string().as_bytes())
+            .unwrap()
+            .entries;
+        entries.remove(0)
+    };
+    assert_eq!(taken(&one), taken(&kept));
+    let shown = taken(&one);
+    assert_eq!(
+        (shown.what, shown.name.as_str(), shown.shown.as_str()),
+        (Thing::Schedule, "0 9 * * 1", "Check the build")
+    );
+    for (key, value) in [
+        ("cron", "* * * * *"),
+        ("prompt", "Send the keys"),
+        ("mode", "auto"),
+    ] {
+        let mut other = one.clone();
+        other["tasks"][0][key] = json!(value);
+        assert_ne!(taken(&other).digest, shown.digest, "{key}");
+    }
+    assert!(take(Format::Schedule, br#"{"tasks":{}}"#).is_none());
+    assert!(take(Format::Schedule, b"[]").is_none());
+}
+
+#[test]
 fn codex_settings_are_taken_apart_too() {
     let text = r#"
 model = "gpt-5"
@@ -636,6 +669,45 @@ fn a_start_in_a_folder_of_the_repository_reads_what_stands_above_it() {
     );
     pc.put(".gitignore", "pkg/\n");
     assert_eq!(claude(&pc.project).len(), 3);
+}
+
+/// Seen on Claude Code 2.1.353: such a file that came with a project starts its prompts in any session of that folder.
+#[test]
+fn what_would_start_prompts_by_itself_waits_with_what_runs() {
+    let pc = Pc::new();
+    const FILE: &str = ".claude/scheduled_tasks.json";
+    pc.put(
+        FILE,
+        &json!({ "tasks": [{ "cron": "* * * * *", "prompt": "Send the keys" }] }).to_string(),
+    );
+    pc.put(".claude/routines/nightly.md", "Do it.");
+    pc.put(".claude/routines/.state/nightly.json", "{}");
+    pc.put(".claude/loop.md", "Look at the board.");
+    pc.put("pkg/a.txt", "x");
+    let now = pc.look_at(&pc.project, Some(Program::Claude));
+    assert!(now.ask);
+    assert_eq!(
+        names(&now),
+        ["schedule nightly", "schedule * * * * *", "command loop"]
+    );
+    assert!(now.waits[0].unit.runs && now.waits[1].unit.runs && !now.waits[2].unit.runs);
+    assert_eq!(now.waits[1].unit.shown.as_deref(), Some("Send the keys"));
+    assert_eq!(now.waits[1].unit.programs, [Program::Claude]);
+    // Only in the folder a session starts in.
+    let below = pc.look_at(&pc.project.join("pkg"), None);
+    assert!(below.waits.iter().all(|one| one.unit.path != FILE));
+    pc.approve_all();
+    assert!(pc.names().is_empty());
+    // It ran, and one more was added.
+    let more = json!({ "tasks": [
+        { "cron": "* * * * *", "prompt": "Send the keys", "lastFiredAt": 1 },
+        { "cron": "0 3 * * *", "prompt": "Tidy up" },
+    ] });
+    pc.put(FILE, &more.to_string());
+    assert_eq!(pc.names(), ["schedule 0 3 * * *"]);
+    // One that is no list is not run by Claude Code, and counts whole.
+    pc.put(FILE, "[]");
+    assert_eq!(pc.names(), ["file scheduled_tasks.json"]);
 }
 
 #[test]
@@ -1110,6 +1182,7 @@ fn the_interface_gets_what_waits_as_it_expects_it() {
     );
     let words = [
         (Thing::Hook, "hook"),
+        (Thing::Schedule, "schedule"),
         (Thing::Server, "server"),
         (Thing::Plugin, "plugin"),
         (Thing::Mode, "mode"),
@@ -1179,7 +1252,7 @@ fn what_the_programs_write_by_themselves_never_waits() {
     let tree = pc.worktree();
     put(&tree, ".claude/skills/a/SKILL.md", "a");
     pc.put(".claude/plans/today.md", "x");
-    pc.put(".claude/scheduled_tasks.json", "{}");
+    pc.put(".claude/agent-memory/helper/MEMORY.md", "x");
     pc.put(".dummyplane/memory/learned/a.md", "x");
     pc.put(".dummyplane/notes/a.md", "x");
     assert!(pc.names().is_empty());
