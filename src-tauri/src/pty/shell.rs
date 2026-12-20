@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::agents::claude_settings::HOOKLESS_MODES;
 use crate::agents::cli::{AgentLaunch, adapter};
 use crate::error::{AppError, AppResult};
 use crate::library::hold::{Hold, Way};
@@ -1118,7 +1119,7 @@ fn manual_claude(
 
 /// The program `name` runs, by its full path, so the wrapper never calls itself.
 /// On Windows, a file a Windows shell starts: npm puts a shell script beside its `.cmd`.
-fn real_program(locate: Locate, name: &str) -> Option<PathBuf> {
+pub fn real_program(locate: Locate, name: &str) -> Option<PathBuf> {
     let found = locate(name)?;
     if !cfg!(windows) {
         return Some(found);
@@ -1240,7 +1241,11 @@ pub fn build_plan(
         .chain(profile_dir)
         .chain(manual_env)
         .collect(),
-        env_remove: removed_env(std::env::var_os("CLAUDECODE").is_some()),
+        env_remove: removed_env(std::env::var_os("CLAUDECODE").is_some())
+            .into_iter()
+            // A Claude given dummyPlane's settings runs its hooks: not started in safe or simple mode.
+            .chain((hooks.claude_settings.iter()).flat_map(|_| HOOKLESS_MODES.map(String::from)))
+            .collect(),
         initial_input,
         interrupt: interrupt_sequence(spec.agent),
         watch_agents: spec.agent == Agent::Shell,
@@ -3833,6 +3838,31 @@ mod tests {
             );
         }
         std::fs::write(&out, serde_json::to_vec_pretty(&plans).unwrap()).unwrap();
+    }
+
+    /// Set in the PC's own environment too, they would start it without the hooks its settings name.
+    #[test]
+    fn a_claude_given_settings_is_not_started_in_safe_or_simple_mode() {
+        let removed = |agent: Agent, hooks: &AgentHooks| {
+            let launch = (agent == Agent::Claude)
+                .then(|| claude(ClaudeMode::Resume, ""))
+                .flatten();
+            build_plan("n1", &spec(agent, launch), &nothing_on_path, hooks)
+                .unwrap()
+                .env_remove
+        };
+        let hooks = AgentHooks {
+            claude_settings: Some(PathBuf::from("n1.json")),
+            ..AgentHooks::default()
+        };
+        for mode in HOOKLESS_MODES {
+            assert!(removed(Agent::Claude, &hooks).iter().any(|key| key == mode));
+            assert!(
+                !removed(Agent::Shell, &AgentHooks::default())
+                    .iter()
+                    .any(|key| key == mode)
+            );
+        }
     }
 
     #[test]

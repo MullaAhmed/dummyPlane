@@ -21,6 +21,7 @@ use serde::Serialize;
 
 use super::browser_guard;
 use super::chat_kit;
+use super::claude_settings;
 use super::engine_backup;
 pub use super::engine_backup::Missed;
 use super::mode_gate::Held;
@@ -619,7 +620,8 @@ impl Files {
             log::warn!("the engine keeps its kits' instances: {err}");
         }
         let allow = home.join(ALLOW_FILE);
-        let settings = chat_kit::settings(&launch.guard_url, false, None);
+        let mut settings = chat_kit::settings(&launch.guard_url, false, None);
+        chat_kit::hold_to(&mut settings, claude_settings::chats_claude());
         chat_kit::put_settings(&allow, &settings, &launch.guard_url)
             .map_err(|err| wrong(format!("{}: {err}", allow.display())))?;
         let prompt = home.join(PROMPT_FILE);

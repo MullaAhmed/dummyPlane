@@ -51,6 +51,9 @@ export interface KitChoices {
  */
 export const engineStart = () => call<EngineInfo>("engine_start");
 
+/** The steps a chat ran that the guard was not asked about, and since when the app's server has taken its questions. */
+export const engineMissedCalls = (steps: { call: string; tool: string }[]) => call<{ since: number; calls: string[] }>("engine_missed_calls", { steps });
+
 /** Why no copy of the chats' database was made: no `room`, a database that does not read through (`damaged`), or `failed`. */
 export interface CopyMissed {
   why: "room" | "damaged" | "failed";

@@ -11,9 +11,11 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
 use crate::agents::chat_kit::{self, Choices, Composed, HeldIn, KitFiles, KitSpec};
+use crate::agents::claude_settings;
 use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits, Missed};
 use crate::agents::engine_fetch::{Depot, Pinned, Progress};
 use crate::agents::extensions::{self, Places};
+use crate::agents::heard_calls::{self, Missed as MissedCalls, Step};
 use crate::agents::mode_gate::Held;
 use crate::agents::{presets, prompts};
 use crate::commands::agents::{self, AgentState};
@@ -148,6 +150,7 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
         servers: added.servers,
         hold,
         limits,
+        claude: claude_settings::claude_here(),
     })
 }
 
@@ -200,6 +203,8 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         None if exe_override.is_some() => PathBuf::new(),
         None => return Err(format!("engine-absent: {}", pinned.size / (1024 * 1024))),
     };
+    // Asked once per state of its file, before the chats' settings are written.
+    claude_settings::note_chats_claude(claude_settings::claude_here());
     Ok(Launch {
         engine_dir,
         data_dir,
@@ -415,4 +420,10 @@ mod tests {
                 .starts_with("dummyplane-mcp-bridge")
         );
     }
+}
+
+/// Which of the steps a chat ran the guard was not asked about (`heard_calls`).
+#[tauri::command]
+pub fn engine_missed_calls(steps: Vec<Step>) -> MissedCalls {
+    heard_calls::missed(&steps)
 }

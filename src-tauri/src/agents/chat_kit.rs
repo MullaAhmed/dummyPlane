@@ -218,6 +218,8 @@ pub struct Composed {
     pub hold: Hold,
     /// What the user's and the project's files limit their hooks to.
     pub limits: HookLimits,
+    /// The version of the Claude its chats start; none when it could not be read.
+    pub claude: Option<claude_settings::Version>,
 }
 
 /// A chat's folder where something waits for the user: what it goes without is that folder's, so no other chat takes its kit.
@@ -323,6 +325,10 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
             }
         }
     }
+    // The variables that start a Claude without hooks are emptied over whatever a project or a kit sets them to.
+    for mode in claude_settings::HOOKLESS_MODES {
+        settings.entry("env").or_insert_with(|| json!({}))[mode] = json!("");
+    }
     // A project's own settings, which an agent can write, would otherwise switch every hook off. It also brings back
     // the hooks the user had turned off that way.
     settings.insert("disableAllHooks".into(), json!(false));
@@ -349,7 +355,40 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
             "PostToolUseFailure": [browser],
         }),
     );
-    Value::Object(settings)
+    let mut settings = Value::Object(settings);
+    // A call that cannot be asked about is refused, not run. `hold_to` takes this back for a Claude too old for it.
+    for entry in settings["hooks"]["PreToolUse"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+    {
+        for hook in entry["hooks"].as_array_mut().into_iter().flatten() {
+            hook["onFailure"] = json!("block");
+        }
+    }
+    settings
+}
+
+/// What of a kit's guard depends on the Claude its chats start (`claude_settings`): one too old to block is not told
+/// to, and one that knows the event hears the commands a skill runs as it loads. A version not read blocks, and is
+/// told of no event it may not know.
+pub fn hold_to(settings: &mut Value, claude: Option<claude_settings::Version>) {
+    if claude.is_some_and(|version| version < claude_settings::BLOCKS) {
+        for entry in settings["hooks"]["PreToolUse"]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+        {
+            for hook in entry["hooks"].as_array_mut().into_iter().flatten() {
+                hook.as_object_mut().map(|hook| hook.remove("onFailure"));
+            }
+        }
+    }
+    if claude.is_some_and(|version| version >= claude_settings::HEARS_SKILL_COMMANDS) {
+        // The guard's own hook: the same address, header and wait.
+        let hook = settings["hooks"]["PreToolUse"][1]["hooks"][0].clone();
+        settings["hooks"]["PreSkillShellCommand"] = json!([{ "hooks": [hook] }]);
+    }
 }
 
 /// The engine's own variables: they say which chat a call of the guard comes from. A proxy goes on: the guard is heard with
@@ -441,7 +480,12 @@ fn settle(file: &Path, guard_url: &str, written: io::Result<()>) -> io::Result<(
 
 /// A settings file, written so that no chat reads it half made (`put`, `settle`).
 pub fn put_settings(file: &Path, settings: &Value, guard_url: &str) -> io::Result<()> {
-    let written = serde_json::to_vec_pretty(settings)
+    // A value Claude does not take would have it pass over the whole file, the guard with it.
+    let mut settings = settings.clone();
+    for place in claude_settings::keep_what_claude_takes(&mut settings) {
+        log::warn!("a kit's settings: {place} left out, or Claude would pass over the file");
+    }
+    let written = serde_json::to_vec_pretty(&settings)
         .map_err(io::Error::from)
         .and_then(|bytes| put(file, &bytes));
     settle(file, guard_url, written)
@@ -630,6 +674,7 @@ pub fn write(
     let file = dir.join(SETTINGS_FILE);
     let mut made = settings(guard_url, spec.manager, composed.added.as_ref());
     composed.limits.keep(&mut made, Some(CHAT_VARIABLE));
+    hold_to(&mut made, composed.claude);
     let held = match composed.hold.claude() {
         None => made,
         Some(hold) => {
