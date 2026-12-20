@@ -1,0 +1,592 @@
+//! What the browser tools of the engine's chats are asked about (`hooks_server`, `/chat-guard`).
+//!
+//! A site is a host and a port. Opening or moving to one is asked about once for each chat; reading or acting on a page
+//! follows the site its tab is on; sending a file, using a browser profile and running a script are asked about every
+//! time. Where a tab is comes from the engine's replies (`PostToolUse`), never from what the agent asked for, and a site
+//! is allowed only once a call on it really ran. Nothing is written down: what was allowed dies with the app.
+
+use std::collections::{HashMap, HashSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::{LazyLock, Mutex};
+
+use reqwest::Url;
+use serde_json::{Value, json};
+
+use crate::sync::lock;
+
+/// What an ask about a site starts with: the interface reads it there, as `delete_guard::GUARD_MARKER`
+/// (`src/engine/browser/access.ts`, the same text).
+pub const BROWSER_MARKER: &str = "[dummyPlane-browser]";
+/// What an ask only the user may say yes to starts with: a file, a browser profile, a script, a tab dummyPlane does not
+/// know, a call it cannot read.
+pub const BROWSER_USER_MARKER: &str = "[dummyPlane-browser-yours]";
+
+/// The matcher of the hooks that post the browser tools of the engine's own server.
+pub const MATCHER: &str = "mcp__t3-code__preview_.*";
+const PREFIX: &str = "mcp__t3-code__preview_";
+
+/// The profile of the agent's own throwaway context, and of a tab nothing told the profile of.
+const OWN: &str = "";
+const UNKNOWN: &str = "?";
+
+/// The schemes the engine refuses by name (`KNOWN_NON_WEB_SCHEMES`).
+const NOT_WEB: [&str; 14] = [
+    "about",
+    "blob",
+    "chrome",
+    "data",
+    "file",
+    "ftp",
+    "javascript",
+    "mailto",
+    "sms",
+    "ssh",
+    "tel",
+    "view-source",
+    "ws",
+    "wss",
+];
+
+const MOST_CALLS: usize = 64;
+const MOST_TABS: usize = 256;
+
+static CHATS: LazyLock<Mutex<HashMap<String, Chat>>> = LazyLock::new(Default::default);
+
+#[derive(Default)]
+struct Chat {
+    /// (profile, site) a call really ran on.
+    allowed: HashSet<(String, String)>,
+    /// What each asked call still out was asked about, by its `tool_use_id`.
+    asked: HashMap<String, (String, String)>,
+    tabs: HashMap<String, Tab>,
+    /// The tab a call that names none acts on, as the engine keeps it.
+    current: Option<String>,
+}
+
+#[derive(Clone)]
+struct Tab {
+    profile: String,
+    /// Nothing: where it is, is not known.
+    site: Option<String>,
+}
+
+enum Verdict {
+    Run,
+    Refuse,
+    Ask {
+        sentence: String,
+        /// Only the user may say yes.
+        yours: bool,
+        /// (profile, site) a yes allows, once the call ran.
+        allows: Option<(String, String)>,
+    },
+}
+
+/// Whether a hook's body is of one of the browser tools.
+pub fn reads(json: &Value) -> bool {
+    json["tool_name"]
+        .as_str()
+        .is_some_and(|tool| tool.starts_with(PREFIX))
+}
+
+/// The engine starts (again): its tabs are new ones. What the user allowed stays.
+pub fn engine_started() {
+    for chat in lock(&CHATS).values_mut() {
+        chat.asked.clear();
+        chat.tabs.clear();
+        chat.current = None;
+    }
+}
+
+/// The answer to a hook of a browser tool; `None` lets the call go on. `id` is the chat's; without one nothing is
+/// remembered. `cut`: the body was too long to be read whole.
+pub fn hook(id: Option<&str>, json: &Value, cut: bool) -> Option<Value> {
+    catch_unwind(AssertUnwindSafe(|| {
+        let mut chats = lock(&CHATS);
+        match id.filter(|id| !id.is_empty()) {
+            Some(id) => judge(chats.entry(id.to_string()).or_default(), json, cut),
+            None => judge(&mut Chat::default(), json, cut),
+        }
+    }))
+    .unwrap_or_else(|_| {
+        log::error!("the browser guard failed on a call: it asks instead of letting it run");
+        answer(&unreadable(tool_of(json)))
+    })
+}
+
+fn tool_of(json: &Value) -> &str {
+    json["tool_name"]
+        .as_str()
+        .and_then(|tool| tool.strip_prefix(PREFIX))
+        .unwrap_or_default()
+}
+
+fn judge(chat: &mut Chat, json: &Value, cut: bool) -> Option<Value> {
+    let tool = tool_of(json);
+    let input = &json["tool_input"];
+    let call = json["tool_use_id"].as_str();
+    match json["hook_event_name"].as_str() {
+        Some("PostToolUse") => {
+            ran(chat, tool, json, cut);
+            None
+        }
+        Some("PostToolUseFailure") => {
+            if let Some(call) = call {
+                chat.asked.remove(call);
+            }
+            lose(chat, tool, input);
+            None
+        }
+        _ => {
+            let verdict = if cut {
+                unreadable(tool)
+            } else {
+                verdict(chat, tool, input)
+            };
+            match &verdict {
+                // Where it ends up is for its reply to say: unknown until then.
+                Verdict::Run => lose(chat, tool, input),
+                Verdict::Ask {
+                    allows: Some(allows),
+                    ..
+                } => {
+                    if let Some(call) = call {
+                        if chat.asked.len() >= MOST_CALLS {
+                            chat.asked.clear();
+                        }
+                        chat.asked.insert(call.to_string(), allows.clone());
+                    }
+                }
+                _ => {}
+            }
+            answer(&verdict)
+        }
+    }
+}
+
+fn answer(verdict: &Verdict) -> Option<Value> {
+    let (decision, reason) = match verdict {
+        Verdict::Run => return None,
+        Verdict::Refuse => (
+            "deny",
+            "dummyPlane's browser opens only http and https addresses.".to_string(),
+        ),
+        Verdict::Ask {
+            sentence, yours, ..
+        } => {
+            let marker = if *yours {
+                BROWSER_USER_MARKER
+            } else {
+                BROWSER_MARKER
+            };
+            ("ask", format!("{marker} {sentence}"))
+        }
+    };
+    Some(json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": decision,
+            "permissionDecisionReason": reason,
+        }
+    }))
+}
+
+impl Chat {
+    fn target(&self, input: &Value) -> Option<String> {
+        input["tabId"]
+            .as_str()
+            .map(str::to_string)
+            .or_else(|| self.current.clone())
+    }
+
+    /// What is known of the tab a call acts on.
+    fn aimed(&self, input: &Value) -> Tab {
+        self.target(input)
+            .and_then(|id| self.tabs.get(&id).cloned())
+            .unwrap_or_else(|| Tab {
+                profile: UNKNOWN.to_string(),
+                site: None,
+            })
+    }
+
+    fn allows(&self, profile: &str, site: &str) -> bool {
+        self.allowed
+            .contains(&(profile.to_string(), site.to_string()))
+    }
+}
+
+fn verdict(chat: &Chat, tool: &str, input: &Value) -> Verdict {
+    if !input.is_object() {
+        return unreadable(tool);
+    }
+    match tool {
+        "status" | "resize" | "set_appearance" => Verdict::Run,
+        "open" => open(chat, input),
+        "navigate" => navigate(chat, input),
+        "act" => act(chat, input),
+        "evaluate" => handed(&chat.aimed(input), "run a script on"),
+        "snapshot" | "wait_for" | "dialog" | "recording_start" | "recording_stop" => {
+            follow(chat, input)
+        }
+        _ => unreadable(tool),
+    }
+}
+
+fn open(chat: &Chat, input: &Value) -> Verdict {
+    let profile = match &input["profileId"] {
+        Value::Null => None,
+        Value::String(profile) if !profile.is_empty() => Some(profile.as_str()),
+        _ => return unreadable("open"),
+    };
+    let site = match address(input, "open") {
+        Ok(site) => site,
+        Err(verdict) => return verdict,
+    };
+    if let Some(profile) = profile {
+        let what = site.as_deref().unwrap_or("a tab");
+        return Verdict::Ask {
+            sentence: format!("An agent wants to open {what} in {}.", place(profile)),
+            yours: true,
+            allows: site.map(|site| (profile.to_string(), site)),
+        };
+    }
+    let Some(site) = site else {
+        return Verdict::Run;
+    };
+    // The tab it reuses keeps its profile; a new one is the agent's own.
+    let profile = match chat.target(input) {
+        Some(id) if input["reuseExistingTab"] != json!(false) => chat
+            .tabs
+            .get(&id)
+            .map_or(UNKNOWN, |tab| tab.profile.as_str()),
+        _ => OWN,
+    };
+    to_site(chat, "open", profile, site)
+}
+
+fn navigate(chat: &Chat, input: &Value) -> Verdict {
+    match address(input, "navigate") {
+        Ok(Some(site)) => to_site(chat, "open", &chat.aimed(input).profile, site),
+        Ok(None) => unreadable("navigate"),
+        Err(verdict) => verdict,
+    }
+}
+
+fn act(chat: &Chat, input: &Value) -> Verdict {
+    const ACTIONS: [&str; 8] = [
+        "click", "type", "hover", "select", "drag", "upload", "press", "scroll",
+    ];
+    let Some(action) = input["action"]
+        .as_str()
+        .filter(|action| ACTIONS.contains(action))
+    else {
+        return unreadable("act");
+    };
+    match &input["paths"] {
+        Value::Null if action != "upload" => follow(chat, input),
+        // An empty list cancels the picker: nothing is sent.
+        Value::Array(paths) if paths.is_empty() => follow(chat, input),
+        Value::Array(paths) => {
+            let Some(paths) = paths
+                .iter()
+                .map(|path| path.as_str().map(plain))
+                .collect::<Option<Vec<_>>>()
+            else {
+                return unreadable("act");
+            };
+            let files = if paths.len() == 1 { "file" } else { "files" };
+            let what = format!("send the {files} {} to", paths.join(", "));
+            handed(&chat.aimed(input), &what)
+        }
+        _ => unreadable("act"),
+    }
+}
+
+/// What is asked every time it is done to the page a tab is on.
+fn handed(tab: &Tab, what: &str) -> Verdict {
+    let to = match &tab.site {
+        Some(site) => format!("{site} in {}", place(&tab.profile)),
+        None => "a page whose site dummyPlane does not know".to_string(),
+    };
+    Verdict::Ask {
+        sentence: format!("An agent wants to {what} {to}."),
+        yours: true,
+        allows: tab.site.clone().map(|site| (tab.profile.clone(), site)),
+    }
+}
+
+/// Reading or acting on a page: as the site its tab is on.
+fn follow(chat: &Chat, input: &Value) -> Verdict {
+    let tab = chat.aimed(input);
+    match tab.site {
+        Some(site) => to_site(chat, "read or act on", &tab.profile, site),
+        None => Verdict::Ask {
+            sentence: "An agent wants to use a browser tab whose site dummyPlane does not know."
+                .to_string(),
+            yours: true,
+            allows: None,
+        },
+    }
+}
+
+fn to_site(chat: &Chat, verb: &str, profile: &str, site: String) -> Verdict {
+    if chat.allows(profile, &site) {
+        return Verdict::Run;
+    }
+    Verdict::Ask {
+        sentence: format!("An agent wants to {verb} {site} in {}.", place(profile)),
+        yours: profile != OWN,
+        allows: Some((profile.to_string(), site)),
+    }
+}
+
+fn place(profile: &str) -> String {
+    match profile {
+        OWN => "the browser".to_string(),
+        UNKNOWN => "a browser tab dummyPlane did not see opened".to_string(),
+        name => format!("the browser profile \"{}\"", plain(name)),
+    }
+}
+
+/// A text of the agent's on one line: it cannot make the card say something else.
+fn plain(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
+        .collect()
+}
+
+fn unreadable(tool: &str) -> Verdict {
+    Verdict::Ask {
+        sentence: format!(
+            "An agent wants to use the browser tool preview_{} in a way dummyPlane cannot read.",
+            plain(tool)
+        ),
+        yours: true,
+        allows: None,
+    }
+}
+
+/// The site an `open` or a `navigate` goes to, if it names an address.
+fn address(input: &Value, tool: &str) -> Result<Option<String>, Verdict> {
+    let target = &input["target"];
+    match (&input["url"], target) {
+        (Value::Null, Value::Null) => Ok(None),
+        (Value::String(url), Value::Null) => site_of(url, tool).map(Some),
+        (Value::Null, _) => match target["kind"].as_str() {
+            Some("url") => match target["url"].as_str() {
+                Some(url) => site_of(url, tool).map(Some),
+                None => Err(unreadable(tool)),
+            },
+            // The engine writes it `localhost:<port>`, whatever the path.
+            Some("environment-port") => match target["port"].as_u64() {
+                Some(port @ 1..=65535)
+                    if matches!(
+                        target["protocol"].as_str(),
+                        None | Some("http") | Some("https")
+                    ) =>
+                {
+                    Ok(Some(format!("localhost:{port}")))
+                }
+                _ => Err(unreadable(tool)),
+            },
+            _ => Err(unreadable(tool)),
+        },
+        _ => Err(unreadable(tool)),
+    }
+}
+
+/// The host and port of an address, completed as the engine completes it (`normalizePreviewUrl`).
+fn site_of(address: &str, tool: &str) -> Result<String, Verdict> {
+    let text: String = address
+        .chars()
+        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+        .collect();
+    let text = text.trim_matches(|c: char| c <= ' ');
+    let lower = text.to_ascii_lowercase();
+    let scheme = lower.split_once(':').map(|(scheme, _)| scheme).filter(|s| {
+        s.starts_with(|c: char| c.is_ascii_alphabetic())
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
+    });
+    if scheme.is_some_and(|scheme| NOT_WEB.contains(&scheme)) {
+        return Err(Verdict::Refuse);
+    }
+    // `localhost:5173` reads as a scheme and is a host and a port.
+    let host_and_port = lower
+        .split(['/', '?', '#'])
+        .next()
+        .and_then(|head| head.split_once(':'))
+        .is_some_and(|(host, port)| {
+            !host.is_empty()
+                && !host.contains('@')
+                && !port.is_empty()
+                && port.bytes().all(|b| b.is_ascii_digit())
+        });
+    let explicit = scheme.is_some_and(|scheme| {
+        lower[scheme.len() + 1..].starts_with("//")
+            || (matches!(scheme, "http" | "https") && !host_and_port)
+    }) || lower.starts_with("http:/")
+        || lower.starts_with("https:/");
+    let loopback = ["localhost", "127.0.0.1", "0.0.0.0", "[::1]", "[::]"]
+        .iter()
+        .any(|host| {
+            lower
+                .strip_prefix(host)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/']))
+        });
+    let complete = |with: &str| Url::parse(&format!("{with}{text}")).map_err(|_| unreadable(tool));
+    let mut url = complete(if explicit {
+        ""
+    } else if loopback {
+        "http://"
+    } else {
+        "https://"
+    })?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(Verdict::Refuse);
+    }
+    let local = url.host_str().is_some_and(|host| {
+        let host = host.trim_end_matches('.');
+        host == "localhost"
+            || host.ends_with(".localhost")
+            || host.starts_with("127.")
+            || matches!(host, "0.0.0.0" | "[::1]" | "[::]")
+    });
+    if !explicit && !loopback && local {
+        url = complete("http://")?;
+    }
+    site_in(&url).ok_or_else(|| unreadable(tool))
+}
+
+fn site_in(url: &Url) -> Option<String> {
+    Some(format!(
+        "{}:{}",
+        url.host_str()?,
+        url.port_or_known_default()?
+    ))
+}
+
+/// The site of a page the engine says a tab is on.
+fn page_of(url: &str) -> Option<String> {
+    let url = Url::parse(url).ok()?;
+    matches!(url.scheme(), "http" | "https")
+        .then(|| site_in(&url))
+        .flatten()
+}
+
+/// Whether a call can take its tab to another page.
+fn moves(tool: &str, input: &Value) -> bool {
+    match tool {
+        "navigate" | "evaluate" | "dialog" => true,
+        "open" => {
+            (!input["url"].is_null() || !input["target"].is_null())
+                && input["reuseExistingTab"] != json!(false)
+        }
+        "act" => matches!(
+            input["action"].as_str(),
+            Some("click" | "press" | "select" | "drag" | "type")
+        ),
+        _ => false,
+    }
+}
+
+/// Where the tab of a call that can move it is, is no longer known.
+fn lose(chat: &mut Chat, tool: &str, input: &Value) {
+    if !moves(tool, input) {
+        return;
+    }
+    if let Some(tab) = chat.target(input).and_then(|id| chat.tabs.get_mut(&id)) {
+        tab.site = None;
+    }
+}
+
+/// What a tool answered: the text of its JSON, or, with a screenshot, the text block that holds it.
+fn reply_of(response: &Value) -> Option<Value> {
+    let parsed = |text: &str| {
+        serde_json::from_str::<Value>(text)
+            .ok()
+            .filter(Value::is_object)
+    };
+    match response {
+        Value::String(text) => parsed(text),
+        Value::Array(blocks) => blocks
+            .iter()
+            .filter_map(|block| block["text"].as_str().and_then(parsed))
+            .find(|reply| reply.get("url").is_some()),
+        Value::Object(_) => Some(response.clone()),
+        _ => None,
+    }
+}
+
+/// A call ran: what it was asked about is allowed, and its reply says where the tabs are.
+fn ran(chat: &mut Chat, tool: &str, json: &Value, cut: bool) {
+    let input = &json["tool_input"];
+    if let Some(allows) = json["tool_use_id"]
+        .as_str()
+        .and_then(|call| chat.asked.remove(call))
+    {
+        chat.allowed.insert(allows);
+    }
+    if cut {
+        chat.tabs.clear();
+        chat.current = None;
+        return;
+    }
+    let Some(reply) = reply_of(&json["tool_response"]) else {
+        lose(chat, tool, input);
+        return;
+    };
+    if chat.tabs.len() >= MOST_TABS {
+        chat.tabs.clear();
+    }
+    for entry in reply["tabs"].as_array().into_iter().flatten() {
+        let Some(id) = entry["tabId"].as_str() else {
+            continue;
+        };
+        let profile = entry["profileId"]
+            .as_str()
+            .map(str::to_string)
+            .or_else(|| chat.tabs.get(id).map(|tab| tab.profile.clone()))
+            .unwrap_or_else(|| {
+                let own = entry["owner"] == json!("agent");
+                if own { OWN } else { UNKNOWN }.to_string()
+            });
+        let site = entry["url"].as_str().and_then(page_of);
+        chat.tabs.insert(id.to_string(), Tab { profile, site });
+    }
+    // The engine says it has no tab.
+    if reply.get("tabId").is_some_and(Value::is_null) {
+        chat.current = None;
+        return;
+    }
+    if let Some(id) = reply["tabId"].as_str().or_else(|| input["tabId"].as_str()) {
+        chat.current = Some(id.to_string());
+    }
+    let Some(id) = chat.current.clone() else {
+        return;
+    };
+    let url = reply["url"]
+        .as_str()
+        .or_else(|| reply["toolIcon"]["pageUrl"].as_str());
+    let named = input["profileId"].as_str().filter(|_| tool == "open");
+    let tab = chat.tabs.entry(id).or_insert_with(|| Tab {
+        profile: if tool == "open" && input["tabId"].is_null() {
+            OWN
+        } else {
+            UNKNOWN
+        }
+        .to_string(),
+        site: None,
+    });
+    if let Some(profile) = named {
+        tab.profile = profile.to_string();
+    }
+    match url {
+        Some(url) => tab.site = page_of(url),
+        None if moves(tool, input) => tab.site = None,
+        None => {}
+    }
+}
+
+#[cfg(test)]
+mod tests;

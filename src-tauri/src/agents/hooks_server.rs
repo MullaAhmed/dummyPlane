@@ -17,6 +17,7 @@ use super::activity::{
     Activity, HookSource, claude_activity, claude_session_ended, clean_message, codex_activity,
     codex_hook_activity, codex_permission_message, gemini_activity,
 };
+use super::browser_guard;
 use super::delete_guard;
 use super::forked_skills::{self, Fork, SKILL_TOOL};
 use super::mcp;
@@ -699,13 +700,16 @@ fn chat_guard_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u1
     if *request.method() != Method::Post {
         return (405, None);
     }
-    let home = header_value(request, CHAT_HEADER).and_then(|chat| sink.chat_home(&chat));
+    let chat = header_value(request, CHAT_HEADER);
+    let home = chat.as_deref().and_then(|chat| sink.chat_home(chat));
     let hint = request.body_length().unwrap_or(0);
     let HookBody { json, cut } = match parse_hook_body(request.as_reader(), hint, HOOK_MAX_BODY) {
         Ok(body) => body,
         Err(status) => return (status, None),
     };
-    let decision = if cut || command_too_long(&json) {
+    let decision = if browser_guard::reads(&json) {
+        browser_guard::hook(chat.as_deref(), &json, cut)
+    } else if cut || command_too_long(&json) {
         Some(pre_tool_use_unread(&json, false, false))
     } else {
         let url = home.map_or_else(String::new, |(node, folder)| {
@@ -1959,6 +1963,32 @@ mod tests {
         .to_string();
         let (status, body) = exchange(port, "POST", url, &[], body.as_bytes());
         (status, serde_json::from_str(&body).unwrap_or(Value::Null))
+    }
+
+    /// The browser tools of a chat are read at the same address, before and after they run.
+    #[test]
+    fn the_browser_calls_of_a_chat_are_read_before_and_after_they_run() {
+        let (tx, _rx) = mpsc::channel();
+        let server = start(Arc::new(TestSink::new(tx))).unwrap();
+        let url = server.chat_guard_url();
+        let path = url.split_once(&format!(":{}", server.port)).unwrap().1;
+        let post = |event: &str| {
+            let body = json!({
+                "hook_event_name": event,
+                "tool_name": "mcp__t3-code__preview_open",
+                "tool_input": { "url": "localhost:5173" },
+                "tool_use_id": "toolu_1",
+                "tool_response": "{\"tabId\":\"t\",\"url\":\"http://localhost:5173/\"}",
+            })
+            .to_string();
+            let headers = [(CHAT_HEADER, "browser-over-http")];
+            exchange(server.port, "POST", path, &headers, body.as_bytes())
+        };
+        let (status, body) = post("PreToolUse");
+        assert_eq!(status, 200);
+        assert!(body.contains(browser_guard::BROWSER_MARKER), "{body}");
+        assert_eq!(post("PostToolUse").0, 204);
+        assert_eq!(post("PreToolUse").0, 204);
     }
 
     /// A chat of the engine is guarded as a terminal is, each in the folder it works in, however far a `cd` took it.

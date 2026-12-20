@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { readSource } from "@/theme/cssBlocks";
 import type { EngineConnection } from "../connection";
-import { agentBrowserAllowed, readAgentBrowser, setAgentBrowser } from "./access";
+import { agentBrowserAllowed, BROWSER_MARKER, BROWSER_USER_MARKER, readAgentBrowser, setAgentBrowser } from "./access";
 
 describe("letting agents use the browser in a project", () => {
   it("is off until the person turns it on there", () => {
@@ -27,4 +28,10 @@ describe("letting agents use the browser in a project", () => {
     expect(call.mock.calls.at(-1)?.[0]).toBe("server.getSettings");
     expect(await setAgentBrowser(connection, "p", false)).toBe(false);
   });
+});
+
+it("reads the same markers the Rust browser guard writes", () => {
+  const guard = readSource("../src-tauri/src/agents/browser_guard.rs");
+  expect(guard).toContain(`pub const BROWSER_MARKER: &str = "${BROWSER_MARKER}";`);
+  expect(guard).toContain(`pub const BROWSER_USER_MARKER: &str = "${BROWSER_USER_MARKER}";`);
 });

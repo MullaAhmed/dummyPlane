@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::json;
 
+use super::browser_guard;
 use super::delete_guard::GUARDED_TOOLS;
 use super::hooks_server::CHAT_HEADER;
 use crate::process::{ProcessTree, hide_window, output_within};
@@ -359,7 +360,8 @@ pub struct ChatBindings {
 }
 
 /// What every chat of the engine starts with: dummyPlane's own tools run without asking, and its commands are read for
-/// deletes before they run, as a terminal's are (`delete_guard`). One file for all: each says which chat it is.
+/// deletes before they run, as a terminal's are (`delete_guard`), and its calls of the engine's browser before and after
+/// they run (`browser_guard`). One file for all: each says which chat it is.
 fn chat_settings(guard_url: &str) -> String {
     let hook = json!({
         "type": "http",
@@ -368,9 +370,14 @@ fn chat_settings(guard_url: &str) -> String {
         "headers": { CHAT_HEADER: format!("${CHAT_VARIABLE}") },
         "allowedEnvVars": [CHAT_VARIABLE],
     });
+    let browser = json!({ "matcher": browser_guard::MATCHER, "hooks": [&hook] });
     json!({
         "permissions": { "allow": ["mcp__dummyplane"] },
-        "hooks": { "PreToolUse": [{ "matcher": GUARDED_TOOLS.join("|"), "hooks": [hook] }] },
+        "hooks": {
+            "PreToolUse": [{ "matcher": GUARDED_TOOLS.join("|"), "hooks": [&hook] }, &browser],
+            "PostToolUse": [&browser],
+            "PostToolUseFailure": [&browser],
+        },
     })
     .to_string()
 }
@@ -446,6 +453,7 @@ impl Files {
         let allow = home.join(ALLOW_FILE);
         fs::write(&allow, chat_settings(&launch.guard_url))
             .map_err(|err| wrong(format!("{}: {err}", allow.display())))?;
+        browser_guard::engine_started();
         // One log per start, the one before kept: what a crash said is read after the next start.
         let log = home.join("serve.log");
         let _ = fs::rename(&log, home.join("serve.previous.log"));
@@ -687,6 +695,12 @@ mod tests {
                 "allowedEnvVars": ["T3CODE_THREAD_ID"],
             }])
         );
+        for event in ["PreToolUse", "PostToolUse", "PostToolUseFailure"] {
+            let entries = settings["hooks"][event].as_array().unwrap();
+            let browser = entries.last().unwrap();
+            assert_eq!(browser["matcher"], browser_guard::MATCHER, "{event}");
+            assert_eq!(browser["hooks"], hook["hooks"], "{event}");
+        }
     }
 
     #[test]
