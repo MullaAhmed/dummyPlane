@@ -5,6 +5,7 @@
 use std::fmt;
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -122,6 +123,10 @@ pub trait HookSink: Send + Sync + 'static {
     fn mcp_chat_node(&self, _token: &str, _chat: &str) -> Option<String> {
         None
     }
+    /// The node a chat of the engine is, and the folder it works in, for the guard on its commands.
+    fn chat_home(&self, _chat: &str) -> Option<(String, PathBuf)> {
+        None
+    }
     /// `tools/list` or `tools/call` for a node, answered by the interface.
     fn mcp_call(&self, node_id: &str, method: &str, params: Value) -> Result<Value, String>;
     /// A Codex turn ended in this thread (its notify's `thread-id`).
@@ -136,7 +141,10 @@ pub trait HookSink: Send + Sync + 'static {
 /// config file, so it never shows on a command line.
 pub const TOKEN_HEADER: &str = "X-dummyPlane-Token";
 
-/// The header with which the engine's tool bridge says which chat a call comes from.
+/// Where the commands of every chat of the engine are read before they run.
+const CHAT_GUARD_PATH: &str = "/chat-guard";
+
+/// The header with which the engine's tool bridge, and the hook of a chat's commands, say which chat a call comes from.
 pub const CHAT_HEADER: &str = "X-dummyPlane-Chat";
 
 pub struct HookServer {
@@ -170,6 +178,15 @@ impl HookServer {
     /// The status line's URL without the token, which then travels in `TOKEN_HEADER`.
     pub fn bare_status_url(&self, node_id: &str) -> String {
         format!("http://127.0.0.1:{}/status/{node_id}", self.port)
+    }
+
+    /// The URL the commands of the engine's chats are read at before they run (`chat_guard_of`), with the token: for
+    /// their settings file, never for a command line.
+    pub fn chat_guard_url(&self) -> String {
+        format!(
+            "http://127.0.0.1:{}{CHAT_GUARD_PATH}?t={}",
+            self.port, self.token
+        )
     }
 
     /// The URL of dummyPlane's MCP server.
@@ -341,6 +358,8 @@ fn answer_hook(mut request: Request, token: &str, sink: &dyn HookSink) {
     let (status, body) = catch_unwind(AssertUnwindSafe(|| {
         if request.url().starts_with("/status/") {
             (status_line_of(&mut request, token, sink), None)
+        } else if request.url().split('?').next() == Some(CHAT_GUARD_PATH) {
+            chat_guard_of(&mut request, token, sink)
         } else {
             status_of(&mut request, token, sink)
         }
@@ -670,6 +689,36 @@ fn status_line_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> u1
 }
 
 /// The status of a hook's answer, and the decision it carries, if any.
+/// The delete guard for the engine's chats, which all start with one settings file: the chat is named by a header, its
+/// folder is the one it was bound with. One nobody bound is judged by the folder its session is in.
+fn chat_guard_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, Option<Value>) {
+    let (_, query) = request.url().split_once('?').unwrap_or(("", ""));
+    if !authorized(query, token, token_header(request).as_deref()) {
+        return (403, None);
+    }
+    if *request.method() != Method::Post {
+        return (405, None);
+    }
+    let home = header_value(request, CHAT_HEADER).and_then(|chat| sink.chat_home(&chat));
+    let hint = request.body_length().unwrap_or(0);
+    let HookBody { json, cut } = match parse_hook_body(request.as_reader(), hint, HOOK_MAX_BODY) {
+        Ok(body) => body,
+        Err(status) => return (status, None),
+    };
+    let decision = if cut || command_too_long(&json) {
+        Some(pre_tool_use_unread(&json, false, false))
+    } else {
+        let url = home.map_or_else(String::new, |(node, folder)| {
+            delete_guard::with_scope(&format!("/hook/claude/{node}"), &folder)
+        });
+        delete_guard::pre_tool_use(&json, &url)
+    };
+    match decision {
+        Some(decision) => (200, Some(decision)),
+        None => (204, None),
+    }
+}
+
 fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, Option<Value>) {
     let header = token_header(request);
     let (source, node_id) = match parse_route(request.url(), token, header.as_deref()) {
@@ -974,6 +1023,9 @@ mod tests {
         }
         fn mcp_chat_node(&self, token: &str, chat: &str) -> Option<String> {
             self.chats.node_for(token, chat)
+        }
+        fn chat_home(&self, chat: &str) -> Option<(String, PathBuf)> {
+            self.chats.home_of(chat)
         }
         fn status(&self, node_id: &str, status: serde_json::Value) {
             assert_ne!(node_id, "boom", "a sink that panics");
@@ -1707,7 +1759,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         let sink = Arc::new(TestSink::new(tx));
         sink.chats.set_key(Some("engine-key".into()));
-        sink.chats.bind("n7", "thread-a");
+        sink.chats.bind("n7", "thread-a", "/work/proj");
         let server = start(Arc::clone(&sink)).unwrap();
         let call = br#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"etape"}}"#;
         let engine = |chat: &[(&'static str, &'static str)], key: &'static str| {
@@ -1907,6 +1959,94 @@ mod tests {
         .to_string();
         let (status, body) = exchange(port, "POST", url, &[], body.as_bytes());
         (status, serde_json::from_str(&body).unwrap_or(Value::Null))
+    }
+
+    /// A chat of the engine is guarded as a terminal is, each in the folder it works in, however far a `cd` took it.
+    #[test]
+    fn the_commands_of_a_chat_are_judged_against_its_own_folder() {
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        sink.chats.bind("n1", "thread-a", "/work/proj");
+        sink.chats.bind("n2", "thread-b", "/work/other");
+        let server = start(Arc::clone(&sink)).unwrap();
+        let url = server.chat_guard_url();
+        let path = url.split_once(&format!(":{}", server.port)).unwrap().1;
+        let judged = |path: &str, chat: Option<&'static str>, command: &str, cwd: &str| {
+            let body = json!({
+                "hook_event_name": "PreToolUse",
+                "tool_name": "Bash",
+                "tool_input": { "command": command },
+                "cwd": cwd,
+                "permission_mode": "bypassPermissions",
+            })
+            .to_string();
+            let headers: Vec<_> = chat.map(|chat| (CHAT_HEADER, chat)).into_iter().collect();
+            let (status, body) = exchange(server.port, "POST", path, &headers, body.as_bytes());
+            let json: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let said = &json["hookSpecificOutput"];
+            let reason = said["permissionDecisionReason"]
+                .as_str()
+                .unwrap_or_default();
+            (
+                status,
+                said["permissionDecision"].as_str().map(str::to_string),
+                reason.starts_with(delete_guard::GUARD_MARKER),
+            )
+        };
+        let asked = (200, Some("ask".to_string()), true);
+        let runs = (204, None, false);
+
+        assert_eq!(
+            judged(path, Some("thread-a"), "rm -rf dist", "/work/proj"),
+            runs
+        );
+        assert_eq!(
+            judged(
+                path,
+                Some("thread-a"),
+                "rm -rf /work/other/dist",
+                "/work/proj"
+            ),
+            asked
+        );
+        assert_eq!(
+            judged(
+                path,
+                Some("thread-b"),
+                "rm -rf /work/other/dist",
+                "/work/other"
+            ),
+            runs
+        );
+        // A `cd` of its own moves what a relative path names, not what is outside.
+        assert_eq!(
+            judged(path, Some("thread-a"), "rm -rf dist", "/work/other"),
+            asked
+        );
+        // A chat nobody bound, or that says nothing of itself: by the folder its session is in.
+        for chat in [Some("thread-z"), None] {
+            assert_eq!(judged(path, chat, "rm -rf dist", "/work/proj"), runs);
+            assert_eq!(
+                judged(path, chat, "rm -rf /work/other", "/work/proj"),
+                asked
+            );
+        }
+        // Too long to be read: asked, never let through.
+        let long = format!("echo hello # {}", "x".repeat(GUARD_MAX_COMMAND));
+        assert_eq!(judged(path, Some("thread-a"), &long, "/work/proj"), asked);
+        // Without the token nothing is answered.
+        assert_eq!(
+            judged(
+                CHAT_GUARD_PATH,
+                Some("thread-a"),
+                "rm -rf /work/other",
+                "/work/proj"
+            )
+            .0,
+            403
+        );
+        let (status, _) = exchange(server.port, "GET", path, &[], b"");
+        assert_eq!(status, 405);
     }
 
     /// Past 64 KiB a command is judged all the same, and past the hard cap, where it cannot be
