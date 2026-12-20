@@ -1,5 +1,6 @@
 import { messages } from "@/i18n";
 import type { AgentId, Permission } from "@/ipc/pty";
+import type { ChatMode } from "@/nodes/types";
 import { agentMessages } from "@/mcp/messages";
 import { deciderMessages } from "@/mcp/deciderMessages";
 import { cutShort, outwardCommand } from "@/autonomy/outward";
@@ -92,6 +93,11 @@ export interface DialogContext {
    */
   mission?: { mode?: Permission };
   /**
+   * The parent is a chat of the engine, or a terminal opened under one: the mode that chat is held to now, the stricter one
+   * it takes next included. Unset for any other parent.
+   */
+  chat?: ChatMode;
+  /**
    * The answer is a Decider's, for the user (`@/autonomy`): `lines` are the dialog's, as `readDialog` read them. A
    * guard's prompt is then the user's even for No, and a Yes to an outward-facing command, or to one cut on the screen,
    * is refused.
@@ -107,7 +113,8 @@ export interface DialogContext {
  * - a guard's prompt (a recursive delete outside the agent's folder, any guard after it): No only, Yes is the user's;
  * - a permission request: Yes for this once, or No; never what approves for the session or for good. A mission's Fleet
  *   or Manager says Yes only in a mission run in Work (Edit files and run commands): in any other mode the user chose
- *   to approve its commands themselves, and the parent says No or tells them;
+ *   to approve its commands themselves, and the parent says No or tells them. Nor does a chat, or a terminal under one,
+ *   say Yes for its helper unless that chat is in auto: the user would not be asked what they chose to be asked;
  * - Claude Code's new MCP servers: only going on without them, approving a repository's own server stays the user's;
  * - a login: the user's alone; trust: dummyPlane answers it itself;
  * - a question (Claude's AskUserQuestion, a plan to approve): any choice but one that grants more than once or
@@ -116,7 +123,7 @@ export interface DialogContext {
  * for No, and its Yes to a permission request is refused when the command reaches outside the machine or cannot be
  * taken back (`@/autonomy/outward`), or is cut on the screen.
  */
-export function parentMayPick(dialog: ScreenDialog, option: string, { guard = false, held = false, mission, decider }: DialogContext = {}): string | null {
+export function parentMayPick(dialog: ScreenDialog, option: string, { guard = false, held = false, mission, chat, decider }: DialogContext = {}): string | null {
   const p = t();
   const words = optionWords(option);
   if (guard && decider) return messages(deciderMessages).policy.guard;
@@ -137,6 +144,7 @@ export function parentMayPick(dialog: ScreenDialog, option: string, { guard = fa
         if (outward) return messages(deciderMessages).policy.outward(outward);
         if (cutShort(decider.lines)) return messages(deciderMessages).policy.cut;
       }
+      if (chat && chat !== "auto") return p.chatNotAuto(chat);
       return mission && mission.mode !== "work" ? p.notWork(p.modes[mission.mode ?? "ask"]) : null;
     case "question":
       if (held) return p.beforeSession;
