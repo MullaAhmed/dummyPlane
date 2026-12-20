@@ -3,12 +3,26 @@ import { toast } from "sonner";
 import { exampleNotifications, exampleProjects, EXAMPLE_AGENTS, EXAMPLE_WORKSPACES, LONG_TEXT, PROJECT_ID, seedNotifications, WORKSPACE_ID, withFixtures, type Fixtures } from "@sb/fixtures";
 import { press } from "@sb/fixtures/agentsArea";
 import { agentChanged, resetTellings, undoChange } from "@/agents/agentChanges";
+import { agentActivityStore } from "@/store/agentActivity";
+import { deciderWaitsStore } from "@/store/deciderWaits";
 import { NotificationsButton } from "./NotificationPanel";
 import { notificationPanelStore } from "./panelStore";
 import { connectNotifications, notificationsStore, type NotificationEntry } from "./store";
 import type { NotificationFilter } from "./view";
 
 const open = (filter: NotificationFilter = "all") => notificationPanelStore.setState({ open: true, filter });
+
+/** Sif's and Loki's waits are the Decider's: live rows, kept in no history. */
+const decider = () => {
+  const now = Date.now();
+  agentActivityStore.setState((s) => ({
+    activities: {
+      ...s.activities,
+      "t-storm": { activity: "waiting", since: now - 60_000, message: "Re-index the whole repo, or only src/?" },
+    },
+  }));
+  deciderWaitsStore.setState({ autonomous: { "t-storm": true } });
+};
 
 /** The world with this history, the panel open on `filter`. */
 const history = (notifications: NotificationEntry[], filter: NotificationFilter = "all", more: Fixtures = {}) =>
@@ -76,8 +90,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Unread and read: a question, a done, a failure, a board, then two read. */
+/** What needs the person (a question, a failure), what finished (a done, a board), then what was read. */
 export const Default: Story = {};
+
+/** A wait the Decider holds: live, with its question, asking nothing of the person. */
+export const WithTheDecider: Story = { parameters: history(exampleNotifications(), "all", { apply: decider }) };
 
 /** Closed: the bell with the pip of the unread ones. */
 export const Bell: Story = { parameters: withFixtures({ notifications: exampleNotifications(), apply: () => notificationPanelStore.setState({ open: false }) }) };
@@ -98,7 +115,7 @@ export const BellMany: Story = {
 /** Nothing yet. */
 export const Empty: Story = { parameters: history([]) };
 
-/** All read: quieter ink, "Mark all as read" greyed. */
+/** All read: everything under Earlier, "Mark all read" greyed. */
 export const AllRead: Story = { parameters: history(exampleNotifications().map((n) => ({ ...n, read: true }))) };
 
 /** Each kind of news and its mark: success, error, warning, info, ready, question, board. */
@@ -114,20 +131,25 @@ export const EveryKind: Story = {
   ]),
 };
 
-/** Questions only. */
-export const QuestionsFilter: Story = { parameters: history(exampleNotifications(), "question") };
-/** Finished only. */
-export const FinishedFilter: Story = { parameters: history(exampleNotifications(), "finished") };
-/** Boards only. */
-export const BoardsFilter: Story = { parameters: history(exampleNotifications(), "board") };
+/** Only what needs the person: a question, a failure, a blocked report. */
+export const QuestionsFilter: Story = {
+  parameters: history([
+    ...exampleNotifications().filter((n) => n.id === "n1" || n.id === "n3"),
+    entry("b1", 8, { kind: "warning", title: "Loki · Blocked", description: "Needs a login to the package registry", plane: plane("t-loki") }),
+  ]),
+};
+/** Only what finished and was not seen. */
+export const FinishedFilter: Story = { parameters: history(exampleNotifications().filter((n) => n.id === "n2" || n.id === "n4")) };
+/** A board done alone. */
+export const BoardsFilter: Story = { parameters: history(exampleNotifications().filter((n) => n.type === "board")) };
 
-/** A filter with nothing in it. */
-export const NoneInFilter: Story = { parameters: history(exampleNotifications().filter((n) => n.type !== "board"), "board") };
+/** The changes' view with none left: how it reads, and the way back. */
+export const NoneInFilter: Story = { parameters: history(exampleNotifications(), "changes") };
 
 /** Changes agents made: their mark, their Undo, or none for a plain notice. */
 export const Changes: Story = { parameters: history([], "changes", { apply: changes() }) };
 
-/** Under All, when there are only changes: it says where they are. */
+/** When there are only changes: it says where they are. */
 export const OnlyChanges: Story = { parameters: history([], "all", { apply: changes() }) };
 
 /** After Undo: "Undone", or why not. */
@@ -140,7 +162,7 @@ export const Undone: Story = {
   }),
 };
 
-/** Two projects: a heading each, the open one first. */
+/** Two projects: a row of another project says which. */
 export const TwoProjects: Story = {
   parameters: history([
     entry("p1", 1, { title: "Loki · Done", plane: plane("t-loki", "p-dummyplane", "w9") }),
@@ -167,7 +189,7 @@ export const LongText: Story = {
   ]),
 };
 
-/** A long history: the list scrolls under the filters. */
+/** A long history: the list scrolls under the header. */
 export const Many: Story = {
   parameters: history(Array.from({ length: 24 }, (_, i) => entry(`h${i}`, i * 7, { title: `${["Hulk", "Thor", "Wanda", "Storm"][i % 4]} · Done`, description: "Checks pass", read: i > 5, plane: plane(`t-${i}`) }))),
 };
