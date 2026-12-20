@@ -2,7 +2,7 @@ import { agentProcessSnapshot, dismissAgentProcess, onAgentProcess, type AgentPr
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
 import { folderLockOf, sameFolder } from "./folder";
-import { defaultTitle, switchedAgent } from "./launch";
+import { defaultTitle, isDefaultTitle, switchedAgent } from "./launch";
 
 /**
  * What an agent that runs in a Shell terminal (`AgentProcessEvent`) makes of the terminal. Its folder, name, group,
@@ -25,7 +25,7 @@ export function shellAgentPatch(payload: TerminalPayload, sighting: Pick<AgentPr
     ...switchedAgent(payload, agent),
     fromShell: true,
   };
-  if (payload.title === defaultTitle(payload.agent, payload.cwd)) patch.title = defaultTitle(agent, cwd);
+  if (isDefaultTitle(payload.title, payload.agent, payload.cwd)) patch.title = defaultTitle(agent, cwd);
   if (moved) {
     patch.cwd = moved;
     // The agent runs in that folder with what the shell started it with: no restart is offered for it.

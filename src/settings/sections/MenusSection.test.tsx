@@ -196,7 +196,7 @@ describe("Settings > Menus, the rings", () => {
     await choose("Show");
     expect(groupOf("agent.console")).toBe("In More");
     expect(groupOf("studio.kanban")).toBe("In More");
-    expect(preview()).toEqual(["Claude", "Shell", "In folder", "Fleet", "Paste", "Arrange", "Other agent", "More"]);
+    expect(preview()).toEqual(["Claude", "Terminal", "In folder", "Fleet", "Paste", "Arrange", "Other agent", "More"]);
   });
 
   it("says, under the preview, which chip a step sent to More to make room, and Undo puts it back", async () => {
@@ -249,7 +249,7 @@ describe("Settings > Menus, the rings", () => {
     await pick("ring.canvas");
     expect(row("launch.default").textContent).toContain("Default agent · Claude");
     expect(row("launch.default").textContent).toContain("Change in Settings > Agents");
-    expect(row("launch.second").textContent).toContain("Shell, or another agent when Shell is the default");
+    expect(row("launch.second").textContent).toContain("Terminal, or another agent when Terminal is the default");
     await pick("ring.terminal");
     expect(row("terminal.pauseResume").textContent).toContain("Pause, or Resume while it is paused");
   });

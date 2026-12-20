@@ -11,6 +11,18 @@ export interface EngineInfo {
   token: string;
   bridge: { command: string; args: string[]; env: { name: string; value: string }[] };
   allowSettingsPath: string;
+  /** What the chats of no kit are told. */
+  defaultPromptPath: string;
+  /** The kits written again at this start. */
+  kits: KitFiles[];
+}
+
+/** A chat's kit (`agents::chat_kit`): the files the launch arguments of its provider instance name. */
+export interface KitFiles {
+  instanceId: string;
+  settings: string;
+  prompt: string;
+  plugins: string;
 }
 
 /**
@@ -31,6 +43,15 @@ export function engineGet(told: (progress: Getting) => void): Promise<void> {
  * outside `folder`, the one it works in, is asked of the person, as in a terminal.
  */
 export const engineBindChat = (nodeId: string, threadId: string, folder: string) => call<void>("engine_bind_chat", { nodeId, threadId, folder });
+
+/** The kit of node `nodeId`'s chat, working in `cwd`, written now: the guard, what it is told, its project's skills. */
+export const engineChatKit = (nodeId: string, cwd: string, manager: boolean) => call<KitFiles>("engine_chat_kit", { nodeId, cwd, manager });
+
+/** Removes the kits not in `used`. */
+export const engineSweepKits = (used: string[]) => call<string[]>("engine_sweep_kits", { used });
+
+/** Holds the calls of the chat `threadId` to a stricter mode until the engine can be told of it; null lets them go. */
+export const engineHoldChat = (threadId: string, mode: "plan" | "asks" | "edits" | null) => call<void>("engine_hold_chat", { threadId, mode });
 
 /** The node no longer answers for its thread: closed, its calls are refused. */
 export const engineUnbindChat = (nodeId: string) => call<void>("engine_unbind_chat", { nodeId });

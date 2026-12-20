@@ -105,7 +105,7 @@ describe("a launch the user asks for", () => {
     await launchFolderStore.getState().choose("D:\\work\\lib");
     launchAt("shell", undefined, { cwd: "D:\\elsewhere", shell: "default", title: "", command: "" });
     await settle();
-    expect(added().payload).toMatchObject({ cwd: "D:\\elsewhere", title: "Shell · elsewhere" });
+    expect(added().payload).toMatchObject({ cwd: "D:\\elsewhere", title: "Terminal · elsewhere" });
   });
 });
 

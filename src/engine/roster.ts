@@ -4,6 +4,7 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { approvalLine, forgetChat, reflectChat, type ChatAgentState } from "./agentState";
 import { chatStore } from "./chatStore";
 import { sameFolder } from "./engine";
+import { keepFields } from "./keptFields";
 import { followStream } from "./follow";
 import { engineLink } from "./link";
 import { isSettled } from "./reducer";
@@ -122,7 +123,10 @@ export function installRoster(): () => void {
     }),
   ];
   tell();
+  // What was being written when the app last ended comes back with its chats.
+  const forget = typeof localStorage === "undefined" ? undefined : keepFields(localStorage);
   return () => {
+    forget?.();
     for (const stop of unhear) stop();
     unfollow?.();
     shellStore.setState({ shell: emptyShell });

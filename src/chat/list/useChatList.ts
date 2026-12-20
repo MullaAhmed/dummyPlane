@@ -195,14 +195,16 @@ async function open(id: string, cards: Readonly<Record<string, ChatCardFacts>>) 
   }
 }
 
-export async function startChat() {
+export async function startChat(): Promise<string | null> {
   const { activeId } = workspacesStore.getState();
-  if (activeId === null) return;
+  if (activeId === null) return null;
   try {
     const nodeId = await addChat(activeId, center());
     if (nodeId) openChatView(nodeId);
+    return nodeId;
   } catch (error) {
     toastError(messages(chatListMessages).openFailed, { error });
+    return null;
   }
 }
 

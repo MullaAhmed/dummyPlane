@@ -164,8 +164,8 @@ describe("the palette", () => {
   it("greys what cannot be installed, with why, and never chooses it", async () => {
     agentsStore.setState({ agents: [{ id: "shell", available: false }], loaded: true } as never);
     await act(async () => openPalette("functions", busy));
-    await act(async () => setPaletteQuery("> launch shell"));
-    const line = items().find((i) => i.textContent?.startsWith("Launch Shell"))!;
+    await act(async () => setPaletteQuery("> launch terminal"));
+    const line = items().find((i) => i.textContent?.startsWith("Launch Terminal"))!;
     expect(line.getAttribute("data-disabled")).toBe("true");
     expect(line.textContent).toContain("not found in PATH");
     expect(selected()).not.toBe(line);
@@ -248,8 +248,8 @@ describe("agents in the functions list", () => {
   it("does not grey an agent before the first look has run", async () => {
     agentsStore.setState({ agents: [], loaded: false });
     await act(async () => openPalette("functions", busy));
-    await act(async () => setPaletteQuery("> launch shell"));
-    const line = items().find((i) => i.textContent?.includes("Launch Shell"));
+    await act(async () => setPaletteQuery("> launch terminal"));
+    const line = items().find((i) => i.textContent?.includes("Launch Terminal"));
     expect(line?.getAttribute("data-disabled")).not.toBe("true");
     expect(line?.textContent).not.toContain("introuvable");
   });
