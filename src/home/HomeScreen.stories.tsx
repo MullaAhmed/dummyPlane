@@ -1,12 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { LONG_TEXT, exampleProjects, withFixtures, type Fixtures } from "@sb/fixtures";
-import { noCli, homeMachine } from "@sb/fixtures/canvasHome";
-import { sceneFixtures } from "@sb/fixtures/redesign";
+import { LONG_TEXT, examplePresets, exampleProjects, withFixtures, type Fixtures } from "@sb/fixtures";
+import { noCli, homeMachine, homeScene } from "@sb/fixtures/canvasHome";
 import { HomeScreen } from "./HomeScreen";
+
+/** The example projects with no agent live: the stories of the first steps show those, not agents. */
+const quiet = () => exampleProjects().map((p) => ({ ...p, liveAgents: 0, liveAgentIds: [] }));
 
 const home = (more: Fixtures = {}, cli = homeMachine) =>
   withFixtures({
-    projects: exampleProjects(),
+    projects: quiet(),
     open: null,
     ...more,
     ipc: { ...cli, ...more.ipc },
@@ -21,10 +23,16 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Three projects, agents live in two. */
-export const Projects: Story = {};
-/** Eight agents at work in two projects: one waits, one failed, one is with the Decider. */
-export const LiveAgents: Story = { parameters: withFixtures(sceneFixtures({ open: null, ipc: homeMachine })) };
+/** Agents at work in two projects, nothing asking: the figures and the live list. */
+export const Projects: Story = { parameters: withFixtures(homeScene({ agents: ["t-hulk", "t-loki"], week: null, finishes: false })) };
+/** Every card: one waits, one failed, one is with the Decider, two finished today, three steps of five done. */
+export const LiveAgents: Story = { parameters: { ...withFixtures(homeScene()), docs: { story: { height: "900px", inline: false } } } };
+/** Nothing runs and every step is done: the projects alone. */
+export const Quiet: Story = { parameters: home({ presets: examplePresets(), settings: { "memory.instructions": "Be brief" } }) };
+/** Nothing runs, steps left to set up, and no Git: the one card. */
+export const SetUpLeft: Story = { parameters: home({}, { ...homeMachine, ...{ diagnostics: noCli.diagnostics } }) };
+/** Agents of canvases not read this run are counted, and a row opens their project. */
+export const AgentsNotRead: Story = { parameters: home({ projects: exampleProjects() }) };
 /** The first run: no project yet, a CLI installed. */
 export const FirstRun: Story = { parameters: home({ projects: [] }) };
 /** No project and no coding agent: getting started, then what can be installed. */
@@ -32,12 +40,10 @@ export const NoAgentNoProject: Story = { parameters: home({ projects: [] }, noCl
 /** Projects, but no coding agent installed. */
 export const NoAgent: Story = { parameters: home({}, noCli) };
 /** A project whose folder is gone. */
-export const MissingFolder: Story = {
-  parameters: home({ projects: exampleProjects().map((p, i) => (i === 1 ? { ...p, missing: true, liveAgents: 0, liveAgentIds: [] } : p)) }),
-};
+export const MissingFolder: Story = { parameters: home({ projects: quiet().map((p, i) => (i === 1 ? { ...p, missing: true } : p)) }) };
 /** One project. */
-export const OneProject: Story = { parameters: home({ projects: exampleProjects().slice(0, 1) }) };
+export const OneProject: Story = { parameters: home({ projects: quiet().slice(0, 1) }) };
 /** Long names and paths: cut, the path from its start. */
 export const LongNames: Story = {
-  parameters: home({ projects: exampleProjects().map((p) => ({ ...p, name: LONG_TEXT, path: `D:/Projects/${"a-very-long-folder-name/".repeat(4)}${p.name}` })) }),
+  parameters: home({ projects: quiet().map((p) => ({ ...p, name: LONG_TEXT, path: `D:/Projects/${"a-very-long-folder-name/".repeat(4)}${p.name}` })) }),
 };
