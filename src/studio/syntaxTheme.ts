@@ -1,19 +1,17 @@
 /**
  * The code editor's syntax colors, one set per palette, so code reads on the
  * panel it sits on (the Code Studio, the notes' editor: `--dp-surface`), which
- * One Dark and CodeMirror's default style ignored (electric's comments fell to
- * 2.5:1).
+ * One Dark and CodeMirror's default style ignored.
  *
  * - The six hues are the terminals' (terminalTheme.ts), each kept at its OKLCH
  *   hue and stepped in lightness until it reads at 4.5:1 at least on the
  *   surface, on the active line (`--dp-hover` over it) and on the accent's tint
  *   (`--dp-accent-soft` over it: a search match, the line reached, a selection
- *   off the caret line): darker on calm's cream, lighter on electric's blue,
- *   expressive's as its terminals draw them, nudged where the tint asked for
- *   it. Where the gamut runs out, the chroma gives way, not the hue. On the
- *   caret's line inside a selection, where the hover stacks on the tint, they
- *   read about 4.1:1 (3.8 for expressive's blue): reaching 4.5 there would wash
- *   electric's red and blue out to near white.
+ *   off the caret line): darker on calm's cream, expressive's as its terminals
+ *   draw them, nudged where the tint asked for it. Where the gamut runs out, the
+ *   chroma gives way, not the hue. On the caret's line inside a selection, where
+ *   the hover stacks on the tint, they read about 4.1:1 (3.8 for expressive's
+ *   blue): reaching 4.5 there would wash the red and blue out to near white.
  * - The rest is the palette's own ink: the text, operators and punctuation a
  *   step back (`--dp-text-2`), comments in `--dp-text-3` (italic), what is
  *   invalid in `--dp-danger`. Those follow a palette switch through the CSS.
@@ -53,9 +51,7 @@ function specs(hue: Record<SyntaxHue, string>) {
 
 const STYLES: Record<ThemeChoice, HighlightStyle> = {
   calm: HighlightStyle.define(specs(SYNTAX_HUES.calm)),
-  electric: HighlightStyle.define(specs(SYNTAX_HUES.electric)),
   expressive: HighlightStyle.define(specs(SYNTAX_HUES.expressive)),
-  glass: HighlightStyle.define(specs(SYNTAX_HUES.glass)),
 };
 
 /** What each kind of token is drawn in under `palette`: code shown outside an editor highlights with these (`@/openui/highlight`). */

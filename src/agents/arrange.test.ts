@@ -468,7 +468,9 @@ describe("an Arrange of a multi-selection (no scope given: the palette's Arrange
   }
 
   it("leaves one block selected where it stands in the grid: nothing moves", () => {
-    for (const { only } of cases) expect(arrange(scene(), { only, layout: "grid", clearTreeMarks: true }), only.join()).toBeNull();
+    // A terminal and its output are two blocks now, the output a node of its own (the user, 2026-12-18): they are laid out.
+    for (const { only } of cases.filter((c) => !c.only.includes("o"))) expect(arrange(scene(), { only, layout: "grid", clearTreeMarks: true }), only.join()).toBeNull();
+    expect(arrange(scene(), { only: ["c", "o"], layout: "tree", clearTreeMarks: true })).toBeNull();
   });
 
   it("moves nothing for drawings alone, outside any frame", () => {
@@ -627,9 +629,9 @@ describe("a group's Arrange makes room", () => {
     same(result, beside);
   });
 
-  it("makes room for an output that rides right with the frame's side, as well as for the frame", () => {
+  it("lays out an output kept out of the frame as a block of its own in the row, as well as the frame", () => {
     // m0's output stands right of the frame, outside it, the user having taken it out of the frame (`keptOut`: Arrange takes in
-    // one that is not): it goes right as far as the frame grows, and lands where n stood beyond it.
+    // one that is not): a node of its own (the user, 2026-12-18), it comes next in the row, right of the grown frame.
     const ox = columnWidth + GROUP_GAP;
     const nx = ox + 560 + GROUP_GAP;
     const stray = attachedItem("o", "m0", ox, 0);
@@ -638,8 +640,8 @@ describe("a group's Arrange makes room", () => {
     const result = arrange(elements, { layout: "row" });
     const g = at(result, "g");
     expect(at(result, "o")).toMatchObject({ x: ox + rowWidth - columnWidth, y: 0 });
-    // n stood right of the output: right of it again, a group's gap from it (the output is the group's).
-    expect(at(result, "n")).toMatchObject({ x: at(result, "o").x + 560 + GROUP_GAP, y: 0 });
+    // n stood right of the output: right of it again, a node's gap from it (two lone nodes).
+    expect(at(result, "n")).toMatchObject({ x: at(result, "o").x + 560 + NODE_GAP, y: 0 });
     for (const id of ["o", "n"]) expect(overlap(at(result, id), g), id).toBe(0);
     expect(overlap(at(result, "n"), at(result, "o"))).toBe(0);
     expect(arrange(result!.elements, { layout: "row" })).toBeNull();
@@ -745,11 +747,30 @@ describe("an agent's drawing", () => {
     ];
   };
 
-  it("stays where it stands, whole, outside frames when the canvas is arranged", () => {
+  it("stays where it stands, whole, outside frames when the canvas is arranged as a tree", () => {
     const elements = [node("a", 3000, 2000), node("b", 0, 0), ...drawing(800, 0)];
-    const result = arrangedElements(input(elements));
+    const result = arrangedElements(input(elements, { layout: "tree" }));
     expect(result).not.toBeNull();
     for (const id of ["d-a", "d-b", "d-r"]) expect(at(result, id)).toMatchObject({ x: elements.find((e) => e.id === id)!.x, y: elements.find((e) => e.id === id)!.y });
+  });
+
+  it("is a block of its own outside frames in the other layouts, moved whole by one shift, right after its agent (the user, 2026-12-18)", () => {
+    const elements = [node("a", 3000, 2000), node("b", 0, 0), ...drawing(800, 0)];
+    for (const layout of ["grid", "row", "column", "columns-2"] as const) {
+      const result = arrangedElements(input(elements, { layout }));
+      const shifts = ["d-a", "d-b", "d-r"].map((id) => {
+        const before = elements.find((e) => e.id === id)!;
+        return [at(result, id).x - before.x, at(result, id).y - before.y];
+      });
+      expect(shifts[1], layout).toEqual(shifts[0]);
+      expect(shifts[2], layout).toEqual(shifts[0]);
+      for (const id of ["a", "b"]) expect(overlap(at(result, "d-a"), at(result, id)), `${layout} ${id}`).toBe(0);
+      expect(arrangedElements(input(result!.elements, { layout })), layout).toBeNull();
+    }
+    // In the row: b, then a, then a's drawing.
+    const row = arrangedElements(input(elements, { layout: "row" }));
+    expect(at(row, "a").x).toBeGreaterThan(at(row, "b").x);
+    expect(at(row, "d-a").x).toBeGreaterThan(at(row, "a").x);
   });
 
   it("moves whole, by one shift, when the group the user dragged it into is arranged", () => {

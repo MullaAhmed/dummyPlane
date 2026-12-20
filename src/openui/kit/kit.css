@@ -134,8 +134,8 @@
 
   /*
    * The verdict (`overrides/Callout.tsx`): a pane on its tone's tint, edged in the tone, its mark in the tone's ink. The
-   * tint is the Tags' own strength (10 %, `TONE_SOFT_ALPHA`); on electric the three tints are near the same blue, so the
-   * edge and the mark's shape say the tone there. The words are in the text ink: a tone is never coloured text.
+   * tint is the Tags' own strength (10 %, `TONE_SOFT_ALPHA`); the tints are faint, so the
+   * edge and the mark's shape say the tone as well. The words are in the text ink: a tone is never coloured text.
    */
   .dp-callout {
     --dp-tone: var(--dp-text-2);
@@ -296,7 +296,7 @@
   }
 
   /*
-   * A Tag: a compact chip, 22 px, at 500, with a faint edge of its own ink so that it holds on electric, where the tints
+   * A Tag: a compact chip, 22 px, at 500, with a faint edge of its own ink so that it holds where the tints
    * are near the surface. A neutral Tag is a label, in the secondary ink.
    */
   .openui-tag {
@@ -336,8 +336,9 @@
    *
    * Its head stays at the top of the output while its rows scroll under it. The kit's container scrolls (`overflow:
    * auto`), so a sticky head would stick to it, a box that never scrolls vertically: it does not scroll here, the output's
-   * body does. The head has its ground (the card's, in a Card) and its rule is an inset shadow, since a collapsed border
-   * does not travel with a sticky cell.
+   * body does. The head's ground is --dp-sticky-ground, which index.css sets to the opaque solid ground inside every
+   * palette's panes and cards, so no row shows through it on glass either; its rule is an inset shadow, since a collapsed
+   * border does not travel with a sticky cell.
    */
   .dp-table-container {
     overflow: visible;
@@ -370,12 +371,6 @@
     font: var(--openui-text-label-sm-heavy);
     color: var(--dp-text-2);
     white-space: nowrap;
-  }
-  /* On the glass palette's panes the only ground that hides the rows passing under it is the solid one, a dark band across
-   * an open table. The head scrolls with its rows there instead, on the pane's own ground. */
-  :root[data-palette="glass"] .dp-table-container .openui-table-head {
-    position: static;
-    background-color: transparent;
   }
   .dp-table-container .openui-table-head .openui-table-head-label {
     font: inherit;

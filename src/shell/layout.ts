@@ -1,14 +1,30 @@
-/** The title bar. */
-export const TITLE_BAR_HEIGHT = 38;
+/**
+ * The two floating bars at the top: the title bar, then the workspace tabs under it, each a rounded bar over the
+ * canvas. The title bar keeps `TITLE_BAR_TOP` from the window's top and `FLOAT_INSET` from its sides (a radius of half
+ * its height); the tabs bar stands `BARS_GAP` under it, at the same left inset, only as wide as its tabs.
+ */
+export const TITLE_BAR_TOP = 10;
 
-/** The workspace tabs under it. */
-export const TABS_HEIGHT = 34;
+/** The title bar's own height. */
+export const TITLE_BAR_HEIGHT = 42;
+
+/** The title bar's foot, from the window's top: what a menu or the dial keeps clear of, and the strip that moves the window. */
+export const TITLE_BAR_BOTTOM = TITLE_BAR_TOP + TITLE_BAR_HEIGHT;
+
+/** The gap between the title bar and the tabs bar. */
+export const BARS_GAP = 8;
+
+/** The tabs bar's top, from the window's top. */
+export const TABS_TOP = TITLE_BAR_BOTTOM + BARS_GAP;
+
+/** The workspace tabs bar's own height. */
+export const TABS_HEIGHT = 38;
 
 /**
- * What the bars cover at the top of a project's canvas: the usable area
- * starts below it.
+ * What the bars cover at the top of a project's canvas, from the window's top to the tabs bar's foot: the usable
+ * area starts below it.
  */
-export const TOP_ROW_HEIGHT = TITLE_BAR_HEIGHT + TABS_HEIGHT;
+export const TOP_ROW_HEIGHT = TABS_TOP + TABS_HEIGHT;
 
 /**
  * The one inset of the floating chrome: what a floating surface keeps from the window's edge, from the bars and from

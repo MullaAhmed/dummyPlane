@@ -70,10 +70,10 @@ describe("installAgent", () => {
     expect(launch.mock.calls[0][1]).toMatchObject({ command: "npm install -g @google/gemini-cli", shell: "cmd" });
   });
 
-  it("lands at the center of the work area without a point (6 px under the view's: the bars are 72 px, the band 60)", async () => {
+  it("lands at the center of the work area without a point (19 px under the view's: the bars are 98 px, the band 60)", async () => {
     canvasStore.setState({ view: { ...canvasStore.getState().view, scrollX: 0, scrollY: 0, zoom: 1, offsetLeft: 0, offsetTop: 0, width: 800, height: 600 } });
     await installAgent("aider");
-    expect(launch.mock.calls[0][2]).toEqual({ x: 400, y: 306 });
+    expect(launch.mock.calls[0][2]).toEqual({ x: 400, y: 319 });
   });
 
   it("starts nothing for an agent outside the table", async () => {
@@ -143,7 +143,7 @@ describe("installAgent", () => {
     vi.mocked(arrive).mockClear();
     options!.action!.onClick();
     await vi.waitFor(() => expect(arrive).toHaveBeenCalledWith("node-2"));
-    expect(launch).toHaveBeenCalledWith("claude", expect.objectContaining({ command: "" }), { x: 400, y: 306 });
+    expect(launch).toHaveBeenCalledWith("claude", expect.objectContaining({ command: "" }), { x: 400, y: 319 });
   });
 
   it("says to open a canvas when none is on screen (Code Studio, Home), and launches nothing", async () => {

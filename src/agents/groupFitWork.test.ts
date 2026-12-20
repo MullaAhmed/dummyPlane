@@ -6,6 +6,7 @@ import { createNodeElement } from "@/canvas/nodeElement";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { withDrawingPlaced, withItemPlaced, type WorkOptions } from "./agentWork";
+import { columnOrder } from "./arrange";
 import { withGroupsFitted } from "./groupFit";
 import { withGroupItemsKept } from "./groupItemsWatch";
 import { cellAt, groupGrid, overlap } from "./groupLayout";
@@ -75,13 +76,19 @@ function working() {
 }
 
 describe("a group whose agents have work beside them", () => {
-  it("is laid out again when an agent with none closes: nothing on anything, all in the frame, each one's work still beside it", () => {
+  it("is laid out again when an agent with none closes: nothing on anything, all in the frame, each one's work right after it in the grid", () => {
     const before = working();
     expectTidy(before, "g");
     const fitted = withGroupItemsKept(before, closed(before, "b"));
     expectTidy(fitted, "g");
-    for (const id of ["oa", "ka", "da-0", "da-1"]) expect({ x: get(fitted, id).x - get(fitted, "a").x, y: get(fitted, id).y - get(fitted, "a").y }, id).toEqual({ x: get(before, id).x - get(before, "a").x, y: get(before, id).y - get(before, "a").y });
-    for (const id of ["oc", "dc-0", "dc-1"]) expect({ x: get(fitted, id).x - get(fitted, "c").x, y: get(fitted, id).y - get(fitted, "c").y }, id).toEqual({ x: get(before, id).x - get(before, "c").x, y: get(before, id).y - get(before, "c").y });
+    // Each thing a piece of the grid of its own (the user, 2026-12-18), read column by column: a, what a made, c, what c made.
+    const read = columnOrder(boxes(fitted, "g"), ([, box]) => box).map(([id]) => id);
+    expect(read.slice(0, 4)).toEqual(expect.arrayContaining(["a", "oa", "ka", "da"]));
+    expect(read[0]).toBe("a");
+    expect(read.slice(4)).toEqual(["c", ...read.slice(5)]);
+    expect(read.slice(5)).toEqual(expect.arrayContaining(["oc", "dc"]));
+    // A drawing moves whole.
+    for (const id of ["da", "dc"]) expect({ x: get(fitted, `${id}-1`).x - get(fitted, `${id}-0`).x, y: get(fitted, `${id}-1`).y - get(fitted, `${id}-0`).y }, id).toEqual({ x: 220, y: 40 });
   });
 
   it("is laid out again when the agent that made the work closes: what it leaves piles on nothing", () => {

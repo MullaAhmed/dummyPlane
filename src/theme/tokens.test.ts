@@ -8,27 +8,30 @@ const index = readSource("index.css");
 /** The selector of each palette's block. `expressive` is also the `:root` default. */
 export const PALETTE_SELECTORS = {
   calm: ':root[data-palette="calm"]',
-  electric: ':root[data-palette="electric"]',
   expressive: ':root, :root[data-palette="expressive"]',
-  glass: ':root[data-palette="glass"]',
 } as const;
 export type PaletteId = keyof typeof PALETTE_SELECTORS;
 
 /** The user's hex values, kept exactly: each palette is two colors, the canvas and the ink, which is also the accent. */
 const MAIN: Record<PaletteId, Record<string, string>> = {
   calm: { "--dp-canvas": "#EDE3CC", "--dp-secondary": "#173F32", "--dp-accent": "#173F32" },
-  electric: { "--dp-canvas": "#263CF5", "--dp-secondary": "#F4F4F1", "--dp-accent": "#F4F4F1" },
-  expressive: { "--dp-canvas": "#101014", "--dp-secondary": "#F4F4F1", "--dp-accent": "#F4F4F1" },
-  glass: { "--dp-canvas": "#0E1016", "--dp-secondary": "#F4F4F1", "--dp-accent": "#F4F4F1" },
+  // Glass's cooler near-black, since Glass folded into it.
+  expressive: { "--dp-canvas": "#0E1016", "--dp-secondary": "#F4F4F1", "--dp-accent": "#F4F4F1" },
 };
 
-const SCHEME: Record<PaletteId, "light" | "dark"> = { calm: "light", electric: "dark", expressive: "dark", glass: "dark" };
+const SCHEME: Record<PaletteId, "light" | "dark"> = { calm: "light", expressive: "dark" };
+
+/** The glass tokens each palette gives its own value (tokens.css): the shared block holds the sliders' defaults and the blurs. */
+const GLASS_TOKENS = [
+  "pane", "inner", "inner-2", "hover", "hover-tone", "hover-alpha", "soft", "tab-on", "field", "solid", "edge", "light", "float", "shadow", "group-light",
+].map((name) => `--dp-glass-${name}`);
+const SHARED_GLASS_TOKENS = ["--dp-glass-opacity", "--dp-glass-frost", "--dp-terminal-opacity", "--dp-glass-blur", "--dp-glass-blur-node", "--dp-glass-group", "--dp-glass-group-blur", "--dp-ground-image", "--dp-ground-dim", "--dp-ground-blur"];
 
 /** Every token the components read, in each palette. */
 const REQUIRED = [
   "canvas", "dot", "surface", "card", "field", "line", "line-strong", "hover", "selection", "text", "text-2", "text-3", "secondary",
   "accent", "accent-ink", "accent-soft", "on-accent", "on-role", "on-wait", "wait", "ok", "danger", "terminal", "terminal-head",
-  "tray", "tab-on", "shadow", "float-shadow", "draw",
+  "tray", "tab-on", "pill-on", "shadow", "float-shadow", "draw",
 ].map((name) => `--dp-${name}`);
 
 /** The surfaces things are drawn on: opaque hexes in every palette, never an alpha. */
@@ -74,11 +77,14 @@ function schemeOf(palette: PaletteId): string {
 }
 
 describe("design tokens", () => {
-  it("defines every token in each of the three palettes", () => {
+  it("defines every token in each of the two palettes, its glass included, and the glass's shared ones once", () => {
+    expect(Object.keys(PALETTE_SELECTORS).sort()).toEqual(Object.keys(PALETTES).sort());
     for (const palette of Object.keys(PALETTE_SELECTORS) as PaletteId[]) {
       const block = cssBlock(tokens, PALETTE_SELECTORS[palette]);
-      for (const name of REQUIRED) expect(block, `${palette} ${name}`).toHaveProperty(name);
+      for (const name of [...REQUIRED, ...GLASS_TOKENS]) expect(block, `${palette} ${name}`).toHaveProperty(name);
     }
+    const shared = cssBlock(tokens, ":root");
+    for (const name of SHARED_GLASS_TOKENS) expect(shared, name).toHaveProperty(name);
   });
 
   it("keeps the user's main hexes exactly in each palette", () => {
@@ -135,7 +141,7 @@ describe("design tokens", () => {
     }
   });
 
-  it("declares the color scheme of each palette: calm light, electric, expressive and glass dark", () => {
+  it("declares the color scheme of each palette: calm light, expressive dark", () => {
     for (const palette of Object.keys(SCHEME) as PaletteId[]) expect(schemeOf(palette), palette).toBe(SCHEME[palette]);
   });
 
@@ -172,37 +178,45 @@ describe("design tokens", () => {
     expect(tokens).not.toMatch(/Argile|Ivoire/);
   });
 
-  it("keeps every ground token opaque in each palette, and glass to the radial dial and the Glass palette alone", () => {
+  it("keeps every ground token opaque in each palette, and the blurs to the radial dial's glass and the glass chrome's", () => {
     for (const palette of Object.keys(PALETTE_SELECTORS) as PaletteId[]) {
       const t = cssBlock(tokens, PALETTE_SELECTORS[palette]);
       for (const name of SURFACES) expect(t[name], `${palette} ${name}`).toMatch(/^#[0-9A-Fa-f]{6}$/);
     }
-    // The blurs, both the user's choice: the radial dial's glass, shared by every palette, and the Glass palette's own
-    // block (its panes and its ground). Outside them, no glass token, no blur, no transparency fallback.
-    const dialGlass = /--dp-dial-glass: blur\(\d+px\) saturate\([\d.]+\);/;
-    expect(cssBlock(tokens, ":root")["--dp-dial-glass"]).toMatch(/^blur\(\d+px\) saturate\([\d.]+\)$/);
-    const glassBlocks = /:root\[data-palette="glass"\][^{]*\{[^}]*\}/g;
+    // The blurs, both the user's choice, shared by every palette: the radial dial's glass, and the glass chrome's (its
+    // panes, its nodes and its groups). Nothing else blurs, and nothing is a transparency fallback.
+    const shared = cssBlock(tokens, ":root");
+    expect(shared["--dp-dial-glass"]).toMatch(/^blur\(\d+px\) saturate\([\d.]+\)$/);
+    for (const name of ["--dp-glass-blur", "--dp-glass-blur-node"]) expect(shared[name], name).toMatch(/^blur\(\d+px\) saturate\([\d.]+\)$/);
+    const blurs = /--dp-(dial-glass|glass-blur|glass-blur-node|glass-group-blur): [^;]*;/g;
     const code = tokens.replace(/\/\*[\s\S]*?\*\//g, "");
-    expect(code.replace(dialGlass, "").replace(glassBlocks, "")).not.toMatch(/--dp-glass|--dp-blur|--dp-head\b|data-transparency|prefers-reduced-transparency|blur\(/);
-    const glass = cssBlock(tokens, PALETTE_SELECTORS.glass);
-    for (const name of ["--dp-glass-blur", "--dp-glass-blur-node"]) expect(glass[name], name).toMatch(/^blur\(\d+px\) saturate\([\d.]+\)$/);
+    expect(code.replace(blurs, "")).not.toMatch(/--dp-blur|--dp-head\b|data-transparency|prefers-reduced-transparency|blur\(/);
+    // No palette of its own for the glass any more.
+    expect(code).not.toMatch(/data-palette="glass"/);
   });
 
-  it("lays the glass in index.css only under the Glass palette, and never on an ancestor of a pane", () => {
-    // Every rule that reads a --dp-glass-* or --dp-ground-* token is scoped to the Glass palette.
+  it("lays the glass in index.css under its gates alone, and never on an ancestor of a pane", () => {
+    // Every rule that reads a --dp-glass-* or --dp-ground-* token is keyed on the palette the root always carries (the
+    // chrome, every palette's), on a picture the background names (data-ground), or on frosted terminals, whose one gate
+    // holds in every palette (nodes/terminal/frost.ts) and which give the node blur a fallback of their own.
     const bare = index.replace(/\/\*[\s\S]*?\*\//g, "");
     for (const [, selectors, body] of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       if (!/--dp-(glass|ground)-/.test(body)) continue;
       for (const selector of topLevel(selectors)) {
-        expect(selector, "a glass rule").toMatch(/^:root\[data-palette="glass"\]/);
+        expect(selector, "a glass rule").toMatch(/^:root\[data-palette\]|^:root:is\(\[data-ground=|^:root\[data-terminal-frost\]/);
+        if (selector.startsWith(":root[data-terminal-frost]")) expect(body).not.toMatch(/var\(--dp-(glass|ground)-[\w-]+\)/);
       }
     }
     // The ground's picture and its blur are on a pseudo-element under everything: .dp-ambient itself, the ancestor of
-    // every pane, carries no filter, opacity, mask or clip, which would make it their backdrop root.
-    const ambient = /:root\[data-palette="glass"\] \.dp-ambient \{([^}]*)\}/.exec(bare);
+    // every pane, carries no filter, opacity, mask or clip, which would make it their backdrop root. Only a picture
+    // draws it: plain, the default, leaves the canvas flat with its dots.
+    const pictures = ':root:is([data-ground="aurora"], [data-ground="dusk"], [data-ground="tide"], [data-ground="graphite"], [data-ground="image"])';
+    const ambient = new RegExp(`${pictures.replace(/[[\]()*:.]/g, "\\$&")} \\.dp-ambient \\{([^}]*)\\}`).exec(bare);
     expect(ambient?.[1]).toMatch(/background-color: transparent;/);
     expect(ambient?.[1]).not.toMatch(/filter|opacity|mask|clip|isolation/);
-    expect(bare).toMatch(/:root\[data-palette="glass"\] \.dp-ambient::before \{[^}]*filter: blur\(var\(--dp-ground-blur\)\);/);
+    expect(bare).toContain(`${pictures} .dp-ambient::before {`);
+    expect(bare).toMatch(/\.dp-ambient::before \{[^}]*filter: blur\(var\(--dp-ground-blur\)\);/);
+    expect(pictures).not.toContain("plain");
   });
 
   it("offers raised surfaces built on these tokens: the opaque surface, a hairline and the float shadow, nothing blurred", () => {

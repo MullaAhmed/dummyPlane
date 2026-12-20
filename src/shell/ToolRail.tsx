@@ -18,7 +18,7 @@ const setTool = (type: Tool) => canvasStore.getState().api?.setActiveTool({ type
 const Separator = () => <Rule className="my-1 bg-dp-line data-horizontal:w-6" />;
 
 /**
- * The canvas tools, floating on the left. They replace
+ * The canvas tools, a capsule floating on the left (a radius of half its width). They replace
  * Excalidraw's toolbar and follow its active tool, keyboard shortcuts included.
  */
 export function ToolRail() {
@@ -26,7 +26,7 @@ export function ToolRail() {
   const tool = useCanvas((s) => s.view.tool);
   const active = railToolOf(tool);
   return (
-    <nav className="dp-glass absolute left-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-lg p-1">
+    <nav className="dp-glass absolute left-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-full p-1">
       <RailButton toggle label={t.selection} active={active === "selection"} onClick={() => setTool("selection")}>
         <MousePointer2 />
       </RailButton>

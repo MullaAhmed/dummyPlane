@@ -126,7 +126,7 @@ export function NewPresetDialog(props: {
           event.preventDefault();
           window.setTimeout(() => list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(), 0);
         }}
-        className="flex h-[min(42rem,calc(100dvh-92px))] flex-col gap-0 p-0 sm:max-w-3xl"
+        className="flex h-[min(42rem,calc(100dvh-120px))] flex-col gap-0 p-0 sm:max-w-3xl"
       >
         <DialogHeader className="border-b border-dp-line px-4 pt-4 pb-3">
           <DialogTitle>{n.title}</DialogTitle>

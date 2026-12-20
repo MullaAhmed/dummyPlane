@@ -54,8 +54,8 @@ export function waitingElsewhere({ nodes, statuses, activities, openProjectId, o
 /** Agents already asked of Rust for their project: a row whose answer is pending is not asked again. */
 const asked = new Set<string>();
 
-/** Asks Rust the project of `agents` it is not known for, and keeps their workspaces' answers in the map. */
-function lookUpProjects(agents: readonly ElsewhereAgent[]) {
+/** Asks Rust the project of `agents` it is not known for, and keeps their workspaces' answers in the map (the sessions sidebar's too). */
+export function lookUpProjects(agents: readonly Pick<ElsewhereAgent, "id" | "workspaceId" | "projectId">[]) {
   const unknown = agents.filter((a) => a.projectId === null && !asked.has(a.id));
   if (unknown.length === 0) return;
   for (const agent of unknown) asked.add(agent.id);

@@ -319,19 +319,23 @@ describe("Arrange and attached items", () => {
     expect(at(result, "g").width).toBe(2 * PADDING + W + COLUMN_GAP + 200);
   });
 
-  it("keeps an item outside its anchor's frame outside it, moved with the side of the frame it stands by", () => {
+  it("keeps an item outside its anchor's frame outside it: moved with the side of the frame in the group's Arrange, a block of its own in the canvas's", () => {
     const g = group("g", 0, 0, 3000, 1500);
     const output = node("o", "file", 3100, 700, attachedNode("file", "t"));
     const elements = [node("t", "terminal", 900, 700, { frameId: "g" }), g, output];
-    const result = arrangedElements(input(elements));
+    const result = arrangedElements(input(elements, { only: ["g"] }));
     const frame = at(result, "g");
     expect(frame).toMatchObject({ x: 0, y: 0, width: 2 * PADDING + W });
     // As far right of the frame's edge as before, at the same height; still no member of the frame.
     expect(at(result, "o")).toMatchObject({ x: frame.width + 100, y: 700 });
     expect(get(result, "o").frameId).toBeNull();
+    // The canvas's Arrange lays it out as a node of its own (the user, 2026-12-18): beside the group, a group's gap from it.
+    const canvas = arrangedElements(input(elements, { layout: "row" }));
+    expect(at(canvas, "o")).toMatchObject({ x: at(canvas, "g").x + at(canvas, "g").width + GROUP_GAP, y: at(canvas, "g").y });
+    expect(get(canvas, "o").frameId).toBeNull();
   });
 
-  it("keeps an agent's output in its group's frame, beside its agent, the frame fitted around both", () => {
+  it("lays an agent's output in its group's frame out as a piece of the grid of its own, right after its agent, the frame fitted around all", () => {
     nodesStore.setState({ nodes: { o: { workspaceId: "w", kind: "output", payload: { title: "", source: "t", ui: "", updatedAt: 0 } } } });
     try {
       // Where show_output put it: right of its agent, in the frame grown to hold it, a member.
@@ -342,9 +346,12 @@ describe("Arrange and attached items", () => {
       expect(get(result, "o").frameId).toBe("g");
       expect(inside(at(result, "o"), frame)).toBe(true);
       expect(inside(at(result, "t"), frame)).toBe(true);
-      // Still beside its agent, as one piece of the grid.
-      expect(offset(result, "t", "o")).toEqual({ x: W + NODE_GAP, y: 0 });
+      // A piece of its own (the user, 2026-12-18: "all the other nodes need to adhere to arrange settings"): under its
+      // agent in the grid's column, u after it.
+      expect(offset(result, "t", "o")).toEqual({ x: 0, y: H + ROW_GAP });
+      expect(offset(result, "o", "u")).toEqual({ x: 0, y: NODE_SIZE.output.height + ROW_GAP });
       expect(overlap(at(result, "o"), at(result, "u"))).toBe(0);
+      expect(arrangedElements(input(result!.elements))).toBeNull();
     } finally {
       nodesStore.setState({ nodes: {} });
     }
@@ -358,14 +365,21 @@ describe("Arrange and attached items", () => {
     expect(offset(result, "b", "c")).toEqual({ x: 0, y: H + ROW_GAP });
   });
 
-  it("moves an agent's output (show_output) with the agent, its source read from the node's payload", () => {
-    nodesStore.setState({ nodes: { o: { workspaceId: "w", kind: "output", payload: { title: "", source: "b", ui: "", updatedAt: 0 } } } });
-    const elements = [node("a", "terminal", 0, 0), node("b", "terminal", 3000, 3000), node("o", "output", 3000, 3000 + H + ROW_GAP)];
-    expect(anchorsOf(elements)(elements[2])).toEqual({ anchor: "b" });
-    const result = arrangedElements(input(elements));
-    expect(at(result, "b")).toMatchObject({ x: W + GROUP_GAP, y: 0 });
-    expect(offset(result, "b", "o")).toEqual({ x: 0, y: H + ROW_GAP });
-    nodesStore.setState({ nodes: {} });
+  it("lays an agent's output (show_output) out on the canvas as a block of its own, right after its agent, its source read from the node's payload", () => {
+    nodesStore.setState({ nodes: { o: { workspaceId: "w", kind: "output", payload: { title: "", source: "a", ui: "", updatedAt: 0 } } } });
+    try {
+      const elements = [node("a", "terminal", 0, 0), node("b", "terminal", 3000, 0), node("o", "output", 6000, 3000)];
+      expect(anchorsOf(elements)(elements[2])).toEqual({ anchor: "a" });
+      const result = arrangedElements(input(elements, { layout: "row" }));
+      // In the row: a, its output, then b, a node's gap apart.
+      expect(at(result, "o")).toMatchObject({ x: W + NODE_GAP, y: 0 });
+      expect(at(result, "b")).toMatchObject({ x: W + NODE_GAP + NODE_SIZE.output.width + NODE_GAP, y: 0 });
+      // And as the tree has it: with its agent, as one block.
+      const tree = arrangedElements(input(elements, { layout: "tree" }));
+      expect(offset(tree, "a", "o")).toEqual({ x: 6000, y: 3000 });
+    } finally {
+      nodesStore.setState({ nodes: {} });
+    }
   });
 
   it("takes a quick note's host from its link", () => {
@@ -418,8 +432,9 @@ describe("Arrange and attached items", () => {
     // The group went somewhere else on the canvas...
     expect({ x: get(moved, "g").x, y: get(moved, "g").y }).not.toEqual({ x: 3000, y: 0 });
     expect(fromCorner(moved, "g")).toEqual(fromCorner(alone, "g"));
-    // ...and everything in it, or with it, stands where the group alone puts it.
-    for (const id of ["t", "r", "l", "a", "al", "n", "o"]) expect(fromCorner(moved, id)).toEqual(fromCorner(alone, id));
+    // ...and everything in it, or with it, stands where the group alone puts it; o, a node outside the frame, is a block of its own.
+    for (const id of ["t", "r", "l", "a", "al", "n"]) expect(fromCorner(moved, id)).toEqual(fromCorner(alone, id));
+    expect(overlap(at(moved, "o"), at(moved, "g"))).toBe(0);
     expect(arrangedElements(input(moved!.elements))).toBeNull();
   });
 

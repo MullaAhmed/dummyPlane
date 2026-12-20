@@ -63,7 +63,7 @@ describe("the mark of each agent's CLI", () => {
   });
 
   it("draws a single-colour vendor mark in the ink on every palette", async () => {
-    for (const choice of ["calm", "electric", "expressive", "glass"] as const) {
+    for (const choice of ["calm", "expressive"] as const) {
       themeStore.setState({ choice });
       for (const id of ["cursor", "opencode", "ollama"] as const) {
         const { element, unmount } = await draw(id);

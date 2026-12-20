@@ -3,7 +3,10 @@ import { Crosshair, FileDiff, Pause, Play, Smartphone, X } from "lucide-react";
 import { focusNode } from "@/canvas/focusNode";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
+import { useFleetWord } from "@/nodes/fleet/FleetStatusPill";
 import { HeaderButton, ManagerBadge } from "@/nodes/terminal/TerminalHeader";
+import { pillActivity, pillOf, type Pill } from "@/nodes/terminal/pill";
+import { DOT_OF_TONE, StatusDot } from "@/nodes/terminal/StatusDot";
 import { openReview } from "@/review/reviewStore";
 import { StatusPill } from "@/nodes/terminal/StatusPill";
 import { isAsleep } from "@/nodes/types";
@@ -18,9 +21,25 @@ import { useRemoteLink } from "./remoteControl";
 import { requestClose } from "./terminals";
 
 /**
- * One agent of the agents panel or of a fleet: logo, name, pill; on hover, Center, Pause, Resume and Close.
- * The CLI's name follows the agent's only in a mixed group (`showAgent`): where every row would repeat it, it
- * only takes the name's room. Its hint always says it.
+ * Where node `id` stands, as its pill reads it (`StatusPill`, a Fleet's `FleetStatusPill`): the sessions sidebar's rows
+ * lead with its dot and say its word at their end. Null for a node that is neither a terminal nor a Fleet.
+ */
+export function useRowPill(id: string): Pill | null {
+  const record = useNodes((s) => s.nodes[id]);
+  const status = useTerminalStatus(id);
+  const activity = useActivity(id);
+  const fleetWord = useFleetWord(id, status, activity);
+  if (record?.kind === "fleet") return fleetWord ?? pillOf(status, pillActivity(status, activity), AGENTS.claude.tint === INDIGO);
+  const payload = terminalOf(record);
+  if (!payload) return null;
+  const shell = payload.agent === "shell";
+  return pillOf(status, pillActivity(status, activity, shell), AGENTS[payload.agent].tint === INDIGO, payload.lastReport?.status, isAsleep(payload));
+}
+
+/**
+ * One agent of the sessions sidebar's canvas on screen: its status dot, its name, its CLI's mark, then its state's word;
+ * on hover, Center, Review, Pause, Resume and Close in the word's place. The CLI's name follows its mark only in a
+ * mixed group (`showAgent`): where every row would repeat it, it only takes the name's room. Its hint always says it.
  */
 export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: ReactNode; showCenter?: boolean; showAgent?: boolean }) {
   const { id, onOpen, trailing, showCenter = true, showAgent = false } = props;
@@ -29,12 +48,13 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
   const status = useTerminalStatus(id);
   const activity = useActivity(id);
   const remote = useRemoteLink(id);
-  if (!payload) return null;
+  const pill = useRowPill(id);
+  if (!payload || !pill) return null;
   const meta = AGENTS[payload.agent];
   const name = payload.name || meta.label;
   const facts = { agent: payload.agent, running: status.state === "running", activity: activity?.activity };
   return (
-    <div className="group flex h-9 items-center gap-2 rounded-md px-2 transition-[background-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover motion-reduce:transition-none">
+    <div data-agent-row className="group flex h-8 items-center gap-2 rounded-md pr-1 pl-2 transition-[background-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover motion-reduce:transition-none">
       {/* The row is the surface (its hover is the row's): the button only carries the click and the focus ring. */}
       <Hint label={t.named(name, meta.label)}>
         <Button
@@ -43,13 +63,15 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
           onClick={onOpen}
           className="h-auto min-w-0 flex-1 justify-start gap-2 px-0 text-left text-(length:--text-ui) font-normal hover:bg-transparent active:scale-100"
         >
-          <span className="grid size-6 shrink-0 place-items-center rounded-sm">
-            <meta.Icon className="size-4" />
-          </span>
-          <span className="min-w-0 flex-1 truncate text-dp-text">
-            {name}
-            {showAgent && <span data-agent-word className="text-dp-text-2"> {meta.label}</span>}
-          </span>
+          {/* Where it stands first, as the sessions list reads: the word says it again at the row's end. */}
+          <StatusDot state={DOT_OF_TONE[pill.tone]} />
+          <span className="min-w-0 truncate text-dp-text">{name}</span>
+          <meta.Icon aria-hidden className="size-3.5 shrink-0" />
+          {showAgent && (
+            <span data-agent-word className="shrink-0 text-dp-text-2">
+              {meta.label}
+            </span>
+          )}
         </Button>
       </Hint>
       {/* Outside the button: its hint is a trigger of its own. */}
@@ -68,7 +90,7 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
           took their clicks. */}
       <span className="grid shrink-0 items-center justify-items-end">
         <span className="flex items-center gap-2 transition-[opacity] duration-(--dp-dur-fast) ease-(--dp-ease-out) [grid-area:1/1] group-hover:pointer-events-none group-hover:opacity-0 group-focus-within:pointer-events-none group-focus-within:opacity-0 group-focus-within:transition-none">
-          <StatusPill status={status} activity={activity} indigo={meta.tint === INDIGO} report={payload.lastReport?.status} asleep={isAsleep(payload)} shell={payload.agent === "shell"} />
+          <StatusPill dot={false} status={status} activity={activity} indigo={meta.tint === INDIGO} report={payload.lastReport?.status} asleep={isAsleep(payload)} shell={payload.agent === "shell"} />
           {trailing}
         </span>
         <span

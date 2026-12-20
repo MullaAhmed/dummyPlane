@@ -104,6 +104,8 @@ const GroupLabel = memo(function GroupLabel(props: { group: SceneGroup; parent: 
   const role = ROLES[roleId];
   return (
     <div
+      // A glass pane (index.css): the panes' tint and frost, so it reads over a bright picture.
+      data-group-label=""
       // 12px, weight 500, sentence case: the type of Excalidraw's frame name under it, so the grab handle lines up.
       className="absolute flex items-center rounded-t-md border border-b-0 bg-dp-surface pr-1 text-xs whitespace-nowrap"
       style={{

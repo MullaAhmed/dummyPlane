@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { reviewStore } from "@/review/reviewStore";
 import { IconButton } from "@/shell/buttons";
 import { CrashNotice } from "@/shell/CrashNotice";
-import { FLOAT_INSET, LANE_TOP, TITLE_BAR_HEIGHT } from "@/shell/layout";
+import { FLOAT_INSET, LANE_TOP, TITLE_BAR_BOTTOM } from "@/shell/layout";
 import { useWorkWindowPlace } from "@/shell/lane";
 import { shellMessages } from "@/shell/messages";
 import { useKeepToastsOff } from "@/shell/toastLift";
@@ -133,7 +133,7 @@ export function SettingsPage({ home = false }: { home?: boolean }) {
       data-floating
       aria-label={t.title}
       className="dp-glass-strong absolute z-20 flex flex-col overflow-hidden rounded-xl text-dp-text"
-      style={{ top: home ? TITLE_BAR_HEIGHT + FLOAT_INSET : LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: home ? FLOAT_INSET : place.right }}
+      style={{ top: home ? TITLE_BAR_BOTTOM + FLOAT_INSET : LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: home ? FLOAT_INSET : place.right }}
     >
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line pr-1.5 pl-3">
         <Settings aria-hidden className="size-4 shrink-0 text-dp-text-2" />

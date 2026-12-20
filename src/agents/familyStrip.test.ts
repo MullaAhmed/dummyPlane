@@ -71,9 +71,9 @@ describe("the user's group of 2026-12-17, its finished agents folded as it is op
     expect(STRIP_HEIGHT).toBe(MINIMIZED_HEIGHT);
   });
 
-  it("draws four lines where there were nineteen: to the board, to each at work, to the strip", () => {
+  it("draws six lines where there were nineteen: to the board, to each at work, to the strip, and the two talks", () => {
     const after = opened();
-    expect(drawn(after).sort()).toEqual(["w-k1", "w-k3", "w-k7", "w-root-board"]);
+    expect(drawn(after).sort()).toEqual(["w-k1", "w-k3", "w-k6-k3", "w-k7", "w-k7-k1", "w-root-board"]);
     expect(after.filter((e) => e.type === "arrow" && !e.isDeleted)).toHaveLength(19);
     for (const id of SUBS) expect(boardLinksOf(after, id), id).toEqual(id.length === 3 ? [] : [BOARD]);
   });

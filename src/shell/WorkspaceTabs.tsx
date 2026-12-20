@@ -20,7 +20,7 @@ import { ownFolder } from "@/store/workspaceFolder";
 import { canRemove as removable, isCanvas, isCode, isNotes, isOutput, isSettings, useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
 import { GreyedItem } from "@/menus/GreyedItem";
 import { HintedButton, IconButton } from "./buttons";
-import { TABS_HEIGHT } from "./layout";
+import { FLOAT_INSET, TABS_HEIGHT } from "./layout";
 import { shellMessages } from "./messages";
 import { exportCurrentPng, exportCurrentScene, importIntoScene } from "./sceneActions";
 import { removeWorkspace } from "./workspaceActions";
@@ -66,7 +66,7 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
         autoFocus
         aria-label={t.nameField}
         defaultValue={workspace.name}
-        className="mb-0.5 h-8 w-40 rounded-md"
+        className="h-7 w-40 rounded-full"
         onBlur={(e) => {
           void workspacesStore.getState().rename(workspace.id, e.currentTarget.value).catch(fail("renameFailed"));
           setEditing(false);
@@ -102,14 +102,12 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
         setMenuOpen(true);
       }}
       className={cn(
-        "group relative top-px flex h-8 shrink-0 items-center rounded-t-md border border-b-0 pl-3 pr-1 text-(length:--text-ui) transition-[color,background-color,border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out)",
-        active
-          ? "border-dp-line bg-dp-tab-on text-dp-text before:absolute before:inset-x-2.5 before:-top-px before:h-0.5 before:rounded-full before:bg-dp-accent"
-          : "border-transparent text-dp-text-2 hover:bg-dp-hover hover:text-dp-text",
+        "group relative flex h-7.5 shrink-0 items-center rounded-full border pl-3 pr-1 text-(length:--text-ui) transition-[color,background-color,border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out)",
+        active ? "border-dp-line bg-dp-pill-on text-dp-text" : "border-transparent text-dp-text-2 hover:bg-dp-hover hover:text-dp-text",
       )}
     >
       {/*
-        The whole tab selects, padding and badge included, like a browser tab. A
+        The whole tab selects, padding and badge included, as a pill of the floating bar. A
         document tab, not a Tabs trigger: it closes, drags and moves on Alt+arrows,
         which Radix's own arrow keys would fight. The tab draws its states itself, and
         tells the active one to assistive tech as the row's current page.
@@ -127,8 +125,8 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
           </span>
         }
         variant="ghost"
-        // No press scale: a tab selects like a browser tab, inside a frame that does not move.
-        className="h-auto gap-0 self-stretch rounded-md px-0 text-(length:--text-ui) font-normal text-inherit hover:bg-transparent hover:text-inherit active:scale-100"
+        // No press scale: a tab selects at once, inside a frame that does not move.
+        className="h-auto gap-0 self-stretch rounded-full px-0 text-(length:--text-ui) font-normal text-inherit hover:bg-transparent hover:text-inherit active:scale-100"
         onClick={() => workspacesStore.getState().select(workspace.id)}
         onDoubleClick={output ? undefined : () => setEditing(true)}
         // Alt+←/→: the keyboard's way to reorder (the drag's alternative).
@@ -164,7 +162,7 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
         <IconButton
           label={output ? t.closeOutput : t.deleteWorkspace}
           onClick={() => void removeWorkspace(workspace, running).catch(fail("deleteFailed"))}
-          className="ml-1 size-6 opacity-0 transition-[color,background-color,opacity,scale] group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none [&_svg:not([class*='size-'])]:size-3.5"
+          className="ml-1 size-6 rounded-full opacity-0 transition-[color,background-color,opacity,scale] group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none [&_svg:not([class*='size-'])]:size-3.5"
         >
           <X />
         </IconButton>
@@ -236,11 +234,11 @@ function edgeMask(start: boolean, end: boolean): string | undefined {
 }
 
 /**
- * Workspace tabs of the open project, then "+", then the empty space that
- * moves the window. The tabs scroll sideways, by the
- * wheel, without a scrollbar: their row must not drag itself, or a press on it
- * would move the window instead of scrolling. "+" stays outside it, always in
- * reach; the tab on screen is scrolled into view, and a cut edge fades.
+ * Workspace tabs of the open project, then "+": a floating rounded bar under the title bar (`BARS_GAP` below it, at its
+ * left inset), only as wide as its tabs and never past the right inset; its tabs are pills, the one on screen filled.
+ * The tabs scroll sideways, by the wheel, without a scrollbar: their row must not drag itself, or a press on it would
+ * move the window instead of scrolling. "+" stays outside it, always in reach; the tab on screen is scrolled into view,
+ * and a cut edge fades. The bar's own padding moves the window, as the title bar's strip does.
  */
 export function WorkspaceTabs() {
   const t = useMessages(shellMessages).tabs;
@@ -260,7 +258,7 @@ export function WorkspaceTabs() {
   useLayoutEffect(() => {
     const tab = [...(scroller.current?.querySelectorAll<HTMLElement>("[data-tab]") ?? [])].find((el) => el.dataset.tab === activeId);
     tab?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
-    // The tabs sit 1 px low on purpose (top-px, over the row's hairline): the row must not scroll up to show it.
+    // The row clips vertically: it must never scroll up to show a tab.
     if (scroller.current) scroller.current.scrollTop = 0;
     measure();
   }, [activeId, workspaces.length, measure]);
@@ -275,8 +273,10 @@ export function WorkspaceTabs() {
   return (
     <nav
       aria-label={t.row}
-      className="dp-glass-strong flex w-full items-end gap-0.5 rounded-none border-x-0 border-t-0 px-2.5"
-      style={{ height: TABS_HEIGHT }}
+      data-tauri-drag-region=""
+      data-tabs-bar
+      className="dp-glass-strong pointer-events-auto flex w-fit items-center gap-0.5 rounded-full px-1"
+      style={{ height: TABS_HEIGHT, marginLeft: FLOAT_INSET, maxWidth: `calc(100% - ${2 * FLOAT_INSET}px)` }}
     >
       <div
         ref={scroller}
@@ -285,7 +285,7 @@ export function WorkspaceTabs() {
           if (e.deltaX === 0) e.currentTarget.scrollLeft += e.deltaY;
         }}
         onScroll={measure}
-        className="flex h-full min-w-0 items-end gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
+        className="flex h-full min-w-0 items-center gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
         style={{ maskImage: mask, WebkitMaskImage: mask }}
       >
         {workspaces.map((workspace, index) => (
@@ -302,12 +302,11 @@ export function WorkspaceTabs() {
       </div>
       <IconButton
         label={t.newWorkspace}
-        className="mb-0.5 size-7 shrink-0"
+        className="size-7 shrink-0 rounded-full"
         onClick={() => void workspacesStore.getState().create().catch(fail("createFailed"))}
       >
         <Plus />
       </IconButton>
-      <div data-tauri-drag-region="" className="h-full min-w-6 flex-1" />
     </nav>
   );
 }

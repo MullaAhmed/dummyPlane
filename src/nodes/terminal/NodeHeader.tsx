@@ -71,7 +71,7 @@ export function NodeTitle(props: { name: ReactNode; line: string; detail: string
 export const WIDE_ONLY = "hidden @md/head:flex";
 
 /** The quiet icon buttons of a header: muted until pointed at. */
-const HEADER_ICON = "rounded-md text-dp-text-2 hover:text-dp-text";
+export const HEADER_ICON ="rounded-md text-dp-text-2 hover:text-dp-text";
 
 /** An icon action of a header; its name shows in a tooltip, the glyph alone not always saying it. The rest goes to its button. */
 export function HeaderButton({

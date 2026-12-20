@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { readSource, sourceFiles } from "@/theme/cssBlocks";
-import { TITLE_BAR_HEIGHT } from "./layout";
+import { TITLE_BAR_BOTTOM } from "./layout";
 import { OVERLAY_COLLISION_PADDING, OVERLAY_MARGIN, OVERLAY_TOP } from "./overlayBounds";
 
 // Slow under the load of the full suite: this file reads every source file.
@@ -22,8 +22,8 @@ function slotClasses(file: string, slot: string): string[] {
 
 describe("the bounds of an overlay at the 960x600 minimum", () => {
   it("starts one gap under the title bar and keeps that gap from the other edges", () => {
-    expect(OVERLAY_TOP).toBe(TITLE_BAR_HEIGHT + OVERLAY_MARGIN);
-    expect(OVERLAY_COLLISION_PADDING).toEqual({ top: TITLE_BAR_HEIGHT + 8, right: 8, bottom: 8, left: 8 });
+    expect(OVERLAY_TOP).toBe(TITLE_BAR_BOTTOM + OVERLAY_MARGIN);
+    expect(OVERLAY_COLLISION_PADDING).toEqual({ top: TITLE_BAR_BOTTOM + 8, right: 8, bottom: 8, left: 8 });
   });
 
   it("gives every menu, popover and select that padding by default, and none of their call sites a number of its own", () => {

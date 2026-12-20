@@ -163,7 +163,7 @@ describe("an agent's work", () => {
     expect([box.x, box.y]).toEqual([W + NODE_GAP, 0]);
   });
 
-  it("stays with its agent when the group is arranged: one piece, the column kept", () => {
+  it("takes its group's layout when the group is arranged, each thing a piece of its own right after its agent; the tree keeps the column", () => {
     let scene: readonly ExcalidrawElement[] = [node("terminal", "wanda", 0, 0)];
     scene = withItemPlaced(scene, node("output", "out", 0, 0), "wanda", options);
     scene = withDrawingPlaced(scene, drawing("before-after", "wanda", SKETCHES[0].size), "wanda", options)!;
@@ -177,11 +177,30 @@ describe("an agent's work", () => {
     };
     const was = offsets(scene);
     const [group] = groups(scene);
-    for (const layout of ["grid", "column", "row"] as const) {
-      const result = arrangedElements({ elements: scene, parentOf: () => undefined, isMinimized: () => false, attachedTo: anchorsOf(scene), only: [group.id], layout, clearTreeMarks: true });
-      const after = result?.elements ?? scene;
-      expect(offsets(after), layout).toEqual(was);
+    const arranged = (layout: "grid" | "column" | "row" | "tree") =>
+      arrangedElements({ elements: scene, parentOf: () => undefined, isMinimized: () => false, attachedTo: anchorsOf(scene), only: [group.id], layout, clearTreeMarks: true })?.elements ?? scene;
+    const work = (elements: readonly ExcalidrawElement[]): Rect[] => [get(elements, "out"), boxOfDrawing(elements, "before-after"), boxOfDrawing(elements, "low-memory")];
+    // The tree: one piece with its agent, the column beside it kept.
+    expect(offsets(arranged("tree"))).toEqual(was);
+    // A node of its own in the other layouts (the user, 2026-12-18): one column (the grid's, four high, too), one under
+    // another under Wanda, lefts level; one row, tops level, left to right in the order they came.
+    for (const layout of ["column", "grid"] as const) {
+      const after = arranged(layout);
+      const w = get(after, "wanda");
+      let y = w.y + H + ROW_GAP;
+      for (const box of work(after)) {
+        expect([box.x, box.y], layout).toEqual([w.x, y]);
+        y = box.y + box.height + ROW_GAP;
+      }
       expect(inside(boxOfDrawing(after, "low-memory"), get(after, group.id)), layout).toBe(true);
     }
+    const row = arranged("row");
+    const w = get(row, "wanda");
+    let x = w.x + W + NODE_GAP;
+    for (const box of work(row)) {
+      expect([box.x, box.y]).toEqual([x, w.y]);
+      x = box.x + box.width + NODE_GAP;
+    }
+    expect(inside(boxOfDrawing(row, "low-memory"), get(row, group.id))).toBe(true);
   });
 });

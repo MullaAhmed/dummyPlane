@@ -19,7 +19,7 @@ vi.mock("./arrivals", () => ({ arriveLaunched }));
 
 const OPTIONS = { cwd: "C:/", shell: "default", command: "" };
 // A 1000 × 600 canvas at (0, 40) in the window, scrolled by (100, 50), at 100 %: the middle of its work area (under the
-// 72 px bars, above the 60 px band, between the rails) is the scene's (400, 256).
+// 98 px bars, above the 60 px band, between the rails) is the scene's (400, 269).
 const VIEW = { ...EMPTY_VIEW, width: 1000, height: 600, offsetTop: 40, scrollX: 100, scrollY: 50 };
 
 let host: HTMLDivElement;
@@ -76,17 +76,17 @@ it("ends by the keyboard too: Enter places the agent in the middle of the canvas
   const heard = vi.fn();
   document.addEventListener("keydown", heard);
   await place({ agent: "claude", options: OPTIONS } as never);
-  // Before the pointer moves, the ghost stands in the work area's middle (500, 346), and the hint says Enter, to screen readers too.
+  // Before the pointer moves, the ghost stands in the work area's middle (500, 359), and the hint says Enter, to screen readers too.
   const ghost = host.querySelector<HTMLElement>("[data-ghost]")!;
   expect(parseFloat(ghost.style.left) + parseFloat(ghost.style.width) / 2).toBe(500);
-  expect(parseFloat(ghost.style.top) + parseFloat(ghost.style.height) / 2).toBe(346);
+  expect(parseFloat(ghost.style.top) + parseFloat(ghost.style.height) / 2).toBe(359);
   const hint = host.querySelector("[role='status']")!;
   expect(hint.textContent).toBe("Click or press Enter to place the agent · Esc to cancel");
   const enter = press(trigger);
   expect(enter.defaultPrevented).toBe(true);
   // Nothing else hears it: not the focused button, not Excalidraw.
   expect(heard).not.toHaveBeenCalled();
-  expect(launchAgent).toHaveBeenCalledWith("claude", OPTIONS, { x: 400, y: 256 });
+  expect(launchAgent).toHaveBeenCalledWith("claude", OPTIONS, { x: 400, y: 269 });
   expect(uiStore.getState().placing).toBeNull();
   document.removeEventListener("keydown", heard);
   // Done: Enter is the page's again.
@@ -123,7 +123,7 @@ it("places with Enter where the ghost is once the pointer has moved over the can
   // The next placement starts from the middle again.
   await place({ agent: "claude", options: OPTIONS } as never);
   press(document.body);
-  expect(launchAgent).toHaveBeenLastCalledWith("claude", OPTIONS, { x: 400, y: 256 });
+  expect(launchAgent).toHaveBeenLastCalledWith("claude", OPTIONS, { x: 400, y: 269 });
   workspacesStore.setState({ activeId: null });
 });
 
@@ -147,7 +147,7 @@ it("places a fleet of the type picked, by a click as by Enter", async () => {
   expect(addFleet).toHaveBeenLastCalledWith("w1", { x: 100, y: 50 }, "t-audit");
   await place({ fleet: true, fleetTypeId: "t-bugs" });
   press(document.body);
-  expect(addFleet).toHaveBeenLastCalledWith("w1", { x: 400, y: 256 }, "t-bugs");
+  expect(addFleet).toHaveBeenLastCalledWith("w1", { x: 400, y: 269 }, "t-bugs");
   workspacesStore.setState({ activeId: null });
 });
 

@@ -1,6 +1,6 @@
 /**
  * The colours generated output is drawn in: the palette's own roles, so an
- * agent's output follows calm, electric, expressive and glass like the rest of the
+ * agent's output follows calm and expressive like the rest of the
  * app. Every ink here reads at 4.5:1 on every ground in every palette
  * (src/theme/legibility.test.ts checks these very tables).
  */
@@ -24,9 +24,9 @@ export const TONE_SOFT_ALPHA = 0.1;
 export const TONE_FILL: Record<Tone, string> = {
   neutral: "bg-dp-text-2",
   info: "bg-dp-accent-ink",
-  success: "bg-dp-ok",
-  warning: "bg-dp-wait",
-  danger: "bg-dp-danger",
+  success: "bg-dp-ok-mark",
+  warning: "bg-dp-wait-mark",
+  danger: "bg-dp-danger-mark",
 };
 
 /** The text roles the library writes in. */

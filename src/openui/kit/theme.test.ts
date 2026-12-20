@@ -22,9 +22,7 @@ const kitCss = readSource("openui/kit/kit.css");
 const tokens = readSource("theme/tokens.css");
 const BLOCKS: Record<ThemeChoice, string> = {
   calm: ':root[data-palette="calm"]',
-  electric: ':root[data-palette="electric"]',
   expressive: ':root, :root[data-palette="expressive"]',
-  glass: ':root[data-palette="glass"]',
 };
 // Parsed once per palette: the stylesheet is long, and a test that parses it per colour times out under load.
 const parsed = new Map<ThemeChoice, Record<string, string>>();
@@ -115,7 +113,7 @@ describe("the sheets of the kit that dummyPlane imports", () => {
 });
 
 describe("the theme the kit is given", () => {
-  it("sets only names the kit knows, in all three palettes and both densities", () => {
+  it("sets only names the kit knows, in both palettes and both densities", () => {
     for (const { choice, density, theme } of themes) {
       for (const key of Object.keys(theme)) {
         expect(defaults.has(kebab(key)) || (CHART_KEYS as readonly string[]).includes(key), `${choice} ${density}: ${key}`).toBe(true);
@@ -159,7 +157,7 @@ describe("the theme the kit is given", () => {
   });
 
   it("draws without a shadow, and with the radii the app uses", () => {
-    const t = kitTheme("electric") as Record<string, string>;
+    const t = kitTheme("expressive") as Record<string, string>;
     for (const key of ["shadow0", "shadowS", "shadowM", "shadowL", "shadowXl", "shadow2xl", "shadow3xl"]) expect(t[key]).toBe("none");
     expect([t.radiusS, t.radiusM, t.radiusL, t.radiusXl]).toEqual(["4px", "6px", "8px", "12px"]);
   });
@@ -316,8 +314,12 @@ describe("a table's head", () => {
     expect(kitCss).toMatch(/--dp-sticky-ground: var\(--dp-card\);/);
   });
 
-  it("scrolls with its rows on the glass palette, where the ground that hides them would show as a dark band", () => {
-    expect(kitCss).toMatch(/:root\[data-palette="glass"\] \.dp-table-container \.openui-table-head \{\s*position: static;\s*background-color: transparent;\s*\}/);
+  it("keeps its sticky head in every palette: no rule turns it static, and its ground is opaque in the panes and the cards", () => {
+    expect(kitCss).not.toMatch(/openui-table-head \{\s*position: static;/);
+    const indexCss = readSource("index.css");
+    // Glass or not, a pane's sticky ground is the opaque solid one, so rows passing under the head never show through it.
+    expect(indexCss).toMatch(/--dp-sticky-ground: var\(--dp-glass-solid\);/);
+    expect(indexCss).toMatch(/:root\[data-palette\] \.openui-card\.openui-card-card \{\s*--dp-sticky-ground: var\(--dp-glass-solid\);\s*\}/);
   });
 });
 

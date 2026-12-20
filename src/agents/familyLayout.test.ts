@@ -73,9 +73,9 @@ describe("the user's group of 2026-12-17, opened again", () => {
     expect(after.filter((e) => isPinned(e) || isByHand(e))).toEqual([]);
   });
 
-  it("draws one line per agent, on one trunk, and none to the board but the parent's", () => {
+  it("draws one line per agent, on one trunk, none to the board but the parent's, and what two of them said to each other", () => {
     const after = familiesSettled(before);
-    expect(drawn(after)).toEqual(["w-root-board", ...SUBS.map((id) => `w-${id}`)]);
+    expect(drawn(after)).toEqual(["w-root-board", ...SUBS.map((id) => `w-${id}`), "w-k6-k3", "w-k7-k1"]);
     const lines = KIDS.map((id) => corners(get(after, `w-${id}`) as ExcalidrawArrowElement));
     // Out of one point, turning in one channel, into the middle of each one's side.
     expect(new Set(lines.map(([first]) => `${first.x} ${first.y}`)).size).toBe(1);
@@ -90,7 +90,7 @@ describe("the user's group of 2026-12-17, opened again", () => {
   it("keeps every link it no longer draws, out of the pointer's way", () => {
     const after = familiesSettled(before);
     const hidden = wires(after).filter(isHiddenWire);
-    expect(hidden.map((w) => w.id)).toEqual([...KIDS.map((id) => `w-${id}-board`), "w-k6-k3", "w-k7-k1"]);
+    expect(hidden.map((w) => w.id)).toEqual(KIDS.map((id) => `w-${id}-board`));
     for (const wire of hidden) expect({ opacity: wire.opacity, locked: wire.locked, deleted: wire.isDeleted }, wire.id).toEqual({ opacity: 0, locked: true, deleted: false });
     for (const id of SUBS) expect(boardLinksOf(after, id), id).toEqual(boardLinksOf(before, id));
     for (const id of [ROOT, ...SUBS]) expect(new Set(agentLinksOf(after, id).map((l) => l.peerId)), id).toEqual(new Set(agentLinksOf(before, id).map((l) => l.peerId)));
@@ -127,12 +127,14 @@ describe("which lines are drawn", () => {
     expect(drawn(out)).toContain("w-k4-board");
   });
 
-  it("draws what two agents said to each other again once one of them leaves the group", () => {
+  it("draws what two agents said to each other at rest, not only while one of them is picked (the user, 2026-12-18), inside the group and out of it", () => {
     const after = familiesSettled(messyFamily(WORKING));
-    expect(isHiddenWire(get(after, "w-k6-k3"))).toBe(true);
+    expect(drawn(after)).toEqual(expect.arrayContaining(["w-k6-k3", "w-k7-k1"]));
     const out = withWiresAtRest(moved(after, "k6", { frameId: null, customData: { ...get(after, "k6").customData, keptOut: true } }));
-    expect(drawn(out)).toContain("w-k6-k3");
-    expect(isHiddenWire(get(out, "w-k7-k1"))).toBe(true);
+    expect(drawn(out)).toEqual(expect.arrayContaining(["w-k6-k3", "w-k7-k1"]));
+    // Inside its group, close round the two it joins: no further out than the frame.
+    const frame = get(after, FRAME);
+    for (const [x] of (get(after, "w-k6-k3") as ExcalidrawArrowElement).points) expect(get(after, "w-k6-k3").x + x).toBeLessThanOrEqual(frame.x + frame.width);
   });
 
   it("draws one line of a Decider that answers for the parent and its sub-agents", () => {
