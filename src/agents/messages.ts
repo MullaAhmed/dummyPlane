@@ -281,7 +281,7 @@ export const agentsMessages = defineMessages({
     },
     link: {
       hint: "Click a group, agent or board, or pick below · Esc to finish",
-      agentHint: "Click an agent, fleet or anything, or pick below · Esc to cancel",
+      agentHint: "Click one, or pick below · Esc to cancel",
       boardHint: "Click an agent or fleet, or pick below · Esc to cancel",
       kinds: { agent: "Agent", group: "Group", fleet: "Fleet", board: "Board", output: "Output", file: "File", git: "Git", note: "Note" },
       /** What a notice calls a drawing the user linked to an agent (./itemLinks.ts). */
@@ -290,6 +290,14 @@ export const agentsMessages = defineMessages({
       notTaken: "The drawing did not move",
       boardName: (cards: number, repo?: string) => `Kanban board · ${repo ?? `${cards} ${cards === 1 ? "card" : "cards"}`}`,
       linked: "Linked",
+      /** An agent's list: this canvas's, then the agents of the project's other tabs and of the other projects. */
+      search: "Search agents and projects",
+      here: "Here",
+      elsewhere: "Elsewhere",
+      noneElsewhere: "No agent runs in another tab or project: open one once, and its agents show here",
+      noMatch: "No agent or project matches",
+      elsewhereFailed: (agent: string) => `Could not link to ${clip(agent, 30)}`,
+      elsewhereFailedNext: "Try again while it runs",
       /** What an agent's click on a Fleet says when the wire does not give the agent what it is for (a Fleet it commands, hand_off). */
       fleetAlready: (fleet: string) => `${clip(fleet, 30)} already commands this agent`,
       fleetNotLinked: (fleet: string) => `Could not link to ${clip(fleet, 30)}`,
