@@ -177,6 +177,39 @@ export const TerminalUnderChat: Story = {
   },
 };
 
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const printed = (id: string) =>
+  waitFor(() => {
+    const found = xtermOf(id);
+    if (!found?.buffer.active.getLine(6)?.translateToString().includes("AssertionError")) throw new Error("nothing printed yet");
+    return found;
+  });
+
+/** Back to the canvas: the terminal that stood under the chat stands in its node again, with all it printed. */
+export const TerminalBackOnCanvas: Story = {
+  parameters: view(withTerminals(() => dockStore.setState({ open: true, nodeId: "t-gale", asked: false }))),
+  play: async () => {
+    await printed("t-gale");
+    await pause(400);
+    chatViewStore.setState({ open: false });
+    await pause(800);
+  },
+};
+
+/** From one terminal to the other and back, under the chat: each shows its own. */
+export const TerminalsSwitched: Story = {
+  parameters: view(withTerminals(() => dockStore.setState({ open: true, nodeId: "t-gale", asked: false }))),
+  play: async () => {
+    await printed("t-gale");
+    for (const nodeId of ["t-reef", "t-gale", "t-reef"]) {
+      dockStore.setState({ nodeId });
+      await pause(400);
+    }
+    xtermOf("t-reef")?.write("# this one is Reef");
+    await pause(400);
+  },
+};
+
 /** The same chat with no terminal in its folder. */
 export const NoTerminalUnderChat: Story = {
   parameters: view({ ...withTerminals(), ipc: { load_workspace: canvasOf(["chat-quill", "chat-storm"], 760), git_status: { branch: "main", changed: 2 } }, apply: () => { chats(true)(); dockStore.setState({ open: true, nodeId: null, asked: false }); } }),
