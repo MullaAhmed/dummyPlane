@@ -5,6 +5,8 @@ import { signalWire } from "@/canvas/wireActivity";
 import { messages } from "@/i18n";
 import type { Activity } from "@/ipc/activity";
 import { ptyInterrupt, ptySendText, type AgentId } from "@/ipc/pty";
+import { sendChatLine } from "@/engine/chatSession";
+import { isEngineNode } from "@/engine/nodes";
 import { afterBoot } from "@/nodes/terminal/boot";
 import { ATTACHES_PASTED_IMAGES } from "@/nodes/terminal/imagePaste";
 import { agentActivityStore } from "@/store/agentActivity";
@@ -57,16 +59,18 @@ export interface AgentFacts {
   agent: AgentId;
   running: boolean;
   activity: Activity | undefined;
+  /** A chat run by the engine (`@/engine`): it has no PTY to interrupt or type "continue" into, so it is never paused or resumed. */
+  chat?: boolean;
 }
 
-/** A running agent at work, other than a plain shell. */
+/** A running agent at work, other than a plain shell or a chat. */
 export function canPause(facts: AgentFacts): boolean {
-  return facts.running && facts.agent !== "shell" && facts.activity === "working";
+  return facts.running && !facts.chat && facts.agent !== "shell" && facts.activity === "working";
 }
 
 /** A running agent that is idle, other than a plain shell. */
 export function canResume(facts: AgentFacts): boolean {
-  return facts.running && facts.agent !== "shell" && (facts.activity ?? "idle") === "idle";
+  return facts.running && !facts.chat && facts.agent !== "shell" && (facts.activity ?? "idle") === "idle";
 }
 
 /** The session a command is typed into: a terminal's own, or a Fleet's (`@Fleet` in the command bar). */
@@ -77,6 +81,7 @@ function factsOf(id: string): AgentFacts | null {
     agent: payload.agent,
     running: statusOf(id).state === "running",
     activity: agentActivityStore.getState().activities[id]?.activity,
+    ...(payload.engine ? { chat: true } : {}),
   };
 }
 
@@ -127,7 +132,8 @@ export async function sendToAgents(
         return null;
       }
       if (!facts.running) return nameOf(id);
-      if (command && !takesCommands(facts.agent)) {
+      // A chat takes words, not its CLI's commands: the engine runs no command line for it.
+      if (command && (facts.chat || !takesCommands(facts.agent))) {
         unsuited.push(nameOf(id));
         return null;
       }
@@ -167,6 +173,8 @@ export async function sendToAgents(
  * field never showed would run before the command, and open the image.
  */
 function typeInto(id: string, agent: AgentId, text: string, images: readonly string[]): Promise<void> {
+  // A chat gets it as a message of the person's, the images' paths written before it for the agent to read.
+  if (isEngineNode(id)) return sendChatLine(id, [...images, text].join(" "));
   if (images.length === 0 || agent === "shell") return ptySendText(id, text);
   if (ATTACHES_PASTED_IMAGES.has(agent)) return ptySendText(id, text, images);
   return ptySendText(id, [...images, text].join(" "));

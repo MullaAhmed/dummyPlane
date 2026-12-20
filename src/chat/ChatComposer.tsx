@@ -1,0 +1,136 @@
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { ArrowUp, ChevronDown, Loader2, Square } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useMessages } from "@/i18n";
+import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
+import { MODEL_CHOICES, modelLabel } from "@/mission/router";
+import { HintedButton } from "@/shell/buttons";
+import { chatMessages } from "./messages";
+import type { ChatActions, ChatShown } from "./shown";
+
+/** The most the field grows to before it scrolls: a few lines, the conversation keeps the room. */
+const FIELD_MAX_PX = 160;
+
+type Props = Pick<ChatShown, "name" | "phase" | "draft" | "model"> &
+  Pick<ChatActions, "setDraft" | "send" | "stop" | "setModel" | "leave"> & {
+    /** An answer is asked for above: what is written is read after it. */
+    waits: boolean;
+    /** The engine can be reached: while it cannot, the words are kept and nothing is sent. */
+    online: boolean;
+    fieldRef?: RefObject<HTMLTextAreaElement | null>;
+  };
+
+/**
+ * The message field and what goes with it: the model, Stop while something works, Send. While the agent works Enter
+ * sends behind that work and Ctrl+Enter hands the words to it; both are buttons too once something is written.
+ */
+export function ChatComposer(props: Props) {
+  const { name, phase, draft, model, waits, online, setDraft, send, stop, setModel, leave } = props;
+  const t = useMessages(chatMessages).field;
+  const own = useRef<HTMLTextAreaElement>(null);
+  const fieldRef = props.fieldRef ?? own;
+  const works = phase === "running" || phase === "stopping";
+  const ready = online && draft.trim() !== "";
+
+  useNativeKeyDown(fieldRef, (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Escape") {
+      fieldRef.current?.blur();
+      leave?.();
+    } else if (event.key === "Enter" && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      // With Ctrl or Meta it hands the words to the work under way; with none, it is no send.
+      const steers = event.ctrlKey || event.metaKey;
+      if (ready && (!steers || phase === "running")) send(steers ? { steer: true } : undefined);
+    }
+  });
+
+  useLayoutEffect(() => {
+    const field = fieldRef.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${Math.min(field.scrollHeight, FIELD_MAX_PX)}px`;
+  }, [draft, fieldRef]);
+
+  return (
+    <div className="flex min-w-0 flex-col rounded-lg border border-dp-line-strong bg-dp-field has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-dp-accent/70">
+      <textarea
+        ref={fieldRef}
+        rows={1}
+        value={draft}
+        aria-label={t.label(name)}
+        placeholder={waits ? t.afterAnswer(name) : t.placeholder(name)}
+        spellCheck
+        onChange={(event) => setDraft(event.target.value)}
+        className="min-h-9 w-full resize-none bg-transparent px-3 pt-2 pb-1 text-(length:--text-ui) leading-5 text-dp-text outline-none placeholder:text-dp-text-3"
+      />
+      <div className="flex min-w-0 items-center gap-1.5 px-1.5 pb-1.5">
+        {online ? (
+          <ModelChoice model={model} setModel={setModel} />
+        ) : (
+          <span role="status" className="flex min-w-0 items-center gap-1.5 px-1.5 text-xs text-dp-text-2">
+            <Loader2 aria-hidden className="size-3.5 shrink-0 motion-safe:animate-spin" />
+            <span className="truncate">{t.reconnecting}</span>
+          </span>
+        )}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {phase === "running" && ready && (
+            <HintedButton size="sm" variant="ghost" hint={t.steerHint} hintSide="top" onClick={() => send({ steer: true })}>
+              {t.steer}
+            </HintedButton>
+          )}
+          {works && (
+            <Button type="button" size="sm" variant="outline" disabled={phase === "stopping" || !online} onClick={stop}>
+              {phase === "stopping" ? (
+                t.stopping
+              ) : (
+                <>
+                  <Square aria-hidden />
+                  {t.stop}
+                </>
+              )}
+            </Button>
+          )}
+          <HintedButton size="icon-sm" aria-label={works ? t.queue : t.send} hint={works ? t.queue : t.send} hintSide="top" disabled={!ready} onClick={() => send()}>
+            <ArrowUp />
+          </HintedButton>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** The model of the chat's next turns. */
+function ModelChoice({ model, setModel }: { model: string; setModel: (model: string) => void }) {
+  const t = useMessages(chatMessages).field;
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  // On the canvas no key of a chat climbs past it, the menu's own opening keys included: they are heard here.
+  useNativeKeyDown(trigger, (event) => {
+    if (event.key !== "Enter" && event.key !== " " && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    setOpen(true);
+  });
+  const label = modelLabel(model);
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button ref={trigger} type="button" size="xs" variant="ghost" aria-label={`${t.model}: ${label}`} className="min-w-0 shrink text-dp-text-2">
+          <span className="truncate">{label}</span>
+          <ChevronDown aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side="top" className="min-w-44">
+        <DropdownMenuLabel>{t.modelHint}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={model} onValueChange={setModel}>
+          {MODEL_CHOICES.map((choice) => (
+            <DropdownMenuRadioItem key={choice.model} value={choice.model}>
+              {choice.modelLabel}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

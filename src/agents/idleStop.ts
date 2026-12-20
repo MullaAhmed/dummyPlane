@@ -35,11 +35,11 @@ export const IDLE_SWEEP_MS = 30_000;
  * A terminal whose process may stop once idle: a Claude agent that can take its conversation up again. Never a
  * shell, a Claude the user started by hand in one, a one-shot command, a Remote Control session the user may follow
  * from their phone, a mission's Manager nor a role agent (their lines come from dummyPlane, which counts on them
- * running). The Decider is one: its workspace starts it again for the next wait (`@/autonomy/decider`).
+ * running), and never one that manages: the Decider, or a Manager (`coordinator`).
  */
 export function idleStoppable(record: NodeRecord | undefined): boolean {
   const payload = terminalOf(record);
-  if (!payload || isManagerRecord(record)) return false;
+  if (!payload || isManagerRecord(record) || payload.decider || payload.coordinator) return false;
   return payload.agent === "claude" && !payload.role && !payload.fromShell && !payload.oneShot && !payload.remoteControl && canResume(payload);
 }
 

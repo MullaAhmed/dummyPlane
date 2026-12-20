@@ -63,9 +63,12 @@ pub fn run() {
         .manage(PtyManager::default())
         .manage(power::KeepAwake::default())
         .manage(widget::WidgetState::default())
+        .manage(agents::engine::EngineState::default())
         // The corner widget follows the main window: shown while it is minimized.
         .on_window_event(widget::on_window_event)
         .setup(|app| {
+            // Before the window, whose page asks for the engine as soon as it loads.
+            app.manage(commands::engine::depot(app.handle())?);
             // Built here, not from the config, for what the config cannot say: the
             // page reads the clipboard without WebView2's prompt, since the radial
             // menu's Coller has no Ctrl+V to carry it; and, on Windows only, the
@@ -132,6 +135,10 @@ pub fn run() {
             commands::background::import_background,
             commands::background::read_background,
             commands::background::remove_background,
+            commands::engine::engine_start,
+            commands::engine::engine_get,
+            commands::engine::engine_bind_chat,
+            commands::engine::engine_unbind_chat,
             commands::output_image::read_output_image,
             commands::paste::save_pasted_image,
             commands::pty::pty_spawn,
@@ -275,6 +282,7 @@ pub fn run() {
         if let tauri::RunEvent::Exit = event {
             commands::pty::flush_scrollbacks(handle, true);
             handle.state::<PtyManager>().kill_all();
+            handle.state::<agents::engine::EngineState>().stop();
         }
     });
 }

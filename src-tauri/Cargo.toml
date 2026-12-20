@@ -6,6 +6,8 @@ authors = ["Mathieu Kerbel"]
 license = "MIT"
 repository = "https://github.com/MullaAhmed/dummyPlane"
 edition = "2024"
+# `src/bin/` holds the engine's tool bridge: `cargo run` still means the app.
+default-run = "dummyplane"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -35,7 +37,10 @@ rusqlite = { version = "0.40", features = ["bundled"] }
 tiny_http = "0.12"
 tauri-plugin-log = "2"
 log = "0.4"
-
+# The engine's one download (`agents::engine_fetch`), with what the updater already brings.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+sha2 = "0.10"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
@@ -51,6 +56,14 @@ tempfile = "3"
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-updater = "~2.13"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+zip = { version = "4", default-features = false, features = ["deflate-flate2"] }
+flate2 = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+flate2 = "1"
+tar = "0.4"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"

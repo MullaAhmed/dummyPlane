@@ -23,6 +23,7 @@ import { workCards } from "./carried";
 import { moveCardWithGithub } from "./github";
 import { namedDoneColumn } from "./githubSync";
 import { blockedColumn, flagCard, inProgressColumn, setCardAgent } from "./missionLink";
+import { boardWritten } from "./unwritten";
 
 /**
  * The cards an agent carries: the board is the source of truth, so a card follows the work by itself, and an agent that
@@ -196,6 +197,7 @@ function changeCard(actorId: string, boardId: string, board: KanbanPayload, afte
   const before = board.cards[cardId];
   const from = columnOf(board, cardId);
   const folder = folderOf(actorId);
+  boardWritten(actorId);
   nodesStore.getState().update(boardId, { cards: after.cards });
   // The card lands at once; its issue follows in the board's GitHub queue, whose failure is the user's toast.
   if (to && from?.id !== to.id) void moveCardWithGithub(boardId, cardId, to.id, undefined, folder).catch(() => undefined);

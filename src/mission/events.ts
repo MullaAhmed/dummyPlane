@@ -5,6 +5,8 @@ import { spawnedBy } from "@/agents/spawnTree";
 import { talk } from "@/agents/talkWires";
 import { messages } from "@/i18n";
 import { ptySendText } from "@/ipc/pty";
+import { sendChatLine } from "@/engine/chatSession";
+import { isEngineNode } from "@/engine/nodes";
 import { agentMessages } from "@/mcp/messages";
 import { hasUnsentInput } from "@/nodes/terminal/draft";
 import { freshText, quietFor, typedAgo } from "@/nodes/terminal/registry";
@@ -82,9 +84,16 @@ function flush(fleetId: string) {
     return;
   }
   queues.delete(fleetId);
+  // A chat run by the engine has no PTY: its lines go to it as messages, and its CLI's commands (`/rename`) mean nothing there.
+  const chat = isEngineNode(fleetId);
   // ptySendText keeps a node's writes in order; Claude queues what comes while it works.
   for (const entry of queue) {
-    void ptySendText(fleetId, entry.command ? entry.line : `[dummyPlane] ${entry.line}`).then(
+    if (chat && entry.command) {
+      entry.typed?.();
+      continue;
+    }
+    const line = entry.command ? entry.line : `[dummyPlane] ${entry.line}`;
+    void (chat ? sendChatLine(fleetId, line) : ptySendText(fleetId, line)).then(
       () => entry.typed?.(),
       () => {
         // Not typed (its session ended meanwhile): back in line for its next start.
