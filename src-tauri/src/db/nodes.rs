@@ -23,6 +23,8 @@ pub enum NodeKind {
     File,
     /// What an agent showed with show_output, in OpenUI Lang (migration 007).
     Output,
+    /// The engine's browser of a chat: its tabs are the engine's, the node only says whose they are.
+    Browser,
 }
 
 impl NodeKind {
@@ -35,6 +37,7 @@ impl NodeKind {
             NodeKind::Git => "git",
             NodeKind::File => "file",
             NodeKind::Output => "output",
+            NodeKind::Browser => "browser",
         }
     }
 }
@@ -171,6 +174,12 @@ mod tests {
         );
         // The kind of the saved rows is not a name the renamed code would invent.
         assert!(serde_json::from_str::<NodeKind>(r#""fleet""#).is_err());
+    }
+
+    #[test]
+    fn a_browser_node_is_stored_under_the_name_the_interface_gives_it() {
+        let named: NodeKind = serde_json::from_str(r#""browser""#).unwrap();
+        assert_eq!((named, named.as_str()), (NodeKind::Browser, "browser"));
     }
 
     #[test]
