@@ -649,6 +649,12 @@ impl Scan<'_> {
         true
     }
 
+    /// Whether a folder is there to list, as `there` says it. A file in its place is none: no program loads anything by it. Git
+    /// on Windows writes a link as a small text file, so a repository whose `.claude/skills` is a link has one.
+    fn folder_there(&mut self, what: Thing, dir: &Path, shown: &str, by: &[Program]) -> bool {
+        self.there(what, dir, shown, by) && !matches!(kind_of(dir), Ok(Kind::File))
+    }
+
     fn settings(&mut self, format: Format, path: &Path, shown: &str, by: &[Program]) {
         if !self.there(Thing::File, path, shown, by) {
             return;
@@ -737,7 +743,7 @@ impl Scan<'_> {
 
     /// Each folder of `dir` as one thing, all its files included.
     fn folders(&mut self, what: Thing, dir: &Path, shown: &str, by: &[Program]) {
-        if !self.there(what, dir, shown, by) {
+        if !self.folder_there(what, dir, shown, by) {
             return;
         }
         let entries = match entries_of(dir, shown) {
@@ -799,7 +805,7 @@ impl Scan<'_> {
         but: &[&str],
         by: &[Program],
     ) {
-        if !self.there(what, dir, shown, by) {
+        if !self.folder_there(what, dir, shown, by) {
             return;
         }
         let entries = match entries_of(dir, shown) {

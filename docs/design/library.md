@@ -47,6 +47,8 @@ agents' programs load by themselves. One approval covers both.
   on 2.1.353: its settings files from the start's folder only; in a worktree that has no skills, commands or subagents of its
   own, the main checkout's; and a `skills` folder in any subfolder, which it finds once it works there. git says which subfolders
   have one; outside a repository, or when git does not answer, they are not searched, and the answer says so.
+- **A file where a program wants a folder holds nothing back:** no program loads anything by it. Git on Windows writes a link as a small
+  text file, so a `.claude/skills` that links to `.agents/skills` is one there.
 - Only these places are read, never all of `.claude/`: its `worktrees/` can hold whole copies of the project.
 - **Runs programs or gives rights:** hooks, scheduled prompts, servers, plugins, rules, settings. Settings are compared one by one (below).
 - **Text an agent follows:** skills (their scripts too), commands, subagents, output styles, workflows.

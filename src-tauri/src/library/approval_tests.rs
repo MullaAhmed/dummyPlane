@@ -12,7 +12,7 @@ use super::made::Mine;
 use super::settings::{Format, Thing, take};
 use super::setup::{self, Program};
 use super::waiting::{self, Change, Chosen, Decision, Outcome, Waiting, Where};
-use super::{HeldWhy, before};
+use super::{HeldWhy, before, hold};
 use crate::db::Db;
 use crate::skills::{self, Source};
 use crate::studio::WriteOutcome;
@@ -604,6 +604,47 @@ fn a_start_in_a_folder_of_the_repository_reads_what_stands_above_it() {
     );
     pc.put(".gitignore", "pkg/\n");
     assert_eq!(claude(&pc.project).len(), 3);
+}
+
+/// Git on Windows writes a link as a small text file where links are off, as they are by default: `.claude/skills` kept as a
+/// link to `.agents/skills` then is a file. Held, it could never be approved: Codex did not start, and Claude lost the
+/// project's whole setup.
+#[test]
+fn a_file_where_a_program_wants_a_folder_holds_nothing_back() {
+    let pc = Pc::new();
+    for place in [
+        ".claude/skills",
+        ".claude/commands",
+        ".codex/skills",
+        ".codex/rules",
+        ".gemini/skills",
+        ".grok",
+        "pkg/.claude/skills",
+    ] {
+        pc.put(place, "../.agents/skills");
+    }
+    let now = pc.look();
+    assert!(now.waits.is_empty(), "{:?}", names(&now));
+    for program in [
+        Program::Claude,
+        Program::Codex,
+        Program::Gemini,
+        Program::Grok,
+    ] {
+        let start = hold::Start {
+            project_id: Some(P),
+            project: &pc.project,
+            folder: &pc.project,
+            program,
+            own_settings: None,
+            style: None,
+        };
+        let hold = hold::for_start(&pc.approvals, &pc.db, start);
+        assert!(hold.without.is_empty(), "{program:?}: {hold:?}");
+    }
+    // The folder it stands for is looked at where it is.
+    pc.put(".agents/skills/a/SKILL.md", "a");
+    assert_eq!(pc.names(), ["skill a"]);
 }
 
 /// Seen on Claude Code 2.1.353: such a file that came with a project starts its prompts in any session of that folder.
