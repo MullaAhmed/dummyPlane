@@ -17,7 +17,7 @@ vi.mock("@/ipc/engine", () => ({
   engineUnbindChat: mocks.engineUnbindChat,
 }));
 vi.mock("./workplace", () => ({ workplaceOf: mocks.workplaceOf }));
-vi.mock("./engine", () => ({ ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
+vi.mock("./engine", () => ({ ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, chatKit: () => Promise.resolve("claudeAgent"), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
 
 /** The session and the store it writes to: both fresh for each test, as the session keeps its chats in module state. */
 let session: typeof import("./chatSession");

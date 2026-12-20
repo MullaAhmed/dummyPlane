@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 import type { EngineInfo } from "@/ipc/engine";
 import type { EngineConnection, EngineStream } from "./connection";
 
-const mocks = vi.hoisted(() => ({ engineStart: vi.fn(), engineGet: vi.fn(), connectEngine: vi.fn() }));
-vi.mock("@/ipc/engine", () => ({ engineStart: mocks.engineStart, engineGet: mocks.engineGet }));
+const mocks = vi.hoisted(() => ({ engineChatKit: vi.fn(), engineSweepKits: vi.fn(), engineStart: vi.fn(), engineGet: vi.fn(), connectEngine: vi.fn() }));
+vi.mock("@/ipc/engine", () => ({ engineStart: mocks.engineStart, engineGet: mocks.engineGet, engineChatKit: mocks.engineChatKit, engineSweepKits: mocks.engineSweepKits }));
 vi.mock("./client", () => ({ connectEngine: mocks.connectEngine }));
 
 type EngineModule = typeof import("./engine");
@@ -22,6 +22,8 @@ const INFO: EngineInfo = {
     ],
   },
   allowSettingsPath: "C:/Users/me/AppData/allow.json",
+  defaultPromptPath: "C:/Users/me/AppData/prompt.md",
+  kits: [],
 };
 
 /** The same engine started again: a new port, token and key. */
@@ -88,6 +90,8 @@ beforeEach(async () => {
   mocks.engineStart.mockReset();
   mocks.engineGet.mockReset();
   mocks.connectEngine.mockReset();
+  mocks.engineChatKit.mockReset();
+  mocks.engineSweepKits.mockReset().mockResolvedValue([]);
   engine = await import("./engine");
 });
 
@@ -123,7 +127,7 @@ describe("engineSettings", () => {
       providerInstanceMutation: {
         operation: "upsert",
         instanceId: "claudeAgent",
-        instance: { driver: "claudeAgent", config: { launchArgs: "--settings C:/Users/me/AppData/allow.json" } },
+        instance: { driver: "claudeAgent", config: { launchArgs: "--settings C:/Users/me/AppData/allow.json --append-system-prompt-file C:/Users/me/AppData/prompt.md" } },
       },
     });
   });
@@ -136,8 +140,9 @@ describe("engineSettings", () => {
 
   it("quotes the settings path in single quotes when it has a space", () => {
     const launchArgs = (path: string) => engine.engineSettings({ ...INFO, allowSettingsPath: path }).providerInstanceMutation.instance.config.launchArgs;
-    expect(launchArgs("C:\\Users\\Ahmed Mulla\\allow.json")).toBe("--settings 'C:\\Users\\Ahmed Mulla\\allow.json'");
-    expect(launchArgs("C:\\Users\\o'brien\\my dir\\allow.json")).toBe(`--settings "C:\\\\Users\\\\o'brien\\\\my dir\\\\allow.json"`);
+    const told = " --append-system-prompt-file C:/Users/me/AppData/prompt.md";
+    expect(launchArgs("C:\\Users\\Ahmed Mulla\\allow.json")).toBe(`--settings 'C:\\Users\\Ahmed Mulla\\allow.json'${told}`);
+    expect(launchArgs("C:\\Users\\o'brien\\my dir\\allow.json")).toBe(`--settings "C:\\\\Users\\\\o'brien\\\\my dir\\\\allow.json"${told}`);
   });
 });
 
@@ -222,6 +227,49 @@ describe("projectIn", () => {
     expect(engine.projectIn({ snapshot: {} }, "/a", false)).toBeUndefined();
     expect(engine.projectIn({ projects: "none" }, "/a", false)).toBeUndefined();
     expect(engine.projectIn({ projects: [null, { id: 3, workspaceRoot: "/a" }, { id: "x" }, { workspaceRoot: "/a" }] }, "/a", false)).toBeUndefined();
+  });
+});
+
+describe("kits", () => {
+  const kit = (instanceId: string) => ({ instanceId, settings: `C:/k/${instanceId}/settings.json`, prompt: `C:/k/${instanceId}/prompt.md`, plugins: `C:/k/${instanceId}/skills` });
+  const thread = (id: string, instanceId: string) => ({ id, modelSelection: { instanceId } });
+
+  it("registers the kits written at the start, and removes only those no thread is on, archived ones included", async () => {
+    const connection = new FakeConnection();
+    connection.shell = [{ kind: "snapshot", snapshot: { projects: [], threads: [thread("a", "dp-open")] } }];
+    connection.answers.set("orchestration.getArchivedShellSnapshot", () => Promise.resolve({ threads: [thread("b", "dp-archived")] }));
+    connection.answers.set("server.getSettings", () => Promise.resolve({ providerInstances: { claudeAgent: {}, "dp-gone": {} } }));
+    mocks.engineStart.mockResolvedValue({ ...INFO, kits: [kit("dp-open"), kit("dp-archived"), kit("dp-unused")] });
+    mocks.connectEngine.mockResolvedValueOnce(connection);
+    await engine.ensureEngine();
+    await vi.waitFor(() => expect(mocks.engineSweepKits).toHaveBeenCalled());
+    const mutations = connection.calls.flatMap(({ payload }) => (payload as { providerInstanceMutation?: { operation: string; instanceId: string } }).providerInstanceMutation ?? []);
+    expect(mutations.filter((one) => one.operation === "upsert").map((one) => one.instanceId)).toEqual(["claudeAgent", "dp-open", "dp-archived", "dp-unused"]);
+    expect(mutations.filter((one) => one.operation === "remove").map((one) => one.instanceId).sort()).toEqual(["dp-gone", "dp-unused"]);
+    expect(mocks.engineSweepKits).toHaveBeenCalledWith(["dp-open", "dp-archived"]);
+  });
+
+  it("removes nothing when the archived chats cannot be read", async () => {
+    const connection = new FakeConnection();
+    connection.shell = [{ kind: "snapshot", snapshot: { projects: [], threads: [] } }];
+    connection.answers.set("orchestration.getArchivedShellSnapshot", () => Promise.reject(new Error("busy")));
+    mocks.engineStart.mockResolvedValue({ ...INFO, kits: [kit("dp-kept")] });
+    mocks.connectEngine.mockResolvedValueOnce(connection);
+    await engine.ensureEngine();
+    await vi.waitFor(() => expect(connection.streams).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(JSON.stringify(connection.calls)).not.toContain('"remove"');
+    expect(mocks.engineSweepKits).not.toHaveBeenCalled();
+  });
+
+  it("registers a launch's kit once, and again when its arguments change", async () => {
+    const connection = new FakeConnection();
+    mocks.engineChatKit.mockResolvedValueOnce(kit("dp-1")).mockResolvedValueOnce(kit("dp-1")).mockResolvedValueOnce({ ...kit("dp-1"), prompt: "C:/k/dp-1/other.md" });
+    for (let launch = 0; launch < 3; launch++) expect(await engine.chatKit(connection, "node", "C:/code", false)).toBe("dp-1");
+    expect(connection.calls.map(({ payload }) => (payload as { providerInstanceMutation: { instance: { config: { launchArgs: string } } } }).providerInstanceMutation.instance.config.launchArgs)).toEqual([
+      "--settings C:/k/dp-1/settings.json --append-system-prompt-file C:/k/dp-1/prompt.md --plugin-dir C:/k/dp-1/skills",
+      "--settings C:/k/dp-1/settings.json --append-system-prompt-file C:/k/dp-1/other.md --plugin-dir C:/k/dp-1/skills",
+    ]);
   });
 });
 

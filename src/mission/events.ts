@@ -17,7 +17,7 @@ import { isRunning, terminalStatusStore } from "@/store/terminalStatus";
 import { remoteBusy } from "@/agents/remoteControl";
 import { whenReady } from "./ready";
 import { isRestoring } from "./restore";
-import type { Member } from "./mission";
+import { oneLine, type Member } from "./mission";
 import { managedFleet, memberOf, missionOf, missionRunner } from "./store";
 
 /**
@@ -196,7 +196,8 @@ export function installMissionEvents(): () => void {
       if (now.activity !== "waiting" || previous.activities[nodeId]?.activity === "waiting") continue;
       // A wait kept after a pick of one part of its dialog (`@/agents/dialogs` keepWaiting): its runner heard it already.
       if (now.kept) continue;
-      const what = dialogText(pendingDialog(nodeId));
+      // A chat has no screen to read: its waiting line says what it asks, in the agent's own words, on one line.
+      const what = isEngineNode(nodeId) ? now.message && oneLine(now.message) : dialogText(pendingDialog(nodeId));
       tellFleetOfManager(nodeId, (name) => lines().waiting(name, what));
       const found = memberOf(nodeId) ?? memberOf(nodeId, { evenUnsent: true });
       if (!found) {
