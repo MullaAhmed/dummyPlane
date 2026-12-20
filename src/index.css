@@ -594,6 +594,16 @@
   backdrop-filter: var(--dp-glass-blur);
 }
 
+/* A node seen from afar is its card (src/nodes/far), drawn over it: what is under keeps its size and its process,
+   unseen; the ring of an arrival still shows. */
+[data-node-id]:has(> [data-far-card]) > :not([data-far-card]) {
+  visibility: hidden;
+}
+
+[data-node-id]:has(> [data-far-card]) [data-arrival] {
+  visibility: visible;
+}
+
 /* What floats over the rest (menus, popovers, lists, dialogs, toasts): one neutral shadow under the light along the top
    (Calm draws no line of light, its float shadow alone). */
 :root[data-palette]

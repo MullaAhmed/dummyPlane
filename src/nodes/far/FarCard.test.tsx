@@ -1,0 +1,159 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { ExcalidrawEmbeddableElement, NonDeleted } from "@excalidraw/excalidraw/element/types";
+import { canvasStore } from "@/canvas/canvasStore";
+import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
+import { agentRamStore } from "@/store/agentRam";
+import { deciderWaitsStore } from "@/store/deciderWaits";
+import { nodesStore } from "@/store/nodes";
+import { terminalStatusStore, type TerminalStatus } from "@/store/terminalStatus";
+import type { TerminalPayload } from "@/nodes/types";
+import { NodeHost } from "../NodeHost";
+
+vi.mock("@excalidraw/excalidraw", () => ({}));
+// The node under the card: what matters is that it stays mounted.
+vi.mock("../terminal/TerminalNode", () => ({
+  TerminalNode: ({ nodeId }: { nodeId: string }) => (
+    <div data-shown={nodeId}>
+      <textarea />
+    </div>
+  ),
+}));
+vi.mock("../fleet/FleetNode", () => ({ FleetNode: () => <div data-shown="fleet" /> }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const element = { id: "a", type: "embeddable", customData: { kind: "terminal" } } as unknown as NonDeleted<ExcalidrawEmbeddableElement>;
+const zoom = (value: number) => canvasStore.setState((s) => ({ view: { ...s.view, zoom: value } }));
+const GB = 1024 ** 3;
+
+let host: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  canvasStore.setState({ frames: [] });
+  zoom(0.35);
+  host = document.createElement("div");
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  zoom(1);
+  nodesStore.setState({ nodes: {} });
+  terminalStatusStore.setState({ statuses: {} });
+  agentActivityStore.setState({ activities: {} });
+  deciderWaitsStore.setState({ autonomous: {}, released: {} });
+  agentRamStore.setState({ shown: {}, bytes: {} });
+});
+
+/** Agent "a", as a story of it would seed it, then drawn. */
+async function card(payload: Partial<TerminalPayload> = {}, status: TerminalStatus = { state: "running" }, activity?: AgentActivity, bytes?: number) {
+  nodesStore.setState({ nodes: { a: { workspaceId: "w", kind: "terminal", payload: { title: "Sign-in endpoints", name: "Thor", agent: "claude", cwd: "C:/x", shell: "default", command: "", ...payload } } } });
+  terminalStatusStore.setState({ statuses: { a: status } });
+  if (activity) agentActivityStore.setState({ activities: { a: activity } });
+  if (bytes) agentRamStore.getState().apply([{ nodeId: "a", bytes }]);
+  await act(async () => root.render(<NodeHost element={element} />));
+}
+
+const far = () => host.querySelector<HTMLElement>("[data-far-card='a']");
+const matter = () => far()!.querySelector<HTMLElement>("[data-far-matter]");
+const foot = () => far()!.querySelector("[data-far-foot]")!.textContent;
+
+it("draws the card over the node below 45 %, the node still mounted under it, and none close by", async () => {
+  await card({}, { state: "running" }, { activity: "working", since: Date.now() - 7 * 60_000 }, 1.9 * GB);
+  expect(far()).not.toBeNull();
+  expect(host.querySelector("[data-shown='a']")).not.toBeNull();
+  // A sibling of the node, which the stylesheet hides under it (index.css).
+  expect(far()!.parentElement).toBe(host.querySelector("[data-node-id='a']"));
+  expect(far()!.textContent).toContain("Thor");
+  expect(far()!.textContent).toContain("Claude");
+  expect(far()!.querySelector("[data-far-ram]")!.textContent).toBe("1.9 GB");
+  expect(foot()).toBe("Working· 7 min");
+  await act(async () => zoom(0.47));
+  expect(far()).not.toBeNull();
+  await act(async () => zoom(1));
+  expect(far()).toBeNull();
+  expect(host.querySelector("[data-shown='a']")).not.toBeNull();
+});
+
+it("says what it asks in a wait-edged box, its edge the wait colour", async () => {
+  await card({}, { state: "running" }, { activity: "waiting", since: Date.now(), message: "Run the migration on the staging database?" });
+  expect(matter()!.dataset.farMatter).toBe("wait");
+  expect(matter()!.textContent).toBe("Run the migration on the staging database?");
+  expect(far()!.style.borderColor).toBe("var(--dp-wait)");
+  expect(foot()).toContain("Waiting");
+});
+
+it("says why it failed in a danger-edged box", async () => {
+  await card({ lastReport: { status: "failed", summary: "Exit code 1: the sign-in page never loads" } }, { state: "running" }, { activity: "idle", since: Date.now() });
+  expect(matter()!.dataset.farMatter).toBe("danger");
+  expect(matter()!.textContent).toBe("Exit code 1: the sign-in page never loads");
+  expect(far()!.style.borderColor).toBe("var(--dp-danger)");
+});
+
+it("says the Decider's question quietly, the edge a hairline", async () => {
+  deciderWaitsStore.setState({ autonomous: { a: true } });
+  await card({ autonomous: true }, { state: "running" }, { activity: "waiting", since: Date.now(), message: "Only src/?" });
+  expect(matter()!.dataset.farMatter).toBe("quiet");
+  expect(far()!.style.borderColor).toBe("var(--dp-line)");
+  expect(foot()).toContain("With the Decider");
+});
+
+it("says its report's line at rest, over 4 GB with a triangle and the words", async () => {
+  await card({ lastReport: { status: "done", summary: "Docs check: 4 links fixed\nand more" } }, { state: "running" }, { activity: "idle", since: Date.now() }, 4.6 * GB);
+  expect(matter()!.dataset.farMatter).toBe("line");
+  expect(matter()!.textContent).toBe("Docs check: 4 links fixed");
+  expect(far()!.querySelector("[data-far-ram] svg.lucide-triangle-alert")).not.toBeNull();
+  expect(far()!.textContent).toContain("A lot for one agent");
+});
+
+it("has no memory figure for a chat the engine runs, and none for a process that does not run", async () => {
+  await card({ engine: { threadId: "th-1", model: "claude-opus-5-5" } }, { state: "running" }, { activity: "working", since: Date.now() }, 2 * GB);
+  expect(far()!.querySelector("[data-far-ram]")).toBeNull();
+  await act(async () => terminalStatusStore.setState({ statuses: { a: { state: "stopped" } } }));
+  expect(foot()).toContain("Stopped");
+});
+
+it("leaves a minimized terminal its own card, and a folded group nothing", async () => {
+  await card({ minimized: true });
+  expect(far()).toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  canvasStore.setState({ frames: [{ id: "g", name: "G", x: 0, y: 0, width: 1, height: 1, group: { role: "general", pantheon: "greek", folded: true }, memberIds: ["a"] }] as never });
+  await card();
+  expect(far()).toBeNull();
+});
+
+it("gives the keyboard back to a terminal typed in when the zoom went out, unless a press took it", async () => {
+  document.body.append(host);
+  zoom(1);
+  await card();
+  const field = host.querySelector("textarea")!;
+  field.focus();
+  await act(async () => zoom(0.35));
+  // As the browser does to a field it hides.
+  field.blur();
+  await act(async () => zoom(1));
+  expect(document.activeElement).toBe(field);
+  await act(async () => zoom(0.35));
+  field.blur();
+  document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  await act(async () => zoom(1));
+  expect(document.activeElement).not.toBe(field);
+  host.remove();
+});
+
+it("draws a Fleet's card: its name, its CLI, its task, and the word its pill reads", async () => {
+  const fleet = { id: "a", type: "embeddable", customData: { kind: "orchestrator" } } as unknown as NonDeleted<ExcalidrawEmbeddableElement>;
+  nodesStore.setState({ nodes: { a: { workspaceId: "w", kind: "fleet", payload: { name: "Avengers", mission: { state: "en_cours", maxAgents: 3, task: "Rework sign-in\nand its tests", members: [] } } } } } as never);
+  terminalStatusStore.setState({ statuses: { a: { state: "running" } } });
+  await act(async () => root.render(<NodeHost element={fleet} />));
+  expect(host.querySelector("[data-far-name]")!.textContent).toBe("Avengers");
+  expect(far()!.querySelector("svg.lucide-network")).not.toBeNull();
+  expect(far()!.textContent).toContain("Claude");
+  expect(far()!.textContent).toContain("Rework sign-in");
+  expect(far()!.textContent).not.toContain("and its tests");
+  expect(foot()).toContain("In progress");
+  expect(host.querySelector("[data-shown='fleet']")).not.toBeNull();
+});
