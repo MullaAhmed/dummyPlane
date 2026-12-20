@@ -1,8 +1,9 @@
 import { useId, useRef, useState } from "react";
-import { Ellipsis } from "lucide-react";
+import { CircleAlert, Ellipsis } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { toastError } from "@/lib/errorToast";
 import { confirmAction } from "@/components/confirm";
+import { Figures } from "@/components/Figures";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -18,6 +19,7 @@ import { StatusDot } from "@/nodes/terminal/StatusDot";
 import { PathTail } from "@/review/PathTail";
 import { useActivities } from "@/store/agentActivity";
 import { projectsStore, type Project } from "@/store/projects";
+import type { Tally } from "./homeView";
 import { liveTally } from "./liveAgents";
 import { homeMessages } from "./messages";
 
@@ -36,10 +38,19 @@ async function remove(project: Project) {
   if (confirmed) await projectsStore.getState().remove(project.id);
 }
 
-/** A project of the home screen. */
-export function ProjectCard({ project }: { project: Project }) {
+/** The states a card counts, the one to look at first leading, each with its mark. */
+const KINDS = [
+  { kind: "waiting", dot: "waiting" },
+  { kind: "working", dot: "working" },
+  { kind: "ready", dot: "idle" },
+] as const;
+
+/** A project of the home screen. `tally`: what Home read of its live agents; alone, the card reads the project's own count. */
+export function ProjectCard({ project, tally }: { project: Project; tally?: Tally }) {
   const t = useMessages(homeMessages).card;
-  const tally = liveTally(project.liveAgents, project.liveAgentIds, useActivities());
+  const activities = useActivities();
+  const counted = tally ?? liveTally(project.liveAgents, project.liveAgentIds, activities);
+  const states = KINDS.filter(({ kind }) => counted[kind] > 0);
   const [editing, setEditing] = useState(false);
   const ids = useId();
   const renaming = useRef(false);
@@ -54,7 +65,7 @@ export function ProjectCard({ project }: { project: Project }) {
     <div
       data-project-card
       className={cn(
-        "dp-glass-strong group relative rounded-xl p-5 transition-[color,background-color,border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out)",
+        "dp-glass-strong group relative rounded-xl p-4 transition-[color,background-color,border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out)",
         openable && "cursor-pointer hover:bg-dp-hover",
       )}
     >
@@ -70,7 +81,7 @@ export function ProjectCard({ project }: { project: Project }) {
                 autoFocus
                 aria-label={t.nameField}
                 defaultValue={project.name}
-                className="relative z-10 h-7"
+                className="relative z-10 mr-7 h-7 w-[calc(100%-1.75rem)]"
                 onBlur={(e) => {
                   void projectsStore.getState().rename(project.id, e.currentTarget.value).catch(fail("renameFailed"));
                   setEditing(false);
@@ -98,7 +109,7 @@ export function ProjectCard({ project }: { project: Project }) {
                 project.missing ? "cursor-default" : "cursor-pointer",
               )}
             >
-              <span className="block truncate font-medium text-dp-text">{project.name}</span>
+              <span className="block truncate pr-7 font-medium text-dp-text">{project.name}</span>
               {/* Above the stretched layer, so its full text shows on hover; a click on it still opens the project. */}
               {/* Cut from its start: the end of a path is what tells projects apart. */}
               <span id={`${ids}-path`} aria-hidden className="relative z-10 flex font-mono text-xs text-dp-text-2" title={project.path}>
@@ -111,9 +122,10 @@ export function ProjectCard({ project }: { project: Project }) {
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon-xs"
               aria-label={t.actions}
-              className="relative z-10 -mr-1 -mt-1 text-dp-text-2 opacity-0 transition-[color,background-color,opacity,scale] hover:text-dp-text focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+              // Out of the row, in the card's corner beside the name: the path under it has the card's whole width.
+              className="absolute top-3 right-3 z-10 text-dp-text-2 opacity-0 transition-[color,background-color,opacity,scale] hover:text-dp-text focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
             >
               <Ellipsis />
             </Button>
@@ -146,27 +158,49 @@ export function ProjectCard({ project }: { project: Project }) {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {project.missing ? (
-        <p id={`${ids}-missing`} className="text-(length:--text-ui) leading-5 text-dp-danger">
-          {t.missing}
-        </p>
-      ) : (
-        // Words in the text face, one line while it holds them: else the agents keep the first and the workspaces and the
-        // time take a second, so no fact is cut.
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums whitespace-nowrap text-dp-text-2">
-          {project.liveAgents > 0 && (
-            // What its live agents do, by the state words, with the dot of the one to look at first (a wait, then work, then rest).
-            <span className="flex shrink-0 items-center gap-2">
-              <StatusDot state={tally.waiting > 0 ? "waiting" : tally.working > 0 ? "working" : "idle"} />
-              {t.liveAgents(tally)}
+      {/* Two lines of facts, so neither is cut: what its live agents do, then its workspaces and when it was last opened. */}
+      <div data-facts className="flex flex-col gap-1.5 text-xs text-dp-text-2 tabular-nums">
+        {project.missing ? (
+          <p id={`${ids}-missing`} className="flex items-center gap-1.5 text-dp-danger">
+            <CircleAlert className="size-3.5 shrink-0" aria-hidden />
+            {t.missing}
+          </p>
+        ) : (
+          <p data-live className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {states.length === 0 && t.noLive}
+            {states.map(({ kind, dot }) => (
+              <span key={kind} className="flex items-center gap-1.5 whitespace-nowrap">
+                <StatusDot state={dot} />
+                <span>
+                  <Figures text={t.inState(counted[kind], kind)} />
+                </span>
+              </span>
+            ))}
+          </p>
+        )}
+        <p className="flex items-center justify-between gap-3 whitespace-nowrap">
+          {project.missing ? (
+            // The menu's own action, where the workspaces stand: a folder that moved is put right in one press.
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              data-change-folder
+              onClick={() => void relocate(project).catch(fail("changeFailed"))}
+              className="relative z-10 -mx-2 -my-1 px-2 font-medium text-dp-text-2 hover:text-dp-text"
+            >
+              {t.changeFolder}
+            </Button>
+          ) : (
+            <span>
+              <Figures text={t.workspaces(project.workspaceCount)} />
             </span>
           )}
-          <span className="flex flex-auto items-center justify-between gap-3">
-            <span>{t.workspaces(project.workspaceCount)}</span>
-            <span>{formatAgo(project.lastOpenedAt)}</span>
+          <span>
+            <Figures text={formatAgo(project.lastOpenedAt)} />
           </span>
-        </div>
-      )}
+        </p>
+      </div>
     </div>
   );
 }
