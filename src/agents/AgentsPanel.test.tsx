@@ -132,7 +132,7 @@ it("hangs in the right lane, under the bars, as tall as its content up to the la
 
 it("heads with the switch and Close, then what runs, Pause all, Resume all, the menu and Search", () => {
   const tabs = [...host.querySelectorAll<HTMLElement>('[role="tab"]')];
-  expect(tabs.map((t) => t.textContent)).toEqual(["Agents", "Elsewhere"]);
+  expect(tabs.map((t) => t.textContent)).toEqual(["Here", "Elsewhere"]);
   expect(tabs[0].getAttribute("aria-selected")).toBe("true");
   expect(host.querySelector('[role="tablist"]')!.parentElement!.querySelector('[aria-label="Close the panel"]')).not.toBeNull();
   const head = host.querySelector("[data-sidebar-lead]")!.parentElement!;

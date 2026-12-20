@@ -194,7 +194,7 @@ export function AgentsPanel() {
         <div className="flex shrink-0 items-center gap-1">
           <TabsList aria-label={t.views} className="h-8 flex-1">
             <TabsTrigger value="agents" data-view="agents" className={SWITCH_SEGMENT}>
-              {t.title}
+              {t.hereView}
             </TabsTrigger>
             <TabsTrigger value="projects" data-view="projects" className={SWITCH_SEGMENT}>
               {t.projectsView}
