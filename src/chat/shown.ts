@@ -77,6 +77,8 @@ export interface ChatActions {
   sendAgain: (messageId: string) => void;
   discard: (messageId: string) => void;
   retry: () => void;
+  /** Takes the card of a chat that was deleted off its canvas. */
+  close: () => void;
   queue: {
     edit: (runId: string, text: string) => Promise<boolean>;
     remove: (runId: string) => Promise<boolean>;

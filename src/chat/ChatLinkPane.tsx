@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { Figures } from "@/components/Figures";
 import { InlineProblem } from "@/components/InlineProblem";
+import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { chatMessages } from "./messages";
 import type { ChatShown } from "./shown";
@@ -9,8 +10,8 @@ import type { ChatShown } from "./shown";
 /** The link's states with a conversation to show: while it reconnects the words stay, and the field says nothing can be sent. */
 export const talks = (link: ChatShown["link"]): boolean => link.state === "ready" || link.state === "reconnecting";
 
-/** Before the chat can talk: the engine on its way to this PC, being checked, starting, missing, or out of reach. */
-export function ChatLinkPane({ link, retry }: { link: ChatShown["link"]; retry: () => void }) {
+/** Before the chat can talk: the engine on its way to this PC, being checked, starting, missing, or out of reach; or the chat deleted. */
+export function ChatLinkPane({ link, retry, close }: { link: ChatShown["link"]; retry: () => void; close: () => void }) {
   const t = useMessages(chatMessages).link;
   const action = { label: t.retry, onClick: retry };
   switch (link.state) {
@@ -22,6 +23,17 @@ export function ChatLinkPane({ link, retry }: { link: ChatShown["link"]; retry: 
       return <InlineProblem title={t.missing} next={t.missingWhere} error={link.path} action={action} />;
     case "error":
       return <InlineProblem title={t.failed} error={link.message} action={action} />;
+    case "gone":
+      return (
+        <Middle>
+          <p role="status" className="text-(length:--text-ui) text-dp-text-2">
+            {t.gone}
+          </p>
+          <Button type="button" variant="outline" size="sm" className="mt-3" onClick={close}>
+            {t.close}
+          </Button>
+        </Middle>
+      );
     default:
       return <Busy text={t.connecting} />;
   }
