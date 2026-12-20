@@ -111,6 +111,20 @@ describe("the question at a start", () => {
     expect($("[data-approve]")).not.toBeNull();
   });
 
+  it("says on the line, unopened, what could not be shown, as it can still be approved", async () => {
+    there = waiting(HOOK);
+    texts = [
+      { path: ".claude/settings.json", before: null, now: "{}" },
+      { path: "scripts/lint.mjs", before: null, now: null },
+    ];
+    await start();
+    await settle();
+    const line = $('[data-waits="lint"]')!;
+    expect(line.querySelector("[data-text]")).toBeNull();
+    expect(line.textContent).toContain("Not shown here, as it is too long or may hold a secret: scripts/lint.mjs. Read it in its file before you approve.");
+    texts = [];
+  });
+
   it("sends what it showed, whatever is there by then", async () => {
     const answer = await start();
     there = waiting(waits("another"));

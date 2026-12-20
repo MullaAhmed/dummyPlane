@@ -14,7 +14,7 @@ vi.mock("@excalidraw/excalidraw", () => ({
   CaptureUpdateAction: { NEVER: "never", IMMEDIATELY: "immediately" },
 }));
 const { loadScene } = vi.hoisted(() => ({ loadScene: vi.fn() }));
-vi.mock("./sceneCache", () => ({ loadScene, rememberScene: vi.fn() }));
+vi.mock("./sceneCache", () => ({ loadScene, rememberScene: vi.fn(), keepScene: () => Promise.resolve() }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

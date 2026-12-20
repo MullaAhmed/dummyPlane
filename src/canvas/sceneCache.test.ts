@@ -1,13 +1,21 @@
 // @vitest-environment happy-dom
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { flushAll } from "@/lib/flush";
 import { nodesStore } from "@/store/nodes";
-import { cachedElements, editStoredScene, forgetScene, loadScene, rememberScene } from "./sceneCache";
+import { cachedElements, editStoredScene, forgetScene, keepScene, loadScene, rememberScene } from "./sceneCache";
+
+const toasts = vi.hoisted(() => ({ error: vi.fn(), dismiss: vi.fn() }));
+vi.mock("@/lib/errorToast", () => ({ toastError: toasts.error }));
+vi.mock("sonner", () => ({ toast: { dismiss: toasts.dismiss } }));
 
 afterEach(() => {
   forgetScene("w1");
   clearMocks();
+  vi.useRealTimers();
+  vi.clearAllMocks();
 });
 
 it("reads a scene once while the first read is still pending", async () => {
@@ -118,6 +126,49 @@ describe("a stored scene being edited (review)", () => {
     await flushAll();
   });
 
+  it("is saved again by itself when the database refused it, under the notice of every such save, with the cards made since", async () => {
+    vi.useFakeTimers();
+    nodesStore.setState({ nodes: {} });
+    const saved: { elementsJson: string; nodeIds: string[] }[] = [];
+    let full = true;
+    mockIPC((cmd, args) => {
+      if (cmd !== "save_scene") return undefined;
+      if (full) throw new Error("database or disk is full");
+      saved.push(args as (typeof saved)[number]);
+      return undefined;
+    });
+    rememberScene("w1", [] as never, {} as never, {}, []);
+    editStoredScene("w1", [terminal("a")] as never);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(toasts.error).toHaveBeenCalledTimes(1);
+    expect(toasts.error.mock.calls[0][1]).toMatchObject({ id: "save-failed" });
+    nodesStore.setState({ nodes: { since: { workspaceId: "w1", kind: "terminal", payload } } });
+    full = false;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(saved.map(({ elementsJson, nodeIds }) => [(JSON.parse(elementsJson) as { id: string }[]).map(({ id }) => id), nodeIds])).toEqual([[["a"], ["a", "since"]]]);
+    expect(toasts.dismiss).toHaveBeenCalledWith("save-failed");
+    nodesStore.setState({ nodes: {} });
+  });
+
+  it("waits no more once its workspace is deleted: the notice goes, and nothing is tried again", async () => {
+    vi.useFakeTimers();
+    nodesStore.setState({ nodes: {} });
+    const tries = vi.fn(() => {
+      throw new Error("FOREIGN KEY constraint failed");
+    });
+    mockIPC((cmd) => (cmd === "save_scene" ? tries() : undefined));
+    rememberScene("w1", [] as never, {} as never, {}, []);
+    editStoredScene("w1", [terminal("a")] as never);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tries).toHaveBeenCalledTimes(1);
+    forgetScene("w1");
+    expect(toasts.dismiss).toHaveBeenCalledWith("save-failed");
+    // Nor a last save of the canvas that was on screen, given as it is taken down (Canvas.tsx).
+    await keepScene("w1", "[]", "{}", []);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(tries).toHaveBeenCalledTimes(1);
+  });
+
   it("is waited for when the window closes", async () => {
     nodesStore.setState({ nodes: {} });
     let done = false;
@@ -150,4 +201,13 @@ it("forgets the read of a workspace deleted while it ran: neither its scene nor 
   await read;
   expect(nodesStore.getState().nodes.ghost).toBeUndefined();
   expect(cachedElements("gone")).toBeUndefined();
+});
+
+it("is the one place a scene is saved from: a save beside it could be followed by an older one tried again", () => {
+  const src = join(import.meta.dirname, "..");
+  const writers = readdirSync(src, { recursive: true, withFileTypes: true })
+    .filter((file) => file.isFile() && /\.tsx?$/.test(file.name) && !/\.test\.tsx?$/.test(file.name))
+    .map((file) => join(file.parentPath, file.name))
+    .filter((path) => /import \{[^}]*\bsaveScene\b[^}]*\} from "(@\/ipc\/db|\.+\/(ipc\/)?db)"/.test(readFileSync(path, "utf8")));
+  expect(writers.map((path) => path.slice(src.length + 1).replaceAll("\\", "/"))).toEqual(["canvas/sceneCache.ts"]);
 });

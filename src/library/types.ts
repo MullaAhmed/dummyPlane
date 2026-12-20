@@ -240,4 +240,18 @@ export type Approvable = Pick<SetupWaits, "id" | "fingerprint">;
  * `done`: `saved` is false when the app could not write it, so that it counts only until the app closes. `changed`:
  * nothing was done, something is no longer what the user was shown: show `now` and ask again.
  */
+/** A folder of the project in which something waits: its own, a worktree, or where an agent runs. */
+export interface FolderWaits {
+  /** What `setupWaiting`, `approve` and `startWithout` take as `folder`. */
+  folder: string;
+  /** The project's own folder. */
+  own: boolean;
+  /** How many things wait there. */
+  waits: number;
+  /** Of those, the ones the user started without. */
+  declined: number;
+  /** Who runs there: each agent's node and name. */
+  agents: { node: string; name: string }[];
+}
+
 export type Decided = { status: "done"; saved: boolean; now: SetupWaiting } | { status: "changed"; now: SetupWaiting };

@@ -40,13 +40,17 @@ export function useSeen(versions: readonly string[]): boolean {
   return versions.some((version) => !seen.has(version));
 }
 
-/** The texts of one thing, read again when its fingerprint changes; `problem` in their place when they cannot be read. */
+/**
+ * The texts of one thing, read again when its fingerprint changes; `problem` in their place when they cannot be read.
+ * None are asked for of a thing that cannot be compared (no fingerprint): it says why itself.
+ */
 export function useTexts(projectId: string, folder: string | undefined, id: string, fingerprint: string | null): { texts: SetupText[] | null; problem: ReactNode } {
   const t = useMessages(setupMessages);
   const [again, setAgain] = useState(0);
   const key = JSON.stringify([projectId, folder, id, fingerprint, again]);
   const [read, setRead] = useState<{ key: string; texts?: SetupText[]; error?: unknown } | null>(null);
   useEffect(() => {
+    if (fingerprint === null) return;
     let alive = true;
     setupTexts(projectId, folder, id).then(
       (texts) => alive && setRead({ key, texts }),
@@ -55,7 +59,7 @@ export function useTexts(projectId: string, folder: string | undefined, id: stri
     return () => {
       alive = false;
     };
-  }, [projectId, folder, id, key]);
+  }, [projectId, folder, id, fingerprint, key]);
   // An answer for another version is none.
   const held = read?.key === key ? read : null;
   return {

@@ -1,4 +1,5 @@
 import { defineMessages, plural } from "@/i18n";
+import type { Permission } from "@/ipc/pty";
 import type { ChatMode } from "@/nodes/types";
 import type { MissionState, TitleHolder } from "@/mission/mission";
 
@@ -525,6 +526,11 @@ export const agentMessages = defineMessages({
       /** A choice of MCP servers holds back this PC's Claude servers only. */
       chatServers: "A chat keeps dummyPlane's and the engine's own tool servers besides.",
       chatElsewhere: (cli: string) => `It is a ${cli} terminal, not a chat: the user sends that level to ${cli}.`,
+      /** What a terminal opened under a chat may do: never full access (`holdUnderChat`). */
+      heldUnderChat: (permission: Permission, lowered: boolean) =>
+        `It ${permission === "ask" ? "asks before it edits or runs anything" : permission === "edits" ? "edits files in its folder unasked, and asks for what goes further" : "edits files and runs commands unasked, as the user lets its parent"}${lowered ? ", less than it would have had: a sub-agent under a chat is never looser than the chat, nor in full access" : ""}. It cannot run git push.`,
+      chatPlanElsewhere: (cli: string) =>
+        `Not opened: you are in plan mode, and the user sends that level to ${cli}, which has no plan mode to be held to. Nothing was started. Give a level that opens a chat, or go on once the user takes you out of plan mode.`,
       brief: (parent: string, task: string) =>
         `[dummyPlane · sub-agent of ${parent}] ${task}\n\nWhen you are done, commit if you changed files, then call report (summary, status): ${parent} reads it.`,
       notStarted: (name: string) => `${name} did not start: its task is not sent.`,

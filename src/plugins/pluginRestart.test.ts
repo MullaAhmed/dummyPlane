@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, act } from "react";
 import { createRoot } from "react-dom/client";
+import { answerStartsWith, type StartAnswer, type StartPlace } from "@/agents/startQuestion";
 import { restartNow } from "@/canvas/launchRestart";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
@@ -61,10 +62,30 @@ describe("the agents a plugin change has not reached", () => {
     expect((await seen()).all).toEqual(["b"]);
   });
 
-  it("restart only when they lose nothing by it: one at work is left alone", () => {
+  it("restart only when they lose nothing by it: one at work is left alone", async () => {
     free.add("a");
-    restartIdle(["a", "b"]);
-    expect(vi.mocked(restartNow).mock.calls).toEqual([["a"]]);
+    await restartIdle(["a", "b"]);
+    expect(vi.mocked(restartNow).mock.calls).toEqual([["a", { ifIdle: true, asked: true }]]);
+  });
+
+  it("are asked about once for a folder, however many they are, and stay as they are when the person gives up", async () => {
+    workspacesStore.setState({ workspaces: [{ id: "w1", projectId: "p1" }] as never });
+    nodesStore.setState({ nodes: Object.fromEntries(["a", "b", "c", "d", "e"].map((id) => [id, terminal("claude")])) as never });
+    for (const id of ["a", "b", "c", "d", "e"]) free.add(id);
+    const asked = vi.fn((_place: StartPlace) => Promise.resolve<StartAnswer>("start"));
+    answerStartsWith(asked);
+    try {
+      await restartIdle(["a", "b", "c", "d", "e"]);
+      expect(asked).toHaveBeenCalledExactlyOnceWith({ projectId: "p1", folder: "D:/repo", program: "claude" });
+      expect(restartNow).toHaveBeenCalledTimes(5);
+      vi.mocked(restartNow).mockClear();
+      asked.mockResolvedValue("cancelled");
+      await restartIdle(["a", "b", "c", "d", "e"]);
+      expect(asked).toHaveBeenCalledTimes(2);
+      expect(restartNow).not.toHaveBeenCalled();
+    } finally {
+      answerStartsWith(null);
+    }
   });
 
   it("are no longer counted once they stopped: the next start reads the plugins", async () => {

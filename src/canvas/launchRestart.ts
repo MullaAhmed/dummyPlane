@@ -10,6 +10,7 @@ import { agentActivityStore } from "@/store/agentActivity";
 import { nodeNameOf, nodesStore, sessionOf, updateSession, useNodes } from "@/store/nodes";
 import { isRestarting, isRunning, terminalStatusStore } from "@/store/terminalStatus";
 import { usageStore } from "@/usage/usageStore";
+import { restartByHand } from "@/nodes/terminal/restartByHand";
 import { liveRun, restartTerminal } from "./folderMove";
 import { canvasMessages } from "./messages";
 import { startedChoiceDiffers } from "./startedChoice";
@@ -206,7 +207,14 @@ function due(nodeId: string) {
   const t = messages(canvasMessages).selection;
   toast.info(t.restartAfterWork(nameOf(nodeId, session)), {
     id: toastId(nodeId),
-    action: { label: t.restartNow, onClick: () => restartNow(nodeId) },
+    action: {
+      label: t.restartNow,
+      onClick: (event) => {
+        // The restart takes the toast away: given up at the question, what waits still waits.
+        event.preventDefault();
+        void restartNow(nodeId);
+      },
+    },
   });
 }
 
@@ -264,10 +272,17 @@ export function canRestartNow(nodeId: string): boolean {
   return session !== undefined && isRunning(nodeId) && !isRestarting(nodeId) && restartsByItself(nodeId, session) && settling(nodeId) === 0 && !busy(nodeId);
 }
 
-/** "Restart now": at once, and nothing left waiting. */
-export function restartNow(nodeId: string) {
-  cancelLaunchRestart(nodeId);
-  restartTerminal(nodeId);
+/**
+ * "Restart now", the user's press: asked about the project's setup first, then at once, and nothing left waiting.
+ * `ifIdle`: not one that went to work while the question stood. `asked`: that question was put already, for several.
+ */
+export function restartNow(nodeId: string, { ifIdle = false, asked = false } = {}) {
+  const start = () => {
+    if (ifIdle && !canRestartNow(nodeId)) return;
+    cancelLaunchRestart(nodeId);
+    restartTerminal(nodeId);
+  };
+  return restartByHand(nodeId, start, { asked });
 }
 
 /** What waits for the terminal's restart, if anything. */

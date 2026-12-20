@@ -11,10 +11,12 @@ import { leaveGroup, requestCloseGroup, setGroupFolded, ungroup } from "@/agents
 import { addFleetToGroup } from "@/fleet/fleets";
 import { duplicateTerminal, requestClose } from "@/agents/terminals";
 import { expandTerminal, minimizeTerminal } from "@/nodes/terminal/minimize";
+import { answerStartsWith } from "@/agents/startQuestion";
+import { workspacesStore } from "@/store/workspaces";
 import { pasteImageIntoTerminal, pasteIntoTerminal, relaunchTerminal, stopTerminal, terminalSelection } from "@/nodes/terminal/registry";
 import { agentActivityStore } from "@/store/agentActivity";
 import type { TerminalPayload } from "@/nodes/types";
-import { nodesStore } from "@/store/nodes";
+import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { labelOf, sectionOf, type CommandContext } from "../command";
 import { pendingUiRequest } from "../uiRequests";
@@ -354,6 +356,28 @@ describe("Resume the session, New session, Latest in the folder, Default model",
       for (const agent of ["qwen", "cursor", "opencode", "aider", "ollama", "shell"] as const) expect(offered({ agent, sessionId: "s1" }), agent).toEqual([]);
     } finally {
       nodesStore.getState().update("cyborg", cyborg);
+    }
+  });
+
+  it("restart a session as it is once the question before it was answered, not as it was at the press", async () => {
+    const before = terminalOf(nodesStore.getState().nodes.batman)!;
+    const workspaces = workspacesStore.getState().workspaces;
+    const { workspaceId } = nodesStore.getState().nodes.batman;
+    workspacesStore.setState({ workspaces: [{ id: workspaceId, projectId: "p1" }] as never });
+    answerStartsWith(async () => {
+      nodesStore.getState().update("batman", { cwd: "C:/example-project/web" });
+      return "start";
+    });
+    try {
+      for (const id of ["terminal.relaunch", "terminal.resumeSession", "terminal.newSession"]) {
+        nodesStore.getState().update("batman", { cwd: before.cwd });
+        await find(id).run(ctx("batman"));
+        expect(relaunchTerminal, id).toHaveBeenLastCalledWith("batman", expect.objectContaining({ cwd: "C:/example-project/web" }), expect.any(String));
+      }
+    } finally {
+      answerStartsWith(null);
+      workspacesStore.setState({ workspaces });
+      nodesStore.getState().update("batman", before);
     }
   });
 
