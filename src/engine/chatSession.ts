@@ -129,21 +129,24 @@ function hear(session: Session, link: EngineLink) {
     // Set up once: its stream takes the next connections up by itself, and says when the chat can talk again.
     if (session.projectId === undefined) void setUp(session);
   } else if (link.phase === "blocked") {
-    setLink(session.nodeId, blockedLink(link.error));
+    setLink(session.nodeId, failedLink(link.error));
   } else if (link.phase === "waiting" && link.error !== null) {
-    setLink(session.nodeId, { state: "error", message: link.error });
+    setLink(session.nodeId, failedLink(link.error));
   } else if (links[session.nodeId]?.state !== "error" && links[session.nodeId]?.state !== "missing") {
     // A failure stays in view through the next tries, until one succeeds.
     setLink(session.nodeId, { state: session.met ? "reconnecting" : "connecting" });
   }
 }
 
-/** A failure no new try can mend, in the app's words where it has some. */
-function blockedLink(error: unknown): ChatLink {
+/** A failure to reach the engine: what `engine_start` said without its code, in the app's words where it has some. */
+function failedLink(error: unknown): ChatLink {
   const path = missingEnginePath(error);
   if (path !== null) return { state: "missing", path };
-  const message = messageOf(error);
-  return { state: "error", message: message.startsWith("engine-owned:") ? messages(engineMessages).owned : message };
+  const [, code, detail] = /^engine-(\w+):\s*([\s\S]*)$/.exec(messageOf(error)) ?? [];
+  const t = messages(engineMessages);
+  if (code === "owned") return { state: "error", message: t.owned };
+  if (code === "version") return { state: "error", message: `${t.version} (${detail})` };
+  return { state: "error", message: detail ?? messageOf(error) };
 }
 
 async function setUp(session: Session) {

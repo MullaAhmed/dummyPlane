@@ -23,6 +23,8 @@ export const engineMessages = defineMessages({
   failed: "The chat could not reach the engine",
   /** The engine runs once on a PC's data: another dummyPlane has it (`engine-owned:`). */
   owned: "Another dummyPlane is using the engine. Close it, then retry",
+  /** Not the version this dummyPlane was made for (`engine-version:`). */
+  version: "The engine is not the version this dummyPlane needs",
   retry: "Retry",
   empty: "Ask for anything. The agent works in this folder, and asks before it changes a file or runs a command.",
   field: (name: string) => `Message to ${name}`,

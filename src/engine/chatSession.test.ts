@@ -260,7 +260,7 @@ describe("openChat", () => {
   it("sets the link to error, with the engine's words, for any other failure", async () => {
     mocks.ensureEngine.mockRejectedValue(new Error("engine-failed: port in use"));
     session.openChat("n1", PAYLOAD);
-    await vi.waitFor(() => expect(link()).toEqual({ state: "error", message: "engine-failed: port in use" }));
+    await vi.waitFor(() => expect(link()).toEqual({ state: "error", message: "port in use" }));
 
     mocks.ensureEngine.mockRejectedValue("a plain string");
     session.openChat("n2", PAYLOAD);
@@ -349,6 +349,12 @@ describe("openChat", () => {
     connection.streams[0].emit(SNAPSHOT);
     // The error stays in view through the next try: no flicker back to Starting.
     expect(seen.filter((state, at) => state !== seen[at - 1])).toEqual(["connecting", "error", "ready"]);
+  });
+
+  it("says that the engine is of another version, and which", async () => {
+    mocks.ensureEngine.mockRejectedValue(new Error("engine-version: found 0.2.0, needs 0.1.16"));
+    session.openChat("n1", PAYLOAD);
+    await vi.waitFor(() => expect(link()).toEqual({ state: "error", message: "The engine is not the version this dummyPlane needs (found 0.2.0, needs 0.1.16)" }));
   });
 
   it("says in words that another dummyPlane holds the engine, and waits for Retry", async () => {
