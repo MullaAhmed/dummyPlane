@@ -1,7 +1,7 @@
 import { useStore } from "zustand";
 import { useCanvas } from "@/canvas/canvasStore";
 import { useActivities } from "@/store/agentActivity";
-import { nodeNameOf, nodesStore, sessionOf, useNodes } from "@/store/nodes";
+import { nodesStore, useNodes } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { isCanvas, useWorkspaces } from "@/store/workspaces";
 import { tallyAgents, workspaceNodeIds, type AgentTally } from "./agentState";
@@ -30,44 +30,13 @@ function useCounted() {
 }
 
 /**
- * The counts of the workspace on screen: the rail's waiting pip and the title bar's Working count read the same
+ * The counts of the workspace on screen: the title bar's Working count reads these
  * numbers. The Agents dropdown's filters count more: every canvas of the open project (sessionsView.ts). Fleets and
  * Managers count like any agent, only while they work or wait; plain shells and agents that exited never.
  */
 export function useWorkspaceAgentCounts(): AgentTally {
   const { ids, nodes, statuses, activities, subagents } = useCounted();
   return tallyAgents(ids, nodes, statuses, activities, subagents);
-}
-
-/** One of the agents the title bar's count counts. */
-export interface WorkingAgent {
-  id: string;
-  name: string;
-  /** The node it stands on: its own, or the one of the agent that runs it. */
-  nodeId: string;
-  /** A sub-agent's card. */
-  elementId?: string;
-  /** A sub-agent's: the name of the agent that runs it. */
-  under?: string;
-  /** The step it declared and is on. */
-  step?: string;
-  since?: number;
-}
-
-/** The agents at work on the canvas, one row each, as many as the count says: an agent, then its running sub-agents. */
-export function useWorkingAgents(): WorkingAgent[] {
-  const { ids, nodes, statuses, activities, subagents } = useCounted();
-  return ids.flatMap((id) => {
-    const own = tallyAgents([id], nodes, statuses, activities);
-    if (own.active === 0) return [];
-    const name = nodeNameOf(nodes[id]);
-    const step = sessionOf(nodes[id])?.steps?.find((s) => s.state === "en_cours")?.title;
-    const rows: WorkingAgent[] = own.working ? [{ id, nodeId: id, name, step, since: activities[id]?.since }] : [];
-    for (const sub of subagents[id] ?? []) {
-      if (sub.state === "working") rows.push({ id: sub.id, nodeId: id, elementId: sub.elementId, name: sub.name, under: name });
-    }
-    return rows;
-  });
 }
 
 /** The agents at work in a workspace, on screen or not: a tab's badge. */

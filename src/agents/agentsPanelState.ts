@@ -49,7 +49,7 @@ export async function loadAgentsPanel(width = window.innerWidth) {
 
 /** The person's choice, saved; it also ends a fold a work window made (the person's choice wins). */
 export function setAgentsPanel(open: boolean) {
-  // Reopened from the rail, the panel shows this project's agents, everyone: neither the other tab nor a filter left
+  // Reopened, the panel shows this project's agents, everyone: neither the other tab nor a filter left
   // by a counter is remembered.
   agentsPanelStore.setState((s) => (open && !s.open ? { open, held: false, view: "agents", filter: "all" } : { open, held: false }));
   void setSetting(AGENTS_PANEL_KEY, open ? "open" : "closed").catch((error: unknown) => {
@@ -58,7 +58,7 @@ export function setAgentsPanel(open: boolean) {
 }
 
 /**
- * A work window (the review panel, the git window, Code Studio, Notes) came up: an open panel folds to its rail badge
+ * A work window (the review panel, the git window, Code Studio, Notes) came up: an open panel folds
  * and remembers to come back. Not saved: the saved setting stays what the person chose.
  */
 export function holdAgentsPanel() {
