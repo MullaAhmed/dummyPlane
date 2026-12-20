@@ -3,11 +3,12 @@
 //!
 //! Every kit's settings go through `settings`: the delete guard and the judge of the engine's own tools, their
 //! denials, and the refusal of Claude's built-in sub-agents. What a kit adds can only add to that. The guard's address
-//! changes at each start of the app, and a hook that cannot be reached lets the call run: so every kit is written
-//! again before the engine starts (`rewrite_all`). Claude runs a chat whose settings file is empty or cut short, with
-//! no hook and no denial: a file is written whole or not at all (`put`), and one that cannot be written stays only
-//! while it holds this run's address (`settle`). A missing file stops the chat. What a chat's agent is told is fixed
-//! at its first start: the engine resumes a thread with it.
+//! changes at each start of the app, and a hook that cannot be reached lets the call run: so before the engine starts
+//! every kit loses its settings file (`stale`) and the engine forgets its instances (`forget_instances`), and a kit is
+//! written again when a chat of it is opened (`rewrite`). Claude runs a chat whose settings file is empty or cut short,
+//! with no hook and no denial: a file is written whole or not at all (`put`), and one that cannot be written stays
+//! only while it holds this run's address (`settle`). A missing file stops the chat. What a chat's agent is told is
+//! fixed at its first start: the engine resumes a thread with it.
 
 use std::fs;
 use std::io;
@@ -26,7 +27,7 @@ use super::extensions::{self, ExtensionChoice, Places};
 use super::extras::{self, ClaudeExtras, Pick};
 use super::hooks_server::{ASKED_TOOLS, CHAT_HEADER, manager_hook_url};
 use super::mode_gate;
-use super::presets::{self, Locate, PresetLaunch};
+use super::presets::{self, Locate, MissingKind, PresetLaunch};
 use crate::skills::PLUGIN_NAME;
 
 /// What the engine sets in the environment of each chat's Claude: the chat's id.
@@ -39,6 +40,9 @@ const PLUGIN_FOLDER: &str = "skills";
 const MCP_FILE: &str = "mcp.json";
 /// dummyPlane's own server, as settings and MCP files name it.
 const OWN_SERVER: &str = "dummyplane";
+/// The engine hands claude the content of the settings file on its command line, which Windows cuts at 32,767
+/// characters, and a cut file runs with no guard. Room is left for the engine's own arguments.
+const SETTINGS_LIMIT: usize = 24_000;
 /// What a kit may set besides denials: nothing else of what it brings is kept.
 const ADDABLE: [&str; 4] = [
     "skillOverrides",
@@ -58,6 +62,8 @@ pub struct Choices {
     pub extras: Option<Pick>,
     pub preset: Option<PresetLaunch>,
     pub output_style: Option<String>,
+    /// What the person said to start without, `kind:name`.
+    pub skip: Vec<String>,
 }
 
 impl Choices {
@@ -81,18 +87,91 @@ pub struct Added {
     pub rules: Option<String>,
 }
 
+/// One thing a chat was given that is not there to give.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Item {
+    /// `skill`, `plugin`, `mcpServer` or `subagent`.
+    pub kind: &'static str,
+    pub name: String,
+}
+
+/// Why a chat's choices cannot be applied: what is missing, or another reason in words.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Refused {
+    pub missing: Vec<Item>,
+    pub why: Option<String>,
+}
+
+impl Refused {
+    fn because(why: impl Into<String>) -> Self {
+        Self {
+            why: Some(why.into()),
+            ..Self::default()
+        }
+    }
+}
+
+/// The names of a spawner's pick that this folder and profile do not have, or may not turn on.
+fn not_installed(pick: &Pick, places: &Places) -> Vec<Item> {
+    let installed = extras::claude_installed(places);
+    [
+        ("skill", &pick.skills, &installed.skills),
+        ("mcpServer", &pick.mcp_servers, &installed.mcp_servers),
+        ("plugin", &pick.plugins, &installed.plugins),
+    ]
+    .into_iter()
+    .flat_map(|(kind, names, listed)| {
+        names.iter().flatten().filter_map(move |name| {
+            let there = listed
+                .iter()
+                .any(|item| item.locked.is_none() && item.name == *name);
+            (!there && !name.eq_ignore_ascii_case(OWN_SERVER)).then(|| Item {
+                kind,
+                name: name.clone(),
+            })
+        })
+    })
+    .collect()
+}
+
 /// `choices` applied as `commands::agents::hooks_for` applies a terminal's: the preset's sets, the person's switches,
-/// the spawner's pick, the output style. An error names what cannot be applied: the chat does not start without it.
-pub fn applied(choices: &Choices, locate: Locate) -> Result<Added, String> {
+/// the spawner's pick, the output style. Refused when something chosen is missing and the person has not said to start
+/// without it: a chat does not start with less than it was given unasked.
+pub fn applied(choices: &Choices, locate: Locate) -> Result<Added, Refused> {
     let places = Places::of(&choices.cwd, choices.config_dir.as_deref())
-        .ok_or_else(|| "no Claude config folder".to_string())?;
+        .ok_or_else(|| Refused::because("no Claude config folder"))?;
     let pick = choices.extras.as_ref().filter(|pick| !pick.is_empty());
     let own = choices.extensions.as_ref();
     let preset = choices
         .preset
         .as_ref()
         .map(|preset| presets::for_claude(preset, pick, own, &places, locate))
-        .transpose()?;
+        .transpose()
+        .map_err(Refused::because)?;
+    let mut missing = pick.map_or_else(Vec::new, |pick| not_installed(pick, &places));
+    for one in preset.iter().flat_map(|applied| &applied.missing) {
+        let kind = match one.kind {
+            MissingKind::Skill => "skill",
+            MissingKind::Plugin => "plugin",
+            MissingKind::McpServer => "mcpServer",
+            MissingKind::Subagent => "subagent",
+        };
+        let item = Item {
+            kind,
+            name: one.name.clone(),
+        };
+        if !missing.contains(&item) {
+            missing.push(item);
+        }
+    }
+    missing.retain(|item| {
+        !choices
+            .skip
+            .contains(&format!("{}:{}", item.kind, item.name))
+    });
+    if !missing.is_empty() {
+        return Err(Refused { missing, why: None });
+    }
     let choice = preset.as_ref().map(|applied| &applied.choice).or(own);
     let mut patch = choice.and_then(|choice| extensions::settings_patch(choice, &places));
     let picked = match (preset.as_ref(), pick) {
@@ -101,7 +180,9 @@ pub fn applied(choices: &Choices, locate: Locate) -> Result<Added, String> {
             servers: Some(preset.servers.clone()),
             chrome: preset.chrome,
         },
-        (None, Some(pick)) => extras::for_claude(pick, choice, &places)?,
+        (None, Some(pick)) => {
+            extras::for_claude(pick, choice, &places).map_err(Refused::because)?
+        }
         (None, None) => ClaudeExtras::default(),
     };
     if let Some(more) = &picked.settings {
@@ -325,6 +406,106 @@ fn ensure_plugin(folder: &Path) -> io::Result<()> {
     put(&manifest, named.to_string().as_bytes())
 }
 
+/// A settings file's length as a command line holds it, its quotes escaped.
+fn on_a_command_line(settings: &Value) -> usize {
+    let text = settings.to_string();
+    text.len() + text.chars().filter(|c| matches!(c, '"' | '\\')).count()
+}
+
+/// Why a kit was not written, as the interface reads it: a refusal of its choices keeps its code.
+pub fn failed(what: &str, why: impl std::fmt::Display) -> String {
+    let why = why.to_string();
+    if why.starts_with("engine-choices:") {
+        why
+    } else {
+        format!("engine-failed: {what}: {why}")
+    }
+}
+
+/// The files under `dir`, from it.
+fn files_under(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    let mut folders = vec![PathBuf::new()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(dir.join(&folder))? {
+            let entry = entry?;
+            let file = folder.join(entry.file_name());
+            if entry.file_type()?.is_dir() {
+                folders.push(file);
+            } else {
+                found.push(file);
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// The folders in `dir`; none when it is not there.
+fn folders_in(dir: &Path) -> Vec<std::ffi::OsString> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name())
+        .collect()
+}
+
+/// Writes under `to` what `from` holds that differs, each file whole (`put`).
+fn put_tree(from: &Path, to: &Path) -> io::Result<()> {
+    for file in files_under(from)? {
+        let target = to.join(&file);
+        if let Some(folder) = target.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        put(&target, &fs::read(from.join(&file))?)?;
+    }
+    Ok(())
+}
+
+/// Makes the kit's plugin folder `live` hold the skills `staged` does (`skills::session_plugin`), so that a chat at work
+/// reads no half file and finds no skill half there: only what differs is written, a new skill comes in by one rename,
+/// and one that is gone leaves by one.
+pub fn sync_plugin(staged: Option<&Path>, live: &Path) -> io::Result<()> {
+    ensure_plugin(live)?;
+    let skills = live.join("skills");
+    fs::create_dir_all(&skills)?;
+    let from = staged.map(|staged| staged.join("skills"));
+    let wanted = from.as_deref().map(folders_in).unwrap_or_default();
+    for name in &wanted {
+        let Some(source) = from.as_ref().map(|from| from.join(name)) else {
+            continue;
+        };
+        let target = skills.join(name);
+        if !target.is_dir() {
+            let beside = live.join(format!(".new-{}", uuid::Uuid::new_v4()));
+            put_tree(&source, &beside)?;
+            fs::rename(&beside, &target)?;
+            continue;
+        }
+        put_tree(&source, &target)?;
+        let kept = files_under(&source)?;
+        for file in files_under(&target)? {
+            if !kept.contains(&file) {
+                fs::remove_file(target.join(file))?;
+            }
+        }
+    }
+    for name in folders_in(&skills) {
+        if wanted.contains(&name) {
+            continue;
+        }
+        let gone = live.join(format!(".gone-{}", uuid::Uuid::new_v4()));
+        // A chat that reads it this instant keeps it: it goes at the next opening.
+        match fs::rename(skills.join(&name), &gone) {
+            Ok(()) => fs::remove_dir_all(&gone)?,
+            Err(err) => log::warn!("skill {} not removed yet: {err}", name.display()),
+        }
+    }
+    Ok(())
+}
+
 /// Writes kit `spec` under `kits`, holding `composed`. The project's skills are copied into `plugin_folder` before
 /// this.
 pub fn write(
@@ -337,11 +518,13 @@ pub fn write(
     let dir = kits.join(&id);
     fs::create_dir_all(&dir)?;
     let file = dir.join(SETTINGS_FILE);
-    put_settings(
-        &file,
-        &settings(guard_url, spec.manager, composed.added.as_ref()),
-        guard_url,
-    )?;
+    let held = settings(guard_url, spec.manager, composed.added.as_ref());
+    if on_a_command_line(&held) > SETTINGS_LIMIT {
+        let refused = Refused::because("too many choices to start a chat with: choose fewer");
+        let told = serde_json::to_string(&refused)?;
+        return Err(io::Error::other(format!("engine-choices: {told}")));
+    }
+    put_settings(&file, &held, guard_url)?;
     let mcp = dir.join(MCP_FILE);
     let mcp = match &composed.servers {
         Some(servers) => {
@@ -370,53 +553,74 @@ pub fn write(
     })
 }
 
-/// Writes every kit anew, before the engine starts; answers those written. `compose` gives what a kit holds, its
-/// skills copied. An error means a settings file is left that holds an old address.
-pub fn rewrite_all(
-    kits: &Path,
-    guard_url: &str,
-    mut compose: impl FnMut(&KitSpec) -> Result<Composed, String>,
-) -> Result<Vec<KitFiles>, String> {
-    let wrong = |path: &Path, err: io::Error| format!("engine-failed: {}: {err}", path.display());
-    let entries = match fs::read_dir(kits) {
-        Ok(entries) => entries,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(err) => return Err(wrong(kits, err)),
+/// The ids of the kits there are.
+pub fn ids(kits: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(kits) else {
+        return Vec::new();
     };
-    let mut written = Vec::new();
-    for entry in entries {
-        let dir = entry.map_err(|err| wrong(kits, err))?.path();
-        if !dir.is_dir() {
-            continue;
-        }
-        let kit = fs::read(dir.join(SPEC_FILE))
-            .and_then(|bytes| Ok(serde_json::from_slice::<KitSpec>(&bytes)?))
-            .and_then(|spec| {
-                if dir.file_name() != Some(spec.id().as_ref()) {
-                    return Err(io::Error::other("its choices are not its name's"));
-                }
-                let composed = compose(&spec).map_err(io::Error::other)?;
-                write(kits, &spec, guard_url, &composed)
-            });
-        match kit {
-            Ok(kit) => written.push(kit),
-            Err(err) => {
-                let file = dir.join(SETTINGS_FILE);
-                log::error!("the kit {} is not written again: {err}", dir.display());
-                // Kept only if it asks at this run's address: else removed, and its chats cannot start.
-                if settle(&file, guard_url, Err(err)).is_err()
-                    && file.exists()
-                    && !asks_here(&file, guard_url)
-                {
-                    return Err(wrong(
-                        &file,
-                        io::Error::other("an old file cannot be removed"),
-                    ));
-                }
+    entries
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|id| id.starts_with(PREFIX))
+        .collect()
+}
+
+/// Takes every kit's settings file away before the engine starts: each holds an old guard address. An error means one
+/// is left.
+pub fn stale(kits: &Path) -> Result<(), String> {
+    for id in ids(kits) {
+        let file = kits.join(id).join(SETTINGS_FILE);
+        match fs::remove_file(&file) {
+            Err(err) if err.kind() != io::ErrorKind::NotFound => {
+                return Err(format!("engine-failed: {}: {err}", file.display()));
             }
+            _ => {}
         }
     }
-    Ok(written)
+    Ok(())
+}
+
+/// Takes the kits' instances out of the engine's settings file, before it starts: the engine looks at each instance it
+/// holds at every start, and a kit is registered again when a chat of it is opened.
+pub fn forget_instances(file: &Path) -> io::Result<()> {
+    let bytes = match fs::read(file) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err),
+    };
+    let mut held: Value = serde_json::from_slice(&bytes)?;
+    let Some(instances) = held["providerInstances"].as_object_mut() else {
+        return Ok(());
+    };
+    let before = instances.len();
+    instances.retain(|id, _| !id.starts_with(PREFIX));
+    if instances.len() == before {
+        return Ok(());
+    }
+    put(file, &serde_json::to_vec_pretty(&held)?)
+}
+
+/// The kit `id` written again from its own record, for a chat of it that is opened. `compose` gives what it holds.
+pub fn rewrite(
+    kits: &Path,
+    id: &str,
+    guard_url: &str,
+    compose: impl FnOnce(&KitSpec) -> Result<Composed, String>,
+) -> Result<KitFiles, String> {
+    let wrong = |why: String| failed(&format!("the kit {id}"), why);
+    let dir = kits.join(id);
+    if !id.starts_with(PREFIX) || ids(kits).iter().all(|known| known != id) {
+        return Err(wrong("there is no such kit".into()));
+    }
+    let spec = fs::read(dir.join(SPEC_FILE))
+        .and_then(|bytes| Ok(serde_json::from_slice::<KitSpec>(&bytes)?))
+        .map_err(|err| wrong(err.to_string()))?;
+    if spec.id() != id {
+        return Err(wrong("its choices are not its name's".into()));
+    }
+    let composed = compose(&spec)?;
+    write(kits, &spec, guard_url, &composed).map_err(|err| wrong(err.to_string()))
 }
 
 /// Removes the kits no chat uses any more: every one not in `used`. Answers their ids.
@@ -526,30 +730,98 @@ mod tests {
     }
 
     #[test]
-    fn a_start_writes_each_kit_again_and_one_it_cannot_loses_its_settings() {
+    fn a_start_takes_every_settings_file_away_and_an_opened_kit_is_written_again() {
         let dir = tempfile::tempdir().unwrap();
         let kits = dir.path();
+        let spec = |project: &str| KitSpec {
+            manager: false,
+            project: Some(project.into()),
+            choices: None,
+        };
+        let old = "http://127.0.0.1:1/g?t=old";
+        let one = write(kits, &spec("/one"), old, &told("before")).unwrap();
+        let other = write(kits, &spec("/other"), old, &told("before")).unwrap();
+
+        stale(kits).unwrap();
+        assert!(!Path::new(&one.settings).exists() && !Path::new(&other.settings).exists());
+
+        let new = "http://127.0.0.1:2/g?t=new";
+        let again = rewrite(kits, &one.instance_id, new, |_| Ok(told("after"))).unwrap();
+        assert_eq!(again, one);
+        assert!(fs::read_to_string(&one.settings).unwrap().contains("t=new"));
+        assert_eq!(fs::read_to_string(&one.prompt).unwrap(), "after");
+        assert!(!Path::new(&other.settings).exists());
+        assert_eq!(
+            rewrite(kits, &other.instance_id, new, |_| Err("gone".into())),
+            Err("gone".into())
+        );
+        assert!(!Path::new(&other.settings).exists());
+        assert!(rewrite(kits, "dp-none", new, |_| Ok(told("x"))).is_err());
+    }
+
+    #[test]
+    fn the_engine_s_settings_lose_the_kits_instances_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        forget_instances(&file).unwrap();
+        fs::write(
+            &file,
+            r#"{"a":1,"providerInstances":{"claudeAgent":{},"dp-1":{},"dp-2":{}}}"#,
+        )
+        .unwrap();
+        forget_instances(&file).unwrap();
+        let held: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        assert_eq!(
+            held,
+            json!({ "a": 1, "providerInstances": { "claudeAgent": {} } })
+        );
+    }
+
+    #[test]
+    fn choices_too_long_for_a_command_line_are_refused_not_cut() {
+        let dir = tempfile::tempdir().unwrap();
         let spec = KitSpec {
             manager: false,
             project: None,
             choices: None,
         };
-        let first = write(kits, &spec, "http://127.0.0.1:1/g?t=old", &told("before")).unwrap();
-        let broken = kits.join("dp-broken");
-        fs::create_dir_all(&broken).unwrap();
-        fs::write(broken.join(SPEC_FILE), "{").unwrap();
-        fs::write(broken.join(SETTINGS_FILE), "{}").unwrap();
-
-        let written = rewrite_all(kits, "http://127.0.0.1:2/g?t=new", |_| Ok(told("after")));
-
-        assert_eq!(written.unwrap(), std::slice::from_ref(&first));
+        let off: Map<String, Value> = (0..1_000)
+            .map(|n| (format!("a-skill-of-some-name-{n}"), json!("off")))
+            .collect();
+        let composed = Composed {
+            added: Some(json!({ "skillOverrides": off })),
+            ..Composed::default()
+        };
+        let refused = write(dir.path(), &spec, URL, &composed).unwrap_err();
         assert!(
-            fs::read_to_string(&first.settings)
-                .unwrap()
-                .contains("t=new")
+            refused.to_string().starts_with("engine-choices:"),
+            "{refused}"
         );
-        assert_eq!(fs::read_to_string(&first.prompt).unwrap(), "after");
-        assert!(!broken.join(SETTINGS_FILE).exists());
+        assert!(write(dir.path(), &spec, URL, &told("few")).is_ok());
+    }
+
+    #[test]
+    fn a_pick_that_is_missing_is_named_and_left_out_only_when_the_person_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut choices = Choices {
+            cwd: dir.path().join("work"),
+            config_dir: Some(dir.path().join("claude")),
+            extras: Some(Pick {
+                skills: Some(vec!["review".into()]),
+                ..Pick::default()
+            }),
+            ..Choices::default()
+        };
+        let refused = applied(&choices, &|_| None).unwrap_err();
+        assert_eq!(
+            refused.missing,
+            [Item {
+                kind: "skill",
+                name: "review".into()
+            }]
+        );
+        choices.skip = vec!["skill:review".into()];
+        assert!(applied(&choices, &|_| None).is_ok());
     }
 
     #[test]
@@ -563,6 +835,48 @@ mod tests {
         assert!(settle(&file, "http://127.0.0.1:2/g?t=new", failed()).is_err() && !file.exists());
         fs::write(&file, r#"{"hooks":{"PreToolUse":["#).unwrap();
         assert!(settle(&file, URL, failed()).is_err() && !file.exists());
+    }
+
+    #[test]
+    fn skills_are_brought_up_to_date_without_the_folder_ever_going() {
+        let dir = tempfile::tempdir().unwrap();
+        let (staged, live) = (dir.path().join("staged"), dir.path().join("live"));
+        let put_skill = |root: &Path, file: &str, words: &str| {
+            let path = root.join("skills").join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, words).unwrap();
+        };
+        put_skill(&staged, "one/SKILL.md", "1");
+        put_skill(&staged, "one/notes.md", "n");
+        put_skill(&staged, "two/SKILL.md", "2");
+        sync_plugin(Some(&staged), &live).unwrap();
+        assert_eq!(
+            fs::read_to_string(live.join("skills/two/SKILL.md")).unwrap(),
+            "2"
+        );
+
+        fs::remove_dir_all(staged.join("skills/two")).unwrap();
+        fs::remove_file(staged.join("skills/one/notes.md")).unwrap();
+        put_skill(&staged, "one/SKILL.md", "changed");
+        put_skill(&staged, "three/deep/SKILL.md", "3");
+        sync_plugin(Some(&staged), &live).unwrap();
+
+        let mut held = files_under(&live.join("skills")).unwrap();
+        held.sort();
+        assert_eq!(
+            held,
+            [
+                PathBuf::from("one").join("SKILL.md"),
+                PathBuf::from("three").join("deep").join("SKILL.md")
+            ]
+        );
+        assert_eq!(
+            fs::read_to_string(live.join("skills/one/SKILL.md")).unwrap(),
+            "changed"
+        );
+        sync_plugin(None, &live).unwrap();
+        assert!(files_under(&live.join("skills")).unwrap().is_empty());
+        assert!(live.join(".claude-plugin/plugin.json").is_file());
     }
 
     #[test]
@@ -599,35 +913,6 @@ mod tests {
             prompt: prompt.into(),
             ..Composed::default()
         }
-    }
-
-    #[test]
-    fn a_kit_whose_choice_cannot_be_applied_is_left_without_settings_and_the_others_are_written() {
-        let dir = tempfile::tempdir().unwrap();
-        let kits = dir.path();
-        let spec = |project: &str| KitSpec {
-            manager: false,
-            project: Some(project.into()),
-            choices: None,
-        };
-        let old = "http://127.0.0.1:1/g?t=old";
-        let good = write(kits, &spec("/good"), old, &told("before")).unwrap();
-        let gone = write(kits, &spec("/gone"), old, &told("before")).unwrap();
-
-        let written = rewrite_all(kits, "http://127.0.0.1:2/g?t=new", |kit| {
-            if kit.project == spec("/gone").project {
-                return Err("its plugin is gone".into());
-            }
-            Ok(told("after"))
-        });
-
-        assert_eq!(written.unwrap(), std::slice::from_ref(&good));
-        assert!(!Path::new(&gone.settings).exists());
-        assert!(
-            fs::read_to_string(&good.settings)
-                .unwrap()
-                .contains("t=new")
-        );
     }
 
     #[test]

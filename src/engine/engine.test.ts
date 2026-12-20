@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 import type { EngineInfo } from "@/ipc/engine";
 import type { EngineConnection, EngineStream } from "./connection";
 
-const mocks = vi.hoisted(() => ({ engineChatKit: vi.fn(), engineSweepKits: vi.fn(), engineStart: vi.fn(), engineGet: vi.fn(), connectEngine: vi.fn() }));
-vi.mock("@/ipc/engine", () => ({ engineStart: mocks.engineStart, engineGet: mocks.engineGet, engineChatKit: mocks.engineChatKit, engineSweepKits: mocks.engineSweepKits }));
+const mocks = vi.hoisted(() => ({ engineChatKit: vi.fn(), engineSweepKits: vi.fn(), engineWriteKit: vi.fn(), engineStart: vi.fn(), engineGet: vi.fn(), connectEngine: vi.fn() }));
+vi.mock("@/ipc/engine", () => ({ engineStart: mocks.engineStart, engineGet: mocks.engineGet, engineChatKit: mocks.engineChatKit, engineSweepKits: mocks.engineSweepKits, engineWriteKit: mocks.engineWriteKit }));
 vi.mock("./client", () => ({ connectEngine: mocks.connectEngine }));
 
 type EngineModule = typeof import("./engine");
@@ -92,6 +92,7 @@ beforeEach(async () => {
   mocks.connectEngine.mockReset();
   mocks.engineChatKit.mockReset();
   mocks.engineSweepKits.mockReset().mockResolvedValue([]);
+  mocks.engineWriteKit.mockReset();
   engine = await import("./engine");
 });
 
@@ -234,26 +235,41 @@ describe("kits", () => {
   const kit = (instanceId: string) => ({ instanceId, settings: `C:/k/${instanceId}/settings.json`, prompt: `C:/k/${instanceId}/prompt.md`, plugins: `C:/k/${instanceId}/skills`, mcp: null });
   const thread = (id: string, instanceId: string) => ({ id, modelSelection: { instanceId } });
 
-  it("registers the kits written at the start, and removes only those no thread is on, archived ones included", async () => {
+  it("removes only the kits no thread is on, archived ones included, and registers none that nothing uses", async () => {
     const connection = new FakeConnection();
     connection.shell = [{ kind: "snapshot", snapshot: { snapshotSequence: 1, projects: [], threads: [thread("a", "dp-open")] } }];
     connection.answers.set("orchestration.getArchivedShellSnapshot", () => Promise.resolve({ threads: [thread("b", "dp-archived")] }));
     connection.answers.set("server.getSettings", () => Promise.resolve({ providerInstances: { claudeAgent: {}, "dp-gone": {} } }));
-    mocks.engineStart.mockResolvedValue({ ...INFO, kits: [kit("dp-open"), kit("dp-archived"), kit("dp-unused")] });
+    mocks.engineStart.mockResolvedValue({ ...INFO, kits: ["dp-open", "dp-archived", "dp-unused"] });
     mocks.connectEngine.mockResolvedValueOnce(connection);
     await engine.ensureEngine();
     await vi.waitFor(() => expect(mocks.engineSweepKits).toHaveBeenCalled());
     const mutations = connection.calls.flatMap(({ payload }) => (payload as { providerInstanceMutation?: { operation: string; instanceId: string } }).providerInstanceMutation ?? []);
-    expect(mutations.filter((one) => one.operation === "upsert").map((one) => one.instanceId)).toEqual(["claudeAgent", "dp-open", "dp-archived", "dp-unused"]);
-    expect(mutations.filter((one) => one.operation === "remove").map((one) => one.instanceId).sort()).toEqual(["dp-gone", "dp-unused"]);
+    expect(mutations.filter((one) => one.operation === "upsert").map((one) => one.instanceId)).toEqual(["claudeAgent"]);
+    expect(mutations.filter((one) => one.operation === "remove").map((one) => one.instanceId)).toEqual(["dp-gone"]);
     expect(mocks.engineSweepKits).toHaveBeenCalledWith(["dp-open", "dp-archived"]);
+  });
+
+  it("registers the kits of the chats on a canvas at the start, and each other one once, before its turn", async () => {
+    const { nodesStore } = await import("@/store/nodes");
+    const card = (id: string, instance: string) => [id, { workspaceId: "w", kind: "terminal", payload: { title: id, agent: "claude", engine: { threadId: id, model: "m", instance } } }];
+    nodesStore.setState({ nodes: Object.fromEntries([card("a", "dp-1"), card("b", "dp-1")]) as never });
+    mocks.engineWriteKit.mockImplementation(async (id: string) => kit(id));
+    const connection = new FakeConnection();
+    mocks.engineStart.mockResolvedValue(INFO);
+    mocks.connectEngine.mockResolvedValueOnce(connection);
+    await engine.ensureEngine();
+    await Promise.all([engine.ensureKit(connection, "dp-1"), engine.ensureKit(connection, "dp-2"), engine.ensureKit(connection, "dp-2"), engine.ensureKit(connection, "claudeAgent"), engine.ensureKit(connection, undefined)]);
+    expect(mocks.engineWriteKit.mock.calls.map(([id]) => id)).toEqual(["dp-1", "dp-2"]);
+    const mutations = connection.calls.flatMap(({ payload }) => (payload as { providerInstanceMutation?: { instanceId: string } }).providerInstanceMutation ?? []);
+    expect(mutations.map((one) => one.instanceId)).toEqual(["claudeAgent", "dp-1", "dp-2"]);
   });
 
   it("removes nothing on a list that is no snapshot", async () => {
     const connection = new FakeConnection();
     connection.shell = [{ kind: "event", sequence: 3 }];
     connection.answers.set("orchestration.getArchivedShellSnapshot", () => Promise.resolve({ threads: [] }));
-    mocks.engineStart.mockResolvedValue({ ...INFO, kits: [kit("dp-kept")] });
+    mocks.engineStart.mockResolvedValue({ ...INFO, kits: ["dp-kept"] });
     mocks.connectEngine.mockResolvedValueOnce(connection);
     await engine.ensureEngine();
     await vi.waitFor(() => expect(connection.streams).toHaveLength(1));
@@ -265,7 +281,7 @@ describe("kits", () => {
     const connection = new FakeConnection();
     connection.shell = [{ kind: "snapshot", snapshot: { snapshotSequence: 1, projects: [], threads: [] } }];
     connection.answers.set("orchestration.getArchivedShellSnapshot", () => Promise.reject(new Error("busy")));
-    mocks.engineStart.mockResolvedValue({ ...INFO, kits: [kit("dp-kept")] });
+    mocks.engineStart.mockResolvedValue({ ...INFO, kits: ["dp-kept"] });
     mocks.connectEngine.mockResolvedValueOnce(connection);
     await engine.ensureEngine();
     await vi.waitFor(() => expect(connection.streams).toHaveLength(1));

@@ -4,18 +4,18 @@ import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { chatAgentState, forgetChat, reflectChat } from "./agentState";
 import { chatOf, chatStore, sendingOf, type ChatLink } from "./chatStore";
-import { messageOf, type EngineCallError } from "./connection";
+import { type EngineConnection, messageOf, type EngineCallError } from "./connection";
 import { dropFiles, filesToSend, forgetFiles, giveBackFiles } from "./chatFiles";
 import { waitingOn } from "./chatView";
 import { modeSettings } from "./chatMode";
-import { chatKit, ensureProject, modelSelection } from "./engine";
-import { chatChoices } from "./together/choices";
+import { chatKit, ensureKit, ensureProject, modelSelection } from "./engine";
+import { chatChoices, leaveOut, refusalIn, setRefusal } from "./together/choices";
 import { workplaceOf, type Workplace } from "./workplace";
 import { followStream } from "./follow";
 import { engineGetting } from "./getting";
 import { engineLink } from "./link";
 import { engineMessages } from "./messages";
-import { activeRun, applyItem, emptyChat, holdsMessage, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed, withUnsent } from "./reducer";
+import { isSettled, activeRun, applyItem, emptyChat, holdsMessage, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed, withUnsent } from "./reducer";
 import { callCut, confirmed, discard, notArrived, send, sendAgain as again, snapshotCame, type MessageIds, type SentFile, type SentMessage } from "./sentMessages";
 import type { EngineLink } from "./supervisor";
 
@@ -137,6 +137,64 @@ async function tellToStop(threadId: string) {
   }
   if (toStop.get(threadId) === commandId) toStop.delete(threadId);
 }
+
+/** The instance a turn of the chat runs on: the engine's word for its thread, else the one it was launched on. */
+function instanceOf(nodeId: string): string | undefined {
+  const held = (chatOf(nodeId).records.thread?.modelSelection as { instanceId?: unknown } | undefined)?.instanceId;
+  return typeof held === "string" ? held : terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.instance;
+}
+
+/** Registers the chat's kit, and keeps why it could not be for the chat to say (`./together/choices.ts`). */
+async function registerFor({ nodeId }: Session, connection: EngineConnection, instance = instanceOf(nodeId)): Promise<string | null> {
+  try {
+    await ensureKit(connection, instance);
+    setRefusal(nodeId, null);
+    return null;
+  } catch (error) {
+    const refusal = refusalIn(error);
+    setRefusal(nodeId, refusal);
+    return refusal?.text ?? messageOf(error);
+  }
+}
+
+/** Rejects unless the engine knows the kit chat `nodeId` runs on: for a turn started outside its session (a line). */
+export async function kitReady(nodeId: string): Promise<void> {
+  const { connection } = engineLink;
+  if (connection) await ensureKit(connection, instanceOf(nodeId));
+}
+
+/**
+ * After the person chose again for a chat (its card's skills, servers, plugins, preset): a chat not launched takes them
+ * at its first message; a launched one is moved to their kit, once at rest (the engine ends a run whose Claude it
+ * changes). False when it could not be, with why kept for the chat to say.
+ */
+export async function applyChoices(nodeId: string): Promise<boolean> {
+  const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
+  const engine = payload?.engine;
+  if (!payload || !engine) return false;
+  setRefusal(nodeId, null);
+  if (!engine.launched && !chatOf(nodeId).launched) return true;
+  const { connection } = engineLink;
+  if (!connection || Object.values(chatOf(nodeId).runs).some((run) => !run.held && !isSettled(run.status))) return false;
+  try {
+    const instance = await chatKit(connection, nodeId, payload.cwd, payload.role === "manager", await chatChoices(nodeId, payload));
+    if (instance !== instanceOf(nodeId)) {
+      const selection = modelSelection(engine.model, instance, engine.effort);
+      await connection.call("orchestration.dispatchCommand", { type: "provider.switch", commandId: crypto.randomUUID(), threadId: engine.threadId, modelSelection: selection });
+    }
+    const now = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
+    if (now) nodesStore.getState().update(nodeId, { engine: { ...now, instance } });
+    return true;
+  } catch (error) {
+    const refusal = refusalIn(error);
+    setRefusal(nodeId, refusal);
+    if (!refusal) console.warn("the chat's choices were not applied", error);
+    return false;
+  }
+}
+
+/** Starts chat `nodeId` without what it was refused for. */
+export const startWithout = async (nodeId: string): Promise<boolean> => leaveOut(nodeId) && applyChoices(nodeId);
 
 /** Opens the chat of `nodeId` once: the engine, its project for the folder, the thread bound to the node, its stream. */
 export function openChat(nodeId: string, payload: TerminalPayload) {
@@ -282,6 +340,9 @@ async function setUp(session: Session) {
     await engineBindChat(session.nodeId, session.threadId, session.cwd);
     if (gone()) return;
     session.projectId = projectId;
+    // Its kit, before a turn can start on it; one that cannot be is said, and the conversation still reads.
+    await registerFor(session, connection);
+    if (gone()) return;
     follow(session);
   } catch (error) {
     if (!gone()) chatStore.getState().setLink(session.nodeId, { state: "error", message: messageOf(error) });
@@ -316,7 +377,11 @@ function follow(session: Session) {
       const whole = !chatOf(nodeId).missed;
       update(nodeId, (chat) => applyItem(chat, item));
       settleSent(session, kind === "snapshot");
-      if (kind === "snapshot") remember(session);
+      if (kind === "snapshot") {
+        remember(session);
+        // A chat from the list has no kit on its card: the thread says which, registered before a turn can start.
+        if (engineLink.connection) void registerFor(session, engineLink.connection);
+      }
       ready();
       // A piece of live text was lost: the thread is read again, whole.
       if (whole && chatOf(nodeId).missed) readAgain(session);
@@ -396,9 +461,17 @@ async function deliver(session: Session, message: Outgoing, how: How, onCut: () 
   if (!live) return messages(engineMessages).notSent;
   const { connection } = live;
   try {
-    await (chatOf(session.nodeId).launched ? dispatch(live, message, how) : launch(live, message, how));
+    const launched = chatOf(session.nodeId).launched;
+    const refused = launched ? await registerFor(session, connection) : null;
+    if (refused) return refused;
+    await (launched ? dispatch(live, message, how) : launch(live, message, how));
     return null;
   } catch (error) {
+    const refusal = refusalIn(error);
+    if (refusal) {
+      setRefusal(session.nodeId, refusal);
+      return refusal.text;
+    }
     if (session.over) return messageOf(error);
     // The thread's launch by another message, which this one waited for, can have been cut as well.
     if (!connection.closed) return messageOf(error);
@@ -434,6 +507,7 @@ async function launch(live: Live, message: Outgoing, how: How): Promise<void> {
       });
       const engine = terminalOf(nodesStore.getState().nodes[session.nodeId])?.engine;
       if (engine) nodesStore.getState().update(session.nodeId, { engine: { ...engine, instance } });
+      setRefusal(session.nodeId, null);
     })
     .catch((error: unknown) => {
       if (!isThereAlready(error)) throw error;

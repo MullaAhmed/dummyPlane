@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use super::browser_guard;
-use super::chat_kit::{self, KitFiles};
+use super::chat_kit;
 use super::engine_backup;
 use super::mode_gate::Held;
 use crate::process::{ProcessTree, hide_window, output_within};
@@ -52,8 +52,8 @@ pub struct EngineInfo {
     pub allow_settings_path: String,
     /// What the chats of no kit are told (`--append-system-prompt-file`).
     pub default_prompt_path: String,
-    /// The kits written again at this start, for the interface to register.
-    pub kits: Vec<KitFiles>,
+    /// The kits there are (`chat_kit::ids`): each is written and registered when a chat of it is opened.
+    pub kits: Vec<String>,
 }
 
 /// The stdio tool server the engine starts in each chat: the bridge to dummyPlane's `/mcp`.
@@ -523,6 +523,12 @@ impl Files {
         }
         let home = launch.data_dir.join("engine").join("home");
         fs::create_dir_all(&home).map_err(|err| wrong(format!("{}: {err}", home.display())))?;
+        // What a run before left of the kits: their guard's address is that run's.
+        chat_kit::stale(&launch.data_dir.join("engine").join("kits"))?;
+        let held = home.join("userdata").join("settings.json");
+        if let Err(err) = chat_kit::forget_instances(&held) {
+            log::warn!("the engine keeps its kits' instances: {err}");
+        }
         let allow = home.join(ALLOW_FILE);
         let settings = chat_kit::settings(&launch.guard_url, false, None);
         chat_kit::put_settings(&allow, &settings, &launch.guard_url)
@@ -900,13 +906,7 @@ mod tests {
             },
             allow_settings_path: "C:/data/engine/home/dummyplane-allow.json".into(),
             default_prompt_path: "C:/data/engine/home/dummyplane-prompt.md".into(),
-            kits: vec![KitFiles {
-                instance_id: "dp-1".into(),
-                settings: "C:/data/engine/kits/dp-1/settings.json".into(),
-                prompt: "C:/data/engine/kits/dp-1/prompt.md".into(),
-                plugins: "C:/data/engine/kits/dp-1/skills".into(),
-                mcp: None,
-            }],
+            kits: vec!["dp-1".into()],
         };
         assert_eq!(
             serde_json::to_value(info).unwrap(),
@@ -920,13 +920,7 @@ mod tests {
                 },
                 "allowSettingsPath": "C:/data/engine/home/dummyplane-allow.json",
                 "defaultPromptPath": "C:/data/engine/home/dummyplane-prompt.md",
-                "kits": [{
-                    "instanceId": "dp-1",
-                    "settings": "C:/data/engine/kits/dp-1/settings.json",
-                    "prompt": "C:/data/engine/kits/dp-1/prompt.md",
-                    "plugins": "C:/data/engine/kits/dp-1/skills",
-                    "mcp": null,
-                }],
+                "kits": ["dp-1"],
             })
         );
     }
