@@ -11,6 +11,7 @@ const world = vi.hoisted(() => {
     sent: any[];
     paused: boolean[];
     stopped: boolean;
+    caps: [number, number][];
     control: { canOperate: boolean; controller: string } | null;
   }
   return {
@@ -87,7 +88,7 @@ vi.mock("@/engine/browser/live", async () => {
       };
     },
     openPicture: (target: { threadId: string; tabId: string; paused?: boolean }, events: Record<string, (...args: any[]) => void>) => {
-      const picture = { target, events, sent: [] as any[], paused: [] as boolean[], stopped: false, control: null as { canOperate: boolean; controller: string } | null };
+      const picture = { target, events, sent: [] as any[], paused: [] as boolean[], stopped: false, caps: [] as [number, number][], control: null as { canOperate: boolean; controller: string } | null };
       world.pictures.push(picture);
       return {
         send: (input: { type: string }) => {
@@ -97,7 +98,10 @@ vi.mock("@/engine/browser/live", async () => {
           return true;
         },
         setPaused: (paused: boolean) => picture.paused.push(paused),
-        setFrameCap: () => true,
+        setFrameCap: (width: number, height: number) => {
+          picture.caps.push([width, height]);
+          return true;
+        },
         stop: () => {
           picture.stopped = true;
         },
@@ -374,6 +378,28 @@ describe("out of sight", () => {
     state.mockReturnValue("visible");
     await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
     expect(picture().paused.at(-1)).toBe(false);
+  });
+});
+
+describe("the size of picture asked for", () => {
+  it("follows the screen's pixels: a window taken to a sharper screen asks for more", async () => {
+    vi.useFakeTimers();
+    try {
+      const changes = new Set<() => void>();
+      vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: true, addEventListener: (_: string, heard: () => void) => changes.add(heard), removeEventListener: (_: string, heard: () => void) => changes.delete(heard) }) as unknown as MediaQueryList);
+      await shown();
+      await act(async () => void vi.advanceTimersByTime(400));
+      const before = picture().caps.length;
+      vi.stubGlobal("devicePixelRatio", 2);
+      await act(async () => changes.forEach((heard) => heard()));
+      await act(async () => void vi.advanceTimersByTime(400));
+      expect(picture().caps).toHaveLength(before + 1);
+      // Twice the 400 × 300 it is drawn at, and no more than the engine renders that page at.
+      expect(picture().caps.at(-1)).toEqual([800, 600]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 });
 
