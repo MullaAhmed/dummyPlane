@@ -11,6 +11,7 @@ import stream from "@/engine/fixtures/thread-stream.json";
 import { applyItem, emptyChat } from "@/engine/reducer";
 import { setLivePtys } from "@/nodes/terminal/registry";
 import { workspacesStore } from "@/store/workspaces";
+import { userEvent, waitFor } from "storybook/test";
 import { ProjectView } from "./ProjectView";
 
 /** A canvas holding `ids` as terminal nodes, side by side, the view at 75 % on them. */
@@ -51,6 +52,19 @@ export const WithAgents: Story = {
       seedUsage();
     },
   }),
+};
+
+/** A terminal's menu, open over its own dark screen. */
+export const MenuOverTerminal: Story = {
+  parameters: WithAgents.parameters,
+  play: async () => {
+    const trigger = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-terminal="t-hulk"] [data-slot="dropdown-menu-trigger"]');
+      if (!found) throw new Error("no menu yet");
+      return found;
+    });
+    await userEvent.click(trigger);
+  },
 };
 
 /** A group of three agents' terminals. */
