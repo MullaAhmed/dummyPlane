@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { approvalText } from "@/engine/approvalText";
 import { AccentButton, QuietButton } from "@/shell/buttons";
 import { answerApproval, approvalState, watchApproval } from "../setupApproval";
-import { Code } from "./FreshChatDialog";
+import { Code } from "./Code";
 import { freshMessages } from "./messages";
 
 const t = freshMessages.approval;

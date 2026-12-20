@@ -1,5 +1,5 @@
+import { lazy, Suspense, useEffect } from "react";
 import { useStore } from "zustand";
-import { useEffect } from "react";
 import { boot } from "@/app/boot";
 import { ArrangeLayoutMenu } from "@/agents/ArrangeLayoutMenu";
 import { GroupAgentMenu } from "@/agents/GroupAgentMenu";
@@ -33,9 +33,11 @@ import { useFleetAgent } from "@/fleet/fleetAgent";
 import { useStudio } from "@/studio/studioStore";
 import { troubleshootStore, useTroubleshoot } from "@/shell/troubleshoot";
 import { errorDetail } from "@/lib/errorToast";
-import { FreshChatDialog } from "./worktrees/fresh/FreshChatDialog";
-import { freshStore } from "./worktrees/fresh/freshChat";
-import { SetupApproval } from "./worktrees/fresh/SetupApproval";
+import { freshStore } from "@/worktrees/fresh/freshStore";
+import { SetupApproval } from "@/worktrees/fresh/SetupApproval";
+
+// With the code that makes the worktree and its chat: nothing the app needs before it is asked for.
+const FreshChatDialog = lazy(() => import("@/worktrees/fresh/FreshChatDialog"));
 
 /** What asks each dialog again: read by its own boundary, never here, so App does not re-render on each. */
 const usePaletteOpenings = () => usePalette((s) => s.openings);
@@ -50,6 +52,15 @@ const useFleetAgentAsked = () => useFleetAgent((s) => s.asking);
 const closeAccounts = () => accountsStore.setState({ open: false });
 const closeUpdate = () => updatesStore.setState({ dialogOpen: false });
 const closeTroubleshooting = () => troubleshootStore.setState({ open: false });
+
+/** The window of a new chat in a worktree, once it is asked for. */
+function NewWorktreeChat() {
+  return useFreshAsked() ? (
+    <Suspense fallback={null}>
+      <FreshChatDialog />
+    </Suspense>
+  ) : null;
+}
 
 export default function App() {
   const t = useMessages(appMessages);
@@ -120,7 +131,7 @@ export default function App() {
         <ConfirmDialog />
       </QuietBoundary>
       <QuietBoundary scope="worktree dialog" useResetKey={useFreshAsked}>
-        <FreshChatDialog />
+        <NewWorktreeChat />
         <SetupApproval />
       </QuietBoundary>
       <QuietBoundary scope="fleet agent dialog" useResetKey={useFleetAgentAsked}>

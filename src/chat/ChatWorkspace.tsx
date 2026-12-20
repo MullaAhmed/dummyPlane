@@ -17,7 +17,7 @@ import { useLaneOccupant, useLaneOccupied } from "@/shell/lane";
 import { FLOAT_INSET, LANE_RIGHT, LANE_TOP, workArea } from "@/shell/layout";
 import { terminalOf, useNodes } from "@/store/nodes";
 import { ChatView, type ChatDetails } from "./ChatView";
-import { askFresh } from "@/worktrees/fresh/freshChat";
+import { askFresh } from "@/worktrees/fresh/freshStore";
 import { chatViewStore, closeChatView, openChatView, showOnCanvas, useChatView } from "./chatViewStore";
 import { chatWord } from "./chatWord";
 import { ChatList } from "./list/ChatList";

@@ -6,8 +6,8 @@ import type { Project } from "@/ipc/db";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { emptySettings, worktreeSettingsStore } from "../projectSettings";
-import { FreshChatDialog } from "./FreshChatDialog";
-import { askFresh, freshStore } from "./freshChat";
+import FreshChatDialog from "./FreshChatDialog";
+import { askFresh, freshStore } from "./freshStore";
 import { SetupApproval } from "./SetupApproval";
 
 const app = vi.hoisted(() => ({ make: vi.fn(), addChat: vi.fn(), openView: vi.fn(), branches: vi.fn(), file: vi.fn(), commands: vi.fn(), approve: vi.fn(), run: vi.fn(), success: vi.fn(), warning: vi.fn(), error: vi.fn() }));

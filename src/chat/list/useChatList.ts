@@ -23,7 +23,7 @@ import { currentWorkArea } from "@/shell/lane";
 import { terminalOf, useNodes, type NodeRecord } from "@/store/nodes";
 import { useProjects } from "@/store/projects";
 import { ownFolder } from "@/store/workspaceFolder";
-import { askFresh } from "@/worktrees/fresh/freshChat";
+import { askFresh } from "@/worktrees/fresh/freshStore";
 import { isCanvas, useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
 import { openChatView } from "../chatViewStore";
 import { closeCardsOf } from "../closeCards";
