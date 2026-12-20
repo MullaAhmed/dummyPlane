@@ -49,6 +49,9 @@ export function ChangesView({ shown, actions }: { shown: ChangesShown; actions: 
         </IconButton>
       </PaneHead>
       {shown.state !== "noTurns" && shown.state !== "noRepo" && <Toolbar shown={shown} actions={actions} />}
+      {shown.state === "ready" && shown.problem && (
+        <InlineProblem place="band" title={t.failed} error={shown.problem.message || undefined} action={{ label: t.retry, onClick: actions.refresh }} />
+      )}
       <Body shown={shown} actions={actions} files={files} file={file} onPick={setPicked} />
       {shown.comments.length > 0 && <Foot shown={shown} actions={actions} files={files} onPick={setPicked} />}
     </>

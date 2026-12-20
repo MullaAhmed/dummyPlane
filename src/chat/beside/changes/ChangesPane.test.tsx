@@ -328,3 +328,39 @@ describe("comments", () => {
     expect(engine.send.mock.calls[0][1]).toContain("+const b = 3;");
   });
 });
+
+describe("a lost connection, a read that fails", () => {
+  const link = (state: "ready" | "reconnecting") => act(async () => chatStore.setState({ links: { n: { state } } }));
+
+  it("keeps what was read while not connected, reads nothing, and reads again once back", async () => {
+    turns(checkpoint(1));
+    await draw();
+    await link("reconnecting");
+    expect(one("[data-diff-of]")).not.toBeNull();
+    expect(host.textContent).not.toContain("Not connected");
+    await click(one("[aria-label='Read the changes again']")!);
+    expect(engine.all).toHaveBeenCalledTimes(1);
+    await link("ready");
+    expect(engine.all).toHaveBeenCalledTimes(2);
+    expect(one("[data-diff-of]")).not.toBeNull();
+  });
+
+  it("says it is not connected for what it never read", async () => {
+    turns(checkpoint(1), checkpoint(2));
+    await draw();
+    await link("reconnecting");
+    await click(button("Turn 1"));
+    expect(host.textContent).toContain("Not connected to the engine");
+  });
+
+  it("says a refresh that failed over what is shown, until one works", async () => {
+    turns(checkpoint(1));
+    await draw();
+    engine.all.mockResolvedValueOnce({ ok: false, message: "index is locked" });
+    await click(one("[aria-label='Read the changes again']")!);
+    expect(host.textContent).toContain("index is locked");
+    expect(one("[data-diff-of]")).not.toBeNull();
+    await click(button("Try again"));
+    expect(host.textContent).not.toContain("index is locked");
+  });
+});

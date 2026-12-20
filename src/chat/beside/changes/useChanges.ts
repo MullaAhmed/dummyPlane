@@ -16,9 +16,14 @@ import { filesOf, goneOf, groupsOf, scopeOf, truncatedOf } from "./view";
 interface Answer {
   scope: string;
   result: Read<Changes>;
+  /** A later read of the same scope that failed: `result` stays the last that worked. */
+  failure?: { message: string; reason?: string };
 }
 
-/** The changes of a chat read from the engine: again when a turn ends, when asked, and never while a comment is written. */
+/**
+ * The changes of a chat read from the engine: again when a turn ends, when asked, and when the engine is back; never
+ * while a comment is written. What was read stays on screen whatever becomes of a later read.
+ */
 export function useChanges(nodeId: string): { shown: ChangesShown; actions: ChangesActions } {
   const chat = useChat(nodeId);
   const online = useChatLink(nodeId).state === "ready";
@@ -40,20 +45,24 @@ export function useChanges(nodeId: string): { shown: ChangesShown; actions: Chan
   const [writing, setWriting] = useState(false);
   const [answer, setAnswer] = useState<Answer | null>(null);
   // What was asked last, and the ticket of its answer: an older one that comes late says nothing.
-  const want = `${nodeId}\n${scope}\n${last}\n${refresh}\n${online}`;
+  const want = `${nodeId}\n${scope}\n${last}\n${refresh}`;
   const wanted = useRef("");
   const ticket = useRef(0);
   useEffect(() => {
-    if (writing || none || noRepo || wanted.current === want) return;
+    // Not connected, nothing is read; once back, the same is asked again, for what ended meanwhile.
+    if (!online) wanted.current = "";
+    if (!online || writing || none || noRepo || wanted.current === want) return;
     wanted.current = want;
     const mine = ++ticket.current;
     const read = turn === null ? allChangesOfChat(nodeId, hideSpaces) : turnChangesOfChat(nodeId, turn, hideSpaces);
     void read.then((result) => {
-      if (ticket.current === mine) setAnswer({ scope, result });
+      if (ticket.current !== mine) return;
+      setAnswer((was) => (!result.ok && was?.scope === scope && was.result.ok ? { scope, result: was.result, failure: result } : { scope, result }));
     });
-  }, [want, writing, none, noRepo, nodeId, turn, hideSpaces, scope]);
+  }, [want, online, writing, none, noRepo, nodeId, turn, hideSpaces, scope]);
 
-  const current = answer?.scope === scope ? answer.result : null;
+  const held = answer?.scope === scope ? answer : null;
+  const current = held?.result ?? null;
   const changes = current?.ok ? current.value : null;
   const groups = useMemo(() => (changes ? groupsOf(changes) : []), [changes]);
   const gone = useMemo(() => (changes ? goneOf(comments, filesOf(groups), scope) : new Set<string>()), [changes, comments, groups, scope]);
@@ -86,7 +95,9 @@ export function useChanges(nodeId: string): { shown: ChangesShown; actions: Chan
   );
 
   const spacesOnly = hideSpaces && groups.length === 0 && changed.some((one) => turn === null || one.turn === turn);
-  const state: ChangesShown["state"] = none ? "noTurns" : noRepo ? "noRepo" : !current ? "reading" : current.ok ? "ready" : "failed";
+  const disconnected = { message: "", reason: "not-connected" };
+  const problem = current?.ok ? (online ? held?.failure : undefined) : current ? (online ? current : disconnected) : online ? undefined : disconnected;
+  const state: ChangesShown["state"] = none ? "noTurns" : noRepo ? "noRepo" : current?.ok ? "ready" : problem ? "failed" : "reading";
   return {
     shown: {
       name: payload?.name || (payload ? AGENTS[payload.agent].label : ""),
@@ -94,7 +105,7 @@ export function useChanges(nodeId: string): { shown: ChangesShown; actions: Chan
       turn,
       hideSpaces,
       state,
-      ...(current && !current.ok ? { problem: current } : {}),
+      ...(problem ? { problem } : {}),
       groups,
       truncated: changes !== null && truncatedOf(changes),
       spacesOnly,
