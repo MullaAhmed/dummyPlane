@@ -167,7 +167,8 @@ export function planDrop(drop: {
     const from = lifted.find((row) => row.chat.id === chat.id)?.shelf ?? to;
     const steps: Change[] = [];
     if (to === "pinned") {
-      if (from !== "pinned") steps.push({ type: "pin", orderKey });
+      // A pinned group lists chats not pinned themselves; the engine orders only pinned ones, so those are pinned.
+      if (from !== "pinned" || (chat.pinnedAt === null && orderKey)) steps.push({ type: "pin", orderKey });
       else if (orderKey) steps.push({ type: "movePinned", orderKey });
     } else {
       const leave = from === "active" ? undefined : wake[from];

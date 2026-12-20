@@ -84,6 +84,18 @@ describe("moving chats in the list", () => {
     expect(ids(sortPinned(rows))).toEqual(["p1", "a", "p2"]);
   });
 
+  it("pins, rather than reorders, the chats of a pinned group that are not pinned themselves", () => {
+    const pin = (key: string) => ({ pinnedAt: NOW, pinOrderKey: key });
+    const pinned = sortPinned([made("p", 1, { ...pin("g"), group: one }), made("u", 2, { group: one }), made("q", 3, pin("t"))]);
+    expect(ids(pinned)).toEqual(["p", "u", "q"]);
+    const steps = drop({ pinned }, ["p"], "pinned", 1);
+    expect(steps.map((step) => [step.id, step.change.type])).toEqual([
+      ["p", "movePinned"],
+      ["u", "pin"],
+    ]);
+    expect(ids(sortPinned(after(pinned, steps)))).toEqual(["q", "p", "u"]);
+  });
+
   it("unsettles a chat dropped back among the active, at that place", () => {
     const active = [made("x", 5), made("y", 4)];
     const settled = [made("s", 1, { settledOverride: "settled", settledAt: day(2) })];
