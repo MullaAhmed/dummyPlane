@@ -70,6 +70,16 @@ it("lets every key through while a modal dialog is open", () => {
   expect(reachedXterm).toHaveBeenCalled();
 });
 
+it("looks for a dialog through the page for a shortcut alone, not for each letter typed", () => {
+  const looks = vi.spyOn(document, "querySelector");
+  for (const key of ["a", "B", " ", "Enter", "Backspace", "ArrowUp"]) press({ key });
+  expect(looks).not.toHaveBeenCalled();
+  expect(reachedXterm).toHaveBeenCalledTimes(6);
+  press({ key: "Tab", ctrlKey: true });
+  expect(looks).toHaveBeenCalled();
+  looks.mockRestore();
+});
+
 it("closes the palette before a command that moves the keyboard: no key typed after it reaches an agent", () => {
   openPalette("goTo", ctx);
   press({ key: "Tab", ctrlKey: true });
