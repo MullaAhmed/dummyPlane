@@ -26,7 +26,7 @@ export const settingsMessages = defineMessages({
   /** Under a section's name, in the page's header: what the section holds. */
   descriptions: {
     general: "Alerts, the canvas's layout, updates and help",
-    themes: "The palette, the background and the glass",
+    themes: "The palette, the text, the background and the glass",
     agents: "How agents launch, how sub-agents run and which model a task gets",
     agentPresets: "Model, skills, plugins, servers and instructions for one kind of agent",
     fleets: "Lanes of agents, their phases and gates, for one kind of mission, in this repo",
@@ -49,9 +49,11 @@ export const settingsMessages = defineMessages({
     canvas: "Canvas",
     updates: "Updates",
     help: "Help",
-    /** Themes' second group: what shows behind the canvas, in every palette. */
+    /** Themes' second group: the colour words are written in, per palette. */
+    text: "Text",
+    /** Its third: what shows behind the canvas, in every palette. */
     background: "Background",
-    /** Its third: the panes themselves. */
+    /** Its fourth: the panes themselves. */
     glass: "Glass",
   },
   /** The app's name and version, over "Check now": what a person checking for updates has. Unknown, the name alone. */
@@ -89,12 +91,44 @@ export const settingsMessages = defineMessages({
     arrangeLayout: "The shape Arrange, a group's Arrange and Auto-arrange give the canvas",
     autoUpdates: "Looks at the start, then every 6 hours",
     help: "What dummyPlane sees here, and logs for a report",
+    textApp: "The quieter text follows it. Each theme keeps its own",
+    textTerminal: "What agents and shells write, in open terminals too",
     background: "Shown behind the canvas, under the frosted panes",
     blur: "Softens the picture",
     dim: "Veils the picture in the canvas colour, so the panes stay calm",
     frost: "How much the panes blur what is behind them",
     opacity: "How much of the picture shows through the panes",
     terminalOpacity: "How much of the picture shows through a terminal",
+  },
+  /** The colour of the text, per palette (src/app/textColor.ts). */
+  text: {
+    app: "App text",
+    terminal: "Terminal text",
+    /** The first swatch: no colour chosen. */
+    own: "The theme's own",
+    names: {
+      charcoal: "Charcoal",
+      navy: "Navy",
+      plum: "Plum",
+      teal: "Teal",
+      walnut: "Walnut",
+      white: "White",
+      cream: "Cream",
+      amber: "Amber",
+      mint: "Mint",
+      sky: "Sky",
+      lavender: "Lavender",
+      rose: "Rose",
+    },
+    custom: "Custom color",
+    reset: "Reset",
+    /** The same button, for a screen reader: there is one per text. */
+    resetOf: (text: string) => `Reset ${text}`,
+    /** Under the swatches, when the colour picked would not read as it is. */
+    moved: { darker: "Darkened to stay readable", lighter: "Lightened to stay readable" },
+    /** A line of a terminal, and its quiet end, in the colours a terminal takes. */
+    sample: "14 tests passed",
+    sampleQuiet: "in 2.1 s",
   },
   /** The background, in every palette (src/app/ground.ts). */
   ground: {

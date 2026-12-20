@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readSource } from "@/theme/cssBlocks";
 import type { ThemeChoice } from "@/app/theme";
+import { appInk, TEXT_VARS } from "@/theme/textInk";
 import { CALM_GLASS, EXPRESSIVE_GLASS, GLASS_LOOK_VARS, GLASS_VARS, glassLook, mirroredLook, paletteLook } from "@/theme/glass";
 
 /** Runs public/first-paint.js against a fake page. matchMedia throws: the palette must not depend on it. */
@@ -84,8 +85,19 @@ describe("the panes' glass, as src/app/ground.ts mirrors it", () => {
   it("works out the pane's own tokens itself and takes the inks and tints as written: exactly the ones the module mirrors", () => {
     const source = readSource("../public/first-paint.js");
     const allowed = [...source.matchAll(/^\s+"(--dp-[\w-]+)": true,$/gm)].map((m) => m[1]);
-    expect(allowed.sort()).toEqual([...GLASS_LOOK_VARS].sort());
+    // And the text's colour over them, when one is chosen.
+    expect(allowed.sort()).toEqual([...new Set([...GLASS_LOOK_VARS, ...TEXT_VARS])].sort());
     for (const name of ["--dp-glass-pane", "--dp-glass-solid", "--dp-glass-blur", "--dp-glass-blur-node", "--dp-glass-opacity", "--dp-glass-frost"]) expect(allowed).not.toContain(name);
+  });
+
+  it("paints the text in the colour chosen for it, from the first frame, and the palette's own when none is", () => {
+    for (const [palette, color] of [["calm", "#1E3A5F"], ["expressive", "#BFD9F7"]] as const) {
+      const look = paletteLook(palette, 20, 0.6, false);
+      const { vars } = appInk(palette, color, look);
+      const root = paint({ "dp.theme": palette, "dp.ground": mirror(palette, 20, 0.6, { look: { ...mirroredLook(look), ...vars } }) });
+      for (const name of TEXT_VARS) expect(root.style[name], `${palette} ${name}`).toBe(vars[name]);
+      expect(paint({ "dp.theme": palette, "dp.ground": mirror(palette, 20, 0.6) }).style["--dp-text"]).toBeUndefined();
+    }
   });
 
   it("paints no inks worked out for another palette, and nothing that is out of range or is not a color", () => {

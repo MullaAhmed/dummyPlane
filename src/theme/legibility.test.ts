@@ -213,7 +213,8 @@ describe("selected text is themed from the palette and stays readable (P2-26)", 
     // A terminal's body too: its text is in the terminal theme's inks, light on calm's dark green, where the ink would vanish.
     expect(rule![1].split(",").map((s) => s.trim()).sort()).toEqual([".bg-dp-terminal *", ".cm-editor *", ".excalidraw *", ".xterm *"]);
     expect(rule![2]).toMatch(/background:\s*var\(--dp-selection\);/);
-    expect(rule![2]).toMatch(/color:\s*var\(--dp-text\);/);
+    // The palette's own ink, which the tint is made of, whatever colour is chosen for the text.
+    expect(rule![2]).toMatch(/color:\s*var\(--dp-accent-ink\);/);
   });
 });
 
@@ -285,7 +286,7 @@ describe("selected text in the canvas's own editors reads as shown, after the da
     const note = rules.find((r) => r.selectors.includes(".excalidraw [data-note] *::selection"));
     expect(note, "a note's text takes the app's selection").toBeDefined();
     expect(note!.body).toMatch(/background:\s*var\(--dp-selection\);/);
-    expect(note!.body).toMatch(/color:\s*var\(--dp-text\);/);
+    expect(note!.body).toMatch(/color:\s*var\(--dp-accent-ink\);/);
     expect(readSource("nodes/note/NoteNode.tsx")).toContain("data-note={nodeId}");
   });
 });
@@ -321,7 +322,7 @@ describe("text on a selected row (the accent's tint) keeps 4.5:1 (P1-14)", () =>
   it("writes danger on the tint a step toward the ink, at 4.5:1; ok and wait read there as they are", () => {
     const mix = /^color-mix\(in srgb, var\((--dp-[\w-]+)\) (\d+)%, var\((--dp-[\w-]+)\)\)$/.exec(cssBlock(tokens, ":root")["--dp-danger-on-soft"]);
     expect(mix, "--dp-danger-on-soft is danger mixed toward the ink").not.toBeNull();
-    expect([mix![1], mix![3]]).toEqual(["--dp-danger", "--dp-text"]);
+    expect([mix![1], mix![3]]).toEqual(["--dp-danger", "--dp-accent-ink"]);
     expect(cssBlock(index, "@theme inline")["--color-dp-danger-on-soft"]).toBe("var(--dp-danger-on-soft)");
     for (const [palette, selector] of Object.entries(PALETTES)) {
       const t = cssBlock(tokens, selector);
@@ -497,8 +498,8 @@ describe("states the opacity hid: each pair measured in every palette, composite
   });
 
   it("writes the tooltips' second lines (the folder, the live count) at 4.5:1 on the tooltip's inverse ground; text-3 is no ink there", () => {
-    // The tooltip is bg-foreground text-background: the ink under the canvas colour, so the quiet line is the canvas colour at an alpha.
-    expect(readSource("components/ui/tooltip.tsx")).toMatch(/bg-foreground[^"]*text-background/);
+    // The tooltip is bg-dp-accent text-background: the palette's ink (whatever colour the text takes) under the canvas colour, so the quiet line is the canvas colour at an alpha.
+    expect(readSource("components/ui/tooltip.tsx")).toMatch(/bg-dp-accent[^"]*text-background/);
     expect(index).toMatch(/--background: var\(--dp-canvas\);/);
     expect(index).toMatch(/--foreground: var\(--dp-text\);/);
     const alphas: number[] = [];

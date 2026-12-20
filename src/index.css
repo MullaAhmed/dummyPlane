@@ -169,12 +169,13 @@
     background: transparent;
   }
   /* Selected text: the palette's selection tint under the ink, not the system's highlight (a blue band that
-     can vanish on a palette's canvas). xterm, the code editor and Excalidraw draw their own selection. A terminal's body
+     can vanish on a palette's canvas). The palette's own ink, whatever colour the text takes: the tint is
+     made of it. xterm, the code editor and Excalidraw draw their own selection. A terminal's body
      (a subagent's transcript) is written in the terminal theme's inks: calm's ink would vanish on its green,
      so it keeps the browser's selection. */
   :not(.excalidraw *, .xterm *, .cm-editor *, .bg-dp-terminal *)::selection {
     background: var(--dp-selection);
-    color: var(--dp-text);
+    color: var(--dp-accent-ink);
   }
 }
 
@@ -521,6 +522,13 @@
   backdrop-filter: var(--dp-dial-glass);
 }
 
+/* Its words take its own text roles (tokens.css): a chosen text colour is fitted further for a dial than for a pane. */
+.dp-dial {
+  --dp-text: var(--dp-dial-text);
+  --dp-text-2: var(--dp-dial-text-2);
+  --dp-text-3: var(--dp-dial-text-3);
+}
+
 /* The glass chrome, in every palette (a theme is colours only: tokens.css gives each its glass, src/app/ground.ts its
    background), keyed on the palette the root always carries (theme.ts and public/first-paint.js write it).
 
@@ -697,6 +705,12 @@
 :root[data-palette] :where(.dp-glass, .dp-glass-strong) :where(.dp-glass, .dp-glass-strong) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+
+/* A colour to pick stands off its ring by a gap, drawn in the pane's opaque reading: in the pane's own veil the ring would
+   show through and fill it, and the chosen swatch would be a larger dot, not a ringed one. */
+:root[data-palette] :where([data-slot="toggle-group-item"][data-variant="swatch"], [data-custom-color]) {
+  --dp-surface: var(--dp-glass-solid);
 }
 
 /* A group's body (src/canvas/overlay/GroupBackdrops.tsx marks it, never a group of groups): a light frost, lighter

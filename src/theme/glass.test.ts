@@ -137,7 +137,7 @@ describe("the constants it starts from are the tokens'", () => {
       for (const [mark, value] of Object.entries(scheme.marks)) expect(t[mark], `${palette} ${mark}`).toBe(value);
       for (const [token, alpha] of Object.entries(scheme.tints)) expect(t[token], `${palette} ${token}`).toBe(`rgba(${rgb(scheme.ink)},${alpha})`);
       expect(t["--dp-line-strong"], palette).toBe(`rgba(${rgb(scheme.ink)},${scheme.lineStrong})`);
-      expect(cssBlock(css, ":root")["--dp-danger-on-soft"]).toBe(`color-mix(in srgb, var(--dp-danger) ${scheme.dangerOnSoft * 100}%, var(--dp-text))`);
+      expect(cssBlock(css, ":root")["--dp-danger-on-soft"]).toBe(`color-mix(in srgb, var(--dp-danger) ${scheme.dangerOnSoft * 100}%, var(--dp-accent-ink))`);
       expect(t["--dp-glass-hover-alpha"], palette).toBe(String(scheme.tints["--dp-glass-hover"]));
       expect(t["--dp-glass-hover-tone"], palette).toBe(scheme.ink);
     }

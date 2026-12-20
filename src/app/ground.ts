@@ -18,12 +18,15 @@ import {
   GLASS_VARS,
   mirroredLook,
   paletteLook,
+  type GlassVar,
   TERMINAL_OPACITY_MAX,
   TERMINAL_OPACITY_MIN,
   TERMINAL_OPACITY_VAR,
   terminalOpacityFor,
 } from "@/theme/glass";
 import type { TerminalGround, TerminalGroundFeed } from "@/theme/terminalInk";
+import { appInk, TEXT_VARS, type AppInk } from "@/theme/textInk";
+import { textColorStore } from "./textColor";
 import type { ThemeChoice } from "./theme";
 import { appMessages } from "./messages";
 
@@ -163,34 +166,57 @@ function shownGround(): GroundId {
 
 /**
  * What a terminal's colours are held to (src/theme/terminalInk.ts): the Terminal opacity and the Dim the user set (held
- * to the palette's floors there), and whether the background drawn is plain.
+ * to the palette's floors there), whether the background drawn is plain, and the colour chosen for the text.
  */
 export function terminalGround(): TerminalGround {
   const state = groundStore.getState();
-  return { opacity: state.settings.terminalOpacity, dim: state.settings.dim, plain: shownIn(state) === PLAIN_GROUND };
+  return { opacity: state.settings.terminalOpacity, dim: state.settings.dim, plain: shownIn(state) === PLAIN_GROUND, text: textColorStore.getState().terminal };
 }
 
 /** The same, with a way to hear of a change: the terminals' follower reads it (src/nodes/terminal/terminalTheme.ts). */
-export const terminalGroundFeed: TerminalGroundFeed = { read: terminalGround, subscribe: (listener) => groundStore.subscribe(listener) };
+export const terminalGroundFeed: TerminalGroundFeed = {
+  read: terminalGround,
+  subscribe: (listener) => {
+    const stops = [groundStore.subscribe(listener), textColorStore.subscribe(listener)];
+    return () => stops.forEach((stop) => stop());
+  },
+};
 
-/** The same, for a component (a subagent's transcript is a terminal's body): it draws again only when one of the three changes. */
+/** The same, for a component (a subagent's transcript is a terminal's body): it draws again only when one of them changes. */
 export function useTerminalGround(): TerminalGround {
   const opacity = useStore(groundStore, (state) => state.settings.terminalOpacity);
   const dim = useStore(groundStore, (state) => state.settings.dim);
   const plain = useStore(groundStore, (state) => shownIn(state) === PLAIN_GROUND);
-  return useMemo(() => ({ opacity, dim, plain }), [opacity, dim, plain]);
+  const text = useStore(textColorStore, (state) => state.terminal);
+  return useMemo(() => ({ opacity, dim, plain, text }), [opacity, dim, plain, text]);
+}
+
+/** The app's text in the colour chosen for this palette, fitted to the panes as they are now; null for the theme's own. */
+function inkFor(palette: ThemeChoice, { frost, opacity }: GroundSettings, plain: boolean, chosen = textColorStore.getState().app[palette]): AppInk | null {
+  return chosen ? appInk(palette, chosen, paletteLook(palette, frost, opacity, plain)) : null;
+}
+
+/** The same, for Settings, which says when the colour chosen was moved to be read. */
+export function useAppInk(palette: ThemeChoice): AppInk | null {
+  const settings = useStore(groundStore, (state) => state.settings);
+  const plain = useStore(groundStore, (state) => shownIn(state) === PLAIN_GROUND);
+  const chosen = useStore(textColorStore, (state) => state.app[palette]);
+  return useMemo(() => inkFor(palette, settings, plain, chosen), [palette, settings, plain, chosen]);
 }
 
 /**
  * What public/first-paint.js reads before the first paint: the version, the palette it was worked out for, the
  * ground's id, its scrim and blur, the panes' frost and opacity, the terminals' opacity, and the inks and tints those
- * make in that palette over that ground (glass.ts), so a pane is as legible on the first frame as on the next. Never
- * the image. The first paint holds the Dim and the terminals' opacity to the palette's floors itself.
+ * make in that palette over that ground (glass.ts), with the text's chosen colour over them (textInk.ts), so a pane is as
+ * legible on the first frame as on the next. Never the image. The first paint holds the Dim and the terminals' opacity to
+ * the palette's floors itself.
  */
 function mirror() {
-  const { id, dim, blur, frost, opacity, terminalOpacity } = groundStore.getState().settings;
+  const { settings } = groundStore.getState();
+  const { id, dim, blur, frost, opacity, terminalOpacity } = settings;
   const palette = paletteOf(document.documentElement);
-  const look = mirroredLook(paletteLook(palette, frost, opacity, id === PLAIN_GROUND));
+  const plain = id === PLAIN_GROUND;
+  const look = { ...mirroredLook(paletteLook(palette, frost, opacity, plain)), ...inkFor(palette, settings, plain)?.vars };
   try {
     localStorage.setItem("dp.ground", JSON.stringify({ v: GROUND_VERSION, palette, id, dim, blur, frost, opacity, terminalOpacity, look }));
   } catch {
@@ -200,13 +226,19 @@ function mirror() {
 
 /**
  * The panes' tokens on the root: the frost, the opacity and what keeps text legible at it in this palette over this
- * ground (glass.ts: nothing lifted on a plain one), and the terminal body's own opacity (a number, which the terminal
- * reads), held to the palette's floor.
+ * ground (glass.ts: nothing lifted on a plain one), the text in the colour chosen for it, if one is, over them, and the
+ * terminal body's own opacity (a number, which the terminal reads), held to the palette's floor.
  */
 function applyGlass(root: HTMLElement, settings: GroundSettings, plain: boolean) {
   const palette = paletteOf(root);
   const { vars } = paletteLook(palette, settings.frost, settings.opacity, plain);
   for (const name of GLASS_VARS) root.style.setProperty(name, vars[name]);
+  const ink = inkFor(palette, settings, plain);
+  for (const name of TEXT_VARS) {
+    if (ink) root.style.setProperty(name, ink.vars[name]);
+    // The theme's own: tokens.css writes it, but for the quieter roles, which the panes' look has just written.
+    else if (!GLASS_VARS.includes(name as GlassVar)) root.style.removeProperty(name);
+  }
   root.style.setProperty(TERMINAL_OPACITY_VAR, String(terminalOpacityFor(palette, settings.terminalOpacity)));
 }
 
@@ -260,6 +292,11 @@ function showImageIfDrawn() {
 /** At startup, before the first render: keeps the root in step with the store and the palette. */
 export function startGround(watchPalette: (listener: () => void) => () => void) {
   groundStore.subscribe(() => applyGround());
+  // The text's colour is drawn with the panes' inks, and painted before the next start as they are.
+  textColorStore.subscribe(() => {
+    applyGround();
+    mirror();
+  });
   // A palette's change moves the glass too: its own pane, inks and floors.
   watchPalette(() => {
     applyGround();

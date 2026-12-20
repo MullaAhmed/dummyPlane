@@ -5,6 +5,7 @@ import { getSetting, setSetting } from "@/ipc/db";
 import { frostsTerminals, TERMINAL_FROST_ATTRIBUTE } from "@/nodes/terminal/frost";
 import { loadGroundSettings, startGround } from "./ground";
 import { appMessages } from "./messages";
+import { loadTextColors } from "./textColor";
 
 /**
  * Two palettes of two colors each, a canvas and an ink that is also the accent. A theme is colours only: both wear the
@@ -107,6 +108,7 @@ export async function loadThemeSettings() {
   } catch (error) {
     console.warn(`theme settings: ${String(error)}`);
   }
+  await loadTextColors();
   await loadGroundSettings(wasGlass);
 }
 

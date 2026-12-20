@@ -21,6 +21,11 @@ export function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** Black or white, whichever reads better on a color that can be any: the mark on a swatch of the user's own. */
+export function markOn(color: string): string {
+  return contrast(color, "#000000") > contrast(color, "#FFFFFF") ? "#000000" : "#FFFFFF";
+}
+
 /** `top` at `alpha` over `bottom`, per sRGB channel, rounded as xterm does. */
 export function blend(bottom: string, top: string, alpha: number): string {
   const [b, t] = [channels(bottom), channels(top)];
@@ -45,6 +50,36 @@ export function oklab(hex: string): [number, number, number] {
 export function oklch(hex: string): { l: number; c: number; h: number } {
   const [l, a, b] = oklab(hex);
   return { l, c: Math.hypot(a, b), h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360 };
+}
+
+/**
+ * The sRGB color of an OKLCH one (`h` in degrees). One outside sRGB keeps its lightness and its hue and gives up the
+ * chroma that does not fit, the least.
+ */
+export function fromOklch(l: number, c: number, h: number): string {
+  const [x, y] = [Math.cos((h * Math.PI) / 180), Math.sin((h * Math.PI) / 180)];
+  const linear = (chroma: number) => {
+    const [a, b] = [chroma * x, chroma * y];
+    const [lms1, lms2, lms3] = [l + 0.3963377774 * a + 0.2158037573 * b, l - 0.1055613458 * a - 0.0638541728 * b, l - 0.0894841775 * a - 1.291485548 * b].map((v) => v ** 3);
+    return [
+      4.0767416621 * lms1 - 3.3077115913 * lms2 + 0.2309699292 * lms3,
+      -1.2684380046 * lms1 + 2.6097574011 * lms2 - 0.3413193965 * lms3,
+      -0.0041960863 * lms1 - 0.7034186147 * lms2 + 1.707614701 * lms3,
+    ];
+  };
+  const fits = (chroma: number) => linear(chroma).every((v) => v >= -1e-4 && v <= 1 + 1e-4);
+  let chroma = c;
+  if (!fits(c)) {
+    let [low, high] = [0, c];
+    for (let i = 0; i < 16; i++) {
+      const mid = (low + high) / 2;
+      if (fits(mid)) low = mid;
+      else high = mid;
+    }
+    chroma = low;
+  }
+  const gamma = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+  return "#" + linear(chroma).map((v) => Math.round(gamma(Math.min(1, Math.max(0, v))) * 255).toString(16).padStart(2, "0")).join("").toUpperCase();
 }
 
 /** Euclidean distance in OKLab: about 0.02 is the least the eye tells apart side by side. */

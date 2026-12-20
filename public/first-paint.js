@@ -16,7 +16,7 @@
     expressive: { canvas: [14, 16, 22], pane: [20, 22, 29], dim: 0.45, terminal: 0.5 },
   };
   var pictures = { aurora: true, dusk: true, tide: true, graphite: true, image: true };
-  // What glass.ts mirrors as `look`: the inks and tints, a value each, written as given when it reads as a color or a number.
+  // What glass.ts mirrors as `look`, with the text's chosen color (textInk.ts) when there is one: the inks and tints, a value each, written as given when it reads as a color or a number.
   var looks = {
     "--dp-glass-inner": true,
     "--dp-glass-inner-2": true,
@@ -32,6 +32,10 @@
     "--dp-ok": true,
     "--dp-wait": true,
     "--dp-danger": true,
+    "--dp-text": true,
+    "--dp-dial-text": true,
+    "--dp-dial-text-2": true,
+    "--dp-dial-text-3": true,
   };
   var safe = /^(#[0-9A-Fa-f]{6}|rgba\(\d{1,3},\d{1,3},\d{1,3},[0-9.]{1,5}\)|[0-9.]{1,5})$/;
   var has = function (object, key) {

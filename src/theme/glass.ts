@@ -206,12 +206,16 @@ export function mirroredLook(look: GlassLook): Record<string, string> {
 
 export interface GlassLook {
   vars: Record<GlassVar, string>;
+  /** The pane's alpha, as held to its range. */
+  opacity: number;
   /** 1 is today's ink veils, 0 none; -1 the canvas's tints (cards, hovers, fields): chosen by opacity. */
   strength: number;
   /** The same for a selected row and tab: 1 to 0.25 of the ink veil, or -1 for a stronger canvas tint. */
   selection: number;
   /** The roles that could not reach their floor on a ground, as `role on ground`: empty when all hold. */
   short: string[];
+  /** What a text stands on inside a pane over the worst ground, and on a selection's tint: what a chosen text colour is fitted on (textInk.ts). */
+  grounds: { plain: string[]; selected: string[] };
 }
 
 /** An opacity from a slider or a saved setting: held to its range, to two decimals (the step is 0.05). */
@@ -232,7 +236,7 @@ export function clampFrost(value: unknown): number {
   return Math.round(Math.min(GLASS_FROST_MAX, Math.max(0, v)));
 }
 
-const hex = ([r, g, b]: RGB) => "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase();
+export const hex = ([r, g, b]: RGB) => "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase();
 const rgbOf = (color: string): RGB => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)) as unknown as RGB;
 /** An alpha as CSS carries it: three decimals at most, no trailing zeros. */
 const alphaText = (alpha: number) => String(Math.round(alpha * 1000) / 1000);
@@ -478,12 +482,13 @@ function solverFor(scheme: GlassScheme) {
    * The tints and the lifts for an opacity. Each is never stronger than the next step up the slider has (a weaker tint
    * is a darker ground, so it holds wherever the stronger did), so a drag never flips back and forth.
    */
-  const solve = (opacity: number, picture: string): { strength: number; selection: Selection; look: Inks } => {
+  const solve = (opacity: number, picture: string): { strength: number; selection: Selection; grounds: Grounds; look: Inks } => {
     const steps = [opacity, ...OPACITY_STEPS.filter((step) => step > opacity)];
     const strength = Math.min(...steps.map((step) => plainStrengthAt(step, picture)));
     const scale = Math.min(...steps.map((step) => selectionScaleAt(step, picture, strength)));
     const selection = selectionAt(scale);
-    return { strength, selection, look: inks(groundsAt(picture, opacity, strength, selection)) };
+    const grounds = groundsAt(picture, opacity, strength, selection);
+    return { strength, selection, grounds, look: inks(grounds) };
   };
 
   const memo = new Map<string, GlassLook>();
@@ -493,7 +498,7 @@ function solverFor(scheme: GlassScheme) {
     const known = memo.get(key);
     if (known) return known;
     const picture = blend(scheme.picture, scheme.canvas, dim);
-    const { strength, selection, look } = solve(opacity, picture);
+    const { strength, selection, grounds, look } = solve(opacity, picture);
     const { rgb, alpha } = tintsAt(strength);
     const vars = {
       "--dp-glass-opacity": alphaText(opacity),
@@ -517,7 +522,7 @@ function solverFor(scheme: GlassScheme) {
       "--dp-wait": look.colors["--dp-wait"],
       "--dp-danger": look.colors["--dp-danger"],
     } satisfies Record<GlassVar, string>;
-    const result: GlassLook = { vars, strength, selection: selection.scale, short: look.short };
+    const result: GlassLook = { vars, opacity, strength, selection: selection.scale, short: look.short, grounds: { plain: Object.values(grounds.plain), selected: Object.values(grounds.selected) } };
     memo.set(key, result);
     return result;
   };
