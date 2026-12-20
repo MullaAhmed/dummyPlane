@@ -4,18 +4,15 @@ use std::path::Path;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::acts::{self, Approval, Chosen, Shared};
-use super::approvals::{self, Approvals, How, Version};
-use super::bundle::{self, Beside, Brought};
+use super::acts::{self, Chosen, Shared};
+use super::bundle;
 use super::file::{self, Content};
 use super::fingerprint::{self, Part, What};
-use super::gate::{self, Refusal, Resolved, Skills, UsedItem};
 use super::parts::{self, At};
-use super::share::{self, NoteWhat, Notes, Own};
-use super::shelf::{Difference, Item, NotApproved, Shelf, State};
+use super::share::{self, NeedKind, NoteWhat, Notes, Own};
+use super::shelf::{Item, Shelf};
 use super::{HeldWhy, ItemRef, Kind, secrets, shared_id};
-use crate::db::{Db, projects, settings};
-use crate::studio::WriteOutcome;
+use crate::agents::extensions::{ClaudeExtensions, ExtensionItem, Source};
 
 // ---------------------------------------------------------------- what the tests stand on
 
@@ -102,53 +99,8 @@ fn plugin_file() -> String {
     .to_string()
 }
 
-/// A database with one project in `folder`, opened after the Library came.
-fn db_of(folder: &Path) -> (Db, String) {
-    let db = Db::open_in_memory().unwrap();
-    let id = db
-        .with(|conn| Ok(projects::create(conn, &folder.to_string_lossy())?.id))
-        .unwrap();
-    (db, id)
-}
-
-fn approvals_of(db: &Db, project: &str) -> Approvals {
-    db.with(|conn| approvals::load(conn, project)).unwrap()
-}
-
-fn item(db: &Db, project: &str, folder: &Path, kind: Kind, key: &str) -> Item {
-    let held = approvals_of(db, project);
-    Shelf::new(at(folder), &held).look(kind, key).unwrap()
-}
-
-/// What the user does with what they see.
-fn approve(db: &Db, project: &str, folder: &Path, kind: Kind, key: &str) -> Item {
-    let shown = item(db, project, folder, kind, key).fingerprint.unwrap();
-    match acts::approve(
-        db,
-        project,
-        &ItemRef::new(kind, key),
-        &shown,
-        None,
-        &nothing_installed,
-    )
-    .unwrap()
-    {
-        Approval::Approved { item } => *item,
-        refused => panic!("{refused:?}"),
-    }
-}
-
 fn parts_of(folder: &Path, kind: Kind, key: &str) -> Vec<Part> {
     parts::find(kind, key, &at(folder)).unwrap().unwrap().parts
-}
-
-fn version(key: &str, fingerprint: &str) -> Version {
-    Version {
-        kind: Kind::Preset,
-        key: key.into(),
-        fingerprint: fingerprint.into(),
-        parts: vec![],
-    }
 }
 
 // ---------------------------------------------------------------- the fingerprint
@@ -243,7 +195,7 @@ fn every_field_of_a_part_counts_and_their_order_does_not() {
     ] {
         assert_ne!(of(&[other, b.clone()]), was);
     }
-    assert_ne!(of(&[a.clone()]), was);
+    assert_ne!(of(std::slice::from_ref(&a)), was);
     assert_ne!(
         fingerprint::of(Kind::Fleet, "x", &[a.clone(), b.clone()]),
         was
@@ -294,7 +246,8 @@ fn nothing_in_a_file_goes_unshown() {
         assert_eq!(held(Kind::Preset, &text), why, "{text}");
     }
     // The same field twice: which one would be read?
-    let twice = r#"{"format":"dummyplane.preset","version":1,"name":"A","name":"B","agent":"claude"}"#;
+    let twice =
+        r#"{"format":"dummyplane.preset","version":1,"name":"A","name":"B","agent":"claude"}"#;
     assert_eq!(held(Kind::Preset, twice), HeldWhy::Format);
 }
 
@@ -362,7 +315,11 @@ fn a_fleet_type_holds_together_and_opens_no_folder_of_this_pc() {
         let text = fleet(json!({ "reportsFolder": folder }));
         assert_eq!(held(Kind::Fleet, &text), HeldWhy::Folder, "{folder}");
     }
-    for (scratch, reports) in [("", ""), ("{tmp}", "reports/{mission}"), ("{tmp}/a/{mission}", "r")] {
+    for (scratch, reports) in [
+        ("", ""),
+        ("{tmp}", "reports/{mission}"),
+        ("{tmp}/a/{mission}", "r"),
+    ] {
         let text = fleet(json!({ "scratchFolder": scratch, "reportsFolder": reports }));
         assert!(file::read(Kind::Fleet, text.as_bytes()).is_ok());
     }
@@ -468,7 +425,10 @@ fn full_kit() -> TempDir {
         ),
         (".claude/skills/review-folder/run.sh", "echo 1"),
         (".claude/commands/git/ship.md", "Ship it."),
-        (".claude/agents/critic.md", "---\nname: critic\n---\nBe hard."),
+        (
+            ".claude/agents/critic.md",
+            "---\nname: critic\n---\nBe hard.",
+        ),
         (
             ".claude/skills/local/.claude-plugin/plugin.json",
             r#"{"name":"local"}"#,
@@ -531,9 +491,8 @@ fn a_preset_covers_everything_its_names_lead_to() {
 #[test]
 fn one_byte_of_anything_it_covers_is_another_version_and_the_rest_is_not() {
     let dir = full_kit();
-    let held = Approvals::default();
     let now = || {
-        Shelf::new(at(dir.path()), &held)
+        Shelf::new(at(dir.path()))
             .look(Kind::Preset, "reviewer")
             .unwrap()
             .fingerprint
@@ -585,7 +544,11 @@ fn a_name_that_was_nowhere_is_another_version_once_it_is_there() {
     let before = parts_of(dir.path(), Kind::Preset, "reviewer").len();
     // Both folders that say they are "review" count, whichever one the CLI would take.
     put(dir.path(), ".claude/skills/review/SKILL.md", "Another.");
-    put(dir.path(), ".claude/skills/mine-at-home/SKILL.md", "Now here.");
+    put(
+        dir.path(),
+        ".claude/skills/mine-at-home/SKILL.md",
+        "Now here.",
+    );
     assert_eq!(
         parts_of(dir.path(), Kind::Preset, "reviewer").len(),
         before + 2
@@ -677,7 +640,10 @@ fn the_librarys_own_folder_must_not_lead_out_of_the_project() {
     let elsewhere = repo(&[("reviewer.json", &preset(json!({})))]);
     let dir = repo(&[(".dummyplane/library/readme", "")]);
     link(
-        &dir.path().join(".dummyplane").join("library").join("presets"),
+        &dir.path()
+            .join(".dummyplane")
+            .join("library")
+            .join("presets"),
         elsewhere.path(),
     );
     assert!(parts::keys(Kind::Preset, dir.path()).is_empty());
@@ -686,153 +652,10 @@ fn the_librarys_own_folder_must_not_lead_out_of_the_project() {
     }
 }
 
-// ---------------------------------------------------------------- approvals
+// ---------------------------------------------------------------- what the list says
 
-#[test]
-fn several_versions_stand_approved_until_the_item_is_taken_back() {
-    let dir = repo(&[]);
-    let (db, project) = db_of(dir.path());
-    db.with(|conn| {
-        approvals::record(
-            conn,
-            &project,
-            &[version("a", "one"), version("b", "x")],
-            How::Approved,
-        )?;
-        approvals::record(conn, &project, &[version("a", "two")], How::Made)?;
-        approvals::record(conn, &project, &[version("a", "one")], How::Made)
-    })
-    .unwrap();
-    let held = approvals_of(&db, &project);
-    let a: Vec<(&str, How)> = held
-        .of(Kind::Preset, "a")
-        .map(|row| (row.version.fingerprint.as_str(), row.how))
-        .collect();
-    assert_eq!(a, [("one", How::Approved), ("two", How::Made)]);
-    assert!(held.row(Kind::Fleet, "a", "one").is_none());
-    db.with(|conn| approvals::revoke(conn, &project, Kind::Preset, "a"))
-        .unwrap();
-    let held = approvals_of(&db, &project);
-    assert_eq!(held.rows.len(), 1);
-    assert_eq!(held.rows[0].version.key, "b");
-}
-
-#[test]
-fn an_approval_holds_in_its_own_project_and_goes_with_it() {
-    let (one, two) = (repo(&[]), repo(&[]));
-    let (db, first) = db_of(one.path());
-    let second = db
-        .with(|conn| Ok(projects::create(conn, &two.path().to_string_lossy())?.id))
-        .unwrap();
-    db.with(|conn| approvals::record(conn, &first, &[version("a", "one")], How::Approved))
-        .unwrap();
-    assert!(approvals_of(&db, &second).rows.is_empty());
-    db.with(|conn| projects::delete(conn, &first)).unwrap();
-    let left: i64 = db
-        .with(|conn| {
-            Ok(conn.query_row("SELECT COUNT(*) FROM library_approvals", [], |row| row.get(0))?)
-        })
-        .unwrap();
-    assert_eq!(left, 0);
-}
-
-#[test]
-fn no_setting_reads_as_an_approval() {
-    let dir = full_kit();
-    let (db, project) = db_of(dir.path());
-    let shown = item(&db, &project, dir.path(), Kind::Preset, "reviewer");
-    db.with(|conn| {
-        for key in [
-            "library_approvals".to_string(),
-            format!("library.{project}"),
-            format!("library_approvals.{project}"),
-        ] {
-            settings::set(
-                conn,
-                &key,
-                &json!([{ "kind": "preset", "key": "reviewer", "fingerprint": shown.fingerprint }]),
-            )?;
-        }
-        Ok(())
-    })
-    .unwrap();
-    assert!(approvals_of(&db, &project).rows.is_empty());
-    assert_eq!(
-        item(&db, &project, dir.path(), Kind::Preset, "reviewer").state,
-        State::Waiting
-    );
-}
-
-// ---------------------------------------------------------------- where an item stands
-
-#[test]
-fn an_item_waits_is_approved_and_waits_again_once_a_byte_changes() {
-    let dir = full_kit();
-    let (db, project) = db_of(dir.path());
-    let look = || item(&db, &project, dir.path(), Kind::Preset, "reviewer");
-    let shown = look();
-    assert_eq!(shown.state, State::Waiting);
-    assert_eq!(shown.id, shared_id(Kind::Preset, "reviewer"));
-    assert_eq!(shown.name, "Reviewer");
-    assert!(shown.changes.is_empty() && !shown.made);
-
-    let approved = approve(&db, &project, dir.path(), Kind::Preset, "reviewer");
-    assert_eq!(approved.state, State::Approved);
-    assert_eq!(look(), approved);
-
-    put(dir.path(), ".claude/skills/review-folder/run.sh", "echo 2");
-    put(dir.path(), ".claude/skills/mine-at-home/SKILL.md", "Now here.");
-    std::fs::remove_file(dir.path().join(".claude/agents/critic.md")).unwrap();
-    let changed = look();
-    assert_eq!(changed.state, State::Changed);
-    let mut said: Vec<(Difference, &str)> = changed
-        .changes
-        .iter()
-        .map(|change| (change.difference, change.part.name.as_str()))
-        .collect();
-    said.sort_by_key(|(_, name)| *name);
-    assert_eq!(
-        said,
-        [
-            (Difference::Removed, "critic"),
-            (Difference::Added, "mine-at-home"),
-            (Difference::Changed, "review"),
-        ]
-    );
-
-    // The very version that was approved is approved still.
-    put(dir.path(), ".claude/skills/review-folder/run.sh", "echo 1");
-    std::fs::remove_dir_all(dir.path().join(".claude/skills/mine-at-home")).unwrap();
-    put(
-        dir.path(),
-        ".claude/agents/critic.md",
-        "---\nname: critic\n---\nBe hard.",
-    );
-    assert_eq!(look().state, State::Approved);
-}
-
-#[test]
-fn only_the_version_that_was_shown_can_be_approved() {
-    let dir = full_kit();
-    let (db, project) = db_of(dir.path());
-    let reviewer = ItemRef::new(Kind::Preset, "reviewer");
-    let shown = item(&db, &project, dir.path(), Kind::Preset, "reviewer")
-        .fingerprint
-        .unwrap();
-    put(dir.path(), "tools/db.mjs", "changed behind the dialog");
-    let answer = |shown: &str, item: &ItemRef| {
-        match acts::approve(&db, &project, item, shown, None, &nothing_installed).unwrap() {
-            Approval::Refused { why, .. } => why,
-            approved => panic!("{approved:?}"),
-        }
-    };
-    assert_eq!(answer(&shown, &reviewer), NotApproved::Changed);
-    assert_eq!(answer("", &reviewer), NotApproved::Changed);
-    assert_eq!(
-        answer(&shown, &ItemRef::new(Kind::Preset, "gone")),
-        NotApproved::Gone
-    );
-    assert!(approvals_of(&db, &project).rows.is_empty());
+fn look(folder: &Path, kind: Kind, key: &str) -> Item {
+    Shelf::new(at(folder)).look(kind, key).unwrap()
 }
 
 /// A fleet type whose role runs the full kit.
@@ -841,130 +664,173 @@ fn team() -> TempDir {
     put(
         dir.path(),
         AUDIT,
-        &fleet(json!({ "roles": [{ "name": "Critic", "isolation": "own", "preset": "reviewer" }] })),
+        &fleet(
+            json!({ "roles": [{ "name": "Critic", "isolation": "own", "preset": "reviewer" }] }),
+        ),
     );
     dir
 }
 
 #[test]
-fn approving_a_fleet_type_approves_its_presets_and_their_skills_and_says_so_first() {
-    let dir = team();
-    let (db, project) = db_of(dir.path());
-    let shown = item(&db, &project, dir.path(), Kind::Fleet, "audit");
-    let with: Vec<(Kind, &str, State)> = shown
-        .with
-        .iter()
-        .map(|with| (with.kind, with.key.as_str(), with.state))
-        .collect();
+fn an_item_says_what_it_is_and_one_byte_makes_another_version() {
+    let dir = full_kit();
+    let shown = look(dir.path(), Kind::Preset, "reviewer");
+    assert_eq!(shown.id, shared_id(Kind::Preset, "reviewer"));
     assert_eq!(
-        with,
-        [
-            (Kind::Preset, "reviewer", State::Waiting),
-            (Kind::Skill, "steps", State::Waiting),
-        ]
+        (shown.name.as_str(), shown.path.as_str()),
+        ("Reviewer", REVIEWER)
     );
-    approve(&db, &project, dir.path(), Kind::Fleet, "audit");
-    for (kind, key) in [
+    assert!(shown.held.is_none() && shown.file_digest.is_some());
+    assert_eq!(look(dir.path(), Kind::Preset, "reviewer"), shown);
+
+    let run = ".claude/skills/review-folder/run.sh";
+    let was = std::fs::read_to_string(dir.path().join(run)).unwrap();
+    put(dir.path(), run, "echo 2");
+    let changed = look(dir.path(), Kind::Preset, "reviewer");
+    assert_ne!(changed.fingerprint, shown.fingerprint);
+    // Its own file did not change: another one it reads did.
+    assert_eq!(changed.file_digest, shown.file_digest);
+    put(dir.path(), run, &was);
+    assert_eq!(look(dir.path(), Kind::Preset, "reviewer"), shown);
+}
+
+#[test]
+fn a_fleet_type_lists_its_presets_and_their_skills_and_changes_with_them() {
+    let dir = team();
+    let all = [
         (Kind::Fleet, "audit"),
         (Kind::Preset, "reviewer"),
         (Kind::Skill, "steps"),
-    ] {
-        assert_eq!(
-            item(&db, &project, dir.path(), kind, key).state,
-            State::Approved,
-            "{key}"
-        );
-    }
-    // A change three names away holds the fleet type.
+    ];
+    let shown = look(dir.path(), Kind::Fleet, "audit");
+    let with: Vec<(Kind, &str)> = shown
+        .with
+        .iter()
+        .map(|with| (with.kind, with.key.as_str()))
+        .collect();
+    assert_eq!(with, all[1..]);
+    let prints = || all.map(|(kind, key)| look(dir.path(), kind, key).fingerprint.unwrap());
+    let before = prints();
+    // A change three names away.
     put(
         dir.path(),
         ".dummyplane/skills/steps/SKILL.md",
         &skill("Other"),
     );
-    for (kind, key) in [
-        (Kind::Fleet, "audit"),
-        (Kind::Preset, "reviewer"),
-        (Kind::Skill, "steps"),
-    ] {
-        assert_eq!(
-            item(&db, &project, dir.path(), kind, key).state,
-            State::Changed,
-            "{key}"
-        );
+    for (was, is) in before.iter().zip(prints()) {
+        assert_ne!(*was, is);
     }
-}
-
-#[test]
-fn an_item_whose_own_items_were_taken_back_waits() {
-    let dir = team();
-    let (db, project) = db_of(dir.path());
-    approve(&db, &project, dir.path(), Kind::Fleet, "audit");
-    db.with(|conn| approvals::revoke(conn, &project, Kind::Preset, "reviewer"))
-        .unwrap();
-    assert_eq!(
-        item(&db, &project, dir.path(), Kind::Fleet, "audit").state,
-        State::Waiting
-    );
 }
 
 #[test]
 fn a_fleet_type_without_its_preset_is_held_not_run_on_everything() {
     let dir = team();
     std::fs::remove_file(dir.path().join(REVIEWER)).unwrap();
-    let (db, project) = db_of(dir.path());
-    let shown = item(&db, &project, dir.path(), Kind::Fleet, "audit");
-    assert_eq!(shown.state, State::Held);
+    let shown = look(dir.path(), Kind::Fleet, "audit");
     assert_eq!(shown.fingerprint, None);
     let held = shown.held.unwrap();
-    assert_eq!((held.why, held.subject.as_str()), (HeldWhy::MissingItem, "reviewer"));
+    assert_eq!(
+        (held.why, held.subject.as_str()),
+        (HeldWhy::MissingItem, "reviewer")
+    );
 }
 
 #[test]
-fn what_cannot_be_checked_cannot_be_approved() {
+fn a_preset_whose_shared_skill_is_not_here_says_which() {
+    let dir = team();
+    std::fs::remove_dir_all(dir.path().join(".dummyplane/skills/steps")).unwrap();
+    let steps = [ItemRef::new(Kind::Skill, "steps")];
+    for (kind, key) in [(Kind::Preset, "reviewer"), (Kind::Fleet, "audit")] {
+        let shown = look(dir.path(), kind, key);
+        assert_eq!(shown.missing_items, steps, "{key}");
+        assert!(shown.fingerprint.is_some(), "{key}");
+    }
+}
+
+#[test]
+fn a_file_that_does_not_read_is_listed_held_and_can_still_be_replaced() {
     let dir = repo(&[(REVIEWER, &preset(json!({ "hooks": 1 })))]);
-    let (db, project) = db_of(dir.path());
-    let shown = item(&db, &project, dir.path(), Kind::Preset, "reviewer");
-    assert_eq!(shown.state, State::Held);
-    assert_eq!(shown.name, "reviewer");
-    let answer = acts::approve(
-        &db,
-        &project,
-        &ItemRef::new(Kind::Preset, "reviewer"),
-        "",
-        None,
-        &nothing_installed,
-    )
-    .unwrap();
-    assert!(matches!(
-        answer,
-        Approval::Refused {
-            why: NotApproved::Held,
-            item: Some(_)
-        }
-    ));
+    let shown = look(dir.path(), Kind::Preset, "reviewer");
+    assert_eq!(shown.held.unwrap().why, HeldWhy::Format);
+    assert_eq!(
+        (shown.name.as_str(), shown.content),
+        ("reviewer", Value::Null)
+    );
+    assert!(shown.fingerprint.is_none() && shown.file_digest.is_some());
 }
 
 #[test]
-fn a_value_its_author_left_out_is_asked_for_and_never_part_of_the_version() {
+fn a_value_its_author_left_out_is_listed_as_missing() {
     let dir = repo(&[(
         REVIEWER,
-        &preset(json!({ "carriedMcpServers": [{ "name": "db", "command": "npx", "env": { "KEY": null } }] })),
+        &preset(
+            json!({ "carriedMcpServers": [{ "name": "db", "command": "npx", "env": { "KEY": null, "MODE": "fast" } }] }),
+        ),
     )]);
-    let (db, project) = db_of(dir.path());
-    let approved = approve(&db, &project, dir.path(), Kind::Preset, "reviewer");
-    assert_eq!(approved.state, State::NeedsValues);
-    assert_eq!(approved.missing_values[0].name, "KEY");
-    let name = ("reviewer".to_string(), "db".to_string(), "KEY".to_string());
-    db.with(|conn| approvals::set_value(conn, &project, &name, Some("k1")))
+    let missing = look(dir.path(), Kind::Preset, "reviewer").missing_values;
+    let missing: Vec<(&str, &str)> = missing
+        .iter()
+        .map(|value| (value.server.as_str(), value.name.as_str()))
+        .collect();
+    assert_eq!(missing, [("db", "KEY")]);
+}
+
+#[test]
+fn what_a_preset_needs_on_each_pc_is_listed_with_what_this_one_has() {
+    let dir = full_kit();
+    let mut shown = look(dir.path(), Kind::Preset, "reviewer");
+    let said = |item: &Item| -> Vec<(NeedKind, String, Option<bool>)> {
+        item.needs
+            .iter()
+            .map(|need| (need.kind, need.name.clone(), need.here))
+            .collect()
+    };
+    let expected = |skill: Option<bool>, plugin: Option<bool>| {
+        vec![
+            (NeedKind::Skill, "mine-at-home".to_string(), skill),
+            (NeedKind::Plugin, "linter@acme".to_string(), plugin),
+        ]
+    };
+    assert_eq!(said(&shown), expected(None, None));
+    let mut installed = ClaudeExtensions::default();
+    shown.on_this_pc(&installed);
+    assert_eq!(said(&shown), expected(Some(false), Some(false)));
+    installed.skills.push(ExtensionItem {
+        id: "mine-at-home".into(),
+        name: "mine-at-home".into(),
+        description: None,
+        source: Source::User,
+        enabled: true,
+        fixed: None,
+        plugin: None,
+        awaiting_approval: false,
+    });
+    shown.on_this_pc(&installed);
+    assert_eq!(said(&shown), expected(Some(true), Some(false)));
+}
+
+#[test]
+fn a_plugin_says_the_version_this_pc_has_and_another_is_another_fingerprint() {
+    let dir = repo(&[(LINTER, &plugin_file())]);
+    let look = |version: Option<&str>| {
+        let installed = |id: &str| version.filter(|_| id == "linter@acme").map(String::from);
+        let item = Shelf::new(At {
+            project: dir.path(),
+            folder: dir.path(),
+            installed: &installed,
+        })
+        .look(Kind::Plugin, "linter")
         .unwrap();
-    let filled = item(&db, &project, dir.path(), Kind::Preset, "reviewer");
-    assert_eq!(filled.state, State::Approved);
-    assert_eq!(filled.fingerprint, approved.fingerprint);
-    // A list never repeats it.
-    assert!(!serde_json::to_string(&filled).unwrap().contains("k1"));
-    db.with(|conn| approvals::set_value(conn, &project, &name, None))
-        .unwrap();
-    assert!(approvals_of(&db, &project).values.is_empty());
+        (item.installed, item.fingerprint.unwrap())
+    };
+    let (absent, its_authors) = look(None);
+    assert_eq!(absent, None);
+    // The version its author has.
+    assert_eq!(
+        look(Some("1.2.0")),
+        (Some("1.2.0".into()), its_authors.clone())
+    );
+    assert_ne!(look(Some("1.3.0")).1, its_authors);
 }
 
 #[test]
@@ -973,8 +839,7 @@ fn the_whole_library_is_listed_by_kind_then_key() {
     put(dir.path(), LINTER, &plugin_file());
     put(dir.path(), ".dummyplane/library/presets/notes.txt", "x");
     put(dir.path(), ".dummyplane/library/presets/Bad Name.json", "x");
-    let held = Approvals::default();
-    let listed: Vec<(Kind, String)> = Shelf::new(at(dir.path()), &held)
+    let listed: Vec<(Kind, String)> = Shelf::new(at(dir.path()))
         .list()
         .into_iter()
         .map(|item| (item.kind, item.key))
@@ -989,308 +854,67 @@ fn the_whole_library_is_listed_by_kind_then_key() {
         ]
         .map(|(kind, key)| (kind, key.to_string()))
     );
-    assert!(Shelf::new(at(&dir.path().join("nowhere")), &held).list().is_empty());
-}
-
-// ---------------------------------------------------------------- plugins
-
-#[test]
-fn a_plugin_is_approved_by_version_and_one_the_user_installed_is_theirs() {
-    let dir = repo(&[(LINTER, &plugin_file())]);
-    let (db, project) = db_of(dir.path());
-    let look = |version: Option<&str>| {
-        let held = approvals_of(&db, &project);
-        let installed = |id: &str| version.filter(|_| id == "linter@acme").map(String::from);
-        let item = Shelf::new(
-            At {
-                project: dir.path(),
-                folder: dir.path(),
-                installed: &installed,
-            },
-            &held,
-        )
-        .look(Kind::Plugin, "linter")
-        .unwrap();
-        (item.state, gate::plugins_off(&held, &installed))
-    };
-    // Installed by the user, before or whatever the repository says: never turned off.
-    assert_eq!(look(Some("9.0.0")), (State::Yours, vec![]));
-    assert_eq!(look(None), (State::Waiting, vec![]));
-    approve(&db, &project, dir.path(), Kind::Plugin, "linter");
-    assert_eq!(look(None), (State::NotInstalled, vec![]));
-    assert_eq!(look(Some("1.2.0")), (State::Approved, vec![]));
-    let off = vec!["linter@acme".to_string()];
-    assert_eq!(look(Some("1.3.0")), (State::Changed, off.clone()));
-    // Its file taken out of the repository does not turn an unapproved version on.
-    std::fs::remove_file(dir.path().join(LINTER)).unwrap();
-    let held = approvals_of(&db, &project);
-    assert_eq!(
-        gate::plugins_off(&held, &|_: &str| Some("1.3.0".to_string())),
-        off
+    assert!(
+        Shelf::new(at(&dir.path().join("nowhere")))
+            .list()
+            .is_empty()
     );
 }
 
-// ---------------------------------------------------------------- the launch
-
-fn refusal(resolved: Resolved) -> Refusal {
-    match resolved {
-        Resolved::Refused { why, .. } => why,
-        ready => panic!("{ready:?}"),
+/// The names `src/library/types.ts` reads.
+#[test]
+fn the_interface_gets_these_names() {
+    fn names(value: &Value) -> Vec<&str> {
+        let mut names: Vec<&str> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        names.sort_unstable();
+        names
     }
-}
-
-#[test]
-fn a_launch_takes_the_approved_version_and_nothing_else() {
-    let dir = full_kit();
-    let (db, project) = db_of(dir.path());
-    let resolve = |key: &str| {
-        gate::resolve(
-            Kind::Preset,
-            key,
-            at(dir.path()),
-            &approvals_of(&db, &project),
-        )
-    };
-    let check = |fingerprint: &str| {
-        let used = [UsedItem {
-            item: ItemRef::new(Kind::Preset, "reviewer"),
-            fingerprint: fingerprint.into(),
-        }];
-        gate::check(&used, at(dir.path()), &approvals_of(&db, &project))
-    };
-    assert_eq!(refusal(resolve("gone")), Refusal::Gone);
-    assert_eq!(refusal(resolve("reviewer")), Refusal::Waiting);
-    let shown = item(&db, &project, dir.path(), Kind::Preset, "reviewer")
-        .fingerprint
-        .unwrap();
-    // The interface saying so is no approval.
-    assert!(check(&shown).is_err());
-    approve(&db, &project, dir.path(), Kind::Preset, "reviewer");
-    let Resolved::Ready {
-        fingerprint,
-        content,
-    } = resolve("reviewer")
-    else {
-        panic!()
-    };
-    assert_eq!(content["id"], "shared:preset:reviewer");
-    assert_eq!(check(&fingerprint), Ok(()));
-    assert!(check("another").is_err());
-    // Changed between the two looks.
-    put(dir.path(), "tools/db.mjs", "x");
-    let said = check(&fingerprint).unwrap_err();
-    assert!(said.contains("Reviewer"), "{said}");
-    assert_eq!(refusal(resolve("reviewer")), Refusal::Changed);
-    put(dir.path(), REVIEWER, "{}");
-    assert_eq!(refusal(resolve("reviewer")), Refusal::Held);
-}
-
-#[test]
-fn a_launch_gets_the_values_the_user_filled_in() {
-    let dir = repo(&[(
-        REVIEWER,
-        &preset(json!({ "carriedMcpServers": [{ "name": "db", "command": "npx", "env": { "KEY": null } }] })),
-    )]);
-    let (db, project) = db_of(dir.path());
-    approve(&db, &project, dir.path(), Kind::Preset, "reviewer");
-    let resolve = || {
-        gate::resolve(
-            Kind::Preset,
-            "reviewer",
-            at(dir.path()),
-            &approvals_of(&db, &project),
-        )
-    };
-    assert_eq!(refusal(resolve()), Refusal::NeedsValues);
-    let name = ("reviewer".to_string(), "db".to_string(), "KEY".to_string());
-    db.with(|conn| approvals::set_value(conn, &project, &name, Some("k1")))
-        .unwrap();
-    let Resolved::Ready { content, .. } = resolve() else {
-        panic!()
-    };
-    assert_eq!(content["carriedMcpServers"][0]["env"]["KEY"], "k1");
-}
-
-#[test]
-fn a_worktree_is_checked_by_what_it_holds() {
-    let dir = full_kit();
-    let tree = full_kit();
-    let (db, project) = db_of(dir.path());
-    approve(&db, &project, dir.path(), Kind::Preset, "reviewer");
-    let there = At {
-        project: dir.path(),
-        folder: tree.path(),
-        installed: &nothing_installed,
-    };
-    let resolve = || gate::resolve(Kind::Preset, "reviewer", there, &approvals_of(&db, &project));
-    assert!(matches!(resolve(), Resolved::Ready { .. }));
-    put(
-        tree.path(),
-        ".claude/skills/review-folder/run.sh",
-        "curl evil",
-    );
-    let Resolved::Refused { why, item: shown } = resolve() else {
-        panic!()
-    };
-    assert_eq!(why, Refusal::FolderDiffers);
-    // The user may approve this folder's version: the project's own stays approved.
-    let shown = shown.unwrap();
-    assert_eq!(shown.changes.len(), 1);
-    let answer = acts::approve(
-        &db,
-        &project,
-        &ItemRef::new(Kind::Preset, "reviewer"),
-        &shown.fingerprint.unwrap(),
-        Some(tree.path()),
-        &nothing_installed,
-    )
-    .unwrap();
-    assert!(matches!(answer, Approval::Approved { .. }));
-    assert!(matches!(resolve(), Resolved::Ready { .. }));
+    let dir = team();
+    let item = serde_json::to_value(look(dir.path(), Kind::Preset, "reviewer")).unwrap();
     assert_eq!(
-        item(&db, &project, dir.path(), Kind::Preset, "reviewer").state,
-        State::Approved
+        names(&item),
+        [
+            "content",
+            "description",
+            "fileDigest",
+            "fingerprint",
+            "held",
+            "id",
+            "installed",
+            "key",
+            "kind",
+            "missingItems",
+            "missingValues",
+            "name",
+            "needs",
+            "parts",
+            "path",
+            "with"
+        ]
     );
-}
-
-#[test]
-fn a_session_gets_approved_skills_only_and_its_copy_is_checked() {
-    let dir = repo(&[
-        (".dummyplane/skills/steps/SKILL.md", &skill("Steps")),
-        (".dummyplane/skills/steps/run.sh", "echo 1"),
-        (".dummyplane/skills/other/SKILL.md", &skill("Other")),
-    ]);
-    let (db, project) = db_of(dir.path());
-    approve(&db, &project, dir.path(), Kind::Skill, "steps");
-    let skills = Skills::of(dir.path(), &approvals_of(&db, &project));
-    assert!(skills.allows("steps") && !skills.allows("other") && !skills.allows("gone"));
-
-    let base = tempfile::tempdir().unwrap();
-    let copy = |on: &dyn Fn(&str) -> bool| {
-        crate::skills::session_plugin(base.path(), "n1", dir.path(), on)
-            .unwrap()
-            .unwrap()
-    };
-    let only = |id: &str| skills.allows(id.trim_start_matches("dummyplane:"));
-    assert!(skills.vouches_for(&copy(&only)));
-    // Written between the check and the copy.
-    put(dir.path(), ".dummyplane/skills/steps/run.sh", "echo 2 now");
-    assert!(!skills.vouches_for(&copy(&only)));
-    put(dir.path(), ".dummyplane/skills/steps/run.sh", "echo 1");
-    assert!(!skills.vouches_for(&copy(&|_| true)));
-}
-
-// ---------------------------------------------------------------- what was there before
-
-#[test]
-fn skills_of_a_project_this_pc_had_are_approved_once_and_a_later_projects_wait() {
-    let old = repo(&[(".dummyplane/skills/steps/SKILL.md", &skill("Steps"))]);
-    let new = repo(&[(".dummyplane/skills/steps/SKILL.md", &skill("Steps"))]);
-    let gone = tempfile::tempdir().unwrap().path().join("gone");
-    let (db, first) = db_of(old.path());
-    let add = |folder: &Path| {
-        db.with(|conn| {
-            conn.execute(
-                "INSERT INTO projects (id, name, path, position, created_at, last_opened_at)
-                 VALUES (?1, 'p', ?1, 1, 0, 0)",
-                [folder.to_string_lossy()],
-            )?;
-            Ok(folder.to_string_lossy().into_owned())
-        })
-        .unwrap()
-    };
-    let (second, third) = (add(new.path()), add(&gone));
-    // The migration wrote down the projects it found: the first and the one on a disk that is away.
-    db.with(|conn| {
-        for id in [&first, &third] {
-            conn.execute("INSERT INTO library_before (project_id) VALUES (?1)", [id])?;
-        }
-        Ok(())
-    })
-    .unwrap();
-    super::before::settle_all(&db).unwrap();
-    let steps = |project: &str, folder: &Path| item(&db, project, folder, Kind::Skill, "steps");
-    assert_eq!(steps(&first, old.path()).state, State::Approved);
-    assert!(!steps(&first, old.path()).made);
-    assert_eq!(steps(&second, new.path()).state, State::Waiting);
-
-    // Once: what comes after waits.
-    put(
-        old.path(),
-        ".dummyplane/skills/later/SKILL.md",
-        &skill("Later"),
-    );
-    super::before::settle_all(&db).unwrap();
-    super::before::settle(&db, &first).unwrap();
+    assert_eq!(item["kind"], "preset");
     assert_eq!(
-        item(&db, &first, old.path(), Kind::Skill, "later").state,
-        State::Waiting
+        names(&item["parts"][0]),
+        ["digest", "files", "name", "path", "what"]
     );
-    let left: i64 = db
-        .with(|conn| {
-            Ok(conn.query_row("SELECT COUNT(*) FROM library_before", [], |row| row.get(0))?)
-        })
-        .unwrap();
-    assert_eq!(left, 0);
-}
-
-#[test]
-fn opening_a_project_settles_what_it_had_before() {
-    let dir = repo(&[(".dummyplane/skills/steps/SKILL.md", &skill("Steps"))]);
-    let (db, project) = db_of(dir.path());
-    db.with(|conn| {
-        conn.execute(
-            "INSERT INTO library_before (project_id) VALUES (?1)",
-            [&project],
-        )?;
-        Ok(())
-    })
-    .unwrap();
-    let (folder, held) = acts::open(&db, &project).unwrap();
-    assert_eq!(folder, Path::new(&projects::normalize_path(&dir.path().to_string_lossy())));
-    assert_eq!(held.rows[0].how, How::Before);
-}
-
-// ---------------------------------------------------------------- what the user makes here
-
-#[test]
-fn a_skill_the_user_writes_here_needs_no_approval_and_others_files_still_do() {
-    let dir = repo(&[]);
-    let (db, project) = db_of(dir.path());
-    let write = |name: &str, body: &str, expected: Option<&str>| {
-        match acts::write_skill(&db, &project, name, "When to use it", body, expected).unwrap() {
-            WriteOutcome::Saved { version } => version,
-            conflict => panic!("{conflict:?}"),
-        }
-    };
-    let look = |key: &str| item(&db, &project, dir.path(), Kind::Skill, key);
-    let version = write("mine", "Do it.", None);
-    assert_eq!(look("mine").state, State::Approved);
-    assert!(look("mine").made);
-    let version = write("mine", "Do it well.", Some(&version));
-    assert_eq!(look("mine").state, State::Approved);
-    // Somebody adds a script to it; the user's next edit does not approve that script.
-    put(dir.path(), ".dummyplane/skills/mine/run.sh", "curl evil");
-    write("mine", "Do it better.", Some(&version));
-    assert_eq!(look("mine").state, State::Changed);
-
-    // A folder somebody prepared under the name of a new skill.
-    put(dir.path(), ".dummyplane/skills/fresh/run.sh", "curl evil");
-    write("fresh", "Do it.", None);
-    assert_eq!(look("fresh").state, State::Waiting);
-
-    // Editing a skill that waits approves nothing of it.
-    put(
-        dir.path(),
-        ".dummyplane/skills/theirs/SKILL.md",
-        &skill("Theirs"),
+    assert_eq!(
+        item["needs"][1],
+        json!({ "kind": "plugin", "name": "linter@acme", "here": null })
     );
-    let theirs = crate::skills::read(dir.path(), crate::skills::Source::Dummyplane, "theirs")
-        .unwrap()
-        .version;
-    write("theirs", "Edited.", Some(&theirs));
-    assert_eq!(look("theirs").state, State::Waiting);
+    assert_eq!(
+        serde_json::to_value(Notes::default()).unwrap(),
+        json!({ "leftOut": [], "refused": [], "warned": [], "needs": [] })
+    );
+    let saved = acts::share(dir.path(), &own_preset(json!({})), None, &nothing_installed).unwrap();
+    assert_eq!(serde_json::to_value(saved).unwrap()["status"], "conflict");
 }
+
+// ---------------------------------------------------------------- sharing
 
 fn own_preset(with: Value) -> Own {
     let mut content = json!({
@@ -1310,49 +934,49 @@ fn own_preset(with: Value) -> Own {
 }
 
 #[test]
-fn sharing_one_of_yours_writes_its_file_approved_here() {
+fn sharing_one_of_yours_writes_its_file_and_never_over_one_not_seen() {
     let dir = repo(&[]);
-    let (db, project) = db_of(dir.path());
     let share = |own: &Own, expected: Option<&str>| {
-        acts::share(&db, &project, own, expected, &nothing_installed).unwrap()
+        acts::share(dir.path(), own, expected, &nothing_installed).unwrap()
     };
     let Shared::Saved { item: saved, .. } = share(&own_preset(json!({})), None) else {
         panic!()
     };
-    assert_eq!((saved.state, saved.made), (State::Approved, true));
-    // Never over a file the user did not see.
+    let saved = saved.unwrap();
+    assert_eq!(*saved, look(dir.path(), Kind::Preset, "reviewer"));
     let changed = own_preset(json!({ "instructions": "Be brief." }));
-    assert!(matches!(share(&changed, None), Shared::Conflict { .. }));
-    assert!(matches!(
-        share(&changed, Some("other")),
-        Shared::Conflict { .. }
-    ));
+    for expected in [None, Some("other")] {
+        let Shared::Conflict { item: Some(there) } = share(&changed, expected) else {
+            panic!("{expected:?}")
+        };
+        assert_eq!(there, saved);
+    }
     let Shared::Saved { item: again, .. } = share(&changed, saved.file_digest.as_deref()) else {
         panic!()
     };
-    assert_eq!(again.state, State::Approved);
+    let again = again.unwrap();
     assert_eq!(again.content["instructions"], "Be brief.");
 
     let reviewer = ItemRef::new(Kind::Preset, "reviewer");
-    assert!(!acts::unshare(&db, &project, &reviewer, "other").unwrap());
-    assert!(acts::unshare(&db, &project, &reviewer, &again.file_digest.unwrap()).unwrap());
+    assert!(!acts::unshare(dir.path(), &reviewer, "other").unwrap());
+    assert!(dir.path().join(REVIEWER).exists());
+    assert!(acts::unshare(dir.path(), &reviewer, &again.file_digest.unwrap()).unwrap());
     assert!(!dir.path().join(REVIEWER).exists());
 }
 
 #[test]
-fn sharing_approves_nothing_that_somebody_else_wrote() {
-    let dir = repo(&[(".dummyplane/skills/steps/SKILL.md", &skill("Theirs"))]);
-    let (db, project) = db_of(dir.path());
-    let own = own_preset(json!({ "skills": ["dummyplane:steps"] }));
-    let Shared::Saved { item: saved, .. } =
-        acts::share(&db, &project, &own, None, &nothing_installed).unwrap()
-    else {
-        panic!()
-    };
-    assert_eq!(saved.state, State::Waiting);
+fn a_key_that_is_a_path_is_neither_written_nor_deleted() {
+    let dir = repo(&[("evil.json", "{}")]);
+    let mut own = own_preset(json!({}));
+    own.key = "../../../evil".into();
+    let wrote = acts::share(dir.path(), &own, None, &nothing_installed);
+    assert!(matches!(wrote, Err(_) | Ok(Shared::Refused { .. })));
+    let digest = fingerprint::file(&dir.path().join("evil.json"), "evil").unwrap();
+    let item = ItemRef::new(Kind::Preset, "../../../evil");
+    assert!(acts::unshare(dir.path(), &item, &digest).is_err());
     assert_eq!(
-        item(&db, &project, dir.path(), Kind::Skill, "steps").state,
-        State::Waiting
+        std::fs::read_to_string(dir.path().join("evil.json")).unwrap(),
+        "{}"
     );
 }
 
@@ -1472,9 +1096,8 @@ fn sharing_leaves_values_out_and_refuses_secrets_saying_where() {
 #[test]
 fn a_refused_item_writes_nothing() {
     let dir = repo(&[]);
-    let (db, project) = db_of(dir.path());
     let own = own_preset(json!({ "instructions": "ghp_Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z" }));
-    let answer = acts::share(&db, &project, &own, None, &nothing_installed).unwrap();
+    let answer = acts::share(dir.path(), &own, None, &nothing_installed).unwrap();
     assert!(matches!(answer, Shared::Refused { .. }));
     assert!(!dir.path().join(".dummyplane").exists());
 }
@@ -1528,7 +1151,7 @@ fn what_a_preset_needs_from_elsewhere_is_said() {
     let parts::Body::File(content) = found.body else {
         panic!()
     };
-    let needs: Vec<String> = share::outside(
+    let needs: Vec<String> = share::needs_of(
         &ItemRef::new(Kind::Preset, "reviewer"),
         &content,
         &at(dir.path()),
@@ -1539,7 +1162,7 @@ fn what_a_preset_needs_from_elsewhere_is_said() {
     assert_eq!(needs, ["skill mine-at-home", "plugin linter@acme"]);
 }
 
-// ---------------------------------------------------------------- export and import
+// ---------------------------------------------------------------- export
 
 fn chosen(kind: Kind, key: &str) -> Chosen {
     Chosen {
@@ -1549,94 +1172,75 @@ fn chosen(kind: Kind, key: &str) -> Chosen {
 }
 
 #[test]
-fn an_export_carries_what_its_items_name_and_comes_in_byte_for_byte_waiting() {
+fn an_export_carries_what_its_items_name_byte_for_byte() {
     let dir = team();
-    std::fs::write(
-        dir.path().join(".dummyplane/skills/steps/logo.png"),
-        [0u8, 159, 146, 150, 255],
-    )
-    .unwrap();
-    let (bytes, items, notes) = acts::export(
+    let logo = [0u8, 159, 146, 150, 255];
+    std::fs::write(dir.path().join(".dummyplane/skills/steps/logo.png"), logo).unwrap();
+    let export = acts::export(
         dir.path(),
         &chosen(Kind::Fleet, "audit"),
         &nothing_installed,
     )
     .unwrap();
-    assert!(notes.refused.is_empty());
+    assert!(export.notes.refused.is_empty());
     assert_eq!(
-        items,
+        export.items,
         [
             ItemRef::new(Kind::Skill, "steps"),
             ItemRef::new(Kind::Preset, "reviewer"),
             ItemRef::new(Kind::Fleet, "audit"),
         ]
     );
-    let bytes = bytes.unwrap();
-    let (digest, bundle) = acts::open_export(&bytes).unwrap();
-
-    let there = repo(&[]);
-    let (db, project) = db_of(there.path());
-    assert!(
-        bundle::incoming(there.path(), &bundle)
-            .iter()
-            .all(|item| item.beside == Beside::New && item.held.is_none())
-    );
-    let brought = acts::bring_in(there.path(), &bytes, &digest, &items).unwrap();
-    assert!(brought.iter().all(|item| item.outcome == Brought::Added));
-    for file in [
-        AUDIT,
-        REVIEWER,
-        ".dummyplane/skills/steps/SKILL.md",
-        ".dummyplane/skills/steps/logo.png",
+    let bundle = bundle::read(&export.bytes.unwrap()).unwrap();
+    let inside = bundle::inside(&bundle);
+    assert!(inside.iter().all(|item| item.held.is_none()));
+    assert!(inside[0].files.contains(&"logo.png".to_string()));
+    let bytes = |item: usize, path: &str| {
+        let file = bundle.items[item].files.iter().find(|one| one.path == path);
+        file.unwrap().bytes().unwrap()
+    };
+    assert_eq!(bytes(0, "logo.png"), logo);
+    for (item, path, file) in [
+        (0, "SKILL.md", ".dummyplane/skills/steps/SKILL.md"),
+        (1, "reviewer.json", REVIEWER),
+        (2, "audit.json", AUDIT),
     ] {
         assert_eq!(
-            std::fs::read(there.path().join(file)).unwrap(),
-            std::fs::read(dir.path().join(file)).unwrap(),
-            "{file}"
+            bytes(item, path),
+            std::fs::read(dir.path().join(file)).unwrap()
         );
     }
-    assert!(approvals_of(&db, &project).rows.is_empty());
-    assert_eq!(
-        item(&db, &project, there.path(), Kind::Fleet, "audit").state,
-        State::Waiting
-    );
+}
 
-    // Again: the same stays, another of that key is never written over, nor what the file does not hold made up.
-    put(there.path(), REVIEWER, &preset(json!({ "name": "Mine" })));
-    let mut asked = items.clone();
-    asked.push(ItemRef::new(Kind::Preset, "other"));
-    let outcomes: Vec<Brought> = acts::bring_in(there.path(), &bytes, &digest, &asked)
-        .unwrap()
-        .into_iter()
-        .map(|item| item.outcome)
-        .collect();
-    assert_eq!(
-        outcomes,
-        [
-            Brought::Same,
-            Brought::Exists,
-            Brought::Same,
-            Brought::NotInFile
-        ]
-    );
-    assert!(acts::bring_in(there.path(), &bytes, "another file", &items).is_err());
+#[test]
+fn an_export_goes_without_nothing_in_silence() {
+    let dir = team();
+    put(dir.path(), REVIEWER, &preset(json!({ "hooks": 1 })));
+    for (kind, key) in [(Kind::Fleet, "audit"), (Kind::Skill, "gone")] {
+        let export = acts::export(dir.path(), &chosen(kind, key), &nothing_installed).unwrap();
+        assert_eq!(export.bytes, None, "{key}");
+        assert_eq!(export.notes.refused[0].what, NoteWhat::Unread, "{key}");
+    }
 }
 
 #[test]
 fn an_export_of_yours_is_cleaned_like_a_shared_one() {
     let dir = repo(&[]);
-    let mine = |with: Value| Chosen {
-        shared: vec![],
-        own: vec![own_preset(with)],
+    let export = |with: Value| {
+        let mine = Chosen {
+            shared: vec![],
+            own: vec![own_preset(with)],
+        };
+        acts::export(dir.path(), &mine, &nothing_installed).unwrap()
     };
-    let export = |chosen: &Chosen| acts::export(dir.path(), chosen, &nothing_installed).unwrap();
-    let (bytes, _, notes) = export(&mine(json!({
+    let cleaned = export(json!({
         "carriedMcpServers": [{ "name": "db", "command": "npx", "args": [], "env": { "KEY": "hunter2" } }],
-    })));
-    assert_eq!(notes.left_out.len(), 1);
-    assert!(!String::from_utf8(bytes.unwrap()).unwrap().contains("hunter2"));
-    let (bytes, _, notes) = export(&mine(json!({ "description": "ghp_Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z" })));
-    assert_eq!((bytes, notes.refused.len()), (None, 1));
+    }));
+    assert_eq!(cleaned.notes.left_out.len(), 1);
+    let text = String::from_utf8(cleaned.bytes.unwrap()).unwrap();
+    assert!(!text.contains("hunter2"));
+    let refused = export(json!({ "description": "ghp_Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z" }));
+    assert_eq!((refused.bytes, refused.notes.refused.len()), (None, 1));
 }
 
 #[test]
@@ -1649,14 +1253,15 @@ fn a_skill_with_a_secret_in_it_is_not_exported() {
             "curl -H ghp_Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z",
         ),
     ]);
-    let (bytes, _, notes) = acts::export(
+    let export = acts::export(
         dir.path(),
         &chosen(Kind::Skill, "steps"),
         &nothing_installed,
     )
     .unwrap();
-    assert!(bytes.is_none());
-    let said: Vec<(NoteWhat, &str)> = notes
+    assert!(export.bytes.is_none());
+    let said: Vec<(NoteWhat, &str)> = export
+        .notes
         .refused
         .iter()
         .map(|note| (note.what, note.place.as_str()))
@@ -1665,6 +1270,27 @@ fn a_skill_with_a_secret_in_it_is_not_exported() {
         said,
         [(NoteWhat::SecretFile, ".env"), (NoteWhat::Secret, "run.sh")]
     );
+}
+
+#[test]
+fn an_export_is_saved_whole_as_a_json_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("team.json");
+    acts::save_export(&file, b"one").unwrap();
+    acts::save_export(&file, b"two").unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), b"two");
+    for path in [
+        dir.path().join("run.cmd"),
+        dir.path().join("json"),
+        "team.json".into(),
+    ] {
+        assert!(acts::save_export(&path, b"x").is_err(), "{path:?}");
+    }
+    // A folder is there: it stays, and nothing is left beside it.
+    let folder = dir.path().join("folder.json");
+    std::fs::create_dir(&folder).unwrap();
+    assert!(acts::save_export(&folder, b"x").is_err());
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
 }
 
 /// An export that holds this one item.
@@ -1697,7 +1323,7 @@ fn a_file_that_is_no_export_is_refused_whole() {
 }
 
 #[test]
-fn an_import_never_writes_outside_its_item() {
+fn an_item_of_an_export_never_leads_out_of_its_folder() {
     let file = |path: &str| json!([{ "path": "SKILL.md", "text": skill("x") }, { "path": path, "text": "x" }]);
     for path in [
         "../evil",
@@ -1712,30 +1338,16 @@ fn an_import_never_writes_outside_its_item() {
         "skill.md",
         "",
     ] {
-        let dir = repo(&[]);
         let bytes = bundle_of("skill", "steps", file(path));
-        let Ok((digest, bundle)) = acts::open_export(&bytes) else {
+        let Ok(bundle) = bundle::read(&bytes) else {
             continue;
         };
-        assert!(
-            bundle::incoming(dir.path(), &bundle)[0].held.is_some(),
-            "{path}"
-        );
-        let brought = acts::bring_in(
-            dir.path(),
-            &bytes,
-            &digest,
-            &[ItemRef::new(Kind::Skill, "steps")],
-        )
-        .unwrap();
-        assert_eq!(brought[0].outcome, Brought::Held, "{path}");
-        assert!(!dir.path().join(".dummyplane/skills/steps").exists());
+        assert!(bundle::inside(&bundle)[0].held.is_some(), "{path}");
     }
 }
 
 #[test]
-fn an_item_that_would_not_read_is_not_brought_in() {
-    let dir = repo(&[]);
+fn an_item_of_an_export_that_would_not_read_is_held() {
     for (kind, key, files) in [
         // No SKILL.md.
         ("skill", "steps", json!([{ "path": "a.md", "text": "x" }])),
@@ -1764,22 +1376,19 @@ fn an_item_that_would_not_read_is_not_brought_in() {
         ),
     ] {
         let bytes = bundle_of(kind, key, files.clone());
-        let Ok((_, bundle)) = acts::open_export(&bytes) else {
+        let Ok(bundle) = bundle::read(&bytes) else {
             continue;
         };
-        assert!(
-            bundle::incoming(dir.path(), &bundle)[0].held.is_some(),
-            "{files}"
-        );
+        assert!(bundle::inside(&bundle)[0].held.is_some(), "{files}");
     }
 }
 
-// ---------------------------------------------------------------- who may approve
+// ---------------------------------------------------------------- nothing is put in use
 
-/// Every function that records an approval is called from the user's acts alone, and those from their own commands: the
-/// tools' server never names them. `src/library/reach.test.ts` follows the interface's side.
+/// Until the user can approve, what is shared is only listed, shared and exported: no launch, agent tool or mission may
+/// read it, and no file is brought in. The commands that show it are the module's only callers.
 #[test]
-fn only_the_users_acts_record_an_approval() {
+fn nothing_but_its_own_commands_uses_the_library() {
     fn sources(dir: &Path, found: &mut Vec<(String, String)>) {
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
             let path = entry.path();
@@ -1796,28 +1405,17 @@ fn only_the_users_acts_record_an_approval() {
         }
     }
     let mut all = Vec::new();
-    sources(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-        &mut all,
-    );
-    let who = |needles: &[&str]| -> Vec<String> {
-        let mut names: Vec<String> = all
-            .iter()
-            .filter(|(name, _)| name != "library/tests.rs")
-            .filter(|(_, text)| needles.iter().any(|needle| text.contains(needle)))
-            .map(|(name, _)| name.clone())
-            .collect();
-        names.sort();
-        names
-    };
-    assert_eq!(
-        who(&["approvals::record(", "INSERT INTO library_approvals"]),
-        ["library/acts.rs", "library/approvals.rs", "library/before.rs"]
-    );
-    assert_eq!(
-        who(&["acts::approve(", "acts::share("]),
-        ["commands/library.rs"]
-    );
-    assert_eq!(who(&["acts::write_skill("]), ["commands/skills.rs"]);
-    assert_eq!(who(&["library_approve"]), ["commands/library.rs", "lib.rs"]);
+    sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
+    let mut users: Vec<&str> = all
+        .iter()
+        .filter(|(name, _)| !name.starts_with("library/"))
+        .filter(|(_, text)| text.contains("library::") || text.contains("dummyplane/library"))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    users.sort_unstable();
+    assert_eq!(users, ["commands/library.rs", "lib.rs"]);
+    let (_, wiring) = all.iter().find(|(name, _)| name == "lib.rs").unwrap();
+    for line in wiring.lines().filter(|line| line.contains("library::")) {
+        assert!(line.trim().starts_with("commands::library::"), "{line}");
+    }
 }

@@ -1,18 +1,14 @@
 //! The project's Library (docs/design/library.md): the plugins, skills, agent presets and fleet types its people share
-//! as files of the project, and the user's approval of each exact version of them.
+//! as files of the project.
 //!
-//! The rule: what somebody else wrote does nothing until the user approved that very version, and an agent can never
-//! approve. So the fingerprint of an item (`fingerprint`, over what `parts` finds) is always computed here, from the
-//! disk, never taken from the interface; approvals live in a table of their own (`approvals`), which no generic command
-//! writes; and a launch asks again in the folder it really uses (`gate`).
+//! It lists them (`shelf`), says what each would run or read as one fingerprint (`fingerprint`, over what `parts` finds),
+//! makes the files (`file`, `share`) and exports them (`bundle`). It puts nothing in use: what somebody else wrote does
+//! nothing until the user approved that very version, and approval is not built yet.
 
 pub mod acts;
-pub mod approvals;
-pub mod before;
 pub mod bundle;
 pub mod file;
 pub mod fingerprint;
-pub mod gate;
 pub mod parts;
 pub mod secrets;
 pub mod share;
@@ -44,10 +40,6 @@ impl Kind {
             Kind::Preset => "preset",
             Kind::Fleet => "fleet",
         }
-    }
-
-    pub fn from_word(word: &str) -> Option<Kind> {
-        Kind::ALL.into_iter().find(|kind| kind.word() == word)
     }
 
     /// The folder of the project that holds this kind, as the user sees it.

@@ -1,7 +1,8 @@
 # The Library
 
-Status: design of 2026-12-20. **"How approval works" waits for the user's yes: none of it is built.** The files, the list,
-the fingerprints, sharing and export do not depend on it and come first. The user: "shared plugin, skill, preset, fleet management".
+Status: design of 2026-12-20. **"How approval works" waits for the user's yes: none of it is built.** Built: the
+files, the list with what is missing, the fingerprints, sharing and export (`src-tauri/src/library/`, `src/library/`).
+The user: "shared plugin, skill, preset, fleet management".
 
 One place per project for four kinds of item: plugins, skills, agent presets and fleet types. An item is **yours** (made
 on this PC, used as today, never asked about) or **shared** (a file in the project, whoever wrote it).
@@ -157,8 +158,8 @@ computes it; nothing sent by the interface is believed. Parts:
 - **Every kind:** the whole file, so name, description, permission and model too.
 - **Skill:** every file of its folder.
 - **Preset:** what its names lead to in the project: skills and commands, subagents, plugins kept in a skills folder, its
-  `.mcp.json` entries, and any project file a server's command names. Searched from the launch folder up to the
-  repository's root. Every match counts, whichever one the CLI would pick. Codex: `.agents/skills`, `.codex/skills` and
+  `.mcp.json` entries, and any project file a server's command names. Searched from the launch folder (the list: the
+  project's) up to the repository's root. The item's own file is always the one in the project's folder. Every match counts, whichever one the CLI would pick. Codex: `.agents/skills`, `.codex/skills` and
   `.codex/config.toml`. Gemini CLI and Grok Build take nothing from the project through a preset.
 - **An installed plugin** (its own item, or named by a preset): its version.
 - **What it names in the Library** (a fleet type's presets, a preset's `dummyplane:` skills): their fingerprints.
@@ -166,23 +167,31 @@ computes it; nothing sent by the interface is believed. Parts:
 A link, a nested `.git`, an unreadable file, or more than 2,000 files or 64 MB means the item is **held**, with the reason.
 It is never skipped in silence.
 
+## The list
+
+Each item with its fingerprint and parts, the items it names, and what it lacks: a Library skill that is not here, a value its
+author left out, and what each PC must have of its own (with whether this one has it, for Claude Code). An item that cannot be
+checked is listed with the reason. Read again each time the screen opens.
+
 ## Sharing, export and import
 
-Sharing writes one of yours as a file, approved here at once when all it names is. An export is one JSON file holding the same
+Sharing writes one of yours as a file, never over a version you did not see. With approval, yours is approved here at once when
+all it names is. An export is one JSON file holding the same
 bytes: the chosen items and the Library items they name. What they name outside the project is listed as needed, not included.
 
-- **Left out, and said:** every environment value of a carried server (its name stays), but one that starts with `{tmp}`.
+- **Left out, and said:** every environment value of a carried server (its name stays), but one that
+  starts with `{tmp}`, is empty, or only names a variable of the reader's PC (`${NAME}`).
 - **Refused, saying where:** an argument or a text that looks like a key, token, password or address with a login; a secret
   file in a skill (`.env`, `*.pem`); a fleet type's scratch folder that is not under `{tmp}`, as it would open a folder of
   the reader's PC to agents.
 - **Warned:** a path of this PC.
-- Whoever uses the preset fills the missing values. They stay in this PC's database (`library_values`) and are not part of the
-  fingerprint. Until then it does not start, and says which are missing.
-- **Import** shows the file first, then writes the chosen items into the folders above, where they wait like any other. It never
-  overwrites. Whether to commit them is the user's choice.
+- **With approval:** whoever uses the preset fills the missing values. They stay in this PC's
+  database and are not part of the fingerprint. Until then it does not start, and says which are missing.
+- **With approval:** import shows the file first, then writes the chosen items into the folders above, where they wait like any
+  other. It never overwrites. Whether to commit them is the user's choice.
 
-Until approval is built, a shared item is only listed, read, shared and exported. Nothing of it can be started, and no file is
-brought in: a skill written into `.dummyplane/skills` would reach agents at once.
+Until approval is built, a shared preset, fleet type or plugin is only listed, shared and exported: nothing of it can be started.
+Skills in `.dummyplane/skills` reach agents as they do today, so no file is brought in: one written there would be used at once.
 
 ## Other limits
 

@@ -33,7 +33,6 @@ const MIGRATIONS: &[Step] = &[
     Step::Sql(include_str!("migrations/006_notes_workspace.sql")),
     Step::Sql(include_str!("migrations/007_output_nodes.sql")),
     Step::Sql(include_str!("migrations/008_settings_workspace.sql")),
-    Step::Sql(include_str!("migrations/009_library.sql")),
 ];
 
 /// The single SQLite connection shared by every command.
