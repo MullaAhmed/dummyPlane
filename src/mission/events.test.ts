@@ -4,6 +4,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { ptySendText } from "@/ipc/pty";
 import { clearDraft, DRAFT_IDLE_MS, trackInput } from "@/nodes/terminal/draft";
 import { freshText, typedAgo } from "@/nodes/terminal/registry";
+import { CLAUDE, PERMISSION, QUESTION_SUBMIT, QUESTION_TABS, QUOTED, WORKING } from "@/agents/dialogFixtures";
 import { holdFor, pendingDialog, type ScreenDialog } from "@/agents/dialogs";
 import { remoteBusy } from "@/agents/remoteControl";
 import { markLaunching } from "@/agents/spawnFamily";
@@ -113,6 +114,51 @@ describe("events to the fleet", () => {
     activity("chef", "working");
     await tick();
     expect(sent()).toEqual(["chef: [dummyPlane] Message from Hulk: write the 007 tests", "chef: /rename 007 mint.py tests"]);
+  });
+
+  describe("a question or a permission request on its screen", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.mocked(freshText).mockReturnValue("");
+    });
+    const shows = (screen: string) => vi.mocked(freshText).mockReturnValue(screen);
+
+    // 2026-12-20: an agent asked four questions at once; the user answered the first, and the next message was typed
+    // into the second, as their answer. The first key of an answer reads as the end of the wait (Rust's `input`).
+    it("holds the lines to the last of its parts, though the first answer reads as work, then types them in order", async () => {
+      shows(QUESTION_TABS);
+      activity("chef", "waiting");
+      notify("chef", "un");
+      activity("chef", "working");
+      notify("chef", "deux");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sent()).toEqual([]);
+      shows(QUESTION_SUBMIT);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sent()).toEqual([]);
+      expect(pendingEvents("chef")).toEqual(["un", "deux"]);
+      shows(WORKING);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sent()).toEqual(["chef: [dummyPlane] un", "chef: [dummyPlane] deux"]);
+    });
+
+    it("holds a line from the moment it is drawn, before its CLI says it waits", async () => {
+      activity("chef", "working");
+      shows(PERMISSION);
+      notify("chef", "un");
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent()).toEqual([]);
+      shows(CLAUDE);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sent()).toEqual(["chef: [dummyPlane] un"]);
+    });
+
+    it("holds nothing for a dialog only quoted above its prompt", () => {
+      shows(QUOTED);
+      notify("chef", "un");
+      expect(sent()).toEqual(["chef: [dummyPlane] un"]);
+    });
   });
 
   it("types a line in a free fleet at once", () => {
@@ -435,7 +481,7 @@ describe("what a waiting agent waits on (issues #3, #14)", () => {
   });
 
   it("names a permission request read on the screen when Claude's hook says it waits, and when Claude Code refuses it by itself", async () => {
-    vi.mocked(freshText).mockReturnValue(PERMISSION);
+    vi.mocked(freshText).mockImplementation((nodeId) => (nodeId === "dick" ? PERMISSION : CLAUDE));
     try {
       activity("dick", "waiting");
       await vi.waitFor(() => expect(sent()).toHaveLength(1));

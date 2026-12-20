@@ -1,5 +1,6 @@
 import { messages } from "@/i18n";
 import { agentMessages } from "@/mcp/messages";
+import { codexUp } from "@/mission/ready";
 import { freshText } from "@/nodes/terminal/registry";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, sessionOf } from "@/store/nodes";
@@ -80,6 +81,20 @@ export function lookAtKept() {
     clearInterval(keptTimer);
     keptTimer = undefined;
   }
+}
+
+/**
+ * Whether a question or a permission request stands on node `nodeId`'s screen now, whatever its activity says: text
+ * typed there would be the answer, and its Enter would send it. The activity alone does not tell: the first key of an
+ * answer ends the wait (Rust's `input`), with the other parts of the question still to answer, and Claude's hook says
+ * a question waits seconds after it is drawn.
+ */
+export function dialogOnScreen(nodeId: string): boolean {
+  if (!isRunning(nodeId)) return false;
+  const agent = sessionOf(nodesStore.getState().nodes[nodeId])?.agent;
+  const screen = freshText(nodeId, 50);
+  // Codex's prompt stands close under its conversation, whose last line may name a dialog's keys.
+  return dialogOf(screen, agent) !== null && !(agent === "codex" && codexUp(screen));
 }
 
 /**
