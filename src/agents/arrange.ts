@@ -69,6 +69,10 @@ import { isWire } from "./wires";
  * (./arrangeTree.ts). The user's Arrange in another layout lays the trees the
  * tree laid out downward back into their flowchart, their mark taken off, in
  * the same change (`clearTreeMarks`).
+ *
+ * A quick note and its terminal are one thing (the user, 2026-12-20: "quick notes should not count as an element it and
+ * its agent are 1 component"): one cell, one block as big as both, the note where it stands from its terminal. It is no
+ * item of its own: not in a count, a gap (`blockOf`) nor a selection (`readScene`).
  */
 
 export interface ArrangeInput {
@@ -125,7 +129,7 @@ interface Block {
   /** Elements that move with it: its nodes and frames, whatever its frames hold, and the drawings joined to them. */
   ids: Set<string>;
   rect: Rect;
-  /** A group, a frame, a tree or a node with what belongs to it: given more air around it than a lone node. */
+  /** A group, a frame, a tree or a node with what belongs to it, its quick notes aside: given more air around it than a lone node. */
   compound: boolean;
   /** Minimized terminals outside any frame (a lone one, or one with what is attached to it). */
   tab: boolean;
@@ -995,8 +999,17 @@ function readScene(input: ArrangeInput, laying = false) {
     unitMembers.set(unit, [...(unitMembers.get(unit) ?? []), e]);
   }
 
+  // What is picked: a quick note is its terminal, the two one thing, however many of them the selection holds.
+  const only = [
+    ...new Set(
+      (input.only ?? []).map((id) => {
+        const attachment = byId.has(id) ? attachmentOf(byId.get(id)!) : null;
+        return attachment?.beside ? attachment.anchor : id;
+      }),
+    ),
+  ];
   // What to arrange: the selection's units, else all of them (the whole canvas asked for: all of them, whatever is selected).
-  const selected = (asked === "canvas" ? [] : (input.only ?? [])).filter(
+  const selected = (asked === "canvas" ? [] : only).filter(
     (id) => nodeIds.has(id) || frameIds.has(id) || drawingUnits.has(id) || (byId.has(id) && groupFrameOf(byId.get(id)!) !== null),
   );
   const frameOfSelected = (id: string): string | null => {
@@ -1010,7 +1023,7 @@ function readScene(input: ArrangeInput, laying = false) {
   // The selection alone: when asked for, and in `auto` as soon as several elements are selected, however few blocks they
   // make (two terminals of one spawn tree are one block; a terminal and a drawing, one). Never the whole canvas then: one
   // block stays where it stands. A single element selected in `auto` (a stray selection) is still the whole canvas.
-  const alone = asked === "selection" || (asked === "auto" && (input.only ?? []).filter((id) => byId.has(id)).length >= 2);
+  const alone = asked === "selection" || (asked === "auto" && only.filter((id) => byId.has(id)).length >= 2);
   const scope = insideOne ? new Set([unitOf(insideOne)]) : alone ? selectedUnits : new Set(unitMembers.keys());
   return { aspect, layout, live, byId, frames, frameIds, nodes, nodeIds, inFrame, liveParent, attachmentOf, anchorOf, groupFrameOf, units, unitOf, unitMembers, selected, insideOne, alone, scope, nests, apart };
 }
@@ -1369,7 +1382,7 @@ type SceneReading = ReturnType<typeof readScene>;
 
 /** Where the elements of the scene stand once `targets` (where an arrange takes them) is applied, and the blocks they make. */
 function standingOf(reading: SceneReading, isMinimized: (nodeId: string) => boolean, targets: ReadonlyMap<string, Rect>) {
-  const { live, frameIds, nodeIds, anchorOf, unitMembers } = reading;
+  const { live, frameIds, nodeIds, attachmentOf, anchorOf, unitMembers } = reading;
   const rectNow = (e: ExcalidrawElement): Rect => targets.get(e.id) ?? rectOf(e);
   const boxNow = (e: ExcalidrawElement): Rect => {
     const box = boxOf(e);
@@ -1382,7 +1395,9 @@ function standingOf(reading: SceneReading, isMinimized: (nodeId: string) => bool
     const held = new Set(members.filter((m) => frameIds.has(m.id)).map((m) => m.id));
     for (const e of live) if (e.frameId && held.has(e.frameId)) ids.add(e.id);
     const unitNodes = hostsIn(members, nodeIds, anchorOf);
-    const lone = members.length === 1 && nodeIds.has(members[0].id);
+    // A terminal and its quick notes are one thing: alone, they keep a lone node's gap.
+    const own = members.filter((m) => !(attachmentOf(m)?.beside === true && ids.has(attachmentOf(m)!.anchor)));
+    const lone = own.length === 1 && nodeIds.has(own[0].id);
     const tab = held.size === 0 && unitNodes.length > 0 && unitNodes.every((n) => isMinimized(n.id));
     return { ids, rect: boundsOf(members.map(boxNow)), compound: !lone, tab };
   };

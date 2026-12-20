@@ -5,7 +5,8 @@ import { arrangedLayoutOf, groupInfoOf, type Rect } from "@/canvas/groups";
 import { heldOf, nestLinkOf } from "@/canvas/nests";
 import { nodeKindOf, NODE_SIZE } from "@/canvas/nodeElement";
 import { foldedInOf, isFoldedIn, stripHeight, stripMarkOf, stripPlaceOf, withFoldedIn, withStripMark, withStripPlace, type StripMark } from "@/canvas/strips";
-import { linkFor, noteLinkOf, noteSpotFor, notesByHost, notesStandingWith, sameLink, settleNotes, standsApart, withNoteLink } from "@/nodes/note/link";
+import { TIMELINE_ROOM } from "@/canvas/overlay/timeline";
+import { linkFor, NOTE_GAP, noteLinkOf, noteSpotFor, notesByHost, notesStandingWith, sameLink, settleNotes, standsApart, withNoteLink } from "@/nodes/note/link";
 import { boxOf } from "./arrangeDrawings";
 import { anchorsOf, isKeptOut } from "./attachments";
 import { flowLayout, type Size } from "./flowLayout";
@@ -18,7 +19,8 @@ import { isWire, sameFlags, withWireFlags, withWireForms, wireFlagsOf, type Wire
  * A family's group, laid out so that who belongs to whom reads at a glance (the user, 2026-12-17: "it's a mess and hard
  * to follow which is related to which"; the design they approved is the drawing "Final: all three together"):
  *
- * - the parent on the left, what it made (its boards, outputs, drawings and quick note) under it;
+ * - the parent on the left, its quick note straight under it (the two are one thing: the user, 2026-12-20), then what it
+ *   made (its boards, outputs and drawings);
  * - its sub-agents in one column on its right, theirs in the next column; what a sub-agent with none of its own made
  *   stands in a column right of it, as before (./agentWork.ts);
  * - the sub-agents that are finished folded into one strip at the bottom of the parent's column (`Folded`, @/canvas/strips),
@@ -201,7 +203,8 @@ function workOf(elements: readonly ExcalidrawElement[], family: Family): Map<str
 
 /**
  * A node with what it made: under it for a parent, its right side being its trunk's (its quick notes standing there come
- * under it too, last); in a column right of it, under a note that stands there, for one that opened no sub-agent.
+ * straight under it, before what it made: no note is an item of that column); in a column right of it, under a note that
+ * stands there, for one that opened no sub-agent.
  */
 export function printOf(node: Size & { id: string }, isParent: boolean, work: readonly Work[], notes: readonly ExcalidrawElement[]): Print {
   const own = { x: 0, y: 0, width: node.width, height: node.height };
@@ -221,15 +224,16 @@ export function printOf(node: Size & { id: string }, isParent: boolean, work: re
   const placed: Print["work"] = [];
   const noted: Print["notes"] = [];
   if (isParent) {
-    let y = node.height + ROW_GAP;
-    const put = (size: Size): Point => {
-      const at = { x: 0, y };
+    let foot = node.height;
+    const put = (size: Size, gap: number): Point => {
+      const at = { x: 0, y: foot + gap };
       boxes.push({ ...at, width: size.width, height: size.height });
-      y += size.height + ROW_GAP;
+      foot = at.y + size.height;
       return at;
     };
-    for (const item of work) placed.push({ item, at: put(item.box) });
-    for (const note of under) noted.push({ note, at: put(note) });
+    // As near it as a note beside it, its frieze of steps in between.
+    under.forEach((note, i) => noted.push({ note, at: put(note, i === 0 ? TIMELINE_ROOM + NOTE_GAP : NOTE_GAP) }));
+    for (const item of work) placed.push({ item, at: put(item.box, ROW_GAP) });
   } else if (work.length > 0) {
     const x = node.width + NODE_GAP;
     const width = Math.max(...work.map((w) => w.box.width));
