@@ -24,6 +24,8 @@ export interface ShownApproval {
   reason?: string;
   /** dummyPlane's guard asks (a delete outside the chat's folder): asked every time, whatever was allowed before. */
   guarded?: boolean;
+  /** The engine sent the request without its end, which is nowhere to read: an Allow would be for words nobody saw. */
+  endMissing?: boolean;
 }
 
 /** How a request ended, as its line in the conversation says it. */
