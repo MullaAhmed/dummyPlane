@@ -306,6 +306,7 @@ describe("a chat run by the engine", () => {
 
   it("keeps a valid engine block, and drops one without its thread or its model", () => {
     expect(readTerminalPayload({ ...stored, engine: { threadId: "t1", model: "m1" } })?.engine).toEqual({ threadId: "t1", model: "m1" });
+    expect(readTerminalPayload({ ...stored, engine: { threadId: "t1", model: "m1", launched: true } })?.engine).toEqual({ threadId: "t1", model: "m1", launched: true });
     expect(readTerminalPayload({ ...stored, engine: { model: "m1" } })).not.toHaveProperty("engine");
     expect(readTerminalPayload({ ...stored, engine: { threadId: "t1" } })).not.toHaveProperty("engine");
     expect(readTerminalPayload({ ...stored, engine: { threadId: "", model: "m1" } })).not.toHaveProperty("engine");
