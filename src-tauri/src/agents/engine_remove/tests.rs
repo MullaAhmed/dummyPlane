@@ -196,6 +196,33 @@ fn what_is_in_use_stays_whole_and_the_rest_goes() {
     assert!(!version.exists());
 }
 
+/// The case the real engine showed: a program that runs does not keep its folder from being renamed.
+#[cfg(windows)]
+#[test]
+fn a_folder_whose_program_runs_stays_whole() {
+    let pc = Pc::new();
+    let version = pc.local.join("engine-programs/0.1.16-44af39d6");
+    let program = version.join("t3.exe");
+    fs::copy(
+        PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/ping.exe"),
+        &program,
+    )
+    .unwrap();
+    let mut running = std::process::Command::new(&program)
+        .args(["-n", "60", "127.0.0.1"])
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let left = pc.remove();
+    let whole = version.join("node_modules/a/b.js").is_file() && program.is_file();
+    running.kill().unwrap();
+    running.wait().unwrap();
+    assert_eq!(left, [version.as_path()]);
+    assert!(whole, "half removed from under a running program");
+    assert_eq!(pc.remove(), Vec::<PathBuf>::new());
+    assert!(!version.exists());
+}
+
 #[test]
 fn the_uninstaller_must_name_the_apps_own_folders() {
     let pc = Pc::new();

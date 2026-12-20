@@ -97,9 +97,9 @@ fn clear(folder: &Path, ours: fn(&str) -> bool, left: &mut Vec<PathBuf>) {
     let _ = fs::remove_dir(folder);
 }
 
-/// Removes one. A folder is renamed first: one whose program runs refuses, and so is never left half removed.
-/// `remove_dir_all` removes a link inside it and never enters it.
-fn gone(path: &Path, folder: bool) -> bool {
+/// Removes one; false when it stays. A folder goes only when nothing under it runs or is held, and is renamed first, so
+/// that a removal cut short is never taken for a whole one. `remove_dir_all` removes a link inside and never enters it.
+pub fn gone(path: &Path, folder: bool) -> bool {
     if !folder {
         return tried(|| fs::remove_file(path));
     }
@@ -107,6 +107,9 @@ fn gone(path: &Path, folder: bool) -> bool {
         return false;
     };
     let away = path.with_file_name(format!("{}.old", name.trim_end_matches(".old")));
+    if !tried(|| free(path)) {
+        return false;
+    }
     if path != away {
         // What a removal cut short left under that name.
         if is_folder(&away) {
@@ -117,6 +120,33 @@ fn gone(path: &Path, folder: bool) -> bool {
         }
     }
     tried(|| fs::remove_dir_all(&away))
+}
+
+/// Refused while a program under `folder` runs, or a file is held against writing: Windows lets such a folder be renamed
+/// and everything but the running programs deleted, from under whoever runs them.
+#[cfg(windows)]
+fn free(folder: &Path) -> io::Result<()> {
+    for path in entries(folder) {
+        let found = fs::symlink_metadata(&path)?;
+        if found.file_type().is_symlink() {
+            continue;
+        }
+        if found.is_dir() {
+            free(&path)?;
+        // Asked for writing, and nothing written. A file that is only read-only is refused otherwise.
+        } else if let Err(err) = fs::OpenOptions::new().write(true).open(&path)
+            && matches!(err.raw_os_error(), Some(32 | 33 | 1224))
+        {
+            return Err(err);
+        }
+    }
+    Ok(())
+}
+
+/// Elsewhere a running program's files can go, and it runs on.
+#[cfg(not(windows))]
+fn free(_: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 /// Done, or gone already.

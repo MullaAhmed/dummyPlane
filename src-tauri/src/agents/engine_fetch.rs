@@ -16,7 +16,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::engine_remove::is_engine_name;
+use super::engine_remove::{gone, is_engine_name};
 use crate::mission::warm::free_space;
 use crate::sync::lock;
 
@@ -223,19 +223,11 @@ impl Depot {
             if name == kept || !is_engine_name(&name) {
                 continue;
             }
+            // One whose program runs stays whole, for the next time.
             let path = entry.path();
-            if path.is_file() {
-                let _ = fs::remove_file(&path);
-                continue;
-            }
-            // Renamed first: a folder whose program runs refuses, and so is never left half removed.
-            let going = self
-                .root
-                .join(format!("{}.old", name.trim_end_matches(".old")));
-            if (going == path || fs::rename(&path, &going).is_ok())
-                && let Err(err) = fs::remove_dir_all(&going)
+            if !entry.file_type().is_ok_and(|kind| kind.is_symlink()) && !gone(&path, path.is_dir())
             {
-                log::warn!("old engine not removed: {}: {err}", going.display());
+                log::warn!("old engine not removed: {}", path.display());
             }
         }
     }
