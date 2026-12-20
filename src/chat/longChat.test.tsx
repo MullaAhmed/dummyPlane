@@ -91,6 +91,49 @@ describe("a long conversation", () => {
     expect(log().querySelectorAll("[data-chat-user]")).toHaveLength(400);
   });
 
+  it("leaves its reader where they are when its card goes out of view and comes back, and measures nothing meanwhile", async () => {
+    let resized: () => void = () => undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(hear: () => void) {
+          resized = hear;
+        }
+        observe = () => undefined;
+        unobserve = () => undefined;
+        disconnect = () => undefined;
+      },
+    );
+    await draw(LONG.slice(0, 20));
+    const box = log() as HTMLElement;
+    let [hidden, height, measured] = [false, 5000, 0];
+    Object.defineProperties(box, {
+      clientHeight: { get: () => (hidden ? 0 : 500) },
+      scrollHeight: { get: () => (measured++, hidden ? 0 : height) },
+      checkVisibility: { value: () => !hidden },
+    });
+    box.scrollTop = 1200;
+    await act(async () => void box.dispatchEvent(new Event("scroll")));
+    hidden = true;
+    measured = 0;
+    await act(async () => resized());
+    await draw(LONG.slice(0, 21));
+    expect(measured).toBe(0);
+    hidden = false;
+    await act(async () => resized());
+    expect(box.scrollTop).toBe(1200);
+    // One who was at its end still is, with what came meanwhile.
+    box.scrollTop = 4500;
+    await act(async () => void box.dispatchEvent(new Event("scroll")));
+    hidden = true;
+    await act(async () => resized());
+    height = 5600;
+    await draw(LONG.slice(0, 22));
+    hidden = false;
+    await act(async () => resized());
+    expect(box.scrollTop).toBe(5600);
+  });
+
   it("is watched for growing from its first row on, when it opened empty: words that stream in keep its end in sight", async () => {
     const watched: Element[] = [];
     vi.stubGlobal(
