@@ -506,6 +506,8 @@ async function handOver(nodeId: string, message: SentMessage, how: How): Promise
  * went (a file still going up holds the message), or when it did not arrive: all of it is then back in the field, or stays in the chat as not sent when something else is being written.
  */
 export async function sendDraft(nodeId: string, how: How = {}): Promise<boolean> {
+  // The engine was let go, as when it is removed: a message asks for it again, which nothing else in an open chat does.
+  engineLink.want();
   const live = ready(nodeId);
   const nothing = () => !filesToSend(nodeId) || (!sendingOf(nodeId).field.text.trim() && filesToSend(nodeId)?.length === 0);
   if (!live || nothing()) return false;

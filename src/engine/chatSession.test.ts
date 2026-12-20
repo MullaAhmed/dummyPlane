@@ -368,6 +368,15 @@ describe("openChat", () => {
     expect(connection.calls).toEqual([]);
   });
 
+  it("asks for the engine again when a message is sent after it was let go, as when it is removed", async () => {
+    await openedKnown();
+    const { engineLink } = await import("./link");
+    engineLink.release();
+    mocks.ensureEngine.mockResolvedValue(new FakeConnection());
+    await expect(session.sendDraft("n1")).resolves.toBe(false);
+    expect(engineLink.link.phase).not.toBe("off");
+  });
+
   it("opens a new chat again after a loss, its thread still not launched", async () => {
     const connection = await openedNew();
     const again = new FakeConnection();
