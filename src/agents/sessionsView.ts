@@ -12,7 +12,7 @@ import { AGENTS } from "./catalog";
 /*
  * The Agents dropdown (AgentsPanel.tsx): the open project's agents, as a tree. It lists every agent of its canvases: the
  * canvas on screen by group (its frames are the only ones the app has), then its Fleets, then the agents of its other
- * canvases, each with its canvas. Its second tab lists the other projects with an agent working or waiting
+ * canvases, each with its canvas. Its second tab lists the other projects with an active agent, under the same filters
  * (`elsewhereProjects`).
  */
 
@@ -148,14 +148,14 @@ export function sessionsTree(input: SessionsInput): SessionsTree {
   };
 }
 
-/** Another project with an agent working or waiting: its rows, the waiting ones first. */
+/** Another project with an active agent: its rows under the filter and the search, the waiting ones first. */
 export interface ElsewhereProject {
   id: string;
   name: string;
   rows: SessionRow[];
 }
 
-export interface ElsewhereInput extends Pick<SessionsInput, "workspaces" | "nodes" | "isClosed" | "statuses" | "activities" | "query"> {
+export interface ElsewhereInput extends Pick<SessionsInput, "workspaces" | "nodes" | "isClosed" | "statuses" | "activities" | "filter" | "query"> {
   /** Every project, in the picker's order. */
   projects: readonly Project[];
   openProjectId: string | null;
@@ -164,53 +164,54 @@ export interface ElsewhereInput extends Pick<SessionsInput, "workspaces" | "node
 }
 
 export interface Elsewhere {
-  /** In the picker's order; only those with a row under the search. */
+  /** In the picker's order; only those with a row under the filter and the search. */
   projects: ElsewhereProject[];
-  /** How many agents of other projects work or wait, whatever the search: the tab's figure. */
+  /** The filters' figures: every agent of the projects with an active one, whatever the filter and the search. */
+  counts: Record<PanelFilter, number>;
+  /** "Active N", as on the first tab. */
+  active: number;
+  /** Every agent of those projects, whatever the filter and the search. */
   total: number;
-  /** Those of them that wait, for the tab's head. */
-  waiting: number;
-  /** Such agents whose canvas's project is not known yet: the panel asks Rust (`lookUpProjects`). */
+  /** Agents whose canvas's project is not known yet: the panel asks Rust (`lookUpProjects`). */
   unplaced: { id: string; workspaceId: string; projectId: null }[];
 }
 
+const RANK: Record<PanelAgent["state"], number> = { waiting: 0, working: 1, active: 2, idle: 3, stopped: 4 };
+
 /**
- * The other projects' agents that work or wait. An agent's process starts only from its terminal on screen, so every
- * one that runs anywhere is in memory: a project not opened this run has none.
+ * The other projects with an active agent, and every agent of theirs in memory. An agent's process starts only from its
+ * terminal on screen, so every one that runs anywhere is known: a project not opened this run has none.
  */
 export function elsewhereProjects(input: ElsewhereInput): Elsewhere {
-  const { nodes, isClosed, projectOf } = input;
+  const { nodes, isClosed, projectOf, filter } = input;
   const query = folded(input.query.trim());
-  const has = (text: string) => query === "" || folded(text).includes(query);
+  const has = (text: string | undefined) => query === "" || (text !== undefined && folded(text).includes(query));
   const openTabs = new Set(input.workspaces.map((w) => w.id));
-  const rows = new Map<string, SessionRow[]>();
+  const byProject = new Map<string, [string, NodeRecord][]>();
   const unplaced: Elsewhere["unplaced"] = [];
-  let total = 0;
-  let waiting = 0;
   for (const [id, record] of Object.entries(nodes)) {
     const { workspaceId } = record;
     if (openTabs.has(workspaceId) || !listed(record) || isClosed(id)) continue;
     const projectId = projectOf[workspaceId];
     // The open project's, a tab of its still being read included.
     if (projectId !== undefined && projectId === input.openProjectId) continue;
-    const agent = readAgent(id, record, input);
-    if (agent.state !== "working" && agent.state !== "waiting") continue;
-    if (projectId === undefined) {
-      unplaced.push({ id, workspaceId, projectId: null });
-      continue;
-    }
-    const project = input.projects.find((p) => p.id === projectId);
-    if (!project) continue;
-    total++;
-    if (agent.state === "waiting") waiting++;
-    // Its canvas goes unnamed: another project's tabs are not read, the project's name stands for it.
-    const row: SessionRow = { ...agent, workspaceId, workspaceName: project.name, fleet: record.kind === "fleet" };
-    if (has(project.name) || has(row.name) || has(AGENTS[row.agent]?.label ?? "")) rows.set(projectId, [...(rows.get(projectId) ?? []), row]);
+    if (projectId === undefined) unplaced.push({ id, workspaceId, projectId: null });
+    else byProject.set(projectId, [...(byProject.get(projectId) ?? []), [id, record]]);
   }
-  const order = (a: SessionRow, b: SessionRow) => Number(b.state === "waiting") - Number(a.state === "waiting") || a.name.localeCompare(b.name);
-  const projects = input.projects.flatMap((p) => {
-    const own = rows.get(p.id);
-    return own ? [{ id: p.id, name: p.name, rows: own.sort(order) }] : [];
-  });
-  return { projects, total, waiting, unplaced };
+  const projects: ElsewhereProject[] = [];
+  const everyone: SessionRow[] = [];
+  let active = 0;
+  for (const project of input.projects) {
+    const own = byProject.get(project.id);
+    if (!own) continue;
+    const live = tallyAgents(own.map(([id]) => id), nodes, input.statuses, input.activities).active;
+    if (live === 0) continue;
+    active += live;
+    // Its canvases go unnamed: another project's tabs are not read, the project's name stands for them.
+    const rows = own.map(([id, record]): SessionRow => ({ ...readAgent(id, record, input), workspaceId: record.workspaceId, workspaceName: project.name, fleet: record.kind === "fleet" }));
+    everyone.push(...rows);
+    const shown = rows.filter((r) => inFilter(r, filter) && (has(project.name) || has(r.name) || has(AGENTS[r.agent]?.label)));
+    if (shown.length > 0) projects.push({ id: project.id, name: project.name, rows: shown.sort((a, b) => RANK[a.state] - RANK[b.state] || a.name.localeCompare(b.name)) });
+  }
+  return { projects, counts: filterCounts(everyone), active, total: everyone.length, unplaced };
 }

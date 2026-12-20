@@ -199,41 +199,54 @@ describe("elsewhereProjects", () => {
     gus: terminal("w10", "Gus", "codex"),
     hal: terminal("w11", "Hal"),
   };
-  // Ida's turn is over, Old has no process, a console is never at work: none of the three is listed.
-  const runs = live({ eve: running("working"), fay: running("waiting"), ida: running("idle"), shell: running("working"), gus: running("working"), hal: running("waiting") });
+  // Ida's turn is over, Old has no process. p4's only agent is stopped, its only other node a console at work.
+  const quiet = { jo: terminal("w12", "Jo"), box: terminal("w12", "Box", "shell") };
+  const runs = live({ eve: running("working"), fay: running("waiting"), ida: running("idle"), shell: running("working"), gus: running("working"), hal: running("waiting"), box: running("working") });
   const elsewhere = (over: Partial<ElsewhereInput> = {}) =>
     elsewhereProjects({
-      projects: [project("p1", "open"), project("p3", "third"), project("p2", "second")],
+      projects: [project("p1", "open"), project("p3", "third"), project("p2", "second"), project("p4", "quiet")],
       openProjectId: "p1",
       workspaces,
-      nodes: { ...nodes, ...away },
+      nodes: { ...nodes, ...away, ...quiet },
       isClosed: () => false,
       ...runs,
-      projectOf: { w9: "p2", w10: "p3" },
+      projectOf: { w9: "p2", w10: "p3", w12: "p4" },
+      filter: "all",
       query: "",
       ...over,
     });
   const listedRows = (e: ReturnType<typeof elsewhereProjects>) => e.projects.map((p) => [p.id, names(p.rows)]);
 
-  it("lists each other project with an agent working or waiting, in the picker's order, the waiting ones first", () => {
+  it("lists each other project with an active agent, in the picker's order, with all its agents: waiting, working, then at rest and stopped", () => {
     const e = elsewhere();
     expect(listedRows(e)).toEqual([
       ["p3", ["Gus"]],
-      ["p2", ["Fay", "Eve"]],
+      ["p2", ["Fay", "Eve", "Console", "Ida", "Old"]],
     ]);
-    expect(e.total).toBe(3);
+    // The same figures as the first tab's, over those projects: the console is under All alone, p4 is not counted.
+    expect(e.counts).toEqual({ all: 6, waiting: 1, working: 2, done: 2 });
+    expect([e.active, e.total]).toEqual([4, 6]);
     // Hal's canvas has no known project yet: asked for.
     expect(e.unplaced).toEqual([{ id: "hal", workspaceId: "w11", projectId: null }]);
+  });
+
+  it("filters the rows by the panel's filter, the figures whole", () => {
+    expect(listedRows(elsewhere({ filter: "working" }))).toEqual([
+      ["p3", ["Gus"]],
+      ["p2", ["Eve"]],
+    ]);
+    expect(listedRows(elsewhere({ filter: "done" }))).toEqual([["p2", ["Ida", "Old"]]]);
+    expect(elsewhere({ filter: "done" }).counts).toEqual(elsewhere().counts);
   });
 
   it("leaves out the open project's agents and a closed node", () => {
     expect(listedRows(elsewhere({ openProjectId: "p2", isClosed: (id) => id === "gus" }))).toEqual([]);
   });
 
-  it("searches the project's name, the agent's and its CLI's, the total whole", () => {
-    expect(listedRows(elsewhere({ query: "second" }))).toEqual([["p2", ["Fay", "Eve"]]]);
+  it("searches the project's name, the agent's and its CLI's, the figures whole", () => {
+    expect(listedRows(elsewhere({ query: "second" }))).toEqual([["p2", ["Fay", "Eve", "Console", "Ida", "Old"]]]);
     expect(listedRows(elsewhere({ query: "eve" }))).toEqual([["p2", ["Eve"]]]);
     expect(listedRows(elsewhere({ query: "codex" }))).toEqual([["p3", ["Gus"]]]);
-    expect(elsewhere({ query: "zzz" })).toMatchObject({ projects: [], total: 3 });
+    expect(elsewhere({ query: "zzz" })).toMatchObject({ projects: [], total: 6 });
   });
 });

@@ -123,8 +123,8 @@ function useSessions(filter: PanelFilter, query: string): SessionsTree {
   );
 }
 
-/** The other projects' agents at work or waiting, read from the stores; the ones Rust has not placed yet are asked of it. */
-function useElsewhere(query: string): Elsewhere {
+/** The other projects' agents, read from the stores; the ones Rust has not placed yet are asked of it. */
+function useElsewhere(filter: PanelFilter, query: string): Elsewhere {
   const projects = useProjects((s) => s.projects);
   const openProjectId = useProjects((s) => s.activeId);
   const workspaces = useWorkspaces((s) => s.workspaces);
@@ -133,8 +133,8 @@ function useElsewhere(query: string): Elsewhere {
   const activities = useActivities();
   const projectOf = useStore(workspaceProjectsStore, (s) => s.projectOf);
   const elsewhere = useMemo(
-    () => elsewhereProjects({ projects, openProjectId, workspaces, nodes, isClosed: (id) => nodesStore.getState().isClosed(id), statuses, activities, projectOf, query }),
-    [projects, openProjectId, workspaces, nodes, statuses, activities, projectOf, query],
+    () => elsewhereProjects({ projects, openProjectId, workspaces, nodes, isClosed: (id) => nodesStore.getState().isClosed(id), statuses, activities, projectOf, filter, query }),
+    [projects, openProjectId, workspaces, nodes, statuses, activities, projectOf, filter, query],
   );
   const unplaced = elsewhere.unplaced.map((a) => a.id).join(",");
   useEffect(() => {
@@ -148,7 +148,7 @@ function useElsewhere(query: string): Elsewhere {
  * The Agents dropdown: the open project's agents, hanging in the right lane (shell/layout.ts), on its edge and its top,
  * the lane's width, as tall as what it lists and never past the lane's foot, where the list scrolls. It is the lane's
  * occupant, which a work window folds (panelFold.ts). The canvas on screen comes first, by group, then its Fleets, then
- * the project's other canvases; its second tab lists the other projects with an agent working or waiting
+ * the project's other canvases; its second tab lists the other projects with an active agent, under the same filters
  * (sessionsView.ts).
  */
 export function AgentsPanel() {
@@ -175,12 +175,11 @@ export function AgentsPanel() {
     searchToggle.current?.focus();
   };
   const tree = useSessions(filter, query);
-  const elsewhere = useElsewhere(query);
+  const elsewhere = useElsewhere(filter, query);
   // The folds last while the dropdown is mounted: the other tab and back keeps them.
   const folded = useFolds();
-  const summary = useMessages(agentsMessages).summary;
-  const working = elsewhere.total - elsewhere.waiting;
-  const elsewhereLead = [elsewhere.waiting > 0 && summary.waiting(elsewhere.waiting), working > 0 && summary.working(working)].filter(Boolean).join(" · ");
+  // The second tab's figure: who asks to be looked at.
+  const busyElsewhere = elsewhere.counts.waiting + elsewhere.counts.working;
   const searchLabel = view === "agents" ? t.searchAgents : t.searchProjects;
 
   return (
@@ -199,7 +198,7 @@ export function AgentsPanel() {
             </TabsTrigger>
             <TabsTrigger value="projects" data-view="projects" className={SWITCH_SEGMENT}>
               {t.projectsView}
-              {elsewhere.total > 0 && <span className="font-mono text-xs text-dp-text-3 tabular-nums">{elsewhere.total}</span>}
+              {busyElsewhere > 0 && <span className="font-mono text-xs text-dp-text-3 tabular-nums">{busyElsewhere}</span>}
             </TabsTrigger>
           </TabsList>
           <IconButton label={t.closePanel} onClick={closePanel}>
@@ -208,11 +207,12 @@ export function AgentsPanel() {
         </div>
         <div className="flex h-8 shrink-0 items-center gap-2 pl-2">
           <span data-sidebar-lead className="min-w-0 truncate text-xs text-dp-text-2">
-            <Figures text={view === "agents" ? t.active(tree.active) : elsewhereLead} />
+            <Figures text={t.active(view === "agents" ? tree.active : elsewhere.active)} />
           </span>
           <span className="ml-auto flex shrink-0 items-center gap-0.5">
-            {/* They act on the canvas on screen: not the other projects' tab. */}
+            {/* Pause all and Resume all act on the canvas on screen: not on the other projects' tab. */}
             {view === "agents" && <AgentsActions />}
+            <FoldMenu />
             <IconButton ref={searchToggle} label={t.search} aria-expanded={searching} onClick={() => (searching ? closeSearch() : setSearching(true))}>
               <Search />
             </IconButton>
@@ -245,8 +245,8 @@ export function AgentsPanel() {
         <TabsContent value="agents" className="flex min-h-0 flex-1 flex-col">
           <AgentsTree tree={tree} filter={filter} query={query} folded={folded} />
         </TabsContent>
-        <TabsContent value="projects" className="min-h-0 flex-1 overflow-y-auto pt-2">
-          <ProjectsList elsewhere={elsewhere} query={query} folded={folded} />
+        <TabsContent value="projects" className="flex min-h-0 flex-1 flex-col">
+          <ProjectsList elsewhere={elsewhere} filter={filter} query={query} folded={folded} />
         </TabsContent>
       </Tabs>
       <footer className="mt-1 flex shrink-0 items-center gap-1 border-t border-dp-line pt-2">
@@ -271,7 +271,7 @@ export function AgentsPanel() {
   );
 }
 
-/** Pause all and Resume all (the canvas on screen's terminals, as they always were), and the tree's fold actions. */
+/** Pause all and Resume all (the canvas on screen's terminals, as they always were). */
 function AgentsActions() {
   const t = useMessages(agentsMessages).panel;
   const nodeIds = useCanvas((s) => s.nodeIds);
@@ -299,18 +299,25 @@ function AgentsActions() {
           <Play />
         </IconButton>
       </GreyedHint>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <IconButton label={t.moreActions}>
-            <Ellipsis />
-          </IconButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => foldStore.collapseAll()}>{t.foldAll}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => foldStore.expandAll()}>{t.unfoldAll}</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
     </>
+  );
+}
+
+/** The fold actions of the tree on screen. */
+function FoldMenu() {
+  const t = useMessages(agentsMessages).panel;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton label={t.moreActions}>
+          <Ellipsis />
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => foldStore.collapseAll()}>{t.foldAll}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => foldStore.expandAll()}>{t.unfoldAll}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -327,8 +334,9 @@ const setFolds = (next: ReadonlySet<string>) => {
   foldListeners.forEach((listen) => listen());
 };
 const foldStore = {
-  collapseAll: () => setFolds(new Set(knownKeys)),
-  expandAll: () => setFolds(new Set()),
+  // The tab on screen's sections only: the other tab keeps its folds.
+  collapseAll: () => setFolds(new Set([...folds, ...knownKeys])),
+  expandAll: () => setFolds(new Set([...folds].filter((key) => !knownKeys.includes(key)))),
   toggle: (key: string) => {
     const next = new Set(folds);
     if (!next.delete(key)) next.add(key);
@@ -350,6 +358,37 @@ function useFolds(): ReadonlySet<string> {
   return folds;
 }
 
+/** The filters and their figures, the same on both tabs: the choice holds across them. */
+function FilterChips({ filter, counts }: { filter: PanelFilter; counts: Record<PanelFilter, number> }) {
+  const t = useMessages(agentsMessages).panel;
+  return (
+    <ToggleGroup
+      type="single"
+      aria-label={t.filters}
+      value={filter}
+      // One filter is always on: pressing it again keeps it.
+      onValueChange={(id) => id && setAgentsFilter(id as PanelFilter)}
+      spacing={0.5}
+      className="w-full shrink-0 flex-wrap py-2"
+    >
+      {PANEL_FILTERS.map(({ id, label }) => (
+        <ToggleGroupItem
+          key={id}
+          value={id}
+          data-filter={id}
+          data-on={id === filter}
+          variant="choice"
+          size="sm"
+          className="gap-1 px-2 data-[state=on]:dp-on-soft"
+        >
+          {label}
+          <span className="font-mono text-xs text-dp-text-3 tabular-nums">{counts[id]}</span>
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
+
 function AgentsTree({ tree, filter, query, folded }: { tree: SessionsTree; filter: PanelFilter; query: string; folded: ReadonlySet<string> }) {
   const t = useMessages(agentsMessages).panel;
   const projectId = useProjects((s) => s.activeId);
@@ -360,30 +399,7 @@ function AgentsTree({ tree, filter, query, folded }: { tree: SessionsTree; filte
   const empty = tree.shown > 0 ? null : query.trim() !== "" ? t.noMatch : tree.total > 0 ? t.noneInFilter : t.none;
   return (
     <>
-      <ToggleGroup
-        type="single"
-        aria-label={t.filters}
-        value={filter}
-        // One filter is always on: pressing it again keeps it.
-        onValueChange={(id) => id && setAgentsFilter(id as PanelFilter)}
-        spacing={0.5}
-        className="w-full shrink-0 flex-wrap py-2"
-      >
-        {PANEL_FILTERS.map(({ id, label }) => (
-          <ToggleGroupItem
-            key={id}
-            value={id}
-            data-filter={id}
-            data-on={id === filter}
-            variant="choice"
-            size="sm"
-            className="gap-1 px-2 data-[state=on]:dp-on-soft"
-          >
-            {label}
-            <span className="font-mono text-xs text-dp-text-3 tabular-nums">{tree.counts[id]}</span>
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      <FilterChips filter={filter} counts={tree.counts} />
       {/* A native scroller: the panel has only a max-height, and a ScrollArea's viewport needs a definite one. */}
       <div data-sessions-tree className="min-h-0 flex-1 overflow-y-auto">
         {tree.sections.map((section) => {
@@ -518,35 +534,38 @@ function canvasesOf(rows: readonly SessionRow[]): { workspaceId: string; name: s
   return canvases;
 }
 
-/** The other tab: each other project with an agent working or waiting, unfolded; a row opens its project on the agent. */
-function ProjectsList({ elsewhere, query, folded }: { elsewhere: Elsewhere; query: string; folded: ReadonlySet<string> }) {
+/** The other tab: the same filters over each other project with an active agent; a row opens its project on the agent. */
+function ProjectsList({ elsewhere, filter, query, folded }: { elsewhere: Elsewhere; filter: PanelFilter; query: string; folded: ReadonlySet<string> }) {
   const t = useMessages(agentsMessages).panel;
+  knownKeys = elsewhere.projects.map((p) => projectKey(p.id));
+  const empty = elsewhere.projects.length > 0 ? null : elsewhere.total === 0 ? t.noneElsewhere : query.trim() !== "" ? t.noMatch : t.noneInFilter;
   return (
     <>
-      {elsewhere.projects.map((project) => {
-        const key = projectKey(project.id);
-        const open = !folded.has(key);
-        return (
-          <section key={project.id} data-project-section={project.id} className="not-first:mt-1">
-            <Button type="button" variant="ghost" data-section={key} aria-expanded={open} onClick={() => foldStore.toggle(key)} className={cn(SECTION_ROW, "w-full pr-1")}>
-              <ChevronDown className={cn(CHEVRON, !open && "-rotate-90")} />
-              <Folder aria-hidden className="size-3.5 shrink-0 text-dp-text-2" />
-              <span className="truncate font-medium text-dp-text">{project.name}</span>
-              <span className="ml-auto font-mono text-xs text-dp-text-2 tabular-nums">{project.rows.length}</span>
-            </Button>
-            {open && (
-              <div className={LEVEL}>
-                {project.rows.map((row) => (
-                  <ElsewhereRow key={row.id} row={row} projectId={project.id} />
-                ))}
-              </div>
-            )}
-          </section>
-        );
-      })}
-      {elsewhere.projects.length === 0 && (
-        <p className="py-4 text-center text-xs text-dp-text-2">{query.trim() !== "" && elsewhere.total > 0 ? t.noMatch : t.noneElsewhere}</p>
-      )}
+      <FilterChips filter={filter} counts={elsewhere.counts} />
+      <div data-sessions-tree className="min-h-0 flex-1 overflow-y-auto">
+        {elsewhere.projects.map((project) => {
+          const key = projectKey(project.id);
+          const open = !folded.has(key);
+          return (
+            <section key={project.id} data-project-section={project.id} className="not-first:mt-1">
+              <Button type="button" variant="ghost" data-section={key} aria-expanded={open} onClick={() => foldStore.toggle(key)} className={cn(SECTION_ROW, "w-full pr-1")}>
+                <ChevronDown className={cn(CHEVRON, !open && "-rotate-90")} />
+                <Folder aria-hidden className="size-3.5 shrink-0 text-dp-text-2" />
+                <span className="truncate font-medium text-dp-text">{project.name}</span>
+                <span className="ml-auto font-mono text-xs text-dp-text-2 tabular-nums">{project.rows.length}</span>
+              </Button>
+              {open && (
+                <div className={LEVEL}>
+                  {project.rows.map((row) => (
+                    <ElsewhereRow key={row.id} row={row} projectId={project.id} />
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })}
+        {empty && <p className="py-4 text-center text-xs text-dp-text-2">{empty}</p>}
+      </div>
     </>
   );
 }

@@ -132,7 +132,7 @@ it("hangs in the right lane, under the bars, as tall as its content up to the la
 
 it("heads with the switch and Close, then what runs, Pause all, Resume all, the menu and Search", () => {
   const tabs = [...host.querySelectorAll<HTMLElement>('[role="tab"]')];
-  expect(tabs.map((t) => t.textContent)).toEqual(["Agents", "Other projects"]);
+  expect(tabs.map((t) => t.textContent)).toEqual(["Agents", "Elsewhere"]);
   expect(tabs[0].getAttribute("aria-selected")).toBe("true");
   expect(host.querySelector('[role="tablist"]')!.parentElement!.querySelector('[aria-label="Close the panel"]')).not.toBeNull();
   const head = host.querySelector("[data-sidebar-lead]")!.parentElement!;
@@ -550,42 +550,65 @@ it("closes the search from its own button, and from the toggle", async () => {
 
 const openTab = () => act(async () => host.querySelector<HTMLElement>('[data-view="projects"]')!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
 
-it("lists the other projects with an agent working or waiting on its second tab, counts them on it, and goes there by goToPlane", async () => {
+it("lists the other projects with an active agent on its second tab, under the same filters, and goes there by goToPlane", async () => {
   await seed("eve", "Eve", "w9", { state: "running" }, "working");
   await seed("fay", "Fay", "w9", { state: "running" }, "waiting");
   await seed("ida", "Ida", "w9", { state: "running" }, "idle");
   await settle();
-  expect(host.querySelector('[data-view="projects"]')!.textContent).toBe("Other projects2");
+  expect(host.querySelector('[data-view="projects"]')!.textContent).toBe("Elsewhere2");
   await openTab();
   expect(agentsPanelStore.getState().view).toBe("projects");
   const section = host.querySelector<HTMLElement>('[data-project-section="p2"]')!;
-  expect(section.querySelector('[data-section="project:p2"]')!.textContent).toBe("example-project2");
-  expect(sessionRows()).toEqual(["fay", "eve"]);
+  expect(section.querySelector('[data-section="project:p2"]')!.textContent).toBe("example-project3");
+  expect(sessionRows()).toEqual(["fay", "eve", "ida"]);
   expect(host.querySelector('[data-project-section="p3"]')).toBeNull();
-  expect(host.querySelector("[data-sidebar-lead]")!.textContent).toBe("1 waiting · 1 working");
-  // What acts on the canvas on screen, and its filters, are the first tab's.
-  for (const label of ["Pause all", "Resume all", "More actions"]) expect(byLabel(label), label).toBeNull();
-  expect(host.querySelector("[data-filter]")).toBeNull();
+  expect([...host.querySelectorAll("[data-filter]")].map((f) => f.textContent)).toEqual(["All3", "Waiting1", "Working1", "Done1"]);
+  expect(host.querySelector("[data-sidebar-lead]")!.textContent).toBe("Active 3");
+  // What acts on the canvas on screen is the first tab's; the fold menu is both's.
+  for (const label of ["Pause all", "Resume all"]) expect(byLabel(label), label).toBeNull();
+  expect(byLabel("More actions")).not.toBeNull();
+  await click(host.querySelector('[data-filter="done"]'));
+  expect(sessionRows()).toEqual(["ida"]);
+  await click(host.querySelector('[data-filter="all"]'));
   await click(host.querySelector('[data-session-row="eve"]'));
   expect(goToPlane).toHaveBeenCalledWith({ projectId: "p2", workspaceId: "w9", nodeId: "eve" }, "Eve");
   // Folded, and still folded after the other tab and back.
-  await click(section.querySelector('[data-section="project:p2"]'));
+  await click(host.querySelector('[data-section="project:p2"]'));
   expect(sessionRows()).toEqual([]);
   await act(async () => agentsPanelStore.setState({ view: "agents" }));
   await act(async () => agentsPanelStore.setState({ view: "projects" }));
   expect(sessionRows()).toEqual([]);
 });
 
-it("says when no agent works or waits elsewhere, and when the search hides those that do", async () => {
-  await openTab();
-  expect(host.querySelector('[role="tabpanel"]:not([hidden])')!.textContent).toBe("No agent working or waiting elsewhere");
-  expect(host.querySelector('[data-view="projects"]')!.textContent).toBe("Other projects");
+it("collapses and expands the tab on screen alone", async () => {
   await seed("eve", "Eve", "w9", { state: "running" }, "working");
   await settle();
+  await openTab();
+  await openMoreActions();
+  await click(menuItem("Collapse all"));
+  expect(sessionRows()).toEqual([]);
+  await act(async () => agentsPanelStore.setState({ view: "agents" }));
+  expect(agentRows()).toEqual(["Ada"]);
+  await openMoreActions();
+  await click(menuItem("Expand all"));
+  await act(async () => agentsPanelStore.setState({ view: "projects" }));
+  expect(sessionRows()).toEqual([]);
+});
+
+it("says when no agent is active elsewhere, when the filter hides them all, and when the search does", async () => {
+  await openTab();
+  const list = () => host.querySelector("[data-sessions-tree]")!.textContent;
+  expect(list()).toBe("No active agent in another project");
+  expect(host.querySelector('[data-view="projects"]')!.textContent).toBe("Elsewhere");
+  await seed("eve", "Eve", "w9", { state: "running" }, "working");
+  await settle();
+  await click(host.querySelector('[data-filter="waiting"]'));
+  expect(list()).toBe("No agent in this filter");
+  await click(host.querySelector('[data-filter="all"]'));
   await openSearch();
   expect(host.querySelector('[role="searchbox"]')!.getAttribute("aria-label")).toBe("Search agents and projects");
   await typeSearch("zzz");
-  expect(host.querySelector('[role="tabpanel"]:not([hidden])')!.textContent).toBe("Nothing matches");
+  expect(list()).toBe("Nothing matches");
 });
 
 it("comes back on this project's agents when reopened", async () => {

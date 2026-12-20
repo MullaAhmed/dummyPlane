@@ -203,8 +203,8 @@ export const agentsMessages = defineMessages({
     panel: {
       title: "Agents",
       views: "Show agents of",
-      projectsView: "Other projects",
-      noneElsewhere: "No agent working or waiting elsewhere",
+      projectsView: "Elsewhere",
+      noneElsewhere: "No active agent in another project",
       newConsole: "New console",
       newFleet: "New fleet",
       pauseAll: "Pause all",
