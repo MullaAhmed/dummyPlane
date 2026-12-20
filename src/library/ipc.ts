@@ -1,9 +1,10 @@
 import { call } from "@/ipc/invoke";
-import type { Chosen, ExportPreview, ItemRef, LibraryItem, Own, ShareOutcome, SharePreview } from "./types";
+import type { Chosen, ExportPreview, ItemRef, LibraryItem, Own, SetupOrigin, SetupPlace, SetupText, SetupWaiting, ShareOutcome, SharePreview } from "./types";
 
 /*
- * The Library through Rust's `commands/library.rs`. Only the user's own screens call these: no agent tool may reach this
- * file (`reach.test.ts`).
+ * The Library through Rust's `commands/library.rs`, and what waits through `commands/approval.rs`. Only the user's own
+ * screens call these: no agent tool may reach this file (`reach.test.ts`). Nothing here approves anything: `./approve.ts`
+ * does.
  */
 
 /** Every item of the project's Library, by kind then key. `configDir`: the account whose plugins count; none: the default. */
@@ -23,3 +24,12 @@ export const previewExport = (projectId: string, chosen: Chosen) => call<ExportP
 
 /** Writes an export to `path`, a `.json` file the user picked; nothing is written when the answer's notes refuse something. */
 export const writeExport = (projectId: string, chosen: Chosen, path: string) => call<ExportPreview>("library_export", { projectId, chosen, path });
+
+/** What waits in a folder of the project, and whether a start there asks. */
+export const setupWaiting = (projectId: string, { folder, program }: SetupPlace = {}) => call<SetupWaiting>("library_waiting", { projectId, folder: folder ?? null, program: program ?? null });
+
+/** All that approving would approve, each file or setting as it was and as it is: of one thing that waits, or of an item of the Library (its id) with all it names. */
+export const setupTexts = (projectId: string, folder: string | undefined, id: string) => call<SetupText[]>("library_texts", { projectId, folder: folder ?? null, id });
+
+/** The commit that brought some files. Slower than the list: ask for it once the list shows. */
+export const setupOrigin = (projectId: string, folder: string | undefined, paths: readonly string[]) => call<SetupOrigin>("library_origin", { projectId, folder: folder ?? null, paths });

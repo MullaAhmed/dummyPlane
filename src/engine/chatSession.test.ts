@@ -383,6 +383,35 @@ describe("openChat", () => {
     expect(connection.calls).toEqual([]);
   });
 
+  it("says the engine is removed until a message asks for it again, and sends that message once it can", async () => {
+    await openedKnown();
+    const { engineLink } = await import("./link");
+    // As `removeEngine` leaves an open chat.
+    engineLink.release();
+    store.chatStore.getState().setLink("n1", { state: "removed" });
+    store.chatStore.getState().setDraft("n1", "hello again");
+    const connection = new FakeConnection();
+    mocks.ensureEngine.mockClear().mockResolvedValue(connection);
+    const sent = session.sendDraft("n1");
+    expect(link()?.state).not.toBe("removed");
+    await vi.waitFor(() => expect(connection.streams).toHaveLength(1));
+    connection.streams[0].emit(SNAPSHOT);
+    await expect(sent).resolves.toBe(true);
+    expect(mocks.ensureEngine).toHaveBeenCalled();
+    expect(userTexts()).toEqual(["hello again"]);
+  });
+
+  it("never says removed of an engine that was merely lost", async () => {
+    const connection = await openedKnown();
+    const seen: string[] = [];
+    const unhear = store.chatStore.subscribe((state) => seen.push(state.links.n1?.state ?? ""));
+    mocks.ensureEngine.mockRejectedValue(new Error("engine-failed: gone"));
+    connection.fireClose();
+    await vi.waitFor(() => expect(link()?.state).toBe("error"));
+    unhear();
+    expect(seen).not.toContain("removed");
+  });
+
   it("opens a new chat again after a loss, its thread still not launched", async () => {
     const connection = await openedNew();
     const again = new FakeConnection();

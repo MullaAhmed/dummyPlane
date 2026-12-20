@@ -18,6 +18,13 @@ export const engineMessages = defineMessages({
     notKept: "It was still going up when the app closed: attach it again",
     refused: (status: number) => `The engine refused the file (${status})`,
   },
+  /** A start made no copy of the chats' database (`engine_copy_missed`): told once until a copy is made again. */
+  noCopy: {
+    title: "No copy of your chats was made",
+    room: "There is not enough room on the disk",
+    damaged: "Their database does not read through",
+    failed: "The copy could not be written",
+  },
   /** Going back to a message while a turn runs. */
   stopFirst: "Stop the agent first",
   /** A change asked for while the engine is being reached again. */
@@ -52,5 +59,9 @@ export const engineMessages = defineMessages({
     other: "Wants your approval",
     question: "Has a question",
     secret: "Asks for a secret",
+    /** Allow or Deny pressed with no engine to hear it, and what is found once it is back. */
+    away: "Not connected: your answer was not given. The request stays here",
+    stillWaits: "Connected again: the agent still waits for your answer",
+    lapsed: "Connected again: the request has lapsed, the agent no longer waits for it",
   },
 });
