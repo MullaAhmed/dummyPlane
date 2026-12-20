@@ -174,10 +174,21 @@ it("says of a preset what is missing, what each PC needs with a shape and a word
   expect(page.textContent).not.toMatch(/ready to use|approve now|Use\b/i);
 });
 
-it("says why a held item cannot be checked", async () => {
+it.each([
+  ["link", "notes.md", "notes.md is a link, or leads out of the project"],
+  ["nestedGit", "tools", "tools holds a git repository of its own"],
+  ["tooBig", "data.bin", "data.bin is too big to check"],
+  ["unreadable", "SKILL.md", "SKILL.md cannot be read"],
+  ["format", "instructions", "Its file is not valid: instructions"],
+  ["newer", "", "It was made with a newer dummyPlane. Update dummyPlane to use it."],
+  ["missingItem", "reviewer", "It needs the preset reviewer, which is not in the Library"],
+  ["folder", "D:/work", "It would open the folder D:/work of this PC to its agents"],
+] as const)("says once why an item held for %s cannot be checked, and nothing of what is missing", async (why, subject, words) => {
+  library = [libraryItem("preset", "broken", { held: { why, subject }, fingerprint: null, missingItems: [] })];
   await render();
-  await press('[data-library-row="shared:preset:broken"]');
-  expect(one('[data-said="held"]')!.textContent).toBe("Cannot be checkedIts file is not valid: instructions");
+  const page = one("[data-library-item]")!;
+  expect(one('[data-said="held"]')!.textContent).toBe(`Cannot be checked${words}`);
+  expect(page.textContent!.split(words)).toHaveLength(2);
   expect(one('[data-said="missing"]')).toBeNull();
 });
 
@@ -276,6 +287,29 @@ it("exports what is ticked: nothing to press before it is previewed, nothing sai
   await press("[data-confirm-export]");
   expect(toast.success).toHaveBeenCalledWith("1 item exported");
   expect(one("[data-export-dialog]")).toBeNull();
+});
+
+it("keeps the preview of what is ticked now when an older one answers late", async () => {
+  const answers: ((preview: ExportPreview) => void)[] = [];
+  const answered = exported;
+  mockIPC((cmd) => {
+    if (cmd === "library_list") return library;
+    if (cmd === "library_export_preview") return new Promise<ExportPreview>((resolve) => answers.push(resolve));
+    if (cmd === "plugins_list") return { plugins: [], marketplaces: [] };
+    return null;
+  });
+  await render();
+  await press("[data-library-export]");
+  await press('[data-tick="shared:skill:lint"]');
+  await wait(300);
+  await press('[data-tick="shared:preset:short"]');
+  await wait(300);
+  expect(answers).toHaveLength(2);
+  await act(async () => answers[1]({ ...answered, size: 4096 }));
+  await act(async () => answers[0]({ ...answered, size: 1024 }));
+  await tick();
+  expect(one("[data-export-preview]")!.textContent).toContain("About 4 KB");
+  expect(one<HTMLButtonElement>("[data-confirm-export]")!.disabled).toBe(false);
 });
 
 it("says why an export is refused, in the preview or at the write, and writes nothing", async () => {
