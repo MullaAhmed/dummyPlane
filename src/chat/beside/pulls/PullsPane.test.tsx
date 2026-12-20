@@ -267,3 +267,21 @@ describe("reading again", () => {
     expect(summary()).toBe("1 failed");
   });
 });
+
+describe("a lost connection", () => {
+  const connection = (state: "ready" | "reconnecting") => act(async () => chatStore.setState({ links: { n: { state } } }));
+
+  it("keeps what was read while not connected, and after a read that fails once back", async () => {
+    linked(link(42));
+    await draw();
+    await connection("reconnecting");
+    expect(summary()).toBe("1 passed");
+    expect(host.textContent).not.toContain("Not connected");
+    engine.detail.mockResolvedValue({ ok: false, message: "timed out" });
+    engine.checks.mockResolvedValue({ ok: false, message: "timed out" });
+    await connection("ready");
+    expect(summary()).toBe("1 passed");
+    expect(host.textContent).toContain("timed out");
+    expect(one("[data-pull-detail]")?.textContent).toContain("Fix the login redirect");
+  });
+});

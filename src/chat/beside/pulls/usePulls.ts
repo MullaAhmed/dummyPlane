@@ -19,6 +19,8 @@ import type { PickedPull, PullsActions, PullsShown } from "./shown";
 interface Held<T> {
   key: string;
   value: T;
+  /** A later read that failed: `value` stays the last that worked. */
+  failure?: { message: string; reason?: string };
 }
 
 /**
@@ -39,7 +41,7 @@ export function usePulls(nodeId: string): { shown: PullsShown; actions: PullsAct
   const [retry, setRetry] = useState(0);
   const [detail, setDetail] = useState<Held<Read<PullRequestDetail>> | null>(null);
   const [newer, setNewer] = useState<Held<PullRequestChecks> | null>(null);
-  const key = pull ? `${nodeId}\n${pull.url}\n${retry}` : "";
+  const key = pull ? `${nodeId}\n${pull.url}` : "";
 
   useEffect(() => {
     if (!pull || !online) return;
@@ -68,7 +70,9 @@ export function usePulls(nodeId: string): { shown: PullsShown; actions: PullsAct
     };
     void pullDetail(ref).then((read) => {
       if (!live) return;
-      setDetail({ key, value: read });
+      setDetail((was) => (!read.ok && was?.key === key && was.value.ok ? { key, value: was.value, failure: read } : { key, value: read }));
+      // What was polled before this read is older than it.
+      if (read.ok) setNewer(null);
       if (!read.ok) return void poll();
       if (ticket > 0) return;
       known = Array.isArray(read.value?.checks) ? read.value.checks : [];
@@ -82,18 +86,14 @@ export function usePulls(nodeId: string): { shown: PullsShown; actions: PullsAct
       document.removeEventListener("visibilitychange", seen);
     };
     // `key` names the pull request: its line may change under it without another read.
-  }, [key, online]);
+  }, [key, retry, online]);
 
-  const read = detail?.key === key ? detail.value : null;
+  const held = detail?.key === key ? detail : null;
   const polled = newer?.key === key ? newer.value : null;
   const actions = useMemo<PullsActions>(
     () => ({
       pick: setUrl,
-      retry: () => {
-        setDetail(null);
-        setNewer(null);
-        setRetry((n) => n + 1);
-      },
+      retry: () => setRetry((n) => n + 1),
       open: openWeb,
     }),
     [],
@@ -104,14 +104,20 @@ export function usePulls(nodeId: string): { shown: PullsShown; actions: PullsAct
     shown: {
       state: pulls.list.length > 0 ? "ready" : !known && !online ? "unknown" : "none",
       list: pulls.list,
-      picked: pull ? pickedOf(pull, read, polled, online) : null,
+      picked: pull ? pickedOf(pull, held?.value ?? null, polled, online, held?.failure) : null,
     },
     actions,
   };
 }
 
 /** The line of the chat's list, with what the reads of this pull request add to it. */
-export function pickedOf(pull: ChatPull, read: Read<PullRequestDetail> | null, polled: PullRequestChecks | null, online: boolean): PickedPull {
+export function pickedOf(
+  pull: ChatPull,
+  read: Read<PullRequestDetail> | null,
+  polled: PullRequestChecks | null,
+  online: boolean,
+  failure?: { message: string; reason?: string },
+): PickedPull {
   const detail = read?.ok && Array.isArray(read.value?.checks) ? read.value : null;
   // Checks read without the pull request still stand: on what the line says of it.
   const base: PullRequestDetail | null =
@@ -119,7 +125,8 @@ export function pickedOf(pull: ChatPull, read: Read<PullRequestDetail> | null, p
   const full = resolvePullRequestDetailChecks(base, polled, true);
   // Merged stays merged whoever says it; a draft is something only the line knows.
   const state: ChatPull["state"] = !full ? pull.state : full.state === "merged" || pull.state === "merged" ? "merged" : full.state === "closed" ? "closed" : pull.state === "draft" ? "draft" : "open";
-  const problem = !online && !detail ? { message: "", reason: "not-connected" } : read && !read.ok ? read : !detail && read ? { message: "" } : undefined;
+  // Not connected is said only where there is nothing to show.
+  const problem = !online ? (detail ? undefined : { message: "", reason: "not-connected" }) : failure ?? (read && !read.ok ? read : !detail && read ? { message: "" } : undefined);
   return {
     url: pull.url,
     number: pull.ref.number,

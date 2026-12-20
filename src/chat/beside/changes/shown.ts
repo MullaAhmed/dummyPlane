@@ -18,7 +18,7 @@ export interface ChangesShown {
    * repository. A scope read again keeps its `ready` changes on screen until the new ones are here.
    */
   state: "reading" | "failed" | "noTurns" | "noRepo" | "ready";
-  /** Why it failed: the engine's words, and `not-connected` when it is not. */
+  /** Why it failed: the engine's words, and `not-connected` when it is not. With `ready`, a later read that failed. */
   problem?: { message: string; reason?: string };
   groups: readonly FileGroup[];
   truncated: boolean;
