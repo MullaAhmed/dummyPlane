@@ -43,11 +43,11 @@ describe("a remark on lines, sent to the agent with its code", () => {
 
   it("follows its lines when the diff is read again, and is let go when they are gone", () => {
     const before = rows("@@ -0,0 +1,3 @@", "+dup", "+keep", "+dup");
-    const comment: LineComment = on(3, 3, before);
-    // Lines added above: the copy nearest where it was.
-    expect(followComment(rows("@@ -0,0 +1,5 @@", "+new", "+new", "+dup", "+keep", "+dup"), comment)).toEqual({ from: 5, to: 5 });
-    // Rows above that moved nothing: the same row, not the other copy.
-    expect(followComment(rows("@@ -1,3 +1,3 @@", "-x", "+dup", "+keep", "+dup"), on(1, 1, before))).toEqual({ from: 2, to: 2 });
+    const comment: LineComment = on(2, 2, before);
+    // Lines added above it.
+    expect(followComment(rows("@@ -0,0 +1,5 @@", "+new", "+new", "+dup", "+keep", "+dup"), comment)).toEqual({ from: 4, to: 4 });
+    // Removed rows above move the rows, not the numbers: the second copy stays itself.
+    expect(followComment(rows("@@ -1,3 +1,3 @@", "-x", "-y", "-z", "+dup", "+keep", "+dup"), on(3, 3, before))).toEqual({ from: 6, to: 6 });
     expect(followComment(rows("@@ -0,0 +1 @@", "+other"), comment)).toBeNull();
   });
 
