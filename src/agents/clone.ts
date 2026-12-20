@@ -1,8 +1,11 @@
 import { startsWithOwnId } from "@/agents/capabilities";
-import type { TerminalPayload } from "@/nodes/types";
+import type { ChatMode, TerminalPayload } from "@/nodes/types";
 
-/** A new agent copying another: same agent, folder and shell; its own name and conversation. */
-export function cloneTerminalPayload(source: TerminalPayload, name: string): TerminalPayload {
+/**
+ * A new agent copying another: same agent, folder and shell; its own name and conversation. `mode`: the one the chat
+ * copied runs in (`@/engine/chatMode`).
+ */
+export function cloneTerminalPayload(source: TerminalPayload, name: string, mode?: ChatMode): TerminalPayload {
   const copy: TerminalPayload = { ...source, name };
   delete copy.sessionId;
   // Its steps belong to the source's conversation.
@@ -39,8 +42,12 @@ export function cloneTerminalPayload(source: TerminalPayload, name: string): Ter
     copy.command = "";
     delete copy.oneShot;
   }
-  // A copy of a chat is a new empty chat on the same model: its own thread, and no CLI session id.
-  if (source.engine) copy.engine = { threadId: crypto.randomUUID(), model: source.engine.model };
+  // A copy of a chat is a new empty chat with the same model, effort and mode: its own thread and kit, and no CLI session id.
+  if (source.engine) {
+    const kept = mode ?? source.engine.mode;
+    const { model, effort } = source.engine;
+    copy.engine = { threadId: crypto.randomUUID(), model, ...(kept ? { mode: kept } : {}), ...(effort ? { effort } : {}) };
+  }
   if (startsWithOwnId(copy.agent) && !copy.engine) copy.sessionId = crypto.randomUUID();
   return copy;
 }
