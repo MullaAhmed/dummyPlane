@@ -960,6 +960,8 @@ mod tests {
     use std::sync::{Arc, Mutex, mpsc};
     use std::time::{Duration, Instant};
 
+    use crate::agents::chat_kit;
+
     use super::*;
 
     const TOKEN: &str = "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10";
@@ -2085,6 +2087,58 @@ mod tests {
         assert_eq!(status("thread-b"), 204);
         sink.chats.hold("thread-a", None);
         assert_eq!(status("thread-a"), 204);
+    }
+
+    /// By hand, at each new version of Claude Code (it calls a model twice): the gate's matcher uses a look-ahead, and
+    /// one Claude does not read would leave a held chat writing unasked. `cargo test chat_held_live -- --ignored`;
+    /// `DUMMYPLANE_CLAUDE_EXE` for a Claude other than the one on PATH.
+    #[test]
+    #[ignore = "calls the real Claude Code"]
+    fn chat_held_live_a_held_chat_s_write_is_heard_and_asked() {
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        let server = start(Arc::clone(&sink)).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("settings.json");
+        let kit = chat_kit::settings(&server.chat_guard_url(), false, None);
+        std::fs::write(&settings, kit.to_string()).unwrap();
+        let claude = std::env::var_os("DUMMYPLANE_CLAUDE_EXE").unwrap_or_else(|| "claude".into());
+        let written = |name: &str| {
+            let task =
+                format!("Use the Write tool once to create {name} containing hi, then stop.");
+            let out = std::process::Command::new(&claude)
+                .current_dir(dir.path())
+                .env("T3CODE_THREAD_ID", "live")
+                .env_remove("CLAUDECODE")
+                .args([
+                    "-p",
+                    &task,
+                    "--model",
+                    "haiku",
+                    "--permission-mode",
+                    "acceptEdits",
+                ])
+                .args([
+                    "--strict-mcp-config",
+                    "--no-session-persistence",
+                    "--settings",
+                ])
+                .arg(&settings)
+                .output()
+                .expect("Claude Code did not run");
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            dir.path().join(name).exists()
+        };
+        assert!(written("free.txt"), "the chat that is not held writes");
+        sink.chats.hold("live", Some(Held::Asks));
+        assert!(
+            !written("held.txt"),
+            "the held chat asks, and nobody answers"
+        );
     }
 
     #[test]

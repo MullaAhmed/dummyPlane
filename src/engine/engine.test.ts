@@ -236,7 +236,7 @@ describe("kits", () => {
 
   it("registers the kits written at the start, and removes only those no thread is on, archived ones included", async () => {
     const connection = new FakeConnection();
-    connection.shell = [{ kind: "snapshot", snapshot: { projects: [], threads: [thread("a", "dp-open")] } }];
+    connection.shell = [{ kind: "snapshot", snapshot: { snapshotSequence: 1, projects: [], threads: [thread("a", "dp-open")] } }];
     connection.answers.set("orchestration.getArchivedShellSnapshot", () => Promise.resolve({ threads: [thread("b", "dp-archived")] }));
     connection.answers.set("server.getSettings", () => Promise.resolve({ providerInstances: { claudeAgent: {}, "dp-gone": {} } }));
     mocks.engineStart.mockResolvedValue({ ...INFO, kits: [kit("dp-open"), kit("dp-archived"), kit("dp-unused")] });
@@ -249,9 +249,21 @@ describe("kits", () => {
     expect(mocks.engineSweepKits).toHaveBeenCalledWith(["dp-open", "dp-archived"]);
   });
 
+  it("removes nothing on a list that is no snapshot", async () => {
+    const connection = new FakeConnection();
+    connection.shell = [{ kind: "event", sequence: 3 }];
+    connection.answers.set("orchestration.getArchivedShellSnapshot", () => Promise.resolve({ threads: [] }));
+    mocks.engineStart.mockResolvedValue({ ...INFO, kits: [kit("dp-kept")] });
+    mocks.connectEngine.mockResolvedValueOnce(connection);
+    await engine.ensureEngine();
+    await vi.waitFor(() => expect(connection.streams).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.engineSweepKits).not.toHaveBeenCalled();
+  });
+
   it("removes nothing when the archived chats cannot be read", async () => {
     const connection = new FakeConnection();
-    connection.shell = [{ kind: "snapshot", snapshot: { projects: [], threads: [] } }];
+    connection.shell = [{ kind: "snapshot", snapshot: { snapshotSequence: 1, projects: [], threads: [] } }];
     connection.answers.set("orchestration.getArchivedShellSnapshot", () => Promise.reject(new Error("busy")));
     mocks.engineStart.mockResolvedValue({ ...INFO, kits: [kit("dp-kept")] });
     mocks.connectEngine.mockResolvedValueOnce(connection);
@@ -286,6 +298,19 @@ describe("ensureEngine", () => {
     expect(mocks.engineStart).toHaveBeenCalledTimes(1);
     expect(mocks.connectEngine).toHaveBeenCalledExactlyOnceWith("http://127.0.0.1:4100", "token-1");
     expect(connection.calls).toEqual([{ tag: "server.updateSettings", payload: engine.engineSettings(INFO) }]);
+  });
+
+  it("gives up on an engine that never answers its settings, and starts again", async () => {
+    vi.useFakeTimers();
+    const dead = new FakeConnection();
+    dead.answers.set("server.updateSettings", () => new Promise(() => {}));
+    engineWith(dead);
+    const first = engine.ensureEngine();
+    const failed = expect(first).rejects.toThrow("did not answer in time");
+    await vi.advanceTimersByTimeAsync(20_000);
+    await failed;
+    expect(dead.close).toHaveBeenCalled();
+    vi.useRealTimers();
   });
 
   it("answers the same promise while it starts, and the same connection after", async () => {
