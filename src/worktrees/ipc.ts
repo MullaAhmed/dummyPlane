@@ -11,6 +11,7 @@ import type { SetupCommand } from "./setupApproval";
 
 export type Reason =
   | { kind: "inUse"; by: string[] }
+  | { kind: "stranger"; marked: boolean }
   | { kind: "unsaved"; files: string[]; count: number }
   | { kind: "notInMain"; commits: number }
   | { kind: "unreadable"; what: string }

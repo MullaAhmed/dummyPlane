@@ -1,7 +1,7 @@
 import { createStore, useStore } from "zustand";
 import type { Getting } from "./getting";
 import type { Attachment } from "./attachments";
-import { emptyChat, type ChatState } from "./reducer";
+import { emptyChat, holdsMessage, withSent, withUnsent, type ChatState } from "./reducer";
 import type { Sending, SentMessage } from "./sentMessages";
 
 /** How a chat's link to the engine stands, apart from what the chat says (`ChatState`). */
@@ -38,6 +38,8 @@ interface ChatsState {
   setSending: (nodeId: string, sending: Sending) => void;
   setFiles: (nodeId: string, files: readonly Attachment[]) => void;
   drop: (nodeId: string) => void;
+  /** The card left the canvas: what the engine said of it goes, what was written and not sent stays for an Undo. */
+  close: (nodeId: string) => void;
 }
 
 const CONNECTING: ChatLink = { state: "connecting" };
@@ -65,10 +67,16 @@ export const chatStore = createStore<ChatsState>()((set) => ({
       outbox: field.returned || sent.length > 0 ? { ...s.outbox, [nodeId]: { returned: field.returned, sent } } : without(s.outbox, nodeId),
     })),
   setFiles: (nodeId, files) => set((s) => ({ files: files.length > 0 ? { ...s.files, [nodeId]: files } : without(s.files, nodeId) })),
+  close: (nodeId) => set((s) => ({ chats: without(s.chats, nodeId), links: without(s.links, nodeId) })),
   drop: (nodeId) => set((s) => ({ files: without(s.files, nodeId), chats: without(s.chats, nodeId), links: without(s.links, nodeId), drafts: without(s.drafts, nodeId), outbox: without(s.outbox, nodeId) })),
 }));
 
 export const chatOf = (nodeId: string): ChatState => chatStore.getState().chats[nodeId] ?? emptyChat;
+
+/** A message that stayed as not sent, drawn in its chat with Send again and Remove, when its chat does not hold it. */
+export function drawUnsent(nodeId: string, { messageId, text, files }: SentMessage): void {
+  chatStore.getState().update(nodeId, (chat) => (holdsMessage(chat, messageId) ? chat : withUnsent(withSent(chat, messageId, text, files), messageId)));
+}
 
 /** A chat's field and what was sent from it, as `./sentMessages.ts` takes them. */
 export function sendingOf(nodeId: string): Sending {

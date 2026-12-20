@@ -923,7 +923,7 @@ describe("closeChat", () => {
     await vi.waitFor(() => expect(stops(connection).map((stop) => stop.threadId)).toEqual(["t1", "t2"]));
   });
 
-  it("cancels the stream, unbinds the node and drops what the store held", async () => {
+  it("cancels the stream, unbinds the node and drops what the engine said, keeping what was written", async () => {
     const connection = await openedKnown();
     store.chatStore.getState().setDraft("n1", "half a thought");
     expect(store.chatStore.getState().chats.n1).toBeDefined();
@@ -935,8 +935,28 @@ describe("closeChat", () => {
     const state = store.chatStore.getState();
     expect(state.chats.n1).toBeUndefined();
     expect(state.links.n1).toBeUndefined();
-    expect(state.drafts.n1).toBeUndefined();
+    expect(state.drafts.n1).toBe("half a thought");
     await expect(session.sendChat("n1", "hello")).resolves.toBe(false);
+  });
+
+  it("gives an Undo back what was typed, and a message that was not sent, drawn as before", async () => {
+    await openedKnown();
+    store.chatStore.getState().setSending("n1", { field: { text: "the next one" }, sent: [{ messageId: "m1", commandId: "c1", text: "not gone", state: "failed" }] });
+
+    session.closeChat("n1");
+    session.openChat("n1", PAYLOAD);
+
+    expect(store.chatStore.getState().drafts.n1).toBe("the next one");
+    expect(store.chatOf("n1").entries.filter((entry) => entry.kind === "message" && entry.unsent).map((entry) => entry.id)).toEqual(["m1"]);
+  });
+
+  it("leaves a message that was on its way for the engine to judge", async () => {
+    await openedKnown();
+    store.chatStore.getState().setSending("n1", { field: { text: "" }, sent: [{ messageId: "m1", commandId: "c1", text: "on its way", state: "sending" }] });
+
+    session.closeChat("n1");
+
+    expect(store.chatStore.getState().outbox.n1!.sent.map((message) => message.state)).toEqual(["cut"]);
   });
 
   it("lets the engine's late news of a closed chat change nothing", async () => {

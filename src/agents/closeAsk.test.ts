@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { chatStore } from "@/engine/chatStore";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
@@ -40,6 +41,16 @@ it("asks about a running agent, quiet or not", () => {
   expect(closingNeedsAsk("claude")).toBe(true);
   activity("claude", "idle");
   expect(closingNeedsAsk("claude")).toBe(true);
+});
+
+it("asks about a chat the engine cannot be reached for, and not about one that is gone", () => {
+  nodesStore.setState({ nodes: { chat: terminal({ agent: "claude", engine: { threadId: "t1", model: "claude-sonnet-5-5" } }) } });
+  // The engine is away: the card reads stopped.
+  terminalStatusStore.getState().set("chat", { state: "exited", code: 0 });
+  chatStore.getState().setLink("chat", { state: "error", message: "no engine" });
+  expect(closingNeedsAsk("chat")).toBe(true);
+  chatStore.getState().setLink("chat", { state: "gone" });
+  expect(closingNeedsAsk("chat")).toBe(false);
 });
 
 it("asks about an install while it prints, and no more once it is quiet", () => {

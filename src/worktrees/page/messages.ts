@@ -50,6 +50,7 @@ export const worktreesMessages = defineMessages({
   waitsForChats: "Not checked yet",
   reason: {
     inUse: (by: readonly string[]) => `Used by ${by.join(", ")}`,
+    stranger: (marked: boolean) => (marked ? "An agent this dummyPlane does not know made it, and may work there" : "Nothing says this dummyPlane made it"),
     unsaved: (count: number) => `${files(count)} not committed`,
     notInMain: (commits: number, main: string) => `${plural(commits, "commit", "commits")} that ${main} does not have`,
     mainBranch: "It holds the main branch",

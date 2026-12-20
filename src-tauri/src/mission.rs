@@ -249,6 +249,9 @@ fn add_worktree(
             branch
         }
     };
+    if let Some(record) = crate::worktrees::safe::record(&path) {
+        crate::worktrees::safe::mark_ours(&record);
+    }
     // Never a failure of the launch: what is not copied is logged.
     skills::copy_into(root, &path, selection);
     let filling = warm::start(root, dir, &path);
