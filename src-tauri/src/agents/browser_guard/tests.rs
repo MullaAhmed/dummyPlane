@@ -491,7 +491,13 @@ fn pre(name: &str, input: Value) -> Value {
 #[test]
 fn everything_is_refused_until_the_app_says_the_project_has_the_browser_on() {
     switch_on();
-    for name in ["preview_open", "preview_status", LIST, CLOSE] {
+    for name in [
+        "preview_open",
+        "preview_status",
+        LIST,
+        CLOSE,
+        "t3_preview_later",
+    ] {
         let body = pre(name, json!({ "url": "a.test" }));
         assert!(reads(&body), "{name}");
         for folder in [None, Some(Path::new("/work/off"))] {
@@ -511,6 +517,27 @@ fn everything_is_refused_until_the_app_says_the_project_has_the_browser_on() {
         None
     );
     assert_eq!(hook(Some("off"), on, &pre(LIST, json!({})), false), None);
+}
+
+#[test]
+fn a_port_the_app_takes_is_no_longer_a_site_that_was_allowed() {
+    switch_on();
+    let on = Some(Path::new("/work/proj"));
+    let call = |event: &str| {
+        let mut body = pre(
+            "preview_open",
+            json!({ "url": "localhost:50333", "reuseExistingTab": false }),
+        );
+        body["hook_event_name"] = json!(event);
+        body["tool_use_id"] = json!("toolu_port");
+        body["tool_response"] = status("t", "http://localhost:50333/");
+        said(hook(Some("port-taken"), on, &body, false))
+    };
+    assert_eq!(call("PreToolUse").unwrap().0, "ask");
+    call("PostToolUse");
+    assert_eq!(call("PreToolUse"), None);
+    own_servers(50333, "http://127.0.0.1:50444/chat-guard");
+    assert_eq!(call("PreToolUse").unwrap().0, "deny");
 }
 
 #[test]

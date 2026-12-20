@@ -130,7 +130,12 @@ pub fn engine_browser_projects(folders: Vec<String>) {
 /// The engine is about to listen on `engine`; `guard_url` is dummyPlane's own server.
 pub fn own_servers(engine: u16, guard_url: &str) {
     let hooks = Url::parse(guard_url).ok().and_then(|url| url.port());
-    lock(&APP).ports = [Some(engine), hooks].into_iter().flatten().collect();
+    let ports: Vec<u16> = [Some(engine), hooks].into_iter().flatten().collect();
+    // A port may be one a site was allowed on before the engine took it.
+    for chat in lock(&CHATS).values_mut() {
+        chat.allowed.retain(|(_, site)| !is_ours(site, &ports));
+    }
+    lock(&APP).ports = ports;
 }
 
 /// A folder as two of them are compared (`folderKey`, `src/engine/engine.ts`).
@@ -216,6 +221,8 @@ fn tool_of(json: &Value) -> &str {
     match name_of(json) {
         CLOSE => "close",
         LIST => "list",
+        // One a later engine adds: judged here, so refused while off, and asked as unreadable.
+        name if name.starts_with("t3_preview_") => name,
         name => name.strip_prefix("preview_").unwrap_or_default(),
     }
 }
