@@ -755,6 +755,24 @@ fn refuse_instead(decision: &mut Value) {
     said["permissionDecision"] = json!("deny");
 }
 
+/// A question where nobody can answer (`dontAsk`) becomes a refusal, whatever raised it. Claude puts a hook's question
+/// to the person even there (tried on 2.1.353: the prompt shows, and only a hook's own refusal stops it), and a Decider
+/// whose terminal asks the user hands them the question it was deciding. The guard refuses its own asks in `dontAsk`
+/// already (`delete_guard`); this keeps a new one from asking.
+fn refuse_unattended(decision: &mut Value, json: &Value) {
+    let said = &mut decision["hookSpecificOutput"];
+    if said["permissionDecision"] != "ask" || json["permission_mode"] != "dontAsk" {
+        return;
+    }
+    let why = said["permissionDecisionReason"]
+        .as_str()
+        .unwrap_or_default();
+    said["permissionDecisionReason"] = json!(format!(
+        "{why} dummyPlane refused it instead of asking: nobody can answer in this session. Do not retry it or go round it: decide with what you have."
+    ));
+    said["permissionDecision"] = json!("deny");
+}
+
 fn status_line_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> u16 {
     let header = token_header(request);
     let node_id = match parse_status_route(request.url(), token, header.as_deref()) {
@@ -985,6 +1003,7 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
                         if !sink.may_ask(&node_id) {
                             refuse_instead(&mut decision);
                         }
+                        refuse_unattended(&mut decision, &json);
                         if skill_command {
                             decision["hookSpecificOutput"]["hookEventName"] = json!(event);
                         }
@@ -1327,6 +1346,75 @@ mod tests {
             refuse_instead(&mut kept);
             assert_eq!(kept, question(other));
         }
+    }
+
+    #[test]
+    fn a_question_where_nobody_can_answer_is_a_refusal_whatever_raised_it() {
+        let question = |reason: &str| json!({ "hookSpecificOutput": { "permissionDecision": "ask", "permissionDecisionReason": reason } });
+        let mut refused = question("Sure?");
+        refuse_unattended(&mut refused, &json!({ "permission_mode": "dontAsk" }));
+        let said = &refused["hookSpecificOutput"];
+        assert_eq!(said["permissionDecision"], "deny");
+        let why = said["permissionDecisionReason"].as_str().unwrap();
+        assert!(
+            why.starts_with("Sure?") && why.contains("decide with what you have"),
+            "{why}"
+        );
+        // Where someone can answer, and for what is no question, nothing changes.
+        for mode in [
+            json!({ "permission_mode": "default" }),
+            json!({ "permission_mode": "acceptEdits" }),
+            json!({}),
+        ] {
+            let mut kept = question("Sure?");
+            refuse_unattended(&mut kept, &mode);
+            assert_eq!(kept, question("Sure?"), "{mode}");
+        }
+        for other in ["allow", "deny"] {
+            let mut kept = json!({ "hookSpecificOutput": { "permissionDecision": other } });
+            refuse_unattended(&mut kept, &json!({ "permission_mode": "dontAsk" }));
+            assert_eq!(kept["hookSpecificOutput"]["permissionDecision"], other);
+        }
+    }
+
+    /// What Claude 2.1.353 does with a hook's question in `dontAsk` is to put it to the person: the Decider's terminal
+    /// would hand them what it was deciding. So the hook never asks there.
+    #[test]
+    fn the_terminal_hook_never_asks_in_dont_ask_mode() {
+        let (tx, _rx) = mpsc::channel();
+        let server = start(Arc::new(TestSink::new(tx))).unwrap();
+        let url = delete_guard::with_scope(
+            &format!("/hook/claude/n1?t={}", server.token),
+            std::path::Path::new("/work/proj"),
+        );
+        let decision = |body: &Value| {
+            body["hookSpecificOutput"]["permissionDecision"]
+                .as_str()
+                .unwrap_or("none")
+                .to_string()
+        };
+        let commands = [
+            "rm -rf /work/other",
+            "rm -rf ../other",
+            "find /work/other -delete",
+            "echo $(rm -rf /work/other)",
+            "git -C /work/other clean -fdx",
+            "echo hello",
+        ];
+        let mut asked = 0;
+        for command in commands {
+            let (_, default) = pre_bash(server.port, &url, command, "default");
+            let (_, unattended) = pre_bash(server.port, &url, command, "dontAsk");
+            if decision(&default) == "ask" {
+                asked += 1;
+                assert_eq!(decision(&unattended), "deny", "{command}: {unattended}");
+            }
+            assert_ne!(decision(&unattended), "ask", "{command}");
+        }
+        assert!(
+            asked >= 2,
+            "only {asked} of the commands were asked about in default mode"
+        );
     }
 
     /// One accept error ends tiny_http's own thread and closes the port.
