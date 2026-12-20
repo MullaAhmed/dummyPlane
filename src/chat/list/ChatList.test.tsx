@@ -18,7 +18,7 @@ let actions: ChatListActions;
 beforeEach(() => {
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
-  actions = { open: vi.fn(), change: vi.fn(), newChat: vi.fn(), setQuery: vi.fn(), showOlder: vi.fn(), showArchive: vi.fn() };
+  actions = { open: vi.fn(), change: vi.fn(), newChat: vi.fn(), newWorktreeChat: vi.fn(), setQuery: vi.fn(), showOlder: vi.fn(), showArchive: vi.fn() };
 });
 
 afterEach(async () => {

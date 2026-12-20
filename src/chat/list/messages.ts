@@ -3,6 +3,7 @@ import { engineMessages } from "@/engine/messages";
 import type { MenuId, MenuItem } from "@/engine/manage/menu";
 import { defineMessages } from "@/i18n";
 import { plural } from "@/lib/format";
+import { freshMessages } from "@/worktrees/fresh/messages";
 import type { SectionId } from "./listView";
 
 /** A change's name in the menu, and what its toast says it did. */
@@ -46,6 +47,8 @@ export const chatListMessages = defineMessages({
   hide: "Hide the chats",
   search: "Search chats",
   newChat: "New chat",
+  startOne: "Start a chat",
+  newWorktreeChat: freshMessages.menu,
   none: "No chats yet",
   nothingFound: "No chat found",
   searching: "Searching the messages…",
