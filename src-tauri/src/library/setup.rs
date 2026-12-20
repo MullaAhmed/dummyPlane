@@ -1227,7 +1227,6 @@ pub fn pieces_of(path: &str, bytes: &[u8]) -> Option<Vec<(Thing, Piece, String)>
                 .collect(),
             None => whole(Thing::File),
         }),
-        Folders(what) | Files(what, _) => Some(whole(what)),
-        Rest(_) => Some(whole(Thing::File)),
+        Folders(what) | Files(what, _) | Rest(what, _) | One(what) => Some(whole(what)),
     }
 }
