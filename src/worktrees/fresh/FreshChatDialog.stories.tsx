@@ -53,6 +53,8 @@ export const Approval: Story = {
   render: () => <SetupApproval />,
   parameters: withFixtures({ projects: exampleProjects(), ipc }),
   play: async () => {
+    // The window listens from its first effect on: a question asked before is a no.
+    await new Promise((done) => setTimeout(done, 300));
     void ensureSetupApproved({
       project: "example-project",
       read: () => Promise.resolve([{ command: "pnpm install --frozen-lockfile", approved: false }, { command: "node scripts/fetch\u202e-tools.mjs", approved: false }]),
