@@ -1,18 +1,15 @@
+import type { Attachment } from "@/engine/attachments";
 import type { FeedRow } from "@/engine/feed";
 import type { ChatLink } from "@/engine/chatStore";
 import type { ChatPhase, QueuedMessage } from "@/engine/reducer";
+import type { Question } from "@/engine/requests";
+import type { SecretAnswer, SecretRequest } from "@/engine/secretRequest";
 import type { StepDetail } from "@/engine/toolResult";
 
 /**
  * What the chat's parts draw and what they ask for, apart from where it comes from: the canvas's card and the chat view
  * draw the same parts from the same shape, and a story or a test fills it by hand.
  */
-
-/**
- * The engine on its way to this PC, downloaded once: how much of it is here (`share`, 0 to 1, null while its size is not
- * known), then its check, or why it did not come. The names are the link's own to be (`ChatLink`).
- */
-export type EngineSetup = { state: "getting"; step: "download" | "check"; share: number | null } | { state: "getFailed"; reason: string };
 
 /** An approval with its words made safe to read (`@/engine/approvalText`). `text` is missing until the engine sent them. */
 export interface ShownApproval {
@@ -21,6 +18,8 @@ export interface ShownApproval {
   text?: string;
   cut: boolean;
   hidden: readonly string[];
+  /** The sub-agent that asks; absent for the chat's own agent. */
+  from?: string;
 }
 
 /** How a request ended, as its line in the conversation says it. */
@@ -28,16 +27,25 @@ export type RequestOutcome = "waiting" | "allowed" | "denied" | "unanswered";
 
 export interface ChatShown {
   name: string;
-  link: ChatLink | EngineSetup;
+  link: ChatLink;
+  /** The folder it works in: a path inside it is shown from there. */
+  folder?: string;
   rows: readonly FeedRow[];
   phase: ChatPhase;
   /** Oldest first: the first one is asked, the others are counted. */
   approvals: readonly ShownApproval[];
+  questions: readonly Question[];
+  /** Those still to be answered. */
+  secrets: readonly SecretRequest[];
   outcomeOf: (requestId: string) => RequestOutcome;
   stepFailed: (stepId: string) => boolean;
+  /** The chat can go back to before this message of the person's, now. */
+  canGoBack: (messageId: string) => boolean;
   queued: readonly QueuedMessage[];
   errors: readonly string[];
   draft: string;
+  /** What goes with the message being written. */
+  files: readonly Attachment[];
   /** The model of its next turns. */
   model: string;
 }
@@ -47,9 +55,19 @@ export interface ChatActions {
   setDraft: (text: string) => void;
   /** Sends the draft: behind the work under way, or handed to it (`steer`). */
   send: (how?: { steer?: boolean }) => void;
+  attach: (files: readonly File[]) => void;
+  retryFile: (id: string) => void;
+  removeFile: (id: string) => void;
   stop: () => void;
   setModel: (model: string) => void;
-  answer: (approvalId: string, decision: "accept" | "decline") => Promise<boolean>;
+  /** `acceptForSession`: this kind of thing, for the rest of the chat. */
+  answer: (approvalId: string, decision: "accept" | "acceptForSession" | "decline") => Promise<boolean>;
+  answerQuestion: (requestId: string, answers: Record<string, unknown>) => Promise<boolean>;
+  dismissQuestion: (requestId: string) => Promise<boolean>;
+  /** Rejects when the engine did not take it. */
+  sendSecret: (requestId: string, answer: SecretAnswer) => Promise<void>;
+  /** Takes the chat back to before a message, whose words return to the field. The files stay as they are. */
+  goBack: (messageId: string) => Promise<boolean>;
   openStep: (stepId: string) => Promise<StepDetail | null>;
   /** A message that did not reach the engine (`ChatMessage.unsent`): tried again, or dropped. */
   sendAgain: (messageId: string) => void;

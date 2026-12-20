@@ -1,3 +1,4 @@
+import { createContext } from "react";
 import type { ChatTool } from "@/engine/reducer";
 import { chatMessages } from "./messages";
 
@@ -20,9 +21,15 @@ const KINDS: Record<string, StepKind> = { Read: "read", NotebookRead: "read", Gr
 export const stepRuns = (step: Pick<ChatTool, "status">) => step.status === "running" || step.status === "waiting" || step.status === "pending";
 export const stepStopped = (step: Pick<ChatTool, "status">) => step.status === "interrupted" || step.status === "cancelled";
 
-/** The last folders of a path and its file, with forward slashes: an absolute path is the same for every step of a chat. */
-export function shortPath(path: string): string {
+/** The folder a chat works in, for the paths its steps show. */
+export const ChatFolder = createContext("");
+
+/** A path as a step shows it, with forward slashes: from the chat's folder when it is in it, else its last folders. */
+export function shortPath(path: string, folder = ""): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
+  const home = folder.split(/[\\/]/).filter(Boolean);
+  // Windows paths name one file in any case.
+  if (home.length > 0 && parts.length > home.length && home.every((part, i) => part.toLowerCase() === parts[i].toLowerCase())) return parts.slice(home.length).join("/");
   return parts.slice(-3).join("/") || path;
 }
 
@@ -48,7 +55,7 @@ export function kindOf(step: Pick<ChatTool, "type" | "toolName">): StepKind {
 
 const firstLine = (text: string) => text.split(/\r?\n/, 1)[0].trim();
 
-export function stepWords(step: ChatTool): StepWords {
+export function stepWords(step: ChatTool, folder = ""): StepWords {
   const t = chatMessages.step;
   const kind = kindOf(step);
   const runs = stepRuns(step);
@@ -61,7 +68,7 @@ export function stepWords(step: ChatTool): StepWords {
     web: [t.fetching, t.fetched],
   };
   const verb = verbs[kind]?.[runs ? 0 : 1];
-  const what = kind === "run" ? step.input : step.fileName ? shortPath(step.fileName) : step.input;
+  const what = kind === "run" ? step.input : step.fileName ? shortPath(step.fileName, folder) : step.input;
   // The engine's own steps ("Preparing workspace") say the same in their title and their input: no verb before them.
   if (!verb || !what || what === step.title) return { kind, verb: null, target: title || firstLine(step.input ?? "") || step.type, code: false };
   return { kind, verb, target: firstLine(what), code: true };

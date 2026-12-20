@@ -5,12 +5,15 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { chatAgentState, forgetChat, reflectChat } from "./agentState";
 import { chatOf, chatStore, sendingOf, type ChatLink } from "./chatStore";
 import { messageOf, type EngineCallError } from "./connection";
+import { dropFiles, filesToSend, forgetFiles, giveBackFiles } from "./chatFiles";
+import { waitingOn } from "./chatView";
 import { ensureProject, modelSelection } from "./engine";
 import { followStream } from "./follow";
+import { engineGetting } from "./getting";
 import { engineLink } from "./link";
 import { engineMessages } from "./messages";
 import { activeRun, applyItem, emptyChat, holdsMessage, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed, withUnsent } from "./reducer";
-import { callCut, confirmed, discard, notArrived, send, sendAgain as again, snapshotCame, type MessageIds, type SentMessage } from "./sentMessages";
+import { callCut, confirmed, discard, notArrived, send, sendAgain as again, snapshotCame, type MessageIds, type SentFile, type SentMessage } from "./sentMessages";
 import type { EngineLink } from "./supervisor";
 
 /**
@@ -71,6 +74,9 @@ let watching = false;
 function watchAgents() {
   if (watching) return;
   watching = true;
+  engineGetting.subscribe(() => {
+    for (const session of sessions.values()) hear(session, engineLink.link);
+  });
   chatStore.subscribe((state, previous) => {
     for (const nodeId of sessions.keys()) {
       const link = state.links[nodeId];
@@ -114,11 +120,12 @@ export function closeChat(nodeId: string) {
   const run = activeRun(chatOf(nodeId));
   if (session && run) {
     void engineLink.connection
-      ?.call("orchestration.dispatchCommand", { type: "run.interrupt", commandId: crypto.randomUUID(), threadId: session.threadId, runId: run.id })
+      ?.call("orchestration.dispatchCommand", { type: "run.interrupt", commandId: crypto.randomUUID(), threadId: session.threadId, runId: run.id, holdQueue: true })
       .catch((error: unknown) => console.warn("closed chat's run not stopped", error));
   }
   if (session) end(session);
   forgetChat(nodeId);
+  dropFiles(nodeId);
   chatStore.getState().drop(nodeId);
   void engineUnbindChat(nodeId).catch((error: unknown) => console.warn("chat not unbound", error));
 }
@@ -132,6 +139,8 @@ function end(session: Session) {
   if (sessions.get(session.nodeId) === session) sessions.delete(session.nodeId);
 }
 
+const FAILED = new Set<ChatLink["state"] | undefined>(["error", "missing", "getFailed"]);
+
 /** What the app's link to the engine means for this chat. */
 function hear(session: Session, link: EngineLink) {
   if (session.over) return;
@@ -143,7 +152,9 @@ function hear(session: Session, link: EngineLink) {
     setLink(session.nodeId, failedLink(link.error));
   } else if (link.phase === "waiting" && link.error !== null) {
     setLink(session.nodeId, failedLink(link.error));
-  } else if (links[session.nodeId]?.state !== "error" && links[session.nodeId]?.state !== "missing") {
+  } else if (engineGetting.getState().now) {
+    setLink(session.nodeId, { state: "getting", ...engineGetting.getState().now! });
+  } else if (!FAILED.has(links[session.nodeId]?.state)) {
     // A failure stays in view through the next tries, until one succeeds.
     setLink(session.nodeId, { state: session.met ? "reconnecting" : "connecting" });
   }
@@ -155,9 +166,32 @@ function failedLink(error: unknown): ChatLink {
   if (path !== null) return { state: "missing", path };
   const [, code, detail] = /^engine-(\w+):\s*([\s\S]*)$/.exec(messageOf(error)) ?? [];
   const t = messages(engineMessages);
+  if (code === "fetch") return { state: "getFailed", reason: whyNotGot(detail) };
   if (code === "owned") return { state: "error", message: t.owned };
   if (code === "version") return { state: "error", message: `${t.version} (${detail})` };
   return { state: "error", message: detail ?? messageOf(error) };
+}
+
+/** Why the engine could not be got, from the one word its error starts with (`agents::engine_fetch`). */
+function whyNotGot(detail: string): string {
+  const t = messages(engineMessages).notGot;
+  const [, word, rest] = /^(\w+)\s*([\s\S]*)$/.exec(detail) ?? [];
+  switch (word) {
+    case "offline":
+      return t.offline;
+    case "cut":
+      return t.cut;
+    case "wrong":
+      return t.wrong;
+    case "refused":
+      return t.refused(rest);
+    case "room":
+      return t.room(rest);
+    case "disk":
+      return t.disk(rest);
+    default:
+      return detail;
+  }
 }
 
 async function setUp(session: Session) {
@@ -248,11 +282,11 @@ const modelOf = (session: Session) => terminalOf(nodesStore.getState().nodes[ses
  * Sends one command about the chat's thread. False when the engine is out of reach, or refused it: its reason is then
  * said in the chat.
  */
-export async function command(nodeId: string, what: { type: string } & Record<string, unknown>): Promise<boolean> {
+export async function command(nodeId: string, what: { type: string } & Record<string, unknown>, commandId: string = crypto.randomUUID()): Promise<boolean> {
   const live = ready(nodeId);
   if (!live) return false;
   try {
-    await live.connection.call("orchestration.dispatchCommand", { ...what, commandId: crypto.randomUUID(), threadId: live.session.threadId });
+    await live.connection.call("orchestration.dispatchCommand", { ...what, commandId, threadId: live.session.threadId });
     return true;
   } catch (error) {
     chatStore.getState().update(nodeId, (chat) => withError(chat, messageOf(error)));
@@ -267,12 +301,14 @@ interface How {
 
 const freshIds = (): MessageIds => ({ messageId: crypto.randomUUID(), commandId: crypto.randomUUID() });
 
+type Outgoing = MessageIds & { text: string; files?: readonly SentFile[] };
+
 /**
  * Hands a message to the engine: as the thread's first, which launches it, queued after the run under way, or given to
  * that run now. Returns why it did not arrive, null once it did. A call the connection was lost under says neither:
  * `onCut` hears it, and what the engine holds of the thread once it is back decides.
  */
-async function deliver(session: Session, message: MessageIds & { text: string }, how: How, onCut: () => void = () => undefined): Promise<string | null> {
+async function deliver(session: Session, message: Outgoing, how: How, onCut: () => void = () => undefined): Promise<string | null> {
   const live = ready(session.nodeId);
   if (!live) return messages(engineMessages).notSent;
   const { connection } = live;
@@ -291,7 +327,7 @@ async function deliver(session: Session, message: MessageIds & { text: string },
 
 type Live = NonNullable<ReturnType<typeof ready>>;
 
-async function launch(live: Live, message: MessageIds & { text: string }, how: How): Promise<void> {
+async function launch(live: Live, message: Outgoing, how: How): Promise<void> {
   const { session, connection, projectId } = live;
   // A message sent while the thread's launch is under way waits for it: a second launch of one thread fails.
   while (session.launching) await session.launching.catch(() => undefined);
@@ -301,12 +337,12 @@ async function launch(live: Live, message: MessageIds & { text: string }, how: H
       commandId: message.commandId,
       threadId: session.threadId,
       projectId,
-      title: titleOf(message.text),
+      title: titleOf(message.text) || message.files?.[0]?.name || "",
       modelSelection: modelSelection(modelOf(session)),
       runtimeMode: "approval-required",
       interactionMode: "default",
       workspaceStrategy: { type: "root" },
-      initialMessage: { messageId: message.messageId, text: message.text, attachments: [] },
+      initialMessage: { messageId: message.messageId, text: message.text, attachments: message.files ?? [] },
     })
     .then(() => {
       if (session.over) return;
@@ -322,7 +358,7 @@ async function launch(live: Live, message: MessageIds & { text: string }, how: H
   }
 }
 
-async function dispatch({ session, connection }: Live, { messageId, commandId, text }: MessageIds & { text: string }, how: How): Promise<void> {
+async function dispatch({ session, connection }: Live, { messageId, commandId, text, files = [] }: Outgoing, how: How): Promise<void> {
   const working = how.steer ? activeRun(chatOf(session.nodeId)) : undefined;
   await connection.call("orchestration.dispatchCommand", {
     type: "message.dispatch",
@@ -332,7 +368,7 @@ async function dispatch({ session, connection }: Live, { messageId, commandId, t
     threadId: session.threadId,
     messageId,
     text,
-    attachments: [],
+    attachments: files,
     dispatchMode: working ? { type: "steer_active", targetRunId: working.id } : { type: "queue_after_active" },
   });
 }
@@ -348,6 +384,7 @@ function settleSent(session: Session, whole: boolean) {
   const known = [sending.field.returned, ...sending.sent].flatMap((message) => (message && holdsMessage(chat, message.messageId) ? [message.messageId] : []));
   const next = whole ? snapshotCame(sending, known) : confirmed(sending, known);
   if (next !== sending) chatStore.getState().setSending(nodeId, next);
+  if (sending.field.returned?.files && !next.field.returned) forgetFiles(nodeId, sending.field.returned.files);
   for (const [id, settle] of [...cut]) {
     const arrived = holdsMessage(chat, id);
     if (!arrived && !whole) continue;
@@ -361,7 +398,7 @@ async function handOver(nodeId: string, message: SentMessage, how: How): Promise
   const live = ready(nodeId);
   if (!live) return false;
   const { update, setSending } = chatStore.getState();
-  update(nodeId, (chat) => withSent(chat, message.messageId, message.text));
+  update(nodeId, (chat) => withSent(chat, message.messageId, message.text, message.files));
   const why = await deliver(live.session, message, how, () => setSending(nodeId, callCut(sendingOf(nodeId), message.messageId)));
   if (live.session.over) return why === null;
   if (why === null) {
@@ -371,19 +408,29 @@ async function handOver(nodeId: string, message: SentMessage, how: How): Promise
   const after = notArrived(sendingOf(nodeId), message.messageId);
   setSending(nodeId, after);
   const stays = after.sent.some((one) => one.messageId === message.messageId);
+  if (!stays && message.files) giveBackFiles(nodeId, message.files);
   update(nodeId, (chat) => withError(stays ? withUnsent(chat, message.messageId) : withSendFailed(chat, message.messageId), why));
   return false;
 }
 
 /**
- * Sends what is written in the chat's field, which empties at once. False when nothing went, or when it did not arrive:
- * the text is then back in the field, or stays in the chat as not sent when something else is being written.
+ * Sends what is written in the chat's field with the files attached to it, and empties it at once. False when nothing
+ * went (a file still going up holds the message), or when it did not arrive: all of it is then back in the field, or stays in the chat as not sent when something else is being written.
  */
 export async function sendDraft(nodeId: string, how: How = {}): Promise<boolean> {
-  if (!ready(nodeId)) return false;
-  const { state, message } = send(sendingOf(nodeId), freshIds());
+  const live = ready(nodeId);
+  const nothing = () => !filesToSend(nodeId) || (!sendingOf(nodeId).field.text.trim() && filesToSend(nodeId)?.length === 0);
+  if (!live || nothing()) return false;
+  // A message takes the place of an answer: the agent would otherwise wait on it, and the message behind the agent.
+  for (const { requestId } of waitingOn(live.session.threadId, chatOf(nodeId)).approvals) {
+    if (!(await answerChat(nodeId, requestId, "decline"))) return false;
+  }
+  const files = filesToSend(nodeId);
+  if (!files) return false;
+  const { state, message } = send(sendingOf(nodeId), freshIds(), files);
   if (!message) return false;
   chatStore.getState().setSending(nodeId, state);
+  chatStore.getState().setFiles(nodeId, []);
   return handOver(nodeId, message, how);
 }
 
@@ -457,7 +504,10 @@ export async function sendChatLine(nodeId: string, text: string): Promise<void> 
   if (!(await reachable(nodeId)) || !(await sendChat(nodeId, text))) throw new Error(messages(engineMessages).notSent);
 }
 
-/** Stops the run under way. The engine can take seconds to settle it: the chat reads Stopping until it does. */
+/**
+ * Stops the run under way, and holds what waits its turn: a message sent before the stop must not start right after it
+ * (`resumeQueue` lets it go on). The engine can take seconds to settle the run: the chat reads Stopping until it does.
+ */
 export async function stopChat(nodeId: string) {
   const live = ready(nodeId);
   const run = activeRun(chatOf(nodeId));
@@ -465,13 +515,16 @@ export async function stopChat(nodeId: string) {
   const { update } = chatStore.getState();
   update(nodeId, (chat) => withStopAsked(chat, run.id));
   try {
-    await live.connection.call("orchestration.dispatchCommand", { type: "run.interrupt", commandId: crypto.randomUUID(), threadId: live.session.threadId, runId: run.id });
+    await live.connection.call("orchestration.dispatchCommand", { type: "run.interrupt", commandId: crypto.randomUUID(), threadId: live.session.threadId, runId: run.id, holdQueue: true });
   } catch (error) {
     update(nodeId, (chat) => withError(withStopFailed(chat, run.id), messageOf(error)));
   }
 }
 
-/** Allow (`accept`) or Deny (`decline`) what the agent asked; false when the answer did not reach the engine. */
-export async function answerChat(nodeId: string, requestId: string, decision: "accept" | "decline"): Promise<boolean> {
-  return command(nodeId, { type: "runtime-request.respond", requestId, decision });
+/**
+ * Allow what the agent asked, this once (`accept`) or for the rest of the chat (`acceptForSession`), or Deny it
+ * (`decline`), with the person's words when the request takes them. False when the answer did not reach the engine.
+ */
+export async function answerChat(nodeId: string, requestId: string, decision: "accept" | "acceptForSession" | "decline", feedback?: string): Promise<boolean> {
+  return command(nodeId, { type: "runtime-request.respond", requestId, decision, ...(feedback ? { feedback } : {}) });
 }

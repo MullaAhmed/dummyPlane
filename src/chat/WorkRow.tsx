@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { ChevronRight, FilePen, FileText, Globe, Loader2, MessageSquareText, Search, SquareTerminal, Wrench, type LucideIcon } from "lucide-react";
 import { Figures } from "@/components/Figures";
 import type { FeedRow } from "@/engine/feed";
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown } from "./shown";
 import { StepDetailView } from "./StepDetailView";
-import { stepRuns, stepStopped, stepWords, workSummary, type StepKind } from "./stepWords";
+import { ChatFolder, stepRuns, stepStopped, stepWords, workSummary, type StepKind } from "./stepWords";
 
 type Work = Extract<FeedRow, { kind: "work" }>;
 
@@ -31,7 +31,8 @@ const PRESSED = "transition-[background-color,color] duration-(--dp-dur-fast) ea
 export function WorkRow({ row, stepFailed, openStep }: { row: Work; stepFailed: ChatShown["stepFailed"]; openStep: ChatActions["openStep"] }) {
   const t = useMessages(chatMessages).work;
   const [chosen, setChosen] = useState<boolean | null>(null);
-  const [earlier, setEarlier] = useState(false);
+  /** The first step in sight once the person opened one: from then on none slips away under "earlier steps". */
+  const [from, setFrom] = useState<number | null>(null);
   const listId = useId();
   if (row.steps.length === 0) {
     return row.live ? (
@@ -43,7 +44,14 @@ export function WorkRow({ row, stepFailed, openStep }: { row: Work; stepFailed: 
   }
   const open = chosen ?? row.live;
   const failures = row.steps.filter((step) => stepFailed(step.id)).length;
-  const hidden = row.live && chosen === null && !earlier ? Math.max(0, row.steps.length - LIVE_STEPS) : 0;
+  // One step is not worth a line that says it is hidden.
+  const past = row.steps.length - LIVE_STEPS;
+  const hidden = row.live ? (from ?? (past > 1 ? past : 0)) : 0;
+  // What is being read stays in sight, the run's end included.
+  const keep = (first: number) => {
+    setFrom(first);
+    setChosen(true);
+  };
   const shown = row.steps.slice(hidden);
   return (
     <div data-work={row.live ? "live" : "done"} className="-mx-1.5 min-w-0">
@@ -66,7 +74,7 @@ export function WorkRow({ row, stepFailed, openStep }: { row: Work; stepFailed: 
         </button>
       )}
       {hidden > 0 && (
-        <button type="button" onClick={() => setEarlier(true)} className={cn(ROW, PRESSED)}>
+        <button type="button" onClick={() => keep(0)} className={cn(ROW, PRESSED)}>
           <ChevronRight aria-hidden className="size-3.5 shrink-0 text-dp-text-3" />
           <Figures text={t.earlier(hidden)} />
         </button>
@@ -74,7 +82,7 @@ export function WorkRow({ row, stepFailed, openStep }: { row: Work; stepFailed: 
       {open && (
         <ul id={listId} aria-label={t.label} className={cn("flex min-w-0 flex-col", !row.live && "ml-2 border-l border-dp-line pl-2")}>
           {shown.map((step) => (
-            <StepRow key={step.id} step={step} failed={stepFailed(step.id)} openStep={openStep} />
+            <StepRow key={step.id} step={step} failed={stepFailed(step.id)} openStep={openStep} onOpen={row.live ? () => keep(hidden) : undefined} />
           ))}
         </ul>
       )}
@@ -85,13 +93,13 @@ export function WorkRow({ row, stepFailed, openStep }: { row: Work; stepFailed: 
 type Opened = { state: "shut" } | { state: "reading" } | { state: "open"; detail: StepDetail | null } | { state: "unreadable" };
 
 /** One step: its icon, what it did, to what; opened, what there is to see in it, read when it is asked for. */
-export function StepRow({ step, failed, openStep }: { step: ChatTool; failed: boolean; openStep: ChatActions["openStep"] }) {
+export function StepRow({ step, failed, openStep, onOpen }: { step: ChatTool; failed: boolean; openStep: ChatActions["openStep"]; onOpen?: () => void }) {
   const t = useMessages(chatMessages).step;
   const [opened, setOpened] = useState<Opened>({ state: "shut" });
   // The answer of an earlier opening, or of a row that left, is not drawn.
   const asked = useRef(0);
   useEffect(() => () => void (asked.current = -1), []);
-  const words = stepWords(step);
+  const words = stepWords(step, useContext(ChatFolder));
   const runs = stepRuns(step);
   if (words.kind === "say") {
     return (
@@ -107,6 +115,7 @@ export function StepRow({ step, failed, openStep }: { step: ChatTool; failed: bo
       setOpened({ state: "shut" });
       return;
     }
+    onOpen?.();
     const mine = (asked.current += 1);
     setOpened({ state: "reading" });
     openStep(step.id).then(

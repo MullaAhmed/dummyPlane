@@ -26,10 +26,10 @@ These never sleep:
 - Shells, and a Claude started by hand in a shell.
 - One-shot commands.
 - Remote Control sessions.
-- Managers and other role agents.
+- Managers and other role agents. A Manager is also an agent opened with `spawn_agent`'s role `manager`, or one the user switched to *Manager* in its Edit tab.
+- The Decider (since 2026-12-20: it manages).
 - Agents with no conversation to resume.
 
-The Decider does sleep: `ensureDecider` starts it again for the next wait.
 
 A sweep every 30 seconds does the stopping, so an agent stops between 10 and 10½ minutes after its rest starts.
 

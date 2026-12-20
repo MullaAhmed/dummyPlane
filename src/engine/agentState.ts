@@ -32,7 +32,7 @@ export function approvalLine(approval: ChatApproval): string {
  * it reconnects it keeps its last state: a short loss is no news, and the engine says what became of it right after.
  */
 export function chatAgentState(link: ChatLink | undefined, chat: ChatState): ChatAgentState {
-  if (!link || link.state === "connecting") return { status: null, activity: null };
+  if (!link || link.state === "connecting" || link.state === "getting") return { status: null, activity: null };
   if (link.state !== "ready" && link.state !== "reconnecting") return { status: "stopped", activity: null };
   const asked = pendingApprovals(chat)[0];
   if (asked) return { status: "running", activity: { activity: "waiting", message: approvalLine(asked) } };

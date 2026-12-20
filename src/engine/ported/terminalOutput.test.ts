@@ -99,6 +99,8 @@ describe("appendTerminalOutput", () => {
         true,
       );
     },
+    // 6,000 appends: past the usual limit on a busy PC.
+    60_000,
   );
 
   it("hides a long string sequence's payload however it is split into chunks", () => {

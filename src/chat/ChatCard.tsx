@@ -18,7 +18,8 @@ interface Props extends Omit<ChatBodyProps, "roomy"> {
  * is dark in every palette: a chat's words are the interface's, and Calm's dark green ones would be lost on it.
  */
 export function ChatCard({ nodeId, header, selected = false, rootRef, enterDelay = null, children, ...body }: Props) {
-  const frame = frameStyle(selected, body.shown.approvals.length > 0);
+  const { approvals, questions, secrets } = body.shown;
+  const frame = frameStyle(selected, approvals.length + questions.length + secrets.length > 0);
   return (
     <div
       ref={rootRef}
