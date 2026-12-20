@@ -16,6 +16,9 @@ import { useProjects } from "@/store/projects";
 import { useWorkspaces } from "@/store/workspaces";
 import { SettingsHost, SettingsWorkspace } from "@/settings/SettingsPage";
 import { useSettingsPage } from "@/settings/settingsStore";
+import { ChatWorkspace } from "@/chat/ChatWorkspace";
+import { useChatView } from "@/chat/chatViewStore";
+import { ViewSwitch } from "@/chat/ViewSwitch";
 import { ActivityRail } from "./ActivityRail";
 import { CommandBar } from "./CommandBar";
 import { CrashNotice } from "./CrashNotice";
@@ -91,6 +94,9 @@ export function ProjectView() {
   // too: they hide while it is open, kept mounted (the command bar keeps a draft being written). The Settings tab is a
   // workspace of its own, without them.
   const settingsOpen = useSettingsPage((s) => s.open);
+  // The chat view covers the canvas the same way: its bars hide, kept mounted.
+  const chatOpen = useChatView((s) => s.open) && canvas;
+  const covered = settingsOpen || chatOpen;
   const panelOpen = useAgentsPanel((s) => s.open);
   // The work area's right inset, published beside `--dp-bottom-band`: the activity rail's room, or the lane's while it has an occupant.
   const zones = { [LANE_ROOM_PROPERTY]: `${workArea(useLaneOccupied()).right}px` } as CSSProperties;
@@ -130,7 +136,12 @@ export function ProjectView() {
               <Canvas workspaceId={activeId} />
             )}
           </ErrorBoundary>
-          {canvas && !settingsOpen && <ToolRail />}
+          {canvas && !covered && <ToolRail />}
+          {chatOpen && (
+            <ErrorBoundary scope="chat view" fallback={panelCrash}>
+              <ChatWorkspace />
+            </ErrorBoundary>
+          )}
           <ActivityRail />
           {panelOpen && (
             <ErrorBoundary scope="agents panel" fallback={panelCrash}>
@@ -142,13 +153,13 @@ export function ProjectView() {
           {canvas && (
             <>
               {/* One gutter from the bottom and the side (`layout.ts`): the foot of the corner's stack, in the command band. */}
-              <div hidden={settingsOpen} style={{ bottom: GIT_CHIP_BOTTOM, left: BOTTOM_GUTTER }} className="absolute z-30">
+              <div hidden={covered} style={{ bottom: GIT_CHIP_BOTTOM, left: BOTTOM_GUTTER }} className="absolute z-30">
                 <GitChip />
               </div>
-              <div ref={publishBand} hidden={settingsOpen} data-bottom-band className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex flex-col items-center gap-2">
+              <div ref={publishBand} hidden={covered} data-bottom-band className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex flex-col items-center gap-2">
                 <CommandBar />
               </div>
-              <div hidden={settingsOpen} className="absolute bottom-3 right-3 z-30">
+              <div hidden={covered} className="absolute bottom-3 right-3 z-30">
                 <ZoomControl />
               </div>
               <PlacementGhost />
@@ -195,6 +206,7 @@ export function ProjectView() {
           center={<SearchField />}
           trailing={
             <>
+              <ViewSwitch />
               <UpdateChip />
               {/* Another workspace or project tries a failed meter again. */}
               <QuietBoundary scope="usage" useResetKey={useActiveWorkspace}>

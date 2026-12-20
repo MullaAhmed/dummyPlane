@@ -38,6 +38,20 @@ describe("a chat read as any agent", () => {
     expect(chatAgentState(READY, upTo(43)).activity).toEqual({ activity: "working" });
   });
 
+  it("waits on a question and on a secret too, and only on what the person can answer", () => {
+    const base = { kind: "snapshot", snapshotSequence: 1 };
+    const runs = [{ id: "r1", ordinal: 1, status: "running" }];
+    const live = { responseCapability: { type: "live" } };
+    const state = (projection: object) => chatAgentState(READY, applyItem(emptyChat, { ...base, projection: { thread: { id: "t" }, runs, ...projection } })).activity;
+    const question = { id: "i1", type: "user_input_request", requestId: "q1", runId: "r1", ordinal: 1_000_002, questions: [{ id: "a", header: "Next", question: "Which folder?", options: [] }] };
+    expect(state({ runtimeRequests: [{ id: "q1", kind: "user_input", status: "pending", ...live }], turnItems: [question] })).toEqual({ activity: "waiting", message: "Has a question: Which folder?" });
+    const secret = { id: "s1", type: "secret_request", runId: "r1", ordinal: 1_000_003, label: "Deploy key", reason: "", secretStatus: "pending" };
+    expect(state({ turnItems: [secret] })).toEqual({ activity: "waiting", message: "Asks for a secret: Deploy key" });
+    expect(state({ turnItems: [{ ...secret, secretStatus: "saved" }] })).toEqual({ activity: "working" });
+    // Its process is gone: there is no card to answer, so nothing to wait for.
+    expect(state({ runtimeRequests: [{ id: "x", kind: "command", status: "pending", responseCapability: { type: "not_resumable" } }] })).toEqual({ activity: "working" });
+  });
+
   it("names a request without words by its kind alone", () => {
     expect(approvalLine({ id: "r", kind: "file-change", status: "pending" })).toBe("Wants to change a file");
     expect(approvalLine({ id: "r", kind: "other", status: "pending", prompt: "line one\nline two" })).toBe("Wants your approval: line one");
