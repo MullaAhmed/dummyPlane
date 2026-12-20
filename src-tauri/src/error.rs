@@ -16,6 +16,9 @@ pub enum AppError {
     /// A fleet without dummyPlane's tools and guards does not start.
     #[error("{0}")]
     ToolsUnavailable(String),
+    /// Something of the project's setup waits for the user, and this start cannot leave it out.
+    #[error("{0}")]
+    SetupWaits(String),
     /// The `gh` CLI is missing, not logged in, or failed (Kanban GitHub sync).
     #[error("{0}")]
     Github(String),
@@ -35,6 +38,7 @@ impl AppError {
             AppError::TooLarge(_) => "tooLarge",
             AppError::Pty(_) => "pty",
             AppError::ToolsUnavailable(_) => "toolsUnavailable",
+            AppError::SetupWaits(_) => "setupWaits",
             AppError::Github(_) => "github",
             AppError::Io(_) => "io",
             AppError::Db(_) => "db",

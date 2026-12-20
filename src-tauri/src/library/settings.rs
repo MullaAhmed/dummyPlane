@@ -1,6 +1,6 @@
 //! A project's settings files taken apart, one setting at a time (docs/design/library.md, "Settings, one by one"): what
-//! runs something or gives a right is an `Entry`, to be approved on its own; what only restricts is kept beside, to be
-//! carried whatever waits; what does neither is left out. A setting this does not know is an entry: never missed.
+//! runs something or gives a right is an `Entry`, to be approved on its own; what only restricts, or does neither, is left
+//! out. A setting this does not know is an entry: never missed.
 
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -77,14 +77,6 @@ pub struct Entry {
     pub words: Vec<String>,
 }
 
-/// A file taken apart.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Taken {
-    pub entries: Vec<Entry>,
-    /// What only restricts, as settings of the same program. Null when there is nothing.
-    pub restricts: Value,
-}
-
 /// How a settings file is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -105,13 +97,13 @@ pub enum Format {
 }
 
 /// What a format holds: the settings that neither run nor allow anything, and those whose entries count one by one.
-struct Spec {
-    harmless: &'static [&'static str],
-    each: &'static [(&'static str, Thing)],
+pub(super) struct Spec {
+    pub(super) harmless: &'static [&'static str],
+    pub(super) each: &'static [(&'static str, Thing)],
 }
 
 /// Models, languages, styles, texts and looks; and which servers of `.mcp.json` are on, as each is asked about itself.
-const CLAUDE: Spec = Spec {
+pub(super) const CLAUDE: Spec = Spec {
     harmless: &[
         "$schema",
         "model",
@@ -242,11 +234,11 @@ const ONLY_RESTRICT: [&str; 8] = [
 const SERVER_LISTS: [&str; 2] = ["allowedMcpServers", "deniedMcpServers"];
 
 /// None when the bytes do not read as this format: the file then counts whole.
-pub fn take(format: Format, bytes: &[u8]) -> Option<Taken> {
+pub fn take(format: Format, bytes: &[u8]) -> Option<Vec<Entry>> {
     let text = std::str::from_utf8(bytes).ok()?;
     let text = text.trim_start_matches('\u{feff}');
     if text.trim().is_empty() {
-        return Some(Taken::default());
+        return Some(Vec::new());
     }
     let value: Value = match format {
         Format::Codex | Format::Grok => toml::from_str(text).ok()?,
@@ -267,40 +259,29 @@ pub fn take(format: Format, bytes: &[u8]) -> Option<Taken> {
         Format::Gemini => &GEMINI,
         Format::Grok => &GROK,
     };
-    let mut taken = Taken::default();
-    let mut restricts = Map::new();
+    let mut entries = Vec::new();
     for (key, value) in &map {
         if let (Format::Claude { local }, "permissions") = (format, key.as_str()) {
-            permissions(value, local, &mut taken.entries, &mut restricts);
-        } else if let (Format::Claude { .. }, Some(less)) = (format, restriction(key, value)) {
-            restricts.insert(key.clone(), less);
+            permissions(value, local, &mut entries);
+        } else if let (Format::Claude { .. }, Some(_)) = (format, restriction(key, value)) {
+            // A sandbox also lets commands run unasked.
             if key == "sandbox" {
-                taken.entries.push(entry(Thing::Setting, key, key, value));
+                entries.push(entry(Thing::Setting, key, key, value));
             }
         } else if spec.harmless.contains(&key.as_str()) {
             continue;
         } else if key == "hooks" {
-            hooks(value, &mut taken.entries);
+            hooks(value, &mut entries);
         } else if let Some((_, what)) = spec.each.iter().find(|(name, _)| name == key) {
-            each(
-                key,
-                *what,
-                value,
-                format,
-                &mut taken.entries,
-                &mut restricts,
-            );
+            each(key, *what, value, &mut entries);
         } else if matches!(format, Format::Mcp | Format::Hooks) {
             // Only its servers, or its hooks, are read of such a file.
             continue;
         } else {
-            taken.entries.push(entry(Thing::Setting, key, key, value));
+            entries.push(entry(Thing::Setting, key, key, value));
         }
     }
-    if !restricts.is_empty() {
-        taken.restricts = Value::Object(restricts);
-    }
-    Some(taken)
+    Some(entries)
 }
 
 /// What Claude Code writes into a scheduled prompt by itself: when it was made, by which session, when it last ran.
@@ -318,11 +299,11 @@ const KEPT_BY_CLAUDE: [&str; 9] = [
 
 /// Each scheduled prompt on its own. None when the file is no list of them: Claude Code does not run it then, and it counts
 /// whole.
-fn schedule(map: &Map<String, Value>) -> Option<Taken> {
+fn schedule(map: &Map<String, Value>) -> Option<Vec<Entry>> {
     let Some(Value::Array(tasks)) = map.get("tasks") else {
         return None;
     };
-    let mut taken = Taken::default();
+    let mut entries = Vec::new();
     for task in tasks {
         let mut task = task.as_object()?.clone();
         task.retain(|key, _| !KEPT_BY_CLAUDE.contains(&key.as_str()));
@@ -332,13 +313,13 @@ fn schedule(map: &Map<String, Value>) -> Option<Taken> {
         if !prompt.is_empty() {
             made.shown = hide_in(&prompt);
         }
-        taken.entries.push(made);
+        entries.push(made);
     }
-    Some(taken)
+    Some(entries)
 }
 
 /// What of a setting of Claude's only takes something away; none when nothing of it does.
-fn restriction(key: &str, value: &Value) -> Option<Value> {
+pub(super) fn restriction(key: &str, value: &Value) -> Option<Value> {
     if ONLY_RESTRICT.contains(&key) {
         return matches!(value, Value::Bool(true))
             .then(|| value.clone())
@@ -368,32 +349,15 @@ fn restriction(key: &str, value: &Value) -> Option<Value> {
 }
 
 /// Each entry of a map (`env`, `mcpServers`), or the whole when it is none.
-fn each(
-    key: &str,
-    what: Thing,
-    value: &Value,
-    format: Format,
-    entries: &mut Vec<Entry>,
-    restricts: &mut Map<String, Value>,
-) {
+fn each(key: &str, what: Thing, value: &Value, entries: &mut Vec<Entry>) {
     let Value::Object(map) = value else {
         entries.push(entry(Thing::Setting, key, key, value));
         return;
     };
     for (name, one) in map {
         let off = one == &Value::Bool(false) || one.get("enabled") == Some(&Value::Bool(false));
+        // Turning one off takes something away.
         if what == Thing::Plugin && off {
-            // Turning one off takes something away.
-            if matches!(format, Format::Claude { .. }) {
-                restricts
-                    .entry(key)
-                    .or_insert_with(|| json!({}))
-                    .as_object_mut()
-                    .into_iter()
-                    .for_each(|map| {
-                        map.insert(name.clone(), Value::Bool(false));
-                    });
-            }
             continue;
         }
         let place = format!("{key}.{name}");
@@ -408,23 +372,15 @@ fn each(
     }
 }
 
-fn permissions(
-    value: &Value,
-    local: bool,
-    entries: &mut Vec<Entry>,
-    restricts: &mut Map<String, Value>,
-) {
+fn permissions(value: &Value, local: bool, entries: &mut Vec<Entry>) {
     let Value::Object(map) = value else {
         entries.push(entry(Thing::Setting, "permissions", "permissions", value));
         return;
     };
-    let mut less = Map::new();
     for (key, value) in map {
         let place = format!("permissions.{key}");
         match (key.as_str(), value) {
-            ("deny" | "ask" | "disableBypassPermissionsMode" | "disableAutoMode", _) => {
-                less.insert(key.clone(), value.clone());
-            }
+            ("deny" | "ask" | "disableBypassPermissionsMode" | "disableAutoMode", _) => {}
             ("allow" | "additionalDirectories", _) if local => {}
             ("allow" | "additionalDirectories", Value::Array(rules)) => {
                 for rule in rules {
@@ -432,18 +388,12 @@ fn permissions(
                     entries.push(entry(Thing::Permission, &place, &shown, rule));
                 }
             }
+            ("defaultMode", Value::String(mode)) if looseness(mode) == 0 => {}
             ("defaultMode", Value::String(mode)) => {
-                if looseness(mode) == 0 {
-                    less.insert(key.clone(), value.clone());
-                } else {
-                    entries.push(entry(Thing::Mode, MODE, mode, value));
-                }
+                entries.push(entry(Thing::Mode, MODE, mode, value));
             }
             _ => entries.push(entry(Thing::Setting, &place, &place, value)),
         }
-    }
-    if !less.is_empty() {
-        restricts.insert("permissions".into(), Value::Object(less));
     }
 }
 
@@ -451,7 +401,7 @@ fn permissions(
 pub const MODE: &str = "permissions.defaultMode";
 
 /// How much a mode lets through unasked: 0 asks as usual, or more.
-fn looseness(mode: &str) -> u8 {
+pub(super) fn looseness(mode: &str) -> u8 {
     match mode {
         "default" | "manual" | "plan" | "dontAsk" => 0,
         "acceptEdits" => 1,

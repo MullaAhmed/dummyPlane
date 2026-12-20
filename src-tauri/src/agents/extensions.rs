@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::claude_settings::config_dir_for;
+use crate::library::hold::ClaudeHold;
 use crate::skills;
 
 /// dummyPlane's MCP server (`mcp_files::config_json`): the fleet's tools.
@@ -138,6 +139,8 @@ pub struct Places {
     pub claude_json: PathBuf,
     /// Installed plugins: `$CLAUDE_CODE_PLUGIN_CACHE_DIR`, else `<config>/plugins`.
     pub plugins: PathBuf,
+    /// What waits for the user in the project, which no launch gets from here either (`library::hold`).
+    pub hold: ClaudeHold,
 }
 
 impl Places {
@@ -159,6 +162,7 @@ impl Places {
             config,
             claude_json,
             plugins,
+            hold: ClaudeHold::default(),
         })
     }
 
@@ -172,6 +176,14 @@ impl Places {
 
     /// The same files, each with the scope it sets things up for.
     pub(super) fn scoped_settings(&self) -> Vec<(Source, Value)> {
+        if let Some(carried) = &self.hold.carried {
+            let user = read_json(&self.config.join("settings.json"));
+            return user
+                .map(|file| (Source::User, file))
+                .into_iter()
+                .chain([(Source::Project, carried.clone())])
+                .collect();
+        }
         [
             (self.config.join("settings.json"), Source::User),
             (
@@ -1160,7 +1172,8 @@ fn mcp_entries<'a>(
             continue;
         };
         for (name, server) in servers {
-            if name.eq_ignore_ascii_case(OWN_SERVER) || !seen.insert(name.clone()) {
+            let waits = source == Source::Project && places.hold.servers.contains(name);
+            if name.eq_ignore_ascii_case(OWN_SERVER) || waits || !seen.insert(name.clone()) {
                 continue;
             }
             let awaiting = source == Source::Project
@@ -1663,6 +1676,7 @@ mod tests {
             plugins: config.join("plugins"),
             cwd,
             config,
+            hold: ClaudeHold::default(),
         };
         Fixture {
             _root: root,

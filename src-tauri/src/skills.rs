@@ -9,6 +9,7 @@
 //! Codex or Gemini launch is told their names in its standing prompt (`prompt_block`) and reads them with dummyPlane's
 //! `skill` tool.
 
+use std::collections::BTreeSet;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hasher;
 use std::io::Read;
@@ -787,8 +788,10 @@ pub fn clear_sessions(base: &Path) {
 
 /// What a session without the plugin is told of dummyPlane's skills, after its role and the memory: each name and
 /// description, and how to read one. None when the project has none.
-pub fn prompt_block(project: &Path) -> Option<String> {
-    let (skills, _) = list_source(project, Source::Dummyplane);
+/// `without`: those this start goes without (`library::hold`).
+pub fn prompt_block(project: &Path, without: &BTreeSet<String>) -> Option<String> {
+    let (mut skills, _) = list_source(project, Source::Dummyplane);
+    skills.retain(|skill| !without.contains(&skill.name));
     if skills.is_empty() {
         return None;
     }

@@ -902,6 +902,7 @@ mod tests {
             config: config.clone(),
             claude_json,
             plugins: config.join("plugins"),
+            hold: Default::default(),
         };
         (root, places)
     }

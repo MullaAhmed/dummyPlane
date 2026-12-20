@@ -360,6 +360,11 @@ pub async fn pty_spawn(
         })
         .await?
     };
+    if let Some(cause) = &hooks.waits {
+        agents::ended(&app, &node_id);
+        log::warn!("agent {node_id} not started: {cause}");
+        return Err(AppError::SetupWaits(format!("{cause}.")));
+    }
     // Every CLI is asked: one that cannot carry a Fleet or a Manager says so, by its name (`agents::cli`).
     if role.reads_only()
         && let Err(cause) = fleet_tools(spec.agent, &hooks, agents::server_running(&app))
@@ -395,6 +400,7 @@ pub async fn pty_spawn(
     let output_id = node_id.clone();
     let exit_app = app.clone();
     agents::started(&app, &node_id);
+    agents::went_without(&app, &node_id, &hooks.went_without);
     // A relaunch keeps what the terminal's screen still shows: the buffer starts
     // from the saved output, so its first save does not replace it (backlog R1).
     let relaunch = match app

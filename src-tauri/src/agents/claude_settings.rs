@@ -10,6 +10,8 @@ use serde_json::{Value, json};
 
 use super::delete_guard::GUARDED_TOOLS;
 use super::hooks_server::{ASKED_TOOLS, manager_hook_url, valid_node_id};
+use crate::library::carry::laid_over;
+use crate::library::hold::ClaudeHold;
 use crate::pty::shell::{Permission, Role};
 
 const NOTIFICATIONS: &str =
@@ -229,8 +231,11 @@ pub fn hooks_off_by(project: &Path, user: Option<&Path>) -> Option<HooksOffBy> {
 
 /// The `statusLine` of Claude's user settings when it runs a command.
 pub fn user_status_line(settings: &Path) -> Option<Value> {
-    let read = read_settings(settings)?;
-    let line = read.get("statusLine")?;
+    line_of(&read_settings(settings)?)
+}
+
+fn line_of(settings: &Value) -> Option<Value> {
+    let line = settings.get("statusLine")?;
     let runs = line["type"] == "command"
         && line["command"]
             .as_str()
@@ -239,15 +244,19 @@ pub fn user_status_line(settings: &Path) -> Option<Value> {
 }
 
 /// The status line Claude would show in `cwd`: its local settings', its
-/// project's, then the user's (`--settings` outranks them all).
-pub fn status_line_for(cwd: &Path, user: Option<&Path>) -> Option<Value> {
+/// project's, then the user's (`--settings` outranks them all). `carried`: what goes on of the project's settings when its
+/// files are not read (`library::hold`).
+pub fn status_line_for(cwd: &Path, carried: Option<&Value>, user: Option<&Path>) -> Option<Value> {
     let project = cwd.join(".claude");
-    [
-        project.join("settings.local.json"),
-        project.join("settings.json"),
-    ]
-    .iter()
-    .find_map(|file| user_status_line(file))
+    match carried {
+        Some(carried) => line_of(carried),
+        None => [
+            project.join("settings.local.json"),
+            project.join("settings.json"),
+        ]
+        .iter()
+        .find_map(|file| user_status_line(file)),
+    }
     .or_else(|| user.and_then(user_status_line))
 }
 
@@ -284,7 +293,7 @@ pub fn write(
         permission,
         linear: false,
     };
-    write_with(dir, node_id, url, role, status, grants, None, None)
+    write_with(dir, node_id, url, role, status, grants, None, None, None)
 }
 
 /// What a session is given beyond its role: a mission's permission, and Linear's read tools for a
@@ -311,7 +320,8 @@ pub fn with_output_style(patch: Option<Value>, style: Option<&str>) -> Option<Va
 /// `<dir>/<nodeId>.json`, rewritten at each launch (port and token change
 /// with each run of the app), with the terminal's own choice of skills,
 /// plugins, MCP servers and subagents (`extensions::settings_patch`) added
-/// after dummyPlane's rules, and Claude's colour theme (`claude_theme`).
+/// after dummyPlane's rules, and Claude's colour theme (`claude_theme`). What waits for the user in the project is off over all
+/// of it (`library::hold`).
 #[allow(clippy::too_many_arguments)]
 pub fn write_with(
     dir: &Path,
@@ -322,6 +332,7 @@ pub fn write_with(
     grants: Grants,
     extensions: Option<&Value>,
     theme: Option<&str>,
+    hold: Option<&ClaudeHold>,
 ) -> io::Result<PathBuf> {
     if !valid_node_id(node_id) {
         return Err(io::Error::new(
@@ -349,8 +360,20 @@ pub fn write_with(
             Err(err) => log::warn!("status line of {node_id} not written: {err}"),
         }
     }
+    if let Some(hold) = hold {
+        settings = held(settings, hold);
+    }
     std::fs::write(&path, serde_json::to_vec_pretty(&settings)?)?;
     Ok(path)
+}
+
+/// A launch's settings with what it goes without: what goes on of the project's own laid under them, what waits turned off
+/// over them.
+pub fn held(mut settings: Value, hold: &ClaudeHold) -> Value {
+    if let Some(carried) = &hold.carried {
+        settings = laid_over(carried.clone(), &settings);
+    }
+    laid_over(settings, &Value::Object(hold.switches.clone()))
 }
 
 pub fn remove(dir: &Path, node_id: &str) {
@@ -518,9 +541,20 @@ mod tests {
             grants,
             None,
             theme,
+            None,
         );
         assert_eq!(read(themed.unwrap())["theme"], "custom:dummyplane");
-        let plain = write_with(dir.path(), "n2", URL, Role::Agent, None, grants, None, None);
+        let plain = write_with(
+            dir.path(),
+            "n2",
+            URL,
+            Role::Agent,
+            None,
+            grants,
+            None,
+            None,
+            None,
+        );
         assert!(read(plain.unwrap()).get("theme").is_none());
     }
 
@@ -540,6 +574,7 @@ mod tests {
                 None,
                 grants,
                 patch.as_ref(),
+                None,
                 None,
             );
             read(written.unwrap())
@@ -726,7 +761,7 @@ mod tests {
             format!(r#"{{ "statusLine": {{ "type": "command", "command": "{command}" }} }}"#)
         };
         std::fs::write(&user, line("user.sh")).unwrap();
-        let read = || status_line_for(&project, Some(&user)).map(|v| v["command"].clone());
+        let read = || status_line_for(&project, None, Some(&user)).map(|v| v["command"].clone());
         assert_eq!(read(), Some(json!("user.sh")));
         std::fs::write(
             project.join(".claude").join("settings.json"),
@@ -740,7 +775,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(read(), Some(json!("local.sh")));
-        assert_eq!(status_line_for(&dir.path().join("none"), None), None);
+        assert_eq!(status_line_for(&dir.path().join("none"), None, None), None);
     }
 
     #[test]
