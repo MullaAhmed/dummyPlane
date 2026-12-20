@@ -50,7 +50,8 @@ export const NodeHost = memo(function NodeHost({ element }: { element: NonDelete
   );
 }, (prev, next) => prev.element.id === next.element.id);
 
-function NodeOfKind({ element }: { element: NonDeleted<ExcalidrawEmbeddableElement> }) {
+/** Memoized: the wrapper above is drawn again at each step of a zoom, and the node itself has nothing new to draw. */
+const NodeOfKind = memo(function NodeOfKind({ element }: { element: NonDeleted<ExcalidrawEmbeddableElement> }) {
   const t = useMessages(nodesMessages);
   // A folded group keeps its terminals off the screen; their processes and screens go on.
   // Nor one folded in its family's strip, which shows its name or its card (canvas/overlay/FinishedStrips.tsx).
@@ -80,4 +81,4 @@ function NodeOfKind({ element }: { element: NonDeleted<ExcalidrawEmbeddableEleme
     default:
       return <div className="grid h-full place-items-center rounded-md border border-dp-line bg-dp-surface text-dp-text-2">{t.unknownNode}</div>;
   }
-}
+});

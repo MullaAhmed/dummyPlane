@@ -1,5 +1,5 @@
 import { lazy, type ComponentType } from "react";
-import { Bot, FolderGit2, Menu, Network, Palette, Plug, ScrollText, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Bot, FolderGit2, Library, Menu, Network, Palette, Plug, ScrollText, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { FUNCTIONS_SHORTCUT } from "@/commands/shortcuts";
 import { keyLabel } from "@/i18n/format";
 import type { settingsMessages } from "./messages";
@@ -43,6 +43,8 @@ const FleetTypesSection = lazy(() => import("@/fleetTypes/FleetTypesSection"));
 const SkillsSection = lazy(() => import("@/skills/SkillsSection"));
 // Plugins' too (`src/plugins/`): the CLIs' plugins and the marketplaces they come from.
 const PluginsSection = lazy(() => import("@/plugins/PluginsSection"));
+// The Library's (`src/library/`): what the project's people share. Loaded on its own, so nothing an agent reaches holds it.
+const LibrarySection = lazy(() => import("@/library/LibrarySection"));
 // Worktrees' too (`src/worktrees/page/`): which may be removed, and what a new one starts from.
 const WorktreesSection = lazy(() => import("@/worktrees/page/WorktreesSection"));
 // Menus' too: the editor of the menus' layouts (`src/menus/`).
@@ -56,6 +58,7 @@ export const SETTINGS_SECTIONS = [
   { id: "fleets", label: (t) => t.sections.fleets, icon: Network, description: (t) => t.descriptions.fleets, component: FleetTypesSection, layout: "full" },
   { id: "skills", label: (t) => t.sections.skills, icon: ScrollText, description: (t) => t.descriptions.skills, component: SkillsSection, layout: "full" },
   { id: "plugins", label: (t) => t.sections.plugins, icon: Plug, description: (t) => t.descriptions.plugins, component: PluginsSection, layout: "full" },
+  { id: "library", label: (t) => t.sections.library, icon: Library, description: (t) => t.descriptions.library, component: LibrarySection, layout: "full" },
   { id: "worktrees", label: (t) => t.sections.worktrees, icon: FolderGit2, description: (t) => t.descriptions.worktrees, component: WorktreesSection, layout: "full" },
   { id: "menus", label: (t) => t.sections.menus, icon: Menu, description: (t) => t.descriptions.menus(keyLabel(FUNCTIONS_SHORTCUT)), component: MenusSection, layout: "full" },
 ] as const satisfies readonly (SettingsSection & { id: SettingsSectionId })[];

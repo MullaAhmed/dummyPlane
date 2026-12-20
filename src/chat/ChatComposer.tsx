@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ArrowUp, ChevronDown, Loader2, Paperclip, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -136,7 +136,7 @@ export function ChatComposer(props: Props) {
 }
 
 /** The model of the chat's next turns. */
-function ModelChoice({ model, setModel }: { model: string; setModel: (model: string) => void }) {
+const ModelChoice = memo(function ModelChoice({ model, setModel }: { model: string; setModel: (model: string) => void }) {
   const t = useMessages(chatMessages).field;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -167,4 +167,4 @@ function ModelChoice({ model, setModel }: { model: string; setModel: (model: str
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
+});
