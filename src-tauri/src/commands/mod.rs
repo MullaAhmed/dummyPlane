@@ -6,6 +6,7 @@ pub mod engine;
 pub mod fleet_types;
 pub mod git;
 pub mod github;
+pub mod library;
 pub mod memory;
 pub mod mission;
 pub mod notes;

@@ -8,8 +8,11 @@ import { arrive } from "@/canvas/arrive";
 import { completeArrival } from "@/commands/pendingArrival";
 import type { Project, Workspace } from "@/ipc/db";
 import { getByRole } from "@/lib/a11y";
+import { agentActivityStore } from "@/store/agentActivity";
+import { deciderWaitsStore } from "@/store/deciderWaits";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
+import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import type { ToastKind } from "./capture";
 import { openNotifications } from "./panelStore";
@@ -59,6 +62,9 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   document.body.innerHTML = "";
+  agentActivityStore.setState({ activities: {} });
+  terminalStatusStore.setState({ statuses: {} });
+  deciderWaitsStore.setState({ autonomous: {}, released: {} });
 });
 
 const render = () => act(async () => root.render(<NotificationsButton />));
@@ -66,7 +72,7 @@ const content = () => document.body.querySelector<HTMLElement>('[data-slot="popo
 const rows = () => [...document.body.querySelectorAll<HTMLButtonElement>("[data-row]")];
 const rowTitles = () => rows().map((r) => r.textContent ?? "");
 const bell = () => host.querySelector<HTMLButtonElement>("button")!;
-const headings = () => [...document.body.querySelectorAll<HTMLElement>("[data-section] h3")].map((h) => h.textContent ?? "");
+const headings = () => [...document.body.querySelectorAll<HTMLElement>("[data-section] > div")].map((h) => h.textContent ?? "");
 const press = (element: Element, key: string) => act(async () => void element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
 const open = async () => {
   await render();
@@ -115,7 +121,7 @@ describe("the bell", () => {
 });
 
 describe("the panel", () => {
-  it("lists every notification, newest first, with its text, its type, its time and its plane", async () => {
+  it("lists every notification with its text, its time and its plane, under what it asks of the person", async () => {
     seed(
       note("c", "error", "Batman · Failed", "w2", { description: "Tests red", at: Date.now() - 5 * 60_000 }),
       note("b", "success", "Board done: all 3 cards finished", "w1", { type: "board", at: Date.now() - 60 * 60_000 }),
@@ -127,23 +133,23 @@ describe("the panel", () => {
       "Board done: all 3 cards finished",
       "Robin · Waiting",
     ]);
-    // The title says the state of a finish, of a question and of a board ("Batman · Failed", "Robin · Waiting", "Board
-    // done: …"): the row does not say it a second time. Only a change, whose title does not, names its type.
-    expect(rows().map((r) => r.querySelector("[data-type]")?.textContent)).toEqual([undefined, undefined, undefined]);
+    expect(headings()).toEqual(["Needs you1", "Finished1", "Earlier1"]);
+    // The title says the state ("Batman · Failed", "Robin · Waiting"): the row does not say it a second time.
     expect(rows()[0].textContent).not.toMatch(/Finished|Question/);
-    expect(rows()[2].textContent).not.toMatch(/Finished|Question/);
     const first = rows()[0].textContent ?? "";
     expect(first).not.toContain("Error:");
     expect(first).toContain("Tests red");
     expect(first).toContain("5 min ago");
-    // The plane: the project is the section's heading, with its unread count; a row names its workspace, by its
-    // current name, as the project's rows are about more than one.
-    expect(headings()).toEqual(["Alpha2", "No project open"]);
+    // The open project's rows are about two workspaces: each names its own, by its current name.
     expect(rows()[0].querySelector("[data-where]")?.textContent).toBe("Second");
     expect(rows()[1].querySelector("[data-where]")?.textContent).toBe("Main");
     expect(rows()[1].textContent).toContain("1 h ago");
     expect(rows()[2].querySelector("[data-where]")).toBeNull();
     expect(rows()[2].textContent).toContain("3 d ago");
+    // What asks for the person says where a press goes; the rest does not.
+    expect(rows().map((r) => r.querySelector("[data-open]")?.textContent)).toEqual(["Open", undefined, undefined]);
+    // The word is the row's, not a second button.
+    expect(rows()[0].querySelector("button")).toBeNull();
   });
 
   it("marks a question with a question mark and a Ready agent with the resting ring: the check is for a reported Done", async () => {
@@ -161,10 +167,15 @@ describe("the panel", () => {
     expect(rows()[1].textContent).not.toMatch(/Ready for your next message|Finished/);
   });
 
-  it("keeps the Changes filter once there is a change, and the one in force even when it holds nothing", async () => {
-    seed(note("a", "info", "Only a question", "w1"), note("c", "success", "Added a card", "w1", { type: "change" }));
+  it("keeps a question read but not answered under Needs you: its agent still waits", async () => {
+    terminalStatusStore.setState({ statuses: { alan: { state: "running" } } });
+    agentActivityStore.setState({ activities: { alan: { activity: "waiting", since: 1 } } });
+    seed(note("a", "info", "Alan · Waiting", "w2", { read: true, plane: { projectId: "p1", workspaceId: "w2", nodeId: "alan", projectName: "Alpha", workspaceName: "Second" } }));
     await open();
-    expect(document.body.querySelector('[data-filter="changes"]')?.textContent).toBe("Changes1");
+    expect(headings()).toEqual(["Needs you1"]);
+    // Answered: it is what was.
+    await act(async () => agentActivityStore.setState({ activities: { alan: { activity: "working", since: 2 } } }));
+    expect(headings()).toEqual(["Earlier1"]);
   });
 
   it("shows a renamed workspace by its new name, and a closed one as (closed)", async () => {
@@ -199,7 +210,6 @@ describe("the panel", () => {
     seed(note("a", "info", "One", "w1"));
     await open();
     expect(content()?.getAttribute("aria-label")).toBe("Notifications");
-    expect(content()?.querySelector('[aria-label="Show"]')).not.toBeNull();
     expect(content()?.querySelector('[aria-label="Notifications, newest first"]')).not.toBeNull();
     for (const name of ["Mark all read", "Clear", "Close notifications"]) expect(button(name)).toBeDefined();
   });
@@ -209,45 +219,31 @@ describe("the sections", () => {
   const about = (id: string, title: string, projectId: string, projectName: string, workspaceId: string, over: Partial<NotificationEntry> = {}) =>
     note(id, "plain", title, workspaceId, { type: "finished", plane: { projectId, workspaceId, nodeId: null, projectName, workspaceName: "Canvas" }, ...over });
 
-  it("group the rows by project, the open one first, then the others by their newest row, each under its name and unread count", async () => {
+  it("order the news by need, newest first in each, and name a row's project only when it is not the open one", async () => {
     projectsStore.setState({ projects: [project("p1", "Alpha"), project("p2", "Beta"), project("p3", "Gamma")] });
     seed(
       about("g", "Thor · Ready", "p3", "Gamma", "wg"),
+      about("f", "Robin · Failed", "p2", "Beta", "wb", { kind: "error" }),
       about("b", "Batman · Ready", "p2", "Beta", "wb", { read: true }),
-      about("a2", "Batman · Ready", "p1", "Alpha", "w1"),
-      about("a1", "Flash · Ready", "p1", "Alpha", "w1"),
+      about("a", "Batman · Ready", "p1", "Alpha", "w1"),
     );
     await open();
-    expect(headings()).toEqual(["Alpha2", "Gamma1", "Beta"]);
-    expect([...document.body.querySelectorAll<HTMLElement>("[data-section]")].map((section) => section.getAttribute("aria-label"))).toEqual(["Alpha, 2 unread", "Gamma, 1 unread", "Beta"]);
-    // The same first name in two projects: each row sits under its own project.
-    const section = (id: string) => [...document.body.querySelectorAll<HTMLElement>(`[data-section="${id}"] [data-row]`)].map((r) => r.textContent?.replace(/^Unread\. /, "").replace(/1 min ago$/, ""));
-    expect(section("p1")).toEqual(["Batman · Ready", "Flash · Ready"]);
-    expect(section("p2")).toEqual(["Batman · Ready"]);
-    // One workspace in each project: no row repeats it, a Ready row is one line.
-    expect(document.body.querySelector("[data-where]")).toBeNull();
-  });
-
-  it("have no heading when every row is about the open project: its name is in the title bar", async () => {
-    seed(note("a", "info", "One", "w1"), note("b", "info", "Two", "w1"));
-    await open();
-    expect(headings()).toEqual([]);
-    expect(document.body.querySelectorAll("[data-section]")).toHaveLength(1);
-  });
-
-  it("head a lone section of another project, or of none", async () => {
-    projectsStore.setState({ projects: [project("p1", "Alpha"), project("p2", "Beta")] });
-    seed(about("b", "Batman · Ready", "p2", "Beta", "wb"));
-    await open();
-    expect(headings()).toEqual(["Beta1"]);
+    expect(headings()).toEqual(["Needs you1", "Finished2", "Earlier1"]);
+    expect([...document.body.querySelectorAll<HTMLElement>("[data-section]")].map((section) => section.getAttribute("aria-label"))).toEqual(["Needs you, 1 unread", "Finished, 2 unread", "Earlier"]);
+    const said = () => rows().map((r) => [/(Thor|Robin|Batman) · (Failed|Ready)/.exec(r.textContent ?? "")?.[0], r.querySelector("[data-where]")?.textContent]);
+    expect(said()).toEqual([
+      ["Robin · Failed", "Beta"],
+      ["Thor · Ready", "Gamma"],
+      ["Batman · Ready", undefined],
+      ["Batman · Ready", "Beta"],
+    ]);
   });
 
   it("let the arrows move through the rows across the sections, in the order they show", async () => {
-    projectsStore.setState({ projects: [project("p1", "Alpha"), project("p2", "Beta")] });
-    seed(about("b", "In Beta", "p2", "Beta", "wb"), about("a", "In Alpha", "p1", "Alpha", "w1"));
+    seed(about("b", "Done", "p1", "Alpha", "w1"), about("a", "Failed", "p1", "Alpha", "w1", { kind: "error" }));
     await open();
-    // The open project's row is first, though Beta's is newer.
-    expect(rowTitles().map((t) => /In (Alpha|Beta)/.exec(t)?.[0])).toEqual(["In Alpha", "In Beta"]);
+    // What needs the person is first, though the other is newer.
+    expect(rowTitles().map((t) => /Failed|Done/.exec(t)?.[0])).toEqual(["Failed", "Done"]);
     expect(document.activeElement).toBe(rows()[0]);
     await press(rows()[0], "ArrowDown");
     expect(document.activeElement).toBe(rows()[1]);
@@ -255,63 +251,52 @@ describe("the sections", () => {
     await press(rows()[1], "Home");
     expect(document.activeElement).toBe(rows()[0]);
   });
+
+  it("show the waits the Decider holds, live, in place of what was kept of that agent; a press goes to it", async () => {
+    terminalStatusStore.setState({ statuses: { alan: { state: "running" } } });
+    agentActivityStore.setState({ activities: { alan: { activity: "waiting", since: Date.now() - 60_000, message: "Which parser stays?" } } });
+    deciderWaitsStore.setState({ autonomous: { alan: true } });
+    seed(note("old", "success", "Alan · Done", "w2", { plane: { projectId: "p1", workspaceId: "w2", nodeId: "alan", projectName: "Alpha", workspaceName: "Second" } }));
+    await open();
+    expect(headings()).toEqual(["With the Decider1"]);
+    expect(rows()[0].textContent).toContain("Alan · With the Decider");
+    expect(rows()[0].textContent).toContain("Which parser stays?");
+    // It asks nothing of the person, and is no unread news.
+    expect(rows()[0].querySelector("[data-open], [data-unread-dot]")).toBeNull();
+    await act(async () => rows()[0].click());
+    completeArrival("w2");
+    expect(select).toHaveBeenCalledWith("w2");
+    expect(content()).toBeNull();
+  });
 });
 
-describe("the filters", () => {
-  const history = () =>
-    seed(
-      note("e", "plain", "Board in w2", "w2"),
-      note("d", "error", "Failed in w1", "w1"),
-      note("c", "info", "Question in w2", "w2"),
-      note("b", "warning", "Blocked in w2", "w2"),
-      note("a", "success", "Done in w1", "w1"),
-    );
-  const filter = (id: string) => document.body.querySelector<HTMLElement>(`[data-filter="${id}"]`)!;
-  const filters = () => [...document.body.querySelectorAll<HTMLElement>("[data-filter]")];
+describe("the changes", () => {
+  const view = () => document.body.querySelector<HTMLButtonElement>("[data-view]");
 
-  it("are All, Questions, Finished, Boards and Changes, each with its count, those with none left out, and no Errors nor This workspace", async () => {
-    history();
-    await open();
-    expect(rows()).toHaveLength(5);
-    // Changes holds none: no filter of nothing, no "Changes 0" wrapping onto a line of its own.
-    expect(filters().map((f) => f.textContent)).toEqual(["All5", "Questions1", "Finished3", "Boards1"]);
-    expect(document.body.querySelector('[data-filter="errors"]')).toBeNull();
-    expect(document.body.querySelector('[data-filter="workspace"]')).toBeNull();
-    expect(document.body.querySelector('[data-filter="changes"]')).toBeNull();
-  });
-
-  it("All leaves the changes agents made to their own filter: a busy agent's log never buries a question", async () => {
+  it("are no news: a word at the header counts them and opens their view, the way back beside it", async () => {
     seed(note("c2", "plain", "Batman moved a card", "w1", { type: "change", read: true }), note("q", "info", "A question", "w1"), note("c1", "plain", "Batman added a card", "w1", { type: "change", read: true }));
     await open();
-    expect(filters().map((f) => f.textContent)).toEqual(["All1", "Questions1", "Changes2"]);
     expect(rowTitles().join(" ")).not.toMatch(/moved a card|added a card/);
-    await act(async () => filter("changes").click());
+    expect(view()!.textContent).toBe("Changes 2");
+    await act(async () => view()!.click());
+    expect(headings()).toEqual(["Changes2"]);
     expect(rows()).toHaveLength(2);
+    expect(view()!.textContent!.trim()).toBe("Back");
+    await act(async () => view()!.click());
+    expect(rows()).toHaveLength(1);
   });
 
-  it("Questions, Finished and Boards keep their own type, of every workspace", async () => {
-    history();
+  it("have no word while there is none, and say where they are when they are all there is", async () => {
+    seed(note("q", "info", "A question", "w1"));
     await open();
-    await act(async () => filter("question").click());
-    expect(rowTitles().map((t) => /Question in w2/.exec(t)?.[0])).toEqual(["Question in w2"]);
-    await act(async () => filter("finished").click());
-    expect(rows()).toHaveLength(3);
-    expect(rowTitles().join(" ")).toMatch(/Failed in w1.*Blocked in w2.*Done in w1/);
-    await act(async () => filter("board").click());
-    expect(rowTitles().map((t) => /Board in w2/.exec(t)?.[0])).toEqual(["Board in w2"]);
-  });
-
-  it("says so when a filter keeps nothing, and keeps one filter on", async () => {
-    seed(note("a", "info", "Only a question", "w1"), note("b", "plain", "A board", "w1"));
-    await open();
-    await act(async () => filter("board").click());
-    // The board goes (cleared elsewhere, read through): the filter in force stays, with its nothing.
-    await act(async () => seed(note("a", "info", "Only a question", "w1")));
-    expect(rows()).toHaveLength(0);
-    expect(content()?.textContent).toContain("Nothing here");
-    // Pressing the filter in force again keeps it on.
-    await act(async () => filter("board").click());
-    expect(filter("board").getAttribute("data-state")).toBe("on");
+    expect(view()).toBeNull();
+    await act(async () => seed(note("c", "plain", "Added a card", "w1", { type: "change", read: true })));
+    expect(content()?.textContent).toContain("No news. What agents changed is under Changes");
+    await act(async () => view()!.click());
+    // Cleared elsewhere, or read through: the view stays, with its nothing and its way back.
+    await act(async () => seed());
+    expect(content()?.textContent).toContain("No changes");
+    expect(view()).not.toBeNull();
   });
 });
 
@@ -377,10 +362,10 @@ describe("a change an agent made", () => {
   });
   const undoButtons = () => [...document.body.querySelectorAll<HTMLButtonElement>("[data-undo]")];
   const results = () => [...document.body.querySelectorAll("[data-undo-result]")].map((r) => r.textContent);
-  /** The panel, on Changes: the changes are listed under their own filter. */
+  /** The panel, on the changes: they have a view of their own. */
   const openChanges = async () => {
     await open();
-    await act(async () => document.body.querySelector<HTMLElement>('[data-filter="changes"]')!.click());
+    await act(async () => document.body.querySelector<HTMLElement>('[data-view="changes"]')!.click());
   };
 
   beforeEach(() => {
@@ -475,19 +460,6 @@ describe("a change an agent made", () => {
     await press(undoButtons()[0], "ArrowDown");
     expect(document.activeElement).toBe(rows()[1]);
     expect(undoButtons().map((b) => b.tabIndex)).toEqual([-1, 0]);
-  });
-
-  it("is filtered by Changes, which counts them", async () => {
-    agentChanged(change());
-    seed(...notificationsStore.getState().entries, note("a", "info", "A question", "w1"));
-    await open();
-    expect(document.body.querySelector('[data-filter="changes"]')?.textContent).toBe("Changes1");
-    // All holds the question alone.
-    expect(rows()).toHaveLength(1);
-    expect(rows()[0].textContent).toContain("A question");
-    await act(async () => document.body.querySelector<HTMLElement>('[data-filter="changes"]')!.click());
-    expect(rows()).toHaveLength(1);
-    expect(rows()[0].textContent).toContain("Batman · moved to Done");
   });
 
   it("opens on the changes when a toast that counts them sends the user there", async () => {

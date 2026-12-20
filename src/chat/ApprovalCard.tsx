@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FilePen, ShieldQuestion, SquareTerminal, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
@@ -10,11 +10,21 @@ import type { ChatActions, ShownApproval } from "./shown";
 
 /**
  * Leave the agent asks for: to run a command, change a file, or something else. An Allow is for what the person read:
- * what a screen cannot show of the request is said (`@/engine/approvalText`).
+ * what a screen cannot show of the request is said (`@/engine/approvalText`). Where dummyPlane's guard asks, the easy
+ * answer is No: Deny is the filled button, in Allow's usual place, and Enter never presses Allow (the pointer or Space).
  */
 export function ApprovalCard({ approval, more, answer }: { approval: ShownApproval; more: number; answer: ChatActions["answer"] }) {
   const t = useMessages(chatMessages).approval;
   const [sending, setSending] = useState(false);
+  const allow = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const button = allow.current;
+    if (!button || !approval.guarded) return;
+    // A native listener: on the canvas no key reaches React's own (`useNativeKeyDown`).
+    const keepEnter = (event: KeyboardEvent) => event.key === "Enter" && event.preventDefault();
+    button.addEventListener("keydown", keepEnter);
+    return () => button.removeEventListener("keydown", keepEnter);
+  }, [approval.guarded]);
   const title = approval.kind === "file-change" ? t.fileChange : approval.kind === "command" ? t.command : t.other;
   const icon = approval.kind === "file-change" ? FilePen : approval.kind === "command" ? SquareTerminal : ShieldQuestion;
   // Taken, the buttons stay shut until the engine settles the request and the card goes; not taken, they open again.
@@ -27,6 +37,11 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
       () => setSending(false),
     );
   };
+  const deny = (
+    <Button type="button" size="sm" variant={approval.guarded ? "default" : "outline"} disabled={sending} onClick={() => decide("decline")}>
+      {t.deny}
+    </Button>
+  );
   return (
     <AskCard kind={approval.kind} icon={icon} title={title} from={approval.from} more={more}>
       {approval.text ? (
@@ -54,7 +69,8 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" disabled={sending} onClick={() => decide("accept")}>
+        {approval.guarded && deny}
+        <Button ref={allow} type="button" size="sm" variant={approval.guarded ? "outline" : "default"} disabled={sending} onClick={() => decide("accept")}>
           {t.allow}
         </Button>
         {!approval.guarded && (
@@ -62,9 +78,7 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
             {t.allowChat}
           </HintedButton>
         )}
-        <Button type="button" size="sm" variant="outline" disabled={sending} onClick={() => decide("decline")}>
-          {t.deny}
-        </Button>
+        {!approval.guarded && deny}
         {sending && <Sending />}
       </div>
     </AskCard>

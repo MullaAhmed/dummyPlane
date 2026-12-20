@@ -60,9 +60,15 @@ describe("leave the agent asks for", () => {
   });
 
   it("is asked every time when dummyPlane's guard asks, with the guard's reason", async () => {
-    await body({ approvals: [{ ...approval, reason: "Deletes a folder outside this chat's", guarded: true }] });
+    const actions = await body({ approvals: [{ ...approval, reason: "Deletes a folder outside this chat's", guarded: true }] });
     expect(host.querySelector("[data-approval-reason]")?.textContent).toBe("Deletes a folder outside this chat's");
-    expect(all("[data-ask] button").map((each) => each.textContent)).toEqual(["Allow", "Deny"]);
+    // The easy answer is No: Deny is the filled one, where Allow stands otherwise.
+    expect(all("[data-ask] button").map((each) => [each.textContent, each.getAttribute("data-variant")])).toEqual([["Deny", "default"], ["Allow", "outline"]]);
+    // Enter never allows it: the browser's own press on the button is stopped.
+    const enter = (on: HTMLElement) => !on.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    expect([enter(button("Allow")), enter(button("Deny"))]).toEqual([true, false]);
+    await click(button("Allow"));
+    expect(actions.answer).toHaveBeenCalledExactlyOnceWith("a1", "accept");
   });
 
   it("names the hidden characters of the reason, as of the request", () => {

@@ -29,9 +29,9 @@ export function SectionCard({ title, count, end, hint, children, className, ...r
   );
 }
 
-/** The rows of a `SectionCard`, a hairline over each. */
+/** The rows of a `SectionCard`, a hairline over each. The last gives up its own room below: the card's padding is its foot, as much as over its head. */
 export function SectionRows({ className, ...rest }: ComponentProps<"ul">) {
-  return <ul {...rest} className={cn("mt-3 flex flex-col divide-y divide-dp-line border-t border-dp-line", className)} />;
+  return <ul {...rest} className={cn("mt-3 flex flex-col divide-y divide-dp-line border-t border-dp-line [&>li:last-child]:min-h-0 [&>li:last-child]:pb-0", className)} />;
 }
 
 /** One row: `SectionRows`' item, its height and its gap. */
