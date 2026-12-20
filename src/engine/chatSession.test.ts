@@ -756,7 +756,7 @@ describe("the kit of a turn", () => {
     const connection = await openedOn("dp-1");
     mocks.turnKit.mockResolvedValue("dp-1");
     await expect(session.sendChat("n1", "hello")).resolves.toBe(true);
-    expect(mocks.turnKit).toHaveBeenCalledWith(connection, "n1", "dp-1", "C:/Work/App");
+    expect(mocks.turnKit).toHaveBeenCalledWith(connection, "n1", "dp-1", "C:/Work/App", true);
     expect(connection.dispatches("provider.switch")).toEqual([]);
     expect(connection.dispatches("message.dispatch")).toHaveLength(1);
   });
@@ -788,6 +788,133 @@ describe("the kit of a turn", () => {
     // A line handed to it, and a held queue let go, start a turn too.
     await expect(session.kitReady("n1")).rejects.toThrow("no room");
     await expect(session.turnReady("n1")).resolves.toBe(false);
+  });
+});
+
+describe("a message that would run without a check nobody decided on", () => {
+  const PLACE = { projectId: "p1", folder: "C:/Work/App", program: "claude", message: true };
+  const onKit = { kind: "snapshot", snapshotSequence: 1, projection: { thread: { id: "t1", modelSelection: { instanceId: "dp-1", model: "m" } } } };
+
+  /** A chat whose check waits until the person `answer`s: `asked` hears the question. */
+  async function withCheck(launched: boolean, answer: () => Promise<"start" | "cancelled">) {
+    const { nodesStore } = await import("@/store/nodes");
+    const { workspacesStore } = await import("@/store/workspaces");
+    const { answerStartsWith } = await import("@/agents/startQuestion");
+    const { Undecided } = await import("./undecided");
+    nodesStore.setState({ nodes: { n1: { workspaceId: "w", kind: "terminal", payload: { ...PAYLOAD, engine: { ...PAYLOAD.engine!, instance: "dp-1", launched } } } } as never });
+    workspacesStore.setState({ workspaces: [{ id: "w", projectId: "p1" }] as never });
+    const asked = vi.fn(answer);
+    answerStartsWith(asked);
+    // As `engine.ts` does: refused for the person's message alone, what is undecided left as it is.
+    mocks.turnKit.mockImplementation(async (...args: unknown[]) => {
+      if (args[4]) throw new Undecided();
+      return "dp-held";
+    });
+    mocks.chatKit.mockImplementation(async (...args: unknown[]) => {
+      if (args[5]) throw new Undecided();
+      return "dp-held";
+    });
+    const connection = await opened();
+    if (launched) connection.streams[0].emit(onKit);
+    else connection.streams[0].fail(NO_SUCH_THREAD);
+    await vi.waitFor(() => expect(link()).toEqual({ state: "ready" }));
+    return { connection, asked };
+  }
+
+  it("is held until the person answers, then goes once, whatever still waits", async () => {
+    const question = deferred<"start" | "cancelled">();
+    const { connection, asked } = await withCheck(true, () => question.promise);
+    const sent = session.sendChat("n1", "hello");
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledWith(PLACE));
+    expect(connection.dispatches()).toEqual([]);
+    question.resolve("start");
+    await expect(sent).resolves.toBe(true);
+    expect(asked).toHaveBeenCalledOnce();
+    expect(connection.dispatches().map(({ type }) => type)).toEqual(["provider.switch", "message.dispatch"]);
+  });
+
+  it("is back in the field when they give up, with its files, and nothing is called a failure", async () => {
+    const { connection } = await withCheck(true, async () => "cancelled");
+    const file = { type: "image", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 3 } as never;
+    store.chatStore.getState().setSending("n1", { ...store.sendingOf("n1"), field: { ...store.sendingOf("n1").field, text: "hello" } });
+    store.chatStore.getState().setFiles("n1", [{ id: "f1", name: "shot.png", size: 3, state: "ready", sent: file }] as never);
+    await expect(session.sendDraft("n1")).resolves.toBe(false);
+    expect(connection.dispatches()).toEqual([]);
+    expect(store.sendingOf("n1").field.text).toBe("hello");
+    expect(store.chatStore.getState().files.n1).toHaveLength(1);
+    expect(store.sendingOf("n1").sent).toEqual([]);
+    expect(userTexts()).toEqual([]);
+    expect(chat().errors).toEqual([]);
+  });
+
+  it("is held before it launches its chat too, which is launched once", async () => {
+    const answers: ("start" | "cancelled")[] = ["cancelled", "start"];
+    const { connection, asked } = await withCheck(false, async () => answers.shift()!);
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(false);
+    expect(connection.launches()).toEqual([]);
+    expect(chat().errors).toEqual([]);
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(true);
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(connection.launches()).toHaveLength(1);
+  });
+
+  it("lets an agent's line go, unasked, also while the person is being asked", async () => {
+    const question = deferred<"start" | "cancelled">();
+    const { connection, asked } = await withCheck(true, () => question.promise);
+    await expect(session.sendChatLine("n1", "from an agent", { by: "agent" })).resolves.toBeUndefined();
+    expect(asked).not.toHaveBeenCalled();
+    const sent = session.sendChat("n1", "hello");
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledOnce());
+    await expect(session.kitReady("n1")).resolves.toBeUndefined();
+    await expect(session.sendChatLine("n1", "another", { by: "agent" })).resolves.toBeUndefined();
+    expect(connection.dispatches("message.dispatch").map(({ text }) => text)).toEqual(["from an agent", "another"]);
+    question.resolve("cancelled");
+    await expect(sent).resolves.toBe(false);
+    expect(asked).toHaveBeenCalledOnce();
+  });
+
+  it("does not refuse an agent's line that came while the person's kit was read, nor lets that one's go unasked", async () => {
+    const { asked } = await withCheck(true, async () => "cancelled");
+    const { Undecided } = await import("./undecided");
+    const first = deferred();
+    mocks.turnKit.mockImplementationOnce(async () => {
+      await first.promise;
+      throw new Undecided();
+    });
+    const person = session.sendChat("n1", "hello");
+    const line = session.sendChatLine("n1", "from an agent", { by: "agent" });
+    await flush();
+    first.resolve();
+    await expect(line).resolves.toBeUndefined();
+    await expect(person).resolves.toBe(false);
+    expect(asked).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a chat at work as it is, with no question", async () => {
+    const { connection, asked } = await withCheck(true, async () => "cancelled");
+    connection.streams[0].emit(RUN_CREATED);
+    await expect(session.sendChat("n1", "more")).resolves.toBe(true);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("says it was not sent when the chat was closed under the question", async () => {
+    const question = deferred<"start" | "cancelled">();
+    const { connection, asked } = await withCheck(true, () => question.promise);
+    const sent = session.sendChat("n1", "hello");
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledOnce());
+    session.closeChat("n1");
+    question.resolve("start");
+    await expect(sent).resolves.toBe(false);
+    expect(connection.dispatches("message.dispatch")).toEqual([]);
+  });
+
+  it("asks before what was held with Stop goes on, the person's press too", async () => {
+    const answers: ("start" | "cancelled")[] = ["cancelled", "start"];
+    const { asked } = await withCheck(true, async () => answers.shift()!);
+    await expect(session.turnReady("n1")).resolves.toBe(false);
+    expect(chat().errors).toEqual([]);
+    await expect(session.turnReady("n1")).resolves.toBe(true);
+    expect(asked).toHaveBeenCalledTimes(2);
   });
 });
 

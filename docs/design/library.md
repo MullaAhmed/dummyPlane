@@ -256,10 +256,24 @@ the agents of a folder and a program, for "Resume all" before the first of them,
 and an agent's own start or restart never ask: they go without. Whatever the question answered, the start looks at the files again and holds what
 is not approved by then.
 
+**Your message to a chat** is held, with the same question, when its next turn would run without something that may refuse a call and you
+have neither approved it nor started without it. Anything else that waits goes on with the line on its card. Cancel sends nothing: the text
+and its files are back in the field. After your answer the message goes once, asking no more. So does letting go what you held with Stop.
+What an agent hands a chat is never held, and never waits for your answer to a question that stands.
+
 **A start nobody is asked about, without something that may refuse a call,** goes on, and says it first. Whether it should wait for you
 instead is one rule in one place (`UNCHECKED` in `library/hold.rs`), the same for terminals and chats. What you started without once is
 decided, and a fault of the app's is no question to you: neither would wait. A chat's kit names what is not decided, so that the app can
 ask before the turn that would run without it.
+
+**Where it is found afterwards.** The line on an agent's card opens Settings › Library at the folder that agent works in. The list there has
+a row for the project's own folder and one for each other folder in which something waits, a worktree or where an agent runs, with who runs
+there; what you approve on such a page is that folder's version. The line also says when git did not answer which subfolders have skills, as
+an agent may then use one nobody was asked about.
+
+**Taking it back.** "Take back approvals" in Settings › Library takes back, after a question, all you approved in the project by a press. What
+you wrote in the app and what was there on the first day stay, and so does what you started without. An agent at work keeps what it has; its
+next start, and a chat's next message, goes without again.
 
 ### When the app itself fails
 

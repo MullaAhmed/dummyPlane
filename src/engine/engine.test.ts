@@ -328,6 +328,25 @@ describe("kits", () => {
     expect(without()).toEqual([undefined, undefined, undefined]);
   });
 
+  it("refuses the person's turn before anything of its kit is registered or said, while a check waits for their answer", async () => {
+    const { nodesStore, terminalOf } = await import("@/store/nodes");
+    const { Undecided } = await import("./undecided");
+    nodesStore.setState({ nodes: { a: { workspaceId: "w", kind: "terminal", payload: { title: "a", agent: "claude", engine: { threadId: "t", model: "m", instance: "dp-1" } } } } as never });
+    const connection = new FakeConnection();
+    const held = { ...kit("dp-held"), without: 'hook "PreToolUse"', withoutRefuses: true, undecided: ['hook "PreToolUse"'] };
+    mocks.engineTurnKit.mockResolvedValue(held);
+    mocks.engineChatKit.mockResolvedValue(held);
+    await expect(engine.turnKit(connection, "a", "dp-1", "C:/code", true)).rejects.toBeInstanceOf(Undecided);
+    await expect(engine.chatKit(connection, "a", "C:/code", false, {}, true)).rejects.toBeInstanceOf(Undecided);
+    expect(connection.calls).toEqual([]);
+    expect(terminalOf(nodesStore.getState().nodes.a)?.wentWithout).toBeUndefined();
+    // Nobody's turn, or one they decided on, goes on and says it.
+    await expect(engine.turnKit(connection, "a", "dp-1", "C:/code")).resolves.toBe("dp-held");
+    expect(terminalOf(nodesStore.getState().nodes.a)?.wentWithout).toBe('hook "PreToolUse"');
+    mocks.engineTurnKit.mockResolvedValue({ ...held, undecided: [] });
+    await expect(engine.turnKit(connection, "a", "dp-1", "C:/code", true)).resolves.toBe("dp-held");
+  });
+
   it("registers a launch's kit once, and again when its arguments change", async () => {
     const connection = new FakeConnection();
     mocks.engineChatKit.mockResolvedValueOnce(kit("dp-1")).mockResolvedValueOnce(kit("dp-1")).mockResolvedValueOnce({ ...kit("dp-1"), prompt: "C:/k/dp-1/other.md" });

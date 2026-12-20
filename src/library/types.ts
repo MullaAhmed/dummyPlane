@@ -277,10 +277,6 @@ export interface SetupOrigin {
 /** What the user may decide on, as they were shown it: a thing of the setup, or an item of the Library. */
 export type Approvable = Pick<SetupWaits, "id" | "fingerprint">;
 
-/**
- * `done`: `saved` is false when the app could not write it, so that it counts only until the app closes. `changed`:
- * nothing was done, something is no longer what the user was shown: show `now` and ask again.
- */
 /** A folder of the project in which something waits: its own, a worktree, or where an agent runs. */
 export interface FolderWaits {
   /** What `setupWaiting`, `approve` and `startWithout` take as `folder`. */
@@ -295,4 +291,8 @@ export interface FolderWaits {
   agents: { node: string; name: string }[];
 }
 
+/**
+ * `done`: `saved` is false when the app could not write it, so that it counts only until the app closes. `changed`:
+ * nothing was done, something is no longer what the user was shown: show `now` and ask again.
+ */
 export type Decided = { status: "done"; saved: boolean; now: SetupWaiting } | { status: "changed"; now: SetupWaiting };

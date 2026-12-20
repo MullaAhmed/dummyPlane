@@ -37,13 +37,13 @@ export const approvedCopy = (projectId: string, { kind, key }: ItemRef, fingerpr
 /** What waits in a folder of the project, and whether a start there asks. */
 export const setupWaiting = (projectId: string, { folder, program }: SetupPlace = {}) => call<SetupWaiting>("library_waiting", { projectId, folder: folder ?? null, program: program ?? null });
 
-/** All that approving would approve, each file or setting as it was and as it is: of one thing that waits, or of an item of the Library (its id) with all it names. */
 /** The folders of the project in which something waits, its own first, with the agents that run in each. */
 export const setupWaitingFolders = (projectId: string) => call<FolderWaits[]>("library_waiting_folders", { projectId });
 
 /** How many of the project's approvals the user gave by a press: none, and there is nothing to take back. */
 export const approvedCount = (projectId: string) => call<number>("library_approved", { projectId });
 
+/** All that approving would approve, each file or setting as it was and as it is: of one thing that waits, or of an item of the Library (its id) with all it names. */
 export const setupTexts = (projectId: string, folder: string | undefined, id: string) => call<SetupText[]>("library_texts", { projectId, folder: folder ?? null, id });
 
 /** The commit that brought some files. Slower than the list: ask for it once the list shows. */

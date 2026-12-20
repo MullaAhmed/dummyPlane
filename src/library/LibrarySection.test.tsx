@@ -6,6 +6,7 @@ import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import { accountsStore } from "@/accounts/store";
 import { agentPresetsStore } from "@/agentPresets/store";
+import { answerConfirm } from "@/components/confirm";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { fleetTypesStore } from "@/fleetTypes/store";
@@ -13,13 +14,13 @@ import { errorToasts } from "@/lib/errorToast.testkit";
 import { showWhatWaits } from "@/nodes/without/waitingAsked";
 import { openSettings } from "@/settings/settingsStore";
 import { projectsStore } from "@/store/projects";
-import { approve, startWithout } from "./approve";
+import { approve, startWithout, takeBack } from "./approve";
 import LibrarySection from "./LibrarySection";
 import { SetupActs } from "./setup/acts";
 import { useSetup } from "./setupStore";
 import { useLibrary } from "./store";
 import { libraryItem } from "./testItem";
-import type { ExportPreview, LibraryItem, Notes, SetupText, SetupWaiting, SetupWaits, ShareOutcome } from "./types";
+import type { ExportPreview, FolderWaits, LibraryItem, Notes, SetupText, SetupWaiting, SetupWaits, ShareOutcome } from "./types";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("./setup/holds", () => ({ STARTS_HOLD_BACK: true }));
@@ -40,6 +41,10 @@ let outcome: ShareOutcome;
 let removed: boolean;
 let exported: ExportPreview;
 let waiting: SetupWaiting;
+/** What waits in another folder than the project's own, by folder; the folders listed; the approvals that can be taken back. */
+let elsewhere: Record<string, SetupWaiting>;
+let folders: FolderWaits[];
+let approved: number;
 let texts: SetupText[];
 let decided: unknown;
 let calls: [string, Record<string, unknown>][];
@@ -76,6 +81,9 @@ beforeEach(() => {
   outcome = { status: "saved", item: libraryItem("preset", "mine", { name: "Mine" }), notes: notes() };
   removed = true;
   waiting = waitingFor();
+  elsewhere = {};
+  folders = [];
+  approved = 0;
   texts = [];
   decided = { status: "done", saved: true, now: waitingFor() };
   exported = { items: [{ kind: "preset", key: "short" }], notes: notes(), size: 2048 };
@@ -93,7 +101,13 @@ beforeEach(() => {
     if (cmd === "library_share_preview") return preview;
     if (cmd === "library_share") return outcome;
     if (cmd === "library_unshare") return removed;
-    if (cmd === "library_waiting") return waiting;
+    if (cmd === "library_waiting") {
+      const { folder } = args as { folder: string | null };
+      return folder === null ? waiting : (elsewhere[folder] ?? waitingFor());
+    }
+    if (cmd === "library_waiting_folders") return folders;
+    if (cmd === "library_approved") return approved;
+    if (cmd === "library_take_back") return approved;
     if (cmd === "library_texts") return texts;
     if (cmd === "library_origin") return { commit: null, uncommitted: 0 };
     if (cmd === "library_approve") return decided;
@@ -105,7 +119,7 @@ beforeEach(() => {
   useLibrary.setState({ byProject: {} });
   useSetup.setState({ byPlace: {} });
   accountsStore.setState({ profiles: [], active: null, loaded: true });
-  projectsStore.setState({ view: "project", activeId: "p1" });
+  projectsStore.setState({ view: "project", activeId: "p1", projects: [{ id: "p1", name: "Example", path: "C:/example" }] as never });
   agentPresetsStore.setState({
     byProject: { p1: { presets: [{ id: "a1", name: "Mine", agent: "claude", model: null, effort: null, permission: null, skills: [], plugins: [], mcpServers: [], subagents: [], carriedMcpServers: [], instructions: "" }], defaultId: null, subagentDefaultId: null } },
     status: { p1: "ready" },
@@ -124,7 +138,7 @@ afterEach(async () => {
 
 const tick = () => act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 const wait = (ms: number) => act(async () => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-async function render(acts: SetupActs | null = { approve, startWithout }) {
+async function render(acts: SetupActs | null = { approve, startWithout, takeBack }) {
   await act(async () =>
     root.render(
       <TooltipProvider>
@@ -443,10 +457,112 @@ describe("the approval of an item", () => {
     await press('[data-library-row="shared:skill:lint"]');
     expect(one("[data-library-waiting]")).toBeNull();
     const reads = calls.filter(([cmd]) => cmd === "library_waiting").length;
-    await act(async () => showWhatWaits());
+    // The project's own folder, however it is written.
+    await act(async () => showWhatWaits("c:\\example\\"));
     await tick();
     expect(one("[data-library-waiting]")).not.toBeNull();
     expect(calls.filter(([cmd]) => cmd === "library_waiting").length).toBe(reads + 1);
+  });
+
+  describe("in another folder of the project", () => {
+    const TREE = "C:/example.worktrees/fix-login";
+    const inTree: FolderWaits = { folder: TREE, own: false, waits: 2, declined: 1, agents: [{ node: "n1", name: "Quill" }, { node: "n2", name: "Robin" }] };
+
+    beforeEach(() => {
+      folders = [{ folder: "C:/example", own: true, waits: 1, declined: 0, agents: [] }, inTree];
+      elsewhere = { [TREE]: waitingFor(waits("lint"), waits("review", { declined: true })) };
+    });
+
+    it("is a row of its own with who runs there, and what is approved there is that folder's version", async () => {
+      await render();
+      const row = one("[data-waiting-folder]")!;
+      expect(all("[data-waiting-folder]")).toHaveLength(1);
+      expect(row.textContent).toContain("fix-login");
+      expect(row.textContent).toContain("Quill and Robin");
+      expect(row.textContent).toContain("2");
+      await press("[data-waiting-folder]");
+      const page = one("[data-library-waiting]")!;
+      expect(one("[data-waiting-in]")!.dataset.waitingIn).toBe(TREE);
+      expect(page.textContent).toContain("In the folder of Quill and Robin");
+      expect(page.textContent).toContain("You started without this version");
+      elsewhere = {};
+      folders = [];
+      await press("[data-library-waiting] [data-approve]");
+      expect(approvals()).toEqual([{ projectId: "p1", folder: TREE, program: null, chosen: [{ id: "lint", fingerprint: "of lint" }, { id: "review", fingerprint: "of review" }] }]);
+      await tick();
+      expect(one("[data-waiting-folder]")).toBeNull();
+      expect(one("[data-nothing-waits]")!.textContent).toContain("Nothing waits for you");
+    });
+
+    it("opens there from the line of an agent that works in it, also when nothing waits any more", async () => {
+      await render();
+      await act(async () => showWhatWaits(TREE));
+      await tick();
+      expect(one("[data-waiting-in]")!.dataset.waitingIn).toBe(TREE);
+      expect(calls.filter(([cmd, args]) => cmd === "library_waiting" && args.folder === TREE).length).toBeGreaterThan(0);
+      await act(async () => showWhatWaits("C:/example.worktrees/done"));
+      await tick();
+      expect(one("[data-nothing-waits]")).not.toBeNull();
+      expect(one("[data-approve]")).toBeNull();
+    });
+
+    it("is asked for once: the next visit opens as it always does", async () => {
+      await render();
+      await act(async () => showWhatWaits(TREE));
+      await tick();
+      expect(one("[data-waiting-in]")).not.toBeNull();
+      await act(async () => root.unmount());
+      root = createRoot(host);
+      await render();
+      expect(one("[data-waiting-in]")).toBeNull();
+      expect(one("[data-library-item]")).not.toBeNull();
+    });
+
+    it("says the app's own fault there, not that nothing waits", async () => {
+      elsewhere = { [TREE]: { ...waitingFor(), fault: true } };
+      await render();
+      await act(async () => showWhatWaits(TREE));
+      await tick();
+      expect(one("[data-nothing-waits]")).toBeNull();
+      expect(one("[data-library-waiting]")!.textContent).toContain("This is its own fault");
+    });
+
+    it("is found with nothing shared and nothing waiting in the project's own folder", async () => {
+      library = [];
+      await render();
+      expect(one("[data-library-empty]")).toBeNull();
+      expect(one("[data-waiting-folder]")).not.toBeNull();
+    });
+  });
+
+  describe("taking it back", () => {
+    it("is offered only once something was approved, and where the app's root lets the person decide", async () => {
+      await render();
+      expect(one("[data-take-back]")).toBeNull();
+      approved = 3;
+      await back();
+      expect(one("[data-take-back]")).not.toBeNull();
+      await render(null);
+      expect(one("[data-take-back]")).toBeNull();
+    });
+
+    it("takes nothing before the question is answered, which says what a running agent keeps, and reads again after it", async () => {
+      approved = 3;
+      await render();
+      const taken = () => calls.filter(([cmd]) => cmd === "library_take_back").map(([, args]) => args);
+      await press("[data-take-back]");
+      expect(document.body.textContent).toContain("You approved 3 files and settings of this project.");
+      expect(document.body.textContent).toContain("An agent at work keeps what it has");
+      await act(async () => answerConfirm(false));
+      expect(taken()).toEqual([]);
+      await press("[data-take-back]");
+      const reads = calls.filter(([cmd]) => cmd === "library_waiting").length;
+      await act(async () => answerConfirm(true));
+      await tick();
+      expect(taken()).toEqual([{ projectId: "p1" }]);
+      expect(toast.success).toHaveBeenCalledWith("3 approvals taken back", { description: "Agents at work keep what they have until their next start" });
+      expect(calls.filter(([cmd]) => cmd === "library_waiting").length).toBeGreaterThan(reads);
+    });
   });
 
   it("comes under every text it is for, and is for that very version", async () => {

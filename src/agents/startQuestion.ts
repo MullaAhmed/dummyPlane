@@ -8,6 +8,8 @@ export interface StartPlace {
   /** The folder it starts in; none: the project's. */
   folder?: string;
   program: "claude" | "codex" | "gemini" | "grok";
+  /** It holds a message of the person's to a chat that is there, not the start of an agent. */
+  message?: boolean;
 }
 
 /** `start`: approved, started without, or nothing to ask. `cancelled`: the person gave up, nothing starts. */

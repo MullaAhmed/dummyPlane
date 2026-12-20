@@ -43,7 +43,7 @@ export function WaitsList({ projectId, folder, waiting }: { projectId: string; f
         </section>
       ))}
       <Origin projectId={projectId} folder={folder} waits={waits} />
-      {!waiting.subfolders && <p className="text-xs leading-4 text-dp-text-2">{t.subfoldersNotSearched}</p>}
+      {waiting.unanswered && <p className="text-xs leading-4 text-dp-text-2">{t.subfoldersNotSearched}</p>}
     </div>
   );
 }
