@@ -2,13 +2,11 @@
 import { RESUME_OFFER_ROOM, resumeOfferStore } from "./ResumeAllToast";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { canvasStore } from "@/canvas/canvasStore";
 import { focusNode } from "@/canvas/focusNode";
 import { requestUi } from "@/commands/uiRequests";
-import { errorToasts } from "@/lib/errorToast.testkit";
 import { FLOAT_INSET, LANE_BOTTOM, LANE_RIGHT, LANE_TOP } from "@/shell/layout";
 import type { Activity } from "@/ipc/activity";
 import { NEW_MISSION } from "@/mission/mission";
@@ -20,7 +18,7 @@ import { projectsStore, type Project } from "@/store/projects";
 import { terminalStatusStore, type TerminalStatus } from "@/store/terminalStatus";
 import { rememberWorkspaceProjects, workspaceProjectsStore } from "@/store/workspaceProjects";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
-import { agentsPanelStore, showAgents } from "./agentsPanelState";
+import { agentsPanelStore } from "./agentsPanelState";
 import { AgentsPanel } from "./AgentsPanel";
 import { newConsole, placeFleet } from "./quickActions";
 
@@ -28,14 +26,8 @@ import { newConsole, placeFleet } from "./quickActions";
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("./quickActions", () => ({ newConsole: vi.fn(), placeFleet: vi.fn() }));
 vi.mock("@/canvas/focusNode", () => ({ focusNode: vi.fn() }));
-// A click on another project's row goes there: `goToPlane` is the waiting chip's, tested on its own.
+// A click on another canvas's row goes there: `goToPlane` is the waiting chip's, tested on its own.
 vi.mock("@/notifications/go", () => ({ goToPlane: vi.fn(async () => undefined) }));
-// A spy that still answers: the panel's own ＋ menus take the request, as in the app.
-vi.mock("@/commands/uiRequests", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/commands/uiRequests")>();
-  return { ...actual, requestUi: vi.fn(actual.requestUi) };
-});
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement;
@@ -44,35 +36,22 @@ let root: Root;
 const project = (id: string, name: string, position: number): Project => ({ id, name, path: `C:/code/${name}`, position, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 });
 const tab = (id: string, projectId: string, name: string, position: number, kind: Workspace["kind"] = "canvas"): Workspace => ({ id, projectId, name, position, pantheon: null, kind, folder: null });
 
-/** dummyPlane is open on its canvas "Canvas", with a second one; example-project is the project of w9, "Elsewhere". */
+/** dummyPlane is open on its canvas "Canvas", with a second one; example-project is the project of w9, another one's canvas. */
 const PROJECTS = [project("p1", "dummyPlane", 0), project("p2", "example-project", 1), project("p3", "another-example", 2)];
 const TABS = [tab("w1", "p1", "Canvas", 0), tab("w2", "p1", "Second", 1)];
-/** What Rust answers: the other projects' tabs, and the project of an agent whose canvas is not known. */
-const SAVED_TABS: Record<string, Workspace[]> = { p2: [tab("w9", "p2", "Elsewhere", 0)] };
-let projectAnswers: Record<string, string>;
-let ipcCalls: [string, unknown][];
-
-const realOpen = projectsStore.getState().open;
-const realSelect = workspacesStore.getState().select;
-
 beforeEach(async () => {
   vi.clearAllMocks();
-  projectAnswers = {};
-  ipcCalls = [];
-  mockIPC((cmd, args) => {
-    ipcCalls.push([cmd, args]);
+  mockIPC((cmd) => {
     if (cmd === "load_workspace") return { elementsJson: null, appStateJson: null, files: [], nodes: [] };
-    if (cmd === "list_workspaces") return SAVED_TABS[(args as { projectId: string }).projectId] ?? [];
-    if (cmd === "projects_of_nodes") return projectAnswers;
     return cmd.startsWith("list_") ? [] : undefined;
   });
-  agentsPanelStore.setState({ open: true, filter: "all", view: "agents" });
+  agentsPanelStore.setState({ open: true, filter: "all" });
   nodesStore.setState({ nodes: {} });
   terminalStatusStore.setState({ statuses: {} });
   agentActivityStore.setState({ activities: {} });
-  projectsStore.setState({ projects: PROJECTS, activeId: "p1", view: "project", open: realOpen });
+  projectsStore.setState({ projects: PROJECTS, activeId: "p1", view: "project" });
   workspaceProjectsStore.setState({ projectOf: {} });
-  workspacesStore.setState({ projectId: "p1", workspaces: TABS, activeId: "w1", lastCanvasId: "w1", status: "ready", select: realSelect });
+  workspacesStore.setState({ projectId: "p1", workspaces: TABS, activeId: "w1", lastCanvasId: "w1", status: "ready" });
   rememberWorkspaceProjects([["w9", "p2"]]);
   await nodesStore.getState().create("ada", {
     workspaceId: "w1",
@@ -97,7 +76,7 @@ afterEach(async () => {
 
 const byLabel = (label: string) => host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
 const click = (element: Element | null) => act(async () => (element as HTMLElement).click());
-/** Lets what the panel reads (another project's tabs, a project's lookup) come back. */
+/** Lets what the panel reads (the other canvases' scenes) come back. */
 const settle = () =>
   act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -114,16 +93,10 @@ async function seed(id: string, name: string, workspaceId: string, status: Termi
 
 /** The names of the agent rows of the canvas on screen, in the tree's order. */
 const agentRows = () => [...host.querySelectorAll("[data-agent-row]")].map((row) => row.querySelector("button")!.textContent);
-/** The ids of the rows that go to another canvas or project. */
+/** The ids of the rows that go to another canvas. */
 const sessionRows = () => [...host.querySelectorAll<HTMLElement>("[data-session-row]")].map((row) => row.dataset.sessionRow);
-const projectSection = (id: string) => host.querySelector<HTMLElement>(`[data-project="${id}"]`);
-const toggle = (id: string) => host.querySelector<HTMLButtonElement>(`[data-project-toggle="${id}"]`)!;
-const expanded = () => [...host.querySelectorAll<HTMLElement>("[data-project-toggle]")].map((t) => [t.dataset.projectToggle, t.getAttribute("aria-expanded")]);
 const agentRowOf = (name: string) => [...host.querySelectorAll<HTMLElement>("[data-agent-row]")].find((row) => row.querySelector("button")!.textContent === name)!;
 
-/** The tab of the Agents | Workspaces switch: Radix takes a press, not a click. */
-const switchTo = (view: "agents" | "workspaces") =>
-  act(async () => host.querySelector(`[data-view="${view}"]`)!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 })));
 const openSearch = () => click(byLabel("Search"));
 const typeSearch = (value: string) =>
   act(async () => {
@@ -134,19 +107,32 @@ const typeSearch = (value: string) =>
 const menuItem = (text: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === text)!;
 const openMoreActions = () => act(async () => byLabel("More actions")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
 
-it("stands in the right lane, under the tabs, down to the lane's foot, with the switch, the line's actions and the foot's", () => {
+it("hangs in the right lane, under the bars, as tall as its content up to the lane's foot, with its head's actions and the foot's", () => {
   const panel = host.firstElementChild as HTMLElement;
   expect([panel.style.right, panel.style.top]).toEqual([`${LANE_RIGHT}px`, `${LANE_TOP}px`]);
   expect(panel.className).toContain("w-84");
-  // A sidebar: the lane's whole height, not as tall as its content.
-  expect(panel.style.height).toBe(`calc(100% - ${LANE_TOP + LANE_BOTTOM}px)`);
-  expect(panel.style.maxHeight).toBe("");
+  // A dropdown: capped at the lane's height, never stretched to it.
+  expect(panel.style.maxHeight).toBe(`calc(100% - ${LANE_TOP + LANE_BOTTOM}px)`);
+  expect(panel.style.height).toBe("");
+  // The list is the part that scrolls; the head, the filters and the foot keep their height.
+  const list = host.querySelector<HTMLElement>("[data-sessions-tree]")!;
+  expect(list.parentElement).toBe(panel);
+  expect(list.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-0", "flex-1", "overflow-y-auto"]));
+  for (const part of [...panel.children].filter((c) => c !== list)) expect(part.className, part.tagName).toContain("shrink-0");
   expect(panel.getAttribute("aria-label")).toBe("Agents");
-  for (const label of ["Add to canvas", "New console", "New fleet", "Pause all", "Resume all", "More actions", "Search", "Close the panel"]) {
+  for (const label of ["New console", "New fleet", "Pause all", "Resume all", "More actions", "Search", "Close the panel"]) {
     expect(byLabel(label), label).not.toBeNull();
   }
   expect(host.querySelector("[data-new-agent]")!.textContent).toBe("New agent");
-  expect([...host.querySelectorAll("[data-view]")].map((v) => v.textContent)).toEqual(["Agents", "Workspaces"]);
+});
+
+it("heads with its title, what runs, then Pause all, Resume all, the menu, Search and Close, in one row, with no switch", () => {
+  const head = host.querySelector("h2")!.parentElement!;
+  expect(head.querySelector("h2")!.textContent).toBe("Agents");
+  expect(head.querySelector("[data-sidebar-lead]")!.textContent).toBe("Active 0");
+  expect([...head.querySelectorAll("button[aria-label]")].map((b) => b.getAttribute("aria-label"))).toEqual(["Pause all", "Resume all", "More actions", "Search", "Close the panel"]);
+  expect(host.querySelector('[role="tablist"]')).toBeNull();
+  expect(host.textContent).not.toContain("Workspaces");
 });
 
 it("starts New console at the center of the view, the click not taken for a point", async () => {
@@ -234,12 +220,20 @@ it("wraps its filters rather than clipping one, and says when a filter hides eve
   expect(host.textContent).not.toContain("dans ce filtre");
 });
 
-it("says No agent, not No agent in this filter, for an empty open project while another project's agents run", async () => {
+it("lists and counts the open project's agents alone: no other project's agent, and no row for a project", async () => {
+  // Eve works in another project; Gus stands on a canvas whose project is not known.
   await seed("eve", "Eve", "w9", { state: "running" }, "working");
+  await seed("gus", "Gus", "w10", { state: "running" }, "waiting");
+  await settle();
+  expect(agentRows()).toEqual(["Ada"]);
+  expect(sessionRows()).toEqual([]);
+  expect([...host.querySelectorAll("[data-filter]")].map((f) => f.textContent)).toEqual(["All1", "Waiting0", "Working0", "Ready0", "Stopped1"]);
+  expect(host.querySelector("[data-sidebar-lead]")!.textContent).toBe("Active 0");
+  for (const { name } of PROJECTS) expect(host.textContent, name).not.toContain(name);
+  // An empty project says No agent, not No agent in this filter, whatever runs elsewhere.
   await act(async () => canvasStore.getState().setNodeIds([]));
-  const open = host.querySelector('[data-project="p1"]')!;
-  expect(open.textContent).toContain("No agent");
-  expect(open.textContent).not.toContain("No agent in this filter");
+  await act(async () => nodesStore.setState({ nodes: Object.fromEntries(Object.entries(nodesStore.getState().nodes).filter(([id]) => id !== "ada")) }));
+  expect(host.querySelector("[data-sessions-tree]")!.textContent).toBe("No agent");
 });
 
 it("offers a group's menu on its header, on hover; No group has none", async () => {
@@ -334,15 +328,16 @@ it("leaves a group's Add an agent to its own list (GroupAgentMenu), which a grou
   expect(document.querySelector('[role="menu"]')).toBeNull();
 });
 
-it("stops above the Resume offer instead of sitting under it", async () => {
+it("caps itself above the Resume offer instead of reaching under it", async () => {
   const panel = host.firstElementChild as HTMLElement;
-  const before = panel.style.height;
+  const before = panel.style.maxHeight;
   expect(before).toBe(`calc(100% - ${LANE_TOP + LANE_BOTTOM}px)`);
   await act(async () => resumeOfferStore.setState({ open: true }));
-  expect(panel.style.height).toBe(`calc(100% - ${LANE_TOP + RESUME_OFFER_ROOM + FLOAT_INSET}px)`);
-  expect(panel.style.height).not.toBe(before);
+  expect(panel.style.maxHeight).toBe(`calc(100% - ${LANE_TOP + RESUME_OFFER_ROOM + FLOAT_INSET}px)`);
+  expect(panel.style.maxHeight).not.toBe(before);
+  expect(panel.style.height).toBe("");
   await act(async () => resumeOfferStore.setState({ open: false }));
-  expect(panel.style.height).toBe(before);
+  expect(panel.style.maxHeight).toBe(before);
 });
 
 it("gives each agent row Center and Close on hover and on keyboard focus", () => {
@@ -411,86 +406,29 @@ it("greys Pause all and Resume all, with why, while no agent could be paused or 
   expect(button("Resume all").disabled).toBe(false);
 });
 
-/* ---- The sessions tree: projects, other canvases ---- */
+/* ---- The project's other canvases ---- */
 
-it("lists the projects with the open one first and unfolded, the others folded, each with the figure of the rows it shows", async () => {
-  // Eve runs in example-project; Fay's process there ended: a stopped agent of another project is not listed.
-  await seed("eve", "Eve", "w9", { state: "running" }, "idle");
-  await seed("fay", "Fay", "w9", { state: "stopped" });
-  await settle();
-  expect([...host.querySelectorAll("[data-project]")].map((p) => (p as HTMLElement).dataset.project)).toEqual(["p1", "p2", "p3"]);
-  expect(host.querySelector("[data-open-project]")).toBe(projectSection("p1"));
-  expect(expanded()).toEqual([
-    ["p1", "true"],
-    ["p2", "false"],
-    ["p3", "false"],
-  ]);
-  // The name, then the figure; the toggle names both for a screen reader.
-  expect(toggle("p1").textContent).toBe("dummyPlane1");
-  expect(toggle("p1").getAttribute("aria-label")).toBe("dummyPlane, 1 agent");
-  expect(toggle("p2").textContent).toBe("example-project1");
-  expect(toggle("p2").getAttribute("aria-label")).toBe("example-project, 1 agent");
-  expect(toggle("p3").getAttribute("aria-label")).toBe("another-example, 0 agents");
-  // Folded, they list nothing; the open project lists its agents.
-  expect(sessionRows()).toEqual([]);
-  expect(agentRows()).toEqual(["Ada"]);
-  // The filters count every agent of the tree, Eve's and Fay's apart (Fay is not in it).
-  expect([...host.querySelectorAll("[data-filter]")].map((f) => f.textContent)).toEqual(["All2", "Waiting0", "Working0", "Ready1", "Stopped1"]);
-});
-
-it("unfolds another project to its running agents, each with its canvas, and folds it again", async () => {
-  await seed("eve", "Eve", "w9", { state: "running" }, "idle");
-  await seed("fay", "Fay", "w9", { state: "stopped" });
-  await settle();
-  await click(toggle("p2"));
-  expect(toggle("p2").getAttribute("aria-expanded")).toBe("true");
-  // Eve alone, her canvas named from the tabs Rust listed for that project; not Fay, whose process ended.
-  expect(sessionRows()).toEqual(["eve"]);
-  const row = host.querySelector<HTMLElement>('[data-session-row="eve"]')!;
-  expect(row.closest("[data-project]")).toBe(projectSection("p2"));
-  expect(row.querySelector("[data-workspace-name]")!.textContent).toBe("Elsewhere");
-  expect(row.textContent).toContain("Eve");
-  // Its dot is named for a screen reader: the row has no word of its own.
-  expect(row.querySelector("[data-status]")!.getAttribute("aria-label")).toBe("Ready");
-  await click(toggle("p2"));
-  expect(sessionRows()).toEqual([]);
-  // A project with no agent running unfolds to nothing.
-  await click(toggle("p3"));
-  expect(toggle("p3").getAttribute("aria-expanded")).toBe("true");
-  expect(sessionRows()).toEqual([]);
-});
-
-it("goes to another project's agent from its row: its project, its canvas and its node, by goToPlane", async () => {
-  await seed("eve", "Eve", "w9", { state: "running" }, "idle");
-  await settle();
-  await click(toggle("p2"));
-  await click(host.querySelector('[data-session-row="eve"]'));
-  expect(goToPlane).toHaveBeenCalledTimes(1);
-  expect(goToPlane).toHaveBeenCalledWith({ projectId: "p2", workspaceId: "w9", nodeId: "eve" }, "Eve");
-});
-
-it("lists an agent of the open project's other canvas in a section of that canvas, with its state's word, and goes there by goToPlane", async () => {
+it("lists an agent of another canvas in a section of that canvas, with its state's word, and goes there by goToPlane", async () => {
   await seed("dee", "Dee", "w2", { state: "running" }, "working");
   await seed("cy", "Cy", "w2", { state: "stopped" });
   await settle();
   // The other canvases' agents, stopped ones too (they are the project's own), after the canvas on screen's.
   expect(agentRows()).toEqual(["Ada"]);
   expect(sessionRows()).toEqual(["dee", "cy"]);
-  // A section per canvas: the canvas's name and its row count, rows named by their state, not by a canvas they all share.
+  // A section per canvas: the canvas's name and its row count, rows named by their state.
   const section = host.querySelector<HTMLElement>('[data-canvas-section="w2"]')!;
-  expect(section.closest("[data-project]")).toBe(projectSection("p1"));
+  expect(section.parentElement).toBe(host.querySelector("[data-sessions-tree]"));
   const head = section.querySelector<HTMLButtonElement>('[data-section="canvas:w2"]')!;
   expect(head.textContent).toBe("Second2");
   expect(head.getAttribute("aria-expanded")).toBe("true");
   expect([...section.querySelectorAll<HTMLElement>("[data-session-row]")].map((r) => r.dataset.sessionRow)).toEqual(["dee", "cy"]);
   const row = host.querySelector<HTMLElement>('[data-session-row="dee"]')!;
-  expect(row.querySelector("[data-workspace-name]")).toBeNull();
   expect(row.textContent).toBe("DeeWorking");
   expect(host.querySelector('[data-session-row="cy"]')!.textContent).toBe("CyStopped");
-  // The canvas on screen is no section of its own: it is the project's groups.
+  // The canvas on screen is no section of its own: it is the groups.
   expect(host.querySelector('[data-canvas-section="w1"]')).toBeNull();
-  // The figure and the Working filter count it.
-  expect(toggle("p1").getAttribute("aria-label")).toBe("dummyPlane, 3 agents");
+  // The filters count them.
+  expect(host.querySelector('[data-filter="all"]')!.textContent).toBe("All3");
   expect(host.querySelector('[data-filter="working"]')!.textContent).toBe("Working1");
   await click(row);
   expect(goToPlane).toHaveBeenCalledWith({ projectId: "p1", workspaceId: "w2", nodeId: "dee" }, "Dee");
@@ -503,7 +441,7 @@ it("lists an agent of the open project's other canvas in a section of that canva
   expect(sessionRows()).toEqual(["dee", "cy"]);
 });
 
-it("gives each canvas of the open project its own section, in its tab's order", async () => {
+it("gives each other canvas its own section, in its tab's order", async () => {
   workspacesStore.setState({ workspaces: [...TABS, tab("w3", "p1", "Third", 2)] });
   await seed("fay", "Fay", "w3", { state: "running" }, "idle");
   await seed("dee", "Dee", "w2", { state: "running" }, "working");
@@ -512,179 +450,35 @@ it("gives each canvas of the open project its own section, in its tab's order", 
   expect(sessionRows()).toEqual(["dee", "fay"]);
 });
 
-it("lists another project's agents by name, each with its canvas", async () => {
-  await seed("zed", "Zed", "w9", { state: "running" }, "idle");
-  await seed("abe", "Abe", "w9", { state: "running" }, "working");
-  await settle();
-  await click(toggle("p2"));
-  expect(sessionRows()).toEqual(["abe", "zed"]);
-  expect([...host.querySelectorAll("[data-workspace-name]")].map((n) => n.textContent)).toEqual(["Elsewhere", "Elsewhere"]);
-  // Another project is no canvas's sections.
-  expect(projectSection("p2")!.querySelector("[data-canvas-section]")).toBeNull();
-});
-
-it("asks which project an agent's canvas is of when it is not known, and lists it there once told", async () => {
-  await seed("gus", "Gus", "w10", { state: "running" }, "idle");
-  await settle();
-  // Not known: in no project of the tree, and Rust is asked.
-  expect(toggle("p2").getAttribute("aria-label")).toBe("example-project, 0 agents");
-  expect(ipcCalls.filter(([cmd]) => cmd === "projects_of_nodes")).toEqual([["projects_of_nodes", { nodeIds: ["gus"] }]]);
-  expect(host.querySelector('[data-filter="all"]')!.textContent).toBe("All1");
-  // It is told: Gus joins example-project.
-  await act(async () => rememberWorkspaceProjects([["w10", "p2"]]));
-  expect(toggle("p2").getAttribute("aria-label")).toBe("example-project, 1 agent");
-  expect(host.querySelector('[data-filter="all"]')!.textContent).toBe("All2");
-});
-
-it("opens another project and then its ＋ menu from that project's ＋; the open project's ＋ is the canvas's", async () => {
-  expect(byLabel("New agent in dummyPlane")).toBeNull();
-  expect(host.querySelector('[data-project="p1"] [aria-label="Add to canvas"]')).not.toBeNull();
-  const open = vi.fn(async (id: string) => projectsStore.setState({ activeId: id }));
-  projectsStore.setState({ open });
-  await click(byLabel("New agent in example-project"));
-  expect(open).toHaveBeenCalledWith("p2");
-  expect(requestUi).toHaveBeenCalledWith({ kind: "agentMenu", view: "agents" });
-  // The project opens first: its ＋ menu is the one of the project on screen.
-  expect(open.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(requestUi).mock.invocationCallOrder[0]);
-});
-
-it("shows the project's canvas before asking for its ＋ menu when it comes back on its Code tab: the tool rail's menu answers on a canvas only", async () => {
-  const select = vi.fn();
-  const open = vi.fn(async (id: string) => {
-    projectsStore.setState({ activeId: id });
-    workspacesStore.setState({
-      projectId: id,
-      workspaces: [
-        { id: "x1", projectId: id, name: "Main", position: 0, pantheon: null, kind: "canvas", folder: null },
-        { id: "x2", projectId: id, name: "Code", position: 1, pantheon: null, kind: "code", folder: null },
-      ],
-      activeId: "x2",
-      lastCanvasId: null,
-      status: "ready",
-      select,
-    });
-  });
-  projectsStore.setState({ open });
-  await click(byLabel("New agent in example-project"));
-  expect(select).toHaveBeenCalledWith("x1");
-  expect(select.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(requestUi).mock.invocationCallOrder[0]);
-});
-
-it("asks for no menu when another project was asked for while this one opened", async () => {
-  const open = vi.fn(async () => projectsStore.setState({ activeId: "p3" }));
-  projectsStore.setState({ open });
-  await click(byLabel("New agent in example-project"));
-  expect(open).toHaveBeenCalledWith("p2");
-  expect(requestUi).not.toHaveBeenCalled();
-});
-
-it("says so, and asks for no menu, when the project does not open from its ＋", async () => {
-  const error = vi.spyOn(toast, "error").mockImplementation(() => "");
-  const open = vi.fn(async () => {
-    throw new Error("folder gone");
-  });
-  projectsStore.setState({ open });
-  await click(byLabel("New agent in another-example"));
-  expect(open).toHaveBeenCalledWith("p3");
-  expect(requestUi).not.toHaveBeenCalled();
-  expect(errorToasts(error).map((t) => t.title)).toEqual(["Could not open another-example"]);
-});
-
-it("collapses and expands the whole tree from the line's menu: projects, groups and Fleets", async () => {
-  await seed("eve", "Eve", "w9", { state: "running" }, "idle");
+it("collapses and expands the whole tree from the head's menu: groups, Fleets and canvases", async () => {
   await seed("dee", "Dee", "w2", { state: "running" }, "working");
   await nodesStore.getState().create("atlas", { workspaceId: "w1", kind: "fleet", payload: { name: "Atlas" } });
   terminalStatusStore.getState().set("atlas", { state: "running" });
   await act(async () => canvasStore.getState().setNodeIds(["ada", "atlas"]));
   await settle();
-  expect(agentRows()).toEqual(["Ada"]);
-  expect(host.querySelector('[data-fleet-row="atlas"]')).not.toBeNull();
-  expect(sessionRows()).toEqual(["dee"]);
+  const sections = () => [...host.querySelectorAll<HTMLElement>("[data-section]")].map((s) => [s.dataset.section, s.getAttribute("aria-expanded")]);
+  const all = (open: string) => [["outside", open], ["fleets", open], ["canvas:w2", open]];
+  expect(sections()).toEqual(all("true"));
   // A group the person folded by hand.
   await click(host.querySelector('[data-section="outside"]'));
   expect(agentRows()).toEqual([]);
   await openMoreActions();
   await click(menuItem("Collapse all"));
-  expect(expanded()).toEqual([
-    ["p1", "false"],
-    ["p2", "false"],
-    ["p3", "false"],
-  ]);
+  expect(sections()).toEqual(all("false"));
   expect(agentRows()).toEqual([]);
   expect(host.querySelector("[data-fleet-row]")).toBeNull();
   expect(sessionRows()).toEqual([]);
   await openMoreActions();
   await click(menuItem("Expand all"));
-  // Every project unfolded, the other one's agents listed; the group, folded before, back open, and the Fleets with it.
-  expect(expanded()).toEqual([
-    ["p1", "true"],
-    ["p2", "true"],
-    ["p3", "true"],
-  ]);
+  expect(sections()).toEqual(all("true"));
   expect(agentRows()).toEqual(["Ada"]);
-  expect(sessionRows()).toEqual(["dee", "eve"]);
+  expect(sessionRows()).toEqual(["dee"]);
   expect(host.querySelector('[data-fleet-row="atlas"]')).not.toBeNull();
-  // The other canvas's section folds with the rest, and opens with it.
-  expect(host.querySelector('[data-section="canvas:w2"]')!.getAttribute("aria-expanded")).toBe("true");
-  await click(host.querySelector('[data-section="canvas:w2"]'));
-  await openMoreActions();
-  await click(menuItem("Collapse all"));
-  await openMoreActions();
-  await click(menuItem("Expand all"));
-  expect(host.querySelector('[data-section="canvas:w2"]')!.getAttribute("aria-expanded")).toBe("true");
-  expect(sessionRows()).toEqual(["dee", "eve"]);
-});
-
-it("keeps what the person folded while the Workspaces view is shown", async () => {
-  await click(toggle("p1"));
-  expect(agentRows()).toEqual([]);
-  await switchTo("workspaces");
-  await switchTo("agents");
-  expect(toggle("p1").getAttribute("aria-expanded")).toBe("false");
-});
-
-/* ---- The two views ---- */
-
-it("switches to the open project's workspaces, with what each holds; the active one is the current page, a click shows another", async () => {
-  workspacesStore.setState({ workspaces: [...TABS, tab("w3", "p1", "Code", 2, "code")] });
-  await seed("bob", "Bob", "w1", { state: "running" }, "working");
-  await seed("dee", "Dee", "w2", { state: "running" }, "waiting");
-  await act(async () => canvasStore.getState().setNodeIds(["ada", "bob"]));
-  expect(host.querySelector("[data-sidebar-lead]")!.textContent).toBe("Active 2");
-  const select = vi.fn();
-  workspacesStore.setState({ select });
-  await switchTo("workspaces");
-  expect(agentsPanelStore.getState().view).toBe("workspaces");
-  // The agents tree gives its place to the tabs; the line names the project instead of counting agents.
-  expect(host.querySelector("[data-sessions-tree]")).toBeNull();
-  expect(host.querySelector("[data-filter]")).toBeNull();
-  expect(host.querySelector("[data-sidebar-lead]")!.textContent).toBe("dummyPlane");
-  expect(byLabel("Pause all")).toBeNull();
-  const rows = [...host.querySelectorAll<HTMLElement>("[data-workspace-row]")];
-  expect(rows.map((r) => r.dataset.workspaceRow)).toEqual(["w1", "w2", "w3"]);
-  expect(rows.map((r) => r.textContent)).toEqual(["CanvasOn screen2 · 1 working", "Second1 · 1 waiting", "Code"]);
-  expect(rows.map((r) => r.getAttribute("aria-current"))).toEqual(["page", null, null]);
-  await click(rows[1]);
-  expect(select).toHaveBeenCalledWith("w2");
-  // The title bar's Working count opens the panel on the Agents view, whatever the sidebar showed.
-  await act(async () => showAgents("working"));
-  expect(agentsPanelStore.getState()).toMatchObject({ open: true, filter: "working", view: "agents" });
-  expect(host.querySelector("[data-sessions-tree]")).not.toBeNull();
-  expect(host.querySelector<HTMLElement>('[data-filter="working"]')!.dataset.on).toBe("true");
-  expect(host.querySelector("[data-workspace-row]")).toBeNull();
-});
-
-it("follows the tab on screen in the Workspaces view", async () => {
-  await switchTo("workspaces");
-  const current = () => [...host.querySelectorAll("[data-workspace-row]")].filter((r) => r.getAttribute("aria-current") === "page").map((r) => (r as HTMLElement).dataset.workspaceRow);
-  expect(current()).toEqual(["w1"]);
-  await act(async () => workspacesStore.setState({ activeId: "w2" }));
-  expect(current()).toEqual(["w2"]);
 });
 
 /* ---- The search ---- */
 
-it("searches agents by their name, their canvas's name and their project's name, one field for the view", async () => {
+it("searches agents by their name, their CLI and their canvas's name, not their project's", async () => {
   await seed("dee", "Dee", "w2", { state: "running" }, "working");
   await seed("eve", "Eve", "w9", { state: "running" }, "idle");
   await settle();
@@ -693,61 +487,33 @@ it("searches agents by their name, their canvas's name and their project's name,
   expect(byLabel("Search")!.getAttribute("aria-expanded")).toBe("false");
   await openSearch();
   const field = host.querySelector<HTMLInputElement>('[role="searchbox"]')!;
-  expect(field.getAttribute("aria-label")).toBe("Search agents, canvases, projects");
+  expect(field.getAttribute("aria-label")).toBe("Search agents and workspaces");
   expect(document.activeElement).toBe(field);
   expect(byLabel("Search")!.getAttribute("aria-expanded")).toBe("true");
 
-  // By name: the canvas on screen's agent; the other projects with no match leave the tree.
   await typeSearch("ada");
   expect(agentRows()).toEqual(["Ada"]);
   expect(sessionRows()).toEqual([]);
-  expect(projectSection("p2")).toBeNull();
-  expect(projectSection("p3")).toBeNull();
-  expect(projectSection("p1")).not.toBeNull();
-  // By canvas: the open project's other canvas.
+  // By canvas: the other canvas.
   await typeSearch("second");
   expect(agentRows()).toEqual([]);
   expect(sessionRows()).toEqual(["dee"]);
-  // By name, case ignored, an agent of the open project's other canvas.
+  // By name, case ignored, an agent of the other canvas.
   await typeSearch("DEE");
   expect(sessionRows()).toEqual(["dee"]);
-  // By another project's canvas: the folded project unfolds on its match.
-  await typeSearch("elsewhere");
-  expect(toggle("p2").getAttribute("aria-expanded")).toBe("true");
-  expect(sessionRows()).toEqual(["eve"]);
-  expect(host.querySelector('[data-project="p1"]')!.textContent).toContain("Nothing matches");
-  // By project: its agents all show, unfolded.
-  await typeSearch("example-pro");
-  expect(toggle("p2").getAttribute("aria-expanded")).toBe("true");
-  expect(sessionRows()).toEqual(["eve"]);
-  // A project that matches by its name alone stays listed, folded: it has nothing to show.
-  await typeSearch("another");
-  expect(toggle("p3").getAttribute("aria-expanded")).toBe("false");
-  expect(projectSection("p2")).toBeNull();
-  // The figures of the filters are the tree's, the search aside.
-  expect(host.querySelector('[data-filter="all"]')!.textContent).toBe("All3");
-});
-
-it("says Nothing matches in the open project when no agent does, and leaves the other projects out", async () => {
-  await seed("eve", "Eve", "w9", { state: "running" }, "idle");
-  await settle();
-  await openSearch();
-  await typeSearch("zzz");
-  expect(agentRows()).toEqual([]);
-  expect(projectSection("p1")!.textContent).toContain("Nothing matches");
-  expect(projectSection("p2")).toBeNull();
-  expect(projectSection("p3")).toBeNull();
-  // Not "No agent": the project has agents, the search hides them all.
-  expect(host.textContent).not.toContain("No agent");
-  expect(toggle("p1").getAttribute("aria-label")).toBe("dummyPlane, 0 agents");
+  // Neither the project's name nor another project's agent matches. Not "No agent": the search hides them.
+  for (const query of ["dummyplane", "eve"]) {
+    await typeSearch(query);
+    expect(host.querySelector("[data-sessions-tree]")!.textContent, query).toBe("Nothing matches");
+  }
+  // The figures of the filters are the project's, the search aside.
+  expect(host.querySelector('[data-filter="all"]')!.textContent).toBe("All2");
 });
 
 it("closes the search with Escape (not the panel), clears it and gives the keyboard back to its toggle", async () => {
-  await seed("eve", "Eve", "w9", { state: "running" }, "idle");
-  await settle();
   await openSearch();
-  await typeSearch("eve");
-  expect(sessionRows()).toEqual(["eve"]);
+  await typeSearch("zzz");
+  expect(agentRows()).toEqual([]);
   const field = host.querySelector<HTMLInputElement>('[role="searchbox"]')!;
   const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
   const outside = vi.fn();
@@ -758,11 +524,8 @@ it("closes the search with Escape (not the panel), clears it and gives the keybo
   // The field's Escape is its own: it went no further than the field.
   expect(outside).not.toHaveBeenCalled();
   expect(agentsPanelStore.getState().open).toBe(true);
-  // Cleared: the tree is whole again, the other projects folded as before.
+  // Cleared: the tree is whole again.
   expect(agentRows()).toEqual(["Ada"]);
-  expect(sessionRows()).toEqual([]);
-  expect(projectSection("p2")).not.toBeNull();
-  expect(toggle("p2").getAttribute("aria-expanded")).toBe("false");
   expect(document.activeElement).toBe(byLabel("Search"));
 });
 
@@ -775,15 +538,4 @@ it("closes the search from its own button, and from the toggle", async () => {
   await openSearch();
   await click(byLabel("Search"));
   expect(host.querySelector('[role="searchbox"]')).toBeNull();
-});
-
-it("searches the workspaces by their name in the Workspaces view, and says when none matches", async () => {
-  await switchTo("workspaces");
-  await openSearch();
-  expect(host.querySelector<HTMLInputElement>('[role="searchbox"]')!.getAttribute("aria-label")).toBe("Search workspaces");
-  await typeSearch("sec");
-  expect([...host.querySelectorAll<HTMLElement>("[data-workspace-row]")].map((r) => r.dataset.workspaceRow)).toEqual(["w2"]);
-  await typeSearch("zzz");
-  expect(host.querySelector("[data-workspace-row]")).toBeNull();
-  expect(host.textContent).toContain("Nothing matches");
 });

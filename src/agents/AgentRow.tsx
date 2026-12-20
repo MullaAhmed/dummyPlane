@@ -21,7 +21,7 @@ import { useRemoteLink } from "./remoteControl";
 import { requestClose } from "./terminals";
 
 /**
- * Where node `id` stands, as its pill reads it (`StatusPill`, a Fleet's `FleetStatusPill`): the sessions sidebar's rows
+ * Where node `id` stands, as its pill reads it (`StatusPill`, a Fleet's `FleetStatusPill`): the Agents dropdown's rows
  * lead with its dot and say its word at their end. Null for a node that is neither a terminal nor a Fleet.
  */
 export function useRowPill(id: string): Pill | null {
@@ -37,7 +37,7 @@ export function useRowPill(id: string): Pill | null {
 }
 
 /**
- * One agent of the sessions sidebar's canvas on screen: its status dot, its name, its CLI's mark, then its state's word;
+ * One agent of the Agents dropdown's canvas on screen: its status dot, its name, its CLI's mark, then its state's word;
  * on hover, Center, Review, Pause, Resume and Close in the word's place. The CLI's name follows its mark only in a
  * mixed group (`showAgent`): where every row would repeat it, it only takes the name's room. Its hint always says it.
  */

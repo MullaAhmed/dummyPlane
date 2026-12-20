@@ -12,7 +12,6 @@ import {
   releaseAgentsPanel,
   setAgentsFilter,
   setAgentsPanel,
-  setAgentsView,
   showAgents,
 } from "./agentsPanelState";
 import { errorToasts } from "@/lib/errorToast.testkit";
@@ -21,7 +20,7 @@ let saved: unknown[];
 
 beforeEach(() => {
   saved = [];
-  agentsPanelStore.setState({ open: false, filter: "all", view: "agents" });
+  agentsPanelStore.setState({ open: false, filter: "all" });
 });
 afterEach(() => {
   clearMocks();
@@ -102,29 +101,6 @@ it("opens on what the title bar's Working count counts", () => {
   expect(agentsPanelStore.getState()).toMatchObject({ open: true, filter: "working" });
 });
 
-it("opens on the Agents view, and keeps the view the person chose across a folded window", () => {
-  expect(agentsPanelStore.getState().view).toBe("agents");
-  setAgentsView("workspaces");
-  expect(agentsPanelStore.getState().view).toBe("workspaces");
-  mockIPC(() => undefined);
-  agentsPanelStore.setState({ open: true });
-  holdAgentsPanel();
-  releaseAgentsPanel();
-  expect(agentsPanelStore.getState()).toMatchObject({ open: true, view: "workspaces" });
-});
-
-it("brings the Agents view back when the title bar's Working count opens the panel from the Workspaces view", () => {
-  mockIPC(() => undefined);
-  setAgentsView("workspaces");
-  showAgents("working");
-  expect(agentsPanelStore.getState()).toMatchObject({ open: true, filter: "working", view: "agents" });
-  // Reopening the panel from the rail leaves its view as it was.
-  setAgentsView("workspaces");
-  setAgentsPanel(false);
-  setAgentsPanel(true);
-  expect(agentsPanelStore.getState().view).toBe("workspaces");
-});
-
 it("forgets the filter when the panel is reopened from the rail", () => {
   mockIPC(() => undefined);
   setAgentsPanel(true);
@@ -147,9 +123,9 @@ describe("folded by a work window", () => {
   it("folds an open panel and brings it back, filter kept, saving nothing", () => {
     agentsPanelStore.setState({ open: true, filter: "waiting" });
     holdAgentsPanel();
-    expect(agentsPanelStore.getState()).toEqual({ open: false, filter: "waiting", view: "agents", held: true });
+    expect(agentsPanelStore.getState()).toEqual({ open: false, filter: "waiting", held: true });
     releaseAgentsPanel();
-    expect(agentsPanelStore.getState()).toEqual({ open: true, filter: "waiting", view: "agents", held: false });
+    expect(agentsPanelStore.getState()).toEqual({ open: true, filter: "waiting", held: false });
     expect(saved).toEqual([]);
   });
 

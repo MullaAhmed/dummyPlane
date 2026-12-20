@@ -11,18 +11,14 @@ export const AGENTS_PANEL_KEY = "ui.agentsPanel";
 /** Narrower than this (CSS px) the panel would lie over the work it lists: it starts folded. */
 export const NARROW_WINDOW = 1100;
 
-/** The sidebar's view: every project's agents, or the open project's workspaces. */
-export type AgentsPanelView = "agents" | "workspaces";
-
 interface AgentsPanelState {
   open: boolean;
   filter: PanelFilter;
-  view: AgentsPanelView;
   /** A work window folded the panel, which was open: it comes back with the window unless the person chose since. */
   held: boolean;
 }
 
-export const agentsPanelStore = createStore<AgentsPanelState>()(() => ({ open: true, filter: "all", view: "agents", held: false }));
+export const agentsPanelStore = createStore<AgentsPanelState>()(() => ({ open: true, filter: "all", held: false }));
 
 export function useAgentsPanel<T>(selector: (state: AgentsPanelState) => T): T {
   return useStore(agentsPanelStore, selector);
@@ -83,13 +79,8 @@ export function setAgentsFilter(filter: PanelFilter) {
   agentsPanelStore.setState({ filter: readAgentsFilter(filter) });
 }
 
-export function setAgentsView(view: AgentsPanelView) {
-  agentsPanelStore.setState({ view });
-}
-
-/** The title bar's Working count: the panel, on the agents at work (the Agents view, whatever the sidebar showed). */
+/** The title bar's Working count: the panel, on the agents at work. */
 export function showAgents(filter: PanelFilter) {
   setAgentsPanel(true);
   setAgentsFilter(filter);
-  setAgentsView("agents");
 }
