@@ -1,4 +1,5 @@
 import type { Terminal } from "@xterm/xterm";
+import { coveredByCard } from "../far/covered";
 
 /**
  * A wheel over a terminal node scrolls the terminal, not the canvas.
@@ -128,7 +129,8 @@ function insideRect(rect: DOMRect, x: number, y: number): boolean {
 function holderUnder(holders: Set<Holder>, event: WheelEvent): Holder | null {
   const target = event.target;
   if (target instanceof Node) for (const holder of holders) if (holder.root.contains(target)) return holder;
-  for (const holder of holders) if (insideRect(holder.root.getBoundingClientRect(), event.clientX, event.clientY)) return holder;
+  // A terminal under its card from afar has a box all the same, but nothing of it is seen: the wheel is the canvas's.
+  for (const holder of holders) if (!coveredByCard(holder.root) && insideRect(holder.root.getBoundingClientRect(), event.clientX, event.clientY)) return holder;
   return null;
 }
 

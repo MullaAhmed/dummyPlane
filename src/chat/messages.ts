@@ -68,6 +68,7 @@ export const chatMessages = defineMessages({
     /** Before the reason the engine gives: the CLI's rule or the agent's words, never dummyPlane's own. */
     reason: "Why:",
     cut: "Its middle is left out here: it is very long",
+    endMissing: "Its end is missing: it was too long to be sent whole",
     hidden: (names: readonly string[]) => `It holds characters you cannot see: ${names.join(", ")}`,
   },
   /** What every card that waits for an answer says. */

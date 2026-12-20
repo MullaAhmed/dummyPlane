@@ -21,7 +21,7 @@ export function requestOutcome(chat: ChatState, requestId: string): RequestOutco
 }
 
 /** A request as its card shows it: what it asks and why, the characters a screen would not draw named in both. */
-export function shownApproval({ requestId, requestKind, prompt, from, reason, guarded }: ReturnType<typeof waitingOn>["approvals"][number]): ShownApproval {
+export function shownApproval({ requestId, requestKind, prompt, from, reason, guarded, cut }: ReturnType<typeof waitingOn>["approvals"][number]): ShownApproval {
   const asked = prompt ? approvalText(prompt) : { cut: false, hidden: [] };
   const why = reason ? approvalText(reason) : null;
   return {
@@ -31,6 +31,7 @@ export function shownApproval({ requestId, requestKind, prompt, from, reason, gu
     ...asked,
     ...(why ? { reason: why.text, cut: asked.cut || why.cut, hidden: [...new Set([...asked.hidden, ...why.hidden])] } : {}),
     ...(guarded ? { guarded } : {}),
+    ...(cut ? { endMissing: true } : {}),
   };
 }
 
