@@ -42,7 +42,7 @@ function reachedFrom(entry: string): string[] {
 }
 
 describe("what agents can reach", () => {
-  it.each(["mcp/router.ts", "nodes/terminal/session.ts", "nodes/terminal/launch.ts"])("%s leads to nothing of the Library", (entry) => {
+  it.each(["mcp/router.ts", "nodes/terminal/session.ts", "engine/chatSession.ts", "mission/launch.ts"])("%s leads to nothing of the Library", (entry) => {
     const reached = reachedFrom(entry);
     // It does follow them: else this would pass on nothing.
     expect(reached.length).toBeGreaterThan(50);
