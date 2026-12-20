@@ -78,6 +78,7 @@ function List({ shown, actions }: { shown: ChatListShown; actions: ChatListActio
       key={one.chat.id}
       row={one}
       now={shown.now}
+      pull={shown.pulls?.[one.chat.id]}
       open={one.chat.id === openId}
       picking={picking}
       picked={picked.ids.has(one.chat.id)}
