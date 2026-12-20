@@ -182,6 +182,40 @@ pub fn with_scope(url: &str, folder: &Path) -> String {
     )
 }
 
+/// The query parameter of a chat kit's hook URL that names the mark its add-on leaves once loaded (`guard_addon`).
+const MARK_PARAM: &str = "mark";
+
+/// `url` naming `mark`, the file the kit's add-on writes for a session it loaded in.
+pub fn with_mark(url: &str, mark: &Path) -> String {
+    let joint = if url.contains('?') { '&' } else { '?' };
+    format!(
+        "{url}{joint}{MARK_PARAM}={}",
+        encode(&mark.to_string_lossy())
+    )
+}
+
+/// Whether the add-on of a hook's kit did not load in `session`: its URL names a mark, and there is none for it. A
+/// question could then be answered in the person's place, so the call is refused instead.
+pub fn addon_missing(url: &str, session: Option<&str>) -> bool {
+    let Some((_, query)) = url.split_once('?') else {
+        return false;
+    };
+    let Some(mark) = query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix(MARK_PARAM)?.strip_prefix('='))
+        .and_then(decode)
+    else {
+        return false;
+    };
+    let session = session.filter(|session| {
+        !session.is_empty()
+            && session
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    });
+    !session.is_some_and(|session| Path::new(&format!("{mark}.{session}")).is_file())
+}
+
 /// The folder `with_scope` put in a hook's URL.
 fn scope_of(url: &str) -> Option<String> {
     let (_, query) = url.split_once('?')?;

@@ -1146,3 +1146,23 @@ fn an_agent_started_with_a_looser_mode_is_asked_about() {
         Some(json!("deny"))
     );
 }
+
+/// A chat kit's hooks name the mark its add-on leaves: a session without one of its own has no add-on.
+#[test]
+fn a_kit_s_mark_says_whether_its_add_on_loaded() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = with_mark(
+        "http://127.0.0.1:1/chat-guard?t=k",
+        &dir.path().join("addon.guard-loaded"),
+    );
+    assert!(addon_missing(&url, Some("s1")));
+    std::fs::write(dir.path().join("addon.guard-loaded.s1"), "loaded").unwrap();
+    assert!(!addon_missing(&url, Some("s1")));
+    for session in [Some("s2"), Some("..\\s1"), Some(""), None] {
+        assert!(addon_missing(&url, session), "{session:?}");
+    }
+    assert!(!addon_missing(
+        "http://127.0.0.1:1/chat-guard?t=k",
+        Some("s2")
+    ));
+}

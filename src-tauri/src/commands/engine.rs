@@ -156,6 +156,11 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
     let left_out = (addon.as_ref().zip(places.as_ref()))
         .map(|(_, places)| guard_addon::project_addons(&places.cwd, &places.config))
         .unwrap_or_default();
+    // Where no add-on can be, its mark is one that is never made: what would ask is refused.
+    let mark = match &addon {
+        Some(addon) => Some(addon.loaded.clone()),
+        None => (!knows).then(|| kits.join("no-add-on")),
+    };
     Ok(Composed {
         prompt: told(app, spec, added.rules.as_deref(), &hold),
         added: added.settings,
@@ -164,6 +169,7 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
         limits,
         claude,
         addon: addon.map(|addon| addon.folder),
+        mark,
         left_out,
     })
 }

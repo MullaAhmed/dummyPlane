@@ -15,6 +15,8 @@ export const register: Register = on => {
   // The app takes a missing mark to mean that this add-on did not load.
   on('session.start', async ($, e, next) => {
     await $.fs.write(CONFIG.loaded, 'loaded').catch(() => undefined)
+    // One of this session's own beside it: chats share a kit, and its mark says nothing of this one.
+    await (async () => $.fs.write(`${CONFIG.loaded}.${await $.session.id()}`, 'loaded'))().catch(() => undefined)
     return next(e)
   })
 }

@@ -21,7 +21,7 @@ use sha2::{Digest, Sha256};
 
 use super::browser_guard;
 use super::claude_settings::{self, HookLimits};
-use super::delete_guard::{guard_matcher, own};
+use super::delete_guard::{self, guard_matcher, own};
 use super::engine_tools;
 use super::extensions::{self, ExtensionChoice, Places};
 use super::extras::{self, ClaudeExtras, Pick};
@@ -223,6 +223,8 @@ pub struct Composed {
     pub claude: Option<claude_settings::Version>,
     /// The folder of the app's own add-on written for the kit (`guard_addon`).
     pub addon: Option<PathBuf>,
+    /// The mark that add-on leaves; one that is never made, for a Claude too old for any.
+    pub mark: Option<PathBuf>,
     /// The project's add-ons whose code that one leaves out, by name.
     pub left_out: Vec<String>,
 }
@@ -413,6 +415,23 @@ pub fn hold_to(settings: &mut Value, claude: Option<claude_settings::Version>) {
     }
 }
 
+/// Has each hook that judges a call say which mark the kit's add-on leaves (`delete_guard::addon_missing`).
+fn name_mark(settings: &mut Value, mark: &Path) {
+    for event in ["PreToolUse", "PreSkillShellCommand"] {
+        for entry in settings["hooks"][event]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+        {
+            for hook in entry["hooks"].as_array_mut().into_iter().flatten() {
+                if let Some(url) = hook["url"].as_str() {
+                    hook["url"] = json!(delete_guard::with_mark(url, mark));
+                }
+            }
+        }
+    }
+}
+
 /// The engine's own variables: they say which chat a call of the guard comes from. A proxy goes on: the guard is heard with
 /// one (tried on 2.1.353), and a chat may reach its model by it alone.
 fn misdirects(variable: &str) -> bool {
@@ -468,6 +487,11 @@ fn asks_here(file: &Path, guard_url: &str) -> bool {
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         .is_some_and(|held| {
+            // At this run's address, with or without what a kit adds to it.
+            let here = |url: &str, ours: &str| {
+                url.strip_prefix(ours)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('&'))
+            };
             let hooks = held["hooks"]["PreToolUse"].as_array();
             // Beside the project's own that go on.
             let mut ours = hooks
@@ -479,7 +503,7 @@ fn asks_here(file: &Path, guard_url: &str) -> bool {
             ours.peek().is_some()
                 && ours.all(|one| {
                     let url = one["url"].as_str();
-                    url == Some(guard_url) || url == Some(&manager)
+                    url.is_some_and(|url| here(url, guard_url) || here(url, &manager))
                 })
         })
 }
@@ -700,6 +724,9 @@ pub fn write(
     if composed.addon.is_some() {
         let ours = format!("{}@inline", guard_addon::NAME);
         made["enabledPlugins"][ours.as_str()] = json!(true);
+    }
+    if let Some(mark) = &composed.mark {
+        name_mark(&mut made, mark);
     }
     let held = match composed.hold.claude() {
         None => made,

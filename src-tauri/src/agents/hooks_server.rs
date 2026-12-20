@@ -807,6 +807,9 @@ fn of_no_chat(json: &Value) -> Value {
     })
 }
 
+/// What a chat is told where its question could not be kept the person's.
+const ADDON_MISSING: &str = "In dummyPlane, this call was refused: it needs the person's yes, and dummyPlane's add-on did not load in this chat, so it cannot be sure the question reaches them. Do not retry it; say so, and the person can start the chat again.";
+
 /// The delete guard, and the judges of the engine's own tools and of its browser, for the engine's chats, which all start with one settings
 /// file: the chat is named by a header, its folder is the one it was bound with. One nobody bound is judged by the
 /// folder its session is in, and never let through.
@@ -866,6 +869,14 @@ fn chat_guard_of(
     let decision = decision.or_else(|| unknown.then(|| of_no_chat(&json)));
     match decision {
         Some(mut decision) => {
+            // Without the app's add-on, a project's code could answer a question in the person's place.
+            let answer = &mut decision["hookSpecificOutput"];
+            if answer["permissionDecision"] == "ask"
+                && delete_guard::addon_missing(request.url(), json["session_id"].as_str())
+            {
+                answer["permissionDecision"] = json!("deny");
+                answer["permissionDecisionReason"] = json!(ADDON_MISSING);
+            }
             // A skill's own `!` command is answered by the event it came as.
             if json["hook_event_name"] == "PreSkillShellCommand" {
                 decision["hookSpecificOutput"]["hookEventName"] = json!("PreSkillShellCommand");
