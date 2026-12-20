@@ -12,7 +12,11 @@ export const shellMessages = defineMessages(
     /** The name of an agent that has none, in a list of names. */
     fallbackAgent: "Agent",
     percent: (n: number) => `${n}%`,
-    activityRail: { agents: "Agents", agentsWaiting: (count: number) => `Agents, ${count} waiting`, memory: "Memory", settings: "Settings" },
+    activityRail: {
+      collaborate: { button: "Collaborative canvas, coming soon", title: "Collaborative canvas", soon: "Coming soon" },
+      memory: "Memory",
+      settings: "Settings",
+    },
     workingCount: {
       hint: "Agents working",
       heading: "Working on this canvas",

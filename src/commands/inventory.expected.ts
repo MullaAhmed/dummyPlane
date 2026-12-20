@@ -46,9 +46,6 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "agents.pauseAll",
     "agents.resumeAll",
   ],
-  "commands agentsPanel.*": [
-    "agentsPanel.toggle",
-  ],
   "commands app.*": [
     "app.about",
     "app.logs",

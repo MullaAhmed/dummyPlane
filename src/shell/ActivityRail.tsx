@@ -1,9 +1,8 @@
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { BookOpen, Code2, Settings, Users } from "lucide-react";
 import { PresetsButton } from "@/agentPresets/PresetsPanel";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import { useWorkspaceAgentCounts } from "@/agents/agentCounts";
-import { setAgentsPanel, useAgentsPanel } from "@/agents/agentsPanelState";
 import { useMessages } from "@/i18n";
 import { openMemory } from "@/memory/memoryStore";
 import { NotificationsButton } from "@/notifications/NotificationPanel";
@@ -21,11 +20,28 @@ function RailButton(props: ComponentProps<typeof ToolButton>) {
   return <ToolButton hintSide="left" {...props} />;
 }
 
+/** The collaborative canvas, not built yet: its button opens a note beside it that says so. */
+function CollaborateButton() {
+  const t = useMessages(shellMessages).activityRail.collaborate;
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <RailButton data-collaborate label={t.button} active={open}>
+          <Users />
+        </RailButton>
+      </PopoverTrigger>
+      <PopoverContent side="left" align="start" sideOffset={12} data-rail-overlay="" aria-label={t.title} className="w-56">
+        <p className="text-(length:--text-ui) font-medium">{t.title}</p>
+        <p className="text-(length:--text-ui) text-dp-text-2">{t.soon}</p>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** The rail on the right, a capsule (a radius of half its width): the activities. "Functions" comes with J8. */
 export function ActivityRail() {
   const t = useMessages(shellMessages).activityRail;
-  const open = useAgentsPanel((s) => s.open);
-  const { waiting } = useWorkspaceAgentCounts();
   const studioLabel = useMessages(studioMessages).open;
   const inProject = useProjects((s) => s.activeId !== null);
   const codeOnScreen = useWorkspaces((s) => isCode(s.workspaces.find((w) => w.id === s.activeId)));
@@ -33,18 +49,7 @@ export function ActivityRail() {
   const settingsOnScreen = useSettingsTabOnScreen();
   return (
     <nav className="dp-glass absolute right-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-full p-1">
-      {/* Its name carries the pip's number: "Agents, 2 waiting" (WCAG 2.5.3 label in name). */}
-      <RailButton toggle data-agents-toggle label={waiting > 0 ? t.agentsWaiting(waiting) : t.agents} active={open} onClick={() => setAgentsPanel(!open)}>
-        <Users />
-        {waiting > 0 && (
-          <span
-            data-pip
-            className="absolute right-0.5 top-0.5 min-w-3.5 rounded-full bg-dp-wait-mark px-1 font-mono text-xs font-medium leading-3.5 tabular-nums text-dp-on-wait"
-          >
-            {waiting}
-          </span>
-        )}
-      </RailButton>
+      <CollaborateButton />
       {/* The repo's agent presets: a pop-up beside its button, like the notifications' (agentPresets/PresetsPanel.tsx). */}
       <PresetsButton />
       <RailButton

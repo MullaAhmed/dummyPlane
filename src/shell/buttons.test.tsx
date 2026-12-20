@@ -114,12 +114,12 @@ it("says `aria-pressed` only on a real toggle: a one-shot action or a menu trigg
   host.remove();
 });
 
-it("marks every rail's real toggles, and only them (the tools, the pen, the shapes, the agents panel, the file tree)", async () => {
+it("marks every rail's real toggles, and only them (the tools, the pen, the shapes, the file tree)", async () => {
   const { readSource } = await import("@/theme/cssBlocks");
   const toggles = (file: string) => (readSource(file).match(/<(?:Rail|Tool)Button toggle(?=[\s>])/g) ?? []).length;
   expect(toggles("shell/ToolRail.tsx")).toBe(5);
-  // The Presets and Notifications buttons open pop-ups: Radix marks them aria-expanded, not pressed.
-  expect(toggles("shell/ActivityRail.tsx")).toBe(1);
+  // The activity rail's buttons open pop-ups and workspaces: none is pressed.
+  expect(toggles("shell/ActivityRail.tsx")).toBe(0);
   expect(toggles("shell/ShapesMenu.tsx")).toBe(1);
   expect(toggles("shell/PenMenu.tsx")).toBe(1);
   expect(toggles("studio/CodeWorkspace.tsx")).toBe(1);

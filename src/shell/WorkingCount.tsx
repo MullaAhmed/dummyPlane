@@ -23,9 +23,9 @@ function goTo(agent: WorkingAgent) {
 }
 
 /**
- * The title bar's one status count: the agents at work on the canvas on screen, their sub-agents included, Fleets in,
- * plain shells never. Its menu lists those agents and no other, each with what it is on and for how long; every agent of
- * the project is the Agents panel's, on the rail. It is always there, 0 included, so it never has to be looked for; at 0
+ * The title bar's one status count, and for now the app's agent list: the agents at work on the canvas on screen, their sub-agents included, Fleets in,
+ * plain shells never. Its menu lists those agents and no other, each with what it is on and for how long.
+ * It is always there, 0 included, so it never has to be looked for; at 0
  * its dot is the resting ring, as nothing is at work (StatusDot). Its accessible name starts with the number it shows,
  * "3 agents working" (WCAG 2.5.3 label in name); the hint names what it counts.
  */

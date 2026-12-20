@@ -6,7 +6,6 @@ import { arrive } from "@/canvas/arrive";
 import { canvasStore } from "@/canvas/canvasStore";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { fitScene, zoomTo } from "@/canvas/viewActions";
-import { agentsPanelStore } from "@/agents/agentsPanelState";
 import { currentWaitingAgents } from "@/agents/waitingAgents";
 import { addProject } from "@/home/addProject";
 import { focusCommandBar } from "@/shell/commandBarFocus";
@@ -120,7 +119,6 @@ describe("Ctrl+Tab", () => {
 
 describe("Navigation", () => {
   it("lists the functions, in their fixed order", () => {
-    agentsPanelStore.setState({ open: true });
     expect(NAVIGATION.filter((c) => c.id !== "palette.functions").map((c) => labelOf(c, busy))).toEqual([
       "Next terminal",
       "Previous terminal",
@@ -131,7 +129,6 @@ describe("Navigation", () => {
       "Fit to scene",
       "Zoom 100%",
       "Write an instruction",
-      "Hide the Agents panel",
       "Memory",
       "Improve the harness",
       "Git window",
@@ -153,15 +150,6 @@ describe("Navigation", () => {
     expect(goHome).toHaveBeenCalled();
     await find(NAVIGATION, "project.close").run(busy);
     expect(close).toHaveBeenCalled();
-  });
-
-  it("shows or hides the agents panel, named after its state", async () => {
-    agentsPanelStore.setState({ open: false });
-    const toggle = find(NAVIGATION, "agentsPanel.toggle");
-    expect(labelOf(toggle, busy)).toBe("Show the Agents panel");
-    await toggle.run(busy);
-    expect(agentsPanelStore.getState().open).toBe(true);
-    expect(labelOf(toggle, busy)).toBe("Hide the Agents panel");
   });
 
   it("offers the next waiting agent only while one waits, and starts from the current terminal", async () => {
