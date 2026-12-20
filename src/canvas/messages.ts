@@ -18,6 +18,33 @@ export const canvasMessages = defineMessages(
     groupNameLabel: "Group name",
     foldGroup: "Fold the group",
     unfoldGroup: "Unfold the group",
+    /** The card of an agent of another canvas, beside the one it is linked to (./overlay/ElsewhereCards.tsx). */
+    elsewhere: {
+      badge: "Elsewhere",
+      card: (name: string, place: string) => (place ? `${name}, linked from ${place}` : `${name}, linked from elsewhere`),
+      project: "Another project",
+      tab: "Another tab",
+      exchange: (from: string, to: string) => `${from} → ${to}`,
+      noMessages: "No messages yet",
+      openProject: "Open project",
+      openTab: "Open tab",
+      unlink: "Unlink",
+      unlinkNamed: (name: string) => `Unlink ${name}`,
+      unlinked: (name: string) => `Unlinked ${name}`,
+      undo: "Undo",
+      /** Where it stands, when its own state has no word for it (`@/agents/elsewhere/standing`). */
+      words: { tabClosed: "Not opened", projectClosed: "Not opened", closed: "Closed", projectGone: "Removed" },
+      /** Why a message does not reach it, and what to do. */
+      hints: {
+        reported: "It has reported, so no message reaches it",
+        resting: "It sleeps, and wakes on its own canvas only",
+        stopped: "Start it again to message it",
+        tabClosed: "Open its tab once to message it",
+        projectClosed: "Open its project once to message it",
+        closed: "This agent was closed",
+        projectGone: "Its project was removed from dummyPlane",
+      },
+    },
     /** The finished sub-agents of a group, folded into one line at the bottom of their column. */
     strip: {
       finished: (n: number) => `${n} finished`,

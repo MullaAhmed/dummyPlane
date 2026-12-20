@@ -58,9 +58,11 @@ interface LinksState {
   loaded: boolean;
   /** The ends whose node is neither in memory nor in the database: closed for good, or deleted with their tab or project. */
   gone: ReadonlySet<string>;
+  /** The link the user just made from the canvas on screen: its card is brought into view once. */
+  fresh: string | null;
 }
 
-export const elsewhereLinksStore = createStore<LinksState>()(() => ({ links: [], loaded: false, gone: new Set() }));
+export const elsewhereLinksStore = createStore<LinksState>()(() => ({ links: [], loaded: false, gone: new Set(), fresh: null }));
 
 export const useElsewhereLinks = () => useStore(elsewhereLinksStore, (s) => s.links);
 

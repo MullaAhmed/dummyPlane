@@ -24,11 +24,13 @@ function tellEnd(link: ElsewhereLink, nodeId: string, by: "user" | "agent"): boo
 
 /**
  * The user links the agent `fromId` to `toId`, on another canvas ("+ Link"): each is told, and a card stands for the
- * other beside each. Null when nothing was made (`addElsewhereLink`).
+ * other beside each, the one here brought into view. Null when nothing was made (`addElsewhereLink`).
  */
 export function linkElsewhere(fromId: string, toId: string): ElsewhereLink | null {
   const link = addElsewhereLink(fromId, toId);
-  if (link) for (const id of [fromId, toId]) tellEnd(link, id, "user");
+  if (!link) return null;
+  elsewhereLinksStore.setState({ fresh: link.id });
+  for (const id of [fromId, toId]) tellEnd(link, id, "user");
   return link;
 }
 
