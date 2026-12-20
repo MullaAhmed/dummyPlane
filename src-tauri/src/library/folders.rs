@@ -113,7 +113,7 @@ fn places(project: &Path, worktrees: &[PathBuf], runs: &[Run]) -> Vec<Place> {
         .map(|folder| (folder, None));
     let run = runs.iter().map(|run| (run.folder.as_path(), Some(run)));
     for (folder, run) in others.chain(run) {
-        let Ok(real) = dunce::canonicalize(folder) else {
+        let Ok(real) = std::fs::canonicalize(folder) else {
             continue;
         };
         let at = places
@@ -156,7 +156,7 @@ pub fn waiting_in(
         .map(|worktree| native(&worktree.path))
         .collect();
     let places = places(project, &worktrees, runs);
-    let own = dunce::canonicalize(project).ok();
+    let own = std::fs::canonicalize(project).ok();
     let look = |folder: &Path| -> Waiting {
         waiting::look(approvals, db, project_id, project, folder, None).0
     };
