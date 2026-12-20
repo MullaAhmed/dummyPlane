@@ -844,9 +844,25 @@ mod windows_tests {
 
     const BELOW_NORMAL: u32 = windows_sys::Win32::System::Threading::BELOW_NORMAL_PRIORITY_CLASS;
 
-    /// The class of a process nothing holds back: this test's own, which an agent's terminal may itself hold below normal.
+    /// The class of a process no terminal lowered: this test's own, which it inherits.
     fn usual_priority() -> u32 {
         priority(std::process::id())
+    }
+
+    /// The class of a process brought back to normal: what one that asks for normal gets here. Normal, even where this
+    /// test itself was started below it (GitHub's runner), but in an agent's terminal, whose job holds all it runs below.
+    fn released_priority() -> u32 {
+        use std::os::windows::process::CommandExt;
+        let mut asks = std::process::Command::new("ping")
+            .args(["-n", "60", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .creation_flags(windows_sys::Win32::System::Threading::NORMAL_PRIORITY_CLASS)
+            .spawn()
+            .unwrap();
+        let class = priority(asks.id());
+        asks.kill().unwrap();
+        asks.wait().unwrap();
+        class
     }
 
     /// Starts a terminal whose shell runs a ping under another shell, and gives that ping: its grandchild.
@@ -878,7 +894,7 @@ mod windows_tests {
         mgr.set_interrupt("shell", Some(b"\x1b"));
         assert_eq!(priority(shell_ping), BELOW_NORMAL);
         mgr.set_interrupt("shell", None);
-        assert_eq!(priority(shell_ping), usual_priority());
+        assert_eq!(priority(shell_ping), released_priority());
         mgr.kill_all();
         wait_exit(&agent);
         wait_exit(&shell);
@@ -899,7 +915,7 @@ mod windows_tests {
         mgr.set_low_priority(true);
         assert_eq!(priority(ping), BELOW_NORMAL);
         mgr.set_low_priority(false);
-        assert_eq!(priority(ping), usual_priority());
+        assert_eq!(priority(ping), released_priority());
         mgr.set_low_priority(true);
         mgr.kill("n");
         wait_exit(&exited);
@@ -1248,7 +1264,7 @@ mod windows_tests {
         assert_eq!(held, (BELOW_NORMAL, BELOW_NORMAL));
         assert!(!listed.contains(&app) && !listed.contains(&helper));
         assert!(background.iter().all(|pid| listed.contains(pid)));
-        assert_eq!(spared, Some((usual_priority(), usual_priority())));
+        assert_eq!(spared, Some((released_priority(), released_priority())));
     }
 
     /// Whether `pid` owns a visible top-level window, of whatever kind: what a test waits for before the kill.
