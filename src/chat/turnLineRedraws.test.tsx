@@ -9,6 +9,7 @@ import { chatStore } from "@/engine/chatStore";
 import { applyItem, emptyChat, type ChatState } from "@/engine/reducer";
 import { nodesStore } from "@/store/nodes";
 import { TerminalNode } from "@/nodes/terminal/TerminalNode";
+import { besideStore } from "./beside/besideStore";
 
 vi.mock("@/engine/chatSession", () => ({ openChat: vi.fn(), retryChat: vi.fn(), sendAgain: vi.fn(), sendDraft: vi.fn(), discardUnsent: vi.fn(), stopChat: vi.fn(), answerChat: vi.fn(), closeChat: vi.fn() }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -42,5 +43,7 @@ it("draws the reply alone for a piece of text, the line under an earlier turn le
   const drawn = await redraws(() => act(async () => chatStore.getState().update("lined", (chat) => applyItem(chat, { kind: "text-delta", sequence: ++sequence, target: "message", id: "message-2-2", offset: 9, chunk: " to write" }))));
   expect(drawn).toEqual({ ReplyRow: 1, Markdown: 1 });
   expect(host.textContent).toContain("It begins to write");
+  await act(async () => host.querySelector<HTMLButtonElement>("[data-turn-line]")!.click());
+  expect(besideStore.getState()).toMatchObject({ pane: "changes", turn: 1 });
   await act(async () => root.unmount());
 });

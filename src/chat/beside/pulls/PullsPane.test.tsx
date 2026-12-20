@@ -271,6 +271,15 @@ describe("reading again", () => {
 describe("a lost connection", () => {
   const connection = (state: "ready" | "reconnecting") => act(async () => chatStore.setState({ links: { n: { state } } }));
 
+  it("offers nothing to try for one never read while not connected", async () => {
+    linked(link(42));
+    await connection("reconnecting");
+    await draw();
+    expect(host.textContent).toContain("Not connected to the engine");
+    expect(button("Try again")).toBeUndefined();
+    expect(engine.detail).not.toHaveBeenCalled();
+  });
+
   it("keeps what was read while not connected, and after a read that fails once back", async () => {
     linked(link(42));
     await draw();

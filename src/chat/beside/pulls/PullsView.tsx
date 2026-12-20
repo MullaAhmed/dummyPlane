@@ -105,7 +105,8 @@ function Detail({ pull, actions }: { pull: PickedPull; actions: PullsActions }) 
           place="band"
           title={pull.problem.reason === "not-connected" ? t.notConnected : t.failed}
           error={pull.problem.message || undefined}
-          action={{ label: t.retry, onClick: actions.retry }}
+          // Not connected, there is nothing to try: it is read by itself once back.
+          action={pull.problem.reason === "not-connected" ? undefined : { label: t.retry, onClick: actions.retry }}
         />
       )}
       <Checks pull={pull} actions={actions} />

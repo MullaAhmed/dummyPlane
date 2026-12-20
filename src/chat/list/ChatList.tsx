@@ -10,7 +10,7 @@ import { useMessages } from "@/i18n";
 import { IconButton } from "@/shell/buttons";
 import { ChatListDialog } from "./ChatListDialogs";
 import { ChatMenuItems, SnoozeItems, type Asking, type MenuActions } from "./ChatListMenu";
-import { ChatListRow, Marked, type RowProps } from "./ChatListRow";
+import { ChatListRow, ListShown, type RowProps } from "./ChatListRow";
 import type { ListedRow, ListedSection } from "./listView";
 import { chatListMessages } from "./messages";
 import type { ChatListActions, ChatListShown } from "./shown";
@@ -20,7 +20,15 @@ import type { ChatListActions, ChatListShown } from "./shown";
  * rest by what was decided of it (pinned, active, snoozed, settled). Ctrl and Shift with a click pick several, which the
  * bar at the foot then changes together. Everything the list says and does comes in `shown` and `actions`.
  */
-export function ChatList({ shown, actions }: { shown: ChatListShown; actions: ChatListActions }) {
+export function ChatList(props: { shown: ChatListShown; actions: ChatListActions }) {
+  return (
+    <ListShown value={props.shown}>
+      <List {...props} />
+    </ListShown>
+  );
+}
+
+function List({ shown, actions }: { shown: ChatListShown; actions: ChatListActions }) {
   const t = useMessages(chatListMessages);
   const { list, openId, found, archive } = shown;
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -35,31 +43,47 @@ export function ChatList({ shown, actions }: { shown: ChatListShown; actions: Ch
   // A chat that left the list is no longer picked: nothing unseen is changed.
   const picked = keepListed(chosen, order);
   const picking = picked.ids.size > 0;
-  const menu: MenuActions = {
-    change: (ids, change) => {
-      actions.change(ids, change);
-      setChosen(noSelection);
-    },
-    ask: setAsking,
-  };
+  const menu = useMemo(
+    (): MenuActions => ({
+      change: (ids, change) => {
+        actions.change(ids, change);
+        setChosen(noSelection);
+      },
+      ask: setAsking,
+    }),
+    [actions],
+  );
 
-  const press = (id: string) => (event: MouseEvent) => {
-    if (event.shiftKey) setChosen(rangeTo(picked, id, order, openId));
-    else if (event.ctrlKey || event.metaKey) setChosen(toggle(picked, id, openId));
-    else {
-      setChosen(noSelection);
-      actions.open(id);
-    }
-  };
+  // What a press goes by, as it stands when it comes: the rows are handed the same functions all along, and are not drawn
+  // again for a list that was read anew.
+  const at = useRef({ picked, order, openId, actions });
+  at.current = { picked, order, openId, actions };
+  const { press, pick } = useMemo(
+    () => ({
+      press: (id: string, event: MouseEvent) => {
+        const { picked, order, openId, actions } = at.current;
+        if (event.shiftKey) setChosen(rangeTo(picked, id, order, openId));
+        else if (event.ctrlKey || event.metaKey) setChosen(toggle(picked, id, openId));
+        else {
+          setChosen(noSelection);
+          actions.open(id);
+        }
+      },
+      pick: (id: string) => setChosen(toggle(at.current.picked, id)),
+    }),
+    [],
+  );
   const row = (one: ListedRow, more: Pick<RowProps, "namesGroup" | "ranges" | "snippet"> = {}) => (
     <ChatListRow
       key={one.chat.id}
       row={one}
-      shown={shown}
+      now={shown.now}
+      pull={shown.pulls?.[one.chat.id]}
+      open={one.chat.id === openId}
       picking={picking}
       picked={picked.ids.has(one.chat.id)}
-      press={press(one.chat.id)}
-      pick={() => setChosen(toggle(picked, one.chat.id))}
+      press={press}
+      pick={pick}
       {...more}
       {...menu}
     />
@@ -144,7 +168,7 @@ export function ChatList({ shown, actions }: { shown: ChatListShown; actions: Ch
             )}
             {found.messages.length > 0 && (
               <Part title={t.found.messages} count={found.messages.length}>
-                <ul>{found.messages.map(({ row: one, snippet, ranges }) => row(one, { snippet: <Marked text={snippet} ranges={ranges} /> }))}</ul>
+                <ul>{found.messages.map(({ row: one, snippet, ranges }) => row(one, { snippet: { text: snippet, ranges } }))}</ul>
               </Part>
             )}
             {found.state !== "done" ? (
