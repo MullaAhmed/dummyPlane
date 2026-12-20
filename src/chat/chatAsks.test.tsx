@@ -53,6 +53,17 @@ describe("leave the agent asks for", () => {
     expect(actions.answer).toHaveBeenCalledWith("a1", "acceptForSession");
   });
 
+  it("says why it is asked, as the agent's own words", async () => {
+    await body({ approvals: [{ ...approval, reason: "To see that the fix holds" }] });
+    expect(host.querySelector("[data-approval-reason]")?.textContent).toBe("Its reason: To see that the fix holds");
+  });
+
+  it("is asked every time when dummyPlane's guard asks, with the guard's reason", async () => {
+    await body({ approvals: [{ ...approval, reason: "Deletes a folder outside this chat's", guarded: true }] });
+    expect(host.querySelector("[data-approval-reason]")?.textContent).toBe("Deletes a folder outside this chat's");
+    expect(all("[data-ask] button").map((each) => each.textContent)).toEqual(["Allow", "Deny"]);
+  });
+
   it("says that a message sent now denies it, once there is one to send", async () => {
     await body({ approvals: [approval] });
     expect(host.textContent).not.toContain("denies the request");

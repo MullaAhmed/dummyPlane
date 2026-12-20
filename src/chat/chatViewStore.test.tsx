@@ -25,7 +25,7 @@ beforeEach(() => {
   mockIPC(() => undefined);
   nodesStore.setState({ nodes: {} });
   workspacesStore.setState({ activeId: "w1", workspaces: [{ id: "w1", kind: "canvas", name: "One" } as unknown as Workspace] });
-  chatViewStore.setState({ open: false, nodeId: null });
+  chatViewStore.setState({ open: false, nodeId: null, asked: 0 });
   select();
   focusNode.mockClear();
 });
@@ -40,7 +40,7 @@ describe("the chat the view opens on", () => {
   it("is the one asked for, else the one selected on the canvas, else the last one shown, else the first", async () => {
     for (const id of ["a", "b", "c"]) await add(id);
     openChatView();
-    expect(chatViewStore.getState()).toEqual({ open: true, nodeId: "a" });
+    expect(chatViewStore.getState()).toMatchObject({ open: true, nodeId: "a" });
     openChatView("b");
     closeChatView();
     openChatView();
