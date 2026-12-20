@@ -6,19 +6,24 @@ import { beginAnew, bringBackCopy, damagedOf, type Damaged } from "@/engine/dama
 import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { AccentButton } from "@/shell/buttons";
+import { Busy } from "./Busy";
 import { useEngineLink } from "./beside/browser/useEngine";
 import { chatMessages } from "./messages";
 
-/** What stops the chats' database, as the engine's link says it now; null when nothing does. */
-export function useDamaged(): Damaged | null {
-  const link = useEngineLink();
-  return link.phase === "blocked" ? damagedOf(link.error) : null;
-}
-
-/** `children`, or, while the chats' database stops the engine, what the person can do about it: every chat waits on that. */
+/**
+ * `children`, or, while the chats' database stops the engine, what the person can do about it: every chat waits on that.
+ * Answered, the engine starts: that is said until it is known how it went, as a chat keeps its last failure till then.
+ */
 export function UnlessDamaged({ children }: { children: ReactNode }) {
-  const damaged = useDamaged();
-  return damaged ? <DamagedPane damaged={damaged} /> : children;
+  const t = useMessages(chatMessages).link;
+  const link = useEngineLink();
+  const damaged = link.phase === "blocked" ? damagedOf(link.error) : null;
+  const [wasDamaged, setWasDamaged] = useState(false);
+  const starting = link.phase === "connecting" && wasDamaged;
+  if (damaged && !wasDamaged) setWasDamaged(true);
+  if (!damaged && wasDamaged && !starting) setWasDamaged(false);
+  if (damaged) return <DamagedPane damaged={damaged} />;
+  return starting ? <Busy text={t.connecting} /> : children;
 }
 
 /**
