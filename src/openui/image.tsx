@@ -72,7 +72,7 @@ export function Picture(props: { path: unknown; alt: unknown; caption?: unknown;
       )}
       {url && !reason && (
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent className="sm:max-w-4xl">
+          <DialogContent centred className="sm:max-w-4xl">
             <DialogHeader>
               <DialogTitle className="truncate text-sm font-medium">{alt || fileName(path)}</DialogTitle>
               <DialogDescription className={cn(!caption && "sr-only")}>{caption || fileName(path)}</DialogDescription>

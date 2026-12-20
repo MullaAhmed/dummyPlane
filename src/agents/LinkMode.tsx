@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
@@ -8,6 +8,7 @@ import { findTerminalAt } from "@/canvas/hitTest";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { messages, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { placeBeside, recentPress, type Box } from "@/lib/nearPress";
 import { FLOAT_INSET, TOP_ROW_HEIGHT } from "@/shell/layout";
 import { nodesStore, terminalOf, useNodes } from "@/store/nodes";
 import { uiStore, useUi } from "@/store/ui";
@@ -202,6 +203,11 @@ export function LinkMode() {
   const list = useRef<HTMLDivElement>(null);
   // What had the keyboard before the list took it.
   const before = useRef<HTMLElement | null>(null);
+  // Beside the button that started the mode (lib/nearPress.ts), following it as the view pans and zooms.
+  const panel = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  // Where it started from when it has no button of its own on screen: a menu's item ("Link a Fleet").
+  const from = useRef<Box | null>(null);
   const ids = useId();
 
   const elements = linking ? (canvasStore.getState().api?.getSceneElements() ?? []) : [];
@@ -214,6 +220,29 @@ export function LinkMode() {
     const back = linkToggleOf(linking) ?? (before.current?.isConnected ? before.current : null);
     back?.focus();
   };
+
+  useLayoutEffect(() => {
+    from.current = linking ? (recentPress()?.box ?? null) : null;
+  }, [linking]);
+
+  useLayoutEffect(() => {
+    if (!linking) return setPlace(null);
+    const update = () => {
+      const box = panel.current;
+      const anchor = linkToggleOf(linking)?.getBoundingClientRect() ?? from.current;
+      if (!box || !anchor) return setPlace(null);
+      const next = placeBeside(anchor, { width: box.offsetWidth, height: box.offsetHeight }, { width: window.innerWidth, height: window.innerHeight });
+      setPlace((now) => (now?.left === next.left && now.top === next.top ? now : next));
+    };
+    update();
+    // The node moves with the view a frame later.
+    const frame = requestAnimationFrame(update);
+    window.addEventListener("resize", update);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", update);
+    };
+  }, [linking, view, candidates.length]);
 
   useEffect(() => {
     setActive(-1);
@@ -344,10 +373,11 @@ export function LinkMode() {
       </div>
       {/* Beside the layer, not in it: a click in the list is no click on the canvas. The hint lets the pointer through, as before. */}
       <div
+        ref={panel}
         data-link-targets
-        className="dp-glass-strong pointer-events-none fixed left-1/2 z-40 w-72 -translate-x-1/2 rounded-lg p-1 text-xs text-dp-text-2"
-        // One floating inset under the tabs, as the mode chip and the lane (shell/layout.ts).
-        style={{ top: TOP_ROW_HEIGHT + FLOAT_INSET }}
+        className="dp-glass-strong pointer-events-none fixed z-40 w-72 rounded-lg p-1 text-xs text-dp-text-2"
+        // With nothing to stand beside, under the tabs, in the middle.
+        style={place ?? { top: TOP_ROW_HEIGHT + FLOAT_INSET, left: "50%", translate: "-50%" }}
       >
         <p id={hintId} className="px-2 py-1">
           {origin === "agent" ? t.link.agentHint : origin === "board" ? t.link.boardHint : t.link.hint}

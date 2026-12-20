@@ -3,6 +3,7 @@ import { toastError } from "@/lib/errorToast";
 import { canvasStore, useCanvas, type CanvasView } from "@/canvas/canvasStore";
 import { groupAt } from "@/canvas/groups";
 import { messages, useMessages } from "@/i18n";
+import { recentPress } from "@/lib/nearPress";
 import { currentWorkArea, useLaneOccupied } from "@/shell/lane";
 import { FLOAT_INSET, TOP_ROW_HEIGHT, workArea, type Insets } from "@/shell/layout";
 import { uiStore, useUi, type Placement } from "@/store/ui";
@@ -63,6 +64,9 @@ export function PlacementGhost() {
 
   useEffect(() => {
     if (!placing) return;
+    // Picked with the pointer: the ghost and its hint start where the pointer is, not across the window.
+    const point = recentPress()?.point;
+    if (point) movePointer(point);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") uiStore.getState().setPlacing(null);
     };
@@ -117,9 +121,9 @@ export function PlacementGhost() {
       {/* Said, not only shown: a launch from the keyboard lands here with nothing under the pointer to look at. */}
       <div
         role="status"
-        className="dp-glass-strong pointer-events-none fixed left-1/2 -translate-x-1/2 rounded-md px-3 py-1 text-xs text-dp-text-2"
-        // One floating inset under the tabs, as the mode chip and the lane (shell/layout.ts).
-        style={{ top: TOP_ROW_HEIGHT + FLOAT_INSET }}
+        className="dp-glass-strong pointer-events-none fixed rounded-md px-3 py-1 text-xs whitespace-nowrap text-dp-text-2"
+        // On the ghost it speaks of, over its top; under the tabs at the highest.
+        style={{ left: Math.max(FLOAT_INSET, rect?.left ?? FLOAT_INSET), top: Math.max(TOP_ROW_HEIGHT + FLOAT_INSET, (rect?.top ?? 0) - 32) }}
       >
         {group ? t.placement.addToGroup(group.name) : fleet ? t.placement.placeFleet : t.placement.placeAgent}
       </div>
