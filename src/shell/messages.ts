@@ -53,6 +53,8 @@ export const shellMessages = defineMessages(
      */
     notification: {
       title: (name: string, state: string) => `${name} · ${state}`,
+      /** The body of one about an agent of a project not on screen: its project first, so a long line never cuts it off. */
+      elsewhere: (project: string, line: string) => `${project} · ${line}`,
       waiting: stateWords.waiting,
       /** A blocked member's wait says what its report says, not Waiting: "Aquaman · Blocked". */
       blocked: stateWords.blocked,

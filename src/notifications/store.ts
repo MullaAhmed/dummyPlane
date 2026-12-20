@@ -4,6 +4,7 @@ import { debounce } from "@/lib/debounce";
 import { onFlushAll } from "@/lib/flush";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
+import { workspaceProjectsStore } from "@/store/workspaceProjects";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { NOTIFICATION_TYPES, onRecord, type NotificationType, type PlaneContext, type Recorded, type ToastKind } from "./capture";
 
@@ -189,7 +190,8 @@ export function planeOf(context: PlaneContext | null): Plane {
   const workspaceId = record?.workspaceId ?? context?.workspaceId ?? onScreen;
   const live = workspaceId ? workspaces.workspaces.find((w) => w.id === workspaceId) : undefined;
   const known = workspaceId ? knownWorkspaces.get(workspaceId) : undefined;
-  const projectId = live?.projectId ?? known?.projectId ?? null;
+  // Rust names a workspace never read here (`lookUpProjects`): the map has it then.
+  const projectId = live?.projectId ?? known?.projectId ?? (workspaceId ? workspaceProjectsStore.getState().projectOf[workspaceId] : undefined) ?? null;
   return {
     projectId,
     workspaceId: workspaceId ?? null,

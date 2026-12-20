@@ -7,11 +7,11 @@ import { nativeNotificationsStore } from "@/app/nativeNotifications";
 import { onFinish, type FinishSignal } from "@/agents/finishes";
 import { hasSpawnedAtWork } from "@/agents/spawnFamily";
 import { MAX_SUMMARY, summaryLine } from "@/agents/summaryLine";
-import { openAgent, type OpenAgent } from "@/agents/waitingAgents";
+import { anyAgent, type OpenAgent } from "@/agents/waitingAgents";
+import { otherProjectName } from "@/agents/waitingElsewhere";
 import { activeTerminalStore } from "@/canvas/activeTerminal";
 import { nodeInSight } from "@/canvas/arrive";
 import { terminalWithKeyboard } from "@/canvas/keyboardFocus";
-import { goToAgent } from "@/commands/goToRun";
 import { memberOf } from "@/mission/store";
 import { messages } from "@/i18n";
 import { deciderTakesTurn } from "@/autonomy/dispatch";
@@ -22,9 +22,11 @@ import { isManagerRecord, nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { shellMessages } from "./messages";
+import { bodyIn } from "./waitingAlert";
 import { newsUnread, trackQuestionToast } from "@/mission/missionToasts";
 import { recordNotification, type ToastKind } from "@/notifications/capture";
 import { NewsMark } from "@/notifications/NewsMark";
+import { reachAgent } from "@/notifications/reachAgent";
 
 /**
  * A turn alerts when the agent worked this long in it, waits for the user left
@@ -119,11 +121,12 @@ const FINISH_KINDS: Record<State, ToastKind> = { done: "success", finished: "pla
  * click comes back to the agent (`./waitingAlert`). Window focused: a notice
  * with Show, unless the user is looking at the agent. The view never moves on
  * its own: a finish asks nothing of the user. Whichever way it goes, the panel
- * keeps it, with the toast's words, read already when the user was looking at the agent.
+ * keeps it, with the toast's words, read already when the user was looking at the agent. An agent of a project not
+ * on screen is told too, its project named (the panel names it on its own).
  */
 async function alert(nodeId: string, state: State, summary: string) {
   if (!finishAlertsStore.getState().enabled || !isMainAgent(nodeId)) return;
-  const agent = openAgent(nodeId);
+  const agent = anyAgent(nodeId);
   if (!agent) return;
   const t = messages(shellMessages).finishAlert;
   const title = messages(shellMessages).notification.title(agent.name, t.states[state]);
@@ -134,11 +137,12 @@ async function alert(nodeId: string, state: State, summary: string) {
   recordNotification({ type: "finished", kind: FINISH_KINDS[state], title, description: said, context: { nodeId: agent.id, workspaceId: agent.workspaceId }, read: looking });
   if (!focused) {
     // Windows shows a title and a body: the fixed line stays there, where nothing else is under the title.
-    if (nativeNotificationsStore.getState().enabled) sendNotification({ title, body: said || t.turnOver, extra: { nodeId, finished: true } });
+    if (nativeNotificationsStore.getState().enabled) sendNotification({ title, body: bodyIn(agent.workspaceId, said || t.turnOver), extra: { nodeId, finished: true } });
     return;
   }
   if (looking) return;
-  const canShow = projectsStore.getState().view === "project";
+  const project = otherProjectName(agent.workspaceId);
+  const description = project === null ? said : said ? messages(shellMessages).notification.elsewhere(project, said) : project;
   // One toast for each agent, its latest word: six turns are not six toasts. Blocked or failed, it stays until the user came to the agent.
   const id = `finish:${nodeId}`;
   const needsUser = state === "blocked" || state === "failed";
@@ -146,9 +150,9 @@ async function alert(nodeId: string, state: State, summary: string) {
   toast(title, {
     id,
     // Given even when there is none: sonner merges a toast into the one it replaces, which would keep the last one's.
-    description: said || undefined,
+    description: description || undefined,
     icon: createElement(NewsMark, { type: "finished", kind: FINISH_KINDS[state] }),
-    action: canShow ? { label: t.show, onClick: () => projectsStore.getState().view === "project" && goToAgent(agent) } : undefined,
+    action: { label: t.show, onClick: () => void reachAgent(agent).catch(warn) },
     duration: needsUser ? Infinity : undefined,
     closeButton: needsUser,
     // Two lines of what it said are enough to know it: the rest is in the agent, one press away.

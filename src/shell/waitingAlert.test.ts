@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onAction, sendNotification, type ActionPerformed } from "@tauri-apps/plugin-notification";
 import { nativeNotificationsStore } from "@/app/nativeNotifications";
-import { goToAgent } from "@/commands/goToRun";
+import { goToAgent, goToNode } from "@/commands/goToRun";
+import { reflectChat } from "@/engine/agentState";
 import { agentActivityStore } from "@/store/agentActivity";
 import { deciderWaitsStore, releaseWait } from "@/store/deciderWaits";
 import { fleetDecisionsStore, type FleetDecision } from "@/store/fleetDecisions";
@@ -23,11 +24,13 @@ const win = vi.hoisted(() => ({
 }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => win }));
 vi.mock("@tauri-apps/plugin-notification", () => ({ onAction: vi.fn(), sendNotification: vi.fn() }));
-vi.mock("@/commands/goToRun", () => ({ goToAgent: vi.fn() }));
+vi.mock("@/commands/goToRun", () => ({ goToAgent: vi.fn(), goToNode: vi.fn(), nodeTarget: vi.fn(() => null) }));
 
 const apply = (nodeId: string, activity: "waiting" | "working") => agentActivityStore.getState().apply({ nodeId, activity, since: 1 });
 const settled = () => new Promise((resolve) => setTimeout(resolve));
 const unregister = vi.fn();
+const realOpen = projectsStore.getState().open;
+const project = (id: string, name: string) => ({ id, name, path: `C:/${name}`, position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 });
 let uninstall: () => void;
 // The notification panel, as boot connects it: a question is kept there, and read once its agent no longer waits.
 let stopRecording: () => void = () => undefined;
@@ -63,6 +66,7 @@ beforeEach(() => {
 afterEach(() => {
   uninstall();
   stopRecording();
+  projectsStore.setState({ open: realOpen });
 });
 
 describe("an autonomous agent's wait the Decider answers", () => {
@@ -150,7 +154,7 @@ describe("the notification panel", () => {
     expect(questions()).toEqual([{ ...asked, read: true }]);
   });
 
-  it("keeps nothing for an agent not waiting in the open project", async () => {
+  it("keeps nothing for an agent that is on no canvas", async () => {
     apply("closed", "waiting");
     await settled();
     expect(questions()).toEqual([]);
@@ -276,12 +280,13 @@ describe("a click on the Windows notification", () => {
     expect(goToAgent).not.toHaveBeenCalled();
   });
 
-  it("only brings the window back at home: no canvas to arrive on", async () => {
-    projectsStore.setState({ view: "home" });
+  it("opens the agent's project from the home screen", async () => {
+    const open = vi.fn(async () => projectsStore.setState({ view: "project" }));
+    projectsStore.setState({ view: "home", open, projects: [project("p1", "Alpha")] });
     apply("batman", "waiting");
     await click("batman");
-    expect(win.setFocus).toHaveBeenCalled();
-    expect(goToAgent).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledWith("p1");
+    expect(goToNode).toHaveBeenCalledWith("w1", "batman", "Batman", true);
   });
 
   it("arrives on an agent that finished, though it does not wait (./finishAlert)", async () => {
@@ -388,5 +393,59 @@ describe("a Fleet that waits on the user's decision", () => {
     await settled();
     expect(questions()).toEqual([]);
     expect(sendNotification).not.toHaveBeenCalled();
+  });
+});
+
+describe("an agent of a project left for another (the user, 2026-12-11: a persistent notification)", () => {
+  const tab = (id: string, projectId: string) => ({ id, projectId, name: "Main", position: 0, pantheon: null, kind: "canvas" as const, folder: null });
+  const open = vi.fn(async () => workspacesStore.setState({ projectId: "p2", workspaces: [tab("w2", "p2")] }));
+
+  beforeEach(() => {
+    projectsStore.setState({ view: "project", open, projects: [project("p1", "Alpha"), project("p2", "example-project")] });
+    // p2 was open before p1: its tab is remembered and its agents still run.
+    workspacesStore.setState({ projectId: "p2", workspaces: [tab("w2", "p2")] });
+    workspacesStore.setState({ projectId: "p1", workspaces: [tab("w1", "p1")] });
+    nodesStore.setState({
+      nodes: {
+        ...nodesStore.getState().nodes,
+        cyborg: { workspaceId: "w2", kind: "terminal", payload: { title: "Cyborg", name: "Cyborg", agent: "claude", cwd: "C:/code", shell: "default", command: "" } },
+      },
+    });
+    terminalStatusStore.setState({ statuses: { batman: { state: "running" }, cyborg: { state: "running" } } });
+  });
+
+  it("is told on Windows, with its project's name, and kept in the panel under its project", async () => {
+    apply("cyborg", "waiting");
+    await settled();
+    expect(sendNotification).toHaveBeenCalledExactlyOnceWith({ title: "Cyborg · Waiting", body: "example-project · Has a question for you", extra: { nodeId: "cyborg" } });
+    expect(notificationsStore.getState().entries.map((e) => [e.title, e.plane.projectId, e.plane.workspaceId])).toEqual([["Cyborg · Waiting", "p2", "w2"]]);
+  });
+
+  it("opens its project, its tab and the agent on a click", async () => {
+    apply("cyborg", "waiting");
+    await click("cyborg");
+    expect(open).toHaveBeenCalledWith("p2");
+    expect(goToNode).toHaveBeenCalledWith("w2", "cyborg", "Cyborg", true);
+    expect(goToAgent).not.toHaveBeenCalled();
+  });
+
+  it("stays quiet while its Decider answers", async () => {
+    deciderWaitsStore.setState({ autonomous: { cyborg: true } });
+    apply("cyborg", "waiting");
+    await settled();
+    expect(sendNotification).not.toHaveBeenCalled();
+    expect(questions()).toEqual([]);
+  });
+
+  it("is told once, whatever project is opened while it waits, a chat of the engine's as a terminal", async () => {
+    apply("batman", "waiting");
+    reflectChat("cyborg", { status: "running", activity: { activity: "waiting", message: "Command: git push" } });
+    await settled();
+    workspacesStore.setState({ projectId: "p2", workspaces: [tab("w2", "p2")] });
+    reflectChat("cyborg", { status: "running", activity: { activity: "waiting", message: "Command: git push" } });
+    workspacesStore.setState({ projectId: "p1", workspaces: [tab("w1", "p1")] });
+    await settled();
+    expect(vi.mocked(sendNotification).mock.calls.map(([sent]) => (sent as { extra?: Record<string, unknown> }).extra?.nodeId)).toEqual(["batman", "cyborg"]);
+    expect(notificationsStore.getState().entries).toHaveLength(2);
   });
 });

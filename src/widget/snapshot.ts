@@ -69,7 +69,8 @@ export function readTarget(raw: unknown): WidgetTarget | null {
 }
 
 export interface SnapshotInput {
-  waiting: readonly WaitingAgent[];
+  /** The agents waiting in every project, each with where it is. */
+  waiting: readonly (WaitingAgent & { plane: NotificationEntry["plane"] })[];
   /** The notifications, newest first. */
   entries: readonly NotificationEntry[];
   sources: PlaneSources;
@@ -86,6 +87,9 @@ export function buildWidgetSnapshot({ waiting, entries, sources, palette, scheme
   const t = messages(notificationsMessages);
   const where = (plane: NotificationEntry["plane"]) => planeText(planeLabel(plane, sources, t.closed), t.noProject);
 
+  // A tab of another project never read here has no name kept: its project alone, never the word for a closed tab.
+  const whereWaits = (plane: NotificationEntry["plane"]) => where(plane.projectId !== sources.projectId && plane.workspaceName === null ? { ...plane, workspaceId: null } : plane);
+
   const waitingIds = new Set(waiting.map((agent) => agent.id));
   const agentRows = waiting.map(
     (agent): WidgetAgentRow => ({
@@ -93,8 +97,7 @@ export function buildWidgetSnapshot({ waiting, entries, sources, palette, scheme
       title: shellNotice.title(agent.name, shellNotice.waiting),
       // What it asks: its own words, else the decision its panel asks, else the fixed line.
       detail: agent.decision ? shellNotice.decision[agent.decision] : agent.message || shellNotice.question,
-      // A waiting agent is always of the open project.
-      where: where({ projectId: sources.projectId, workspaceId: agent.workspaceId, nodeId: agent.id, projectName: null, workspaceName: null }),
+      where: whereWaits(agent.plane),
       since: agent.since,
     }),
   );

@@ -23,7 +23,7 @@ Claude Code is needed for the usage meter and, by default, for the Fleet and mis
 
 ## No Windows notification when an agent has a question
 
-The notice at the bottom left of the window always shows while an agent waits. The Windows notification is only sent when dummyPlane's window is not in focus, only for the open project, and only if **Windows notifications** is on in the settings menu. If it is on and nothing appears, check Windows' notification settings for dummyPlane and that *Focus assist* (Do not disturb) is not hiding them.
+The notice at the bottom left of the window always shows while an agent waits. The Windows notification is only sent when dummyPlane's window is not in focus, for the agents of every project whose agents run, and only if **Windows notifications** is on in the settings menu. If it is on and nothing appears, check Windows' notification settings for dummyPlane and that *Focus assist* (Do not disturb) is not hiding them.
 
 ## The usage meter stays empty
 
