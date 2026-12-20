@@ -1,16 +1,17 @@
 //! What the files of a worktree hold that a removal would lose, keep aside or let go.
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
 use crate::worktrees::safe::{disposable_path, git, git_raw, inventory, status_entries, status_of};
 
 /// How many ignored files an offer names; past it the offer says the list is cut.
-const LISTED: usize = 200;
+pub(super) const LISTED: usize = 200;
 
-/// How many files are walked to size one ignored folder.
-const WALKED: usize = 20_000;
+/// How long one offer may take to size the files it keeps aside: the list is never held up.
+const SIZED_WITHIN: Duration = Duration::from_secs(2);
 
 /// An ignored file or folder that nothing makes again, as the person is shown it before a removal.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,6 +33,8 @@ pub(super) struct Found {
     pub moves: Vec<String>,
     /// The ignored files that are the project folder's own again: they go with the worktree.
     pub copies: Vec<String>,
+    /// The ignored files and folders a build makes again: they go with the worktree.
+    pub rebuildable: Vec<String>,
 }
 
 /// The files git was told to overlook (`update-index --assume-unchanged`, `--skip-worktree`) and that differ all the
@@ -80,19 +83,18 @@ pub(super) fn unsaved(root: &Path, path: &Path) -> Result<Found, String> {
         lost,
         moves,
         copies,
+        rebuildable: made_again(path, &entries),
     })
 }
 
-/// The size of `path` and whether the walk was cut. A link is itself, never what it points to.
-fn size(path: &Path) -> (u64, bool) {
+/// The size of `path` and whether the walk was cut at `until`. A link is itself, never what it points to.
+pub(super) fn size(path: &Path, until: Instant) -> (u64, bool) {
     let mut bytes = 0;
-    let mut left = WALKED;
     let mut ahead = vec![path.to_path_buf()];
     while let Some(next) = ahead.pop() {
-        if left == 0 {
+        if Instant::now() >= until {
             return (bytes, true);
         }
-        left -= 1;
         let Ok(meta) = std::fs::symlink_metadata(&next) else {
             continue;
         };
@@ -108,6 +110,44 @@ fn size(path: &Path) -> (u64, bool) {
     (bytes, false)
 }
 
+/// What a build makes again under the ignored folder `folder`, however deep: it goes with the worktree, though the
+/// folder around it is kept aside.
+fn made_again_under(worktree: &Path, folder: &str, found: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(worktree.join(folder)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        let end = if kind.is_dir() { "/" } else { "" };
+        let child = format!("{folder}{}{end}", entry.file_name().to_string_lossy());
+        if disposable_path(&child) {
+            found.push(child);
+        } else if kind.is_dir() {
+            made_again_under(worktree, &child, found);
+        }
+    }
+}
+
+/// The ignored files and folders of the status `entries` that a build or a tool makes again.
+fn made_again(worktree: &Path, entries: &[(&str, &str)]) -> Vec<String> {
+    let mut found = Vec::new();
+    for (_, file) in entries.iter().filter(|(xy, _)| *xy == "!!") {
+        let link = || {
+            let path = worktree.join(file.trim_end_matches('/'));
+            std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
+        };
+        if disposable_path(file) {
+            found.push(file.to_string());
+        } else if file.ends_with('/') && !link() {
+            made_again_under(worktree, file, &mut found);
+        }
+    }
+    found.sort();
+    found
+}
+
 /// The first `LISTED` ignored files of `found` with their sizes, the kept ones first, and how many there are.
 pub(super) fn ignored(path: &Path, found: &Found) -> (Vec<Ignored>, usize) {
     let all = found
@@ -115,10 +155,11 @@ pub(super) fn ignored(path: &Path, found: &Found) -> (Vec<Ignored>, usize) {
         .iter()
         .map(|file| (file, false))
         .chain(found.copies.iter().map(|file| (file, true)));
+    let until = Instant::now() + SIZED_WITHIN;
     let listed = all
         .take(LISTED)
         .map(|(file, copy)| {
-            let (bytes, at_least) = size(&path.join(file.trim_end_matches('/')));
+            let (bytes, at_least) = size(&path.join(file.trim_end_matches('/')), until);
             Ignored {
                 path: file.clone(),
                 bytes,
