@@ -100,6 +100,10 @@ describe("what agents can reach", () => {
     expect(naming.sort()).toEqual(["library/approve.ts", "library/ipc.ts", "library/mine.ts"]);
   });
 
+  it("takes an approval back from the file of the user's decisions alone", () => {
+    expect([...files].filter((file) => /["'`]library_take_back["'`]/.test(textOf(file)))).toEqual(["library/approve.ts"]);
+  });
+
   it("is told of every screen that decides as the user", () => {
     for (const [module, screens] of Object.entries(SCREENS)) {
       const importers = [...files].filter((file) => !file.startsWith("library/") && named(file).includes(module));

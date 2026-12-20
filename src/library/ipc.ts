@@ -32,6 +32,9 @@ export const setupWaiting = (projectId: string, { folder, program }: SetupPlace 
 /** The folders of the project in which something waits, its own first, with the agents that run in each. */
 export const setupWaitingFolders = (projectId: string) => call<FolderWaits[]>("library_waiting_folders", { projectId });
 
+/** How many of the project's approvals the user gave by a press: none, and there is nothing to take back. */
+export const approvedCount = (projectId: string) => call<number>("library_approved", { projectId });
+
 export const setupTexts = (projectId: string, folder: string | undefined, id: string) => call<SetupText[]>("library_texts", { projectId, folder: folder ?? null, id });
 
 /** The commit that brought some files. Slower than the list: ask for it once the list shows. */

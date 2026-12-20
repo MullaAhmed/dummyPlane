@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { approve, startWithout } from "./approve";
+import { approve, startWithout, takeBack } from "./approve";
 import { setupMessages } from "./setupMessages";
 import { placeKey, useSetup } from "./setupStore";
 import type { SetupWaiting, SetupWaits } from "./types";
@@ -53,6 +53,22 @@ describe("a decision of the user's", () => {
     call.mockRejectedValueOnce(new Error("no"));
     await useSetup.getState().load("p1");
     expect(useSetup.getState().byPlace[placeKey("p1")]).toMatchObject({ status: "error", waiting: waiting(waits("a")) });
+  });
+});
+
+describe("an approval taken back", () => {
+  it("is taken back for the project, and every place of it read here is read again", async () => {
+    call.mockResolvedValue(waiting());
+    await useSetup.getState().load("p1");
+    await useSetup.getState().load("p1", { folder: "C:/w" });
+    await useSetup.getState().load("p2");
+    call.mockReset().mockImplementation((command: string) => Promise.resolve(command === "library_take_back" ? 3 : waiting(waits("a"))));
+
+    await expect(useSetup.getState().takeBack(takeBack, "p1")).resolves.toBe(3);
+
+    expect(call.mock.calls[0]).toEqual(["library_take_back", { projectId: "p1" }]);
+    await vi.waitFor(() => expect(useSetup.getState().byPlace[placeKey("p1", { folder: "C:/w" })]).toEqual({ status: "ready", waiting: waiting(waits("a")) }));
+    expect(call.mock.calls.slice(1).map(([command, args]) => [command, args.projectId, args.folder])).toEqual([["library_waiting", "p1", null], ["library_waiting", "p1", "C:/w"]]);
   });
 });
 

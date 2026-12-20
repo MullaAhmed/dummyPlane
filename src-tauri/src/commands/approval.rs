@@ -75,6 +75,30 @@ pub async fn library_waiting_folders(
     .await
 }
 
+/// How many of the project's approvals the user gave by a press.
+#[tauri::command]
+pub async fn library_approved(app: AppHandle, project_id: String) -> AppResult<usize> {
+    blocking(move || {
+        let (approvals, db) = (app.state::<Approvals>(), app.state::<Db>());
+        approvals
+            .given(&db, &project_id)
+            .map_err(|err| err.to_string())
+    })
+    .await
+}
+
+/// The user takes back what they approved in the project, as a whole: the next start holds back again.
+#[tauri::command]
+pub async fn library_take_back(app: AppHandle, project_id: String) -> AppResult<usize> {
+    blocking(move || {
+        let (approvals, db) = (app.state::<Approvals>(), app.state::<Db>());
+        approvals
+            .take_back(&db, &project_id)
+            .map_err(|err| err.to_string())
+    })
+    .await
+}
+
 /// What approving one thing that waits, or one item of the Library with all it names, would approve: each file or setting
 /// of it that is not approved, as it was approved and as it is.
 #[tauri::command]

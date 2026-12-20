@@ -252,6 +252,8 @@ pub fn run() {
             commands::notes::notes_remove,
             commands::approval::library_waiting,
             commands::approval::library_waiting_folders,
+            commands::approval::library_approved,
+            commands::approval::library_take_back,
             commands::approval::library_texts,
             commands::approval::library_origin,
             commands::approval::library_approve,
