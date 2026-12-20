@@ -32,11 +32,13 @@ export const allChangesOfChat = (nodeId: string, ignoreWhitespace: boolean): Pro
 export async function restoreListOfChat(nodeId: string, messageId: string): Promise<Read<RestoreList>> {
   const chat = chatOf(nodeId);
   const target = rewindable(chat)[messageId];
-  if (!target?.files) return { ok: false, message: "The files of this message cannot be restored", reason: "no-checkpoint" };
-  const worktreePath = chat.records.thread?.worktreePath;
+  const at = chat.records.thread?.worktreePath;
+  const worktreePath = typeof at === "string" ? at : null;
+  // A chat with no worktree of its own restores nothing whatever its checkpoints: that is the reason to say, below.
+  if (!target || (worktreePath !== null && !target.files)) return { ok: false, message: "The files of this message cannot be restored", reason: "no-checkpoint" };
   return readRestoreList(engineLink.connection, {
     threadId: threadOf(nodeId),
-    worktreePath: typeof worktreePath === "string" ? worktreePath : null,
+    worktreePath,
     toTurn: turnAt(chat, target.to.checkpointId),
     latestTurn: latestTurn(nodeId),
   });
