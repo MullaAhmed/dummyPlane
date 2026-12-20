@@ -9,6 +9,7 @@ import { dropFiles, filesToSend, forgetFiles, giveBackFiles } from "./chatFiles"
 import { waitingOn } from "./chatView";
 import { modeSettings } from "./chatMode";
 import { chatKit, ensureProject, modelSelection } from "./engine";
+import { chatChoices } from "./together/choices";
 import { workplaceOf, type Workplace } from "./workplace";
 import { followStream } from "./follow";
 import { engineGetting } from "./getting";
@@ -418,7 +419,8 @@ async function launch(live: Live, message: Outgoing, how: How): Promise<void> {
   let had = false;
   const payload = terminalOf(nodesStore.getState().nodes[session.nodeId]);
   // Its kit first: no chat starts without the guard it brings.
-  const launching = chatKit(connection, session.nodeId, session.cwd, payload?.role === "manager")
+  const launching = chatChoices(session.nodeId, payload)
+    .then((choices) => chatKit(connection, session.nodeId, session.cwd, payload?.role === "manager", choices))
     .then(async (instance) => {
       await connection.call("orchestration.launchThread", {
         commandId: message.commandId,
@@ -512,6 +514,8 @@ async function handOver(nodeId: string, message: SentMessage, how: How): Promise
  * went (a file still going up holds the message), or when it did not arrive: all of it is then back in the field, or stays in the chat as not sent when something else is being written.
  */
 export async function sendDraft(nodeId: string, how: How = {}): Promise<boolean> {
+  // Removed from this PC: this message asks for the engine again, and goes once the chat can talk.
+  if (chatStore.getState().links[nodeId]?.state === "removed" && !(await backAgain(nodeId))) return false;
   const live = ready(nodeId);
   const nothing = () => !filesToSend(nodeId) || (!sendingOf(nodeId).field.text.trim() && filesToSend(nodeId)?.length === 0);
   if (!live || nothing()) return false;
@@ -565,10 +569,33 @@ export async function sendChat(nodeId: string, text: string, how: How = {}): Pro
 /** How long a line waits for its chat to be able to talk: past it, its sender keeps it. */
 const LINE_WAIT = 60_000;
 
+/** Asks for the removed engine again. True once the chat can talk, however long the download takes. */
+function backAgain(nodeId: string): Promise<boolean> {
+  const standing = () => {
+    const state = chatStore.getState().links[nodeId]?.state;
+    if (state === "ready") return true;
+    return state === undefined || state === "gone" || FAILED.has(state) ? false : null;
+  };
+  // Nothing else does: an open chat is no new one.
+  engineLink.want();
+  const now = standing();
+  if (now !== null) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const unhear = chatStore.subscribe(() => {
+      const reached = standing();
+      if (reached === null) return;
+      unhear();
+      resolve(reached);
+    });
+  });
+}
+
 /** The chat can talk, opened first if nobody did: false when it cannot be reached, or took too long. */
 function reachable(nodeId: string): Promise<boolean> {
   const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
   if (!sessions.has(nodeId) && payload) openChat(nodeId, payload);
+  // A line is a message too: it asks for a removed engine again.
+  if (chatStore.getState().links[nodeId]?.state === "removed") engineLink.want();
   const standing = () => {
     const state = chatStore.getState().links[nodeId]?.state;
     return state === "connecting" || state === "reconnecting" ? null : state === "ready";

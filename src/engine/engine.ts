@@ -1,4 +1,4 @@
-import { engineChatKit, engineGet, engineStart, engineSweepKits, type EngineInfo, type KitFiles } from "@/ipc/engine";
+import { engineChatKit, engineGet, engineStart, engineSweepKits, type EngineInfo, type KitChoices, type KitFiles } from "@/ipc/engine";
 import { connectEngine } from "./client";
 import { messageOf, type EngineConnection, type EngineStream } from "./connection";
 import { engineGetting } from "./getting";
@@ -90,11 +90,12 @@ const launching = new Set<string>();
 let swept = false;
 
 /**
- * A kit's launch arguments (`--plugin-dir`: its project's skills, the folder there whether or not it holds any). They
- * do not change during a run: the engine would close every chat of the instance.
+ * A kit's launch arguments (`--plugin-dir`: its project's skills, the folder there whether or not it holds any;
+ * `--mcp-config`: the servers chosen, read alone). They do not change during a run: the engine would close every chat
+ * of the instance.
  */
-export const kitArgs = ({ settings, prompt, plugins }: KitFiles) =>
-  `--settings ${launchArg(settings)} --append-system-prompt-file ${launchArg(prompt)} --plugin-dir ${launchArg(plugins)}`;
+export const kitArgs = ({ settings, prompt, plugins, mcp }: KitFiles) =>
+  `--settings ${launchArg(settings)} --append-system-prompt-file ${launchArg(prompt)} --plugin-dir ${launchArg(plugins)}${mcp ? ` --mcp-config ${launchArg(mcp)} --strict-mcp-config` : ""}`;
 
 const claudeInstance = (instanceId: string, launchArgs: string) => ({ operation: "upsert", instanceId, instance: { driver: "claudeAgent", config: { launchArgs } } });
 
@@ -109,8 +110,8 @@ async function registerKit(connection: EngineConnection, kit: KitFiles) {
 }
 
 /** The instance node `nodeId`'s chat is to be launched on: its kit, written and registered. */
-export async function chatKit(connection: EngineConnection, nodeId: string, cwd: string, manager: boolean): Promise<string> {
-  const kit = await engineChatKit(nodeId, cwd, manager);
+export async function chatKit(connection: EngineConnection, nodeId: string, cwd: string, manager: boolean, choices: KitChoices = {}): Promise<string> {
+  const kit = await engineChatKit(nodeId, cwd, manager, choices);
   launching.add(kit.instanceId);
   await registerKit(connection, kit);
   return kit.instanceId;

@@ -45,7 +45,11 @@
         "installMode": "currentUser",
         "languages": [
           "English"
-        ]
+        ],
+        "installerHooks": "nsis/hooks.nsh",
+        "customLanguageFiles": {
+          "English": "nsis/English.nsh"
+        }
       }
     },
     "createUpdaterArtifacts": true
