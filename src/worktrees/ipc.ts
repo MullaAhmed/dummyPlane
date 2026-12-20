@@ -14,6 +14,17 @@ export type Reason =
   | { kind: "unreadable"; what: string }
   | { kind: "mainBranch" | "detached" | "locked" | "underWay" | "submodules" | "holdsWorktree" | "changed" };
 
+/** An ignored file or folder nothing rebuilds. */
+export interface Ignored {
+  /** Inside the worktree; a folder ends in `/`. */
+  path: string;
+  bytes: number;
+  /** A folder too large to size whole: `bytes` or more. */
+  atLeast: boolean;
+  /** The same as in the project folder: it goes with the worktree. The others are kept aside. */
+  copy: boolean;
+}
+
 export interface Offer {
   name: string;
   path: string;
@@ -21,8 +32,11 @@ export interface Offer {
   head: string | null;
   /** False when nothing was ever committed on the branch: not to be called merged. */
   committed: boolean;
-  /** Ignored files nothing makes again, which a removal keeps aside. */
-  moves: string[];
+  /** To show before a removal, each by name and size: the kept ones first. */
+  ignored: Ignored[];
+  ignoredCount: number;
+  /** The list is cut: say so. Those it leaves out are kept aside too. */
+  ignoredCut: boolean;
   /** Empty: the worktree may be removed. */
   reasons: Reason[];
 }
