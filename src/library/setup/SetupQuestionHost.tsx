@@ -66,8 +66,9 @@ export function SetupQuestionHost() {
   if (!asked) return null;
   const project = projectsStore.getState().projects.find(({ id }) => id === asked.place.projectId)?.name ?? "";
   // A question that cannot be drawn is no answer: nothing starts, and it is said, as the start waits on it.
+  const notShown = asked.place.message ? setupMessages.questionNotSent : setupMessages.questionFailed;
   const failed = () => {
-    toastError(asked.place.message ? setupMessages.questionNotSent : setupMessages.questionFailed);
+    toastError(notShown);
     asked.answer("cancelled");
   };
   return (

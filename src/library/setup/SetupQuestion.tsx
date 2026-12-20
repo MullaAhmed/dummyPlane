@@ -31,6 +31,7 @@ export default function SetupQuestion({ project, place, waiting: first, onAnswer
   const [busy, setBusy] = useState(false);
   const cancel = useRef<HTMLButtonElement>(null);
   const program = AGENTS[place.program].label;
+  const notKept = place.message ? t.decideNotSent : t.decideFailed;
   const wholeOnly = ALL_OR_NOTHING.includes(place.program);
   const shown = waiting.waits.filter((one) => !one.declined);
   const approvable = shown.filter(canApprove);
@@ -49,7 +50,7 @@ export default function SetupQuestion({ project, place, waiting: first, onAnswer
       if (decided.status === "done" && !decided.saved) toast.warning(t.notSaved);
       onAnswer("start");
     } catch (error) {
-      toastError(place.message ? t.decideNotSent : t.decideFailed, { error });
+      toastError(notKept, { error });
     } finally {
       setBusy(false);
     }
