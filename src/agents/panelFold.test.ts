@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { editPanelStore, foldEditPanel, openEditPanel } from "@/canvas/editPanel";
+import { chatViewStore } from "@/chat/chatViewStore";
 import { gitWindowStore } from "@/git/gitWindowStore";
 import { reviewStore } from "@/review/reviewStore";
 import { workspacesStore } from "@/store/workspaces";
@@ -44,7 +45,7 @@ afterEach(() => {
 });
 
 describe("the Agents panel while a work window is open", () => {
-  it("counts the review panel, the git window, Code Studio, Notes, the Settings tab and an output's, and nothing else", () => {
+  it("counts the review panel, the git window, Code Studio, Notes, the Settings tab, an output's and the chat view, and nothing else", () => {
     expect(workWindowOpen()).toBe(false);
     reviewStore.getState().open("t1");
     expect(workWindowOpen()).toBe(true);
@@ -58,9 +59,16 @@ describe("the Agents panel while a work window is open", () => {
     expect(workWindowOpen()).toBe(true);
     goTo("settings");
     expect(workWindowOpen()).toBe(true);
-    expect(openWorkWindows()).toEqual({ review: false, git: false, code: false, notes: false, settings: true, output: false });
+    expect(openWorkWindows()).toEqual({ review: false, git: false, code: false, notes: false, settings: true, output: false, chat: false });
     goTo("canvas");
     expect(workWindowOpen()).toBe(false);
+    chatViewStore.setState({ open: true });
+    expect(workWindowOpen()).toBe(true);
+    // Over another tab the chat view is not on screen, though it comes back with the canvas.
+    goTo("notes");
+    expect(openWorkWindows()).toMatchObject({ notes: true, chat: false });
+    goTo("canvas");
+    chatViewStore.setState({ open: false });
     goTo(null);
     expect(workWindowOpen()).toBe(false);
   });
@@ -72,6 +80,7 @@ describe("the Agents panel while a work window is open", () => {
     ["Notes", () => goTo("notes"), () => goTo("canvas")],
     ["the Settings tab", () => goTo("settings"), () => goTo("canvas")],
     ["an output's tab", () => goTo("output"), () => goTo("canvas")],
+    ["the chat view", () => chatViewStore.setState({ open: true }), () => chatViewStore.setState({ open: false })],
   ])("folds for %s and comes back when it closes", (_name, open, close) => {
     start(true);
     open();
@@ -257,6 +266,7 @@ describe("a terminal's Edit panel, which stands beside its node, not in the lane
     ["Notes", () => goTo("notes"), () => goTo("canvas")],
     ["the Settings tab", () => goTo("settings"), () => goTo("canvas")],
     ["an output's tab", () => goTo("output"), () => goTo("canvas")],
+    ["the chat view", () => chatViewStore.setState({ open: true }), () => chatViewStore.setState({ open: false })],
   ])("folds the Edit panel when %s opens, which would hide it, and leaves it folded when it closes", (_name, open, close) => {
     start(true);
     openEditPanel("t1");

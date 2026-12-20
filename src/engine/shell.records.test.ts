@@ -25,3 +25,27 @@ describe("the engine's whole rows", () => {
     expect([Object.keys(gone.records), gone.archived]).toEqual([["b"], {}]);
   });
 });
+
+describe("the engine's projects", () => {
+  const project = (id: string, more = {}) => ({ id, title: id, workspaceRoot: `C:/Work/${id}`, scripts: [], ...more });
+  const held = (id: string, more = {}) => ({ id, title: id, workspaceRoot: `C:/Work/${id}`, ...more });
+  const first = applyShellItem(emptyShell, { kind: "snapshot", snapshot: { snapshotSequence: 1, threads: [], projects: [project("one"), project("two")] } });
+
+  it("come with the full list, and follow each change", () => {
+    expect(first.projects).toEqual({ one: held("one"), two: held("two") });
+    const renamed = applyShellItem(first, { kind: "project.updated", sequence: 2, project: project("one", { title: "Example" }) });
+    expect([renamed.projects.one, renamed.sequence]).toEqual([held("one", { title: "Example" }), 2]);
+    const gone = applyShellItem(renamed, { kind: "project.removed", sequence: 3, projectId: "one" });
+    expect(gone.projects).toEqual({ two: held("two") });
+  });
+
+  it("keep their object when nothing shown of them changed", () => {
+    expect(applyShellItem(first, { kind: "project.updated", sequence: 2, project: project("one", { scripts: ["x"] }) }).projects).toBe(first.projects);
+    expect(applyShellItem(first, { kind: "snapshot", snapshot: { snapshotSequence: 5, threads: [], projects: [project("one"), project("two")] } }).projects).toBe(first.projects);
+  });
+
+  it("are left as they are by a change that cannot be read, which is passed all the same", () => {
+    const next = applyShellItem(first, { kind: "project.updated", sequence: 2, project: { id: "three" } });
+    expect([next.projects, next.sequence]).toEqual([first.projects, 2]);
+  });
+});
