@@ -20,6 +20,7 @@ mod sync;
 mod tickets;
 mod tokens;
 mod widget;
+mod worktrees;
 
 use std::time::Duration;
 
