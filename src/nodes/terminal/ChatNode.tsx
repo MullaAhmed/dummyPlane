@@ -7,6 +7,7 @@ import { useEntrance } from "@/canvas/entranceSignal";
 import { ChatCard } from "@/chat/ChatCard";
 import { openChatView } from "@/chat/chatViewStore";
 import { chatWord } from "@/chat/chatWord";
+import { useHasKeyboard, useSeen } from "@/chat/useSeen";
 import { chatMessages } from "@/chat/messages";
 import type { ChatShown } from "@/chat/shown";
 import { useChatActions, useChatShown } from "@/chat/useChatShown";
@@ -50,6 +51,8 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
     if (!root || !canvas) return;
     return keepChatWheel(root, () => scrollRef.current, canvas);
   }, []);
+
+  useSeen(payload.engine?.threadId, useHasKeyboard(rootRef));
 
   const header = <ChatHeader nodeId={nodeId} payload={payload} shown={shown} />;
   return (

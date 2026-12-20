@@ -208,16 +208,19 @@ function Section({ section: { id, count, blocks }, row }: { section: ListedSecti
   );
 }
 
-/** The changes most made to several chats, in words; the rest in the menu beside them. */
-const TOGETHER: readonly MenuId[] = ["settle", "unsettle", "unsnooze", "pin", "unpin", "archive", "unarchive"];
-const AT_ONCE = 3;
+/** The changes most made to several chats, in words, the rest in the menu beside them. Of a change and its opposite, the first one that applies. */
+const TOGETHER: readonly (readonly MenuId[])[] = [
+  ["settle", "unsettle"],
+  ["pin", "unpin"],
+  ["archive", "unarchive"],
+];
 
 /** What is done to the picked chats together. Each button acts on those of them it can change. */
 function PickedBar({ ids, shown, clear, change, ask }: { ids: readonly string[]; shown: ChatListShown; clear: () => void } & MenuActions) {
   const t = useMessages(chatListMessages);
   const items = shown.menuOf(ids);
   const snooze = items.find(({ id, disabled }) => id === "snooze" && disabled === null);
-  const quick = items.filter(({ id, disabled }) => TOGETHER.includes(id) && disabled === null).slice(0, AT_ONCE);
+  const quick = TOGETHER.flatMap((pair) => pair.flatMap((id) => items.find((item) => item.id === id && item.disabled === null) ?? []).slice(0, 1));
   return (
     <footer data-picked-bar="" className="flex shrink-0 flex-col gap-1 border-t border-dp-line p-2">
       <div className="flex items-center justify-between pl-2">

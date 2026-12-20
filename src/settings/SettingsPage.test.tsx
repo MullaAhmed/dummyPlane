@@ -208,7 +208,7 @@ describe("the floating page, with no project open", () => {
       expect(source).toContain("style={{ top: LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: home ? FLOAT_INSET : place.right }}");
       const view = readSource("shell/ProjectView.tsx");
       // `covered`: this page, or the chat view.
-      expect(view).toContain("const covered = settingsOpen || chatOnScreen !== null;");
+      expect(view).toContain("const covered = settingsOpen || chat.open;");
       expect(view).toContain("{canvas && !covered && <ToolRail />}");
       // The command bar keeps a draft being written: hidden, not unmounted, as are the git chip and the zoom.
       expect(view.match(/hidden=\{covered\}/g)).toHaveLength(3);
