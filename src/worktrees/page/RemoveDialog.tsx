@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { QuietButton } from "@/shell/buttons";
@@ -12,9 +13,16 @@ import { mayGoFor } from "./view";
  * that. Cancel has the keyboard first. `yes` gets the very offers drawn here, which the app then checks again.
  */
 export function RemoveDialog({ chosen, offers, sizes, yes, close }: { chosen: Offer[]; offers: Offers; sizes: WorktreesRead["sizes"]; yes: (chosen: Offer[]) => void; close: () => void }) {
+  const cancel = useRef<HTMLButtonElement>(null);
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent showCloseButton={false} data-remove-worktrees="" className="flex max-h-[85vh] flex-col sm:max-w-lg">
+      <DialogContent showCloseButton={false} data-remove-worktrees=""
+        // The list can be scrolled by keyboard, so it would be first: the safe answer is.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          cancel.current?.focus();
+        }}
+        className="flex max-h-[85vh] flex-col sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t.confirm.title(chosen.length)}</DialogTitle>
           <DialogDescription>{t.confirm.body}</DialogDescription>
@@ -34,7 +42,7 @@ export function RemoveDialog({ chosen, offers, sizes, yes, close }: { chosen: Of
           ))}
         </ul>
         <DialogFooter>
-          <QuietButton onClick={close}>{t.confirm.cancel}</QuietButton>
+          <QuietButton ref={cancel} onClick={close}>{t.confirm.cancel}</QuietButton>
           <Button
             variant="destructive"
             size="lg"

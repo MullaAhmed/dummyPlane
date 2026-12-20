@@ -10,13 +10,14 @@ import { errorText } from "@/lib/format";
 import { EmptyPane, GROUP_HEADING, SECTION_TAB_PANEL, SectionTabs } from "@/settings/parts";
 import { QuietButton } from "@/shell/buttons";
 import { useProjects } from "@/store/projects";
-import type { Offer, Offers } from "../ipc";
+import { worktreesFolder } from "../folders";
+import type { Offer, Offers, ProjectFile } from "../ipc";
 import { resolveSettings, worktreeSettingsStore } from "../projectSettings";
 import { diskSize, worktreesMessages as t } from "./messages";
-import { NewWorktrees, useProjectFile } from "./NewWorktrees";
+import { NewWorktrees, useProjectFile, type Asked } from "./NewWorktrees";
 import { endedWords, putAway, removalStore, removeWorktrees, type RemovalState } from "./removal";
 import { RemoveDialog } from "./RemoveDialog";
-import { useWorktrees } from "./useWorktrees";
+import { useWorktrees, type WorktreesRead } from "./useWorktrees";
 import { CHATS_UNREAD, keptFor, worktreesView } from "./view";
 import { WorktreeRow } from "./WorktreeRow";
 
@@ -34,7 +35,6 @@ export default function WorktreesSection() {
 }
 
 function OfProject({ project }: { project: string }) {
-  const [tab, setTab] = useState<"list" | "fresh">("list");
   const stored = useStore(worktreeSettingsStore, (s) => s.stored);
   const file = useProjectFile(project);
   useEffect(() => {
@@ -43,7 +43,14 @@ function OfProject({ project }: { project: string }) {
   }, []);
   // The branch "main has all of it" is asked of may come from the project's file: the list waits for it.
   if (file.reading) return <EmptyState grace>{t.reading}</EmptyState>;
-  const { settings } = resolveSettings(stored, project, file.value ?? {});
+  return <Tabs project={project} base={resolveSettings(stored, project, file.value ?? {}).settings.baseBranch} file={file} />;
+}
+
+function Tabs({ project, base, file }: { project: string; base: string; file: Asked<ProjectFile> }) {
+  const [tab, setTab] = useState<"list" | "fresh">("list");
+  const worktrees = useWorktrees(project, base);
+  const last = useStore(removalStore, (s) => (s.state?.project === project ? s.state : null));
+  const removing = last !== null && last.running > 0;
   return (
     <SectionTabs
       value={tab}
@@ -52,10 +59,19 @@ function OfProject({ project }: { project: string }) {
         { value: "list", label: t.tabs.list },
         { value: "fresh", label: t.tabs.fresh },
       ]}
-      aside={tab === "list" && <span className="text-xs text-dp-text-2">{t.nothingByItself}</span>}
+      aside={
+        tab === "list" && (
+          <span className="flex items-center gap-3 text-xs text-dp-text-2">
+            {t.nothingByItself}
+            <QuietButton size="sm" disabled={worktrees.reading || removing} onClick={worktrees.look}>
+              {worktrees.reading ? t.looking : t.again}
+            </QuietButton>
+          </span>
+        )
+      }
     >
       <PanelTabsContent value="list" className={SECTION_TAB_PANEL}>
-        <List key={settings.baseBranch} project={project} base={settings.baseBranch} />
+        <List project={project} base={base} worktrees={worktrees} last={last} />
       </PanelTabsContent>
       <PanelTabsContent value="fresh" className={SECTION_TAB_PANEL}>
         <NewWorktrees project={project} file={file} />
@@ -64,9 +80,7 @@ function OfProject({ project }: { project: string }) {
   );
 }
 
-function List({ project, base }: { project: string; base: string }) {
-  const { offers, reading, error, sizes, look } = useWorktrees(project, base);
-  const last = useStore(removalStore, (s) => (s.state?.project === project ? s.state : null));
+function List({ project, base, worktrees: { offers, reading, error, sizes, look }, last }: { project: string; base: string; worktrees: WorktreesRead; last: RemovalState | null }) {
   const removing = last !== null && last.running > 0;
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState<Offer[] | null>(null);
@@ -90,24 +104,20 @@ function List({ project, base }: { project: string; base: string }) {
       if (!next.delete(path)) next.add(path);
       return next;
     });
-  const freed = chosen.reduce((sum, { path }) => sum + (sizes[path] && sizes[path] !== "failed" ? sizes[path].bytes : 0), 0);
+  const measured = chosen.flatMap(({ path }) => (sizes[path] && sizes[path] !== "failed" ? [sizes[path]] : []));
+  const freed = measured.reduce((sum, { bytes }) => sum + bytes, 0);
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
       {last && <Ended state={last} offers={offers} />}
       {error !== null && <InlineProblem place="band" title={t.failed} error={errorText(error)} />}
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-          {view.forAll && (
-            <div role="status" data-worktrees-notice="" className="w-full rounded-lg border border-dp-line p-3 text-(length:--text-ui) leading-5">
-              <p className="text-dp-text">{view.forAll === CHATS_UNREAD ? t.chatsUnread : t.allUnread(view.forAll)}</p>
-              {view.forAll === CHATS_UNREAD && <p className="text-dp-text-2">{t.chatsUnreadNext}</p>}
-            </div>
-          )}
-          <QuietButton size="sm" disabled={reading || removing} onClick={look} className="-ml-2">
-            {reading ? t.looking : t.again}
-          </QuietButton>
-        </div>
-        {offers.worktrees.length === 0 && <EmptyPane icon={FolderGit2} title={t.none} data-worktrees-none="">{t.noneHint(`${project.replace(/\\/g, "/")}.worktrees`)}</EmptyPane>}
+        {view.forAll && (
+          <div role="status" data-worktrees-notice="" className="mb-6 rounded-lg border border-dp-line p-3 text-(length:--text-ui) leading-5">
+            <p className="text-dp-text">{view.forAll === CHATS_UNREAD ? t.chatsUnread : t.allUnread(view.forAll)}</p>
+            {view.forAll === CHATS_UNREAD && <p className="text-dp-text-2">{t.chatsUnreadNext}</p>}
+          </div>
+        )}
+        {offers.worktrees.length === 0 && <EmptyPane icon={FolderGit2} title={t.none} data-worktrees-none="">{t.noneHint(worktreesFolder(project))}</EmptyPane>}
         <Group
           id="removable"
           title={t.groups.removable}
@@ -133,7 +143,7 @@ function List({ project, base }: { project: string; base: string }) {
       {chosen.length > 0 && !removing && (
         <div data-picked-worktrees="" className="flex shrink-0 flex-wrap items-center gap-2 border-t border-dp-line px-6 py-3">
           <p className="mr-auto text-(length:--text-ui) text-dp-text">
-            <Figures text={[t.picked(chosen.length), ...(freed > 0 ? [t.frees(diskSize(freed), false)] : [])].join(" · ")} />
+            <Figures text={[t.picked(chosen.length), ...(freed > 0 ? [t.frees(diskSize(freed), measured.some(({ atLeast }) => atLeast))] : [])].join(" · ")} />
           </p>
           <QuietButton size="sm" onClick={() => setPicked(new Set())}>
             {t.clear}

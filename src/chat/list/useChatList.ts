@@ -23,6 +23,7 @@ import { currentWorkArea } from "@/shell/lane";
 import { terminalOf, useNodes, type NodeRecord } from "@/store/nodes";
 import { useProjects } from "@/store/projects";
 import { ownFolder } from "@/store/workspaceFolder";
+import { askFresh } from "@/worktrees/fresh/freshStore";
 import { isCanvas, useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
 import { openChatView } from "../chatViewStore";
 import { closeCardsOf } from "../closeCards";
@@ -154,6 +155,7 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
       open: (id) => void open(id, latest.current),
       change: (ids, change) => void apply(ids, change),
       newChat: () => void startChat(),
+      newWorktreeChat: askFresh,
       setQuery,
       showOlder: () => setSettledShown((count) => count + SETTLED_PAGE),
       showArchive: (wanted) => {

@@ -135,6 +135,19 @@ function Row({ item, index, focusable, now }: { item: Item; index: number; focus
   );
 }
 
+/** The waits the Decider holds now, read from the agents' own activity: live, kept in no history. */
+function useDeciding(): DeciderRow[] {
+  const nodes = useNodes((s) => s.nodes);
+  const statuses = useStore(terminalStatusStore, (s) => s.statuses);
+  const activities = useStore(agentActivityStore, (s) => s.activities);
+  const waits = useStore(deciderWaitsStore);
+  const projectOf = useStore(workspaceProjectsStore, (s) => s.projectOf);
+  return useMemo(() => withTheDecider(nodes, statuses, activities, waits, projectOf), [nodes, statuses, activities, waits, projectOf]);
+}
+
+/** Whether the Decider's live row stands in place of this one: one row per agent. */
+const replaced = (entry: NotificationEntry, held: ReadonlySet<string>) => entry.type !== "change" && !entry.standalone && entry.plane.nodeId !== null && held.has(entry.plane.nodeId);
+
 /** The panel's content: the sections (or the changes) and the actions. Mounted only while the panel is open. */
 function Panel({ onGo, onDecider, onClose }: { onGo: (entry: NotificationEntry) => void; onDecider: (row: DeciderRow) => void; onClose: () => void }) {
   const t = useMessages(notificationsMessages);
@@ -142,11 +155,7 @@ function Panel({ onGo, onDecider, onClose }: { onGo: (entry: NotificationEntry) 
   const workspaces = useWorkspaces((s) => s.workspaces);
   const openProjectId = useWorkspaces((s) => s.projectId);
   const projects = useProjects((s) => s.projects);
-  const nodes = useNodes((s) => s.nodes);
-  const statuses = useStore(terminalStatusStore, (s) => s.statuses);
-  const activities = useStore(agentActivityStore, (s) => s.activities);
-  const waits = useStore(deciderWaitsStore);
-  const projectOf = useStore(workspaceProjectsStore, (s) => s.projectOf);
+  const deciding = useDeciding();
   // What the person waits on, a Fleet's decisions included: a question read is not a question answered.
   const person = useActivities();
   const now = useNow(30_000);
@@ -164,10 +173,9 @@ function Panel({ onGo, onDecider, onClose }: { onGo: (entry: NotificationEntry) 
     return several && plane.projectId !== null ? planeLabel(plane, sources, t.closed).workspace : null;
   };
 
-  const deciding = useMemo(() => withTheDecider(nodes, statuses, activities, waits, projectOf), [nodes, statuses, activities, waits, projectOf]);
   const held = new Set(deciding.map((row) => row.nodeId));
   // One row per agent: what the Decider holds is its latest word, whatever was kept before.
-  const listed = entries.filter((e) => (filter === "changes" ? e.type === "change" : e.type !== "change" && !(e.plane.nodeId !== null && !e.standalone && held.has(e.plane.nodeId))));
+  const listed = entries.filter((e) => (filter === "changes" ? e.type === "change" : e.type !== "change" && !replaced(e, held)));
   const several = new Set(listed.filter((e) => e.plane.projectId === openProjectId).map((e) => e.plane.workspaceId)).size > 1;
 
   const itemOf = (entry: NotificationEntry, asks: boolean): Item => ({
@@ -300,7 +308,10 @@ function Panel({ onGo, onDecider, onClose }: { onGo: (entry: NotificationEntry) 
               const news = section.items.filter((item) => item.unread).length;
               return (
                 <section key={section.id} data-section={section.id} aria-label={news > 0 ? t.sectionUnread(name, news) : name}>
-                  <SectionHead aria-hidden title={name} count={section.items.length} className="px-2 pt-1 pb-1" />
+                  {/* The section's name says it: a reader would hear the count alone beside a hidden heading. */}
+                  <div aria-hidden>
+                    <SectionHead title={name} count={section.items.length} className="px-2 pt-1 pb-1" />
+                  </div>
                   <ul className="flex flex-col gap-0.5">
                     {section.items.map((item, i) => (
                       <Row key={item.key} item={item} index={first + i} focusable={first + i === focusable} now={now} />
@@ -325,7 +336,9 @@ function Panel({ onGo, onDecider, onClose }: { onGo: (entry: NotificationEntry) 
  */
 export function NotificationsButton() {
   const t = useMessages(notificationsMessages);
-  const unread = useNotifications((s) => unreadCount(s.entries));
+  // The pip counts what the list shows: not what a wait the Decider holds stands in place of.
+  const held = new Set(useDeciding().map((row) => row.nodeId));
+  const unread = useNotifications((s) => unreadCount(s.entries.filter((e) => !replaced(e, held))));
   const open = useStore(notificationPanelStore, (s) => s.open);
   // Closed by a choice: the view goes to the plane, and the keyboard with it, not back to the bell.
   const leaving = useRef(false);
