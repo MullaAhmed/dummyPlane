@@ -1,3 +1,4 @@
+import type { Attachment } from "@/engine/attachments";
 import type { FeedRow } from "@/engine/feed";
 import type { ChatLink } from "@/engine/chatStore";
 import type { ChatPhase, QueuedMessage } from "@/engine/reducer";
@@ -43,6 +44,8 @@ export interface ChatShown {
   queued: readonly QueuedMessage[];
   errors: readonly string[];
   draft: string;
+  /** What goes with the message being written. */
+  files: readonly Attachment[];
   /** The model of its next turns. */
   model: string;
 }
@@ -52,6 +55,9 @@ export interface ChatActions {
   setDraft: (text: string) => void;
   /** Sends the draft: behind the work under way, or handed to it (`steer`). */
   send: (how?: { steer?: boolean }) => void;
+  attach: (files: readonly File[]) => void;
+  retryFile: (id: string) => void;
+  removeFile: (id: string) => void;
   stop: () => void;
   setModel: (model: string) => void;
   /** `acceptForSession`: this kind of thing, for the rest of the chat. */

@@ -11,6 +11,7 @@ import { StatusDot, type DotState } from "@/nodes/terminal/StatusDot";
 import type { StepState } from "@/nodes/steps";
 import { Markdown } from "@/openui/plainParts";
 import { HintedButton } from "@/shell/buttons";
+import { SentFiles } from "./FileChips";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown } from "./shown";
 import { WorkRow } from "./WorkRow";
@@ -44,13 +45,14 @@ const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow,
 const MINE = "ml-auto max-w-[85%] min-w-0 rounded-lg border bg-dp-card px-3 py-2 text-(length:--text-ui) leading-5 break-words whitespace-pre-wrap select-text";
 
 function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions["goBack"] }) {
-  const { role, text, pending } = row.entry;
+  const { role, text, pending, files } = row.entry;
   const t = useMessages(chatMessages).back;
   const [asking, setAsking] = useState(false);
   if (role === "assistant") return <Markdown text={text} reading className="leading-5 text-dp-text select-text" />;
   const mine = (
     <div data-chat-user="" className={cn(MINE, "border-dp-line", pending ? "text-dp-text-2" : "text-dp-text")}>
       {text}
+      {files && <SentFiles files={files} className={text ? "mt-2" : undefined} />}
     </div>
   );
   if (!goBack) return mine;
@@ -114,6 +116,7 @@ function UnsentRow({ row, sendAgain, discard }: { row: Of<"message"> } & Pick<Ch
     <div data-chat-unsent="" className="flex min-w-0 flex-col">
       <div data-chat-user="" className={cn(MINE, "border-dp-danger text-dp-text")}>
         {row.entry.text}
+        {row.entry.files && <SentFiles files={row.entry.files} className={row.entry.text ? "mt-2" : undefined} />}
       </div>
       <div className="mt-1 ml-auto flex items-center gap-1 text-xs">
         <span className="px-1 text-dp-danger">{t.label}</span>

@@ -1,19 +1,21 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { ArrowUp, ChevronDown, Loader2, Square } from "lucide-react";
+import { ArrowUp, ChevronDown, Loader2, Paperclip, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { readyToSend } from "@/engine/attachments";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { MODEL_CHOICES, modelLabel } from "@/mission/router";
 import { HintedButton } from "@/shell/buttons";
+import { FileChips } from "./FileChips";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown } from "./shown";
 
 /** The most the field grows to before it scrolls: a few lines, the conversation keeps the room. */
 const FIELD_MAX_PX = 160;
 
-type Props = Pick<ChatShown, "name" | "phase" | "draft" | "model"> &
-  Pick<ChatActions, "setDraft" | "send" | "stop" | "setModel" | "leave"> & {
+type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model"> &
+  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "stop" | "setModel" | "leave"> & {
     /** Leave is asked for above: sending a message denies it, as the agent cannot wait for both. */
     denies: boolean;
     /** The engine can be reached: while it cannot, the words are kept and nothing is sent. */
@@ -26,12 +28,15 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "model"> &
  * sends behind that work and Ctrl+Enter hands the words to it; both are buttons too once something is written.
  */
 export function ChatComposer(props: Props) {
-  const { name, phase, draft, model, denies, online, setDraft, send, stop, setModel, leave } = props;
-  const t = useMessages(chatMessages).field;
+  const { name, phase, draft, files, model, denies, online, setDraft, send, attach, retryFile, removeFile, stop, setModel, leave } = props;
+  const { field: t, files: f } = useMessages(chatMessages);
+  const picker = useRef<HTMLInputElement>(null);
   const own = useRef<HTMLTextAreaElement>(null);
   const fieldRef = props.fieldRef ?? own;
   const works = phase === "running" || phase === "stopping";
-  const ready = online && draft.trim() !== "";
+  const sent = readyToSend(files);
+  const waitsFor = "waitsFor" in sent ? f[sent.waitsFor] : null;
+  const ready = online && waitsFor === null && (draft.trim() !== "" || files.length > 0);
 
   useNativeKeyDown(fieldRef, (event) => {
     if (event.isComposing) return;
@@ -55,6 +60,7 @@ export function ChatComposer(props: Props) {
 
   return (
     <div className="flex min-w-0 flex-col rounded-lg border border-dp-line-strong bg-dp-field has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-dp-accent/70">
+      <FileChips files={files} remove={removeFile} retry={retryFile} />
       <textarea
         ref={fieldRef}
         rows={1}
@@ -63,6 +69,14 @@ export function ChatComposer(props: Props) {
         placeholder={t.placeholder(name)}
         spellCheck
         onChange={(event) => setDraft(event.target.value)}
+        onPaste={(event) => {
+          // A picture or files: attached, and not the canvas's to paste. Words are pasted as everywhere.
+          const pasted = [...event.clipboardData.files];
+          if (pasted.length === 0) return;
+          event.preventDefault();
+          event.stopPropagation();
+          attach(pasted);
+        }}
         className="min-h-9 w-full resize-none bg-transparent px-3 pt-2 pb-1 text-(length:--text-ui) leading-5 text-dp-text outline-none placeholder:text-dp-text-3"
       />
       {denies && ready && (
@@ -71,6 +85,20 @@ export function ChatComposer(props: Props) {
         </p>
       )}
       <div className="flex min-w-0 items-center gap-1.5 px-1.5 pb-1.5">
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          onChange={(event) => {
+            attach([...(event.target.files ?? [])]);
+            // The same file picked again is news again.
+            event.target.value = "";
+          }}
+        />
+        <HintedButton size="icon-xs" variant="ghost" aria-label={f.add} hint={f.add} hintSide="top" disabled={!online} className="text-dp-text-2" onClick={() => picker.current?.click()}>
+          <Paperclip />
+        </HintedButton>
         {online ? (
           <ModelChoice model={model} setModel={setModel} />
         ) : (
@@ -97,7 +125,7 @@ export function ChatComposer(props: Props) {
               )}
             </Button>
           )}
-          <HintedButton size="icon-sm" aria-label={works ? t.queue : t.send} hint={works ? t.queue : t.send} hintSide="top" disabled={!ready} onClick={() => send()}>
+          <HintedButton size="icon-sm" aria-label={works ? t.queue : t.send} hint={waitsFor ?? (works ? t.queue : t.send)} hintSide="top" disabled={!ready} onClick={() => send()}>
             <ArrowUp />
           </HintedButton>
         </span>

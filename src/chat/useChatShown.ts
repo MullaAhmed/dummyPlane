@@ -2,8 +2,9 @@ import { useMemo, useRef } from "react";
 import { approvalText } from "@/engine/approvalText";
 import { answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "@/engine/chatAnswers";
 import { editQueued, moveQueued, removeQueued, resumeQueue, setChatModel, showStep, steerWithQueued } from "@/engine/chatCommands";
+import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
 import { answerChat, discardUnsent, retryChat, sendAgain, sendDraft, stopChat } from "@/engine/chatSession";
-import { chatStore, useChat, useChatDraft, useChatLink } from "@/engine/chatStore";
+import { chatStore, useChat, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
 import { feedInput, rewindable, stepFailed, waitingOn } from "@/engine/chatView";
 import { feedOf, type FeedRow } from "@/engine/feed";
 import { chatPhase, pendingApprovals, queuedMessages, type ChatState } from "@/engine/reducer";
@@ -23,11 +24,12 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   const chat = useChat(nodeId);
   const link = useChatLink(nodeId);
   const draft = useChatDraft(nodeId);
+  const files = useChatFiles(nodeId);
   // The rows of the last reading: a row nothing changed in stays the same object, and is not drawn again.
   const before = useRef<readonly FeedRow[]>([]);
   const rows = useMemo(() => (before.current = feedOf(feedInput(chat), before.current)), [chat]);
   const threadId = payload.engine?.threadId ?? "";
-  const writes = draft.trim() !== "";
+  const writes = draft.trim() !== "" || files.length > 0;
   const read = useMemo(() => {
     const phase = chatPhase(chat);
     const { approvals, questions } = waitingOn(threadId, chat);
@@ -45,7 +47,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
       errors: chat.errors,
     };
   }, [chat, threadId, writes]);
-  return { name, link, folder: payload.cwd, rows, draft, model: payload.engine?.model ?? "", ...read };
+  return { name, link, folder: payload.cwd, rows, draft, files, model: payload.engine?.model ?? "", ...read };
 }
 
 /** What the chat's parts ask for, sent to the engine. The same object for as long as the chat's node and payload are. */
@@ -56,6 +58,9 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       send: (how) => void sendDraft(nodeId, how),
       sendAgain: (messageId) => void sendAgain(nodeId, messageId),
       discard: (messageId) => discardUnsent(nodeId, messageId),
+      attach: (files) => files.forEach((file) => attachFile(nodeId, file)),
+      retryFile: (id) => retryFile(nodeId, id),
+      removeFile: (id) => removeFile(nodeId, id),
       stop: () => void stopChat(nodeId),
       setModel: (model) => void setChatModel(nodeId, model),
       answer: (approvalId, decision) => answerChat(nodeId, approvalId, decision),

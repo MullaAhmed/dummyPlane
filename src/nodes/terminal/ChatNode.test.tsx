@@ -330,7 +330,7 @@ describe("an approval", () => {
     await act(async () => button("Allow")!.click());
     expect(button("Allow")!.disabled).toBe(true);
     // The engine settles it: the card goes.
-    await tell(view.nodeId, (chat) => ({ ...chat, approvals: { ...chat.approvals, [requestId]: { ...chat.approvals[requestId], status: "resolved", decision: "accept" } } }));
+    await tell(view.nodeId, (chat) => applyItem(chat, { kind: "event", sequence: 42.5, event: { type: "runtime-request.updated", payload: { ...chat.records.requests[requestId], status: "resolved", decision: "accept" } } }));
     expect(host!.querySelector("[data-approval]")).toBeNull();
     expect(header()).not.toContain("Waiting");
   });
@@ -602,7 +602,7 @@ describe("an approval pinned out of the list (the lead's render: rows arriving a
   });
 
   it("pins the oldest of several, and says how many more wait their turn", async () => {
-    const second = { kind: "event", sequence: 42.5, event: { type: "runtime-request.updated", runId: "run:thread:77f29052-2d53-46a9-9b76-4e4bdab75e85:ordinal:1", payload: { id: "r-second", kind: "command", status: "pending" } } };
+    const second = { kind: "event", sequence: 42.5, event: { type: "runtime-request.updated", runId: "run:thread:77f29052-2d53-46a9-9b76-4e4bdab75e85:ordinal:1", payload: { id: "r-second", kind: "command", status: "pending", responseCapability: { type: "live" } } } };
     const state = applyItem(upTo(42), second);
     expect(pendingApprovals(state)).toHaveLength(2);
     await mountChat({ link: { state: "ready" }, chat: state });

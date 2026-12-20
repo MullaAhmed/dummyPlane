@@ -127,6 +127,15 @@ export const chatMessages = defineMessages({
     modelHint: "For its next turns",
     reconnecting: "Reconnecting… what you write is kept",
   },
+  files: {
+    label: "Attached files",
+    add: "Attach files",
+    share: (percent: number) => `${percent} %`,
+    remove: (name: string) => `Remove ${name}`,
+    retry: (name: string) => `Send ${name} again`,
+    uploading: "Wait for the files to be sent",
+    failed: "Remove or send again the file that failed",
+  },
   link: {
     connecting: "Starting the engine…",
     getting: "Getting the engine",
