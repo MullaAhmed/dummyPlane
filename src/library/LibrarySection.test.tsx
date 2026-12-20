@@ -21,6 +21,7 @@ import { libraryItem } from "./testItem";
 import type { ExportPreview, LibraryItem, Notes, SetupText, SetupWaiting, SetupWaits, ShareOutcome } from "./types";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
+vi.mock("./setup/holds", () => ({ STARTS_HOLD_BACK: true }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock("@/settings/settingsStore", () => ({ openSettings: vi.fn() }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), custom: vi.fn(), dismiss: vi.fn() }) }));

@@ -123,7 +123,7 @@ export const settingsMessages = defineMessages({
     group: "Chat engine",
     label: "Chat engine",
     hint: "The program that runs your chats. Downloaded once, about 200 MB.",
-    /** No engine on this PC, as far as this run of the app knows. */
+    /** No engine on this PC. */
     goneHint: "The program that runs your chats. Downloaded with the first chat.",
     open: "Remove…",
     title: "Remove the engine?",

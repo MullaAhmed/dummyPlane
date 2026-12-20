@@ -12,6 +12,7 @@ import { SETTING_HINT } from "@/settings/parts";
 import { openSettings } from "@/settings/settingsStore";
 import { libraryMessages } from "./messages";
 import { otherVersion } from "./own";
+import { STARTS_HOLD_BACK } from "./setup/holds";
 import { isPending, ItemApproval } from "./setup/ItemApproval";
 import { useLibrary } from "./store";
 import type { LibraryItem, Part as LibraryPart } from "./types";
@@ -33,7 +34,7 @@ export function ItemPage({ projectId, item, items, onChoose }: { projectId: stri
         <div className={COLUMN}>
           <div className="flex flex-col gap-2">
             {/* Once, over what cannot be used yet: a skill's folder reaches agents already. */}
-            {item.kind !== "skill" && <p className="text-xs text-dp-text-2">{t.notUsable}</p>}
+            {item.kind !== "skill" && <p className="text-xs text-dp-text-2">{t.notUsable(STARTS_HOLD_BACK)}</p>}
             <p className="font-mono text-xs break-all text-dp-text-2">{item.path}</p>
             {item.description.trim() && <p className="text-(length:--text-ui) leading-5 text-pretty break-words text-dp-text">{item.description}</p>}
           </div>

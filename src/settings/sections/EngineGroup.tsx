@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
-import { createStore, useStore } from "zustand";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { approvalText } from "@/engine/approvalText";
 import { engineLink } from "@/engine/link";
-import { EngineBusy, removeEngine, type BackgroundCommand } from "@/engine/removeEngine";
+import { EngineBusy, engineOnThisPc, removeEngine, type BackgroundCommand } from "@/engine/removeEngine";
 import { messages, useMessages } from "@/i18n";
 import { AccentButton, QuietButton } from "@/shell/buttons";
 import { Code } from "@/worktrees/fresh/Code";
@@ -17,20 +16,21 @@ import { SettingRow, SettingsGroup } from "../parts";
 /** The removal as its window shows it; no window while there is none. */
 export type Removal = { step: "ask" } | { step: "removing" } | { step: "busy"; chats: number; commands: readonly BackgroundCommand[] } | { step: "failed"; error: unknown };
 
-/**
- * Removed in this run of the app, and nothing has asked for the engine since. Nothing says whether it is on this PC
- * without starting it, so this is all that is known: after a restart the row offers to remove it again.
- */
-const engineGone = createStore<{ gone: boolean }>()(() => ({ gone: false }));
-
-function noteRemoved() {
-  engineGone.setState({ gone: true });
-  const stop = engineLink.onChange((link) => {
-    // Wanted again, it is downloaded again.
-    if (link.phase === "off") return;
-    engineGone.setState({ gone: false });
-    stop();
-  });
+/** Whether there is an engine to remove; null until it is known. Asked again when its link changes: a chat may have got it. */
+function useEngineHere() {
+  const [here, setHere] = useState<boolean | null>(null);
+  const asked = useRef(0);
+  const ask = useCallback(() => {
+    const turn = ++asked.current;
+    // Not known, it is not offered: as where there is none.
+    const tell = (answer: boolean | null) => turn === asked.current && setHere(answer);
+    engineOnThisPc().then(tell, () => tell(null));
+  }, []);
+  useEffect(() => {
+    ask();
+    return engineLink.onChange(ask);
+  }, [ask]);
+  return { here, ask };
 }
 
 /** Folders that stayed are named until the toast is closed: they are the person's to look at. */
@@ -41,38 +41,39 @@ export function sayRemoved(stayed: readonly string[]) {
 
 /** General's last group: the engine that runs the chats, which the person can take off this PC. No chat goes with it. */
 export function EngineGroup() {
-  const gone = useStore(engineGone, (s) => s.gone);
+  const { here, ask } = useEngineHere();
   const [removal, setRemoval] = useState<Removal | null>(null);
   const remove = async () => {
     setRemoval({ step: "removing" });
     try {
       const stayed = await removeEngine();
-      if (stayed.length === 0) noteRemoved();
       setRemoval(null);
       sayRemoved(stayed);
     } catch (error) {
       setRemoval(error instanceof EngineBusy ? { step: "busy", chats: error.chats, commands: error.commands } : { step: "failed", error });
+    } finally {
+      ask();
     }
   };
   return (
     <>
-      <EngineRow gone={gone} onOpen={() => setRemoval({ step: "ask" })} />
+      <EngineRow here={here} onOpen={() => setRemoval({ step: "ask" })} />
       <RemoveEngineDialog removal={removal} onClose={() => setRemoval(null)} onRemove={() => void remove()} />
     </>
   );
 }
 
-export function EngineRow({ gone, onOpen }: { gone: boolean; onOpen: () => void }) {
+export function EngineRow({ here, onOpen }: { here: boolean | null; onOpen: () => void }) {
   const t = useMessages(settingsMessages).chatEngine;
   return (
     <SettingsGroup label={t.group}>
       <SettingRow
         data-setting="chat-engine"
         label={t.label}
-        hint={gone ? t.goneHint : t.hint}
+        hint={here === false ? t.goneHint : t.hint}
         labels={false}
         control={({ describedBy }) =>
-          gone ? null : (
+          here && (
             <Button variant="outline" size="sm" aria-describedby={describedBy} onClick={onOpen}>
               {t.open}
             </Button>

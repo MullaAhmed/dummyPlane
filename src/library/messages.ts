@@ -9,7 +9,8 @@ export const libraryMessages = defineMessages({
   kinds: { plugin: "Plugins", skill: "Skills", preset: "Presets", fleet: "Fleet types" } satisfies Record<LibraryKind, string>,
   kind: { plugin: "Plugin", skill: "Skill", preset: "Preset", fleet: "Fleet type" } satisfies Record<LibraryKind, string>,
   /** Until a start can take one, over every shared preset, fleet type and plugin. */
-  notUsable: "No agent can start from a shared preset, fleet type or plugin yet. What you approve is remembered.",
+  notUsable: (approves: boolean) =>
+    approves ? "No agent can start from a shared preset, fleet type or plugin yet. What you approve is remembered." : "No agent can start from a shared preset, fleet type or plugin yet",
   /** Where the user stands on an item, in a row and on its page. */
   approval: { approved: "You approved this version", waiting: "Not approved yet", changed: "Changed since you approved it" } satisfies Record<NonNullable<LibraryItem["approval"]>, string>,
   approvalTitle: "Your approval",

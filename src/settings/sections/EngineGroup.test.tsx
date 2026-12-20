@@ -6,11 +6,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { EngineBusy } from "@/engine/removeEngine";
 import { EngineGroup } from "./EngineGroup";
 
-const fake = vi.hoisted(() => ({ remove: vi.fn(), success: vi.fn(), wanted: [] as ((link: { phase: string }) => void)[] }));
+const fake = vi.hoisted(() => ({ remove: vi.fn(), here: vi.fn(), success: vi.fn(), wanted: [] as ((link: { phase: string }) => void)[] }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
 // Never the real one: nothing of this PC is removed by a test, and its commands are not there to be called.
-vi.mock("@/ipc/removeEngine", () => ({ engineRunning: vi.fn(), engineRemoveDownloads: vi.fn() }));
-vi.mock("@/engine/removeEngine", async (original) => ({ ...(await original<object>()), removeEngine: fake.remove }));
+vi.mock("@/ipc/removeEngine", () => ({ engineRunning: vi.fn(), engineRemoveDownloads: vi.fn(), engineOnThisPc: fake.here }));
+vi.mock("@/engine/removeEngine", async (original) => ({ ...(await original<object>()), removeEngine: fake.remove, engineOnThisPc: fake.here }));
 vi.mock("@/engine/link", () => ({
   engineLink: {
     onChange: (listener: (link: { phase: string }) => void) => {
@@ -28,6 +28,7 @@ let host: HTMLDivElement;
 
 beforeEach(async () => {
   fake.remove.mockReset().mockResolvedValue([]);
+  fake.here.mockReset().mockResolvedValue(true);
   fake.success.mockReset();
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -41,8 +42,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  // What a test removed is wanted again, for the next one.
-  await act(async () => fake.wanted.splice(0).forEach((tell) => tell({ phase: "connecting" })));
+  fake.wanted.length = 0;
   await act(async () => root.unmount());
   document.body.replaceChildren();
 });
@@ -86,21 +86,33 @@ describe("the row and the question", () => {
     expect(dialog()).toBeNull();
   });
 
-  it("says it is removed, and offers it no more until something asks for the engine", async () => {
+  it("says it is removed, and offers it no more", async () => {
     await ask();
+    fake.here.mockResolvedValue(false);
     await press("Remove");
     expect(fake.success).toHaveBeenCalledExactlyOnceWith("The engine is removed", undefined);
     expect(button("Remove…")).toBeUndefined();
     expect(row().textContent).toContain("Downloaded with the first chat");
-    await act(async () => fake.wanted.forEach((tell) => tell({ phase: "off" })));
-    expect(button("Remove…")).toBeUndefined();
   });
 
-  it("offers it again once a chat asks for the engine", async () => {
+  it("offers it again once a chat got the engine back", async () => {
     await ask();
+    fake.here.mockResolvedValue(false);
     await press("Remove");
-    await act(async () => fake.wanted.splice(0).forEach((tell) => tell({ phase: "connecting" })));
+    fake.here.mockResolvedValue(true);
+    await act(async () => fake.wanted.forEach((tell) => tell({ phase: "connected" })));
     expect(button("Remove…")).toBeDefined();
+  });
+
+  it("offers nothing to remove where nothing says there is an engine", async () => {
+    const asked = () => act(async () => fake.wanted.forEach((tell) => tell({ phase: "off" })));
+    fake.here.mockRejectedValue(new Error("no answer"));
+    await asked();
+    expect(button("Remove…")).toBeUndefined();
+    fake.here.mockResolvedValue(false);
+    await asked();
+    expect(button("Remove…")).toBeUndefined();
+    expect(row().textContent).toContain("Downloaded with the first chat");
   });
 
   it("names the folders that stayed, and keeps the button to try them again", async () => {

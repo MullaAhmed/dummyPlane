@@ -7,6 +7,7 @@ import { setupWaiting } from "../ipc";
 import { setupMessages } from "../setupMessages";
 import { placeKey } from "../setupStore";
 import type { SetupWaiting } from "../types";
+import { STARTS_HOLD_BACK } from "./holds";
 
 const SetupQuestion = lazy(() => import("./SetupQuestion"));
 
@@ -28,6 +29,7 @@ export function SetupQuestionHost() {
   const [asked, setAsked] = useState<Asked | null>(null);
 
   useEffect(() => {
+    if (!STARTS_HOLD_BACK) return;
     // Several agents started at once in one place are one question.
     const pending = new Map<string, Promise<StartAnswer>>();
     let turn: Promise<StartAnswer> = Promise.resolve("start");
