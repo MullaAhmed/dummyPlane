@@ -563,7 +563,11 @@ pub fn clear(dir: &Path) {
         let path = entry.path();
         // `curl.cfg` holds the previous run's token: gone with the server.
         let stale_token = path.file_name().is_some_and(|name| name == "curl.cfg");
-        if stale_token || path.extension().is_some_and(|ext| ext == "json") {
+        let extension = path.extension().and_then(|ext| ext.to_str());
+        // A terminal's add-on of that run, with what Claude wrote into it, and the mark it left.
+        if matches!(extension, Some("guard" | "guard-loaded")) {
+            guard_addon::remove_but(&path, &[]);
+        } else if stale_token || extension == Some("json") {
             let _ = std::fs::remove_file(path);
         }
     }
@@ -1332,6 +1336,32 @@ until [ -e release ] || [ ! -e statusline.sh ]; do sleep 0.05; done\n\
             input,
             "the user's line must get the JSON as sent"
         );
+    }
+
+    #[test]
+    fn clearing_removes_the_add_ons_of_the_run_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let put = |file: &str| {
+            let file = dir.path().join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "x").unwrap();
+        };
+        for file in [
+            "n1.guard/hooks/register.ts",
+            "n1.guard/types/claude.d.ts",
+            "n1.guard-loaded",
+            "n2.guard/.claude-plugin/plugin.json",
+            "statusline.sh",
+            "other/keep.txt",
+        ] {
+            put(file);
+        }
+        clear(dir.path());
+        for gone in ["n1.guard", "n1.guard-loaded", "n2.guard"] {
+            assert!(!dir.path().join(gone).exists(), "{gone}");
+        }
+        assert!(dir.path().join("statusline.sh").is_file());
+        assert!(dir.path().join("other/keep.txt").is_file());
     }
 
     #[test]
