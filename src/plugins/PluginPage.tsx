@@ -13,6 +13,7 @@ import type { InstalledPlugin, Marketplace, Where } from "./ipc";
 import { pluginsMessages } from "./messages";
 import { BringsCard, CARD, COLUMN, Fact, Facts, Head, InstallLine, PAGE, Part, PlaceSwitch, Problem, SourceText, Spinner } from "./parts";
 import { usePlugins } from "./pluginsStore";
+import { useRunPlugin } from "./useRunPlugin";
 
 /**
  * An installed plugin: whether it is on, here and in every project, first; then what it is, what it brings, and where
@@ -21,7 +22,7 @@ import { usePlugins } from "./pluginsStore";
 export function PluginPage({ where, plugin, marketplace, onMarketplaces }: { where: Where; plugin: InstalledPlugin; marketplace: Marketplace | undefined; onMarketplaces: () => void }) {
   const t = useMessages(pluginsMessages);
   const busy = usePlugins((s) => s.busy[where.cli]);
-  const run = usePlugins((s) => s.run);
+  const run = useRunPlugin();
   const [removing, setRemoving] = useState(false);
   const cli = AGENTS[where.cli].label;
   const updating = busy?.do === "update" && busy.id === plugin.id;
@@ -108,7 +109,7 @@ export function PluginPage({ where, plugin, marketplace, onMarketplaces }: { whe
 function State({ where, plugin }: { where: Where; plugin: InstalledPlugin }) {
   const t = useMessages(pluginsMessages);
   const busy = usePlugins((s) => s.busy[where.cli]);
-  const run = usePlugins((s) => s.run);
+  const run = useRunPlugin();
   const turning = busy?.do === "switch" && busy.id === plugin.id ? busy : undefined;
   const cli = AGENTS[where.cli].label;
 

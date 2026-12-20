@@ -4,6 +4,7 @@ import { useStore } from "zustand";
 import { useMessages } from "@/i18n";
 import { studioTree, type TreeEntry } from "@/ipc/studio";
 import { logError } from "@/lib/errorToast";
+import { saveFileAsUser } from "@/library/mine";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
@@ -63,7 +64,7 @@ function StudioContent({ project }: { project: string }) {
 
   // A dialog over the workspace has its own Ctrl+S (the notes), or none.
   useSaveKey(() => {
-    if (active && !document.querySelector('[role="dialog"]')) void saveFile(active);
+    if (active && !document.querySelector('[role="dialog"]')) void saveFile(active, saveFileAsUser);
   });
   useDiskWatch(tab?.session ?? null);
 
@@ -322,7 +323,7 @@ function Tabs({ tabs, active, confirming, setConfirming }: TabsProps) {
             size="sm"
             onClick={async () => {
               setConfirming(null);
-              if (await saveFile(pending.path)) closeTab(pending.path);
+              if (await saveFile(pending.path, saveFileAsUser)) closeTab(pending.path);
               // A conflict: its file is shown, and the bar asks about its disk.
               else void openFile(pending.path);
             }}
@@ -416,7 +417,7 @@ function FilePane({ tab, onOpen, asking }: { tab: StudioTab; onOpen: (path: stri
           </Hint>
           <Hint label={t.save} side="bottom">
             {/* While the disk's question stands, Compare is the one primary: Save, which that question is about, takes the outline (audit 3 F-67). */}
-            <AccentButton size="sm" variant={disk ? "outline" : undefined} disabled={!dirty || saving} onClick={() => void saveFile(tab.path)}>
+            <AccentButton size="sm" variant={disk ? "outline" : undefined} disabled={!dirty || saving} onClick={() => void saveFile(tab.path, saveFileAsUser)}>
               <Save />
               {saving ? t.saving : t.saveLabel}
             </AccentButton>
@@ -436,7 +437,7 @@ function FilePane({ tab, onOpen, asking }: { tab: StudioTab; onOpen: (path: stri
             text={draft}
             revision={revision}
             onChange={(content) => editFile(tab.path, content)}
-            onSave={() => void saveFile(tab.path)}
+            onSave={() => void saveFile(tab.path, saveFileAsUser)}
           />
         </div>
       </div>

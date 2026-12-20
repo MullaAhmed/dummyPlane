@@ -3,8 +3,8 @@ import type { FleetType } from "@/fleetTypes/types";
 
 /*
  * The project's Library (docs/design/library.md): the plugins, skills, agent presets and fleet types its people share as
- * files of the project. Mirrors Rust's `library`. An item of it is only listed, shared and exported: no launch may take
- * one before the user can approve it, so never hand an item's `content` to an agent, a mission or a spawn.
+ * files of the project, and the project's own setup, which the agents' programs load by themselves. Mirrors Rust's
+ * `library`. Nothing here may be handed to an agent, a mission or a spawn: no start takes an item yet.
  */
 
 export const LIBRARY_KINDS = ["plugin", "skill", "preset", "fleet"] as const;
@@ -84,6 +84,8 @@ interface ItemBase extends ItemRef {
   fileDigest: string | null;
   /** A plugin's version on this PC; null when it is not installed. */
   installed: string | null;
+  /** Whether the user approved it as it stands, all it names included. `changed`: in another version. Null while it is held. */
+  approval: "approved" | "waiting" | "changed" | null;
 }
 
 /** An item as the Library lists it. `content`: to show only; null while its file does not read. A skill's is its SKILL.md. */
@@ -142,3 +144,95 @@ export interface ExportPreview {
   /** In bytes; null when something is refused. */
   size: number | null;
 }
+
+/** A program whose setup is looked at; the others start as they are. */
+export type SetupProgram = "claude" | "codex" | "gemini" | "grok";
+
+/** Where a start is: its folder (none: the project's), and its program (none: any). */
+export interface SetupPlace {
+  folder?: string;
+  program?: SetupProgram;
+}
+
+/**
+ * What a thing of the setup is. The first ten run programs or give rights. `schedule`: a prompt Claude Code starts by itself
+ * at set times (`name`: when, or its file; `shown`: the prompt). `mode`: the agents would ask less, or no
+ * longer (`name` says which mode). `file`: one that does not read as what it is, or whose use is not known.
+ */
+export type SetupWhat =
+  | "hook"
+  | "schedule"
+  | "server"
+  | "plugin"
+  | "mode"
+  | "permission"
+  | "variable"
+  | "setting"
+  | "rule"
+  | "file"
+  | "skill"
+  | "command"
+  | "subagent"
+  | "outputStyle"
+  | "workflow";
+
+/** One thing that waits for the user: a hook with the script it names, a server, a skill with all its files. */
+export interface SetupWaits {
+  id: string;
+  what: SetupWhat;
+  name: string;
+  /** Runs programs or gives rights; some texts do too (a skill that allows itself tools). */
+  runs: boolean;
+  /** The programs a start in this folder loads it in. */
+  programs: SetupProgram[];
+  path: string;
+  /** What it runs or allows, in full; what looks secret reads "(hidden)". Null for a text. */
+  shown: string | null;
+  /** Null while it is held. */
+  fingerprint: string | null;
+  /** Why it cannot be compared: it can be neither approved nor asked about until that is over. */
+  held: Held | null;
+  change: "new" | "changed";
+  /** The user started without this very version: not asked about again. */
+  declined: boolean;
+  /** Its files that are not approved. */
+  files: { path: string; change: "new" | "changed" }[];
+}
+
+/** What waits in one folder of the project. */
+export interface SetupWaiting {
+  /** What runs programs or gives rights first. */
+  waits: SetupWaits[];
+  /** Whether a start of the program asked about asks the user: something of its setup waits, can be approved, and was not declined. */
+  ask: boolean;
+  /** The app could not read its own approvals: only what was approved since it started counts. Say so, it is the app's fault. */
+  fault: boolean;
+  /** Whether the skills of subfolders were looked for; false outside a repository, or when git did not answer. */
+  subfolders: boolean;
+}
+
+/** One file or setting of a thing that waits, as it was approved and as it is. */
+export interface SetupText {
+  path: string;
+  /** Null when it is new, or was not kept. */
+  before: string | null;
+  /** Null when it is too long to show, no text, or may hold a secret. */
+  now: string | null;
+}
+
+/** Where some files came from. */
+export interface SetupOrigin {
+  /** The newest commit that touched any of them; null when none is committed. */
+  commit: { hash: string; subject: string; author: string } | null;
+  /** How many are not as the last commit has them. */
+  uncommitted: number;
+}
+
+/** What the user may decide on, as they were shown it: a thing of the setup, or an item of the Library. */
+export type Approvable = Pick<SetupWaits, "id" | "fingerprint">;
+
+/**
+ * `done`: `saved` is false when the app could not write it, so that it counts only until the app closes. `changed`:
+ * nothing was done, something is no longer what the user was shown: show `now` and ask again.
+ */
+export type Decided = { status: "done"; saved: boolean; now: SetupWaiting } | { status: "changed"; now: SetupWaiting };

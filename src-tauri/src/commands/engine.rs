@@ -1,7 +1,9 @@
 //! The engine, for the interface: start it, and tell which canvas node each of its chats is.
 //! Errors are plain strings that start with a code: `engine-missing: <path>`, `engine-absent: <MB to download>` (this PC
 //! does not have this version of it yet: `engine_get`), `engine-fetch: <why>`, `engine-version: <found and needed>`,
-//! `engine-owned: <home>` (another dummyPlane has it), `engine-failed: <detail>`.
+//! `engine-owned: <home>` (another dummyPlane has it), `engine-failed: <detail>`, and
+//! `engine-damaged: copy=<ms since 1970, or none>: <detail>` (the chats' database stops it: `engine_restore_copy` and
+//! `engine_begin_anew`, both on the person's click and neither an agent's tool).
 
 use std::path::{Path, PathBuf};
 
@@ -9,7 +11,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
 use crate::agents::chat_kit::{self, Choices, Composed, KitFiles, KitSpec};
-use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits};
+use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits, Missed};
 use crate::agents::engine_fetch::{Depot, Pinned, Progress};
 use crate::agents::extensions::{self, Places};
 use crate::agents::mode_gate::Held;
@@ -140,7 +142,10 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         .ok_or("engine-failed: dummyPlane's tool server is not running")?;
     let app_exe = std::env::current_exe()
         .map_err(|err| format!("engine-failed: the app's own program is unknown: {err}"))?;
-    let exe_override = std::env::var_os(EXE_VARIABLE).map(PathBuf::from);
+    let exe_override = crate::agents::engine_fetch::pointed_at(
+        std::env::var_os(EXE_VARIABLE),
+        cfg!(debug_assertions),
+    );
     let engine_dir = match app.state::<Depot>().installed(pinned) {
         Some(folder) => folder,
         None if exe_override.is_some() => PathBuf::new(),
@@ -198,6 +203,30 @@ pub async fn engine_start(app: AppHandle) -> Result<EngineInfo, String> {
     .map_err(|err| format!("engine-failed: {err}"))?
 }
 
+/// Puts the copy of the chats' database back and starts; what was there is moved aside.
+#[tauri::command]
+pub async fn engine_restore_copy(app: AppHandle) -> Result<(), String> {
+    on_database(app, EngineState::bring_back).await
+}
+
+/// Starts with no chats; the database and its copies are moved aside.
+#[tauri::command]
+pub async fn engine_begin_anew(app: AppHandle) -> Result<(), String> {
+    on_database(app, EngineState::begin_anew).await
+}
+
+async fn on_database(
+    app: AppHandle,
+    answer: fn(&EngineState, &Launch) -> Result<EngineInfo, String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let launch = launch_of(&app, &pinned())?;
+        answer(&app.state::<EngineState>(), &launch).map(drop)
+    })
+    .await
+    .map_err(|err| format!("engine-failed: {err}"))?
+}
+
 /// The kit of node `node_id`'s chat, working in `cwd`: written now, for the interface to register before it launches.
 #[tauri::command]
 pub async fn engine_chat_kit(
@@ -244,6 +273,12 @@ pub async fn engine_write_kit(app: AppHandle, instance_id: String) -> Result<Kit
     })
     .await
     .map_err(|err| format!("engine-failed: {err}"))?
+}
+
+/// Why no copy of the chats' database was made, once; `None` when there is nothing to tell.
+#[tauri::command]
+pub fn engine_copy_missed(engine: State<'_, EngineState>) -> Option<Missed> {
+    engine.copy_missed()
 }
 
 /// Removes the kits not in `used` (every thread's instance, archived ones too); answers those removed.

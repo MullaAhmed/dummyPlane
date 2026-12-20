@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMessages } from "@/i18n";
+import { saveFileAsUser } from "@/library/mine";
 import { closeWindow } from "@/shell/windowState";
 import { studioMessages } from "./messages";
 import { dropAllTabs, saveUnsavedTabs, studioStore, unsavedTabs, useStudio } from "./studioStore";
@@ -17,7 +18,7 @@ export function QuitPrompt() {
   const answer = async (choice: "save" | "discard" | "cancel") => {
     if (choice === "save") {
       setSaving(true);
-      const saved = await saveUnsavedTabs();
+      const saved = await saveUnsavedTabs(saveFileAsUser);
       setSaving(false);
       studioStore.setState({ quitting: false });
       if (!saved) return;
