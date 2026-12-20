@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { TriangleAlert } from "lucide-react";
 import { confirmAction } from "@/components/confirm";
+import { Button } from "@/components/ui/button";
 import { beginAnew, bringBackCopy, damagedOf, type Damaged } from "@/engine/damaged";
 import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
-import { AccentButton, QuietButton } from "@/shell/buttons";
+import { AccentButton } from "@/shell/buttons";
 import { useEngineLink } from "./beside/browser/useEngine";
 import { chatMessages } from "./messages";
 
@@ -45,7 +46,7 @@ export function DamagedPane({ damaged: { copyAt, detail } }: { damaged: Damaged 
   };
   return (
     <div data-chats-damaged={copyAt === null ? "no-copy" : "copy"} className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto p-6">
-      <div role="alert" className="flex w-full max-w-md gap-2.5">
+      <div role="alert" className="flex w-full max-w-lg gap-2.5">
         <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-dp-wait" />
         <div className="flex min-w-0 flex-col gap-1 text-(length:--text-ui) leading-5">
           <p className="font-medium text-dp-text">{t.title}</p>
@@ -58,9 +59,9 @@ export function DamagedPane({ damaged: { copyAt, detail } }: { damaged: Damaged 
                 {t.bring(when(copyAt))}
               </AccentButton>
             )}
-            <QuietButton size="default" data-begin-anew="" disabled={busy} onClick={() => void begin()}>
+            <Button type="button" variant="outline" data-begin-anew="" disabled={busy} onClick={() => void begin()}>
               {t.begin}
-            </QuietButton>
+            </Button>
           </div>
         </div>
       </div>
