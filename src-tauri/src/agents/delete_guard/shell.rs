@@ -461,6 +461,10 @@ fn until_backtick(chars: &mut std::iter::Peekable<std::str::Chars>) -> String {
 /// (`reads_commands`). The `$( )` of a body whose delimiter is not quoted run all the same, each in a shell of its
 /// own. A body that never ends takes the rest, as Bash reads it.
 fn without_heredocs(command: &str, depth: u8) -> String {
+    // No `<<`, no heredoc: the text is not walked a second time, which the hook's budget does not count.
+    if !command.contains("<<") {
+        return command.replace("\r\n", "\n");
+    }
     let mut out = String::with_capacity(command.len());
     let mut open = Vec::new();
     let mut lines = command.lines();
