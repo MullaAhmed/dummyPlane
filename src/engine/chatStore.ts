@@ -1,4 +1,5 @@
 import { createStore, useStore } from "zustand";
+import type { Getting } from "./getting";
 import { emptyChat, type ChatState } from "./reducer";
 import type { Sending, SentMessage } from "./sentMessages";
 
@@ -10,6 +11,10 @@ export type ChatLink =
   | { state: "reconnecting" }
   /** The engine is not where dummyPlane looks for it: `path`, from `engine_start`'s `engine-missing:` error. */
   | { state: "missing"; path: string }
+  /** This PC gets the engine, once for each version: downloaded, then checked and put in place. `share` is 0 to 1. */
+  | ({ state: "getting" } & Getting)
+  /** It could not be got: `reason`, in words. Nothing goes on until the person tries again (`retryChat`). */
+  | { state: "getFailed"; reason: string }
   | { state: "error"; message: string };
 
 interface ChatsState {

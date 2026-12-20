@@ -28,8 +28,6 @@ const READY_PATH: &str = "/.well-known/t3/environment";
 const TICKET_PATH: &str = "/api/auth/websocket-ticket";
 /// The exit code of an engine whose home another one holds.
 const HOME_OWNED: i32 = 78;
-/// The version this dummyPlane was made for, and where it comes from (`scripts/engine-lib.mjs` reads it too).
-const PINNED: &str = include_str!("../../engine.json");
 /// How long the engine's own command to issue a session token has.
 const TOKEN_TIMEOUT: Duration = Duration::from_secs(15);
 /// The settings file that lets the agents of the engine run dummyPlane's own tools without asking.
@@ -91,7 +89,7 @@ pub struct Launch {
     pub exe_override: Option<PathBuf>,
     /// What goes before the engine's own arguments: nothing, but for a stand-in in the tests.
     pub leading_args: Vec<String>,
-    /// The only version taken (`pinned_version`); none for an engine pointed at by hand, which may be any.
+    /// The only version taken (`engine_fetch::Pinned`); none for an engine pointed at by hand, which may be any.
     pub version: Option<String>,
     pub limits: Limits,
     /// dummyPlane's own MCP server (`HookServer::mcp_url`).
@@ -372,20 +370,16 @@ impl ChatBindings {
     }
 }
 
-/// The version of the engine this dummyPlane was made for.
-pub fn pinned_version() -> String {
-    serde_json::from_str::<serde_json::Value>(PINNED)
-        .ok()
-        .and_then(|pinned| Some(pinned.get("version")?.as_str()?.to_string()))
-        .expect("engine.json names a version")
+fn engine_exe(launch: &Launch) -> PathBuf {
+    launch
+        .exe_override
+        .clone()
+        .unwrap_or_else(|| program_in(&launch.engine_dir))
 }
 
-fn engine_exe(launch: &Launch) -> PathBuf {
-    launch.exe_override.clone().unwrap_or_else(|| {
-        launch
-            .engine_dir
-            .join(if cfg!(windows) { "t3.exe" } else { "t3" })
-    })
+/// The engine's program, in the folder of one.
+pub(super) fn program_in(folder: &Path) -> PathBuf {
+    folder.join(if cfg!(windows) { "t3.exe" } else { "t3" })
 }
 
 /// The engine's files on disk, checked and written before it starts.
@@ -575,6 +569,7 @@ fn status_of(head: &[u8]) -> Option<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agents::engine_fetch::Pinned;
 
     fn launch(dir: &Path) -> Launch {
         Launch {
@@ -744,7 +739,7 @@ mod tests {
         let state = EngineState::default();
         let launch = Launch {
             exe_override: Some(PathBuf::from(exe)),
-            version: Some(pinned_version()),
+            version: Some(Pinned::of_app().version),
             ..launch(dir.path())
         };
         fs::write(&launch.bridge_exe, "").unwrap();
@@ -1120,7 +1115,7 @@ mod tests {
 
     #[test]
     fn the_version_asked_for_is_the_one_the_build_pins() {
-        let pinned = pinned_version();
+        let pinned = Pinned::of_app().version;
         assert!(pinned.split('.').count() == 3, "{pinned}");
         assert!(include_str!("../../engine.json").contains(&format!("t3-{pinned}-win32-x64.zip")));
     }

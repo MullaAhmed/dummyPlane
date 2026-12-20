@@ -29,7 +29,7 @@ export function rowAgentState(link: EngineLink, listed: boolean, row: ChatRow | 
 /** An opened chat says its state itself, and knows more than its row: from the moment it is past its first connecting. */
 function speaksForItself(nodeId: string): boolean {
   const link = chatStore.getState().links[nodeId];
-  return link !== undefined && link.state !== "connecting";
+  return link !== undefined && link.state !== "connecting" && link.state !== "getting";
 }
 
 /** The chats of the canvas: each node's thread. */

@@ -76,8 +76,10 @@ export interface ChatRun {
   id: string;
   ordinal: number;
   status: string;
-  /** It left the queue: one cancelled before that never took place. */
+  /** It left the queue, and did not go back to it: one cancelled before that never took place. */
   begun: boolean;
+  /** When the engine began it, once it said so. */
+  startedAt?: string;
   /** Its turn among the queued runs, when the engine gave one. */
   turn?: number;
   /** The queue does not move until it is resumed. */
@@ -376,9 +378,11 @@ function runOf(state: ChatState, payload: Rec): ChatRun | null {
   const previous = state.runs[id];
   const status = str(payload.status) ?? previous?.status ?? "";
   const ordinal = num(payload.ordinal) ?? previous?.ordinal ?? runOrdinal(state, id);
-  const begun = previous?.begun === true || (status !== "queued" && status !== "cancelled") || str(payload.startedAt) !== undefined;
+  const startedAt = str(payload.startedAt) ?? previous?.startedAt;
+  // A message handed to the work under way can go back to the queue: where it stands now decides.
+  const begun = status === "cancelled" ? previous?.begun === true || startedAt !== undefined : status !== "queued";
   const turn = num(payload.queuePosition);
-  return { id, ordinal, status, begun, ...(turn !== undefined ? { turn } : {}), ...(payload.queueHeld === true ? { held: true as const } : {}) };
+  return { id, ordinal, status, begun, ...(startedAt !== undefined ? { startedAt } : {}), ...(turn !== undefined ? { turn } : {}), ...(payload.queueHeld === true ? { held: true as const } : {}) };
 }
 
 /**
