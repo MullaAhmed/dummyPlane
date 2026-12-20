@@ -102,6 +102,7 @@ describe("engineSettings", () => {
         continueThreadsAfterServerUpdate: false,
         threadGroupsEnabled: true,
         promptSuggestionsEnabled: false,
+        enableAgentBrowserAccess: false,
         mcpServers: {
           dummyplane: {
             enabled: true,
