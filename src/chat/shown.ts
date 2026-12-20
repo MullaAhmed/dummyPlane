@@ -5,6 +5,7 @@ import type { ChatPhase, QueuedMessage } from "@/engine/reducer";
 import type { Question } from "@/engine/requests";
 import type { SecretAnswer, SecretRequest } from "@/engine/secretRequest";
 import type { Refusal } from "@/engine/together/choices";
+import type { Without } from "@/nodes/without/WithoutLine";
 import type { StepDetail } from "@/engine/toolResult";
 import type { ChatMode } from "@/nodes/types";
 import type { TurnLine } from "./turnLines";
@@ -68,6 +69,8 @@ export interface ChatShown {
   model: string;
   /** What was picked for it and cannot be given: it takes no message until the person answers. */
   refusal?: Pick<Refusal, "missing" | "why">;
+  /** What of its project it works without, as the person has not approved it. */
+  without?: Without;
   /** How far it goes without asking, in force now: a stricter one picked while it works counts at once. */
   mode: ChatMode;
   /** A looser one picked while it works: it waits for the next turn, as the engine would end this one for it. */
@@ -77,6 +80,9 @@ export interface ChatShown {
   /** By the row each stands under: the turns that changed files. */
   turnLines?: ReadonlyMap<string, TurnLine>;
 }
+
+/** What came of answering a refusal. `missing`: something still is. `later`: the chat works or is out of reach, nothing changed. */
+export type RefusalAnswer = "done" | "missing" | "later";
 
 /** Each is false, or null, when it did not reach the engine: its reason is in `ChatShown.errors`. */
 export interface ChatActions {
@@ -89,9 +95,9 @@ export interface ChatActions {
   stop: () => void;
   setModel: (model: string) => void;
   setMode: (mode: ChatMode) => void;
-  /** Without what is missing, from now on; and once more with all of it. False when nothing changed. */
-  goOnWithout: () => Promise<boolean>;
-  tryPicksAgain: () => Promise<boolean>;
+  /** Without what is missing, from now on; and once more with all of it. */
+  goOnWithout: () => Promise<RefusalAnswer>;
+  tryPicksAgain: () => Promise<RefusalAnswer>;
   /** `acceptForSession`: this kind of thing, for the rest of the chat. */
   answer: (approvalId: string, decision: "accept" | "acceptForSession" | "decline") => Promise<boolean>;
   answerQuestion: (requestId: string, answers: Record<string, unknown>) => Promise<boolean>;

@@ -28,6 +28,7 @@ import { FleetStatusPill } from "./FleetStatusPill";
 import { OvernightRun } from "@/mission/OvernightDialog";
 import { keepFieldWheel } from "./keepWheel";
 import { useTerminalHost } from "../terminal/useTerminalHost";
+import { WithoutBand } from "../without/WithoutLine";
 import { ToolsUnavailable } from "./ToolsUnavailable";
 import { FleetTypeMark } from "./FleetTypeMark";
 import { useMessages } from "@/i18n";
@@ -93,6 +94,7 @@ export function FleetNode({ nodeId }: { nodeId: string }) {
         {session && <ResumeCard nodeId={nodeId} payload={session} status={status} left={activity?.left} />}
         {status.state === "error" && status.kind === "toolsUnavailable" && <ToolsUnavailable nodeId={nodeId} message={status.message} />}
       </div>
+      <WithoutBand payload={session} running={status.state === "running"} />
       <MissionPanel nodeId={nodeId} />
     </div>
   );

@@ -31,7 +31,7 @@ export function WaitingPage({ projectId, waiting }: { projectId: string; waiting
     try {
       const decided = await useSetup.getState().decide(acts.approve, projectId, {}, approvable);
       if (decided.status === "changed") setChanged(true);
-      else if (decided.saved) toast.success(t.approved(approvable.length));
+      else if (decided.saved) toast.success(t.approved(approvable.length), { description: t.later });
       else toast.warning(t.notSaved);
     } catch (error) {
       toastError(t.approveFailed, { error });
@@ -49,10 +49,11 @@ export function WaitingPage({ projectId, waiting }: { projectId: string; waiting
           {(changed || another) && <ChangedNotice />}
           <WaitsList projectId={projectId} waiting={waiting} />
           {acts && approvable.length > 0 && (
-            <div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <AccentButton data-approve="" disabled={busy} onClick={() => void approve()}>
                 {t.approve}
               </AccentButton>
+              <p className={SETTING_HINT}>{t.later}</p>
             </div>
           )}
         </div>

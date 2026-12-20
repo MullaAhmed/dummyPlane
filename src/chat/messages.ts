@@ -136,12 +136,15 @@ export const chatMessages = defineMessages({
   /** What was picked for the chat and is not here: it waits for the person rather than go on without it unsaid. */
   refusal: {
     title: "This chat waits: something picked for it is missing",
+    /** All of it is here, and it cannot be used: the reason stands under it. */
+    unusable: "This chat waits: what was picked for it cannot be used",
     kinds: { skill: "Skill", plugin: "Plugin", mcpServer: "Server", subagent: "Subagent" },
     notHere: "Not installed on this PC",
     goOn: (count: number) => (count === 1 ? "Go on without it" : "Go on without them"),
     again: "Try again",
     /** A press that changed nothing. */
-    still: "Not yet: it is still missing, or the chat is at work",
+    missing: "Still missing",
+    later: "Not now: the chat is at work, or not connected",
   },
   /** How far a chat goes without asking. Each line is one thing it does, or does not. */
   mode: {

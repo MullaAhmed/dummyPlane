@@ -10,7 +10,9 @@ use rusqlite::Connection;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::db::{projects, settings};
+use crate::db::projects::{self, Project};
+use crate::db::settings;
+use crate::library::setup::trusted_by;
 use crate::notes::{self, RemoveOutcome};
 use crate::studio::{self, OpenedFile, WriteOutcome};
 
@@ -479,14 +481,26 @@ pub fn project_for_launch(conn: &Connection, node_id: &str, cwd: &Path) -> Optio
     if let Ok(project) = notes::project_of_node(conn, node_id) {
         return Some(PathBuf::from(project.path));
     }
-    let here = parts(cwd);
+    project_around(conn, cwd).map(|project| PathBuf::from(project.path))
+}
+
+/// The same project, and for a worktree kept beside it its main checkout's.
+pub fn project_of_launch(conn: &Connection, node_id: &str, cwd: &Path) -> Option<Project> {
+    notes::project_of_node(conn, node_id)
+        .ok()
+        .or_else(|| project_around(conn, cwd))
+        .or_else(|| project_around(conn, trusted_by(cwd).last()?))
+}
+
+fn project_around(conn: &Connection, folder: &Path) -> Option<Project> {
+    let here = parts(folder);
     projects::list(conn)
         .ok()?
         .into_iter()
-        .map(|project| (parts(Path::new(&project.path)), project.path))
+        .map(|project| (parts(Path::new(&project.path)), project))
         .filter(|(held, _)| !held.is_empty() && here.starts_with(held))
         .max_by_key(|(held, _)| held.len())
-        .map(|(_, path)| PathBuf::from(path))
+        .map(|(_, project)| project)
 }
 
 #[cfg(test)]

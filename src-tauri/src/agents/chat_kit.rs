@@ -20,7 +20,7 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use super::browser_guard;
-use super::claude_settings;
+use super::claude_settings::{self, HookLimits};
 use super::delete_guard::GUARDED_TOOLS;
 use super::engine_tools;
 use super::extensions::{self, ExtensionChoice, Places};
@@ -28,6 +28,7 @@ use super::extras::{self, ClaudeExtras, Pick};
 use super::hooks_server::{ASKED_TOOLS, CHAT_HEADER, manager_hook_url};
 use super::mode_gate;
 use super::presets::{self, Locate, MissingKind, PresetLaunch};
+use crate::library::hold::{ClaudeHold, Hold};
 use crate::skills::PLUGIN_NAME;
 
 /// What the engine sets in the environment of each chat's Claude: the chat's id.
@@ -40,8 +41,9 @@ const PLUGIN_FOLDER: &str = "skills";
 const MCP_FILE: &str = "mcp.json";
 /// dummyPlane's own server, as settings and MCP files name it.
 const OWN_SERVER: &str = "dummyplane";
-/// The engine hands claude the content of the settings file on its command line, which Windows cuts at 32,767
-/// characters, and a cut file runs with no guard. Room is left for the engine's own arguments.
+/// The engine hands claude the content of the settings file on its command line, which Windows holds to 32,767
+/// characters: past it the chat does not start (seen at 60,000; 23,900 starts). Refused here in words, with room left
+/// for the engine's own arguments.
 const SETTINGS_LIMIT: usize = 24_000;
 /// What a kit may set besides denials: nothing else of what it brings is kept.
 const ADDABLE: [&str; 4] = [
@@ -62,7 +64,9 @@ pub struct Choices {
     pub extras: Option<Pick>,
     pub preset: Option<PresetLaunch>,
     pub output_style: Option<String>,
-    /// What the person said to start without, `kind:name`.
+    /// What the person said to start without, `kind:name`. Left out when empty, so that the kits named before it
+    /// existed keep their names.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub skip: Vec<String>,
 }
 
@@ -137,9 +141,14 @@ fn not_installed(pick: &Pick, places: &Places) -> Vec<Item> {
 /// `choices` applied as `commands::agents::hooks_for` applies a terminal's: the preset's sets, the person's switches,
 /// the spawner's pick, the output style. Refused when something chosen is missing and the person has not said to start
 /// without it: a chat does not start with less than it was given unasked.
-pub fn applied(choices: &Choices, locate: Locate) -> Result<Added, Refused> {
+pub fn applied(choices: &Choices, hold: &ClaudeHold, locate: Locate) -> Result<Added, Refused> {
     let places = Places::of(&choices.cwd, choices.config_dir.as_deref())
         .ok_or_else(|| Refused::because("no Claude config folder"))?;
+    // What waits for the user in the project is nobody's to choose.
+    let places = Places {
+        hold: hold.clone(),
+        ..places
+    };
     let pick = choices.extras.as_ref().filter(|pick| !pick.is_empty());
     let own = choices.extensions.as_ref();
     let preset = choices
@@ -205,6 +214,27 @@ pub struct Composed {
     pub prompt: String,
     pub added: Option<Value>,
     pub servers: Option<Map<String, Value>>,
+    /// What its chats go without, as the user has not approved it (`library::hold`).
+    pub hold: Hold,
+    /// What the user's and the project's files limit their hooks to.
+    pub limits: HookLimits,
+}
+
+/// A chat's folder where something waits for the user: what it goes without is that folder's, so no other chat takes its kit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldIn {
+    pub folder: PathBuf,
+    /// None of the project's own files is loaded: launch arguments say so, and a kit's never change.
+    pub alone: bool,
+}
+
+impl HeldIn {
+    pub fn of(hold: &Hold, folder: &Path) -> Option<HeldIn> {
+        (!hold.is_free()).then(|| HeldIn {
+            folder: folder.to_path_buf(),
+            alone: hold.claude().is_some_and(|hold| hold.carried.is_some()),
+        })
+    }
 }
 
 /// The choices that make a kit, and name it. The instructions and the memory are not among them: they are rewritten
@@ -218,6 +248,8 @@ pub struct KitSpec {
     pub project: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choices: Option<Choices>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<HeldIn>,
 }
 
 /// A written kit, for the interface to register: forward slashes, as the engine reads a line of launch arguments.
@@ -230,6 +262,10 @@ pub struct KitFiles {
     pub plugins: String,
     /// With a choice of MCP servers: the file that holds them, read alone.
     pub mcp: Option<String>,
+    /// The chat's folder, when nothing of the project's is loaded there but its `CLAUDE.md` and rules.
+    pub alone_in: Option<String>,
+    /// What its chats go without, for their reports (`library::hold`).
+    pub without: Option<String>,
 }
 
 impl KitSpec {
@@ -290,6 +326,10 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
     // the hooks the user had turned off that way.
     settings.insert("disableAllHooks".into(), json!(false));
     settings.insert(
+        "allowedHttpHookUrls".into(),
+        claude_settings::hook_addresses(guard_url),
+    );
+    settings.insert(
         "permissions".into(),
         json!({ "allow": ["mcp__dummyplane"], "deny": deny }),
     );
@@ -309,6 +349,22 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
         }),
     );
     Value::Object(settings)
+}
+
+/// The engine's own variables: they say which chat a call of the guard comes from. A proxy goes on: the guard is heard with
+/// one (tried on 2.1.353), and a chat may reach its model by it alone.
+fn misdirects(variable: &str) -> bool {
+    variable.to_ascii_uppercase().starts_with("T3CODE_")
+}
+
+/// A kit's settings with what its chats go without: what goes on of the project's own laid under them, which takes nothing
+/// of theirs away, and what waits turned off.
+fn without(settings: Value, hold: &ClaudeHold) -> Value {
+    let mut hold = hold.clone();
+    if let Some(Value::Object(variables)) = hold.carried.as_mut().and_then(|it| it.get_mut("env")) {
+        variables.retain(|name, _| !misdirects(name));
+    }
+    claude_settings::held(settings, &hold)
 }
 
 fn slashes(path: &Path) -> String {
@@ -350,13 +406,19 @@ fn asks_here(file: &Path, guard_url: &str) -> bool {
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         .is_some_and(|held| {
-            held["hooks"]["PreToolUse"].as_array().is_some_and(|hooks| {
-                !hooks.is_empty()
-                    && hooks.iter().all(|one| {
-                        let url = one["hooks"][0]["url"].as_str();
-                        url == Some(guard_url) || url == Some(&manager)
-                    })
-            })
+            let hooks = held["hooks"]["PreToolUse"].as_array();
+            // Beside the project's own that go on.
+            let mut ours = hooks
+                .into_iter()
+                .flatten()
+                .map(|one| &one["hooks"][0])
+                .filter(|one| one["headers"].get(CHAT_HEADER).is_some())
+                .peekable();
+            ours.peek().is_some()
+                && ours.all(|one| {
+                    let url = one["url"].as_str();
+                    url == Some(guard_url) || url == Some(&manager)
+                })
         })
 }
 
@@ -518,9 +580,22 @@ pub fn write(
     let dir = kits.join(&id);
     fs::create_dir_all(&dir)?;
     let file = dir.join(SETTINGS_FILE);
-    let held = settings(guard_url, spec.manager, composed.added.as_ref());
+    let mut made = settings(guard_url, spec.manager, composed.added.as_ref());
+    composed.limits.keep(&mut made, Some(CHAT_VARIABLE));
+    let held = match composed.hold.claude() {
+        None => made,
+        Some(hold) => {
+            let whole = without(made.clone(), hold);
+            // A long list of what may go unasked goes first: without it a chat asks more, never less.
+            if on_a_command_line(&whole) > SETTINGS_LIMIT {
+                without(made, &hold.asking_more())
+            } else {
+                whole
+            }
+        }
+    };
     if on_a_command_line(&held) > SETTINGS_LIMIT {
-        let refused = Refused::because("too many choices to start a chat with: choose fewer");
+        let refused = Refused::because("its choices and rules are too long to start a chat with");
         let told = serde_json::to_string(&refused)?;
         return Err(io::Error::other(format!("engine-choices: {told}")));
     }
@@ -550,6 +625,10 @@ pub fn write(
         prompt: slashes(&told),
         plugins: slashes(&plugins),
         mcp,
+        alone_in: (spec.held.as_ref())
+            .filter(|held| held.alone)
+            .map(|held| slashes(&held.folder)),
+        without: composed.hold.line(),
     })
 }
 
@@ -601,14 +680,18 @@ pub fn forget_instances(file: &Path) -> io::Result<()> {
     put(file, &serde_json::to_vec_pretty(&held)?)
 }
 
-/// The kit `id` written again from its own record, for a chat of it that is opened. `compose` gives what it holds.
-pub fn rewrite(
-    kits: &Path,
-    id: &str,
-    guard_url: &str,
-    compose: impl FnOnce(&KitSpec) -> Result<Composed, String>,
-) -> Result<KitFiles, String> {
-    let wrong = |why: String| failed(&format!("the kit {id}"), why);
+/// Whatever keeps a kit from being written again is said in the chat, where the person can choose again.
+fn chosen_again(why: String) -> String {
+    if why.starts_with("engine-choices:") {
+        return why;
+    }
+    let told = serde_json::to_string(&Refused::because(why)).unwrap_or_default();
+    format!("engine-choices: {told}")
+}
+
+/// What makes the kit `id`, from its own record.
+pub fn spec_of(kits: &Path, id: &str) -> Result<KitSpec, String> {
+    let wrong = chosen_again;
     let dir = kits.join(id);
     if !id.starts_with(PREFIX) || ids(kits).iter().all(|known| known != id) {
         return Err(wrong("there is no such kit".into()));
@@ -619,8 +702,19 @@ pub fn rewrite(
     if spec.id() != id {
         return Err(wrong("its choices are not its name's".into()));
     }
+    Ok(spec)
+}
+
+/// The kit `id` written again from its own record, for a chat of it that is opened. `compose` gives what it holds.
+pub fn rewrite(
+    kits: &Path,
+    id: &str,
+    guard_url: &str,
+    compose: impl FnOnce(&KitSpec) -> Result<Composed, String>,
+) -> Result<KitFiles, String> {
+    let spec = spec_of(kits, id)?;
     let composed = compose(&spec)?;
-    write(kits, &spec, guard_url, &composed).map_err(|err| wrong(err.to_string()))
+    write(kits, &spec, guard_url, &composed).map_err(|err| chosen_again(err.to_string()))
 }
 
 /// Removes the kits no chat uses any more: every one not in `used`. Answers their ids.
@@ -646,6 +740,7 @@ pub fn sweep(kits: &Path, used: &[String]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::hold::Way;
 
     const URL: &str = "http://127.0.0.1:1/chat-guard?t=k";
 
@@ -692,6 +787,7 @@ mod tests {
             "hooks": {},
             "env": { "X": "1" },
             "disableAllHooks": true,
+            "allowedHttpHookUrls": [],
             "timeout": 1,
             "skillOverrides": { "review": "off" },
         });
@@ -707,7 +803,17 @@ mod tests {
         keys.sort_unstable();
         assert_eq!(
             keys,
-            ["disableAllHooks", "hooks", "permissions", "skillOverrides"]
+            [
+                "allowedHttpHookUrls",
+                "disableAllHooks",
+                "hooks",
+                "permissions",
+                "skillOverrides"
+            ]
+        );
+        assert_eq!(
+            kit["allowedHttpHookUrls"],
+            json!(["http://127.0.0.1:1/*", "*"])
         );
         assert_eq!(kit["disableAllHooks"], json!(false));
     }
@@ -718,6 +824,7 @@ mod tests {
             manager,
             project: Some(project.into()),
             choices: None,
+            held: None,
         };
         assert_eq!(spec(false, "/a").id(), spec(false, "/a").id());
         assert_ne!(spec(false, "/a").id(), spec(false, "/b").id());
@@ -737,6 +844,7 @@ mod tests {
             manager: false,
             project: Some(project.into()),
             choices: None,
+            held: None,
         };
         let old = "http://127.0.0.1:1/g?t=old";
         let one = write(kits, &spec("/one"), old, &told("before")).unwrap();
@@ -756,7 +864,9 @@ mod tests {
             Err("gone".into())
         );
         assert!(!Path::new(&other.settings).exists());
-        assert!(rewrite(kits, "dp-none", new, |_| Ok(told("x"))).is_err());
+        // No such kit, or one that cannot be read, is a refusal the chat can say.
+        let unknown = rewrite(kits, "dp-none", new, |_| Ok(told("x"))).unwrap_err();
+        assert!(unknown.starts_with("engine-choices:"), "{unknown}");
     }
 
     #[test]
@@ -784,6 +894,7 @@ mod tests {
             manager: false,
             project: None,
             choices: None,
+            held: None,
         };
         let off: Map<String, Value> = (0..1_000)
             .map(|n| (format!("a-skill-of-some-name-{n}"), json!("off")))
@@ -801,6 +912,98 @@ mod tests {
     }
 
     #[test]
+    fn a_chat_goes_without_what_waits_and_keeps_its_guard() {
+        let dir = tempfile::tempdir().unwrap();
+        let theirs = json!([{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "node g.mjs" }] }]);
+        let allow: Vec<String> = (0..20).map(|n| format!("Bash(tool-{n} *)")).collect();
+        let hold = |allow: &[String]| Hold {
+            way: Way::Claude(ClaudeHold {
+                carried: Some(json!({
+                    "hooks": { "PreToolUse": theirs.clone() }, "disableAllHooks": true,
+                    "permissions": { "allow": allow, "deny": ["Read(.env)"], "ask": ["Edit(a)"] },
+                    "allowedHttpHookUrls": ["https://example.com/*"],
+                    "env": { "A": "1", "HTTPS_PROXY": "http://x", "T3CODE_THREAD_ID": "other", "t3code_home": "x" },
+                })),
+                switches: Map::from_iter([("skillOverrides".into(), json!({ "new": "off" }))]),
+                ..ClaudeHold::default()
+            }),
+            ..Hold::default()
+        };
+        let folder = dir.path().join("work");
+        let spec = |hold: &Hold| KitSpec {
+            manager: false,
+            project: None,
+            choices: None,
+            held: HeldIn::of(hold, &folder),
+        };
+        let kit_of = |hold: Hold| {
+            let composed = Composed {
+                added: Some(json!({ "skillOverrides": { "new": "on" } })),
+                hold: hold.clone(),
+                ..Composed::default()
+            };
+            let kit = write(dir.path(), &spec(&hold), URL, &composed).unwrap();
+            let written: Value = serde_json::from_slice(&fs::read(&kit.settings).unwrap()).unwrap();
+            (kit, written)
+        };
+        // Nothing waits: the kit every chat of the project shares, under the name it had.
+        assert_eq!(spec(&Hold::default()).held, None);
+        assert!(
+            !serde_json::to_string(&spec(&Hold::default()))
+                .unwrap()
+                .contains("held")
+        );
+
+        let (kit, written) = kit_of(hold(&allow));
+        // The project's list of addresses goes on, and the guard's stays on it.
+        let addresses = json!(["https://example.com/*", "http://127.0.0.1:1/*", "*"]);
+        assert_eq!(written["allowedHttpHookUrls"], addresses);
+        assert_ne!(kit.instance_id, spec(&Hold::default()).id());
+        assert_eq!(kit.alone_in, Some(slashes(&folder)));
+        let ours = settings(URL, false, None);
+        let asked = written["hooks"]["PreToolUse"].as_array().unwrap();
+        for one in ours["hooks"]["PreToolUse"].as_array().unwrap() {
+            assert!(asked.contains(one));
+        }
+        assert!(asked.contains(&theirs[0]));
+        assert_eq!(written["disableAllHooks"], false);
+        assert_eq!(written["skillOverrides"]["new"], "off");
+        assert_eq!(
+            written["env"],
+            json!({ "A": "1", "HTTPS_PROXY": "http://x" })
+        );
+        let rules = &written["permissions"];
+        for denied in ours["permissions"]["deny"].as_array().unwrap() {
+            assert!(rules["deny"].as_array().unwrap().contains(denied));
+        }
+        assert!(
+            rules["deny"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("Read(.env)"))
+        );
+        assert_eq!(rules["ask"], json!(["Edit(a)"]));
+        assert!(
+            rules["allow"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("Bash(tool-1 *)"))
+        );
+        // The project's hooks beside the guard's do not make it look like another run's.
+        assert!(asks_here(Path::new(&kit.settings), URL));
+        assert!(!asks_here(Path::new(&kit.settings), "http://127.0.0.1:2/x"));
+
+        // Too long a list of what may go unasked: the chat starts, and asks.
+        let long: Vec<String> = (0..2_000).map(|n| format!("Bash(tool-{n} *)")).collect();
+        let (_, written) = kit_of(hold(&long));
+        assert_eq!(
+            written["permissions"]["allow"],
+            ours["permissions"]["allow"]
+        );
+        assert_eq!(written["permissions"]["ask"], json!(["Edit(a)"]));
+    }
+
+    #[test]
     fn a_pick_that_is_missing_is_named_and_left_out_only_when_the_person_says_so() {
         let dir = tempfile::tempdir().unwrap();
         let mut choices = Choices {
@@ -812,7 +1015,7 @@ mod tests {
             }),
             ..Choices::default()
         };
-        let refused = applied(&choices, &|_| None).unwrap_err();
+        let refused = applied(&choices, &ClaudeHold::default(), &|_| None).unwrap_err();
         assert_eq!(
             refused.missing,
             [Item {
@@ -821,7 +1024,7 @@ mod tests {
             }]
         );
         choices.skip = vec!["skill:review".into()];
-        assert!(applied(&choices, &|_| None).is_ok());
+        assert!(applied(&choices, &ClaudeHold::default(), &|_| None).is_ok());
     }
 
     #[test]
@@ -886,6 +1089,7 @@ mod tests {
             manager: false,
             project: None,
             choices: None,
+            held: None,
         };
         let kit = write(dir.path(), &spec, URL, &told("told")).unwrap();
         assert!(
@@ -929,7 +1133,10 @@ mod tests {
             }),
             ..Choices::default()
         };
-        let added = applied(&choices, &|_| None).unwrap().settings.unwrap();
+        let added = applied(&choices, &ClaudeHold::default(), &|_| None)
+            .unwrap()
+            .settings
+            .unwrap();
         let kept = settings(URL, false, Some(&added));
         for (key, value) in added.as_object().unwrap() {
             if key == "permissions" {
@@ -947,6 +1154,27 @@ mod tests {
         }
     }
 
+    /// A kit's name is on the threads of its chats: what goes into it must not change under them.
+    #[test]
+    fn the_names_of_kits_written_before_stay() {
+        let spec = |choices| KitSpec {
+            manager: false,
+            project: None,
+            choices,
+            held: None,
+        };
+        assert_eq!(spec(None).id(), "dp-195b423a4b086ba3");
+        let picked = Choices {
+            cwd: "w".into(),
+            extras: Some(Pick {
+                skills: Some(vec!["a".into()]),
+                ..Pick::default()
+            }),
+            ..Choices::default()
+        };
+        assert_eq!(spec(Some(picked)).id(), "dp-d14af72c62c90925");
+    }
+
     #[test]
     fn choices_name_the_kit_and_a_preset_s_words_do_not() {
         let spec = |skills: &[&str], words: &str| KitSpec {
@@ -961,6 +1189,7 @@ mod tests {
                 }),
                 ..Choices::default()
             }),
+            held: None,
         };
         assert_eq!(spec(&["a"], "one").id(), spec(&["a"], "two").id());
         assert_ne!(spec(&["a"], "one").id(), spec(&["b"], "one").id());
@@ -980,11 +1209,12 @@ mod tests {
             }),
             ..Choices::default()
         };
-        let added = applied(&choices, &|_| None).unwrap();
+        let added = applied(&choices, &ClaudeHold::default(), &|_| None).unwrap();
         let spec = KitSpec {
             manager: false,
             project: None,
             choices: Some(choices),
+            held: None,
         };
         let composed = Composed {
             added: added.settings,

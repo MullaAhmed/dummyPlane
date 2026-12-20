@@ -96,6 +96,18 @@ describe("a damaged database of the chats", () => {
     expect(document.body.textContent).toContain("there is no copy");
   });
 
+  it("says the engine starts after an answer, not the failure before it, until it is known how it went", async () => {
+    await press($("[data-bring-back]"));
+    await link({ phase: "connecting" });
+    expect(document.body.textContent).toContain("Starting the engine…");
+    expect(document.body.textContent).not.toContain("could not reach");
+    await link(damaged(at(12, 12)));
+    expect($("[data-bring-back]")!.textContent).toContain("12 Dec 2026");
+    await link({ phase: "connecting" });
+    await link({ phase: "waiting", error: "no free port" });
+    expect(document.body.textContent).toContain("The chat could not reach the engine");
+  });
+
   it("leaves every other failure to its own words", async () => {
     await link({ phase: "blocked", error: "engine-failed: no free port" });
     expect($("[data-chats-damaged]")).toBeNull();

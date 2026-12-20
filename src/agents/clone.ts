@@ -36,6 +36,7 @@ export function cloneTerminalPayload(source: TerminalPayload, name: string, mode
   delete copy.lastReport;
   // What its preset lacked is read again at its own launch.
   delete copy.presetMissing;
+  delete copy.wentWithout;
   // An install runs once, when asked for, and a copy starts by itself: it is a plain shell in the same folder.
   if (copy.oneShot) {
     copy.agent = "shell";

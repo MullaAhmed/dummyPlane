@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agents::cli::{AgentLaunch, adapter};
 use crate::error::{AppError, AppResult};
+use crate::library::hold::{Hold, Way};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -419,6 +420,13 @@ pub struct AgentHooks {
     pub chrome: Option<bool>,
     /// Why a sub-agent's pick could not be applied: it does not start, rather than with everything (`pick_applied`).
     pub refused: Option<String>,
+    /// What this start goes without, as the user has not approved it (`library::hold`).
+    pub went_without: Hold,
+    /// Claude: the project's folder when none of its files is to be loaded (`--setting-sources user`), but its `CLAUDE.md` and
+    /// rules (`--add-dir`).
+    pub alone_in: Option<PathBuf>,
+    /// Why what waits could not be left out: it does not start, rather than with it.
+    pub waits: Option<String>,
     /// Gemini: the `dummyplane` extension is linked and this launch has its values (`session_env`): `-e dummyplane`.
     pub gemini_extension: bool,
     /// Gemini: `--admin-policy <file>`, the read-only rail of a Fleet or a Manager (`agents::gemini_policy`).
@@ -750,6 +758,10 @@ fn claude_node_flags(
             }
         }
     }
+    if let Some(folder) = &hooks.alone_in {
+        push("--setting-sources", Some("user".to_string()));
+        push("--add-dir", Some(quote(syntax, &folder.to_string_lossy())));
+    }
     match hooks.chrome {
         Some(true) => push("--chrome", None),
         Some(false) => push("--no-chrome", None),
@@ -927,9 +939,12 @@ pub(crate) fn codex_command(
         }
         None => {}
     }
+    let strict = matches!(&hooks.went_without.way, Way::Codex(hold) if hold.strict);
     codex.push_str(match (role, launch.and_then(|l| l.permission)) {
         // Day and night, nothing a fleet or a Manager runs can write, and it never waits for a yes.
         (role, _) if role.reads_only() => " -s read-only -a never",
+        // The project's own prohibitions are off at this start, and Codex takes them from nowhere else: it asks instead.
+        _ if strict => " -s read-only -a on-request",
         (_, Some(Permission::Work)) => " -s danger-full-access -a never",
         // Edits in its folder and sandboxed commands go ahead; a commit, or anything else out of the sandbox, asks or fails.
         (_, Some(Permission::Edits)) => " -s workspace-write -a on-request",
@@ -1924,6 +1939,64 @@ mod tests {
     }
 
     #[test]
+    fn a_claude_that_reads_none_of_the_projects_files_is_given_its_folder_for_its_texts() {
+        let hooks = AgentHooks {
+            alone_in: Some(PathBuf::from(r"C:\it's\a")),
+            ..Default::default()
+        };
+        assert_eq!(
+            agent_command(
+                &spec(Agent::Claude, claude(ClaudeMode::Resume, "")),
+                ShellSyntax::PowerShell,
+                &hooks
+            )
+            .unwrap(),
+            Some(format!(
+                r"claude --setting-sources user --add-dir 'C:\it''s\a' --resume {SESSION}"
+            ))
+        );
+    }
+
+    #[test]
+    fn a_codex_without_the_projects_prohibitions_asks_whatever_its_mission_lets_it_do() {
+        let hooks = |strict| AgentHooks {
+            went_without: Hold {
+                way: Way::Codex(crate::library::hold::CodexHold {
+                    strict,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..codex_tooled()
+        };
+        let line = |role, permission, strict| {
+            let launch = CodexLaunch {
+                role,
+                permission,
+                ..Default::default()
+            };
+            agent_command(&codex_spec(launch), ShellSyntax::Posix, &hooks(strict))
+                .unwrap()
+                .unwrap()
+        };
+        let asks = "codex -p dummyplane-n1 -s read-only -a on-request";
+        for permission in [
+            None,
+            Some(Permission::Ask),
+            Some(Permission::Edits),
+            Some(Permission::Work),
+        ] {
+            assert_eq!(line(Role::Agent, permission, true), asks);
+        }
+        assert_eq!(line(Role::Agent, None, false), "codex -p dummyplane-n1");
+        // Nothing a Fleet runs writes, and it waits for nobody.
+        assert_eq!(
+            line(Role::Fleet, None, true),
+            "codex -p dummyplane-n1 -s read-only -a never"
+        );
+    }
+
+    #[test]
     fn a_codex_sub_agent_s_pick_is_quoted_for_each_shell() {
         let hooks = AgentHooks {
             codex_args: vec![
@@ -2243,6 +2316,7 @@ mod tests {
                 prompt: &prompt,
                 role: Role::Agent,
                 linear: false,
+                hold: None,
             },
             &[],
         );

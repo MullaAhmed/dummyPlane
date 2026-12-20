@@ -8,14 +8,14 @@ import { type EngineConnection, messageOf, type EngineCallError } from "./connec
 import { dropFiles, filesToSend, forgetFiles, giveBackFiles } from "./chatFiles";
 import { waitingOn } from "./chatView";
 import { modeSettings } from "./chatMode";
-import { chatKit, ensureKit, ensureProject, modelSelection } from "./engine";
-import { chatChoices, leaveOut, refusalIn, setRefusal } from "./together/choices";
+import { chatKit, ensureKit, ensureProject, forgetKit, modelSelection, standIn, turnKit } from "./engine";
+import { chatChoices, refusalIn, setRefusal } from "./together/choices";
 import { workplaceOf, type Workplace } from "./workplace";
 import { followStream } from "./follow";
 import { engineGetting } from "./getting";
 import { engineLink } from "./link";
 import { engineMessages } from "./messages";
-import { isSettled, activeRun, applyItem, emptyChat, holdsMessage, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed, withUnsent } from "./reducer";
+import { activeRun, applyItem, emptyChat, holdsMessage, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed, withUnsent, isSettled } from "./reducer";
 import { callCut, confirmed, discard, notArrived, send, sendAgain as again, snapshotCame, type MessageIds, type SentFile, type SentMessage } from "./sentMessages";
 import type { EngineLink } from "./supervisor";
 
@@ -139,15 +139,63 @@ async function tellToStop(threadId: string) {
 }
 
 /** The instance a turn of the chat runs on: the engine's word for its thread, else the one it was launched on. */
-function instanceOf(nodeId: string): string | undefined {
+export function instanceOf(nodeId: string): string | undefined {
   const held = (chatOf(nodeId).records.thread?.modelSelection as { instanceId?: unknown } | undefined)?.instanceId;
   return typeof held === "string" ? held : terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.instance;
 }
 
-/** Registers the chat's kit, and keeps why it could not be for the chat to say (`./together/choices.ts`). */
-async function registerFor({ nodeId }: Session, connection: EngineConnection, instance = instanceOf(nodeId)): Promise<string | null> {
+/** No run is under way: its Claude may be given another kit (the engine ends a run whose Claude it changes). */
+const atRest = (nodeId: string) => !Object.values(chatOf(nodeId).runs).some((run) => !run.held && !isSettled(run.status));
+
+/** Has launched chat `nodeId`, at rest, run on kit `instance` from now on. */
+export async function moveTo(connection: EngineConnection, nodeId: string, instance: string) {
+  const engine = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
+  const held = instanceOf(nodeId);
+  if (engine && held && held !== instance) {
+    // The engine moves no chat off an instance it does not have (tried): the old one stands in for the move.
+    const gone = await standIn(connection, held, instance);
+    const selection = modelSelection(engine.model, instance, engine.effort);
+    try {
+      await connection.call("orchestration.dispatchCommand", { type: "provider.switch", commandId: crypto.randomUUID(), threadId: engine.threadId, modelSelection: selection });
+    } finally {
+      await gone();
+    }
+  }
+  const now = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
+  if (now && now.instance !== instance) nodesStore.getState().update(nodeId, { engine: { ...now, instance } });
+}
+
+/** The kits being made ready for a turn, by node: two messages at once ask once. */
+const settling = new Map<string, Promise<void>>();
+
+/**
+ * Makes ready the kit of the chat's next turn. At rest, a turn starts its agent: the project's setup may hold something the
+ * user has not approved since the last one, so the kit is the one for what the folder holds now, and the chat is moved when
+ * that is another. At work, it goes on with what it started with.
+ */
+function readyForTurn(connection: EngineConnection, nodeId: string): Promise<void> {
+  const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
+  const instance = instanceOf(nodeId);
+  // Not known yet: the thread says which, and its kit is asked for then.
+  if (!payload || !instance || !atRest(nodeId)) return ensureKit(connection, instance);
+  const under = settling.get(nodeId);
+  if (under) return under;
+  const kit = instance.startsWith("dp-")
+    ? turnKit(connection, nodeId, instance, payload.cwd)
+    : // Launched before chats had kits: it gets one.
+      chatChoices(nodeId, payload).then((choices) => chatKit(connection, nodeId, payload.cwd, payload.role === "manager", choices));
+  const ready = kit.then((next) => moveTo(connection, nodeId, next)).finally(() => settling.delete(nodeId));
+  settling.set(nodeId, ready);
+  return ready;
+}
+
+/** The engine does not have the instance a turn was to run on. */
+const isForgotten = (error: unknown) => refusedFor(error, /Provider instance .* is disabled/);
+
+/** Waits for the chat's kit, and keeps why it could not be had for the chat to say (`./together/choices.ts`). */
+async function registerFor({ nodeId }: Session, kit: Promise<void>): Promise<string | null> {
   try {
-    await ensureKit(connection, instance);
+    await kit;
     setRefusal(nodeId, null);
     return null;
   } catch (error) {
@@ -157,44 +205,26 @@ async function registerFor({ nodeId }: Session, connection: EngineConnection, in
   }
 }
 
-/** Rejects unless the engine knows the kit chat `nodeId` runs on: for a turn started outside its session (a line). */
+/** Forgets that chat `nodeId`'s kit was registered. */
+export function dropKit(nodeId: string) {
+  const { connection } = engineLink;
+  if (connection) forgetKit(connection, instanceOf(nodeId));
+}
+
+/** Rejects unless the kit of chat `nodeId`'s next turn is ready: for a turn started outside its session (a line). */
 export async function kitReady(nodeId: string): Promise<void> {
   const { connection } = engineLink;
-  if (connection) await ensureKit(connection, instanceOf(nodeId));
+  if (connection) await readyForTurn(connection, nodeId);
 }
 
-/**
- * After the person chose again for a chat (its card's skills, servers, plugins, preset): a chat not launched takes them
- * at its first message; a launched one is moved to their kit, once at rest (the engine ends a run whose Claude it
- * changes). False when it could not be, with why kept for the chat to say.
- */
-export async function applyChoices(nodeId: string): Promise<boolean> {
-  const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
-  const engine = payload?.engine;
-  if (!payload || !engine) return false;
-  setRefusal(nodeId, null);
-  if (!engine.launched && !chatOf(nodeId).launched) return true;
-  const { connection } = engineLink;
-  if (!connection || Object.values(chatOf(nodeId).runs).some((run) => !run.held && !isSettled(run.status))) return false;
-  try {
-    const instance = await chatKit(connection, nodeId, payload.cwd, payload.role === "manager", await chatChoices(nodeId, payload));
-    if (instance !== instanceOf(nodeId)) {
-      const selection = modelSelection(engine.model, instance, engine.effort);
-      await connection.call("orchestration.dispatchCommand", { type: "provider.switch", commandId: crypto.randomUUID(), threadId: engine.threadId, modelSelection: selection });
-    }
-    const now = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
-    if (now) nodesStore.getState().update(nodeId, { engine: { ...now, instance } });
-    return true;
-  } catch (error) {
-    const refusal = refusalIn(error);
-    setRefusal(nodeId, refusal);
-    if (!refusal) console.warn("the chat's choices were not applied", error);
-    return false;
-  }
+/** The same for a command that starts a turn: false, with why said in the chat, when its kit could not be had. */
+export async function turnReady(nodeId: string): Promise<boolean> {
+  const live = ready(nodeId);
+  if (!live) return false;
+  const why = await registerFor(live.session, readyForTurn(live.connection, nodeId));
+  if (why) chatStore.getState().update(nodeId, (chat) => withError(chat, why));
+  return !why;
 }
-
-/** Starts chat `nodeId` without what it was refused for. */
-export const startWithout = async (nodeId: string): Promise<boolean> => leaveOut(nodeId) && applyChoices(nodeId);
 
 /** Opens the chat of `nodeId` once: the engine, its project for the folder, the thread bound to the node, its stream. */
 export function openChat(nodeId: string, payload: TerminalPayload) {
@@ -341,7 +371,7 @@ async function setUp(session: Session) {
     if (gone()) return;
     session.projectId = projectId;
     // Its kit, before a turn can start on it; one that cannot be is said, and the conversation still reads.
-    await registerFor(session, connection);
+    await registerFor(session, ensureKit(connection, instanceOf(session.nodeId)));
     if (gone()) return;
     follow(session);
   } catch (error) {
@@ -380,7 +410,7 @@ function follow(session: Session) {
       if (kind === "snapshot") {
         remember(session);
         // A chat from the list has no kit on its card: the thread says which, registered before a turn can start.
-        if (engineLink.connection) void registerFor(session, engineLink.connection);
+        if (engineLink.connection) void registerFor(session, ensureKit(engineLink.connection, instanceOf(nodeId)));
       }
       ready();
       // A piece of live text was lost: the thread is read again, whole.
@@ -462,9 +492,21 @@ async function deliver(session: Session, message: Outgoing, how: How, onCut: () 
   const { connection } = live;
   try {
     const launched = chatOf(session.nodeId).launched;
-    const refused = launched ? await registerFor(session, connection) : null;
+    const refused = launched ? await registerFor(session, readyForTurn(connection, session.nodeId)) : null;
     if (refused) return refused;
-    await (launched ? dispatch(live, message, how) : launch(live, message, how));
+    if (!launched) await launch(live, message, how);
+    else {
+      try {
+        await dispatch(live, message, how);
+      } catch (error) {
+        if (!isForgotten(error)) throw error;
+        // The engine lost the kit's instance since it was registered: registered again, and the message sent anew.
+        forgetKit(connection, instanceOf(session.nodeId));
+        const why = await registerFor(session, ensureKit(connection, instanceOf(session.nodeId)));
+        if (why) return why;
+        await dispatch(live, { ...message, commandId: crypto.randomUUID() }, how);
+      }
+    }
     return null;
   } catch (error) {
     const refusal = refusalIn(error);

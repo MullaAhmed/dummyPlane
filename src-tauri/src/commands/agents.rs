@@ -1,7 +1,7 @@
 //! Agent activity as the frontend sees it: the
 //! hook server, the tracker, the `agent-activity` event and the snapshot.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -27,6 +27,9 @@ use crate::agents::{
 use crate::agents::{codex_usage, extras, gemini_extension, gemini_policy, gemini_usage, models};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
+use crate::library::approvals::Approvals;
+use crate::library::hold::{self, CodexHold, Hold, Way};
+use crate::library::setup::Program;
 use crate::memory;
 use crate::pty::shell::{
     Agent, AgentHooks, ClaudeLaunch, CodexLaunch, Role, find_git_bash, usable_add_dir, which_locate,
@@ -617,13 +620,85 @@ fn skills_project(app: &AppHandle, node_id: &str, cwd: &std::path::Path) -> Opti
 
 /// What a session without the skills' plugin is told of the project's skills (`skills::prompt_block`). A Manager runs
 /// the board and follows no skill: it has no `skills` tool either.
-fn skills_block(project: Option<&std::path::Path>, role: Role) -> Option<String> {
+fn skills_block(
+    project: Option<&std::path::Path>,
+    role: Role,
+    without: &BTreeSet<String>,
+) -> Option<String> {
     if role == Role::Manager {
         return None;
     }
-    project.and_then(skills::prompt_block)
+    project.and_then(|project| skills::prompt_block(project, without))
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WithoutEvent<'a> {
+    node_id: &'a str,
+    items: &'a [hold::Without],
+    /// What its report says of it.
+    line: Option<String>,
+    fault: bool,
+}
+
+/// Says to the interface what a start goes without; nothing, for one that has everything.
+pub fn went_without(app: &AppHandle, node_id: &str, hold: &Hold) {
+    let event = WithoutEvent {
+        node_id,
+        items: &hold.without,
+        line: hold.line(),
+        fault: hold.fault,
+    };
+    let _ = app.emit("agent-without", event);
+}
+
+/// What a start of `agent` in `cwd` goes without, as the user has not approved it. Looked at in the folder it starts in, right
+/// before it does.
+pub fn hold_of(
+    app: &AppHandle,
+    node_id: &str,
+    agent: Agent,
+    style: Option<&str>,
+    cwd: &std::path::Path,
+    config_dir: Option<&std::path::Path>,
+) -> Hold {
+    let (program, own_settings) = match agent {
+        Agent::Claude => (
+            Program::Claude,
+            claude_settings::settings_file_in(config_dir),
+        ),
+        Agent::Codex => (
+            Program::Codex,
+            codex_profile::codex_home().map(|home| home.join("config.toml")),
+        ),
+        Agent::Gemini => (Program::Gemini, None),
+        Agent::Grok => (Program::Grok, None),
+        _ => return Hold::default(),
+    };
+    let db = app.state::<Db>();
+    let project = db
+        .with(|conn| Ok(memory::project_of_launch(conn, node_id, cwd)))
+        .ok()
+        .flatten();
+    if project.is_none() {
+        log::error!("the project {node_id} starts in is not known");
+    }
+    let folder = project.as_ref().map(|project| PathBuf::from(&project.path));
+    hold::for_start(
+        &app.state::<Approvals>(),
+        &db,
+        hold::Start {
+            project_id: project.as_ref().map(|project| project.id.as_str()),
+            project: folder.as_deref().unwrap_or(cwd),
+            folder: cwd,
+            program,
+            own_settings: own_settings.as_deref(),
+            style,
+        },
+    )
+}
+
+/// What dummyPlane passes to the agent that starts on node `node_id`, and what that start goes without (`library::hold`).
 #[allow(clippy::too_many_arguments)]
 pub fn hooks_for(
     app: &AppHandle,
@@ -634,6 +709,48 @@ pub fn hooks_for(
     launch: Option<&AgentLaunch>,
     cwd: &std::path::Path,
     config_dir: Option<&std::path::Path>,
+) -> AgentHooks {
+    let style = claude.and_then(ClaudeLaunch::applied_output_style);
+    let hold = hold_of(app, node_id, agent, style, cwd, config_dir);
+    if let Way::Not(cause) = &hold.way {
+        return AgentHooks {
+            waits: Some(cause.clone()),
+            ..Default::default()
+        };
+    }
+    let mut hooks = hooks_with(
+        app, node_id, agent, claude, codex, launch, cwd, config_dir, &hold,
+    );
+    // Only these files leave it out: without them, the start would have all of it.
+    let told = match &hold.way {
+        Way::Claude(_) => hooks.claude_settings.is_some(),
+        Way::Codex(_) => hooks.codex_profile.is_some(),
+        Way::Free | Way::Not(_) => true,
+    };
+    if !told && hooks.refused.is_none() {
+        hooks.waits = Some(
+            "something in this project waits for your approval, and dummyPlane could not write what leaves it out of this start: approve it in Settings > Library, or restart dummyPlane"
+                .into(),
+        );
+    }
+    hooks.alone_in = (hold.claude())
+        .filter(|claude| claude.carried.is_some())
+        .map(|_| cwd.to_path_buf());
+    hooks.went_without = hold;
+    hooks
+}
+
+#[allow(clippy::too_many_arguments)]
+fn hooks_with(
+    app: &AppHandle,
+    node_id: &str,
+    agent: Agent,
+    claude: Option<&ClaudeLaunch>,
+    codex: Option<&CodexLaunch>,
+    launch: Option<&AgentLaunch>,
+    cwd: &std::path::Path,
+    config_dir: Option<&std::path::Path>,
+    hold: &Hold,
 ) -> AgentHooks {
     let role = claude.map(|c| c.role).unwrap_or_default();
     let permission = claude.and_then(|c| c.permission);
@@ -656,6 +773,7 @@ pub fn hooks_for(
     };
     match agent {
         Agent::Claude => {
+            let held = hold.claude();
             // The user's own status line goes on showing, after dummyPlane has read the usage.
             // Without the curl config, no status line: its token would go on a command line.
             // Without a bash to run it, none either: the user's own line then shows as it does without dummyPlane.
@@ -670,12 +788,16 @@ pub fn hooks_for(
                     bash,
                     user: claude_settings::status_line_for(
                         cwd,
+                        held.and_then(|held| held.carried.as_ref()),
                         claude_settings::settings_file_in(config_dir).as_deref(),
                     ),
                 });
             // The terminal's own skills, plugins, MCP servers and subagents, from its folder and profile.
             let choice = claude.and_then(|c| c.extensions.as_ref());
-            let places = Places::of(cwd, config_dir);
+            let places = Places::of(cwd, config_dir).map(|places| Places {
+                hold: held.cloned().unwrap_or_default(),
+                ..places
+            });
             if let Some(places) = &places {
                 lock(&state.claude_json).insert(node_id.into(), places.claude_json.clone());
             }
@@ -749,7 +871,15 @@ pub fn hooks_for(
                     {
                         overrides.extend(patch.clone());
                     }
-                    let on = |id: &str| overrides.get(id).and_then(Value::as_str) != Some("off");
+                    let waits: BTreeSet<String> = hold
+                        .own_skills
+                        .iter()
+                        .map(|name| skills::plugin_skill_id(name))
+                        .collect();
+                    let on = |id: &str| {
+                        !waits.contains(id)
+                            && overrides.get(id).and_then(Value::as_str) != Some("off")
+                    };
                     if !hooks_server::valid_node_id(node_id) {
                         return None;
                     }
@@ -778,9 +908,14 @@ pub fn hooks_for(
                 &delete_guard::with_scope(&urls.settings, cwd),
                 role,
                 status.as_ref(),
-                claude_settings::Grants { permission, linear },
+                claude_settings::Grants {
+                    permission,
+                    linear,
+                    hooks: places.as_ref().map(Places::hook_limits).unwrap_or_default(),
+                },
                 extensions.as_ref(),
                 theme,
+                held,
             );
             let Ok(settings) =
                 settings.inspect_err(|err| log::error!("hooks of {node_id} not written: {err}"))
@@ -804,7 +939,7 @@ pub fn hooks_for(
                 &servers,
                 // The memory after the role and the preset's instructions; the answer's style last, over all of it.
                 &extensions::with_answer_style(
-                    &memory::with_block(
+                    &hold.after(&memory::with_block(
                         &presets::prompt(
                             &prompts::with_fleet_type(
                                 &prompts::with_presets_hint(
@@ -818,7 +953,7 @@ pub fn hooks_for(
                             preset,
                         ),
                         memory.as_deref(),
-                    ),
+                    )),
                     style.rules.as_deref(),
                 ),
                 linear,
@@ -850,15 +985,20 @@ pub fn hooks_for(
                 return hooks;
             };
             let role = launch.role;
-            let prompt = skills::with_block(
+            let prompt = hold.after(&skills::with_block(
                 &memory::with_block(&codex_prompt(launch), memory.as_deref()),
-                skills_block(project.as_deref(), launch.role).as_deref(),
-            );
+                skills_block(project.as_deref(), launch.role, &hold.own_skills).as_deref(),
+            ));
+            let held: Option<&CodexHold> = match &hold.way {
+                Way::Codex(held) => Some(held),
+                _ => None,
+            };
             let profile = codex_profile::Profile {
                 mcp_url: &server.mcp_url(),
                 prompt: &prompt,
                 role,
                 linear: role.reads_linear() && launch.linear,
+                hold: held,
             };
             let mut args = codex_profile::cli_args(role, &server.mcp_url());
             // Codex's own sub-agents give way to spawn_agent's terminals, as Claude's do (a Fleet's already are off).
@@ -911,8 +1051,10 @@ pub fn hooks_for(
             skills_block(
                 project.as_deref(),
                 launch.map(|l| l.role).unwrap_or_default(),
+                &hold.own_skills,
             )
             .as_deref(),
+            hold,
         ),
         Agent::Qwen => AgentHooks::default(),
         Agent::Cursor => AgentHooks::default(),
@@ -967,14 +1109,15 @@ fn gemini_hooks(
     launch: Option<&AgentLaunch>,
     memory: Option<&str>,
     skills_said: Option<&str>,
+    hold: &Hold,
 ) -> AgentHooks {
     if !gemini_extension::linked() || !hooks_server::valid_node_id(node_id) {
         return AgentHooks::default();
     }
-    let prompt = skills::with_block(
+    let prompt = hold.after(&skills::with_block(
         &memory::with_block(&gemini_prompt(launch), memory),
         skills_said,
-    );
+    ));
     let role_file = state.mcp_dir.join(format!("{node_id}.md"));
     let written = std::fs::create_dir_all(&state.mcp_dir)
         .and_then(|()| std::fs::write(&role_file, prompt))

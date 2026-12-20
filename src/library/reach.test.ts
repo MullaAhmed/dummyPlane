@@ -55,6 +55,7 @@ const ENTRIES = [
   "autonomy/dispatch.ts",
   "agents/dialogs.ts",
   "agents/answeredDialogs.ts",
+  "agents/personStart.ts",
   "agents/sceneUndo.ts",
   "kanban/undoable.ts",
   "suggestions/accept.ts",
@@ -120,6 +121,27 @@ describe("what agents can reach", () => {
     // What such a save writes is what the user typed, or was shown in the editor: nobody else fills either.
     expect(using(/\beditFile\(/)).toEqual(["studio/CodeWorkspace.tsx", "studio/studioStore.ts"]);
     expect(using(/\bkeepUnsavedSkill\(/)).toEqual(["skills/SkillsSection.tsx"]);
+  });
+
+  it("has only the person's own launches stop to ask", () => {
+    // An agent's start, a mission's, the Decider's, a Resume, an Undo and a wake go without what waits: none of them asks.
+    const using = (name: RegExp) => [...files].filter((file) => name.test(textOf(file))).sort();
+    expect(using(/\baskBeforeStart\(/)).toEqual(["agents/personStart.ts"]);
+    expect(using(/\bpersonMayStart\(/)).toEqual([
+      "agents/groups.ts",
+      "agents/launchAgent.ts",
+      "agents/personStart.ts",
+      "agents/terminals.ts",
+      "engine/placeChat.ts",
+      "fleet/fleets.ts",
+      "suggestions/analyst.ts",
+    ]);
+    // What an agent opens goes by these, which ask nothing.
+    for (const file of ["agents/spawn.ts", "engine/together/spawnChat.ts", "autonomy/decider.ts", "mission/manager.ts", "nodes/terminal/session.ts"]) {
+      expect(textOf(file), file).not.toMatch(/\b(launchAgent|addAgentToGroup|duplicateTerminal|addChat|placeChatOf|addFleet)\(/);
+    }
+    // A mission's team comes by the one function that serves both: with its staffing, it asks nothing.
+    expect(textOf("agents/groups.ts")).toContain("!staffing && !(await personMayStart(");
   });
 
   it("gives Settings the plain acts unless the app's root says otherwise", () => {

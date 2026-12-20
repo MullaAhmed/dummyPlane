@@ -61,6 +61,13 @@ describe("its words", () => {
     expect(setupMessages.line(waits("x", { what: "mode", name: "bypassPermissions" }))).toBe("Agents here would no longer ask");
     expect(setupMessages.line(waits("x", { what: "hook", name: "SessionStart" }))).toBe("Hook SessionStart is new");
     expect(setupMessages.line(waits("review", { change: "changed" }))).toBe("Skill review changed");
+    // What can keep the delete guard from being asked says so.
+    for (const name of ["allowedHttpHookUrls", "httpHookAllowedEnvVars", "sandbox.network"]) {
+      expect(setupMessages.line(waits("x", { what: "setting", name }))).toBe(`Setting ${name} is new. It can switch off dummyPlane's check before deletes`);
+    }
+    expect(setupMessages.line(waits("x", { what: "variable", name: "T3CODE_THREAD_ID" }))).toContain("check before deletes");
+    expect(setupMessages.line(waits("x", { what: "variable", name: "HTTPS_PROXY" }))).toBe("Variable HTTPS_PROXY is new");
+    expect(setupMessages.line(waits("x", { what: "setting", name: "sandbox" }))).toBe("Setting sandbox is new");
   });
 
   it("say where it came from with what git knows", () => {

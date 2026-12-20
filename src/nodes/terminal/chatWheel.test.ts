@@ -29,7 +29,7 @@ describe("keepChatWheel", () => {
     root.getBoundingClientRect = () => ({ left: place.left, top: place.top, right: place.left + 100, bottom: place.top + 100, width: 100, height: 100 }) as DOMRect;
     let scrollTop = 0;
     Object.defineProperties(scroller, {
-      scrollHeight: { value: scrolls ? 500 : 100 },
+      scrollHeight: { value: scrolls ? 500 : 100, configurable: true },
       clientHeight: { value: 100 },
       scrollTop: { get: () => scrollTop, set: (value: number) => void (scrollTop = value) },
     });
@@ -65,6 +65,19 @@ describe("keepChatWheel", () => {
     expect(top()).toBe(40);
     expect(event.defaultPrevented).toBe(true);
     expect(pan).not.toHaveBeenCalled();
+  });
+
+  it("leaves the wheel to the canvas over a chat out of view, which keeps its box, and does not measure it", () => {
+    const { root, scroller, pan, wheel, top } = setup();
+    const measured = vi.fn(() => 500);
+    Object.defineProperty(scroller, "scrollHeight", { get: measured, configurable: true });
+    let seen = false;
+    root.checkVisibility = () => seen;
+    const event = wheel(document.getElementById("pixels")!);
+    expect([top(), event.defaultPrevented, pan.mock.calls.length, measured.mock.calls.length]).toEqual([0, false, 1, 0]);
+    seen = true;
+    wheel(document.getElementById("pixels")!, { time: 5000 });
+    expect([top(), pan.mock.calls.length]).toEqual([40, 1]);
   });
 
   it("counts a wheel in lines or pages as wheelPixels does", () => {

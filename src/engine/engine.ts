@@ -1,5 +1,5 @@
-import { engineChatKit, engineGet, engineStart, engineSweepKits, engineWriteKit, type EngineInfo, type KitChoices, type KitFiles } from "@/ipc/engine";
-import { nodesStore, terminalOf } from "@/store/nodes";
+import { engineChatKit, engineGet, engineStart, engineSweepKits, engineTurnKit, engineWriteKit, type EngineInfo, type KitChoices, type KitFiles } from "@/ipc/engine";
+import { nodesStore, terminalOf, updateSession } from "@/store/nodes";
 import { connectEngine } from "./client";
 import { messageOf, type EngineConnection, type EngineStream } from "./connection";
 import { engineGetting } from "./getting";
@@ -68,7 +68,7 @@ async function start(onLost: () => void): Promise<EngineConnection> {
     throw error;
   }
   // Only the chats on a canvas now: each instance has the engine look at Claude once. The rest follow when opened.
-  for (const instance of canvasKits()) void ensureKit(connection, instance).catch((error: unknown) => console.warn("a chat's kit not registered", error));
+  void registerInTurn(connection, canvasKits());
   // Nothing to sweep where no kit was ever written.
   if (info.kits.length > 0) void sweepKits(connection, info.kits).catch((error: unknown) => console.warn("unused kits not removed", error));
   return connection;
@@ -93,11 +93,16 @@ let swept = false;
 
 /**
  * A kit's launch arguments (`--plugin-dir`: its project's skills, the folder there whether or not it holds any;
- * `--mcp-config`: the servers chosen, read alone). They do not change during a run: the engine would close every chat
- * of the instance.
+ * `--mcp-config`: the servers chosen, read alone; `--setting-sources user`: something of the project's setup waits for the
+ * user that cannot be left out alone, so none of its files is loaded but its `CLAUDE.md` and rules). They do not change
+ * during a run: the engine would close every chat of the instance.
  */
-export const kitArgs = ({ settings, prompt, plugins, mcp }: KitFiles) =>
-  `--settings ${launchArg(settings)} --append-system-prompt-file ${launchArg(prompt)} --plugin-dir ${launchArg(plugins)}${mcp ? ` --mcp-config ${launchArg(mcp)} --strict-mcp-config` : ""}`;
+export const kitArgs = ({ settings, prompt, plugins, mcp, aloneIn }: KitFiles) =>
+  [
+    `--settings ${launchArg(settings)} --append-system-prompt-file ${launchArg(prompt)} --plugin-dir ${launchArg(plugins)}`,
+    ...(mcp ? [`--mcp-config ${launchArg(mcp)} --strict-mcp-config`] : []),
+    ...(aloneIn ? [`--setting-sources user --add-dir ${launchArg(aloneIn)}`] : []),
+  ].join(" ");
 
 const claudeInstance = (instanceId: string, launchArgs: string) => ({ operation: "upsert", instanceId, instance: { driver: "claudeAgent", config: { launchArgs } } });
 
@@ -109,6 +114,11 @@ async function registerKit(connection: EngineConnection, kit: KitFiles) {
   if (known.get(kit.instanceId) === launchArgs) return;
   await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: claudeInstance(kit.instanceId, launchArgs) }));
   known.set(kit.instanceId, launchArgs);
+}
+
+/** One at a time: each one has the engine change its settings and start Claude. */
+async function registerInTurn(connection: EngineConnection, instances: readonly string[]) {
+  for (const instance of instances) await ensureKit(connection, instance).catch((error: unknown) => console.warn("a chat's kit not registered", error));
 }
 
 /** The kits of the chats on the canvases now. */
@@ -129,11 +139,42 @@ export function ensureKit(connection: EngineConnection, instanceId: string | und
   return written;
 }
 
+/** Drops what was remembered of kit `instanceId`: the engine no longer has it, and it is registered again. */
+export function forgetKit(connection: EngineConnection, instanceId: string | undefined) {
+  if (instanceId) registered.get(connection)?.delete(instanceId);
+}
+
+/**
+ * Has the engine know `gone` again, with the arguments of kit `like`, so that a chat can be moved off it. Answers what
+ * takes it away again. Nothing to do for one the engine has.
+ */
+export async function standIn(connection: EngineConnection, gone: string, like: string): Promise<() => Promise<void>> {
+  const launchArgs = registered.get(connection)?.get(like);
+  if (!gone.startsWith("dp-") || launchArgs === undefined) return () => Promise.resolve();
+  // The engine's own list, not this connection's: an instance it has may have chats at work, which a change would close.
+  const held = await inTime(connection.call<{ providerInstances?: Record<string, unknown> }>("server.getSettings", {}));
+  if (held.providerInstances?.[gone]) return () => Promise.resolve();
+  await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: claudeInstance(gone, launchArgs) }));
+  return async () => {
+    await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: { operation: "remove", instanceId: gone } }));
+  };
+}
+
 /** The instance node `nodeId`'s chat is to be launched on: its kit, written and registered. */
 export async function chatKit(connection: EngineConnection, nodeId: string, cwd: string, manager: boolean, choices: KitChoices = {}): Promise<string> {
-  const kit = await engineChatKit(nodeId, cwd, manager, choices);
+  return takeKit(connection, nodeId, await engineChatKit(nodeId, cwd, manager, choices));
+}
+
+/** The instance the next turn of node `nodeId`'s chat, on `instance` now, is to run on: for what its folder holds now. */
+export const turnKit = async (connection: EngineConnection, nodeId: string, instance: string, cwd: string): Promise<string> =>
+  takeKit(connection, nodeId, await engineTurnKit(nodeId, instance, cwd));
+
+async function takeKit(connection: EngineConnection, nodeId: string, kit: KitFiles): Promise<string> {
   launching.add(kit.instanceId);
   await registerKit(connection, kit);
+  // Said in the chat's report.
+  const without = kit.without ?? undefined;
+  if (terminalOf(nodesStore.getState().nodes[nodeId])?.wentWithout !== without) updateSession(nodeId, { wentWithout: without });
   return kit.instanceId;
 }
 
@@ -169,7 +210,6 @@ async function sweepKits(connection: EngineConnection, kits: readonly string[]) 
   for (const instanceId of unused) await connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: { operation: "remove", instanceId } });
   // A kit no thread is on goes with its files.
   if (kits.some((id) => !used.has(id))) await engineSweepKits([...used]);
-  await engineSweepKits([...used]);
 }
 
 /**
@@ -189,7 +229,8 @@ export function launchArg(value: string): string {
  * after each turn (nothing shows it, and it uses the subscription), no agent has the engine's browser until the person
  * turns it on for a project (its tools ask nobody: seen to read a local page, send a file of this PC and read a
  * signed-in page), no agent reports to the engine's makers, and the engine removes no worktree by itself (the app's own
- * page does, at the person's click). dummyPlane's tools reach every chat through the stdio bridge, and its chats start
+ * page does, at the person's click), and a chat begun past dummyPlane asks (the engine's own default is full access; ours
+ * name their mode themselves). dummyPlane's tools reach every chat through the stdio bridge, and its chats start
  * with the settings file that lets those tools run unasked. The bridge's key is marked sensitive: the engine keeps it
  * out of what it shows.
  */
@@ -202,6 +243,7 @@ export function engineSettings(info: EngineInfo) {
       enableAgentBrowserAccess: false,
       agentFeedback: { mode: "off" },
       worktreeCleanup: { mode: "off" },
+      defaultRuntimeMode: "approval-required",
       mcpServers: {
         dummyplane: {
           enabled: true,

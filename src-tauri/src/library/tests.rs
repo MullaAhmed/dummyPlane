@@ -1490,8 +1490,8 @@ fn an_item_of_an_export_that_would_not_read_is_held() {
 
 // ---------------------------------------------------------------- nothing is put in use
 
-/// What is shared is only listed, shared, exported and approved: no launch, agent tool or mission may read it or approve
-/// anything, and no file is brought in. The commands of the user's own screens are the module's only callers.
+/// What is shared is only listed, shared, exported and approved, by the commands of the user's own screens. A launch, an
+/// agent's tool or a mission knows of what waits alone, to go without it: none may read an item, nor approve anything.
 #[test]
 fn nothing_but_its_own_commands_uses_the_library() {
     fn sources(dir: &Path, found: &mut Vec<(String, String)>) {
@@ -1511,16 +1511,53 @@ fn nothing_but_its_own_commands_uses_the_library() {
     }
     let mut all = Vec::new();
     sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
-    let mut users: Vec<&str> = all
-        .iter()
-        .filter(|(name, _)| !name.starts_with("library/"))
-        .filter(|(_, text)| text.contains("library::") || text.contains("dummyplane/library"))
-        .map(|(name, _)| name.as_str())
-        .collect();
-    users.sort_unstable();
+    let users = all.iter().filter(|(name, text)| {
+        !name.starts_with("library/")
+            && (text.contains("library::") || text.contains("dummyplane/library"))
+    });
+    let its_own = ["commands/approval.rs", "commands/library.rs", "lib.rs"];
+    let mut starts = Vec::new();
+    for (name, text) in users.filter(|(name, _)| !its_own.contains(&name.as_str())) {
+        starts.push(name.as_str());
+        assert!(!text.contains("dummyplane/library"), "{name}");
+        for (at, word) in text.match_indices("library::") {
+            let used = &text[at + word.len()..];
+            let module = used.split(|c: char| !c.is_alphanumeric()).next();
+            let known = ["hold", "carry", "setup", "waiting", "approvals"];
+            assert!(
+                module.is_some_and(|module| known.contains(&module)),
+                "{name}: {module:?}"
+            );
+        }
+        // Of these, what approves, declines or shows the texts for it.
+        for act in [
+            "waiting::decide",
+            "waiting::texts",
+            "waiting::{",
+            "waiting::Chosen",
+            "waiting::Decision",
+            ".approve(",
+            ".decline(",
+        ] {
+            assert!(!text.contains(act), "{name}: {act}");
+        }
+    }
+    starts.sort_unstable();
     assert_eq!(
-        users,
-        ["commands/approval.rs", "commands/library.rs", "lib.rs"]
+        starts,
+        [
+            "agents/chat_kit.rs",
+            "agents/claude_settings.rs",
+            "agents/codex_profile.rs",
+            "agents/extensions.rs",
+            "commands/agents.rs",
+            "commands/engine.rs",
+            "commands/project.rs",
+            "commands/skills.rs",
+            "memory.rs",
+            "pty/shell.rs",
+            "skills.rs",
+        ]
     );
     let (_, wiring) = all.iter().find(|(name, _)| name == "lib.rs").unwrap();
     for line in wiring.lines().filter(|line| line.contains("library::")) {

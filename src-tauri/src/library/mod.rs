@@ -6,14 +6,17 @@
 //! by themselves (`setup`, its settings one by one in `settings`).
 //!
 //! What somebody else wrote does nothing until the user approved that very version: `waiting` says what waits and takes the
-//! approval, `approvals` keeps it, `before` is the first day and `made` what the user saves in this app.
+//! approval, `approvals` keeps it, `before` is the first day and `made` what the user saves in this app. `hold` is what a start
+//! goes without meanwhile, and `carry` what goes with it all the same.
 
 pub mod acts;
 pub mod approvals;
 pub mod before;
 pub mod bundle;
+pub mod carry;
 pub mod file;
 pub mod fingerprint;
+pub mod hold;
 pub mod made;
 pub mod origin;
 pub mod parts;
@@ -28,6 +31,8 @@ pub mod waiting;
 mod approval_tests;
 #[cfg(test)]
 mod claude_names;
+#[cfg(test)]
+mod hold_tests;
 #[cfg(test)]
 mod tests;
 

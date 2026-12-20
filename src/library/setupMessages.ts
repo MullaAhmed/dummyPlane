@@ -27,6 +27,12 @@ const MODE: Record<string, string> = {
   auto: "Agents here would decide by themselves when to ask",
 };
 
+/**
+ * The settings and variables that can keep Claude Code from asking dummyPlane before a delete: which addresses its hooks
+ * may call and what they may send, a network rule, the name of the chat.
+ */
+const MUTES = /^(allowedHttpHookUrls|httpHookAllowedEnvVars|sandbox\.network|T3CODE_.+)$/i;
+
 /** The words of the question at a start, and of what waits in the Library (docs/design/library.md, "When you are asked"). */
 export const setupMessages = defineMessages({
   /** `known`: something of the project's setup was approved before. */
@@ -39,7 +45,7 @@ export const setupMessages = defineMessages({
   kind: (what: SetupWhat, count = 1) => `${count} ${KIND[what][count === 1 ? 0 : 1]}`,
   /** One line: what it is, and whether it is new. */
   line: ({ what, name, change }: Pick<SetupWaits, "what" | "name" | "change">): string =>
-    what === "mode" ? (MODE[name] ?? "Agents here would no longer ask") : `${cap(KIND[what][0])} ${name} ${change === "new" ? "is new" : "changed"}`,
+    what === "mode" ? (MODE[name] ?? "Agents here would no longer ask") : `${cap(KIND[what][0])} ${name} ${change === "new" ? "is new" : "changed"}${(what === "setting" || what === "variable") && MUTES.test(name) ? ". It can switch off dummyPlane's check before deletes" : ""}`,
   origin: ({ commit, uncommitted }: SetupOrigin): string => {
     const from = commit ? `From commit ${commit.hash}, "${commit.subject}", by ${commit.author}. ` : "";
     return `${from}${uncommitted > 0 ? `${plural(uncommitted, "file is", "files are")} not committed.` : ""}`.trim();
@@ -67,6 +73,8 @@ export const setupMessages = defineMessages({
   waitingHint: "These files come with the project, and you have not approved them. Agents start without them.",
   waitingRow: "Agents start without these",
   waitingFailed: "Could not look at what waits for you",
+  /** Beside the press that approves, and after it: an agent at work does not have it at once. */
+  later: "Chats have it from their next message, terminals from their next start",
   approved: (count: number) => `${plural(count, "thing", "things")} approved`,
   nothingWaits: "Nothing waits for you",
   declined: "You started without this version",

@@ -35,8 +35,8 @@ const KINDS = { skill: "the skill", plugin: "the plugin", mcpServer: "the MCP se
 
 const refusalMessages = defineMessages({
   missing: (named: string, one: boolean) =>
-    `This chat was given ${named}, which ${one ? "is" : "are"} not installed here. Choose its skills, servers and plugins again, or start it without ${one ? "it" : "them"}.`,
-  why: (why: string) => `This chat cannot start: ${why}. Choose its skills, servers and plugins again.`,
+    `This chat was given ${named}, which ${one ? "is" : "are"} not installed here.`,
+  why: (why: string) => `This chat cannot start: ${why}.`,
 });
 
 /** The refusal in an error of the engine's kit writer (`engine-choices: <json>`), or null. */

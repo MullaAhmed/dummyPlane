@@ -11,6 +11,10 @@ const mocks = vi.hoisted(() => ({
   ensureProject: vi.fn(),
   workplaceOf: vi.fn(),
   chatKit: vi.fn(),
+  turnKit: vi.fn(),
+  standIn: vi.fn(),
+  ensureKit: vi.fn(),
+  forgetKit: vi.fn(),
 }));
 vi.mock("@/ipc/engine", () => ({
   engineStart: mocks.engineStart,
@@ -18,7 +22,7 @@ vi.mock("@/ipc/engine", () => ({
   engineUnbindChat: mocks.engineUnbindChat,
 }));
 vi.mock("./workplace", () => ({ workplaceOf: mocks.workplaceOf }));
-vi.mock("./engine", () => ({ ensureKit: () => Promise.resolve(), ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, chatKit: mocks.chatKit, modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
+vi.mock("./engine", () => ({ ensureKit: mocks.ensureKit, forgetKit: mocks.forgetKit, ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, chatKit: mocks.chatKit, turnKit: mocks.turnKit, standIn: mocks.standIn, modelSelection: (model: string, instanceId = "claudeAgent") => ({ instanceId, model }) }));
 
 /** The session and the store it writes to: both fresh for each test, as the session keeps its chats in module state. */
 let session: typeof import("./chatSession");
@@ -159,6 +163,8 @@ beforeEach(async () => {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.ensureProject.mockResolvedValue("p1");
   mocks.chatKit.mockResolvedValue("claudeAgent");
+  mocks.ensureKit.mockResolvedValue(undefined);
+  mocks.standIn.mockResolvedValue(() => Promise.resolve());
   mocks.workplaceOf.mockImplementation(async (cwd: string) => ({ project: cwd, worktree: null }));
   mocks.engineBindChat.mockImplementation(async () => {
     order.push("bind");
@@ -650,6 +656,83 @@ describe("sendChat", () => {
     await expect(session.sendChat("n1", "hello")).resolves.toBe(false);
     expect(userTexts()).toEqual([]);
     expect(chat().errors).toEqual(["dispatch refused"]);
+  });
+});
+
+describe("the kit of a turn", () => {
+  const onKit = (instanceId: string) => ({ kind: "snapshot", snapshotSequence: 1, projection: { thread: { id: "t1", modelSelection: { instanceId, model: "m" } } } });
+
+  async function openedOn(instanceId: string): Promise<FakeConnection> {
+    const { nodesStore } = await import("@/store/nodes");
+    nodesStore.setState({ nodes: { n1: { workspaceId: "w", kind: "terminal", payload: { ...PAYLOAD, engine: { ...PAYLOAD.engine!, instance: instanceId, launched: true } } } } as never });
+    const connection = await opened();
+    connection.streams[0].emit(onKit(instanceId));
+    await vi.waitFor(() => expect(link()).toEqual({ state: "ready" }));
+    return connection;
+  }
+
+  it("is asked for what the folder holds now, and the chat stays on its own while that is the same", async () => {
+    const connection = await openedOn("dp-1");
+    mocks.turnKit.mockResolvedValue("dp-1");
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(true);
+    expect(mocks.turnKit).toHaveBeenCalledWith(connection, "n1", "dp-1", "C:/Work/App");
+    expect(connection.dispatches("provider.switch")).toEqual([]);
+    expect(connection.dispatches("message.dispatch")).toHaveLength(1);
+  });
+
+  it("has a chat at rest moved before its message when something there waits for the user", async () => {
+    const connection = await openedOn("dp-1");
+    mocks.turnKit.mockResolvedValue("dp-held");
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(true);
+    expect(connection.dispatches().map(({ type }) => type)).toEqual(["provider.switch", "message.dispatch"]);
+    expect(connection.dispatches("provider.switch")[0]).toMatchObject({ threadId: "t1", modelSelection: { instanceId: "dp-held" } });
+    const { nodesStore, terminalOf } = await import("@/store/nodes");
+    expect(terminalOf(nodesStore.getState().nodes.n1)?.engine?.instance).toBe("dp-held");
+  });
+
+  it("leaves a chat at work on what it started with", async () => {
+    const connection = await openedOn("dp-1");
+    connection.streams[0].emit(RUN_CREATED);
+    await expect(session.sendChat("n1", "more")).resolves.toBe(true);
+    expect(mocks.turnKit).not.toHaveBeenCalled();
+    expect(connection.dispatches().map(({ type }) => type)).toEqual(["message.dispatch"]);
+  });
+
+  it("sends nothing when the kit cannot be had, and says why", async () => {
+    const connection = await openedOn("dp-1");
+    mocks.turnKit.mockRejectedValue(new Error("engine-failed: the chat's kit: no room"));
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(false);
+    expect(connection.dispatches()).toEqual([]);
+    expect(chat().errors).toEqual(["engine-failed: the chat's kit: no room"]);
+    // A line handed to it, and a held queue let go, start a turn too.
+    await expect(session.kitReady("n1")).rejects.toThrow("no room");
+    await expect(session.turnReady("n1")).resolves.toBe(false);
+  });
+});
+
+describe("a chat whose kit cannot be registered", () => {
+  const refused = new Error('engine-choices: {"missing":[{"kind":"skill","name":"review"}],"why":null}');
+
+  it("still reads its conversation, and keeps the person's text in the field", async () => {
+    mocks.ensureKit.mockRejectedValue(refused);
+    const connection = await openedKnown();
+    expect(link()).toEqual({ state: "ready" });
+    store.chatStore.getState().setDraft("n1", "hello");
+    await expect(session.sendDraft("n1")).resolves.toBe(false);
+    expect(connection.dispatches("message.dispatch")).toEqual([]);
+    expect(store.sendingOf("n1").field.text).toBe("hello");
+    expect(chat().errors[0]).toContain('the skill "review"');
+  });
+
+  it("registers it again once when the engine lost it, under a new command id", async () => {
+    const connection = await openedKnown();
+    const lost = new EngineCallError('Provider instance "dp-1" is disabled for project p1.');
+    connection.respond = vi.fn().mockRejectedValueOnce(lost).mockResolvedValue(undefined);
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(true);
+    const [first, second] = connection.dispatches("message.dispatch");
+    expect(mocks.forgetKit).toHaveBeenCalled();
+    expect(second.commandId).not.toBe(first.commandId);
+    expect(second.messageId).toBe(first.messageId);
   });
 });
 

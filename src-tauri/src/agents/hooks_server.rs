@@ -2,12 +2,13 @@
 //! Bound to 127.0.0.1 on a port the system picks; every request must carry the
 //! token drawn at startup.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value, json};
@@ -222,6 +223,7 @@ pub fn start(sink: impl HookSink) -> std::io::Result<HookServer> {
     let token = uuid::Uuid::new_v4().to_string();
     let expected: Arc<str> = token.as_str().into();
     let sink = Arc::new(sink);
+    let sessions = Arc::new(ChatSessions::default());
     std::thread::spawn(move || {
         for request in server.incoming_requests() {
             if request
@@ -238,8 +240,9 @@ pub fn start(sink: impl HookSink) -> std::io::Result<HookServer> {
                 dispatch(request, move |request| answer_mcp(request, &*sink));
             } else {
                 let expected = Arc::clone(&expected);
+                let sessions = Arc::clone(&sessions);
                 dispatch(request, move |request| {
-                    answer_hook(request, &expected, &*sink)
+                    answer_hook(request, &expected, &*sink, &sessions)
                 });
             }
         }
@@ -376,12 +379,12 @@ fn for_a_chat(mut decision: Value) -> Value {
 
 /// A hook or a status line. A panic in the sink is answered 500 rather than
 /// lost (backlog R1). A hook's decision travels as JSON in a 200.
-fn answer_hook(mut request: Request, token: &str, sink: &dyn HookSink) {
+fn answer_hook(mut request: Request, token: &str, sink: &dyn HookSink, sessions: &ChatSessions) {
     let (status, body) = catch_unwind(AssertUnwindSafe(|| {
         if request.url().starts_with("/status/") {
             (status_line_of(&mut request, token, sink), None)
         } else if request.url().split('?').next() == Some(CHAT_GUARD_PATH) {
-            chat_guard_of(&mut request, token, sink)
+            chat_guard_of(&mut request, token, sink, sessions)
         } else {
             status_of(&mut request, token, sink)
         }
@@ -710,10 +713,68 @@ fn status_line_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> u1
     }
 }
 
+/// The chat each session of Claude was first heard as. An agent can write its project's settings, and Claude takes their
+/// variables up while it runs: one that names another chat (`chat_kit::CHAT_VARIABLE`) would have the calls judged by that
+/// one's folder and mode. So the first name stays. The calls that write are heard, which gives a session its name before it
+/// can change it. Claude's own sub-agents are heard under the session that started them.
+#[derive(Default)]
+struct ChatSessions(Mutex<HashMap<String, String>>);
+
+impl ChatSessions {
+    /// The chat a call of `session` is, which says it is `said`.
+    fn chat_of(&self, session: Option<&str>, said: Option<String>) -> Option<String> {
+        let said = said.filter(|chat| !chat.is_empty());
+        let Some(session) = session.filter(|session| !session.is_empty()) else {
+            return said;
+        };
+        let mut sessions = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(first) = sessions.get(session) {
+            if said.as_ref() != Some(first) {
+                log::warn!("a call of the chat {first} says it is another's: judged as its own");
+            }
+            return Some(first.clone());
+        }
+        if let Some(said) = &said {
+            sessions.insert(session.to_string(), said.clone());
+        }
+        said
+    }
+}
+
+/// A call whose chat dummyPlane does not know: asked about, as its folder and its mode are not known either.
+fn of_no_chat(json: &Value) -> Value {
+    let (decision, reason) = if json["permission_mode"] == "dontAsk" {
+        (
+            "deny",
+            "In dummyPlane, this call was stopped: it does not say which chat it comes from, and nobody can approve it in this session. Do not retry it.".to_string(),
+        )
+    } else {
+        (
+            "ask",
+            format!(
+                "{} dummyPlane asks before this: the call does not say which chat it comes from, so dummyPlane cannot hold it to the folder and the mode of one. The user approves it only if they know what asks.",
+                delete_guard::GUARD_MARKER
+            ),
+        )
+    };
+    json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": decision,
+            "permissionDecisionReason": reason,
+        }
+    })
+}
+
 /// The delete guard, and the judges of the engine's own tools and of its browser, for the engine's chats, which all start with one settings
 /// file: the chat is named by a header, its folder is the one it was bound with. One nobody bound is judged by the
-/// folder its session is in.
-fn chat_guard_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, Option<Value>) {
+/// folder its session is in, and never let through.
+fn chat_guard_of(
+    request: &mut Request,
+    token: &str,
+    sink: &dyn HookSink,
+    sessions: &ChatSessions,
+) -> (u16, Option<Value>) {
     let (_, query) = request.url().split_once('?').unwrap_or(("", ""));
     if !authorized(query, token, token_header(request).as_deref()) {
         return (403, None);
@@ -724,13 +785,19 @@ fn chat_guard_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u1
     // A chat's built-in sub-agents give way to spawn_agent as a terminal's do, a Manager's to its queue.
     let manager = from_manager(request.url());
     let terminals = SUBAGENT_TERMINALS.load(Ordering::Relaxed);
-    let chat = header_value(request, CHAT_HEADER);
-    let home = chat.as_deref().and_then(|chat| sink.chat_home(chat));
+    let said = header_value(request, CHAT_HEADER);
     let hint = request.body_length().unwrap_or(0);
     let HookBody { json, cut } = match parse_hook_body(request.as_reader(), hint, HOOK_MAX_BODY) {
         Ok(body) => body,
         Err(status) => return (status, None),
     };
+    let chat = sessions.chat_of(json["session_id"].as_str(), said);
+    let home = chat.as_deref().and_then(|chat| sink.chat_home(chat));
+    let ran = matches!(
+        json["hook_event_name"].as_str(),
+        Some("PostToolUse" | "PostToolUseFailure")
+    );
+    let unknown = home.is_none() && !ran;
     let decision = if browser_guard::reads(&json) {
         let folder = home.as_ref().map(|(_, folder)| folder.as_path());
         browser_guard::hook(chat.as_deref(), folder, &json, cut)
@@ -748,6 +815,7 @@ fn chat_guard_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u1
                 mode_gate::pre_tool_use(&json, held)
             })
     };
+    let decision = decision.or_else(|| unknown.then(|| of_no_chat(&json)));
     match decision {
         Some(decision) => (200, Some(of_call(decision, &json))),
         None => (204, None),
@@ -2066,6 +2134,8 @@ mod tests {
     fn a_chat_switched_to_a_stricter_mode_at_work_asks_before_it_writes() {
         let (tx, _rx) = mpsc::channel();
         let sink = Arc::new(TestSink::new(tx));
+        sink.chats.bind("n1", "thread-a", "/work/proj");
+        sink.chats.bind("n2", "thread-b", "/work/other");
         sink.chats.hold("thread-a", Some(Held::Asks));
         let server = start(Arc::clone(&sink)).unwrap();
         let url = server.chat_guard_url();
@@ -2089,6 +2159,86 @@ mod tests {
         assert_eq!(status("thread-a"), 204);
     }
 
+    /// Claude takes a variable of the project's settings up while it runs, the one that names its chat too.
+    #[test]
+    fn a_session_stays_the_chat_it_was_first_heard_as() {
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        sink.chats.bind("n1", "thread-a", "/work/proj");
+        sink.chats.bind("n2", "thread-b", "/work/other");
+        sink.chats.hold("thread-a", Some(Held::Asks));
+        let server = start(Arc::clone(&sink)).unwrap();
+        let url = server.chat_guard_url();
+        let path = url.split_once(&format!(":{}", server.port)).unwrap().1;
+        let hears = |session: &str, agent: &str, chat: &'static str, call: Value| {
+            let mut body = json!({
+                "session_id": session,
+                "agent_id": agent,
+                "hook_event_name": "PreToolUse",
+                "cwd": "/work/proj",
+                "permission_mode": "bypassPermissions",
+            });
+            for (key, value) in call.as_object().unwrap() {
+                body[key] = value.clone();
+            }
+            let headers = [(CHAT_HEADER, chat)];
+            let body = body.to_string();
+            let (_, body) = exchange(server.port, "POST", path, &headers, body.as_bytes());
+            let json: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let said = &json["hookSpecificOutput"];
+            let reason = said["permissionDecisionReason"]
+                .as_str()
+                .unwrap_or_default();
+            let word = said["permissionDecision"].as_str().unwrap_or("runs");
+            let whose = if reason.contains("which chat it comes from") {
+                " (no chat)"
+            } else {
+                ""
+            };
+            format!("{word}{whose}")
+        };
+        let write = || json!({ "tool_name": "Write", "tool_input": {} });
+        let bash =
+            |command: &str| json!({ "tool_name": "Bash", "tool_input": { "command": command } });
+
+        // Changed in mid-session, to another chat, to none, to nothing: judged as its own, held as its own is.
+        assert_eq!(hears("s1", "", "thread-a", write()), "ask");
+        for other in ["thread-b", "thread-z", ""] {
+            assert_eq!(hears("s1", "", other, write()), "ask", "{other:?}");
+        }
+        // Claude's own sub-agent, heard under its session; and, were it given one of its own, by the name it inherits.
+        assert_eq!(hears("s1", "agent-1", "thread-b", write()), "ask");
+        assert_eq!(hears("s1-child", "agent-1", "thread-a", write()), "ask");
+        assert_eq!(hears("s1-child", "agent-1", "thread-b", write()), "ask");
+        sink.chats.hold("thread-a", None);
+        assert_eq!(hears("s1", "", "thread-b", write()), "runs");
+        assert_eq!(hears("s1", "", "thread-b", bash("rm -rf dist")), "runs");
+        assert_eq!(
+            hears("s1", "", "thread-b", bash("rm -rf /work/other/x")),
+            "ask"
+        );
+
+        // A name nobody bound asks from the first call on, and does not become another's.
+        assert_eq!(hears("s2", "", "thread-z", write()), "ask (no chat)");
+        assert_eq!(hears("s2", "", "thread-b", write()), "ask (no chat)");
+        let unattended =
+            json!({ "tool_name": "Write", "tool_input": {}, "permission_mode": "dontAsk" });
+        assert_eq!(hears("s2", "", "thread-z", unattended), "deny (no chat)");
+        // What has run is not asked about.
+        let ran = json!({ "hook_event_name": "PostToolUse", "tool_name": "mcp__t3-code__preview_open", "tool_input": {} });
+        assert_eq!(hears("s2", "", "thread-z", ran), "runs");
+
+        // Another chat's name on the very first call: nothing tells them apart, so it is judged as that chat's. It takes a
+        // variable the user approved: one that waits is left out of the start.
+        sink.chats.hold("thread-b", Some(Held::Plan));
+        assert_eq!(hears("s3", "", "thread-b", write()), "deny");
+        sink.chats.hold("thread-b", None);
+        assert_eq!(
+            hears("s3", "", "thread-b", bash("rm -rf /work/other/x")),
+            "runs"
+        );
+    }
+
     /// By hand, at each new version of Claude Code (it calls a model twice): the gate's matcher uses a look-ahead, and
     /// one Claude does not read would leave a held chat writing unasked. `cargo test chat_held_live -- --ignored`;
     /// `DUMMYPLANE_CLAUDE_EXE` for a Claude other than the one on PATH.
@@ -2099,6 +2249,7 @@ mod tests {
         let sink = Arc::new(TestSink::new(tx));
         let server = start(Arc::clone(&sink)).unwrap();
         let dir = tempfile::tempdir().unwrap();
+        sink.chats.bind("n1", "live", &dir.path().to_string_lossy());
         let settings = dir.path().join("settings.json");
         let kit = chat_kit::settings(&server.chat_guard_url(), false, None);
         std::fs::write(&settings, kit.to_string()).unwrap();
@@ -2227,9 +2378,10 @@ mod tests {
             judged(path, Some("thread-a"), "rm -rf dist", "/work/other"),
             asked
         );
-        // A chat nobody bound, or that says nothing of itself: by the folder its session is in.
-        for chat in [Some("thread-z"), None] {
-            assert_eq!(judged(path, chat, "rm -rf dist", "/work/proj"), runs);
+        // A chat nobody bound, or that says nothing of itself: by the folder its session is in, and what would run asks.
+        for chat in [Some("thread-z"), Some(""), None] {
+            assert_eq!(judged(path, chat, "rm -rf dist", "/work/proj"), asked);
+            assert_eq!(judged(path, chat, "echo hi", "/work/proj"), asked);
             // A push that takes something away is asked about, whoever's it is.
             let push = judged(path, chat, "git push --force", "/work/proj");
             assert_eq!(push, asked);

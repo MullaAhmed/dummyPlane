@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 import type { EngineInfo } from "@/ipc/engine";
 import type { EngineConnection, EngineStream } from "./connection";
 
-const mocks = vi.hoisted(() => ({ engineChatKit: vi.fn(), engineSweepKits: vi.fn(), engineWriteKit: vi.fn(), engineStart: vi.fn(), engineGet: vi.fn(), connectEngine: vi.fn() }));
-vi.mock("@/ipc/engine", () => ({ engineStart: mocks.engineStart, engineGet: mocks.engineGet, engineChatKit: mocks.engineChatKit, engineSweepKits: mocks.engineSweepKits, engineWriteKit: mocks.engineWriteKit }));
+const mocks = vi.hoisted(() => ({ engineChatKit: vi.fn(), engineSweepKits: vi.fn(), engineWriteKit: vi.fn(), engineTurnKit: vi.fn(), engineStart: vi.fn(), engineGet: vi.fn(), connectEngine: vi.fn() }));
+vi.mock("@/ipc/engine", () => ({ engineStart: mocks.engineStart, engineGet: mocks.engineGet, engineChatKit: mocks.engineChatKit, engineSweepKits: mocks.engineSweepKits, engineWriteKit: mocks.engineWriteKit, engineTurnKit: mocks.engineTurnKit }));
 vi.mock("./client", () => ({ connectEngine: mocks.connectEngine }));
 
 type EngineModule = typeof import("./engine");
@@ -110,6 +110,7 @@ describe("engineSettings", () => {
         enableAgentBrowserAccess: false,
         agentFeedback: { mode: "off" },
         worktreeCleanup: { mode: "off" },
+        defaultRuntimeMode: "approval-required",
         mcpServers: {
           dummyplane: {
             enabled: true,
@@ -265,6 +266,18 @@ describe("kits", () => {
     expect(mutations.map((one) => one.instanceId)).toEqual(["claudeAgent", "dp-1", "dp-2"]);
   });
 
+  it("stands in only for an instance the engine does not have, and takes the stand-in away", async () => {
+    const connection = new FakeConnection();
+    connection.answers.set("server.getSettings", () => Promise.resolve({ providerInstances: { "dp-held": {} } }));
+    mocks.engineWriteKit.mockImplementation(async (id: string) => kit(id));
+    await engine.ensureKit(connection, "dp-new");
+    const changes = () => connection.calls.flatMap(({ payload }) => (payload as { providerInstanceMutation?: { operation: string; instanceId: string } }).providerInstanceMutation ?? []).map((one) => `${one.operation} ${one.instanceId}`);
+    await (await engine.standIn(connection, "dp-held", "dp-new"))();
+    expect(changes()).toEqual(["upsert dp-new"]);
+    await (await engine.standIn(connection, "dp-lost", "dp-new"))();
+    expect(changes()).toEqual(["upsert dp-new", "upsert dp-lost", "remove dp-lost"]);
+  });
+
   it("removes nothing on a list that is no snapshot", async () => {
     const connection = new FakeConnection();
     connection.shell = [{ kind: "event", sequence: 3 }];
@@ -295,6 +308,21 @@ describe("kits", () => {
     mocks.engineChatKit.mockResolvedValue(kit("dp-2"));
     await engine.chatKit(new FakeConnection(), "node", "C:/code", false, { extensions: { skillsOff: ["review"] } as never });
     expect(mocks.engineChatKit).toHaveBeenCalledWith("node", "C:/code", false, { extensions: { skillsOff: ["review"] } });
+  });
+
+  it("has a chat's next turn read none of the project's setup when its kit says so, and keeps what it goes without", async () => {
+    const { nodesStore, terminalOf } = await import("@/store/nodes");
+    nodesStore.setState({ nodes: { a: { workspaceId: "w", kind: "terminal", payload: { title: "a", agent: "claude", engine: { threadId: "t", model: "m", instance: "dp-1" } } } } as never });
+    const without = () => terminalOf(nodesStore.getState().nodes.a)?.wentWithout;
+    const connection = new FakeConnection();
+    mocks.engineTurnKit.mockResolvedValueOnce({ ...kit("dp-held"), aloneIn: "C:/my code", without: 'hook "Stop"' });
+    expect(await engine.turnKit(connection, "a", "dp-1", "C:/my code")).toBe("dp-held");
+    expect(mocks.engineTurnKit).toHaveBeenCalledWith("a", "dp-1", "C:/my code");
+    expect(JSON.stringify(connection.calls)).toContain("--plugin-dir C:/k/dp-held/skills --setting-sources user --add-dir 'C:/my code'");
+    expect(without()).toBe('hook "Stop"');
+    mocks.engineTurnKit.mockResolvedValueOnce(kit("dp-1"));
+    expect(await engine.turnKit(connection, "a", "dp-held", "C:/my code")).toBe("dp-1");
+    expect(without()).toBeUndefined();
   });
 
   it("registers a launch's kit once, and again when its arguments change", async () => {

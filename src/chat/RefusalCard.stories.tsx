@@ -6,7 +6,7 @@ import { RefusalCard } from "./RefusalCard";
 const meta = {
   title: "Chat/Picked and missing",
   component: RefusalCard,
-  args: { refusal: { missing: [{ kind: "skill", name: "review" }, { kind: "mcpServer", name: "example-docs" }, { kind: "plugin", name: "release-kit" }], why: null }, goOnWithout: fn(async () => false), tryAgain: fn(async () => false) },
+  args: { refusal: { missing: [{ kind: "skill", name: "review" }, { kind: "mcpServer", name: "example-docs" }, { kind: "plugin", name: "release-kit" }], why: null }, goOnWithout: fn(async () => "missing" as const), tryAgain: fn(async () => "missing" as const) },
   parameters: { layout: "fullscreen" },
   decorators: [
     (Story) => (

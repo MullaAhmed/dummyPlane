@@ -54,7 +54,7 @@ function Pending({ projectId, item }: { projectId: string; item: LibraryItem }) 
     try {
       const decided = await useSetup.getState().decide(acts.approve, projectId, {}, [item]);
       if (decided.status === "changed") setRefused(true);
-      else if (decided.saved) toast.success(t.approvedItem(item.name));
+      else if (decided.saved) toast.success(t.approvedItem(item.name), { description: setupMessages.later });
       else toast.warning(setupMessages.notSaved);
     } catch (error) {
       toastError(setupMessages.approveFailed, { error });
@@ -69,10 +69,11 @@ function Pending({ projectId, item }: { projectId: string; item: LibraryItem }) 
       {(refused || another) && <ChangedNotice />}
       {problem ?? (texts ? <TextList texts={texts} /> : <EmptyState grace>{setupMessages.reading}</EmptyState>)}
       {acts && texts && texts.length > 0 && (
-        <div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <AccentButton data-approve="" disabled={busy} onClick={() => void approve()}>
             {setupMessages.approve}
           </AccentButton>
+          <p className={SETTING_HINT}>{setupMessages.later}</p>
         </div>
       )}
     </div>

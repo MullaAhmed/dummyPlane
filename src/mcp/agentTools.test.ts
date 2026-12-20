@@ -9,7 +9,7 @@ import { afterReport } from "@/mission/queue";
 import { missionOf } from "@/mission/store";
 import { checkStalls, UNHEARD_MS } from "@/mission/stalls";
 import { agentActivityStore } from "@/store/agentActivity";
-import { nodesStore, terminalOf } from "@/store/nodes";
+import { nodesStore, terminalOf, updateSession } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { fleetSession } from "@/nodes/terminal/launch";
 import { missionRunsBoard, wiredBoardsOf } from "@/agents/boardLinks";
@@ -204,6 +204,14 @@ it("minimizes a spawned agent that reports its work done, its parent told all th
   report("robin", { resume: "Tests written", statut: "termine" });
   expect(terminalOf(nodesStore.getState().nodes.robin)).toMatchObject({ minimized: true, lastReport: { status: "done", summary: "Tests written" } });
   expect(notify).toHaveBeenCalledWith("shazam", expect.stringContaining("Robin reported"), expect.any(Function));
+});
+
+it("says in a report what of the project's setup the agent worked without, for its parent and its own card", () => {
+  updateSession("robin", { wentWithout: 'hook "PreToolUse (Bash)" (may refuse a call), skill "review"' });
+  report("robin", { resume: "Tests written", statut: "termine" });
+  const said = 'Tests written (It worked without hook "PreToolUse (Bash)" (may refuse a call), skill "review": the user has not approved them.)';
+  expect(notify).toHaveBeenCalledWith("shazam", `Robin reported (done): ${said}`, expect.any(Function));
+  updateSession("robin", { wentWithout: undefined });
 });
 
 it("types a spawned agent's report into its parent and lights the wire toward it", () => {

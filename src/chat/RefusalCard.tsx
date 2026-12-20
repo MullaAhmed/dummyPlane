@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { AskCard, Sending } from "./AskCard";
 import { chatMessages } from "./messages";
-import type { ChatActions, ChatShown } from "./shown";
+import type { ChatActions, ChatShown, RefusalAnswer } from "./shown";
 
 /**
  * What was picked for this chat is not all here, and it does not work without it until the person says so: a skill, a
@@ -14,18 +14,17 @@ import type { ChatActions, ChatShown } from "./shown";
 export function RefusalCard({ refusal, goOnWithout, tryAgain }: { refusal: NonNullable<ChatShown["refusal"]>; goOnWithout: ChatActions["goOnWithout"]; tryAgain: ChatActions["tryPicksAgain"] }) {
   const t = useMessages(chatMessages).refusal;
   const [sending, setSending] = useState(false);
-  const [still, setStill] = useState(false);
+  const [said, setSaid] = useState<RefusalAnswer>("done");
   const { missing, why } = refusal;
-  const act = (what: () => Promise<boolean>) => {
+  const act = (what: () => Promise<RefusalAnswer>) => {
     setSending(true);
-    setStill(false);
     // Taken, the card goes with the refusal; else it stands, and says so.
     void what()
-      .then((done) => setStill(!done), () => setStill(true))
+      .then(setSaid, () => setSaid("later"))
       .finally(() => setSending(false));
   };
   return (
-    <AskCard kind="refusal" icon={PackageX} title={t.title} more={0}>
+    <AskCard kind="refusal" icon={PackageX} title={missing.length > 0 ? t.title : t.unusable} more={0}>
       {missing.length > 0 ? (
         <ul className="flex max-h-36 flex-col gap-0.5 overflow-y-auto">
           {missing.map(({ kind, name }) => (
@@ -49,9 +48,9 @@ export function RefusalCard({ refusal, goOnWithout, tryAgain }: { refusal: NonNu
           {t.again}
         </Button>
         {sending && <Sending />}
-        {still && !sending && (
+        {said !== "done" && !sending && (
           <span role="status" className="text-xs text-dp-text-2">
-            {t.still}
+            {t[said]}
           </span>
         )}
       </div>
