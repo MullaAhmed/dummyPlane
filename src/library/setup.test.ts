@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { approve } from "./approve";
+import { approve, startWithout } from "./approve";
 import { setupMessages } from "./setupMessages";
 import { placeKey, useSetup } from "./setupStore";
 import type { SetupWaiting, SetupWaits } from "./types";
@@ -41,7 +41,7 @@ describe("a decision of the user's", () => {
     call.mockReturnValueOnce(new Promise((resolve) => (late = resolve)));
     const reading = useSetup.getState().load("p1");
     call.mockResolvedValueOnce({ status: "done", saved: true, now: waiting() });
-    await useSetup.getState().startWithout("p1", {}, [waits("a")]);
+    await useSetup.getState().decide(startWithout, "p1", {}, [waits("a")]);
     late(waiting(waits("a")));
     await reading;
     expect(useSetup.getState().byPlace[placeKey("p1")]).toEqual({ status: "ready", waiting: waiting() });

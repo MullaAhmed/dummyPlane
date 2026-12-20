@@ -30,6 +30,9 @@ const MODE: Record<string, string> = {
 export const setupMessages = defineMessages({
   /** `known`: something of the project's setup was approved before. */
   title: (project: string, known: boolean) => (known ? `${project}'s setup changed since you approved it` : `${project} comes with a setup you have not approved yet`),
+  /** Under the title, at a start: what the two answers do. */
+  asks: (program: string) => `These files come with the project. Read them first: ${program} starts with them only if you approve.`,
+  needsAnswer: (program: string) => `These files come with the project. ${program} cannot start without them, so read them, then approve or cancel.`,
   runs: "Runs programs or gives rights",
   texts: "Text agents follow",
   kind: (what: SetupWhat, count = 1) => `${count} ${KIND[what][count === 1 ? 0 : 1]}`,
@@ -43,8 +46,26 @@ export const setupMessages = defineMessages({
   approveAndStart: "Approve and start",
   approve: "Approve",
   startWithout: "Start without them",
+  cancel: "Cancel",
+  decideFailed: "Your answer could not be kept, so nothing was started",
+  questionFailed: "Could not show what this project would run, so nothing was started",
+  approveFailed: "Could not approve",
   showChanges: "Show the changes",
+  hideChanges: "Hide the changes",
+  reading: "Reading the changes…",
+  notRead: "Could not read the changes",
+  retry: "Try again",
+  /** A fold of lines that did not change. */
+  unchanged: (count: number) => `${plural(count, "line", "lines")} unchanged`,
+  changesCut: "Only a part is shown. Open the file to read the rest.",
+  noText: "Its files are no longer as listed",
+  hidden: (names: readonly string[]) => `It holds characters you cannot see: ${names.join(", ")}`,
+  tooLong: "Too long to show whole, so it cannot be approved. Agents start without it.",
   waiting: "Waiting for you",
+  waitingHint: "These files come with the project, and you have not approved them. Agents start without them.",
+  waitingRow: "Agents start without these",
+  waitingFailed: "Could not look at what waits for you",
+  approved: (count: number) => `${plural(count, "thing", "things")} approved`,
   nothingWaits: "Nothing waits for you",
   declined: "You started without this version",
   /** A thing that cannot be compared: why, then what it means. */

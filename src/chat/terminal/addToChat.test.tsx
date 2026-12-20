@@ -17,6 +17,7 @@ import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { addToChat, chatsToAddTo, linesOf } from "./addToChat";
 import { AddToChatMenu } from "./AddToChatMenu";
+import { chatTerminalMessages } from "./messages";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,6 +49,14 @@ describe("what reaches the chat", () => {
     expect(await file.text()).toBe(text.replace(/\r\n/g, "\n"));
     expect(file.name).toBe("Terminal, 5,006 lines.txt".replace("5,006", String(linesOf(text))));
     expect(file.type).toBe("text/plain");
+  });
+
+  it("has a name of its own beside another of the same length", () => {
+    expect([1, 2, 3].map((n) => chatTerminalMessages.file(12, n))).toEqual(["Terminal, 12 lines.txt", "Terminal 2, 12 lines.txt", "Terminal 3, 12 lines.txt"]);
+    chatStore.setState({ files: { quill: [{ id: "f1", name: "Terminal, 1 line.txt", state: { status: "uploading", progress: 0 } }] } });
+    addToChat("quill", "one");
+    expect(sent.files.at(-1)!.file.name).toBe("Terminal 2, 1 line.txt");
+    chatStore.setState({ files: {} });
   });
 
   it("counts lines as they are read, the last break aside", () => {

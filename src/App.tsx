@@ -17,7 +17,10 @@ import { FleetAgentDialog } from "@/fleet/FleetAgentDialog";
 import { QuietBoundary } from "@/components/ErrorBoundary";
 import { HINT_DELAY_MS, TooltipProvider } from "@/components/ui/tooltip";
 import { HomeScreen } from "@/home/HomeScreen";
+import { approve, startWithout } from "@/library/approve";
 import { userActs } from "@/library/mine";
+import { SetupActs } from "@/library/setup/acts";
+import { SetupQuestionHost } from "@/library/setup/SetupQuestionHost";
 import { SettingsHost } from "@/settings/SettingsPage";
 import { UserActs } from "@/settings/userActs";
 import { AppToaster } from "@/shell/AppToaster";
@@ -40,6 +43,9 @@ import { SetupApproval } from "@/worktrees/fresh/SetupApproval";
 
 // With the code that makes the worktree and its chat: nothing the app needs before it is asked for.
 const FreshChatDialog = lazy(() => import("@/worktrees/fresh/FreshChatDialog"));
+
+/** Approving what others wrote is the user's alone: given here, where no agent tool leads (`SetupActs`). */
+const setupActs: SetupActs = { approve, startWithout };
 
 /** What asks each dialog again: read by its own boundary, never here, so App does not re-render on each. */
 const usePaletteOpenings = () => usePalette((s) => s.openings);
@@ -82,14 +88,17 @@ export default function App() {
     <TooltipProvider delayDuration={HINT_DELAY_MS}>
       {/* What the user changes in Settings is theirs: given here, where no agent tool leads (`UserActs`). */}
       <UserActs value={userActs}>
-        {/* Settings opens from Home too, as its floating page: no setting waits for a project (the per-repo ones say so). */}
-        {view === "home" && (
-          <>
-            <HomeScreen />
-            <SettingsHost home />
-          </>
-        )}
-        {view === "project" && <ProjectView />}
+        <SetupActs value={setupActs}>
+          {/* Settings opens from Home too, as its floating page: no setting waits for a project (the per-repo ones say so). */}
+          {view === "home" && (
+            <>
+              <HomeScreen />
+              <SettingsHost home />
+            </>
+          )}
+          {view === "project" && <ProjectView />}
+          <SetupQuestionHost />
+        </SetupActs>
       </UserActs>
       {view === "loading" && <StatusScreen message={t.loading} />}
       {view === "error" && <StatusScreen failed message={t.startFailed} detail={errorDetail(error)} />}
