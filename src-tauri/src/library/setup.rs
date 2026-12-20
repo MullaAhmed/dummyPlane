@@ -377,7 +377,7 @@ pub fn is_home(folder: &Path) -> bool {
 pub fn trusted_by(folder: &Path) -> Vec<PathBuf> {
     let Repo { mut roots, top } = Repo::of(folder);
     // Git writes it with forward slashes.
-    roots.extend(main_checkout(&top).map(|main| main.components().collect()));
+    roots.extend(main_checkout(&top).map(|main| main.components().collect::<PathBuf>()));
     roots
 }
 

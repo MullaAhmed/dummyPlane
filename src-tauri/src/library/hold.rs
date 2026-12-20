@@ -41,7 +41,7 @@ pub struct Without {
 }
 
 /// What a start goes without, and how its program is told.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Hold {
     /// What may refuse first, then what waits, then what goes with it.
     pub without: Vec<Without>,
@@ -52,7 +52,7 @@ pub struct Hold {
     pub way: Way,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Way {
     /// Nothing waits that this program loads: it starts as if none of this were here.
     #[default]
@@ -63,7 +63,7 @@ pub enum Way {
     Not(String),
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ClaudeHold {
     /// Set over the app's own settings for that start: what turns off each thing that waits.
     pub switches: Map<String, Value>,
@@ -76,7 +76,7 @@ pub struct ClaudeHold {
     pub texts: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CodexHold {
     /// The `SKILL.md` of each skill that waits.
     pub skills: Vec<PathBuf>,
