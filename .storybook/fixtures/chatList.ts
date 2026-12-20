@@ -135,6 +135,7 @@ export const listActions: ChatListActions = {
   open: log("open"),
   change: log("change"),
   newChat: log("new chat"),
+  newWorktreeChat: log("new chat in a worktree"),
   setQuery: log("search"),
   showOlder: log("show more"),
   showArchive: log("archive"),
