@@ -272,7 +272,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     // The skills seen forking before: refused from the first call of this run.
     forked_skills::init(app.path().app_data_dir()?.join("forked-skills.json"));
     // Asked as the app starts, so that no first terminal waits for it.
-    std::thread::spawn(claude_version_here);
+    std::thread::spawn(|| claude_version_here(&std::env::temp_dir()));
     let hooks = match hooks_server::start(AppSink(app.clone())) {
         Ok(server) => {
             log::info!("local server on port {}", server.port);
@@ -711,10 +711,11 @@ fn launch_settings(
     claude_settings::write_with(dir, node_id, url, role, status, grants, extensions, theme)
 }
 
-/// The version of the Claude a terminal starts, found as the launch finds it (`claude_settings::keep_guard`).
-fn claude_version_here() -> Option<claude_settings::Version> {
+/// The version of the Claude a terminal in `folder` starts, found as the launch finds it
+/// (`claude_settings::keep_guard`).
+fn claude_version_here(folder: &std::path::Path) -> Option<claude_settings::Version> {
     let version = real_program(&which_locate, "claude")
-        .and_then(|claude| claude_settings::claude_version(&claude));
+        .and_then(|claude| claude_settings::claude_version(&claude, folder));
     if version.is_none() {
         log::warn!("Claude's version not read: its guard blocks, a skill's commands are not heard");
     }
@@ -870,7 +871,7 @@ pub fn hooks_for(
             );
             // The app's own add-on, for a Claude that knows add-ons with code (and one whose version cannot be read):
             // a project's code would stand above the guard. Without it the agent starts all the same.
-            let version = claude_version_here();
+            let version = claude_version_here(cwd);
             // A change to the person's Claude setup, or to what the app loads into it, is theirs to allow.
             let ask = places.as_ref().map(|places| {
                 let app = [state.hooks_dir.as_path(), state.skills_dir.as_path()];

@@ -461,17 +461,18 @@ fn version_in(printed: &str) -> Option<Version> {
     Some((number()?, number()?, number()?))
 }
 
-/// The version of the Claude at `claude`, asked of it once for each state of its file.
-pub fn claude_version(claude: &Path) -> Option<Version> {
-    type Asked = HashMap<(PathBuf, Option<SystemTime>), Version>;
+/// The version of the Claude at `claude` as it starts in `folder`, asked once for each state of its file there: where
+/// `claude` is a version manager's stand-in, the folder chooses which one starts.
+pub fn claude_version(claude: &Path, folder: &Path) -> Option<Version> {
+    type Asked = HashMap<(PathBuf, Option<SystemTime>, PathBuf), Version>;
     static ASKED: LazyLock<Mutex<Asked>> = LazyLock::new(Mutex::default);
     let changed = std::fs::metadata(claude).and_then(|file| file.modified());
-    let key = (claude.to_path_buf(), changed.ok());
+    let key = (claude.to_path_buf(), changed.ok(), folder.to_path_buf());
     if let Some(version) = lock(&ASKED).get(&key) {
         return Some(*version);
     }
     let mut command = Command::new(claude);
-    command.arg("--version");
+    command.arg("--version").current_dir(folder);
     let output = output_within(hide_window(&mut command), Duration::from_secs(10)).ok()?;
     let version = version_in(&String::from_utf8_lossy(&output.stdout))?;
     lock(&ASKED).insert(key, version);
