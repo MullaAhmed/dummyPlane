@@ -711,7 +711,7 @@ describe("sendChatLine", () => {
 
 describe("the chat as an agent of the app", () => {
   const RUN = "run:t1:ordinal:1";
-  const REQUEST_PENDING = { kind: "event", sequence: 3, event: { type: "runtime-request.updated", runId: RUN, payload: { id: "r1", kind: "file-change", status: "pending" } } };
+  const REQUEST_PENDING = { kind: "event", sequence: 3, event: { type: "runtime-request.updated", runId: RUN, payload: { id: "r1", kind: "file-change", status: "pending", responseCapability: { type: "live" } } } };
   const APPROVAL_ITEM = {
     kind: "event",
     sequence: 4,
