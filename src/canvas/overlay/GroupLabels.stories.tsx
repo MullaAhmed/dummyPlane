@@ -32,6 +32,8 @@ type Story = StoryObj<typeof meta>;
 
 /** Each group's label: its role's mark, its name, who works and who waits, the ⋯ menu. */
 export const Labels: Story = {};
+/** Over a picture: each label a glass tab on its frosted group. */
+export const OverPicture: Story = { globals: { ground: "aurora" } };
 /** Folded: only the label is left. */
 export const Folded: Story = { parameters: world([{ ...EXAMPLE_FRAMES[0]!, group: { role: "backend", pantheon: "marvel", folded: true } }]) };
 /** Its name edited in place. */

@@ -22,6 +22,8 @@ type Story = StoryObj<typeof meta>;
 export const Ready: Story = {};
 /** A mission under way. */
 export const InProgress: Story = { parameters: fleet(exampleMission("en_cours")) };
+/** The word alone, as a Fleet's row in the sessions sidebar ends with it. */
+export const WordOnly: Story = { args: { dot: false }, parameters: fleet(exampleMission("en_cours")) };
 /** Finished. */
 export const Finished: Story = { parameters: fleet(exampleMission("terminee")) };
 /** Stopped by the user. */

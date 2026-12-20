@@ -29,6 +29,17 @@ type Story = StoryObj<typeof meta>;
 export const Groups: Story = {};
 /** A plain frame: sober grey. */
 export const PlainFrame: Story = { parameters: world([frame("f", "Frame", 80, 80, 480, 240, [], { group: null })]) };
+/** Over a picture: a group's body is lightly frosted, so it reads as one place. */
+export const OverPicture: Story = { globals: { ground: "aurora" } };
+/** A group of groups is never frosted: its groups' frost stands on the picture, no two stack. */
+export const NestedOverPicture: Story = {
+  globals: { ground: "aurora" },
+  parameters: world([
+    frame("g-nest", "Release", 30, 40, 930, 320, [], { nest: true }),
+    { ...EXAMPLE_FRAMES[0]!, nestOf: "g-nest" },
+    { ...EXAMPLE_FRAMES[1]!, nestOf: "g-nest" },
+  ]),
+};
 /** Zoomed out. */
 export const ZoomedOut: Story = { parameters: world(EXAMPLE_FRAMES, 0.5) };
 /** A folded group draws no outline. */

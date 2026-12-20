@@ -7,11 +7,8 @@ const meta = { title: "Settings/Appearance", component: AppearanceSection, decor
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The palettes, the toolbar's one chosen. */
+/** The two themes, colours only, the toolbar's one chosen. */
 export const Default: Story = {};
 
 /** Calm chosen. */
 export const CalmChosen: Story = { globals: { palette: "calm" } };
-
-/** Glass chosen: its tile shows its pane over the ground. */
-export const GlassChosen: Story = { globals: { palette: "glass" } };

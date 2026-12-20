@@ -43,6 +43,8 @@ export const Running: Story = {};
 export const DoneWithReport: Story = {
   parameters: agent(entry({ state: "done", lines: [...LINES, { kind: "report", text: 'root = Stack([Callout("success", "Found", "The cookie is set in `src/auth/session.ts:42`.")])' + MARK }] })),
 };
+/** Over a picture: its transcript is a terminal's body, frosted as one. */
+export const OverPicture: Story = { globals: { ground: "aurora" } };
 /** No line yet. */
 export const NoLines: Story = { parameters: agent(entry({ lines: [] })) };
 /** A failed tool call in red. */

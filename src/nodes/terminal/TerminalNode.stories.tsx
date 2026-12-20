@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { LONG_TEXT, examplePresets, exampleProjects, type AgentSeed, type Fixtures } from "@sb/fixtures";
 import { NodeBox, terminalFixtures } from "@sb/fixtures/nodes";
+import { groundStore } from "@/app/ground";
 import { canvasStore } from "@/canvas/canvasStore";
 import { agentActivityStore } from "@/store/agentActivity";
 import { bootStore } from "./boot";
@@ -90,6 +91,18 @@ export const WithPreset: Story = story(seed("tn-preset", "working", { payload: {
 
 /** Minimized: the card in place of the header and screen. */
 export const Minimized: Story = story(seed("tn-min", "working", { payload: { minimized: true, steps: [{ title: "Read the auth code", state: "en_cours" }] } }), {}, { width: 360, height: 72 });
+
+/** Over a picture the body is frosted: the terminal's colour at the Terminal opacity set, over a blur of the picture. */
+const overPicture = (id: string, terminalOpacity: number): Story => ({
+  ...story(seed(id, "working"), { apply: () => groundStore.setState((s) => ({ settings: { ...s.settings, terminalOpacity } })) }),
+  globals: { ground: "aurora" },
+});
+/** Over a picture, at the default Terminal opacity, 85%. */
+export const OverPicture: Story = overPicture("tn-picture", 0.85);
+/** Terminal opacity at its least, 50% (Expressive; Calm holds 85%): the most of the picture through the body. */
+export const OverPictureSeeThrough: Story = { ...overPicture("tn-seethrough", 0.5), globals: { ground: "aurora", palette: "expressive" } };
+/** Terminal opacity at 100%: an opaque body, the head still glass. */
+export const OverPictureOpaque: Story = overPicture("tn-opaque", 1);
 
 /** A node whose record is missing: nothing for a moment, then it says so. */
 export const Missing: Story = {

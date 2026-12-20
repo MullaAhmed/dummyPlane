@@ -12,11 +12,17 @@ import { terminalRecord, type AgentSeed, type GroupSeed } from "./agents";
 import { EXAMPLE_FOLDER, WORKSPACE_ID } from "./names";
 import type { Fixtures } from "./index";
 
-/** A box a canvas node fills: a node takes its element's size (NODE_SIZE of canvas/nodeElement.ts is the app's). */
+/**
+ * A box a canvas node fills: a node takes its element's size (NODE_SIZE of canvas/nodeElement.ts is the app's). The
+ * node's id on a wrapper that draws no box, as nodes/NodeHost.tsx puts it: the glass of a node's pane is keyed on it
+ * (index.css `[data-node-id] > …`).
+ */
 export function NodeBox({ width = 720, height = 440, children }: { width?: number; height?: number; children: ReactNode }) {
   return (
     <div className="relative" style={{ width, height }}>
-      {children}
+      <div data-node-id="story-node" className="contents">
+        {children}
+      </div>
     </div>
   );
 }

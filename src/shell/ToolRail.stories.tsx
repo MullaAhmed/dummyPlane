@@ -30,6 +30,8 @@ type Story = StoryObj<typeof meta>;
 
 /** The selection tool in force. */
 export const Selection: Story = {};
+/** Over a picture: the capsule is a frosted pane. */
+export const OverPicture: Story = { globals: { ground: "aurora" } };
 /** The hand. */
 export const Hand: Story = { parameters: using("hand") };
 /** A shape in force: the Shapes button is lit. */

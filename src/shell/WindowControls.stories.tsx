@@ -7,7 +7,7 @@ const meta = {
   title: "Shell/WindowControls",
   component: WindowControls,
   render: () => (
-    <div className="dp-glass-strong flex w-max" style={{ height: TITLE_BAR_HEIGHT }}>
+    <div className="dp-glass-strong flex w-max overflow-hidden rounded-r-full" style={{ height: TITLE_BAR_HEIGHT }}>
       <WindowControls />
     </div>
   ),
@@ -16,7 +16,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Minimize, Maximize, Close. */
+/** Minimize, Maximize, Close: the right end of the floating title bar. */
 export const Default: Story = { parameters: withFixtures({ ipc: { "plugin:window|is_maximized": false } }) };
 
 /** A maximized window: the middle button restores. */

@@ -26,7 +26,7 @@ type Story = StoryObj<typeof meta>;
 /** Every kind of tab: a canvas with its count of agents, one in a folder of its own, Code, Memory, Settings, an output. */
 export const EveryKind: Story = {};
 
-/** A tab of another kind in force: it takes the accent. */
+/** A tab of another kind in force: its pill is filled. */
 export const CodeActive: Story = { parameters: tabs(SHELL_WORKSPACES, "w-code") };
 
 /** An output shown large in a tab. */

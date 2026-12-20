@@ -42,6 +42,8 @@ export const Asleep: Story = { args: { status: { state: "stopped" }, activity: u
 export const ShellBusy: Story = { args: { activity: { activity: "working", since }, shell: true } };
 /** A word that stands for the process's own: a Fleet's mission. */
 export const MissionWord: Story = { args: { word: { label: "Morning report", tone: "done" } } };
+/** The word alone: a row of the sessions sidebar leads with the dot. */
+export const WordOnly: Story = { args: { dot: false } };
 /** Every state in a column. */
 export const AllStates: Story = {
   render: () => (
