@@ -4,6 +4,9 @@ import { superviseEngine } from "./supervisor";
 
 /** How long a live engine has to answer whether it is there. Past it, its connection is replaced: no harm if it was. */
 const PROBE_LIMIT = 10_000;
+/** How often a held connection is asked. One that died in silence (the engine froze, the PC slept with the window left
+ * as it was) looks open, and nothing else would notice until the person came back to the window. */
+const BEAT = 30_000;
 
 /** The app's one link to the engine: every chat goes through it, and it comes back by itself when it is lost. */
 export const engineLink = superviseEngine({
@@ -22,6 +25,12 @@ export const engineLink = superviseEngine({
   // No engine where dummyPlane looks, its home held by another dummyPlane, or one of another version: trying again
   // by itself would find the same. One that could not be got is a large download: it starts again when the person asks.
   isBlocked: (error) => /^engine-(missing|owned|version|fetch):/.test(messageOf(error)),
+});
+
+let beat: ReturnType<typeof setInterval> | undefined;
+engineLink.onChange((link) => {
+  clearInterval(beat);
+  if (link.phase === "connected") beat = setInterval(() => engineLink.wake(), BEAT);
 });
 
 // A PC that slept, or a window out of sight, may hold a connection that died in silence.

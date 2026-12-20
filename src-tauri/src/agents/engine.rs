@@ -22,6 +22,7 @@ use serde_json::json;
 
 use super::browser_guard;
 use super::delete_guard::GUARDED_TOOLS;
+use super::engine_backup;
 use super::engine_tools;
 use super::hooks_server::CHAT_HEADER;
 use crate::process::{ProcessTree, hide_window, output_within};
@@ -150,12 +151,12 @@ impl EngineState {
     pub fn start(&self, launch: &Launch) -> Result<EngineInfo, String> {
         let stops = self.stops.load(Ordering::SeqCst);
         let _one = lock(&self.starting);
+        if let Some(info) = self.running() {
+            return Ok(self.renewed(launch, info));
+        }
         {
             let mut slot = lock(&self.process);
-            if let Some(running) = slot.as_mut() {
-                if let (true, Some(info)) = (running.alive(), &running.info) {
-                    return Ok(info.clone());
-                }
+            if slot.is_some() {
                 log::warn!("the engine ended: starting it again");
             }
             if let Some(mut ended) = slot.take() {
@@ -163,19 +164,76 @@ impl EngineState {
             }
         }
         let files = Files::ready(launch)?;
+        // No engine of this app's runs on the home: what it holds is copied, and kept if the engine starts on it.
+        let copies = launch.data_dir.join("engine").join("copies");
+        let mut copy = engine_backup::take(&files.home, &copies)?;
         let began = Instant::now();
         loop {
             match self.attempt(launch, &files, stops) {
-                Ok(info) => return Ok(info),
+                Ok(info) => {
+                    if let Some(copy) = copy {
+                        engine_backup::keep(copy);
+                    }
+                    return Ok(info);
+                }
                 Err(Fault::Owned) if began.elapsed() < launch.limits.owner => {
+                    // Taken while another engine had the home: it may be half written, and is never kept.
+                    copy = None;
                     std::thread::sleep(Duration::from_millis(250));
                 }
                 Err(Fault::Owned) => {
                     return Err(format!("engine-owned: {}", files.home.display()));
                 }
+                // The engine says so itself, and that a copy would do: where one is.
+                Err(Fault::Other(error)) if error.contains("is damaged") => {
+                    return Err(match engine_backup::newest(&copies) {
+                        Some(copy) => {
+                            format!("{error}\nA copy taken before is in {}", copy.display())
+                        }
+                        None => error,
+                    });
+                }
                 Err(Fault::Other(error)) => return Err(error),
             }
         }
+    }
+
+    /// What was said of the engine that runs, if one does.
+    fn running(&self) -> Option<EngineInfo> {
+        let mut slot = lock(&self.process);
+        let running = slot.as_mut()?;
+        running.alive().then(|| running.info.clone())?
+    }
+
+    /// `info` with a session token the engine takes. One lasts 30 days, less if the PC's clock moved: a refused one
+    /// would be refused at every try after it, until the app was closed. An engine too busy to answer keeps the one
+    /// it gave, and so does one whose new token cannot be had.
+    fn renewed(&self, launch: &Launch, mut info: EngineInfo) -> EngineInfo {
+        let port: Option<u16> = info
+            .url
+            .rsplit(':')
+            .next()
+            .and_then(|port| port.parse().ok());
+        let refused = port.is_some_and(|port| {
+            http(port, "POST", TICKET_PATH, Some(&info.token))
+                .is_ok_and(|answer| matches!(answer.status, 401 | 403))
+        });
+        if !refused {
+            return info;
+        }
+        let home = launch.data_dir.join("engine").join("home");
+        match issue_token(&engine_exe(launch), &launch.leading_args, &home) {
+            Ok(token) => {
+                info.token = token;
+                if let Some(running) = lock(&self.process).as_mut() {
+                    running.info = Some(info.clone());
+                }
+            }
+            Err(err) => {
+                log::warn!("the engine's session token is refused, and no other came: {err}")
+            }
+        }
+        info
     }
 
     /// One engine started and waited for; ended if it came to nothing.
@@ -952,7 +1010,13 @@ mod tests {
             return;
         };
         if args.iter().any(|arg| arg == "auth") {
-            println!("\nstand-in-token");
+            // One issued after the first is past its time (`expired`) is another.
+            let renewed = if home.join("expired").exists() {
+                "-renewed"
+            } else {
+                ""
+            };
+            println!("\nstand-in-token{renewed}");
             std::process::exit(0);
         }
         let plan = fs::read_to_string(home.join("stand-in.txt")).unwrap_or_default();
@@ -989,7 +1053,10 @@ mod tests {
             let request = String::from_utf8_lossy(&request[..read]).into_owned();
             let (status, body) = if request.starts_with("POST /api/auth/websocket-ticket") {
                 // A server that is not the one started here knows nothing of the token.
-                if told("stranger").is_some() {
+                // A token past its time: the first one, once the test says so.
+                let past =
+                    home.join("expired").exists() && request.contains("Bearer stand-in-token\r\n");
+                if told("stranger").is_some() || past {
                     ("401 Unauthorized", "{}")
                 } else {
                     ("200 OK", r#"{"ticket":"once"}"#)
@@ -1193,6 +1260,38 @@ mod tests {
         assert!(listens(port_of(&second.url)));
         assert_eq!(starts(dir.path()), 2);
         state.stop();
+    }
+
+    #[test]
+    fn a_session_token_the_engine_no_longer_takes_is_made_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        let first = state.start(&stand_in(dir.path(), "")).unwrap();
+        fs::write(home_of(dir.path()).join("expired"), "").unwrap();
+        let again = state.start(&stand_in(dir.path(), "")).unwrap();
+        assert_eq!(again.url, first.url);
+        assert_ne!(again.token, first.token);
+        // And kept: the next asker gets the new one, from the same engine.
+        assert_eq!(state.start(&stand_in(dir.path(), "")).unwrap(), again);
+        assert_eq!(starts(dir.path()), 1);
+        state.stop();
+    }
+
+    #[test]
+    fn an_emptied_database_with_a_copy_stops_the_start_and_says_where_the_copy_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        let userdata = home_of(dir.path()).join("userdata");
+        fs::create_dir_all(&userdata).unwrap();
+        let database = userdata.join("statev2.sqlite");
+        fs::write(&database, b"SQLite format 3\0chats").unwrap();
+        state.start(&stand_in(dir.path(), "")).unwrap();
+        state.stop();
+        fs::write(&database, "").unwrap();
+        let error = state.start(&stand_in(dir.path(), "")).unwrap_err();
+        assert!(error.contains("copies"), "{error}");
+        assert_eq!(starts(dir.path()), 1);
+        assert_eq!(fs::read(&database).unwrap(), b"");
     }
 
     #[test]

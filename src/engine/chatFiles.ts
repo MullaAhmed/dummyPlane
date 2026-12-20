@@ -64,6 +64,9 @@ async function transfer(nodeId: string, id: string): Promise<void> {
   }
 }
 
+/** What the engine was told of the file it holds under `id`, to keep it across a restart. */
+export const fileSent = (id: string) => held.get(id)?.sent;
+
 /** Sends a file up again, after a failure. */
 export function retryFile(nodeId: string, id: string) {
   const one = held.get(id);
