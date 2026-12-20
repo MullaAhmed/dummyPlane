@@ -3,9 +3,9 @@ import { useLibrary } from "./store";
 import { libraryItem } from "./testItem";
 import type { LibraryItem, Notes } from "./types";
 
-const { call, save } = vi.hoisted(() => ({ call: vi.fn(), save: vi.fn() }));
+const { call, open, save } = vi.hoisted(() => ({ call: vi.fn(), open: vi.fn(), save: vi.fn() }));
 vi.mock("@/ipc/invoke", () => ({ call }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ save }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open, save }));
 
 const notes: Notes = { leftOut: [], refused: [], warned: [], needs: [] };
 const own = { kind: "preset" as const, key: "a", content: {} };
@@ -16,6 +16,7 @@ const answer = (by: Record<string, unknown>) => call.mockImplementation((name: s
 
 beforeEach(() => {
   call.mockReset();
+  open.mockReset();
   save.mockReset();
   useLibrary.setState({ byProject: {} });
 });
@@ -73,5 +74,20 @@ describe("the Library's store", () => {
     await useLibrary.getState().exportTo("p", chosen, "Team");
     expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ defaultPath: "Team.json" }));
     expect(sent("library_export")).toEqual([{ projectId: "p", chosen, path: "D:/out/Team.json" }]);
+  });
+
+  it("brings in what was chosen of the very export that was shown, and reads the Library again", async () => {
+    open.mockResolvedValueOnce(null);
+    expect(await useLibrary.getState().pickImport("p")).toBeNull();
+    expect(call).not.toHaveBeenCalled();
+    const arriving = { kind: "skill" as const, key: "a", name: "A", description: "", files: ["SKILL.md"], held: null, there: "nothing" as const };
+    answer({ library_import_look: { digest: "d1", items: [arriving] }, library_import: { written: [{ kind: "skill", key: "a" }], kept: [], failed: [] }, library_list: [] });
+    open.mockResolvedValueOnce("D:/in/Team.json");
+    const shown = (await useLibrary.getState().pickImport("p"))!;
+    expect(shown.items[0].there).toBe("nothing");
+    const chosen = [{ kind: "skill" as const, key: "a" }];
+    expect((await useLibrary.getState().importFrom("p", shown, chosen)).written).toEqual(chosen);
+    expect(sent("library_import")).toEqual([{ projectId: "p", path: "D:/in/Team.json", digest: "d1", chosen }]);
+    expect(sent("library_list")).toHaveLength(1);
   });
 });

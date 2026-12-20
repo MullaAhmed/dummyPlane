@@ -1,6 +1,5 @@
 //! What the user does with the Library's files: share one of their own, take one out, export. None of it puts anything in
-//! use. Bringing an export in waits for approval (docs/design/library.md): a skill written into `.dummyplane/skills`
-//! reaches the project's agents at once.
+//! use. Bringing an export in is `super::bring`.
 
 use std::collections::BTreeSet;
 use std::path::Path;

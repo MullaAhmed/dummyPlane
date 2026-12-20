@@ -145,6 +145,33 @@ export interface ExportPreview {
   size: number | null;
 }
 
+/** What the project has under an item's key: nothing, the very same item, or another one, which is never replaced. */
+export type There = "nothing" | "same" | "other";
+
+/** An item of an export, as it is shown before it is brought in. */
+export interface Arriving extends ItemRef {
+  name: string;
+  description: string;
+  /** Its files, from its folder. */
+  files: string[];
+  /** Why it cannot be taken. */
+  held: Held | null;
+  there: There;
+}
+
+export interface ImportLook {
+  /** Of the file's bytes: only what was shown is brought in. */
+  digest: string;
+  items: Arriving[];
+}
+
+/** What became of the chosen items. `kept`: something is there under its key already, left as it was. */
+export interface Brought {
+  written: ItemRef[];
+  kept: ItemRef[];
+  failed: { item: ItemRef; why: string }[];
+}
+
 /** A program whose setup is looked at; the others start as they are. */
 export type SetupProgram = "claude" | "codex" | "gemini" | "grok";
 
