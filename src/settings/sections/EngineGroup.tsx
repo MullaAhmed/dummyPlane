@@ -113,7 +113,7 @@ export function RemoveEngineDialog({ removal, onClose, onRemove }: { removal: Re
         {removal?.step === "busy" ? (
           <Refusal chats={removal.chats} commands={removal.commands} />
         ) : removal?.step === "failed" ? (
-          <InlineProblem place="row" title={t.unknown} error={removal.error} />
+          <InlineProblem place="row" title={t.failed} error={removal.error} />
         ) : (
           <div className="grid gap-1 text-(length:--text-ui) leading-5 text-dp-text-2">
             <p>{t.stays}</p>

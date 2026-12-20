@@ -139,7 +139,7 @@ export const settingsMessages = defineMessages({
     commands: "Removing the engine would end what still runs in the background:",
     unnamed: "A chat with no name",
     getting: "The engine is being downloaded",
-    unknown: "Could not tell whether a chat still works, so nothing was removed",
+    failed: "Could not remove the engine",
     removed: "The engine is removed",
     stayed: (folders: readonly string[]) => `These stayed, as something uses them:\n${folders.join("\n")}`,
   },

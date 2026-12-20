@@ -148,7 +148,7 @@ describe("when nothing was removed", () => {
 
   it("says it could not tell, with what failed", async () => {
     await refuse(new Error("engine-failed: the list of chats did not come"));
-    expect(dialog()?.textContent).toContain("Could not tell whether a chat still works, so nothing was removed");
+    expect(dialog()?.textContent).toContain("Could not remove the engine");
     expect(dialog()?.textContent).toContain("the list of chats did not come");
     expect(dialog()?.textContent).not.toContain("are removed");
     expect([...dialog()!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Close"]);
