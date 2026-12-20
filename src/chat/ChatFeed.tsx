@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { createContext, memo, useContext, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Check, ShieldQuestion, Undo2 } from "lucide-react";
 import { STEP_COLOR } from "@/canvas/overlay/timeline";
 import { Figures } from "@/components/Figures";
@@ -11,31 +11,85 @@ import { StatusDot, type DotState } from "@/nodes/terminal/StatusDot";
 import type { StepState } from "@/nodes/steps";
 import { Markdown } from "@/openui/plainParts";
 import { HintedButton } from "@/shell/buttons";
+import type { Block } from "./blocks";
 import { SentFiles } from "./FileChips";
 import { chatMessages } from "./messages";
-import type { ChatActions, ChatShown } from "./shown";
-import { WorkRow } from "./WorkRow";
+import type { ChatActions, ChatShown, LiveWords } from "./shown";
+import { LIVE_STEPS, WorkRow } from "./WorkRow";
 
 type Of<K extends FeedRow["kind"]> = Extract<FeedRow, { kind: K }>;
 
-/** The conversation's rows, in the engine's order. A row whose object did not change is not drawn again (`feedOf` keeps it). */
-export function ChatFeed(props: Pick<ChatShown, "rows" | "outcomeOf" | "stepFailed" | "canGoBack"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack">) {
-  const { rows, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack } = props;
-  return (
-    <div className="flex min-w-0 flex-col gap-3">
-      {rows.map((row) => {
-        // A request's end and a step's failure are not in the row: the two kinds that read them are drawn with the list.
-        if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} />;
-        if (row.kind === "work") return <WorkRow key={row.id} row={row} stepFailed={stepFailed} openStep={openStep} />;
-        if (row.kind === "message" && row.entry.unsent) return <UnsentRow key={row.id} row={row} sendAgain={sendAgain} discard={discard} />;
-        return <StillRow key={row.id} row={row} goBack={row.kind === "message" && canGoBack(row.id) ? goBack : undefined} />;
-      })}
-    </div>
-  );
+/** What a conversation with nobody's words coming in follows: a story's, a test's. */
+const NO_WORDS: LiveWords = { subscribe: () => () => undefined, of: () => undefined };
+const Words = createContext(NO_WORDS);
+
+/** The ids of the steps that ended badly, in one string: the same one as long as none changes, so its row is not drawn again. */
+const failedIn = (steps: readonly { id: string }[], stepFailed: ChatShown["stepFailed"]) =>
+  steps
+    .filter((step) => stepFailed(step.id))
+    .map((step) => step.id)
+    .join("\n");
+
+/**
+ * A block of rows out of sight is neither styled, laid out nor painted, and is still all there: in the page, for a screen
+ * reader, for the keyboard and for a search (`content-visibility`). Only where the browser keeps what is read in its
+ * place as rows above it take their real height. What is skipped so is cut at its box: the box reaches over the list's
+ * margins and half the gap on each side, so the focus ring of what it holds is drawn whole.
+ */
+const BLOCK_BOX = "-mx-3 -my-1.5 flex min-w-0 flex-col gap-3 px-3 py-1.5 supports-[overflow-anchor:auto]:[content-visibility:auto]";
+
+/** About how tall a row is (px) until it is first drawn: what the scrollbar goes by. Measured in a card and in the chat view. */
+function heightOf(row: FeedRow): number {
+  switch (row.kind) {
+    case "message":
+      return row.entry.role === "user" ? 18 + 20 * Math.ceil(row.entry.text.length / 61) : 18 + Math.round(row.entry.text.length * 0.29);
+    case "work":
+      return 28 * (row.live ? Math.min(Math.max(row.steps.length, 1), LIVE_STEPS + 1) : 1);
+    case "agents":
+      return 36 * row.agents.length;
+    case "plan":
+      return 36 + 24 * row.steps.length;
+    case "request":
+      return 28;
+    default:
+      return 16;
+  }
 }
 
+/** With the gap between the rows, half of it above and under the block (`BLOCK_BOX`). */
+const sizeOf = (rows: readonly FeedRow[]) => rows.reduce((sum, row) => sum + heightOf(row) + 12, 0);
+const skippedAs = (rows: readonly FeedRow[]): CSSProperties => ({ containIntrinsicBlockSize: `auto ${sizeOf(rows)}px` });
+
+/**
+ * The conversation's rows, in the engine's order, in blocks (`./blocks.ts`); the first `undrawn` of them are still to
+ * come, and only their room is kept. A row whose object did not change is not drawn again (`feedOf` keeps it): what it
+ * reads beside that object (a request's end, the steps that failed) is handed to it as plain words.
+ */
+export const ChatFeed = memo(function ChatFeed(
+  props: { blocks: readonly Block[]; undrawn: number } & Pick<ChatShown, "words" | "outcomeOf" | "stepFailed" | "canGoBack"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack">,
+) {
+  const { blocks, undrawn, words = NO_WORDS, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack } = props;
+  return (
+    <Words value={words}>
+      <div className="flex min-w-0 flex-col gap-3">
+        {undrawn > 0 && <div aria-hidden className="-my-1.5 shrink-0" style={{ height: blocks.slice(0, undrawn).reduce((sum, block) => sum + sizeOf(block.rows), 0) }} />}
+        {blocks.slice(undrawn).map((block) => (
+          <div key={block.id} className={BLOCK_BOX} style={skippedAs(block.rows)}>
+            {block.rows.map((row) => {
+              if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} />;
+              if (row.kind === "work") return <WorkRow key={row.id} row={row} failed={failedIn(row.steps, stepFailed)} openStep={openStep} />;
+              if (row.kind === "message" && row.entry.unsent) return <UnsentRow key={row.id} row={row} sendAgain={sendAgain} discard={discard} />;
+              return <StillRow key={row.id} row={row} goBack={row.kind === "message" && canGoBack(row.id) ? goBack : undefined} />;
+            })}
+          </div>
+        ))}
+      </div>
+    </Words>
+  );
+});
+
 const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow, { kind: "request" | "work" }>; goBack?: ChatActions["goBack"] }) {
-  if (row.kind === "message") return <MessageRow row={row} goBack={goBack} />;
+  if (row.kind === "message") return row.entry.role === "assistant" ? <ReplyRow entry={row.entry} /> : <MessageRow row={row} goBack={goBack} />;
   if (row.kind === "agents") return <AgentsRow agents={row.agents} />;
   if (row.kind === "plan") return <PlanRow row={row} />;
   return <p className="text-xs break-words text-dp-text-3">{row.entry.text}</p>;
@@ -44,11 +98,18 @@ const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow,
 /** What the person wrote, to the right, in a card; what the agent says is the page itself. */
 const MINE = "ml-auto max-w-[85%] min-w-0 rounded-lg border bg-dp-card px-3 py-2 text-(length:--text-ui) leading-5 break-words whitespace-pre-wrap select-text";
 
+/** What the agent says. While it writes, its words come to this row alone, the rest of the chat left as it is. */
+function ReplyRow({ entry }: { entry: Of<"message">["entry"] }) {
+  const words = useContext(Words);
+  const live = useMemo(() => (entry.streaming ? { subscribe: words.subscribe, text: () => words.of(entry.id) ?? entry.text } : { subscribe: NO_WORDS.subscribe, text: () => entry.text }), [words, entry]);
+  const text = useSyncExternalStore(live.subscribe, live.text);
+  return <Markdown text={text} reading className="leading-5 text-dp-text select-text" />;
+}
+
 function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions["goBack"] }) {
-  const { role, text, pending, files } = row.entry;
+  const { text, pending, files } = row.entry;
   const t = useMessages(chatMessages).back;
   const [asking, setAsking] = useState(false);
-  if (role === "assistant") return <Markdown text={text} reading className="leading-5 text-dp-text select-text" />;
   const mine = (
     <div data-chat-user="" className={cn(MINE, "border-dp-line", pending ? "text-dp-text-2" : "text-dp-text")}>
       {text}
@@ -187,7 +248,7 @@ export function StepMark({ state }: { state: StepState }) {
 }
 
 /** What the agent asked, where it asked, and how it ended; while it waits, its card stands over the message field. */
-function RequestRow({ row, outcome }: { row: Of<"request">; outcome: ReturnType<ChatShown["outcomeOf"]> }) {
+const RequestRow = memo(function RequestRow({ row, outcome }: { row: Of<"request">; outcome: ReturnType<ChatShown["outcomeOf"]> }) {
   const t = useMessages(chatMessages).request;
   const { requestKind, prompt } = row.entry;
   const what = requestKind === "command" ? t.command : requestKind === "file-change" ? t.fileChange : t.other;
@@ -199,4 +260,4 @@ function RequestRow({ row, outcome }: { row: Of<"request">; outcome: ReturnType<
       <span className={cn("ml-auto shrink-0", outcome === "waiting" ? "text-dp-wait" : "text-dp-text-3")}>{t[outcome]}</span>
     </div>
   );
-}
+});
