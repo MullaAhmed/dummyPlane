@@ -221,7 +221,7 @@ mod tests {
         assert!(take(&at.home, &at.copies).unwrap().is_none());
         at.write("one");
         at.started();
-        for hurt in [None, Some(b"".as_slice()), Some(&[0u8; 4096])] {
+        for hurt in [None, Some(b"".as_slice()), Some(&[0u8; 4096][..])] {
             match hurt {
                 Some(bytes) => fs::write(database(&at.home), bytes).unwrap(),
                 None => fs::remove_file(database(&at.home)).unwrap(),
