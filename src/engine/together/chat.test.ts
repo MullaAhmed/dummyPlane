@@ -102,7 +102,7 @@ describe("the dialog a parent or a Decider picks in", () => {
   });
 
   it("marks the delete guard's prompt, and keeps words it cannot read whole for the user", () => {
-    const guarded = chatDialog(asksOf("t", waitsFor("r1", "rm -rf C:/x", { reason: `${GUARD_MARKER} outside the folder` })))!;
+    const guarded = chatDialog(asksOf("t", waitsFor("r1", "rm -rf C:/x", { reason: `${GUARD_MARKER.slice(0, -1)}:call-r1] outside the folder` })))!;
     expect(guarded.read.guard).toBe(true);
     expect(guarded.read.lines).toContain("outside the folder");
     expect(chatDialog(asksOf("t", waitsFor("r2", "")))!.users).toBe("unread");
@@ -156,7 +156,7 @@ describe("a chat's lines", () => {
     ready(waitsFor("r1"));
     const ids = lineIds();
     await chatLine("ada", "from Hulk", ids);
-    expect(vi.mocked(threadCommand).mock.calls).toEqual([["t-ada", expect.objectContaining({ type: "message.dispatch", text: "from Hulk", messageId: ids.messageId, dispatchMode: { type: "queue_after_active" } }), ids.commandId]]);
+    expect(vi.mocked(threadCommand).mock.calls).toEqual([["t-ada", expect.objectContaining({ type: "message.dispatch", createdBy: "agent", text: "from Hulk", messageId: ids.messageId, dispatchMode: { type: "queue_after_active" } }), ids.commandId]]);
     expect(sendChatLine).not.toHaveBeenCalled();
   });
 
@@ -174,7 +174,7 @@ describe("a chat's lines", () => {
   it("opens or launches a chat that cannot take it yet", async () => {
     chatStore.setState({ links: {}, chats: {} });
     await chatLine("ada", "hello", lineIds());
-    expect(sendChatLine).toHaveBeenCalledWith("ada", "hello");
+    expect(sendChatLine).toHaveBeenCalledWith("ada", "hello", { by: "agent" });
     expect(threadCommand).not.toHaveBeenCalled();
   });
 });

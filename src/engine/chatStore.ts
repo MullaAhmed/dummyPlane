@@ -16,6 +16,8 @@ export type ChatLink =
   | ({ state: "getting" } & Getting)
   /** It could not be got: `reason`, in words. Nothing goes on until the person tries again (`retryChat`). */
   | { state: "getFailed"; reason: string }
+  /** The engine no longer has the chat: it was deleted, and its card was left or came back with an undo. Nothing can be sent. */
+  | { state: "gone" }
   | { state: "error"; message: string };
 
 interface ChatsState {

@@ -1,6 +1,7 @@
 /**
  * The lines dummyPlane hands a chat (a linked agent's message, a sub-agent's report): one after another, in the order
- * given. None of them answers or declines what the chat waits on: the engine queues a message behind the work under way.
+ * given. None of them answers or declines what the chat waits on: the engine queues a message behind the work under way. Each is
+ * marked an agent's, not the person's word: what they held with Stop stays held.
  */
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { sendChatLine } from "../chatSession";
@@ -22,10 +23,10 @@ async function hand(nodeId: string, text: string, { messageId, commandId }: Line
   const threadId = terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.threadId;
   // A chat that can talk and has its thread takes the line under these ids. Else it is opened first, or launched.
   if (threadId && chatStore.getState().links[nodeId]?.state === "ready" && chatOf(nodeId).launched) {
-    await threadCommand(threadId, { type: "message.dispatch", createdBy: "user", creationSource: "web", messageId, text, attachments: [], dispatchMode: { type: "queue_after_active" } }, commandId);
+    await threadCommand(threadId, { type: "message.dispatch", createdBy: "agent", creationSource: "mcp", messageId, text, attachments: [], dispatchMode: { type: "queue_after_active" } }, commandId);
     return;
   }
-  await sendChatLine(nodeId, text);
+  await sendChatLine(nodeId, text, { by: "agent" });
 }
 
 /** Rejects when the line did not reach the engine, as do those waiting behind it: kept and sent again, in order. */

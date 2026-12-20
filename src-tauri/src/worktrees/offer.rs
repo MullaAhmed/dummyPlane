@@ -13,10 +13,12 @@ use super::safe::{
 mod files;
 mod holders;
 mod remove;
+mod sizes;
 pub use files::Ignored;
 use files::{holds_submodule, unsaved};
 pub use holders::{Holder, used_by};
 pub use remove::remove;
+pub use sizes::{Rebuildable, rebuildable};
 
 /// How many unsaved files an offer names: the others are counted.
 const SHOWN_FILES: usize = 5;
@@ -98,6 +100,9 @@ pub struct Offer {
     pub head: Option<String>,
     /// False when nothing was ever committed on the branch: it is not "merged".
     pub committed: bool,
+    /// The ignored files and folders a build makes again, which go with the worktree (`rebuildable` sizes them).
+    pub rebuildable: Vec<String>,
+    pub rebuildable_count: usize,
     /// The ignored files nothing makes again: a removal keeps them aside, the copies of the project's own excepted.
     pub ignored: Vec<Ignored>,
     pub ignored_count: usize,
@@ -250,6 +255,13 @@ fn judge(question: &Question, listed: &Listed) -> Offer {
         Ok(found) => {
             (offer.ignored, offer.ignored_count) = files::ignored(&path, &found);
             offer.ignored_cut = offer.ignored_count > offer.ignored.len();
+            offer.rebuildable_count = found.rebuildable.len();
+            offer.rebuildable = found
+                .rebuildable
+                .iter()
+                .take(files::LISTED)
+                .cloned()
+                .collect();
             if !found.lost.is_empty() {
                 let count = found.lost.len();
                 let files = found.lost.into_iter().take(SHOWN_FILES).collect();

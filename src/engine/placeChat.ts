@@ -41,7 +41,7 @@ export async function placeChatOf(
   const name = await nameForNewAgent(workspaceId, group?.group.pantheon);
   const options = defaultLaunchOptions(workspaceId);
   const payload = newChatPayload(thread ? { ...options, cwd: thread.cwd, title: thread.title ?? "" } : options, name);
-  if (thread) payload.engine = { threadId: thread.threadId, model: thread.model ?? CHAT_MODEL };
+  if (thread) payload.engine = { threadId: thread.threadId, model: thread.model ?? CHAT_MODEL, launched: true };
   const groupId = group?.id ?? null;
   return addTerminal(workspaceId, payload, center, groupId, IN_VIEW, (elements, element) => placeTerminal(elements, element, groupId, [], center));
 }

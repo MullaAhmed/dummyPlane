@@ -515,6 +515,8 @@ pub struct Worktree {
     /// The branch checked out, or the short hash of a detached HEAD.
     pub branch: String,
     pub linked: bool,
+    /// The repository's main checkout, as git writes it; none where its git folder stands elsewhere (a bare one).
+    pub main: Option<String>,
 }
 
 /// `rev-parse --show-toplevel --git-dir --git-common-dir`'s three lines, and what `HEAD` holds (`ref: refs/heads/main`,
@@ -540,6 +542,7 @@ pub fn parse_worktree(rev_parse: &str, head: &str) -> Option<Worktree> {
         root: root.to_string(),
         branch,
         linked: git_dir != common,
+        main: common.strip_suffix("/.git").map(str::to_string),
     })
 }
 
@@ -627,7 +630,8 @@ mod tests {
             Some(Worktree {
                 root: "C:/code/app".into(),
                 branch: "main".into(),
-                linked: false
+                linked: false,
+                main: Some("C:/code/app".into()),
             })
         );
         let linked = parse_worktree(
@@ -636,9 +640,19 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            (linked.branch.as_str(), linked.linked),
-            ("dummyplane/auth", true)
+            (
+                linked.branch.as_str(),
+                linked.linked,
+                linked.main.as_deref()
+            ),
+            ("dummyplane/auth", true, Some("C:/code/app"))
         );
+        let of_bare = parse_worktree(
+            "C:/code/auth\nC:/code/app.git/worktrees/auth\nC:/code/app.git\n",
+            "ref: refs/heads/auth",
+        )
+        .unwrap();
+        assert_eq!((of_bare.linked, of_bare.main), (true, None));
         let detached = parse_worktree(
             "C:/code/app\nC:/code/app/.git\nC:/code/app/.git\n",
             "661702c4b1e2f3a4\n",

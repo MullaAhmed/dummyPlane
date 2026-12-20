@@ -3,6 +3,7 @@
 //! The rest are dummyPlane's own.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use super::*;
 use crate::git::test_repos::git;
@@ -327,6 +328,39 @@ fn ignored_files_are_listed_with_their_sizes_copies_marked_and_a_long_list_said_
         std::fs::read_to_string(repo.root.join(".env")).unwrap(),
         "A=1"
     );
+}
+
+#[test]
+fn what_a_build_makes_again_is_named_apart_and_sized_in_its_own_call() {
+    let repo = repo();
+    let at = repo.worktree("built");
+    write(&at, "target/debug/app", "compiled");
+    write(&at, "data/node_modules/pkg/index.js", "js;");
+    write(&at, "data/rows", "rows");
+    write(&at, "local.db", "rows");
+    let offer = repo.offer_with("built", &read(), &Saved::default());
+    assert_eq!(offer.rebuildable, ["data/node_modules/", "target/"]);
+    assert_eq!(offer.rebuildable_count, 2);
+    // The files that matter stay in their own list: a folder with a build's folder in it is named file by file.
+    assert_eq!(
+        named(&offer),
+        [("data/rows", 4, false), ("local.db", 4, false)]
+    );
+    let sized = rebuildable(&repo.root, &at, Duration::from_secs(60)).unwrap();
+    let entries: Vec<_> = sized
+        .entries
+        .iter()
+        .map(|e| (e.path.as_str(), e.bytes, e.at_least))
+        .collect();
+    assert_eq!(
+        entries,
+        [("target/", 8, false), ("data/node_modules/", 3, false)]
+    );
+    assert_eq!((sized.count, sized.bytes, sized.at_least), (2, 11, false));
+    // Out of time before it could look: every one is still named, and what it says is a floor.
+    let cut = rebuildable(&repo.root, &at, Duration::ZERO).unwrap();
+    assert_eq!((cut.count, cut.bytes, cut.at_least), (2, 0, true));
+    assert!(rebuildable(&repo.root, &repo.root, Duration::ZERO).is_err());
 }
 
 #[test]

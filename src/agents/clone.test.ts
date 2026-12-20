@@ -80,12 +80,14 @@ it("starts the agent of a copy itself: nothing of the source's shell stands in f
 });
 
 it("copies a chat as a new empty chat on the same model: a thread of its own and no CLI session", () => {
-  const chat: TerminalPayload = { ...claude, sessionId: undefined, engine: { threadId: "thread-1", model: "model-1" } };
+  const chat: TerminalPayload = { ...claude, sessionId: undefined, engine: { threadId: "thread-1", model: "model-1", launched: true } };
   const copy = cloneTerminalPayload(chat, "Superman");
   expect(copy.engine?.model).toBe("model-1");
   expect(copy.engine?.threadId).toMatch(/^[0-9a-f-]{36}$/);
   expect(copy.engine?.threadId).not.toBe("thread-1");
+  // The engine does not have the copy's thread yet: a missing one is no deleted chat.
+  expect(copy.engine).not.toHaveProperty("launched");
   expect(copy).not.toHaveProperty("sessionId");
   // The source's own chat is left as it was.
-  expect(chat.engine).toEqual({ threadId: "thread-1", model: "model-1" });
+  expect(chat.engine).toEqual({ threadId: "thread-1", model: "model-1", launched: true });
 });
