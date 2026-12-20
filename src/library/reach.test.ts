@@ -58,15 +58,17 @@ const ENTRIES = [
   "agents/sceneUndo.ts",
   "kanban/undoable.ts",
   "suggestions/accept.ts",
-  "settings/sections.tsx",
 ];
+
+/** Only a press of the user's decides: what approves, and what saves as them. */
+const DECIDE = ["library/approve.ts", "library/mine.ts"];
 
 /**
  * The screens that may hold what decides as the user, each for a press of theirs. Add one only when it is drawn by a person's
  * click and no agent's tool can press it.
  */
 const SCREENS: Record<string, string[]> = {
-  "library/approve.ts": [],
+  "library/approve.ts": ["App.tsx"],
   "library/mine.ts": ["App.tsx", "studio/CodeWorkspace.tsx", "studio/QuitPrompt.tsx"],
   "library/setupStore.ts": [],
 };
@@ -75,6 +77,15 @@ describe("what agents can reach", () => {
   it.each(ENTRIES)("%s leads to nothing of the Library", (entry) => {
     expect(files).toContain(entry);
     expect(reachedFrom(entry).filter((file) => file.startsWith("library/"))).toEqual([]);
+  });
+
+  it("shows the Library in Settings with nothing that decides", () => {
+    const reached = reachedFrom("settings/sections.tsx");
+    expect(reached).toContain("library/LibrarySection.tsx");
+    expect(reached.filter((file) => DECIDE.includes(file))).toEqual([]);
+    // Nor by a name in its own folder: the Library's screens get the decisions from the app's root.
+    const naming = [...files].filter((file) => file.startsWith("library/") && named(file).some((name) => DECIDE.includes(name)));
+    expect(naming).toEqual([]);
   });
 
   it("does follow the imports", () => {
@@ -95,6 +106,13 @@ describe("what agents can reach", () => {
     }
   });
 
+  it("is read by screens only", () => {
+    // No start, mission nor tool: one that asks goes through `agents/startQuestion.ts`, which knows nothing of the Library.
+    const importers = [...files].filter((file) => !file.startsWith("library/") && named(file).some((name) => name.startsWith("library/")));
+    expect(importers.sort()).toEqual(["App.tsx", "settings/sections.tsx", "studio/CodeWorkspace.tsx", "studio/QuitPrompt.tsx"]);
+    expect(reachedFrom("agents/startQuestion.ts")).toEqual(["agents/startQuestion.ts"]);
+  });
+
   it("is told of every screen that saves as the user through what the root gives", () => {
     const using = (name: RegExp) => [...files].filter((file) => !file.startsWith("library/") && name.test(textOf(file))).sort();
     expect(using(/\buseUserActs\b/)).toEqual(["plugins/useRunPlugin.ts", "settings/userActs.ts", "skills/SkillsSection.tsx"]);
@@ -107,7 +125,10 @@ describe("what agents can reach", () => {
   it("gives Settings the plain acts unless the app's root says otherwise", () => {
     // Settings is reached from the tools: what it finds by itself must approve nothing.
     expect(textOf("settings/userActs.ts")).toContain("createContext<UserActs>({ writeSkill: writeProjectSkill, copySkill: copyProjectSkill, runPlugin: runPluginAction })");
-    const giving = [...files].filter((file) => /<UserActs value=/.test(textOf(file)));
-    expect(giving).toEqual(["App.tsx"]);
+    for (const context of ["UserActs", "SetupActs"]) {
+      const giving = [...files].filter((file) => textOf(file).includes(`<${context} value=`));
+      expect(giving, context).toEqual(["App.tsx"]);
+    }
+    expect(textOf("library/setup/acts.ts")).toContain("createContext<SetupActs | null>(null)");
   });
 });

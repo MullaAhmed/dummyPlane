@@ -10,7 +10,7 @@ import type { Chosen, ItemRef, LibraryItem, Note, Own, Part, PartWhat } from "./
 /** A row's one line: where the item stands when that is news, else what it is for. */
 export function rowLine(item: LibraryItem): string | undefined {
   const standing = standingOf(item);
-  if (standing === "complete") return item.description.trim() || undefined;
+  if (standing === "complete") return (item.approval && item.approval !== "approved" ? libraryMessages.approval[item.approval] : item.description.trim()) || undefined;
   return libraryMessages.standing[standing];
 }
 

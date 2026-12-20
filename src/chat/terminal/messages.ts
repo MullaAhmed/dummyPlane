@@ -20,6 +20,6 @@ export const chatTerminalMessages = defineMessages({
   added: (name: string) => `Added to ${name}'s message`,
   lines: (count: number) => plural(count, "line", "lines"),
   openChat: "Open the chat",
-  /** The file a selection travels as: what the chip in the message says. */
-  file: (count: number) => `Terminal, ${plural(count, "line", "lines")}.txt`,
+  /** The file a selection travels as: what the chip in the message says. `n`: the second of that name, the third… */
+  file: (count: number, n = 1) => `Terminal${n > 1 ? ` ${n}` : ""}, ${plural(count, "line", "lines")}.txt`,
 });
