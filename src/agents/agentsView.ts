@@ -16,9 +16,10 @@ import { ROLES } from "./roles";
 export type PanelState = "working" | "waiting" | "active" | "idle" | "stopped";
 
 /**
- * What the panel's filters show, in their order: All, Waiting, Working, Done. `done`: not working and not waiting:
- * reported done, finished its turn (idle) or its process ended; each row's word still says which. A starting agent, one whose activity is not known yet or a busy console (state `active`) shows under `all`
- * alone.
+ * What the panel's filters show, in their order: All, Waiting, Working, Done. `waiting`: what needs the person, an
+ * agent that failed included (the user, 2026-12-20). `done`: not working and not waiting: reported done, finished its
+ * turn (idle) or its process ended; each row's word still says which. A starting agent, one whose activity is not known
+ * yet or a busy console (state `active`) shows under `all` alone.
  */
 export type PanelFilter = "all" | "waiting" | "working" | "done";
 
@@ -32,8 +33,9 @@ export const PANEL_FILTERS: readonly { id: PanelFilter; label: string }[] = (["a
 );
 
 /** Whether an agent shows under `filter` (the Fleets' section filters with the agents). */
-export const inFilter = (agent: Pick<PanelAgent, "state">, filter: PanelFilter): boolean => {
+export const inFilter = (agent: Pick<PanelAgent, "state" | "failed">, filter: PanelFilter): boolean => {
   if (filter === "all") return true;
+  if (agent.failed) return filter === "waiting";
   if (filter === "done") return agent.state === "idle" || agent.state === "stopped";
   return agent.state === filter;
 };
@@ -43,6 +45,8 @@ export interface PanelAgent {
   name: string;
   agent: AgentId;
   state: PanelState;
+  /** Its row reads Failed, or why it did not start: it counts under Waiting whatever its state. */
+  failed?: true;
   /** Since when the agent is in its state (running agents only). */
   since?: number;
   /** The sub-agents its session runs itself, listed under it. */
@@ -135,7 +139,7 @@ export function panelSections(
   return sections;
 }
 
-export function filterCounts(agents: readonly Pick<PanelAgent, "state">[]): Record<PanelFilter, number> {
+export function filterCounts(agents: readonly Pick<PanelAgent, "state" | "failed">[]): Record<PanelFilter, number> {
   const counts: Record<PanelFilter, number> = { all: agents.length, waiting: 0, working: 0, done: 0 };
   for (const a of agents) {
     for (const filter of ["waiting", "working", "done"] as const) if (inFilter(a, filter)) counts[filter]++;

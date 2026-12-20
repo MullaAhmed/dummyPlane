@@ -167,6 +167,9 @@
   --dp-glass-tab-on: rgba(23,63,50,0.07);
   --dp-glass-field: rgba(23,63,50,0.04);
   --dp-glass-solid: #F3ECDD;
+  /* What opens over the page (menus, dialogs, the search) is opaque here (the user, 2026-12-20): the light pane turned
+     grey over a terminal, and grey-green over the page a dialog dims. */
+  --dp-glass-over: var(--dp-glass-solid);
   --dp-glass-edge: rgba(23,63,50,0.12);
   --dp-glass-light: 0 0 #0000;
   --dp-glass-float: 0 8px 24px rgba(0,0,0,0.06);
@@ -249,6 +252,8 @@
   /* What must hide what scrolls under it inside a pane (a sticky head, a list's scroll arrows): the pane as it reads
      over the canvas, opaque. */
   --dp-glass-solid: #12141A;
+  /* What opens over the page keeps its glass: the dark pane hides what is under it. */
+  --dp-glass-over: var(--dp-glass-pane);
   --dp-glass-edge: rgba(255,255,255,0.12);
   --dp-glass-light: inset 0 1px 0 rgba(255,255,255,0.07);
   /* What lifts a rail or a bar: the line of light alone, as the dark palette has no shadow. */
