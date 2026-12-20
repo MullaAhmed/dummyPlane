@@ -27,12 +27,14 @@ const card = () => host.querySelector("[data-unheard-card]");
 it("says on the card that the delete question does not work, and goes once the session is heard", async () => {
   await act(async () => root.render(<UnheardCard nodeId="n1" />));
   expect(card()).toBeNull();
-  await act(async () => setUnheard("n2", true));
+  await act(async () => setUnheard("n2", "unheard"));
   expect(card()).toBeNull();
-  await act(async () => setUnheard("n1", true));
+  await act(async () => setUnheard("n1", "noAddon"));
+  expect(card()?.textContent).toContain("own add-on did not load");
+  await act(async () => setUnheard("n1", "unheard"));
   expect(card()?.textContent).toContain("The delete question does not work in this terminal");
   expect(card()?.textContent).toContain("restart it");
-  await act(async () => setUnheard("n1", false));
+  await act(async () => setUnheard("n1", null));
   expect(card()).toBeNull();
-  expect(agentUnheardStore.getState().nodes).toEqual({ n2: true });
+  expect(agentUnheardStore.getState().nodes).toEqual({ n2: "unheard" });
 });

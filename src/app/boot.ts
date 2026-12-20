@@ -105,7 +105,7 @@ export function boot(): Promise<void> {
       terminalStatusStore.getState().set(nodeId, { state: "exited", code: exitCode });
       agentActivityStore.getState().remove(nodeId);
       agentRamStore.getState().remove(nodeId);
-      setUnheard(nodeId, false);
+      setUnheard(nodeId, null);
       forgetPrompted(nodeId);
     });
     // What each agent holds in memory, for its header's chip: one sample for all of them.
@@ -114,8 +114,8 @@ export function boot(): Promise<void> {
     await onAgentActivity((event) => agentActivityStore.getState().apply(event));
     installAnsweredDialogs();
     // Claude terminals nothing is heard from say so on their card.
-    await onAgentUnheard(({ nodeId, unheard }) => setUnheard(nodeId, unheard));
-    for (const nodeId of (await agentUnheardSnapshot()) ?? []) setUnheard(nodeId, true);
+    await onAgentUnheard(({ nodeId, why }) => setUnheard(nodeId, why));
+    for (const { nodeId, why } of (await agentUnheardSnapshot()) ?? []) setUnheard(nodeId, why);
     // The user's first prompt to an agent: its quick note stands beside it at once.
     await installQuickNoteSeed();
     await onAgentSubagents(({ nodeId, running }) => subagentsStore.getState().set(nodeId, running));

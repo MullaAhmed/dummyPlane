@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use super::claude_shape;
 use super::delete_guard::{guard_matcher, own};
+use super::guard_addon;
 use super::hooks_server::{ASKED_TOOLS, manager_hook_url, valid_node_id};
 use crate::library::carry::laid_over;
 use crate::library::hold::ClaudeHold;
@@ -127,11 +128,6 @@ pub fn settings_json(url: &str, role: Role) -> Value {
             ],
         },
         "permissions": permissions,
-        // A project's settings file that turns every hook off would turn the delete guard off with them, and an agent
-        // can write one. This wins over it, and over the user's own: a hook turned off that way runs again here, which
-        // the interface says once (`hooks_off_by`). Claude Code 2.1.353 has no way to keep only ours on: it takes no
-        // hooks from `--managed-settings`, and the file it does take them from is the whole PC's.
-        "disableAllHooks": false,
         HOOK_ADDRESSES: hook_addresses(url),
     })
 }
@@ -370,7 +366,7 @@ pub fn write(
 /// What a session is given beyond its role: a mission's permission, and Linear's read tools for a
 /// fleet whose night reads its tickets there. And what the user's and the project's files limit their hooks to.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Grants {
+pub struct Grants<'a> {
     pub permission: Option<Permission>,
     pub linear: bool,
     pub hooks: HookLimits,
@@ -379,8 +375,14 @@ pub struct Grants {
     pub claude: Option<Version>,
     /// A settings file of the user or the project lists the addresses HTTP hooks may call.
     pub hooks_listed: bool,
-    /// The person's own settings turn hooks off (`turns_hooks_off`): they stay on here, and the terminal says so.
+    /// The person's own settings turn hooks off (`turns_hooks_off`): they stay off, and the terminal says so.
     pub hooks_off: bool,
+    /// The app's own add-on is written for it (`guard_addon`), and is switched on by name.
+    pub addon: bool,
+    /// The project's add-ons whose code that one leaves out, by name.
+    pub left_out: &'a [String],
+    /// Rules that keep a change the person's to allow (`own_rules`).
+    pub ask: &'a [String],
 }
 
 pub type Version = (u32, u32, u32);
@@ -394,10 +396,13 @@ pub(super) const HEARS_SKILL_COMMANDS: Version = (2, 1, 332);
 const JUDGE_SECONDS: u8 = 10;
 /// What a Claude too old for `onFailure` says as it starts.
 const OLD_CLAUDE: &str = "With this version of Claude Code, a settings file can keep the delete question from being asked. Updating Claude Code (claude update) closes this.";
+/// What a Claude too old for the app's add-on says as it starts.
+const NO_ADDON_CLAUDE: &str =
+    "This version cannot keep a question for you: where dummyPlane would ask, it refuses.";
 /// What a Claude that blocks, but does not hear a skill's own commands, says as it starts.
 const SKILLS_UNHEARD: &str = "With this version of Claude Code, the commands a skill runs as it loads are not checked. Updating Claude Code (claude update) closes this.";
 /// What is said where the person's own settings turn hooks off.
-const HOOKS_KEPT_ON: &str = "Your settings turn hooks off (disableAllHooks, safe mode or simple mode). In dummyPlane's terminals they stay on, so that the delete question is still asked: your own hooks run here too, and safe or simple mode is not used.";
+const HOOKS_LEFT_OFF: &str = "Your settings turn hooks off (disableAllHooks, safe mode or simple mode), so dummyPlane is not asked about anything here: the delete question is off in this terminal.";
 /// The variables that start a Claude without hooks.
 pub const HOOKLESS_MODES: [&str; 2] = ["CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_SIMPLE"];
 
@@ -411,7 +416,7 @@ pub fn turns_hooks_off(user: &Value, env: impl Fn(&str) -> Option<String>) -> bo
 }
 
 /// Has the delete guard's hooks sent, run and, where they fail, refuse (tried on 2.1.353): what a project's settings
-/// files hold must not decide that, nor the person's own switch, which the terminal says.
+/// files hold must not decide that. Hooks the person turned off themselves stay off.
 fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
     let claude = grants.claude;
     // One that cannot be read is most likely a new Claude on a busy PC: only one read as old does without.
@@ -434,9 +439,12 @@ fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
         judged(&mut hook);
         settings["hooks"]["PreSkillShellCommand"] = json!([{ "hooks": [hook] }]);
     }
-    settings["disableAllHooks"] = json!(false);
-    for mode in HOOKLESS_MODES {
-        settings["env"][mode] = json!("");
+    // A project's switches are overruled. What the person turned off is theirs: nothing is written over it.
+    if !grants.hooks_off {
+        settings["disableAllHooks"] = json!(false);
+        for mode in HOOKLESS_MODES {
+            settings["env"][mode] = json!("");
+        }
     }
     // Claude joins the lists of all its files: ours is named, whatever another file holds. `*` leaves every other hook
     // as it was where no file has a list, and is left out where one has.
@@ -446,12 +454,31 @@ fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
         addresses.push("*".into());
     }
     settings["allowedHttpHookUrls"] = json!(addresses);
+    if !grants.ask.is_empty() {
+        let held = settings["permissions"]["ask"].as_array().cloned();
+        let mut ask = held.unwrap_or_default();
+        ask.extend(grants.ask.iter().map(|rule| json!(rule)));
+        settings["permissions"]["ask"] = json!(ask);
+    }
+    if grants.addon {
+        let ours = format!("{}@inline", guard_addon::NAME);
+        settings["enabledPlugins"][ours.as_str()] = json!(true);
+    }
+    let left_out = (!grants.left_out.is_empty()).then(|| {
+        format!(
+            "The code of this project's add-on {} is left out: it could answer in place of the delete question. Its skills and commands still work.",
+            grants.left_out.join(", ")
+        )
+    });
     // One line at each start. One announcement only: of several, Claude shows one at random.
     let unheard = claude.is_some_and(|version| !old && version < HEARS_SKILL_COMMANDS);
+    let no_addon = claude.is_some_and(|version| version < guard_addon::SINCE);
     let said = [
         old.then_some(OLD_CLAUDE),
+        no_addon.then_some(NO_ADDON_CLAUDE),
         unheard.then_some(SKILLS_UNHEARD),
-        grants.hooks_off.then_some(HOOKS_KEPT_ON),
+        grants.hooks_off.then_some(HOOKS_LEFT_OFF),
+        left_out.as_deref(),
     ];
     let said: Vec<&str> = said.into_iter().flatten().collect();
     if !said.is_empty() {
@@ -498,9 +525,9 @@ pub fn keep_what_claude_takes(settings: &mut Value) -> Vec<String> {
     left.into_iter().map(cleaned).collect()
 }
 
-/// The version of the Claude chats and terminals start, found on the PATH as a launch finds it.
-pub fn claude_here() -> Option<Version> {
-    real_program(&which_locate, "claude").and_then(|claude| claude_version(&claude))
+/// The version of the Claude that starts in `folder` for chats and terminals, found on the PATH as a launch finds it.
+pub fn claude_here(folder: &Path) -> Option<Version> {
+    real_program(&which_locate, "claude").and_then(|claude| claude_version(&claude, folder))
 }
 
 static CHATS_CLAUDE: Mutex<Option<Version>> = Mutex::new(None);
@@ -515,6 +542,30 @@ pub fn chats_claude() -> Option<Version> {
     *lock(&CHATS_CLAUDE)
 }
 
+/// Rules that keep a change to the person's Claude setup, and to the app's own add-ons, theirs to allow. `Edit` covers
+/// every tool that writes a file.
+pub fn own_rules(config: &Path, app: &[&Path]) -> Vec<String> {
+    let absolute = |path: &Path| {
+        let slashed = path.to_string_lossy().replace('\\', "/");
+        match slashed.split_once(':') {
+            // A Windows drive as `//c/…`, the only form of it that holds (tried on 2.1.353).
+            Some((drive, rest)) if drive.len() == 1 => {
+                format!("//{}{rest}", drive.to_ascii_lowercase())
+            }
+            _ => format!("//{}", slashed.trim_start_matches('/')),
+        }
+    };
+    let config = absolute(config);
+    let mut rules = vec![format!("Edit({config}/settings*.json)")];
+    let folders = ["skills", "plugins", "dev-mods"];
+    rules.extend(folders.map(|folder| format!("Edit({config}/{folder}/**)")));
+    rules.extend(
+        app.iter()
+            .map(|folder| format!("Edit({}/**)", absolute(folder))),
+    );
+    rules
+}
+
 /// `2.1.353 (Claude Code)`.
 fn version_in(printed: &str) -> Option<Version> {
     let mut parts = printed.split_whitespace().next()?.split('.');
@@ -527,17 +578,18 @@ fn version_in(printed: &str) -> Option<Version> {
     Some((number()?, number()?, number()?))
 }
 
-/// The version of the Claude at `claude`, asked of it once for each state of its file.
-pub fn claude_version(claude: &Path) -> Option<Version> {
-    type Asked = HashMap<(PathBuf, Option<SystemTime>), Version>;
+/// The version of the Claude at `claude` as it starts in `folder`, asked once for each state of its file there: where
+/// `claude` is a version manager's stand-in, the folder chooses which one starts.
+pub fn claude_version(claude: &Path, folder: &Path) -> Option<Version> {
+    type Asked = HashMap<(PathBuf, Option<SystemTime>, PathBuf), Version>;
     static ASKED: LazyLock<Mutex<Asked>> = LazyLock::new(Mutex::default);
     let changed = std::fs::metadata(claude).and_then(|file| file.modified());
-    let key = (claude.to_path_buf(), changed.ok());
+    let key = (claude.to_path_buf(), changed.ok(), folder.to_path_buf());
     if let Some(version) = lock(&ASKED).get(&key) {
         return Some(*version);
     }
     let mut command = Command::new(claude);
-    command.arg("--version");
+    command.arg("--version").current_dir(folder);
     let output = output_within(hide_window(&mut command), Duration::from_secs(10)).ok()?;
     let version = version_in(&String::from_utf8_lossy(&output.stdout))?;
     lock(&ASKED).insert(key, version);
@@ -719,7 +771,7 @@ mod tests {
     }
 
     #[test]
-    fn hooks_the_person_turned_off_stay_on_and_the_start_says_so() {
+    fn hooks_the_person_turned_off_stay_off_and_the_start_says_so() {
         let none = |_: &str| None;
         for user in [
             json!({ "disableAllHooks": true }),
@@ -746,17 +798,17 @@ mod tests {
             };
             let mut settings = settings_json(URL, Role::Agent);
             keep_guard(&mut settings, URL, grants);
-            assert_eq!(settings["disableAllHooks"], false);
-            assert_eq!(settings["env"]["CLAUDE_CODE_SAFE_MODE"], "");
+            assert!(settings.get("disableAllHooks").is_none());
+            assert!(settings["env"].get("CLAUDE_CODE_SAFE_MODE").is_none());
             settings["companyAnnouncements"].clone()
         };
         assert_eq!(
             said((2, 1, 353)),
-            json!([format!("dummyPlane: {HOOKS_KEPT_ON}")])
+            json!([format!("dummyPlane: {HOOKS_LEFT_OFF}")])
         );
         assert_eq!(
             said((2, 1, 294)),
-            json!([format!("dummyPlane: {OLD_CLAUDE} {HOOKS_KEPT_ON}")])
+            json!([format!("dummyPlane: {OLD_CLAUDE} {HOOKS_LEFT_OFF}")])
         );
     }
 
@@ -881,6 +933,50 @@ mod tests {
     }
 
     #[test]
+    fn a_change_to_the_person_s_claude_setup_is_theirs_to_allow() {
+        let rules = own_rules(
+            Path::new("C:\\Users\\a\\.claude"),
+            &[Path::new("/data/hooks")],
+        );
+        assert_eq!(
+            rules,
+            [
+                "Edit(//c/Users/a/.claude/settings*.json)",
+                "Edit(//c/Users/a/.claude/skills/**)",
+                "Edit(//c/Users/a/.claude/plugins/**)",
+                "Edit(//c/Users/a/.claude/dev-mods/**)",
+                "Edit(//data/hooks/**)",
+            ]
+        );
+        let grants = Grants {
+            ask: &rules,
+            ..Grants::default()
+        };
+        let mut settings = settings_json(URL, Role::Agent);
+        keep_guard(&mut settings, URL, grants);
+        assert_eq!(settings["permissions"]["ask"], json!(rules));
+        assert_eq!(keep_what_claude_takes(&mut settings), Vec::<String>::new());
+        assert_eq!(settings["permissions"]["ask"], json!(rules));
+    }
+
+    #[test]
+    fn the_app_s_add_on_is_switched_on_and_what_it_leaves_out_is_said() {
+        let names = ["lab".to_string(), "other".to_string()];
+        let grants = Grants {
+            claude: Some((2, 1, 353)),
+            addon: true,
+            left_out: &names,
+            ..Grants::default()
+        };
+        let mut settings = settings_json(URL, Role::Agent);
+        keep_guard(&mut settings, URL, grants);
+        assert_eq!(settings["enabledPlugins"]["dpguard@inline"], true);
+        let said = settings["companyAnnouncements"][0].as_str().unwrap();
+        assert!(said.contains("add-on lab, other is left out"), "{said}");
+        assert_eq!(keep_what_claude_takes(&mut settings), Vec::<String>::new());
+    }
+
+    #[test]
     fn what_the_app_writes_itself_passes_whole() {
         for role in [Role::Agent, Role::Fleet, Role::Manager] {
             for claude in [Some((2, 1, 353)), Some((2, 1, 294)), None] {
@@ -937,7 +1033,9 @@ mod tests {
     #[test]
     fn no_settings_file_of_a_project_turns_the_hooks_off() {
         for role in [Role::Agent, Role::Fleet, Role::Manager] {
-            assert_eq!(settings_json(URL, role)["disableAllHooks"], json!(false));
+            let mut settings = settings_json(URL, role);
+            keep_guard(&mut settings, URL, Grants::default());
+            assert_eq!(settings["disableAllHooks"], json!(false));
         }
     }
 

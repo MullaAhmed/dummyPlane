@@ -49,10 +49,20 @@ export const nodesMessages = defineMessages(
       hide: "Hide",
     },
     // Over a terminal whose CLI starts and whose prompt is not up yet (`./terminal/boot.ts`): what is typed waits for it.
-    // A Claude terminal nothing is heard from (`agents/unheard.rs`), on its card.
-    unheard: {
-      title: "The delete question does not work in this terminal",
-      what: "A delete here runs without asking. Close this terminal or restart it. If it says so again, look for hooks turned off in its settings.",
+    // What is wrong with a Claude terminal's guard (`agents/unheard.rs`), on its card.
+    guard: {
+      hooksOff: {
+        title: "The delete question is off in this terminal",
+        what: "Your own settings turn hooks off, so nothing is asked before a delete here. Turn hooks on in your settings and restart this terminal.",
+      },
+      unheard: {
+        title: "The delete question does not work in this terminal",
+        what: "A delete here runs without asking. Close this terminal or restart it. If it says so again, look for hooks turned off in its settings.",
+      },
+      noAddon: {
+        title: "dummyPlane cannot ask you in this terminal",
+        what: "dummyPlane's own add-on did not load: where it would ask you, it refuses instead. Restart this terminal; if it says so again, update the agent's program.",
+      },
     },
     boot: {
       title: (cli: string) => `Starting ${cli}`,

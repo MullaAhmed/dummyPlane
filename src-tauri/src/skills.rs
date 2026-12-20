@@ -10,8 +10,6 @@
 //! `skill` tool.
 
 use std::collections::BTreeSet;
-use std::collections::hash_map::DefaultHasher;
-use std::hash::Hasher;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -39,8 +37,6 @@ const MAX_LISTED_FILES: usize = 200;
 pub const PLUGIN_NAME: &str = "dummyplane";
 /// What the standing prompt's list says at most, the rest left to the `skills` tool.
 const MAX_BLOCK_CHARS: usize = 4000;
-/// The stamp of what a session plugin's copies hold: they are made again only when it changes.
-const STAMP_FILE: &str = ".stamp";
 
 /// Where a skill lives: dummyPlane's own folder, or one CLI's in the project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -672,32 +668,9 @@ pub fn plugin_skill_id(name: &str) -> String {
     format!("{PLUGIN_NAME}:{name}")
 }
 
-/// A skill a session takes: its name, its folder and its files with their sizes.
-type Taken = (String, PathBuf, Vec<(String, u64)>);
-
-/// What a session's copies hold, as a stamp: each skill's files, sizes and times.
-fn stamp_of(project: &Path, skills: &[Taken]) -> String {
-    let mut hasher = DefaultHasher::new();
-    hasher.write(project.to_string_lossy().as_bytes());
-    for (name, dir, files) in skills {
-        hasher.write(name.as_bytes());
-        for (file, len) in files {
-            hasher.write(file.as_bytes());
-            hasher.write_u64(*len);
-            let modified = std::fs::metadata(dir.join(file))
-                .and_then(|meta| meta.modified())
-                .ok()
-                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |since| since.as_nanos() as u64);
-            hasher.write_u64(modified);
-        }
-    }
-    format!("{:016x}", hasher.finish())
-}
-
 /// The plugin a Claude session takes dummyPlane's skills in: `<base>/<node>/`, with its manifest and a copy of each
-/// skill `on` keeps (asked by `dummyplane:<name>`). None when it takes none. The copies are the node's own, made again
-/// only when what they hold changed: a running session never loses its files to another's launch. Past the copy's
+/// skill `on` keeps (asked by `dummyplane:<name>`). None when it takes none. The copies are the node's own, made anew at
+/// each start: what anything else put there (an add-on's code would load from it) does not stay. Past the copy's
 /// limit in all, the rest is left out and logged.
 pub fn session_plugin(
     base: &Path,
@@ -744,10 +717,6 @@ pub fn session_plugin(
         }
         return Ok(None);
     }
-    let stamp = stamp_of(project, &taken);
-    if std::fs::read_to_string(dir.join(STAMP_FILE)).is_ok_and(|held| held == stamp) {
-        return Ok(Some(dir));
-    }
     if dir.exists() {
         std::fs::remove_dir_all(&dir).map_err(|err| err.to_string())?;
     }
@@ -765,7 +734,7 @@ pub fn session_plugin(
         for (name, source, files) in &taken {
             copy_files(source, files, &skills_dir.join(name))?;
         }
-        std::fs::write(dir.join(STAMP_FILE), &stamp).map_err(|err| err.to_string())
+        Ok(())
     })();
     if let Err(err) = made {
         let _ = std::fs::remove_dir_all(&dir);

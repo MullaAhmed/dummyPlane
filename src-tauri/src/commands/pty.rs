@@ -8,8 +8,8 @@ use crate::db::{Db, scrollback};
 use crate::error::{AppError, AppResult};
 use crate::pty::session::OutputSink;
 use crate::pty::shell::{
-    Agent, ClaudeMode, ShellKind, SpawnSpec, build_plan, fleet_tools, interrupt_sequence,
-    pick_applied, which_locate,
+    Agent, ClaudeMode, ShellKind, SpawnSpec, build_plan, fleet_tools, guard_ready,
+    interrupt_sequence, pick_applied, which_locate,
 };
 use crate::pty::watch::{self, Change, Sighting, SystemProbe};
 use crate::pty::{PtyManager, pty_size};
@@ -385,6 +385,14 @@ pub async fn pty_spawn(
         };
         return Err(AppError::ToolsUnavailable(format!(
             "the skills, MCP servers and plugins {what} could not be set: {cause}."
+        )));
+    }
+    // A Claude without its settings file has no delete question, and nothing would say so.
+    if let Err(cause) = guard_ready(spec.agent, &hooks, agents::server_running(&app)) {
+        agents::ended(&app, &node_id);
+        log::warn!("agent {node_id} not started: {cause}");
+        return Err(AppError::ToolsUnavailable(format!(
+            "its delete question could not be set up: {cause}."
         )));
     }
     let plan = match build_plan(&node_id, &spec, &which_locate, &hooks) {

@@ -17,11 +17,12 @@ use crate::agents::cli::AgentLaunch;
 use crate::agents::delete_guard;
 use crate::agents::engine::EngineState;
 use crate::agents::extensions::{self, ClaudeExtensions, Places};
+use crate::agents::guard_addon;
 use crate::agents::hooks_server::{self, HookHit, HookServer, HookSink};
 use crate::agents::mcp::{Pending, Tokens};
 use crate::agents::mode_gate::Held;
 use crate::agents::subagents::{Emit, Job, SubagentHook, SubagentSnapshot, Subagents};
-use crate::agents::unheard::{self, Unheard};
+use crate::agents::unheard::{self, Unheard, Why};
 use crate::agents::{
     claude_settings, claude_theme, codex_profile, forked_skills, mcp_files, presets, prompts,
 };
@@ -73,6 +74,9 @@ pub struct AgentState {
     claude_json: Mutex<HashMap<String, PathBuf>>,
     /// The Claude terminals not yet heard by a hook: one up, or at work, and unheard says so on its card.
     unheard: Mutex<Unheard>,
+    /// Per Claude terminal, the mark its add-on leaves once loaded; none where it has no add-on. A terminal not here
+    /// is not a Claude's.
+    add_ons: Mutex<HashMap<String, Option<PathBuf>>>,
     accounts: AccountCache,
 }
 
@@ -219,14 +223,15 @@ fn event(change: &Change) -> ActivityEvent {
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct UnheardEvent<'a> {
-    node_id: &'a str,
-    unheard: bool,
+pub struct UnheardEvent {
+    node_id: String,
+    why: Option<Why>,
 }
 
-/// Tells the interface that the Claude of `node_id` is unheard, or heard after all.
-fn say_unheard(app: &AppHandle, node_id: &str, unheard: bool) {
-    let _ = app.emit("agent-unheard", UnheardEvent { node_id, unheard });
+/// Tells the interface what is wrong with the guard of `node_id`'s Claude, or that nothing is any more (`why` none).
+fn say_unheard(app: &AppHandle, node_id: &str, why: Option<Why>) {
+    let node_id = node_id.to_string();
+    let _ = app.emit("agent-unheard", UnheardEvent { node_id, why });
 }
 
 /// Reads the session records of the Claude terminals still unheard.
@@ -243,15 +248,22 @@ fn look_for_unheard(app: &AppHandle) {
         |config, session| unheard::record_of(config, session, &alive),
         Instant::now(),
     );
-    for (node_id, yes) in changes {
-        say_unheard(app, &node_id, yes);
+    for (node_id, why) in changes {
+        say_unheard(app, &node_id, why);
     }
 }
 
 /// The terminals said to be unheard: what a page that reloads missed.
 #[tauri::command]
-pub async fn agent_unheard_snapshot(state: State<'_, AgentState>) -> AppResult<Vec<String>> {
-    Ok(lock(&state.unheard).said())
+pub async fn agent_unheard_snapshot(state: State<'_, AgentState>) -> AppResult<Vec<UnheardEvent>> {
+    let said = lock(&state.unheard).said();
+    Ok(said
+        .into_iter()
+        .map(|(node_id, why)| UnheardEvent {
+            node_id,
+            why: Some(why),
+        })
+        .collect())
 }
 
 fn emit(app: &AppHandle, change: &Change) {
@@ -283,7 +295,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     // The skills seen forking before: refused from the first call of this run.
     forked_skills::init(app.path().app_data_dir()?.join("forked-skills.json"));
     // Asked as the app starts, so that no first terminal waits for it.
-    std::thread::spawn(claude_version_here);
+    std::thread::spawn(|| claude_version_here(&std::env::temp_dir()));
     let hooks = match hooks_server::start(AppSink(app.clone())) {
         Ok(server) => {
             log::info!("local server on port {}", server.port);
@@ -323,6 +335,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         background: Mutex::new(HashMap::new()),
         claude_json: Mutex::new(HashMap::new()),
         unheard: Mutex::new(Unheard::default()),
+        add_ons: Mutex::new(HashMap::new()),
         accounts: AccountCache::default(),
     });
     let listener = app.clone();
@@ -388,13 +401,23 @@ impl HookSink for AppSink {
         on_hook(&self.0, hit);
     }
 
+    fn may_ask(&self, node_id: &str) -> bool {
+        let Some(state) = self.0.try_state::<AgentState>() else {
+            return true;
+        };
+        match lock(&state.add_ons).get(node_id) {
+            Some(mark) => mark.as_ref().is_some_and(|mark| mark.exists()),
+            None => true,
+        }
+    }
+
     fn heard(&self, node_id: &str, status_line: bool) {
         let Some(state) = self.0.try_state::<AgentState>() else {
             return;
         };
         let taken_back = lock(&state.unheard).heard(node_id, status_line);
         if taken_back {
-            say_unheard(&self.0, node_id, false);
+            say_unheard(&self.0, node_id, None);
         }
     }
 
@@ -730,10 +753,11 @@ fn launch_settings(
     )
 }
 
-/// The version of the Claude a terminal starts, found as the launch finds it (`claude_settings::keep_guard`).
-fn claude_version_here() -> Option<claude_settings::Version> {
+/// The version of the Claude a terminal in `folder` starts, found as the launch finds it
+/// (`claude_settings::keep_guard`).
+fn claude_version_here(folder: &std::path::Path) -> Option<claude_settings::Version> {
     let version = real_program(&which_locate, "claude")
-        .and_then(|claude| claude_settings::claude_version(&claude));
+        .and_then(|claude| claude_settings::claude_version(&claude, folder));
     if version.is_none() {
         log::warn!("Claude's version not read: its guard blocks, a skill's commands are not heard");
     }
@@ -1023,6 +1047,27 @@ fn hooks_with(
                 cwd,
                 claude_settings::config_dir_for(config_dir).as_deref(),
             );
+            // The app's own add-on, for a Claude that knows add-ons with code (and one whose version cannot be read):
+            // a project's code would stand above the guard. Without it the agent starts all the same.
+            let version = claude_version_here(cwd);
+            // A change to the person's Claude setup, or to what the app loads into it, is theirs to allow.
+            let ask = places.as_ref().map(|places| {
+                let app = [state.hooks_dir.as_path(), state.skills_dir.as_path()];
+                claude_settings::own_rules(&places.config, &app)
+            });
+            let ask = ask.unwrap_or_default();
+            let addon = places
+                .as_ref()
+                .filter(|_| version.is_none_or(|version| version >= guard_addon::SINCE))
+                .and_then(|places| {
+                    guard_addon::write(&state.hooks_dir, node_id, places, &ask)
+                        .inspect_err(|err| log::error!("add-on of {node_id} not written: {err}"))
+                        .ok()
+                });
+            let left_out = addon
+                .as_ref()
+                .zip(places.as_ref())
+                .map(|(_, places)| guard_addon::project_addons(cwd, &places.config));
             let settings = launch_settings(
                 &state.hooks_dir,
                 node_id,
@@ -1034,10 +1079,13 @@ fn hooks_with(
                     permission,
                     linear,
                     hooks: places.as_ref().map(Places::hook_limits).unwrap_or_default(),
+                    addon: addon.is_some(),
+                    left_out: left_out.as_deref().unwrap_or_default(),
+                    ask: &ask,
                     ..Default::default()
                 },
                 places.as_ref(),
-                claude_version_here,
+                move || version,
                 extensions.as_ref(),
                 theme,
                 held,
@@ -1050,10 +1098,18 @@ fn hooks_with(
             if let Some((launch, config)) = claude.zip(claude_settings::config_dir_for(config_dir))
             {
                 let line = status.as_ref().is_some_and(|line| line.script.exists());
-                if lock(&state.unheard).watch(node_id, &launch.session_id, &config, line) {
-                    say_unheard(app, node_id, false);
+                let loaded = addon.as_ref().map(|addon| addon.loaded.clone());
+                let mut unheard = lock(&state.unheard);
+                if unheard.watch(node_id, &launch.session_id, &config, line, loaded) {
+                    say_unheard(app, node_id, None);
+                }
+                if places.as_ref().is_some_and(Places::person_turns_hooks_off) {
+                    unheard.off(node_id);
+                    say_unheard(app, node_id, Some(Why::HooksOff));
                 }
             }
+            let mark = addon.as_ref().map(|addon| addon.loaded.clone());
+            lock(&state.add_ons).insert(node_id.to_string(), mark);
             let chrome = picked.chrome;
             // A folder it may work in outside its own (`--add-dir`, a fleet type's scratch folder) is made
             // again here: one the user or the system's temp cleanup removed would start Claude with a
@@ -1097,6 +1153,7 @@ fn hooks_with(
                 mcp_config: files.as_ref().map(|f| f.config.clone()),
                 system_prompt: files.map(|f| f.prompt),
                 plugin_dir,
+                guard_dir: addon.map(|addon| addon.folder),
                 strict_mcp,
                 chrome,
                 ..Default::default()
@@ -1402,6 +1459,7 @@ pub fn ended(app: &AppHandle, node_id: &str) {
     let state = app.state::<AgentState>();
     lock(&state.tracker).remove(node_id);
     lock(&state.unheard).forget(node_id);
+    lock(&state.add_ons).remove(node_id);
     lock(&state.claude_json).remove(node_id);
     claude_settings::remove(&state.hooks_dir, node_id);
     state.mcp_tokens.revoke(node_id);
