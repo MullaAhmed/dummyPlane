@@ -766,8 +766,9 @@ fn filters(shell: Shell, words: &[String]) -> bool {
         return false;
     };
     let args = &words[at + 1..];
-    let flag =
-        |arg: &String| arg.starts_with(['-', '+']) || arg.chars().all(|c| c.is_ascii_digit());
+    let flag = |arg: &String| {
+        arg.starts_with(['-', '+']) || (!arg.is_empty() && arg.chars().all(|c| c.is_ascii_digit()))
+    };
     match (shell, command_name(&words[at]).as_str()) {
         (Shell::Bash, "head" | "tail" | "sort" | "uniq") => args.iter().all(flag),
         // With a file of its own, `grep` reads that one and not what it is fed.
