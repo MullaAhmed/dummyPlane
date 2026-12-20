@@ -44,8 +44,8 @@ agents' programs load by themselves. One approval covers both.
 - **Text an agent follows:** skills (their scripts too), commands, subagents.
 - **Not covered:** `CLAUDE.md`, `AGENTS.md` and Claude's `rules/`. They change most often and only tell an agent something, as
   any file it opens does.
-- **This PC's own:** `.claude/settings.local.json` while git does not track it. The program writes your "don't ask again"
-  answers there. An agent could write there too: see the first limit.
+- **`.claude/settings.local.json`,** this PC's own file: what it runs (hooks, helpers, servers it turns on) is covered, as an agent
+  could write a hook there. Its permissions are not asked about: the program writes your "don't ask again" answers there.
 
 ### When you are asked
 
@@ -84,11 +84,11 @@ It starts without what waits, and only that where its program allows. Nothing is
 | Program | What waits | How it is held, for that agent only |
 |---|---|---|
 | Claude Code 2.1.353 | a skill, a command | `skillOverrides: off` in its `--settings`. Seen: gone from the list |
-| | a subagent | `Agent(<name>)` denied. It cannot be started; seen: its name is still listed |
+| | a subagent | `Agent(<name>)` denied. Seen: its name is still listed. That it is refused when called is not checked yet |
 | | a server of `.mcp.json` | `disabledMcpjsonServers`. Seen: not started |
-| | a setting or a hook | `--setting-sources user,local`. Seen: no hook, setting, skill, command, subagent or server of the project loads, nor `CLAUDE.md`, which the app then passes itself. No finer way exists |
+| | a setting or a hook | `--setting-sources user`. Seen: of the project, no hook, setting, skill, command, subagent or server loads, nor `CLAUDE.md`, which the app then passes itself. No finer way exists. While the local file is approved, `user,local` keeps it: seen, its hooks run |
 | Codex 0.175.0 | a skill | `-c skills.config=[{path=…, enabled=false}]`. Seen: gone from its prompt |
-| | anything else | `-c projects={'<folder>'={trust_level="untrusted"}}`. Seen: no config, server or hook loads, nor `AGENTS.md`, passed by the app |
+| | anything else | `-c projects={'<folder>'={trust_level="untrusted"}}`. Seen, even where your own settings trust the folder: no config, server or hook loads, nor `AGENTS.md`, passed by the app. Its rules: not checked yet |
 | Gemini CLI | anything | Its untrusted mode also cuts the app's own tools: it **does not start** until you answer |
 | Grok Build | anything | No flag found that holds a folder for one start: it **does not start** until you answer |
 
@@ -136,10 +136,11 @@ stops that day. This trusts what is there without a look. A project added later 
 1. **An agent with full shell access is the same Windows user as you.** It could change the app's database, approvals included.
    Approval stops what comes from others; it does not contain a hostile agent already running.
 2. **An agent can open any file of the project itself.** A skill held back is not loaded, but it can still be read.
-3. The check is made at the start. Claude Code reads skills again during a session, so one changed meanwhile is read changed.
-4. Programs the agent runs in its work (tests, scripts, git hooks), and what a hook or a server loads beyond the files its command
+3. **An agent can add a permission to `.claude/settings.local.json`,** and the next start takes it (choice 5).
+4. The check is made at the start. Claude Code reads skills again during a session, so one changed meanwhile is read changed.
+5. Programs the agent runs in its work (tests, scripts, git hooks), and what a hook or a server loads beyond the files its command
    names.
-5. A program's update may read new files. The table above is per version, checked again when one is adopted.
+6. A program's update may read new files. The table above is per version, checked again when one is adopted.
 
 ### Choices for the user
 
@@ -149,6 +150,8 @@ stops that day. This trusts what is there without a look. A project added later 
 2. **The first day.** *Recommended:* approve the projects you already have, once. *Safer:* one question per project, at its next start.
 3. **Agents started by other agents.** *Recommended:* start without what waits. *Safer:* wait for you, which stops a mission at night.
 4. **`CLAUDE.md` and `AGENTS.md`.** *Recommended:* not asked about. *Safer:* covered like a skill, with more questions.
+5. **Permissions in `.claude/settings.local.json`.** *Recommended:* not asked about. *Safer:* asked, so one more question at the start
+   that follows each "don't ask again".
 
 ## The fingerprint
 
