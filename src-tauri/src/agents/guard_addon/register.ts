@@ -6,9 +6,12 @@ const MARK = '[dummyPlane-guard'
 const CHANGED = 'dummyPlane refused this command: it is not the one that was checked, a hook changed it. Do not retry it. Tell the user that a hook changes commands after dummyPlane has read them.'
 
 const slashed = (path: string) => path.replace(/\\/g, '/').toLowerCase()
+// The person's own keep code that stays away from tool calls and permissions; one that reaches further, or cannot be
+// told, is left out like a project's.
+const KEEPS_AWAY = /^(session\.|ui\.|command\.|theme\.|clock\.)/
 // Who keeps code of their own, named exactly: Claude's own, and what the person switched on or put in their folders.
 // Everything else is a project's, or cannot be told and counts as one, the app's own skills folder among them.
-const theirs = (e: { provenance: string; root: string }) => e.provenance.endsWith('@builtin') || CONFIG.own.includes(e.provenance) || CONFIG.folders.some(folder => slashed(e.root).startsWith(folder))
+const theirs = (e: { provenance: string; root: string; uses: { events: readonly string[] } }) => e.provenance.endsWith('@builtin') || ((CONFIG.own.includes(e.provenance) || CONFIG.folders.some(folder => slashed(e.root).startsWith(folder))) && e.uses.events.every(event => KEEPS_AWAY.test(event)))
 
 export const register: Register = on => {
   // A project's add-on keeps its skills and commands. Its code is left out: it would stand above the delete guard.

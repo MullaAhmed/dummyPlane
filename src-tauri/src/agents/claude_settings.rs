@@ -288,6 +288,8 @@ pub struct Grants<'a> {
     pub addon: bool,
     /// The project's add-ons whose code that one leaves out, by name.
     pub left_out: &'a [String],
+    /// The person's own add-ons with code, which it leaves out where their code reaches tool calls or permissions.
+    pub own_code: &'a [String],
     /// Rules that keep a change the person's to allow (`own_rules`).
     pub ask: &'a [String],
 }
@@ -374,6 +376,12 @@ fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
             grants.left_out.join(", ")
         )
     });
+    let own_code = (!grants.own_code.is_empty()).then(|| {
+        format!(
+            "The code of your add-on {} is left out if it reaches tool calls or permissions. Its skills and commands still work.",
+            grants.own_code.join(", ")
+        )
+    });
     // One line at each start. One announcement only: of several, Claude shows one at random.
     let unheard = claude.is_some_and(|version| !old && version < HEARS_SKILL_COMMANDS);
     let no_addon = claude.is_some_and(|version| version < guard_addon::SINCE);
@@ -383,6 +391,7 @@ fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
         unheard.then_some(SKILLS_UNHEARD),
         grants.hooks_off.then_some(HOOKS_KEPT_ON),
         left_out.as_deref(),
+        own_code.as_deref(),
     ];
     let said: Vec<&str> = said.into_iter().flatten().collect();
     if !said.is_empty() {

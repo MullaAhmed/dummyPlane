@@ -890,6 +890,10 @@ pub fn hooks_for(
                 .as_ref()
                 .zip(places.as_ref())
                 .map(|(_, places)| guard_addon::project_addons(cwd, &places.config));
+            let own_code = addon
+                .as_ref()
+                .zip(places.as_ref())
+                .map(|(_, places)| guard_addon::own_addons(places));
             let settings = launch_settings(
                 &state.hooks_dir,
                 node_id,
@@ -902,6 +906,7 @@ pub fn hooks_for(
                     linear,
                     addon: addon.is_some(),
                     left_out: left_out.as_deref().unwrap_or_default(),
+                    own_code: own_code.as_deref().unwrap_or_default(),
                     ask: &ask,
                     ..Default::default()
                 },
