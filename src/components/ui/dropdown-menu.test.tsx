@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "./dropdown-menu";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -38,4 +38,28 @@ it("still takes a call site's own width", async () => {
   expect(classes).toContain("w-56");
   expect(classes).not.toContain("w-max");
   await unmount();
+});
+
+it("draws a submenu out of its menu, whose scrolling and glass would cut it to a sliver", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <DropdownMenu open>
+        <DropdownMenuTrigger>⋯</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuSub open>
+            <DropdownMenuSubTrigger>Snooze</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem>In 1 hour</DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    ),
+  );
+  const submenu = document.querySelector("[data-slot='dropdown-menu-sub-content']")!;
+  expect(submenu.textContent).toBe("In 1 hour");
+  expect(submenu.closest("[data-slot='dropdown-menu-content']")).toBeNull();
+  await act(async () => root.unmount());
 });
