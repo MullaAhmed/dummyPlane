@@ -1,7 +1,9 @@
 # The Library
 
-Status: design of 2026-12-20. **"How approval works" waits for the user's yes: none of it is built.** Built: the
-files, the list with what is missing, the fingerprints, sharing and export (`src-tauri/src/library/`, `src/library/`).
+Status: agreed by the user on 2026-12-20, the recommended option for all five choices. Built in three stages:
+1. What is approved, what waits and why, the approve call, the first day, the app's own saves. Nothing at a start yet.
+2. The hold at a start, per program. 3. Bringing an export in, missing values, starting a shared item.
+Code: `src-tauri/src/library/`, `src/library/`.
 The user: "shared plugin, skill, preset, fleet management".
 
 One place per project for four kinds of item: plugins, skills, agent presets and fleet types. An item is **yours** (made
@@ -35,17 +37,36 @@ agents' programs load by themselves. One approval covers both.
 
 | Program | Files of the project |
 |---|---|
-| Claude Code | `.claude/`: settings with their hooks, skills, commands, subagents, output styles, plugins kept in `skills/`; `.mcp.json` |
-| Codex | `.codex/`: config, hooks, rules, skills; `.agents/skills/` |
-| Gemini CLI, Grok Build | `.gemini/` and `.grok/`, what they read of the others, `.agents/skills/` |
+| Claude Code | `.claude/`: settings with their hooks, skills, commands, subagents, output styles, workflows, plugins kept in `skills/`; `.mcp.json` |
+| Codex | `.codex/`: config, hooks, rules, skills, agents; `.agents/skills/` |
+| Gemini CLI | `.gemini/` but `GEMINI.md`; `.agents/skills/` |
+| Grok Build | `.grok/` but its `rules/`, and by its own documentation all of Claude Code's, `.cursor/` and `.agents/` |
 
-- **Runs programs or gives rights:** hooks, servers, plugins, rules, settings. Settings are compared one by one: those that
-  neither run nor allow anything (model, language, output style) are never asked about.
-- **Text an agent follows:** skills (their scripts too), commands, subagents.
+- **Not covered:** the setup of Qwen Code, Cursor, OpenCode and Aider (`.qwen/`, `.cursor/`, `opencode.json`…): those start as today.
+- **Where they are looked for:** the folder of the start and each one above it, up to the repository's root. For Claude Code, seen
+  on 2.1.353: its settings files from the start's folder only; in a worktree that has no skills, commands or subagents of its
+  own, the main checkout's; and a `skills` folder in any subfolder, which it finds once it works there. git says which subfolders
+  have one; outside a repository, or when git does not answer, they are not searched, and the answer says so.
+- Only these places are read, never all of `.claude/`: its `worktrees/` can hold whole copies of the project.
+- **Runs programs or gives rights:** hooks, servers, plugins, rules, settings. Settings are compared one by one (below).
+- **Text an agent follows:** skills (their scripts too), commands, subagents, output styles, workflows.
 - **Not covered:** `CLAUDE.md`, `AGENTS.md` and Claude's `rules/`. They change most often and only tell an agent something, as
   any file it opens does.
-- **`.claude/settings.local.json`,** this PC's own file: what it runs (hooks, helpers, servers it turns on) is covered, as an agent
-  could write a hook there. Its permissions are not asked about: the program writes your "don't ask again" answers there.
+- **`.claude/settings.local.json`,** this PC's own file: what it runs (hooks, helpers, variables, plugins) is covered, as an agent
+  could write a hook there. Its permissions are not asked about: the program writes your "don't ask again" answers there. Its
+  `defaultMode` is no such answer: it is asked about when it is looser than what you approved, never when it is stricter, and the
+  list says what it means: "agents here would no longer ask".
+
+**Settings, one by one.** Each hook, server, plugin, variable and allowed permission counts on its own, under its place and its value:
+order, spaces and what stands beside it do not matter. A file a command names in the project counts with it. Never asked about:
+- what neither runs nor allows anything (model, language, output style, texts, looks): a list in `library/settings.rs`. A setting
+  that is not in it is asked about, so a new one of the program's is never missed;
+- what only restricts: `permissions.deny` and `ask`, `disableBypassPermissionsMode`, a plugin turned off (next section);
+- which servers of `.mcp.json` are turned on: each server is asked about itself;
+- `disableAllHooks`: the app starts Claude with it off, as it would stop the delete guard too. The project's hooks then run, and
+  wait like any others.
+
+A settings file that does not read as one counts whole, by its bytes.
 
 ### When you are asked
 
@@ -75,7 +96,15 @@ question for the project, whatever the number of files:
 | You go back to a branch you approved, or open a worktree on the same commit | Not asked |
 | A worktree has its own version | Asked once. The project's other folders keep theirs |
 
-Each file's content is remembered on its own, so a merge of two approved branches brings no question.
+Each file's content is remembered on its own, by its path from the repository's root, so a merge of two approved branches brings no
+question, and neither does what another branch or worktree had when you approved it.
+
+**What you save in this app** counts as yours only where you changed something, and only over the version your editor showed:
+- What waited in the file before your save still waits, so tidying a settings file cannot let a colleague's new hook through.
+- After a conflict ("keep mine"), nothing counts: the editor may hold what an agent wrote and the disk no longer has.
+- A skill copied between folders in Settings › Skills counts if the one it was copied from was approved.
+- A plugin you switch on in Settings › Plugins counts; that one switch, nothing else of the file.
+- A skill an agent suggested counts once you press Save on it in Settings › Skills: its text is in front of you then.
 
 ### What an agent does while something waits
 
@@ -101,12 +130,43 @@ are from their documentation. Still to check in the real app: engine chats, as t
 - It asks before more commands, unless the app passes the permission mode itself, which it then must.
 - Codex also asks you to review a project's new or changed hooks by itself, so a hook approved here may be asked about twice.
 
+**Holding a setting never makes an agent freer.** The files that are held back also carry the project's prohibitions. So:
+
+- What only restricts is read from the files as they stand, approved or not, and carried in the app's own `--settings` for that start.
+  It is never asked about, and it holds during a fault of the app's too.
+- Tried on Claude Code 2.1.353 with every check of its own off: with the project's settings held back and these carried, each denied
+  read, write and command was still refused, and each "ask" rule still applied. A path that starts with one `/` means the project in its
+  own file and not in `--settings`, so it is carried as the full path. Without that it would let the agent through.
+- A hook that protects by refusing runs a program, so it cannot be carried. The start says by name that it is off, before
+  anything else it went without; an agent started by another agent says it in its report as well.
+- Codex: its project rules and config are dropped whole. What can be carried is settled in stage 2; where nothing can, that start runs
+  in the stricter approval mode.
+
+### When the app itself fails
+
+What cannot be read or compared waits. A fault of the app's own must not stop your agents either:
+
+| What fails | What a start does |
+|---|---|
+| One file: it cannot be read, is past the limits, or links to a network address | It waits, with the reason, and cannot be approved until it reads. The rest is judged as usual |
+| The whole look at the project | The agent starts without the project's setup, and says it is the app's fault |
+| The database is locked or a table does not read | Nothing, in most cases: what you approved is read once, when the app starts, and kept in memory. If it was never read, it is tried again at each start; until then nothing counts as approved, so the agent starts without the project's setup and says why |
+| The approval cannot be written | The start goes on with what you approved. It counts until the app closes, and you are told you will be asked again |
+
+- So a fault never lets anything through, and never keeps your agent from starting. **Approve and start** works during one, as
+  above: that start has everything.
+- Gemini CLI and Grok Build cannot start without a part of it: you get the question, and Approve starts them.
+- An agent started by another agent starts without, as ever, and says so to whoever started it. Gemini and Grok do not start then.
+
 ### What it costs you
 
 - Over the last 90 days, your two busiest projects committed changes to these files on 15 and 16 days, and to what runs programs
   on 3 and 4. So about one question a week in each, and about one a month that runs a program. Edits not committed come on top.
 - Writing a skill in your own editor is the worst case: one question at each start that follows an edit. Saving it in this app
   avoids it.
+- The check itself, on a project with 2,000 files in `.claude`: 110 to 210 ms, most of it opening the files; 60 ms with 28 files,
+  nearly all of it git. It runs beside the rest of a start's work. The first one after Windows started, or after many files arrived,
+  can take about 3 seconds, as the antivirus looks at each file first; the app does one ahead, when the project opens.
 - A mission at night can work without a skill that was changed that day. It says so in its report.
 
 ### So that it is read, not clicked through
@@ -116,8 +176,11 @@ easy as "Approve". Nothing approves in bulk or "always".
 
 ### The first day
 
-Projects this PC already has are approved once at the upgrade, with their worktrees and the skills in `.dummyplane/skills`: nothing
-stops that day. This trusts what is there without a look. A project added later is asked about at its first start.
+Projects this PC already has are approved once at the upgrade, with their worktrees, the folders their agents start in and the
+skills in `.dummyplane/skills`: nothing stops that day. This trusts what is there without a look. Done at the app's first start, one
+project at a time, each whole or not at all. Then it is over: a project whose folder was not there that day (a drive taken out) is
+asked about once when it is back, as nobody can say what came into it meanwhile. What cannot be compared (above) cannot be approved
+that day either. A project added later is asked about at its first start.
 
 ### The Library's items
 
@@ -131,9 +194,12 @@ stops that day. This trusts what is there without a look. A project added later 
 ### Why an agent cannot approve
 
 - Approvals get tables of their own: the general settings command can write any setting, so one kept there could be forged.
-- The approve command takes the fingerprint you were shown, computes it again from the disk, and refuses if it differs.
-- Agents' tools run in the same window as the buttons. So the few functions that approve live in modules of their own, and a
-  test follows every import from the tools and fails if one reaches them.
+- The approve command takes the fingerprint you were shown for each thing, computes it again from the disk, and approves nothing if one
+  differs. So does "Start without them", as an agent could use it to hide what it wrote.
+- Agents' tools run in the same window as the buttons. So the few functions that approve, decline or save as you live in
+  `src/library/`, and a test follows every import from the tools, the missions, the Decider and the starts, and fails if one reaches
+  them. A screen those can reach (Settings) gets such a function from the app's root when it is drawn, never by an import.
+- A plain save, the one tools and undo use, approves nothing.
 - The check is made when the list is shown and again in the folder where the agent really starts.
 
 ### What it cannot stop
