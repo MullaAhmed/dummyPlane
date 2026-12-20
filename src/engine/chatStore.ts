@@ -10,6 +10,8 @@ export type ChatLink =
   | { state: "ready" }
   /** The engine was lost and is being reached again: the chat's words stay, and nothing can be sent for that moment. */
   | { state: "reconnecting" }
+  /** The person removed the engine from this PC (`removeEngine` alone says it). The next message downloads it again. */
+  | { state: "removed" }
   /** The engine is not where dummyPlane looks for it: `path`, from `engine_start`'s `engine-missing:` error. */
   | { state: "missing"; path: string }
   /** This PC gets the engine, once for each version: downloaded, then checked and put in place. `share` is 0 to 1. */

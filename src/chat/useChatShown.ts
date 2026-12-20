@@ -3,10 +3,10 @@ import { useStore } from "zustand";
 import { approvalText } from "@/engine/approvalText";
 import { chatModeOf, stricter } from "@/engine/chatMode";
 import { setChatMode } from "@/engine/chatModePicker";
-import { answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "@/engine/chatAnswers";
+import { answerApproval, answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "@/engine/chatAnswers";
 import { editQueued, moveQueued, removeQueued, resumeQueue, setChatModel, showStep, steerWithQueued } from "@/engine/chatCommands";
 import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
-import { answerChat, discardUnsent, retryChat, sendAgain, sendDraft, stopChat } from "@/engine/chatSession";
+import { discardUnsent, retryChat, sendAgain, sendDraft, stopChat } from "@/engine/chatSession";
 import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
 import { rewindable, stepFailed, waitingOn } from "@/engine/chatView";
 import { turnsOf } from "@/engine/code/changes";
@@ -112,7 +112,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
           (error: unknown) => toastError(t.failed, { error }),
         );
       },
-      answer: (approvalId, decision) => answerChat(nodeId, approvalId, decision),
+      answer: (approvalId, decision) => answerApproval(nodeId, approvalId, decision),
       answerQuestion: (requestId, answers) => answerQuestion(nodeId, requestId, answers),
       dismissQuestion: (requestId) => dismissQuestion(nodeId, requestId),
       sendSecret: (requestId, answer) => sendSecret(nodeId, requestId, answer),

@@ -156,7 +156,7 @@ it("tells the user when a deferred save is refused", async () => {
   vi.useFakeTimers();
   store.getState().update("n1", { title: "B" });
   await vi.advanceTimersByTimeAsync(500);
-  expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "Could not save your last change", description: "disk full" }]);
+  expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "Could not save your last change", description: "It is tried again by itself" }]);
 });
 
 it("saves an agent's output under its own kind, and reads it back after a reload", async () => {

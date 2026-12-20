@@ -11,6 +11,7 @@ pub mod delete_guard;
 pub mod engine;
 mod engine_backup;
 pub mod engine_fetch;
+pub mod engine_remove;
 mod engine_tools;
 pub mod extensions;
 pub mod extras;

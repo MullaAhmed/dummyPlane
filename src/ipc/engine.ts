@@ -1,5 +1,8 @@
 import { Channel } from "@tauri-apps/api/core";
+import type { PresetLaunch } from "@/agentPresets/ipc";
 import type { Getting } from "@/engine/getting";
+import type { ExtensionChoice } from "./claudeExtensions";
+import type { SubagentExtras } from "./subagentExtras";
 import { call } from "./invoke";
 
 /**
@@ -23,13 +26,40 @@ export interface KitFiles {
   settings: string;
   prompt: string;
   plugins: string;
+  /** With a choice of MCP servers: the file that holds them, read alone. */
+  mcp: string | null;
+}
+
+/** What a chat's card chose for it (`agents::chat_kit::Choices`). */
+export interface KitChoices {
+  extensions?: ExtensionChoice;
+  extras?: SubagentExtras;
+  preset?: PresetLaunch;
+  outputStyle?: string;
 }
 
 /**
  * Starts the engine, or answers the running one's info: idempotent. Fails with a message starting with a code,
- * `engine-missing: <path looked at>`, `engine-absent: <MB to download>` (`engineGet` gets it) or `engine-failed: <detail>`.
+ * `engine-missing: <path looked at>`, `engine-absent: <MB to download>` (`engineGet` gets it), `engine-failed: <detail>` or
+ * `engine-damaged: copy=<ms since 1970, or none>: <detail>` (the chats' database stops it: `src/engine/damaged.ts`).
  */
 export const engineStart = () => call<EngineInfo>("engine_start");
+
+/** Why no copy of the chats' database was made: no `room`, a database that does not read through (`damaged`), or `failed`. */
+export interface CopyMissed {
+  why: "room" | "damaged" | "failed";
+  detail: string;
+}
+
+/** What the last start has to say of its copy, once: not again until a copy was made in between. */
+export const engineCopyMissed = () => call<CopyMissed | null>("engine_copy_missed");
+
+/**
+ * The two answers to a refused database, each on the person's click only: the copy on offer takes its place, or the engine
+ * begins with no chats. What was there is moved aside, and the engine started. No tool of an agent's reaches them.
+ */
+export const engineRestoreCopy = () => call<void>("engine_restore_copy");
+export const engineBeginAnew = () => call<void>("engine_begin_anew");
 
 /** Downloads the engine, checks it and puts it in place, once for each version. Fails with `engine-fetch: <why>`. */
 export function engineGet(told: (progress: Getting) => void): Promise<void> {
@@ -45,7 +75,7 @@ export function engineGet(told: (progress: Getting) => void): Promise<void> {
 export const engineBindChat = (nodeId: string, threadId: string, folder: string) => call<void>("engine_bind_chat", { nodeId, threadId, folder });
 
 /** The kit of node `nodeId`'s chat, working in `cwd`, written now: the guard, what it is told, its project's skills. */
-export const engineChatKit = (nodeId: string, cwd: string, manager: boolean) => call<KitFiles>("engine_chat_kit", { nodeId, cwd, manager });
+export const engineChatKit = (nodeId: string, cwd: string, manager: boolean, choices: KitChoices) => call<KitFiles>("engine_chat_kit", { nodeId, cwd, manager, choices });
 
 /** Removes the kits not in `used`. */
 export const engineSweepKits = (used: string[]) => call<string[]>("engine_sweep_kits", { used });

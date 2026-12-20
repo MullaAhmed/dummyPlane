@@ -31,7 +31,7 @@ const OWN_SERVER: &str = "dummyplane";
 const CHROME_SERVER: &str = "claude-in-chrome";
 
 /// What a Claude launch takes of an agent preset: the interface's `PresetLaunch`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PresetLaunch {
     /// The preset's id: names its own temporary folder (`TMP_TOKEN`).
@@ -45,7 +45,7 @@ pub struct PresetLaunch {
 }
 
 /// A stdio MCP server the preset brings itself, not one installed here.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CarriedServer {
     pub name: String,

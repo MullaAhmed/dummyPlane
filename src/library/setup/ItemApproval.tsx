@@ -11,11 +11,12 @@ import { libraryMessages } from "../messages";
 import { setupMessages } from "../setupMessages";
 import { useSetup } from "../setupStore";
 import type { LibraryItem } from "../types";
+import { approvalOf } from "../view";
 import { useSetupActs } from "./acts";
 import { ChangedNotice, TextList, useSeen, useTexts } from "./Texts";
 
 /** Whether an item still needs the person's approval: one held cannot be approved, it says why itself. */
-export const isPending = (item: LibraryItem): boolean => item.approval === "waiting" || item.approval === "changed";
+export const isPending = (item: LibraryItem): boolean => ["waiting", "changed"].includes(approvalOf(item) ?? "");
 
 /**
  * The person's approval of one item, at the end of its page: every text it would approve, those of what it names too,
@@ -23,7 +24,7 @@ export const isPending = (item: LibraryItem): boolean => item.approval === "wait
  */
 export function ItemApproval({ projectId, item }: { projectId: string; item: LibraryItem }) {
   const t = useMessages(libraryMessages);
-  if (item.approval === null) return null;
+  if (approvalOf(item) === null) return null;
   return (
     <Part label={t.approvalTitle}>
       {isPending(item) ? (

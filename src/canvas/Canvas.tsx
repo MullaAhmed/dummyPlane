@@ -27,6 +27,7 @@ import { createNoteActivation, createNoteWatch, onNodesGone } from "@/nodes/note
 import { onChatsGone, watchBrowsers } from "@/nodes/browser/watch";
 import { releaseTeamPermission, setFleetClosed } from "@/mission/store";
 import { disposeTerminal, focusTerminal } from "@/nodes/terminal/registry";
+import { keepSaving } from "@/store/keepSaving";
 import { nodesStore } from "@/store/nodes";
 import { closingNeedsAsk } from "@/agents/closeAsk";
 import { uiStore } from "@/store/ui";
@@ -64,7 +65,19 @@ import { canvasMessages } from "./messages";
 
 const reportSaveError = (error: unknown) => toastError(messages(canvasMessages).saveFailed, { error });
 /** The scene's own: a store that keeps failing says so at every change, in the one toast. */
-const reportSceneSaveError = (error: unknown) => toastError(messages(canvasMessages).saveFailed, { error, id: "scene-save-failed" });
+/**
+ * One scene save, to run until it lands. Tried again later, it keeps the rows of the cards made since: a save drops the
+ * rows of the nodes it does not name.
+ */
+function sceneWrite(workspaceId: string, elementsJson: string, appStateJson: string, nodeIds: string[]) {
+  let again = false;
+  return () => {
+    const { nodes, isClosed } = nodesStore.getState();
+    const since = again ? Object.keys(nodes).filter((id) => nodes[id].workspaceId === workspaceId && !isClosed(id)) : [];
+    again = true;
+    return saveScene(workspaceId, elementsJson, appStateJson, [...new Set([...nodeIds, ...since])]);
+  };
+}
 /** The images' own, in its own toast: they are tried again at every change, and one toast says so for as long as they fail. */
 const reportImagesNotSaved = (error: unknown) => toastError(messages(canvasMessages).imagesNotSaved, { error, id: "scene-images-not-saved" });
 
@@ -219,9 +232,8 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
       createSceneSync(
         { elements: scene.initialData.elements ?? [], savedFileIds: scene.savedFileIds },
         {
-          saveScene: (elementsJson, appStateJson, nodeIds) => saveScene(workspaceId, elementsJson, appStateJson, nodeIds),
+          saveScene: (elementsJson, appStateJson, nodeIds) => keepSaving(`scene:${workspaceId}`, sceneWrite(workspaceId, elementsJson, appStateJson, nodeIds)),
           saveFiles: (files) => saveFiles(workspaceId, files),
-          saveFailed: reportSceneSaveError,
           imagesNotSaved: reportImagesNotSaved,
           onSceneChanged: (elements, appState, files, savedFileIds) =>
             rememberScene(workspaceId, elements, appState, files, savedFileIds),

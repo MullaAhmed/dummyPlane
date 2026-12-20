@@ -14,6 +14,7 @@ import { SetupQuestionHost } from "./SetupQuestionHost";
 const call = vi.hoisted(() => vi.fn());
 vi.mock("@/ipc/invoke", () => ({ call }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
+vi.mock("./holds", () => ({ STARTS_HOLD_BACK: true }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn(), custom: vi.fn(), dismiss: vi.fn() }) }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

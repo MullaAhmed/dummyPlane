@@ -24,9 +24,10 @@ import { previewShare } from "./ipc";
 import { ItemPage } from "./ItemPage";
 import { libraryMessages } from "./messages";
 import { ofKind, sharedAs } from "./own";
+import { STARTS_HOLD_BACK } from "./setup/holds";
 import { WaitingPage } from "./setup/WaitingPage";
 import { setupMessages } from "./setupMessages";
-import { placeKey, useSetup } from "./setupStore";
+import { placeKey, useSetup, type SetupEntry } from "./setupStore";
 import { ShareDialog, type Sharing } from "./ShareDialog";
 import { useLibrary } from "./store";
 import { LIBRARY_KINDS, type LibraryItem } from "./types";
@@ -40,6 +41,9 @@ import { myFleets, myPlugins, myPresets, rowLine, toShare, type Mine, type Plugi
 
 /** The row of what waits, beside the items' ids. */
 const WAITING = "waiting";
+
+/** What waits, as long as no start asks for approval. */
+const NOTHING_WAITS: SetupEntry = { status: "ready", waiting: { waits: [], ask: false, fault: false, subfolders: true } };
 
 export default function LibrarySection() {
   const t = useMessages(libraryMessages);
@@ -83,11 +87,11 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
   const [sharing, setSharing] = useState<Sharing | null>(null);
   const [exporting, setExporting] = useState(false);
 
-  const setup = useSetup((s) => s.byPlace[placeKey(projectId)]);
+  const setup = useSetup((s) => (STARTS_HOLD_BACK ? s.byPlace[placeKey(projectId)] : NOTHING_WAITS));
   const loadSetup = useSetup((s) => s.load);
   const read = useCallback(() => {
     void load(projectId, configDir);
-    void loadSetup(projectId);
+    if (STARTS_HOLD_BACK) void loadSetup(projectId);
   }, [load, loadSetup, projectId, configDir]);
   // Files that git, an editor or an agent may change at any time: read when the section opens and when the window is back.
   useEffect(() => {
