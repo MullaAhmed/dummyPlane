@@ -4,7 +4,7 @@
  * marked an agent's, not the person's word: what they held with Stop stays held.
  */
 import { nodesStore, terminalOf } from "@/store/nodes";
-import { sendChatLine } from "../chatSession";
+import { dropKit, kitReady, sendChatLine } from "../chatSession";
 import { chatOf, chatStore } from "../chatStore";
 import { engineLink } from "../link";
 import { threadCommand } from "../threadCommand";
@@ -38,7 +38,13 @@ async function give(nodeId: string, text: string, { messageId, commandId }: Line
   const threadId = terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.threadId;
   // A chat that can talk and has its thread takes the line under these ids. Else it is opened first, or launched.
   if (threadId && chatStore.getState().links[nodeId]?.state === "ready" && chatOf(nodeId).launched) {
-    await threadCommand(threadId, { type: "message.dispatch", createdBy: "agent", creationSource: "mcp", messageId, text, attachments: [], dispatchMode: { type: "queue_after_active" } }, commandId);
+    await kitReady(nodeId);
+    // One the engine lost since is registered again at the line's next try.
+    const forget = (error: unknown) => {
+      if (error instanceof Error && /Provider instance .* is disabled/.test(`${error.message} ${JSON.stringify((error as { cause?: unknown }).cause ?? "")}`)) dropKit(nodeId);
+      throw error;
+    };
+    await threadCommand(threadId, { type: "message.dispatch", createdBy: "agent", creationSource: "mcp", messageId, text, attachments: [], dispatchMode: { type: "queue_after_active" } }, commandId).catch(forget);
     return;
   }
   await sendChatLine(nodeId, text, { by: "agent", ids: { messageId, commandId } });

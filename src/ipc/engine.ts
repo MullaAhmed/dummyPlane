@@ -16,8 +16,8 @@ export interface EngineInfo {
   allowSettingsPath: string;
   /** What the chats of no kit are told. */
   defaultPromptPath: string;
-  /** The kits written again at this start. */
-  kits: KitFiles[];
+  /** The kits there are: each is written and registered when a chat of it is opened. */
+  kits: string[];
 }
 
 /** A chat's kit (`agents::chat_kit`): the files the launch arguments of its provider instance name. */
@@ -36,6 +36,8 @@ export interface KitChoices {
   extras?: SubagentExtras;
   preset?: PresetLaunch;
   outputStyle?: string;
+  /** What the person said to start without, `kind:name`. */
+  skip?: string[];
 }
 
 /**
@@ -76,6 +78,9 @@ export const engineBindChat = (nodeId: string, threadId: string, folder: string)
 
 /** The kit of node `nodeId`'s chat, working in `cwd`, written now: the guard, what it is told, its project's skills. */
 export const engineChatKit = (nodeId: string, cwd: string, manager: boolean, choices: KitChoices) => call<KitFiles>("engine_chat_kit", { nodeId, cwd, manager, choices });
+
+/** The kit `instanceId` written again from its record. */
+export const engineWriteKit = (instanceId: string) => call<KitFiles>("engine_write_kit", { instanceId });
 
 /** Removes the kits not in `used`. */
 export const engineSweepKits = (used: string[]) => call<string[]>("engine_sweep_kits", { used });
