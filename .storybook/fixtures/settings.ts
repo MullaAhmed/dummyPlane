@@ -49,7 +49,7 @@ export function exampleExtensions(): ClaudeExtensions {
   return {
     skills: [
       item("code-review", { description: "Review the current diff for bugs.", source: "user" }),
-      item("dummyindex", { description: "Index a codebase into .context/.", source: "user" }),
+      item("example-index", { description: "Index a codebase into .context/.", source: "user" }),
       item("design-review", { description: "Check a UI change against the design rules.", source: "project" }),
       item("ux-audit", { description: "Walk every flow and rank what gets in the way.", source: "project" }),
       item("release-notes", { description: "Write the release notes from the merged commits.", source: "project", enabled: false }),
@@ -214,7 +214,7 @@ export function examplePlugins(): PluginsList {
         decidedBy: "here",
         onEverywhere: true,
         installs: ["everywhere", "here"],
-        otherProjects: ["D:/Projects/dummyindex"],
+        otherProjects: ["D:/Projects/example-index"],
         brings: [{ kind: "commands", items: [{ name: "lint" }, { name: "lint-fix" }] }],
         dataBytes: 0,
         hasOptions: false,
@@ -228,7 +228,7 @@ export function examplePlugins(): PluginsList {
         group: "elsewhere",
         on: false,
         installs: [],
-        otherProjects: ["D:/Projects/dummyindex", "D:/Projects/dummyPlane"],
+        otherProjects: ["D:/Projects/example-index", "D:/Projects/dummyPlane"],
         brings: [{ kind: "skills", items: [{ name: "site-preview" }] }],
         dataBytes: 0,
         hasOptions: false,

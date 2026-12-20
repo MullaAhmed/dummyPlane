@@ -11,7 +11,7 @@ export function exampleProjects(now = Date.now()): Project[] {
   return [
     { id: PROJECT_ID, name: "example-project", path: "D:/Projects/example-project", position: 0, lastOpenedAt: now - HOUR / 3, workspaceCount: 3, missing: false, liveAgents: 3, liveAgentIds: ["t-hulk", "t-thor", "t-wanda"] },
     { id: "p-dummyplane", name: "dummyPlane", path: "D:/Projects/dummyPlane", position: 1, lastOpenedAt: now - 3 * HOUR, workspaceCount: 2, missing: false, liveAgents: 2, liveAgentIds: ["t-loki", "t-sif"] },
-    { id: "p-dummyindex", name: "dummyindex", path: "D:/Projects/dummyindex", position: 2, lastOpenedAt: now - 72 * HOUR, workspaceCount: 1, missing: false, liveAgents: 0, liveAgentIds: [] },
+    { id: "p-example-index", name: "example-index", path: "D:/Projects/example-index", position: 2, lastOpenedAt: now - 72 * HOUR, workspaceCount: 1, missing: false, liveAgents: 0, liveAgentIds: [] },
   ];
 }
 

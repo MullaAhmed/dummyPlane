@@ -25,7 +25,7 @@ export const Open: Story = { play: openMenu };
 
 /** A project whose folder is gone is greyed, with why. */
 export const MissingFolder: Story = {
-  parameters: withFixtures({ projects: exampleProjects().map((p) => (p.id === "p-dummyindex" ? { ...p, missing: true } : p)) }),
+  parameters: withFixtures({ projects: exampleProjects().map((p) => (p.id === "p-example-index" ? { ...p, missing: true } : p)) }),
   play: openMenu,
 };
 

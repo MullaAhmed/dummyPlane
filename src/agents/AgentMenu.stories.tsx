@@ -63,7 +63,7 @@ export const NoFleetCli: Story = { parameters: world({}, ["claude", "codex"]) };
 export const CustomLaunchFolder: Story = {
   parameters: world({
     workspaces: [{ ...EXAMPLE_WORKSPACES[0], folder: "D:/Projects/example-project/web" }],
-    settings: { [launchFolderKey(PROJECT_ID)]: { recent: ["D:/Projects/example-project/api", "D:/Projects/example-project/docs", "D:/Projects/dummyindex"] } },
+    settings: { [launchFolderKey(PROJECT_ID)]: { recent: ["D:/Projects/example-project/api", "D:/Projects/example-project/docs", "D:/Projects/example-index"] } },
   }),
 };
 

@@ -1,13 +1,13 @@
 /*
  * The only names a story uses. Never a real company, a client or another project of the user: example-project,
- * dummyPlane and dummyindex for projects, these agents for agents.
+ * dummyPlane and example-index for projects, these agents for agents.
  */
 
 export const PROJECT_ID = "p-example";
 export const WORKSPACE_ID = "w1";
 export const EXAMPLE_FOLDER = "D:/Projects/example-project";
 
-export const PROJECT_NAMES = ["example-project", "dummyPlane", "dummyindex"] as const;
+export const PROJECT_NAMES = ["example-project", "dummyPlane", "example-index"] as const;
 export const AGENT_NAMES = ["Hulk", "Thor", "Wanda", "Rogue", "Storm", "Nehemia", "Loki", "Sif"] as const;
 
 /** A long name, task or message: for the stories that check what truncates and what wraps. */

@@ -101,7 +101,7 @@ of `working`, `waiting`, `ready`, `done`, `blocked`, `failed`, `booting`, `start
 Ready-made, from `@sb/fixtures`:
 
 - `EXAMPLE_AGENTS` (Hulk, Thor, Wanda, Rogue, Storm, Nehemia, Loki, Sif: every state, four CLIs), `EXAMPLE_GROUPS`
-- `exampleProjects()` (example-project, dummyPlane, dummyindex), `EXAMPLE_WORKSPACES`
+- `exampleProjects()` (example-project, dummyPlane, example-index), `EXAMPLE_WORKSPACES`
 - `examplePresets()`, `preset(id, name, patch)`
 - `exampleNotifications()`
 - `exampleWorld()`: all of the above at once, for a shell or a full screen
@@ -145,7 +145,7 @@ the repo: Storybook serves the `before*` folders of `STORYBOOK_REDESIGN_DIR` (or
 
 ## Never
 
-- **Never a real name.** Only the names of `fixtures/names.ts`: projects example-project, dummyPlane, dummyindex;
+- **Never a real name.** Only the names of `fixtures/names.ts`: projects example-project, dummyPlane, example-index;
   agents Hulk, Thor, Wanda, Rogue, Storm, Nehemia, Loki, Sif. No company, client or other project of the user, in a
   story, a fixture, a title or a commit.
 - **Never the user's data**: no copy of a seed, a sample of their outputs, their memory or a screenshot of their app.
