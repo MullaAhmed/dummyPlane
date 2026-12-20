@@ -98,6 +98,8 @@ export function RemoveEngineDialog({ removal, onClose, onRemove }: { removal: Re
       <DialogContent
         showCloseButton={false}
         data-engine-removal={removal?.step}
+        // Refused, the reason is what there is to read: nothing is being removed any more.
+        {...(refused ? { "aria-describedby": undefined } : {})}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           out.current?.focus();
@@ -106,7 +108,7 @@ export function RemoveEngineDialog({ removal, onClose, onRemove }: { removal: Re
       >
         <DialogHeader>
           <DialogTitle>{t.title}</DialogTitle>
-          <DialogDescription>{t.goes}</DialogDescription>
+          {!refused && <DialogDescription>{t.goes}</DialogDescription>}
         </DialogHeader>
         {removal?.step === "busy" ? (
           <Refusal chats={removal.chats} commands={removal.commands} />

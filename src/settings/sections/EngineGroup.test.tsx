@@ -125,6 +125,8 @@ describe("when nothing was removed", () => {
   it("says how many chats work and what runs, each text made safe to read, with no way round", async () => {
     await refuse(new EngineBusy(2, [{ chat: "Quill", command: "node server.js\u202E --port 3000" }, { chat: "", command: "npm run watch" }]));
     expect(dialog()?.textContent).toContain("Nothing was removed2 chats work or wait for an answer");
+    // Not under "are removed" from the question.
+    expect(dialog()?.textContent).not.toContain("are removed");
     expect([...dialog()!.querySelectorAll("code")].map((code) => code.textContent)).toEqual(["node server.js⟨U+202E⟩ --port 3000", "npm run watch"]);
     expect([...dialog()!.querySelectorAll("li > span")].map((name) => name.textContent)).toEqual(["Quill", "A chat with no name"]);
     expect([...dialog()!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Close"]);
@@ -148,6 +150,7 @@ describe("when nothing was removed", () => {
     await refuse(new Error("engine-failed: the list of chats did not come"));
     expect(dialog()?.textContent).toContain("Could not tell whether a chat still works, so nothing was removed");
     expect(dialog()?.textContent).toContain("the list of chats did not come");
+    expect(dialog()?.textContent).not.toContain("are removed");
     expect([...dialog()!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Close"]);
     expect(fake.success).not.toHaveBeenCalled();
   });
