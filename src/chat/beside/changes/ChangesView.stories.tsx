@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn, userEvent } from "storybook/test";
-import { inPane } from "@sb/fixtures/settings";
 import { changesOf } from "@/engine/code/changes";
 import { commentOnDiff } from "@/engine/code/comments";
 import { parseDiff } from "@/review/review";
@@ -42,9 +41,9 @@ new file mode 100644
 +  expect(() => redirectAfterLogin("//example.com")).not.toThrow();
 +});
 `;
-const LOGO = `diff --git a/public/sign-in-illustration.png b/public/sign-in-illustration.png
+const LOGO = `diff --git a/static/sign-in.png b/static/sign-in.png
 index 1111111..2222222 100644
-Binary files a/public/sign-in-illustration.png and b/public/sign-in-illustration.png differ
+Binary files a/static/sign-in.png and b/static/sign-in.png differ
 `;
 
 const changes = changesOf({ diff: LOGIN + TEST + LOGO });
@@ -77,11 +76,10 @@ const meta = {
   args: { shown: SHOWN, actions: ACTIONS },
   decorators: [
     (Story, { parameters }) => (
-      <div className="@container/beside flex h-full flex-col" data-width={parameters.width}>
+      <section className="dp-glass-strong @container/beside flex min-w-0 flex-col overflow-hidden rounded-xl text-dp-text" style={{ height: 640, width: parameters.width ?? 780 }}>
         <Story />
-      </div>
+      </section>
     ),
-    inPane(640, 780),
   ],
 } satisfies Meta<typeof ChangesView>;
 
@@ -132,7 +130,7 @@ export const NotSent: Story = shown({ comments: [comment("c1", 6, "Say why a dou
 export const Truncated: Story = shown({ truncated: true });
 
 /** Under 640 px the files are a menu over the diff. */
-export const Narrow: Story = { ...shown({ comments: [comment("c1", 6, "Say why a double slash is refused")] }), decorators: [(Story) => <div style={{ width: 460 }} className="@container/beside flex h-full flex-col border-r border-dp-line"><Story /></div>] };
+export const Narrow: Story = { ...shown({ comments: [comment("c1", 6, "Say why a double slash is refused")] }), parameters: { width: 460 } };
 
 export const Reading: Story = shown({ state: "reading", groups: [] });
 export const NoTurns: Story = shown({ state: "noTurns", groups: [], turns: [] });
