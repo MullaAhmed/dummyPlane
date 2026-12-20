@@ -63,8 +63,11 @@ fn names_in(value: &Value, key: &str, folders: &mut Vec<String>, branches: &mut 
         Value::String(text) if key.to_ascii_lowercase().contains("branch") => {
             branches.push(text.clone());
         }
-        // A path is short; a long text is an output's or a note's.
-        Value::String(text) if text.len() < 1000 && text.contains(['/', '\\']) => {
+        // A whole path: a long text is an output's or a note's, a relative one names no folder here.
+        Value::String(text)
+            if text.len() < 1000
+                && (text.starts_with(['/', '\\']) || Path::new(text).is_absolute()) =>
+        {
             folders.push(text.clone());
         }
         Value::Array(items) => {

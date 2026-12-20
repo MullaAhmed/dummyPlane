@@ -9,7 +9,8 @@ use crate::worktrees::safe::{
 };
 
 /// Takes one offered worktree away: what nothing makes again moved aside, its files read once more (a process at work
-/// there may have written since), then its folder renamed out whole, to be deleted. Its branch stays.
+/// there may have written since), then its folder renamed out whole, to be deleted. Its branch stays. When it cannot go,
+/// what was moved is put back: it stays as it was.
 fn take(root: &Path, dir: &Path, offer: &Offer, moved: &mut Vec<Moved>) -> Result<PathBuf, Reason> {
     let path = native(&offer.path);
     let unreadable = |what: String| Reason::Unreadable { what };
@@ -19,29 +20,40 @@ fn take(root: &Path, dir: &Path, offer: &Offer, moved: &mut Vec<Moved>) -> Resul
     if !found.lost.is_empty() {
         return Err(Reason::Changed);
     }
-    if !found.moves.is_empty() {
-        let folder = kept_folder(dir, &offer.name, &found.moves);
-        let (files, failed) = move_keepers(&path, &folder, &found.moves);
-        if !files.is_empty() {
-            moved.push(Moved {
-                worktree: offer.name.clone(),
-                folder: folder.to_string_lossy().into_owned(),
-                count: files.len(),
-                files: files.into_iter().take(safe::MOVED_NAMED).collect(),
-            });
-        }
-        if let Some(why) = failed {
-            return Err(unreadable(why));
-        }
+    let folder = kept_folder(dir, &offer.name, &found.moves);
+    let (files, failed) = move_keepers(&path, &folder, &found.moves);
+    let gone = failed
+        .map_or(Ok(()), |why| Err(unreadable(why)))
+        .and_then(|()| {
+            let after = unsaved(root, &path).map_err(unread)?;
+            if !after.lost.is_empty() || !after.moves.is_empty() {
+                return Err(Reason::Changed);
+            }
+            if git(&path, &["rev-parse", "--verify", "HEAD"]).ok() != offer.head {
+                return Err(Reason::Changed);
+            }
+            take_away(dir, &offer.name, &path).map_err(unreadable)
+        });
+    // Where the worktree stays, its files go back; one that cannot is told where it is.
+    let aside = match &gone {
+        Ok(_) => files,
+        Err(_) => files
+            .into_iter()
+            .filter(|file| {
+                let file = file.trim_end_matches('/');
+                std::fs::rename(folder.join(file), path.join(file)).is_err()
+            })
+            .collect(),
+    };
+    if !aside.is_empty() {
+        moved.push(Moved {
+            worktree: offer.name.clone(),
+            folder: folder.to_string_lossy().into_owned(),
+            count: aside.len(),
+            files: aside.into_iter().take(safe::MOVED_NAMED).collect(),
+        });
     }
-    let after = unsaved(root, &path).map_err(unread)?;
-    if !after.lost.is_empty() || !after.moves.is_empty() {
-        return Err(Reason::Changed);
-    }
-    if git(&path, &["rev-parse", "--verify", "HEAD"]).ok() != offer.head {
-        return Err(Reason::Changed);
-    }
-    let trash = take_away(dir, &offer.name, &path).map_err(unreadable)?;
+    let trash = gone?;
     if let Err(err) = forget(root, &path) {
         log::warn!("worktrees: git's record of {} stays: {err}", offer.name);
     }

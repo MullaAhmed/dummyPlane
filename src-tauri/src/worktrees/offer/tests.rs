@@ -498,6 +498,31 @@ fn a_click_checks_again_and_leaves_what_changed_since_it_was_shown() {
     assert!(why("committed").contains(&Reason::Changed));
 }
 
+/// Windows refuses to move a folder while a program holds a file in it.
+#[cfg(windows)]
+#[test]
+fn a_removal_the_system_refuses_leaves_the_worktree_as_it_was() {
+    let repo = repo();
+    let at = repo.worktree("held");
+    write(&at, "local.db", "rows");
+    let shown = repo.offers().worktrees;
+    let open = std::fs::File::open(at.join("a.txt")).unwrap();
+    let done = repo.click(&shown);
+    drop(open);
+    assert!(done.removed.is_empty(), "{:?}", done.removed);
+    assert!(done.moved.is_empty(), "{:?}", done.moved);
+    assert!(
+        matches!(done.kept[0].reasons[..], [Reason::Unreadable { .. }]),
+        "{:?}",
+        done.kept
+    );
+    assert_eq!(
+        std::fs::read_to_string(at.join("local.db")).unwrap(),
+        "rows"
+    );
+    assert_eq!(repo.offers().worktrees.len(), 1);
+}
+
 #[test]
 fn a_click_on_a_folder_that_is_no_worktree_of_the_project_removes_nothing() {
     let repo = repo();
