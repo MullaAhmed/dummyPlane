@@ -197,6 +197,8 @@ describe("the Suggestions inbox", () => {
     expect(card("s-skill").querySelector("[data-source]")!.textContent).toBe("From the memory");
     expect(card("s-plugin").querySelector("[data-source]")!.textContent).toBe("From Flash");
     expect(card("s-preset").querySelector("[data-why]")!.textContent).toBe(preset.why);
+    // Several cards stand together: none of their Accepts is the page's filled button.
+    expect(host.querySelectorAll('[data-suggestion] [data-variant="default"]')).toHaveLength(0);
   });
 
   it("shows a preset's kit as chips and its first line, and Accept answers for the suggestion", async () => {
