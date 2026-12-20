@@ -5,8 +5,11 @@ import { detectEol, toLf, withEndings, type Eol } from "./text";
 export interface StudioIo {
   read: (file: string) => Promise<OpenedFile>;
   version: (file: string) => Promise<string | null>;
-  write: (file: string, text: string, expected: string | null) => Promise<WriteOutcome>;
+  write: WriteFile;
 }
+
+/** Writes `file` if the disk still holds `expected`. `shown`: the version the buffer was filled from. */
+export type WriteFile = (file: string, text: string, expected: string | null, shown: string | null) => Promise<WriteOutcome>;
 
 export interface SessionExits {
   onClose: () => void;
@@ -47,8 +50,8 @@ export interface SessionState {
   failedTo: "save" | "reload" | null;
   open: (file: string) => Promise<void>;
   edit: (text: string) => void;
-  /** True when the disk has the buffer. */
-  save: () => Promise<boolean>;
+  /** True when the disk has the buffer. `write`: what writes it this time, in place of the session's own. */
+  save: (write?: WriteFile) => Promise<boolean>;
   /** Compares the disk with the buffer. */
   poll: () => Promise<void>;
   reload: () => Promise<void>;
@@ -101,14 +104,14 @@ export function createFileSession(io: StudioIo, exits: SessionExits = NO_EXITS) 
       }
     };
 
-    const write = async (expected: string | null): Promise<boolean> => {
-      const { file, draft, eol, raw } = get();
+    const write = async (expected: string | null, through: WriteFile = io.write): Promise<boolean> => {
+      const { file, draft, eol, raw, version: shown } = get();
       if (!file) return false;
       const asked = ++generation;
       set({ saving: true, error: null });
       try {
         const written = withEndings(raw, draft, eol);
-        const outcome = await io.write(file, written, expected);
+        const outcome = await through(file, written, expected, shown);
         // Another file was opened meanwhile: this answer says nothing of it.
         if (asked !== generation) {
           set({ saving: false });
@@ -148,10 +151,10 @@ export function createFileSession(io: StudioIo, exits: SessionExits = NO_EXITS) 
         else await load(file, "open");
       },
       edit: (text) => set({ draft: text }),
-      save: async () => {
+      save: async (through) => {
         const { file, refused, saving, version } = get();
         if (!file || refused || saving) return false;
-        return isDirty(get()) ? write(version) : true;
+        return isDirty(get()) ? write(version, through) : true;
       },
       poll: async () => {
         const { file, refused, loading, saving } = get();

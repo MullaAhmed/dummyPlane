@@ -2,14 +2,22 @@ import { toastError } from "@/lib/errorToast";
 import { createStore, useStore } from "zustand";
 import { messages } from "@/i18n";
 import { studioRead, studioVersion, studioWrite } from "@/ipc/studio";
-import { createFileSession, isDirty as sessionIsDirty, type FileSession, type StudioIo } from "./fileSession";
+import { createFileSession, isDirty as sessionIsDirty, type FileSession, type StudioIo, type WriteFile } from "./fileSession";
 import { studioMessages } from "./messages";
 
 /** An open file: its session holds the text and stands against the disk. */
 export interface StudioTab {
   path: string;
   session: FileSession;
+  /** Whose file it is; absent for a file of another source (`UnsavedSource`). */
+  project?: string;
 }
+
+/**
+ * Writes a file of a project as the user's own save. Only what the user presses passes one (`@/library/mine`): a save
+ * without it is a plain write, and what it changes in the project's setup waits for their approval.
+ */
+export type SaveAsUser = (project: string, ...write: Parameters<WriteFile>) => ReturnType<WriteFile>;
 
 /** A project's open files. */
 interface TabSet {
@@ -86,7 +94,7 @@ export async function openFile(path: string) {
     return;
   }
   const session = createFileSession(ioFor(project));
-  studioStore.setState((s) => ({ tabs: [...s.tabs, { path, session }], active: path }));
+  studioStore.setState((s) => ({ tabs: [...s.tabs, { path, session, project }], active: path }));
   await session.getState().open(path);
 }
 
@@ -96,17 +104,17 @@ export function editFile(path: string, content: string) {
 }
 
 /** Writes the tab against the version it knows; a failure shows in a toast, a conflict in the banner, and the changes stay. */
-async function saveTab({ path, session }: StudioTab): Promise<boolean> {
-  const saved = await session.getState().save();
+async function saveTab({ path, session, project }: StudioTab, asUser?: SaveAsUser): Promise<boolean> {
+  const saved = await session.getState().save(asUser && project !== undefined ? (...write) => asUser(project, ...write) : undefined);
   const { error } = session.getState();
   if (!saved && error) toastError(messages(studioMessages).saveFailed(path), { error, next: messages(studioMessages).saveNext });
   return saved;
 }
 
 /** Resolves to whether the disk has the file. */
-export async function saveFile(path: string): Promise<boolean> {
+export async function saveFile(path: string, asUser?: SaveAsUser): Promise<boolean> {
   const tab = tabOf(path);
-  return tab ? saveTab(tab) : false;
+  return tab ? saveTab(tab, asUser) : false;
 }
 
 /** Closes the tab, losing its unsaved changes: the screen asks first. */
@@ -141,9 +149,9 @@ export function unsavedTabs(): StudioTab[] {
 }
 
 /** Saves them all, one by one; false at the first that could not be, its changes kept. */
-export async function saveUnsavedTabs(): Promise<boolean> {
+export async function saveUnsavedTabs(asUser?: SaveAsUser): Promise<boolean> {
   for (const tab of unsavedTabs()) {
-    if (await saveTab(tab)) continue;
+    if (await saveTab(tab, asUser)) continue;
     if (tab.session.getState().disk) toastError(messages(studioMessages).saveConflict(tab.path), { next: messages(studioMessages).saveConflictNext });
     return false;
   }
