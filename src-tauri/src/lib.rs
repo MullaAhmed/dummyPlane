@@ -275,6 +275,7 @@ pub fn run() {
             widget::widget_fit,
             worktrees::commands::worktrees_offers,
             worktrees::commands::worktrees_remove,
+            worktrees::commands::worktrees_rebuildable,
             worktrees::commands::worktrees_branches,
             worktrees::commands::worktrees_project_file,
             worktrees::commands::worktrees_setup_commands,

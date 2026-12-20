@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
-use super::offer::{self, Known, Offer, Offers, Removal, Saved};
+use super::offer::{self, Known, Offer, Offers, Rebuildable, Removal, Saved};
 use super::safe::{git, listed_worktrees, locate, same_folder};
 use super::setup::{self, ProjectFile, Ran, SetupCommand};
 use crate::db::{self, Db};
@@ -58,6 +58,15 @@ pub async fn worktrees_offers(
 ) -> AppResult<Offers> {
     let saved = saved(&db)?;
     blocking(move || offer::offers(Path::new(&project), base.as_deref(), &known, &saved)).await
+}
+
+/// How long sizing what a build makes again may take.
+const SIZING: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// What goes with a worktree and can be made again, with the room it frees: read after the offers, one worktree at a time.
+#[tauri::command]
+pub async fn worktrees_rebuildable(project: String, worktree: String) -> AppResult<Rebuildable> {
+    blocking(move || offer::rebuildable(Path::new(&project), Path::new(&worktree), SIZING)).await
 }
 
 #[tauri::command]
