@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Maximize2, X } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
 import { requestClose } from "@/agents/terminals";
@@ -65,8 +65,20 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
 /** The pill reads the word it is given; this status only keeps it from counting the node as a stopped process. */
 const SHOWN_STATUS: TerminalStatus = { state: "running" };
 
+interface HeaderProps {
+  nodeId: string;
+  payload: TerminalPayload;
+  shown: ChatShown;
+}
+
+/** Of what the chat shows, its header says one word: drawn again when that word changes, not at each letter typed under it. */
+function sameHeader(before: HeaderProps, after: HeaderProps): boolean {
+  const [was, is] = [chatWord(before.shown), chatWord(after.shown)];
+  return before.nodeId === after.nodeId && before.payload === after.payload && was.label === is.label && was.tone === is.tone;
+}
+
 /** A terminal's header, cut to what a chat has: its agent, its name, where it stands, its model, Close. */
-export function ChatHeader({ nodeId, payload, shown }: { nodeId: string; payload: TerminalPayload; shown: ChatShown }) {
+export const ChatHeader = memo(function ChatHeader({ nodeId, payload, shown }: HeaderProps) {
   const [editing, setEditing] = useState(false);
   // "Rename" of the palette, as a terminal's header takes it.
   useUiRequest("renameTerminal", (request) => {
@@ -101,4 +113,4 @@ export function ChatHeader({ nodeId, payload, shown }: { nodeId: string; payload
       </NodeHeaderEnd>
     </NodeHeader>
   );
-}
+}, sameHeader);

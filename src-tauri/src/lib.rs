@@ -117,6 +117,8 @@ pub fn run() {
                 }
             };
             app.manage(db);
+            app.manage(library::approvals::Approvals::default());
+            read_approvals(app.handle().clone());
             pty::env_path::refresh();
             spawn_scrollback_flusher(app.handle().clone());
             commands::agents::setup(app.handle())?;
@@ -237,6 +239,15 @@ pub fn run() {
             commands::notes::notes_agent_write,
             commands::notes::notes_agent_delete,
             commands::notes::notes_remove,
+            commands::approval::library_waiting,
+            commands::approval::library_texts,
+            commands::approval::library_origin,
+            commands::approval::library_approve,
+            commands::approval::library_start_without,
+            commands::approval::library_save_file,
+            commands::approval::library_save_skill,
+            commands::approval::library_copy_skill,
+            commands::approval::library_run_plugin,
             commands::library::library_list,
             commands::library::library_share_preview,
             commands::library::library_share,
@@ -269,6 +280,7 @@ pub fn run() {
             commands::agents::claude_launch_defaults,
             commands::agents::agent_models,
             commands::agents::gemini_extension_linked,
+            commands::agents::claude_hooks_off_by,
             commands::agents::gemini_link_extension,
             commands::agents::subagent_extras,
             commands::agents::check_subagent_extras,
@@ -314,6 +326,28 @@ fn database_failure(path: &std::path::Path, err: &dyn std::fmt::Display) -> (Str
             "dummyPlane could not open its database, so it will close.\n\nCheck that this file can be read and written, then start dummyPlane again:\n{shown}\n\nDetails: {err}"
         ),
     )
+}
+
+/// The first day of the projects that still have it to come, then what the user approved in each project, so that a start
+/// finds it in memory. Off the window's thread: a start that comes before waits for its own project alone.
+fn read_approvals(app: AppHandle) {
+    std::thread::spawn(move || {
+        let (approvals, db) = (
+            app.state::<library::approvals::Approvals>(),
+            app.state::<Db>(),
+        );
+        library::before::settle_all(&approvals, &db);
+        match db.with(|conn| db::projects::list(conn)) {
+            Ok(projects) => {
+                for project in projects {
+                    approvals.of(&db, &project.id);
+                }
+            }
+            Err(error) => {
+                log::error!("the projects could not be read for their approvals: {error}")
+            }
+        }
+    });
 }
 
 fn spawn_scrollback_flusher(app: AppHandle) {

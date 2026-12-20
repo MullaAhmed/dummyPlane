@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { cn } from "@/lib/utils";
 import { ApprovalCard } from "./ApprovalCard";
+import { useBlocks, useUndrawn } from "./blocks";
 import { ChatComposer } from "./ChatComposer";
 import { ChatFeed } from "./ChatFeed";
 import { ChatLinkPane, talks } from "./ChatLinkPane";
@@ -47,10 +48,23 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
     <div ref={root} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       {talks(shown.link) ? (
         <>
-          <Conversation shown={shown} actions={actions} scrollRef={scrollRef} roomy={roomy} />
+          <Conversation
+            name={shown.name}
+            folder={shown.folder}
+            rows={shown.rows}
+            words={shown.words}
+            phase={shown.phase}
+            errors={shown.errors}
+            outcomeOf={shown.outcomeOf}
+            stepFailed={shown.stepFailed}
+            canGoBack={shown.canGoBack}
+            actions={actions}
+            scrollRef={scrollRef}
+            roomy={roomy}
+          />
           <div className={cn("shrink-0", roomy ? "px-6 pb-4" : "px-2 pb-2")}>
             <div className={cn(COLUMN, "flex flex-col gap-2")}>
-              <Asks shown={shown} actions={actions} />
+              <Asks approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} actions={actions} />
               <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />
               <ChatComposer
                 name={shown.name}
@@ -81,22 +95,26 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
 }
 
 /** What waits on the person, one card at a time, the oldest of each kind first: leave to go on, then questions, then secrets. */
-function Asks({ shown: { approvals, questions, secrets }, actions }: Pick<ChatBodyProps, "shown" | "actions">) {
+const Asks = memo(function Asks({ approvals, questions, secrets, actions }: Pick<ChatShown, "approvals" | "questions" | "secrets"> & Pick<ChatBodyProps, "actions">) {
   const more = approvals.length + questions.length + secrets.length - 1;
   if (approvals[0]) return <ApprovalCard key={approvals[0].id} approval={approvals[0]} more={more} answer={actions.answer} />;
   if (questions[0]) return <QuestionCard key={questions[0].requestId} ask={questions[0]} more={more} answer={actions.answerQuestion} dismiss={actions.dismissQuestion} />;
   if (secrets[0]) return <SecretCard key={secrets[0].id} request={secrets[0]} more={more} send={actions.sendSecret} />;
   return null;
-}
+});
 
-function Conversation({ shown, actions, scrollRef, roomy }: Required<Pick<ChatBodyProps, "shown" | "actions" | "roomy">> & Pick<ChatBodyProps, "scrollRef">) {
+type ConversationProps = Pick<ChatShown, "name" | "folder" | "rows" | "words" | "phase" | "errors" | "outcomeOf" | "stepFailed" | "canGoBack"> & Required<Pick<ChatBodyProps, "actions" | "roomy">> & Pick<ChatBodyProps, "scrollRef">;
+
+/** The conversation in its scroll. It takes what it draws one by one, not the chat whole: a letter typed in the field draws none of it again. */
+const Conversation = memo(function Conversation({ name, folder, rows, words, phase, errors, outcomeOf, stepFailed, canGoBack, actions, scrollRef, roomy }: ConversationProps) {
   const t = useMessages(chatMessages);
   const own = useRef<HTMLDivElement>(null);
   const box = scrollRef ?? own;
   const atBottom = useRef(true);
   const [away, setAway] = useState(false);
-  const { rows, errors, phase } = shown;
   const inner = useRef<HTMLDivElement>(null);
+  const blocks = useBlocks(rows);
+  const undrawn = useUndrawn(blocks.length);
   const stay = () => {
     if (box.current && atBottom.current) box.current.scrollTop = box.current.scrollHeight;
   };
@@ -106,8 +124,11 @@ function Conversation({ shown, actions, scrollRef, roomy }: Required<Pick<ChatBo
     atBottom.current = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM_PX;
     setAway(!atBottom.current);
   };
-  useLayoutEffect(stay, [rows, errors, phase, box]);
-  // Its height changes without a new row too: a font that came, a card that opened over the field, a field that grew.
+  useLayoutEffect(stay, [rows, undrawn, errors, phase, box]);
+  // Opened empty, the list itself comes with the first row: watched from then on.
+  const listed = rows.length > 0 || errors.length > 0;
+  // Its height changes without a new row too: words that stream in, a font that came, a card that opened over the field,
+  // a field that grew.
   useEffect(() => {
     if (!box.current || !inner.current || typeof ResizeObserver === "undefined") return;
     const watch = new ResizeObserver(() => {
@@ -117,7 +138,7 @@ function Conversation({ shown, actions, scrollRef, roomy }: Required<Pick<ChatBo
     watch.observe(box.current);
     watch.observe(inner.current);
     return () => watch.disconnect();
-  }, [box]);
+  }, [box, listed]);
   const toLatest = () => {
     atBottom.current = true;
     setAway(false);
@@ -128,26 +149,30 @@ function Conversation({ shown, actions, scrollRef, roomy }: Required<Pick<ChatBo
       <div
         ref={box}
         role="log"
-        aria-label={t.conversation(shown.name)}
+        // What was said before and is still coming in is no news to read out.
+        aria-live={undrawn > 0 ? "off" : undefined}
+        aria-label={t.conversation(name)}
         tabIndex={0}
         onScroll={look}
         // What a press opens grows under the pointer: the list stays where it is, not at its bottom.
         onClickCapture={() => (atBottom.current = false)}
         className={cn("min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset", roomy ? "px-6 py-5" : "px-3 py-3")}
       >
-        {rows.length === 0 && errors.length === 0 ? (
+        {!listed ? (
           <div className="flex h-full flex-col items-center justify-center gap-1 px-4 text-center">
             <p className="text-(length:--text-ui) font-medium text-dp-text">{t.empty}</p>
             <p className="max-w-72 text-(length:--text-ui) leading-5 text-dp-text-2">{t.emptyHint}</p>
           </div>
         ) : (
           <div ref={inner} className={COLUMN}>
-            <ChatFolder value={shown.folder ?? ""}>
+            <ChatFolder value={folder ?? ""}>
               <ChatFeed
-                rows={rows}
-                outcomeOf={shown.outcomeOf}
-                stepFailed={shown.stepFailed}
-                canGoBack={shown.canGoBack}
+                blocks={blocks}
+                undrawn={undrawn}
+                words={words}
+                outcomeOf={outcomeOf}
+                stepFailed={stepFailed}
+                canGoBack={canGoBack}
                 openStep={actions.openStep}
                 sendAgain={actions.sendAgain}
                 discard={actions.discard}
@@ -172,4 +197,4 @@ function Conversation({ shown, actions, scrollRef, roomy }: Required<Pick<ChatBo
       )}
     </div>
   );
-}
+});

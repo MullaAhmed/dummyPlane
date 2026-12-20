@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { answerConfirm } from "@/components/confirm";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { UserActs } from "@/settings/userActs";
 import { projectsStore } from "@/store/projects";
 import SkillsSection from "./SkillsSection";
 import { showNewSkill, skillsIntentStore } from "./skillsIntentStore";
@@ -158,6 +159,32 @@ describe("Settings › Skills", () => {
       body: "Read the log.",
       expected: null,
     });
+  });
+
+  it("saves and copies with what the app's root gives it, so that they count as the user's", async () => {
+    listed = { skills: [skill("review", "claude")], skipped: 0 };
+    const acts = {
+      writeSkill: vi.fn(async () => ({ status: "saved" as const, version: "v2" })),
+      copySkill: vi.fn(async () => ({ status: "copied" as const, files: 1 })),
+      runPlugin: vi.fn(),
+    };
+    await act(async () =>
+      root.render(
+        <UserActs value={acts}>
+          <SkillsSection />
+        </UserActs>,
+      ),
+    );
+    await settle();
+    await click($("[data-new-skill]"));
+    const [name] = [...document.querySelectorAll<HTMLInputElement>('[data-skill-editor="new"] input')];
+    const [description] = [...document.querySelectorAll<HTMLTextAreaElement>('[data-skill-editor="new"] textarea')];
+    await type(name, "mine");
+    await type(description, "When it is mine");
+    await click($("[data-skill-save]"));
+    await settle();
+    expect(acts.writeSkill).toHaveBeenCalledExactlyOnceWith(PROJECT, { name: "mine", description: "When it is mine", body: "" }, null);
+    expect(asked.some((call) => call.command === "skills_write")).toBe(false);
   });
 
   it("says a new skill's name is taken rather than write over it", async () => {

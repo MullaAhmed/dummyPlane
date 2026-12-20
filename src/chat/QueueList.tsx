@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { ArrowUpToLine, Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,7 +13,7 @@ import type { ChatActions } from "./shown";
  * What was sent and waits its turn, out of the conversation until the agent takes it up, so it is never read as
  * answered. Each can be changed, taken out, put first, or handed to the agent now (`steers`: something works).
  */
-export function QueueList({ queued, steers, queue }: { queued: readonly QueuedMessage[]; steers: boolean; queue: ChatActions["queue"] }) {
+export const QueueList = memo(function QueueList({ queued, steers, queue }: { queued: readonly QueuedMessage[]; steers: boolean; queue: ChatActions["queue"] }) {
   const t = useMessages(chatMessages).queue;
   const [editing, setEditing] = useState<string | null>(null);
   if (queued.length === 0) return null;
@@ -62,7 +62,7 @@ export function QueueList({ queued, steers, queue }: { queued: readonly QueuedMe
       </ul>
     </div>
   );
-}
+});
 
 /** A waiting message being changed, in its place. Not taken by the engine, the words stay here to be saved again. */
 function EditLine({ message, save, done }: { message: QueuedMessage; save: (text: string) => Promise<boolean>; done: () => void }) {

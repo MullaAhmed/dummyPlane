@@ -44,6 +44,10 @@ export const linesOf = (text: string): number => text.replace(/\r\n/g, "\n").rep
  * would break on the fences it may hold. The agent opens it as any file it is given.
  */
 export function addToChat(nodeId: string, text: string): void {
-  const name = messages(chatTerminalMessages).file(linesOf(text));
+  const t = messages(chatTerminalMessages);
+  const there = new Set((chatStore.getState().files[nodeId] ?? []).map((file) => file.name));
+  // The agent is told each file by its name: two of one length in a message must not read as the same one.
+  let name = t.file(linesOf(text));
+  for (let n = 2; there.has(name); n++) name = t.file(linesOf(text), n);
   attachFile(nodeId, new File([text.replace(/\r\n/g, "\n")], name, { type: "text/plain" }));
 }

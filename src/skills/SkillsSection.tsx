@@ -21,8 +21,9 @@ import { cn } from "@/lib/utils";
 import { NoteReader } from "@/notes/NoteReader";
 import { EmptyPane, LIST_GROUP_LABEL, ListRow, SETTING_HINT, SIDE_LIST } from "@/settings/parts";
 import { closeSettings } from "@/settings/settingsStore";
+import { useUserActs } from "@/settings/userActs";
 import { useProjects } from "@/store/projects";
-import { copyProjectSkill, deleteProjectSkill, readProjectSkill, writeProjectSkill } from "./ipc";
+import { deleteProjectSkill, readProjectSkill } from "./ipc";
 import { skillsMessages } from "./messages";
 import { skillsIntentStore, takeSkillsIntent } from "./skillsIntentStore";
 import { useSkills } from "./skillsStore";
@@ -271,9 +272,10 @@ function SkillDetail({ projectId, source, name, onEdit, onGone }: { projectId: s
     };
   }, [projectId, source, name, attempt]);
 
+  const { copySkill } = useUserActs();
   const copyTo = async (to: SkillSource) => {
     try {
-      const outcome = await copyProjectSkill(projectId, name, source, to);
+      const outcome = await copySkill(projectId, name, source, to);
       if (outcome.status === "copied") toast.success(t.copied(name, SKILL_FOLDERS[to]));
       else toast.info(t.copyExists, { description: t.copyExistsWhy(name, SKILL_FOLDERS[to]) });
       void load(projectId);
@@ -388,6 +390,7 @@ function SkillEditor({
 }) {
   const t = useMessages(skillsMessages);
   const load = useSkills((s) => s.load);
+  const { writeSkill } = useUserActs();
   const fresh = pane.kind === "new";
   const start: SkillDraft = fresh ? pane.draft : { name: pane.skill.name, description: pane.skill.description, body: pane.skill.body };
   const [draft, setDraft] = useState<SkillDraft>(() => {
@@ -417,7 +420,7 @@ function SkillEditor({
     }
     setSaving(true);
     try {
-      const outcome = await writeProjectSkill(projectId, draft, fresh ? null : pane.skill.version);
+      const outcome = await writeSkill(projectId, draft, fresh ? null : pane.skill.version);
       if (outcome.status === "conflict") {
         setProblem({ title: fresh ? t.conflictNew(draft.name) : t.conflictEdit });
         return;

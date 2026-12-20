@@ -67,20 +67,27 @@ export function rewindInput(state: ChatState): { runs: RewindRun[]; checkpoints:
 }
 
 /** Read once for each change of the engine's records, as the facts are: a reply that streams asks nothing new. */
-const asked = new WeakMap<ChatState["records"], PendingRequests & { threadId: string }>();
+const asked = new WeakMap<ChatState["records"], Map<string, PendingRequests>>();
+
+/** By thread id: the lists ask with none and the chat with its own, and neither makes the other read again. */
+function askedOf(threadId: string, state: ChatState): PendingRequests {
+  let known = asked.get(state.records);
+  if (!known) asked.set(state.records, (known = new Map()));
+  let found = known.get(threadId);
+  if (!found) known.set(threadId, (found = pendingRequests(threadRequests(threadId, state))));
+  return found;
+}
 
 /**
  * The approvals and questions the chat waits on the person for. One whose run settled (stopped while it asked) waits on
  * nothing, whatever the engine left its status at.
  */
 export function waitingOn(threadId: string, state: ChatState): PendingRequests {
-  let known = asked.get(state.records);
-  if (known?.threadId !== threadId) asked.set(state.records, (known = { threadId, ...pendingRequests(threadRequests(threadId, state)) }));
   const standing = ({ requestId }: { requestId: string }) => {
     const run = state.runs[state.requestRuns[requestId] ?? ""];
     return !run || !isSettled(run.status);
   };
-  const { approvals, questions } = known;
+  const { approvals, questions } = askedOf(threadId, state);
   // A question answered by a message outlives its run: the agent reads it when it goes on.
   return { approvals: approvals.filter(standing), questions: questions.filter((question) => question.viaMessage || standing(question)) };
 }
@@ -99,9 +106,19 @@ function fieldsOf(value: unknown): SecretField[] | undefined {
   });
 }
 
+/** Read once for each change of the steps, as the facts are. */
+const secrets = new WeakMap<ChatState["records"]["items"], readonly SecretRequest[]>();
+
 /** The secrets the agent asked for in this chat, answered ones included, in its order: what `./secretRequest.ts` reads. */
-export function secretsAsked(state: ChatState): SecretRequest[] {
-  return Object.entries(state.records.items).flatMap(([id, item]) => {
+export function secretsAsked(state: ChatState): readonly SecretRequest[] {
+  const { items } = state.records;
+  let known = secrets.get(items);
+  if (!known) secrets.set(items, (known = readSecrets(items)));
+  return known;
+}
+
+function readSecrets(items: ChatState["records"]["items"]): SecretRequest[] {
+  return Object.entries(items).flatMap(([id, item]) => {
     if (item.type !== "secret_request") return [];
     const fields = fieldsOf(item.fields);
     const placeholder = word(item.placeholder);
@@ -130,10 +147,20 @@ export async function openStep(threadId: string, state: ChatState, id: string, c
   return detailOf(asStep(whole ?? item));
 }
 
+/** By the item itself, which a change replaces: a long output is looked through once, not at each drawing of its row. */
+const ends = new WeakMap<Raw, boolean>();
+
 /** A step that ended badly: by the engine's word, or by what its result says. */
 export function stepFailed(state: ChatState, id: string): boolean {
   const item = state.records.items[id];
-  if (!item || item.status === "running") return false;
+  if (!item) return false;
+  let bad = ends.get(item);
+  if (bad === undefined) ends.set(item, (bad = endedBadly(item)));
+  return bad;
+}
+
+function endedBadly(item: Raw): boolean {
+  if (item.status === "running") return false;
   if (item.status === "failed" || item.outputIndicatesFailure === true) return true;
   return failed(item.type === "command_execution" ? { exitCode: item.exitCode, output: item.output } : item.output);
 }

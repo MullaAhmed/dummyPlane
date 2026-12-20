@@ -1,0 +1,451 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { toast } from "sonner";
+import { accountsStore } from "@/accounts/store";
+import { agentPresetsStore } from "@/agentPresets/store";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { fleetTypesStore } from "@/fleetTypes/store";
+import { errorToasts } from "@/lib/errorToast.testkit";
+import { openSettings } from "@/settings/settingsStore";
+import { projectsStore } from "@/store/projects";
+import { approve, startWithout } from "./approve";
+import LibrarySection from "./LibrarySection";
+import { SetupActs } from "./setup/acts";
+import { useSetup } from "./setupStore";
+import { useLibrary } from "./store";
+import { libraryItem } from "./testItem";
+import type { ExportPreview, LibraryItem, Notes, SetupText, SetupWaiting, SetupWaits, ShareOutcome } from "./types";
+
+vi.mock("@excalidraw/excalidraw", () => ({}));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
+vi.mock("@/settings/settingsStore", () => ({ openSettings: vi.fn() }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), custom: vi.fn(), dismiss: vi.fn() }) }));
+const { save } = await import("@tauri-apps/plugin-dialog");
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const notes = (more: Partial<Notes> = {}): Notes => ({ leftOut: [], refused: [], warned: [], needs: [], ...more });
+const note = (what: Notes["refused"][number]["what"], place: string) => ({ what, place, item: { kind: "preset" as const, key: "mine" } });
+
+/** What Rust answers, by command; a test changes what it needs. */
+let library: LibraryItem[] | Error;
+let preview: { text: string | null; notes: Notes };
+let outcome: ShareOutcome;
+let removed: boolean;
+let exported: ExportPreview;
+let waiting: SetupWaiting;
+let texts: SetupText[];
+let decided: unknown;
+let calls: [string, Record<string, unknown>][];
+let host: HTMLDivElement;
+let root: Root;
+
+const HELD = libraryItem("preset", "broken", { name: "Broken", held: { why: "format", subject: "instructions" }, fingerprint: null });
+const SHORT = libraryItem("preset", "short", {
+  name: "Short",
+  description: "Reviews a change",
+  missingValues: [{ server: "docs", name: "TOKEN" }],
+  needs: [
+    { kind: "skill", name: "review", here: false },
+    { kind: "plugin", name: "kit", here: true },
+    { kind: "mcpServer", name: "search", here: null },
+  ],
+});
+const SKILL = libraryItem("skill", "lint", { name: "Lint", description: "Run the linter", content: "## Steps\n<b>not markup</b>" });
+const FLEET = libraryItem("fleet", "audit", {
+  name: "Audit",
+  with: [
+    { kind: "preset", key: "short", name: "Short" },
+    { kind: "skill", key: "gone", name: "Gone" },
+  ],
+  parts: [{ what: "item", name: "Audit", path: ".dummyplane/library/fleets/audit.json", digest: "", files: [] }],
+});
+
+const waits = (id: string, over: Partial<SetupWaits> = {}): SetupWaits => ({ id, what: "skill", name: id, runs: false, programs: ["claude"], path: `.claude/skills/${id}`, shown: null, fingerprint: `of ${id}`, held: null, change: "new", declined: false, files: [], ...over });
+const waitingFor = (...list: SetupWaits[]): SetupWaiting => ({ waits: list, ask: list.length > 0, fault: false, subfolders: true });
+
+beforeEach(() => {
+  library = [SKILL, SHORT, HELD, FLEET];
+  preview = { text: '{\n  "name": "Mine"\n}\n', notes: notes() };
+  outcome = { status: "saved", item: libraryItem("preset", "mine", { name: "Mine" }), notes: notes() };
+  removed = true;
+  waiting = waitingFor();
+  texts = [];
+  decided = { status: "done", saved: true, now: waitingFor() };
+  exported = { items: [{ kind: "preset", key: "short" }], notes: notes(), size: 2048 };
+  calls = [];
+  vi.mocked(save).mockReset();
+  vi.mocked(toast.success).mockClear();
+  vi.mocked(toast.error).mockClear();
+  mockWindows("main");
+  mockIPC((cmd, args) => {
+    calls.push([cmd, args as Record<string, unknown>]);
+    if (cmd === "library_list") {
+      if (library instanceof Error) throw library;
+      return library;
+    }
+    if (cmd === "library_share_preview") return preview;
+    if (cmd === "library_share") return outcome;
+    if (cmd === "library_unshare") return removed;
+    if (cmd === "library_waiting") return waiting;
+    if (cmd === "library_texts") return texts;
+    if (cmd === "library_origin") return { commit: null, uncommitted: 0 };
+    if (cmd === "library_approve") return decided;
+    if (cmd === "library_export_preview" || cmd === "library_export") return exported;
+    if (cmd === "plugins_list") return { plugins: [], marketplaces: [] };
+    if (cmd === "accounts_list") return { profiles: [], active: null };
+    return null;
+  });
+  useLibrary.setState({ byProject: {} });
+  useSetup.setState({ byPlace: {} });
+  accountsStore.setState({ profiles: [], active: null, loaded: true });
+  projectsStore.setState({ view: "project", activeId: "p1" });
+  agentPresetsStore.setState({
+    byProject: { p1: { presets: [{ id: "a1", name: "Mine", agent: "claude", model: null, effort: null, permission: null, skills: [], plugins: [], mcpServers: [], subagents: [], carriedMcpServers: [], instructions: "" }], defaultId: null, subagentDefaultId: null } },
+    status: { p1: "ready" },
+  });
+  fleetTypesStore.setState({ byProject: { p1: { types: [] } }, status: { p1: "ready" } });
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+  clearMocks();
+});
+
+const tick = () => act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+const wait = (ms: number) => act(async () => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+async function render(acts: SetupActs | null = { approve, startWithout }) {
+  await act(async () =>
+    root.render(
+      <TooltipProvider>
+        <SetupActs value={acts}>
+          <LibrarySection />
+        </SetupActs>
+        <ConfirmDialog />
+      </TooltipProvider>,
+    ),
+  );
+  await tick();
+}
+const all = <T extends HTMLElement = HTMLElement>(selector: string) => [...document.querySelectorAll<T>(selector)];
+const one = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector);
+const press = async (selector: string) => {
+  await act(async () => one(selector)!.click());
+  await tick();
+};
+const key = async (element: Element, name: string) => {
+  await act(async () => void element.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })));
+  await tick();
+};
+const button = (text: string) => all<HTMLButtonElement>("button").find((b) => b.textContent === text)!;
+/** Opens "Share one of yours", then its presets. */
+async function shareMine() {
+  await key(one("[data-library-share]")!, "Enter");
+  await key(one('[data-share-kind="preset"]')!, "ArrowRight");
+  await wait(20);
+  await press('[data-share-mine="own:preset:a1"]');
+}
+const commands = (name: string) => calls.filter(([cmd]) => cmd === name).map(([, args]) => args);
+
+it("lists the items by kind with their count, each with its one line, and opens the first", async () => {
+  await render();
+  expect(all("[data-library-group] h5").map((h) => h.textContent)).toEqual(["Skills 1", "Presets 2", "Fleet types 1"]);
+  expect(all("[data-library-row]").map((row) => [row.dataset.libraryRow, row.querySelector("[data-row-summary]")?.textContent])).toEqual([
+    ["shared:skill:lint", "Run the linter"],
+    ["shared:preset:short", "Something is missing"],
+    ["shared:preset:broken", "Cannot be checked"],
+    ["shared:fleet:audit", undefined],
+  ]);
+  expect(one("[data-library-item]")!.dataset.libraryItem).toBe("shared:skill:lint");
+});
+
+it("shows a skill's text as text, sends it to Settings, Skills, and says nothing of use", async () => {
+  await render();
+  const page = one("[data-library-item]")!;
+  expect(page.querySelector("pre")!.textContent).toBe("## Steps\n<b>not markup</b>");
+  expect(page.querySelector("pre b")).toBeNull();
+  expect(page.textContent).not.toContain("cannot be used yet");
+  expect(page.querySelector("[data-take-out]")).toBeNull();
+  await press("[data-open-skills]");
+  expect(openSettings).toHaveBeenCalledWith("skills");
+});
+
+it("says of a preset what is missing, what each PC needs with a shape and a word, and once that it cannot be used", async () => {
+  await render();
+  await press('[data-library-row="shared:preset:short"]');
+  const page = one("[data-library-item]")!;
+  expect(page.textContent!.split("No agent can start from a shared preset")).toHaveLength(2);
+  expect(page.querySelector('[data-said="missing"]')!.textContent).toContain("The server docs needs a value for TOKEN");
+  expect(page.querySelector('[data-said="missing"]')!.textContent).toContain("The skill review is not on this PC");
+  expect(all("[data-need]").map((row) => [row.dataset.need, row.querySelector("svg") !== null, row.lastElementChild!.textContent])).toEqual([
+    ["missing", true, "Not on this PC"],
+    ["here", true, "On this PC"],
+    ["unknown", true, "Not known"],
+  ]);
+  expect(page.textContent).not.toMatch(/ready to use|approve now|Use\b/i);
+});
+
+it.each([
+  ["link", "notes.md", "notes.md is a link, or leads out of the project"],
+  ["nestedGit", "tools", "tools holds a git repository of its own"],
+  ["tooBig", "data.bin", "data.bin is too big to check"],
+  ["unreadable", "SKILL.md", "SKILL.md cannot be read"],
+  ["format", "instructions", "Its file is not valid: instructions"],
+  ["newer", "", "It was made with a newer dummyPlane. Update dummyPlane to use it."],
+  ["missingItem", "reviewer", "It needs the preset reviewer, which is not in the Library"],
+  ["folder", "D:/work", "It would open the folder D:/work of this PC to its agents"],
+] as const)("says once why an item held for %s cannot be checked, and nothing of what is missing", async (why, subject, words) => {
+  library = [libraryItem("preset", "broken", { held: { why, subject }, fingerprint: null, missingItems: [] })];
+  await render();
+  const page = one("[data-library-item]")!;
+  expect(one('[data-said="held"]')!.textContent).toBe(`Cannot be checked${words}`);
+  expect(page.textContent!.split(words)).toHaveLength(2);
+  expect(one('[data-said="missing"]')).toBeNull();
+});
+
+it("goes to what an item names, where it is shared", async () => {
+  await render();
+  await press('[data-library-row="shared:fleet:audit"]');
+  expect(one("[data-named-missing]")!.textContent).toContain("Gone");
+  await press('[data-named="shared:preset:short"]');
+  expect(one("[data-library-item]")!.dataset.libraryItem).toBe("shared:preset:short");
+});
+
+it("takes one out after a question that names its file, and says when it changed meanwhile", async () => {
+  await render();
+  await press('[data-library-row="shared:preset:short"]');
+  await press("[data-take-out]");
+  expect(document.body.textContent).toContain(".dummyplane/library/presets/short.json is deleted");
+  await act(async () => button("Cancel").click());
+  await tick();
+  expect(commands("library_unshare")).toHaveLength(0);
+  removed = false;
+  await press("[data-take-out]");
+  await act(async () => button("Take out").click());
+  await tick();
+  expect(commands("library_unshare")).toEqual([{ projectId: "p1", kind: "preset", key: "short", expected: "d".repeat(64) }]);
+  expect(errorToasts(vi.mocked(toast.error)).map((shown) => shown.title)).toEqual(["Not taken out: this item changed in the project's files. Look at it again first."]);
+});
+
+it("shares one of yours after showing what would be written", async () => {
+  preview = { text: "{}", notes: notes({ leftOut: [note("value", "server docs, TOKEN")], warned: [note("localPath", "instructions")], needs: [note("outside", "skill review")] }) };
+  await render();
+  await shareMine();
+  const dialog = one("[data-share-dialog]")!;
+  expect(dialog.textContent).toContain("Left out, for each person to fill in: server docs, TOKEN");
+  expect(dialog.textContent).toContain("It names a folder of this PC: instructions");
+  expect(dialog.textContent).toContain("Each person needs their own: skill review");
+  expect(dialog.querySelector("pre")!.textContent).toBe("{}");
+  expect(commands("library_share")).toHaveLength(0);
+  await press("[data-confirm-share]");
+  expect(commands("library_share")).toMatchObject([{ projectId: "p1", own: { kind: "preset", key: "mine" }, expected: null }]);
+  expect(toast.success).toHaveBeenCalledWith("Mine is shared in this project", { description: "Others get it once its file is committed" });
+  expect(one("[data-share-dialog]")).toBeNull();
+});
+
+it("has no Share button for what Rust refuses, before the write or at it", async () => {
+  preview = { text: "{}", notes: notes({ refused: [note("secret", "instructions")] }) };
+  await render();
+  await shareMine();
+  expect(one("[data-share-dialog]")!.textContent).toContain("Nothing was written");
+  expect(one("[data-share-dialog]")!.textContent).toContain("It looks like it holds a key or a password: instructions");
+  expect(one("[data-confirm-share]")).toBeNull();
+  await act(async () => button("Cancel").click());
+  await tick();
+  // Let through by the preview, refused by the write.
+  preview = { text: "{}", notes: notes() };
+  outcome = { status: "refused", notes: notes({ refused: [note("unread", "a.json")] }) };
+  await shareMine();
+  await press("[data-confirm-share]");
+  expect(one('[data-notes="refused"]')!.textContent).toContain("It is missing, or cannot be checked: a.json");
+  expect(one("[data-confirm-share]")).toBeNull();
+  expect(toast.success).not.toHaveBeenCalled();
+});
+
+it("replaces only the file the person was shown, and on a conflict shows what is there now", async () => {
+  library = [libraryItem("preset", "mine", { name: "Mine shared" }), SKILL];
+  outcome = { status: "conflict", item: null };
+  await render();
+  await shareMine();
+  expect(one("[data-share-dialog]")!.textContent).toContain("This replaces the shared copy");
+  await press("[data-confirm-share]");
+  expect(commands("library_share")[0]).toMatchObject({ expected: "d".repeat(64) });
+  expect(one("[data-share-dialog]")!.textContent).toContain("This item changed in the project's files");
+  await press("[data-look-again]");
+  expect(one("[data-share-dialog]")).toBeNull();
+  expect(one("[data-library-item]")!.dataset.libraryItem).toBe("shared:preset:mine");
+});
+
+it("exports what is ticked: nothing to press before it is previewed, nothing said of a closed save dialog", async () => {
+  await render();
+  await press("[data-library-export]");
+  const confirm = () => one<HTMLButtonElement>("[data-confirm-export]")!;
+  expect(confirm().disabled).toBe(true);
+  expect(one("[data-export-preview]")!.textContent).toBe("Tick what goes in the file");
+  await press('[data-tick="shared:fleet:audit"]');
+  expect(confirm().disabled).toBe(true);
+  await wait(300);
+  expect(commands("library_export_preview")).toEqual([{ projectId: "p1", chosen: { shared: [{ kind: "fleet", key: "audit" }], own: [] } }]);
+  // What the answer holds beyond what was ticked.
+  expect(one('[data-notes="along"]')!.textContent).toBe("Goes along with themPreset Short");
+  expect(one("[data-export-preview]")!.textContent).toContain("About 2 KB");
+  vi.mocked(save).mockResolvedValue(null);
+  await press("[data-confirm-export]");
+  expect(commands("library_export")).toHaveLength(0);
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(one("[data-export-dialog]")).not.toBeNull();
+  vi.mocked(save).mockResolvedValue("D:/out.json");
+  await press("[data-confirm-export]");
+  expect(toast.success).toHaveBeenCalledWith("1 item exported");
+  expect(one("[data-export-dialog]")).toBeNull();
+});
+
+it("keeps the preview of what is ticked now when an older one answers late", async () => {
+  const answers: ((preview: ExportPreview) => void)[] = [];
+  const answered = exported;
+  mockIPC((cmd) => {
+    if (cmd === "library_list") return library;
+    if (cmd === "library_export_preview") return new Promise<ExportPreview>((resolve) => answers.push(resolve));
+    if (cmd === "plugins_list") return { plugins: [], marketplaces: [] };
+    return null;
+  });
+  await render();
+  await press("[data-library-export]");
+  await press('[data-tick="shared:skill:lint"]');
+  await wait(300);
+  await press('[data-tick="shared:preset:short"]');
+  await wait(300);
+  expect(answers).toHaveLength(2);
+  await act(async () => answers[1]({ ...answered, size: 4096 }));
+  await act(async () => answers[0]({ ...answered, size: 1024 }));
+  await tick();
+  expect(one("[data-export-preview]")!.textContent).toContain("About 4 KB");
+  expect(one<HTMLButtonElement>("[data-confirm-export]")!.disabled).toBe(false);
+});
+
+it("says why an export is refused, in the preview or at the write, and writes nothing", async () => {
+  await render();
+  await press("[data-library-export]");
+  await press('[data-tick="own:preset:a1"]');
+  await wait(300);
+  vi.mocked(save).mockResolvedValue("D:/out.json");
+  exported = { items: [], notes: notes({ refused: [note("secret", "instructions")] }), size: null };
+  await press("[data-confirm-export]");
+  expect(one('[data-notes="refused"]')!.textContent).toContain("It looks like it holds a key or a password");
+  expect(one<HTMLButtonElement>("[data-confirm-export]")!.disabled).toBe(true);
+  expect(toast.success).not.toHaveBeenCalled();
+});
+
+it("says so when nothing is shared, with the way to share the first", async () => {
+  library = [];
+  await render();
+  expect(one("[data-library-empty]")!.textContent).toContain("Nothing is shared in this project yet");
+  expect(one("[data-library-empty] [data-library-share]")).not.toBeNull();
+});
+
+it("says it could not read, offers to try again, and keeps the last list when a later read fails", async () => {
+  library = new Error("gone");
+  await render();
+  expect(one("[data-problem]")!.textContent).toContain("Could not read the Library");
+  library = [SKILL];
+  await act(async () => button("Try again").click());
+  await tick();
+  expect(all("[data-library-row]")).toHaveLength(1);
+  library = new Error("gone");
+  await act(async () => void window.dispatchEvent(new Event("focus")));
+  await tick();
+  expect(all("[data-library-row]")).toHaveLength(1);
+  expect(one("[data-problem]")).not.toBeNull();
+});
+
+it("reads again when the window is back, and asks nothing with no project open", async () => {
+  await render();
+  calls = [];
+  await act(async () => void window.dispatchEvent(new Event("focus")));
+  await tick();
+  expect(commands("library_list")).toHaveLength(1);
+  await act(async () => projectsStore.setState({ view: "home", activeId: null }));
+  await tick();
+  expect(one("[data-library-no-project]")!.textContent).toContain("Open a project");
+});
+
+const approvals = () => calls.filter(([cmd]) => cmd === "library_approve").map(([, args]) => args);
+const back = async () => {
+  await act(async () => void window.dispatchEvent(new Event("focus")));
+  await tick();
+};
+
+describe("what waits for the person", () => {
+  it("is the first row, with its count, and the page that opens; approving sends what it showed", async () => {
+    waiting = waitingFor(waits("lint", { what: "hook", runs: true, shown: "node lint.mjs" }), waits("review", { declined: true }));
+    await render();
+    expect(one("[data-waiting-row]")!.textContent).toContain("2");
+    const page = one("[data-library-waiting]")!;
+    expect(page.textContent).toContain("node lint.mjs");
+    expect(page.textContent).toContain("You started without this version");
+    await press("[data-library-waiting] [data-approve]");
+    expect(approvals()).toEqual([{ projectId: "p1", folder: null, program: null, chosen: [{ id: "lint", fingerprint: "of lint" }, { id: "review", fingerprint: "of review" }] }]);
+    expect(one("[data-waiting-row]")).toBeNull();
+    expect(one("[data-library-item]")!.dataset.libraryItem).toBe("shared:skill:lint");
+  });
+
+  it("shows with nothing shared, and leaves the list as it was when nothing waits", async () => {
+    library = [];
+    waiting = waitingFor(waits("review"));
+    await render();
+    expect(one("[data-library-waiting]")).not.toBeNull();
+    expect(one("[data-library-empty]")).toBeNull();
+  });
+
+  it("says so when another version takes the place of the one that was read", async () => {
+    waiting = waitingFor(waits("review"));
+    await render();
+    await back();
+    expect(one("[data-changed-under]")).toBeNull();
+    waiting = waitingFor(waits("review", { fingerprint: "other" }));
+    await back();
+    expect(one("[data-changed-under]")).not.toBeNull();
+  });
+
+  it("has no button where the app's root gives nothing that approves", async () => {
+    waiting = waitingFor(waits("review"));
+    await render(null);
+    expect(one("[data-library-waiting]")).not.toBeNull();
+    expect(one("[data-approve]")).toBeNull();
+  });
+});
+
+describe("the approval of an item", () => {
+  const PENDING = libraryItem("skill", "lint", { name: "Lint", content: "Run it", approval: "changed", fingerprint: "now" });
+
+  it("comes under every text it is for, and is for that very version", async () => {
+    library = [PENDING];
+    texts = [
+      { path: ".dummyplane/skills/lint/SKILL.md", before: "Run\n", now: "Run it\n" },
+      { path: ".dummyplane/skills/lint/run.mjs", before: null, now: "go()\n" },
+    ];
+    await render();
+    expect(one('[data-said="approval"]')!.textContent).toContain("Changed since you approved it");
+    const order = all("[data-text], [data-approval] [data-approve]").map((element) => element.dataset.text ?? "approve");
+    expect(order).toEqual([".dummyplane/skills/lint/SKILL.md", ".dummyplane/skills/lint/run.mjs", "approve"]);
+    library = [libraryItem("skill", "lint", { ...PENDING, approval: "approved" } as Partial<LibraryItem>)];
+    await press("[data-approval] [data-approve]");
+    expect(approvals()[0].chosen).toEqual([{ id: "shared:skill:lint", fingerprint: "now" }]);
+    expect(one('[data-approval="approved"]')!.textContent).toContain("You approved this version");
+  });
+
+  it("cannot be pressed while its texts are not there", async () => {
+    library = [PENDING];
+    await render();
+    expect(one("[data-approval]")).not.toBeNull();
+    expect(one("[data-approve]")).toBeNull();
+  });
+});

@@ -31,7 +31,7 @@ export function DockButton({ chatId, folder }: { chatId: string; folder: string 
   const open = useDock((s) => s.open);
   const none = useTerminalsIn(folder).length === 0;
   return (
-    <IconButton label={t.open} aria-pressed={open} data-dock-button="" onClick={() => toggleDock(chatId, none)}>
+    <IconButton label={t.open} aria-expanded={open} data-dock-button="" onClick={() => toggleDock(chatId, none)}>
       <SquareTerminal />
     </IconButton>
   );
