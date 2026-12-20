@@ -82,6 +82,17 @@ export interface ChatRun {
   held?: true;
 }
 
+/** One of the engine's records as it sent it, read field by field: any of them may be missing. */
+export type Raw = Record<string, unknown>;
+
+/** What the engine last said of each of these, whole and by its id: what a view reads beyond the entries (`./chatView.ts`). */
+export interface ChatRecords {
+  items: Record<string, Raw>;
+  requests: Record<string, Raw>;
+  checkpoints: Record<string, Raw>;
+  plans: Record<string, Raw>;
+}
+
 export interface ChatState {
   /** In the conversation's order (`ordered`). */
   entries: ChatEntry[];
@@ -89,6 +100,7 @@ export interface ChatState {
   unbegun: ChatMessage[];
   /** The place the engine gave each message, by its id: it may come before or after the message itself. */
   places: Record<string, { run: number; at: number }>;
+  records: ChatRecords;
   approvals: Record<string, ChatApproval>;
   /** An approval's words by request id, kept apart: they may come before or after the request itself. */
   prompts: Record<string, string>;
@@ -121,6 +133,7 @@ export const emptyChat: ChatState = {
   entries: [],
   unbegun: [],
   places: {},
+  records: { items: {}, requests: {}, checkpoints: {}, plans: {} },
   approvals: {},
   prompts: {},
   requestRuns: {},
@@ -137,7 +150,7 @@ export const emptyChat: ChatState = {
 const SETTLED = new Set(["completed", "interrupted", "failed", "cancelled", "rolled_back"]);
 export const isSettled = (status: string) => SETTLED.has(status);
 
-type Rec = Record<string, unknown>;
+type Rec = Raw;
 const rec = (value: unknown): Rec | undefined => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Rec) : undefined);
 const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 const num = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
@@ -147,6 +160,8 @@ const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const NOT_A_LINE = new Set(["user_message", "assistant_message", "reasoning", "approval_request", "checkpoint", "run_interrupt_request"]);
 /** Turn items the engine writes in its own words. */
 const NOTICES = new Set(["system_notice", "run_interrupt_result"]);
+/** Steps that are something even without a word of their own: the view shows what they hold (`./chatView.ts`). */
+const WORDLESS = new Set(["subagent", "todo_list"]);
 
 /**
  * A run's ordinal: from its record, else from its id, which the engine writes `run:thread:<id>:ordinal:<n>`. A message
@@ -161,9 +176,15 @@ function runOrdinal(state: ChatState, runId: unknown): number {
   return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
 }
 
+/** The run took place, and still stands: not taken back by a rewind. */
+const stands = (run: ChatRun) => run.begun && run.status !== "rolled_back";
+
+/** The runs a rewind took back, by ordinal: nothing of them is in the conversation any more, whatever still comes of them. */
+const undoneRuns = (state: ChatState) => new Set(Object.values(state.runs).filter((run) => run.status === "rolled_back").map((run) => run.ordinal));
+
 /** The run the newest text belongs to: a delta names no run. */
 function workingRun(state: ChatState): number {
-  const ordinals = Object.values(state.runs).filter((run) => run.begun).map((run) => run.ordinal);
+  const ordinals = Object.values(state.runs).filter(stands).map((run) => run.ordinal);
   return ordinals.length > 0 ? Math.max(...ordinals) : Number.MAX_SAFE_INTEGER;
 }
 
@@ -184,11 +205,16 @@ function guess(state: ChatState, entry: ChatEntry): number {
 
 /** `state` with `entry` in place of the entry of the same id, or added. `at` is its place when the engine said it. */
 function upsert(state: ChatState, entry: ChatEntry, at: number | undefined): ChatState {
-  const previous = state.entries.find((one) => one.id === entry.id);
+  const index = state.entries.findIndex((one) => one.id === entry.id);
+  const previous = index < 0 ? undefined : state.entries[index];
+  if (!previous && undoneRuns(state).has(entry.run)) return state;
   const place = at ?? (previous && previous.run === entry.run ? previous.at : guess(state, entry));
   const placed = { ...entry, at: place };
-  const entries = previous ? state.entries.map((one) => (one === previous ? placed : one)) : [...state.entries, placed];
-  return { ...state, entries: ordered(entries), seen: previous ? state.seen : state.seen + 1 };
+  const entries = previous ? [...state.entries] : [...state.entries, placed];
+  if (previous) entries[index] = placed;
+  // Text that streams keeps its place: nothing to sort.
+  const moved = !previous || previous.run !== placed.run || previous.at !== placed.at;
+  return { ...state, entries: moved ? ordered(entries) : entries, seen: previous ? state.seen : state.seen + 1 };
 }
 
 /**
@@ -220,22 +246,21 @@ function withPlace(state: ChatState, item: Rec): ChatState {
   return sorted({ ...state, places: { ...state.places, [id]: place }, entries: ordered(state.entries.map(move)), unbegun: state.unbegun.map(move) });
 }
 
-function withMessage(state: ChatState, payload: Rec): ChatState {
+/** A message as the engine tells it, at the place it gave it, if any. */
+function messageOf(state: ChatState, payload: Rec): ChatMessage | null {
   const id = str(payload.id);
   const role = payload.role === "user" || payload.role === "assistant" ? payload.role : undefined;
-  if (!id || !role) return state;
+  if (!id || !role) return null;
   const place = state.places[id];
-  const message: ChatMessage = {
-    kind: "message",
-    id,
-    role,
-    text: str(payload.text) ?? "",
-    streaming: payload.streaming === true,
-    run: place?.run ?? runOrdinal(state, payload.runId),
-    at: 0,
-  };
+  return { kind: "message", id, role, text: str(payload.text) ?? "", streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
+}
+
+function withMessage(state: ChatState, payload: Rec): ChatState {
+  const message = messageOf(state, payload);
+  if (!message) return state;
+  const { id } = message;
   const waiting = state.unbegun.some((one) => one.id === id);
-  return sorted(upsert(waiting ? { ...state, unbegun: state.unbegun.filter((one) => one.id !== id) } : state, message, place?.at));
+  return sorted(upsert(waiting ? { ...state, unbegun: state.unbegun.filter((one) => one.id !== id) } : state, message, state.places[id]?.at));
 }
 
 /**
@@ -277,59 +302,58 @@ function inputText(input: unknown): string | undefined {
   }
 }
 
-function withTurnItem(state: ChatState, item: Rec): ChatState {
+/** The line of the conversation a turn item is, its place aside; null for one that has none. */
+function lineOf(state: ChatState, item: Rec): ChatEntry | null {
   const id = str(item.id);
   const type = str(item.type);
-  const at = num(item.ordinal);
-  if (!id || !type) return state;
+  // The engine readies the folder before each run and says so with a command of its own: no step of the agent's.
+  if (!id || !type || id.includes("workspace-preparation")) return null;
+  const run = runOrdinal(state, item.runId);
   if (type === "approval_request") {
     const requestId = str(item.requestId);
-    if (!requestId) return state;
     const prompt = str(item.prompt);
-    const runId = str(item.runId);
-    const noted: ChatState = {
-      ...state,
-      ...(prompt ? { prompts: { ...state.prompts, [requestId]: prompt } } : {}),
-      ...(runId ? { requestRuns: { ...state.requestRuns, [requestId]: runId } } : {}),
-    };
-    const requestKind = str(item.requestKind) ?? "";
-    return upsert(noted, { kind: "request", id, requestId, requestKind, ...(prompt ? { prompt } : {}), run: runOrdinal(state, item.runId), at: 0 }, at);
+    return requestId ? { kind: "request", id, requestId, requestKind: str(item.requestKind) ?? "", ...(prompt ? { prompt } : {}), run, at: 0 } : null;
   }
-  if (type === "user_message" || type === "assistant_message") return withPlace(state, item);
-  if (NOT_A_LINE.has(type)) return state;
-  // The engine readies the folder before each run and says so with a command of its own: no step of the agent's.
-  if (id.includes("workspace-preparation")) return state;
-  const run = runOrdinal(state, item.runId);
+  if (NOT_A_LINE.has(type)) return null;
   const status = str(item.status) ?? "";
   if (NOTICES.has(type)) {
-    const text = str(item.title) ?? str(item.message) ?? "";
-    if (!text) return state;
-    return upsert(state, { kind: "notice", id, type, text, status, run, at: 0 }, at);
+    const text = str(item.title) ?? str(item.message);
+    return text ? { kind: "notice", id, type, text, status, run, at: 0 } : null;
   }
   const title = str(item.title) ?? null;
   const toolName = str(item.toolName);
   const fileName = str(item.fileName);
   const input = inputText(item.input);
   // A step with no words to show: one of a newer engine's, say. No blank line for it.
-  if (!title && !toolName && !fileName && !input) return state;
-  const tool: ChatTool = {
-    kind: "tool",
-    id,
-    type,
-    title,
-    ...(toolName ? { toolName } : {}),
-    ...(fileName ? { fileName } : {}),
-    ...(input ? { input } : {}),
-    status,
-    run,
-    at: 0,
-  };
-  return upsert(state, tool, at);
+  if (!title && !toolName && !fileName && !input && !WORDLESS.has(type)) return null;
+  return { kind: "tool", id, type, title, ...(toolName ? { toolName } : {}), ...(fileName ? { fileName } : {}), ...(input ? { input } : {}), status, run, at: 0 };
 }
 
-function withRequest(state: ChatState, payload: Rec): ChatState {
+/** An approval's words and its run, which its turn item says. */
+function asked(item: Rec): { requestId: string; prompt?: string; runId?: string } | null {
+  const requestId = item.type === "approval_request" ? str(item.requestId) : undefined;
+  return requestId ? { requestId, prompt: str(item.prompt), runId: str(item.runId) } : null;
+}
+
+const withRecord = (state: ChatState, kind: keyof ChatRecords, payload: Rec): ChatState => {
   const id = str(payload.id);
-  if (!id) return state;
+  return id ? { ...state, records: { ...state.records, [kind]: { ...state.records[kind], [id]: payload } } } : state;
+};
+
+function withTurnItem(before: ChatState, item: Rec): ChatState {
+  let state = withRecord(before, "items", item);
+  if (item.type === "user_message" || item.type === "assistant_message") return withPlace(state, item);
+  const request = asked(item);
+  if (request?.prompt) state = { ...state, prompts: { ...state.prompts, [request.requestId]: request.prompt } };
+  if (request?.runId) state = { ...state, requestRuns: { ...state.requestRuns, [request.requestId]: request.runId } };
+  const line = lineOf(state, item);
+  return line ? upsert(state, line, num(item.ordinal)) : state;
+}
+
+function withRequest(before: ChatState, payload: Rec): ChatState {
+  const id = str(payload.id);
+  if (!id) return before;
+  const state = withRecord(before, "requests", payload);
   const status = payload.status === "pending" ? "pending" : "resolved";
   const approval: ChatApproval = {
     id,
@@ -340,20 +364,34 @@ function withRequest(state: ChatState, payload: Rec): ChatState {
   return { ...state, approvals: { ...state.approvals, [id]: approval } };
 }
 
-/** A run's news. One that settles ends its Stop and its messages' streaming: an interrupted reply gets no final update. */
-function withRun(state: ChatState, payload: Rec): ChatState {
+/** A run as the engine tells it, over what was known of it. */
+function runOf(state: ChatState, payload: Rec): ChatRun | null {
   const id = str(payload.id);
-  if (!id) return state;
+  if (!id) return null;
   const previous = state.runs[id];
   const status = str(payload.status) ?? previous?.status ?? "";
   const ordinal = num(payload.ordinal) ?? previous?.ordinal ?? runOrdinal(state, id);
   const begun = previous?.begun === true || (status !== "queued" && status !== "cancelled") || str(payload.startedAt) !== undefined;
   const turn = num(payload.queuePosition);
-  const run: ChatRun = { id, ordinal, status, begun, ...(turn !== undefined ? { turn } : {}), ...(payload.queueHeld === true ? { held: true as const } : {}) };
-  const runs = { ...state.runs, [id]: run };
-  if (!isSettled(status)) return sorted({ ...state, runs });
-  const entries = state.entries.map((entry) => (entry.kind === "message" && entry.streaming && entry.run === ordinal ? { ...entry, streaming: false } : entry));
-  return sorted({ ...state, runs, entries, stopping: state.stopping.filter((runId) => runId !== id) });
+  return { id, ordinal, status, begun, ...(turn !== undefined ? { turn } : {}), ...(payload.queueHeld === true ? { held: true as const } : {}) };
+}
+
+/**
+ * A run's news. One that settles ends its Stop and its messages' streaming: an interrupted reply gets no final update.
+ * One a rewind took back leaves the conversation with all it holds.
+ */
+function withRun(state: ChatState, payload: Rec): ChatState {
+  const run = runOf(state, payload);
+  if (!run) return state;
+  const runs = { ...state.runs, [run.id]: run };
+  if (!isSettled(run.status)) return sorted({ ...state, runs });
+  const stopping = state.stopping.filter((runId) => runId !== run.id);
+  if (run.status === "rolled_back") {
+    const stays = (entry: ChatEntry) => entry.run !== run.ordinal;
+    return sorted({ ...state, runs, stopping, entries: state.entries.filter(stays), unbegun: state.unbegun.filter(stays) });
+  }
+  const entries = state.entries.map((entry) => (entry.kind === "message" && entry.streaming && entry.run === run.ordinal ? { ...entry, streaming: false } : entry));
+  return sorted({ ...state, runs, stopping, entries });
 }
 
 function withEvent(state: ChatState, event: Rec): ChatState {
@@ -374,6 +412,10 @@ function withEvent(state: ChatState, event: Rec): ChatState {
     case "run.created":
     case "run.updated":
       return withRun(state, payload);
+    case "checkpoint.captured":
+      return withRecord(state, "checkpoints", payload);
+    case "plan.updated":
+      return withRecord(state, "plans", payload);
     default:
       return state;
   }
@@ -386,39 +428,54 @@ function withEvent(state: ChatState, event: Rec): ChatState {
 export function fromSnapshot(previous: ChatState, projection: Rec, snapshotSequence: number): ChatState {
   // Launched once the engine holds the thread itself; a snapshot without it would have the first message dispatched to nothing.
   const launched = previous.launched || str(rec(projection.thread)?.id) !== undefined;
+  const records = (value: unknown) => list(value).map(rec).filter((one): one is Rec => one !== undefined);
+  const byId = (all: Rec[]) => Object.fromEntries(all.flatMap((one) => (str(one.id) ? [[one.id as string, one] as [string, Rec]] : [])));
   let state: ChatState = { ...emptyChat, launched, snapshotSequence };
-  for (const run of list(projection.runs)) {
-    const r = rec(run);
-    if (r) state = withRun(state, r);
-  }
-  const messages = new Map<string, Rec>();
-  for (const message of list(projection.messages)) {
-    const m = rec(message);
-    const id = m && str(m.id);
-    if (m && id) messages.set(id, m);
-  }
-  // The turn items say the order; a message is drawn where its item stands, with the message's own latest text.
-  const items = list(projection.turnItems)
-    .map(rec)
-    .filter((item): item is Rec => item !== undefined)
-    .sort((a, b) => (num(a.ordinal) ?? 0) - (num(b.ordinal) ?? 0));
+  for (const run of records(projection.runs)) state = withRun(state, run);
+  for (const request of records(projection.runtimeRequests)) state = withRequest(state, request);
+  const items = records(projection.turnItems);
+  const places: ChatState["places"] = {};
+  const prompts: ChatState["prompts"] = {};
+  const requestRuns: ChatState["requestRuns"] = { ...state.requestRuns };
+  // A chat can hold thousands of steps: they are put in order once, at the end, not one by one.
+  const entries = new Map<string, ChatEntry>();
+  const messages = new Map(Object.entries(byId(records(projection.messages))));
   for (const item of items) {
-    const messageId = str(item.messageId);
-    if ((item.type === "user_message" || item.type === "assistant_message") && messageId) {
-      const message = messages.get(messageId) ?? { ...item, id: messageId, role: item.type === "user_message" ? "user" : "assistant" };
-      messages.delete(messageId);
-      state = withMessage(withPlace(state, item), message);
-    } else {
-      state = withTurnItem(state, item);
+    const at = num(item.ordinal);
+    const messageId = item.type === "user_message" || item.type === "assistant_message" ? str(item.messageId) : undefined;
+    if (messageId) {
+      if (at !== undefined) places[messageId] = { run: runOrdinal(state, item.runId), at };
+      // An item whose message the snapshot leaves out says its words itself.
+      if (!messages.has(messageId)) messages.set(messageId, { ...item, id: messageId, role: item.type === "user_message" ? "user" : "assistant" });
+      continue;
     }
+    const request = asked(item);
+    if (request?.prompt) prompts[request.requestId] = request.prompt;
+    if (request?.runId) requestRuns[request.requestId] = request.runId;
+    const line = lineOf(state, item);
+    if (line) entries.set(line.id, { ...line, at: at ?? 0 });
   }
+  state = {
+    ...state,
+    places,
+    prompts,
+    requestRuns,
+    records: { items: byId(items), requests: byId(records(projection.runtimeRequests)), checkpoints: byId(records(projection.checkpoints)), plans: byId(records(projection.plans)) },
+  };
+  const unplaced: Rec[] = [];
+  for (const [id, payload] of messages) {
+    const message = messageOf(state, payload);
+    if (message && places[id]) entries.set(id, message);
+    else if (message) unplaced.push(payload);
+  }
+  const undone = undoneRuns(state);
+  const standing = ordered([...entries.values()].filter((entry) => !undone.has(entry.run)));
+  // What the working run says is still being written; what a settled one said is not.
+  const settled = new Set(Object.values(state.runs).filter((run) => isSettled(run.status)).map((run) => run.ordinal));
+  state = sorted({ ...state, seen: standing.length, entries: standing.map((entry) => (entry.kind === "message" && entry.streaming && settled.has(entry.run) ? { ...entry, streaming: false } : entry)) });
   // Messages no item placed: in the order they were made.
-  const rest = [...messages.values()].sort((a, b) => (str(a.createdAt) ?? "").localeCompare(str(b.createdAt) ?? ""));
-  for (const message of rest) state = withMessage(state, message);
-  for (const request of list(projection.runtimeRequests)) {
-    const r = rec(request);
-    if (r) state = withRequest(state, r);
-  }
+  unplaced.sort((a, b) => (str(a.createdAt) ?? "").localeCompare(str(b.createdAt) ?? ""));
+  for (const message of unplaced) state = withMessage(state, message);
   const known = new Set([...state.entries, ...state.unbegun].map((entry) => entry.id));
   const unechoed = previous.entries.filter((entry) => entry.kind === "message" && entry.pending && !known.has(entry.id));
   const stopping = previous.stopping.filter((id) => state.runs[id] && !isSettled(state.runs[id].status));
@@ -509,7 +566,7 @@ export function chatPhase(state: ChatState): ChatPhase {
   if (active) return state.stopping.includes(active.id) ? "stopping" : "running";
   if (queuedRuns(state).some((run) => !run.held)) return "queued";
   const last = Object.values(state.runs)
-    .filter((run) => run.begun)
+    .filter(stands)
     .sort(newestFirst)[0];
   if (last?.status === "failed") return "failed";
   if (last?.status === "interrupted" || last?.status === "cancelled") return "interrupted";

@@ -64,6 +64,8 @@ export const engineMessages = defineMessages({
     held: "On hold:",
   },
   tool: {
+    plan: (done: number, all: number) => `Plan: ${done} of ${all} done`,
+    subagent: "Sub-agent",
     failed: "failed",
     running: "running",
   },

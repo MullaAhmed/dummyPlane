@@ -159,6 +159,17 @@ describe("before the chat can talk", () => {
 
 });
 
+describe("the steps that have no words of their own", () => {
+  it("names a sub-agent by its task, and a plan by how far it is", async () => {
+    const item = (id: string, type: string, ordinal: number, more: object) => ({ kind: "event", sequence: 1000 + ordinal, event: { type: "turn-item.updated", payload: { id, type, runId: "r9", ordinal, status: "completed", title: null, ...more } } });
+    const steps = [{ text: "Read", status: "completed" }, { text: "Write", status: "running" }];
+    const chat = [item("s", "subagent", 1, { prompt: "Read the tests" }), item("p", "todo_list", 2, { steps })].reduce(applyItem, whole());
+    await mountChat({ link: { state: "ready" }, chat });
+    expect(host!.querySelector('[data-chat-tool="subagent"]')!.textContent).toBe("Read the tests");
+    expect(host!.querySelector('[data-chat-tool="todo_list"]')!.textContent).toBe("Plan: 1 of 2 done");
+  });
+});
+
 describe("a message sent while the agent works", () => {
   it("is shown above the field as waiting its turn, not in the conversation", async () => {
     const run = (ordinal: number, status: string) => ({ kind: "event", sequence: 1000 + ordinal, event: { type: "run.updated", payload: { id: `r${ordinal}`, ordinal, status } } });

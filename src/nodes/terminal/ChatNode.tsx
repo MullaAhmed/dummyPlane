@@ -11,6 +11,7 @@ import { answerChat, openChat, retryChat, sendChat, stopChat } from "@/engine/ch
 import { chatStore, useChat, useChatDraft, useChatLink, type ChatLink } from "@/engine/chatStore";
 import { engineMessages } from "@/engine/messages";
 import { approvalLine } from "@/engine/agentState";
+import { feedInput } from "@/engine/chatView";
 import { chatPhase, pendingApprovals, queuedMessages, type ChatApproval, type ChatEntry, type ChatPhase, type ChatRequestLine, type ChatState, type ChatTool } from "@/engine/reducer";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -242,7 +243,7 @@ function Conversation(props: { chat: ChatState; phase: ChatPhase; scrollRef: Ref
 }
 
 function Entry({ entry, chat }: { entry: ChatEntry; chat: ChatState }) {
-  if (entry.kind === "tool") return <ToolLine tool={entry} />;
+  if (entry.kind === "tool") return <ToolLine tool={entry} chat={chat} />;
   if (entry.kind === "request") return <RequestLine request={entry} chat={chat} />;
   if (entry.kind === "notice") return <p className="text-xs text-dp-text-3">{entry.text}</p>;
   if (entry.role === "user") {
@@ -258,13 +259,18 @@ function Entry({ entry, chat }: { entry: ChatEntry; chat: ChatState }) {
 const baseName = (path: string) => path.split(/[\\/]/).pop() || path;
 
 /** A tool's line: its name as the engine gives it, else the tool's own, else the file it touched. */
-function toolLabel(tool: ChatTool): string {
+function toolLabel(tool: ChatTool, chat: ChatState, t: (typeof engineMessages)["tool"]): string {
+  if (tool.type === "todo_list") {
+    const steps = feedInput(chat).plans?.[tool.id] ?? [];
+    return t.plan(steps.filter((step) => step.status === "completed").length, steps.length);
+  }
   if (tool.title) return tool.title;
+  if (tool.type === "subagent") return feedInput(chat).agents?.[tool.id]?.title || t.subagent;
   if (tool.type === "file_change" && tool.fileName) return baseName(tool.fileName);
   return tool.toolName ?? tool.input ?? tool.type;
 }
 
-function ToolLine({ tool }: { tool: ChatTool }) {
+function ToolLine({ tool, chat }: { tool: ChatTool; chat: ChatState }) {
   const t = useMessages(engineMessages).tool;
   const Icon = tool.type === "file_change" ? FilePen : tool.type === "command_execution" ? SquareTerminal : Wrench;
   const failed = tool.status === "failed";
@@ -272,7 +278,7 @@ function ToolLine({ tool }: { tool: ChatTool }) {
   return (
     <div data-chat-tool={tool.type} title={tool.fileName ?? tool.input} className="flex min-w-0 items-center gap-1.5 text-xs text-dp-text-2">
       <Icon aria-hidden className="size-3 shrink-0" />
-      <span className="min-w-0 truncate">{toolLabel(tool)}</span>
+      <span className="min-w-0 truncate">{toolLabel(tool, chat, t)}</span>
       {running && <Loader2 aria-label={t.running} className="size-3 shrink-0 motion-safe:animate-spin" />}
       {failed && <span className="shrink-0 text-dp-danger">{t.failed}</span>}
     </div>
