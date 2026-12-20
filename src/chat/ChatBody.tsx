@@ -1,16 +1,19 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { cn } from "@/lib/utils";
-import { PinnedApproval } from "./ApprovalCard";
+import { ApprovalCard } from "./ApprovalCard";
 import { ChatComposer } from "./ChatComposer";
 import { ChatFeed } from "./ChatFeed";
 import { ChatLinkPane, talks } from "./ChatLinkPane";
 import { chatMessages } from "./messages";
+import { QuestionCard } from "./QuestionCard";
 import { QueueList } from "./QueueList";
+import { SecretCard } from "./SecretCard";
 import type { ChatActions, ChatShown } from "./shown";
+import { ChatFolder } from "./stepWords";
 
 /** The bottom of the conversation is in sight: new words keep it there, while one reading higher up is left alone. */
 const NEAR_BOTTOM_PX = 48;
@@ -47,19 +50,23 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
           <Conversation shown={shown} actions={actions} scrollRef={scrollRef} roomy={roomy} />
           <div className={cn("shrink-0", roomy ? "px-6 pb-4" : "px-2 pb-2")}>
             <div className={cn(COLUMN, "flex flex-col gap-2")}>
-              <PinnedApproval approvals={shown.approvals} answer={actions.answer} />
+              <Asks shown={shown} actions={actions} />
               <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />
               <ChatComposer
                 name={shown.name}
                 phase={shown.phase}
                 draft={shown.draft}
+                files={shown.files}
                 model={shown.model}
                 setDraft={actions.setDraft}
                 send={actions.send}
+                attach={actions.attach}
+                retryFile={actions.retryFile}
+                removeFile={actions.removeFile}
                 stop={actions.stop}
                 setModel={actions.setModel}
                 leave={actions.leave}
-                waits={shown.approvals.length > 0}
+                denies={shown.approvals.length > 0}
                 online={shown.link.state === "ready"}
                 fieldRef={fieldRef}
               />
@@ -73,6 +80,15 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
   );
 }
 
+/** What waits on the person, one card at a time, the oldest of each kind first: leave to go on, then questions, then secrets. */
+function Asks({ shown: { approvals, questions, secrets }, actions }: Pick<ChatBodyProps, "shown" | "actions">) {
+  const more = approvals.length + questions.length + secrets.length - 1;
+  if (approvals[0]) return <ApprovalCard key={approvals[0].id} approval={approvals[0]} more={more} answer={actions.answer} />;
+  if (questions[0]) return <QuestionCard key={questions[0].requestId} ask={questions[0]} more={more} answer={actions.answerQuestion} dismiss={actions.dismissQuestion} />;
+  if (secrets[0]) return <SecretCard key={secrets[0].id} request={secrets[0]} more={more} send={actions.sendSecret} />;
+  return null;
+}
+
 function Conversation({ shown, actions, scrollRef, roomy }: Required<Pick<ChatBodyProps, "shown" | "actions" | "roomy">> & Pick<ChatBodyProps, "scrollRef">) {
   const t = useMessages(chatMessages);
   const own = useRef<HTMLDivElement>(null);
@@ -80,9 +96,19 @@ function Conversation({ shown, actions, scrollRef, roomy }: Required<Pick<ChatBo
   const atBottom = useRef(true);
   const [away, setAway] = useState(false);
   const { rows, errors, phase } = shown;
-  useLayoutEffect(() => {
+  const inner = useRef<HTMLDivElement>(null);
+  const stay = () => {
     if (box.current && atBottom.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [rows, errors, phase, box]);
+  };
+  useLayoutEffect(stay, [rows, errors, phase, box]);
+  // Its height changes without a new row too: a font that came, a card that opened over the field, a field that grew.
+  useEffect(() => {
+    if (!box.current || !inner.current || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(stay);
+    watch.observe(box.current);
+    watch.observe(inner.current);
+    return () => watch.disconnect();
+  }, [box]);
   const toLatest = () => {
     atBottom.current = true;
     setAway(false);
@@ -108,8 +134,19 @@ function Conversation({ shown, actions, scrollRef, roomy }: Required<Pick<ChatBo
             <p className="max-w-72 text-(length:--text-ui) leading-5 text-dp-text-2">{t.emptyHint}</p>
           </div>
         ) : (
-          <div className={COLUMN}>
-            <ChatFeed rows={rows} outcomeOf={shown.outcomeOf} stepFailed={shown.stepFailed} openStep={actions.openStep} sendAgain={actions.sendAgain} discard={actions.discard} />
+          <div ref={inner} className={COLUMN}>
+            <ChatFolder value={shown.folder ?? ""}>
+              <ChatFeed
+                rows={rows}
+                outcomeOf={shown.outcomeOf}
+                stepFailed={shown.stepFailed}
+                canGoBack={shown.canGoBack}
+                openStep={actions.openStep}
+                sendAgain={actions.sendAgain}
+                discard={actions.discard}
+                goBack={actions.goBack}
+              />
+            </ChatFolder>
             {phase === "failed" && <p className="mt-3 text-xs text-dp-danger">{t.runFailed}</p>}
             {errors.map((error, i) => (
               <p key={i} role="alert" className="mt-2 text-xs break-words text-dp-danger">

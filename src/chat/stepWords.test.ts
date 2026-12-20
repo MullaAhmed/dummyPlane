@@ -36,6 +36,13 @@ describe("what a step's line says", () => {
   });
 });
 
+describe("a path in the chat's folder", () => {
+  it("is shown from that folder, whatever the slashes and the case of its drive", () => {
+    expect(shortPath("D:\\Projects\\example-project\\tests\\auth.test.ts", "d:/Projects/example-project")).toBe("tests/auth.test.ts");
+    expect(shortPath("D:/Projects/example-project-2/src/a/b.ts", "D:/Projects/example-project")).toBe("src/a/b.ts");
+  });
+});
+
 describe("the folded steps in one line", () => {
   it("counts them with what changed the project first, and says one or many", () => {
     const steps = [
@@ -49,7 +56,7 @@ describe("the folded steps in one line", () => {
       command(),
       change(),
     ];
-    expect(workSummary(steps, 0)).toBe("Edited 1 file, ran 3 commands, read 2 files, searched 1 time, opened 1 page, used 1 tool");
+    expect(workSummary(steps, 0)).toBe("Edited 1 file, ran 3 commands, read 2 files, searched once, opened 1 page, used 1 tool");
   });
 
   it("counts the files changed, when known, rather than the edits", () => {

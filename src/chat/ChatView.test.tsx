@@ -3,42 +3,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatView, type ChatDetails } from "./ChatView";
-import type { ChatActions, ChatShown } from "./shown";
+import { actionsOf, shownOf } from "./testShape";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const shown: ChatShown = {
-  name: "Storm",
-  link: { state: "ready" },
-  rows: [],
-  phase: "idle",
-  approvals: [],
-  outcomeOf: () => "waiting",
-  stepFailed: () => false,
-  queued: [],
-  errors: [],
-  draft: "",
-  model: "claude-sonnet-5-5",
-};
-
-const actions: ChatActions = {
-  setDraft: vi.fn(),
-  send: vi.fn(),
-  stop: vi.fn(),
-  setModel: vi.fn(),
-  answer: vi.fn(() => Promise.resolve(true)),
-  openStep: vi.fn(() => Promise.resolve(null)),
-  sendAgain: vi.fn(),
-  discard: vi.fn(),
-  retry: vi.fn(),
-  queue: {
-    edit: vi.fn(() => Promise.resolve(true)),
-    remove: vi.fn(() => Promise.resolve(true)),
-    move: vi.fn(() => Promise.resolve(true)),
-    steer: vi.fn(() => Promise.resolve(true)),
-    resume: vi.fn(() => Promise.resolve(true)),
-  },
-};
+const shown = shownOf({ name: "Storm" });
+const actions = actionsOf();
 
 let root: Root | undefined;
 let host: HTMLDivElement;

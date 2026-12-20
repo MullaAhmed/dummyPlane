@@ -60,12 +60,12 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
 }
 
 /** The header's word for the chat, in the agents' one vocabulary (Working, Waiting, Ready, Failed) and the pill's tones. */
-export function chatWord({ link, phase, approvals }: Pick<ChatShown, "link" | "phase" | "approvals">): { label: string; tone: PillTone } {
+export function chatWord({ link, phase, approvals, questions, secrets }: Pick<ChatShown, "link" | "phase" | "approvals" | "questions" | "secrets">): { label: string; tone: PillTone } {
   const t = engineMessages.states;
   if (link.state === "connecting" || link.state === "getting") return { label: t.starting, tone: "starting" };
   if (link.state === "reconnecting") return { label: t.reconnecting, tone: "starting" };
   if (link.state !== "ready") return { label: stateWords.failed, tone: "failed" };
-  if (approvals.length > 0) return { label: stateWords.waiting, tone: "waiting" };
+  if (approvals.length + questions.length + secrets.length > 0) return { label: stateWords.waiting, tone: "waiting" };
   if (phase === "stopping") return { label: t.stopping, tone: "working" };
   if (phase === "running" || phase === "queued") return { label: stateWords.working, tone: "working" };
   if (phase === "failed") return { label: stateWords.failed, tone: "failed" };
