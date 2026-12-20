@@ -1,5 +1,9 @@
 //! What the browser tools of the engine's chats are asked about (`hooks_server`, `/chat-guard`).
 //!
+//! Off until the app says a project has the browser on (`engine_browser_projects`): until then, for a chat nobody bound
+//! and for one that still holds the tools after the switch went off, every call is refused. The app's own servers are
+//! never a site.
+//!
 //! A site is a host and a port. Opening or moving to one is asked about once for each chat; reading or acting on a page
 //! follows the site its tab is on; sending a file, using a browser profile and running a script are asked about every
 //! time. Where a tab is comes from the engine's replies (`PostToolUse`), never from what the agent asked for, and a site
@@ -10,6 +14,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
 use reqwest::Url;
@@ -22,8 +27,13 @@ use crate::sync::lock;
 /// The matcher of the hooks that post the browser tools of the engine's own server.
 pub const MATCHER: &str = "mcp__t3-code__preview_.*|mcp__t3-code__t3_preview_close";
 const SERVER: &str = "mcp__t3-code__";
-/// Read for what it does to the current tab; never asked about.
+/// The engine's two tools about tabs that are not named as the others are.
 const CLOSE: &str = "t3_preview_close";
+const LIST: &str = "t3_preview_list";
+
+const OFF: &str = "The browser is off in this project. Only the user turns it on. Do not work around it with another browser.";
+const WEB_ONLY: &str = "dummyPlane's browser opens only http and https addresses.";
+const OURS: &str = "dummyPlane's own servers are not a site to open.";
 
 /// The profile of the agent's own throwaway context, and of a tab nothing told the profile of.
 const OWN: &str = "";
@@ -51,6 +61,16 @@ const MOST_CALLS: usize = 64;
 const MOST_TABS: usize = 256;
 
 static CHATS: LazyLock<Mutex<HashMap<String, Chat>>> = LazyLock::new(Default::default);
+static APP: LazyLock<Mutex<App>> = LazyLock::new(Default::default);
+
+/// What the app told of itself.
+#[derive(Default)]
+struct App {
+    /// The folders (`folder_key`) of the projects the browser is on in.
+    on: Vec<String>,
+    /// The ports the engine and dummyPlane's own server listen on.
+    ports: Vec<u16>,
+}
 
 #[derive(Default)]
 struct Chat {
@@ -65,6 +85,8 @@ struct Chat {
 
 #[derive(Clone)]
 struct Tab {
+    /// An agent's `open` made it, or a popup of such a tab: its own to close.
+    opened: bool,
     profile: String,
     /// Nothing: where it is, is not known.
     site: Option<String>,
@@ -72,7 +94,7 @@ struct Tab {
 
 enum Verdict {
     Run,
-    Refuse,
+    Refuse(&'static str),
     Ask {
         sentence: String,
         /// Only the user may say yes.
@@ -96,40 +118,109 @@ pub fn engine_started() {
     }
 }
 
-/// The answer to a hook of a browser tool; `None` lets the call go on. `id` is the chat's; without one nothing is
-/// remembered. `cut`: the body was too long to be read whole.
-pub fn hook(id: Option<&str>, json: &Value, cut: bool) -> Option<Value> {
+/// The projects the browser is on in, by their folders: the app says the whole set, at each connection and each change.
+#[tauri::command]
+pub fn engine_browser_projects(folders: Vec<String>) {
+    lock(&APP).on = folders
+        .iter()
+        .map(|folder| folder_key(Path::new(folder)))
+        .collect();
+}
+
+/// The engine is about to listen on `engine`; `guard_url` is dummyPlane's own server.
+pub fn own_servers(engine: u16, guard_url: &str) {
+    let hooks = Url::parse(guard_url).ok().and_then(|url| url.port());
+    lock(&APP).ports = [Some(engine), hooks].into_iter().flatten().collect();
+}
+
+/// A folder as two of them are compared (`folderKey`, `src/engine/engine.ts`).
+fn folder_key(path: &Path) -> String {
+    let slashed = path.to_string_lossy().trim().replace('\\', "/");
+    let key = slashed.trim_end_matches('/');
+    if cfg!(windows) {
+        key.to_lowercase()
+    } else {
+        key.to_string()
+    }
+}
+
+/// The main checkout of the linked worktree whose top is `folder`, on a branch: read from its files, as a hook has no
+/// time for git. A worktree on no branch is a project of its own (`workplaceOf`).
+fn main_checkout(folder: &Path) -> Option<PathBuf> {
+    let pointer = std::fs::read_to_string(folder.join(".git")).ok()?;
+    let mut git_dir = PathBuf::new();
+    for part in folder
+        .join(pointer.strip_prefix("gitdir:")?.trim())
+        .components()
+    {
+        match part {
+            Component::ParentDir => {
+                git_dir.pop();
+            }
+            part => git_dir.push(part),
+        }
+    }
+    let head = std::fs::read_to_string(git_dir.join("HEAD")).ok()?;
+    let worktrees = git_dir.parent()?;
+    let common = worktrees.parent()?;
+    let linked = head.starts_with("ref:")
+        && worktrees.file_name()? == "worktrees"
+        && common.file_name()? == ".git";
+    linked.then(|| common.parent().map(Path::to_path_buf))?
+}
+
+/// Whether the browser is on for a chat that works in `folder`: in the project of that folder, or of its main checkout.
+fn is_on(folder: &Path) -> bool {
+    let project = main_checkout(folder).unwrap_or_else(|| folder.to_path_buf());
+    lock(&APP).on.contains(&folder_key(&project))
+}
+
+/// The answer to a hook of a browser tool; `None` lets the call go on. `id` is the chat's, and `folder` the one it was
+/// bound with: without a folder the browser counts as off. `cut`: the body was too long to be read whole.
+pub fn hook(id: Option<&str>, folder: Option<&Path>, json: &Value, cut: bool) -> Option<Value> {
+    let after = matches!(
+        json["hook_event_name"].as_str(),
+        Some("PostToolUse" | "PostToolUseFailure")
+    );
+    if !after && !folder.is_some_and(is_on) {
+        return answer(&Verdict::Refuse(OFF), name_of(json), &json["tool_input"]);
+    }
+    let ports = lock(&APP).ports.clone();
     catch_unwind(AssertUnwindSafe(|| {
         let mut chats = lock(&CHATS);
         match id.filter(|id| !id.is_empty()) {
-            Some(id) => judge(chats.entry(id.to_string()).or_default(), json, cut),
-            None => judge(&mut Chat::default(), json, cut),
+            Some(id) => judge(chats.entry(id.to_string()).or_default(), json, cut, &ports),
+            None => judge(&mut Chat::default(), json, cut, &ports),
         }
     }))
     .unwrap_or_else(|_| {
         log::error!("the browser guard failed on a call: it asks instead of letting it run");
         answer(
             &unreadable(tool_of(json)),
-            tool_of(json),
+            name_of(json),
             &json["tool_input"],
         )
     })
 }
 
-/// The browser tool a hook is of, without its prefix; empty for any other.
-fn tool_of(json: &Value) -> &str {
-    let name = json["tool_name"]
+/// A tool's name, without the engine's server's.
+fn name_of(json: &Value) -> &str {
+    json["tool_name"]
         .as_str()
         .and_then(|name| name.strip_prefix(SERVER))
-        .unwrap_or_default();
-    if name == CLOSE {
-        "close"
-    } else {
-        name.strip_prefix("preview_").unwrap_or_default()
+        .unwrap_or_default()
+}
+
+/// The browser tool a hook is of, without its prefix; empty for any other.
+fn tool_of(json: &Value) -> &str {
+    match name_of(json) {
+        CLOSE => "close",
+        LIST => "list",
+        name => name.strip_prefix("preview_").unwrap_or_default(),
     }
 }
 
-fn judge(chat: &mut Chat, json: &Value, cut: bool) -> Option<Value> {
+fn judge(chat: &mut Chat, json: &Value, cut: bool, ports: &[u16]) -> Option<Value> {
     let tool = tool_of(json);
     let input = &json["tool_input"];
     let call = json["tool_use_id"].as_str();
@@ -151,6 +242,14 @@ fn judge(chat: &mut Chat, json: &Value, cut: bool) -> Option<Value> {
             } else {
                 verdict(chat, tool, input)
             };
+            // Every way to a page ends at its site: an address, a redirect, a click.
+            let verdict = match verdict {
+                Verdict::Ask {
+                    allows: Some((_, ref site)),
+                    ..
+                } if is_ours(site, ports) => Verdict::Refuse(OURS),
+                verdict => verdict,
+            };
             match &verdict {
                 // Where it ends up is for its reply to say: unknown until then.
                 Verdict::Run => lose(chat, tool, input),
@@ -167,20 +266,17 @@ fn judge(chat: &mut Chat, json: &Value, cut: bool) -> Option<Value> {
                 }
                 _ => {}
             }
-            answer(&verdict, tool, input)
+            answer(&verdict, name_of(json), input)
         }
     }
 }
 
 /// The hook's answer. The engine shows the reason alone for a tool that is no command: what the agent gives the tool
 /// stands under it, for the person to read.
-fn answer(verdict: &Verdict, tool: &str, input: &Value) -> Option<Value> {
+fn answer(verdict: &Verdict, name: &str, input: &Value) -> Option<Value> {
     let (decision, reason) = match verdict {
         Verdict::Run => return None,
-        Verdict::Refuse => (
-            "deny",
-            "dummyPlane's browser opens only http and https addresses.".to_string(),
-        ),
+        Verdict::Refuse(why) => ("deny", why.to_string()),
         Verdict::Ask {
             sentence, yours, ..
         } => {
@@ -189,7 +285,7 @@ fn answer(verdict: &Verdict, tool: &str, input: &Value) -> Option<Value> {
             } else {
                 String::new()
             };
-            let given = given(&format!("preview_{tool}"), input);
+            let given = given(name, input);
             ("ask", format!("{marker}{sentence}\n\n{given}"))
         }
     };
@@ -200,6 +296,14 @@ fn answer(verdict: &Verdict, tool: &str, input: &Value) -> Option<Value> {
             "permissionDecisionReason": reason,
         }
     }))
+}
+
+/// Whether a site is on a port of the app's own servers. On any host: a name can point at this PC, and nothing else is
+/// served on these.
+fn is_ours(site: &str, ports: &[u16]) -> bool {
+    site.rsplit_once(':')
+        .and_then(|(_, port)| port.parse().ok())
+        .is_some_and(|port| ports.contains(&port))
 }
 
 impl Chat {
@@ -215,6 +319,7 @@ impl Chat {
         self.target(input)
             .and_then(|id| self.tabs.get(&id).cloned())
             .unwrap_or_else(|| Tab {
+                opened: false,
                 profile: UNKNOWN.to_string(),
                 site: None,
             })
@@ -231,7 +336,8 @@ fn verdict(chat: &Chat, tool: &str, input: &Value) -> Verdict {
         return unreadable(tool);
     }
     match tool {
-        "status" | "resize" | "set_appearance" | "close" => Verdict::Run,
+        "status" | "list" | "resize" | "set_appearance" => Verdict::Run,
+        "close" => close(chat, input),
         "open" => open(chat, input),
         "navigate" => navigate(chat, input),
         "act" => act(chat, input),
@@ -240,6 +346,23 @@ fn verdict(chat: &Chat, tool: &str, input: &Value) -> Verdict {
             follow(chat, input)
         }
         _ => unreadable(tool),
+    }
+}
+
+/// A tab no agent opened may be one the person is writing in.
+fn close(chat: &Chat, input: &Value) -> Verdict {
+    let tab = chat.aimed(input);
+    if tab.opened {
+        return Verdict::Run;
+    }
+    let on = tab.site.map(|site| format!(", on {site}"));
+    Verdict::Ask {
+        sentence: format!(
+            "An agent wants to close a browser tab it did not open{}.",
+            on.unwrap_or_default()
+        ),
+        yours: true,
+        allows: None,
     }
 }
 
@@ -423,7 +546,7 @@ fn site_of(address: &str, tool: &str) -> Result<String, Verdict> {
                 .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
     });
     if scheme.is_some_and(|scheme| NOT_WEB.contains(&scheme)) {
-        return Err(Verdict::Refuse);
+        return Err(Verdict::Refuse(WEB_ONLY));
     }
     // `localhost:5173` reads as a scheme and is a host and a port.
     let host_and_port = lower
@@ -457,7 +580,7 @@ fn site_of(address: &str, tool: &str) -> Result<String, Verdict> {
         "https://"
     })?;
     if !matches!(url.scheme(), "http" | "https") {
-        return Err(Verdict::Refuse);
+        return Err(Verdict::Refuse(WEB_ONLY));
     }
     let local = url.host_str().is_some_and(|host| {
         let host = host.trim_end_matches('.');
@@ -594,7 +717,18 @@ fn ran(chat: &mut Chat, tool: &str, json: &Value, cut: bool) {
             .or_else(|| known(entry["openerTabId"].as_str()))
             .unwrap_or_else(|| UNKNOWN.to_string());
         let site = entry["url"].as_str().and_then(page_of);
-        chat.tabs.insert(id.to_string(), Tab { profile, site });
+        let opened = [Some(id), entry["openerTabId"].as_str()]
+            .into_iter()
+            .flatten()
+            .any(|id| chat.tabs.get(id).is_some_and(|tab| tab.opened));
+        chat.tabs.insert(
+            id.to_string(),
+            Tab {
+                opened,
+                profile,
+                site,
+            },
+        );
     }
     // The engine says it has no tab.
     if reply.get("tabId").is_some_and(Value::is_null) {
@@ -613,9 +747,11 @@ fn ran(chat: &mut Chat, tool: &str, json: &Value, cut: bool) {
         .or_else(|| reply["toolIcon"]["pageUrl"].as_str());
     let named = input["profileId"].as_str().filter(|_| tool == "open");
     let tab = chat.tabs.entry(id).or_insert_with(|| Tab {
+        opened: false,
         profile: UNKNOWN.to_string(),
         site: None,
     });
+    tab.opened |= made;
     if let Some(profile) = named {
         tab.profile = profile.to_string();
     } else if made && tab.profile == UNKNOWN {

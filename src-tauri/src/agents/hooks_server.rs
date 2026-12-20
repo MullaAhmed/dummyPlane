@@ -709,7 +709,8 @@ fn chat_guard_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u1
         Err(status) => return (status, None),
     };
     let decision = if browser_guard::reads(&json) {
-        browser_guard::hook(chat.as_deref(), &json, cut)
+        let folder = home.as_ref().map(|(_, folder)| folder.as_path());
+        browser_guard::hook(chat.as_deref(), folder, &json, cut)
     } else if cut || command_too_long(&json) {
         Some(pre_tool_use_unread(&json, false, false))
     } else {
@@ -1994,10 +1995,14 @@ mod tests {
     #[test]
     fn the_browser_calls_of_a_chat_are_read_before_and_after_they_run() {
         let (tx, _rx) = mpsc::channel();
-        let server = start(Arc::new(TestSink::new(tx))).unwrap();
+        let sink = Arc::new(TestSink::new(tx));
+        sink.chats.bind("n1", "browser-over-http", "/work/proj");
+        // The same word as the guard's own cases give: they share it.
+        browser_guard::engine_browser_projects(vec!["/work/proj".into()]);
+        let server = start(sink).unwrap();
         let url = server.chat_guard_url();
         let path = url.split_once(&format!(":{}", server.port)).unwrap().1;
-        let post = |event: &str| {
+        let post_as = |chat: &'static str, event: &str| {
             let body = json!({
                 "hook_event_name": event,
                 "tool_name": "mcp__t3-code__preview_open",
@@ -2006,9 +2011,14 @@ mod tests {
                 "tool_response": "{\"tabId\":\"t\",\"url\":\"http://localhost:5173/\"}",
             })
             .to_string();
-            let headers = [(CHAT_HEADER, "browser-over-http")];
+            let headers = [(CHAT_HEADER, chat)];
             exchange(server.port, "POST", path, &headers, body.as_bytes())
         };
+        let post = |event: &str| post_as("browser-over-http", event);
+        // A chat nobody bound has no browser.
+        let (status, body) = post_as("nobody", "PreToolUse");
+        assert_eq!(status, 200);
+        assert!(body.contains("The browser is off"), "{body}");
         let (status, body) = post("PreToolUse");
         assert_eq!(status, 200);
         // A site is a question a Decider may answer: no marker.

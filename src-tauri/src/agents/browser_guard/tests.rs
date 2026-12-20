@@ -1,5 +1,13 @@
 use super::*;
 
+/// The engine's port and the hook server's, as the cases have them.
+const PORTS: [u16; 2] = [50111, 50222];
+
+/// The app's word, the same in every case: they share it.
+fn switch_on() {
+    engine_browser_projects(vec!["/work/proj".into()]);
+}
+
 /// One chat's calls, as the engine's hooks post them (the shapes captured on the real engine).
 struct Calls {
     chat: Chat,
@@ -29,7 +37,7 @@ impl Calls {
             "tool_response": response,
             "tool_use_id": format!("toolu_{call}"),
         });
-        judge(&mut self.chat, &body, false)
+        judge(&mut self.chat, &body, false, &PORTS)
     }
 
     /// The question before a call: nothing, or (decision, who may say yes, sentence).
@@ -97,7 +105,7 @@ fn what_the_agent_gives_the_tool_stands_under_the_reason() {
         "tool_name": format!("{SERVER}preview_evaluate"),
         "tool_input": { "expression": "document.cookie" },
     });
-    let answer = judge(&mut calls.chat, &body, false).unwrap();
+    let answer = judge(&mut calls.chat, &body, false, &[]).unwrap();
     let reason = answer["hookSpecificOutput"]["permissionDecisionReason"]
         .as_str()
         .unwrap();
@@ -139,7 +147,7 @@ fn an_address_is_read_as_the_engine_completes_it() {
         "gopher://a",
     ] {
         assert!(
-            matches!(site_of(address, "open"), Err(Verdict::Refuse)),
+            matches!(site_of(address, "open"), Err(Verdict::Refuse(_))),
             "{address}"
         );
     }
@@ -366,10 +374,11 @@ fn a_tab_once_seen_never_passes_for_a_new_one() {
     calls.after("act", taken, icon("http://a.test/private"));
     // An answer too long to be read drops where the tabs are, and no more.
     let body = json!({ "hook_event_name": "PostToolUse", "tool_name": format!("{SERVER}preview_snapshot") });
-    judge(&mut calls.chat, &body, true);
+    judge(&mut calls.chat, &body, true, &[]);
     // So does the cap, for those the engine still lists.
     for n in 0..MOST_TABS {
         let tab = Tab {
+            opened: false,
             profile: OWN.to_string(),
             site: None,
         };
@@ -405,7 +414,7 @@ fn the_current_tab_follows_the_engines() {
         "tool_input": { "tabId": "t1" },
     });
     assert!(reads(&body));
-    assert_eq!(judge(&mut calls.chat, &body, false), None);
+    assert_eq!(judge(&mut calls.chat, &body, false, &[]), None);
     assert!(calls.before("snapshot", json!({})).unwrap().1);
 }
 
@@ -449,7 +458,9 @@ fn a_call_too_long_to_read_is_asked_and_the_hooks_answer_by_chat() {
         json!({ "hook_event_name": "PreToolUse", "tool_name": format!("{SERVER}preview_act") });
     assert!(reads(&long));
     assert!(!reads(&json!({ "tool_name": "Bash" })));
-    assert!(said(hook(Some("cut"), &long, true)).unwrap().1);
+    switch_on();
+    let on = Some(Path::new("/work/proj"));
+    assert!(said(hook(Some("cut"), on, &long, true)).unwrap().1);
     let open = |event: &str| {
         json!({
             "hook_event_name": event,
@@ -460,14 +471,146 @@ fn a_call_too_long_to_read_is_asked_and_the_hooks_answer_by_chat() {
         })
     };
     let id = Some("guard-by-chat");
-    assert!(hook(id, &open("PreToolUse"), false).is_some());
-    assert_eq!(hook(id, &open("PostToolUse"), false), None);
-    assert_eq!(hook(id, &open("PreToolUse"), false), None);
+    assert!(hook(id, on, &open("PreToolUse"), false).is_some());
+    assert_eq!(hook(id, on, &open("PostToolUse"), false), None);
+    assert_eq!(hook(id, on, &open("PreToolUse"), false), None);
     // The engine starts again: its tabs are gone, what was allowed stays.
     engine_started();
-    assert_eq!(hook(id, &open("PreToolUse"), false), None);
+    assert_eq!(hook(id, on, &open("PreToolUse"), false), None);
     // A chat that says nothing of itself is asked every time.
-    assert!(hook(None, &open("PreToolUse"), false).is_some());
-    assert_eq!(hook(None, &open("PostToolUse"), false), None);
-    assert!(hook(None, &open("PreToolUse"), false).is_some());
+    assert!(hook(None, on, &open("PreToolUse"), false).is_some());
+    assert_eq!(hook(None, on, &open("PostToolUse"), false), None);
+    assert!(hook(None, on, &open("PreToolUse"), false).is_some());
+}
+
+/// A PreToolUse of any tool of the engine's server, by its whole name.
+fn pre(name: &str, input: Value) -> Value {
+    json!({ "hook_event_name": "PreToolUse", "tool_name": format!("{SERVER}{name}"), "tool_input": input })
+}
+
+#[test]
+fn everything_is_refused_until_the_app_says_the_project_has_the_browser_on() {
+    switch_on();
+    for name in ["preview_open", "preview_status", LIST, CLOSE] {
+        let body = pre(name, json!({ "url": "a.test" }));
+        assert!(reads(&body), "{name}");
+        for folder in [None, Some(Path::new("/work/off"))] {
+            let (decision, _, why) = said(hook(Some("off"), folder, &body, false)).unwrap();
+            assert_eq!((decision.as_str(), why.as_str()), ("deny", OFF), "{name}");
+        }
+    }
+    // Refused though too long to be read, and never asked.
+    let long = pre("preview_act", json!({}));
+    assert_eq!(
+        said(hook(Some("off"), None, &long, true)).unwrap().0,
+        "deny"
+    );
+    let on = Some(Path::new("/work/proj/"));
+    assert_eq!(
+        hook(Some("off"), on, &pre("preview_status", json!({})), false),
+        None
+    );
+    assert_eq!(hook(Some("off"), on, &pre(LIST, json!({})), false), None);
+}
+
+#[test]
+fn folders_are_compared_as_the_app_compares_them() {
+    assert_eq!(
+        folder_key(Path::new("D:\\Work\\x\\")),
+        folder_key(Path::new("D:/Work/x"))
+    );
+    assert_eq!(
+        folder_key(Path::new("D:/WORK")) == folder_key(Path::new("d:/work")),
+        cfg!(windows)
+    );
+}
+
+#[test]
+fn a_chat_in_a_worktree_has_the_switch_of_its_main_checkout() {
+    let dir = tempfile::tempdir().unwrap();
+    let main = dir.path().join("main");
+    let tree = dir.path().join("tree");
+    let git_dir = main.join(".git").join("worktrees").join("tree");
+    std::fs::create_dir_all(&git_dir).unwrap();
+    std::fs::create_dir_all(&tree).unwrap();
+    std::fs::write(git_dir.join("HEAD"), "ref: refs/heads/topic\n").unwrap();
+    for pointer in [
+        git_dir.to_string_lossy().into_owned(),
+        "../main/.git/worktrees/tree".into(),
+    ] {
+        std::fs::write(tree.join(".git"), format!("gitdir: {pointer}\n")).unwrap();
+        assert_eq!(
+            main_checkout(&tree).map(|path| folder_key(&path)),
+            Some(folder_key(&main))
+        );
+    }
+    // On no branch it is a project of its own, and the main checkout has no pointer at all.
+    std::fs::write(git_dir.join("HEAD"), "0123456789abcdef\n").unwrap();
+    assert_eq!(main_checkout(&tree), None);
+    assert_eq!(main_checkout(&main), None);
+}
+
+#[test]
+fn the_apps_own_servers_are_no_site_by_any_name_or_road() {
+    let mut calls = Calls::new();
+    for url in [
+        "localhost:50111",
+        "http://127.0.0.1:50222/x",
+        "http://127.9.9.9:50111",
+        "http://[::1]:50111",
+        "http://0.0.0.0:50222",
+        "http://[::ffff:127.0.0.1]:50111",
+        "http://app.localhost:50111",
+        "http://a-name-for-this-pc.test:50111",
+    ] {
+        let (decision, _, why) = calls.before("open", json!({ "url": url })).unwrap();
+        assert_eq!((decision.as_str(), why.as_str()), ("deny", OURS), "{url}");
+    }
+    let port = json!({ "target": { "kind": "environment-port", "port": 50111 } });
+    assert_eq!(calls.before("navigate", port).unwrap().0, "deny");
+    let signed_in = json!({ "url": "localhost:50111", "profileId": "default" });
+    assert_eq!(calls.before("open", signed_in).unwrap().0, "deny");
+    // A redirect lands there: nothing is read or done on it.
+    calls.open("t1", "http://a.test/", "http://localhost:50111/");
+    for tool in ["snapshot", "evaluate"] {
+        let answer = calls.before(tool, json!({ "tabId": "t1" })).unwrap();
+        assert_eq!(answer.0, "deny", "{tool}");
+    }
+}
+
+#[test]
+fn closing_a_tab_the_agent_did_not_open_is_the_persons_to_allow() {
+    let mut calls = Calls::new();
+    calls.open("t1", "http://a.test/", "http://a.test/");
+    let signed_in =
+        json!({ "url": "http://a.test/", "profileId": "default", "reuseExistingTab": false });
+    calls.before("open", signed_in.clone());
+    calls.after("open", signed_in, status("t2", "http://a.test/"));
+    calls.before("status", json!({}));
+    calls.after(
+        "status",
+        json!({}),
+        json!(
+            json!({ "tabId": "t1", "url": "http://a.test/", "tabs": [
+            { "tabId": "popup", "url": "http://a.test/", "openerTabId": "t1" },
+            { "tabId": "theirs", "url": "http://a.test/mail", "owner": "human" },
+        ] })
+            .to_string()
+        ),
+    );
+    let mut close = |tab: &str| {
+        let body = pre(CLOSE, json!({ "tabId": tab }));
+        said(judge(&mut calls.chat, &body, false, &[]))
+    };
+    for own in ["t1", "t2", "popup"] {
+        assert_eq!(close(own), None, "{own}");
+    }
+    assert_eq!(
+        close("theirs"),
+        asks_you("An agent wants to close a browser tab it did not open, on a.test:80.")
+    );
+    assert_eq!(
+        close("never-seen"),
+        asks_you("An agent wants to close a browser tab it did not open.")
+    );
 }
