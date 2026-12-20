@@ -19,10 +19,14 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use super::browser_guard;
+use super::claude_settings;
 use super::delete_guard::GUARDED_TOOLS;
 use super::engine_tools;
+use super::extensions::{self, ExtensionChoice, Places};
+use super::extras::{self, ClaudeExtras, Pick};
 use super::hooks_server::{ASKED_TOOLS, CHAT_HEADER, manager_hook_url};
 use super::mode_gate;
+use super::presets::{self, Locate, PresetLaunch};
 use crate::skills::PLUGIN_NAME;
 
 /// What the engine sets in the environment of each chat's Claude: the chat's id.
@@ -32,6 +36,9 @@ const SPEC_FILE: &str = "kit.json";
 const SETTINGS_FILE: &str = "settings.json";
 const PROMPT_FILE: &str = "prompt.md";
 const PLUGIN_FOLDER: &str = "skills";
+const MCP_FILE: &str = "mcp.json";
+/// dummyPlane's own server, as settings and MCP files name it.
+const OWN_SERVER: &str = "dummyplane";
 /// What a kit may set besides denials: nothing else of what it brings is kept.
 const ADDABLE: [&str; 4] = [
     "skillOverrides",
@@ -39,6 +46,85 @@ const ADDABLE: [&str; 4] = [
     "disabledMcpjsonServers",
     "outputStyle",
 ];
+
+/// What a chat's person or spawner chose for it, as a terminal's launch takes it (`ClaudeLaunch`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Choices {
+    /// The chat's folder, which the names chosen are looked up in, and the profile's folder.
+    pub cwd: PathBuf,
+    pub config_dir: Option<PathBuf>,
+    pub extensions: Option<ExtensionChoice>,
+    pub extras: Option<Pick>,
+    pub preset: Option<PresetLaunch>,
+    pub output_style: Option<String>,
+}
+
+impl Choices {
+    /// Nothing chosen: the chat takes the project's kit.
+    pub fn is_none(&self) -> bool {
+        self.extensions.is_none()
+            && self.extras.as_ref().is_none_or(Pick::is_empty)
+            && self.preset.is_none()
+            && self.output_style.is_none()
+    }
+}
+
+/// What choices add to a kit.
+#[derive(Debug, Default, PartialEq)]
+pub struct Added {
+    /// Denials and switches of its settings file (`settings` keeps nothing else).
+    pub settings: Option<Value>,
+    /// The only MCP servers of this PC its chats take, besides the engine's (`--strict-mcp-config`).
+    pub servers: Option<Map<String, Value>>,
+    /// An answer style's rules, told last.
+    pub rules: Option<String>,
+}
+
+/// `choices` applied as `commands::agents::hooks_for` applies a terminal's: the preset's sets, the person's switches,
+/// the spawner's pick, the output style. An error names what cannot be applied: the chat does not start without it.
+pub fn applied(choices: &Choices, locate: Locate) -> Result<Added, String> {
+    let places = Places::of(&choices.cwd, choices.config_dir.as_deref())
+        .ok_or_else(|| "no Claude config folder".to_string())?;
+    let pick = choices.extras.as_ref().filter(|pick| !pick.is_empty());
+    let own = choices.extensions.as_ref();
+    let preset = choices
+        .preset
+        .as_ref()
+        .map(|preset| presets::for_claude(preset, pick, own, &places, locate))
+        .transpose()?;
+    let choice = preset.as_ref().map(|applied| &applied.choice).or(own);
+    let mut patch = choice.and_then(|choice| extensions::settings_patch(choice, &places));
+    let picked = match (preset.as_ref(), pick) {
+        (Some(preset), _) => ClaudeExtras {
+            settings: preset.settings.clone(),
+            servers: Some(preset.servers.clone()),
+            chrome: preset.chrome,
+        },
+        (None, Some(pick)) => extras::for_claude(pick, choice, &places)?,
+        (None, None) => ClaudeExtras::default(),
+    };
+    if let Some(more) = &picked.settings {
+        match patch.as_mut() {
+            Some(patch) => extensions::apply(patch, more),
+            None => patch = Some(more.clone()),
+        }
+    }
+    let style = extensions::applied_style(Some(&places), choices.output_style.as_deref());
+    Ok(Added {
+        settings: claude_settings::with_output_style(patch, style.named.as_deref()),
+        servers: picked.servers,
+        rules: style.rules,
+    })
+}
+
+/// What a kit's files hold besides the guard.
+#[derive(Debug, Default)]
+pub struct Composed {
+    pub prompt: String,
+    pub added: Option<Value>,
+    pub servers: Option<Map<String, Value>>,
+}
 
 /// The choices that make a kit, and name it. The instructions and the memory are not among them: they are rewritten
 /// in place.
@@ -49,6 +135,8 @@ pub struct KitSpec {
     pub manager: bool,
     /// The project whose memory and skills its chats read; none outside any project.
     pub project: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choices: Option<Choices>,
 }
 
 /// A written kit, for the interface to register: forward slashes, as the engine reads a line of launch arguments.
@@ -59,11 +147,18 @@ pub struct KitFiles {
     pub settings: String,
     pub prompt: String,
     pub plugins: String,
+    /// With a choice of MCP servers: the file that holds them, read alone.
+    pub mcp: Option<String>,
 }
 
 impl KitSpec {
     pub fn id(&self) -> String {
-        let choices = serde_json::to_vec(self).unwrap_or_default();
+        // A preset's instructions are words, not a choice: they are rewritten in place.
+        let mut named = self.clone();
+        if let Some(preset) = named.choices.as_mut().and_then(|c| c.preset.as_mut()) {
+            preset.instructions.clear();
+        }
+        let choices = serde_json::to_vec(&named).unwrap_or_default();
         let hex: String = Sha256::digest(choices)
             .iter()
             .take(8)
@@ -230,17 +325,40 @@ fn ensure_plugin(folder: &Path) -> io::Result<()> {
     put(&manifest, named.to_string().as_bytes())
 }
 
-/// Writes kit `spec` under `kits`. `prompt`: what its chats are told. The project's skills are copied into
-/// `plugin_folder` before this.
-pub fn write(kits: &Path, spec: &KitSpec, guard_url: &str, prompt: &str) -> io::Result<KitFiles> {
+/// Writes kit `spec` under `kits`, holding `composed`. The project's skills are copied into `plugin_folder` before
+/// this.
+pub fn write(
+    kits: &Path,
+    spec: &KitSpec,
+    guard_url: &str,
+    composed: &Composed,
+) -> io::Result<KitFiles> {
     let id = spec.id();
     let dir = kits.join(&id);
     fs::create_dir_all(&dir)?;
     let file = dir.join(SETTINGS_FILE);
-    put_settings(&file, &settings(guard_url, spec.manager, None), guard_url)?;
+    put_settings(
+        &file,
+        &settings(guard_url, spec.manager, composed.added.as_ref()),
+        guard_url,
+    )?;
+    let mcp = dir.join(MCP_FILE);
+    let mcp = match &composed.servers {
+        Some(servers) => {
+            // The engine hands every chat dummyPlane's own server itself.
+            let others: Map<String, Value> = servers
+                .iter()
+                .filter(|(name, _)| !name.eq_ignore_ascii_case(OWN_SERVER))
+                .map(|(name, server)| (name.clone(), server.clone()))
+                .collect();
+            put(&mcp, json!({ "mcpServers": others }).to_string().as_bytes())?;
+            Some(slashes(&mcp))
+        }
+        None => None,
+    };
     put(&dir.join(SPEC_FILE), &serde_json::to_vec(spec)?)?;
     let told = dir.join(PROMPT_FILE);
-    put_prompt(&told, prompt)?;
+    put_prompt(&told, &composed.prompt)?;
     let plugins = plugin_folder(kits, spec);
     ensure_plugin(&plugins)?;
     Ok(KitFiles {
@@ -248,15 +366,16 @@ pub fn write(kits: &Path, spec: &KitSpec, guard_url: &str, prompt: &str) -> io::
         settings: slashes(&file),
         prompt: slashes(&told),
         plugins: slashes(&plugins),
+        mcp,
     })
 }
 
-/// Writes every kit anew, before the engine starts; answers those written. `compose` gives a kit's prompt, its skills
-/// copied. An error means a settings file is left that holds an old address.
+/// Writes every kit anew, before the engine starts; answers those written. `compose` gives what a kit holds, its
+/// skills copied. An error means a settings file is left that holds an old address.
 pub fn rewrite_all(
     kits: &Path,
     guard_url: &str,
-    mut compose: impl FnMut(&KitSpec) -> String,
+    mut compose: impl FnMut(&KitSpec) -> Result<Composed, String>,
 ) -> Result<Vec<KitFiles>, String> {
     let wrong = |path: &Path, err: io::Error| format!("engine-failed: {}: {err}", path.display());
     let entries = match fs::read_dir(kits) {
@@ -276,7 +395,8 @@ pub fn rewrite_all(
                 if dir.file_name() != Some(spec.id().as_ref()) {
                     return Err(io::Error::other("its choices are not its name's"));
                 }
-                write(kits, &spec, guard_url, &compose(&spec))
+                let composed = compose(&spec).map_err(io::Error::other)?;
+                write(kits, &spec, guard_url, &composed)
             });
         match kit {
             Ok(kit) => written.push(kit),
@@ -393,6 +513,7 @@ mod tests {
         let spec = |manager, project: &str| KitSpec {
             manager,
             project: Some(project.into()),
+            choices: None,
         };
         assert_eq!(spec(false, "/a").id(), spec(false, "/a").id());
         assert_ne!(spec(false, "/a").id(), spec(false, "/b").id());
@@ -411,14 +532,15 @@ mod tests {
         let spec = KitSpec {
             manager: false,
             project: None,
+            choices: None,
         };
-        let first = write(kits, &spec, "http://127.0.0.1:1/g?t=old", "before").unwrap();
+        let first = write(kits, &spec, "http://127.0.0.1:1/g?t=old", &told("before")).unwrap();
         let broken = kits.join("dp-broken");
         fs::create_dir_all(&broken).unwrap();
         fs::write(broken.join(SPEC_FILE), "{").unwrap();
         fs::write(broken.join(SETTINGS_FILE), "{}").unwrap();
 
-        let written = rewrite_all(kits, "http://127.0.0.1:2/g?t=new", |_| "after".into());
+        let written = rewrite_all(kits, "http://127.0.0.1:2/g?t=new", |_| Ok(told("after")));
 
         assert_eq!(written.unwrap(), std::slice::from_ref(&first));
         assert!(
@@ -449,8 +571,9 @@ mod tests {
         let spec = KitSpec {
             manager: false,
             project: None,
+            choices: None,
         };
-        let kit = write(dir.path(), &spec, URL, "told").unwrap();
+        let kit = write(dir.path(), &spec, URL, &told("told")).unwrap();
         assert!(
             Path::new(&kit.plugins)
                 .join(".claude-plugin/plugin.json")
@@ -468,6 +591,134 @@ mod tests {
                         .extension()
                         .is_some_and(|ext| ext == "partial")
                 })
+        );
+    }
+
+    fn told(prompt: &str) -> Composed {
+        Composed {
+            prompt: prompt.into(),
+            ..Composed::default()
+        }
+    }
+
+    #[test]
+    fn a_kit_whose_choice_cannot_be_applied_is_left_without_settings_and_the_others_are_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let kits = dir.path();
+        let spec = |project: &str| KitSpec {
+            manager: false,
+            project: Some(project.into()),
+            choices: None,
+        };
+        let old = "http://127.0.0.1:1/g?t=old";
+        let good = write(kits, &spec("/good"), old, &told("before")).unwrap();
+        let gone = write(kits, &spec("/gone"), old, &told("before")).unwrap();
+
+        let written = rewrite_all(kits, "http://127.0.0.1:2/g?t=new", |kit| {
+            if kit.project == spec("/gone").project {
+                return Err("its plugin is gone".into());
+            }
+            Ok(told("after"))
+        });
+
+        assert_eq!(written.unwrap(), std::slice::from_ref(&good));
+        assert!(!Path::new(&gone.settings).exists());
+        assert!(
+            fs::read_to_string(&good.settings)
+                .unwrap()
+                .contains("t=new")
+        );
+    }
+
+    #[test]
+    fn every_key_choices_write_is_one_the_settings_keep() {
+        let dir = tempfile::tempdir().unwrap();
+        let choices = Choices {
+            cwd: dir.path().join("work"),
+            config_dir: Some(dir.path().join("claude")),
+            extensions: Some(ExtensionChoice {
+                skills_off: vec!["review".into()],
+                agents_off: vec!["scout".into()],
+                mcp_off: vec!["tracker".into()],
+                plugins: [("tools@market".to_string(), false)].into(),
+            }),
+            ..Choices::default()
+        };
+        let added = applied(&choices, &|_| None).unwrap().settings.unwrap();
+        let kept = settings(URL, false, Some(&added));
+        for (key, value) in added.as_object().unwrap() {
+            if key == "permissions" {
+                assert_eq!(
+                    value.as_object().unwrap().keys().collect::<Vec<_>>(),
+                    ["deny"]
+                );
+                let deny = kept["permissions"]["deny"].as_array().unwrap();
+                for rule in value["deny"].as_array().unwrap() {
+                    assert!(deny.contains(rule), "{rule}");
+                }
+            } else {
+                assert_eq!(&kept[key], value, "{key}");
+            }
+        }
+    }
+
+    #[test]
+    fn choices_name_the_kit_and_a_preset_s_words_do_not() {
+        let spec = |skills: &[&str], words: &str| KitSpec {
+            manager: false,
+            project: None,
+            choices: Some(Choices {
+                preset: Some(PresetLaunch {
+                    id: "p".into(),
+                    skills: skills.iter().map(|s| (*s).into()).collect(),
+                    instructions: words.into(),
+                    ..PresetLaunch::default()
+                }),
+                ..Choices::default()
+            }),
+        };
+        assert_eq!(spec(&["a"], "one").id(), spec(&["a"], "two").id());
+        assert_ne!(spec(&["a"], "one").id(), spec(&["b"], "one").id());
+        assert!(Choices::default().is_none());
+    }
+
+    #[test]
+    fn a_person_s_switches_reach_the_settings_and_a_choice_of_servers_is_read_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let choices = Choices {
+            cwd: dir.path().join("work"),
+            config_dir: Some(dir.path().join("claude")),
+            extensions: Some(ExtensionChoice {
+                skills_off: vec!["review".into()],
+                mcp_off: vec!["tracker".into()],
+                ..ExtensionChoice::default()
+            }),
+            ..Choices::default()
+        };
+        let added = applied(&choices, &|_| None).unwrap();
+        let spec = KitSpec {
+            manager: false,
+            project: None,
+            choices: Some(choices),
+        };
+        let composed = Composed {
+            added: added.settings,
+            servers: Some(Map::from_iter([
+                ("dummyplane".to_string(), json!({})),
+                ("docs".to_string(), json!({ "command": "docs" })),
+            ])),
+            ..Composed::default()
+        };
+        let kit = write(dir.path(), &spec, URL, &composed).unwrap();
+        let written: Value = serde_json::from_slice(&fs::read(&kit.settings).unwrap()).unwrap();
+        assert_eq!(written["skillOverrides"]["review"], "off");
+        let deny = written["permissions"]["deny"].as_array().unwrap();
+        assert!(deny.contains(&json!("mcp__tracker")), "{deny:?}");
+        assert_eq!(written["hooks"], settings(URL, false, None)["hooks"]);
+        let servers: Value = serde_json::from_slice(&fs::read(kit.mcp.unwrap()).unwrap()).unwrap();
+        assert_eq!(
+            servers,
+            json!({ "mcpServers": { "docs": { "command": "docs" } } })
         );
     }
 

@@ -10,15 +10,15 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
-use crate::agents::chat_kit::{self, KitFiles, KitSpec};
+use crate::agents::chat_kit::{self, Choices, Composed, KitFiles, KitSpec};
 use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits, Missed};
 use crate::agents::engine_fetch::{Depot, Pinned, Progress};
 use crate::agents::extensions::{self, Places};
 use crate::agents::mode_gate::Held;
-use crate::agents::prompts;
+use crate::agents::{presets, prompts};
 use crate::commands::agents::AgentState;
 use crate::db::Db;
-use crate::pty::shell::Role;
+use crate::pty::shell::{Role, which_locate};
 use crate::{memory, skills};
 
 /// The environment variable that points at an engine to run instead of the one in the data folder.
@@ -56,40 +56,65 @@ fn kits_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(data_dir(app)?.join("engine").join("kits"))
 }
 
-/// What a chat of `project` is told: its role, then the memory as a new session reads it (`crate::memory`).
-fn told(app: &AppHandle, manager: bool, project: Option<&Path>) -> String {
-    let role = if manager { Role::Manager } else { Role::Agent };
+/// What a chat is told: its role and its preset's instructions, then the memory as a new session reads it
+/// (`crate::memory`), then an answer style's rules.
+fn told(app: &AppHandle, spec: &KitSpec, rules: Option<&str>) -> String {
+    let role = role_of(spec.manager);
     let global = app
         .try_state::<Db>()
         .and_then(|db| db.with(|conn| Ok(memory::global_instructions(conn))).ok())
         .unwrap_or_default();
-    let block = match project {
+    let block = match spec.project.as_deref() {
         Some(project) => memory::block_of(project, &global),
         None => memory::launch_block(&global, "", &[]),
     };
-    let prompt = format!("{}\n\n{CHAT_NOTE}", prompts::for_role(role));
-    memory::with_block(&prompt, block.as_deref())
+    let preset = spec.choices.as_ref().and_then(|c| c.preset.as_ref());
+    let prompt = format!(
+        "{}\n\n{CHAT_NOTE}",
+        presets::prompt(
+            prompts::for_role(role),
+            preset.filter(|_| role == Role::Agent)
+        )
+    );
+    extensions::with_answer_style(&memory::with_block(&prompt, block.as_deref()), rules)
 }
 
-/// Copies the project's own skills into the kit's plugin folder (`skills::session_plugin`), but those the user turned
-/// off. A Manager follows no skill. The folder itself is there either way (`chat_kit::write`).
-fn copy_skills(kits: &Path, spec: &KitSpec) {
+fn role_of(manager: bool) -> Role {
+    if manager { Role::Manager } else { Role::Agent }
+}
+
+/// Copies the project's own skills into the kit's plugin folder (`skills::session_plugin`), but those switched off. A
+/// Manager follows no skill. The folder itself is there either way (`chat_kit::write`).
+fn copy_skills(kits: &Path, spec: &KitSpec, added: Option<&Value>) {
     let Some(project) = spec.project.as_deref().filter(|_| !spec.manager) else {
         return;
     };
-    let overrides = Places::of(project, None)
+    let mut overrides = Places::of(project, None)
         .map(|places| extensions::skill_overrides(&places))
         .unwrap_or_default();
+    if let Some(Value::Object(patch)) = added.and_then(|a| a.get("skillOverrides")) {
+        overrides.extend(patch.clone());
+    }
     let on = |id: &str| overrides.get(id).and_then(Value::as_str) != Some("off");
     if let Err(err) = skills::session_plugin(&kits.join(spec.id()), "skills", project, on) {
         log::error!("skills of the kit {} not copied: {err}", spec.id());
     }
 }
 
-/// What a kit's chats are told, its skills copied on the way.
-fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec) -> String {
-    copy_skills(kits, spec);
-    told(app, spec.manager, spec.project.as_deref())
+/// What a kit's files hold besides the guard: its choices applied, its skills copied on the way, what it is told. A
+/// Manager keeps its own setup, as in a terminal.
+fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec) -> Result<Composed, String> {
+    let choices = spec.choices.as_ref().filter(|_| !spec.manager);
+    let added = choices
+        .map(|choices| chat_kit::applied(choices, &which_locate))
+        .transpose()?
+        .unwrap_or_default();
+    copy_skills(kits, spec, added.settings.as_ref());
+    Ok(Composed {
+        prompt: told(app, spec, added.rules.as_deref()),
+        added: added.settings,
+        servers: added.servers,
+    })
 }
 
 /// Where the engine's chats ask the guard, this run.
@@ -107,7 +132,10 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         .ok_or("engine-failed: dummyPlane's tool server is not running")?;
     let app_exe = std::env::current_exe()
         .map_err(|err| format!("engine-failed: the app's own program is unknown: {err}"))?;
-    let exe_override = std::env::var_os(EXE_VARIABLE).map(PathBuf::from);
+    let exe_override = crate::agents::engine_fetch::pointed_at(
+        std::env::var_os(EXE_VARIABLE),
+        cfg!(debug_assertions),
+    );
     let engine_dir = match app.state::<Depot>().installed(pinned) {
         Some(folder) => folder,
         None if exe_override.is_some() => PathBuf::new(),
@@ -122,7 +150,15 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         exe_override,
         mcp_url,
         guard_url,
-        default_prompt: told(app, false, None),
+        default_prompt: told(
+            app,
+            &KitSpec {
+                manager: false,
+                project: None,
+                choices: None,
+            },
+            None,
+        ),
         bridge_exe: bridge_next_to(&app_exe),
     })
 }
@@ -193,6 +229,7 @@ pub async fn engine_chat_kit(
     node_id: String,
     cwd: String,
     manager: bool,
+    choices: Option<Choices>,
 ) -> Result<KitFiles, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let project = app.try_state::<Db>().and_then(|db| {
@@ -200,10 +237,21 @@ pub async fn engine_chat_kit(
                 .ok()
                 .flatten()
         });
-        let spec = KitSpec { manager, project };
+        let choices = choices
+            .filter(|choices| !choices.is_none())
+            .map(|choices| Choices {
+                cwd: cwd.into(),
+                ..choices
+            });
+        let spec = KitSpec {
+            manager,
+            project,
+            choices,
+        };
         let kits = kits_dir(&app)?;
-        let prompt = composed(&app, &kits, &spec);
-        chat_kit::write(&kits, &spec, &guard_url(&app)?, &prompt)
+        let composed = composed(&app, &kits, &spec)
+            .map_err(|err| format!("engine-failed: the chat's choices: {err}"))?;
+        chat_kit::write(&kits, &spec, &guard_url(&app)?, &composed)
             .map_err(|err| format!("engine-failed: the chat's kit: {err}"))
     })
     .await

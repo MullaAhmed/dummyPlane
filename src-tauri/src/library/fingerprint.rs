@@ -7,6 +7,7 @@ use std::path::Path;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use super::setup::Piece;
 use super::{Held, HeldWhy, Kind};
 
 /// What one check reads of a folder at most.
@@ -46,6 +47,9 @@ pub struct Part {
     pub digest: String,
     /// A folder's files, from that folder.
     pub files: Vec<String>,
+    /// What an approval keeps of it: each file, or the setting.
+    #[serde(skip)]
+    pub pieces: Vec<Piece>,
 }
 
 /// A folder's files with the SHA-256 of each, sorted by path.
@@ -55,6 +59,16 @@ pub struct Folder {
 }
 
 impl Folder {
+    /// Each file as a piece, the folder being at `path`.
+    pub fn pieces(&self, path: &str) -> Vec<Piece> {
+        let piece = |(file, digest): &(String, String)| Piece {
+            path: format!("{path}/{file}"),
+            entry: String::new(),
+            digest: digest.clone(),
+        };
+        self.files.iter().map(piece).collect()
+    }
+
     /// One digest for all of it: each path and each file's bytes.
     pub fn digest(&self) -> String {
         let mut hasher = Sha256::new();
@@ -72,7 +86,25 @@ pub fn sha256(bytes: &[u8]) -> String {
     hex(hasher)
 }
 
-fn hex(hasher: Sha256) -> String {
+/// The SHA-256 of a file's content. A text's line endings do not count: git writes them one way or the other as it checks
+/// a file out, and the same file would read as another in the next worktree.
+pub fn content(bytes: &[u8]) -> String {
+    if bytes.contains(&0) || !bytes.contains(&b'\r') {
+        return sha256(bytes);
+    }
+    let mut hasher = Sha256::new();
+    let mut from = 0;
+    for (at, pair) in bytes.windows(2).enumerate() {
+        if pair == b"\r\n" {
+            hasher.update(&bytes[from..at]);
+            from = at + 1;
+        }
+    }
+    hasher.update(&bytes[from..]);
+    hex(hasher)
+}
+
+pub(super) fn hex(hasher: Sha256) -> String {
     hasher
         .finalize()
         .iter()
@@ -81,14 +113,14 @@ fn hex(hasher: Sha256) -> String {
 }
 
 /// A text with its length before it: two texts side by side can never read as two others.
-fn frame(hasher: &mut Sha256, text: &str) {
+pub(super) fn frame(hasher: &mut Sha256, text: &str) {
     hasher.update((text.len() as u64).to_le_bytes());
     hasher.update(text.as_bytes());
 }
 
-/// The SHA-256 of one file, read whole; held past what one check reads.
+/// The digest of one file's content, read whole; held past what one check reads.
 pub fn file(path: &Path, shown: &str) -> Result<String, Held> {
-    read_within(path, shown, MAX_BYTES).map(|bytes| sha256(&bytes))
+    read_within(path, shown, MAX_BYTES).map(|bytes| content(&bytes))
 }
 
 /// The bytes of a regular file of at most `max` of them.
@@ -181,7 +213,8 @@ impl Walk<'_> {
                 _ => held,
             })?;
             self.left -= bytes.len() as u64;
-            self.files.push((format!("{prefix}{name}"), sha256(&bytes)));
+            self.files
+                .push((format!("{prefix}{name}"), content(&bytes)));
         }
         Ok(())
     }

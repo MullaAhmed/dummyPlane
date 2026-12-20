@@ -6,8 +6,9 @@ import { describe, expect, it, vi } from "vitest";
 vi.setConfig({ testTimeout: 90_000 });
 
 /*
- * Nothing of the Library may reach an agent: not its tools (they run in this very window), not a launch, not a mission.
- * The day the user can approve an item, what approves it lives in this folder too, so this stays true of it.
+ * Nothing of the Library may reach an agent: not its tools (they run in this very window), not a start, a mission, the
+ * Decider, a dialog's answer, nor an undo. What approves, declines or saves as the user lives in this folder, so a path
+ * to it would let an agent approve what it wrote (docs/design/library.md, "Why an agent cannot approve").
  */
 
 const SRC = resolve(__dirname, "..");
@@ -41,16 +42,72 @@ function reachedFrom(entry: string): string[] {
   return [...seen];
 }
 
+/** Where an agent, or the app on its own, starts something. */
+const ENTRIES = [
+  "mcp/router.ts",
+  "nodes/terminal/session.ts",
+  "engine/chatSession.ts",
+  "engine/chatAnswers.ts",
+  "engine/together/tools.ts",
+  "mission/launch.ts",
+  "mission/manager.ts",
+  "autonomy/decider.ts",
+  "autonomy/dispatch.ts",
+  "agents/dialogs.ts",
+  "agents/answeredDialogs.ts",
+  "agents/sceneUndo.ts",
+  "kanban/undoable.ts",
+  "suggestions/accept.ts",
+  "settings/sections.tsx",
+];
+
+/**
+ * The screens that may hold what decides as the user, each for a press of theirs. Add one only when it is drawn by a person's
+ * click and no agent's tool can press it.
+ */
+const SCREENS: Record<string, string[]> = {
+  "library/approve.ts": [],
+  "library/mine.ts": ["App.tsx", "studio/CodeWorkspace.tsx", "studio/QuitPrompt.tsx"],
+  "library/setupStore.ts": [],
+};
+
 describe("what agents can reach", () => {
-  it.each(["mcp/router.ts", "nodes/terminal/session.ts", "engine/chatSession.ts", "mission/launch.ts"])("%s leads to nothing of the Library", (entry) => {
-    const reached = reachedFrom(entry);
-    // It does follow them: else this would pass on nothing.
-    expect(reached.length).toBeGreaterThan(50);
-    expect(reached.filter((file) => file.startsWith("library/"))).toEqual([]);
+  it.each(ENTRIES)("%s leads to nothing of the Library", (entry) => {
+    expect(files).toContain(entry);
+    expect(reachedFrom(entry).filter((file) => file.startsWith("library/"))).toEqual([]);
   });
 
-  it("names the Library's commands in one file only", () => {
+  it("does follow the imports", () => {
+    // Else the above would pass on nothing.
+    expect(reachedFrom("mcp/router.ts").length).toBeGreaterThan(500);
+    expect(reachedFrom("App.tsx")).toContain("library/mine.ts");
+  });
+
+  it("names the Library's commands in its own folder only", () => {
     const naming = [...files].filter((file) => /["'`]library_/.test(textOf(file)));
-    expect(naming).toEqual(["library/ipc.ts"]);
+    expect(naming.sort()).toEqual(["library/approve.ts", "library/ipc.ts", "library/mine.ts"]);
+  });
+
+  it("is told of every screen that decides as the user", () => {
+    for (const [module, screens] of Object.entries(SCREENS)) {
+      const importers = [...files].filter((file) => !file.startsWith("library/") && named(file).includes(module));
+      expect(importers.sort(), module).toEqual(screens);
+    }
+  });
+
+  it("is told of every screen that saves as the user through what the root gives", () => {
+    const using = (name: RegExp) => [...files].filter((file) => !file.startsWith("library/") && name.test(textOf(file))).sort();
+    expect(using(/\buseUserActs\b/)).toEqual(["plugins/useRunPlugin.ts", "settings/userActs.ts", "skills/SkillsSection.tsx"]);
+    expect(using(/\buseRunPlugin\b/)).toEqual(["plugins/PluginPage.tsx", "plugins/parts.tsx", "plugins/useRunPlugin.ts"]);
+    // What such a save writes is what the user typed, or was shown in the editor: nobody else fills either.
+    expect(using(/\beditFile\(/)).toEqual(["studio/CodeWorkspace.tsx", "studio/studioStore.ts"]);
+    expect(using(/\bkeepUnsavedSkill\(/)).toEqual(["skills/SkillsSection.tsx"]);
+  });
+
+  it("gives Settings the plain acts unless the app's root says otherwise", () => {
+    // Settings is reached from the tools: what it finds by itself must approve nothing.
+    expect(textOf("settings/userActs.ts")).toContain("createContext<UserActs>({ writeSkill: writeProjectSkill, copySkill: copyProjectSkill, runPlugin: runPluginAction })");
+    const giving = [...files].filter((file) => /<UserActs value=/.test(textOf(file)));
+    expect(giving).toEqual(["App.tsx"]);
   });
 });

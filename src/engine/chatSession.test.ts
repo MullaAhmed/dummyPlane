@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   ensureEngine: vi.fn(),
   ensureProject: vi.fn(),
   workplaceOf: vi.fn(),
+  chatKit: vi.fn(),
 }));
 vi.mock("@/ipc/engine", () => ({
   engineStart: mocks.engineStart,
@@ -17,7 +18,7 @@ vi.mock("@/ipc/engine", () => ({
   engineUnbindChat: mocks.engineUnbindChat,
 }));
 vi.mock("./workplace", () => ({ workplaceOf: mocks.workplaceOf }));
-vi.mock("./engine", () => ({ ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, chatKit: () => Promise.resolve("claudeAgent"), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
+vi.mock("./engine", () => ({ ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, chatKit: mocks.chatKit, modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
 
 /** The session and the store it writes to: both fresh for each test, as the session keeps its chats in module state. */
 let session: typeof import("./chatSession");
@@ -157,6 +158,7 @@ beforeEach(async () => {
   order = [];
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.ensureProject.mockResolvedValue("p1");
+  mocks.chatKit.mockResolvedValue("claudeAgent");
   mocks.workplaceOf.mockImplementation(async (cwd: string) => ({ project: cwd, worktree: null }));
   mocks.engineBindChat.mockImplementation(async () => {
     order.push("bind");
@@ -381,6 +383,35 @@ describe("openChat", () => {
     expect(connection.calls).toEqual([]);
   });
 
+  it("says the engine is removed until a message asks for it again, and sends that message once it can", async () => {
+    await openedKnown();
+    const { engineLink } = await import("./link");
+    // As `removeEngine` leaves an open chat.
+    engineLink.release();
+    store.chatStore.getState().setLink("n1", { state: "removed" });
+    store.chatStore.getState().setDraft("n1", "hello again");
+    const connection = new FakeConnection();
+    mocks.ensureEngine.mockClear().mockResolvedValue(connection);
+    const sent = session.sendDraft("n1");
+    expect(link()?.state).not.toBe("removed");
+    await vi.waitFor(() => expect(connection.streams).toHaveLength(1));
+    connection.streams[0].emit(SNAPSHOT);
+    await expect(sent).resolves.toBe(true);
+    expect(mocks.ensureEngine).toHaveBeenCalled();
+    expect(userTexts()).toEqual(["hello again"]);
+  });
+
+  it("never says removed of an engine that was merely lost", async () => {
+    const connection = await openedKnown();
+    const seen: string[] = [];
+    const unhear = store.chatStore.subscribe((state) => seen.push(state.links.n1?.state ?? ""));
+    mocks.ensureEngine.mockRejectedValue(new Error("engine-failed: gone"));
+    connection.fireClose();
+    await vi.waitFor(() => expect(link()?.state).toBe("error"));
+    unhear();
+    expect(seen).not.toContain("removed");
+  });
+
   it("opens a new chat again after a loss, its thread still not launched", async () => {
     const connection = await openedNew();
     const again = new FakeConnection();
@@ -592,6 +623,15 @@ describe("sendChat", () => {
     await expect(session.sendChat("n1", "hello")).resolves.toBe(true);
     expect(connection.launches()).toHaveLength(2);
     expect(userTexts()).toEqual(["hello"]);
+  });
+
+  it("launches nothing without its kit, and gives the message back with the reason", async () => {
+    const connection = await openedNew();
+    mocks.chatKit.mockRejectedValue(new Error("engine-failed: the chat's choices: its plugin is gone"));
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(false);
+    expect(connection.launches()).toEqual([]);
+    expect(userTexts()).toEqual([]);
+    expect(chat().errors).toEqual(["engine-failed: the chat's choices: its plugin is gone"]);
   });
 
   it("takes a message back and says why when its dispatch fails", async () => {

@@ -1,20 +1,21 @@
 //! The project's Library (`crate::library`), for the user's own screens: its list, sharing one of their items, taking one
-//! out, and an export. No agent tool calls any of these, and nothing here puts an item in use.
+//! out, and an export. No agent tool calls any of these, and nothing here approves anything (`super::approval` does).
 
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use super::notes::{blocking, project_root};
 use crate::agents::extensions::{self, Places};
 use crate::db::Db;
 use crate::error::AppResult;
 use crate::library::acts::{self, Chosen, Shared};
+use crate::library::approvals::Approvals;
 use crate::library::parts::At;
 use crate::library::share::{Notes, Own};
 use crate::library::shelf::{Item, Shelf};
-use crate::library::{ItemRef, Kind};
+use crate::library::{ItemRef, Kind, before, waiting};
 
 /// The profile folder of an account, checked; none: the default account.
 fn profile_of(config_dir: Option<&str>) -> AppResult<Option<PathBuf>> {
@@ -46,6 +47,7 @@ pub struct ExportPreview {
 /// Every item of the project's Library, by kind then key.
 #[tauri::command]
 pub async fn library_list(
+    app: AppHandle,
     db: State<'_, Db>,
     project_id: String,
     config_dir: Option<String>,
@@ -53,6 +55,9 @@ pub async fn library_list(
     let root = project_root(&db, &project_id)?;
     let profile = profile_of(config_dir.as_deref())?;
     blocking(move || {
+        let (approvals, db) = (app.state::<Approvals>(), app.state::<Db>());
+        before::settle(&approvals, &db, &project_id);
+        let (known, _) = approvals.of(&db, &project_id);
         let places = places_of(&root, profile.as_deref());
         let version = |id: &str| extensions::installed_version(places.as_ref()?, id);
         let mut items = Shelf::new(At {
@@ -70,6 +75,9 @@ pub async fn library_list(
             for item in &mut items {
                 item.on_this_pc(&installed);
             }
+        }
+        for item in &mut items {
+            item.approval = waiting::approval(item, &known);
         }
         Ok(items)
     })

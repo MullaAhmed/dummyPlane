@@ -44,7 +44,7 @@ beforeEach(async () => {
     if (cmd === "studio_tree") return { entries, truncated: treeIsCut };
     if (cmd === "studio_read") return { text: fileText, version: "v1" };
     if (cmd === "studio_version") return disk;
-    if (cmd === "studio_write") return { status: "saved", version: "v2" };
+    if (cmd === "studio_write" || cmd === "library_save_file") return { status: "saved", version: "v2" };
     return undefined;
   });
   studioStore.setState({ project: null, tabsFor: null, tabs: [], active: null, parked: {}, pendingLine: null, quitting: false });
@@ -94,8 +94,9 @@ it("browses the tree, edits a file, saves it with Ctrl+S and previews Markdown s
   await act(async () => editFile("docs/guide.md", "# Guide\nedited\n"));
   expect(modal().querySelector('[data-tab="docs/guide.md"] [data-dirty]')).not.toBeNull();
   await act(async () => modal().dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true })));
-  await vi.waitFor(() => expect(calls.some((c) => c.cmd === "studio_write")).toBe(true));
-  expect(calls.find((c) => c.cmd === "studio_write")?.args).toMatchObject({ projectId: "p1", path: "docs/guide.md", content: "# Guide\nedited\n", expected: "v1" });
+  // As the user's own save, over the version the editor was filled from.
+  await vi.waitFor(() => expect(calls.some((c) => c.cmd === "library_save_file")).toBe(true));
+  expect(calls.find((c) => c.cmd === "library_save_file")?.args).toMatchObject({ projectId: "p1", path: "docs/guide.md", content: "# Guide\nedited\n", expected: "v1" });
   await vi.waitFor(() => expect(modal().querySelector("[data-dirty]")).toBeNull());
 
   await act(async () => editFile("docs/guide.md", "# Guide\n<script>alert(1)</script>\n"));
@@ -202,7 +203,7 @@ it("warns when a file with unsaved changes moved on the disk, and overwrites onl
   disk = "agent";
   await act(async () => window.dispatchEvent(new Event("focus")));
   await vi.waitFor(() => expect(modal().querySelector('[role="alert"]')?.textContent).toContain("changed on disk"));
-  expect(calls.some((c) => c.cmd === "studio_write")).toBe(false);
+  expect(calls.some((c) => c.cmd === "studio_write" || c.cmd === "library_save_file")).toBe(false);
   await click([...modal().querySelectorAll("button")].find((b) => b.textContent === "Keep mine (loses the disk's)")!);
   await vi.waitFor(() => expect(calls.find((c) => c.cmd === "studio_write")?.args).toMatchObject({ content: "mine", expected: "agent" }));
 });
@@ -223,7 +224,7 @@ it("compares the buffer with the disk before anything is lost: what each side ha
   expect(rows.filter((r) => r.dataset.diffLine === "add").map((r) => r.textContent)).toEqual([expect.stringContaining("mine")]);
   // Long unchanged runs fold into one row that counts them.
   expect(rows[0].textContent).toBe("6 unchanged lines");
-  expect(calls.some((c) => c.cmd === "studio_write")).toBe(false);
+  expect(calls.some((c) => c.cmd === "studio_write" || c.cmd === "library_save_file")).toBe(false);
   expect(studioStore.getState().tabs[0].session.getState().draft).toContain("mine");
   // The button turns into its own undo; the bar stays for the choice.
   const toggle = [...modal().querySelectorAll("button")].find((b) => b.textContent === "Hide the comparison")!;
@@ -250,7 +251,7 @@ it("leaves Ctrl+S to a dialog over the workspace", async () => {
   document.body.append(dialog);
   await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true })));
   dialog.remove();
-  expect(calls.some((c) => c.cmd === "studio_write")).toBe(false);
+  expect(calls.some((c) => c.cmd === "studio_write" || c.cmd === "library_save_file")).toBe(false);
 });
 
 it("lays the discard bar over the editor's top edge: the code under the pointer does not move down", async () => {

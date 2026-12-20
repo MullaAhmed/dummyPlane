@@ -231,7 +231,7 @@ describe("projectIn", () => {
 });
 
 describe("kits", () => {
-  const kit = (instanceId: string) => ({ instanceId, settings: `C:/k/${instanceId}/settings.json`, prompt: `C:/k/${instanceId}/prompt.md`, plugins: `C:/k/${instanceId}/skills` });
+  const kit = (instanceId: string) => ({ instanceId, settings: `C:/k/${instanceId}/settings.json`, prompt: `C:/k/${instanceId}/prompt.md`, plugins: `C:/k/${instanceId}/skills`, mcp: null });
   const thread = (id: string, instanceId: string) => ({ id, modelSelection: { instanceId } });
 
   it("registers the kits written at the start, and removes only those no thread is on, archived ones included", async () => {
@@ -272,6 +272,13 @@ describe("kits", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(JSON.stringify(connection.calls)).not.toContain('"remove"');
     expect(mocks.engineSweepKits).not.toHaveBeenCalled();
+  });
+
+  it("reads a choice of MCP servers alone, and hands the card's choices to the kit writer", async () => {
+    expect(engine.kitArgs({ ...kit("dp-1"), mcp: "C:/k/dp-1/mcp.json" })).toContain("--mcp-config C:/k/dp-1/mcp.json --strict-mcp-config");
+    mocks.engineChatKit.mockResolvedValue(kit("dp-2"));
+    await engine.chatKit(new FakeConnection(), "node", "C:/code", false, { extensions: { skillsOff: ["review"] } as never });
+    expect(mocks.engineChatKit).toHaveBeenCalledWith("node", "C:/code", false, { extensions: { skillsOff: ["review"] } });
   });
 
   it("registers a launch's kit once, and again when its arguments change", async () => {

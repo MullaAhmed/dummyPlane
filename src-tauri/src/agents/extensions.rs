@@ -119,7 +119,7 @@ pub struct ClaudeExtensions {
 }
 
 /// One terminal's changes to the user's setup; empty changes nothing.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ExtensionChoice {
     pub skills_off: Vec<String>,
