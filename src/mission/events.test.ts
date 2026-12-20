@@ -16,9 +16,13 @@ import { flagMissionCard, reassignMissionCard } from "@/kanban/fleetBoards";
 import { installMissionEvents, notify, pendingEvents, sendCommand } from "./events";
 import { whenReady } from "./ready";
 import type { Member, Mission } from "./mission";
+import { chatStore } from "@/engine/chatStore";
+import { emptyChat } from "@/engine/reducer";
+import { threadCommand } from "@/engine/threadCommand";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/ipc/pty", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/ipc/pty")>()), ptySendText: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/engine/threadCommand", () => ({ threadCommand: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/engine/chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatSession")>()), sendChatLine: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/nodes/terminal/registry", () => ({ freshText: vi.fn(() => ""), quietFor: vi.fn(() => 0), typedAgo: vi.fn(() => Infinity) }));
 vi.mock("@/agents/remoteControl", () => ({ remoteBusy: vi.fn(() => false) }));
@@ -509,6 +513,20 @@ describe("a chat run by the engine", () => {
     await tick();
     expect(chatLines()).toEqual(["jarvis: [dummyPlane] un", "jarvis: [dummyPlane] deux"]);
     expect(pendingEvents("jarvis")).toEqual([]);
+  });
+
+  it("sends a line it did not take again under the same ids, so the engine takes it once", async () => {
+    chatStore.setState({ links: { jarvis: { state: "ready" } } as never, chats: { jarvis: { ...emptyChat, launched: true } } });
+    vi.mocked(threadCommand).mockReset().mockRejectedValueOnce(new Error("gone")).mockResolvedValue(undefined as never);
+    notify("jarvis", "un");
+    await tick();
+    activity("jarvis", "working");
+    activity("jarvis", "idle");
+    await tick();
+    const [first, second] = vi.mocked(threadCommand).mock.calls;
+    expect(second).toEqual(first);
+    expect(pendingEvents("jarvis")).toEqual([]);
+    chatStore.setState({ links: {}, chats: {} });
   });
 
   it("sends nothing for a command of its CLI: /rename means nothing to a chat", async () => {

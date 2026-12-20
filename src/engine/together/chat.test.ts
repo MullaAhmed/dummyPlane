@@ -8,7 +8,8 @@ import { sendChatLine } from "../chatSession";
 import { chatStore } from "../chatStore";
 import { emptyChat, type ChatState, type Raw } from "../reducer";
 import { threadCommand } from "../threadCommand";
-import { asksOf } from "./asks";
+import { engineLink } from "../link";
+import { asksOf, chatNow, readThread } from "./asks";
 import { chatDialog } from "./dialog";
 import { chatLine, lineIds } from "./lines";
 import { chatText } from "./screen";
@@ -16,6 +17,7 @@ import { chatText } from "./screen";
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("../chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("../chatSession")>()), sendChatLine: vi.fn(() => Promise.resolve()) }));
 vi.mock("../threadCommand", () => ({ threadCommand: vi.fn(() => Promise.resolve()) }));
+vi.mock("../link", () => ({ engineLink: { connection: null as unknown } }));
 
 const chat = (items: Record<string, Raw> = {}, requests: Record<string, Raw> = {}, more: Partial<ChatState> = {}): ChatState => ({
   ...emptyChat,
@@ -34,6 +36,10 @@ const waitsFor = (id: string, prompt?: string, extra?: Raw) => {
 };
 const commands = () => vi.mocked(threadCommand).mock.calls.map(([thread, what]) => [thread, what]);
 
+beforeAll(() => {
+  mockIPC(() => undefined);
+});
+
 beforeEach(() => {
   vi.mocked(threadCommand).mockReset().mockResolvedValue(undefined as never);
   vi.mocked(sendChatLine).mockReset().mockResolvedValue(undefined);
@@ -51,6 +57,34 @@ describe("what a chat and its sub-agents ask", () => {
   it("lists a delegated child's under its name, to be answered on its own thread", () => {
     const asked = asksOf("t", chat(), [{ threadId: "t-child", name: "Delegate", chat: waitsFor("r2") }]);
     expect(asked.approvals).toEqual([expect.objectContaining({ threadId: "t-child", requestId: "r2", from: "Delegate" })]);
+  });
+});
+
+describe("a chat that is not open", () => {
+  /** The engine's answer to a follow of the thread: a snapshot, an end with nothing, or a refusal. */
+  const answers = (value: unknown, done: Promise<unknown> = new Promise(() => {})) => {
+    Object.assign(engineLink, {
+      connection: {
+        stream: (_tag: string, _payload: unknown, onValue: (item: unknown) => void) => {
+          if (value) onValue(value);
+          return { done, cancel: () => {} };
+        },
+      },
+    });
+  };
+
+  it("is read once, and one the engine does not answer for is not taken for empty", async () => {
+    answers({ kind: "snapshot", snapshotSequence: 3, projection: { thread: { id: "t" } } });
+    expect((await readThread("t")).launched).toBe(true);
+    answers(null, Promise.resolve());
+    await expect(readThread("t")).rejects.toThrow("sent nothing");
+  });
+
+  it("is empty before it was launched", async () => {
+    await nodesStore.getState().create("new", { workspaceId: "w1", kind: "terminal", payload: { title: "New", name: "New", agent: "claude", cwd: "C:/code", shell: "default", command: "", engine: { threadId: "t-new", model: "m" } } });
+    const missing = Object.assign(new Error("No orchestration projection exists for thread"), { name: "EngineCallError", cause: [] });
+    answers(null, Promise.reject(missing));
+    expect((await chatNow("new")).chat.entries).toEqual([]);
   });
 });
 
@@ -114,7 +148,6 @@ describe("a chat's text", () => {
 
 describe("a chat's lines", () => {
   beforeAll(async () => {
-    mockIPC(() => undefined);
     await nodesStore.getState().create("ada", { workspaceId: "w1", kind: "terminal", payload: { title: "Ada", name: "Ada", agent: "claude", cwd: "C:/code", shell: "default", command: "", engine: { threadId: "t-ada", model: "m" } } });
   });
   const ready = (state: ChatState) => chatStore.setState({ links: { ada: { state: "ready" } } as never, chats: { ada: { ...state, launched: true } } });

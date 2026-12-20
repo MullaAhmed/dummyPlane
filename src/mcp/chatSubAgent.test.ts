@@ -10,6 +10,7 @@ import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
+import { deciderTool } from "./deciderTools";
 import { subAgentTool } from "./subAgentTools";
 
 vi.mock("sonner", () => ({ toast: vi.fn() }));
@@ -39,7 +40,8 @@ beforeAll(async () => {
   workspacesStore.setState({ activeId: "w1" });
   const create = (id: string, payload: object) => nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload } as never);
   await create("thor", terminal("Thor"));
-  await create("loki", terminal("Loki", { spawnedBy: "thor", engine: { threadId: "t-loki", model: "m" } }));
+  await create("loki", terminal("Loki", { spawnedBy: "thor", autonomous: true, engine: { threadId: "t-loki", model: "m" } }));
+  await create("fury", terminal("Fury", { decider: true }));
 });
 
 beforeEach(() => {
@@ -73,6 +75,15 @@ describe("a parent and a chat of its own", () => {
     waits("cargo test");
     chatStore.setState({ drafts: { loki: "wait" } });
     expect((await answer({ option: "Yes", dialog: "r1" })).isError).toBe(true);
+    expect(answered()).toEqual([]);
+  });
+
+  it("is read by the Decider, which may not say yes to what reaches outside", async () => {
+    waits("git push origin main");
+    const read = await deciderTool("fury", "read_agent", { agent: "Loki" });
+    expect(read.content[0].text).toContain("Waiting for permission, command: git push origin main");
+    const result = await deciderTool("fury", "answer_dialog", { agent: "Loki", option: "Yes", dialog: "r1" });
+    expect(result.isError).toBe(true);
     expect(answered()).toEqual([]);
   });
 

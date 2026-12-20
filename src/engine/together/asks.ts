@@ -6,6 +6,7 @@
  */
 import { createStore } from "zustand";
 import { nodesStore, terminalOf } from "@/store/nodes";
+import { isMissingThread } from "../chatSession";
 import { chatOf, chatStore } from "../chatStore";
 import { secretsAsked, waitingOn } from "../chatView";
 import { followStream } from "../follow";
@@ -134,18 +135,24 @@ export function readThread(threadId: string): Promise<ChatState> {
   if (!connection) return Promise.reject(new Error("The engine is out of reach"));
   return new Promise((resolve, reject) => {
     let read: ChatState | undefined;
+    let stop: (() => void) | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
+    const settle = (error?: unknown) => {
+      settled = true;
+      clearTimeout(timer);
+      stop?.();
+      if (read) resolve(read);
+      else reject(error);
+    };
     const stream = connection.stream("orchestration.subscribeThread", { threadId }, (item) => {
       read ??= applyItem(emptyChat, item);
       settle();
     });
-    const timer = setTimeout(() => settle(new Error("The engine does not answer")), READ_WAIT);
-    const settle = (error?: unknown) => {
-      clearTimeout(timer);
-      // Deferred: a value may come before the stream is handed back.
-      queueMicrotask(() => stream.cancel());
-      if (read) resolve(read);
-      else reject(error);
-    };
+    stop = () => stream.cancel();
+    // A value may come before the stream is handed back.
+    if (settled) return stop();
+    timer = setTimeout(() => settle(new Error("The engine does not answer")), READ_WAIT);
     stream.done.then(() => settle(new Error("The engine sent nothing")), settle);
   });
 }
@@ -154,7 +161,12 @@ export function readThread(threadId: string): Promise<ChatState> {
 export async function chatNow(nodeId: string): Promise<{ threadId: string; chat: ChatState }> {
   const threadId = threadOf(nodeId);
   if (chatStore.getState().links[nodeId]?.state === "ready") return { threadId, chat: chatOf(nodeId) };
-  return { threadId, chat: await readThread(threadId) };
+  // A chat not launched yet has no thread to read: it has said nothing and asks nothing.
+  const chat = await readThread(threadId).catch((error: unknown) => {
+    if (isMissingThread(error)) return emptyChat;
+    throw error;
+  });
+  return { threadId, chat };
 }
 
 /** `chatNow` with what its sub-agents ask: a child thread that asks is read once when nothing follows it. */
