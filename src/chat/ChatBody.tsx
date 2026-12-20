@@ -74,7 +74,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
           </div>
         </>
       ) : (
-        <ChatLinkPane link={shown.link} retry={actions.retry} />
+        <ChatLinkPane link={shown.link} retry={actions.retry} close={actions.close} />
       )}
     </div>
   );

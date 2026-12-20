@@ -117,6 +117,10 @@ export const chatListMessages = defineMessages({
     unarchive: (count: number) => `${chats(count)} out of the archive`,
     delete: (count: number) => `Deleted ${chats(count)}`,
   },
+  /** Under "Settled 2 chats": what it does beyond the list. */
+  settledMeans: (count: number) => (count === 1 ? "Its session ended. A new message brings it back" : "Their sessions ended. A new message brings one back"),
+  /** Over the settled chats: how they got there, and the way back. The way out is in each one's menu (Never settle by itself). */
+  settledHow: "Quiet chats settle by themselves and their session ends. A new message brings one back",
   undo: "Undo",
   refused: (count: number) => `${chats(count)} could not be changed`,
   openFailed: "The chat did not open",

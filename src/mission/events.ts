@@ -5,7 +5,7 @@ import { spawnedBy } from "@/agents/spawnTree";
 import { talk } from "@/agents/talkWires";
 import { messages } from "@/i18n";
 import { ptySendText } from "@/ipc/pty";
-import { sendChatLine } from "@/engine/chatSession";
+import { chatLine, lineIds, type LineIds } from "@/engine/together/lines";
 import { isEngineNode } from "@/engine/nodes";
 import { agentMessages } from "@/mcp/messages";
 import { hasUnsentInput } from "@/nodes/terminal/draft";
@@ -36,7 +36,9 @@ function followCard(fleetId: string, member: Member, how: "stopped" | "restarted
 }
 
 /** Lines waiting for their fleet to be free; a command (`sendCommand`) is typed as is, with no `[dummyPlane]` tag. */
-const queues = new Map<string, { line: string; typed?: () => void; command?: true }[]>();
+const queues = new Map<string, { line: string; typed?: () => void; command?: true; at: number; ids?: LineIds }[]>();
+/** The order lines were queued in, which one that did not arrive takes again. */
+let queued = 0;
 /** Fleets just (re)started whose CLI's prompt is not up yet (final review H2). */
 const starting = new Set<string>();
 
@@ -97,11 +99,12 @@ function flush(fleetId: string) {
       continue;
     }
     const line = entry.command ? entry.line : `[dummyPlane] ${entry.line}`;
-    void (chat ? sendChatLine(fleetId, line) : ptySendText(fleetId, line)).then(
+    // A chat takes its lines one after another, each under ids kept for a next try.
+    void (chat ? chatLine(fleetId, line, (entry.ids ??= lineIds())) : ptySendText(fleetId, line)).then(
       () => entry.typed?.(),
       () => {
-        // Not typed (its session ended meanwhile): back in line for its next start.
-        queues.set(fleetId, [...(queues.get(fleetId) ?? []), entry]);
+        // Not typed (its session ended meanwhile): back in line, where it stood, for its next start.
+        queues.set(fleetId, [...(queues.get(fleetId) ?? []), entry].sort((a, b) => a.at - b.at));
       },
     );
   }
@@ -131,7 +134,7 @@ function awaitPrompt(fleetId: string) {
 
 /** Types `line` in the fleet's terminal, now or as soon as it is free; `typed` runs once it has been. */
 export function notify(fleetId: string, line: string, typed?: () => void) {
-  queues.set(fleetId, [...(queues.get(fleetId) ?? []), { line, typed }]);
+  queues.set(fleetId, [...(queues.get(fleetId) ?? []), { line, typed, at: queued++ }]);
   flush(fleetId);
 }
 
@@ -140,7 +143,7 @@ export function notify(fleetId: string, line: string, typed?: () => void) {
  * lines: it waits as they do for a dialog, a Remote Control flow or the user's typing, which it must not land in.
  */
 export function sendCommand(nodeId: string, command: string) {
-  queues.set(nodeId, [...(queues.get(nodeId) ?? []), { line: command, command: true }]);
+  queues.set(nodeId, [...(queues.get(nodeId) ?? []), { line: command, command: true, at: queued++ }]);
   flush(nodeId);
 }
 

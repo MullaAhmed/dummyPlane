@@ -12,7 +12,10 @@ import { ptySendText, type AgentId } from "@/ipc/pty";
 import type { McpCall } from "@/ipc/mcp";
 import { oneLine, sameName } from "@/mission/mission";
 import { notesTool, notesToolSpec } from "@/notes/agentTool";
-import { terminalText } from "@/nodes/terminal/registry";
+import { chatLine, lineIds } from "@/engine/together/lines";
+import { agentScreen, onScreen } from "@/engine/together/screen";
+import { isEngineNode } from "@/engine/nodes";
+import { agentMessages } from "./messages";
 import { nodeNameOf, nodesStore, sessionOf } from "@/store/nodes";
 import { refused, said, type ToolResult } from "./agentTools";
 import { deciderMessages } from "./deciderMessages";
@@ -72,11 +75,11 @@ function autonomousNamed(callerId: string, raw: unknown): SubAgent | string {
   return found[0] ?? r.notAutonomous(name, names);
 }
 
-function readAgent(callerId: string, args: Record<string, unknown>): ToolResult {
+function readAgent(callerId: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult> {
   const agent = autonomousNamed(callerId, args.agent);
   if (typeof agent === "string") return refused(agent);
   const lines = typeof args.lines === "number" ? Math.min(200, Math.max(1, Math.floor(args.lines))) : 50;
-  return said(terminalText(agent.nodeId, lines) || t().emptyTerminal);
+  return onScreen(agentScreen(agent.nodeId, lines, messages(agentMessages).chat.unread), (text) => said(text || t().emptyTerminal));
 }
 
 async function replyAgent(callerId: string, args: Record<string, unknown>): Promise<ToolResult> {
@@ -92,7 +95,9 @@ async function replyAgent(callerId: string, args: Record<string, unknown>): Prom
   const busy = notAtPrompt(agent, cli);
   if (busy) return refused(busy);
   answerQuestion(agent.nodeId);
-  await ptySendText(agent.nodeId, `[dummyPlane] ${t().reply(text)}`);
+  const reply = `[dummyPlane] ${t().reply(text)}`;
+  if (isEngineNode(agent.nodeId)) await chatLine(agent.nodeId, reply, lineIds());
+  else await ptySendText(agent.nodeId, reply);
   pulseWire(callerId, agent.nodeId);
   const line = messages(autonomyMessages).replied(nodeNameOf(nodesStore.getState().nodes[callerId]) || "Decider", agent.name, text);
   logInfo(`autonomy: ${changeDid(line)}: ${line.what}`);

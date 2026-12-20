@@ -189,6 +189,7 @@ function Section({ section: { id, count, blocks }, row }: { section: ListedSecti
   const t = useMessages(chatListMessages);
   return (
     <Part title={t.sections[id]} count={count}>
+      {id === "settled" && <p className="px-2 pb-1.5 text-xs leading-4 text-pretty text-dp-text-2">{t.settledHow}</p>}
       {blocks.map(({ group, rows }) =>
         group ? (
           <section key={group.id + rows[0].chat.id} aria-label={group.name} className="my-1 rounded-lg border border-dp-line">

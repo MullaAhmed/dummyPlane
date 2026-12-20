@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { useStore } from "zustand";
-import { removeFromStoredScene, removeNodes } from "@/agents/terminals";
 import { viewportCenter } from "@/agents/placement";
 import { canvasStore } from "@/canvas/canvasStore";
+import { loadScene } from "@/canvas/sceneCache";
 import { openThread } from "@/engine/openThread";
 import { addChat } from "@/engine/placeChat";
 import type { Change } from "@/engine/manage/change";
@@ -20,10 +20,12 @@ import { messages } from "@/i18n";
 import { heldBy } from "@/kanban/carriedCards";
 import { toastError } from "@/lib/errorToast";
 import { currentWorkArea } from "@/shell/lane";
-import { nodesStore, terminalOf, useNodes, type NodeRecord } from "@/store/nodes";
+import { terminalOf, useNodes, type NodeRecord } from "@/store/nodes";
 import { useProjects } from "@/store/projects";
-import { workspacesStore } from "@/store/workspaces";
+import { ownFolder } from "@/store/workspaceFolder";
+import { isCanvas, useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
 import { openChatView } from "../chatViewStore";
+import { closeCardsOf } from "../closeCards";
 import { chatSections, stateSince, type ChatCardFacts, type ListedRow } from "./listView";
 import { chatListMessages } from "./messages";
 import type { ChatListActions, ChatListShown, FoundChats } from "./shown";
@@ -35,12 +37,12 @@ const SEARCH_FROM = 2;
 /** The times on the rows are told again this often. */
 const TICK_MS = 30_000;
 
-/** The card of each chat, by its id in the engine. */
-export function cardsOfChats(nodes: Readonly<Record<string, NodeRecord>>, isClosed: (id: string) => boolean): Record<string, ChatCardFacts> {
+/** The card of each chat that has one on a canvas of the open project, by the chat's id in the engine. */
+function cardsOfChats(nodes: Readonly<Record<string, NodeRecord>>, isClosed: (id: string) => boolean, workspaces: readonly Workspace[]): Record<string, ChatCardFacts> {
   const cards: Record<string, ChatCardFacts> = {};
   for (const [nodeId, record] of Object.entries(nodes)) {
     const payload = terminalOf(record);
-    if (!payload?.engine || isClosed(nodeId)) continue;
+    if (!payload?.engine || isClosed(nodeId) || !workspaces.some(({ id }) => id === record.workspaceId)) continue;
     const held = heldBy(nodeId)[0];
     const board = held && nodes[held.boardId];
     const column = board?.kind === "kanban" ? board.payload.columns.find(({ cardIds }) => cardIds.includes(held.card.id))?.title : undefined;
@@ -94,17 +96,26 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
   const folder = useProjects((s) => s.projects.find((project) => project.id === s.activeId)?.path ?? null);
   const nodes = useNodes((s) => s.nodes);
   const isClosed = useNodes((s) => s.isClosed);
+  const workspaces = useWorkspaces((s) => s.workspaces);
   const [query, setQuery] = useState("");
   const [settledShown, setSettledShown] = useState(SETTLED_PAGE);
   const [archive, setArchive] = useState<"reading" | "failed" | "read" | null>(null);
 
   useEffect(() => void wantChatList(), []);
+  // The cards on the canvases not opened yet are told too: their agents' names, and what Delete closes.
+  useEffect(() => {
+    for (const workspace of workspaces.filter(isCanvas)) loadScene(workspace.id).catch((error: unknown) => console.warn("a canvas could not be read", error));
+  }, [workspaces]);
 
-  // The engine keeps a project for each folder: another project's chats are its own list's.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- read of the shell's projects
-  const projectId = useMemo(() => (folder === null ? null : projectOfFolder(folder)), [folder, shell.projects]);
-  const here = useMemo(() => (projectId === null ? [] : Object.values(byId).filter((chat) => chat.projectId === projectId)), [byId, projectId]);
-  const cards = useMemo(() => cardsOfChats(nodes, isClosed), [nodes, isClosed]);
+  const cards = useMemo(() => cardsOfChats(nodes, isClosed, workspaces), [nodes, isClosed, workspaces]);
+  // The engine keeps a project for each folder, and a workspace may work in a folder of its own: each of them is this
+  // project's. A chat with a card here is here whatever its folder. The others are another project's, in its own list.
+  const isHere = useMemo(() => {
+    const ids = new Set([folder, ...workspaces.map(ownFolder)].flatMap((path) => (path ? (projectOfFolder(path) ?? []) : [])));
+    return (chat: ListChat) => ids.has(chat.projectId) || cards[chat.id] !== undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `projectOfFolder` reads the shell's projects
+  }, [folder, workspaces, cards, shell.projects]);
+  const here = useMemo(() => Object.values(byId).filter(isHere), [byId, isHere]);
   const now = useListNow(here);
   const list = useMemo(() => chatSections(here, { now, openId, settledShown }, cards), [here, now, openId, settledShown, cards]);
   const { hits, state } = useMessageSearch(query);
@@ -127,21 +138,21 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
       read: shell.sequence >= 0,
       query,
       found: query.trim() === "" ? null : found(),
-      archive: archive === null ? null : { rows: archivedChats().filter((chat) => chat.projectId === projectId).map(row), state: archive },
+      archive: archive === null ? null : { rows: archivedChats().filter(isHere).map(row), state: archive },
       tags: tagsOf(here),
       groups: groupsOf(here),
       chatOf: (id) => byId[id],
       menuOf: (ids) => menuFor(ids.flatMap((id) => byId[id] ?? []), { now, groupsOn: true }),
       cardsOf: (ids) => ids.filter((id) => cards[id]).length,
     };
-  }, [list, now, openId, shell.sequence, query, hits, state, archive, projectId, here, byId, cards]);
+  }, [list, now, openId, shell.sequence, query, hits, state, archive, isHere, here, byId, cards]);
 
   const latest = useRef(cards);
   latest.current = cards;
   const actions = useMemo(
     (): ChatListActions => ({
       open: (id) => void open(id, latest.current),
-      change: (ids, change) => void apply(ids, change, latest.current),
+      change: (ids, change) => void apply(ids, change),
       newChat: () => void startChat(),
       setQuery,
       showOlder: () => setSettledShown((count) => count + SETTLED_PAGE),
@@ -191,26 +202,19 @@ export async function startChat() {
   }
 }
 
-/** Takes the cards of chats deleted or archived off their canvases, on screen or not. */
-function closeCards(nodeIds: readonly string[]) {
-  const { nodes } = nodesStore.getState();
-  const { activeId } = workspacesStore.getState();
-  for (const workspaceId of new Set(nodeIds.flatMap((id) => nodes[id]?.workspaceId ?? []))) {
-    const ids = nodeIds.filter((id) => nodes[id]?.workspaceId === workspaceId);
-    if (workspaceId === activeId) removeNodes(ids);
-    else removeFromStoredScene(workspaceId, new Set(ids));
-  }
-}
-
 /** Makes the change, then says what it did, with Undo when the engine can take it back, and what it refused in its own words. */
-async function apply(ids: readonly string[], change: Change, cards: Readonly<Record<string, ChatCardFacts>>) {
+async function apply(ids: readonly string[], change: Change) {
   const t = messages(chatListMessages);
   const result = await chatChanges.change(ids, change);
-  if (change.type === "delete" || change.type === "archive") closeCards(result.done.flatMap((id) => cards[id]?.nodeId ?? []));
+  if (change.type === "delete" || change.type === "archive") void closeCardsOf(result.done);
   const told = change.type in t.did ? t.did[change.type as keyof typeof t.did] : null;
   if (told && result.done.length > 0) {
     const { undo } = result;
-    toast.success(told(result.done.length), undo ? { action: { label: t.undo, onClick: () => void undo().then(refusals) } } : undefined);
+    toast.success(told(result.done.length), {
+      // What settling does beyond the list: the chat's idle session ends, and nothing is lost by it.
+      ...(change.type === "settle" ? { description: t.settledMeans(result.done.length) } : {}),
+      ...(undo ? { action: { label: t.undo, onClick: () => void undo().then(refusals) } } : {}),
+    });
   }
   refusals(result);
 }
