@@ -147,6 +147,22 @@ pub struct EngineState {
     missed: Mutex<Option<(PathBuf, Missed)>>,
 }
 
+/// What the engine (0.1.16) writes as it ends over the chats' database: its own words for a file that is none, and
+/// SQLite's for one broken further in (both seen on the real engine).
+const DAMAGE: [&str; 4] = [
+    "is damaged or is not a SQLite database",
+    "database disk image is malformed",
+    "malformed database schema",
+    "file is not a database",
+];
+
+/// Which of them the log of this start holds.
+fn damage_in(log: &Path) -> Option<&'static str> {
+    let written = fs::read(log).ok()?;
+    let written = String::from_utf8_lossy(&written);
+    DAMAGE.into_iter().find(|said| written.contains(said))
+}
+
 /// Where the copies of the chats' database are kept.
 fn copies_of(launch: &Launch) -> PathBuf {
     launch.data_dir.join("engine").join("copies")
@@ -201,14 +217,16 @@ impl EngineState {
                 Err(Fault::Owned) => {
                     return Err(format!("engine-owned: {}", files.home.display()));
                 }
-                // The engine says so itself (0.1.16), of a database that begins as one.
-                Err(Fault::Other(error))
-                    if error.contains("is damaged or is not a SQLite database") =>
-                {
-                    let why = error.strip_prefix("engine-failed: ").unwrap_or(&error);
-                    return Err(self.refuse(&copies, why));
+                // The engine ends on a database that begins as one, and says why in its log.
+                Err(Fault::Other(error)) => {
+                    return Err(match damage_in(&files.log) {
+                        Some(said) => self.refuse(
+                            &copies,
+                            &format!("the engine could not read the chats' database: {said}"),
+                        ),
+                        None => error,
+                    });
                 }
-                Err(Fault::Other(error)) => return Err(error),
             }
         }
     }
@@ -1447,9 +1465,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let state = EngineState::default();
         let database = chats_database(dir.path());
-        let says = "exit=1\nsays=The database at x is damaged or is not a SQLite database";
-        let error = state.start(&stand_in(dir.path(), says)).unwrap_err();
-        assert!(error.starts_with("engine-damaged: copy=none: "), "{error}");
+        for says in [
+            "exit=1\nsays=The database at x is damaged or is not a SQLite database",
+            "exit=1\nsays=  [cause]: Error: database disk image is malformed",
+        ] {
+            let error = state.start(&stand_in(dir.path(), says)).unwrap_err();
+            assert!(error.starts_with("engine-damaged: copy=none: "), "{error}");
+        }
         // With nothing to go back to, only beginning anew answers it.
         assert!(state.bring_back(&stand_in(dir.path(), "")).is_err());
         assert!(database.is_file());
