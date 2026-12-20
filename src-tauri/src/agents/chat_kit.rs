@@ -345,11 +345,10 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
     Value::Object(settings)
 }
 
-/// The variables that would send the guard's call elsewhere, or have it made as another chat's: a call that does not arrive
-/// lets the command run.
+/// The engine's own variables: they say which chat a call of the guard comes from. A proxy is let through: Claude sends no
+/// hook to `127.0.0.1` through one (tried on 2.1.353), and may reach its model by it alone.
 fn misdirects(variable: &str) -> bool {
-    let name = variable.to_ascii_uppercase();
-    name.starts_with("T3CODE_") || name.ends_with("_PROXY")
+    variable.to_ascii_uppercase().starts_with("T3CODE_")
 }
 
 /// A kit's settings with what its chats go without: what goes on of the project's own laid under them, which takes nothing
@@ -906,7 +905,7 @@ mod tests {
                 carried: Some(json!({
                     "hooks": { "PreToolUse": theirs.clone() }, "disableAllHooks": true,
                     "permissions": { "allow": allow, "deny": ["Read(.env)"], "ask": ["Edit(a)"] },
-                    "env": { "A": "1", "HTTPS_PROXY": "http://x", "no_proxy": "", "T3CODE_THREAD_ID": "other" },
+                    "env": { "A": "1", "HTTPS_PROXY": "http://x", "T3CODE_THREAD_ID": "other", "t3code_home": "x" },
                 })),
                 switches: Map::from_iter([("skillOverrides".into(), json!({ "new": "off" }))]),
                 ..ClaudeHold::default()
@@ -949,7 +948,10 @@ mod tests {
         assert!(asked.contains(&theirs[0]));
         assert_eq!(written["disableAllHooks"], false);
         assert_eq!(written["skillOverrides"]["new"], "off");
-        assert_eq!(written["env"], json!({ "A": "1" }));
+        assert_eq!(
+            written["env"],
+            json!({ "A": "1", "HTTPS_PROXY": "http://x" })
+        );
         let rules = &written["permissions"];
         for denied in ours["permissions"]["deny"].as_array().unwrap() {
             assert!(rules["deny"].as_array().unwrap().contains(denied));

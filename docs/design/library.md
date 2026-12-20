@@ -170,8 +170,8 @@ are from their documentation.
   work goes on with what it started with.
 - The engine hands the settings over on the command line, which Windows limits. Past 24,000 characters the list of what may go unasked is
   dropped first, so the chat asks more, never less; past it still, the chat says why it does not start.
-- Of the project's variables, `T3CODE_*` and `*_PROXY` are left out there, approved or not: they could send the delete guard's question
-  elsewhere, and a question that does not arrive lets the command run.
+- Of the project's variables, `T3CODE_*` are left out there, approved or not: they say which chat the delete guard hears. An approved
+  proxy goes on: a company's chat may reach its model by it alone.
 - A prompt you schedule in the engine runs without a message of the app's: it goes by the look of the chat's last turn.
 
 **A proxy does not lose the delete guard** (Claude Code 2.1.353, a stand-in for the model). With `HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy` or
@@ -180,8 +180,10 @@ heard each time and the command refused, for the hook of a terminal and that of 
 even those to `127.0.0.1`. So nothing is set against it. Two things beside it:
 
 - The status line's `curl` did follow such a variable, and sent the app's token to the proxy. Its config now says `noproxy`.
-- `T3CODE_THREAD_ID` in a project's settings replaces the chat's own, and Claude Code takes it up while it runs. The delete guard still
-  judges the command, but by the session's folder, and a stricter mode the chat was switched to no longer holds. Open.
+- `T3CODE_THREAD_ID` in a project's settings replaces the chat's own, and Claude Code takes it up while it runs. So the guard keeps to
+  the chat a session was first heard as, which is before it could write one; its sub-agents are heard under the same session. A call
+  that names no chat of the app's asks, in a session where nobody can answer it is refused. **What is left:** a session whose very first
+  call names another chat of yours is judged as that one. It takes that chat's id, and a variable you approved.
 
 **What holding Codex back adds:**
 - In a terminal, Codex shows a screen of its own at each such start ("Open restricted", one key). No flag found that skips it.
