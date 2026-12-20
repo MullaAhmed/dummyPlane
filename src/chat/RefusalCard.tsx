@@ -24,7 +24,7 @@ export function RefusalCard({ refusal, goOnWithout, tryAgain }: { refusal: NonNu
       .finally(() => setSending(false));
   };
   return (
-    <AskCard kind="refusal" icon={PackageX} title={t.title} more={0}>
+    <AskCard kind="refusal" icon={PackageX} title={missing.length > 0 ? t.title : t.unusable} more={0}>
       {missing.length > 0 ? (
         <ul className="flex max-h-36 flex-col gap-0.5 overflow-y-auto">
           {missing.map(({ kind, name }) => (
