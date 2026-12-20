@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { toast } from "sonner";
 import { askBeforeStart, type StartPlace } from "@/agents/startQuestion";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { approve, startWithout } from "../approve";
+import { approve, startWithout, takeBack } from "../approve";
 import { useSetup } from "../setupStore";
 import type { SetupText, SetupWaiting, SetupWaits } from "../types";
 import { SetupActs } from "./acts";
@@ -72,7 +72,7 @@ beforeEach(async () => {
   await act(async () =>
     root.render(
       <TooltipProvider>
-        <SetupActs value={{ approve, startWithout }}>
+        <SetupActs value={{ approve, startWithout, takeBack }}>
           <SetupQuestionHost />
         </SetupActs>
       </TooltipProvider>,

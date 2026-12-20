@@ -80,6 +80,21 @@ export const setupMessages = defineMessages({
   waitingHint: "These files come with the project, and you have not approved them. Agents start without them.",
   waitingRow: "Agents start without these",
   waitingFailed: "Could not look at what waits for you",
+  /** A folder of the project other than its own, as a row: who runs there. */
+  runsThere: (names: readonly string[]) => (names.length === 0 ? "No agent here" : names.length > 2 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more` : names.join(" and ")),
+  /** On such a folder's page, over its path. */
+  inFolder: (names: readonly string[]) => (names.length === 0 ? "In this folder" : `In the folder of ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]}`),
+  otherFolders: "In other folders",
+  nothingWaitsHint: "An agent at work keeps what it started with until its next start",
+  takeBack: "Take back approvals",
+  takeBackTitle: "Take back your approvals?",
+  takeBackWhat: (count: number) =>
+    `You approved ${plural(count, "file or setting", "files and settings")} of this project. Agents start without ${count === 1 ? "it" : "them"} until you approve again. An agent at work keeps what it has, and a chat goes without from its next message.`,
+  takeBackYes: "Take back",
+  takeBackNo: "Keep them",
+  tookBack: (count: number) => `${plural(count, "approval", "approvals")} taken back`,
+  tookBackNext: "Agents at work keep what they have until their next start",
+  takeBackFailed: "Could not take back your approvals",
   /** Beside the press that approves, and after it: an agent at work does not have it at once. */
   later: "Chats have it from their next message, terminals from their next start",
   approved: (count: number) => `${plural(count, "thing", "things")} approved`,

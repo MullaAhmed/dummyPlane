@@ -254,6 +254,15 @@ instead is one rule in one place (`UNCHECKED` in `library/hold.rs`), the same fo
 decided, and a fault of the app's is no question to you: neither would wait. A chat's kit names what is not decided, so that the app can
 ask before the turn that would run without it.
 
+**Where it is found afterwards.** The line on an agent's card opens Settings › Library at the folder that agent works in. The list there has
+a row for the project's own folder and one for each other folder in which something waits, a worktree or where an agent runs, with who runs
+there; what you approve on such a page is that folder's version. The line also says when git did not answer which subfolders have skills, as
+an agent may then use one nobody was asked about.
+
+**Taking it back.** "Take back approvals" in Settings › Library takes back, after a question, all you approved in the project by a press. What
+you wrote in the app and what was there on the first day stay, and so does what you started without. An agent at work keeps what it has; its
+next start, and a chat's next message, goes without again.
+
 ### When the app itself fails
 
 What cannot be read or compared waits. A fault of the app's own must not stop your agents either:
