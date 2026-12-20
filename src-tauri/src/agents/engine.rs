@@ -21,6 +21,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::delete_guard::GUARDED_TOOLS;
+use super::engine_tools;
 use super::hooks_server::CHAT_HEADER;
 use crate::process::{ProcessTree, hide_window, output_within};
 use crate::sync::lock;
@@ -358,8 +359,9 @@ pub struct ChatBindings {
     chats: Mutex<HashMap<String, (String, PathBuf)>>,
 }
 
-/// What every chat of the engine starts with: dummyPlane's own tools run without asking, and its commands are read for
-/// deletes before they run, as a terminal's are (`delete_guard`). One file for all: each says which chat it is.
+/// What every chat of the engine starts with: dummyPlane's own tools run without asking, its commands are read for
+/// deletes before they run, as a terminal's are (`delete_guard`), and so is each use of the engine's own tools, which
+/// ask nobody by themselves (`engine_tools`). One file for all: each says which chat it is.
 fn chat_settings(guard_url: &str) -> String {
     let hook = json!({
         "type": "http",
@@ -369,8 +371,11 @@ fn chat_settings(guard_url: &str) -> String {
         "allowedEnvVars": [CHAT_VARIABLE],
     });
     json!({
-        "permissions": { "allow": ["mcp__dummyplane"] },
-        "hooks": { "PreToolUse": [{ "matcher": GUARDED_TOOLS.join("|"), "hooks": [hook] }] },
+        "permissions": { "allow": ["mcp__dummyplane"], "deny": engine_tools::denied() },
+        "hooks": { "PreToolUse": [
+            { "matcher": GUARDED_TOOLS.join("|"), "hooks": [hook] },
+            { "matcher": engine_tools::MATCHER, "hooks": [hook] },
+        ] },
     })
     .to_string()
 }
@@ -687,6 +692,11 @@ mod tests {
                 "allowedEnvVars": ["T3CODE_THREAD_ID"],
             }])
         );
+        let tools = &settings["hooks"]["PreToolUse"][1];
+        assert_eq!(tools["matcher"], "mcp__t3-code__.*");
+        assert_eq!(tools["hooks"], hook["hooks"]);
+        let denied = settings["permissions"]["deny"].as_array().unwrap();
+        assert!(denied.contains(&json!("mcp__t3-code__t3_thread_send")));
     }
 
     #[test]

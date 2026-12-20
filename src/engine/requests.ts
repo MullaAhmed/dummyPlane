@@ -31,8 +31,9 @@ export interface Approval {
   /** Why it is asked, when the engine says. */
   reason?: string;
   /**
-   * dummyPlane's own guard asks (a delete outside the chat's folder): the person's alone to allow, each time it is
-   * asked. "For this chat" means nothing for it, and no Decider nor parent may say yes.
+   * dummyPlane's own guard asks (a delete outside the chat's folder, a tool of the engine that writes outside it): the
+   * person's alone to allow, each time it is asked. "For this chat" means nothing for it, and no Decider nor parent
+   * may say yes. `reason` is then the guard's own words, and no one else's.
    */
   guarded?: true;
 }
@@ -96,6 +97,36 @@ function readQuestion(raw: Rec): AskedQuestion[] {
   ];
 }
 
+const GUARD_OPEN = GUARD_MARKER.slice(0, -1);
+
+/** The words of a request as its record in the conversation shows them: the guard's mark is for the app, not to be read. */
+export const withoutMark = (words: string) => (words.startsWith(GUARD_OPEN) ? words.replace(/^[^\]\s]*\]\s*/, "") : words);
+
+/**
+ * What a request asks and why. The guard's words name the call they judge (`of_call`, hooks_server.rs), and are known
+ * by that: an agent writes its call before the call has a name. For a tool that is no command the engine says them in
+ * place of the prompt, and what the agent gives the tool comes after their first blank line. A mark found anywhere else
+ * still leaves the answer to the person alone, and its words are not told as the guard's.
+ */
+function wordsOf(request: Rec, item: Rec | undefined): Pick<Approval, "prompt" | "reason" | "guarded"> {
+  const prompt = str(item?.prompt);
+  const why = str(item?.reason)?.trim();
+  const call = str(rec(request.nativeRequestRef)?.nativeId);
+  const mark = call && `${GUARD_OPEN}:${call}]`;
+  const told = (asked: string | undefined, reason: string | undefined, guarded: boolean) => ({
+    ...(asked ? { prompt: asked } : {}),
+    ...(reason ? { reason } : {}),
+    ...(guarded ? { guarded: true as const } : {}),
+  });
+  if (mark && why?.startsWith(mark)) return told(prompt, why.slice(mark.length).trim(), true);
+  if (mark && prompt?.startsWith(mark)) {
+    const [reason, ...given] = prompt.slice(mark.length).trim().split("\n\n");
+    return told(given.join("\n\n"), reason, true);
+  }
+  const marked = [why, prompt].some((words) => words?.includes(GUARD_OPEN));
+  return told(prompt, marked ? undefined : why, marked);
+}
+
 function addThread(found: PendingRequests, { threadId, runtimeRequests, turnItems }: ThreadRequests, from?: string): void {
   // The words of a request are on a turn item of its own; a later one replaces an earlier one.
   const items = new Map<string, Rec>();
@@ -118,10 +149,7 @@ function addThread(found: PendingRequests, { threadId, runtimeRequests, turnItem
     // Only a live agent can be told yes or no.
     if (capability?.type !== "live") continue;
     const item = items.get(`approval_request ${requestId}`);
-    const prompt = str(item?.prompt);
-    const why = str(item?.reason) ?? "";
-    const reason = why.replace(GUARD_MARKER, "").trim();
-    found.approvals.push({ requestId, threadId, requestKind: kind, ...(prompt ? { prompt } : {}), ...asker, supportsFeedback: capability.supportsFeedback === true, ...(reason ? { reason } : {}), ...(why.includes(GUARD_MARKER) ? { guarded: true as const } : {}) });
+    found.approvals.push({ requestId, threadId, requestKind: kind, ...asker, supportsFeedback: capability.supportsFeedback === true, ...wordsOf(request, item) });
   }
 }
 
