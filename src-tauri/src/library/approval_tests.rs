@@ -647,6 +647,135 @@ fn a_file_where_a_program_wants_a_folder_holds_nothing_back() {
     assert_eq!(pc.names(), ["skill a"]);
 }
 
+/// The skills of the project's subfolders, as a start in its folder finds them.
+fn below(setup: &setup::Setup) -> Vec<&str> {
+    setup
+        .units
+        .iter()
+        .map(|unit| unit.path.as_str())
+        .filter(|path| !path.starts_with(".claude/"))
+        .collect()
+}
+
+#[test]
+fn a_subfolders_skill_is_found_however_it_is_kept_from_gits_list() {
+    let pc = Pc::new();
+    // In other letters: the same folder to Windows and macOS, another one elsewhere.
+    pc.put("a/.Claude/skills/letters/SKILL.md", "x");
+    // A repository inside the project, and one inside that one: git names the folder alone.
+    pc.put("b/.claude/skills/top/SKILL.md", "x");
+    pc.put("b/deep/.claude/skills/deep/SKILL.md", "x");
+    pc.put("b/c/.claude/skills/within/SKILL.md", "x");
+    git(&pc.project.join("b"), &["init", "-q"]);
+    git(&pc.project.join("b").join("c"), &["init", "-q"]);
+    // A submodule.
+    pc.put("d/.claude/skills/sub/SKILL.md", "x");
+    let sub = pc.project.join("d");
+    git(&sub, &["init", "-q"]);
+    git(&sub, &["add", "-A"]);
+    git(&sub, &["commit", "-q", "-m", "a"]);
+    git(&pc.project, &["add", "d"]);
+    // A folder the index calls a submodule, and that is none.
+    pc.put("e/.claude/skills/said/SKILL.md", "x");
+    let one = format!("160000,{},e", "1".repeat(40));
+    git(&pc.project, &["update-index", "--add", "--cacheinfo", &one]);
+    // The folder of the program is a repository of its own.
+    pc.put("h/.claude/skills/own/SKILL.md", "x");
+    git(&pc.project.join("h").join(".claude"), &["init", "-q"]);
+    // Ignored, and committed all the same.
+    pc.put("f/.claude/skills/forced/SKILL.md", "x");
+    pc.put("g/.claude/skills/ignored/SKILL.md", "x");
+    pc.put(".gitignore", "f/\ng/\n");
+    git(&pc.project, &["add", "-f", "f"]);
+
+    let setup = setup::look(&pc.project, &pc.project, false);
+    let mut wanted = vec![
+        "b/.claude/skills/top",
+        "b/c/.claude/skills/within",
+        "b/deep/.claude/skills/deep",
+        "d/.claude/skills/sub",
+        "e/.claude/skills/said",
+        "f/.claude/skills/forced",
+        "h/.claude/skills/own",
+    ];
+    if pc.project.join("a").join(".claude").exists() {
+        wanted.insert(0, "a/.claude/skills/letters");
+    }
+    assert_eq!(below(&setup), wanted);
+    assert!(setup.subfolders && !setup.unanswered);
+    let claude_alone = setup
+        .units
+        .iter()
+        .all(|unit| unit.programs == [Program::Claude]);
+    assert!(claude_alone);
+}
+
+#[test]
+fn a_worktree_claude_made_in_the_project_is_looked_at_when_a_start_is_made_there() {
+    let pc = Pc::new();
+    pc.put("pkg/.claude/skills/a/SKILL.md", "a");
+    pc.commit("one");
+    let tree = pc.project.join(".claude").join("worktrees").join("one");
+    git(
+        &pc.project,
+        &["worktree", "add", "-q", &tree.to_string_lossy()],
+    );
+    assert_eq!(pc.names(), ["skill a"]);
+    // A repository of somebody's own there is no such copy.
+    pc.put(".claude/worktrees/two/.claude/skills/b/SKILL.md", "b");
+    git(
+        &pc.project.join(".claude").join("worktrees").join("two"),
+        &["init", "-q"],
+    );
+    assert_eq!(pc.names(), ["skill b", "skill a"]);
+}
+
+#[test]
+fn when_git_gives_no_answer_the_last_list_counts_and_it_is_said() {
+    let pc = Pc::new();
+    let in_time = |limit| setup::look_within(&pc.project, &pc.project, false, limit);
+    let none = std::time::Duration::ZERO;
+    pc.put("a/.claude/skills/one/SKILL.md", "x");
+    let never = in_time(none);
+    assert!(below(&never).is_empty());
+    assert!(never.unanswered && !never.subfolders);
+
+    let whole = setup::look(&pc.project, &pc.project, false);
+    assert_eq!(below(&whole), ["a/.claude/skills/one"]);
+    assert!(!whole.unanswered && whole.subfolders);
+    // What is in a folder of that list is read as it is now; a folder that is new is not known, and that is said.
+    pc.put("a/.claude/skills/two/SKILL.md", "x");
+    pc.put("b/.claude/skills/three/SKILL.md", "x");
+    let last = in_time(none);
+    assert_eq!(
+        below(&last),
+        ["a/.claude/skills/one", "a/.claude/skills/two"]
+    );
+    assert!(last.unanswered && !last.subfolders);
+
+    // A repository inside that cannot be read: what git still lists of it counts, and it is no whole answer.
+    pc.put("c/.claude/skills/four/SKILL.md", "x");
+    let inside = pc.project.join("c");
+    git(&inside, &["init", "-q"]);
+    std::fs::write(inside.join(".git").join("index"), "no index").unwrap();
+    let part = setup::look(&pc.project, &pc.project, false);
+    assert_eq!(
+        below(&part),
+        [
+            "a/.claude/skills/one",
+            "a/.claude/skills/two",
+            "b/.claude/skills/three",
+            "c/.claude/skills/four"
+        ]
+    );
+    assert!(part.unanswered && !part.subfolders);
+
+    // Outside a repository there is nothing to ask.
+    let plain = tempfile::tempdir().unwrap();
+    let setup = setup::look(plain.path(), plain.path(), false);
+    assert!(!setup.unanswered && !setup.subfolders);
+}
+
 /// Seen on Claude Code 2.1.353: such a file that came with a project starts its prompts in any session of that folder.
 #[test]
 fn what_would_start_prompts_by_itself_waits_with_what_runs() {
@@ -1141,7 +1270,7 @@ fn the_interface_gets_what_waits_as_it_expects_it() {
             "held": null, "change": "new", "declined": false,
             "files": [{ "path": ".claude/hooks/a.mjs", "change": "new" }],
         }],
-        "ask": true, "fault": false, "subfolders": true,
+        "ask": true, "fault": false, "subfolders": true, "unanswered": false,
     });
     assert_eq!(serde_json::to_value(&now).unwrap(), expected);
     let said = serde_json::to_value(pc.decide(&[], Decision::Approve)).unwrap();
