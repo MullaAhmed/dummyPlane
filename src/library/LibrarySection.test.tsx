@@ -471,6 +471,26 @@ describe("adding a shared preset to one's own", () => {
     expect(mine()).toEqual(["Short"]);
   });
 
+  it("shows every preset a fleet type brings, and says when its roles name none", async () => {
+    library = [FLEET, SHORT];
+    const role = (name: string, presetId: string | null) => ({ name, description: "", presetId, level: null, maxAtOnce: null, isolation: "own" as const });
+    const type = (...roles: ReturnType<typeof role>[]) => ({ id: "shared:fleet:audit", name: "Audit", description: "", playbook: "", roles, phases: [], switches: { budgets: "enforced", planApproval: "phase" }, maxActive: null, reportsFolder: "", scratchFolder: "", templateId: null });
+    copied = { presets: copied!.presets, fleet: type(role("Critic", "shared:preset:short"), role("Free", null)) as never };
+    await render();
+    await press('[data-library-row="shared:fleet:audit"]');
+    await press("[data-add-to-mine]");
+    expect(one("[data-add-dialog]")!.textContent).toContain("Add Audit to yours");
+    expect(one('[data-adds="short"]')!.textContent).toContain("Its preset Short");
+    expect(one('[data-adds="short"] [data-gives="carried"]')!.textContent).toContain("npx docs-mcp");
+    await press("[data-confirm-add]");
+    expect(mine()).toEqual(["Mine", "Short"]);
+    expect(fleetTypesStore.getState().list("p1").map(({ name, roles }) => [name, roles.map(({ presetId }) => presetId !== null)])).toEqual([["Audit", [true, false]]]);
+    copied = { presets: [], fleet: type(role("Free", null)) as never };
+    await press("[data-add-to-mine]");
+    expect(one("[data-add-dialog]")!.textContent).toContain("You have another Audit, so this one is called Audit (2)");
+    expect(one("[data-add-dialog]")!.textContent).toContain("Its roles name no preset, so its agents start as you set them up");
+  });
+
   it("adds nothing when that version is gone by then: said, and the Library read again", async () => {
     copied = null;
     await render();

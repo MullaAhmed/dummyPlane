@@ -82,6 +82,7 @@ function AddDialog({ toAdd, shared, onClose }: { toAdd: ToAdd; shared: string; o
         </DialogHeader>
         <DialogBody className="flex flex-col gap-4">
           {name !== shared && <p className="text-(length:--text-ui) leading-5 break-words text-dp-text">{t.addRenamed(shared, name)}</p>}
+          {presets.length === 0 && <p className="text-(length:--text-ui) leading-5 text-dp-text">{t.addNoPreset}</p>}
           {presets.map((preset) => (
             <section key={preset.key} aria-label={preset.name} data-adds={preset.key} className="flex flex-col gap-1.5">
               {kind === "fleet" && (

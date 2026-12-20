@@ -169,6 +169,13 @@ describe("what agents can reach", () => {
     for (const file of ["engine/together/lines.ts", "engine/together/spawnChat.ts"]) {
       for (const [call] of textOf(file).matchAll(/\bsendChatLine\([^;]*;/g)) expect(call, file).toContain('by: "agent"');
     }
+    // Every other sender is the person's press, but a loop, which says that nobody is there.
+    expect(using(/\bsendChat\(/)).toEqual(["chat/beside/changes/useChanges.ts", "engine/chatSession.ts"]);
+    expect(using(/\bsendChatLine\(/)).toEqual(["agents/broadcast.ts", "engine/chatSession.ts", "engine/together/lines.ts", "engine/together/spawnChat.ts"]);
+    expect(using(/\bsendToAgents\(/)).toEqual(["agents/broadcast.ts", "kanban/dropOnTerminal.ts", "loops/live.ts", "review/ReviewPanel.tsx"]);
+    // `mission/events.ts` has another of this name: an agent's line.
+    expect(using(/import \{[^}]*\bsendCommand\b[^}]*\} from "(@\/agents|\.)\/broadcast"/)).toEqual(["agents/CommandInput.tsx", "mission/goalStore.ts"]);
+    expect(textOf("loops/live.ts")).toContain("{ unattended: true }");
     // What an agent opens goes by these, which ask nothing.
     for (const file of ["agents/spawn.ts", "engine/together/spawnChat.ts", "autonomy/decider.ts", "mission/manager.ts", "nodes/terminal/session.ts"]) {
       expect(textOf(file), file).not.toMatch(/\b(launchAgent|addAgentToGroup|duplicateTerminal|addChat|placeChatOf|addFleet)\(/);

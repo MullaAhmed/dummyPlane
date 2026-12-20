@@ -102,12 +102,14 @@ function nameOf(id: string): string {
  * message carries, go with it (`typeInto`). One whose CLI still starts gets it
  * once its prompt is up (`afterBoot`): typed now, it would be lost in its shell;
  * one whose CLI asks a question first waits for the user, as an agent waiting does.
+ * `unattended`: nobody pressed, a loop's turn came, so that a chat asks nothing before it (`engine/undecided.ts`).
  */
 export async function sendToAgents(
   ids: readonly string[],
   text: string,
   onSent?: (id: string) => void,
   images: readonly string[] = [],
+  { unattended = false } = {},
 ): Promise<{ sent: number; skipped: string[]; waiting: string[]; unsuited: string[]; without: string[]; starting: string[] }> {
   const waiting: string[] = [];
   const unsuited: string[] = [];
@@ -148,7 +150,7 @@ export async function sendToAgents(
         return null;
       }
       try {
-        await typeInto(id, facts.agent, line, images);
+        await typeInto(id, facts.agent, line, images, unattended);
         onSent?.(id);
         return true;
       } catch {
@@ -172,9 +174,12 @@ export async function sendToAgents(
  * before the text, as the field once sent them, for it to read. A plain shell gets the text alone: a path the
  * field never showed would run before the command, and open the image.
  */
-function typeInto(id: string, agent: AgentId, text: string, images: readonly string[]): Promise<void> {
+function typeInto(id: string, agent: AgentId, text: string, images: readonly string[], unattended: boolean): Promise<void> {
   // A chat gets it as a message of the person's, the images' paths written before it for the agent to read.
-  if (isEngineNode(id)) return sendChatLine(id, [...images, text].join(" "));
+  if (isEngineNode(id)) {
+    const words = [...images, text].join(" ");
+    return unattended ? sendChatLine(id, words, { unattended }) : sendChatLine(id, words);
+  }
   if (images.length === 0 || agent === "shell") return ptySendText(id, text);
   if (ATTACHES_PASTED_IMAGES.has(agent)) return ptySendText(id, text, images);
   return ptySendText(id, [...images, text].join(" "));

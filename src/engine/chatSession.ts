@@ -521,6 +521,8 @@ interface How {
   steer?: boolean;
   /** Another agent's words, not the person's. */
   by?: "agent";
+  /** The person's words at a moment nobody pressed, a loop's: never held by a question, as nobody may be there to answer. */
+  unattended?: boolean;
   /** The message's own ids, kept by its sender for a next try: the engine takes one message of one id once. */
   ids?: MessageIds;
 }
@@ -533,7 +535,7 @@ type Outgoing = MessageIds & { text: string; files?: readonly SentFile[] };
  * Hands a message to the engine: as the thread's first, which launches it, queued after the run under way, or given to
  * that run now. Returns why it did not arrive, null once it did. A call the connection was lost under says neither:
  * `onCut` hears it, and what the engine holds of the thread once it is back decides. `HELD`: the person gave up at the
- * question before it, which another agent's words never put.
+ * question before it, which another agent's words never put, nor a loop's.
  */
 async function deliver(session: Session, message: Outgoing, how: How, onCut: () => void = () => undefined): Promise<string | null | typeof HELD> {
   const live = ready(session.nodeId);
@@ -541,7 +543,7 @@ async function deliver(session: Session, message: Outgoing, how: How, onCut: () 
   /** The connection of the latest try. */
   let { connection } = live;
   try {
-    return await decidedFirst(live, how.by !== "agent", (on, asks) => {
+    return await decidedFirst(live, how.by !== "agent" && !how.unattended, (on, asks) => {
       connection = on.connection;
       return handTo(on, message, how, asks);
     });

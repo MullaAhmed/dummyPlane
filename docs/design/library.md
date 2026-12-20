@@ -259,7 +259,7 @@ is not approved by then.
 **Your message to a chat** is held, with the same question, when its next turn would run without something that may refuse a call and you
 have neither approved it nor started without it. Anything else that waits goes on with the line on its card. Cancel sends nothing: the text
 and its files are back in the field. After your answer the message goes once, asking no more. So does letting go what you held with Stop.
-What an agent hands a chat is never held, and never waits for your answer to a question that stands.
+What an agent or a loop hands a chat is never held, and never waits for your answer to a question that stands.
 
 **A start nobody is asked about, without something that may refuse a call,** goes on, and says it first. Whether it should wait for you
 instead is one rule in one place (`UNCHECKED` in `library/hold.rs`), the same for terminals and chats. What you started without once is

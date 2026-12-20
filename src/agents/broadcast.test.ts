@@ -375,6 +375,12 @@ describe("a chat run by the engine", () => {
     expect(onSent).toHaveBeenCalledExactlyOnceWith("vision");
   });
 
+  it("is told when nobody pressed, so that it asks nothing before a loop's words", async () => {
+    await chat("vision", "running", "idle");
+    expect((await sendToAgents(["vision"], "check the queue", undefined, [], { unattended: true })).sent).toBe(1);
+    expect(sendChatLine).toHaveBeenCalledExactlyOnceWith("vision", "check the queue", { unattended: true });
+  });
+
   it("gets a message's images as their paths, written before the text and joined by spaces", async () => {
     await chat("wasp", "running", "idle");
     const images = [String.raw`C:\cache\paste-1.png`, String.raw`"C:\Users\Jane Doe\paste-2.png"`];
