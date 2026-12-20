@@ -36,10 +36,12 @@ const LONG: Refused = {
 };
 const UNKNOWN: Refused = { command: 'Remove-Item -Recurse -Force "$env:BUILD_CACHE\\*"', what: "a folder it could not tell", why: "The command names it by a variable, so nobody can say what it holds", ago: "4 min ago" };
 
+/** Whole, however long it is: what is allowed is what was read. */
 const Command = ({ text }: { text: string }) => (
-  <code tabIndex={0} className="block max-h-24 overflow-y-auto rounded-md border border-dp-line bg-dp-field px-2.5 py-1.5 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-dp-text select-text">{text}</code>
+  <code className="block rounded-md border border-dp-line bg-dp-field px-2.5 py-1.5 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-dp-text select-text">{text}</code>
 );
 
+/** The pointer alone presses Allow: no key, as one typed for the terminal could reach it. Leave it refused puts the card away. */
 const Answers = () => (
   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
     <Button type="button" size="sm">
@@ -175,10 +177,10 @@ type Story = StoryObj<typeof meta>;
 const sheet = (Draft: typeof DraftA): Story => ({
   render: () => (
     <div className="flex flex-wrap items-start gap-5 p-5">
-      <Terminal nodeId="ao-one" height={540}>
+      <Terminal nodeId="ao-one" height={500}>
         <Draft refused={[OLD]} />
       </Terminal>
-      <Terminal nodeId="ao-many" height={540}>
+      <Terminal nodeId="ao-many" height={620}>
         <Draft refused={[LONG, UNKNOWN, OLD]} />
       </Terminal>
       <Small nodeId="ao-small" count={3} line="Stopped from deleting D:/Projects/example-site/dist and 5 more folders" />
