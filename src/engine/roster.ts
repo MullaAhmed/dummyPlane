@@ -1,4 +1,5 @@
 import { createStore } from "zustand";
+import { engineStart } from "@/ipc/engine";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { approvalLine, forgetChat, reflectChat, type ChatAgentState } from "./agentState";
 import { chatStore } from "./chatStore";
@@ -10,6 +11,23 @@ import type { EngineLink } from "./supervisor";
 
 /** The engine's list as it stands, for whatever shows or sorts chats (part 2 and on). Fed while `installRoster` runs. */
 export const shellStore = createStore<{ shell: Shell }>()(() => ({ shell: emptyShell }));
+
+/** Set once a list of chats was shown: it is fed from then on, whatever the canvas holds. */
+const listShown = createStore<{ shown: boolean }>()(() => ({ shown: false }));
+
+/**
+ * Call when a list of chats is shown: it is read even with no chat on the canvas. Only from an engine already on this
+ * PC: looking at a list must not download one, and without it there is no chat to list.
+ */
+export async function wantChatList(): Promise<void> {
+  if (listShown.getState().shown) return;
+  try {
+    if (engineLink.link.phase === "off") await engineStart();
+    listShown.setState({ shown: true });
+  } catch (error) {
+    console.warn("no engine to list the chats of", error);
+  }
+}
 
 const NOTHING: ChatAgentState = { status: null, activity: null };
 const STOPPED: ChatAgentState = { status: "stopped", activity: null };
@@ -29,7 +47,7 @@ export function rowAgentState(link: EngineLink, listed: boolean, row: ChatRow | 
 /** An opened chat says its state itself, and knows more than its row: from the moment it is past its first connecting. */
 function speaksForItself(nodeId: string): boolean {
   const link = chatStore.getState().links[nodeId];
-  return link !== undefined && link.state !== "connecting";
+  return link !== undefined && link.state !== "connecting" && link.state !== "getting";
 }
 
 /** The chats of the canvas: each node's thread. */
@@ -42,7 +60,8 @@ function chatsHere(): [nodeId: string, threadId: string][] {
 
 /**
  * Tells the state of every chat of the canvas to the stores any agent is read from, whether its node was ever shown: a
- * chat reads right in the lists from the moment its project opens. The engine is wanted as soon as there is one chat.
+ * chat reads right in the lists from the moment its project opens. The engine is wanted as soon as there is one chat, or
+ * a list of them is shown (`wantChatList`).
  * A chat opened here says more itself (`./chatSession.ts`), and is left to it. Returns what stops it.
  */
 export function installRoster(): () => void {
@@ -82,7 +101,7 @@ export function installRoster(): () => void {
       const state = rowAgentState(engineLink.link, shell.sequence >= 0, shell.rows[threadId]);
       if (state.status !== null) reflectChat(id, state);
     }
-    if (chats.length > 0 && !unfollow) {
+    if ((chats.length > 0 || listShown.getState().shown) && !unfollow) {
       follow();
       engineLink.want();
     }
@@ -90,6 +109,7 @@ export function installRoster(): () => void {
 
   const unhear = [
     engineLink.onChange(tell),
+    listShown.subscribe(tell),
     nodesStore.subscribe((state, before) => {
       if (state.nodes !== before.nodes) tell();
     }),
@@ -99,5 +119,6 @@ export function installRoster(): () => void {
     for (const stop of unhear) stop();
     unfollow?.();
     shellStore.setState({ shell: emptyShell });
+    listShown.setState({ shown: false });
   };
 }

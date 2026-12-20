@@ -1,18 +1,38 @@
 //! The engine, for the interface: start it, and tell which canvas node each of its chats is.
-//! Errors are plain strings that start with a code: `engine-missing: <path>`, `engine-version: <found and needed>`,
+//! Errors are plain strings that start with a code: `engine-missing: <path>`, `engine-absent: <MB to download>` (this PC
+//! does not have this version of it yet: `engine_get`), `engine-fetch: <why>`, `engine-version: <found and needed>`,
 //! `engine-owned: <home>` (another dummyPlane has it), `engine-failed: <detail>`.
 
 use std::path::PathBuf;
 
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, State, ipc::Channel};
 
-use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits, pinned_version};
+use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits};
+use crate::agents::engine_fetch::{Depot, Pinned, Progress};
 use crate::commands::agents::AgentState;
 
 /// The environment variable that points at an engine to run instead of the one in the data folder.
 const EXE_VARIABLE: &str = "DUMMYPLANE_ENGINE_EXE";
+/// Where to get the engine instead of its usual address, to try a download. What comes is checked all the same.
+const URL_VARIABLE: &str = "DUMMYPLANE_ENGINE_URL";
 
-fn launch_of(app: &AppHandle) -> Result<Launch, String> {
+fn pinned() -> Pinned {
+    let pinned = Pinned::of_app();
+    match std::env::var(URL_VARIABLE) {
+        Ok(url) if !url.is_empty() => Pinned { url, ..pinned },
+        _ => pinned,
+    }
+}
+
+/// The engines of this PC. In the local data folder: half a gigabyte must not follow the user to another PC.
+pub fn depot(app: &AppHandle) -> Result<Depot, String> {
+    app.path()
+        .app_local_data_dir()
+        .map(|dir| Depot::new(dir.join("engine-programs")))
+        .map_err(|err| format!("engine-failed: no data folder: {err}"))
+}
+
+fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
     let data_dir = app
         .path()
         .app_data_dir()
@@ -24,11 +44,16 @@ fn launch_of(app: &AppHandle) -> Result<Launch, String> {
     let app_exe = std::env::current_exe()
         .map_err(|err| format!("engine-failed: the app's own program is unknown: {err}"))?;
     let exe_override = std::env::var_os(EXE_VARIABLE).map(PathBuf::from);
+    let engine_dir = match app.state::<Depot>().installed(pinned) {
+        Some(folder) => folder,
+        None if exe_override.is_some() => PathBuf::new(),
+        None => return Err(format!("engine-absent: {}", pinned.size / (1024 * 1024))),
+    };
     Ok(Launch {
-        engine_dir: data_dir.join("engine").join("t3"),
+        engine_dir,
         data_dir,
         leading_args: Vec::new(),
-        version: exe_override.is_none().then(pinned_version),
+        version: exe_override.is_none().then(|| pinned.version.clone()),
         limits: Limits::default(),
         exe_override,
         mcp_url,
@@ -51,8 +76,30 @@ fn bridge_next_to(app_exe: &std::path::Path) -> PathBuf {
 pub async fn engine_start(app: AppHandle) -> Result<EngineInfo, String> {
     // Up to some minutes: not on the thread that serves the window.
     tauri::async_runtime::spawn_blocking(move || {
-        let launch = launch_of(&app)?;
-        app.state::<EngineState>().start(&launch)
+        let pinned = pinned();
+        let launch = launch_of(&app, &pinned)?;
+        let info = app.state::<EngineState>().start(&launch)?;
+        if launch.exe_override.is_none() {
+            // This version runs: the ones before have no use any more. Their removal holds nobody up.
+            let app = app.clone();
+            std::thread::spawn(move || app.state::<Depot>().keep_only(&pinned));
+        }
+        Ok(info)
+    })
+    .await
+    .map_err(|err| format!("engine-failed: {err}"))?
+}
+
+/// Downloads the engine, checks it and puts it in place; nothing when this version is here.
+#[tauri::command]
+pub async fn engine_get(app: AppHandle, told: Channel<Progress>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Depot>()
+            .get(&pinned(), |progress| {
+                // The window closed: the engine still comes, for the next time.
+                let _ = told.send(progress);
+            })
+            .map(drop)
     })
     .await
     .map_err(|err| format!("engine-failed: {err}"))?
