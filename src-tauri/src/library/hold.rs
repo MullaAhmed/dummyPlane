@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 use super::approvals::Approvals;
 use super::carry::{Carry, carried, laid_over};
 use super::fingerprint::sha256;
-use super::parts::roots;
+use super::parts::{real, roots};
 use super::settings::{MODE, Thing};
 use super::setup::{self, Program, Setup, Unit};
 use super::waiting::{self, Waiting};
@@ -952,16 +952,6 @@ fn codex<'a>(waits: &[&Unit], stand: &[&'a Unit], start: &Start) -> (Way, Vec<&'
         ..untrusted(start)
     };
     (Way::Codex(hold), with_it)
-}
-
-/// A file's place with its links followed, written the short way.
-fn real(file: &Path) -> Option<PathBuf> {
-    let real = std::fs::canonicalize(file).ok()?;
-    let short = (real.to_str())
-        .and_then(|text| text.strip_prefix(r"\\?\"))
-        .filter(|rest| !rest.starts_with("UNC"))
-        .map(PathBuf::from);
-    Some(short.unwrap_or(real))
 }
 
 fn untrusted(start: &Start) -> CodexHold {
