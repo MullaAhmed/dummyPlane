@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject 
 import { Network, Scale, TriangleAlert } from "lucide-react";
 import { useStore } from "zustand";
 import { AGENTS, INDIGO } from "@/agents/catalog";
+import { forwardWheel } from "@/agents/linkOverlay";
 import { AgentMark } from "@/agents/marks/AgentMark";
 import { spawnedTask } from "@/agents/taskSummary";
 import { useCanvas } from "@/canvas/canvasStore";
@@ -90,6 +91,24 @@ function useKeyboardKept(card: RefObject<HTMLElement | null>) {
 }
 
 /**
+ * Over the active node the card takes the wheel itself, and Excalidraw moves only for a wheel aimed at its canvas: it
+ * is handed there, or the person could not zoom back in with the pointer on the node they were in.
+ */
+function useCanvasWheel(card: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const element = card.current;
+    if (!element) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      forwardWheel(event);
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  }, [card]);
+}
+
+/**
  * A terminal or a Fleet seen from afar (./farZoom.ts): a card laid out in screen pixels whatever the zoom, over the
  * node, which keeps its size and its process under it, unseen (index.css). Drawn small, only its mark and its name. It
  * reads the stores alone, never an xterm, so a chat's node has the same card. It takes no press of its own.
@@ -103,6 +122,7 @@ function Card({ nodeId, read, mission }: { nodeId: string; read: Read; mission: 
   const now = useNow(15_000);
   const box = useRef<HTMLDivElement>(null);
   useKeyboardKept(box);
+  useCanvasWheel(box);
   const { name, payload, status, activity, label, tone, fleet, task } = read;
   const agent = payload?.agent ?? "claude";
   const decider = payload?.decider === true;
