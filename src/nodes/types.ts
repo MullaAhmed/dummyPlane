@@ -148,6 +148,10 @@ export interface TerminalPayload {
   presetMissing?: PresetMissing[];
   /** What of the project's setup its latest launch went without, as the user had not approved it: said in its report. */
   wentWithout?: string;
+  /** One of them may refuse a call: what it checks is unchecked for this agent. */
+  withoutRefuses?: boolean;
+  /** The app could not read its own approvals, and left out all it could not tell. */
+  withoutFault?: boolean;
   /**
    * The launch settings its latest process started with, kept when it starts (`startSession`). Its process outlives
    * a webview reload, so this is stored with the node: while it runs, a setting changed since (its folder above all)
