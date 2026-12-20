@@ -12,6 +12,7 @@ import { profileNamed } from "@/accounts/store";
 import { messages } from "@/i18n";
 import { CLAUDE_MODEL_NAME } from "@/mission/router";
 import { nodesMessages } from "@/nodes/messages";
+import { withoutFields } from "@/nodes/wentWithout";
 
 /** How "Relancer" starts a Claude terminal; other agents ignore it. */
 export type LaunchMode = "new" | "resume" | "continue";
@@ -150,7 +151,7 @@ export const relaunchMode = (payload: TerminalPayload): LaunchMode => (canResume
  * the old one (another CLI's flag would carry a model name it does not know), and its preset, which is the old CLI's.
  */
 export function switchedAgent(payload: TerminalPayload, agent: AgentId): Partial<TerminalPayload> {
-  const left = { agent, steps: undefined, lastReport: undefined, oneShot: undefined, fromShell: undefined, extras: undefined, presetMissing: undefined, wentWithout: undefined, model: undefined, effort: undefined, outputStyle: undefined };
+  const left = { agent, steps: undefined, lastReport: undefined, oneShot: undefined, fromShell: undefined, extras: undefined, presetMissing: undefined, ...withoutFields({}), model: undefined, effort: undefined, outputStyle: undefined };
   if (agent === payload.agent) return left;
   // A preset runs on one CLI: the old one's is not the new one's.
   return { ...left, presetId: undefined, sessionId: startsWithOwnId(agent) ? crypto.randomUUID() : undefined };

@@ -211,7 +211,11 @@ it("says in a report what of the project's setup the agent worked without, for i
   report("robin", { resume: "Tests written", statut: "termine" });
   const said = 'Tests written (It worked without hook "PreToolUse (Bash)" (may refuse a call), skill "review": the user has not approved them.)';
   expect(notify).toHaveBeenCalledWith("shazam", `Robin reported (done): ${said}`, expect.any(Function));
-  updateSession("robin", { wentWithout: undefined });
+  // A fault of the app's own is not put on the user.
+  updateSession("robin", { wentWithout: 'skill "review"', withoutFault: true });
+  report("robin", { resume: "Tests written", statut: "termine" });
+  expect(notify).toHaveBeenLastCalledWith("shazam", expect.stringContaining('It worked without skill "review": dummyPlane could not read what the user approved'), expect.any(Function));
+  updateSession("robin", { wentWithout: undefined, withoutFault: undefined });
 });
 
 it("types a spawned agent's report into its parent and lights the wire toward it", () => {

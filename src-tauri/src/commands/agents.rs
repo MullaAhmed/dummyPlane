@@ -635,19 +635,24 @@ fn skills_block(
 #[serde(rename_all = "camelCase")]
 struct WithoutEvent<'a> {
     node_id: &'a str,
-    items: &'a [hold::Without],
     /// What its report says of it.
     line: Option<String>,
+    /// One of the things may refuse a call.
+    refuses: bool,
+    /// The app could not read its own approvals.
     fault: bool,
+    /// git did not say which subfolders have skills.
+    unsearched: bool,
 }
 
 /// Says to the interface what a start goes without; nothing, for one that has everything.
 pub fn went_without(app: &AppHandle, node_id: &str, hold: &Hold) {
     let event = WithoutEvent {
         node_id,
-        items: &hold.without,
         line: hold.line(),
+        refuses: hold.refuses(),
         fault: hold.fault,
+        unsearched: hold.unsearched,
     };
     let _ = app.emit("agent-without", event);
 }
@@ -661,6 +666,7 @@ pub fn hold_of(
     style: Option<&str>,
     cwd: &std::path::Path,
     config_dir: Option<&std::path::Path>,
+    added: &[PathBuf],
 ) -> Hold {
     let (program, own_settings) = match agent {
         Agent::Claude => (
@@ -694,6 +700,7 @@ pub fn hold_of(
             program,
             own_settings: own_settings.as_deref(),
             style,
+            added,
         },
     )
 }
@@ -711,10 +718,16 @@ pub fn hooks_for(
     config_dir: Option<&std::path::Path>,
 ) -> AgentHooks {
     let style = claude.and_then(ClaudeLaunch::applied_output_style);
-    let hold = hold_of(app, node_id, agent, style, cwd, config_dir);
-    if let Way::Not(cause) = &hold.way {
+    let added: Vec<PathBuf> = (claude.map(|it| &it.add_dirs))
+        .or(launch.map(|it| &it.add_dirs))
+        .into_iter()
+        .flatten()
+        .map(PathBuf::from)
+        .collect();
+    let hold = hold_of(app, node_id, agent, style, cwd, config_dir, &added);
+    if let Some(cause) = hold.refusal() {
         return AgentHooks {
-            waits: Some(cause.clone()),
+            waits: Some(cause),
             ..Default::default()
         };
     }

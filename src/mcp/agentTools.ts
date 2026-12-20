@@ -346,8 +346,8 @@ export function report(nodeId: string, args: Record<string, unknown>, ui?: strin
   const status = args.statut;
   if (!text) return refused(t().agent.summarize);
   // Whoever gave the work hears what the agent went without, whether or not it says so itself.
-  const without = sessionOf(nodesStore.getState().nodes[nodeId])?.wentWithout;
-  const summary = without ? `${text} (${t().agent.wentWithout(without)})` : text;
+  const { wentWithout: without, withoutFault } = sessionOf(nodesStore.getState().nodes[nodeId]) ?? {};
+  const summary = without ? `${text} (${t().agent.wentWithout(without, withoutFault)})` : text;
   if (status !== "termine" && status !== "bloque" && status !== "echec") return refused(t().agent.unknownStatus(String(status)));
   // An agent its Fleet opened beside the plan has a card on the mission's board: it follows (none for any other agent).
   void adHocReported(nodeId, status).catch(() => undefined);

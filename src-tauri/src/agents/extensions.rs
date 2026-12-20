@@ -1157,7 +1157,9 @@ fn mcp_entries<'a>(
         .find_map(|s| s.get("enableAllProjectMcpServers")?.as_bool())
         .unwrap_or(false);
 
-    let project_file = read_json(&places.cwd.join(".mcp.json"));
+    let project_file = (!places.hold.no_servers)
+        .then(|| read_json(&places.cwd.join(".mcp.json")))
+        .flatten();
     let scopes: [(Option<&Value>, Source); 3] = [
         (
             project_entry.and_then(|e| e.get("mcpServers")),
