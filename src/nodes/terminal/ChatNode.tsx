@@ -25,6 +25,8 @@ import { keepChatWheel } from "./chatWheel";
 import { NameField } from "./NameField";
 import { HeaderButton, NodeHeader, NodeHeaderEnd, WIDE_ONLY } from "./NodeHeader";
 import { StatusPill } from "./StatusPill";
+import { useWorktree, workplaceOf } from "./worktree";
+import { WorktreeFact } from "./WorktreeFact";
 
 /** Escape in a chat: the node let go and unselected, the keyboard the canvas's again. */
 const letGo = () => canvasStore.getState().api?.updateScene({ appState: { activeEmbeddable: null, selectedElementIds: {}, selectedGroupIds: {} } });
@@ -77,7 +79,7 @@ function sameHeader(before: HeaderProps, after: HeaderProps): boolean {
   return before.nodeId === after.nodeId && before.payload === after.payload && was.label === is.label && was.tone === is.tone;
 }
 
-/** A terminal's header, cut to what a chat has: its agent, its name, where it stands, its model, Close. */
+/** A terminal's header, cut to what a chat has: its agent, its name, the worktree it works in, where it stands, its model, Close. */
 export const ChatHeader = memo(function ChatHeader({ nodeId, payload, shown }: HeaderProps) {
   const [editing, setEditing] = useState(false);
   // "Rename" of the palette, as a terminal's header takes it.
@@ -89,6 +91,8 @@ export const ChatHeader = memo(function ChatHeader({ nodeId, payload, shown }: H
   const close = useMessages(nodesMessages).terminal.close;
   const open = useMessages(chatMessages).view.openChat;
   const meta = AGENTS[payload.agent];
+  // A chat has no foot: its header names the worktree it works in, and says nothing of the project's own folder.
+  const worktree = useWorktree(payload.cwd, workplaceOf(payload));
   return (
     <NodeHeader>
       <meta.Icon aria-hidden className="size-4 shrink-0" />
@@ -102,6 +106,7 @@ export const ChatHeader = memo(function ChatHeader({ nodeId, payload, shown }: H
         }}
       />
       <NodeHeaderEnd>
+        {worktree?.linked && <WorktreeFact worktree={worktree} className="hidden max-w-48 truncate px-1 text-xs text-dp-text-2 @md/head:block" />}
         <StatusPill status={SHOWN_STATUS} word={chatWord(shown)} labelClassName="@max-xs/head:sr-only" />
         {payload.engine && <span className={cn(WIDE_ONLY, "px-1 text-xs text-dp-text-2")}>{modelLabel(payload.engine.model)}</span>}
         <HeaderButton label={open} onClick={() => openChatView(nodeId)}>
