@@ -48,8 +48,9 @@ const GUARD_MAX_COMMAND: usize = 256 * 1024;
 /// that matter (names, a mode, a folder, a message) are far shorter.
 const SALVAGED_TEXT: usize = 4 * 1024;
 
-/// How much of a submitted prompt `HookHit::prompt` keeps: its first words are all the quick note shows.
-const PROMPT_START: usize = 400;
+/// How much of a submitted prompt `HookHit::prompt` keeps: the quick note shows its first words,
+/// and the words that make an agent a Manager may stand further on (`src/agents/typedWords.ts`).
+const PROMPT_START: usize = 16 * 1024;
 
 /// A hook event that changes a terminal's activity.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1382,6 +1383,14 @@ mod tests {
                 background: None,
             }
         );
+        // A long prompt keeps what stands well past its first words.
+        let long = format!(
+            r#"{{"hook_event_name":"UserPromptSubmit","prompt":"{} you are the manager"}}"#,
+            "word ".repeat(600)
+        );
+        assert_eq!(send(server.port, "POST", path, long.as_bytes()), 204);
+        let kept = rx.recv_timeout(Duration::from_secs(5)).unwrap().prompt;
+        assert!(kept.unwrap().ends_with("you are the manager"));
         // A tool that ran is work too, but no prompt.
         let ran = br#"{"hook_event_name":"PostToolUse","prompt":"not one"}"#;
         assert_eq!(send(server.port, "POST", path, ran), 204);

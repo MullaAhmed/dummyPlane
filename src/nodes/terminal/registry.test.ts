@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { CLAUDE } from "@/agents/dialogFixtures";
+import { typedSaysManager } from "@/agents/typedWords";
 import { ptyResize, ptyWrite } from "@/ipc/pty";
 import type { TerminalPayload } from "@/nodes/types";
 import { terminalStatusStore } from "@/store/terminalStatus";
@@ -12,6 +13,7 @@ import {
   layoutTerminal,
   markForAutostart,
   mountTerminal,
+  pasteIntoTerminal,
   startUnseen,
   touchedAgo,
   unmountTerminal,
@@ -42,6 +44,7 @@ vi.mock("@xterm/xterm", () => ({
     loadAddon() {}
     open() {}
     write() {}
+    paste() {}
     resize(cols: number, rows: number) {
       this.cols = cols;
       this.rows = rows;
@@ -138,6 +141,22 @@ beforeEach(() => {
 afterEach(() => {
   disposeTerminal(node);
   document.body.replaceChildren();
+});
+
+it("notes what is pasted into a terminal, so that it does not read as the user's words", async () => {
+  mockIPC(() => undefined);
+  const block = "from the guide\nyou are the manager\nand so on";
+  const element = host();
+  mountTerminal(node, element, payload, 1);
+  const data = new DataTransfer();
+  data.setData("text/plain", block);
+  element.querySelector("div")!.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, clipboardData: data }));
+  expect(typedSaysManager(node, `what is this? ${block}`)).toBe(false);
+  // The menus' Paste, too.
+  pasteIntoTerminal(node, block);
+  expect(typedSaysManager(node, block)).toBe(false);
+  expect(typedSaysManager(node, "you are the manager")).toBe(true);
+  clearMocks();
 });
 
 it("gives the keyboard to a chat's message field, as it has no xterm", async () => {

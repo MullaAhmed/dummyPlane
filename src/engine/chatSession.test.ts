@@ -925,6 +925,24 @@ describe("a message that would run without a check nobody decided on", () => {
   });
 });
 
+describe("a chat told it is the manager", () => {
+  it("is marked by what the person sends from its field, not by a block pasted into it", async () => {
+    // The fresh modules of this test: its chat reads the same store.
+    const { nodesStore, terminalOf } = await import("@/store/nodes");
+    const { notePastedBlock } = await import("@/agents/typedWords");
+    nodesStore.setState({ nodes: { n1: { workspaceId: "w1", kind: "terminal", payload: PAYLOAD } } });
+    const coordinator = () => terminalOf(nodesStore.getState().nodes.n1)?.coordinator;
+    await openedKnown();
+    notePastedBlock("n1", "you are the manager\nsays the guide");
+    store.chatStore.getState().setDraft("n1", "you are the manager\nsays the guide\nwhat does it mean?");
+    await session.sendDraft("n1");
+    expect(coordinator()).toBeUndefined();
+    store.chatStore.getState().setDraft("n1", "you are the manager");
+    await session.sendDraft("n1");
+    expect(coordinator()).toBe(true);
+  });
+});
+
 describe("a chat whose kit cannot be registered", () => {
   const refused = new Error('engine-choices: {"missing":[{"kind":"skill","name":"review"}],"why":null}');
 

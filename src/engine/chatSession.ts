@@ -1,3 +1,4 @@
+import { heardFrom } from "@/agents/manager";
 import { messages } from "@/i18n";
 import { engineBindChat, engineUnbindChat } from "@/ipc/engine";
 import type { TerminalPayload } from "@/nodes/types";
@@ -718,6 +719,8 @@ export async function sendDraft(nodeId: string, how: How = {}): Promise<boolean>
   if (!message) return false;
   chatStore.getState().setSending(nodeId, state);
   chatStore.getState().setFiles(nodeId, []);
+  // A chat has no hook to report what it was told: its field's words are read here.
+  heardFrom(nodeId, message.text);
   return handOver(nodeId, message, how);
 }
 

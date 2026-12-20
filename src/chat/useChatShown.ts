@@ -1,5 +1,6 @@
 import { useDeferredValue, useMemo, useRef } from "react";
 import { useStore } from "zustand";
+import { notePastedBlock } from "@/agents/typedWords";
 import { approvalText } from "@/engine/approvalText";
 import { chatModeOf, stricter } from "@/engine/chatMode";
 import { setChatMode } from "@/engine/chatModePicker";
@@ -105,6 +106,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       sendAgain: (messageId) => void sendAgain(nodeId, messageId),
       discard: (messageId) => discardUnsent(nodeId, messageId),
       attach: (files) => files.forEach((file) => attachFile(nodeId, file)),
+      pasted: (text) => notePastedBlock(nodeId, text),
       retryFile: (id) => retryFile(nodeId, id),
       removeFile: (id) => removeFile(nodeId, id),
       stop: () => void stopChat(nodeId),

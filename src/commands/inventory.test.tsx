@@ -352,7 +352,7 @@ async function plusMenu(agents: AgentInfo[]): Promise<string[]> {
     for (const button of group.querySelectorAll("button")) {
       const d = (button as HTMLElement).dataset;
       const mark =
-        d.agentPick !== undefined ? `agent ${d.agentPick}` : d.fleetPick !== undefined ? "fleet" : d.installList !== undefined ? "install another agent" : d.markdownPick !== undefined ? "markdown" : null;
+        d.agentPick !== undefined ? `agent ${d.agentPick}` : d.fleetPick !== undefined ? "fleet" : d.installList !== undefined ? "install another agent" : d.managerPick !== undefined ? "manager" : d.markdownPick !== undefined ? "markdown" : null;
       const label = button.querySelector("span.min-w-0 > span:first-child")?.textContent?.trim() ?? (button.textContent ?? "").trim();
       rows.push(`${(section as HTMLElement).dataset.section} › ${mark ?? label}`);
     }

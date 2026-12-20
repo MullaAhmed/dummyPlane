@@ -35,6 +35,7 @@ export const menusMessages = defineMessages({
     "terminal.model": "Default model",
     "group.speciality": "Speciality",
     "group.pantheon": "Pantheon",
+    "agent.manager": "Manager",
     "agent.install": "Install another agent…",
     "agent.launch.shell": "dummyPlane terminal",
     "studio.markdown": "Markdown",

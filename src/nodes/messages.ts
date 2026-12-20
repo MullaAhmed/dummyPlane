@@ -81,6 +81,9 @@ export const nodesMessages = defineMessages(
       coordinator: "Manager",
       /** Under the Edit tab's "Manager" switch: what it does. */
       managerNote: "Runs work through other agents, and never sleeps",
+      /** The toast after the user's words marked an agent, with `undo` as its button. */
+      madeManager: (name: string) => `${name} is now a Manager`,
+      undo: "Undo",
       // The preset a terminal started from, as a quiet fact at the header's end; its hint, with what the launch went without.
       presetFrom: (name: string) => `Started from the preset ${name}`,
       presetMissing: (name: string, missing: readonly string[]) => `Started from the preset ${name}, without ${missing.join(", ")}`,

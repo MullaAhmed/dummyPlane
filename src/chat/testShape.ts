@@ -30,6 +30,7 @@ export const actionsOf = () =>
     setDraft: vi.fn(),
     send: vi.fn(),
     attach: vi.fn(),
+    pasted: vi.fn(),
     retryFile: vi.fn(),
     removeFile: vi.fn(),
     stop: vi.fn(),

@@ -11,6 +11,7 @@ import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { takeOverImage } from "@/nodes/terminal/imagePaste";
 import type { AgentId } from "@/ipc/pty";
 import { sendCommand } from "./broadcast";
+import { COMMAND_BAR, notePastedBlock } from "./typedWords";
 import { ImageChips, useImageAttachments } from "./composer/imageAttachments";
 import { Keycap } from "./composer/Keycap";
 import { LocalComposer } from "./composer/LocalComposer";
@@ -456,7 +457,10 @@ function CommandField(props: CommandInputProps & { deliver: RefObject<(text: str
             submitMode="none"
             cancelOnEscape={false}
             addAttachmentOnPaste={false}
-            onPaste={(e) => takeOverImage(e, attachments.add)}
+            onPaste={(e) => {
+              notePastedBlock(COMMAND_BAR, e.clipboardData.getData("text/plain"));
+              takeOverImage(e, attachments.add);
+            }}
             aria-autocomplete="list"
             aria-controls={listOpen ? listId : undefined}
             aria-activedescendant={listOpen ? `${listId}-${row}` : undefined}

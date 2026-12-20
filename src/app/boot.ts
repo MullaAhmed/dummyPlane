@@ -25,6 +25,7 @@ import { keepWentWithout } from "@/nodes/wentWithout";
 import { forgetLivePty, setLivePtys } from "@/nodes/terminal/registry";
 import { installAnsweredDialogs } from "@/agents/answeredDialogs";
 import { installFinishedStops } from "@/agents/finishedStop";
+import { installManagerWords } from "@/agents/manager";
 import { installFoldWatch } from "@/agents/foldWatch";
 import { installHooksNotice } from "@/agents/hooksNotice";
 import { installIdleStops } from "@/agents/idleStop";
@@ -118,6 +119,8 @@ export function boot(): Promise<void> {
     for (const { nodeId, why } of (await agentUnheardSnapshot()) ?? []) setUnheard(nodeId, why);
     // The user's first prompt to an agent: its quick note stands beside it at once.
     await installQuickNoteSeed();
+    // And its words to one that it is the manager mark it so.
+    await installManagerWords();
     await onAgentSubagents(({ nodeId, running }) => subagentsStore.getState().set(nodeId, running));
     // What each Claude turn left running behind it: an idle agent with a shell or a cron still going is not stopped.
     await onAgentBackground(({ nodeId, running }) => backgroundTasksStore.getState().set(nodeId, running));

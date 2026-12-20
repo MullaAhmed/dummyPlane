@@ -16,7 +16,7 @@ import type { ChatActions, ChatShown } from "./shown";
 const FIELD_MAX_PX = 160;
 
 type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "mode" | "nextMode" | "threadMode"> &
-  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "stop" | "setModel" | "setMode" | "leave"> & {
+  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "stop" | "setModel" | "setMode" | "leave"> & {
     /** Leave is asked for above: sending a message denies it, as the agent cannot wait for both. */
     denies: boolean;
     /** The engine can be reached: while it cannot, the words are kept and nothing is sent. */
@@ -31,7 +31,7 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "m
  * sends behind that work and Ctrl+Enter hands the words to it; both are buttons too once something is written.
  */
 export function ChatComposer(props: Props) {
-  const { name, phase, draft, files, model, mode, nextMode, threadMode, denies, online, removed = false, setDraft, send, attach, retryFile, removeFile, stop, setModel, setMode, leave } = props;
+  const { name, phase, draft, files, model, mode, nextMode, threadMode, denies, online, removed = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setMode, leave } = props;
   const { field: t, files: f } = useMessages(chatMessages);
   const picker = useRef<HTMLInputElement>(null);
   const own = useRef<HTMLTextAreaElement>(null);
@@ -74,9 +74,10 @@ export function ChatComposer(props: Props) {
         spellCheck
         onChange={(event) => setDraft(event.target.value)}
         onPaste={(event) => {
-          // A picture or files: attached, and not the canvas's to paste. Words are pasted as everywhere.
+          // A picture or files: attached, and not the canvas's to paste. Words are pasted as everywhere, and a pasted
+          // block is noted as not typed (`@/agents/typedWords`).
           const pasted = [...event.clipboardData.files];
-          if (pasted.length === 0) return;
+          if (pasted.length === 0) return onPasted(event.clipboardData.getData("text/plain"));
           event.preventDefault();
           event.stopPropagation();
           attach(pasted);

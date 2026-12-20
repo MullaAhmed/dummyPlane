@@ -25,6 +25,7 @@ import { keepChatWheel } from "./chatWheel";
 import { NameField } from "./NameField";
 import { HeaderButton, NodeHeader, NodeHeaderEnd, WIDE_ONLY } from "./NodeHeader";
 import { StatusPill } from "./StatusPill";
+import { ManagerBadge } from "./TerminalHeader";
 
 /** Escape in a chat: the node let go and unselected, the keyboard the canvas's again. */
 const letGo = () => canvasStore.getState().api?.updateScene({ appState: { activeEmbeddable: null, selectedElementIds: {}, selectedGroupIds: {} } });
@@ -102,6 +103,7 @@ export const ChatHeader = memo(function ChatHeader({ nodeId, payload, shown }: H
         }}
       />
       <NodeHeaderEnd>
+        {payload.coordinator && !editing && <ManagerBadge />}
         <StatusPill status={SHOWN_STATUS} word={chatWord(shown)} labelClassName="@max-xs/head:sr-only" />
         {payload.engine && <span className={cn(WIDE_ONLY, "px-1 text-xs text-dp-text-2")}>{modelLabel(payload.engine.model)}</span>}
         <HeaderButton label={open} onClick={() => openChatView(nodeId)}>

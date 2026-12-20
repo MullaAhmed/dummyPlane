@@ -172,6 +172,10 @@ export const agentsMessages = defineMessages({
       plainShell: "a terminal without an agent",
       /** Under it: the shells it offers, "PowerShell, Command Prompt, Git Bash". */
       shellChoices: (names: readonly string[]) => names.join(", "),
+      /** The row after the agents: the Default agent (`cli`) with its Manager switch on. */
+      manager: "Manager",
+      managerHint: (cli: string) => `${cli}, runs other agents`,
+      managerNeeds: "Needs a default agent that runs sub-agents",
       fleet: "Fleet",
       fleetHint: "commands groups and agents",
       kanban: "Kanban",

@@ -79,6 +79,11 @@ describe("Settings > Menus", () => {
     expect(row("terminal.review").textContent).toContain("Review changes");
   });
 
+  it("lists Manager among the ＋ menu's rows", async () => {
+    await pick("menu.add");
+    expect(row("agent.manager").textContent).toContain("Manager");
+  });
+
   it("hides a row from its ⋯, writes the layout, and offers Show for it under Hidden", async () => {
     await opensMenu("terminal.note");
     await choose("Hide");

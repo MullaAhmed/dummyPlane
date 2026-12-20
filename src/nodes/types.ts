@@ -90,6 +90,8 @@ export interface TerminalPayload {
    * Manager (`role`).
    */
   coordinator?: true;
+  /** The user switched "Manager" off, or undid it: their words no longer turn it on (`@/agents/manager`). */
+  coordinatorOff?: true;
   /**
    * Autonomous mode, switched in its Edit tab (`@/autonomy`): its waits go to its workspace's Decider, who answers what
    * the dialog policy lets an agent answer. The user's switch alone; absent, off.
@@ -588,6 +590,7 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (typeof r.task === "string" && r.task.trim()) payload.task = cutWhole(r.task, MAX_STORED_TASK);
   if (r.staleTitle === true) payload.staleTitle = true;
   if (r.coordinator === true) payload.coordinator = true;
+  if (r.coordinatorOff === true) payload.coordinatorOff = true;
   if (r.fromShell === true && payload.agent !== "shell") payload.fromShell = true;
   if (r.minimized === true) payload.minimized = true;
   if (r.inputOpen === true) payload.inputOpen = true;

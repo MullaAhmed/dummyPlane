@@ -5,6 +5,7 @@ import type { ExtensionChoice } from "./claudeExtensions";
 import type { SubagentExtras } from "./subagentExtras";
 import type { PresetLaunch } from "@/agentPresets/ipc";
 import { call } from "./invoke";
+import { notePasted } from "@/agents/typedWords";
 
 export type ShellKind = "default" | "powershell" | "pwsh" | "cmd" | "gitbash" | "wsl";
 export type ClaudeMode = "new" | "resume" | "continue";
@@ -265,6 +266,8 @@ export function onTextSent(listener: (nodeId: string) => void): () => void {
  * attaches (`[Image #N]`), are pasted first, each alone, each waited for until it shows attached.
  */
 export function ptySendText(nodeId: string, text: string, images: readonly string[] = []): Promise<void> {
+  // Not typed by the user: its prompt must not read as their words (`@/agents/typedWords`).
+  notePasted(nodeId, text);
   for (const listener of textListeners) {
     try {
       listener(nodeId);

@@ -96,6 +96,7 @@ export const catalogMessages = defineMessages({
       "workspace.delete": e("Delete the workspace", "tab", "delete", "remove", "workspace"),
 
       "agent.ollama": e("Launch Ollama…"),
+      "agent.manager": e("Launch a Manager", "manager", "delegate", "orchestrate", "agent", "launch"),
       "agent.custom": e("Launch a custom agent…", "command", "custom", "agent"),
       "agent.other": e("Other agent…", "agent", "catalog", "launch"),
       "agent.accounts": e("Claude accounts…", "account", "profile", "login", "log in", "use", "claude"),
