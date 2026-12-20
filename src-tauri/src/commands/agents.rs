@@ -27,7 +27,8 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::memory;
 use crate::pty::shell::{
-    Agent, AgentHooks, ClaudeLaunch, CodexLaunch, Role, find_git_bash, usable_add_dir, which_locate,
+    Agent, AgentHooks, ClaudeLaunch, CodexLaunch, Role, find_git_bash, real_program,
+    usable_add_dir, which_locate,
 };
 use crate::skills;
 use crate::sync::lock;
@@ -215,6 +216,8 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     }
     // The skills seen forking before: refused from the first call of this run.
     forked_skills::init(app.path().app_data_dir()?.join("forked-skills.json"));
+    // Asked as the app starts, so that no first terminal waits for it.
+    std::thread::spawn(claude_version_here);
     let hooks = match hooks_server::start(AppSink(app.clone())) {
         Ok(server) => {
             log::info!("local server on port {}", server.port);
@@ -600,6 +603,12 @@ fn skills_block(project: Option<&std::path::Path>, role: Role) -> Option<String>
     project.and_then(skills::prompt_block)
 }
 
+/// The version of the Claude a terminal starts, found as the launch finds it (`claude_settings::keep_guard`).
+fn claude_version_here() -> Option<claude_settings::Version> {
+    real_program(&which_locate, "claude")
+        .and_then(|claude| claude_settings::claude_version(&claude))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn hooks_for(
     app: &AppHandle,
@@ -757,8 +766,7 @@ pub fn hooks_for(
                 claude_settings::Grants {
                     permission,
                     linear,
-                    claude: which_locate("claude")
-                        .and_then(|claude| claude_settings::claude_version(&claude)),
+                    claude: claude_version_here(),
                     hooks_listed: places.as_ref().is_some_and(Places::lists_hook_addresses),
                 },
                 extensions.as_ref(),

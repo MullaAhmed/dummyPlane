@@ -328,7 +328,12 @@ fn keep_guard(settings: &mut Value, url: &str, claude: Option<Version>, listed: 
 /// `2.1.353 (Claude Code)`.
 fn version_in(printed: &str) -> Option<Version> {
     let mut parts = printed.split_whitespace().next()?.split('.');
-    let mut number = || -> Option<u32> { parts.next()?.parse().ok() };
+    // A build may add to its last number: `2.1.400-beta`.
+    let mut number = || -> Option<u32> {
+        let part = parts.next()?;
+        let digits = part.find(|c: char| !c.is_ascii_digit());
+        part[..digits.unwrap_or(part.len())].parse().ok()
+    };
     Some((number()?, number()?, number()?))
 }
 
@@ -501,9 +506,27 @@ mod tests {
         );
     }
 
+    /// The files a terminal gets, for a probe of the real Claude: `DUMMYPLANE_WRITE_SETTINGS=<folder>`.
+    #[test]
+    fn writes_guarded_settings_where_a_probe_asks() {
+        let Some(dir) = std::env::var_os("DUMMYPLANE_WRITE_SETTINGS") else {
+            return;
+        };
+        for (node, hooks_listed) in [("open", false), ("listed", true)] {
+            let grants = Grants {
+                claude: Some((2, 1, 353)),
+                hooks_listed,
+                ..Grants::default()
+            };
+            let dir = Path::new(&dir);
+            write_with(dir, node, URL, Role::Agent, None, grants, None, None).unwrap();
+        }
+    }
+
     #[test]
     fn reads_the_version_claude_prints() {
         assert_eq!(version_in("2.1.353 (Claude Code)\n"), Some((2, 1, 353)));
+        assert_eq!(version_in("2.1.400-beta (Claude Code)"), Some((2, 1, 400)));
         for other in ["", "claude: not found", "2.1 (Claude Code)", "v2.1.353"] {
             assert_eq!(version_in(other), None, "{other}");
         }

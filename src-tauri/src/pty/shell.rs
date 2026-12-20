@@ -1103,7 +1103,7 @@ fn manual_claude(
 
 /// The program `name` runs, by its full path, so the wrapper never calls itself.
 /// On Windows, a file a Windows shell starts: npm puts a shell script beside its `.cmd`.
-fn real_program(locate: Locate, name: &str) -> Option<PathBuf> {
+pub fn real_program(locate: Locate, name: &str) -> Option<PathBuf> {
     let found = locate(name)?;
     if !cfg!(windows) {
         return Some(found);
