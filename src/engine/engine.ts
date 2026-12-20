@@ -232,7 +232,7 @@ async function findOrCreateProject(connection: EngineConnection, cwd: string): P
 }
 
 /** The first snapshot of the engine's shell (its projects and threads); the stream is let go once it came. */
-function firstShell(connection: EngineConnection): Promise<unknown> {
+export function firstShell(connection: EngineConnection): Promise<unknown> {
   return new Promise((resolve, reject) => {
     let settled = false;
     // A client may hand the first value before `stream` returns: it is let go as soon as it exists.

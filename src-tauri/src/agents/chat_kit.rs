@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
+use super::browser_guard;
 use super::delete_guard::GUARDED_TOOLS;
 use super::engine_tools;
 use super::hooks_server::{ASKED_TOOLS, CHAT_HEADER, manager_hook_url};
@@ -99,13 +100,19 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
         "permissions".into(),
         json!({ "allow": ["mcp__dummyplane"], "deny": deny }),
     );
+    // The browser's calls are heard after they ran as well (`browser_guard`).
+    let browser = json!({ "matcher": browser_guard::MATCHER, "hooks": [hook] });
     settings.insert(
         "hooks".into(),
-        json!({ "PreToolUse": [
-            { "matcher": ASKED_TOOLS.join("|"), "hooks": [hook] },
-            { "matcher": GUARDED_TOOLS.join("|"), "hooks": [hook] },
-            { "matcher": engine_tools::MATCHER, "hooks": [hook] },
-        ] }),
+        json!({
+            "PreToolUse": [
+                { "matcher": ASKED_TOOLS.join("|"), "hooks": [hook] },
+                { "matcher": GUARDED_TOOLS.join("|"), "hooks": [hook] },
+                { "matcher": engine_tools::MATCHER, "hooks": [hook] },
+            ],
+            "PostToolUse": [browser],
+            "PostToolUseFailure": [browser],
+        }),
     );
     Value::Object(settings)
 }
@@ -236,6 +243,12 @@ mod tests {
             json!(engine_tools::denied())
         );
         assert_eq!(settings["permissions"]["allow"], json!(["mcp__dummyplane"]));
+        let hooks = &settings["hooks"]["PreToolUse"][0]["hooks"];
+        for event in ["PostToolUse", "PostToolUseFailure"] {
+            let browser = &settings["hooks"][event][0];
+            assert_eq!(browser["matcher"], browser_guard::MATCHER, "{event}");
+            assert_eq!(&browser["hooks"], hooks, "{event}");
+        }
     }
 
     #[test]

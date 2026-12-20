@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
+use super::browser_guard;
 use super::chat_kit::{self, KitFiles};
 use crate::process::{ProcessTree, hide_window, output_within};
 use crate::sync::lock;
@@ -182,6 +183,7 @@ impl EngineState {
     /// One engine started and waited for; ended if it came to nothing.
     fn attempt(&self, launch: &Launch, files: &Files, stops: u64) -> Result<EngineInfo, Fault> {
         let port = free_port().map_err(|err| failed(format!("no free port: {err}")))?;
+        browser_guard::own_servers(port, &launch.guard_url);
         {
             let mut slot = lock(&self.process);
             // A stop asked before there was a process to end.
@@ -446,6 +448,7 @@ impl Files {
         let prompt = home.join(PROMPT_FILE);
         fs::write(&prompt, &launch.default_prompt)
             .map_err(|err| wrong(format!("{}: {err}", prompt.display())))?;
+        browser_guard::engine_started();
         // One log per start, the one before kept: what a crash said is read after the next start.
         let log = home.join("serve.log");
         let _ = fs::rename(&log, home.join("serve.previous.log"));

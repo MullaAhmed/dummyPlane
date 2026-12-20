@@ -35,6 +35,8 @@ import { installSuggestionWatch } from "@/suggestions/watch";
 import { installFinishAlerts } from "@/shell/finishAlert";
 import { installBoardDoneAlerts } from "@/shell/boardDoneAlert";
 import { installRoster } from "@/engine/roster";
+import { followBrowserSwitch } from "@/engine/browser/access";
+import { engineLink } from "@/engine/link";
 import { agentActivityStore } from "@/store/agentActivity";
 import { agentRamStore } from "@/store/agentRam";
 import { backgroundTasksStore } from "@/store/backgroundTasks";
@@ -166,6 +168,8 @@ export function boot(): Promise<void> {
     installIdleStops();
     // The chats of the canvas say where they stand from the start, whether their node was shown or not.
     installRoster();
+    // The engine's browser is refused until its guard is told where the person turned it on.
+    followBrowserSwitch(engineLink);
     // Likewise: a mission dummyPlane's restart stopped starts again with its Fleet or its Manager (a reload stops none).
     installMissionRestore(live);
     await getCurrentWindow().onCloseRequested(saveBeforeClose);
