@@ -18,7 +18,7 @@ vi.mock("./link", () => ({
     return mocks.link;
   },
 }));
-vi.mock("./engine", () => ({ ensureProject: () => Promise.resolve("project-1") }));
+vi.mock("./engine", () => ({ ensureProject: () => Promise.resolve("project-1"), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
 vi.mock("@/ipc/engine", () => ({ engineBindChat: () => Promise.resolve(), engineUnbindChat: () => Promise.resolve(), engineStart: vi.fn() }));
 
 const payloadOf = (threadId: string) => ({ agent: "claude", cwd: "C:/Work/example-project", engine: { threadId, model: "claude-sonnet-5-5" } }) as unknown as TerminalPayload;

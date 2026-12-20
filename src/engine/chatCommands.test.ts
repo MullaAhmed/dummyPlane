@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { editQueued, moveQueued, removeQueued, resumeQueue, setChatModel, steerWithQueued } from "./chatCommands";
@@ -16,7 +16,7 @@ vi.mock("./link", () => ({
     return mocks.link;
   },
 }));
-vi.mock("./engine", () => ({ ensureProject: () => Promise.resolve("project-1") }));
+vi.mock("./engine", () => ({ ensureProject: () => Promise.resolve("project-1"), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
 vi.mock("@/ipc/engine", () => ({ engineBindChat: () => Promise.resolve(), engineUnbindChat: () => Promise.resolve(), engineStart: vi.fn() }));
 
 const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: "claude-sonnet-5-5" } } as unknown as TerminalPayload;
@@ -24,7 +24,7 @@ const run = (ordinal: number, status: string, more = {}) => ({ id: `run-${ordina
 const snapshot = (...runs: unknown[]) => ({ kind: "snapshot", snapshotSequence: 1, projection: { thread: { id: "t1" }, runs } });
 
 let connection: FakeConnection;
-let call: ReturnType<typeof vi.spyOn<FakeConnection, "call">>;
+let call: MockInstance<FakeConnection["call"]>;
 /** The last command sent, without the id each one gets. */
 const last = () => {
   const [tag, payload] = (call.mock.calls.at(-1) ?? []) as unknown as [string, Record<string, unknown>];

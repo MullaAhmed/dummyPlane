@@ -5,7 +5,7 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { chatAgentState, forgetChat, reflectChat } from "./agentState";
 import { chatOf, chatStore, type ChatLink } from "./chatStore";
 import { messageOf, type EngineCallError } from "./connection";
-import { ensureProject } from "./engine";
+import { ensureProject, modelSelection } from "./engine";
 import { followStream } from "./follow";
 import { engineLink } from "./link";
 import { engineMessages } from "./messages";
@@ -21,6 +21,7 @@ import type { EngineLink } from "./supervisor";
 interface Session {
   nodeId: string;
   threadId: string;
+  /** The model it was opened with, for a node that is gone by the time it matters. */
   model: string;
   cwd: string;
   /** Known once the chat is set up: its project found, its thread bound to the node, its stream followed. */
@@ -232,11 +233,31 @@ const ready = (nodeId: string) => {
 /** A thread's title in the engine: the first line of its first message, cut short. */
 const titleOf = (text: string) => text.trim().split(/\r?\n/)[0].slice(0, 80);
 
+/** The model the node names now: it may have changed since the chat was opened. */
+const modelOf = (session: Session) => terminalOf(nodesStore.getState().nodes[session.nodeId])?.engine?.model ?? session.model;
+
 /**
- * Sends `text`: drawn at once, then launched as the thread's first message, or queued after the run under way. False
- * when it did not reach the engine: the message is taken back and the error said in the chat.
+ * Sends one command about the chat's thread. False when the engine is out of reach, or refused it: its reason is then
+ * said in the chat.
  */
-export async function sendChat(nodeId: string, text: string): Promise<boolean> {
+export async function command(nodeId: string, what: { type: string } & Record<string, unknown>): Promise<boolean> {
+  const live = ready(nodeId);
+  if (!live) return false;
+  try {
+    await live.connection.call("orchestration.dispatchCommand", { ...what, commandId: crypto.randomUUID(), threadId: live.session.threadId });
+    return true;
+  } catch (error) {
+    chatStore.getState().update(nodeId, (chat) => withError(chat, messageOf(error)));
+    return false;
+  }
+}
+
+/**
+ * Sends `text`: drawn at once, then launched as the thread's first message, queued after the run under way, or with
+ * `steer` handed to that run now. False when it did not reach the engine: the message is taken back and the error said
+ * in the chat.
+ */
+export async function sendChat(nodeId: string, text: string, how: { steer?: boolean } = {}): Promise<boolean> {
   const live = ready(nodeId);
   if (!live || !text.trim()) return false;
   const { session, connection, projectId } = live;
@@ -253,7 +274,7 @@ export async function sendChat(nodeId: string, text: string): Promise<boolean> {
           threadId: session.threadId,
           projectId,
           title: titleOf(text),
-          modelSelection: { instanceId: "claudeAgent", model: session.model },
+          modelSelection: modelSelection(modelOf(session)),
           runtimeMode: "approval-required",
           interactionMode: "default",
           workspaceStrategy: { type: "root" },
@@ -272,6 +293,7 @@ export async function sendChat(nodeId: string, text: string): Promise<boolean> {
         if (session.launching === launching) session.launching = undefined;
       }
     } else {
+      const working = how.steer ? activeRun(chatOf(nodeId)) : undefined;
       await connection.call("orchestration.dispatchCommand", {
         type: "message.dispatch",
         createdBy: "user",
@@ -281,7 +303,7 @@ export async function sendChat(nodeId: string, text: string): Promise<boolean> {
         messageId,
         text,
         attachments: [],
-        dispatchMode: { type: "queue_after_active" },
+        dispatchMode: working ? { type: "steer_active", targetRunId: working.id } : { type: "queue_after_active" },
       });
     }
     return true;
@@ -343,13 +365,5 @@ export async function stopChat(nodeId: string) {
 
 /** Allow (`accept`) or Deny (`decline`) what the agent asked; false when the answer did not reach the engine. */
 export async function answerChat(nodeId: string, requestId: string, decision: "accept" | "decline"): Promise<boolean> {
-  const live = ready(nodeId);
-  if (!live) return false;
-  try {
-    await live.connection.call("orchestration.dispatchCommand", { type: "runtime-request.respond", commandId: crypto.randomUUID(), threadId: live.session.threadId, requestId, decision });
-    return true;
-  } catch (error) {
-    chatStore.getState().update(nodeId, (chat) => withError(chat, messageOf(error)));
-    return false;
-  }
+  return command(nodeId, { type: "runtime-request.respond", requestId, decision });
 }

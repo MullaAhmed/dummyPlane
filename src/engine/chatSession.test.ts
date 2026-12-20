@@ -15,7 +15,7 @@ vi.mock("@/ipc/engine", () => ({
   engineBindChat: mocks.engineBindChat,
   engineUnbindChat: mocks.engineUnbindChat,
 }));
-vi.mock("./engine", () => ({ ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject }));
+vi.mock("./engine", () => ({ ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
 
 /** The session and the store it writes to: both fresh for each test, as the session keeps its chats in module state. */
 let session: typeof import("./chatSession");

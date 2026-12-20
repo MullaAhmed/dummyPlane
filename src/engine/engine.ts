@@ -12,6 +12,9 @@ let running: Promise<EngineConnection> | null = null;
 /** The engine's projects by folder (`folderKey`), for the connection they were read on. */
 const projects = new Map<string, Promise<string>>();
 
+/** A chat's model as the engine takes it: on the one Claude it is set up with (`engineSettings`). */
+export const modelSelection = (model: string) => ({ instanceId: "claudeAgent", model });
+
 /** The engine started, connected and set up for dummyPlane's chats. */
 export function ensureEngine(): Promise<EngineConnection> {
   if (running) return running;
