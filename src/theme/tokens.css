@@ -134,7 +134,7 @@
   --dp-terminal-head: #F6F1E6;
   --dp-tray: rgba(23,63,50,0.03);
   --dp-tab-on: #F7F2E8;
-  /* An active pill (the tabs bar, a rail button): the canvas, a step under the bar, where the tab-on fill is the bar's own surface. */
+  /* An active pill (a workspace tab, a rail button): the canvas, a step under the bar, where the tab-on fill is the bar's own surface. */
   --dp-pill-on: #EDE3CC;
   --dp-shadow: 0 8px 24px rgba(0,0,0,0.06);
   --dp-float-shadow: 0 8px 24px rgba(0,0,0,0.06);

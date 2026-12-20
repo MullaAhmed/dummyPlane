@@ -20,7 +20,7 @@ import { ActivityRail } from "./ActivityRail";
 import { CommandBar } from "./CommandBar";
 import { CrashNotice } from "./CrashNotice";
 import { GitChip } from "./GitChip";
-import { BARS_GAP, BOTTOM_GUTTER, GIT_CHIP_BOTTOM, LANE_RIGHT, LANE_ROOM_PROPERTY, LANE_TOP, TOP_ROW_HEIGHT, workArea } from "./layout";
+import { BOTTOM_GUTTER, GIT_CHIP_BOTTOM, LANE_RIGHT, LANE_ROOM_PROPERTY, LANE_TOP, TOP_ROW_HEIGHT, workArea } from "./layout";
 import { useLaneOccupied } from "./lane";
 import { ModeExit } from "./ModeExit";
 import { ProjectDialogs } from "./ProjectDialogs";
@@ -76,7 +76,7 @@ function panelCrash(error: Error, retry: () => void) {
 
 /**
  * The open project: the canvas fills the window, under the
- * glass bars; everything else floats on it.
+ * glass bar; everything else floats on it.
  */
 export function ProjectView() {
   const t = useMessages(shellMessages);
@@ -181,7 +181,7 @@ export function ProjectView() {
           )}
         </div>
       )}
-      {/* The two floating bars: the canvas shows round them, and a click there reaches it (each bar and the title strip take their own). */}
+      {/* The one floating bar, the workspace tabs in it: the canvas shows round it. */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-30">
         <TitleBar
           leading={
@@ -191,6 +191,7 @@ export function ProjectView() {
               <WaitingElsewhere />
             </>
           }
+          tabs={<WorkspaceTabs />}
           center={<SearchField />}
           trailing={
             <>
@@ -203,9 +204,6 @@ export function ProjectView() {
             </>
           }
         />
-        <div style={{ paddingTop: BARS_GAP }}>
-          <WorkspaceTabs />
-        </div>
       </div>
       <ProjectDialogs />
     </div>

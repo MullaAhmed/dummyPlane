@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NODE_HEADER_HEIGHT } from "@/nodes/terminal/NodeHeader";
-import { FLOAT_INSET, LANE_ROOM, LANE_TOP, RAIL_ROOM, workArea } from "@/shell/layout";
+import { BAR_GAP, FLOAT_INSET, LANE_ROOM, LANE_TOP, RAIL_ROOM, workArea } from "@/shell/layout";
 import { readSource } from "@/theme/cssBlocks";
 import type { Rect } from "./groups";
 import { besideRect, PANEL_GAP, PANEL_WIDTH, type PanelPlace } from "./panelPlace";
@@ -63,7 +63,7 @@ describe("the place of a selected terminal's Edit panel", () => {
   it("stands above a wide terminal low in the view, where too little would show under its header", () => {
     const low = { ...WIDE, y: 600 };
     const place = besideRect(low, HEADER, canvas, FREE);
-    // Its foot one gap above the terminal's top, growing up to one inset under the bars.
+    // Its foot one gap above the terminal's top, growing up to just under the bar.
     expect(place).toEqual({ left: 960 - PANEL_WIDTH, bottom: 800 - (600 - PANEL_GAP), maxHeight: 600 - PANEL_GAP - LANE_TOP });
     expect(meets(boxOf(place, 800), headerOf(low))).toBe(false);
   });
@@ -76,7 +76,7 @@ describe("the place of a selected terminal's Edit panel", () => {
     expect(besideRect({ ...WIDE, y: 1000 }, HEADER, canvas, FREE)).toMatchObject({ bottom: 800 - FOOT, maxHeight: FOOT - LANE_TOP });
   });
 
-  it("lines its top up with the terminal's beside it, one inset under the bars and its first rows above the command band", () => {
+  it("lines its top up with the terminal's beside it, just under the bar and its first rows above the command band", () => {
     expect(besideRect({ x: 100, y: 150, width: 300, height: 300 }, HEADER, canvas, OCCUPIED)).toMatchObject({ left: 400 + PANEL_GAP, top: 150 });
     // Under the bars: the lane's top.
     expect(besideRect({ x: 100, y: -300, width: 400, height: 600 }, HEADER, canvas, FREE).top).toBe(LANE_TOP);
@@ -111,7 +111,7 @@ describe("the place of a selected terminal's Edit panel", () => {
               const at = `${x},${y} ${w} wide, header ${header}, right inset ${area.right}`;
               expect(box.left, at).toBeGreaterThanOrEqual(area.left);
               expect(box.right, at).toBeLessThanOrEqual(width - area.right);
-              expect(box.top, at).toBeGreaterThanOrEqual(area.top + FLOAT_INSET);
+              expect(box.top, at).toBeGreaterThanOrEqual(area.top + BAR_GAP);
               expect(box.bottom, at).toBeLessThanOrEqual(height - area.bottom - FLOAT_INSET);
               expect(meets(box, headerOf(rect, header)), at).toBe(false);
             }

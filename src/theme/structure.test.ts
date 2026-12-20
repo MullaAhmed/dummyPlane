@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 
 // Slow under the load of the full suite: this file's tests get their own timeout.
 vi.setConfig({ testTimeout: 30_000 });
-import { BARS_GAP, TABS_HEIGHT, TITLE_BAR_BOTTOM, TITLE_BAR_HEIGHT, TITLE_BAR_TOP, TOP_ROW_HEIGHT } from "@/shell/layout";
+import { BAR_GAP, LANE_TOP, TITLE_BAR_BOTTOM, TITLE_BAR_HEIGHT, TITLE_BAR_TOP, TOP_ROW_HEIGHT } from "@/shell/layout";
 import { PALETTES, type ThemeChoice } from "@/app/theme";
 import { frostsTerminals } from "@/nodes/terminal/frost";
 import { readSource, sourceFiles } from "./cssBlocks";
@@ -106,8 +106,9 @@ it("keeps nothing of the habillage shell", () => {
   }
 });
 
-it("floats the title bar and the tabs as two rounded bars: 98 px from the window's top to the tabs bar's foot", () => {
-  expect([TITLE_BAR_TOP, TITLE_BAR_HEIGHT, TITLE_BAR_BOTTOM, BARS_GAP, TABS_HEIGHT, TOP_ROW_HEIGHT]).toEqual([10, 42, 52, 8, 38, 98]);
+it("floats one bar at the top, the tabs in it: 52 px from the window's top to its foot, its panels hung 6 px under it", () => {
+  expect([TITLE_BAR_TOP, TITLE_BAR_HEIGHT, TITLE_BAR_BOTTOM, TOP_ROW_HEIGHT, BAR_GAP, LANE_TOP]).toEqual([10, 42, 52, 52, 6, 58]);
+  expect(readSource("shell/ProjectView.tsx")).toContain("tabs={<WorkspaceTabs />}");
 });
 
 it("out-ranks sonner's own injected style, which comes later in a release build", () => {

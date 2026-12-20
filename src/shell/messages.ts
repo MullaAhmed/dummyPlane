@@ -304,6 +304,8 @@ export const shellMessages = defineMessages(
       folderOf: (path: string) => `Works in ${path}`,
       delete: "Delete",
       newWorkspace: "New workspace",
+      /** The menu of every tab, there while some are out of sight: its figure is how many. */
+      allTabs: (hidden: number) => `All workspaces, ${hidden} out of sight`,
       workingAgents: agentsWorking,
       /** The row's name, a navigation landmark. */
       row: "Workspaces",

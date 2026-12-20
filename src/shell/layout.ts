@@ -1,34 +1,31 @@
 /**
- * The two floating bars at the top: the title bar, then the workspace tabs under it, each a rounded bar over the
- * canvas. The title bar keeps `TITLE_BAR_TOP` from the window's top and `FLOAT_INSET` from its sides (a radius of half
- * its height); the tabs bar stands `BARS_GAP` under it, at the same left inset, only as wide as its tabs.
+ * The one floating bar at the top, a rounded bar over the canvas: it holds the project, the workspace tabs, the search
+ * and the window's buttons. It keeps `TITLE_BAR_TOP` from the window's top and `FLOAT_INSET` from its sides (a radius of
+ * half its height).
  */
 export const TITLE_BAR_TOP = 10;
 
 /** The title bar's own height. */
 export const TITLE_BAR_HEIGHT = 42;
 
-/** The title bar's foot, from the window's top: what a menu or the dial keeps clear of, and the strip that moves the window. */
+/** The bar's foot, from the window's top: what a menu or the dial keeps clear of, and the strip that moves the window. */
 export const TITLE_BAR_BOTTOM = TITLE_BAR_TOP + TITLE_BAR_HEIGHT;
 
-/** The gap between the title bar and the tabs bar. */
-export const BARS_GAP = 8;
-
-/** The tabs bar's top, from the window's top. */
-export const TABS_TOP = TITLE_BAR_BOTTOM + BARS_GAP;
-
-/** The workspace tabs bar's own height. */
-export const TABS_HEIGHT = 38;
+/** What the bar covers at the top of a project's canvas, from the window's top: the usable area starts below it. */
+export const TOP_ROW_HEIGHT = TITLE_BAR_BOTTOM;
 
 /**
- * What the bars cover at the top of a project's canvas, from the window's top to the tabs bar's foot: the usable
- * area starts below it.
+ * What hangs from the bar keeps this from it: the Agents panel, which opens under the bar as a menu does, the work
+ * windows and the workspaces beside it, a terminal's Edit panel. Less than `FLOAT_INSET`, so they read as the bar's own.
  */
-export const TOP_ROW_HEIGHT = TABS_TOP + TABS_HEIGHT;
+export const BAR_GAP = 6;
+
+/** A menu's offset under one of the bar's buttons, `button` px tall: it hangs from the bar's foot, not over its edge. */
+export const barMenuOffset = (button: number) => (TITLE_BAR_HEIGHT - button) / 2 + BAR_GAP;
 
 /**
- * The one inset of the floating chrome: what a floating surface keeps from the window's edge, from the bars and from
- * its neighbour (the rails, the lane, the work windows, the corner's stack, the mode chips under the tabs).
+ * The one inset of the floating chrome: what a floating surface keeps from the window's edge and from its neighbour
+ * (the rails, the lane, the work windows, the corner's stack, the mode chips under the bar).
  */
 export const FLOAT_INSET = 12;
 
@@ -88,7 +85,7 @@ export const CORNER_COLUMN_RIGHT = WAITING_NOTICE_LEFT + WAITING_NOTICE_WIDTH;
 
 /*
  * Layer zones. The window is cut in fixed zones, and each floating surface stands in one of them:
- * - the top row (the title bar and the tabs) and the bottom band (the command bar, the git chip, the zoom control);
+ * - the top row (the bar) and the bottom band (the command bar, the git chip, the zoom control);
  * - the two rails, a column each side: the tool rail on the left (canvas only), the activity rail on the right;
  * - the right lane, left of the activity rail, one gap from it: the Agents panel stands in it, its one occupant;
  * - the work area, between them all: the canvas's nodes, a terminal's Edit panel beside its node, the work windows
@@ -103,8 +100,8 @@ export const LANE_RIGHT = RAIL_ROOM;
 /** The lane's width: the Agents panel's (`w-84`), the toasts' too. */
 export const LANE_WIDTH = 336;
 
-/** The top of the lane and of the work windows: one gap under the bars. */
-export const LANE_TOP = TOP_ROW_HEIGHT + FLOAT_INSET;
+/** The top of the lane and of the work windows: hung from the bar. */
+export const LANE_TOP = TOP_ROW_HEIGHT + BAR_GAP;
 
 /** The foot of the lane, of the work windows and of the toasts: one gap above the command band. */
 export const LANE_BOTTOM = BOTTOM_BAR_HEIGHT + FLOAT_INSET;

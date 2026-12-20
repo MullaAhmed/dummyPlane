@@ -5,6 +5,7 @@ import { projectsOfNodes } from "@/ipc/db";
 import { goToPlane } from "@/notifications/go";
 import { StatusDot } from "@/nodes/terminal/StatusDot";
 import { HintedButton } from "./buttons";
+import { barMenuOffset } from "./layout";
 import { shellMessages } from "./messages";
 
 /** A row's click: its project opens (Rust names it if the map did not yet), then its workspace, on the agent. */
@@ -43,7 +44,7 @@ export function WaitingElsewhere() {
               <span className="font-sans max-[1200px]:hidden">{t.waitingElsewhere.word}</span>
             </HintedButton>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-80">
+          <DropdownMenuContent align="start" sideOffset={barMenuOffset(24)} className="w-80">
             <DropdownMenuLabel>{t.waitingElsewhere.heading}</DropdownMenuLabel>
             {agents.map((agent) => (
               <DropdownMenuItem key={agent.id} data-waiting-elsewhere-row onSelect={() => void goToElsewhere(agent).catch((error: unknown) => console.warn("waiting agent not reached", error))} className="items-start">
