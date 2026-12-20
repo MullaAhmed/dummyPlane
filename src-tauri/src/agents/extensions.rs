@@ -162,6 +162,13 @@ impl Places {
         })
     }
 
+    /// Whether one of these files lists the addresses HTTP hooks may call (`claude_settings::Grants::hooks_listed`).
+    pub fn lists_hook_addresses(&self) -> bool {
+        self.settings()
+            .iter()
+            .any(|file| file["allowedHttpHookUrls"].is_array())
+    }
+
     /// User, project, then local settings: a later file wins.
     fn settings(&self) -> Vec<Value> {
         self.scoped_settings()

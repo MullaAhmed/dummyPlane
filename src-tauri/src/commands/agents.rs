@@ -754,7 +754,13 @@ pub fn hooks_for(
                 &delete_guard::with_scope(&urls.settings, cwd),
                 role,
                 status.as_ref(),
-                claude_settings::Grants { permission, linear },
+                claude_settings::Grants {
+                    permission,
+                    linear,
+                    claude: which_locate("claude")
+                        .and_then(|claude| claude_settings::claude_version(&claude)),
+                    hooks_listed: places.as_ref().is_some_and(Places::lists_hook_addresses),
+                },
                 extensions.as_ref(),
                 theme,
             );
