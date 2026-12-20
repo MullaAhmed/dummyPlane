@@ -172,6 +172,20 @@ export interface Brought {
   failed: { item: ItemRef; why: string }[];
 }
 
+/** One preset of a copy (`Copied`), in the version the user approved. */
+export interface CopiedPreset {
+  key: string;
+  content: AgentPreset;
+  /** Values its author left out of a server: empty in `content`, for the user to fill in. */
+  missingValues: { server: string; name: string }[];
+}
+
+/** What the Library gives to copy among the user's own: a preset, or a fleet type with the presets its roles name. */
+export interface Copied {
+  presets: CopiedPreset[];
+  fleet: FleetType | null;
+}
+
 /** A program whose setup is looked at; the others start as they are. */
 export type SetupProgram = "claude" | "codex" | "gemini" | "grok";
 

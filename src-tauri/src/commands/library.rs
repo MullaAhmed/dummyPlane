@@ -13,6 +13,7 @@ use crate::error::AppResult;
 use crate::library::acts::{self, Chosen, Shared};
 use crate::library::approvals::Approvals;
 use crate::library::bring::{self, Brought, Looked};
+use crate::library::copy::{self, Copied};
 use crate::library::parts::At;
 use crate::library::share::{Notes, Own};
 use crate::library::shelf::{Item, Shelf};
@@ -205,6 +206,34 @@ pub async fn library_import(
             return Err("dummyPlane could not read what you approved before, so nothing was brought in. Try again.".into());
         }
         bring::bring(&root, &bring::read_file(&path)?, &digest, &chosen)
+    })
+    .await
+}
+
+/// A shared preset or fleet type to copy among the user's own, while it is the version they approved (`fingerprint`, as
+/// `library_list` gave it for the same `config_dir`); none else. Nothing is written.
+#[tauri::command]
+pub async fn library_copy(
+    app: AppHandle,
+    db: State<'_, Db>,
+    project_id: String,
+    item: ItemRef,
+    fingerprint: String,
+    config_dir: Option<String>,
+) -> AppResult<Option<Copied>> {
+    let root = project_root(&db, &project_id)?;
+    let profile = profile_of(config_dir.as_deref())?;
+    blocking(move || {
+        let (approvals, db) = (app.state::<Approvals>(), app.state::<Db>());
+        let (known, _) = approvals.of(&db, &project_id);
+        let places = places_of(&root, profile.as_deref());
+        let version = |id: &str| extensions::installed_version(places.as_ref()?, id);
+        let shelf = Shelf::new(At {
+            project: &root,
+            folder: &root,
+            installed: &version,
+        });
+        Ok(copy::of(&shelf, &known, &item, &fingerprint))
     })
     .await
 }

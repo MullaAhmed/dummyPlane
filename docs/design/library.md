@@ -2,7 +2,8 @@
 
 Status: agreed by the user on 2026-12-20, the recommended option for all five choices. Built in three stages:
 1. What is approved, what waits and why, the approve call, the first day, the app's own saves. Nothing at a start yet.
-2. The hold at a start, per program. 3. Bringing an export in, missing values, starting a shared item.
+2. The hold at a start, per program. 3. Bringing an export in, and "Add to mine". Starting from a shared file itself is for later
+   ("Designed, not built").
 Code: `src-tauri/src/library/`, `src/library/`.
 The user: "shared plugin, skill, preset, fleet management".
 
@@ -10,7 +11,8 @@ One place per project for four kinds of item: plugins, skills, agent presets and
 on this PC, used as today, never asked about) or **shared** (a file in the project, whoever wrote it).
 
 **The rule.** An agent can never approve. A shared item does nothing until the user approved that exact version. One byte
-changed in what it would run or read, and it waits again. Until then nothing of it reaches a launch.
+changed in what it would run or read, and it waits again. Until then nothing of it reaches a launch. An approved preset or fleet
+type is used as one of yours, once you press **Add to mine**.
 
 ## Where each kind lives
 
@@ -22,10 +24,10 @@ changed in what it would run or read, and it waits again. Until then nothing of 
 | Skill | `.dummyplane/skills/<name>/`, written by this app | the same folder, written by anything else |
 
 - One file per item, so two people rarely edit the same one. An unknown field is refused, so nothing in a file goes unshown.
-- **A shared item is never copied into the two database keys.** What they hold counts as the user's, and the generic
-  `set_setting` writes them. A shared item keeps its file and has the id `shared:<kind>:<key>`.
+- **A shared item gets into the two database keys by "Add to mine" alone.** What they hold counts as the user's. The shared one keeps
+  its file and has the id `shared:<kind>:<key>`; the copy has an id like any of yours.
 - A shared fleet type names its presets by key, as a local preset id means nothing on another PC.
-- When one of yours has the same name as a shared one, yours is the one a name means.
+- A name means one of yours: a shared one is started by no name.
 - This replaces "Decided 1" of `agent-presets.md` (files in the repo refused, as anyone could write one) for shared items only.
 
 ## How approval works
@@ -301,10 +303,19 @@ that day either. A project added later is asked about at its first start.
 
 ### The Library's items
 
-- A preset, fleet type or plugin that waits cannot be started at all: there is nothing of it to start without. The message says so.
+- **Add to mine** (decided 2026-12-20, so that no new way to start is made): an approved preset or fleet type is copied among yours, a
+  fleet type with the presets its roles name. From then on it starts, is edited and can be the Default like any of yours.
+  - You see first what it gives: its permission, the programs its servers run, plugins, Chrome, model, instructions. The button alone
+    saves nothing.
+  - Rust gives the copy only of the version you approved, as it stands at that moment. One byte changed, and there is nothing to add.
+  - It never replaces one of yours: a name that is taken gets a new one. One you added before, even with its values filled in, is
+    found again and not made twice.
+  - A value its author left out (a key) comes empty. The editor opens, and you fill it in there.
+  - A fleet type whose role lacks its preset is not added: that role would run with everything installed.
+- **A skill** in `.dummyplane/skills` reaches agents by itself once approved. **A plugin** is installed in Settings › Plugins, by you.
 - Approving one approves what it names in the Library, listed first.
-- An approved plugin that changes version is turned off for the project's agents until approved.
-- A changed item is held whole until approved again (the user, 2026-12-20). What you make in this app needs no approval.
+- A changed item waits again (the user, 2026-12-20). A copy you added stays as it is until you add the new version. What you make in
+  this app needs no approval.
 
 **A running agent carries on** with what it started with, and so does a mission. Waking or restarting it is a start.
 
@@ -313,6 +324,7 @@ that day either. A project added later is asked about at its first start.
 - Approvals get tables of their own: the general settings command can write any setting, so one kept there could be forged.
 - The approve command takes the fingerprint you were shown for each thing, computes it again from the disk, and approves nothing if one
   differs. So does "Start without them", as an agent could use it to hide what it wrote.
+- "Add to mine" and bringing an export in are the Library's own screens' alone: the same test names each file that may call them.
 - Agents' tools run in the same window as the buttons. So the few functions that approve, decline or save as you live in
   `src/library/`, and a test follows every import from the tools, the missions, the Decider and the starts, and fails if one reaches
   them. A screen those can reach (Settings) gets such a function from the app's root when it is drawn, never by an import.
@@ -379,16 +391,21 @@ bytes: the chosen items and the Library items they name. What they name outside 
   file in a skill (`.env`, `*.pem`); a fleet type's scratch folder that is not under `{tmp}`, as it would open a folder of
   the reader's PC to agents.
 - **Warned:** a path of this PC.
-- **With approval:** whoever uses the preset fills the missing values. They stay in this PC's
-  database and are not part of the fingerprint. Until then it does not start, and says which are missing.
-- **With approval:** import shows the file first, then writes the chosen items into the folders above, where they wait like any
-  other. It never overwrites. Whether to commit them is the user's choice.
-
-Until approval is built, a shared preset, fleet type or plugin is only listed, shared and exported: nothing of it can be started.
-Skills in `.dummyplane/skills` reach agents as they do today, so no file is brought in: one written there would be used at once.
+- **Filled in by whoever adds the preset:** the missing values, in their own copy. They stay in this PC's database.
+- **Import** shows the file first, then writes the chosen items into the folders above, where they wait like any other. What is there
+  under the same name stays as it is. Only the file that was shown is brought in. Whether to commit them is the user's choice.
 
 ## Other limits
 
 - Not followed by the fingerprint: what a program loads beyond the files its command names, a folder it names, the bytes of an
   installed plugin (its version counts).
-- A shared preset cannot be the project's Default yet. Keep a copy of your own for that.
+- The Library does not say yet that a shared item changed since you added it.
+
+## Designed, not built
+
+- **Starting from the shared file itself,** so that a colleague's change reaches you once approved, with no copy. Begun on
+  `feat/engine-p5-stage3` (`library/lend.rs`, `commands/shared.rs`). It needs every start, mission and chat to hand a `shared:` id on to
+  Rust whatever happens: one that drops it starts with everything installed.
+- **The missing values kept apart** (`library/values.rs`, a table of its own), each given to one server's command alone: needed only
+  for the above.
+- An approved plugin that changes version turned off for the project's agents until approved.

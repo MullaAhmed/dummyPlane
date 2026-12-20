@@ -275,6 +275,7 @@ pub fn run() {
             commands::library::library_export,
             commands::library::library_import_look,
             commands::library::library_import,
+            commands::library::library_copy,
             commands::skills::skills_list,
             commands::skills::skills_read,
             commands::skills::skills_write,

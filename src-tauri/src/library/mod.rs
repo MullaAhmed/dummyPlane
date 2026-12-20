@@ -15,6 +15,7 @@ pub mod before;
 pub mod bring;
 pub mod bundle;
 pub mod carry;
+pub mod copy;
 pub mod file;
 pub mod fingerprint;
 pub mod folders;

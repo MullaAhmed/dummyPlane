@@ -104,6 +104,16 @@ describe("what agents can reach", () => {
     expect([...files].filter((file) => /["'`]library_take_back["'`]/.test(textOf(file)))).toEqual(["library/approve.ts"]);
   });
 
+  it("adds a shared item to the user's own, or brings one in, at their press in the Library alone", () => {
+    const using = (name: RegExp) => [...files].filter((file) => name.test(textOf(file))).sort();
+    // Each screen that has the button stands here: none but the Library's own, which the entries above never reach.
+    expect([...files].filter((file) => named(file).includes("library/addToMine.ts"))).toEqual([]);
+    expect(using(/\bapprovedCopy\(/)).toEqual(["library/addToMine.ts"]);
+    expect(using(/["'`]library_copy["'`]/)).toEqual(["library/ipc.ts"]);
+    expect(using(/\bbringIn\(/)).toEqual(["library/store.ts"]);
+    expect(using(/\bimportFrom\(/)).toEqual([]);
+  });
+
   it("is told of every screen that decides as the user", () => {
     for (const [module, screens] of Object.entries(SCREENS)) {
       const importers = [...files].filter((file) => !file.startsWith("library/") && named(file).includes(module));

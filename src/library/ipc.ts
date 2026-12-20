@@ -1,5 +1,5 @@
 import { call } from "@/ipc/invoke";
-import type { Brought, Chosen, ExportPreview, FolderWaits, ImportLook, ItemRef, LibraryItem, Own, SetupOrigin, SetupPlace, SetupText, SetupWaiting, ShareOutcome, SharePreview } from "./types";
+import type { Brought, Chosen, Copied, ExportPreview, FolderWaits, ImportLook, ItemRef, LibraryItem, Own, SetupOrigin, SetupPlace, SetupText, SetupWaiting, ShareOutcome, SharePreview } from "./types";
 
 /*
  * The Library through Rust's `commands/library.rs`, and what waits through `commands/approval.rs`. Only the user's own
@@ -30,6 +30,9 @@ export const lookAtImport = (projectId: string, path: string) => call<ImportLook
 
 /** Writes the chosen items of the export that was shown (`digest`). They wait for the user like any file somebody else wrote. */
 export const bringIn = (projectId: string, path: string, digest: string, chosen: readonly ItemRef[]) => call<Brought>("library_import", { projectId, path, digest, chosen });
+
+/** A shared preset or fleet type as the user approved it; null when that version (`fingerprint`) is not there, or not approved. */
+export const approvedCopy = (projectId: string, { kind, key }: ItemRef, fingerprint: string, configDir?: string) => call<Copied | null>("library_copy", { projectId, item: { kind, key }, fingerprint, configDir: configDir ?? null });
 
 /** What waits in a folder of the project, and whether a start there asks. */
 export const setupWaiting = (projectId: string, { folder, program }: SetupPlace = {}) => call<SetupWaiting>("library_waiting", { projectId, folder: folder ?? null, program: program ?? null });
