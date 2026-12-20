@@ -148,6 +148,10 @@ export interface TerminalPayload {
   presetMissing?: PresetMissing[];
   /** What of the project's setup its latest launch went without, as the user had not approved it: said in its report. */
   wentWithout?: string;
+  /** With `wentWithout`, set and cleared with it (`nodes/wentWithout.ts`): one of those things may refuse a call. */
+  withoutRefuses?: true;
+  /** With `wentWithout`: the app could not read its own approvals, so that the user may well have given them. */
+  withoutFault?: true;
   /**
    * The launch settings its latest process started with, kept when it starts (`startSession`). Its process outlives
    * a webview reload, so this is stored with the node: while it runs, a setting changed since (its folder above all)
@@ -596,7 +600,11 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (addDirs.length > 0) payload.addDirs = addDirs;
   const presetMissing = readPresetMissing(r.presetMissing);
   if (presetMissing) payload.presetMissing = presetMissing;
-  if (typeof r.wentWithout === "string" && r.wentWithout) payload.wentWithout = r.wentWithout;
+  if (typeof r.wentWithout === "string" && r.wentWithout) {
+    payload.wentWithout = r.wentWithout;
+    if (r.withoutRefuses === true) payload.withoutRefuses = true;
+    if (r.withoutFault === true) payload.withoutFault = true;
+  }
   const launched = readLaunchSettings(r.launched);
   if (launched) payload.launched = launched;
   const engine = readEngineChat(r.engine);

@@ -187,10 +187,15 @@ impl Hold {
         let mut told = format!(
             "This session goes without parts of this project's setup: {list}. {why}. They are off for this session alone: do not turn them on or work around it, and say it to the user, or in your report, when your task needed one of them."
         );
-        if self.without.iter().any(|one| one.refuses) {
+        if self.refuses() {
             told.push_str(" A hook that may refuse is one of them, so nothing checks here what it checks elsewhere.");
         }
         Some(told)
+    }
+
+    /// Whether one of the things it goes without may refuse a call.
+    pub fn refuses(&self) -> bool {
+        self.without.iter().any(|one| one.refuses)
     }
 
     /// `prompt` with what the program is then told by the app alone: the texts of the project it does not read at this start,

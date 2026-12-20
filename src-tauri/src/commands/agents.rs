@@ -635,9 +635,11 @@ fn skills_block(
 #[serde(rename_all = "camelCase")]
 struct WithoutEvent<'a> {
     node_id: &'a str,
-    items: &'a [hold::Without],
     /// What its report says of it.
     line: Option<String>,
+    /// One of the things may refuse a call.
+    refuses: bool,
+    /// The app could not read its own approvals.
     fault: bool,
 }
 
@@ -645,8 +647,8 @@ struct WithoutEvent<'a> {
 pub fn went_without(app: &AppHandle, node_id: &str, hold: &Hold) {
     let event = WithoutEvent {
         node_id,
-        items: &hold.without,
         line: hold.line(),
+        refuses: hold.refuses(),
         fault: hold.fault,
     };
     let _ = app.emit("agent-without", event);

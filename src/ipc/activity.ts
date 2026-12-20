@@ -41,6 +41,10 @@ export interface WithoutEvent {
   nodeId: string;
   /** Each thing by its kind and its name, in one sentence; null when it has everything. */
   line: string | null;
+  /** One of them may refuse a call: nothing checks at this start what it checks. */
+  refuses: boolean;
+  /** The app could not read its own approvals: the user may well have approved them. */
+  fault: boolean;
 }
 
 export function onAgentWithout(handler: (event: WithoutEvent) => void): Promise<UnlistenFn> {
