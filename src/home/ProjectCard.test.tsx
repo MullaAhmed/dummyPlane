@@ -63,6 +63,10 @@ it("says what its live agents do in the state words, the one that asks first lea
   const dot = host.querySelector<HTMLElement>("[data-status]")!;
   expect(dot.getAttribute("data-status")).toBe("waiting");
   expect(dot.parentElement!.textContent).toBe("1 waiting · 2 working · 1 ready");
+  // No room for all on one line: the facts take a second one, and none is cut.
+  const facts = dot.parentElement!.parentElement!;
+  expect(facts.className).toContain("flex-wrap");
+  expect(facts.querySelector(".truncate")).toBeNull();
   // Only the work, only the rest, and never the word that said a process runs.
   await act(async () => root.render(<ProjectCard project={{ ...project(false), liveAgents: 1, liveAgentIds: ["a"] }} />));
   expect(host.querySelector<HTMLElement>("[data-status]")!.getAttribute("data-status")).toBe("working");
@@ -73,7 +77,7 @@ it("says what its live agents do in the state words, the one that asks first lea
   document.body.replaceChildren();
 });
 
-it("shows its facts in one line, in the text face, and the end of its path, with the project's own letter for a mark", async () => {
+it("shows its facts unbroken, in the text face, and the end of its path, with the project's own letter for a mark", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -85,7 +89,7 @@ it("shows its facts in one line, in the text face, and the end of its path, with
   const tail = host.querySelector<HTMLElement>("[data-path-tail]")!;
   expect(tail.style.direction).toBe("rtl");
   expect(tail.textContent).toBe("C:/Users/demo/src/acme-api");
-  // The facts: no code face on words, one line.
+  // The facts: no code face on words, none broken inside.
   const facts = host.querySelector<HTMLElement>("[data-status]")!.closest("div.flex")!;
   expect(facts.className).not.toContain("font-mono");
   expect(facts.className).toContain("whitespace-nowrap");
