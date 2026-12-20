@@ -1055,6 +1055,53 @@ mod tests {
         state.stop();
     }
 
+    /// The real engine on its own database, by hand as above: what it keeps reads through, a copy brought back starts,
+    /// and what it calls damaged is refused.
+    #[test]
+    #[ignore = "starts the real engine"]
+    fn engine_live_brings_its_database_back() {
+        let Some(exe) = std::env::var_os("DUMMYPLANE_ENGINE_EXE") else {
+            panic!("DUMMYPLANE_ENGINE_EXE is not set");
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        let launch = Launch {
+            exe_override: Some(PathBuf::from(exe)),
+            version: Some(Pinned::of_app().version),
+            ..launch(dir.path())
+        };
+        fs::write(&launch.bridge_exe, "").unwrap();
+        // The first start makes the database, the second copies it.
+        for _ in 0..2 {
+            state.start(&launch).unwrap();
+            state.stop();
+        }
+        let copy = dir.path().join("engine").join("copies").join("1");
+        assert!(
+            copy.join("statev2.sqlite").is_file(),
+            "{:?}",
+            state.copy_missed()
+        );
+        let userdata = dir.path().join("engine").join("home").join("userdata");
+        let database = userdata.join("statev2.sqlite");
+        fs::write(&database, "").unwrap();
+        let why = state.start(&launch).unwrap_err();
+        assert!(why.starts_with("engine-damaged: copy="), "{why}");
+        state.bring_back(&launch).unwrap();
+        state.stop();
+        // It begins as a database and is none past that: the engine says so itself.
+        let mut bytes = fs::read(&database).unwrap();
+        bytes[100..4096].fill(0xAA);
+        fs::write(&database, bytes).unwrap();
+        let _ = fs::remove_file(userdata.join("statev2.sqlite-wal"));
+        let _ = fs::remove_file(userdata.join("statev2.sqlite-shm"));
+        let why = state.start(&launch).unwrap_err();
+        assert!(why.starts_with("engine-damaged: copy="), "{why}");
+        assert!(!why.contains("copy=none"), "{why}");
+        state.begin_anew(&launch).unwrap();
+        state.stop();
+    }
+
     fn port_of(url: &str) -> u16 {
         url.rsplit(':').next().unwrap().parse().unwrap()
     }
