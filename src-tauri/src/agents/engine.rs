@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::json;
 
+use super::browser_guard;
 use super::delete_guard::GUARDED_TOOLS;
 use super::engine_tools;
 use super::hooks_server::CHAT_HEADER;
@@ -180,6 +181,7 @@ impl EngineState {
     /// One engine started and waited for; ended if it came to nothing.
     fn attempt(&self, launch: &Launch, files: &Files, stops: u64) -> Result<EngineInfo, Fault> {
         let port = free_port().map_err(|err| failed(format!("no free port: {err}")))?;
+        browser_guard::own_servers(port, &launch.guard_url);
         {
             let mut slot = lock(&self.process);
             // A stop asked before there was a process to end.
@@ -368,7 +370,8 @@ pub struct ChatBindings {
 
 /// What every chat of the engine starts with: dummyPlane's own tools run without asking, its commands are read for
 /// deletes before they run, as a terminal's are (`delete_guard`), and so is each use of the engine's own tools, which
-/// ask nobody by themselves (`engine_tools`). One file for all: each says which chat it is.
+/// ask nobody by themselves (`engine_tools`; its browser's by `browser_guard`, which hears how they ended too). One
+/// file for all: each says which chat it is.
 fn chat_settings(guard_url: &str) -> String {
     let hook = json!({
         "type": "http",
@@ -377,12 +380,17 @@ fn chat_settings(guard_url: &str) -> String {
         "headers": { CHAT_HEADER: format!("${CHAT_VARIABLE}") },
         "allowedEnvVars": [CHAT_VARIABLE],
     });
+    let browser = json!({ "matcher": browser_guard::MATCHER, "hooks": [&hook] });
     json!({
         "permissions": { "allow": ["mcp__dummyplane"], "deny": engine_tools::denied() },
-        "hooks": { "PreToolUse": [
-            { "matcher": GUARDED_TOOLS.join("|"), "hooks": [hook] },
-            { "matcher": engine_tools::MATCHER, "hooks": [hook] },
-        ] },
+        "hooks": {
+            "PreToolUse": [
+                { "matcher": GUARDED_TOOLS.join("|"), "hooks": [&hook] },
+                { "matcher": engine_tools::MATCHER, "hooks": [&hook] },
+            ],
+            "PostToolUse": [&browser],
+            "PostToolUseFailure": [&browser],
+        },
     })
     .to_string()
 }
@@ -458,6 +466,7 @@ impl Files {
         let allow = home.join(ALLOW_FILE);
         fs::write(&allow, chat_settings(&launch.guard_url))
             .map_err(|err| wrong(format!("{}: {err}", allow.display())))?;
+        browser_guard::engine_started();
         // One log per start, the one before kept: what a crash said is read after the next start.
         let log = home.join("serve.log");
         let _ = fs::rename(&log, home.join("serve.previous.log"));
@@ -730,6 +739,12 @@ mod tests {
         assert_eq!(tools["hooks"], hook["hooks"]);
         let denied = settings["permissions"]["deny"].as_array().unwrap();
         assert!(denied.contains(&json!("mcp__t3-code__t3_thread_send")));
+        // The browser's calls are heard after they ran as well.
+        for event in ["PostToolUse", "PostToolUseFailure"] {
+            let browser = &settings["hooks"][event][0];
+            assert_eq!(browser["matcher"], browser_guard::MATCHER, "{event}");
+            assert_eq!(browser["hooks"], hook["hooks"], "{event}");
+        }
     }
 
     #[test]
