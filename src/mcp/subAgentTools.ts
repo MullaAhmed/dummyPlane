@@ -9,9 +9,10 @@ import { isEngineNode } from "@/engine/nodes";
 import { chatStore } from "@/engine/chatStore";
 import { asksNow } from "@/engine/together/asks";
 import { chatDialog } from "@/engine/together/dialog";
+import { chatLine, lineIds } from "@/engine/together/lines";
 import { heldByDialog, keepWaiting, pendingDialog } from "@/agents/dialogs";
 import { agentsMessages } from "@/agents/messages";
-import { optionIndex, optionWords, parentCommand, parentMayPick, pickOption, readDialog, type DialogContext, type ReadDialog } from "@/agents/parentControl";
+import { optionIndex, optionWords, parentCommand, parentMayPick, pickOption, readDialog, type DialogContext, type ParentCommand, type ReadDialog } from "@/agents/parentControl";
 import { remoteBusy } from "@/agents/remoteControl";
 import { isLaunching } from "@/agents/spawnFamily";
 import { spelledFor } from "@/agents/slashCommands";
@@ -178,10 +179,10 @@ async function runCommand(callerId: string, args: Record<string, unknown>): Prom
   if (typeof agent === "string") return refused(agent);
   const command = parentCommand(args.command);
   if (typeof command === "string") return refused(command);
+  if (isEngineNode(agent.nodeId)) return runChatCommand(callerId, agent, command);
   // A CLI whose prompt dummyPlane cannot tell is up takes no command from here.
   const cli = cliOf(agent.nodeId);
-  // A chat takes no command of its CLI's: its words would be a message.
-  if (!cli || !canRunCommand(cli) || isEngineNode(agent.nodeId)) return refused(p.noCommands(agent.name, cli ? AGENTS[cli].label : ""));
+  if (!cli || !canRunCommand(cli)) return refused(p.noCommands(agent.name, cli ? AGENTS[cli].label : ""));
   // Its own words for it ("/compress" for Gemini's /compact); one its CLI has none for is refused, named.
   const line = spelledFor(cli, command.line);
   if (line === null) return refused(p.noSuchCommand(agent.name, AGENTS[cli].label, `/${command.name}`));
@@ -193,6 +194,23 @@ async function runCommand(callerId: string, args: Record<string, unknown>): Prom
   talk(callerId, agent.nodeId);
   shown(callerId, messages(agentsMessages).parentControl.ran(nameOf(callerId), agent.name, line), command.changes);
   return said(p.ran(agent.name, line, command.name === "clear"));
+}
+
+/**
+ * `run_command` on a chat: its Claude takes /compact and /clear as a message, which the engine keeps in the chat's
+ * history whatever the command forgets.
+ */
+async function runChatCommand(callerId: string, agent: SubAgent, command: ParentCommand): Promise<ToolResult> {
+  const p = t().parent;
+  if (command.name === "clear" && agent.linked) return refused(p.clearLinked(agent.name));
+  // Never launched, there is nothing to compact: as a first message it would be its task.
+  if (!terminalOf(nodesStore.getState().nodes[agent.nodeId])?.engine?.launched) return refused(p.noChatYet(agent.name));
+  const busy = notAtPrompt(agent, "claude");
+  if (busy) return refused(busy);
+  await chatLine(agent.nodeId, command.line, lineIds());
+  talk(callerId, agent.nodeId);
+  shown(callerId, messages(agentsMessages).parentControl.ran(nameOf(callerId), agent.name, command.line), command.changes);
+  return said(p.ranChat(agent.name, command.line, command.name === "clear"));
 }
 
 /** A dialog as the parent reads it: its lines, its options and which it may pick, and its id to answer it with. */

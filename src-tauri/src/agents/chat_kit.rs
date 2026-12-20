@@ -1,0 +1,483 @@
+//! What a chat of the engine is launched with: a kit, the files a provider instance's launch arguments name
+//! (`--settings`, `--append-system-prompt-file`, `--plugin-dir`). Chats with the same choices share a kit.
+//!
+//! Every kit's settings go through `settings`: the delete guard and the judge of the engine's own tools, their
+//! denials, and the refusal of Claude's built-in sub-agents. What a kit adds can only add to that. The guard's address
+//! changes at each start of the app, and a hook that cannot be reached lets the call run: so every kit is written
+//! again before the engine starts (`rewrite_all`). Claude runs a chat whose settings file is empty or cut short, with
+//! no hook and no denial: a file is written whole or not at all (`put`), and one that cannot be written stays only
+//! while it holds this run's address (`settle`). A missing file stops the chat. What a chat's agent is told is fixed
+//! at its first start: the engine resumes a thread with it.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+
+use super::browser_guard;
+use super::delete_guard::GUARDED_TOOLS;
+use super::engine_tools;
+use super::hooks_server::{ASKED_TOOLS, CHAT_HEADER, manager_hook_url};
+use super::mode_gate;
+use crate::skills::PLUGIN_NAME;
+
+/// What the engine sets in the environment of each chat's Claude: the chat's id.
+pub const CHAT_VARIABLE: &str = "T3CODE_THREAD_ID";
+const PREFIX: &str = "dp-";
+const SPEC_FILE: &str = "kit.json";
+const SETTINGS_FILE: &str = "settings.json";
+const PROMPT_FILE: &str = "prompt.md";
+const PLUGIN_FOLDER: &str = "skills";
+/// What a kit may set besides denials: nothing else of what it brings is kept.
+const ADDABLE: [&str; 4] = [
+    "skillOverrides",
+    "enabledPlugins",
+    "disabledMcpjsonServers",
+    "outputStyle",
+];
+
+/// The choices that make a kit, and name it. The instructions and the memory are not among them: they are rewritten
+/// in place.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KitSpec {
+    /// Its chats run a mission's board (`Role::Manager`).
+    pub manager: bool,
+    /// The project whose memory and skills its chats read; none outside any project.
+    pub project: Option<PathBuf>,
+}
+
+/// A written kit, for the interface to register: forward slashes, as the engine reads a line of launch arguments.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KitFiles {
+    pub instance_id: String,
+    pub settings: String,
+    pub prompt: String,
+    pub plugins: String,
+}
+
+impl KitSpec {
+    pub fn id(&self) -> String {
+        let choices = serde_json::to_vec(self).unwrap_or_default();
+        let hex: String = Sha256::digest(choices)
+            .iter()
+            .take(8)
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        format!("{PREFIX}{hex}")
+    }
+}
+
+/// The settings a chat starts with. `added`: a kit's own, of which only denials and switches are taken.
+pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value {
+    let url = if manager {
+        manager_hook_url(guard_url)
+    } else {
+        guard_url.to_string()
+    };
+    let heard = |seconds: u8| {
+        json!({
+            "type": "http",
+            "url": url,
+            "timeout": seconds,
+            "headers": { CHAT_HEADER: format!("${CHAT_VARIABLE}") },
+            "allowedEnvVars": [CHAT_VARIABLE],
+        })
+    };
+    // In auto the hook is all that asks, and a call whose hook is late runs: a loaded PC is waited for. A server that is
+    // gone still answers at once.
+    let hook = heard(10);
+    let mut deny = engine_tools::denied();
+    let mut settings = Map::new();
+    if let Some(added) = added {
+        for key in ADDABLE {
+            if let Some(value) = added.get(key) {
+                settings.insert(key.into(), value.clone());
+            }
+        }
+        let rules = added["permissions"]["deny"]
+            .as_array()
+            .into_iter()
+            .flatten();
+        for rule in rules.filter_map(Value::as_str) {
+            if !deny.iter().any(|denied| denied == rule) {
+                deny.push(rule.into());
+            }
+        }
+    }
+    // A project's own settings, which an agent can write, would otherwise switch every hook off. It also brings back
+    // the hooks the user had turned off that way.
+    settings.insert("disableAllHooks".into(), json!(false));
+    settings.insert(
+        "permissions".into(),
+        json!({ "allow": ["mcp__dummyplane"], "deny": deny }),
+    );
+    // The browser's calls are heard after they ran as well (`browser_guard`).
+    let browser = json!({ "matcher": browser_guard::MATCHER, "hooks": [heard(2)] });
+    settings.insert(
+        "hooks".into(),
+        json!({
+            "PreToolUse": [
+                { "matcher": ASKED_TOOLS.join("|"), "hooks": [hook] },
+                { "matcher": GUARDED_TOOLS.join("|"), "hooks": [hook] },
+                { "matcher": mode_gate::MATCHER, "hooks": [hook] },
+                { "matcher": engine_tools::MATCHER, "hooks": [hook] },
+            ],
+            "PostToolUse": [browser],
+            "PostToolUseFailure": [browser],
+        }),
+    );
+    Value::Object(settings)
+}
+
+fn slashes(path: &Path) -> String {
+    path.display().to_string().replace('\\', "/")
+}
+
+/// Writes `file` whole or not at all: beside it, renamed over it, then read back. Unchanged, it is left alone: a chat
+/// of the kit may be reading it.
+fn put(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    let holds = || fs::read(file).is_ok_and(|held| held == bytes);
+    if holds() {
+        return Ok(());
+    }
+    let beside = file.with_extension(format!("{}.partial", uuid::Uuid::new_v4()));
+    let mut done = fs::write(&beside, bytes);
+    if done.is_ok() {
+        // Windows refuses a rename over a file another program reads that instant.
+        for _ in 0..10 {
+            done = fs::rename(&beside, file);
+            if done.is_ok() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    }
+    if done.is_ok() && !holds() {
+        done = Err(io::Error::other("it does not read back as written"));
+    }
+    if done.is_err() {
+        let _ = fs::remove_file(&beside);
+    }
+    done
+}
+
+/// Whether the settings file there is whole and every one of its hooks asks at this run's address.
+fn asks_here(file: &Path, guard_url: &str) -> bool {
+    let manager = manager_hook_url(guard_url);
+    fs::read(file)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .is_some_and(|held| {
+            held["hooks"]["PreToolUse"].as_array().is_some_and(|hooks| {
+                !hooks.is_empty()
+                    && hooks.iter().all(|one| {
+                        let url = one["hooks"][0]["url"].as_str();
+                        url == Some(guard_url) || url == Some(&manager)
+                    })
+            })
+        })
+}
+
+/// What follows a settings file that was not `written`: the one there stays only if it asks at this run's address,
+/// else it goes, so that no chat starts with a guard it cannot reach. An error: none that can be used is left.
+fn settle(file: &Path, guard_url: &str, written: io::Result<()>) -> io::Result<()> {
+    let Err(err) = written else {
+        return Ok(());
+    };
+    if asks_here(file, guard_url) {
+        log::warn!("{} is not written again: {err}", file.display());
+        return Ok(());
+    }
+    match fs::remove_file(file) {
+        Err(stuck) if stuck.kind() != io::ErrorKind::NotFound => Err(stuck),
+        _ => Err(err),
+    }
+}
+
+/// A settings file, written so that no chat reads it half made (`put`, `settle`).
+pub fn put_settings(file: &Path, settings: &Value, guard_url: &str) -> io::Result<()> {
+    let written = serde_json::to_vec_pretty(settings)
+        .map_err(io::Error::from)
+        .and_then(|bytes| put(file, &bytes));
+    settle(file, guard_url, written)
+}
+
+/// What a chat is told, written as whole as its settings; the one there serves when it cannot be.
+pub fn put_prompt(file: &Path, prompt: &str) -> io::Result<()> {
+    put(file, prompt.as_bytes()).or_else(|err| if file.is_file() { Ok(()) } else { Err(err) })
+}
+
+/// The kit's plugin folder, there whether or not its project has skills: the launch arguments name it, and a change of
+/// arguments has the engine close every chat of the instance.
+pub fn plugin_folder(kits: &Path, spec: &KitSpec) -> PathBuf {
+    kits.join(spec.id()).join(PLUGIN_FOLDER)
+}
+
+fn ensure_plugin(folder: &Path) -> io::Result<()> {
+    let manifest = folder.join(".claude-plugin").join("plugin.json");
+    if manifest.is_file() {
+        return Ok(());
+    }
+    fs::create_dir_all(folder.join(".claude-plugin"))?;
+    let named =
+        json!({ "name": PLUGIN_NAME, "description": "This project's skills, kept by dummyPlane." });
+    put(&manifest, named.to_string().as_bytes())
+}
+
+/// Writes kit `spec` under `kits`. `prompt`: what its chats are told. The project's skills are copied into
+/// `plugin_folder` before this.
+pub fn write(kits: &Path, spec: &KitSpec, guard_url: &str, prompt: &str) -> io::Result<KitFiles> {
+    let id = spec.id();
+    let dir = kits.join(&id);
+    fs::create_dir_all(&dir)?;
+    let file = dir.join(SETTINGS_FILE);
+    put_settings(&file, &settings(guard_url, spec.manager, None), guard_url)?;
+    put(&dir.join(SPEC_FILE), &serde_json::to_vec(spec)?)?;
+    let told = dir.join(PROMPT_FILE);
+    put_prompt(&told, prompt)?;
+    let plugins = plugin_folder(kits, spec);
+    ensure_plugin(&plugins)?;
+    Ok(KitFiles {
+        instance_id: id,
+        settings: slashes(&file),
+        prompt: slashes(&told),
+        plugins: slashes(&plugins),
+    })
+}
+
+/// Writes every kit anew, before the engine starts; answers those written. `compose` gives a kit's prompt, its skills
+/// copied. An error means a settings file is left that holds an old address.
+pub fn rewrite_all(
+    kits: &Path,
+    guard_url: &str,
+    mut compose: impl FnMut(&KitSpec) -> String,
+) -> Result<Vec<KitFiles>, String> {
+    let wrong = |path: &Path, err: io::Error| format!("engine-failed: {}: {err}", path.display());
+    let entries = match fs::read_dir(kits) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => return Err(wrong(kits, err)),
+    };
+    let mut written = Vec::new();
+    for entry in entries {
+        let dir = entry.map_err(|err| wrong(kits, err))?.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let kit = fs::read(dir.join(SPEC_FILE))
+            .and_then(|bytes| Ok(serde_json::from_slice::<KitSpec>(&bytes)?))
+            .and_then(|spec| {
+                if dir.file_name() != Some(spec.id().as_ref()) {
+                    return Err(io::Error::other("its choices are not its name's"));
+                }
+                write(kits, &spec, guard_url, &compose(&spec))
+            });
+        match kit {
+            Ok(kit) => written.push(kit),
+            Err(err) => {
+                let file = dir.join(SETTINGS_FILE);
+                log::error!("the kit {} is not written again: {err}", dir.display());
+                // Kept only if it asks at this run's address: else removed, and its chats cannot start.
+                if settle(&file, guard_url, Err(err)).is_err()
+                    && file.exists()
+                    && !asks_here(&file, guard_url)
+                {
+                    return Err(wrong(
+                        &file,
+                        io::Error::other("an old file cannot be removed"),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(written)
+}
+
+/// Removes the kits no chat uses any more: every one not in `used`. Answers their ids.
+pub fn sweep(kits: &Path, used: &[String]) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(kits) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let id = entry.file_name().into_string().ok()?;
+            if !id.starts_with(PREFIX) || used.contains(&id) {
+                return None;
+            }
+            fs::remove_dir_all(entry.path())
+                .inspect_err(|err| log::warn!("the kit {id} was not removed: {err}"))
+                .ok()
+                .map(|()| id)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const URL: &str = "http://127.0.0.1:1/chat-guard?t=k";
+
+    fn matchers(settings: &Value) -> Vec<&str> {
+        let hooks = settings["hooks"]["PreToolUse"].as_array().unwrap();
+        hooks
+            .iter()
+            .map(|one| one["matcher"].as_str().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn every_kit_guards_deletes_denies_the_engine_s_tools_and_refuses_built_in_sub_agents() {
+        let settings = settings(URL, false, None);
+        assert_eq!(
+            matchers(&settings),
+            [
+                "Task|Agent|Workflow|Skill",
+                "Bash|PowerShell|EnterWorktree",
+                mode_gate::MATCHER,
+                "mcp__t3-code__.*"
+            ]
+        );
+        assert_eq!(
+            settings["permissions"]["deny"],
+            json!(engine_tools::denied())
+        );
+        assert_eq!(settings["permissions"]["allow"], json!(["mcp__dummyplane"]));
+        assert_eq!(settings["disableAllHooks"], json!(false));
+        for one in settings["hooks"]["PreToolUse"].as_array().unwrap() {
+            assert_eq!(one["hooks"][0]["timeout"], 10);
+        }
+        for event in ["PostToolUse", "PostToolUseFailure"] {
+            let browser = &settings["hooks"][event][0];
+            assert_eq!(browser["matcher"], browser_guard::MATCHER, "{event}");
+            assert_eq!(browser["hooks"][0]["url"], json!(URL), "{event}");
+        }
+    }
+
+    #[test]
+    fn what_a_kit_adds_can_only_add() {
+        let added = json!({
+            "permissions": { "allow": ["Bash"], "defaultMode": "bypassPermissions", "deny": ["WebFetch"] },
+            "hooks": {},
+            "env": { "X": "1" },
+            "disableAllHooks": true,
+            "timeout": 1,
+            "skillOverrides": { "review": "off" },
+        });
+        let kit = settings(URL, false, Some(&added));
+        let floor = settings(URL, false, None);
+        assert_eq!(kit["hooks"], floor["hooks"]);
+        assert_eq!(kit["permissions"]["allow"], floor["permissions"]["allow"]);
+        let deny = kit["permissions"]["deny"].as_array().unwrap();
+        assert!(deny.contains(&json!("WebFetch")));
+        assert_eq!(deny.len(), engine_tools::denied().len() + 1);
+        assert_eq!(kit["skillOverrides"], json!({ "review": "off" }));
+        let mut keys: Vec<_> = kit.as_object().unwrap().keys().collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            ["disableAllHooks", "hooks", "permissions", "skillOverrides"]
+        );
+        assert_eq!(kit["disableAllHooks"], json!(false));
+    }
+
+    #[test]
+    fn a_kit_is_named_by_its_choices_and_a_manager_s_hooks_say_so() {
+        let spec = |manager, project: &str| KitSpec {
+            manager,
+            project: Some(project.into()),
+        };
+        assert_eq!(spec(false, "/a").id(), spec(false, "/a").id());
+        assert_ne!(spec(false, "/a").id(), spec(false, "/b").id());
+        assert_ne!(spec(false, "/a").id(), spec(true, "/a").id());
+        let manager = settings(URL, true, None);
+        assert_eq!(
+            manager["hooks"]["PreToolUse"][0]["hooks"][0]["url"],
+            json!(manager_hook_url(URL))
+        );
+    }
+
+    #[test]
+    fn a_start_writes_each_kit_again_and_one_it_cannot_loses_its_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let kits = dir.path();
+        let spec = KitSpec {
+            manager: false,
+            project: None,
+        };
+        let first = write(kits, &spec, "http://127.0.0.1:1/g?t=old", "before").unwrap();
+        let broken = kits.join("dp-broken");
+        fs::create_dir_all(&broken).unwrap();
+        fs::write(broken.join(SPEC_FILE), "{").unwrap();
+        fs::write(broken.join(SETTINGS_FILE), "{}").unwrap();
+
+        let written = rewrite_all(kits, "http://127.0.0.1:2/g?t=new", |_| "after".into());
+
+        assert_eq!(written.unwrap(), std::slice::from_ref(&first));
+        assert!(
+            fs::read_to_string(&first.settings)
+                .unwrap()
+                .contains("t=new")
+        );
+        assert_eq!(fs::read_to_string(&first.prompt).unwrap(), "after");
+        assert!(!broken.join(SETTINGS_FILE).exists());
+    }
+
+    #[test]
+    fn a_settings_file_that_cannot_be_written_stays_only_while_it_asks_here() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let failed = || Err(io::Error::other("the disk is full"));
+        put_settings(&file, &settings(URL, false, None), URL).unwrap();
+        assert!(settle(&file, URL, failed()).is_ok() && file.exists());
+        // Another run's address, then a file cut short: both go.
+        assert!(settle(&file, "http://127.0.0.1:2/g?t=new", failed()).is_err() && !file.exists());
+        fs::write(&file, r#"{"hooks":{"PreToolUse":["#).unwrap();
+        assert!(settle(&file, URL, failed()).is_err() && !file.exists());
+    }
+
+    #[test]
+    fn a_kit_s_plugin_folder_is_there_without_skills() {
+        let dir = tempfile::tempdir().unwrap();
+        let spec = KitSpec {
+            manager: false,
+            project: None,
+        };
+        let kit = write(dir.path(), &spec, URL, "told").unwrap();
+        assert!(
+            Path::new(&kit.plugins)
+                .join(".claude-plugin/plugin.json")
+                .is_file()
+        );
+        assert!(
+            !dir.path()
+                .join(&kit.instance_id)
+                .read_dir()
+                .unwrap()
+                .any(|entry| {
+                    entry
+                        .unwrap()
+                        .path()
+                        .extension()
+                        .is_some_and(|ext| ext == "partial")
+                })
+        );
+    }
+
+    #[test]
+    fn only_the_kits_no_chat_uses_are_swept() {
+        let dir = tempfile::tempdir().unwrap();
+        for id in ["dp-used", "dp-unused", "other"] {
+            fs::create_dir_all(dir.path().join(id)).unwrap();
+        }
+        assert_eq!(sweep(dir.path(), &["dp-used".into()]), ["dp-unused"]);
+        assert!(dir.path().join("dp-used").exists() && dir.path().join("other").exists());
+    }
+}

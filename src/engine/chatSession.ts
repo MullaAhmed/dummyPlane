@@ -7,7 +7,8 @@ import { chatOf, chatStore, sendingOf, type ChatLink } from "./chatStore";
 import { messageOf, type EngineCallError } from "./connection";
 import { dropFiles, filesToSend, forgetFiles, giveBackFiles } from "./chatFiles";
 import { waitingOn } from "./chatView";
-import { ensureProject, modelSelection } from "./engine";
+import { modeSettings } from "./chatMode";
+import { chatKit, ensureProject, modelSelection } from "./engine";
 import { workplaceOf, type Workplace } from "./workplace";
 import { followStream } from "./follow";
 import { engineGetting } from "./getting";
@@ -333,7 +334,7 @@ function follow(session: Session) {
 const READ_EVERY = 2_000;
 
 function readAgain(session: Session) {
-  const wait = Math.max(0, session.readAt + READ_EVERY - Date.now());
+  const wait = Math.min(READ_EVERY, Math.max(0, session.readAt + READ_EVERY - Date.now()));
   setTimeout(() => {
     if (session.over || !chatOf(session.nodeId).missed) return;
     session.readAt = Date.now();
@@ -415,17 +416,22 @@ async function launch(live: Live, message: Outgoing, how: How): Promise<void> {
   if (chatOf(session.nodeId).launched) return dispatch(live, message, how);
   /** The engine had the thread: this launch was none, and its message goes as any other. */
   let had = false;
-  const launching = connection
-    .call("orchestration.launchThread", {
-      commandId: message.commandId,
-      threadId: session.threadId,
-      projectId,
-      title: titleOf(message.text) || message.files?.[0]?.name || "",
-      modelSelection: modelSelection(modelOf(session)),
-      runtimeMode: "approval-required",
-      interactionMode: "default",
-      workspaceStrategy: session.worktree ? { type: "existing_worktree", worktreePath: session.worktree.path, branch: session.worktree.branch } : { type: "root" },
-      initialMessage: { messageId: message.messageId, text: message.text, attachments: message.files ?? [] },
+  const payload = terminalOf(nodesStore.getState().nodes[session.nodeId]);
+  // Its kit first: no chat starts without the guard it brings.
+  const launching = chatKit(connection, session.nodeId, session.cwd, payload?.role === "manager")
+    .then(async (instance) => {
+      await connection.call("orchestration.launchThread", {
+        commandId: message.commandId,
+        threadId: session.threadId,
+        projectId,
+        title: payload?.title?.trim() || titleOf(message.text) || message.files?.[0]?.name || "",
+        modelSelection: modelSelection(modelOf(session), instance, payload?.engine?.effort),
+        ...modeSettings(payload?.engine?.mode),
+        workspaceStrategy: session.worktree ? { type: "existing_worktree", worktreePath: session.worktree.path, branch: session.worktree.branch } : { type: "root" },
+        initialMessage: { messageId: message.messageId, text: message.text, attachments: message.files ?? [] },
+      });
+      const engine = terminalOf(nodesStore.getState().nodes[session.nodeId])?.engine;
+      if (engine) nodesStore.getState().update(session.nodeId, { engine: { ...engine, instance } });
     })
     .catch((error: unknown) => {
       if (!isThereAlready(error)) throw error;

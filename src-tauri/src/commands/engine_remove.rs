@@ -30,7 +30,7 @@ const AT_REST: [&str; 6] = [
 /// The running engine's address and token; nothing when none runs. It starts none.
 #[tauri::command]
 pub fn engine_running(engine: State<'_, EngineState>) -> Option<EngineInfo> {
-    engine.running()
+    engine.running_info()
 }
 
 /// What of the engine's chats still runs, from its own list (`GET /api/orchestration/shell`), archived ones included:
@@ -112,7 +112,7 @@ pub async fn engine_remove_downloads(app: AppHandle) -> Result<Vec<String>, Stri
         let left = app.state::<Depot>().alone(|| {
             let engine = app.state::<EngineState>();
             // Asked last, right before the stop.
-            if let Some(running) = engine.running() {
+            if let Some(running) = engine.running_info() {
                 tauri::async_runtime::block_on(refuse_while_at_work(&running))?;
             }
             engine.stop();

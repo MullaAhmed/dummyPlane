@@ -353,6 +353,8 @@ fn unpack(file: File, to: &Path, told: &mut impl FnMut(f64)) -> Result<(), Strin
             }
             let mut out = File::create(&path).map_err(|err| disk(&path, &err))?;
             std::io::copy(&mut entry, &mut out).map_err(|err| disk(&path, &err))?;
+            // On the disk before the folder takes its name: a PC cut off would leave an engine that looks whole.
+            out.sync_all().map_err(|err| disk(&path, &err))?;
         }
         if index % 50 == 0 {
             told(index as f64 / count as f64);
@@ -384,6 +386,12 @@ fn unpack(file: File, to: &Path, told: &mut impl FnMut(f64)) -> Result<(), Strin
             fs::create_dir_all(parent).map_err(|err| disk(parent, &err))?;
         }
         entry.unpack(&path).map_err(|err| disk(&path, &err))?;
+        // On the disk before the folder takes its name: a PC cut off would leave an engine that looks whole.
+        if entry.header().entry_type().is_file() {
+            File::open(&path)
+                .and_then(|file| file.sync_all())
+                .map_err(|err| disk(&path, &err))?;
+        }
     }
     told(1.0);
     Ok(())

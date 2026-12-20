@@ -161,10 +161,19 @@ export interface TerminalPayload {
   engine?: EngineChat;
 }
 
+export type ChatMode = "asks" | "edits" | "auto" | "plan";
+
 /** The engine's side of a chat: the thread dummyPlane made for it, and the model it launches with. */
 export interface EngineChat {
   threadId: string;
   model: string;
+  /** How it asks before it acts; `asks` when absent. A person's choice, or a sub-agent's from its parent. */
+  mode?: ChatMode;
+  /** The mode picked while it worked, sent once it rests (`engine/chatModePicker.ts`). */
+  next?: ChatMode;
+  effort?: string;
+  /** The provider instance it was launched on: its kit (`engine/engine.ts`). */
+  instance?: string;
   /** The engine had the thread once: from then on, one it does not have was deleted, and is never launched anew. */
   launched?: true;
 }
@@ -174,7 +183,18 @@ export function readEngineChat(raw: unknown): EngineChat | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
   const r = raw as Record<string, unknown>;
   if (typeof r.threadId !== "string" || !r.threadId || typeof r.model !== "string" || !r.model) return undefined;
-  return { threadId: r.threadId, model: r.model, ...(r.launched === true ? { launched: true as const } : {}) };
+  const known = (value: unknown) => (["asks", "edits", "auto", "plan"] as const).find((one) => one === value);
+  const mode = known(r.mode);
+  const next = known(r.next);
+  return {
+    threadId: r.threadId,
+    model: r.model,
+    ...(mode ? { mode } : {}),
+    ...(next ? { next } : {}),
+    ...(typeof r.effort === "string" && r.effort ? { effort: r.effort } : {}),
+    ...(typeof r.instance === "string" && r.instance ? { instance: r.instance } : {}),
+    ...(r.launched === true ? { launched: true as const } : {}),
+  };
 }
 
 /**
