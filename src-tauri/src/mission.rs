@@ -17,9 +17,10 @@ use warm::Filling;
 
 // What the person's own removal of a worktree shares (`crate::worktrees`).
 use crate::worktrees::safe::{
-    Inventory, KEPT_FOLDER, Listed, MOVED_NAMED, Moved, TRASH_FOLDER, claim, current_branch, delete_trash, env_file,
-    first_line, forget, git, git_raw, in_parallel, inside, inventory, is_ancestor, kept_folder, listed_worktrees, live_name,
-    locate, move_keepers, native, on_no_branch, operation_under_way, same_folder, status_of, take_away, worktrees_folder,
+    Inventory, KEPT_FOLDER, Listed, MOVED_NAMED, Moved, TRASH_FOLDER, claim, current_branch,
+    delete_trash, env_file, first_line, forget, git, git_raw, in_parallel, inside, inventory,
+    is_ancestor, kept_folder, listed_worktrees, live_name, locate, move_keepers, native,
+    on_no_branch, operation_under_way, same_folder, status_of, take_away, worktrees_folder,
 };
 #[cfg(test)]
 use crate::worktrees::safe::{READ_WORKERS, disposable_path, status_entries};

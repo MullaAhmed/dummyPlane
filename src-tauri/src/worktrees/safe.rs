@@ -452,7 +452,11 @@ pub(crate) fn kept_folder(dir: &Path, name: &str, keep: &[String]) -> PathBuf {
 /// Moves `keep` out of the worktree at `path` into `folder`, each at its place there: a rename, on the same disk,
 /// nothing copied and nothing left halfway. What was moved; and, when one could not be, why, the others staying where
 /// they are. Then checks that each one moved is in `folder` and no longer in the worktree.
-pub(crate) fn move_keepers(path: &Path, folder: &Path, keep: &[String]) -> (Vec<String>, Option<String>) {
+pub(crate) fn move_keepers(
+    path: &Path,
+    folder: &Path,
+    keep: &[String],
+) -> (Vec<String>, Option<String>) {
     let mut moved = Vec::new();
     for entry in keep {
         let rel = entry.trim_end_matches('/');

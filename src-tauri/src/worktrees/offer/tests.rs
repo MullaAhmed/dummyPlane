@@ -23,19 +23,28 @@ const FEATURE: &str = "/tmp/repo/worktrees/feature-a";
 
 #[test]
 fn a_worktree_another_chat_uses_is_held() {
-    assert_eq!(used_by(Path::new(FEATURE), None, &holds(&[FEATURE])), ["chat 1"]);
+    assert_eq!(
+        used_by(Path::new(FEATURE), None, &holds(&[FEATURE])),
+        ["chat 1"]
+    );
 }
 
 #[test]
 fn a_chat_working_in_a_checkout_inside_the_worktree_holds_it() {
     let inside = format!("{FEATURE}/nested");
-    assert_eq!(used_by(Path::new(FEATURE), None, &holds(&[&inside])), ["chat 1"]);
+    assert_eq!(
+        used_by(Path::new(FEATURE), None, &holds(&[&inside])),
+        ["chat 1"]
+    );
 }
 
 #[test]
 fn a_project_whose_folder_is_the_worktree_or_inside_it_holds_it() {
     for root in [format!("{FEATURE}/"), format!("{FEATURE}/packages/app")] {
-        assert_eq!(used_by(Path::new(FEATURE), None, &holds(&[&root])), ["chat 1"]);
+        assert_eq!(
+            used_by(Path::new(FEATURE), None, &holds(&[&root])),
+            ["chat 1"]
+        );
     }
     let elsewhere = holds(&["/tmp/repo", "/tmp/repo/worktrees/feature-a-2"]);
     assert!(used_by(Path::new(FEATURE), None, &elsewhere).is_empty());
@@ -45,7 +54,10 @@ fn a_project_whose_folder_is_the_worktree_or_inside_it_holds_it() {
 fn the_same_folder_written_differently_is_the_same_worktree() {
     for (one, other) in [
         (FEATURE, "/tmp/repo/worktrees/feature-a/"),
-        (r"C:\repo\worktrees\feature-a", "c:/repo/worktrees/feature-a/"),
+        (
+            r"C:\repo\worktrees\feature-a",
+            "c:/repo/worktrees/feature-a/",
+        ),
     ] {
         assert_eq!(used_by(Path::new(one), None, &holds(&[other])), ["chat 1"]);
         assert_eq!(used_by(Path::new(other), None, &holds(&[one])), ["chat 1"]);
@@ -77,7 +89,12 @@ fn repo() -> Repo {
     ] {
         git(&root, &["config", key, value]);
     }
-    commit(&root, ".gitignore", "target/\n.env\nlocal.db\n", "init");
+    commit(
+        &root,
+        ".gitignore",
+        "target/\n.env\nlocal.db\ndata/\n*.log\n",
+        "init",
+    );
     commit(&root, "a.txt", "a\n", "a");
     Repo { _dir: dir, root }
 }
@@ -98,18 +115,25 @@ fn read() -> Known {
     Known {
         chats: Some(Vec::new()),
         missions: Vec::new(),
+        launching: false,
     }
 }
 
 impl Repo {
     fn folder(&self) -> PathBuf {
-        self.root.parent().unwrap().join("example-project.worktrees")
+        self.root
+            .parent()
+            .unwrap()
+            .join("example-project.worktrees")
     }
 
     fn worktree(&self, name: &str) -> PathBuf {
         let path = self.folder().join(name);
         let shown = path.to_string_lossy().into_owned();
-        git(&self.root, &["worktree", "add", "-q", "-b", name, &shown, "main"]);
+        git(
+            &self.root,
+            &["worktree", "add", "-q", "-b", name, &shown, "main"],
+        );
         path
     }
 
@@ -153,7 +177,10 @@ fn work_main_has_by_merge_squash_or_cherry_pick_may_be_removed() {
     let repo = repo();
     let merged = repo.worktree("merged");
     commit(&merged, "merged.txt", "m\n", "merged");
-    git(&repo.root, &["merge", "-q", "--no-ff", "-m", "land", "merged"]);
+    git(
+        &repo.root,
+        &["merge", "-q", "--no-ff", "-m", "land", "merged"],
+    );
     let squashed = repo.worktree("squashed");
     commit(&squashed, "s1.txt", "1\n", "one");
     commit(&squashed, "s2.txt", "2\n", "two");
@@ -182,11 +209,16 @@ fn work_main_does_not_have_all_of_is_never_offered() {
     git(&repo.root, &["cherry-pick", "partly~1"]);
     let reverted = repo.worktree("reverted");
     commit(&reverted, "r.txt", "r\n", "reverted");
+    // Main has moved on: the picked commit is another one, not the branch's own.
+    commit(&repo.root, "other.txt", "o\n", "main goes on");
     git(&repo.root, &["cherry-pick", "reverted"]);
     git(&repo.root, &["revert", "--no-edit", "HEAD"]);
     for name in ["ahead", "partly", "reverted"] {
         let reasons = repo.reasons(name);
-        assert!(matches!(reasons[..], [Reason::NotInMain { .. }]), "{name}: {reasons:?}");
+        assert!(
+            matches!(reasons[..], [Reason::NotInMain { .. }]),
+            "{name}: {reasons:?}"
+        );
     }
     assert_eq!(repo.reasons("ahead"), [Reason::NotInMain { commits: 1 }]);
 }
@@ -204,17 +236,23 @@ fn a_branch_with_no_commit_is_not_merged_and_its_maker_holds_it_from_the_main_ch
         projects: vec![],
     };
     let by = vec!["Loki".to_string()];
-    assert_eq!(repo.offer_with("fresh", &read(), &saved).reasons, [Reason::InUse { by }]);
+    assert_eq!(
+        repo.offer_with("fresh", &read(), &saved).reasons,
+        [Reason::InUse { by }]
+    );
     let known = Known {
         chats: Some(vec![Chat {
             title: "Fix login".into(),
             worktree_path: None,
             branch: Some("fresh".into()),
         }]),
-        missions: Vec::new(),
+        ..read()
     };
     let by = vec!["Fix login".to_string()];
-    assert_eq!(repo.offer_with("fresh", &known, &Saved::default()).reasons, [Reason::InUse { by }]);
+    assert_eq!(
+        repo.offer_with("fresh", &known, &Saved::default()).reasons,
+        [Reason::InUse { by }]
+    );
 }
 
 #[test]
@@ -225,14 +263,68 @@ fn unsaved_and_untracked_files_keep_a_worktree_and_compiled_ones_do_not() {
     write(&repo.worktree("secret"), ".env.local", "KEY=1\n");
     let built = repo.worktree("built");
     write(&built, "target/debug/app.bin", "compiled");
-    write(&built, "local.db", "rows nothing makes again");
-    for (name, file) in [("changed", "a.txt"), ("new-file", "new.txt"), ("secret", ".env.local")] {
+    write(&built, "local.db", "rows nothing can remake");
+    for (name, file) in [
+        ("changed", "a.txt"),
+        ("new-file", "new.txt"),
+        ("secret", ".env.local"),
+    ] {
         let files = vec![file.to_string()];
-        assert_eq!(repo.reasons(name), [Reason::Unsaved { files, count: 1 }], "{name}");
+        assert_eq!(
+            repo.reasons(name),
+            [Reason::Unsaved { files, count: 1 }],
+            "{name}"
+        );
     }
     let offer = repo.offer_with("built", &read(), &Saved::default());
     assert_eq!(offer.reasons, []);
-    assert_eq!(offer.moves, ["local.db"]);
+    assert_eq!(named(&offer), [("local.db", 23, false)]);
+}
+
+fn named(offer: &Offer) -> Vec<(&str, u64, bool)> {
+    let files = offer.ignored.iter();
+    files.map(|f| (f.path.as_str(), f.bytes, f.copy)).collect()
+}
+
+#[test]
+fn ignored_files_are_listed_with_their_sizes_copies_marked_and_a_long_list_said_cut() {
+    let repo = repo();
+    write(&repo.root, ".env", "A=1");
+    let at = repo.worktree("local");
+    write(&at, ".env", "A=1");
+    write(&at, "local.db", "rows");
+    write(&at, "data/one", "12345");
+    write(&at, "data/deep/two", "123");
+    let offer = repo.offer_with("local", &read(), &Saved::default());
+    assert_eq!(offer.reasons, []);
+    assert_eq!(
+        named(&offer),
+        [
+            ("data/", 8, false),
+            ("local.db", 4, false),
+            (".env", 3, true)
+        ]
+    );
+    assert_eq!((offer.ignored_count, offer.ignored_cut), (3, false));
+    for n in 0..210 {
+        write(&at, &format!("{n}.log"), "x");
+    }
+    let offer = repo.offer_with("local", &read(), &Saved::default());
+    assert_eq!(
+        (offer.ignored.len(), offer.ignored_count, offer.ignored_cut),
+        (200, 213, true)
+    );
+    // Every one is kept aside, those the list left out too; the copy goes with the folder.
+    let done = repo.click(&[offer]);
+    assert_eq!(done.removed, ["local"]);
+    assert_eq!(done.moved[0].count, 212);
+    let kept = repo.folder().join(".kept/local");
+    assert!(kept.join("209.log").exists() && kept.join("data/deep/two").exists());
+    assert!(!kept.join(".env").exists());
+    assert_eq!(
+        std::fs::read_to_string(repo.root.join(".env")).unwrap(),
+        "A=1"
+    );
 }
 
 #[test]
@@ -242,7 +334,10 @@ fn a_change_git_is_told_to_overlook_still_counts() {
     git(&at, &["update-index", "--assume-unchanged", "a.txt"]);
     write(&at, "a.txt", "mine\n");
     let files = vec!["a.txt".to_string()];
-    assert_eq!(repo.reasons("overlooked"), [Reason::Unsaved { files, count: 1 }]);
+    assert_eq!(
+        repo.reasons("overlooked"),
+        [Reason::Unsaved { files, count: 1 }]
+    );
 }
 
 #[test]
@@ -251,13 +346,20 @@ fn a_worktree_with_a_submodule_checked_out_is_not_offered() {
     let lib = repo.root.parent().unwrap().join("lib");
     std::fs::create_dir(&lib).unwrap();
     git(&lib, &["init", "-q", "-b", "main"]);
-    for (key, value) in [("user.name", "t"), ("user.email", "t@t"), ("commit.gpgsign", "false")] {
+    for (key, value) in [
+        ("user.name", "t"),
+        ("user.email", "t@t"),
+        ("commit.gpgsign", "false"),
+    ] {
         git(&lib, &["config", key, value]);
     }
     commit(&lib, "l.txt", "l\n", "lib");
     let url = lib.to_string_lossy().into_owned();
     let allow = "protocol.file.allow=always";
-    git(&repo.root, &["-c", allow, "submodule", "add", "-q", &url, "vendor/lib"]);
+    git(
+        &repo.root,
+        &["-c", allow, "submodule", "add", "-q", &url, "vendor/lib"],
+    );
     git(&repo.root, &["commit", "-q", "-m", "a submodule"]);
     let at = repo.worktree("with-sub");
     git(&at, &["-c", allow, "submodule", "update", "--init", "-q"]);
@@ -277,12 +379,21 @@ fn what_cannot_be_read_is_not_offered() {
         projects: vec![],
     };
     let reasons = repo.offer_with("fresh", &unread, &engine_chat).reasons;
-    assert!(matches!(reasons[..], [Reason::Unreadable { .. }]), "{reasons:?}");
+    assert!(
+        matches!(reasons[..], [Reason::Unreadable { .. }]),
+        "{reasons:?}"
+    );
     // With no chat saved anywhere there is no list to read.
-    assert_eq!(repo.offer_with("fresh", &unread, &Saved::default()).reasons, []);
+    assert_eq!(
+        repo.offer_with("fresh", &unread, &Saved::default()).reasons,
+        []
+    );
     let none = offers(&repo.root, Some("nowhere"), &read(), &Saved::default()).unwrap();
     let reasons = &none.worktrees[0].reasons;
-    assert!(matches!(reasons[..], [Reason::Unreadable { .. }]), "{reasons:?}");
+    assert!(
+        matches!(reasons[..], [Reason::Unreadable { .. }]),
+        "{reasons:?}"
+    );
 }
 
 #[test]
@@ -313,14 +424,20 @@ fn saved_nodes_and_live_missions_hold_their_folders() {
         projects: vec![],
     };
     let by = vec!["Thor".to_string()];
-    assert_eq!(repo.offer_with("review", &read(), &saved).reasons, [Reason::InUse { by }]);
+    assert_eq!(
+        repo.offer_with("review", &read(), &saved).reasons,
+        [Reason::InUse { by }]
+    );
     let known = Known {
         missions: vec!["auth".into()],
         ..read()
     };
     for name in ["auth", "auth-loki"] {
         let reasons = repo.offer_with(name, &known, &Saved::default()).reasons;
-        assert!(matches!(reasons[..], [Reason::InUse { .. }]), "{name}: {reasons:?}");
+        assert!(
+            matches!(reasons[..], [Reason::InUse { .. }]),
+            "{name}: {reasons:?}"
+        );
     }
 }
 
@@ -359,13 +476,24 @@ fn a_click_checks_again_and_leaves_what_changed_since_it_was_shown() {
             worktree_path: Some(used.to_string_lossy().into_owned()),
             branch: None,
         }]),
-        missions: Vec::new(),
+        ..read()
     };
     let done = remove(&repo.root, None, &by_now, &Saved::default(), &shown).unwrap();
     assert!(done.removed.is_empty(), "{:?}", done.removed);
     assert_eq!(done.kept.len(), 4);
-    assert!([edited, committed, grown, used].iter().all(|at| at.exists()));
-    let why = |name: &str| done.kept.iter().find(|o| o.name == name).unwrap().reasons.clone();
+    assert!(
+        [edited, committed, grown, used]
+            .iter()
+            .all(|at| at.exists())
+    );
+    let why = |name: &str| {
+        done.kept
+            .iter()
+            .find(|o| o.name == name)
+            .unwrap()
+            .reasons
+            .clone()
+    };
     assert_eq!(why("grown"), [Reason::Changed]);
     assert!(why("committed").contains(&Reason::Changed));
 }

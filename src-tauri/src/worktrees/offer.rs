@@ -1,20 +1,25 @@
 //! Whether a worktree may be offered for removal, with every reason it may not, and the removal of what was offered,
 //! checked again at the click. A removal keeps the branch.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::safe::Moved;
+use super::safe::{
+    self, Listed, Moved, git, in_parallel, inside, is_ancestor, listed_worktrees, live_name,
+    locate, native, operation_under_way, same_folder,
+};
 
-/// Someone who uses a folder or a branch: a worktree they stand in is not offered.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Holder {
-    /// As the person is told.
-    pub who: String,
-    pub folders: Vec<String>,
-    pub branch: Option<String>,
-}
+mod files;
+mod holders;
+mod remove;
+pub use files::Ignored;
+use files::{holds_submodule, unsaved};
+pub use holders::{Holder, used_by};
+pub use remove::remove;
+
+/// How many unsaved files an offer names: the others are counted.
+const SHOWN_FILES: usize = 5;
 
 /// A chat as the engine lists it.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -28,13 +33,15 @@ pub struct Chat {
 }
 
 /// What only the interface knows. `chats`: every one, the archived too; none when they could not be read, and unknown
-/// is not unused. `missions`: the slugs of the missions a Fleet still holds.
+/// is not unused. `missions`: the slugs of the missions a Fleet still holds. `launching`: one is being launched.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Known {
     pub chats: Option<Vec<Chat>>,
     #[serde(default)]
     pub missions: Vec<String>,
+    #[serde(default)]
+    pub launching: bool,
 }
 
 /// What the app saved: each node's id and payload, each project's name and folder.
@@ -48,16 +55,25 @@ pub struct Saved {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Reason {
-    InUse { by: Vec<String> },
-    Unsaved { files: Vec<String>, count: usize },
-    NotInMain { commits: usize },
+    InUse {
+        by: Vec<String>,
+    },
+    Unsaved {
+        files: Vec<String>,
+        count: usize,
+    },
+    NotInMain {
+        commits: usize,
+    },
     MainBranch,
     Detached,
     Locked,
     UnderWay,
     Submodules,
     HoldsWorktree,
-    Unreadable { what: String },
+    Unreadable {
+        what: String,
+    },
     /// No longer what the person was shown.
     Changed,
 }
@@ -72,8 +88,11 @@ pub struct Offer {
     pub head: Option<String>,
     /// False when nothing was ever committed on the branch: it is not "merged".
     pub committed: bool,
-    /// Ignored files nothing makes again: a removal keeps them aside.
-    pub moves: Vec<String>,
+    /// The ignored files nothing makes again: a removal keeps them aside, the copies of the project's own excepted.
+    pub ignored: Vec<Ignored>,
+    pub ignored_count: usize,
+    /// The list above is cut: there are more than it names.
+    pub ignored_cut: bool,
     #[serde(skip_deserializing)]
     pub reasons: Vec<Reason>,
 }
@@ -96,32 +115,213 @@ pub struct Removal {
     pub moved: Vec<Moved>,
 }
 
-/// Who uses the worktree at `path` on `branch`, by name.
-pub fn used_by(_path: &Path, _branch: Option<&str>, _holders: &[Holder]) -> Vec<String> {
-    unimplemented!("used_by is not written yet")
+/// The local branch the project merges into: `base` when the person picked one, else the remote's default one, else
+/// `main` or `master`. A picked one that is not there is not replaced by another.
+pub(super) fn main_branch(root: &Path, base: Option<&str>) -> Result<String, String> {
+    let exists = |name: &String| {
+        let commit = format!("refs/heads/{name}^{{commit}}");
+        git(root, &["rev-parse", "--verify", "--quiet", &commit]).is_ok()
+    };
+    if let Some(base) = base {
+        let local = base.strip_prefix("origin/").unwrap_or(base).to_string();
+        return if exists(&local) {
+            Ok(local)
+        } else {
+            Err(format!("there is no local branch {base} to compare with"))
+        };
+    }
+    let origin = git(
+        root,
+        &[
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "refs/remotes/origin/HEAD",
+        ],
+    )
+    .ok()
+    .and_then(|name| name.strip_prefix("origin/").map(str::to_string));
+    origin
+        .into_iter()
+        .chain(["main".to_string(), "master".to_string()])
+        .find(exists)
+        .ok_or_else(|| "there is no main branch to compare with".to_string())
+}
+
+/// Whether `main` has all that `head` holds: it is one of its ancestors, or merging it would change nothing (it was
+/// squashed or cherry-picked in).
+fn main_has(root: &Path, main: &str, head: &str) -> Result<bool, String> {
+    let main = format!("refs/heads/{main}");
+    if is_ancestor(root, head, &main) {
+        return Ok(true);
+    }
+    let tree = git(root, &["rev-parse", &format!("{main}^{{tree}}")])?;
+    let merged = crate::git::command(root, crate::git::Asked::Unasked)?
+        .args(["merge-tree", "--write-tree", &main, head])
+        .output()
+        .map_err(|err| format!("git not found: {err}"))?;
+    match merged.status.code() {
+        Some(0) => Ok(String::from_utf8_lossy(&merged.stdout).lines().next() == Some(&tree)),
+        // A conflict: main does not have it as it is.
+        Some(1) => Ok(false),
+        _ => Err("git could not compare it with main (git 2.38 or later can)".to_string()),
+    }
+}
+
+/// Whether anything was ever committed on `branch`, as its own log tells; true where there is no log to tell.
+fn committed(root: &Path, branch: &str) -> bool {
+    let name = format!("refs/heads/{branch}");
+    match git(root, &["reflog", "show", "--format=%gs", &name]) {
+        Ok(log) if !log.is_empty() => log.lines().any(|line| !line.starts_with("branch: Created")),
+        _ => true,
+    }
+}
+
+/// What every worktree of one question is judged against.
+struct Question<'a> {
+    root: &'a Path,
+    main: Result<String, String>,
+    listed: &'a [Listed],
+    holders: Vec<Holder>,
+    known: &'a Known,
+    saved: &'a Saved,
+}
+
+/// Every reason against the worktree `listed`, not the first alone.
+fn judge(question: &Question, listed: &Listed) -> Offer {
+    let path = native(&listed.path);
+    let branch = listed.branch.clone();
+    let mut offer = Offer {
+        name: path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        path: path.to_string_lossy().into_owned(),
+        branch: branch.clone(),
+        committed: branch
+            .as_deref()
+            .is_none_or(|b| committed(question.root, b)),
+        ..Offer::default()
+    };
+    let reasons = &mut offer.reasons;
+    let unreadable = |what: String| Reason::Unreadable { what };
+    if listed.prunable || !path.exists() {
+        reasons.push(unreadable("its folder is not there".to_string()));
+        return offer;
+    }
+    offer.head = git(&path, &["rev-parse", "--verify", "HEAD"]).ok();
+    if listed.locked {
+        reasons.push(Reason::Locked);
+    }
+    if operation_under_way(&path) {
+        reasons.push(Reason::UnderWay);
+    }
+    match (&branch, &question.main) {
+        (None, _) => reasons.push(Reason::Detached),
+        (Some(branch), Ok(main)) if branch == main => reasons.push(Reason::MainBranch),
+        _ => {}
+    }
+    match (&question.main, &offer.head) {
+        (Err(what), _) => reasons.push(unreadable(what.clone())),
+        (_, None) => reasons.push(unreadable("its commit cannot be read".to_string())),
+        (Ok(main), Some(head)) => match main_has(question.root, main, head) {
+            Ok(true) => {}
+            Ok(false) => {
+                let range = format!("refs/heads/{main}..{head}");
+                let commits = git(question.root, &["rev-list", "--count", &range])
+                    .ok()
+                    .and_then(|count| count.parse().ok())
+                    .unwrap_or(0);
+                reasons.push(Reason::NotInMain { commits });
+            }
+            Err(what) => reasons.push(unreadable(what)),
+        },
+    }
+    match unsaved(question.root, &path) {
+        Ok(found) => {
+            (offer.ignored, offer.ignored_count) = files::ignored(&path, &found);
+            offer.ignored_cut = offer.ignored_count > offer.ignored.len();
+            if !found.lost.is_empty() {
+                let count = found.lost.len();
+                let files = found.lost.into_iter().take(SHOWN_FILES).collect();
+                reasons.push(Reason::Unsaved { files, count });
+            }
+        }
+        Err(err) => reasons.push(unreadable(safe::first_line(&err))),
+    }
+    match holds_submodule(&path) {
+        Ok(true) => reasons.push(Reason::Submodules),
+        Ok(false) => {}
+        Err(err) => reasons.push(unreadable(safe::first_line(&err))),
+    }
+    let holds_another = question
+        .listed
+        .iter()
+        .any(|other| other.path != listed.path && inside(&other.path, &path));
+    if holds_another {
+        reasons.push(Reason::HoldsWorktree);
+    }
+    let mut by = used_by(&path, branch.as_deref(), &question.holders);
+    let maker = holders::maker(&path, question.saved);
+    let mission = question.known.missions.iter().find(|slug| {
+        let slug = std::slice::from_ref(*slug);
+        let short = branch
+            .as_deref()
+            .and_then(|b| b.strip_prefix("dummyplane/"));
+        live_name(&offer.name, slug) || short.is_some_and(|short| live_name(short, slug))
+    });
+    for who in maker
+        .into_iter()
+        .chain(mission.map(|slug| format!("the mission {slug}")))
+    {
+        if !by.contains(&who) {
+            by.push(who);
+        }
+    }
+    if !by.is_empty() {
+        reasons.push(Reason::InUse { by });
+    }
+    if question.known.chats.is_none() && holders::any_engine_chat(question.saved) {
+        reasons.push(unreadable("the chats' list could not be read".to_string()));
+    }
+    if question.known.launching {
+        reasons.push(unreadable("a mission is being launched".to_string()));
+    }
+    offer
 }
 
 /// Every worktree of the project's folder of worktrees, read only. `base`: the branch the project merges into, none
 /// for its default one.
 pub fn offers(
-    _project: &Path,
-    _base: Option<&str>,
-    _known: &Known,
-    _saved: &Saved,
+    project: &Path,
+    base: Option<&str>,
+    known: &Known,
+    saved: &Saved,
 ) -> Result<Offers, String> {
-    Err("offers is not written yet".into())
-}
-
-/// The person's click on `chosen`, offers as they saw them: each is judged again now, and removed only when nothing
-/// stands against it and it is what they saw.
-pub fn remove(
-    _project: &Path,
-    _base: Option<&str>,
-    _known: &Known,
-    _saved: &Saved,
-    _chosen: &[Offer],
-) -> Result<Removal, String> {
-    Err("remove is not written yet".into())
+    let (root, dir) = locate(project)?;
+    let listed = listed_worktrees(&root)?;
+    let question = Question {
+        root: &root,
+        main: main_branch(&root, base),
+        listed: &listed,
+        holders: holders::holders(known, saved),
+        known,
+        saved,
+    };
+    let ours: Vec<&Listed> = listed
+        .iter()
+        .filter(|l| {
+            let parent = PathBuf::from(&l.path)
+                .parent()
+                .map(|p| p.to_string_lossy().into_owned());
+            parent.is_some_and(|p| same_folder(&p, &dir)) && !same_folder(&l.path, &root)
+        })
+        .collect();
+    let worktrees = in_parallel(&ours, |listed| judge(&question, listed));
+    Ok(Offers {
+        main: question.main.ok(),
+        kept_folder: dir.join(safe::KEPT_FOLDER).to_string_lossy().into_owned(),
+        worktrees,
+    })
 }
 
 #[cfg(test)]

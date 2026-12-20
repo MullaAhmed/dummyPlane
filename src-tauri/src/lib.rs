@@ -270,6 +270,13 @@ pub fn run() {
             widget::widget_go,
             widget::widget_dismiss,
             widget::widget_fit,
+            worktrees::commands::worktrees_offers,
+            worktrees::commands::worktrees_remove,
+            worktrees::commands::worktrees_branches,
+            worktrees::commands::worktrees_project_file,
+            worktrees::commands::worktrees_setup_commands,
+            worktrees::commands::worktrees_approve_setup,
+            worktrees::commands::worktrees_run_setup,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the dummyPlane application");
