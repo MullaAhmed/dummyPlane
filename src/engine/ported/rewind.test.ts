@@ -15,8 +15,8 @@ const replied = (ordinal: number): RewindTurnItem => ({ type: "assistant_message
 const fromStart = (ordinal: number, files = true) => ({ runId: `run-${ordinal}`, to: { scopeId: root, checkpointId: "cp-0" }, start: true, files });
 const after = (ordinal: number, previous: number, files = true) => ({ runId: `run-${ordinal}`, to: { scopeId: root, checkpointId: `cp-${previous}` }, start: false, files });
 /** A chat where the person wrote once in each of these runs. */
-const chat = (runs: RewindRun[], checkpoints: RewindCheckpoint[]) =>
-  rewindTargets({ runs, checkpoints: [baseline(), ...checkpoints], turnItems: runs.flatMap((r) => [said(r.ordinal), replied(r.ordinal)]) });
+const chat = (runs: RewindRun[], checkpoints: RewindCheckpoint[], worktreePath: string | null = "C:/w") =>
+  rewindTargets({ runs, checkpoints: [baseline(), ...checkpoints], turnItems: runs.flatMap((r) => [said(r.ordinal), replied(r.ordinal)]), worktreePath });
 
 describe("the messages a person can edit or go back to", () => {
   it("offers the message that started a run, never one that steered it later", () => {
@@ -24,6 +24,7 @@ describe("the messages a person can edit or go back to", () => {
       runs: [run(1), run(2)],
       checkpoints: [baseline(), checkpoint(1), checkpoint(2)],
       turnItems: [said(1, "m-start"), said(1, "m-steer", "steer"), said(1, "m-promoted", "promoted_queued_to_steer"), replied(1), said(2, "m-queued", "queued_turn"), replied(2)],
+      worktreePath: "C:/w",
     });
     expect(targets).toEqual({ "m-start": fromStart(1), "m-queued": after(2, 1) });
   });
@@ -40,6 +41,7 @@ describe("the messages a person can edit or go back to", () => {
       runs: [run(1), run(2), run(3)],
       checkpoints: [baseline(), checkpoint(1), checkpoint(2), checkpoint(3)],
       turnItems: [said(1), { type: "notification", runId: "run-2" }, said(3)],
+      worktreePath: "C:/w",
     });
     expect(targets).toEqual({ "m-1": fromStart(1), "m-3": after(3, 2) });
   });
@@ -69,6 +71,7 @@ describe("the messages a person can edit or go back to", () => {
         runs: [run(1), { ...run(2, "cancelled"), startedAt }, run(3)],
         checkpoints: [baseline(), checkpoint(1), checkpoint(3)],
         turnItems: [said(1), replied(1), said(2, "m-2", "queued_turn"), said(3, "m-3", "queued_turn"), replied(3)],
+        worktreePath: "C:/w",
       });
     expect(targets(null)).toEqual({ "m-1": fromStart(1), "m-3": after(3, 1) });
     // One that had begun is a cancelled run like any other: its message stays, and what follows has no place to go back to.
@@ -84,11 +87,16 @@ describe("the messages a person can edit or go back to", () => {
   it("sends the first message back to the start of the chat, and leaves inherited messages alone", () => {
     // A forked chat shows its source's messages; their runs are not this chat's.
     const inherited: RewindTurnItem = { type: "user_message", runId: "parent-run-7", messageId: "m-inherited", inputIntent: "turn_start" };
-    const targets = (...checkpoints: RewindCheckpoint[]) => rewindTargets({ runs: [run(1)], checkpoints, turnItems: [inherited, said(1), replied(1)] });
+    const targets = (...checkpoints: RewindCheckpoint[]) => rewindTargets({ runs: [run(1)], checkpoints, turnItems: [inherited, said(1), replied(1)], worktreePath: "C:/w" });
     expect(targets(baseline(), checkpoint(1))).toEqual({ "m-1": fromStart(1) });
     expect(targets(baseline("missing"), checkpoint(1))).toEqual({ "m-1": fromStart(1, false) });
     // With no baseline known there is nothing to go back to.
     expect(targets(checkpoint(1))).toEqual({});
+  });
+
+  // Ours: the engine refuses the whole rewind when files are asked for in the project's own folder (seen on the real one).
+  it("offers the files only in a chat with a worktree of its own", () => {
+    expect(chat([run(1), run(2)], [checkpoint(1)], null)).toEqual({ "m-1": fromStart(1, false), "m-2": after(2, 1, false) });
   });
 
   it("asks for the files to be restored only when they can be", () => {
