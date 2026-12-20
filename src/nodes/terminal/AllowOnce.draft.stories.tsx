@@ -56,7 +56,7 @@ const Command = ({ text }: { text: string }) => (
   <code className="block rounded-md border border-dp-line bg-dp-field px-2.5 py-1.5 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-dp-text select-text">{text}</code>
 );
 
-/** The pointer alone presses Allow: no key, as one typed for the terminal could reach it. Leave it refused puts the card away. */
+/** Allow takes a click, or Tab then Enter: it never has the focus by itself. Leave it refused comes first and puts the line away. */
 const Answers = () => (
   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
     <Button type="button" size="sm">
