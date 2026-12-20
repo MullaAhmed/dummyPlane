@@ -24,6 +24,7 @@ import { forgetLivePty, setLivePtys } from "@/nodes/terminal/registry";
 import { installAnsweredDialogs } from "@/agents/answeredDialogs";
 import { installFinishedStops } from "@/agents/finishedStop";
 import { installFoldWatch } from "@/agents/foldWatch";
+import { installHooksNotice } from "@/agents/hooksNotice";
 import { installIdleStops } from "@/agents/idleStop";
 import { installFollowWaiting } from "@/agents/followWaiting";
 import { installPanelFold } from "@/agents/panelFold";
@@ -166,6 +167,8 @@ export function boot(): Promise<void> {
     installFoldWatch();
     // And an agent idle past its time, with nothing running behind it, stops to free its memory; a message wakes it.
     installIdleStops();
+    // Someone who turned every Claude hook off is told that dummyPlane's agents have them on.
+    installHooksNotice();
     // The chats of the canvas say where they stand from the start, whether their node was shown or not.
     installRoster();
     // The engine's browser is refused until its guard is told where the person turned it on.
