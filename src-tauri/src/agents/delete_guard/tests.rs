@@ -997,3 +997,21 @@ fn git_behind_a_variable_or_a_wrapper_is_read() {
     asks("R='rm -rf'; $R /d/x");
     assert!(power("Start-Process cmd -ArgumentList '/c rd /s /q D:\\x'").is_some());
 }
+
+/// Regression: a heredoc's body was put back into the script for a shell anywhere on its line, and an apostrophe in
+/// it hid what followed.
+#[test]
+fn a_heredoc_s_body_hides_nothing_that_follows_it() {
+    for command in [
+        "cat > notes.md <<'EOF' && bash build.sh\nIt's done\nEOF\nrm -rf /d/x",
+        "sh -c 'cat > a.md' <<'EOF'\nIt's done\nEOF\nrm -rf /d/x",
+        "bash <<'EOF'\nit's\nEOF\nrm -rf /d/x",
+        "OUT=$(python - <<'EOF'\nprint(1)\nEOF\nrm -rf /d/x\n)",
+        "OUT=`cat <<EOF\nx\nEOF\nrm -rf /d/x\n`",
+        "echo \"$(cat <<'EOF'\nx\nEOF\nrm -rf /d/x)\"",
+        "cat <<EOF\n$(cat <<'X'\nit's\nX\n)\nEOF\nrm -rf /d/x",
+    ] {
+        let reason = asks(command);
+        assert!(reason.contains("D:/x"), "{command}: {reason}");
+    }
+}

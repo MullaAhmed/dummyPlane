@@ -51,8 +51,9 @@ pub(super) fn statements(shell: Shell, command: &str) -> Vec<Statement> {
 #[allow(unused_assignments)]
 fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
     let stripped;
-    let command = if shell == Shell::Bash {
-        stripped = without_heredocs(command);
+    // Once, on the script as it was given: what stands in a `$( )` of it has had its bodies taken out already.
+    let command = if shell == Shell::Bash && nest == 0 {
+        stripped = without_heredocs(command, 0);
         stripped.as_str()
     } else {
         command
@@ -451,51 +452,41 @@ fn until_backtick(chars: &mut std::iter::Peekable<std::str::Chars>) -> String {
     out
 }
 
-/// A heredoc's body is text for its command (a script being written), not commands to run, unless a shell reads
-/// it (`bash <<EOF`). The `$( )` of a body whose delimiter is not quoted run all the same. A body that never ends
-/// takes the rest, as Bash reads it.
-fn without_heredocs(command: &str) -> String {
+/// A heredoc's body is text for its command (a script being written), not commands to run, and it is left out of
+/// the script: nothing in it can end a quote or a parenthesis of what follows. A shell that reads it is asked about
+/// (`reads_commands`). The `$( )` of a body whose delimiter is not quoted run all the same, each in a shell of its
+/// own. A body that never ends takes the rest, as Bash reads it.
+fn without_heredocs(command: &str, depth: u8) -> String {
     let mut out = String::with_capacity(command.len());
     let mut open = Vec::new();
     let mut lines = command.lines();
     while let Some(line) = lines.next() {
         out.push_str(line);
         out.push('\n');
-        let found = heredocs(line, &mut open);
-        let shell = !found.is_empty() && feeds_a_shell(line);
-        for (delimiter, quoted) in found {
+        for (delimiter, quoted) in heredocs(line, &mut open) {
             let mut body = String::new();
             for text in lines.by_ref() {
                 if text.trim() == delimiter {
                     break;
                 }
-                body.push_str(text);
-                body.push('\n');
-            }
-            if shell {
-                out.push_str(&body);
-            } else if !quoted {
-                for script in substitutions(Shell::Bash, &body) {
-                    out.push_str(&script);
-                    out.push('\n');
+                if !quoted {
+                    body.push_str(text);
+                    body.push('\n');
                 }
+            }
+            for script in substitutions(Shell::Bash, &body) {
+                let script = if depth < MAX_NEST {
+                    without_heredocs(&script, depth + 1)
+                } else {
+                    script
+                };
+                out.push_str("(\n");
+                out.push_str(&script);
+                out.push_str("\n)\n");
             }
         }
     }
     out
-}
-
-/// Whether one of the commands of a line is a shell, which runs what it is fed.
-fn feeds_a_shell(line: &str) -> bool {
-    line.split(['|', ';', '&', '(']).any(|part| {
-        let words: Vec<String> = part.split_whitespace().map(str::to_string).collect();
-        bash_command_at(&words).is_some_and(|at| {
-            matches!(
-                command_name(&words[at]).as_str(),
-                "bash" | "sh" | "zsh" | "dash" | "ksh"
-            )
-        })
-    })
 }
 
 /// What the reader of heredocs stands in, from one line to the next: only in code does `<<` open one.
