@@ -158,7 +158,8 @@ are from their documentation.
 
 - **Names, on Claude Code:** a skill goes by its folder, one of a subfolder of the project too, and a command by its file, whatever
   `name:` says inside; a subagent and a plugin go by the name inside. A subagent whose front matter could be read two ways has the whole project held.
-- **Codex:** with only the subfolder marked untrusted, the config at the repository's root was still loaded, so the root is marked too.
+- **Codex:** a skill turned off in the profile stays off where the project's own config turns it on, by its file or its name. With only
+  the subfolder marked untrusted, the config at the repository's root was still loaded, so the root is marked too.
   A list of skills on the command line replaces another there, but counts beside the one in the profile, and beside yours.
 
 **The engine's chats** (engine 0.1.16, the real Claude Code, a stand-in for the model):
@@ -202,7 +203,8 @@ Claude Code takes its settings files up while it runs, and an agent can write it
 - What only restricts is read from the files as they stand, approved or not, and carried in the app's own `--settings` for that start.
   It is never asked about, and it holds during a fault of the app's too.
 - Tried on Claude Code 2.1.353 with every check of its own off: with the project's settings held back and these carried, each denied
-  read, write and command was still refused, and each "ask" rule still applied. A path that starts with one `/` means the project in its
+  read, write and command was still refused, and each "ask" rule still applied. Tried again with what the app's own code writes: 24 calls
+  in the project and in a subfolder of it, none of them freer than without the hold; with nothing carried, all ran. A path that starts with one `/` means the project in its
   own file and not in `--settings`, so it is carried as the full path. Without that it would let the agent through.
 - A permission mode that waits goes on all the same where your own settings would let more through without it.
 - A hook that protects by refusing runs a program, so it cannot be carried while it waits. The start says by name that it is off, before
@@ -241,8 +243,10 @@ What cannot be read or compared waits. A fault of the app's own must not stop yo
 - Writing a skill in your own editor is the worst case: one question at each start that follows an edit. Saving it in this app
   avoids it.
 - The check itself, on a project with 2,000 files in `.claude`: 90 to 210 ms, depending on what else the PC does; 60 ms with 28
-  files, nearly all of it git. Your own start looks twice: for the question, and as it starts.
-- The first look after a large build took 2 to 3 seconds, three times. Dropping the files from Windows' cache did not repeat it, nor
+  files, nearly all of it git. Your own start looks twice: for the question, and as it starts. With the hold built in (a test build):
+  about 130 ms with 2,000 files, 45 ms with few, 250 ms on a copy of a real project with 1,700 files.
+- The very first look takes longer: 1 to 2 seconds with about 2,000 files in that test build, 0.2 with few. After a large build it took 2 to
+  3 seconds, three times. Dropping the files from Windows' cache did not repeat it, nor
   did a program Windows had never seen, so its cause is not known. So the app looks once when a project opens, beside everything else,
   and a start does not wait for it.
 - The texts kept to show later what changed: about 7 MB in the app's database for a project with 1,700 files in `.claude`, up to three
