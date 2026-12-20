@@ -53,6 +53,11 @@ describe("a patch of several files", () => {
     expect(cut.files.map((file) => file.path)).toEqual(["a.ts"]);
   });
 
+  it("does not take half a name from a line the cut went through", () => {
+    const cut = splitPatch("diff --git a/src/long-name.ts b/src/long-name.ts\n--- a/src/long-name.ts\n+++ b/src/lo\n\n[truncated]");
+    expect(cut.files).toMatchObject([{ path: "src/long-name.ts", cut: true }]);
+  });
+
   it("is nothing for an empty diff", () => {
     expect(splitPatch("")).toEqual({ files: [], truncated: false });
   });

@@ -75,7 +75,8 @@ function fileOf(part: string, cut: boolean): FileChange | null {
     else if (line.startsWith("+++ ")) to = side(line.slice(4));
     else if (line.startsWith("Binary files ")) binary = true;
   }
-  const path = (kind === "deleted" ? from : to) ?? headerPath(lines[0]);
+  // Cut before its first hunk, its `---` and `+++` lines may hold half a name: the first line, which is whole, says it.
+  const path = (cut && !inHunk ? headerPath(lines[0]) : null) ?? (kind === "deleted" ? from : to) ?? headerPath(lines[0]);
   if (path === null) return null;
   const patch = lines.join("\n") + (cut ? `\n${VIEW_CUT}` : "") + "\n";
   return { path, previousPath: kind === "renamed" ? from : null, kind, binary, additions, deletions, patch, cut };

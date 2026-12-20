@@ -9,6 +9,7 @@ import { splitPatch, type FileChange, type Patch } from "./patch";
 
 /** One folder's changes: the files in the order to review them, and as a tree. */
 export interface ChangeSet extends Patch {
+  /** Folders and names in alphabetical order; `files` is in the order to review them. */
   tree: TurnDiffTreeNode[];
 }
 
