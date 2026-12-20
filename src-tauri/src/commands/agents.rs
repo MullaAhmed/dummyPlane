@@ -603,10 +603,38 @@ fn skills_block(project: Option<&std::path::Path>, role: Role) -> Option<String>
     project.and_then(skills::prompt_block)
 }
 
+/// A Claude terminal's settings, written with what is asked of the Claude it starts (`version`) and read of the files
+/// of its folder and its person (`places`), beside what it is `given`.
+#[allow(clippy::too_many_arguments)]
+fn launch_settings(
+    dir: &std::path::Path,
+    node_id: &str,
+    url: &str,
+    role: Role,
+    status: Option<&claude_settings::StatusLine>,
+    given: claude_settings::Grants,
+    places: Option<&Places>,
+    version: impl FnOnce() -> Option<claude_settings::Version>,
+    extensions: Option<&Value>,
+    theme: Option<&str>,
+) -> std::io::Result<PathBuf> {
+    let grants = claude_settings::Grants {
+        claude: version(),
+        hooks_listed: places.is_some_and(Places::lists_hook_addresses),
+        hooks_off: places.is_some_and(Places::person_turns_hooks_off),
+        ..given
+    };
+    claude_settings::write_with(dir, node_id, url, role, status, grants, extensions, theme)
+}
+
 /// The version of the Claude a terminal starts, found as the launch finds it (`claude_settings::keep_guard`).
 fn claude_version_here() -> Option<claude_settings::Version> {
-    real_program(&which_locate, "claude")
-        .and_then(|claude| claude_settings::claude_version(&claude))
+    let version = real_program(&which_locate, "claude")
+        .and_then(|claude| claude_settings::claude_version(&claude));
+    if version.is_none() {
+        log::warn!("Claude's version not read: its guard blocks, a skill's commands are not heard");
+    }
+    version
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -756,7 +784,7 @@ pub fn hooks_for(
                 cwd,
                 claude_settings::config_dir_for(config_dir).as_deref(),
             );
-            let settings = claude_settings::write_with(
+            let settings = launch_settings(
                 &state.hooks_dir,
                 node_id,
                 // The folder it starts in is what its deletes are judged against (`delete_guard`).
@@ -766,9 +794,10 @@ pub fn hooks_for(
                 claude_settings::Grants {
                     permission,
                     linear,
-                    claude: claude_version_here(),
-                    hooks_listed: places.as_ref().is_some_and(Places::lists_hook_addresses),
+                    ..Default::default()
                 },
+                places.as_ref(),
+                claude_version_here,
                 extensions.as_ref(),
                 theme,
             );
@@ -1341,6 +1370,29 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
+
+    #[test]
+    fn a_launch_writes_what_the_version_it_asked_for_takes() {
+        let dir = tempfile::tempdir().unwrap();
+        let written = |node: &str, asked: claude_settings::Version| {
+            let path = launch_settings(
+                dir.path(),
+                node,
+                "http://127.0.0.1:4242/hook/claude/n1?t=tok",
+                Role::Agent,
+                None,
+                claude_settings::Grants::default(),
+                None,
+                || Some(asked),
+                None,
+                None,
+            )
+            .unwrap();
+            std::fs::read_to_string(path).unwrap()
+        };
+        assert!(written("new", (2, 1, 353)).contains("onFailure"));
+        assert!(!written("old", (2, 1, 294)).contains("onFailure"));
+    }
 
     /// A turn's end sets what it left running; a turn under way or a session's end clears it, so a
     /// turn that ends with no `Stop` leaves nothing known rather than the turn before's count.

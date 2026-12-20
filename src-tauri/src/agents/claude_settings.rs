@@ -268,10 +268,13 @@ pub fn write(
 pub struct Grants {
     pub permission: Option<Permission>,
     pub linear: bool,
-    /// The Claude it starts, by `claude --version`; none when it did not say.
+    /// The Claude it starts, by `claude --version`. None when it could not be read, as on a busy PC: its hooks then
+    /// block, which no old Claude that cannot say its version has been tried with.
     pub claude: Option<Version>,
     /// A settings file of the user or the project lists the addresses HTTP hooks may call.
     pub hooks_listed: bool,
+    /// The person's own settings turn hooks off (`turns_hooks_off`): they stay off, and the terminal says so.
+    pub hooks_off: bool,
 }
 
 pub type Version = (u32, u32, u32);
@@ -284,15 +287,32 @@ const HEARS_SKILL_COMMANDS: Version = (2, 1, 332);
 /// How long a hook that judges a call waits: a loaded PC is answered, not refused.
 const JUDGE_SECONDS: u8 = 10;
 /// What a Claude too old for `onFailure` says as it starts.
-const OLD_CLAUDE: &str = "dummyPlane: with this version of Claude Code, a settings file can keep the delete question from being asked. Updating Claude Code (claude update) closes this.";
+const OLD_CLAUDE: &str = "With this version of Claude Code, a settings file can keep the delete question from being asked. Updating Claude Code (claude update) closes this.";
+/// What a Claude that blocks, but does not hear a skill's own commands, says as it starts.
+const SKILLS_UNHEARD: &str = "With this version of Claude Code, the commands a skill runs as it loads are not checked. Updating Claude Code (claude update) closes this.";
+/// What is said where the person's own settings turn hooks off.
+const HOOKS_LEFT_OFF: &str = "Your settings turn hooks off (disableAllHooks, safe mode or simple mode), so dummyPlane is not asked about anything here: the delete question is off in this terminal.";
+/// The variables that start a Claude without hooks.
+const HOOKLESS_MODES: [&str; 2] = ["CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_SIMPLE"];
 
-/// Has the delete guard's hooks sent, run and, where they fail, refuse (tried on 2.1.353): what the other settings
-/// files of a session hold must not decide that.
-fn keep_guard(settings: &mut Value, url: &str, claude: Option<Version>, listed: bool) {
-    let blocks = claude.is_some_and(|version| version >= BLOCKS);
+/// Whether the person turns hooks off, in their own settings file (`user`) or their environment (`env`).
+pub fn turns_hooks_off(user: &Value, env: impl Fn(&str) -> Option<String>) -> bool {
+    let on = |value: &str| !matches!(value.to_ascii_lowercase().as_str(), "" | "0" | "false");
+    user["disableAllHooks"] == true
+        || HOOKLESS_MODES.iter().any(|mode| {
+            user["env"][mode].as_str().is_some_and(on) || env(mode).is_some_and(|value| on(&value))
+        })
+}
+
+/// Has the delete guard's hooks sent, run and, where they fail, refuse (tried on 2.1.353): what a project's settings
+/// files hold must not decide that. Hooks the person turned off themselves stay off.
+fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
+    let claude = grants.claude;
+    // One that cannot be read is most likely a new Claude on a busy PC: only one read as old does without.
+    let old = claude.is_some_and(|version| version < BLOCKS);
     let judged = |hook: &mut Value| {
         hook["timeout"] = json!(JUDGE_SECONDS);
-        if blocks {
+        if !old {
             hook["onFailure"] = json!("block");
         }
     };
@@ -308,20 +328,31 @@ fn keep_guard(settings: &mut Value, url: &str, claude: Option<Version>, listed: 
         judged(&mut hook);
         settings["hooks"]["PreSkillShellCommand"] = json!([{ "hooks": [hook] }]);
     }
-    settings["disableAllHooks"] = json!(false);
-    // These win over the user's settings file; a project's cannot set them.
-    settings["env"]["CLAUDE_CODE_SAFE_MODE"] = json!("");
-    settings["env"]["CLAUDE_CODE_SIMPLE"] = json!("");
+    // A project's switches are overruled. What the person turned off is theirs: nothing is written over it.
+    if !grants.hooks_off {
+        settings["disableAllHooks"] = json!(false);
+        for mode in HOOKLESS_MODES {
+            settings["env"][mode] = json!("");
+        }
+    }
     // Claude joins the lists of all its files: ours is named, whatever another file holds. `*` leaves every other hook
     // as it was where no file has a list, and is left out where one has.
     let ours: Vec<&str> = url.split('/').take(3).collect();
     let mut addresses = vec![format!("{}/*", ours.join("/"))];
-    if !listed {
+    if !grants.hooks_listed {
         addresses.push("*".into());
     }
     settings["allowedHttpHookUrls"] = json!(addresses);
-    if !blocks {
-        settings["companyAnnouncements"] = json!([OLD_CLAUDE]);
+    // One line at each start. One announcement only: of several, Claude shows one at random.
+    let unheard = claude.is_some_and(|version| !old && version < HEARS_SKILL_COMMANDS);
+    let said = [
+        old.then_some(OLD_CLAUDE),
+        unheard.then_some(SKILLS_UNHEARD),
+        grants.hooks_off.then_some(HOOKS_LEFT_OFF),
+    ];
+    let said: Vec<&str> = said.into_iter().flatten().collect();
+    if !said.is_empty() {
+        settings["companyAnnouncements"] = json!([format!("dummyPlane: {}", said.join(" "))]);
     }
 }
 
@@ -401,7 +432,7 @@ pub fn write_with(
     if let Some(theme) = theme {
         settings["theme"] = json!(theme);
     }
-    keep_guard(&mut settings, url, grants.claude, grants.hooks_listed);
+    keep_guard(&mut settings, url, grants);
     if let Some(status) = status {
         // Without its script, Claude goes without the status line, never without its hooks.
         match std::fs::write(&status.script, STATUS_SCRIPT) {
@@ -442,8 +473,13 @@ mod tests {
 
     /// The settings of a terminal as written for a Claude of `claude`.
     fn guarded(role: Role, claude: Option<Version>, listed: bool) -> Value {
+        let grants = Grants {
+            claude,
+            hooks_listed: listed,
+            ..Grants::default()
+        };
         let mut settings = settings_json(URL, role);
-        keep_guard(&mut settings, URL, claude, listed);
+        keep_guard(&mut settings, URL, grants);
         settings
     }
 
@@ -476,16 +512,74 @@ mod tests {
         let before_events = guarded(Role::Agent, Some((2, 1, 331)), false);
         assert!(before_events["hooks"].get("PreSkillShellCommand").is_none());
         assert_eq!(
+            before_events["companyAnnouncements"],
+            json!([format!("dummyPlane: {SKILLS_UNHEARD}")])
+        );
+        assert_eq!(
             before_events["hooks"]["PreToolUse"][1]["hooks"][0]["onFailure"],
             "block"
         );
-        for claude in [Some((2, 1, 294)), None] {
-            let read = guarded(Role::Agent, claude, false);
-            assert!(!read.to_string().contains("onFailure"), "{claude:?}");
-            assert!(read["hooks"].get("PreSkillShellCommand").is_none());
-            assert_eq!(read["hooks"]["PreToolUse"][1]["hooks"][0]["timeout"], 10);
-            assert_eq!(read["companyAnnouncements"], json!([OLD_CLAUDE]));
+        let old = guarded(Role::Agent, Some((2, 1, 294)), false);
+        assert!(!old.to_string().contains("onFailure"));
+        assert!(old["hooks"].get("PreSkillShellCommand").is_none());
+        assert_eq!(old["hooks"]["PreToolUse"][1]["hooks"][0]["timeout"], 10);
+        assert_eq!(
+            old["companyAnnouncements"],
+            json!([format!("dummyPlane: {OLD_CLAUDE}")])
+        );
+    }
+
+    #[test]
+    fn a_claude_whose_version_cannot_be_read_blocks_and_says_nothing() {
+        let read = guarded(Role::Agent, None, false);
+        assert_eq!(
+            read["hooks"]["PreToolUse"][1]["hooks"][0]["onFailure"],
+            "block"
+        );
+        assert!(read["hooks"].get("PreSkillShellCommand").is_none());
+        assert!(read.get("companyAnnouncements").is_none());
+    }
+
+    #[test]
+    fn hooks_the_person_turned_off_stay_off_and_the_start_says_so() {
+        let none = |_: &str| None;
+        for user in [
+            json!({ "disableAllHooks": true }),
+            json!({ "env": { "CLAUDE_CODE_SAFE_MODE": "1" } }),
+            json!({ "env": { "CLAUDE_CODE_SIMPLE": "true" } }),
+        ] {
+            assert!(turns_hooks_off(&user, none), "{user}");
         }
+        for user in [
+            json!({}),
+            json!({ "disableAllHooks": false }),
+            json!({ "env": { "CLAUDE_CODE_SAFE_MODE": "0", "CLAUDE_CODE_SIMPLE": "" } }),
+        ] {
+            assert!(!turns_hooks_off(&user, none), "{user}");
+        }
+        let set = |name: &str| (name == "CLAUDE_CODE_SIMPLE").then(|| "1".to_string());
+        assert!(turns_hooks_off(&json!({}), set));
+
+        let said = |claude: Version| {
+            let grants = Grants {
+                claude: Some(claude),
+                hooks_off: true,
+                ..Grants::default()
+            };
+            let mut settings = settings_json(URL, Role::Agent);
+            keep_guard(&mut settings, URL, grants);
+            assert!(settings.get("disableAllHooks").is_none());
+            assert!(settings["env"].get("CLAUDE_CODE_SAFE_MODE").is_none());
+            settings["companyAnnouncements"].clone()
+        };
+        assert_eq!(
+            said((2, 1, 353)),
+            json!([format!("dummyPlane: {HOOKS_LEFT_OFF}")])
+        );
+        assert_eq!(
+            said((2, 1, 294)),
+            json!([format!("dummyPlane: {OLD_CLAUDE} {HOOKS_LEFT_OFF}")])
+        );
     }
 
     #[test]
@@ -512,10 +606,16 @@ mod tests {
         let Some(dir) = std::env::var_os("DUMMYPLANE_WRITE_SETTINGS") else {
             return;
         };
-        for (node, hooks_listed) in [("open", false), ("listed", true)] {
+        // The last is the file of an old Claude whose person turns hooks off, for what it says as it starts.
+        for (node, claude, hooks_listed, hooks_off) in [
+            ("open", (2, 1, 353), false, false),
+            ("listed", (2, 1, 353), true, false),
+            ("said", (2, 1, 294), false, true),
+        ] {
             let grants = Grants {
-                claude: Some((2, 1, 353)),
+                claude: Some(claude),
                 hooks_listed,
+                hooks_off,
                 ..Grants::default()
             };
             let dir = Path::new(&dir);
@@ -615,7 +715,7 @@ mod tests {
             // Plain URL, not a Manager's tagged one: the guard needs no tag.
             assert_eq!(
                 entry["hooks"],
-                json!([{ "type": "http", "url": URL, "timeout": 10 }]),
+                json!([{ "type": "http", "url": URL, "timeout": 10, "onFailure": "block" }]),
                 "{role:?}"
             );
         }
@@ -893,7 +993,7 @@ mod tests {
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert!(read.get("statusLine").is_none());
         let mut expected = settings_json(URL, Role::Agent);
-        keep_guard(&mut expected, URL, None, false);
+        keep_guard(&mut expected, URL, Grants::default());
         assert_eq!(read["hooks"], expected["hooks"]);
     }
 

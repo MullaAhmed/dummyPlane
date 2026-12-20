@@ -169,6 +169,12 @@ impl Places {
             .any(|file| file["allowedHttpHookUrls"].is_array())
     }
 
+    /// Whether the person turns hooks off, in their own settings file or environment.
+    pub fn person_turns_hooks_off(&self) -> bool {
+        let user = read_json(&self.config.join("settings.json")).unwrap_or_default();
+        super::claude_settings::turns_hooks_off(&user, |name| std::env::var(name).ok())
+    }
+
     /// User, project, then local settings: a later file wins.
     fn settings(&self) -> Vec<Value> {
         self.scoped_settings()
