@@ -711,6 +711,7 @@ mod tests {
             add_dirs: Vec::new(),
             fleet_type: None,
             decider: false,
+            under_chat: false,
         }
     }
 

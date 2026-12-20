@@ -222,6 +222,7 @@ function launchBlock(payload: TerminalPayload, mode: LaunchMode, preset: AgentPr
   if (payload.linear) launch.linear = true;
   // Nobody is at its terminal to answer a first-run question about the folder (a CLI that can skip it does).
   if (payload.spawnedBy || payload.role) launch.byAgent = true;
+  if (payload.underChat) launch.underChat = true;
   if (agent === "claude") {
     if (session) launch.sessionId = session;
     if (payload.remoteControl) launch.remoteControl = payload.name || payload.title;
