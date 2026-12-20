@@ -3,6 +3,7 @@ import { engineStart } from "@/ipc/engine";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { approvalLine, forgetChat, reflectChat, type ChatAgentState } from "./agentState";
 import { chatStore } from "./chatStore";
+import { sameFolder } from "./engine";
 import { followStream } from "./follow";
 import { engineLink } from "./link";
 import { isSettled } from "./reducer";
@@ -27,6 +28,11 @@ export async function wantChatList(): Promise<void> {
   } catch (error) {
     console.warn("no engine to list the chats of", error);
   }
+}
+
+/** The engine's project of the folder `cwd`, as its list has it: looked up, never made (`ensureProject` makes one). */
+export function projectOfFolder(cwd: string): string | null {
+  return Object.values(shellStore.getState().shell.projects).find((project) => sameFolder(project.workspaceRoot, cwd))?.id ?? null;
 }
 
 const NOTHING: ChatAgentState = { status: null, activity: null };
