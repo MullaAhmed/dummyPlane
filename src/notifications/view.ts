@@ -1,56 +1,61 @@
-import type { NotificationType } from "./capture";
+import type { AgentActivity } from "@/store/agentActivity";
+import { deciderHas, type DeciderWaitsState } from "@/store/deciderWaits";
+import { nodeNameOf, sessionOf, type NodeRecord } from "@/store/nodes";
+import type { TerminalStatus } from "@/store/terminalStatus";
 import type { NotificationEntry } from "./store";
 
-export type NotificationFilter = "all" | "question" | "finished" | "board" | "changes";
-
-export const NOTIFICATION_FILTERS: readonly NotificationFilter[] = ["all", "question", "finished", "board", "changes"];
-
-/** The type a filter keeps, for the filters that keep one. */
-const TYPE_OF: Partial<Record<NotificationFilter, NotificationType>> = { question: "question", finished: "finished", board: "board", changes: "change" };
+/** What the panel shows: the news by what the person must do, or the changes agents made, each with its Undo. */
+export type NotificationFilter = "all" | "changes";
 
 /**
- * The entries a filter keeps, in the order given: one type, or for All the news (questions, finishes, boards). The
- * changes agents made are a log with their Undo, hundreds in a busy session: they are listed under Changes only, so
- * they never bury what an agent asks or finished.
+ * The news by what the person must do (the changes are not news: they are their own view).
+ * - `needs`: a question not answered yet, a failure or a blocked report not seen yet;
+ * - `finished`: what was done and not seen yet (reports, boards);
+ * - `earlier`: what was read.
  */
-export function filterNotifications(entries: readonly NotificationEntry[], filter: NotificationFilter): NotificationEntry[] {
-  const type = TYPE_OF[filter];
-  return entries.filter((e) => (type ? e.type === type : e.type !== "change"));
+export type NewsSection = "needs" | "finished" | "earlier";
+
+export const NEWS_SECTIONS: readonly NewsSection[] = ["needs", "finished", "earlier"];
+
+/** `waits`: whether this agent waits for the person now, whatever was read of its question meanwhile. */
+export function sectionOf(entry: NotificationEntry, waits: (nodeId: string) => boolean): NewsSection {
+  // A question stays until it is answered: a click on it reads it, and the agent may still wait. News that stands by
+  // itself (a preset proposed) is no question of its agent's.
+  if (entry.type === "question" && (!entry.read || (!entry.standalone && entry.plane.nodeId !== null && waits(entry.plane.nodeId)))) return "needs";
+  if (entry.read) return "earlier";
+  return entry.type === "finished" && (entry.kind === "error" || entry.kind === "warning") ? "needs" : "finished";
 }
 
-/** How many entries each filter keeps: the numbers beside their names. */
-export function filterCounts(entries: readonly NotificationEntry[]): Record<NotificationFilter, number> {
-  return Object.fromEntries(NOTIFICATION_FILTERS.map((filter) => [filter, filterNotifications(entries, filter).length])) as Record<NotificationFilter, number>;
-}
-
-/** The entries about one project, in the order given; `projectId` null holds those about no project (the home screen). */
-export interface ProjectSection {
+/** A wait the Decider holds now. Live, never stored: it asks nothing of the person until it is handed back. */
+export interface DeciderRow {
+  nodeId: string;
+  name: string;
+  message: string | undefined;
+  since: number;
+  workspaceId: string;
   projectId: string | null;
-  entries: NotificationEntry[];
-  unread: number;
 }
 
-/**
- * The entries by project: the open project's first, then the others in the order of their newest entry (the entries
- * come newest first), those about no project last. Agents of every project share a few first names, so a flat list
- * read "Batman · Ready" six times with the project in small print; under its project each row says whose it is once.
- */
-export function sectionsByProject(entries: readonly NotificationEntry[], openProjectId: string | null): ProjectSection[] {
-  const byProject = new Map<string | null, NotificationEntry[]>();
-  for (const entry of entries) {
-    const key = entry.plane.projectId;
-    const list = byProject.get(key);
-    if (list) list.push(entry);
-    else byProject.set(key, [entry]);
+/** The agents whose wait the Decider has (`deciderHas`), the newest first. `activities`: the agents' own, not the person's. */
+export function withTheDecider(
+  nodes: Readonly<Record<string, NodeRecord>>,
+  statuses: Readonly<Record<string, TerminalStatus | undefined>>,
+  activities: Readonly<Record<string, AgentActivity | undefined>>,
+  waits: DeciderWaitsState,
+  projectOf: Readonly<Record<string, string>>,
+): DeciderRow[] {
+  const rows: DeciderRow[] = [];
+  for (const [nodeId, activity] of Object.entries(activities)) {
+    const record = nodes[nodeId];
+    if (!record || statuses[nodeId]?.state !== "running" || !activity || !deciderHas(nodeId, activity, waits)) continue;
+    rows.push({
+      nodeId,
+      name: nodeNameOf(record) || sessionOf(record)?.name || nodeId,
+      message: activity.message,
+      since: activity.since,
+      workspaceId: record.workspaceId,
+      projectId: projectOf[record.workspaceId] ?? null,
+    });
   }
-  const rank = (projectId: string | null) => (projectId !== null && projectId === openProjectId ? 0 : projectId === null ? 2 : 1);
-  return [...byProject.entries()]
-    .map(([projectId, list]) => ({ projectId, entries: list, unread: list.filter((e) => !e.read).length }))
-    // A stable sort: within a rank the Map's order stands, which is that of each project's newest entry.
-    .sort((a, b) => rank(a.projectId) - rank(b.projectId));
-}
-
-/** Whether a section's entries are about more than one workspace: only then does a row name its own. */
-export function spansWorkspaces(section: ProjectSection): boolean {
-  return new Set(section.entries.map((e) => e.plane.workspaceId)).size > 1;
+  return rows.sort((a, b) => b.since - a.since || a.nodeId.localeCompare(b.nodeId));
 }
