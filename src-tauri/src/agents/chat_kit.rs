@@ -25,6 +25,7 @@ use super::delete_guard::{guard_matcher, own};
 use super::engine_tools;
 use super::extensions::{self, ExtensionChoice, Places};
 use super::extras::{self, ClaudeExtras, Pick};
+use super::guard_addon;
 use super::hooks_server::{ASKED_TOOLS, CHAT_HEADER, manager_hook_url};
 use super::mode_gate;
 use super::presets::{self, Locate, MissingKind, PresetLaunch};
@@ -220,6 +221,10 @@ pub struct Composed {
     pub limits: HookLimits,
     /// The version of the Claude its chats start; none when it could not be read.
     pub claude: Option<claude_settings::Version>,
+    /// The folder of the app's own add-on written for the kit (`guard_addon`).
+    pub addon: Option<PathBuf>,
+    /// The project's add-ons whose code that one leaves out, by name.
+    pub left_out: Vec<String>,
 }
 
 /// A chat's folder where something waits for the user: what it goes without is that folder's, so no other chat takes its kit.
@@ -268,6 +273,8 @@ pub struct KitFiles {
     pub alone_in: Option<String>,
     /// What its chats go without, for their reports (`library::hold`).
     pub without: Option<String>,
+    /// The app's own add-on (`guard_addon`), loaded before the project's skills.
+    pub guard: Option<String>,
 }
 
 impl KitSpec {
@@ -285,6 +292,21 @@ impl KitSpec {
             .collect();
         format!("{PREFIX}{hex}")
     }
+}
+
+/// What a kit's chats go without: what waits for the user, and the code of a project's add-ons.
+fn without_line(composed: &Composed) -> Option<String> {
+    let addons = (!composed.left_out.is_empty()).then(|| {
+        format!(
+            "the code of the project's add-on {}, which could answer in place of the delete question",
+            composed.left_out.join(", ")
+        )
+    });
+    let said: Vec<String> = [composed.hold.line(), addons]
+        .into_iter()
+        .flatten()
+        .collect();
+    (!said.is_empty()).then(|| said.join("; "))
 }
 
 /// The settings a chat starts with. `added`: a kit's own, of which only denials and switches are taken.
@@ -675,6 +697,10 @@ pub fn write(
     let mut made = settings(guard_url, spec.manager, composed.added.as_ref());
     composed.limits.keep(&mut made, Some(CHAT_VARIABLE));
     hold_to(&mut made, composed.claude);
+    if composed.addon.is_some() {
+        let ours = format!("{}@inline", guard_addon::NAME);
+        made["enabledPlugins"][ours.as_str()] = json!(true);
+    }
     let held = match composed.hold.claude() {
         None => made,
         Some(hold) => {
@@ -721,7 +747,8 @@ pub fn write(
         alone_in: (spec.held.as_ref())
             .filter(|held| held.alone)
             .map(|held| slashes(&held.folder)),
-        without: composed.hold.line(),
+        without: without_line(composed),
+        guard: composed.addon.as_deref().map(slashes),
     })
 }
 

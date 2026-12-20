@@ -32,6 +32,8 @@ export interface KitFiles {
   aloneIn?: string | null;
   /** What of the project's setup its chats go without, not approved by the user; null when they have everything. */
   without?: string | null;
+  /** The app's own add-on, loaded before the project's skills (`agents::guard_addon`). */
+  guard?: string | null;
 }
 
 /** What a chat's card chose for it (`agents::chat_kit::Choices`). */

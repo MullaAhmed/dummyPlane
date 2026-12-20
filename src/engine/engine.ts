@@ -92,14 +92,18 @@ const launching = new Set<string>();
 let swept = false;
 
 /**
- * A kit's launch arguments (`--plugin-dir`: its project's skills, the folder there whether or not it holds any;
+ * A kit's launch arguments (`--plugin-dir`: the app's own add-on, then its project's skills, the folder there
+ * whether or not it holds any;
  * `--mcp-config`: the servers chosen, read alone; `--setting-sources user`: something of the project's setup waits for the
  * user that cannot be left out alone, so none of its files is loaded but its `CLAUDE.md` and rules). They do not change
  * during a run: the engine would close every chat of the instance.
  */
-export const kitArgs = ({ settings, prompt, plugins, mcp, aloneIn }: KitFiles) =>
+export const kitArgs = ({ settings, prompt, plugins, mcp, aloneIn, guard }: KitFiles) =>
   [
-    `--settings ${launchArg(settings)} --append-system-prompt-file ${launchArg(prompt)} --plugin-dir ${launchArg(plugins)}`,
+    `--settings ${launchArg(settings)} --append-system-prompt-file ${launchArg(prompt)}`,
+    // The app's own add-on first: it decides what code the others may bring.
+    ...(guard ? [`--plugin-dir ${launchArg(guard)}`] : []),
+    `--plugin-dir ${launchArg(plugins)}`,
     ...(mcp ? [`--mcp-config ${launchArg(mcp)} --strict-mcp-config`] : []),
     ...(aloneIn ? [`--setting-sources user --add-dir ${launchArg(aloneIn)}`] : []),
   ].join(" ");

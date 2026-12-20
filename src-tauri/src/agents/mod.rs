@@ -20,6 +20,7 @@ pub mod forked_skills;
 pub mod gemini_extension;
 pub mod gemini_policy;
 pub mod gemini_usage;
+pub mod guard_addon;
 pub mod heard_calls;
 pub mod hooks_server;
 pub mod mcp;
