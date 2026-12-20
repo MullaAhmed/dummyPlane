@@ -26,6 +26,8 @@ const session = vi.hoisted(() => ({
   stopChat: vi.fn((_nodeId: string) => Promise.resolve()),
   answerChat: vi.fn((_nodeId: string, _requestId: string, _decision: string) => Promise.resolve(true)),
   closeChat: vi.fn(),
+  // Asked only when an answer did not reach the engine: here it did, and was refused.
+  ready: vi.fn(() => ({})),
 }));
 vi.mock("@/engine/chatSession", () => session);
 const terminalHost = vi.hoisted(() => vi.fn());

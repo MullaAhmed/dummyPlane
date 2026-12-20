@@ -2,8 +2,10 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import type { EngineConnection } from "./connection";
 
-const mocks = vi.hoisted(() => ({ ensureEngine: vi.fn() }));
+const mocks = vi.hoisted(() => ({ ensureEngine: vi.fn(), engineCopyMissed: vi.fn(), toastError: vi.fn() }));
 vi.mock("./engine", () => ({ ensureEngine: mocks.ensureEngine }));
+vi.mock("@/ipc/engine", () => ({ engineCopyMissed: mocks.engineCopyMissed }));
+vi.mock("@/lib/errorToast", () => ({ toastError: mocks.toastError }));
 
 afterEach(() => vi.useRealTimers());
 
@@ -36,4 +38,20 @@ it("notices by itself a connection that looks open and no longer answers", async
   const asked = live.call.mock.calls.length;
   await vi.advanceTimersByTimeAsync(120_000);
   expect(live.call.mock.calls.length).toBe(asked);
+});
+
+it("waits for the person on a database that stops the start, and says once that no copy was made", async () => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  mocks.ensureEngine.mockReset().mockRejectedValueOnce("engine-damaged: copy=none: hurt").mockResolvedValue(connection(true));
+  mocks.engineCopyMissed.mockResolvedValue({ why: "room", detail: "3 MB free" });
+  const { engineLink } = await import("./link");
+  engineLink.want();
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(engineLink.link.phase).toBe("blocked");
+  expect(mocks.ensureEngine).toHaveBeenCalledTimes(1);
+  engineLink.retryNow();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith("No copy of your chats was made", { next: "There is not enough room on the disk", error: "3 MB free" });
+  engineLink.release();
 });

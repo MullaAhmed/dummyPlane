@@ -7,7 +7,8 @@ import { canvasStore, useCanvas } from "@/canvas/canvasStore";
 import { useEntrance } from "@/canvas/entranceSignal";
 import { requestClose } from "@/agents/terminals";
 import { useUiRequest } from "@/commands/uiRequests";
-import { answerChat, discardUnsent, openChat, retryChat, sendAgain, sendDraft, stopChat } from "@/engine/chatSession";
+import { discardUnsent, openChat, retryChat, sendAgain, sendDraft, stopChat } from "@/engine/chatSession";
+import { answerApproval } from "@/engine/chatAnswers";
 import { chatStore, useChat, useChatDraft, useChatLink, type ChatLink } from "@/engine/chatStore";
 import { engineMessages } from "@/engine/messages";
 import { approvalLine } from "@/engine/agentState";
@@ -355,7 +356,7 @@ function ApprovalCard({ nodeId, approval }: { nodeId: string; approval: ChatAppr
   const title = approval.kind === "file-change" ? t.fileChange : approval.kind === "command" ? t.command : t.other;
   const answer = (decision: "accept" | "decline") => {
     setSending(true);
-    void answerChat(nodeId, approval.id, decision).then((reached) => {
+    void answerApproval(nodeId, approval.id, decision).then((reached) => {
       if (!reached) setSending(false);
     });
   };

@@ -1,18 +1,68 @@
 import { messages } from "@/i18n";
-import { command, ready } from "./chatSession";
+import { answerChat, command, ready } from "./chatSession";
 import { chatOf, chatStore } from "./chatStore";
 import { rewindable } from "./chatView";
 import { engineMessages } from "./messages";
-import { activeRun, withError, type ChatState, type Raw } from "./reducer";
+import { activeRun, pendingApprovals, withError, type ChatState, type Raw } from "./reducer";
 import { rewindCommand } from "./rewind";
 import type { SecretAnswer } from "./secretRequest";
 
 export { secretsAsked } from "./chatView";
 
 /**
- * What a person answers an agent, and taking a chat back to one of their messages. Allow and Deny are `answerChat`
- * (`./chatSession.ts`). Each is false when it did not reach the engine or was refused, the reason said in the chat.
+ * What a person answers an agent, and taking a chat back to one of their messages. Each is false when it did not reach the engine or was refused, the reason said in the chat.
  */
+
+/** The requests whose answer found no engine, each with how to stop watching it. */
+const watched = new Map<string, () => void>();
+
+/**
+ * Says in the chat that the answer to `requestId` found no engine, and once the chat is back, whether the agent still
+ * waits or the request has lapsed. The card stays as it is all the while: it is the engine's to take down.
+ */
+function watchRequest(nodeId: string, requestId: string): void {
+  const key = `${nodeId}\n${requestId}`;
+  watched.get(key)?.();
+  const t = messages(engineMessages).approval;
+  const ours: string[] = [t.away, t.stillWaits, t.lapsed];
+  /** Puts `words` in place of what was said of it before; nothing, when there is no more to say. */
+  const say = (words: string | null) =>
+    chatStore.getState().update(nodeId, (chat) => {
+      const errors = chat.errors.filter((error) => !ours.includes(error));
+      const cleared = errors.length === chat.errors.length ? chat : { ...chat, errors };
+      return words ? withError(cleared, words) : cleared;
+    });
+  let back = false;
+  const stop = () => {
+    watched.delete(key);
+    unhear();
+  };
+  const look = () => {
+    if (!chatStore.getState().chats[nodeId]) return stop();
+    if (!ready(nodeId)) return;
+    const chat = chatOf(nodeId);
+    if (pendingApprovals(chat).some((approval) => approval.id === requestId)) {
+      if (back) return;
+      back = true;
+      return say(t.stillWaits);
+    }
+    stop();
+    // Answered meanwhile, by the person or for them: its line in the chat says how.
+    const answered = chat.approvals[requestId]?.decision;
+    say(answered === "accept" || answered === "acceptForSession" || answered === "decline" ? null : t.lapsed);
+  };
+  const unhear = chatStore.subscribe(look);
+  watched.set(key, stop);
+  say(t.away);
+}
+
+/** Allow or Deny, from the request's card. Never silent: with no engine to hear it, the chat says so. */
+export async function answerApproval(nodeId: string, requestId: string, decision: "accept" | "decline"): Promise<boolean> {
+  const reached = await answerChat(nodeId, requestId, decision);
+  // Refused by an engine that is there, its reason is in the chat already.
+  if (!reached && !ready(nodeId)) watchRequest(nodeId, requestId);
+  return reached;
+}
 
 /** Answers a question's card: each of its questions by id. */
 export const answerQuestion = (nodeId: string, requestId: string, answers: Record<string, unknown>) => command(nodeId, { type: "runtime-request.respond", requestId, answers });

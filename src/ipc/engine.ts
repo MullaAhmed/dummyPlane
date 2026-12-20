@@ -15,9 +15,26 @@ export interface EngineInfo {
 
 /**
  * Starts the engine, or answers the running one's info: idempotent. Fails with a message starting with a code,
- * `engine-missing: <path looked at>`, `engine-absent: <MB to download>` (`engineGet` gets it) or `engine-failed: <detail>`.
+ * `engine-missing: <path looked at>`, `engine-absent: <MB to download>` (`engineGet` gets it), `engine-failed: <detail>` or
+ * `engine-damaged: copy=<ms since 1970, or none>: <detail>` (the chats' database stops it: `src/engine/damaged.ts`).
  */
 export const engineStart = () => call<EngineInfo>("engine_start");
+
+/** Why no copy of the chats' database was made: no `room`, a database that does not read through (`damaged`), or `failed`. */
+export interface CopyMissed {
+  why: "room" | "damaged" | "failed";
+  detail: string;
+}
+
+/** What the last start has to say of its copy, once: not again until a copy was made in between. */
+export const engineCopyMissed = () => call<CopyMissed | null>("engine_copy_missed");
+
+/**
+ * The two answers to a refused database, each on the person's click only: the copy on offer takes its place, or the engine
+ * begins with no chats. What was there is moved aside, and the engine started. No tool of an agent's reaches them.
+ */
+export const engineRestoreCopy = () => call<void>("engine_restore_copy");
+export const engineBeginAnew = () => call<void>("engine_begin_anew");
 
 /** Downloads the engine, checks it and puts it in place, once for each version. Fails with `engine-fetch: <why>`. */
 export function engineGet(told: (progress: Getting) => void): Promise<void> {
