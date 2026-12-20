@@ -27,6 +27,9 @@ export interface AtWork {
   commands: BackgroundCommand[];
 }
 
+/** Whether there is an engine to remove: where there is none, "Remove" is not offered. It starts nothing. */
+export { engineOnThisPc } from "@/ipc/removeEngine";
+
 /** Refused, and nothing removed. Neither a chat nor a command: the engine is being downloaded. */
 export class EngineBusy extends Error implements AtWork {
   constructor(

@@ -224,6 +224,25 @@ fn a_folder_whose_program_runs_stays_whole() {
 }
 
 #[test]
+fn it_is_said_whether_there_is_anything_to_remove() {
+    let pc = Pc::new();
+    let here = || has_downloads(&pc.local, &pc.data);
+    assert!(here());
+    // The browser alone is something to remove too.
+    fs::remove_dir_all(pc.local.join("engine-programs")).unwrap();
+    assert!(here());
+    assert_eq!(pc.remove(), Vec::<PathBuf>::new());
+    // The chats, the boards and what is not named as the engine names it are not.
+    write(&pc.local.join("engine-programs/notes.txt"));
+    assert!(!here());
+    link(
+        &pc.local.join("engine-programs/0.1.12-deadbeef"),
+        &pc.elsewhere,
+    );
+    assert!(!here());
+}
+
+#[test]
 fn the_uninstaller_must_name_the_apps_own_folders() {
     let pc = Pc::new();
     assert!(are_the_apps(IDENTITY, &pc.local, &pc.data));

@@ -33,6 +33,24 @@ pub fn engine_running(engine: State<'_, EngineState>) -> Option<EngineInfo> {
     engine.running_info()
 }
 
+/// The app's local data folder and its data folder: what the engine downloads stands in the two.
+fn folders(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
+    let folder = |found: tauri::Result<PathBuf>| {
+        found.map_err(|err| format!("engine-failed: no data folder: {err}"))
+    };
+    Ok((
+        folder(app.path().app_local_data_dir())?,
+        folder(app.path().app_data_dir())?,
+    ))
+}
+
+/// Whether the engine is on this PC, or anything it downloaded: what there is to remove. It starts nothing.
+#[tauri::command]
+pub fn engine_on_this_pc(app: AppHandle) -> Result<bool, String> {
+    let (local, data) = folders(&app)?;
+    Ok(engine_remove::has_downloads(&local, &data))
+}
+
 /// What of the engine's chats still runs, from its own list (`GET /api/orchestration/shell`), archived ones included:
 /// the chats that work or wait for an answer, and the commands left in the background, each with its chat.
 fn at_work(shell: &Value) -> Option<(usize, Vec<Value>)> {
@@ -104,11 +122,7 @@ async fn refuse_while_at_work(engine: &EngineInfo) -> Result<(), String> {
 #[tauri::command]
 pub async fn engine_remove_downloads(app: AppHandle) -> Result<Vec<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let folder = |found: tauri::Result<PathBuf>| {
-            found.map_err(|err| format!("engine-failed: no data folder: {err}"))
-        };
-        let local = folder(app.path().app_local_data_dir())?;
-        let data = folder(app.path().app_data_dir())?;
+        let (local, data) = folders(&app)?;
         // A download under way ends first: nothing writes where this removes.
         let left = app.state::<Depot>().alone(|| {
             let engine = app.state::<EngineState>();

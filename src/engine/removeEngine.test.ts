@@ -10,7 +10,7 @@ import { shellStore } from "./roster";
 const order = vi.hoisted(() => [] as string[]);
 const running = vi.hoisted(() => vi.fn(async (): Promise<{ url: string; token: string } | null> => null));
 const remove = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []));
-vi.mock("@/ipc/removeEngine", () => ({ engineRunning: running, engineRemoveDownloads: remove }));
+vi.mock("@/ipc/removeEngine", () => ({ engineRunning: running, engineRemoveDownloads: remove, engineOnThisPc: vi.fn() }));
 vi.mock("./client", () => ({ connectEngine: vi.fn() }));
 
 /** A row of the real engine's list (2026-12-20): a chat at rest that left a dev server running. */
