@@ -4,6 +4,7 @@ import { chatPayload } from "@sb/fixtures/chat";
 import { rawChats } from "@sb/fixtures/chatList";
 import { nodeRecord, screenBytes, seedRecords } from "@sb/fixtures/nodes";
 import { SHELL_WORKSPACES, seedUsage } from "@sb/fixtures/shell";
+import { agentsPanelStore } from "@/agents/agentsPanelState";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { chatViewStore } from "@/chat/chatViewStore";
 import { chatAgentState, reflectChat } from "@/engine/agentState";
@@ -116,6 +117,8 @@ const chats = (open: boolean) => () => {
   const records = rawChats("engine-project", { t3: threadOf("Quill", "claude-sonnet-5-5"), t8: threadOf("Storm", "claude-haiku-5-5") });
   shellStore.setState(({ shell }) => ({ shell: { ...shell, sequence: 1, records, projects: { "engine-project": { id: "engine-project", title: "example-project", workspaceRoot: "D:/Projects/example-project" } } } }));
   chatViewStore.setState({ open, nodeId: "chat-quill" });
+  // What the app does as the view opens (installPanelFold, which no story runs): its list stands in the panel's place.
+  if (open) agentsPanelStore.setState({ open: false });
   seedUsage();
 };
 
