@@ -13,7 +13,7 @@ export const libraryMessages = defineMessages({
   /** Where the user stands on an item, in a row and on its page. */
   approval: { approved: "You approved this version", waiting: "Not approved yet", changed: "Changed since you approved it" } satisfies Record<NonNullable<LibraryItem["approval"]>, string>,
   approvalTitle: "Your approval",
-  approveHint: "Read all of it first: an approval is for exactly this version, with what it names.",
+  approveHint: "Read it all: you approve exactly this version, with what it names",
   approvedItem: (name: string) => `${name} approved`,
   standing: { held: "Cannot be checked", incomplete: "Something is missing", complete: "Nothing is missing" },
   held: ({ why, subject }: Held): string => HELD[why](subject),
