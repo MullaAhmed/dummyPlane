@@ -120,7 +120,7 @@ export const settingsMessages = defineMessages({
   },
   /** General's last group: the engine that runs the chats, and removing it. Not `engine`: a chat's card keeps one under that name. */
   chatEngine: {
-    group: "Chat engine",
+    group: "Chats",
     label: "Chat engine",
     hint: "The program that runs your chats. Downloaded once, about 200 MB.",
     /** No engine on this PC. */

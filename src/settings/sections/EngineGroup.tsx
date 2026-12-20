@@ -5,6 +5,7 @@ import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { approvalText } from "@/engine/approvalText";
+import { messageOf } from "@/engine/connection";
 import { engineLink } from "@/engine/link";
 import { EngineBusy, engineOnThisPc, removeEngine, type BackgroundCommand } from "@/engine/removeEngine";
 import { messages, useMessages } from "@/i18n";
@@ -33,6 +34,9 @@ function useEngineHere() {
   return { here, ask };
 }
 
+/** What failed, without the code the app reads (`engine-failed: …`). */
+const plain = (error: unknown) => messageOf(error).replace(/^engine-\w+:\s*/, "");
+
 /** Folders that stayed are named until the toast is closed: they are the person's to look at. */
 export function sayRemoved(stayed: readonly string[]) {
   const t = messages(settingsMessages).chatEngine;
@@ -50,7 +54,7 @@ export function EngineGroup() {
       setRemoval(null);
       sayRemoved(stayed);
     } catch (error) {
-      setRemoval(error instanceof EngineBusy ? { step: "busy", chats: error.chats, commands: error.commands } : { step: "failed", error });
+      setRemoval(error instanceof EngineBusy ? { step: "busy", chats: error.chats, commands: error.commands } : { step: "failed", error: plain(error) });
     } finally {
       ask();
     }
