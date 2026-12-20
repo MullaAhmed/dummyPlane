@@ -116,7 +116,7 @@ export const shownOf = (more: Partial<ChatShown> = {}): ChatShown => ({
   ...more,
 });
 
-const log = (name: string) => (...args: unknown[]) => console.info(`chat: ${name}`, ...args);
+export const log = (name: string) => (...args: unknown[]) => console.info(`chat: ${name}`, ...args);
 const taken = (name: string) => (...args: unknown[]) => (log(name)(...args), Promise.resolve(true));
 const ACTIONS: ChatActions = {
   setDraft: log("draft"),
