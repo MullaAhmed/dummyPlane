@@ -5,9 +5,13 @@ import { toastNews } from "@/agents/newsToast";
 import { answersDialogs, canRunCommand } from "@/agents/capabilities";
 import { AGENTS } from "@/agents/catalog";
 import { dialogOf, type ScreenDialog } from "@/agents/dialogScreen";
+import { isEngineNode } from "@/engine/nodes";
+import { chatStore } from "@/engine/chatStore";
+import { asksNow } from "@/engine/together/asks";
+import { chatDialog } from "@/engine/together/dialog";
 import { heldByDialog, keepWaiting, pendingDialog } from "@/agents/dialogs";
 import { agentsMessages } from "@/agents/messages";
-import { optionIndex, parentCommand, parentMayPick, pickOption, readDialog, type DialogContext, type ReadDialog } from "@/agents/parentControl";
+import { optionIndex, optionWords, parentCommand, parentMayPick, pickOption, readDialog, type DialogContext, type ReadDialog } from "@/agents/parentControl";
 import { remoteBusy } from "@/agents/remoteControl";
 import { isLaunching } from "@/agents/spawnFamily";
 import { spelledFor } from "@/agents/slashCommands";
@@ -146,6 +150,13 @@ export function notAtPrompt(agent: SubAgent, cli: AgentId): string | null {
   const activity = agentActivityStore.getState().activities[id];
   if (!isRunning(id) || activity?.left) return p.stopped(agent.name);
   if (isLaunching(id) || deliveryPending(id)) return p.starting(agent.name);
+  // A chat has no screen nor prompt: it is free when it neither waits nor works, and nothing is written or held for it.
+  if (isEngineNode(id)) {
+    if (activity?.activity === "waiting") return p.dialogFirst(agent.name);
+    if (activity?.activity === "working") return p.working(agent.name);
+    if (chatStore.getState().drafts[id]?.trim()) return p.userTyping(agent.name);
+    return pendingEvents(id).length > 0 ? p.linesFirst(agent.name) : null;
+  }
   const screen = freshText(id, 50);
   if (dialogOf(screen, cli) || (pendingDialog(id)?.options.length ?? 0) > 0) return p.dialogFirst(agent.name);
   if (activity?.activity === "working") return p.working(agent.name);
@@ -169,7 +180,8 @@ async function runCommand(callerId: string, args: Record<string, unknown>): Prom
   if (typeof command === "string") return refused(command);
   // A CLI whose prompt dummyPlane cannot tell is up takes no command from here.
   const cli = cliOf(agent.nodeId);
-  if (!cli || !canRunCommand(cli)) return refused(p.noCommands(agent.name, cli ? AGENTS[cli].label : ""));
+  // A chat takes no command of its CLI's: its words would be a message.
+  if (!cli || !canRunCommand(cli) || isEngineNode(agent.nodeId)) return refused(p.noCommands(agent.name, cli ? AGENTS[cli].label : ""));
   // Its own words for it ("/compress" for Gemini's /compact); one its CLI has none for is refused, named.
   const line = spelledFor(cli, command.line);
   if (line === null) return refused(p.noSuchCommand(agent.name, AGENTS[cli].label, `/${command.name}`));
@@ -184,9 +196,9 @@ async function runCommand(callerId: string, args: Record<string, unknown>): Prom
 }
 
 /** A dialog as the parent reads it: its lines, its options and which it may pick, and its id to answer it with. */
-function described(agent: SubAgent, read: ReadDialog, context: DialogContext): ToolResult {
+function described(agent: SubAgent, read: ReadDialog, context: DialogContext, refuses = (option: string) => parentMayPick(read.dialog, option, context)): ToolResult {
   const options = read.dialog.options.map((option) => {
-    const why = parentMayPick(read.dialog, option, context);
+    const why = refuses(option);
     return why ? { option, may_pick: false, why } : { option, may_pick: true };
   });
   const any = options.some((o) => o.may_pick);
@@ -233,6 +245,7 @@ export async function answerDialogOf(callerId: string, agent: SubAgent, args: Re
   // Only the dialogs of a CLI whose screen is read (`@/agents/dialogScreen`: the capability table's `dialogs`).
   if (!cli || !answersDialogs(cli)) return refused(p.unreadable(agent.name));
   if (!isRunning(id)) return refused(p.stopped(agent.name));
+  if (isEngineNode(id)) return answerChatDialog(callerId, agent, args, decider);
   // Two signs it waits: its CLI's (or a hold's, `@/agents/dialogs`), and a dialog drawn at the bottom of its screen.
   const pending = pendingDialog(id);
   const read = readDialog(freshText(id, 50), cli);
@@ -257,6 +270,49 @@ export async function answerDialogOf(callerId: string, agent: SubAgent, args: Re
   // A question of several parts goes on to its next part: its wait goes on with it, as it began.
   const more = await asksMore(id, cli, read.id);
   if (more) keepWaiting(id, pending.since, pending.title || undefined);
+  return answered(callerId, agent, read, choice, more, decider);
+}
+
+/**
+ * `answer_dialog` on a chat: what it waits on, read from the engine and shaped as a terminal's dialog, under the same
+ * policy (`parentMayPick`); a pick answers the engine. Its id is the request's, so a later request is never answered.
+ */
+async function answerChatDialog(callerId: string, agent: SubAgent, args: Record<string, unknown>, decider?: DeciderPick): Promise<ToolResult> {
+  const p = t().parent;
+  const id = agent.nodeId;
+  const now = await asksNow(id).catch(() => null);
+  if (!now) return refused(t().chat.unread);
+  const waiting = chatDialog(now.asked);
+  if (!waiting) return refused(p.noDialog(agent.name));
+  const { read, users } = waiting;
+  const context: DialogContext = { guard: read.guard, mission: missionRole(callerId), ...(decider ? { decider: { lines: read.lines } } : {}) };
+  // Words not all there to read: nothing for a Decider, a No alone for a parent. A secret, typing, ticking: the user's.
+  const refuses = (option: string) => {
+    if (users === "unread" && (decider || !/^no\b/i.test(optionWords(option)))) return t().chat.unreadable(agent.name);
+    return users && users !== "unread" ? p.usersOnly(agent.name) : parentMayPick(read.dialog, option, context);
+  };
+  const option = typeof args.option === "number" ? String(args.option) : typeof args.option === "string" ? args.option.trim() : "";
+  if (!option) return described(agent, read, context, refuses);
+  if (args.dialog !== read.id) return refused(typeof args.dialog === "string" && args.dialog ? p.changed : p.readFirst(agent.name));
+  const index = optionIndex(read.dialog.options, option);
+  if (index === null) return refused(p.noSuchOption(option, read.dialog.options));
+  const choice = read.dialog.options[index];
+  const why = refuses(choice);
+  if (why) return refused(why);
+  if (chatStore.getState().drafts[id]?.trim()) return refused(p.userAtIt(agent.name));
+  const more = await waiting.pick(index).then(
+    (left) => left === "more",
+    () => null,
+  );
+  // Not taken: answered meanwhile, or gone with its run.
+  if (more === null) return refused(p.changed);
+  return answered(callerId, agent, read, choice, more, decider);
+}
+
+/** What follows a pick that went: told to the user, or to the Decider's watch, and said to the caller. */
+function answered(callerId: string, agent: SubAgent, read: ReadDialog, choice: string, more: boolean, decider?: DeciderPick): ToolResult {
+  const p = t().parent;
+  const id = agent.nodeId;
   const line = messages(agentsMessages).parentControl.answered(nameOf(callerId), agent.name, read.dialog.question ?? read.dialog.title, choice);
   if (decider) {
     decider.picked(choice, read.dialog);

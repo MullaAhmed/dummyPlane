@@ -704,6 +704,11 @@ export const agentMessages = defineMessages({
       /** After the dialog: an unattended session's permission request, which Claude Code refuses by itself. */
       blocks: (left: string) => `; Claude Code refuses it by itself in ${left} if nobody answers`,
     },
+    /** A chat run by the engine, read or answered by a tool (`@/engine/together`). */
+    chat: {
+      unread: "(this chat could not be read just now: try again in a moment)",
+      unreadable: (name: string) => `The words of what ${name} asks cannot all be read (none came, they were cut, or they hold characters a screen would not show): only the user answers it. Tell them ${name} waits on it.`,
+    },
     /** A parent's run_command and answer_dialog in its own sub-agents (`./subAgentTools.ts`, `@/agents/parentControl`). */
     parent: {
       whom: (names: string) =>
