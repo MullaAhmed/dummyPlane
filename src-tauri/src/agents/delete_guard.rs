@@ -37,7 +37,8 @@
 //! told of dummyPlane's `make_worktree`. What cannot be read for sure goes on.
 //!
 //! Inside its own folder an agent deletes what it likes (`node_modules`, build output, a worktree), and so it does
-//! below the root of a worktree it made with `make_worktree`.
+//! below the root of a worktree it made with `make_worktree`. A link there that leads out of it is followed (`links`): what
+//! is behind it is **asked** about like any path outside, and the link itself goes as it likes.
 //! Where nobody can answer (`dontAsk`) an ask is a refusal that says what to do instead.
 //!
 //! A command is read in linear time: a script too long or too tangled to be read within the
@@ -55,6 +56,7 @@ use super::hooks_server::{ASKED_TOOLS, valid_node_id};
 
 mod forms;
 mod git;
+mod links;
 mod shell;
 mod vars;
 mod worktrees;
@@ -63,6 +65,8 @@ mod worktrees;
 mod forms_tests;
 #[cfg(test)]
 mod git_tests;
+#[cfg(test)]
+mod links_tests;
 #[cfg(test)]
 mod tail_tests;
 #[cfg(test)]
@@ -399,11 +403,16 @@ fn process_env() -> HashMap<String, String> {
     .collect()
 }
 
-/// Whether a drive path exists: a network share is not asked, which could hold the hook up.
+/// Whether a drive path exists: a network share is not asked, which could hold the hook up, nor a drive that does not answer
+/// waited for (`links::in_time`).
 fn on_disk(path: &str) -> Option<bool> {
     let drive = path.as_bytes();
     let local = drive.len() >= 2 && drive[0].is_ascii_alphabetic() && drive[1] == b':';
-    (local || !cfg!(windows)).then(|| std::fs::symlink_metadata(path).is_ok())
+    if local || !cfg!(windows) {
+        links::exists(path)
+    } else {
+        None
+    }
 }
 
 // PowerShell is the shell's own name, not the enum's.
@@ -505,6 +514,8 @@ struct Run<'a> {
     exists: &'a dyn Fn(&str) -> Option<bool>,
     found: Found,
     stats: usize,
+    /// Where the links of its paths lead.
+    links: links::Looks,
     /// The command was too long, or too tangled, to be read to its end.
     over: bool,
 }
@@ -1525,6 +1536,7 @@ impl Guard {
             exists,
             found: Found::default(),
             stats: 0,
+            links: links::Looks::default(),
             over: false,
         };
         let mut cx = Cx::root(self.cwd.clone());
@@ -1772,9 +1784,13 @@ impl Guard {
                         target.push_str("/*");
                     }
                 } else if shell == Shell::Cmd && matches!(name.as_str(), "del" | "erase") {
-                    for target in targets.iter_mut().take(MAX_STATS) {
-                        if self.is_folder(target, cx) {
-                            target.push_str("/*");
+                    if recursive {
+                        links::gone_into(&mut targets);
+                    } else {
+                        for target in targets.iter_mut().take(MAX_STATS) {
+                            if self.is_folder(target, cx) {
+                                target.push_str("/*");
+                            }
                         }
                     }
                 }
@@ -2200,14 +2216,9 @@ impl Guard {
                 Resolved::Unknown => self.unresolved(target, None, None),
                 // Only a delete of a tree takes the folder itself where a value is empty.
                 Resolved::Below { folder, bare } => {
-                    self.judge_below(&folder, bare && recursive, target)
+                    self.judge_below_led(&folder, bare && recursive, target, run)
                 }
-                Resolved::Path { path, glob } => {
-                    // `.git/*` is all that the history is, as the folder is.
-                    let all = path.ends_with("/.git")
-                        && (target.ends_with("/*") || target.ends_with("\\*"));
-                    self.judge_path(&path, glob && !all, run)
-                }
+                Resolved::Path { path, glob } => self.judge_path_led(target, &path, glob, cx, run),
             };
             if let Some(mut verdict) = verdict {
                 if !recursive {
@@ -2226,7 +2237,7 @@ impl Guard {
         match self.resolve_in(target, cx.cwd.as_deref(), &cx.vars) {
             // A network share is not asked, which could hold the hook up.
             Resolved::Path { path, glob: false } => {
-                path.as_bytes().get(1) == Some(&b':') && Path::new(&path).is_dir()
+                path.as_bytes().get(1) == Some(&b':') && links::is_folder(&path)
             }
             _ => false,
         }
