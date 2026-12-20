@@ -34,7 +34,8 @@ export function watchVisit(deps: VisitDeps): () => void {
     const chat = deps.chat();
     if (over || !chat) return;
     const now = Date.now();
-    if (now < retryAt) return later(retryAt - now);
+    // A wait longer than any set here is the PC's clock set back: it is over.
+    if (now < retryAt && retryAt - now <= VISIT_RETRY_MAX_MS) return later(retryAt - now);
     const woke = wokeAt(chat, new Date(now).toISOString());
     const visitedAt = woke && Date.parse(woke) > Date.parse(chat.updatedAt) ? woke : chat.updatedAt;
     if (told) {
@@ -44,7 +45,7 @@ export function watchVisit(deps: VisitDeps): () => void {
       // A finished reply and a wake go at once, a streaming reply's news once a minute.
       const news = [chat.runCompletedAt, woke].some((moment) => moment !== null && Date.parse(moment) > seen);
       const wait = told.at + VISIT_THROTTLE_MS - now;
-      if (!news && wait > 0) return later(wait);
+      if (!news && wait > 0 && wait <= VISIT_THROTTLE_MS) return later(wait);
     }
     const before = told;
     told = { visitedAt, at: now };
