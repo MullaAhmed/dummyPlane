@@ -60,11 +60,13 @@ describe("spawn_agent from a chat", () => {
     expect(result.text).toContain("Robin opened beside you, a chat on");
     expect(result.text).toContain("It works in auto mode, as you do.");
     expect(result.text).toContain("review");
+    expect(result.text).toContain("tool servers besides");
     expect(child()).toMatchObject({ agent: "claude", cwd: "C:/code/wt", spawnedBy: "ada", title: "Tests", engine: { model: "opus", mode: "auto" } });
     expect(child().engine!.threadId).not.toBe("t-ada");
     expect(child()).not.toHaveProperty("sessionId");
     // Its picks go into its kit at its launch.
     expect(await chatChoices("child", child())).toEqual({ extras: { skills: ["review"], mcpServers: [], plugins: [] } });
+    expect(await chatChoices("child", { ...child(), extras: { skills: ["b", "a", "b"] } })).toEqual({ extras: { skills: ["a", "b"] } });
     await vi.waitFor(() => expect(sendChatLine).toHaveBeenCalledWith("child", expect.stringContaining("Write the tests"), { by: "agent" }));
     await vi.waitFor(() => expect(isLaunching("child")).toBe(false));
   });

@@ -602,6 +602,67 @@ mod tests {
     }
 
     #[test]
+    fn a_kit_whose_choice_cannot_be_applied_is_left_without_settings_and_the_others_are_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let kits = dir.path();
+        let spec = |project: &str| KitSpec {
+            manager: false,
+            project: Some(project.into()),
+            choices: None,
+        };
+        let old = "http://127.0.0.1:1/g?t=old";
+        let good = write(kits, &spec("/good"), old, &told("before")).unwrap();
+        let gone = write(kits, &spec("/gone"), old, &told("before")).unwrap();
+
+        let written = rewrite_all(kits, "http://127.0.0.1:2/g?t=new", |kit| {
+            if kit.project == spec("/gone").project {
+                return Err("its plugin is gone".into());
+            }
+            Ok(told("after"))
+        });
+
+        assert_eq!(written.unwrap(), std::slice::from_ref(&good));
+        assert!(!Path::new(&gone.settings).exists());
+        assert!(
+            fs::read_to_string(&good.settings)
+                .unwrap()
+                .contains("t=new")
+        );
+    }
+
+    #[test]
+    fn every_key_choices_write_is_one_the_settings_keep() {
+        let dir = tempfile::tempdir().unwrap();
+        let choices = Choices {
+            cwd: dir.path().join("work"),
+            config_dir: Some(dir.path().join("claude")),
+            extensions: Some(ExtensionChoice {
+                skills_off: vec!["review".into()],
+                agents_off: vec!["scout".into()],
+                mcp_off: vec!["tracker".into()],
+                plugins: [("tools@market".to_string(), false)].into(),
+            }),
+            ..Choices::default()
+        };
+        let added = applied(&choices, &|_| None).unwrap().settings.unwrap();
+        let kept = settings(URL, false, Some(&added));
+        for (key, value) in added.as_object().unwrap() {
+            if key == "permissions" {
+                assert_eq!(
+                    value.as_object().unwrap().keys().collect::<Vec<_>>(),
+                    ["deny"]
+                );
+                let deny = kept["permissions"]["deny"].as_array().unwrap();
+                for rule in value["deny"].as_array().unwrap() {
+                    assert!(deny.contains(rule), "{rule}");
+                }
+            } else {
+                assert_eq!(&kept[key], value, "{key}");
+            }
+        }
+    }
+
+    #[test]
     fn choices_name_the_kit_and_a_preset_s_words_do_not() {
         let spec = |skills: &[&str], words: &str| KitSpec {
             manager: false,

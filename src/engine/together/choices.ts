@@ -14,7 +14,9 @@ export async function chatChoices(nodeId: string, payload: TerminalPayload | und
   const { preset } = await launchPresetOf(nodeId, payload);
   const applied = preset && presetApplies(payload) && preset.id === payload.presetId && presetOfAgent(preset, payload) ? preset : undefined;
   const extensions = readExtensionChoice(payload.extensions);
-  const extras = readSubagentExtras(payload.extras);
+  // Picked in another order, the same kit: each kit is an instance of the engine.
+  const picked = readSubagentExtras(payload.extras);
+  const extras = picked && Object.fromEntries(Object.entries(picked).map(([kind, names]) => [kind, [...new Set(names)].sort()]));
   const outputStyle = outputStyleOf(payload);
   return {
     ...(extensions ? { extensions } : {}),
