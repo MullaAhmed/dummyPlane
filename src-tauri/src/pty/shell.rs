@@ -2316,6 +2316,7 @@ mod tests {
                 prompt: &prompt,
                 role: Role::Agent,
                 linear: false,
+                hold: None,
             },
             &[],
         );

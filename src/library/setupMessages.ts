@@ -29,9 +29,9 @@ const MODE: Record<string, string> = {
 
 /**
  * The settings and variables that can keep Claude Code from asking dummyPlane before a delete: which addresses its hooks
- * may call and what they may send, a network rule, a proxy, the name of the chat.
+ * may call and what they may send, a network rule, the name of the chat.
  */
-const MUTES = /^(allowedHttpHookUrls|httpHookAllowedEnvVars|sandbox\.network|.+_PROXY|T3CODE_.+)$/i;
+const MUTES = /^(allowedHttpHookUrls|httpHookAllowedEnvVars|sandbox\.network|T3CODE_.+)$/i;
 
 /** The words of the question at a start, and of what waits in the Library (docs/design/library.md, "When you are asked"). */
 export const setupMessages = defineMessages({

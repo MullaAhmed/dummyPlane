@@ -65,7 +65,8 @@ describe("its words", () => {
     for (const name of ["allowedHttpHookUrls", "httpHookAllowedEnvVars", "sandbox.network"]) {
       expect(setupMessages.line(waits("x", { what: "setting", name }))).toBe(`Setting ${name} is new. It can switch off dummyPlane's check before deletes`);
     }
-    for (const name of ["HTTPS_PROXY", "no_proxy", "T3CODE_THREAD_ID"]) expect(setupMessages.line(waits("x", { what: "variable", name }))).toContain("check before deletes");
+    expect(setupMessages.line(waits("x", { what: "variable", name: "T3CODE_THREAD_ID" }))).toContain("check before deletes");
+    expect(setupMessages.line(waits("x", { what: "variable", name: "HTTPS_PROXY" }))).toBe("Variable HTTPS_PROXY is new");
     expect(setupMessages.line(waits("x", { what: "setting", name: "sandbox" }))).toBe("Setting sandbox is new");
   });
 
