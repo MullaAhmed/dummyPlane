@@ -522,8 +522,6 @@ export const agentMessages = defineMessages({
       chatSpawned: (name: string, model: string, note: { why?: string; after?: string } = {}) =>
         `${name} opened beside you, a chat on ${model}${note.why ? ` (${note.why})` : ""}, and gets the task at once.${note.after ? ` ${note.after}` : ""} Its report reaches you as a message: carry on, do not wait for it.`,
       chatMode: (mode: ChatMode, lowered?: ChatMode) => `It works ${MODE_WORDS[mode]}, as you do${lowered ? `, not ${MODE_WORDS[lowered]} as its preset asks: a sub-agent is never looser than its parent` : ""}.`,
-      chatNotYet: (preset: boolean) =>
-        `Not applied to a chat yet: the skills, MCP servers and plugins${preset ? " and instructions of its preset" : " you picked"}. It has what any chat has.`,
       chatElsewhere: (cli: string) => `It is a ${cli} terminal, not a chat: the user sends that level to ${cli}.`,
       brief: (parent: string, task: string) =>
         `[dummyPlane · sub-agent of ${parent}] ${task}\n\nWhen you are done, commit if you changed files, then call report (summary, status): ${parent} reads it.`,

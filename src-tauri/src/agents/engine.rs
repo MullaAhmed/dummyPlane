@@ -847,6 +847,7 @@ mod tests {
                 settings: "C:/data/engine/kits/dp-1/settings.json".into(),
                 prompt: "C:/data/engine/kits/dp-1/prompt.md".into(),
                 plugins: "C:/data/engine/kits/dp-1/skills".into(),
+                mcp: None,
             }],
         };
         assert_eq!(
@@ -866,6 +867,7 @@ mod tests {
                     "settings": "C:/data/engine/kits/dp-1/settings.json",
                     "prompt": "C:/data/engine/kits/dp-1/prompt.md",
                     "plugins": "C:/data/engine/kits/dp-1/skills",
+                    "mcp": null,
                 }],
             })
         );

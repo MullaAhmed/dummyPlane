@@ -7,6 +7,7 @@ import { subagentSettingsStore } from "@/app/subagentSettings";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { sendChatLine } from "@/engine/chatSession";
+import { chatChoices } from "@/engine/together/choices";
 import { shellStore } from "@/engine/roster";
 import { chatChild } from "@/engine/together/spawnChat";
 import { notify } from "@/mission/events";
@@ -58,10 +59,12 @@ describe("spawn_agent from a chat", () => {
     expect(result.error).toBeUndefined();
     expect(result.text).toContain("Robin opened beside you, a chat on");
     expect(result.text).toContain("It works in auto mode, as you do.");
-    expect(result.text).toContain("Not applied to a chat yet");
+    expect(result.text).toContain("review");
     expect(child()).toMatchObject({ agent: "claude", cwd: "C:/code/wt", spawnedBy: "ada", title: "Tests", engine: { model: "opus", mode: "auto" } });
     expect(child().engine!.threadId).not.toBe("t-ada");
     expect(child()).not.toHaveProperty("sessionId");
+    // Its picks go into its kit at its launch.
+    expect(await chatChoices("child", child())).toEqual({ extras: { skills: ["review"], mcpServers: [], plugins: [] } });
     await vi.waitFor(() => expect(sendChatLine).toHaveBeenCalledWith("child", expect.stringContaining("Write the tests"), { by: "agent" }));
     await vi.waitFor(() => expect(isLaunching("child")).toBe(false));
   });

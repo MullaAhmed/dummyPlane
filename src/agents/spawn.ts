@@ -651,9 +651,7 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   // What its spawner gave that the preset's own model made moot: a level, a model named by hand.
   const unused = [rated ? `your level (${outLevel(rated)})` : "", model ? `the model you named (${model})` : ""].filter(Boolean).join(" and ");
   const presetNotes = preset ? [t().presetGets(preset.name, Boolean(chosen?.fromDefault)), presetModel && unused ? t().presetModelWins(unused) : ""] : [];
-  // A chat is told what it did not get, rather than the picks said to be its.
-  const picks = Boolean(preset) || EXTRA_KINDS.some((kind) => (picked[kind]?.length ?? 0) > 0);
-  const gets = chat ? [t().chatMode(chat.mode, chat.lowered), picks ? t().chatNotYet(Boolean(preset)) : ""] : [extrasNote(payload.extras), ...presetNotes, boss ? t().chatElsewhere(AGENTS[payload.agent].label) : ""];
+  const gets = [chat ? t().chatMode(chat.mode, chat.lowered) : "", extrasNote(payload.extras), ...presetNotes, boss && !chat ? t().chatElsewhere(AGENTS[payload.agent].label) : ""];
   const after = [loweredNote, note.after, crossed?.note, ...gets].filter(Boolean).join(" ") || undefined;
   // On another agent than its spawner's, the answer says which: "on Codex gpt-5.6-sol", or "on Codex's own default model".
   const runsOn = presetModel ? modelLabel(presetModel) : across ? runsAcross(routed) : routed.model && modelLabel(routed.model);
