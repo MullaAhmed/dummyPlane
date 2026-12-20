@@ -145,15 +145,18 @@ fn size(folder: &Path) -> u64 {
 }
 
 /// Before a start, with no engine on `home`. An error when the database is gone, empty or none, while a good copy of it
-/// exists or an engine has started here before: the engine would begin an empty one in its place, and say nothing. A
-/// first start cut short may leave an empty file with nothing lost. A copy that cannot be made never stops a start.
+/// exists: the engine would begin an empty one in its place, and say nothing. So too, with no copy, for a file that is
+/// there and is no database, once an engine has started here: before that, a start cut short may have left it, with
+/// nothing lost. A copy that cannot be made never stops a start.
 pub fn take(home: &Path, copies: &Path) -> Result<Taken, String> {
     let database = database(home);
     match is_database(&database) {
         Some(true) => {}
         // Not to be told: the engine says what it finds, and nothing is copied.
         None => return Ok(Taken::default()),
-        Some(false) if good(copies).is_empty() && !copies.join(STARTED).exists() => {
+        Some(false)
+            if good(copies).is_empty() && !(database.exists() && copies.join(STARTED).exists()) =>
+        {
             return Ok(Taken::default());
         }
         Some(false) => {
@@ -595,10 +598,11 @@ mod tests {
         // It started once, with no copy to show for it: the first run, or a disk too full.
         keep(&at.copies, Taken::default());
         assert!(take(&at.home, &at.copies).is_err());
-        fs::remove_file(database(&at.home)).unwrap();
-        assert!(take(&at.home, &at.copies).is_err());
         assert!(offered(&at.copies).is_none());
         anew(&at.home, &at.copies, &at.aside()).unwrap();
+        assert!(take(&at.home, &at.copies).is_ok());
+        // Begun anew, nothing has started on it yet.
+        fs::write(database(&at.home), "").unwrap();
         assert!(take(&at.home, &at.copies).is_ok());
     }
 
