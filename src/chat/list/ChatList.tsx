@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { Archive, ChevronLeft, Ellipsis, Layers, Plus, Search } from "lucide-react";
+import { Archive, ChevronLeft, Ellipsis, FolderGit2, Layers, MessageSquarePlus, Plus, Search } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import type { MenuId } from "@/engine/manage/menu";
 import { keepListed, noSelection, rangeTo, toggle, type Selection } from "@/engine/manage/select";
@@ -109,9 +109,23 @@ export function ChatList({ shown, actions }: { shown: ChatListShown; actions: Ch
                 className="h-8 pl-7 text-(length:--text-ui)"
               />
             </span>
-            <IconButton label={t.newChat} onClick={actions.newChat}>
-              <Plus />
-            </IconButton>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton label={t.startOne}>
+                  <Plus />
+                </IconButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={actions.newChat}>
+                  <MessageSquarePlus />
+                  {t.newChat}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={actions.newWorktreeChat}>
+                  <FolderGit2 />
+                  {t.newWorktreeChat}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </>
         )}
       </header>

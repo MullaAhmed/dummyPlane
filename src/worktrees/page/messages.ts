@@ -21,7 +21,7 @@ const SOURCES: Record<SettingSource, string> = {
   project: "Set for this project",
   everywhere: "As for every project",
   file: "From the project's file",
-  default: "Automatic",
+  default: "",
 };
 
 /** Settings › Worktrees. */
@@ -92,7 +92,7 @@ export const worktreesMessages = defineMessages({
   done: {
     removed: (count: number) => `Removed ${worktrees(count)}. The branches are kept`,
     none: "Nothing was removed",
-    left: (count: number) => `${worktrees(count)} left as they are`,
+    left: (count: number) => (count === 1 ? "1 worktree left as it is" : `${worktrees(count)} left as they are`),
     moved: (worktree: string, count: number) => `${files(count)} of ${worktree} kept in`,
     close: "Close",
   },
@@ -101,11 +101,11 @@ export const worktreesMessages = defineMessages({
     project: "This project",
     everywhere: "Every project",
     base: "Start from",
-    baseHint: "The branch a new worktree starts from",
+    baseHint: "The branch a new worktree is made from",
     automatic: "Automatic",
     automaticIs: (branch: string) => `Automatic (${branch})`,
     prefix: "Before the branch's name",
-    prefixHint: (example: string) => `A new branch is then ${example}`,
+    prefixHint: (example: string) => `A new branch is then called ${example}`,
     source: SOURCES,
     reset: "Use every project's",
     setup: "Commands for a new worktree",

@@ -19,6 +19,8 @@ const t = worktreesMessages.fresh;
 /** The select's value for "the project's default branch": an item's value is never empty. */
 const AUTOMATIC = " automatic";
 
+const sentences = (...parts: string[]) => parts.filter(Boolean).join(". ");
+
 export interface Asked<T> {
   reading: boolean;
   value: T | null;
@@ -75,7 +77,7 @@ export function NewWorktrees({ project, file }: { project: string; file: Asked<P
         <SettingsGroup>
           <SettingRow
             label={t.base}
-            hint={`${t.baseHint}. ${t.source[sources.baseBranch]}`}
+            hint={sentences(t.baseHint, t.source[sources.baseBranch])}
             control={({ id, describedBy }) => (
               <Select value={settings.baseBranch || AUTOMATIC} onValueChange={(next) => save({ baseBranch: next === AUTOMATIC ? "" : next })}>
                 <SelectTrigger id={id} aria-describedby={describedBy} className="w-56">
@@ -118,7 +120,7 @@ function Prefix({ value, source, save }: { value: string; source: string; save: 
   return (
     <SettingRow
       label={t.prefix}
-      hint={`${t.prefixHint(branchFor("fix the sign-in page", { existing: [], prefix: text }))}. ${source}`}
+      hint={sentences(t.prefixHint(branchFor("fix the sign-in page", { existing: [], prefix: text })), source)}
       control={({ id, describedBy }) => (
         <Input id={id} aria-describedby={describedBy} value={text} maxLength={40} spellCheck={false} className="w-56" onChange={(event) => setText(event.target.value)} onBlur={keep} onKeyDown={(event) => event.key === "Enter" && keep()} />
       )}

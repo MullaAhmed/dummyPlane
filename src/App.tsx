@@ -1,3 +1,4 @@
+import { useStore } from "zustand";
 import { useEffect } from "react";
 import { boot } from "@/app/boot";
 import { ArrangeLayoutMenu } from "@/agents/ArrangeLayoutMenu";
@@ -32,6 +33,9 @@ import { useFleetAgent } from "@/fleet/fleetAgent";
 import { useStudio } from "@/studio/studioStore";
 import { troubleshootStore, useTroubleshoot } from "@/shell/troubleshoot";
 import { errorDetail } from "@/lib/errorToast";
+import { FreshChatDialog } from "./worktrees/fresh/FreshChatDialog";
+import { freshStore } from "./worktrees/fresh/freshChat";
+import { SetupApproval } from "./worktrees/fresh/SetupApproval";
 
 /** What asks each dialog again: read by its own boundary, never here, so App does not re-render on each. */
 const usePaletteOpenings = () => usePalette((s) => s.openings);
@@ -39,6 +43,7 @@ const useAccountsOpen = () => useAccounts((s) => s.open);
 const useQuitting = () => useStudio((s) => s.quitting);
 const useUpdateDialogOpen = () => useUpdates((s) => s.dialogOpen);
 const useTroubleshootingOpen = () => useTroubleshoot((s) => s.open);
+const useFreshAsked = () => useStore(freshStore, (s) => s.shown);
 const useFleetAgentAsked = () => useFleetAgent((s) => s.asking);
 
 /** A dialog that failed while open cannot close itself: its flag is cleared, so the next request is a change again. */
@@ -113,6 +118,10 @@ export default function App() {
       </QuietBoundary>
       <QuietBoundary scope="confirmation dialog" useResetKey={usePendingConfirm}>
         <ConfirmDialog />
+      </QuietBoundary>
+      <QuietBoundary scope="worktree dialog" useResetKey={useFreshAsked}>
+        <FreshChatDialog />
+        <SetupApproval />
       </QuietBoundary>
       <QuietBoundary scope="fleet agent dialog" useResetKey={useFleetAgentAsked}>
         <FleetAgentDialog />

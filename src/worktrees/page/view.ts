@@ -60,6 +60,5 @@ export function ignoredOf({ ignored, ignoredCount, ignoredCut }: Offer): Ignored
   return { aside: ignored.filter(({ copy }) => !copy), copies: ignored.filter(({ copy }) => copy), unlisted: ignoredCut ? Math.max(0, ignoredCount - ignored.length) : 0 };
 }
 
-export const fileName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? path;
 /** The folder a worktree's files are kept aside in, as the app names it. */
 export const asideFolder = (keptFolder: string, name: string) => `${keptFolder.replace(/[\\/]+$/, "")}/${name}`.replace(/\\/g, "/");

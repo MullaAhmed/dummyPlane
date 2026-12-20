@@ -17,6 +17,7 @@ import { useLaneOccupant, useLaneOccupied } from "@/shell/lane";
 import { FLOAT_INSET, LANE_RIGHT, LANE_TOP, workArea } from "@/shell/layout";
 import { terminalOf, useNodes } from "@/store/nodes";
 import { ChatView, type ChatDetails } from "./ChatView";
+import { askFresh } from "@/worktrees/fresh/freshChat";
 import { chatViewStore, closeChatView, openChatView, showOnCanvas, useChatView } from "./chatViewStore";
 import { chatWord } from "./chatWord";
 import { ChatList } from "./list/ChatList";
@@ -98,6 +99,9 @@ function NoChat({ menu }: { menu: ReactNode }) {
         <Button type="button" size="sm" onClick={() => void startChat()}>
           <Plus aria-hidden />
           {t.newChat}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" className="text-dp-text-2" onClick={askFresh}>
+          {t.newWorktreeChat}
         </Button>
       </div>
     </section>
