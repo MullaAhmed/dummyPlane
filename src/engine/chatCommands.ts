@@ -1,8 +1,10 @@
 import { nodesStore, terminalOf } from "@/store/nodes";
-import { command } from "./chatSession";
+import { command, ready } from "./chatSession";
 import { chatOf } from "./chatStore";
+import { openStep } from "./chatView";
 import { modelSelection } from "./engine";
 import { activeRun } from "./reducer";
+import type { StepDetail } from "./toolResult";
 
 /**
  * What a person does to a chat besides talking to it: its queue, its model. Each sends one command to the engine, and is
@@ -30,6 +32,12 @@ export async function steerWithQueued(nodeId: string, runId: string): Promise<bo
 
 /** Lets a held queue go on. */
 export const resumeQueue = (nodeId: string) => command(nodeId, { type: "queue.resume" });
+
+/** What a step shows when it is opened, the part the engine held back asked for; null for nothing to show. */
+export function showStep(nodeId: string, id: string): Promise<StepDetail | null> {
+  const live = ready(nodeId);
+  return openStep(live?.session.threadId ?? "", chatOf(nodeId), id, live?.connection ?? null);
+}
 
 /** The model of the chat's next turns: on the node at once, and in the engine once it has the thread. */
 export async function setChatModel(nodeId: string, model: string): Promise<boolean> {

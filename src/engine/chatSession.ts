@@ -223,7 +223,7 @@ function readAgain(session: Session) {
 }
 
 /** The chat can talk: linked, and the engine said what it holds of the thread (before, a send would launch one it has). */
-const ready = (nodeId: string) => {
+export const ready = (nodeId: string) => {
   const session = sessions.get(nodeId);
   const { connection } = engineLink;
   if (chatStore.getState().links[nodeId]?.state !== "ready") return null;

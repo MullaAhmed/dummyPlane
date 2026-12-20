@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
-import { editQueued, moveQueued, removeQueued, resumeQueue, setChatModel, steerWithQueued } from "./chatCommands";
+import { editQueued, moveQueued, removeQueued, resumeQueue, setChatModel, showStep, steerWithQueued } from "./chatCommands";
 import { closeChat, openChat, sendChat } from "./chatSession";
 import { chatOf, chatStore } from "./chatStore";
 import { EngineCallError } from "./connection";
@@ -107,6 +107,18 @@ describe("a message for the work under way", () => {
     connection.streams[0].give({ kind: "event", sequence: 2, event: { type: "run.updated", payload: run(1, "completed") } });
     await sendChat("n1", "And now?", { steer: true });
     expect(last()).toMatchObject({ dispatchMode: { type: "queue_after_active" } });
+  });
+});
+
+describe("a step opened in a chat", () => {
+  it("asks the engine, on the chat's own thread, for what it held back", async () => {
+    await open(run(1, "completed"));
+    const item = { id: "s1", type: "command_execution", input: "ls", output: "a", outputOmitted: true, runId: "run-1", ordinal: 1_000_001, status: "completed" };
+    connection.streams[0].give({ kind: "event", sequence: 2, event: { type: "turn-item.updated", payload: item } });
+    call.mockRejectedValueOnce(new EngineCallError("gone"));
+    // What it shows is `toolResult.ts`'s; here, only who is asked.
+    await showStep("n1", "s1").catch(() => null);
+    expect(call).toHaveBeenLastCalledWith("orchestration.getTurnItem", { threadId: "t1", itemId: "s1" });
   });
 });
 
