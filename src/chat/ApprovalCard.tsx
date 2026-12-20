@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FilePen, ShieldQuestion, SquareTerminal, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { HintedButton } from "@/shell/buttons";
 import { AskCard, Sending } from "./AskCard";
 import { chatMessages } from "./messages";
@@ -38,6 +39,14 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
       ) : (
         <p className="text-xs text-dp-text-2">{t.noWords}</p>
       )}
+      {approval.reason && (
+        <p className={cn("flex items-start gap-1.5 text-xs leading-4", approval.guarded ? "text-dp-text" : "text-dp-text-2")}>
+          {approval.guarded && <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-dp-wait" />}
+          <span data-approval-reason="" className="max-h-32 min-w-0 overflow-y-auto break-words select-text">
+            {approval.guarded ? approval.reason : `${t.reason} ${approval.reason}`}
+          </span>
+        </p>
+      )}
       {(approval.hidden.length > 0 || approval.cut) && (
         <p className="flex items-start gap-1.5 text-xs leading-4 text-dp-text">
           <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-dp-wait" />
@@ -48,9 +57,11 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
         <Button type="button" size="sm" disabled={sending} onClick={() => decide("accept")}>
           {t.allow}
         </Button>
-        <HintedButton size="sm" variant="outline" hint={t.allowChatHint} hintSide="top" disabled={sending} onClick={() => decide("acceptForSession")}>
-          {t.allowChat}
-        </HintedButton>
+        {!approval.guarded && (
+          <HintedButton size="sm" variant="outline" hint={t.allowChatHint} hintSide="top" disabled={sending} onClick={() => decide("acceptForSession")}>
+            {t.allowChat}
+          </HintedButton>
+        )}
         <Button type="button" size="sm" variant="outline" disabled={sending} onClick={() => decide("decline")}>
           {t.deny}
         </Button>

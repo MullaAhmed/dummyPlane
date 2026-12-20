@@ -17,7 +17,7 @@ import { useWorkspaces } from "@/store/workspaces";
 import { SettingsHost, SettingsWorkspace } from "@/settings/SettingsPage";
 import { useSettingsPage } from "@/settings/settingsStore";
 import { ChatWorkspace } from "@/chat/ChatWorkspace";
-import { useChatView } from "@/chat/chatViewStore";
+import { useChatOnScreen } from "@/chat/chatViewStore";
 import { ViewSwitch } from "@/chat/ViewSwitch";
 import { ActivityRail } from "./ActivityRail";
 import { CommandBar } from "./CommandBar";
@@ -41,6 +41,7 @@ import { shellMessages } from "./messages";
 import { PanelSkeleton } from "./PanelSkeleton";
 import { ZoomControl } from "./ZoomControl";
 import { errorDetail } from "@/lib/errorToast";
+import { cn } from "@/lib/utils";
 
 // CodeMirror and its languages load with the first opening, not with the application.
 const CodeWorkspace = lazy(() => import("@/studio/CodeWorkspace").then((m) => ({ default: m.CodeWorkspace })));
@@ -95,8 +96,8 @@ export function ProjectView() {
   // workspace of its own, without them.
   const settingsOpen = useSettingsPage((s) => s.open);
   // The chat view covers the canvas the same way: its bars hide, kept mounted.
-  const chatOpen = useChatView((s) => s.open) && canvas;
-  const covered = settingsOpen || chatOpen;
+  const chatOnScreen = useChatOnScreen();
+  const covered = settingsOpen || chatOnScreen !== null;
   const panelOpen = useAgentsPanel((s) => s.open);
   // The work area's right inset, published beside `--dp-bottom-band`: the activity rail's room, or the lane's while it has an occupant.
   const zones = { [LANE_ROOM_PROPERTY]: `${workArea(useLaneOccupied()).right}px` } as CSSProperties;
@@ -133,13 +134,16 @@ export function ProjectView() {
             ) : outputId !== undefined ? (
               <OutputWorkspace nodeId={outputId} />
             ) : (
-              <Canvas workspaceId={activeId} />
+              // Unseen under the chat view, which is glass and narrower than the window; still there for what goes to an agent.
+              <div className={cn("absolute inset-0", chatOnScreen !== null && "opacity-0")}>
+                <Canvas workspaceId={activeId} />
+              </div>
             )}
           </ErrorBoundary>
           {canvas && !covered && <ToolRail />}
-          {chatOpen && (
+          {chatOnScreen !== null && (
             <ErrorBoundary scope="chat view" fallback={panelCrash}>
-              <ChatWorkspace />
+              <ChatWorkspace nodeId={chatOnScreen} />
             </ErrorBoundary>
           )}
           <ActivityRail />

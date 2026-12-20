@@ -63,6 +63,7 @@ export function ChatComposer(props: Props) {
       <FileChips files={files} remove={removeFile} retry={retryFile} />
       <textarea
         ref={fieldRef}
+        data-chat-field=""
         rows={1}
         value={draft}
         aria-label={t.label(name)}

@@ -1,34 +1,46 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { AGENTS } from "@/agents/catalog";
 import { stateWords } from "@/agents/messages";
+import { terminalOfElement } from "@/canvas/keyboardFocus";
 import { openChat } from "@/engine/chatSession";
+import { isEngineNode } from "@/engine/nodes";
 import { heldBy } from "@/kanban/carriedCards";
 import { DOT_OF_TONE } from "@/nodes/terminal/StatusDot";
 import type { TerminalPayload } from "@/nodes/types";
 import { useLaneOccupied } from "@/shell/lane";
 import { FLOAT_INSET, LANE_TOP, workArea } from "@/shell/layout";
 import { terminalOf, useNodes } from "@/store/nodes";
-import { useWorkspaces } from "@/store/workspaces";
 import { ChatView, type ChatDetails } from "./ChatView";
-import { chatsOf, shownChat, showOnCanvas, useChatView } from "./chatViewStore";
+import { closeChatView, openChatView, showOnCanvas, useChatView } from "./chatViewStore";
 import { chatWord } from "./chatWord";
 import { useChatActions, useChatShown } from "./useChatShown";
 
 /**
- * The chat view of the workspace on screen, in the work area, over its canvas: under the bar, beside the rail and the
- * Agents panel. The canvas stays mounted under it, so its terminals and its place are as they were on the way back.
+ * The chat view of the workspace on screen (`useChatOnScreen`), in the work area: under the bar, beside the rail and the
+ * Agents panel. The canvas stays mounted and unseen under it (ProjectView), so its terminals and its place are as they
+ * were on the way back; what surrounds the view takes the pointer, so that nothing unseen is clicked.
  */
-export function ChatWorkspace() {
-  const workspaceId = useWorkspaces((s) => s.activeId);
-  const asked = useChatView((s) => s.nodeId);
-  const nodes = useNodes((s) => s.nodes);
-  const isClosed = useNodes((s) => s.isClosed);
-  const nodeId = useMemo(() => shownChat(asked, chatsOf(nodes, workspaceId).filter((id) => !isClosed(id))), [asked, nodes, workspaceId, isClosed]);
-  const payload = nodeId === null ? null : terminalOf(nodes[nodeId]);
+export function ChatWorkspace({ nodeId }: { nodeId: string }) {
+  const payload = useNodes((s) => terminalOf(s.nodes[nodeId]));
   const place = workArea(useLaneOccupied());
-  if (nodeId === null || !payload) return null;
+
+  // What gives the canvas the keyboard (Ctrl+Tab, Go to, a row of the Agents panel) goes to an agent: to its chat here
+  // when it has one, else to the canvas, as nothing could be worked on under the view. The floating Settings page has
+  // the same rule (src/settings/SettingsPage.tsx). Not Excalidraw focusing its own container, which it does by itself.
+  useEffect(() => {
+    const onFocusIn = ({ target }: FocusEvent) => {
+      if (!(target instanceof Element) || !target.closest("[data-canvas-view]") || target.matches(".excalidraw")) return;
+      const agent = terminalOfElement(target);
+      if (agent !== null && isEngineNode(agent)) openChatView(agent);
+      else closeChatView();
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
+
+  if (!payload) return null;
   return (
-    <div className="absolute z-20" style={{ top: LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: place.right }}>
+    <div className="absolute inset-0 z-20" style={{ paddingTop: LANE_TOP, paddingBottom: FLOAT_INSET, paddingLeft: FLOAT_INSET, paddingRight: place.right }}>
       <OpenChat key={nodeId} nodeId={nodeId} payload={payload} />
     </div>
   );
@@ -40,8 +52,12 @@ function OpenChat({ nodeId, payload }: { nodeId: string; payload: TerminalPayloa
   const details = useDetails(nodeId, payload);
   // Safe beside the card's own call: the chat is opened once (`@/engine/chatSession`).
   useEffect(() => openChat(nodeId, payload), [nodeId, payload]);
+  // Asked for, it takes the keyboard: the message field, as a terminal gone to does.
+  const field = useRef<HTMLTextAreaElement>(null);
+  const asked = useChatView((s) => s.asked);
+  useEffect(() => field.current?.focus(), [asked]);
   const word = chatWord(shown);
-  return <ChatView agent={payload.agent} state={{ dot: DOT_OF_TONE[word.tone], label: word.label }} folder={payload.cwd} shown={shown} actions={actions} details={details} onShowOnCanvas={() => showOnCanvas(nodeId)} />;
+  return <ChatView agent={payload.agent} state={{ dot: DOT_OF_TONE[word.tone], label: word.label }} folder={payload.cwd} shown={shown} actions={actions} details={details} fieldRef={field} onShowOnCanvas={() => showOnCanvas(nodeId)} />;
 }
 
 /** What the agent said of its work, with the tools every agent has: its steps, the card it holds, its last report. */

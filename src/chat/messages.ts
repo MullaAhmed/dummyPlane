@@ -65,6 +65,8 @@ export const chatMessages = defineMessages({
     allowChat: "Allow for this chat",
     allowChatHint: "Not asked again for this kind of thing in this chat",
     noWords: "The agent has not said what it is for yet",
+    /** Before the agent's own words for why it asks: they are its claim, not dummyPlane's. */
+    reason: "Its reason:",
     cut: "Its middle is left out here: it is very long",
     hidden: (names: readonly string[]) => `It holds characters you cannot see: ${names.join(", ")}`,
   },

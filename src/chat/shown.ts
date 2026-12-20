@@ -20,6 +20,10 @@ export interface ShownApproval {
   hidden: readonly string[];
   /** The sub-agent that asks; absent for the chat's own agent. */
   from?: string;
+  /** Why it is asked: the agent's own words, or dummyPlane's when its guard asks. */
+  reason?: string;
+  /** dummyPlane's guard asks (a delete outside the chat's folder): asked every time, whatever was allowed before. */
+  guarded?: boolean;
 }
 
 /** How a request ended, as its line in the conversation says it. */

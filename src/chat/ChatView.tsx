@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { SquareDashedMousePointer } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ interface Props {
   actions: ChatActions;
   details: ChatDetails;
   onShowOnCanvas: () => void;
+  fieldRef?: RefObject<HTMLTextAreaElement | null>;
   menu?: ReactNode;
 }
 
@@ -34,7 +35,7 @@ interface Props {
  * The same chat, full size: the canvas's card and this are two views of one agent. The head says who and where it
  * stands, the conversation keeps a readable column, and the details stand beside it where there is room for both.
  */
-export function ChatView({ agent, state, folder, shown, actions, details, onShowOnCanvas, menu }: Props) {
+export function ChatView({ agent, state, folder, shown, actions, details, onShowOnCanvas, fieldRef, menu }: Props) {
   const t = useMessages(chatMessages).view;
   const { Icon } = AGENTS[agent];
   const any = details.steps.length > 0 || details.card !== undefined || details.report !== undefined;
@@ -61,7 +62,7 @@ export function ChatView({ agent, state, folder, shown, actions, details, onShow
         </span>
       </header>
       <div className="flex min-h-0 flex-1">
-        <ChatBody shown={shown} actions={actions} roomy />
+        <ChatBody shown={shown} actions={actions} fieldRef={fieldRef} roomy />
         {any && <Details details={details} />}
       </div>
     </section>
