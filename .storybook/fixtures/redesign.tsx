@@ -115,15 +115,15 @@ export function sceneView(apply?: () => void): Fixtures {
   });
 }
 
-/** A play function: the view back where the mock-ups stand, once the app has placed its own on load. */
-export async function placeView() {
+/** A play function: the view back where the mock-ups stand (or at `view`), once the app has placed its own on load. */
+export async function placeView(view: { scrollX: number; scrollY: number; zoom: number } = VIEW) {
   const api = await waitFor(() => {
     const found = canvasStore.getState().api;
     if (!found || found.getSceneElements().length === 0) throw new Error("The canvas is not up yet");
     return found;
   });
   await new Promise((done) => setTimeout(done, 800));
-  api.updateScene({ appState: { scrollX: VIEW.scrollX, scrollY: VIEW.scrollY, zoom: { value: VIEW.zoom as never } } });
+  api.updateScene({ appState: { scrollX: view.scrollX, scrollY: view.scrollY, zoom: { value: view.zoom as never } } });
 }
 
 /* ---------- The mock-ups ---------- */
