@@ -36,6 +36,17 @@ export function onAgentBackground(handler: (event: BackgroundEvent) => void): Pr
   return listen<BackgroundEvent>("agent-background", (event) => handler(event.payload));
 }
 
+/** Mirrors Rust's `WithoutEvent`, at each launch: what of the project's setup it went without, not approved by the user. */
+export interface WithoutEvent {
+  nodeId: string;
+  /** Each thing by its kind and its name, in one sentence; null when it has everything. */
+  line: string | null;
+}
+
+export function onAgentWithout(handler: (event: WithoutEvent) => void): Promise<UnlistenFn> {
+  return listen<WithoutEvent>("agent-without", (event) => handler(event.payload));
+}
+
 /** The dialog a wait was on left the screen with no key typed (`@/agents/answeredDialogs`). */
 export const agentAnswered = (nodeId: string) => call<void>("agent_answered", { nodeId });
 

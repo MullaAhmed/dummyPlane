@@ -146,6 +146,8 @@ export interface TerminalPayload {
   addDirs?: string[];
   /** What its preset names and its latest launch went without (a plugin not installed, a command not on the PATH). */
   presetMissing?: PresetMissing[];
+  /** What of the project's setup its latest launch went without, as the user had not approved it: said in its report. */
+  wentWithout?: string;
   /**
    * The launch settings its latest process started with, kept when it starts (`startSession`). Its process outlives
    * a webview reload, so this is stored with the node: while it runs, a setting changed since (its folder above all)
@@ -575,6 +577,7 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (addDirs.length > 0) payload.addDirs = addDirs;
   const presetMissing = readPresetMissing(r.presetMissing);
   if (presetMissing) payload.presetMissing = presetMissing;
+  if (typeof r.wentWithout === "string" && r.wentWithout) payload.wentWithout = r.wentWithout;
   const launched = readLaunchSettings(r.launched);
   if (launched) payload.launched = launched;
   const engine = readEngineChat(r.engine);

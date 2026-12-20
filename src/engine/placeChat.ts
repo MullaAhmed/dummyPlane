@@ -1,6 +1,7 @@
 import { IN_VIEW } from "@/agents/arrivals";
 import { defaultLaunchOptions, type LaunchOptions } from "@/agents/launchAgent";
 import { nameForNewAgent } from "@/agents/naming";
+import { personMayStart } from "@/agents/personStart";
 import { viewportCenter } from "@/agents/placement";
 import { addTerminal, placeTerminal, type Point } from "@/agents/terminals";
 import { canvasStore } from "@/canvas/canvasStore";
@@ -39,6 +40,8 @@ export async function placeChatOf(
   center: Point,
   given?: { cwd: string; title?: string; threadId?: string; model?: string },
 ): Promise<string | null> {
+  // A thread the engine has already is opened, not started.
+  if (!given?.threadId && !(await personMayStart(workspaceId, ["claude"], given?.cwd))) return null;
   const group = groupAt(canvasStore.getState().frames, center);
   const name = await nameForNewAgent(workspaceId, group?.group.pantheon);
   const options = defaultLaunchOptions(workspaceId);
