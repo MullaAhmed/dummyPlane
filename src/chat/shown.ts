@@ -5,6 +5,7 @@ import type { ChatPhase, QueuedMessage } from "@/engine/reducer";
 import type { Question } from "@/engine/requests";
 import type { SecretAnswer, SecretRequest } from "@/engine/secretRequest";
 import type { StepDetail } from "@/engine/toolResult";
+import type { ChatMode } from "@/nodes/types";
 
 /**
  * What the chat's parts draw and what they ask for, apart from where it comes from: the canvas's card and the chat view
@@ -30,9 +31,6 @@ export interface ShownApproval {
 
 /** How a request ended, as its line in the conversation says it. */
 export type RequestOutcome = "waiting" | "allowed" | "denied" | "unanswered";
-
-/** `auto` judges by itself, `edits` writes files unasked, `asks` asks for everything, `plan` writes nothing. */
-export type ChatMode = "plan" | "asks" | "edits" | "auto";
 
 /** The words of the reply being written, as they come: its row alone follows them, and nothing else is drawn for them. */
 export interface LiveWords {
@@ -66,10 +64,12 @@ export interface ChatShown {
   files: readonly Attachment[];
   /** The model of its next turns. */
   model: string;
-  /** How far it goes without asking, in force now. */
+  /** How far it goes without asking, in force now: a stricter one picked while it works counts at once. */
   mode: ChatMode;
-  /** The one picked while it works: a change in mid-turn would end the turn, so it waits for the next. */
+  /** A looser one picked while it works: it waits for the next turn, as the engine would end this one for it. */
   nextMode?: ChatMode;
+  /** The one the engine has for it: what is looser than this waits while it works. */
+  threadMode: ChatMode;
 }
 
 /** Each is false, or null, when it did not reach the engine: its reason is in `ChatShown.errors`. */

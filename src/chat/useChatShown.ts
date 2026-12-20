@@ -1,6 +1,8 @@
 import { useDeferredValue, useMemo } from "react";
 import { useStore } from "zustand";
 import { approvalText } from "@/engine/approvalText";
+import { chatModeOf, stricter } from "@/engine/chatMode";
+import { setChatMode } from "@/engine/chatModePicker";
 import { answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "@/engine/chatAnswers";
 import { editQueued, moveQueued, removeQueued, resumeQueue, setChatModel, showStep, steerWithQueued } from "@/engine/chatCommands";
 import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
@@ -9,8 +11,12 @@ import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink } from "@/en
 import { rewindable, stepFailed, waitingOn } from "@/engine/chatView";
 import { chatPhase, emptyChat, pendingApprovals, queuedMessages, type ChatState } from "@/engine/reducer";
 import { readStill, wordsOf } from "@/engine/stillChat";
-import type { TerminalPayload } from "@/nodes/types";
+import { shellStore } from "@/engine/roster";
+import { messages } from "@/i18n";
+import { toastError } from "@/lib/errorToast";
+import type { ChatMode, TerminalPayload } from "@/nodes/types";
 import { closeCards } from "./closeCards";
+import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown, LiveWords, RequestOutcome, ShownApproval } from "./shown";
 
 /** How a request ended: one let go unanswered (its run stopped) is neither allowed nor denied. */
@@ -50,6 +56,9 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   const draft = useChatDraft(nodeId);
   const files = useChatFiles(nodeId);
   const threadId = payload.engine?.threadId ?? "";
+  // Read again at each drawing, so with the card and the conversation; the list's row is all there is before that one is read.
+  const threadMode = useStore(shellStore, () => chatModeOf(nodeId));
+  const modes = modesShown(threadMode, payload.engine?.next);
   // After the letter itself is drawn: in a long chat, every message of the person's is drawn again for the first one.
   const writes = useDeferredValue(draft.trim() !== "" || files.length > 0);
   const facts = useMemo(() => {
@@ -69,7 +78,13 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
       errors: chat.errors,
     };
   }, [chat, threadId, writes]);
-  return { name, link, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", mode: "asks", ...facts };
+  return { name, link, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", ...modes, ...facts };
+}
+
+/** A stricter choice counts at once, whatever the engine still has; a looser one stands beside the one in force. */
+export function modesShown(threadMode: ChatMode, next: ChatMode | undefined): Pick<ChatShown, "mode" | "nextMode" | "threadMode"> {
+  if (next === undefined || next === threadMode) return { mode: threadMode, threadMode };
+  return stricter(threadMode, next) === next ? { mode: next, threadMode } : { mode: threadMode, nextMode: next, threadMode };
 }
 
 /** What the chat's parts ask for, sent to the engine. The same object for as long as the chat's node and payload are. */
@@ -85,7 +100,13 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       removeFile: (id) => removeFile(nodeId, id),
       stop: () => void stopChat(nodeId),
       setModel: (model) => void setChatModel(nodeId, model),
-      setMode: () => undefined,
+      setMode: (mode) => {
+        const t = messages(chatMessages).mode;
+        setChatMode(nodeId, mode).then(
+          (done) => void (done || toastError(t.failed)),
+          (error: unknown) => toastError(t.failed, { error }),
+        );
+      },
       answer: (approvalId, decision) => answerChat(nodeId, approvalId, decision),
       answerQuestion: (requestId, answers) => answerQuestion(nodeId, requestId, answers),
       dismissQuestion: (requestId) => dismissQuestion(nodeId, requestId),

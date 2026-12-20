@@ -74,6 +74,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
                 model={shown.model}
                 mode={shown.mode}
                 nextMode={shown.nextMode}
+                threadMode={shown.threadMode}
                 setDraft={actions.setDraft}
                 send={actions.send}
                 attach={actions.attach}

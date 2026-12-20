@@ -20,7 +20,7 @@ export const shownOf = (extra: Partial<ChatShown> = {}): ChatShown => ({
   draft: "",
   files: [],
   model: MODEL_CHOICES[0].model,
-  mode: "auto",
+  mode: "auto", threadMode: "auto",
   ...extra,
 });
 

@@ -5,7 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadio
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { chatMessages } from "./messages";
-import type { ChatMode } from "./shown";
+import type { ChatMode } from "@/nodes/types";
 
 /** From the one that asks nothing to the one that does nothing, as a person reads down a list of how far it may go. */
 const MODES: readonly ChatMode[] = ["auto", "edits", "asks", "plan"];
@@ -13,9 +13,10 @@ const MODES: readonly ChatMode[] = ["auto", "edits", "asks", "plan"];
 /**
  * How far the chat goes without asking. Each says what it does, and Auto what it still asks for and what it does not
  * see: it is the one a new chat starts in, and nobody should learn that from what it did. Full access is not offered.
- * `next`: picked while it worked, it stands beside the one in force until the turn is over.
+ * While it works, one looser than the engine has for it (`threadMode`) waits for the next turn: the list says which, and
+ * `next`, once picked, stands beside the one in force until then.
  */
-export const ModeChoice = memo(function ModeChoice({ mode, next, works, setMode }: { mode: ChatMode; next?: ChatMode; works: boolean; setMode: (mode: ChatMode) => void }) {
+export const ModeChoice = memo(function ModeChoice({ mode, next, threadMode, works, setMode }: { mode: ChatMode; next?: ChatMode; threadMode: ChatMode; works: boolean; setMode: (mode: ChatMode) => void }) {
   const t = useMessages(chatMessages).mode;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -43,12 +44,19 @@ export const ModeChoice = memo(function ModeChoice({ mode, next, works, setMode 
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="w-80">
-        <DropdownMenuLabel>{works ? t.hintNext : t.hint}</DropdownMenuLabel>
+        <DropdownMenuLabel>{t.hint}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={waits ?? mode} onValueChange={(picked) => setMode(picked as ChatMode)}>
           {MODES.map((one) => (
             <DropdownMenuRadioItem key={one} value={one} data-mode={one} className="items-start">
               <span className="flex min-w-0 flex-col gap-0.5">
-                <span>{t.names[one]}</span>
+                <span className="flex items-baseline gap-2">
+                  {t.names[one]}
+                  {works && MODES.indexOf(one) < MODES.indexOf(threadMode) && (
+                    <span data-later="" className="text-xs text-dp-text-2">
+                      {t.later}
+                    </span>
+                  )}
+                </span>
                 {t.does[one].map((line) => (
                   <span key={line} className="text-xs leading-4 text-dp-text-2">
                     {line}

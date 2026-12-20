@@ -134,8 +134,8 @@ export const chatMessages = defineMessages({
   mode: {
     label: "Permissions",
     hint: "What it does without asking",
-    /** While it works: the same, and when a pick counts. */
-    hintNext: "What it does without asking, from its next turn",
+    /** Beside a looser mode than the one it works in: a stricter one counts at once. */
+    later: "From its next turn",
     then: (now: string, next: string) => `${now}, then ${next} from its next turn`,
     names: { auto: "Auto", edits: "Edit files", asks: "Ask first", plan: "Plan only" },
     does: {
