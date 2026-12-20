@@ -4,6 +4,7 @@ import "@/app/assetPath";
 import "./preview.css";
 import type { Preview } from "@storybook/react-vite";
 import { toast } from "sonner";
+import { sb } from "storybook/test";
 import { openAccounts } from "@/accounts/store";
 import { resetTellings } from "@/agents/agentChanges";
 import { BUILT_IN_GROUNDS, DEFAULT_GROUND, PLAIN_GROUND } from "@/app/ground";
@@ -19,6 +20,10 @@ import { applyFixtures, exampleProjects, type Fixtures } from "./fixtures";
 import { fails, LEFT, releaseHeld, resetIpc, takeSceneReads } from "./mocks/ipc";
 import { resetStores } from "./mocks/zustand";
 import { followPage, framingGlobals } from "./pageLook";
+
+// The browser's stories stand on a made engine (fixtures/browser.tsx): spied on, the real code unless a story says.
+sb.mock(import("../src/engine/browser/live.ts"), { spy: true });
+sb.mock(import("../src/engine/browser/access.ts"), { spy: true });
 
 document.documentElement.lang = "en";
 // What main.tsx does first: the stores write the palette and the ground on <html> from now on.
