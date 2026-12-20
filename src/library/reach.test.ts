@@ -128,7 +128,7 @@ describe("what agents can reach", () => {
   });
 
   it("has only the person's own launches stop to ask", () => {
-    // An agent's start, a mission's, the Decider's, a Resume, an Undo and a wake go without what waits: none of them asks.
+    // An agent's start, a mission's, the Decider's, an Undo and a wake go without what waits: none of them asks.
     const using = (name: RegExp) => [...files].filter((file) => name.test(textOf(file))).sort();
     expect(using(/\baskBeforeStart\(/)).toEqual(["agents/personStart.ts"]);
     expect(using(/\bpersonMayStart\(/)).toEqual([
@@ -138,7 +138,20 @@ describe("what agents can reach", () => {
       "agents/terminals.ts",
       "engine/placeChat.ts",
       "fleet/fleets.ts",
+      "nodes/terminal/restartByHand.ts",
       "suggestions/analyst.ts",
+    ]);
+    // A Resume or a Restart asks at the person's own presses: the terminal's menu and the palette, its card, "Resume all", after a folder
+    // move or a changed launch setting, and a Fleet's "Try again". The restarts those make by themselves ask nothing.
+    expect(using(/\b(restartByHand|mayRestart)\(/)).toEqual([
+      "agents/ResumeAllToast.tsx",
+      "canvas/folderMove.ts",
+      "canvas/launchRestart.ts",
+      "commands/catalog/current.ts",
+      "nodes/fleet/ToolsUnavailable.tsx",
+      "nodes/terminal/ResumeCard.tsx",
+      "nodes/terminal/restartByHand.ts",
+      "plugins/pluginRestart.ts",
     ]);
     // What an agent opens goes by these, which ask nothing.
     for (const file of ["agents/spawn.ts", "engine/together/spawnChat.ts", "autonomy/decider.ts", "mission/manager.ts", "nodes/terminal/session.ts"]) {

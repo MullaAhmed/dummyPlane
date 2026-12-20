@@ -237,10 +237,11 @@ Claude Code takes its settings files up while it runs, and an agent can write it
   more than yours does (its mode, its sandbox's network and folders), or cannot be read, unless the app passes a mode that outranks
   the project's at every start.
 
-**Who is asked.** Only your own starts ask: the rail, the menus, a copy, a new group, a Fleet, a chat, and a Resume or a Restart you
-press. The question comes before anything is placed, and Cancel places nothing. An Undo, a wake, a mission, an agent's agent and an
-agent's own restart never ask: they go without. Whatever the question answered, the start looks at the files again and holds what is
-not approved by then.
+**Who is asked.** Only your own starts ask: the rail, the menus, a copy, a new group, a Fleet, a chat, and a Resume or a Restart you press
+yourself (the terminal's menu, its card, the palette, "Resume all"). The question comes before anything is placed or started: once for all
+the agents of a folder and a program, for "Resume all" before the first of them, and Cancel starts none of those. An Undo, a wake, a mission
+and an agent's own start or restart never ask: they go without. Whatever the question answered, the start looks at the files again and holds what
+is not approved by then.
 
 **A start nobody is asked about, without something that may refuse a call,** goes on, and says it first. Whether it should wait for you
 instead is one rule in one place (`UNCHECKED` in `library/hold.rs`), the same for terminals and chats. What you started without once is

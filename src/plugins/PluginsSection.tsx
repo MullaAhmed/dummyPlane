@@ -287,7 +287,7 @@ function StaleAgents({ cli }: { cli: PluginCli }) {
         <span className="block text-xs text-dp-text-3">{t.restartHint}</span>
       </p>
       {idle.length > 0 && (
-        <Button type="button" variant="outline" size="sm" data-restart-idle onClick={() => restartIdle(idle)}>
+        <Button type="button" variant="outline" size="sm" data-restart-idle onClick={() => void restartIdle(idle)}>
           {t.restartIdle(idle.length)}
         </Button>
       )}

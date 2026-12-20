@@ -10,8 +10,8 @@ const programOf = (agent: AgentId) => PROGRAMS.find((program) => program === age
 /**
  * Whether the agents the person starts, in `cwd` (the workspace's folder when left out), may start: false when they gave
  * up at the question on what others wrote in the project's setup. For the person's own launches alone, before anything is
- * placed: an agent's, a mission's, an Undo, a Resume and a wake never ask. Those go without what waits, as Rust has them
- * do whatever is answered here.
+ * placed, a Resume or a Restart by hand included (`nodes/terminal/restartByHand.ts`): an agent's, a mission's, an Undo and
+ * a wake never ask. Those go without what waits, as Rust has them do whatever is answered here.
  */
 export async function personMayStart(workspaceId: string, agents: readonly AgentId[], cwd = workspaceFolder(workspaceId)): Promise<boolean> {
   const projectId = projectOfWorkspace(workspaceId);
