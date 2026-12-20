@@ -135,6 +135,8 @@ describe("the states", () => {
     turns(checkpoint(1));
     await draw();
     expect(host.textContent).toContain("Not connected to the engine");
+    // Nothing to try while it is not: no button that would do nothing.
+    expect(button("Try again")).toBeUndefined();
     engine.all.mockResolvedValue(ok(PATCH));
     await act(async () => chatStore.setState({ links: { n: { state: "ready" } } }));
     expect(cells()).toHaveLength(5);

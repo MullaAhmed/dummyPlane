@@ -105,7 +105,8 @@ function Detail({ pull, actions }: { pull: PickedPull; actions: PullsActions }) 
           place="band"
           title={pull.problem.reason === "not-connected" ? t.notConnected : t.failed}
           error={pull.problem.message || undefined}
-          action={{ label: t.retry, onClick: actions.retry }}
+          // Not connected, there is nothing to try: it is read by itself once back.
+          action={pull.problem.reason === "not-connected" ? undefined : { label: t.retry, onClick: actions.retry }}
         />
       )}
       <Checks pull={pull} actions={actions} />
@@ -131,7 +132,8 @@ function Checks({ pull, actions }: { pull: PickedPull; actions: PullsActions }) 
   return (
     <>
       <Heading summary={parts.join(", ") || (checks.length === 0 ? t.noChecks : "")} />
-      {pull.approvals > 0 && <p className="px-3 pb-2 text-xs text-dp-text-2">{t.workflows(pull.approvals)}</p>}
+      {/* Said only where it adds to the checks that say so themselves. */}
+      {pull.approvals > sum.needsApproval.length && <p className="px-3 pb-2 text-xs text-dp-text-2">{t.workflows(pull.approvals)}</p>}
       <ul className="px-1 pb-2">
         {ordered(checks).map((check, i) => (
           <Check key={`${check.name}\n${i}`} check={check} onOpen={actions.open} />

@@ -117,7 +117,7 @@ function Body({ shown, actions, files, file, onPick }: BodyProps) {
   if (shown.state === "reading") return <EmptyState grace>{t.reading}</EmptyState>;
   if (shown.state === "failed") {
     const offline = shown.problem?.reason === "not-connected";
-    return <InlineProblem title={offline ? t.notConnected : t.failed} error={offline ? undefined : shown.problem?.message} action={{ label: t.retry, onClick: actions.refresh }} />;
+    return <InlineProblem title={offline ? t.notConnected : t.failed} error={offline ? undefined : shown.problem?.message} action={offline ? undefined : { label: t.retry, onClick: actions.refresh }} />;
   }
   if (!file) {
     if (shown.spacesOnly)
