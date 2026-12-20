@@ -34,6 +34,9 @@ export interface Offer {
   head: string | null;
   /** False when nothing was ever committed on the branch: not to be called merged. */
   committed: boolean;
+  /** What a build makes again (`node_modules/`, `target/`): it goes with the worktree. Sized by `worktreeRebuildable`. */
+  rebuildable: string[];
+  rebuildableCount: number;
   /** To show before a removal, each by name and size: the kept ones first. */
   ignored: Ignored[];
   ignoredCount: number;
@@ -41,6 +44,16 @@ export interface Offer {
   ignoredCut: boolean;
   /** Empty: the worktree may be removed. */
   reasons: Reason[];
+}
+
+export interface Rebuildable {
+  /** The largest first, 200 at most. */
+  entries: { path: string; bytes: number; atLeast: boolean }[];
+  count: number;
+  /** Of all of them, listed or not. */
+  bytes: number;
+  /** The walk was cut in time: `bytes` or more. */
+  atLeast: boolean;
 }
 
 export interface Offers {
@@ -98,6 +111,9 @@ export const worktreeOffers = async (project: string, base: string) => call<Offe
 /** The person's click on `chosen`, offers as they were shown, and nothing else: no tool of an agent reaches it. */
 export const worktreeRemove = async (project: string, base: string, chosen: Offer[]) =>
   call<Removal>("worktrees_remove", { project, base: base || null, known: await knownNow(project), chosen });
+
+/** The room a removal of this worktree frees, read after the offers: it walks the folders, so it may take seconds. */
+export const worktreeRebuildable = (project: string, worktree: string) => call<Rebuildable>("worktrees_rebuildable", { project, worktree });
 
 /** The project's local branches, the default one marked. */
 export const worktreeBranches = (project: string) => call<BranchRef[]>("worktrees_branches", { project });
