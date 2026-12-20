@@ -3,6 +3,7 @@ import type { ChatGroup, ListChat } from "@/engine/manage/chat";
 import type { MenuItem } from "@/engine/manage/menu";
 import type { TextRange } from "@/engine/manage/search";
 import type { ChatSections, ListedRow } from "./listView";
+import type { RowPull } from "./rowPull";
 
 /** What a search found: the chats by their title, then those whose messages hold the words. */
 export interface FoundChats {
@@ -32,6 +33,8 @@ export interface ChatListShown {
   menuOf: (ids: readonly string[]) => MenuItem[];
   /** How many of them have a card on a canvas, which goes with them when they are deleted. */
   cardsOf: (ids: readonly string[]) => number;
+  /** By chat id: the pull request of those that have one. */
+  pulls?: Readonly<Record<string, RowPull>>;
 }
 
 export interface ChatListActions {

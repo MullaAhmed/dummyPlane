@@ -61,6 +61,13 @@ export const outputSource: AnchorRule = (element) => {
   return record?.kind === "output" ? record.payload.source : null;
 };
 
+/** A chat's browser (src/nodes/browser): attached to that chat's card. */
+export const browserChat: AnchorRule = (element) => {
+  if (nodeKindOf(element) !== "browser") return null;
+  const record = nodesStore.getState().nodes[element.id];
+  return record?.kind === "browser" ? record.payload.chatId : null;
+};
+
 /**
  * A quick note (src/nodes/note): kept beside the terminal or Fleet it was
  * written for, its host, whose id its element keeps in `customData.note.of`.
@@ -92,11 +99,12 @@ export const missionAnchor: AnchorRule = (element, scene) => {
 
 /**
  * An item that goes into its anchor's group with it, a member of the frame: an output an agent showed, a board it
- * opened (open_board marks it `attachedTo` its caller). A quick note stays in no frame, beside its host (`beside`).
+ * opened (open_board marks it `attachedTo` its caller), a chat's browser. A quick note stays in no frame, beside its
+ * host (`beside`).
  */
 export function isGroupItem(element: ExcalidrawElement): boolean {
   const kind = nodeKindOf(element);
-  return kind === "output" || kind === "kanban";
+  return kind === "output" || kind === "kanban" || kind === "browser";
 }
 
 /**
@@ -112,7 +120,7 @@ export function groupItemAnchors(elements: readonly ExcalidrawElement[]): (eleme
 }
 
 /** Every rule; the first that names a live element wins: a board a Fleet's mission runs on is the Fleet's, whichever agent opened it. */
-export const ANCHOR_RULES: readonly AnchorRule[] = [missionAnchor, markedAnchor, outputSource, noteHost];
+export const ANCHOR_RULES: readonly AnchorRule[] = [missionAnchor, markedAnchor, outputSource, browserChat, noteHost];
 
 /** `customData` key of an output, a board or a drawing the user took out of its agent's group frame (`withKeptOutMarked`). */
 const KEPT_OUT = "keptOut";

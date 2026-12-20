@@ -340,7 +340,23 @@ export interface OutputPayload {
   zoom?: number;
 }
 
-export type NodePayload = TerminalPayload | FleetPayload | KanbanPayload | FilePayload | OutputPayload | NotePayload;
+/** Content of a browser node (src/nodes/browser): whose browser it is. Its tabs are the engine's. */
+export interface BrowserPayload {
+  /** The chat's card: its node id. */
+  chatId: string;
+  /** The tab it showed last, by its title or address: what the node is called before the engine is asked. */
+  title?: string;
+}
+
+export type NodePayload = TerminalPayload | FleetPayload | KanbanPayload | FilePayload | OutputPayload | NotePayload | BrowserPayload;
+
+/** Reads a stored browser payload; null without its chat. */
+export function readBrowserPayload(raw: unknown): BrowserPayload | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { chatId, title } = raw as Record<string, unknown>;
+  if (typeof chatId !== "string" || !chatId) return null;
+  return { chatId, ...(typeof title === "string" && title ? { title } : {}) };
+}
 
 /** Reads a stored output payload; null without content. */
 export function readOutputPayload(raw: unknown): OutputPayload | null {

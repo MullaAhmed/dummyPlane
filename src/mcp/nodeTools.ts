@@ -13,6 +13,7 @@ import { subagentAbout, subagentAnswer, subagentType } from "@/nodes/subagent/ti
 import { agentScreen, onScreen } from "@/engine/together/screen";
 import { COMPONENT_NAMES } from "@/openui/detect";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
+import { editMessages } from "./editMessages";
 import { refused, said, type ToolResult } from "./agentTools";
 import { agentMessages } from "./messages";
 import { readGroupNode, readNoteNode } from "./nodeEdits";
@@ -213,6 +214,8 @@ export async function readNodeTool(args: Record<string, unknown>, callerId = "")
       return readNoteNode(parsed.id, record.payload.text, record.workspaceId);
     case "file":
       return said(r.file(record.payload.path));
+    case "browser":
+      return said(messages(editMessages).nodes.read.browser(nodeNameOf(nodesStore.getState().nodes[record.payload.chatId])));
     case "kanban": {
       const { columns, cards } = record.payload;
       const board = columns.map((c) => `## ${c.title}\n${c.cardIds.map((id) => `- ${cards[id]?.title ?? id}${cards[id]?.notes ? `: ${cards[id].notes}` : ""}`).join("\n")}`);
