@@ -1,5 +1,7 @@
 import { createStore, useStore } from "zustand";
+import type { Getting } from "./getting";
 import { emptyChat, type ChatState } from "./reducer";
+import type { Sending, SentMessage } from "./sentMessages";
 
 /** How a chat's link to the engine stands, apart from what the chat says (`ChatState`). */
 export type ChatLink =
@@ -9,6 +11,10 @@ export type ChatLink =
   | { state: "reconnecting" }
   /** The engine is not where dummyPlane looks for it: `path`, from `engine_start`'s `engine-missing:` error. */
   | { state: "missing"; path: string }
+  /** This PC gets the engine, once for each version: downloaded, then checked and put in place. `share` is 0 to 1. */
+  | ({ state: "getting" } & Getting)
+  /** It could not be got: `reason`, in words. Nothing goes on until the person tries again (`retryChat`). */
+  | { state: "getFailed"; reason: string }
   | { state: "error"; message: string };
 
 interface ChatsState {
@@ -17,19 +23,25 @@ interface ChatsState {
   links: Record<string, ChatLink>;
   /** What is written in each chat's field and not sent: kept while the node is off screen (a workspace switch unmounts it). */
   drafts: Record<string, string>;
+  /** What was sent from each field and the engine does not hold yet, with what came back from there (`./sentMessages.ts`). */
+  outbox: Record<string, { returned?: SentMessage; sent: readonly SentMessage[] }>;
   update: (nodeId: string, change: (chat: ChatState) => ChatState) => void;
   setLink: (nodeId: string, link: ChatLink) => void;
   setDraft: (nodeId: string, text: string) => void;
+  setSending: (nodeId: string, sending: Sending) => void;
   drop: (nodeId: string) => void;
 }
 
 const CONNECTING: ChatLink = { state: "connecting" };
 const without = <T>(record: Record<string, T>, id: string) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== id));
 
+const withText = (drafts: Record<string, string>, nodeId: string, text: string) => (text ? { ...drafts, [nodeId]: text } : without(drafts, nodeId));
+
 export const chatStore = createStore<ChatsState>()((set) => ({
   chats: {},
   links: {},
   drafts: {},
+  outbox: {},
   update: (nodeId, change) =>
     set((s) => {
       const before = s.chats[nodeId] ?? emptyChat;
@@ -37,11 +49,23 @@ export const chatStore = createStore<ChatsState>()((set) => ({
       return after === before ? s : { chats: { ...s.chats, [nodeId]: after } };
     }),
   setLink: (nodeId, link) => set((s) => ({ links: { ...s.links, [nodeId]: link } })),
-  setDraft: (nodeId, text) => set((s) => ({ drafts: text ? { ...s.drafts, [nodeId]: text } : without(s.drafts, nodeId) })),
-  drop: (nodeId) => set((s) => ({ chats: without(s.chats, nodeId), links: without(s.links, nodeId), drafts: without(s.drafts, nodeId) })),
+  setDraft: (nodeId, text) => set((s) => ({ drafts: withText(s.drafts, nodeId, text) })),
+  setSending: (nodeId, { field, sent }) =>
+    set((s) => ({
+      drafts: withText(s.drafts, nodeId, field.text),
+      outbox: field.returned || sent.length > 0 ? { ...s.outbox, [nodeId]: { returned: field.returned, sent } } : without(s.outbox, nodeId),
+    })),
+  drop: (nodeId) => set((s) => ({ chats: without(s.chats, nodeId), links: without(s.links, nodeId), drafts: without(s.drafts, nodeId), outbox: without(s.outbox, nodeId) })),
 }));
 
 export const chatOf = (nodeId: string): ChatState => chatStore.getState().chats[nodeId] ?? emptyChat;
+
+/** A chat's field and what was sent from it, as `./sentMessages.ts` takes them. */
+export function sendingOf(nodeId: string): Sending {
+  const { drafts, outbox } = chatStore.getState();
+  const { returned, sent } = outbox[nodeId] ?? { sent: [] };
+  return { field: { text: drafts[nodeId] ?? "", ...(returned ? { returned } : {}) }, sent };
+}
 
 export function useChat(nodeId: string): ChatState {
   return useStore(chatStore, (s) => s.chats[nodeId] ?? emptyChat);

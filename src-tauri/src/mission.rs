@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 mod agent_worktree;
 mod skills;
-mod warm;
+pub(crate) mod warm;
 pub use agent_worktree::{MADE_BY, Made, make};
 pub use skills::Selection;
 use warm::Filling;

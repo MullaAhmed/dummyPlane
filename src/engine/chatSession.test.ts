@@ -272,6 +272,44 @@ describe("openChat", () => {
     expect(mocks.engineBindChat).not.toHaveBeenCalled();
   });
 
+  it("says how far the engine is while it is being got, then that the chat connects", async () => {
+    const { engineGetting } = await import("./getting");
+    const engine = deferred<FakeConnection>();
+    mocks.ensureEngine.mockReturnValue(engine.promise);
+    session.openChat("n1", PAYLOAD);
+    engineGetting.setState({ now: { step: "download", share: 0.4 } });
+    expect(link()).toEqual({ state: "getting", step: "download", share: 0.4 });
+    // A chat opened meanwhile reads the same.
+    session.openChat("n2", PAYLOAD);
+    expect(link("n2")).toEqual({ state: "getting", step: "download", share: 0.4 });
+    expect(activities.agentActivityStore.getState().activities.n1).toBeUndefined();
+    engineGetting.setState({ now: null });
+    expect(link()).toEqual({ state: "connecting" });
+    const connection = new FakeConnection();
+    engine.resolve(connection);
+    await vi.waitFor(() => expect(connection.streams.length).toBeGreaterThan(0));
+  });
+
+  it("says in words why the engine could not be got, and waits for Try again", async () => {
+    for (const [why, words] of [
+      ["offline", "This PC is offline, or cannot reach GitHub"],
+      ["refused 404", "The download was refused (404)"],
+      ["cut", "The download was cut"],
+      ["wrong", "What came was not the engine: it was deleted"],
+      ["room 1164", "There is not enough room on the disk: it needs 1164 MB"],
+      ["disk C:/x: denied", "It could not be written on the disk: C:/x: denied"],
+      ["something new", "something new"],
+    ]) {
+      mocks.ensureEngine.mockRejectedValueOnce(`engine-fetch: ${why}`);
+      session.retryChat("n1", PAYLOAD);
+      await vi.waitFor(() => expect(link()).toEqual({ state: "getFailed", reason: words }));
+    }
+    const calls = mocks.ensureEngine.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 1_200));
+    expect(mocks.ensureEngine).toHaveBeenCalledTimes(calls);
+    expect(statuses.terminalStatusStore.getState().statuses.n1).toEqual({ state: "stopped" });
+  });
+
   it("sets the link to error, with the engine's words, for any other failure", async () => {
     mocks.ensureEngine.mockRejectedValue(new Error("engine-failed: port in use"));
     session.openChat("n1", PAYLOAD);
@@ -530,7 +568,7 @@ describe("stopChat", () => {
     await session.stopChat("n1");
 
     expect(connection.dispatches("run.interrupt")).toEqual([
-      { type: "run.interrupt", commandId: expect.any(String), threadId: "t1", runId: "run:t1:ordinal:1" },
+      { type: "run.interrupt", commandId: expect.any(String), threadId: "t1", runId: "run:t1:ordinal:1", holdQueue: true },
     ]);
     expect(chatPhase(chat())).toBe("stopping");
 

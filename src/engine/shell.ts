@@ -3,6 +3,8 @@
  * where it stands without following its thread. Read defensively, as the thread stream is (`./reducer.ts`).
  */
 
+import type { Raw } from "./reducer";
+
 /** One chat of the list: the fields dummyPlane reads of the engine's row. */
 export interface ChatRow {
   id: string;
@@ -23,13 +25,17 @@ export interface Shell {
   /** Items at or under it are in the rows already. -1 until the first full list came. */
   sequence: number;
   rows: Readonly<Record<string, ChatRow>>;
+  /** The engine's whole row of each of them, by thread id: its pin, snooze, tags, pull requests, who started it. */
+  records: Readonly<Record<string, Raw>>;
+  /** The same for the archived ones the engine told of; none is in `rows`. */
+  archived: Readonly<Record<string, Raw>>;
   /** A change came for a chat that is not here: something was missed, and the whole list must be read again. */
   missed: boolean;
 }
 
-export const emptyShell: Shell = { sequence: -1, rows: {}, missed: false };
+export const emptyShell: Shell = { sequence: -1, rows: {}, records: {}, archived: {}, missed: false };
 
-type Rec = Record<string, unknown>;
+type Rec = Raw;
 const rec = (value: unknown): Rec | undefined => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Rec) : undefined);
 const str = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
@@ -69,7 +75,7 @@ function readRow(before: ChatRow | undefined, raw: Rec): ChatRow {
   return before && sameRow(before, row) ? before : row;
 }
 
-const without = (rows: Shell["rows"], id: string): Shell["rows"] => (id in rows ? Object.fromEntries(Object.entries(rows).filter(([key]) => key !== id)) : rows);
+const without = <T>(rows: Readonly<Record<string, T>>, id: string): Readonly<Record<string, T>> => (id in rows ? Object.fromEntries(Object.entries(rows).filter(([key]) => key !== id)) : rows);
 
 /** A full list takes the place of the one held, even a newer one: the engine is the one that knows. */
 function fromList(shell: Shell, item: Rec): Shell {
@@ -77,15 +83,18 @@ function fromList(shell: Shell, item: Rec): Shell {
   // The second list holds the projects' details alone, its chats left empty.
   if (!list || !Array.isArray(list.threads) || item.resolvedRepositoryIdentityRoots !== undefined) return shell;
   const rows: Record<string, ChatRow> = {};
+  const records: Record<string, Raw> = {};
   for (const value of list.threads) {
     const raw = rec(value);
     const id = str(raw?.id);
-    if (raw && id) rows[id] = readRow(shell.rows[id], { ...EMPTY_FIELDS, ...raw });
+    if (!raw || !id) continue;
+    rows[id] = readRow(shell.rows[id], { ...EMPTY_FIELDS, ...raw });
+    records[id] = raw;
   }
   const ids = Object.keys(rows);
   const before = Object.keys(shell.rows);
   const same = ids.length === before.length && ids.every((id, at) => id === before[at] && rows[id] === shell.rows[id]);
-  return { sequence: typeof list.snapshotSequence === "number" ? list.snapshotSequence : -1, rows: same ? shell.rows : rows, missed: false };
+  return { sequence: typeof list.snapshotSequence === "number" ? list.snapshotSequence : -1, rows: same ? shell.rows : rows, records, archived: shell.archived, missed: false };
 }
 
 /** Every field the engine can leave out of a whole row, at rest: a row it sends whole keeps nothing of the one before. */
@@ -98,8 +107,9 @@ export function applyShellItem(shell: Shell, value: unknown): Shell {
   if (item.kind === "snapshot") return fromList(shell, item);
   const { sequence } = item;
   if (typeof sequence !== "number" || sequence <= shell.sequence) return shell;
-  const at = (rows: Shell["rows"]): Shell => ({ ...shell, sequence, rows });
+  const at = (rows: Shell["rows"], more: Partial<Shell> = {}): Shell => ({ ...shell, ...more, sequence, rows });
   const active = item.location === "active";
+  const { records, archived } = shell;
   switch (item.kind) {
     case "cursor":
       return at(shell.rows);
@@ -107,23 +117,24 @@ export function applyShellItem(shell: Shell, value: unknown): Shell {
       const raw = rec(item.thread);
       const id = str(raw?.id);
       if (!raw || !id) return shell;
-      if (!active) return at(without(shell.rows, id));
+      if (!active) return at(without(shell.rows, id), { records: without(records, id), archived: { ...archived, [id]: raw } });
       const row = readRow(shell.rows[id], { ...EMPTY_FIELDS, ...raw });
-      return at(row === shell.rows[id] ? shell.rows : { ...shell.rows, [id]: row });
+      return at(row === shell.rows[id] ? shell.rows : { ...shell.rows, [id]: row }, { records: { ...records, [id]: raw }, archived: without(archived, id) });
     }
     case "thread.patched": {
       const id = str(item.threadId);
       const patch = rec(item.patch);
       if (!id || !patch) return shell;
-      if (!active) return at(without(shell.rows, id));
+      const known = records[id] ?? archived[id];
+      if (!active) return at(without(shell.rows, id), { records: without(records, id), archived: known ? { ...archived, [id]: { ...known, ...patch } } : archived });
       const before = shell.rows[id];
       if (!before) return { ...shell, missed: true };
       const row = readRow(before, patch);
-      return at(row === before ? shell.rows : { ...shell.rows, [id]: row });
+      return at(row === before ? shell.rows : { ...shell.rows, [id]: row }, { records: { ...records, [id]: { ...known, ...patch } } });
     }
     case "thread.removed": {
       const id = str(item.threadId);
-      return id ? at(without(shell.rows, id)) : shell;
+      return id ? at(without(shell.rows, id), { records: without(records, id), archived: without(archived, id) }) : shell;
     }
     default:
       return shell;

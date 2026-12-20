@@ -1,6 +1,7 @@
-import { engineStart, type EngineInfo } from "@/ipc/engine";
+import { engineGet, engineStart, type EngineInfo } from "@/ipc/engine";
 import { connectEngine } from "./client";
-import type { EngineConnection, EngineStream } from "./connection";
+import { messageOf, type EngineConnection, type EngineStream } from "./connection";
+import { engineGetting } from "./getting";
 
 /**
  * The one connection to the engine, for every chat of the app: the engine is started (or found running) once, its
@@ -30,8 +31,24 @@ export function ensureEngine(): Promise<EngineConnection> {
   return attempt;
 }
 
+/** Starts the engine, got first when this PC does not have this version of it yet. */
+async function startOrGet(): Promise<EngineInfo> {
+  try {
+    return await engineStart();
+  } catch (error) {
+    if (!/^engine-absent:/.test(messageOf(error))) throw error;
+  }
+  engineGetting.setState({ now: { step: "download", share: 0 } });
+  try {
+    await engineGet((now) => engineGetting.setState({ now }));
+  } finally {
+    engineGetting.setState({ now: null });
+  }
+  return engineStart();
+}
+
 async function start(onLost: () => void): Promise<EngineConnection> {
-  const info = await engineStart();
+  const info = await startOrGet();
   const connection = await connectEngine(info.url, info.token);
   connection.onClose(onLost);
   try {
