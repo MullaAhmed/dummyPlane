@@ -34,6 +34,7 @@ const MIGRATIONS: &[Step] = &[
     Step::Sql(include_str!("migrations/007_output_nodes.sql")),
     Step::Sql(include_str!("migrations/008_settings_workspace.sql")),
     Step::Sql(include_str!("migrations/009_library.sql")),
+    Step::Sql(include_str!("migrations/010_browser_nodes.sql")),
 ];
 
 /// The single SQLite connection shared by every command.
@@ -507,6 +508,98 @@ mod tests {
             .unwrap();
         assert_eq!(count("SELECT COUNT(*) FROM workspaces"), 0);
         assert_eq!(count("PRAGMA user_version"), 8);
+    }
+
+    #[test]
+    fn migration_10_keeps_every_node_of_every_kind_and_a_browser_card_is_there_after_a_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dummyplane.db");
+        base_at_version(&path, 9);
+        let browser =
+            "INSERT INTO nodes VALUES ('b1', 'w1', 'browser', '{\"threadId\":\"t\"}', 20)";
+        let all =
+            "SELECT group_concat(id || kind || payload_json || updated_at || workspace_id, '|')
+                     FROM (SELECT * FROM nodes ORDER BY id)";
+        let before: String = {
+            let conn = Connection::open(&path).unwrap();
+            raw_workspace(&conn);
+            for (at, kind) in [
+                "terminal",
+                "orchestrator",
+                "note",
+                "kanban",
+                "git",
+                "file",
+                "output",
+            ]
+            .iter()
+            .enumerate()
+            {
+                conn.execute(
+                    "INSERT INTO nodes VALUES (?1, 'w1', ?2, ?3, ?4)",
+                    rusqlite::params![
+                        format!("n{at}"),
+                        kind,
+                        format!("{{\"k\":\"é{at}\"}}"),
+                        at as i64
+                    ],
+                )
+                .unwrap();
+            }
+            conn.execute_batch("INSERT INTO terminal_scrollback VALUES ('n0', x'4142', 12);")
+                .unwrap();
+            assert!(conn.execute_batch(browser).is_err());
+            conn.query_row(all, [], |row| row.get(0)).unwrap()
+        };
+
+        let db = Db::open(&path).unwrap();
+        assert!(backup_path(&path, 9).is_file());
+        db.with(|conn| {
+            let count = |sql: &str| conn.query_row(sql, [], |row| row.get::<_, i64>(0));
+            let after: String = conn.query_row(all, [], |row| row.get(0))?;
+            assert_eq!(after, before);
+            assert_eq!(
+                count("SELECT COUNT(*) FROM terminal_scrollback WHERE data = x'4142'")?,
+                1
+            );
+            assert_eq!(
+                count(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'nodes_workspace'"
+                )?,
+                1
+            );
+            nodes::save(
+                conn,
+                "b1",
+                "w1",
+                nodes::NodeKind::Browser,
+                r#"{"threadId":"t"}"#,
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        drop(db);
+
+        // The next start finds the card, and one copy only: there is nothing more to upgrade.
+        let db = Db::open(&path).unwrap();
+        assert_eq!(backups_in(dir.path()), 1);
+        db.with(|conn| {
+            let found = scenes::load(conn, "w1")?.nodes;
+            assert_eq!(found.len(), 8);
+            let card = found.iter().find(|node| node.id == "b1").unwrap();
+            assert_eq!(
+                (card.kind.as_str(), card.payload_json.as_str()),
+                ("browser", r#"{"threadId":"t"}"#)
+            );
+            // The cascades still reach the rebuilt table.
+            let count = |sql: &str| conn.query_row(sql, [], |row| row.get::<_, i64>(0));
+            conn.execute("DELETE FROM nodes WHERE id = 'n0'", [])?;
+            assert_eq!(count("SELECT COUNT(*) FROM terminal_scrollback")?, 0);
+            conn.execute("DELETE FROM projects", [])?;
+            assert_eq!(count("SELECT COUNT(*) FROM nodes")?, 0);
+            Ok(())
+        })
+        .unwrap();
     }
 
     fn base_at_version(path: &Path, version: usize) {
