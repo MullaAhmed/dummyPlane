@@ -146,6 +146,14 @@ describe("every chat of the canvas, shown or not", () => {
     expect(activity()).toMatchObject({ activity: "working" });
   });
 
+  it("asks for the fields that changed alone, each time it reads the list", async () => {
+    await start({ n1: chatNode("t1") });
+    shellStreams()[0].give({ kind: "snapshot", snapshot: { snapshotSequence: 1, threads: [], projects: [] } });
+    shellStreams()[0].give({ kind: "thread.patched", sequence: 2, location: "active", threadId: "ghost", patch: { status: "running" } });
+    await settle();
+    expect(shellStreams().map(({ payload }) => payload)).toEqual([{ acceptShellDeltas: true }, { acceptShellDeltas: true }]);
+  });
+
   it("reads the whole list again when a change was missed, and after a lost connection", async () => {
     await start({ n1: chatNode("t1") });
     shellStreams()[0].give(list(row("t1")));
