@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { DotState } from "../terminal/StatusDot";
 import { StatusLine } from "./StatusLine";
 
-const STATES: DotState[] = ["working", "waiting", "idle", "done", "starting", "stopped", "error"];
+const STATES: DotState[] = ["working", "waiting", "idle", "done", "starting", "stopped", "asleep", "error"];
 
 const meta = {
   title: "Nodes/Foot/StatusLine",

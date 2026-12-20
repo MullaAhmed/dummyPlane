@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { LONG_TEXT, exampleProjects, withFixtures, type Fixtures } from "@sb/fixtures";
 import { noCli, homeMachine } from "@sb/fixtures/canvasHome";
+import { sceneFixtures } from "@sb/fixtures/redesign";
 import { HomeScreen } from "./HomeScreen";
 
 const home = (more: Fixtures = {}, cli = homeMachine) =>
@@ -22,6 +23,8 @@ type Story = StoryObj<typeof meta>;
 
 /** Three projects, agents live in two. */
 export const Projects: Story = {};
+/** Eight agents at work in two projects: one waits, one failed, one is with the Decider. */
+export const LiveAgents: Story = { parameters: withFixtures(sceneFixtures({ open: null, ipc: homeMachine })) };
 /** The first run: no project yet, a CLI installed. */
 export const FirstRun: Story = { parameters: home({ projects: [] }) };
 /** No project and no coding agent: getting started, then what can be installed. */

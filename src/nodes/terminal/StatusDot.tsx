@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import type { PillTone } from "./pill";
 
 /** Where an agent stands, as its dot shows it. */
-export type DotState = "working" | "waiting" | "idle" | "done" | "starting" | "stopped" | "error";
+export type DotState = "working" | "waiting" | "idle" | "done" | "starting" | "stopped" | "asleep" | "error";
 
 /**
  * The signature of dummyPlane (unslop direction): one 8px dot per agent, the
@@ -33,8 +33,13 @@ const LOOK: Record<DotState, string> = {
   // Not running yet: the quiet ring (text-3), as a stopped agent's was before it took the square; a process that ended is the square.
   starting: "rounded-full border-[1.5px] border-dp-text-3",
   stopped: "rounded-xs border-[1.5px] border-dp-text-3",
+  // Asleep: stopped to free its memory, a message wakes it. Round, as what can go on, its line broken: no square, which says ended.
+  asleep: "rounded-full border-[1.5px] border-dashed border-dp-text-3",
   error: "rounded-xs bg-dp-danger-mark",
 };
+
+/** Twice the size, its line with it: a ring's or a square's border, the waiting ring's outline; a solid mark has none. */
+const LARGE = (state: DotState) => cn("size-4", state === "waiting" ? "outline-2 outline-offset-2" : state !== "working" && state !== "error" && "border-2");
 
 /** The dot of a status pill's tone: one look for the two working tones. */
 export const DOT_OF_TONE: Record<PillTone, DotState> = {
@@ -45,15 +50,17 @@ export const DOT_OF_TONE: Record<PillTone, DotState> = {
   waiting: "waiting",
   starting: "starting",
   stopped: "stopped",
+  asleep: "asleep",
   done: "done",
   failed: "error",
 };
 
 /**
  * Beside its word (a header, a card) the dot is decoration and hidden from
- * screen readers; alone (the `@` list), it takes a `label` and is named.
+ * screen readers; alone (the `@` list), it takes a `label` and is named. `large`: 16px, for a card read from afar
+ * (a terminal on a zoomed-out canvas), the same shapes with a line as much thicker.
  */
-export function StatusDot({ state, label, className, ...rest }: { state: DotState; label?: string } & ComponentProps<"span">) {
+export function StatusDot({ state, label, large = false, className, ...rest }: { state: DotState; label?: string; large?: boolean } & ComponentProps<"span">) {
   const naming = label ? { role: "img", "aria-label": label, title: label } : { "aria-hidden": true };
-  return <span {...rest} {...naming} data-status={state} className={cn("size-2 shrink-0", LOOK[state], className)} />;
+  return <span {...rest} {...naming} data-status={state} className={cn("size-2 shrink-0", LOOK[state], large && LARGE(state), className)} />;
 }
