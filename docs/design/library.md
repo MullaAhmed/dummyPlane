@@ -52,7 +52,15 @@ agents' programs load by themselves. One approval covers both.
   is asked too. When git does not answer within five seconds, the subfolders it last named are looked at, and the answer says that
   there may be more. Outside a repository they are not searched, and the answer says so.
 - **Not searched in subfolders:** what git ignores, in the project or in a repository inside it; what stands behind a link to a folder,
-  on macOS and Linux; and the worktrees Claude Code makes under `.claude/worktrees/`, each looked at when a start is made there.
+  on macOS and Linux; and linked worktrees under `.claude/worktrees/`, each looked at when a start is made there.
+- **Two known gaps there, for later.** In both an agent can write a skill that Claude Code loads once it works in that folder, with nobody
+  asked; git brings neither.
+  - **A worktree under `.claude/worktrees/`.** Looking into them adds about 40 ms a worktree to each start (0.7 s for 16, git's two lists
+    alone, measured on 2026-12-20), and a copy that differs would turn the project's own skill of that name off too. The way: ask nothing
+    for a file approved at the same place in the project, and turn off the copy alone by its long name (`<folder>:<skill>`), which
+    2.1.353 takes only while a second skill of that name is loaded.
+  - **A subfolder whose `.claude` alone is ignored** (`pkg/.claude/skills/x`, with `.claude/` in a `.gitignore` and `pkg` not). 2.1.353 loads
+    it, and not one whose folder is ignored itself (tried). The way: look for a `.claude/skills` in each folder git lists.
 - **A file where a program wants a folder holds nothing back:** no program loads anything by it. Git on Windows writes a link as a small
   text file, so a `.claude/skills` that links to `.agents/skills` is one there.
 - **Above the project, outside a repository,** Claude Code looks for skills, commands and subagents in every folder up to the top of the

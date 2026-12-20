@@ -289,7 +289,9 @@ impl Hold {
         let claude = self
             .claude()
             .map(|hold| json!([hold.switches, hold.carried, hold.servers, hold.no_servers]));
-        let without: Vec<String> = self.without.iter().map(Without::said).collect();
+        // By name alone: one that is approved, and stays off with the rest, makes no other start.
+        let mut without: Vec<String> = self.without.iter().map(Without::said).collect();
+        without.sort_unstable();
         let whole = json!([claude, self.own_skills, without]);
         sha256(whole.to_string().as_bytes())[..16].to_string()
     }

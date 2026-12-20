@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 /** answer_dialog and run_command in a sub-agent that is a chat: the terminal's limits, answered to the engine. */
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { chatStore } from "@/engine/chatStore";
 import { emptyChat, type Raw } from "@/engine/reducer";
+import { shellStore } from "@/engine/roster";
 import { GUARD_MARKER } from "@/agents/dialogScreen";
 import { threadCommand } from "@/engine/threadCommand";
 import { agentActivityStore } from "@/store/agentActivity";
+import type { ChatMode } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
@@ -48,6 +50,42 @@ beforeEach(() => {
   terminalStatusStore.getState().set("loki", { state: "running" });
   chatStore.setState({ drafts: {} });
   vi.mocked(threadCommand).mockClear();
+});
+
+describe("a chat and the helper it opened", () => {
+  const { update } = nodesStore.getState();
+  const modeOfParent = (mode: ChatMode, next?: ChatMode) => {
+    // Launched, so that its thread says its mode and the card the one it takes next.
+    update("thor", { engine: { threadId: "t-thor", model: "m", launched: true, next } });
+    const [runtimeMode, interactionMode] = { plan: ["approval-required", "plan"], asks: ["approval-required", "default"], edits: ["auto-accept-edits", "default"], auto: ["auto", "default"] }[mode];
+    shellStore.setState({ shell: { ...shellStore.getState().shell, records: { "t-thor": { runtimeMode, interactionMode } } } });
+  };
+  afterEach(() => update("thor", { engine: undefined }));
+
+  it.each(["plan", "asks", "edits"] as const)("in %s may only say no: the yes is the user's", async (mode) => {
+    modeOfParent(mode);
+    waits("cargo test");
+    const read = JSON.parse((await answer()).text);
+    expect(read.options).toEqual([{ option: "1. Yes", may_pick: false, why: expect.stringContaining("The user has to say it, and sees this one waiting") }, { option: "2. No", may_pick: true }]);
+    const refused = await answer({ option: "Yes", dialog: "r1" });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("The user has to say it");
+    expect(answered()).toEqual([]);
+    expect((await answer({ option: "No", dialog: "r1" })).isError).toBeUndefined();
+    expect(answered()).toEqual([{ type: "runtime-request.respond", requestId: "r1", decision: "decline" }]);
+  });
+
+  it("in auto says yes this once, until a stricter mode is picked while the request stands", async () => {
+    modeOfParent("auto");
+    waits("cargo test");
+    expect(JSON.parse((await answer()).text).options[0]).toEqual({ option: "1. Yes", may_pick: true });
+    modeOfParent("auto", "asks");
+    expect((await answer({ option: "Yes", dialog: "r1" })).isError).toBe(true);
+    expect(answered()).toEqual([]);
+    modeOfParent("auto");
+    expect((await answer({ option: "Yes", dialog: "r1" })).isError).toBeUndefined();
+    expect(answered()).toEqual([{ type: "runtime-request.respond", requestId: "r1", decision: "accept" }]);
+  });
 });
 
 describe("a parent and a chat of its own", () => {
