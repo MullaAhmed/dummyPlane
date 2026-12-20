@@ -254,12 +254,9 @@ function handTurn(nodeId: string, since: number, now = Date.now()) {
   const words = left ? left.words : read;
   handed.add(key);
   refusals.delete(nodeId);
+  // A loop is the user's to hear of, with the question's words, as any question the Decider gives back is.
   const loop = loopOf(nodeId, words, now);
-  if (loop) {
-    asked.delete(nodeId);
-    logInfo(`autonomy: ${nodeId}: ${loop}; this one stays the user's`);
-    return;
-  }
+  if (loop) return giveTurnBack(nodeId, since, words ?? "", loop);
   // The one before, unanswered and asked again (or left standing): its time with the Decider goes on.
   const again = before?.heard === heard && (left !== undefined || (!!words && !!before.words && questionKey(words) === questionKey(before.words)));
   const entry: Asked = { since, words, heard, from: again ? before.from : now };
@@ -303,8 +300,9 @@ function lookAtTurn(nodeId: string, since: number) {
 }
 
 /**
- * Whether the Decider has the question `nodeId` ended its turn on (`askedQuestion`), its end read now if its read is
- * still to come: the finish alert (`@/shell/finishAlert`) asks it once the same idle has lasted, and says nothing then.
+ * Whether the Decider has the question `nodeId` ended its turn on (`askedQuestion`), or it went back to the user, which
+ * has told it: its end read now if its read is still to come. The finish alert (`@/shell/finishAlert`) asks it once the
+ * same idle has lasted, and says nothing then.
  */
 export function deciderTakesTurn(nodeId: string): boolean {
   const since = turnsToRead.get(nodeId);
@@ -315,7 +313,16 @@ export function deciderTakesTurn(nodeId: string): boolean {
     turnsToRead.delete(nodeId);
     handTurn(nodeId, since);
   }
-  return askedQuestion(nodeId) !== undefined;
+  return askedQuestion(nodeId) !== undefined || wentBack(nodeId);
+}
+
+/**
+ * The question `nodeId` ended its turn on went back to the user, which told it (`@/store/deciderWaits` `turnsBack`):
+ * the turn's own alert would be a second, however long the turn worked.
+ */
+function wentBack(nodeId: string): boolean {
+  const back = deciderWaitsStore.getState().turnsBack[nodeId];
+  return back !== undefined && back.since === activityOf(nodeId)?.since;
 }
 
 /** The autonomous agents, as the nodes say (`@/store/deciderWaits`): what the person reading spares the user of. */
