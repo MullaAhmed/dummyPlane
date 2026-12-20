@@ -2,4 +2,5 @@
 //! click, and the project's setup commands. Nothing here removes anything by itself.
 
 pub mod offer;
+pub(crate) mod safe;
 pub mod setup;

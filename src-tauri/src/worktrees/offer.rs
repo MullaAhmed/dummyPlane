@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::mission::Moved;
+use super::safe::Moved;
 
 /// Someone who uses a folder or a branch: a worktree they stand in is not offered.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
