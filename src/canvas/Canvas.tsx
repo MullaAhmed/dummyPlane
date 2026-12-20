@@ -49,6 +49,7 @@ import { createRemovalGuard, type RemovalVerdict } from "./removalGuard";
 import { pinCanvasScroll } from "./scrollPin";
 import { DotGrid } from "./overlay/DotGrid";
 import { GroupBackdrops } from "./overlay/GroupBackdrops";
+import { ElsewhereCards, ElsewhereWires } from "./overlay/ElsewhereCards";
 import { FinishedStrips } from "./overlay/FinishedStrips";
 import { GroupLabels } from "./overlay/GroupLabels";
 import { StepTimelines } from "./overlay/StepTimelines";
@@ -323,6 +324,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
       <GroupLabels />
       <FinishedStrips />
       <StepTimelines />
+      <ElsewhereCards />
       <EmptyCanvas show={empty} />
       <div className="absolute inset-0" data-live-controls={liveControls ? "" : undefined} data-node-alone={nodeAlone ? "" : undefined}>
         <Excalidraw
@@ -336,6 +338,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
           onLinkOpen={keepNodeLinks}
         />
       </div>
+      <ElsewhereWires />
       <WireActivity />
       <SelectionPanel />
     </div>

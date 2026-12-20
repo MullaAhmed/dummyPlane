@@ -77,6 +77,14 @@ export function tellSelfLinked(callerId: string, peerId: string): boolean {
   return tell(peerId, t().byAgent(linkedName(callerId), callerId));
 }
 
+/**
+ * The agent `nodeId` is linked to one of another canvas (`@/agents/elsewhere`): by the user, or by that agent itself.
+ * `where`: its project or tab, as `nodeId` reads it. `id` is the link's own, not the other's node (`@/mcp/elsewhereLinks`).
+ */
+export function tellLinkedElsewhere(nodeId: string, peer: { name: string; id: string; where: string }, by: "user" | "agent"): boolean {
+  return tell(nodeId, (by === "user" ? t().byUserElsewhere : t().byAgentElsewhere)(peer.name, peer.id, peer.where));
+}
+
 /** The user wired the board `boardId` to `nodeId`, an agent or a Fleet (`linkAgentToBoard`): it is told, and of the group the board joined. */
 export function tellBoardLinked(nodeId: string, boardId: string, outcome: LinkOutcome | null, elements: readonly ExcalidrawElement[]) {
   const fleet = nodesStore.getState().nodes[nodeId]?.kind === "fleet";

@@ -58,6 +58,8 @@ export const editMessages = defineMessages({
     quickNote: (actor: string, created: boolean) => line(actor, "Quick note", created ? "wrote it" : "updated it"),
     /** link_agent (`./linkAgent.ts`): the agent wired itself to one it talks with. */
     agentLinked: (actor: string, peer: string) => line(actor, peer, "linked itself to it"),
+    /** The same, to an agent of another tab or project (`@/agents/elsewhere`). */
+    agentLinkedElsewhere: (actor: string, peer: string, place: string) => line(actor, peer, place ? `linked itself to it, in ${place}` : "linked itself to it"),
     /** show_output (`@/nodes/output/show`): a new output, or one updated in place; `owner`: the agent whose output it is when it is not the actor's, else "". */
     outputShown: (actor: string, title: string) => line(actor, title, "new output"),
     outputUpdated: (actor: string, title: string, owner: string) => line(actor, title, owner ? `updated ${owner}'s output` : "updated the output"),
