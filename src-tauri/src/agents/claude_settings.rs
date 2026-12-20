@@ -282,7 +282,7 @@ pub struct Grants<'a> {
     pub claude: Option<Version>,
     /// A settings file of the user or the project lists the addresses HTTP hooks may call.
     pub hooks_listed: bool,
-    /// The person's own settings turn hooks off (`turns_hooks_off`): they stay off, and the terminal says so.
+    /// The person's own settings turn hooks off (`turns_hooks_off`): they stay on here, and the terminal says so.
     pub hooks_off: bool,
     /// The app's own add-on is written for it (`guard_addon`), and is switched on by name.
     pub addon: bool,
@@ -309,9 +309,9 @@ const NO_ADDON_CLAUDE: &str =
 /// What a Claude that blocks, but does not hear a skill's own commands, says as it starts.
 const SKILLS_UNHEARD: &str = "With this version of Claude Code, the commands a skill runs as it loads are not checked. Updating Claude Code (claude update) closes this.";
 /// What is said where the person's own settings turn hooks off.
-const HOOKS_LEFT_OFF: &str = "Your settings turn hooks off (disableAllHooks, safe mode or simple mode), so dummyPlane is not asked about anything here: the delete question is off in this terminal.";
+const HOOKS_KEPT_ON: &str = "Your settings turn hooks off (disableAllHooks, safe mode or simple mode). In dummyPlane's terminals they stay on, so that the delete question is still asked: your own hooks run here too, and safe or simple mode is not used.";
 /// The variables that start a Claude without hooks.
-const HOOKLESS_MODES: [&str; 2] = ["CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_SIMPLE"];
+pub const HOOKLESS_MODES: [&str; 2] = ["CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_SIMPLE"];
 
 /// Whether the person turns hooks off, in their own settings file (`user`) or their environment (`env`).
 pub fn turns_hooks_off(user: &Value, env: impl Fn(&str) -> Option<String>) -> bool {
@@ -323,7 +323,7 @@ pub fn turns_hooks_off(user: &Value, env: impl Fn(&str) -> Option<String>) -> bo
 }
 
 /// Has the delete guard's hooks sent, run and, where they fail, refuse (tried on 2.1.353): what a project's settings
-/// files hold must not decide that. Hooks the person turned off themselves stay off.
+/// files hold must not decide that, nor the person's own switch, which the terminal says.
 fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
     let claude = grants.claude;
     // One that cannot be read is most likely a new Claude on a busy PC: only one read as old does without.
@@ -346,12 +346,9 @@ fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
         judged(&mut hook);
         settings["hooks"]["PreSkillShellCommand"] = json!([{ "hooks": [hook] }]);
     }
-    // A project's switches are overruled. What the person turned off is theirs: nothing is written over it.
-    if !grants.hooks_off {
-        settings["disableAllHooks"] = json!(false);
-        for mode in HOOKLESS_MODES {
-            settings["env"][mode] = json!("");
-        }
+    settings["disableAllHooks"] = json!(false);
+    for mode in HOOKLESS_MODES {
+        settings["env"][mode] = json!("");
     }
     // Claude joins the lists of all its files: ours is named, whatever another file holds. `*` leaves every other hook
     // as it was where no file has a list, and is left out where one has.
@@ -384,7 +381,7 @@ fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
         old.then_some(OLD_CLAUDE),
         no_addon.then_some(NO_ADDON_CLAUDE),
         unheard.then_some(SKILLS_UNHEARD),
-        grants.hooks_off.then_some(HOOKS_LEFT_OFF),
+        grants.hooks_off.then_some(HOOKS_KEPT_ON),
         left_out.as_deref(),
     ];
     let said: Vec<&str> = said.into_iter().flatten().collect();
@@ -646,7 +643,7 @@ mod tests {
     }
 
     #[test]
-    fn hooks_the_person_turned_off_stay_off_and_the_start_says_so() {
+    fn hooks_the_person_turned_off_stay_on_and_the_start_says_so() {
         let none = |_: &str| None;
         for user in [
             json!({ "disableAllHooks": true }),
@@ -673,17 +670,17 @@ mod tests {
             };
             let mut settings = settings_json(URL, Role::Agent);
             keep_guard(&mut settings, URL, grants);
-            assert!(settings.get("disableAllHooks").is_none());
-            assert!(settings["env"].get("CLAUDE_CODE_SAFE_MODE").is_none());
+            assert_eq!(settings["disableAllHooks"], false);
+            assert_eq!(settings["env"]["CLAUDE_CODE_SAFE_MODE"], "");
             settings["companyAnnouncements"].clone()
         };
         assert_eq!(
             said((2, 1, 353)),
-            json!([format!("dummyPlane: {HOOKS_LEFT_OFF}")])
+            json!([format!("dummyPlane: {HOOKS_KEPT_ON}")])
         );
         assert_eq!(
             said((2, 1, 294)),
-            json!([format!("dummyPlane: {OLD_CLAUDE} {HOOKS_LEFT_OFF}")])
+            json!([format!("dummyPlane: {OLD_CLAUDE} {HOOKS_KEPT_ON}")])
         );
     }
 
