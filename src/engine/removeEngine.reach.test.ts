@@ -37,9 +37,9 @@ describe("removing the engine", () => {
 
   it("has its commands named in one file only, and by no tool the Rust side serves", () => {
     expect([...files].filter((file) => /["'`](engine_remove_downloads|engine_running)["'`]/.test(textOf(file)))).toEqual(["ipc/removeEngine.ts"]);
-    const agents = resolve(SRC, "../src-tauri/src/agents");
-    const tools = all(agents, /^(mcp|hooks_server|engine_tools).*\.rs$/);
-    expect(tools.length).toBeGreaterThan(2);
-    for (const file of tools) expect(readFileSync(join(agents, file), "utf8"), file).not.toMatch(/engine_remove|remove_downloads|engine_running/);
+    // Nothing of the Rust side calls the removal but the command and the uninstaller's program.
+    const rust = resolve(SRC, "../src-tauri/src");
+    const naming = all(rust, /\.rs$/).filter((file) => /remove_downloads/.test(readFileSync(join(rust, file), "utf8")));
+    expect(naming.sort()).toEqual(["agents/engine_remove.rs", "agents/engine_remove/tests.rs", "bin/dummyplane-engine-remove.rs", "commands/engine_remove.rs", "lib.rs"]);
   });
 });
