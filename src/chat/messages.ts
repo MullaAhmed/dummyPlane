@@ -5,7 +5,7 @@ import { defineMessages, plural } from "@/i18n";
 export const chatMessages = defineMessages({
   conversation: (name: string) => `Conversation with ${name}`,
   empty: "Ask for anything",
-  emptyHint: "The agent works in this folder, and asks before it changes a file or runs a command.",
+  emptyHint: "It works in this folder, and asks before it changes anything",
   latest: "Latest",
   runFailed: "The run failed",
   /** Under a message of the person's that did not reach the engine. */
