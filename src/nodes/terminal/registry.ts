@@ -463,8 +463,10 @@ export function stopTerminal(nodeId: string) {
   void ptyKill(nodeId).catch(() => undefined);
 }
 
+/** The keyboard to the node: to its xterm, or to the message field of a chat, which has none. */
 export function focusTerminal(nodeId: string) {
   entries.get(nodeId)?.term.focus();
+  if (isEngineNode(nodeId)) document.querySelector<HTMLElement>(`[data-terminal="${CSS.escape(nodeId)}"] [data-chat-field]`)?.focus();
 }
 
 /** The node's xterm, for the canvas wheel (terminalWheel.ts). */

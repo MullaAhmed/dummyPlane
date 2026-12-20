@@ -65,6 +65,8 @@ export const chatMessages = defineMessages({
     allowChat: "Allow for this chat",
     allowChatHint: "Not asked again for this kind of thing in this chat",
     noWords: "The agent has not said what it is for yet",
+    /** Before the agent's own words for why it asks: they are its claim, not dummyPlane's. */
+    reason: "Its reason:",
     cut: "Its middle is left out here: it is very long",
     hidden: (names: readonly string[]) => `It holds characters you cannot see: ${names.join(", ")}`,
   },
@@ -75,14 +77,14 @@ export const chatMessages = defineMessages({
     sending: "Sending…",
   },
   question: {
-    title: "Asks you a question",
+    title: engineMessages.approval.question,
     own: "Something else",
     write: "Your answer",
     answer: "Answer",
     skip: "Skip",
   },
   secret: {
-    title: "Asks for a secret",
+    title: engineMessages.approval.secret,
     kept: "Kept by the engine, never shown in the chat or to the agent",
     readable: "The commands the agent runs can read it",
     save: "Save",
@@ -154,6 +156,10 @@ export const chatMessages = defineMessages({
     card: "Board card",
     report: "Last report",
     showOnCanvas: "Show on canvas",
+    openChat: "Open in the chat view",
+    switch: "View",
+    canvas: "Canvas",
+    chat: "Chat",
     stepStates: { a_venir: "to do", en_cours: "under way", fait: "done", echec: "failed" },
   },
 });
