@@ -32,7 +32,7 @@ export function ResumeCard(props: { nodeId: string; payload: TerminalPayload; st
   if (!offer || dismissed || restarting) return null;
   const resume = offer === "resume";
   return (
-    <div className="absolute inset-x-3 top-3 z-10 flex items-center gap-2 rounded-lg border border-dp-line bg-dp-surface px-3 py-2 dp-chrome-text shadow-dp">
+    <div className="dp-solid-ground absolute inset-x-3 top-3 z-10 flex items-center gap-2 rounded-lg border border-dp-line bg-dp-surface px-3 py-2 dp-chrome-text shadow-dp">
       {/* The whole text is the button: a row, so no press scale; its hover fill reaches past the text, which stays in place. */}
       <Button
         type="button"

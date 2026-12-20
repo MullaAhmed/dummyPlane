@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readSource } from "@/theme/cssBlocks";
 import { KitView } from "../KitView";
 
 /** A Table in a node too narrow for its columns: the prose folds under the lead. */
@@ -57,6 +58,16 @@ describe("a Table that does not fit", () => {
       [["What you'd see", "The picker opens at once, not late"], ["Main risk", "A stale entry until the next start"]],
     ]);
     expect(rows(host)[0].querySelector("td")?.className).toContain("dp-table-lead");
+  });
+
+  it("says it is tight when what may not fold still has no room, and kit.css then lets the words give way", async () => {
+    const run = 'root = Stack([Table([Col("Test", ["keeps the query"]), Col("Status", [Tag("Failed", "danger")]), Col("Time, ms", [412], "number")])])';
+    const tight = async (width: number) => {
+      give(width);
+      return (await show(run)).querySelector("[data-dp-table]")!.hasAttribute("data-tight");
+    };
+    expect([await tight(272), await tight(528)]).toEqual([true, false]);
+    expect(readSource("openui/kit/kit.css")).toMatch(/\[data-tight\] [^{]*:is\(\.dp-table-host, \.dp-table-lead\) \{\s*min-width: 0;\s*overflow-wrap: break-word;\s*\}/);
   });
 
   it("shows every column where nothing is laid out", async () => {

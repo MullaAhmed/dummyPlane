@@ -217,9 +217,9 @@ describe("loops target agents only, and each project has its own", () => {
     expect(old.textContent).toContain("Edit the loop to choose agents");
     const turnOn = (row: HTMLElement) => [...row.querySelectorAll("button")].find((b) => b.textContent === "Turn on")!;
     expect(turnOn(old).disabled).toBe(true);
-    // The way out leads: Edit is the row's first button, Turn on steps back.
+    // The way out leads: Edit is the row's button with an edge, Turn on steps back.
     const edit = (row: HTMLElement) => [...row.querySelectorAll("button")].find((b) => b.textContent === "Edit")!;
-    expect(edit(old).dataset.variant).toBe("default");
+    expect(edit(old).dataset.variant).toBe("outline");
     expect(turnOn(old).dataset.variant).toBe("ghost");
     expect(edit(mixed).dataset.variant).toBe("ghost");
     // An agent beside the shell: it runs, and only the agent is typed into.
@@ -319,13 +319,15 @@ it("says how to run again a loop that stopped with no agent running, Edit first;
   const lines = [...stopped.querySelectorAll("[data-problem] p")].map((p) => p.textContent);
   expect(lines).toEqual(["Stopped: none of its agents is running", "Restart one of its agents, or edit the loop to pick others"]);
   const buttonIn = (row: HTMLElement, label: string) => [...row.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label)!;
-  expect(buttonIn(stopped, "Edit").dataset.variant).toBe("default");
+  expect(buttonIn(stopped, "Edit").dataset.variant).toBe("outline");
   // A restarted agent makes it run again: Turn on stays, a step back.
   expect(buttonIn(stopped, "Turn on").disabled).toBe(false);
   expect(buttonIn(stopped, "Turn on").dataset.variant).toBe("ghost");
   expect(ended.querySelector("[data-problem]")).toBeNull();
   expect(ended.textContent).toContain("done: runs reached · run 3 / 3");
-  expect(buttonIn(ended, "Turn on").dataset.variant).toBe("default");
+  expect(buttonIn(ended, "Turn on").dataset.variant).toBe("outline");
+  // One filled button in the dialog, whatever the rows: New loop.
+  expect([...document.querySelectorAll<HTMLElement>('[role="dialog"] [data-variant="default"]')].map((b) => b.textContent)).toEqual(["New loop"]);
 });
 
 it("names the indicator by what it shows first", async () => {

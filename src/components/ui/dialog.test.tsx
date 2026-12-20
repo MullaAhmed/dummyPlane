@@ -65,6 +65,8 @@ it("never grows past the window nor over the title bar: centred, capped at its h
   expect(content.className).toContain(`max-h-[calc(100dvh-${2 * OVERLAY_TOP}px)]`);
   expect(content.className).toContain("top-1/2");
   expect(content.className).toContain("overflow-y-auto");
+  // Nor does a long line widen what it holds: the one column is the dialog's width, so a row's buttons stay in it.
+  expect(content.className).toContain("grid-cols-[minmax(0,1fr)]");
   await act(async () => root.unmount());
 });
 

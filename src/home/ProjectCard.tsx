@@ -151,9 +151,9 @@ export function ProjectCard({ project }: { project: Project }) {
           {t.missing}
         </p>
       ) : (
-        // Words in the text face, one line: the facts never wrap word by word, the workspaces' count gives way first.
-        <div className="flex items-center gap-3 text-xs tabular-nums whitespace-nowrap text-dp-text-2">
-          <span className="min-w-0 truncate">{t.workspaces(project.workspaceCount)}</span>
+        // Words in the text face, one line while it holds them: else the agents keep the first and the workspaces and the
+        // time take a second, so no fact is cut.
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums whitespace-nowrap text-dp-text-2">
           {project.liveAgents > 0 && (
             // What its live agents do, by the state words, with the dot of the one to look at first (a wait, then work, then rest).
             <span className="flex shrink-0 items-center gap-2">
@@ -161,7 +161,10 @@ export function ProjectCard({ project }: { project: Project }) {
               {t.liveAgents(tally)}
             </span>
           )}
-          <span className="ml-auto shrink-0">{formatAgo(project.lastOpenedAt)}</span>
+          <span className="flex flex-auto items-center justify-between gap-3">
+            <span>{t.workspaces(project.workspaceCount)}</span>
+            <span>{formatAgo(project.lastOpenedAt)}</span>
+          </span>
         </div>
       )}
     </div>
