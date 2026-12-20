@@ -151,6 +151,27 @@ impl ProcessTree {
         }
     }
 
+    /// The tree of a program dummyPlane started itself (`Command::spawn`), as soon as it is spawned: the engine.
+    /// On Windows, the same job as a terminal's; its closing, with the app, ends the program whatever it started.
+    /// On macOS and Linux it leads no group of its own: the caller ends the child itself (`Child::kill`).
+    pub fn of_child(child: &std::process::Child) -> Self {
+        #[cfg(windows)]
+        {
+            use std::os::windows::io::AsRawHandle;
+            let job = job::Job::holding(child.as_raw_handle())
+                .inspect_err(|err| log::warn!("a program's processes were not put in a job: {err}"))
+                .ok();
+            Self { job }
+        }
+        #[cfg(unix)]
+        {
+            let _ = child;
+            Self {
+                leader: Leader::new(None),
+            }
+        }
+    }
+
     /// Whether `set_low_priority` reaches a tree that runs. Not on macOS and Linux, where a process needs rights of
     /// its own to take a lower nice value back: there the priority is the one the tree started with.
     pub const PRIORITY_IS_LIVE: bool = cfg!(windows);

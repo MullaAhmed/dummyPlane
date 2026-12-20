@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import raw from "./fixtures/thread-stream.json";
+import { agentActivityStore } from "@/store/agentActivity";
+import { terminalStatusStore } from "@/store/terminalStatus";
+import { approvalLine, chatAgentState, forgetChat, reflectChat } from "./agentState";
+import { applyItem, emptyChat, withStopAsked, activeRun, type ChatState } from "./reducer";
+
+type Item = { sequence?: number; snapshotSequence?: number };
+const STREAM = raw as unknown as Item[];
+const upTo = (sequence: number): ChatState =>
+  STREAM.filter((item) => (item.sequence ?? item.snapshotSequence ?? 0) <= sequence).reduce(applyItem, emptyChat);
+const READY = { state: "ready" } as const;
+
+describe("a chat read as any agent", () => {
+  it("is neither running nor stopped while it connects, and stopped once the engine is missing, failed or lost", () => {
+    expect(chatAgentState(undefined, emptyChat)).toEqual({ status: null, activity: null });
+    expect(chatAgentState({ state: "connecting" }, emptyChat)).toEqual({ status: null, activity: null });
+    expect(chatAgentState({ state: "missing", path: "C:/x" }, emptyChat)).toEqual({ status: "stopped", activity: null });
+    expect(chatAgentState({ state: "error", message: "no answer" }, emptyChat)).toEqual({ status: "stopped", activity: null });
+  });
+
+  it("runs while linked: idle at rest, working while a run is under way or being stopped", () => {
+    expect(chatAgentState(READY, emptyChat)).toEqual({ status: "running", activity: { activity: "idle" } });
+    const running = upTo(139);
+    expect(chatAgentState(READY, running).activity).toEqual({ activity: "working" });
+    expect(chatAgentState(READY, withStopAsked(running, activeRun(running)!.id)).activity).toEqual({ activity: "working" });
+    expect(chatAgentState(READY, STREAM.reduce(applyItem, emptyChat)).activity).toEqual({ activity: "idle" });
+  });
+
+  it("keeps its last state while the engine is being reached again", () => {
+    const running = upTo(139);
+    expect(chatAgentState({ state: "reconnecting" }, running)).toEqual(chatAgentState(READY, running));
+  });
+
+  it("waits while an approval is pending, saying what it asks", () => {
+    expect(chatAgentState(READY, upTo(42)).activity).toEqual({ activity: "waiting", message: "Wants to change a file: hello.txt" });
+    expect(chatAgentState(READY, upTo(58)).activity?.message).toMatch(/^Wants to run a command: mcp__dummyplane__move_board_card/);
+    expect(chatAgentState(READY, upTo(43)).activity).toEqual({ activity: "working" });
+  });
+
+  it("names a request without words by its kind alone", () => {
+    expect(approvalLine({ id: "r", kind: "file-change", status: "pending" })).toBe("Wants to change a file");
+    expect(approvalLine({ id: "r", kind: "other", status: "pending", prompt: "line one\nline two" })).toBe("Wants your approval: line one");
+  });
+});
+
+describe("reflectChat", () => {
+  beforeEach(() => {
+    forgetChat("c1");
+    terminalStatusStore.getState().remove("c1");
+    agentActivityStore.getState().remove("c1");
+  });
+
+  it("writes the status and the activity the terminals' stores hold, only when they change", () => {
+    reflectChat("c1", { status: "running", activity: { activity: "idle" } }, 1000);
+    expect(terminalStatusStore.getState().statuses.c1).toEqual({ state: "running" });
+    expect(agentActivityStore.getState().activities.c1).toEqual(expect.objectContaining({ activity: "idle", since: 1000 }));
+    reflectChat("c1", { status: "running", activity: { activity: "idle" } }, 2000);
+    expect(agentActivityStore.getState().activities.c1?.since).toBe(1000);
+    reflectChat("c1", { status: "running", activity: { activity: "working" } }, 3000);
+    expect(agentActivityStore.getState().activities.c1).toEqual(expect.objectContaining({ activity: "working", since: 3000 }));
+  });
+
+  it("keeps a wait's place when its question changes, as a new question does in any agent", () => {
+    reflectChat("c1", { status: "running", activity: { activity: "waiting", message: "first" } }, 1000);
+    reflectChat("c1", { status: "running", activity: { activity: "waiting", message: "second" } }, 5000);
+    expect(agentActivityStore.getState().activities.c1).toEqual(expect.objectContaining({ activity: "waiting", message: "second", since: 1000 }));
+  });
+
+  it("reads stopped and drops its activity once the link is lost, and forgets it when closed", () => {
+    reflectChat("c1", { status: "running", activity: { activity: "working" } }, 1000);
+    reflectChat("c1", { status: "stopped", activity: null }, 2000);
+    expect(terminalStatusStore.getState().statuses.c1).toEqual({ state: "stopped" });
+    expect(agentActivityStore.getState().activities.c1).toBeUndefined();
+    reflectChat("c1", { status: "running", activity: { activity: "idle" } }, 3000);
+    forgetChat("c1");
+    expect(agentActivityStore.getState().activities.c1).toBeUndefined();
+  });
+
+  it("leaves the status alone while the chat connects", () => {
+    reflectChat("c1", { status: null, activity: null });
+    expect(terminalStatusStore.getState().statuses.c1).toBeUndefined();
+  });
+});

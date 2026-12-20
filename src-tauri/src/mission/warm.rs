@@ -364,7 +364,7 @@ fn room_for(free: Option<u64>, bytes: u64, keep: u64) -> Result<(), String> {
 
 /// The bytes the user may still write on the disk of `dir`, a folder that is there.
 #[cfg(windows)]
-fn free_space(dir: &Path) -> Option<u64> {
+pub(crate) fn free_space(dir: &Path) -> Option<u64> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
     let wide: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
@@ -382,7 +382,7 @@ fn free_space(dir: &Path) -> Option<u64> {
 }
 
 #[cfg(not(windows))]
-fn free_space(dir: &Path) -> Option<u64> {
+pub(crate) fn free_space(dir: &Path) -> Option<u64> {
     let output = std::process::Command::new("df")
         .arg("-Pk")
         .arg(dir)

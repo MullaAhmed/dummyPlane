@@ -34,6 +34,7 @@ import { installSuggestionNews } from "@/suggestions/news";
 import { installSuggestionWatch } from "@/suggestions/watch";
 import { installFinishAlerts } from "@/shell/finishAlert";
 import { installBoardDoneAlerts } from "@/shell/boardDoneAlert";
+import { installRoster } from "@/engine/roster";
 import { agentActivityStore } from "@/store/agentActivity";
 import { agentRamStore } from "@/store/agentRam";
 import { backgroundTasksStore } from "@/store/backgroundTasks";
@@ -163,6 +164,8 @@ export function boot(): Promise<void> {
     installFoldWatch();
     // And an agent idle past its time, with nothing running behind it, stops to free its memory; a message wakes it.
     installIdleStops();
+    // The chats of the canvas say where they stand from the start, whether their node was shown or not.
+    installRoster();
     // Likewise: a mission dummyPlane's restart stopped starts again with its Fleet or its Manager (a reload stops none).
     installMissionRestore(live);
     await getCurrentWindow().onCloseRequested(saveBeforeClose);
