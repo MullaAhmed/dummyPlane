@@ -742,6 +742,10 @@ export const agentMessages = defineMessages({
       notAtPrompt: (name: string) => `${name}'s prompt is not on its screen: nothing is sent. Look at its terminal first.`,
       userTyping: (name: string) => `The user is typing in ${name}'s terminal: nothing is sent. Try again in a moment.`,
       linesFirst: (name: string) => `dummyPlane is typing into ${name}'s terminal: try again in a moment.`,
+      noChatYet: (name: string) => `${name}'s chat has not started yet: there is nothing to compact or clear.`,
+      ranChat: (name: string, command: string, cleared: boolean) =>
+        `${command} sent to ${name}'s chat.` +
+        (cleared ? " It forgets the conversation, though the chat still shows it: send it its task again if it still has one." : " It is compacting: message it what comes next once it is idle."),
       ran: (name: string, command: string, cleared: boolean) =>
         `${command} typed in ${name}'s terminal.` +
         (cleared
