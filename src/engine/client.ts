@@ -1,4 +1,4 @@
-import { EngineCallError, type EngineConnection, type EngineStream } from "./connection";
+import { EngineCallError, ownWords, type EngineConnection, type EngineStream } from "./connection";
 
 /**
  * The part of `WebSocket` this client uses, so a test hands in a fake. The DOM event types are the real ones: that keeps
@@ -39,7 +39,7 @@ const CAUSE_CHARS = 300;
 /** An engine failure's own words: the first string `message` found depth-first, else the cause as JSON, cut short. */
 export function causeMessage(cause: unknown): string {
   const found = firstMessage(cause, new Set());
-  if (found !== null) return found;
+  if (found !== null) return ownWords(found);
   let text: string | undefined;
   try {
     text = JSON.stringify(cause);
