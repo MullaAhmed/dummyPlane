@@ -15,6 +15,7 @@ import type { Block } from "./blocks";
 import { SentFiles } from "./FileChips";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown, LiveWords } from "./shown";
+import { underTurns } from "./TurnRow";
 import { LIVE_STEPS, WorkRow } from "./WorkRow";
 
 type Of<K extends FeedRow["kind"]> = Extract<FeedRow, { kind: K }>;
@@ -65,9 +66,9 @@ const sizeOf = (rows: readonly FeedRow[]) => rows.reduce((sum, row) => sum + hei
  * reads beside that object (a request's end, the steps that failed) is handed to it as plain words.
  */
 export const ChatFeed = memo(function ChatFeed(
-  props: { blocks: readonly Block[]; undrawn: number } & Pick<ChatShown, "words" | "outcomeOf" | "stepFailed" | "canGoBack"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack">,
+  props: { blocks: readonly Block[]; undrawn: number } & Pick<ChatShown, "words" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack" | "openTurn">,
 ) {
-  const { blocks, undrawn, words = NO_WORDS, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack } = props;
+  const { blocks, undrawn, words = NO_WORDS, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack, turnLines, openTurn } = props;
   return (
     <Words value={words}>
       <div className="flex min-w-0 flex-col gap-3">
@@ -79,7 +80,7 @@ export const ChatFeed = memo(function ChatFeed(
               if (row.kind === "work") return <WorkRow key={row.id} row={row} failed={failedIn(row.steps, stepFailed)} openStep={openStep} />;
               if (row.kind === "message" && row.entry.unsent) return <UnsentRow key={row.id} row={row} sendAgain={sendAgain} discard={discard} />;
               return <StillRow key={row.id} row={row} goBack={row.kind === "message" && canGoBack(row.id) ? goBack : undefined} />;
-            })}
+            }).map(underTurns(block.rows, turnLines, openTurn))}
           </div>
         ))}
       </div>

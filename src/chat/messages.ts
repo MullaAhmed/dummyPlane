@@ -46,6 +46,7 @@ export const chatMessages = defineMessages({
     earlier: (count: number) => `Show ${plural(count, "earlier step", "earlier steps")}`,
   },
   agents: { label: "Sub-agents", running: "Working", done: "Done", failed: "Failed", untitled: "Sub-agent" },
+  changed: (files: number) => `${plural(files, "file", "files")} changed`,
   plan: { label: "Plan", progress: (done: number, all: number) => `${done} of ${all}`, todo: "to do", doing: "under way", done: "done" },
   /** The record of a request, where it was asked. */
   request: {
@@ -129,6 +130,26 @@ export const chatMessages = defineMessages({
     model: "Model",
     modelHint: "For its next turns",
     reconnecting: "Reconnecting… what you write is kept",
+  },
+  /** How far a chat goes without asking. Each line is one thing it does, or does not. */
+  mode: {
+    label: "Permissions",
+    hint: "What it does without asking",
+    /** Beside a looser mode than the one it works in: a stricter one counts at once. */
+    later: "From its next turn",
+    then: (now: string, next: string) => `${now}, then ${next} from its next turn`,
+    names: { auto: "Auto", edits: "Edit files", asks: "Ask first", plan: "Plan only" },
+    does: {
+      auto: [
+        "Runs commands and changes files",
+        "Still asks to delete outside its folder, to write on GitHub or Linear, and to overwrite or delete a pushed branch",
+        "Does not notice files being sent out",
+      ],
+      edits: ["Changes files in its folder, asks before each command"],
+      asks: ["Asks before each edit and command"],
+      plan: ["Reads and writes a plan, changes nothing"],
+    },
+    failed: "Could not change its permissions",
   },
   files: {
     label: "Attached files",

@@ -75,3 +75,10 @@ it("draws again, as time goes by, the rows whose time reads otherwise, and only 
 it("keeps the menus and hints of rows nobody is at out of the page", () => {
   expect(document.querySelectorAll("[data-row-actions]")).toHaveLength(0);
 });
+
+it("draws the one chat that got a pull request, with its mark, and none of the others", async () => {
+  const link = { host: "github.com", repository: "example/example-project", number: 42, url: "https://github.com/example/example-project/pull/42", source: "agent", linkedAt: ago(1), stack: null, snapshot: null };
+  const drawn = await patch(7, { pullRequests: [link] });
+  expect(drawn.ChatListRow).toBe(1);
+  expect(document.querySelector('[data-chat-row="chat-7"] [data-row-pull]')).not.toBeNull();
+});

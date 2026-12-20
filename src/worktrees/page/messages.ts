@@ -28,7 +28,7 @@ const SOURCES: Record<SettingSource, string> = {
 export const worktreesMessages = defineMessages({
   reading: "Reading the worktrees…",
   readingLong: "Git is read in each worktree. This takes a moment on a large project",
-  failed: "The worktrees could not be read",
+  failed: "Could not read the worktrees",
   retry: "Try again",
   again: "Look again",
   looking: "Looking…",
@@ -113,8 +113,8 @@ export const worktreesMessages = defineMessages({
     setupNone: (file: string) => `None. A project lists them in ${file}`,
     approved: "Approved",
     asked: "Asks you first",
-    setupFailed: "The project's file could not be read",
-    branchesFailed: "The branches could not be read",
+    setupFailed: "Could not read the project's file",
+    branchesFailed: "Could not read the branches",
   },
 });
 

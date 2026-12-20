@@ -10,7 +10,7 @@ export const freshMessages = defineMessages({
   example: "Fix the sign-in page",
   from: "Start from",
   branch: "Branch",
-  branchesFailed: "The branches could not be read",
+  branchesFailed: "Could not read the branches",
   make: "Make it",
   cancel: "Cancel",
   hide: "Keep going without this window",
@@ -21,12 +21,12 @@ export const freshMessages = defineMessages({
     opening: "Opening the chat",
   },
   runningHint: "This can take a few minutes",
-  failed: "The worktree could not be made",
+  failed: "Could not make the worktree",
   /** The worktree is there all the same: said first, then what did not go as wanted. */
   stands: (branch: string) => `The worktree is made, on ${branch}`,
   setup: {
     declined: "The project's commands did not run, as you said no",
-    blocked: "The project's commands could not be read",
+    blocked: "Could not read the project's commands",
     stopped: "A command of the project failed",
   },
   openAnyway: "Open the chat there",
@@ -35,7 +35,7 @@ export const freshMessages = defineMessages({
   needsYou: (branch: string) => `The new worktree on ${branch} needs you`,
   look: "Look",
   open: "Open",
-  openFailed: "The chat could not be opened there",
+  openFailed: "Could not open the chat there",
   approval: {
     title: "Run this project's commands?",
     body: (project: string) => `${project} runs these in each new worktree. They run on your PC, as you`,

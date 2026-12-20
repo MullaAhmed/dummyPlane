@@ -13,6 +13,8 @@ import { IconButton } from "@/shell/buttons";
 import { ChatMenuItems, MENU_ICONS, SnoozeItems, type MenuActions } from "./ChatListMenu";
 import type { ListedRow } from "./listView";
 import { chatListMessages } from "./messages";
+import { PullMark } from "./PullMark";
+import type { RowPull } from "./rowPull";
 import type { ChatListShown } from "./shown";
 import { dotOf, rowTime, stateWord, titleOf } from "./words";
 
@@ -24,6 +26,8 @@ export interface RowProps extends MenuActions {
   now: string;
   /** The chat on screen. */
   open: boolean;
+  /** Its pull request, for a chat that has one. */
+  pull?: RowPull;
   /** Some chats are picked: each row then shows its box. */
   picking: boolean;
   picked: boolean;
@@ -58,6 +62,9 @@ function sameRow(a: RowProps, b: RowProps): boolean {
     a.picking === b.picking &&
     a.picked === b.picked &&
     a.namesGroup === b.namesGroup &&
+    a.pull?.number === b.pull?.number &&
+    a.pull?.state === b.pull?.state &&
+    a.pull?.others === b.pull?.others &&
     a.press === b.press &&
     a.pick === b.pick &&
     a.change === b.change &&
@@ -76,7 +83,7 @@ const QUICK: readonly MenuId[] = ["settle", "unsettle", "unsnooze", "unarchive"]
  * one at rest (snoozed, settled, archived) takes one. The state is a shape and a word, never a colour alone; amber and red are
  * for what needs the person; a title in bold has news not seen yet.
  */
-export const ChatListRow = memo(function ChatListRow({ row, now, open, picking, picked, press, pick, namesGroup = false, ranges, snippet, change, ask }: RowProps) {
+export const ChatListRow = memo(function ChatListRow({ row, now, open, picking, picked, press, pick, namesGroup = false, ranges, snippet, pull, change, ask }: RowProps) {
   const t = useMessages(chatListMessages);
   const { chat, card, status, unread } = row;
   // Either menu open keeps the buttons drawn, whatever the pointer does: the menu hangs from its button.
@@ -92,6 +99,7 @@ export const ChatListRow = memo(function ChatListRow({ row, now, open, picking, 
   const snoozed = isSnoozed(chat, now);
   const Rest = chat.archivedAt ? Archive : snoozed ? Moon : chat.settled && chat.pinnedAt === null ? CircleCheck : null;
   const title = titleOf(chat);
+  const where = namesGroup && chat.group ? chat.group.name : card?.column;
   const word = stateWord(row, now);
   const aside = menu ? "hidden" : "group-focus-within/row:hidden group-hover/row:hidden";
   return (
@@ -140,6 +148,7 @@ export const ChatListRow = memo(function ChatListRow({ row, now, open, picking, 
             <Marked text={title} ranges={ranges} />
           </span>
           {Rest && card && <span className="shrink-0 text-xs text-dp-text-3">{card.name}</span>}
+          {Rest && pull && <PullMark pull={pull} />}
           <span className={cn("ml-auto shrink-0 text-xs text-dp-text-2", aside)}>
             <Figures text={rowTime(row, now)} />
           </span>
@@ -152,10 +161,16 @@ export const ChatListRow = memo(function ChatListRow({ row, now, open, picking, 
             <span data-chat-state="" className={cn("truncate", status === "approval" || status === "question" ? "text-dp-wait" : status === "failed" && "text-dp-danger")}>
               {card ? `${card.name} · ${word}` : word}
             </span>
-            {(card?.column || (namesGroup && chat.group)) && (
-              <span className={cn("ml-auto flex max-w-32 shrink-0 items-center gap-1", aside)}>
-                {namesGroup && chat.group ? <Layers aria-hidden className="size-3 shrink-0" /> : <SquareKanban aria-hidden className="size-3 shrink-0" />}
-                <span className="truncate">{namesGroup && chat.group ? chat.group.name : card?.column}</span>
+            {(pull || card?.column || (namesGroup && chat.group)) && (
+              <span className={cn("ml-auto flex shrink-0 items-center gap-2", aside)}>
+                {pull && <PullMark pull={pull} word />}
+                {(card?.column || (namesGroup && chat.group)) && (
+                  // Beside a pull request the mark keeps its name to itself: the row's state is read first, and must fit.
+                  <span title={pull ? where : undefined} className="flex max-w-32 items-center gap-1">
+                    {namesGroup && chat.group ? <Layers aria-hidden className="size-3 shrink-0" /> : <SquareKanban aria-hidden className="size-3 shrink-0" />}
+                    <span className={pull ? "sr-only" : "truncate"}>{where}</span>
+                  </span>
+                )}
               </span>
             )}
           </span>
