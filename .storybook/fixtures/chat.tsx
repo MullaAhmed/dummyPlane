@@ -9,6 +9,7 @@ import type { FeedRow } from "@/engine/feed";
 import type { ChatTool } from "@/engine/reducer";
 import type { StepDetail } from "@/engine/toolResult";
 import { ChatHeader } from "@/nodes/terminal/ChatNode";
+import { modesShown } from "@/chat/useChatShown";
 import type { TerminalPayload } from "@/nodes/types";
 import { NodeBox } from "./nodes";
 
@@ -113,6 +114,8 @@ export const shownOf = (more: Partial<ChatShown> = {}): ChatShown => ({
   errors: [],
   draft: "",
   model: "claude-sonnet-5-5",
+  mode: "auto",
+  threadMode: "auto",
   ...more,
 });
 
@@ -126,6 +129,7 @@ const ACTIONS: ChatActions = {
   retryFile: log("send the file again"),
   removeFile: log("remove the file"),
   setModel: log("model"),
+  setMode: log("mode"),
   sendAgain: log("send again"),
   discard: log("remove"),
   answer: taken("answer"),
@@ -143,7 +147,11 @@ const ACTIONS: ChatActions = {
 export function useStoryChat(first: ChatShown): { shown: ChatShown; actions: ChatActions } {
   const [draft, setDraft] = useState(first.draft);
   const [model, setModel] = useState(first.model);
-  return { shown: { ...first, draft, model }, actions: { ...ACTIONS, setDraft, setModel, send: () => setDraft("") } };
+  const [picked, setMode] = useState(first.nextMode);
+  const works = first.phase === "running";
+  // As the chat does it: at rest a pick counts at once, at work a looser one waits.
+  const modes = works || picked === undefined ? modesShown(first.threadMode, picked) : { mode: picked, threadMode: picked };
+  return { shown: { ...first, draft, model, nextMode: undefined, ...modes }, actions: { ...ACTIONS, setDraft, setModel, setMode, send: () => setDraft("") } };
 }
 
 export const chatPayload = (name: string, model: string): TerminalPayload => ({ title: "Sign-in loop", name, agent: "claude", cwd: FOLDER, shell: "default", command: "", engine: { threadId: `thread-${name}`, model } });

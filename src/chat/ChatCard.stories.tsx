@@ -148,3 +148,14 @@ export const Recorded: Story = {
     },
   },
 };
+
+const openModes: Story["play"] = async ({ canvasElement }) => {
+  canvasElement.querySelector<HTMLElement>("[data-chat-mode]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  await new Promise((done) => setTimeout(done, 300));
+};
+/** How far it goes without asking: a new chat starts in Auto, which says what it still asks for and what it does not see. */
+export const Modes: Story = { args: { chat: { rows: FINISHED } }, play: openModes };
+/** At work, a looser mode waits for its next turn; a stricter one counts at once. */
+export const ModesAtWork: Story = { args: { chat: { rows: WORKING, phase: "running", mode: "edits", threadMode: "edits" } }, play: openModes };
+/** Picked while it works: the mode in force, then the one that comes. */
+export const ModeThatComes: Story = { args: { chat: { rows: WORKING, phase: "running", mode: "asks", threadMode: "asks", nextMode: "auto" } } };
