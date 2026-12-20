@@ -31,6 +31,7 @@ import { boardsAnswer } from "./boardAnswer";
 import { editMessages } from "./editMessages";
 import { agentMessages } from "./messages";
 import { isRefusal as isReachRefusal, outOfReach, reachable, reachOf } from "./reach";
+import { boardWritten } from "@/kanban/unwritten";
 
 /**
  * The tools of an agent, or a Fleet, wired to a Kanban board (`@/agents/boardLinks`): read the board's cards, add
@@ -1085,6 +1086,8 @@ async function openBoard(nodeId: string, args: Record<string, unknown>): Promise
 
 /** One call of an agent's, or a Fleet's, board tools, by name; null when `name` is none of them. */
 export function boardTool(nodeId: string, name: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult> | null {
+  // Every other board tool writes: the agent is at its board (`@/kanban/boardWatch`).
+  if (name !== "linked_boards" && BOARD_TOOLS.has(name)) boardWritten(nodeId);
   switch (name) {
     case "linked_boards":
       return listBoards(nodeId, args);

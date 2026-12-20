@@ -64,10 +64,12 @@ export const nodesMessages = defineMessages(
       agent: "Agent",
       /** A manager its spawner opened (spawn_agent's role "manager"), in its header and on its Agents row: no mission's Manager. */
       coordinator: "Manager",
+      /** Under the Edit tab's "Manager" switch: what it does. */
+      managerNote: "Runs work through other agents, and never sleeps",
       // The preset a terminal started from, as a quiet fact at the header's end; its hint, with what the launch went without.
       presetFrom: (name: string) => `Started from the preset ${name}`,
       presetMissing: (name: string, missing: readonly string[]) => `Started from the preset ${name}, without ${missing.join(", ")}`,
-      coordinatorHint: "Runs its task with sub-agents of its own, on its own board",
+      coordinatorHint: "Runs work through other agents, and never sleeps",
       /** Beside a sub-agent's name: the card of a board it works on. */
       card: (title: string) => `Card: ${title}`,
       more: "More actions",

@@ -1,6 +1,6 @@
 import { isClosedNode } from "@/agents/closedNode";
 import { hasReported, spawnedByOf } from "@/agents/spawnFamily";
-import { missionFleetOn } from "@/agents/boardLinks";
+import { missionFleetOn, wiredBoardsOf } from "@/agents/boardLinks";
 import { messages } from "@/i18n";
 import { editMessages } from "@/mcp/editMessages";
 import { notify } from "@/mission/events";
@@ -14,6 +14,7 @@ import { updateCard } from "./board";
 import { carrierOf, heldBy, inProgress } from "./carriedCards";
 import { workCards } from "./carried";
 import { flagCard } from "./missionLink";
+import { unwrittenWork } from "./unwritten";
 
 /**
  * What no event of a board tells, looked at by the missions' clock (`@/mission/clock`, every 15 s):
@@ -22,7 +23,9 @@ import { flagCard } from "./missionLink";
  * - an agent at rest with cards it put in progress itself (`KanbanCard.held`), which no report moves: one line, once for
  *   each card and stay. The case that made this (17 Dec 2026): two cards finished at 18:46 and 18:53, noted so by the very
  *   agent that held them, and still In progress at 20:21, when the user asked. Never a loop: the card keeps that it was
- *   told (`told`) until it leaves the column. Never over the user's typing or a dialog: the line goes through `notify`.
+ *   told (`told`) until it leaves the column. Never over the user's typing or a dialog: the line goes through `notify`;
+ * - an agent with a board wired to it that worked and changed nothing on it: one line at its rest (`checkStale`). The
+ *   board lags otherwise until the user asks, as an agent forgets it over a long session.
  */
 
 /**
@@ -30,6 +33,14 @@ import { flagCard } from "./missionLink";
  * than not and would spend the one line; under the ten minutes after which an idle agent sleeps (`@/agents/idleStop`).
  */
 export const HELD_REST_MS = 8 * 60_000;
+
+/** The work since it last changed a board that is worth a word, and how long the agent rests before it is said. */
+export const STALE_WORK_MS = 3 * 60_000;
+export const STALE_REST_MS = 2 * 60_000;
+
+/** The most one look counts as work, the clock's own pace: a PC that slept between two looks worked none of it. */
+const LOOK_MS = 15_000;
+let looked = 0;
 
 const boardOf = (boardId: string): KanbanPayload | null => {
   const record = nodesStore.getState().nodes[boardId];
@@ -85,8 +96,29 @@ function markTold(boardId: string, card: KanbanCard) {
   if (board && card.held) write(boardId, updateCard(board, card.id, { held: { ...card.held, told: true } }));
 }
 
+/** The next line takes as much work again, so an answer of a few seconds never brings another. */
+function checkStale(now: number) {
+  const step = Math.max(0, Math.min(now - looked, LOOK_MS));
+  looked = now;
+  for (const [nodeId, activity] of Object.entries(agentActivityStore.getState().activities)) {
+    const worked = unwrittenWork.get(nodeId) ?? 0;
+    if (activity?.activity === "working") {
+      unwrittenWork.set(nodeId, worked + step);
+      continue;
+    }
+    if (worked < STALE_WORK_MS) continue;
+    const rested = restedFor(nodeId, now);
+    if (rested === null || rested < STALE_REST_MS) continue;
+    // A mission's board is its Manager's to keep.
+    if (!(wiredBoardsOf(nodeId) ?? []).some((board) => !missionFleetOn(board.nodeId))) continue;
+    unwrittenWork.delete(nodeId);
+    notify(nodeId, messages(editMessages).carry.stale(Math.floor(worked / 60_000)));
+  }
+}
+
 /** One look at every board. It moves no card. */
 export function checkBoards(now = Date.now()) {
   checkClosed();
   checkHeld(now);
+  checkStale(now);
 }

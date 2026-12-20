@@ -202,7 +202,7 @@ describe("an idle agent runs on", () => {
     expect(stopTerminal).toHaveBeenCalledWith("batman");
   });
 
-  it("when it is not a Claude that resumes its own conversation, a Manager, a role, Remote Control or a one-shot", async () => {
+  it("when it is not a Claude that resumes its own conversation, a Manager, the Decider, a role, Remote Control or a one-shot", async () => {
     nodesStore.setState({ nodes: {} });
     const kinds: [string, Partial<TerminalPayload>][] = [
       ["codex", { agent: "codex" }],
@@ -211,6 +211,8 @@ describe("an idle agent runs on", () => {
       ["oneshot", { oneShot: true }],
       ["remote", { remoteControl: true }],
       ["manager", { role: MANAGER_ROLE }],
+      ["marked-manager", { coordinator: true }],
+      ["decider", { decider: true }],
       ["fresh", { sessionId: undefined }],
     ];
     for (const [id, extra] of kinds) {
@@ -246,10 +248,10 @@ describe("an idle agent runs on", () => {
     expect(stopTerminal).toHaveBeenCalledWith("batman");
   });
 
-  it("but the Decider sleeps too: its workspace starts it again for the next wait", async () => {
+  it("and never the Decider, which manages the autonomous agents", async () => {
     await terminal("judge", { decider: true });
     turnEnds("judge");
     await pastDelay();
-    expect(stopTerminal).toHaveBeenCalledWith("judge");
+    expect(stopTerminal).not.toHaveBeenCalledWith("judge");
   });
 });

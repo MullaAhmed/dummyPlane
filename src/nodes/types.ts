@@ -85,8 +85,9 @@ export interface TerminalPayload {
    */
   staleTitle?: true;
   /**
-   * A manager its spawner opened (spawn_agent's role "manager"): an ordinary sub-agent, with all its tools, whose
-   * brief has it run its task with sub-agents of its own, on a board of its own. No mission's Manager (`role`).
+   * A Manager: a sub-agent opened with spawn_agent's role "manager", or an agent the user switched to it in its Edit
+   * tab. An ordinary agent with all its tools, which runs its work through others; it never sleeps. No mission's
+   * Manager (`role`).
    */
   coordinator?: true;
   /**

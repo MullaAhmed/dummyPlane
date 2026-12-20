@@ -139,6 +139,9 @@ export const editMessages = defineMessages({
     /** One line typed to an agent at rest with cards it put in progress. */
     reminder: (cards: string, count: number, min: number) =>
       `You have been at rest for ${min} min and ${cards} still ${count === 1 ? "stands" : "stand"} in In progress, with no agent on ${count === 1 ? "it" : "them"}. Move ${count === 1 ? "it" : "each one"} to Done if it is finished (move_board_card), or write in its notes what it waits for. You are told once.`,
+    /** One line typed to an agent at rest that worked and changed nothing on its board. */
+    stale: (min: number) =>
+      `You have worked ${min} min since you last changed your board. Bring it up to date now: move or update the cards of that work (move_board_card, update_board_card), or add one for new work. If nothing belongs on it, ignore this.`,
     /** Added to the line about a sub-agent that stopped or was closed with no report. */
     left: (cards: string, count: number) => `Its ${count === 1 ? "card" : "cards"} ${cards} still ${count === 1 ? "stands" : "stand"} in In progress: give ${count === 1 ? "it" : "each"} to another agent with card, or move ${count === 1 ? "it" : "them"}.`,
     /** What a report did, for its parent's line and its own answer. `cards`: titles, quoted and joined. */
