@@ -21,7 +21,8 @@ export function newChatPayload(options: LaunchOptions, name: string): TerminalPa
   const payload = newTerminalPayload({ ...options, agent: "claude" }, name);
   // The conversation is the engine's thread: no CLI session id for it.
   delete payload.sessionId;
-  payload.engine = { threadId: crypto.randomUUID(), model: CHAT_MODEL };
+  // A chat the person opens starts in auto, as their terminals do; its picker changes it (`./chatMode.ts`).
+  payload.engine = { threadId: crypto.randomUUID(), model: CHAT_MODEL, mode: "auto" };
   return payload;
 }
 

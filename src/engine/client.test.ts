@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { causeMessage, connectEngine, type WebSocketLike } from "./client";
-import { EngineCallError, type EngineConnection } from "./connection";
+import { EngineCallError, messageOf, type EngineConnection } from "./connection";
 
 /** A socket that records what is sent and lets a test play the engine's side. */
 class FakeWebSocket implements WebSocketLike {
@@ -148,6 +148,30 @@ describe("connectEngine", () => {
     await tick();
     sockets[1].drop(1006, "refused");
     await expect(closed).rejects.toThrow("closed before it opened: refused");
+  });
+});
+
+describe("the engine's words", () => {
+  it("never carry its maker's product name to the screen", () => {
+    const said = "The T3 Code server could not read or write its database (SQLITE_IOERR). T3 Code creates a new database on the next start.";
+    expect(causeMessage([{ _tag: "Fail", error: { message: said } }])).toBe("The engine could not read or write its database (SQLITE_IOERR). The engine creates a new database on the next start.");
+    expect(messageOf("engine-failed: log: the T3 Code database is damaged, quit T3 Code")).toBe("engine-failed: log: the engine database is damaged, quit the engine");
+  });
+});
+
+describe("an engine that answers nothing", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it("does not hold the connection for good, at the ticket or at the socket", async () => {
+    vi.useFakeTimers();
+    const silent = (() => new Promise<never>(() => {})) as unknown as typeof fetch;
+    const noTicket = expect(connectEngine("http://x", "t", { fetch: silent, WebSocket: FakeWebSocket })).rejects.toThrow("did not answer in time");
+    await vi.advanceTimersByTimeAsync(20_000);
+    await noTicket;
+    const noSocket = expect(connectEngine("http://x", "t", { fetch: fakeFetch(), WebSocket: FakeWebSocket })).rejects.toThrow("did not answer in time");
+    await vi.advanceTimersByTimeAsync(20_000);
+    await noSocket;
+    expect(sockets.at(-1)!.closeCalls).toBeGreaterThan(0);
   });
 });
 

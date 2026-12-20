@@ -87,10 +87,17 @@ describe("a parent and a chat of its own", () => {
     expect(answered()).toEqual([]);
   });
 
-  it("types no command of its CLI into a chat", async () => {
+  it("sends /compact and /clear as messages to a chat that is free, once it has a conversation", async () => {
+    const command = async (line: string) => (await subAgentTool("thor", "run_command", { agent: "Loki", command: line })!);
+    waits("cargo test");
+    expect((await command("/compact")).isError).toBe(true);
     agentActivityStore.setState({ activities: {} });
-    const result = await subAgentTool("thor", "run_command", { agent: "Loki", command: "/compact" })!;
-    expect(result.isError).toBe(true);
-    expect(threadCommand).not.toHaveBeenCalled();
+    expect((await command("/compact")).content[0].text).toContain("has not started");
+    const engine = { threadId: "t-loki", model: "m", launched: true as const };
+    nodesStore.getState().update("loki", { engine });
+    chatStore.setState({ links: { loki: { state: "ready" } } as never, chats: { loki: { ...emptyChat, launched: true } } });
+    expect((await command("/compact keep the plan")).isError).toBeUndefined();
+    expect((await command("/clear")).content[0].text).toContain("still shows it");
+    expect(answered().map((one) => (one as { text?: string }).text)).toEqual(["/compact keep the plan", "/clear"]);
   });
 });

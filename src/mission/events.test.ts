@@ -467,6 +467,17 @@ describe("what a waiting agent waits on (issues #3, #14)", () => {
 });
 
 describe("a chat run by the engine", () => {
+  it("is named to its manager with what it waits for, on one line", async () => {
+    await nodesStore.getState().create("aquaman", { workspaceId: "w1", kind: "terminal", payload: { title: "Aquaman", name: "Aquaman", agent: "claude", cwd: "C:/code", shell: "default", command: "", engine: { threadId: "t-aqua", model: "m" } } });
+    status("chef", "running");
+    activity("chef", "idle");
+    nodesStore.getState().update("chef", { mission: { state: "en_cours", maxAgents: 4, members: [member("batman", "Batman", 1), member("aquaman", "Aquaman", 1)] } } as never);
+    vi.mocked(ptySendText).mockClear();
+    agentActivityStore.getState().apply({ nodeId: "aquaman", activity: "waiting", since: 5, message: "Run a command: cargo\ntest" });
+    await tick();
+    expect(sent().join()).toContain("Run a command: cargo test");
+  });
+
   const chatLines = () => vi.mocked(sendChatLine).mock.calls.map(([id, text]) => `${id}: ${text}`);
 
   beforeAll(async () => {
