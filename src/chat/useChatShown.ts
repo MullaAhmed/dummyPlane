@@ -47,7 +47,8 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   // The rows of the last reading: a row nothing changed in stays the same object, and is not drawn again.
   const before = useRef<readonly FeedRow[]>([]);
   const rows = useMemo(() => (before.current = feedOf(feedInput(chat), before.current)), [chat]);
-  const lines = useMemo(() => turnLines(rows, turnsOf(chat)), [rows, chat]);
+  const linesBefore = useRef<ReturnType<typeof turnLines>>(undefined);
+  const lines = useMemo(() => (linesBefore.current = turnLines(rows, turnsOf(chat), linesBefore.current)), [rows, chat]);
   const threadId = payload.engine?.threadId ?? "";
   const writes = draft.trim() !== "" || files.length > 0;
   const read = useMemo(() => {

@@ -43,6 +43,13 @@ describe("the line of a turn that changed files", () => {
     ]);
   });
 
+  it("is the same answer while it says the same, and another once it does not", () => {
+    const reread = feedOf({ state: chat });
+    expect(turnLines(reread, turnsOf(chat), lines)).toBe(lines);
+    const more = { ...chat, records: { ...chat.records, checkpoints: { ...chat.records.checkpoints, "cp-2": checkpoint(2, 2) } } };
+    expect(turnLines(rows, turnsOf(more), lines)).not.toBe(lines);
+  });
+
   it("says how many files and opens that turn", async () => {
     const host = document.createElement("div");
     document.body.append(host);

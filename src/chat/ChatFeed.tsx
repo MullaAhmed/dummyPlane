@@ -1,4 +1,4 @@
-import { Fragment, memo, useState } from "react";
+import { Fragment, memo, useState, type ReactNode } from "react";
 import { Check, FileDiff, ShieldQuestion, Undo2 } from "lucide-react";
 import { STEP_COLOR } from "@/canvas/overlay/timeline";
 import { Figures } from "@/components/Figures";
@@ -23,37 +23,37 @@ export function ChatFeed(
   props: Pick<ChatShown, "rows" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack" | "openTurn">,
 ) {
   const { rows, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack, turnLines, openTurn } = props;
-  const drawn = (row: FeedRow) => {
-    // A request's end and a step's failure are not in the row: the two kinds that read them are drawn with the list.
-    if (row.kind === "request") return <RequestRow row={row} outcome={outcomeOf(row.entry.requestId)} />;
-    if (row.kind === "work") return <WorkRow row={row} stepFailed={stepFailed} openStep={openStep} />;
-    if (row.kind === "message" && row.entry.unsent) return <UnsentRow row={row} sendAgain={sendAgain} discard={discard} />;
-    return <StillRow row={row} goBack={row.kind === "message" && canGoBack(row.id) ? goBack : undefined} />;
+  /** After a row that ends a turn with changes, its line. Always the same two places: a line that comes draws no row anew. */
+  const under = (element: ReactNode, i: number) => {
+    const line = openTurn && turnLines?.get(rows[i].id);
+    return (
+      <Fragment key={rows[i].id}>
+        {element}
+        {line && <TurnRow turn={line.turn} files={line.files} open={openTurn} />}
+      </Fragment>
+    );
   };
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {rows.map((row) => {
-        const line = openTurn && turnLines?.get(row.id);
-        // Always the same two places: a line that comes must not draw its row anew.
-        return (
-          <Fragment key={row.id}>
-            {drawn(row)}
-            {line && <TurnRow files={line.files} onOpen={() => openTurn(line.turn)} />}
-          </Fragment>
-        );
-      })}
+        // A request's end and a step's failure are not in the row: the two kinds that read them are drawn with the list.
+        if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} />;
+        if (row.kind === "work") return <WorkRow key={row.id} row={row} stepFailed={stepFailed} openStep={openStep} />;
+        if (row.kind === "message" && row.entry.unsent) return <UnsentRow key={row.id} row={row} sendAgain={sendAgain} discard={discard} />;
+        return <StillRow key={row.id} row={row} goBack={row.kind === "message" && canGoBack(row.id) ? goBack : undefined} />;
+      }).map(under)}
     </div>
   );
 }
 
 /** What a turn changed, said under where it ended. */
-function TurnRow({ files, onOpen }: { files: number; onOpen: () => void }) {
+function TurnRow({ turn, files, open }: { turn: number; files: number; open: (turn: number) => void }) {
   const t = useMessages(chatMessages);
   return (
     <button
       type="button"
       data-turn-line=""
-      onClick={onOpen}
+      onClick={() => open(turn)}
       className="-mt-1 flex w-fit items-center gap-1.5 self-start rounded-sm text-xs text-dp-text-2 underline-offset-2 outline-none hover:text-dp-text hover:underline focus-visible:ring-2 focus-visible:ring-dp-accent/70"
     >
       <FileDiff aria-hidden className="size-3.5 text-dp-text-3" />
