@@ -335,7 +335,7 @@ fn the_pinned_engine_is_one_exact_file_over_a_private_line() {
     assert!(pinned.url.contains(&format!("/v{}/", pinned.version)));
     assert_eq!(pinned.sha256.len(), 64);
     assert!(pinned.size > MB && pinned.unpacked > pinned.size);
-    assert!(is_ours(&pinned.folder()));
+    assert!(is_engine_name(&pinned.folder()));
 }
 
 /// The real archive, from a server on this PC: `DUMMYPLANE_ENGINE_ARCHIVE` is its path.
@@ -358,4 +358,15 @@ fn the_real_engine_is_unpacked_and_runs() {
         .unwrap();
     let said = String::from_utf8_lossy(&output.stdout).into_owned();
     assert!(said.contains(&pinned.version), "{said}");
+}
+
+#[test]
+fn a_build_made_for_others_runs_no_engine_pointed_at_by_hand() {
+    let set = || Some(std::ffi::OsString::from("C:/else/t3.exe"));
+    assert_eq!(
+        pointed_at(set(), true),
+        Some(PathBuf::from("C:/else/t3.exe"))
+    );
+    assert_eq!(pointed_at(set(), false), None);
+    assert_eq!(pointed_at(None, true), None);
 }

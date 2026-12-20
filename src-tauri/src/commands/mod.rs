@@ -3,6 +3,7 @@ pub mod agents;
 pub mod app;
 pub mod background;
 pub mod engine;
+pub mod engine_remove;
 pub mod fleet_types;
 pub mod git;
 pub mod github;

@@ -6,6 +6,7 @@
 //! Errors are `engine-fetch: <why>`, where `why` starts with one word the interface reads: `offline`, `refused <status>`,
 //! `cut`, `wrong`, `room <MB needed>` or `disk <detail>`.
 
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -15,6 +16,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::engine_remove::is_engine_name;
 use crate::mission::warm::free_space;
 use crate::sync::lock;
 
@@ -97,6 +99,12 @@ pub enum Step {
     Check,
 }
 
+/// The engine pointed at by hand, to try one (`DUMMYPLANE_ENGINE_EXE`). A build made for others takes none: it would
+/// run unchecked.
+pub fn pointed_at(set: Option<OsString>, debug: bool) -> Option<PathBuf> {
+    set.filter(|_| debug).map(PathBuf::from)
+}
+
 /// Where the engines are kept, each version in its own folder.
 pub struct Depot {
     root: PathBuf,
@@ -117,6 +125,12 @@ impl Depot {
             root,
             one: Mutex::new(()),
         }
+    }
+
+    /// `work` done while no engine is being got.
+    pub fn alone<T>(&self, work: impl FnOnce() -> T) -> T {
+        let _one = lock(&self.one);
+        work()
     }
 
     /// The folder of this engine, when it is here and whole.
@@ -206,7 +220,7 @@ impl Depot {
         };
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name == kept || !is_ours(&name) {
+            if name == kept || !is_engine_name(&name) {
                 continue;
             }
             let path = entry.path();
@@ -225,21 +239,6 @@ impl Depot {
             }
         }
     }
-}
-
-/// A name this module gives (`<version>-<8 of the checksum>`, with or without `.part`, `.old` or `.download`): nothing
-/// else in the folder is ever touched.
-fn is_ours(name: &str) -> bool {
-    let name = [".part", ".old", ".download"]
-        .iter()
-        .find_map(|end| name.strip_suffix(end))
-        .unwrap_or(name);
-    name.rsplit_once('-').is_some_and(|(version, sum)| {
-        sum.len() == 8
-            && sum.bytes().all(|byte| byte.is_ascii_hexdigit())
-            && version.starts_with(|first: char| first.is_ascii_digit())
-            && version.contains('.')
-    })
 }
 
 fn clear(folder: &Path) -> Result<(), String> {

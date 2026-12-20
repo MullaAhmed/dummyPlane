@@ -53,3 +53,35 @@ describe("a release that would hold the engine", () => {
     expect(decide).toContain('git("tag", "--list", "v*")');
   });
 });
+
+// An uninstall takes what the engine downloaded and nothing of the person's (src-tauri/src/agents/engine_remove.rs,
+// where the removal itself is tried on folders).
+describe("an uninstall", () => {
+  const hooks = read("src-tauri/nsis/hooks.nsh").replace(/\r/g, "").replace(/^;.*$/gm, "");
+  const { bundle } = JSON.parse(read("src-tauri/tauri.conf.json"));
+
+  it("runs the engine's removal once the app is gone, never on an update, and deletes nothing by itself", () => {
+    expect(bundle.windows.nsis.installerHooks).toBe("nsis/hooks.nsh");
+    const macros = [...hooks.matchAll(/!macro (\w+)\n([\s\S]*?)!macroend/g)];
+    expect(macros.map(([, name]) => name)).toEqual(["NSIS_HOOK_PREUNINSTALL", "NSIS_HOOK_POSTUNINSTALL"]);
+    for (const [, name, body] of macros) expect(body.trim(), name).toMatch(/^\$\{If\} \$UpdateMode <> 1\n[\s\S]*\$\{EndIf\}$/);
+    expect(hooks).toContain('nsExec::Exec \'"$PLUGINSDIR\\dummyplane-engine-remove.exe" "${BUNDLEID}" "$LOCALAPPDATA\\${BUNDLEID}" "$APPDATA\\${BUNDLEID}"\'');
+    expect(hooks).not.toMatch(/\b(RMDir|Delete)\b/i);
+    expect(read("src-tauri/Cargo.toml")).toContain('name = "dummyplane-engine-remove"');
+  });
+
+  it("has a box that says what it deletes, in Tauri's own words but for that", () => {
+    expect(bundle.windows.nsis.customLanguageFiles).toEqual({ English: "nsis/English.nsh" });
+    const words = read("src-tauri/nsis/English.nsh");
+    expect(words).toContain('LangString deleteAppData ${LANG_ENGLISH} "Also delete my chats and boards"');
+    expect(words.match(/^LangString /gm)).toHaveLength(27);
+    // A new CLI may bring words this copy lacks: compare nsis/English.nsh with its file, then raise the version here.
+    expect(JSON.parse(read("node_modules/@tauri-apps/cli/package.json")).version).toBe("2.12.4");
+  });
+});
+
+describe("an engine pointed at by hand", () => {
+  it("is taken by a debug build alone", () => {
+    expect(read("src-tauri/src/commands/engine.rs")).toMatch(/pointed_at\(\s*std::env::var_os\(EXE_VARIABLE\),\s*cfg!\(debug_assertions\),?\s*\)/);
+  });
+});

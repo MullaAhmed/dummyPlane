@@ -142,6 +142,8 @@ pub fn run() {
             commands::engine::engine_get,
             commands::engine::engine_bind_chat,
             commands::engine::engine_unbind_chat,
+            commands::engine_remove::engine_running,
+            commands::engine_remove::engine_remove_downloads,
             commands::output_image::read_output_image,
             commands::paste::save_pasted_image,
             commands::pty::pty_spawn,
