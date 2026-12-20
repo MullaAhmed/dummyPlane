@@ -17,6 +17,9 @@ const THEMES = ["expressive", "calm"];
 const CARD = { width: 480, height: 320 };
 /** A picture no taller than this share of its width: of a taller component, a menu or a panel, its top is shown. */
 const TALLEST = 0.62;
+/** And no wider than this many times its height, from this width on: of a bar across the window, its start is shown. */
+const WIDEST = 6;
+const BAR = 560;
 /** States that say little of a component: its picture is of another story when it has one. */
 const QUIET = /empty|loading|reading|error|failed|broken|missing|disabled|closed|hidden|none|nothing|playground/i;
 
@@ -61,8 +64,13 @@ const ws = new WebSocket(`ws://127.0.0.1:${address[0]}${address[1]}`);
 await new Promise((ok, no) => ((ws.onopen = ok), (ws.onerror = no)));
 let next = 0;
 const waiting = new Map();
+/** The requests each page still waits for. */
+const loading = new Map();
 ws.onmessage = (event) => {
   const message = JSON.parse(event.data);
+  const asked = loading.get(message.sessionId);
+  if (message.method === "Network.requestWillBeSent") asked?.add(message.params.requestId);
+  if (message.method === "Network.loadingFinished" || message.method === "Network.loadingFailed") asked?.delete(message.params.requestId);
   const call = waiting.get(message.id);
   if (!call) return;
   waiting.delete(message.id);
@@ -75,21 +83,21 @@ const send = (method, params = {}, sessionId, patience = 20000) => new Promise((
   ws.send(JSON.stringify({ id, method, params, sessionId }));
 });
 
-/** What the story draws, on screen: the box around all that paints, without the ground it stands on; of a dialog, the
- *  dialog alone, without the page it dims. */
+/** What the story draws, on screen: the box around all that paints, without the ground it stands on; of a dialog
+ *  or a toast, that alone, without the page it stands over. */
 const BOX = `(() => {
   const root = document.querySelector("#storybook-root");
   if (!root || document.body.classList.contains("sb-show-errordisplay")) return null;
   const ground = root.querySelector(":scope > .dp-ambient");
   const own = (el) => el === ground || el.parentElement === ground || el.closest("[data-sonner-toaster]:empty, #storybook-docs, .sb-wrapper, .sb-preparing-story, .sb-preparing-docs");
-  const dialog = [...document.querySelectorAll("[role=dialog], [role=alertdialog]")].find((el) => el.checkVisibility() && getComputedStyle(el).position === "fixed");
+  const over = [...document.querySelectorAll("[role=dialog], [role=alertdialog]")].find((el) => el.checkVisibility() && getComputedStyle(el).position === "fixed") ?? document.querySelector("[data-sonner-toast]");
   let box = null;
   const add = (r) => {
     const x = Math.max(0, r.left), y = Math.max(0, r.top), right = Math.min(innerWidth, r.right), bottom = Math.min(innerHeight, r.bottom);
     if (right - x < 2 || bottom - y < 2) return;
     box = box ? { x: Math.min(box.x, x), y: Math.min(box.y, y), right: Math.max(box.right, right), bottom: Math.max(box.bottom, bottom) } : { x, y, right, bottom };
   };
-  if (dialog) add(dialog.getBoundingClientRect());
+  if (over) add(over.getBoundingClientRect());
   else for (const el of document.body.querySelectorAll("*")) {
     if (own(el) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|LINK)$/.test(el.tagName)) continue;
     if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
@@ -106,6 +114,17 @@ const BOX = `(() => {
     }
   }
   return box && { x: box.x, y: box.y, width: box.right - box.x, height: box.bottom - box.y };
+})()`;
+
+/** Whether the story and the stories framed in it are drawn, and nothing of them moved for a while. */
+const SETTLED = `(() => {
+  const drawn = (w) => ["completed", "finished", "errored", "aborted"].includes(w.__STORYBOOK_PREVIEW__?.currentRender?.phase);
+  if (![window, ...[...document.querySelectorAll('iframe[src*="iframe.html"]')].map((f) => f.contentWindow)].every(drawn)) return false;
+  if (!window.__moved) {
+    window.__moved = performance.now();
+    new MutationObserver(() => (window.__moved = performance.now())).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  }
+  return performance.now() - window.__moved > 350;
 })()`;
 
 const taken = Object.fromEntries(THEMES.map((theme) => [theme, {}]));
@@ -131,31 +150,30 @@ async function worker() {
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   const evaluate = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId)).result.value;
   await send("Page.enable", {}, sessionId);
+  await send("Network.enable", {}, sessionId);
+  loading.set(sessionId, new Set());
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, sessionId);
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }, sessionId);
   for (let job = jobs.shift(); job; job = jobs.shift()) {
     let done = false;
     for (const story of job.stories) {
       try {
+        loading.get(sessionId).clear();
         await send("Page.navigate", { url: `${from}/iframe.html?id=${story.id}&viewMode=story&globals=palette:${job.theme};ground:plain` }, sessionId);
-        for (let i = 0; i < 150; i++) {
+        for (let i = 0; i < 130; i++) {
           await sleep(60);
-          if (await evaluate(`["completed", "finished", "errored", "aborted"].includes(window.__STORYBOOK_PREVIEW__?.currentRender?.phase)`).catch(() => false)) break;
+          // What a story loads late (the outputs' kit, an image) counts; one that never rests is taken as it is.
+          if (loading.get(sessionId).size === 0 && (await evaluate(SETTLED).catch(() => false))) break;
         }
         await evaluate("document.fonts.ready.then(() => true)");
-        // Still: the same box twice in a row.
-        let box = null;
-        for (let i = 0, last = ""; i < 12; i++) {
-          await sleep(120);
-          box = await evaluate(BOX);
-          const now = JSON.stringify(box);
-          if (box && now === last) break;
-          last = now;
-        }
+        let box = await evaluate(BOX);
+        // Nothing but a ground of its own (the canvas's dots): a piece of it.
+        if (!box && story === job.stories.at(-1)) box = { x: 12, y: 12, width: 456, height: 280 };
         if (!box) continue;
         const pad = 12;
         const x = Math.max(0, box.x - pad), y = Math.max(0, box.y - pad);
-        const width = Math.min(1280, box.x + box.width + pad) - x, whole = Math.min(800, box.y + box.height + pad) - y;
+        const full = Math.min(1280, box.x + box.width + pad) - x, whole = Math.min(800, box.y + box.height + pad) - y;
+        const width = Math.min(full, Math.max(BAR, whole * WIDEST));
         const height = Math.min(whole, Math.max(140, Math.round(width * TALLEST)));
         // Twice a card's pixels at most; a small component keeps its own size.
         const shown = Math.min(1, CARD.width / width, CARD.height / height);

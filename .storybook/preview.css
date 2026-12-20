@@ -3,8 +3,8 @@
 @import "../src/index.css";
 @source "./";
 
-/* A story's frame in a Docs page, before it draws: the page shows through instead of white (a frame of another
+/* A story's frame (in a Docs page, in the redesign's "today" side), before it draws: the page shows through instead of white (a frame of another
    color-scheme than its page's is painted opaque). */
-#storybook-docs iframe {
+iframe[src*="iframe.html"] {
   color-scheme: normal;
 }
