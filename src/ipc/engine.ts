@@ -1,3 +1,5 @@
+import { Channel } from "@tauri-apps/api/core";
+import type { Getting } from "@/engine/getting";
 import { call } from "./invoke";
 
 /**
@@ -13,9 +15,16 @@ export interface EngineInfo {
 
 /**
  * Starts the engine, or answers the running one's info: idempotent. Fails with a message starting with a code,
- * `engine-missing: <path looked at>` or `engine-failed: <detail>`.
+ * `engine-missing: <path looked at>`, `engine-absent: <MB to download>` (`engineGet` gets it) or `engine-failed: <detail>`.
  */
 export const engineStart = () => call<EngineInfo>("engine_start");
+
+/** Downloads the engine, checks it and puts it in place, once for each version. Fails with `engine-fetch: <why>`. */
+export function engineGet(told: (progress: Getting) => void): Promise<void> {
+  const channel = new Channel<Getting>();
+  channel.onmessage = told;
+  return call<void>("engine_get", { told: channel });
+}
 
 /** From now on, a call of dummyPlane's tools from the engine's thread `threadId` acts as the node `nodeId`. */
 export const engineBindChat = (nodeId: string, threadId: string) => call<void>("engine_bind_chat", { nodeId, threadId });

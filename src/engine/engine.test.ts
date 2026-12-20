@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 import type { EngineInfo } from "@/ipc/engine";
 import type { EngineConnection, EngineStream } from "./connection";
 
-const mocks = vi.hoisted(() => ({ engineStart: vi.fn(), connectEngine: vi.fn() }));
-vi.mock("@/ipc/engine", () => ({ engineStart: mocks.engineStart }));
+const mocks = vi.hoisted(() => ({ engineStart: vi.fn(), engineGet: vi.fn(), connectEngine: vi.fn() }));
+vi.mock("@/ipc/engine", () => ({ engineStart: mocks.engineStart, engineGet: mocks.engineGet }));
 vi.mock("./client", () => ({ connectEngine: mocks.connectEngine }));
 
 type EngineModule = typeof import("./engine");
@@ -86,6 +86,7 @@ const shellOf = (...projects: { id: string; workspaceRoot: string }[]) => ({ kin
 beforeEach(async () => {
   vi.resetModules();
   mocks.engineStart.mockReset();
+  mocks.engineGet.mockReset();
   mocks.connectEngine.mockReset();
   engine = await import("./engine");
 });
@@ -99,6 +100,7 @@ describe("engineSettings", () => {
     expect(engine.engineSettings(INFO)).toStrictEqual({
       patch: {
         continueThreadsAfterServerUpdate: false,
+        threadGroupsEnabled: true,
         mcpServers: {
           dummyplane: {
             enabled: true,
@@ -291,6 +293,31 @@ describe("ensureEngine", () => {
     await expect(engine.ensureEngine()).resolves.toBe(second);
     expect(mocks.engineStart).toHaveBeenCalledTimes(2);
     expect(second.close).not.toHaveBeenCalled();
+  });
+
+  it("gets the engine first when this PC does not have it, says how far it is, then starts it", async () => {
+    const { engineGetting } = await import("./getting");
+    const seen: unknown[] = [];
+    engineGetting.subscribe((state) => seen.push(state.now));
+    mocks.engineStart.mockRejectedValueOnce("engine-absent: 189").mockResolvedValue(INFO);
+    mocks.engineGet.mockImplementation(async (told: (progress: unknown) => void) => {
+      told({ step: "download", share: 0.5 });
+      told({ step: "check", share: null });
+    });
+    mocks.connectEngine.mockResolvedValue(new FakeConnection());
+    await engine.ensureEngine();
+    expect(seen).toEqual([{ step: "download", share: 0 }, { step: "download", share: 0.5 }, { step: "check", share: null }, null]);
+    expect(mocks.engineStart).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives the reason when it could not be got, and gets it again next time", async () => {
+    const { engineGetting } = await import("./getting");
+    mocks.engineStart.mockRejectedValue("engine-absent: 189");
+    mocks.engineGet.mockRejectedValue("engine-fetch: offline");
+    await expect(engine.ensureEngine()).rejects.toBe("engine-fetch: offline");
+    expect(engineGetting.getState().now).toBeNull();
+    await expect(engine.ensureEngine()).rejects.toBe("engine-fetch: offline");
+    expect(mocks.engineGet).toHaveBeenCalledTimes(2);
   });
 
   it("tries again next time when the engine would not start", async () => {

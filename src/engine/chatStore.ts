@@ -1,4 +1,6 @@
 import { createStore, useStore } from "zustand";
+import type { Getting } from "./getting";
+import type { Attachment } from "./attachments";
 import { emptyChat, type ChatState } from "./reducer";
 import type { Sending, SentMessage } from "./sentMessages";
 
@@ -10,6 +12,10 @@ export type ChatLink =
   | { state: "reconnecting" }
   /** The engine is not where dummyPlane looks for it: `path`, from `engine_start`'s `engine-missing:` error. */
   | { state: "missing"; path: string }
+  /** This PC gets the engine, once for each version: downloaded, then checked and put in place. `share` is 0 to 1. */
+  | ({ state: "getting" } & Getting)
+  /** It could not be got: `reason`, in words. Nothing goes on until the person tries again (`retryChat`). */
+  | { state: "getFailed"; reason: string }
   | { state: "error"; message: string };
 
 interface ChatsState {
@@ -20,10 +26,13 @@ interface ChatsState {
   drafts: Record<string, string>;
   /** What was sent from each field and the engine does not hold yet, with what came back from there (`./sentMessages.ts`). */
   outbox: Record<string, { returned?: SentMessage; sent: readonly SentMessage[] }>;
+  /** The files attached to what is written in each field (`./chatFiles.ts`). */
+  files: Record<string, readonly Attachment[]>;
   update: (nodeId: string, change: (chat: ChatState) => ChatState) => void;
   setLink: (nodeId: string, link: ChatLink) => void;
   setDraft: (nodeId: string, text: string) => void;
   setSending: (nodeId: string, sending: Sending) => void;
+  setFiles: (nodeId: string, files: readonly Attachment[]) => void;
   drop: (nodeId: string) => void;
 }
 
@@ -37,6 +46,7 @@ export const chatStore = createStore<ChatsState>()((set) => ({
   links: {},
   drafts: {},
   outbox: {},
+  files: {},
   update: (nodeId, change) =>
     set((s) => {
       const before = s.chats[nodeId] ?? emptyChat;
@@ -50,7 +60,8 @@ export const chatStore = createStore<ChatsState>()((set) => ({
       drafts: withText(s.drafts, nodeId, field.text),
       outbox: field.returned || sent.length > 0 ? { ...s.outbox, [nodeId]: { returned: field.returned, sent } } : without(s.outbox, nodeId),
     })),
-  drop: (nodeId) => set((s) => ({ chats: without(s.chats, nodeId), links: without(s.links, nodeId), drafts: without(s.drafts, nodeId), outbox: without(s.outbox, nodeId) })),
+  setFiles: (nodeId, files) => set((s) => ({ files: files.length > 0 ? { ...s.files, [nodeId]: files } : without(s.files, nodeId) })),
+  drop: (nodeId) => set((s) => ({ files: without(s.files, nodeId), chats: without(s.chats, nodeId), links: without(s.links, nodeId), drafts: without(s.drafts, nodeId), outbox: without(s.outbox, nodeId) })),
 }));
 
 export const chatOf = (nodeId: string): ChatState => chatStore.getState().chats[nodeId] ?? emptyChat;
@@ -72,4 +83,10 @@ export function useChatLink(nodeId: string): ChatLink {
 
 export function useChatDraft(nodeId: string): string {
   return useStore(chatStore, (s) => s.drafts[nodeId] ?? "");
+}
+
+const NO_FILES: readonly Attachment[] = [];
+
+export function useChatFiles(nodeId: string): readonly Attachment[] {
+  return useStore(chatStore, (s) => s.files[nodeId] ?? NO_FILES);
 }

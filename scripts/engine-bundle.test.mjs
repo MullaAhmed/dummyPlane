@@ -1,20 +1,21 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { checkArchive } from "./engine-lib.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const engine = JSON.parse(read("src-tauri/engine.json"));
 const release = read(".github/workflows/release.yml");
 
-describe("the engine in the installer", () => {
+// The app downloads its engine once (src-tauri/src/agents/engine_fetch.rs): the installer does not carry it.
+describe("the engine the app fetches", () => {
   it("is one pinned version, with a checksum for each platform a release builds", () => {
     const platforms = [...release.matchAll(/^ {10}- name: (\w+)\r?$/gm)].map((match) => match[1]);
     expect(platforms).toEqual(["windows", "macos"]);
     expect(Object.keys(engine.builds)).toEqual(platforms);
+    expect(engine.from).toMatch(new RegExp(`^https://github\\.com/[\\w.-]+/[\\w.-]+/releases/download/[\\w.-]*v${engine.version}/$`));
     for (const build of Object.values(engine.builds)) {
       expect(build.archive).toContain(`-${engine.version}-`);
       expect(build.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(build.size).toBeGreaterThan(1_000_000);
     }
   });
 
@@ -23,23 +24,21 @@ describe("the engine in the installer", () => {
     expect(read("src-tauri/src/bin/dummyplane-mcp-bridge.rs")).toContain("fn main()");
     expect(read("src-tauri/Cargo.toml")).not.toMatch(/^autobins\s*=\s*false/m);
   });
+});
 
-  // Parked until it is settled how the engine reaches a PC: carried by the installer, or fetched once by the app.
-  it.skip("is fetched before each build of a release", () => {
-    const fetched = release.indexOf("node scripts/fetch-engine.mjs");
-    expect(fetched).toBeGreaterThan(-1);
-    expect(fetched).toBeLessThan(release.indexOf("uses: tauri-apps/tauri-action"));
+// The app's updater reads the "latest" release. Should the engine ever be put on a release of this repository, that one
+// must never be it: an update would then offer a release with no installer in it.
+describe("a release that would hold the engine", () => {
+  it("can never be the latest one: the app's own is named latest as it goes out, and is the only one that is", () => {
+    const { endpoints } = JSON.parse(read("src-tauri/tauri.conf.json")).plugins.updater;
+    expect(endpoints).toEqual(["https://github.com/MullaAhmed/dummyPlane/releases/latest/download/latest.json"]);
+    const published = [...release.matchAll(/gh release edit .*/g)].map((match) => match[0].trim());
+    expect(published).toEqual(['gh release edit "$TAG" --draft=false --latest', 'gh release edit "$TAG" --draft=false']);
   });
 
-  it.skip("is carried with its licence, where the app looks for it", () => {
-    const { resources } = JSON.parse(read("src-tauri/tauri.conf.json")).bundle;
-    expect(Object.values(resources ?? {})).toEqual(expect.arrayContaining(["engine/", "engine/LICENSE"]));
-  });
-
-  it.skip("is refused when the download is not the pinned one", () => {
-    const bytes = Buffer.from("an engine");
-    const sha256 = createHash("sha256").update(bytes).digest("hex");
-    expect(() => checkArchive(bytes, { archive: "t3.zip", sha256 })).not.toThrow();
-    expect(() => checkArchive(Buffer.from("another"), { archive: "t3.zip", sha256 })).toThrow(/t3\.zip/);
+  it("does not move the app's own version: only v* tags are read for it", () => {
+    const decide = read("scripts/release-decide.mjs");
+    expect(decide).toContain('"--match", "v*"');
+    expect(decide).toContain('git("tag", "--list", "v*")');
   });
 });
