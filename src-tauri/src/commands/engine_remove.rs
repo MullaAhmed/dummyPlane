@@ -195,6 +195,8 @@ mod tests {
                 env: Vec::new(),
             },
             allow_settings_path: String::new(),
+            default_prompt_path: String::new(),
+            kits: Vec::new(),
         };
         let said = tauri::async_runtime::block_on(refuse_while_at_work(&nobody)).unwrap_err();
         assert!(

@@ -37,8 +37,8 @@ export const libraryMessages = defineMessages({
   unshareChanged: "Not taken out: this item changed in the project's files. Look at it again first.",
   export: "Export…",
   exported: (count: number) => `${plural(count, "item", "items")} exported`,
-  /** Bringing an export in waits for approval. */
-  importLater: "Bringing in an export comes with approval",
+  /** Bringing one in waits for approval (docs/design/library.md). */
+  importLater: "An export cannot be brought in yet",
 
   /* The screen (LibrarySection.tsx). */
   reading: "Reading the project's files…",

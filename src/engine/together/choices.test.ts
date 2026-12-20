@@ -16,8 +16,8 @@ beforeAll(async () => {
 });
 
 describe("a choice that cannot be applied", () => {
-  it("names what is missing in a sentence, with what the person can do", () => {
-    expect(refusalIn(error)?.text).toBe('This chat was given the skill "review" and the MCP server "docs", which are not installed here. Choose its skills, servers and plugins again, or start it without them.');
+  it("names what is missing in a sentence; what the person can do stands in the card under it", () => {
+    expect(refusalIn(error)?.text).toBe('This chat was given the skill "review" and the MCP server "docs", which are not installed here.');
     expect(refusalIn('engine-choices: {"missing":[],"why":"too many choices"}')?.text).toContain("too many choices");
     expect(refusalIn(new Error("engine-failed: busy"))).toBeNull();
   });
