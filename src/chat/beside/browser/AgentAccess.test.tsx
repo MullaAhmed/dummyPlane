@@ -92,7 +92,7 @@ it("stays as it was when the change fails, and says why", async () => {
   await click("Let them…");
   await click("Turn on");
   expect(host.textContent).toContain("Agents cannot use it in example-project");
-  expect(host.textContent).toContain("The setting was not changed");
+  expect(host.textContent).toContain("Could not change the setting");
   expect(host.textContent).toContain("the guard was not told");
 });
 

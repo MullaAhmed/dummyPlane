@@ -99,7 +99,7 @@ it("says when a chat cannot be opened, its folder unknown or a canvas unread, an
   calls.openThread.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("no canvas"));
   await act(async () => now.actions.open("cardless"));
   await act(async () => now.actions.open("cardless"));
-  expect(calls.error.mock.calls.map(([title]) => title)).toEqual(["The chat did not open", "The chat did not open"]);
+  expect(calls.error.mock.calls.map(([title]) => title)).toEqual(["Could not open the chat", "Could not open the chat"]);
   expect(chatViewStore.getState().nodeId).toBeNull();
 });
 
@@ -111,7 +111,7 @@ it("says what a change did, with Undo when there is one, and what was refused in
   expect([title, description, action.label]).toEqual(["Settled 2 chats", "Their sessions ended. A new message brings one back", "Undo"]);
   await act(async () => action.onClick());
   expect(undo).toHaveBeenCalledOnce();
-  expect(calls.error).toHaveBeenCalledExactlyOnceWith("1 chat could not be changed", { error: new Error("It is running") });
+  expect(calls.error).toHaveBeenCalledExactlyOnceWith("Could not change 1 chat", { error: new Error("It is running") });
   // Settled, a chat keeps its card.
   expect(calls.removeNodes).not.toHaveBeenCalled();
 });

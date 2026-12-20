@@ -6,5 +6,5 @@ export const browserNodeMessages = defineMessages({
   close: "Close",
   noChat: "Its chat is gone",
   noChatNext: "Close this node",
-  putFailed: "The browser was not put on the canvas",
+  putFailed: "Could not put the browser on the canvas",
 });

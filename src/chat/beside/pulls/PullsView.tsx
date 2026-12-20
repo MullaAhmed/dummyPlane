@@ -79,6 +79,7 @@ function Detail({ pull, actions }: { pull: PickedPull; actions: PullsActions }) 
   const t = useMessages(pullsMessages);
   const mark = pull.state ?? "unread";
   const host = hostName(pull.url, t.github);
+  const offline = pull.problem?.reason === "not-connected";
   return (
     <section data-pull-detail={pull.number} className="min-h-0 flex-1 overflow-y-auto">
       <div className="grid gap-2 border-b border-dp-line p-3">
@@ -103,10 +104,10 @@ function Detail({ pull, actions }: { pull: PickedPull; actions: PullsActions }) 
       {pull.problem && (
         <InlineProblem
           place="band"
-          title={pull.problem.reason === "not-connected" ? t.notConnected : t.failed}
+          title={offline ? t.notConnected : t.failed}
           error={pull.problem.message || undefined}
           // Not connected, there is nothing to try: it is read by itself once back.
-          action={pull.problem.reason === "not-connected" ? undefined : { label: t.retry, onClick: actions.retry }}
+          action={offline ? undefined : { label: t.retry, onClick: actions.retry }}
         />
       )}
       <Checks pull={pull} actions={actions} />

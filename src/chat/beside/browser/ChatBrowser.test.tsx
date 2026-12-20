@@ -234,7 +234,7 @@ describe("what the browser says before there is a page", () => {
 
   it.each([
     ["onHostSetup", { need: "sandbox", command: "sudo npx t3 browser setup" }, "sandbox set up"],
-    ["onUnavailable", "no browser here", "could not start"],
+    ["onUnavailable", "no browser here", "Could not start the browser"],
     ["onFailed", new Error("refused"), "The picture was lost"],
   ])("says what %s means and starts again on Try again", async (event, value, words) => {
     vi.spyOn(console, "error").mockImplementation(() => {});

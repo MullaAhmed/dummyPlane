@@ -52,7 +52,7 @@ export const chatListMessages = defineMessages({
   none: "No chats yet",
   nothingFound: "No chat found",
   searching: "Searching the messages…",
-  searchFailed: "The messages could not be searched",
+  searchFailed: "Could not search the messages",
   found: { chats: "Chats", messages: "In messages" },
   pick: "Pick a chat, or start a new one",
   sections: SECTIONS,
@@ -107,7 +107,7 @@ export const chatListMessages = defineMessages({
     confirm: "Delete",
   },
   picked: { count: (count: number) => `${count} picked`, clear: "Clear", pick: (title: string) => `Pick ${title}` },
-  archive: { open: "Archived chats", back: "All chats", none: "Nothing is archived", failed: "The archive could not be read" },
+  archive: { open: "Archived chats", back: "All chats", none: "Nothing is archived", failed: "Could not read the archive" },
   /** What a change did, with Undo beside it when it can be undone. */
   did: {
     pin: (count: number) => `Pinned ${chats(count)}`,
@@ -125,7 +125,7 @@ export const chatListMessages = defineMessages({
   /** Over the settled chats: how they got there, and the way back. The way out is in each one's menu (Never settle by itself). */
   settledHow: "Quiet chats settle by themselves and their session ends. A new message brings one back",
   undo: "Undo",
-  refused: (count: number) => `${chats(count)} could not be changed`,
-  openFailed: "The chat did not open",
+  refused: (count: number) => `Could not change ${chats(count)}`,
+  openFailed: "Could not open the chat",
   noFolder: "Its folder is not known here",
 });
