@@ -890,6 +890,13 @@ describe("a message that would run without a check nobody decided on", () => {
     expect(asked).toHaveBeenCalledOnce();
   });
 
+  it("lets a loop's words go unasked, as nobody may be there", async () => {
+    const { connection, asked } = await withCheck(true, async () => "cancelled");
+    await expect(session.sendChatLine("n1", "check the queue", { unattended: true })).resolves.toBeUndefined();
+    expect(asked).not.toHaveBeenCalled();
+    expect(connection.dispatches("message.dispatch")[0]).toMatchObject({ text: "check the queue", createdBy: "user" });
+  });
+
   it("leaves a chat at work as it is, with no question", async () => {
     const { connection, asked } = await withCheck(true, async () => "cancelled");
     connection.streams[0].emit(RUN_CREATED);

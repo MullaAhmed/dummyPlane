@@ -22,7 +22,7 @@ export const loopsStore = createLoopsStore(
     screenOf: (id) => freshText(id, 40),
     canReceive: (id) => acceptsInstruction(terminalOf(nodesStore.getState().nodes[id])?.agent, freshText(id, 40)),
     send: async (ids, text) => {
-      const { sent } = await sendToAgents(ids, text);
+      const { sent } = await sendToAgents(ids, text, undefined, [], { unattended: true });
       return { sent };
     },
   },

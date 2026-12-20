@@ -121,6 +121,8 @@ export const libraryMessages = defineMessages({
   addRenamed: (shared: string, name: string) => `You have another ${shared}, so this one is called ${name}`,
   addPreset: (name: string) => `Its preset ${name}`,
   addHasPreset: "You have it already",
+  /** A fleet type whose roles name no preset. */
+  addNoPreset: "Its roles name no preset, so its agents start as you set them up",
   addedBefore: (name: string) => `You have ${name} already`,
   addedBeforeHint: "One of yours is this very preset, so nothing is added",
   openMine: "Open mine",
