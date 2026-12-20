@@ -118,3 +118,16 @@ it("keeps a key pressed on its button from the canvas, which would delete the no
   document.body.removeEventListener("keydown", heard);
   expect(heard).not.toHaveBeenCalled();
 });
+
+it("marks a minimized card when a check is off, with the whole line in its hint, and nothing else", async () => {
+  const mark = () => document.querySelector<HTMLElement>("[data-without-mark]");
+  await draw({ minimized: true, wentWithout: NAMES, withoutRefuses: true }, () => <TerminalNode nodeId="n1" />);
+  expect(line()).toBeNull();
+  expect(mark()!.getAttribute("aria-label")).toBe(`A check of this project is off for this agent: Something waits for your approval, so it works without ${NAMES}`);
+  await act(async () => mark()!.click());
+  expect(openSettings).toHaveBeenCalledExactlyOnceWith("library");
+  await act(async () => updateSession("n1", { withoutRefuses: undefined, withoutFault: true }));
+  expect(mark()).toBeNull();
+  await act(async () => updateSession("n1", { withoutFault: undefined }));
+  expect(mark()).toBeNull();
+});

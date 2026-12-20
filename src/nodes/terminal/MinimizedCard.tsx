@@ -9,6 +9,7 @@ import { useNodes } from "@/store/nodes";
 import type { TerminalStatus } from "@/store/terminalStatus";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
+import { WithoutMark } from "@/nodes/without/WithoutLine";
 import { expandTerminal, settleMinimizedSize } from "./minimize";
 import { HeaderButton } from "./NodeHeader";
 import { StatusPill } from "./StatusPill";
@@ -80,6 +81,7 @@ export function MinimizedCard(props: { nodeId: string; payload: TerminalPayload;
           {payload.name || meta.label}
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          <WithoutMark payload={payload} running={status.state === "running"} />
           {/* Its report while it rests; Working again as soon as it is. */}
           <StatusPill status={status} activity={activity} indigo={meta.tint === INDIGO} report={report?.status} asleep={isAsleep(payload)} shell={payload.agent === "shell"} />
           <HeaderButton label={t.expand} onClick={() => expandTerminal(nodeId)}>
