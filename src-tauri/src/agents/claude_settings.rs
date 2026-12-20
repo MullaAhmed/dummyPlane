@@ -5,6 +5,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::delete_guard::GUARDED_TOOLS;
@@ -57,6 +58,11 @@ pub fn settings_json(url: &str, role: Role) -> Value {
             ],
         },
         "permissions": permissions,
+        // A project's settings file that turns every hook off would turn the delete guard off with them, and an agent
+        // can write one. This wins over it, and over the user's own: a hook turned off that way runs again here, which
+        // the interface says once (`hooks_off_by`). Claude Code 2.1.353 has no way to keep only ours on: it takes no
+        // hooks from `--managed-settings`, and the file it does take them from is the whole PC's.
+        "disableAllHooks": false,
     })
 }
 
@@ -193,12 +199,37 @@ pub fn status_line_json(status: &StatusLine) -> Value {
     line
 }
 
-/// The `statusLine` of Claude's user settings when it runs a command.
-pub fn user_status_line(settings: &Path) -> Option<Value> {
-    let bytes = std::fs::read(settings).ok()?;
+fn read_settings(file: &Path) -> Option<Value> {
+    let bytes = std::fs::read(file).ok()?;
     // Notepad saves with a byte order mark.
     let bytes = bytes.strip_prefix("\u{feff}".as_bytes()).unwrap_or(&bytes);
-    let read: Value = serde_json::from_slice(bytes).ok()?;
+    serde_json::from_slice(bytes).ok()
+}
+
+/// Whose settings turn every hook off for an agent of `project`, which `settings_json` turns on again: the file that
+/// counts is the first to say either, the project's local one, its shared one, then the user's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HooksOffBy {
+    Project,
+    User,
+}
+
+pub fn hooks_off_by(project: &Path, user: Option<&Path>) -> Option<HooksOffBy> {
+    let claude = project.join(".claude");
+    let off = |file: &Path| read_settings(file)?["disableAllHooks"].as_bool();
+    let shared = ["settings.local.json", "settings.json"]
+        .into_iter()
+        .find_map(|name| off(&claude.join(name)));
+    match shared {
+        Some(off) => off.then_some(HooksOffBy::Project),
+        None => user.and_then(off)?.then_some(HooksOffBy::User),
+    }
+}
+
+/// The `statusLine` of Claude's user settings when it runs a command.
+pub fn user_status_line(settings: &Path) -> Option<Value> {
+    let read = read_settings(settings)?;
     let line = read.get("statusLine")?;
     let runs = line["type"] == "command"
         && line["command"]
@@ -377,6 +408,38 @@ mod tests {
             json["hooks"]["Notification"][0]["matcher"],
             "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|idle_prompt"
         );
+    }
+
+    /// Seen on Claude Code 2.1.353: `disableAllHooks` in `.claude/settings.local.json` silences the hooks of
+    /// `--settings`, unless that file says false itself.
+    #[test]
+    fn no_settings_file_of_a_project_turns_the_hooks_off() {
+        for role in [Role::Agent, Role::Fleet, Role::Manager] {
+            assert_eq!(settings_json(URL, role)["disableAllHooks"], json!(false));
+        }
+    }
+
+    #[test]
+    fn whose_settings_turned_the_hooks_off_is_told_from_the_file_claude_would_follow() {
+        let dir = tempfile::tempdir().unwrap();
+        let (project, user) = (dir.path().join("p"), dir.path().join("user.json"));
+        std::fs::create_dir_all(project.join(".claude")).unwrap();
+        let by = || hooks_off_by(&project, Some(&user));
+        let said = |file: &Path, off: bool| {
+            let text = json!({ "disableAllHooks": off }).to_string();
+            std::fs::write(file, text).unwrap();
+        };
+        assert_eq!(by(), None);
+        said(&user, true);
+        assert_eq!(by(), Some(HooksOffBy::User));
+        // The project's word counts before the user's, its local file's before its shared one's.
+        let shared = project.join(".claude").join("settings.json");
+        said(&shared, false);
+        assert_eq!(by(), None);
+        said(&project.join(".claude").join("settings.local.json"), true);
+        assert_eq!(by(), Some(HooksOffBy::Project));
+        assert_eq!(serde_json::to_value(by()).unwrap(), json!("project"));
+        assert_eq!(hooks_off_by(&dir.path().join("none"), None), None);
     }
 
     #[test]

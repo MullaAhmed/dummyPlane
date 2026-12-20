@@ -271,6 +271,7 @@ pub fn run() {
             commands::agents::claude_launch_defaults,
             commands::agents::agent_models,
             commands::agents::gemini_extension_linked,
+            commands::agents::claude_hooks_off_by,
             commands::agents::gemini_link_extension,
             commands::agents::subagent_extras,
             commands::agents::check_subagent_extras,
