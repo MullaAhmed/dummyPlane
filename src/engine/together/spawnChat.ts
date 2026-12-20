@@ -5,7 +5,7 @@ import { signalWire } from "@/canvas/wireActivity";
 import { messages } from "@/i18n";
 import { agentMessages } from "@/mcp/messages";
 import { notify } from "@/mission/events";
-import type { ChatMode, EngineChat, TerminalPayload } from "@/nodes/types";
+import type { ChatMode, TerminalPayload } from "@/nodes/types";
 import { stricter } from "../chatMode";
 import { sendChatLine } from "../chatSession";
 import { CHAT_MODEL } from "../placeChat";
@@ -17,8 +17,7 @@ const MODE_OF = { ask: "asks", edits: "edits", work: "auto" } as const;
  * Makes `payload` a chat's sub-agent: its mode the stricter of its parent's and what `preset` asks. `lowered`: what was
  * asked, when the parent's mode kept it from that.
  */
-export function chatChild(payload: TerminalPayload, parent: EngineChat, model: string | undefined, preset: AgentPreset | undefined): { mode: ChatMode; lowered?: ChatMode } {
-  const own = parent.mode ?? "asks";
+export function chatChild(payload: TerminalPayload, own: ChatMode, model: string | undefined, preset: AgentPreset | undefined): { mode: ChatMode; lowered?: ChatMode } {
   const asked = preset?.permission ? MODE_OF[preset.permission] : undefined;
   const mode = asked ? stricter(asked, own) : own;
   // Its conversation is the engine's thread, and its mode says what its permission would.

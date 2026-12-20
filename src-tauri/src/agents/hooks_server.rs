@@ -2045,7 +2045,6 @@ mod tests {
         assert_eq!(post("PreToolUse").0, 204);
     }
 
-    /// A chat of the engine is guarded as a terminal is, each in the folder it works in, however far a `cd` took it.
     #[test]
     fn a_chat_s_built_in_sub_agents_give_way_to_spawn_agent() {
         let (tx, _rx) = mpsc::channel();
@@ -2066,6 +2065,7 @@ mod tests {
         assert!(refused(&manager_hook_url(path), "Task").contains("start from the queue"));
     }
 
+    /// A chat of the engine is guarded as a terminal is, each in the folder it works in, however far a `cd` took it.
     #[test]
     fn the_commands_of_a_chat_are_judged_against_its_own_folder() {
         let (tx, _rx) = mpsc::channel();

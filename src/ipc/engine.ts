@@ -22,7 +22,7 @@ export interface KitFiles {
   instanceId: string;
   settings: string;
   prompt: string;
-  plugins: string | null;
+  plugins: string;
 }
 
 /**

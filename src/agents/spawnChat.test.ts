@@ -7,6 +7,7 @@ import { subagentSettingsStore } from "@/app/subagentSettings";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { sendChatLine } from "@/engine/chatSession";
+import { shellStore } from "@/engine/roster";
 import { chatChild } from "@/engine/together/spawnChat";
 import { notify } from "@/mission/events";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
@@ -74,10 +75,18 @@ describe("spawn_agent from a chat", () => {
     await vi.waitFor(() => expect(notify).toHaveBeenCalledWith("ada", expect.stringContaining("did not get its task")));
   });
 
+  it("takes a launched parent's mode from its thread, not from its card", async () => {
+    nodesStore.getState().update("ada", { engine: { ...parent("auto").engine!, launched: true } });
+    shellStore.setState({ shell: { ...shellStore.getState().shell, records: { "t-ada": { runtimeMode: "approval-required", interactionMode: "default" } } } });
+    mockIPC((command) => (command === "check_subagent_extras" ? { skills: ["review"], mcpServers: [], plugins: [] } : undefined));
+    await spawn();
+    expect(child().engine!.mode).toBe("asks");
+  });
+
   it("is never looser than its parent, whatever a preset asks", () => {
     const made = (mode: ChatMode, permission: "ask" | "edits" | "work") => {
       const payload = parent();
-      return { ...chatChild(payload, parent(mode).engine!, "haiku", { permission, effort: "low" } as never), engine: payload.engine };
+      return { ...chatChild(payload, mode, "haiku", { permission, effort: "low" } as never), engine: payload.engine };
     };
     expect(made("asks", "work")).toMatchObject({ mode: "asks", lowered: "auto" });
     expect(made("auto", "edits")).toMatchObject({ mode: "edits" });

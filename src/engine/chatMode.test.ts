@@ -3,9 +3,11 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { nodesStore, terminalOf } from "@/store/nodes";
-import { modeSettings, setChatMode, stricter } from "./chatMode";
+import { chatModeOf, modeSettings, stricter } from "./chatMode";
+import { setChatMode } from "./chatModePicker";
 import { chatStore } from "./chatStore";
 import { emptyChat } from "./reducer";
+import { shellStore } from "./roster";
 import { threadCommand } from "./threadCommand";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -36,5 +38,19 @@ describe("a chat's mode", () => {
     vi.mocked(threadCommand).mockRejectedValueOnce(new Error("no"));
     expect(await setChatMode("ada", "plan")).toBe(false);
     expect(held()).toBe("edits");
+  });
+
+  it("is a launched chat's thread's, whatever its card keeps", () => {
+    const threadSays = (runtimeMode: string, interactionMode = "default") => shellStore.setState({ shell: { ...shellStore.getState().shell, records: { "t-ada": { runtimeMode, interactionMode } } } });
+    chatStore.setState({ chats: {} });
+    expect(chatModeOf("ada")).toBe("edits");
+    nodesStore.getState().update("ada", { engine: { threadId: "t-ada", model: "m", mode: "asks", launched: true } });
+    expect(chatModeOf("ada")).toBe("asks");
+    threadSays("auto");
+    expect(chatModeOf("ada")).toBe("auto");
+    threadSays("auto", "plan");
+    expect(chatModeOf("ada")).toBe("plan");
+    threadSays("full-access");
+    expect(chatModeOf("ada")).toBe("auto");
   });
 });

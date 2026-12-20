@@ -68,24 +68,25 @@ fn told(app: &AppHandle, manager: bool, project: Option<&Path>) -> String {
     memory::with_block(&prompt, block.as_deref())
 }
 
-/// The project's own skills as a plugin of the kit (`skills::session_plugin`), but those the user turned off. A
-/// Manager follows no skill.
-fn skills_of(kits: &Path, spec: &KitSpec) -> Option<PathBuf> {
-    let project = spec.project.as_deref().filter(|_| !spec.manager)?;
+/// Copies the project's own skills into the kit's plugin folder (`skills::session_plugin`), but those the user turned
+/// off. A Manager follows no skill. The folder itself is there either way (`chat_kit::write`).
+fn copy_skills(kits: &Path, spec: &KitSpec) {
+    let Some(project) = spec.project.as_deref().filter(|_| !spec.manager) else {
+        return;
+    };
     let overrides = Places::of(project, None)
         .map(|places| extensions::skill_overrides(&places))
         .unwrap_or_default();
     let on = |id: &str| overrides.get(id).and_then(Value::as_str) != Some("off");
-    skills::session_plugin(&kits.join(spec.id()), "skills", project, on)
-        .inspect_err(|err| log::error!("skills of the kit {} not copied: {err}", spec.id()))
-        .ok()
-        .flatten()
+    if let Err(err) = skills::session_plugin(&kits.join(spec.id()), "skills", project, on) {
+        log::error!("skills of the kit {} not copied: {err}", spec.id());
+    }
 }
 
-/// What a kit's files hold besides the guard: what its chats are told, and their project's skills.
-fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec) -> (String, Option<PathBuf>) {
-    let prompt = told(app, spec.manager, spec.project.as_deref());
-    (prompt, skills_of(kits, spec))
+/// What a kit's chats are told, its skills copied on the way.
+fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec) -> String {
+    copy_skills(kits, spec);
+    told(app, spec.manager, spec.project.as_deref())
 }
 
 /// Where the engine's chats ask the guard, this run.
@@ -180,8 +181,8 @@ pub async fn engine_chat_kit(
         });
         let spec = KitSpec { manager, project };
         let kits = kits_dir(&app)?;
-        let (prompt, plugins) = composed(&app, &kits, &spec);
-        chat_kit::write(&kits, &spec, &guard_url(&app)?, &prompt, plugins.as_deref())
+        let prompt = composed(&app, &kits, &spec);
+        chat_kit::write(&kits, &spec, &guard_url(&app)?, &prompt)
             .map_err(|err| format!("engine-failed: the chat's kit: {err}"))
     })
     .await

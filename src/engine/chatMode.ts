@@ -1,11 +1,12 @@
 /**
- * How a chat asks before it acts: kept on its node, told to the engine at its launch and at each change. A person's
- * choice alone: no agent's tool sets it, and a sub-agent's is never looser than its parent's (`stricter`).
+ * How a chat asks before it acts. A launched chat's mode is its thread's; the node's copy serves until its launch. A
+ * person picks it (`./chatModePicker.ts`); a sub-agent's is never looser than its parent's (`stricter`).
  */
 import { nodesStore, terminalOf } from "@/store/nodes";
 import type { ChatMode } from "@/nodes/types";
 import { chatOf } from "./chatStore";
-import { threadCommand } from "./threadCommand";
+import type { Raw } from "./reducer";
+import { shellStore } from "./roster";
 
 /** Strictest first: a plan writes nothing, `asks` asks, `edits` writes files unasked, `auto` judges by itself. */
 const MODES: readonly ChatMode[] = ["plan", "asks", "edits", "auto"];
@@ -18,20 +19,29 @@ export function modeSettings(mode: ChatMode = "asks") {
   return { runtimeMode, interactionMode: mode === "plan" ? "plan" : "default" } as const;
 }
 
-/** For a picker: on the node at once, and in the engine once it has the thread. False when the engine refused it. */
-export async function setChatMode(nodeId: string, mode: ChatMode): Promise<boolean> {
-  const engine = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
-  if (!engine) return false;
-  nodesStore.getState().update(nodeId, { engine: { ...engine, mode } });
-  if (!chatOf(nodeId).launched) return true;
-  const { runtimeMode, interactionMode } = modeSettings(mode);
-  try {
-    await threadCommand(engine.threadId, { type: "thread.runtime-mode.set", runtimeMode });
-    await threadCommand(engine.threadId, { type: "thread.interaction-mode.set", interactionMode });
-    return true;
-  } catch (error) {
-    console.warn("the chat's mode was not changed", error);
-    nodesStore.getState().update(nodeId, { engine });
-    return false;
+/** A thread's mode, as the engine says it; undefined for one that says none. Full access, never given here, reads as auto. */
+function modeOfThread(thread: Raw | null | undefined): ChatMode | undefined {
+  if (!thread) return undefined;
+  if (thread.interactionMode === "plan") return "plan";
+  switch (thread.runtimeMode) {
+    case "approval-required":
+      return "asks";
+    case "auto-accept-edits":
+      return "edits";
+    case "auto":
+    case "full-access":
+      return "auto";
+    default:
+      return undefined;
   }
+}
+
+/** The mode chat `nodeId` runs in, for its card, its picker and what a sub-agent of it may have. */
+export function chatModeOf(nodeId: string): ChatMode {
+  const engine = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
+  if (!engine) return "asks";
+  const chat = chatOf(nodeId);
+  if (!engine.launched && !chat.launched) return engine.mode ?? "asks";
+  // Launched and not read yet: the strictest of what it can safely be taken for.
+  return modeOfThread(chat.records.thread) ?? modeOfThread(shellStore.getState().shell.records[engine.threadId]) ?? "asks";
 }

@@ -78,9 +78,12 @@ const registered = new WeakMap<EngineConnection, Map<string, string>>();
 const launching = new Set<string>();
 let swept = false;
 
-/** A kit's launch arguments (`--plugin-dir`: its project's skills). */
+/**
+ * A kit's launch arguments (`--plugin-dir`: its project's skills, the folder there whether or not it holds any). They
+ * do not change during a run: the engine would close every chat of the instance.
+ */
 export const kitArgs = ({ settings, prompt, plugins }: KitFiles) =>
-  `--settings ${launchArg(settings)} --append-system-prompt-file ${launchArg(prompt)}${plugins ? ` --plugin-dir ${launchArg(plugins)}` : ""}`;
+  `--settings ${launchArg(settings)} --append-system-prompt-file ${launchArg(prompt)} --plugin-dir ${launchArg(plugins)}`;
 
 const claudeInstance = (instanceId: string, launchArgs: string) => ({ operation: "upsert", instanceId, instance: { driver: "claudeAgent", config: { launchArgs } } });
 

@@ -442,11 +442,11 @@ impl Files {
         let home = launch.data_dir.join("engine").join("home");
         fs::create_dir_all(&home).map_err(|err| wrong(format!("{}: {err}", home.display())))?;
         let allow = home.join(ALLOW_FILE);
-        let settings = chat_kit::settings(&launch.guard_url, false, None).to_string();
-        fs::write(&allow, settings)
+        let settings = chat_kit::settings(&launch.guard_url, false, None);
+        chat_kit::put_settings(&allow, &settings, &launch.guard_url)
             .map_err(|err| wrong(format!("{}: {err}", allow.display())))?;
         let prompt = home.join(PROMPT_FILE);
-        fs::write(&prompt, &launch.default_prompt)
+        chat_kit::put_prompt(&prompt, &launch.default_prompt)
             .map_err(|err| wrong(format!("{}: {err}", prompt.display())))?;
         browser_guard::engine_started();
         // One log per start, the one before kept: what a crash said is read after the next start.
@@ -822,7 +822,7 @@ mod tests {
                 instance_id: "dp-1".into(),
                 settings: "C:/data/engine/kits/dp-1/settings.json".into(),
                 prompt: "C:/data/engine/kits/dp-1/prompt.md".into(),
-                plugins: None,
+                plugins: "C:/data/engine/kits/dp-1/skills".into(),
             }],
         };
         assert_eq!(
@@ -841,7 +841,7 @@ mod tests {
                     "instanceId": "dp-1",
                     "settings": "C:/data/engine/kits/dp-1/settings.json",
                     "prompt": "C:/data/engine/kits/dp-1/prompt.md",
-                    "plugins": null,
+                    "plugins": "C:/data/engine/kits/dp-1/skills",
                 }],
             })
         );
@@ -876,7 +876,7 @@ mod tests {
         let key = info.bridge.env[1].value.clone();
         assert_eq!(
             fs::read_to_string(&info.allow_settings_path).unwrap(),
-            chat_kit::settings(&launch.guard_url, false, None).to_string()
+            serde_json::to_string_pretty(&chat_kit::settings(&launch.guard_url, false, None)).unwrap()
         );
         // The same facts while it lives; the key and the chats work.
         assert_eq!(state.start(&launch).unwrap(), info);

@@ -231,7 +231,7 @@ describe("projectIn", () => {
 });
 
 describe("kits", () => {
-  const kit = (instanceId: string) => ({ instanceId, settings: `C:/k/${instanceId}/settings.json`, prompt: `C:/k/${instanceId}/prompt.md`, plugins: null });
+  const kit = (instanceId: string) => ({ instanceId, settings: `C:/k/${instanceId}/settings.json`, prompt: `C:/k/${instanceId}/prompt.md`, plugins: `C:/k/${instanceId}/skills` });
   const thread = (id: string, instanceId: string) => ({ id, modelSelection: { instanceId } });
 
   it("registers the kits written at the start, and removes only those no thread is on, archived ones included", async () => {
@@ -264,11 +264,11 @@ describe("kits", () => {
 
   it("registers a launch's kit once, and again when its arguments change", async () => {
     const connection = new FakeConnection();
-    mocks.engineChatKit.mockResolvedValueOnce(kit("dp-1")).mockResolvedValueOnce(kit("dp-1")).mockResolvedValueOnce({ ...kit("dp-1"), plugins: "C:/k/dp-1/skills" });
+    mocks.engineChatKit.mockResolvedValueOnce(kit("dp-1")).mockResolvedValueOnce(kit("dp-1")).mockResolvedValueOnce({ ...kit("dp-1"), prompt: "C:/k/dp-1/other.md" });
     for (let launch = 0; launch < 3; launch++) expect(await engine.chatKit(connection, "node", "C:/code", false)).toBe("dp-1");
     expect(connection.calls.map(({ payload }) => (payload as { providerInstanceMutation: { instance: { config: { launchArgs: string } } } }).providerInstanceMutation.instance.config.launchArgs)).toEqual([
-      "--settings C:/k/dp-1/settings.json --append-system-prompt-file C:/k/dp-1/prompt.md",
       "--settings C:/k/dp-1/settings.json --append-system-prompt-file C:/k/dp-1/prompt.md --plugin-dir C:/k/dp-1/skills",
+      "--settings C:/k/dp-1/settings.json --append-system-prompt-file C:/k/dp-1/other.md --plugin-dir C:/k/dp-1/skills",
     ]);
   });
 });
