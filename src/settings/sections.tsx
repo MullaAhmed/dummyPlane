@@ -3,6 +3,7 @@ import { Bot, FolderGit2, Menu, Network, Palette, Plug, ScrollText, Settings, Sl
 import { FUNCTIONS_SHORTCUT } from "@/commands/shortcuts";
 import { keyLabel } from "@/i18n/format";
 import type { settingsMessages } from "./messages";
+import type { SettingsSectionId } from "./sectionIds";
 import { AgentsSection } from "./sections/AgentsSection";
 import { GeneralSection } from "./sections/GeneralSection";
 import { ThemesSection } from "./sections/ThemesSection";
@@ -57,9 +58,9 @@ export const SETTINGS_SECTIONS = [
   { id: "plugins", label: (t) => t.sections.plugins, icon: Plug, description: (t) => t.descriptions.plugins, component: PluginsSection, layout: "full" },
   { id: "worktrees", label: (t) => t.sections.worktrees, icon: FolderGit2, description: (t) => t.descriptions.worktrees, component: WorktreesSection, layout: "full" },
   { id: "menus", label: (t) => t.sections.menus, icon: Menu, description: (t) => t.descriptions.menus(keyLabel(FUNCTIONS_SHORTCUT)), component: MenusSection, layout: "full" },
-] as const satisfies readonly SettingsSection[];
+] as const satisfies readonly (SettingsSection & { id: SettingsSectionId })[];
 
-export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"];
+export type { SettingsSectionId };
 
 /** A section by its id; an unknown one (a saved id since removed) is the first. */
 export function settingsSection(id: SettingsSectionId | null): SettingsSection & { id: SettingsSectionId } {

@@ -16,6 +16,7 @@ import { engineLink } from "@/engine/link";
 import { useMessages } from "@/i18n";
 import { logError } from "@/lib/errorToast";
 import { terminalOf, useNodes } from "@/store/nodes";
+import { AgentAccessLine } from "./AgentAccess";
 import { TabStrip, Toolbar } from "./Bars";
 import { browserMessages } from "./messages";
 import { Picture, type Hand } from "./Picture";
@@ -150,6 +151,7 @@ export function ChatBrowser({
 
   return (
     <div ref={root} data-browser={place} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {payload && <AgentAccessLine cwd={payload.cwd} />}
       {offline && <InlineProblem place="band" title={t.offline} error={link.phase === "waiting" || link.phase === "blocked" ? link.error : undefined} action={{ label: t.retry, onClick: () => engineLink.retryNow() }} />}
       {!state.listed ? (
         !offline && <EmptyState grace>{link.phase === "connected" ? t.opening : t.connecting}</EmptyState>
