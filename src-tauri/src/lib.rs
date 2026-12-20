@@ -149,6 +149,7 @@ pub fn run() {
             commands::engine::engine_unbind_chat,
             commands::engine::engine_chat_kit,
             commands::engine::engine_write_kit,
+            commands::engine::engine_turn_kit,
             commands::engine::engine_sweep_kits,
             commands::engine::engine_hold_chat,
             commands::engine_remove::engine_running,

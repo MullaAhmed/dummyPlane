@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { accountsStore } from "@/accounts/store";
 import { askBeforeStart } from "@/agents/startQuestion";
@@ -19,8 +21,8 @@ vi.mock("@excalidraw/excalidraw", () => ({}));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /*
- * As the app is built now. When starts hold back what is not approved, STARTS_HOLD_BACK turns, the first test says so,
- * and the others go: what approval shows then is LibrarySection.test.tsx's and SetupQuestion.test.tsx's.
+ * The screens of approval and the hold at a start come together: an agent goes without something only where a screen says
+ * so. What the screens show in full is LibrarySection.test.tsx's and SetupQuestion.test.tsx's.
  */
 let root: Root;
 let asked: string[];
@@ -56,25 +58,19 @@ afterEach(async () => {
   clearMocks();
 });
 
-it("nothing holds a start back yet", () => {
-  expect(STARTS_HOLD_BACK).toBe(false);
+it("the screens of approval are on in a build whose starts hold back", () => {
+  expect(STARTS_HOLD_BACK).toBe(true);
+  const starts = readFileSync(resolve(__dirname, "../../../src-tauri/src/commands/agents.rs"), "utf8");
+  // Both the terminals' starts and the chats' kits ask it (`library::hold::for_start`).
+  expect(starts).toMatch(/hold::for_start\(/);
 });
 
-describe("as long as starts hold nothing back", () => {
-  it("shows no approval: no row of what waits, no word of it on an item, no button", async () => {
-    const rows = [...document.querySelectorAll<HTMLElement>("[data-library] button")].filter((one) => /^(Mine|Lint)/.test(one.textContent!));
-    expect(rows).toHaveLength(2);
-    for (const row of rows) {
-      await act(async () => row.click());
-      expect(document.querySelector("[data-library-item]")).not.toBeNull();
-      expect(document.querySelector("[data-waiting-row], [data-approval], [data-approve], [data-library-waiting]")).toBeNull();
-      expect(document.body.textContent).not.toMatch(/approve|start without/i);
-    }
-    expect(asked).not.toContain("library_waiting");
+it("looks for what waits where the Library is open, and at a start the person makes", async () => {
+  expect(asked).toContain("library_waiting");
+  asked = [];
+  await act(async () => {
+    void askBeforeStart({ projectId: "p1", program: "claude" });
+    await Promise.resolve();
   });
-
-  it("asks nothing at a start", async () => {
-    expect(await askBeforeStart({ projectId: "p1", program: "claude" })).toBe("start");
-    expect(asked).not.toContain("library_waiting");
-  });
+  expect(asked).toContain("library_waiting");
 });

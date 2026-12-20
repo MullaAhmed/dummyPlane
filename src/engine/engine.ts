@@ -1,5 +1,5 @@
-import { engineChatKit, engineGet, engineStart, engineSweepKits, engineWriteKit, type EngineInfo, type KitChoices, type KitFiles } from "@/ipc/engine";
-import { nodesStore, terminalOf } from "@/store/nodes";
+import { engineChatKit, engineGet, engineStart, engineSweepKits, engineTurnKit, engineWriteKit, type EngineInfo, type KitChoices, type KitFiles } from "@/ipc/engine";
+import { nodesStore, terminalOf, updateSession } from "@/store/nodes";
 import { connectEngine } from "./client";
 import { messageOf, type EngineConnection, type EngineStream } from "./connection";
 import { engineGetting } from "./getting";
@@ -93,11 +93,16 @@ let swept = false;
 
 /**
  * A kit's launch arguments (`--plugin-dir`: its project's skills, the folder there whether or not it holds any;
- * `--mcp-config`: the servers chosen, read alone). They do not change during a run: the engine would close every chat
- * of the instance.
+ * `--mcp-config`: the servers chosen, read alone; `--setting-sources user`: something of the project's setup waits for the
+ * user that cannot be left out alone, so none of its files is loaded but its `CLAUDE.md` and rules). They do not change
+ * during a run: the engine would close every chat of the instance.
  */
-export const kitArgs = ({ settings, prompt, plugins, mcp }: KitFiles) =>
-  `--settings ${launchArg(settings)} --append-system-prompt-file ${launchArg(prompt)} --plugin-dir ${launchArg(plugins)}${mcp ? ` --mcp-config ${launchArg(mcp)} --strict-mcp-config` : ""}`;
+export const kitArgs = ({ settings, prompt, plugins, mcp, aloneIn }: KitFiles) =>
+  [
+    `--settings ${launchArg(settings)} --append-system-prompt-file ${launchArg(prompt)} --plugin-dir ${launchArg(plugins)}`,
+    ...(mcp ? [`--mcp-config ${launchArg(mcp)} --strict-mcp-config`] : []),
+    ...(aloneIn ? [`--setting-sources user --add-dir ${launchArg(aloneIn)}`] : []),
+  ].join(" ");
 
 const claudeInstance = (instanceId: string, launchArgs: string) => ({ operation: "upsert", instanceId, instance: { driver: "claudeAgent", config: { launchArgs } } });
 
@@ -157,9 +162,19 @@ export async function standIn(connection: EngineConnection, gone: string, like: 
 
 /** The instance node `nodeId`'s chat is to be launched on: its kit, written and registered. */
 export async function chatKit(connection: EngineConnection, nodeId: string, cwd: string, manager: boolean, choices: KitChoices = {}): Promise<string> {
-  const kit = await engineChatKit(nodeId, cwd, manager, choices);
+  return takeKit(connection, nodeId, await engineChatKit(nodeId, cwd, manager, choices));
+}
+
+/** The instance the next turn of node `nodeId`'s chat, on `instance` now, is to run on: for what its folder holds now. */
+export const turnKit = async (connection: EngineConnection, nodeId: string, instance: string, cwd: string): Promise<string> =>
+  takeKit(connection, nodeId, await engineTurnKit(nodeId, instance, cwd));
+
+async function takeKit(connection: EngineConnection, nodeId: string, kit: KitFiles): Promise<string> {
   launching.add(kit.instanceId);
   await registerKit(connection, kit);
+  // Said in the chat's report.
+  const without = kit.without ?? undefined;
+  if (terminalOf(nodesStore.getState().nodes[nodeId])?.wentWithout !== without) updateSession(nodeId, { wentWithout: without });
   return kit.instanceId;
 }
 

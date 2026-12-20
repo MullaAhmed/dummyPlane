@@ -76,7 +76,6 @@ async function launchInstalled(agent: AgentId) {
   try {
     const nodeId = await launchAgent(agent, defaultLaunchOptions(), viewportCenter(canvasStore.getState().view, currentWorkArea()));
     if (nodeId) arrive(nodeId);
-    else toastError(t.install.launchNoCanvas);
   } catch (error) {
     toastError(t.launchFailed, { error, next: t.launchNext });
   }

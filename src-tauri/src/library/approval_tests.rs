@@ -17,9 +17,9 @@ use crate::db::Db;
 use crate::skills::{self, Source};
 use crate::studio::WriteOutcome;
 
-const P: &str = "p1";
+pub(super) const P: &str = "p1";
 
-fn put(root: &Path, path: &str, text: &str) {
+pub(super) fn put(root: &Path, path: &str, text: &str) {
     let file = path
         .split('/')
         .fold(root.to_path_buf(), |at, part| at.join(part));
@@ -27,7 +27,7 @@ fn put(root: &Path, path: &str, text: &str) {
     std::fs::write(file, text).unwrap();
 }
 
-fn git(dir: &Path, args: &[&str]) {
+pub(super) fn git(dir: &Path, args: &[&str]) {
     let done = Command::new("git")
         .args([
             "-c",
@@ -48,7 +48,7 @@ fn git(dir: &Path, args: &[&str]) {
     );
 }
 
-fn hook(command: &str) -> serde_json::Value {
+pub(super) fn hook(command: &str) -> serde_json::Value {
     json!({ "hooks": [{ "type": "command", "command": command }] })
 }
 
@@ -59,16 +59,16 @@ fn stops(commands: &[&str]) -> String {
 }
 
 /// A project of this PC, in a repository of its own, its first day behind it.
-struct Pc {
+pub(super) struct Pc {
     _dir: TempDir,
-    base: PathBuf,
-    project: PathBuf,
-    db: Db,
-    approvals: Approvals,
+    pub(super) base: PathBuf,
+    pub(super) project: PathBuf,
+    pub(super) db: Db,
+    pub(super) approvals: Approvals,
 }
 
 impl Pc {
-    fn new() -> Pc {
+    pub(super) fn new() -> Pc {
         let dir = tempfile::tempdir().unwrap();
         let base = dunce::canonicalize(dir.path()).unwrap();
         let project = base.join("example-project");
@@ -93,16 +93,16 @@ impl Pc {
         }
     }
 
-    fn put(&self, path: &str, text: &str) {
+    pub(super) fn put(&self, path: &str, text: &str) {
         put(&self.project, path, text);
     }
 
-    fn commit(&self, what: &str) {
+    pub(super) fn commit(&self, what: &str) {
         git(&self.project, &["add", "-A", "-f"]);
         git(&self.project, &["commit", "-q", "-m", what]);
     }
 
-    fn worktree(&self) -> PathBuf {
+    pub(super) fn worktree(&self) -> PathBuf {
         let tree = self.base.join("tree");
         git(
             &self.project,
@@ -115,7 +115,7 @@ impl Pc {
         waiting::look(&self.approvals, &self.db, P, &self.project, folder, program).0
     }
 
-    fn look(&self) -> Waiting {
+    pub(super) fn look(&self) -> Waiting {
         self.look_at(&self.project, None)
     }
 
@@ -133,12 +133,12 @@ impl Pc {
         }
     }
 
-    fn decide(&self, chosen: &[Chosen], decision: Decision) -> Outcome {
+    pub(super) fn decide(&self, chosen: &[Chosen], decision: Decision) -> Outcome {
         let at = self.at(&self.project);
         waiting::decide(&self.approvals, &self.db, at, chosen, decision)
     }
 
-    fn approve_all(&self) {
+    pub(super) fn approve_all(&self) {
         let shown = chosen(&self.look());
         let done = self.decide(&shown, Decision::Approve);
         assert!(
@@ -185,7 +185,7 @@ fn names(waiting: &Waiting) -> Vec<String> {
         .collect()
 }
 
-fn chosen(waiting: &Waiting) -> Vec<Chosen> {
+pub(super) fn chosen(waiting: &Waiting) -> Vec<Chosen> {
     waiting
         .waits
         .iter()
@@ -201,7 +201,6 @@ fn chosen(waiting: &Waiting) -> Vec<Chosen> {
 fn entries(format: Format, text: &str) -> BTreeSet<(Thing, String)> {
     take(format, text.as_bytes())
         .unwrap()
-        .entries
         .into_iter()
         .map(|entry| (entry.what, entry.shown))
         .collect()
@@ -270,74 +269,12 @@ fn this_pcs_own_file_keeps_its_dont_ask_again_answers_to_itself_but_not_its_mode
 }
 
 #[test]
-fn what_only_restricts_is_kept_to_be_carried() {
-    let text = json!({
-        "permissions": {
-            "deny": ["Read(./.env)"], "ask": ["Bash(git push *)"], "allow": ["Bash(ls)"],
-            "disableBypassPermissionsMode": "disable", "defaultMode": "plan",
-        },
-        "enabledPlugins": { "a@b": false, "c@d": true },
-        "disableSkillShellExecution": true,
-        "sandbox": {
-            "enabled": true, "excludedCommands": ["docker"],
-            "filesystem": { "denyRead": ["~/.ssh"], "allowWrite": ["/x"] },
-        },
-    });
-    let taken = take(SHARED, text.to_string().as_bytes()).unwrap();
-    assert_eq!(
-        taken.restricts,
-        json!({
-            "permissions": {
-                "deny": ["Read(./.env)"], "ask": ["Bash(git push *)"],
-                "disableBypassPermissionsMode": "disable", "defaultMode": "plan",
-            },
-            "enabledPlugins": { "a@b": false },
-            "disableSkillShellExecution": true,
-            // Never the part of a sandbox that lets commands run unasked.
-            "sandbox": {
-                "enabled": true, "autoAllowBashIfSandboxed": false, "allowUnsandboxedCommands": false,
-                "filesystem": { "denyRead": ["~/.ssh"] },
-            },
-        })
-    );
-}
-
-#[test]
 fn a_switch_that_turns_hooks_off_counts_for_nothing_and_they_wait_all_the_same() {
     let text = json!({ "disableAllHooks": true, "hooks": { "Stop": [hook("node b.mjs")] } });
-    let taken = take(SHARED, text.to_string().as_bytes()).unwrap();
-    assert!(taken.restricts.is_null());
     assert_eq!(
         entries(SHARED, &text.to_string()),
         set([(Thing::Hook, "node b.mjs")])
     );
-}
-
-#[test]
-fn what_restricts_is_read_whether_approved_or_not_from_each_file_a_start_reads() {
-    let pc = Pc::new();
-    let deny = |rule: &str| {
-        json!({ "permissions": { "deny": [rule] }, "hooks": { "Stop": [hook("x")] } }).to_string()
-    };
-    pc.put(".claude/settings.json", &deny("Read(./a)"));
-    pc.put(".claude/settings.local.json", &deny("Read(./b)"));
-    let found = || -> Vec<(String, serde_json::Value)> {
-        setup::look(&pc.project, &pc.project, false)
-            .restricts
-            .into_iter()
-            .map(|one| (one.path, one.settings["permissions"]["deny"][0].clone()))
-            .collect()
-    };
-    let both = [
-        (".claude/settings.json".to_string(), json!("Read(./a)")),
-        (
-            ".claude/settings.local.json".to_string(),
-            json!("Read(./b)"),
-        ),
-    ];
-    assert_eq!(found(), both);
-    pc.approve_all();
-    assert_eq!(found(), both);
 }
 
 #[test]
@@ -348,8 +285,8 @@ fn order_and_spaces_do_not_make_another_setting() {
         take(Format::Mcp, one).unwrap(),
         take(Format::Mcp, two).unwrap(),
     );
-    assert_eq!(one.entries[0].digest, two.entries[0].digest);
-    assert_eq!(one.entries[0].shown, "npx t\nA=1\nB=2");
+    assert_eq!(one[0].digest, two[0].digest);
+    assert_eq!(one[0].shown, "npx t\nA=1\nB=2");
 }
 
 #[test]
@@ -361,9 +298,7 @@ fn a_scheduled_prompt_is_what_it_says_and_when_not_what_claude_code_notes_beside
         "createdUnderSignIn": "none", "maxAgeMs": 4, "lastFiredAt": 5,
     }] });
     let taken = |value: &serde_json::Value| {
-        let mut entries = take(Format::Schedule, value.to_string().as_bytes())
-            .unwrap()
-            .entries;
+        let mut entries = take(Format::Schedule, value.to_string().as_bytes()).unwrap();
         entries.remove(0)
     };
     assert_eq!(taken(&one), taken(&kept));

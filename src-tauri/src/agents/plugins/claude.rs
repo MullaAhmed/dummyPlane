@@ -80,6 +80,7 @@ fn settings(context: &Context) -> Vec<(Source, Value)> {
         config: context.home.clone(),
         claude_json: context.home.join(".claude.json"),
         plugins: context.home.join("plugins"),
+        hold: Default::default(),
     };
     let mut files = places.scoped_settings();
     files.retain(|(source, _)| context.in_project || *source == Source::User);

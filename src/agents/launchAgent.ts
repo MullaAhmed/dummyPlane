@@ -10,6 +10,7 @@ import { noteLaunched } from "./defaultAgent";
 import { watchFirstQuestion } from "./firstQuestion";
 import { nameForNewAgent } from "./naming";
 import { IN_VIEW } from "./arrivals";
+import { personMayStart } from "./personStart";
 import { addTerminal, placeTerminal, type Point } from "./terminals";
 
 /** What the "Options" of the agent menu set for the next launches. */
@@ -36,11 +37,12 @@ export function defaultLaunchOptions(workspaceId?: string | null): LaunchOptions
  * Creates and starts an agent of the active workspace at `center` (scene
  * coordinates). Inside a group it takes the group's free cell nearest `center` and a name
  * from the group's pantheon. A Claude agent starts from `presetId`, an agent preset of the project the user chose
- * (the Presets panel), else from the project's Default preset, if it has one.
+ * (the Presets panel), else from the project's Default preset, if it has one. Null when there is nowhere to place it, or
+ * the person gave it up.
  */
 export async function launchAgent(agent: AgentId, options: LaunchOptions, center: Point, presetId?: string): Promise<string | null> {
   const workspaceId = workspacesStore.getState().activeId;
-  if (!workspaceId) return null;
+  if (!workspaceId || !(await personMayStart(workspaceId, [agent], options.cwd))) return null;
   const group = groupAt(canvasStore.getState().frames, center);
   // An install (a one-shot command) is a task, not an agent: it is named for what it does and takes no pantheon name,
   // which the next agent keeps.

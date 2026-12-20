@@ -8,7 +8,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::fingerprint::{self, content};
@@ -67,20 +66,10 @@ pub struct Unit {
     pub pieces: Vec<Piece>,
 }
 
-/// What a file that is held back would have restricted: carried whatever waits.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Restricts {
-    pub path: String,
-    pub settings: Value,
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct Setup {
     /// What runs something first, then by kind and path.
     pub units: Vec<Unit>,
-    /// Read by the hold at a start, which comes next (docs/design/library.md, "Holding a setting never makes an agent freer").
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub restricts: Vec<Restricts>,
     /// Whether the subfolders' skills were looked for.
     pub subfolders: bool,
     /// The text of each piece, when asked for: a whole file that is text, not too long and without a secret; a setting as
@@ -347,15 +336,18 @@ pub fn look(project: &Path, folder: &Path, keep: bool) -> Setup {
         files: Vec::new(),
         known: HashMap::new(),
         drafts: Vec::new(),
-        restricts: Vec::new(),
         entry_texts: HashMap::new(),
     };
     std::thread::scope(|scope| {
         // git beside the reading of the folders: it is the slower of the two.
         let nested = scope.spawn(|| nested_skills(folder));
         for (above, root) in repo.roots.iter().enumerate() {
+            let own = is_home(root);
             for place in PLACES {
-                scan.place(place, root, above > 0);
+                // `~/.claude` and the like are the user's own setup, not a project's.
+                if !own || place.at == ".mcp.json" {
+                    scan.place(place, root, above > 0);
+                }
             }
         }
         scan.of_the_main_checkout();
@@ -373,6 +365,36 @@ pub fn look(project: &Path, folder: &Path, keep: bool) -> Setup {
         }
         scan.finish(subfolders, keep)
     })
+}
+
+/// Whether a folder is the user's own, whose `.claude` and the like are no project's.
+pub fn is_home(folder: &Path) -> bool {
+    home().is_some_and(|home| same_folder(folder, &home))
+}
+
+/// The folders whose trust Codex goes by for a start in `folder`: each up to the repository's root, and the main checkout of a
+/// worktree.
+pub fn trusted_by(folder: &Path) -> Vec<PathBuf> {
+    let Repo { mut roots, top } = Repo::of(folder);
+    // Git writes it with forward slashes.
+    roots.extend(main_checkout(&top).map(|main| main.components().collect::<PathBuf>()));
+    roots
+}
+
+fn home() -> Option<PathBuf> {
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
+    Some(PathBuf::from(home))
+}
+
+fn same_folder(a: &Path, b: &Path) -> bool {
+    let bare = |path: &Path| path.components().collect::<PathBuf>();
+    if cfg!(windows) {
+        bare(a)
+            .as_os_str()
+            .eq_ignore_ascii_case(bare(b).as_os_str())
+    } else {
+        bare(a) == bare(b)
+    }
 }
 
 /// The `.claude/skills` folders under `folder`, its own left out, as git lists them: what is ignored is not loaded. None
@@ -458,18 +480,30 @@ pub fn place_of(project: &Path, path: &str) -> String {
     repo.shown(&within(project, &path))
 }
 
+/// Where a path as the pieces and the units name it is on the disk.
+pub fn file_at(project: &Path, folder: &Path, path: &str) -> PathBuf {
+    if path.starts_with(".dummyplane/") {
+        return within(project, path);
+    }
+    let top = Repo::of(folder).top;
+    let there = within(&top, path);
+    if there.exists() {
+        return there;
+    }
+    // What a worktree takes from the main checkout.
+    main_checkout(&top)
+        .map(|main| within(&main, path))
+        .filter(|there| there.exists())
+        .unwrap_or(there)
+}
+
 /// The text of a piece that a look at the setup did not read: a file of the Library, a program one of its servers runs.
 /// None as for `text_to_keep`, or when the file is no longer the piece.
 pub fn text_of(project: &Path, folder: &Path, piece: &Piece) -> Option<String> {
     if !piece.entry.is_empty() || piece.path.is_empty() {
         return None;
     }
-    let root = if piece.path.starts_with(".dummyplane/") {
-        project.to_path_buf()
-    } else {
-        Repo::of(folder).top
-    };
-    let path = within(&root, &piece.path);
+    let path = file_at(project, folder, &piece.path);
     let bytes = fingerprint::read_within(&path, &piece.path, MAX_BYTES).ok()?;
     (content(&bytes) == piece.digest)
         .then(|| text_to_keep(&piece.path, &bytes))
@@ -518,7 +552,6 @@ struct Scan<'a> {
     /// Each file once, however many things name it.
     known: HashMap<PathBuf, usize>,
     drafts: Vec<Draft>,
-    restricts: Vec<Restricts>,
     entry_texts: HashMap<Piece, String>,
 }
 
@@ -625,20 +658,14 @@ impl Scan<'_> {
             Ok(bytes) => bytes,
             Err(held) => return self.hold(Thing::File, name, shown, by, held),
         };
-        let Some(taken) = settings::take(format, &bytes) else {
+        let Some(entries) = settings::take(format, &bytes) else {
             let at = self.file(path.to_path_buf(), shown.to_string(), false);
             let mut draft = self.draft(Thing::File, name, shown, by);
             draft.files.push(at);
             return self.drafts.push(draft);
         };
-        if !taken.restricts.is_null() {
-            self.restricts.push(Restricts {
-                path: shown.to_string(),
-                settings: taken.restricts,
-            });
-        }
         let mut seen = HashSet::new();
-        for entry in taken.entries {
+        for entry in entries {
             let piece = Piece {
                 path: shown.to_string(),
                 entry: entry.place.clone(),
@@ -889,7 +916,6 @@ impl Scan<'_> {
         });
         Setup {
             units,
-            restricts: self.restricts,
             subfolders,
             texts,
         }
@@ -1216,8 +1242,7 @@ pub fn pieces_of(path: &str, bytes: &[u8]) -> Option<Vec<(Thing, Piece, String)>
     let place = PLACES.iter().find(|place| under(place.at))?;
     match place.how {
         Settings(format) => Some(match settings::take(format, bytes) {
-            Some(taken) => taken
-                .entries
+            Some(entries) => entries
                 .into_iter()
                 .map(|entry| {
                     let piece = Piece {

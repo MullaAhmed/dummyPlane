@@ -129,16 +129,69 @@ It starts without what waits, and only that where its program allows. Nothing is
 | Claude Code 2.1.353 | a skill, a command | `skillOverrides: off` in its `--settings`. The model is not told of it |
 | | a subagent | `Agent(<name>)` denied. The model is not told of it, and a call to it is refused, even with permissions bypassed |
 | | a server of `.mcp.json` | `disabledMcpjsonServers`. Not started |
+| | a plugin kept in `skills/` | `enabledPlugins: false`, under its `<name>@skills-dir` |
+| | a workflow | `disableWorkflows`: all workflows, yours too |
+| | an output style | Claude's own style, only where that one would have been used |
 | | a scheduled prompt, `loop.md` | `CLAUDE_CODE_DISABLE_CRON=1` in the `env` of its `--settings`: nothing of `scheduled_tasks.json` runs. It takes `/loop` and scheduling away from that session too. `--setting-sources user` alone does not stop them |
-| | a setting or a hook | `--setting-sources user`: nothing of the project loads, its skills and `CLAUDE.md` included (the app then passes `CLAUDE.md` itself). No finer way exists. With `user,local` the local file stays, its hooks too: only while that file is approved |
-| Codex 0.175.0 | a skill | `-c skills.config=[{path=…, enabled=false}]`. Gone from its prompt |
-| | anything else | `-c projects={'<folder>'={trust_level="untrusted"}}`: no config, server, hook or rule of the project, nor `AGENTS.md` (passed by the app), even where your own settings trust the folder. Your own rules stay. **Its skills still load,** so each is turned off as above |
+| | a setting or a hook, or a text whose name may be read two ways | `--setting-sources user`: none of the project's files is loaded. No finer way exists. What goes on all the same is below |
+| Codex 0.175.0 | a skill | Turned off by its file, in the profile the app writes for that terminal. Gone from its prompt |
+| | anything else | The folder, each one above it up to the repository's root, and a worktree's main checkout, marked untrusted in that profile: no config, server, hook or rule of the project, even where your own settings trust the folder. Your own rules stay. **Its skills still load,** so each that waits is turned off as above |
 | Gemini CLI | anything | Its untrusted mode also cuts the app's own tools: it **does not start** until you answer |
 | Grok Build | anything | No flag found that holds a folder for one start: it **does not start** until you answer |
 
+**What goes on where Claude Code loads none of the project's files:**
+
+| | |
+|---|---|
+| Goes on | your approved hooks, variables, permissions and other settings, all that only restricts, `CLAUDE.md` with what it imports, `rules/`, and by the app's hand `CLAUDE.local.md` and the `CLAUDE.md` of the folders above |
+| Off with the rest, though approved | the project's skills, commands, subagents, styles, workflows, plugins and `.mcp.json` servers |
+
+- The agent is told what it goes without, in its instructions: what may refuse a call first, then the rest, by kind and name. A name is cut to a name
+  (60 characters, letters and a few signs), as somebody else wrote it.
+- **Whoever started it reads the same line in its report,** whether or not the agent says so itself.
+- The skills in `.dummyplane/skills` are given by the app, so the app leaves out those that wait, for every program. The `skills` and
+  `skill` tools do not give one either.
+
 **How this is known.** Claude Code and Codex: run in scratch projects against a stand-in for the model on this PC, no login. Claude
 Code does the same in an interactive terminal as in print mode. Gemini and Grok are not on this PC: their rows
-are from their documentation. Still to check in the real app: engine chats, as the engine passes its own `--setting-sources`.
+are from their documentation.
+
+- **Names, on Claude Code:** a skill goes by its folder, one of a subfolder of the project too, and a command by its file, whatever
+  `name:` says inside; a subagent and a plugin go by the name inside. A subagent whose front matter could be read two ways has the whole project held.
+- **Codex:** a skill turned off in the profile stays off where the project's own config turns it on, by its file or its name. With only
+  the subfolder marked untrusted, the config at the repository's root was still loaded, so the root is marked too.
+  A list of skills on the command line replaces another there, but counts beside the one in the profile, and beside yours.
+
+**The engine's chats** (engine 0.1.16, the real Claude Code, a stand-in for the model):
+
+- The `--setting-sources user` in a chat's own arguments wins over the one the engine passes. Nothing of the project ran or was told;
+  a scheduled prompt did not fire.
+- Chats of a project share a kit of files. A folder where something waits gets a kit of its own.
+- **Before each turn of a chat at rest** its folder is looked at again, and the chat is moved when its kit is now another. A chat at
+  work goes on with what it started with.
+- The engine hands the settings over on the command line, which Windows limits. Past 24,000 characters the list of what may go unasked is
+  dropped first, so the chat asks more, never less; past it still, the chat says why it does not start.
+- Of the project's variables, `T3CODE_*` are left out there, approved or not: they say which chat the delete guard hears. An approved
+  proxy goes on: a company's chat may reach its model by it alone.
+- A prompt you schedule in the engine runs without a message of the app's: it goes by the look of the chat's last turn.
+
+**What can take the delete guard away in Claude Code 2.1.353.** The guard is a hook, and a hook that does not arrive lets the command run.
+Claude Code takes its settings files up while it runs, and an agent can write its project's.
+
+- **A list of addresses** (`allowedHttpHookUrls`) without the app's: the hook was not sent, also when the list was written while it ran.
+  Claude Code joins the lists of all files, so the app's address is now in the settings of every start, held or not. Where nobody set
+  a list, `*` stands beside it and other hooks go on as before. A list of the variables hooks may send (`httpHookAllowedEnvVars`)
+  is met the same way, as a chat's hook names its chat by one.
+- These two, `sandbox.network` and `T3CODE_*` in a project's settings wait like what gives rights, and the line says "It can
+  switch off dummyPlane's check before deletes". Of a sandbox that waits, the refused domains go on, but for those that name this PC.
+  What a sandbox's network rules do to the hook is not tried: there is no such sandbox on Windows.
+- **A proxy does not** in anything tried: with `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` from the project, the proxy alive or dead,
+  `claude -p` sent the hook to `127.0.0.1` straight there. No run through the engine has shown one lost either.
+- The status line's `curl` did follow such a variable, and sent the app's token to the proxy. Its config now says `noproxy`.
+- `T3CODE_THREAD_ID` in a project's settings replaces the chat's own, and Claude Code takes it up while it runs. So the guard keeps to
+  the chat a session was first heard as, which is before it could write one; its sub-agents are heard under the same session. A call
+  that names no chat of the app's asks, in a session where nobody can answer it is refused. **What is left:** a session whose very first
+  call names another chat of yours is judged as that one. It takes that chat's id, and a variable you approved.
 
 **What holding Codex back adds:**
 - In a terminal, Codex shows a screen of its own at each such start ("Open restricted", one key). No flag found that skips it.
@@ -150,12 +203,20 @@ are from their documentation. Still to check in the real app: engine chats, as t
 - What only restricts is read from the files as they stand, approved or not, and carried in the app's own `--settings` for that start.
   It is never asked about, and it holds during a fault of the app's too.
 - Tried on Claude Code 2.1.353 with every check of its own off: with the project's settings held back and these carried, each denied
-  read, write and command was still refused, and each "ask" rule still applied. A path that starts with one `/` means the project in its
-  own file and not in `--settings`, so stage 2 carries it as the full path. Without that it would let the agent through.
-- A hook that protects by refusing runs a program, so it cannot be carried. The start says by name that it is off, before
+  read, write and command was still refused, and each "ask" rule still applied. Tried again with what the app's own code writes: 24 calls
+  in the project and in a subfolder of it, none of them freer than without the hold; with nothing carried, all ran. A path that starts with one `/` means the project in its
+  own file and not in `--settings`, so it is carried as the full path. Without that it would let the agent through.
+- A permission mode that waits goes on all the same where your own settings would let more through without it.
+- A hook that protects by refusing runs a program, so it cannot be carried while it waits. The start says by name that it is off, before
   anything else it went without; an agent started by another agent says it in its report as well.
-- Codex: its project rules and config are dropped whole. What can be carried is settled in stage 2; where nothing can, that start runs
-  in the stricter approval mode.
+- **Codex:** its project rules, hooks and config are dropped whole, approved ones too, and none can be carried. If one of them refused or
+  asked, or if the project's `config.toml` confined more than yours does, that start is read-only and asks for the rest
+  (`-s read-only -a on-request`), whatever its mission lets it do. It is the strictest there is: this version no longer takes
+  `approval_policy = "untrusted"`. A mission's agent may then wait for you.
+
+**Who is asked.** Only your own starts ask: the rail, the menus, a copy, a new group, a Fleet, a chat. The question comes before
+anything is placed, and Cancel places nothing. A Resume, an Undo, a Restart, a wake, a mission and an agent's agent never ask: they go
+without. Whatever the question answered, the start looks at the files again and holds what is not approved by then.
 
 ### When the app itself fails
 
@@ -172,6 +233,8 @@ What cannot be read or compared waits. A fault of the app's own must not stop yo
   above: that start has everything.
 - Gemini CLI and Grok Build cannot start without a part of it: you get the question, and Approve starts them.
 - An agent started by another agent starts without, as ever, and says so to whoever started it. Gemini and Grok do not start then.
+- One double fault does keep an agent from starting: something waits, and the app cannot write the files that leave it out. Without them
+  the start would have all of it. Approving it, or restarting the app, starts the agent.
 
 ### What it costs you
 
@@ -180,10 +243,12 @@ What cannot be read or compared waits. A fault of the app's own must not stop yo
 - Writing a skill in your own editor is the worst case: one question at each start that follows an edit. Saving it in this app
   avoids it.
 - The check itself, on a project with 2,000 files in `.claude`: 90 to 210 ms, depending on what else the PC does; 60 ms with 28
-  files, nearly all of it git. It will run beside the rest of a start's work.
-- The first look after a large build took 2 to 3 seconds, three times. Dropping the files from Windows' cache did not repeat it, nor
-  did a program Windows had never seen, so its cause is not known. Stage 2 does one look ahead, when the project opens, so that a start
-  does not wait for it.
+  files, nearly all of it git. Your own start looks twice: for the question, and as it starts. With the hold built in (a test build):
+  about 130 ms with 2,000 files, 45 ms with few, 250 ms on a copy of a real project with 1,700 files.
+- The very first look takes longer: 1 to 2 seconds with about 2,000 files in that test build, 0.2 with few. After a large build it took 2 to
+  3 seconds, three times. Dropping the files from Windows' cache did not repeat it, nor
+  did a program Windows had never seen, so its cause is not known. So the app looks once when a project opens, beside everything else,
+  and a start does not wait for it.
 - The texts kept to show later what changed: about 7 MB in the app's database for a project with 1,700 files in `.claude`, up to three
   versions of a file.
 - A mission at night can work without a skill that was changed that day. It says so in its report.
@@ -227,10 +292,12 @@ that day either. A project added later is asked about at its first start.
    Approval stops what comes from others; it does not contain a hostile agent already running.
 2. **An agent can open any file of the project itself.** A skill held back is not loaded, but it can still be read.
 3. **An agent can add a permission to `.claude/settings.local.json`,** and the next start takes it (choice 5).
-4. The check is made at the start. Claude Code reads skills again during a session, so one changed meanwhile is read changed.
-5. Programs the agent runs in its work (tests, scripts, git hooks), and what a hook or a server loads beyond the files its command
+4. **An approved hook can change a command after the delete guard read it.** A hook that answers "allow" loses to the guard's "ask" and
+   "deny", but one that rewrites the command has the new one run (tried on Claude Code 2.1.353). It is so for any hook, yours too.
+5. The check is made at the start. Claude Code reads skills again during a session, so one changed meanwhile is read changed.
+6. Programs the agent runs in its work (tests, scripts, git hooks), and what a hook or a server loads beyond the files its command
    names.
-6. A program's update may read new files. The table above is per version, checked again when one is adopted.
+7. A program's update may read new files. The table above is per version, checked again when one is adopted.
 
 ### Choices for the user
 

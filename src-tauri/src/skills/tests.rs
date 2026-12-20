@@ -313,7 +313,7 @@ fn a_session_plugin_holds_copies_of_the_skills_on_and_is_made_again_only_on_chan
 fn the_standing_prompt_names_each_skill_and_how_to_read_it() {
     let project = TempDir::new().unwrap();
     let p = project.path();
-    assert_eq!(prompt_block(p), None);
+    assert_eq!(prompt_block(p, &BTreeSet::new()), None);
     skill_in(
         p,
         ".dummyplane/skills",
@@ -321,7 +321,7 @@ fn the_standing_prompt_names_each_skill_and_how_to_read_it() {
         "---\nname: deploy\ndescription: Ship it.\n---\nGo.",
     );
     skill_in(p, ".dummyplane/skills", "bare", "Go.");
-    let block = prompt_block(p).unwrap();
+    let block = prompt_block(p, &BTreeSet::new()).unwrap();
     assert!(
         block.contains("read the skill whole with the skill tool"),
         "{block}"
@@ -341,7 +341,7 @@ fn the_standing_prompt_names_each_skill_and_how_to_read_it() {
             &format!("---\ndescription: {}\n---\n", "word ".repeat(10)),
         );
     }
-    let block = prompt_block(p).unwrap();
+    let block = prompt_block(p, &BTreeSet::new()).unwrap();
     assert!(block.len() <= MAX_BLOCK_CHARS + 60, "{}", block.len());
     assert!(
         block.ends_with("more: call skills for the rest.]"),

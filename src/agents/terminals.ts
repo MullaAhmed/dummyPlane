@@ -26,6 +26,7 @@ import { arrangeInFrame, freeCellClear, freeSpotClear, NODE_GAP } from "./groupL
 import { heldOf } from "@/canvas/nests";
 import { withRoomForGroups } from "./groupRoom";
 import { nameForNewAgent, pantheonsForCopiedGroups } from "./naming";
+import { personMayStart } from "./personStart";
 import { sceneAccess } from "./sceneAccess";
 import { withSpawnedChildren } from "./spawnFamily";
 import { reflowSpawnTreesOf } from "./spawnTree";
@@ -142,6 +143,7 @@ export async function duplicateTerminal(workspaceId: string, nodeId: string) {
   const element = canvasStore.getState().api?.getSceneElements().find((e) => e.id === nodeId);
   const source = terminalOf(nodesStore.getState().nodes[nodeId]);
   if (!element || !source) return;
+  if (!(await personMayStart(workspaceId, [source.agent], source.cwd))) return;
   const group = groupOf(canvasStore.getState().frames, nodeId);
   // Right of the source, NODE_GAP apart; addTerminal then moves it clear of any neighbour.
   const center = { x: element.x + element.width * 1.5 + NODE_GAP, y: element.y + element.height / 2 };
@@ -169,8 +171,8 @@ export async function adoptCopies(workspaceId: string, copies: readonly { id: st
     if (source.kind === "fleet") {
       // A fleet runs on the Fleet's CLI: without it, the copy is taken back.
       // Imported late: the fleet module reaches this one through the canvas.
-      const { refusedWithoutItsCli } = await import("@/fleet/fleets");
-      if (await refusedWithoutItsCli()) {
+      const { fleetMayStart } = await import("@/fleet/fleets");
+      if (!(await fleetMayStart(workspaceId))) {
         refused.add(id);
         continue;
       }
@@ -202,6 +204,10 @@ export async function adoptCopies(workspaceId: string, copies: readonly { id: st
     if (source.kind === "kanban") {
       // A copied board starts with the same columns and cards, then lives on its own.
       await nodesStore.getState().create(id, { workspaceId, kind: "kanban", payload: structuredClone(source.payload) });
+      continue;
+    }
+    if (!(await personMayStart(workspaceId, [source.payload.agent], source.payload.cwd))) {
+      refused.add(id);
       continue;
     }
     // Called before the copy's node row exists, so the registry's own chat guard cannot see it: read the source's payload here.

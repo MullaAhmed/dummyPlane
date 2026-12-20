@@ -3,9 +3,9 @@
  * now. A chat not launched takes it at its first message; a launched one is moved, at rest, the lines behind.
  */
 import { nodesStore, terminalOf } from "@/store/nodes";
-import { instanceOf } from "../chatSession";
+import { moveTo } from "../chatSession";
 import { chatOf } from "../chatStore";
-import { chatKit, modelSelection, standIn } from "../engine";
+import { chatKit } from "../engine";
 import { engineLink } from "../link";
 import { isSettled } from "../reducer";
 import { readThread } from "./asks";
@@ -28,19 +28,7 @@ export async function applyChoices(nodeId: string): Promise<boolean> {
       const fresh = await readThread(engine.threadId);
       if (Object.values(fresh.runs).some((run) => !run.held && !isSettled(run.status))) return;
       const instance = await chatKit(connection, nodeId, payload.cwd, payload.role === "manager", await chatChoices(nodeId, payload));
-      const held = instanceOf(nodeId);
-      if (held && held !== instance) {
-        // The engine moves no chat off an instance it does not have (tried): the old one stands in for the move.
-        const gone = await standIn(connection, held, instance);
-        const selection = modelSelection(engine.model, instance, engine.effort);
-        try {
-          await connection.call("orchestration.dispatchCommand", { type: "provider.switch", commandId: crypto.randomUUID(), threadId: engine.threadId, modelSelection: selection });
-        } finally {
-          await gone();
-        }
-      }
-      const now = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
-      if (now) nodesStore.getState().update(nodeId, { engine: { ...now, instance } });
+      await moveTo(connection, nodeId, instance);
       moved = true;
     });
   } catch (error) {

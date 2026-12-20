@@ -1,13 +1,15 @@
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::commands::agents::AgentState;
 use crate::db::Db;
 use crate::db::projects::{self, Project};
 use crate::error::{AppError, AppResult};
+use crate::library::approvals::Approvals;
+use crate::library::waiting;
 use crate::pty::PtyManager;
 
 /// A project as the home screen shows it.
@@ -142,8 +144,23 @@ pub async fn relocate_project(db: State<'_, Db>, id: String, path: String) -> Ap
 }
 
 #[tauri::command]
-pub async fn open_project(db: State<'_, Db>, id: String) -> AppResult<()> {
-    db.with(|conn| projects::touch(conn, &id))
+pub async fn open_project(app: AppHandle, db: State<'_, Db>, id: String) -> AppResult<()> {
+    db.with(|conn| projects::touch(conn, &id))?;
+    look_ahead(app, id);
+    Ok(())
+}
+
+/// Reads the project's setup once, off the window's thread: the first look at thousands of files takes seconds at times, and
+/// the first agent's start does not wait for it then.
+fn look_ahead(app: AppHandle, id: String) {
+    std::thread::spawn(move || {
+        let db = app.state::<Db>();
+        let Ok(project) = db.with(|conn| projects::get(conn, &id)) else {
+            return;
+        };
+        let root = PathBuf::from(project.path);
+        waiting::look(&app.state::<Approvals>(), &db, &id, &root, &root, None);
+    });
 }
 
 #[tauri::command]
