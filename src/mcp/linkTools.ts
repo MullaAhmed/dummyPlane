@@ -12,7 +12,7 @@ import { notify, sendCommand } from "@/mission/events";
 import { oneLine, sameName } from "@/mission/mission";
 import { fleetNameOf } from "@/mission/manager";
 import { agentState, canvasKnown, linkedTeamAgents, missionOf, missionPeers } from "@/mission/store";
-import { terminalText } from "@/nodes/terminal/registry";
+import { agentScreen, onScreen } from "@/engine/together/screen";
 import { MAX_STORED_TASK, type TerminalPayload } from "@/nodes/types";
 import { agentActivityStore } from "@/store/agentActivity";
 import { isManagerNode, nodesStore, terminalOf } from "@/store/nodes";
@@ -270,17 +270,17 @@ function messageLinked(nodeId: string, args: Record<string, unknown>): ToolResul
   return answered(waiting ? l.held(peer.name) : l.sent(peer.name));
 }
 
-function readLinked(nodeId: string, args: Record<string, unknown>): ToolResult {
+function readLinked(nodeId: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult> {
   const peer = linkedNamed(nodeId, args.agent);
   // The Fleet that commands the caller is listed, but its screen is the user's: message_agent and hand_off reach it.
   if (typeof peer === "string") return refused(fleetNamed(nodeId, args.agent) ? t().handOff.fleetNotRead : peer);
   // As the fleet's read_output reads a mission agent.
   const lines = typeof args.lines === "number" ? Math.min(200, Math.max(1, Math.floor(args.lines))) : 50;
-  return said(terminalText(peer.nodeId, lines) || t().links.emptyTerminal);
+  return onScreen(agentScreen(peer.nodeId, lines, t().chat.unread), (text) => said(text || t().links.emptyTerminal));
 }
 
 /** One call of a linked agent's tools, by name; null when `name` is none of them. */
-export function linkTool(nodeId: string, name: string, args: Record<string, unknown>): ToolResult | null {
+export function linkTool(nodeId: string, name: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult> | null {
   switch (name) {
     case "linked_agents":
       return listLinked(nodeId);

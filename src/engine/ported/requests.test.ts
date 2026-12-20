@@ -75,6 +75,19 @@ describe("what the agent waits on the person for", () => {
     expect(said([calling("r", "toolu_1")], [promptItem("r", words)])).toEqual([["r", 'create_issue {\n  "title": "A\n\nB"\n}', "Only the user allows it.", true]]);
   });
 
+  it("shows all that a tool is given where the engine shortened it, or says that it is cut", () => {
+    const input = { to: "someone", body: "x".repeat(600) };
+    const all = `mcp__mail__send_message: ${JSON.stringify(input)}`;
+    const short = `${all.slice(0, 420)}...`;
+    const step = (more = {}) => ({ id: "s", type: "dynamic_tool", toolName: "mcp__mail__send_message", input, nativeItemRef: { nativeId: "toolu_1" }, ...more });
+    const read = (items: unknown[]) => pendingRequests(thread([calling("r", "toolu_1")], items)).approvals.map(({ prompt, cut }) => [prompt, cut]);
+    expect(read([promptItem("r", short), step()])).toEqual([[all, undefined]]);
+    // The step of another call, one whose words do not go on from the engine's, or none at all.
+    for (const other of [step({ nativeItemRef: { nativeId: "toolu_2" } }), step({ input: { to: "another" } }), null]) expect(read([promptItem("r", short), other])).toEqual([[short, true]]);
+    // A command is never shortened, however it ends.
+    for (const command of ["go test ./...", `echo ${"y".repeat(500)}...`]) expect(read([promptItem("r", command)])).toEqual([[command, undefined]]);
+  });
+
   it("keeps the guard's mark out of the conversation's record, and changes nothing else", () => {
     expect(withoutMark("[dummyPlane-guard:toolu_1] create_issue is a tool\n\ncreate_issue {}")).toBe("create_issue is a tool\n\ncreate_issue {}");
     expect(withoutMark("[dummyPlane-guard] It leaves the folder")).toBe("It leaves the folder");
