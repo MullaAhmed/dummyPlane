@@ -42,7 +42,7 @@ export default defineMain({
   addons: ["@storybook/addon-docs"],
   // The sidebar's areas, in README.md's order (Storybook 11 reads it here, not from the preview). The first entry is the
   // page Storybook opens on: the components, never the notes for who writes stories (Docs, last).
-  storySorts: [{ order: ["Components", "Primitives", "Shell", "Commands", "Home", "Canvas", "Menus", "Nodes", "Outputs", "Agents", "Notifications", "Autonomy", "Accounts", "Fleet", "Fleets", "Settings", "Presets", "Plugins", "Skills", "Memory", "Notes", "Suggestions", "Studio", "Review", "Git", "Loops", "Widget", "*", "Redesign", "Docs"] }],
+  storySorts: [{ order: ["Components", "Primitives", "Chat", "Shell", "Commands", "Home", "Canvas", "Menus", "Nodes", "Outputs", "Agents", "Notifications", "Autonomy", "Accounts", "Fleet", "Fleets", "Settings", "Presets", "Plugins", "Skills", "Memory", "Notes", "Suggestions", "Studio", "Review", "Git", "Loops", "Widget", "*", "Redesign", "Docs"] }],
   // The app's public folder: Excalidraw's fonts (copied there by postinstall) and the favicon. first-paint.js is
   // served but never run: the palette toolbar sets what it would.
   staticDirs: [

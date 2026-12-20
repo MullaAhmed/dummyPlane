@@ -76,7 +76,7 @@ export function chatWord({ link, phase, approvals }: Pick<ChatShown, "link" | "p
 const SHOWN_STATUS: TerminalStatus = { state: "running" };
 
 /** A terminal's header, cut to what a chat has: its agent, its name, where it stands, its model, Close. */
-function ChatHeader({ nodeId, payload, shown }: { nodeId: string; payload: TerminalPayload; shown: ChatShown }) {
+export function ChatHeader({ nodeId, payload, shown }: { nodeId: string; payload: TerminalPayload; shown: ChatShown }) {
   const [editing, setEditing] = useState(false);
   // "Rename" of the palette, as a terminal's header takes it.
   useUiRequest("renameTerminal", (request) => {
