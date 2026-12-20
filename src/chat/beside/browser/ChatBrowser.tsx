@@ -3,7 +3,7 @@
  * tabs, the way to a page and the picture of the one shown. What the person looks at stays theirs: a tab an agent
  * opens or asks to have seen is marked, never put in front of them.
  */
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AGENTS } from "@/agents/catalog";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
@@ -72,6 +72,7 @@ export function ChatBrowser({
   place,
   inSight = true,
   zoom = 1,
+  cover,
   onTab,
 }: {
   /** The chat's card. */
@@ -80,6 +81,8 @@ export function ChatBrowser({
   /** What the caller knows of its own being seen: a node's canvas covered, or too far to read. */
   inSight?: boolean;
   zoom?: number;
+  /** Stands in the bars' place, over the last picture: a node too far to read names its page there. */
+  cover?: ReactNode;
   /** The tab on screen, for a frame that names it. */
   onTab?: (tab: BrowserTab | null) => void;
 }) {
@@ -149,25 +152,30 @@ export function ChatBrowser({
   const offline = link.phase === "blocked" || (link.phase === "waiting" && link.error !== null);
   const status = current?.navStatus;
 
+  const bars = cover ? "hidden" : "contents";
+
   return (
     <div ref={root} data-browser={place} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {payload && <AgentAccessLine cwd={payload.cwd} />}
+      {cover}
+      <div className={bars}>{payload && <AgentAccessLine cwd={payload.cwd} />}</div>
       {offline && <InlineProblem place="band" title={t.offline} error={link.phase === "waiting" || link.phase === "blocked" ? link.error : undefined} action={{ label: t.retry, onClick: () => engineLink.retryNow() }} />}
       {!state.listed ? (
         !offline && <EmptyState grace>{link.phase === "connected" ? t.opening : t.connecting}</EmptyState>
       ) : (
         <>
-          <TabStrip tabs={tabs} current={current?.tabId ?? null} wanted={wanted} onPick={pick} onClose={close} onNew={() => open()} />
-          <Toolbar
-            key={current?.tabId ?? ""}
-            tab={current}
-            locked={locked}
-            page={page}
-            onAddress={goTo}
-            onHistory={(delta) => void send({ type: "history", delta })}
-            onReload={() => void send({ type: "reload" })}
-            onViewport={resize}
-          />
+          <div className={bars}>
+            <TabStrip tabs={tabs} current={current?.tabId ?? null} wanted={wanted} onPick={pick} onClose={close} onNew={() => open()} />
+            <Toolbar
+              key={current?.tabId ?? ""}
+              tab={current}
+              locked={locked}
+              page={page}
+              onAddress={goTo}
+              onHistory={(delta) => void send({ type: "history", delta })}
+              onReload={() => void send({ type: "reload" })}
+              onViewport={resize}
+            />
+          </div>
           {failed && <InlineProblem place="band" title={failed.title} error={failed.error} />}
           {current && threadId ? (
             <Picture

@@ -67,18 +67,22 @@ export default function BrowserNode({ nodeId }: { nodeId: string }) {
         </NodeHeaderEnd>
       </NodeHeader>
       {chat ? (
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <ChatBrowser nodeId={payload!.chatId} place="node" inSight={!far && !covered} zoom={zoom} onTab={onTab} />
-          {far && (
-            // Too far to read the page: its name and address, large, over the last picture.
-            <div aria-hidden data-browser-far="" className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-dp-scrim p-6 text-center">
-              <span className="dp-solid-ground max-w-full rounded-lg bg-dp-surface px-4 py-2">
-                <span className="block truncate text-4xl font-medium text-dp-text">{title}</span>
-                {address && <span className="block truncate font-mono text-2xl text-dp-text-2">{address}</span>}
-              </span>
-            </div>
-          )}
-        </div>
+        <ChatBrowser
+          nodeId={payload!.chatId}
+          place="node"
+          inSight={!far && !covered}
+          zoom={zoom}
+          onTab={onTab}
+          cover={
+            far && (
+              // Too far to read the bars: the page's name and address, large, over the last picture.
+              <div data-browser-far="" className="shrink-0 border-b border-dp-line px-6 py-5 text-center">
+                <p className="truncate text-4xl font-medium text-dp-text">{title}</p>
+                {address && <p className="truncate font-mono text-2xl text-dp-text-2">{address}</p>}
+              </div>
+            )
+          }
+        />
       ) : (
         <InlineProblem tone="warning" title={t.noChat} next={t.noChatNext} />
       )}
