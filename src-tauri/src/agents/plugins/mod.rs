@@ -20,6 +20,17 @@ use serde_json::Value;
 
 use crate::error::{AppError, AppResult};
 
+/// `name@marketplace`, as the CLIs' commands take it.
+pub fn is_id(id: &str) -> bool {
+    args::is_plugin_id(id)
+}
+
+/// A marketplace others can add too: `owner/repo` or an address without a login in it, never a folder of this PC.
+pub fn is_shared_source(source: &str) -> bool {
+    !std::path::Path::new(source).is_absolute()
+        && args::marketplace_source(source).is_ok_and(|read| read == source)
+}
+
 /// A CLI whose plugins the page manages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "lowercase")]
