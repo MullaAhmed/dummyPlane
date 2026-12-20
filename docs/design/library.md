@@ -164,9 +164,9 @@ What cannot be read or compared waits. A fault of the app's own must not stop yo
   on 3 and 4. So about one question a week in each, and about one a month that runs a program. Edits not committed come on top.
 - Writing a skill in your own editor is the worst case: one question at each start that follows an edit. Saving it in this app
   avoids it.
-- The check itself, on a project with 2,000 files in `.claude`: 110 to 210 ms, most of it opening the files; 60 ms with 28 files,
-  nearly all of it git. It runs beside the rest of a start's work. The first one after Windows started, or after many files arrived,
-  can take about 3 seconds, as the antivirus looks at each file first; so stage 2 does one ahead, when the project opens.
+- The check itself, on a project with 2,000 files in `.claude`: 90 to 210 ms, depending on what else the PC does; 60 ms with 28
+  files, nearly all of it git. It will run beside the rest of a start's work. The very first one a newly installed version does took 2
+  to 3 seconds, as the antivirus looks at what a program it does not know opens. So stage 2 does one ahead, when the project opens.
 - A mission at night can work without a skill that was changed that day. It says so in its report.
 
 ### So that it is read, not clicked through
