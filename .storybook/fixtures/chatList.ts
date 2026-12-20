@@ -7,7 +7,7 @@ import { matchRanges } from "@/engine/manage/search";
 import { chatStatus } from "@/engine/manage/status";
 import { log } from "./chat";
 
-const NOW = Date.parse("2026-12-20T13:20:00.000Z");
+const NOW = Date.now();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 export const LIST_NOW = new Date(NOW).toISOString();
 
@@ -139,3 +139,37 @@ export const listActions: ChatListActions = {
   showOlder: log("show more"),
   showArchive: log("archive"),
 };
+
+/** The same chats as the engine's list sends them, whole rows by id: what the app reads them from. */
+export const rawChats = (projectId: string, threads: Readonly<Record<string, string>> = {}) =>
+  Object.fromEntries(
+    CHATS.map((one) => {
+      const id = threads[one.id] ?? one.id;
+      return [
+        id,
+        {
+          id,
+          projectId,
+          title: one.title,
+          status: one.status,
+          createdAt: one.createdAt,
+          updatedAt: one.updatedAt,
+          latestRunId: one.latestRunId,
+          latestRunRequestedAt: one.runRequestedAt,
+          latestRunStartedAt: one.runStartedAt,
+          latestRunCompletedAt: one.runCompletedAt,
+          latestUserAuthoredMessageAt: one.userWroteAt,
+          pendingRuntimeRequest: one.request && { ...one.request },
+          lastVisitedAt: one.lastVisitedAt,
+          pinnedAt: one.pinnedAt,
+          pinOrderKey: one.pinOrderKey,
+          settledOverride: one.settled ? "settled" : null,
+          settledAt: one.settledAt,
+          snoozedAt: one.snoozedAt,
+          snoozedUntil: one.snoozedUntil,
+          tags: one.tags,
+          group: one.group,
+        },
+      ];
+    }),
+  );

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { EXAMPLE_AGENTS, EXAMPLE_GROUPS, exampleWorld, ipcError, withFixtures, type Fixtures } from "@sb/fixtures";
 import { chatPayload } from "@sb/fixtures/chat";
+import { rawChats } from "@sb/fixtures/chatList";
 import { nodeRecord, screenBytes, seedRecords } from "@sb/fixtures/nodes";
 import { SHELL_WORKSPACES, seedUsage } from "@sb/fixtures/shell";
 import { createNodeElement } from "@/canvas/nodeElement";
@@ -9,6 +10,7 @@ import { chatAgentState, reflectChat } from "@/engine/agentState";
 import { chatStore } from "@/engine/chatStore";
 import stream from "@/engine/fixtures/thread-stream.json";
 import { applyItem, emptyChat } from "@/engine/reducer";
+import { shellStore } from "@/engine/roster";
 import { setLivePtys } from "@/nodes/terminal/registry";
 import { workspacesStore } from "@/store/workspaces";
 import { userEvent, waitFor } from "storybook/test";
@@ -110,6 +112,9 @@ const chats = (open: boolean) => () => {
   }
   const keep = chatStore.getState().setLink;
   chatStore.setState({ setLink: (id, link) => (id in held ? undefined : keep(id, link)) });
+  const threadOf = (name: string, model: string) => chatPayload(name, model).engine!.threadId;
+  const records = rawChats("engine-project", { t3: threadOf("Quill", "claude-sonnet-5-5"), t8: threadOf("Storm", "claude-haiku-5-5") });
+  shellStore.setState(({ shell }) => ({ shell: { ...shell, sequence: 1, records, projects: { "engine-project": { id: "engine-project", title: "example-project", workspaceRoot: "D:/Projects/example-project" } } } }));
   chatViewStore.setState({ open, nodeId: "chat-quill" });
   seedUsage();
 };

@@ -145,7 +145,7 @@ export function useStoryChat(first: ChatShown): { shown: ChatShown; actions: Cha
   return { shown: { ...first, draft, model }, actions: { ...ACTIONS, setDraft, setModel, send: () => setDraft("") } };
 }
 
-export const chatPayload = (name: string, model: string): TerminalPayload => ({ title: "Sign-in loop", name, agent: "claude", cwd: FOLDER, shell: "default", command: "", engine: { threadId: "story", model } });
+export const chatPayload = (name: string, model: string): TerminalPayload => ({ title: "Sign-in loop", name, agent: "claude", cwd: FOLDER, shell: "default", command: "", engine: { threadId: `thread-${name}`, model } });
 
 /** The canvas's card, at a node's size. */
 export function CardStory({ chat, width = 480, height = 560, children }: { chat?: Partial<ChatShown>; width?: number; height?: number; children?: ReactNode }) {
