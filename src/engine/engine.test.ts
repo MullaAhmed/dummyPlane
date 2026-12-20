@@ -22,6 +22,8 @@ const INFO: EngineInfo = {
     ],
   },
   allowSettingsPath: "C:/Users/me/AppData/allow.json",
+  defaultPromptPath: "C:/Users/me/AppData/prompt.md",
+  kits: [],
 };
 
 /** The same engine started again: a new port, token and key. */
@@ -123,7 +125,7 @@ describe("engineSettings", () => {
       providerInstanceMutation: {
         operation: "upsert",
         instanceId: "claudeAgent",
-        instance: { driver: "claudeAgent", config: { launchArgs: "--settings C:/Users/me/AppData/allow.json" } },
+        instance: { driver: "claudeAgent", config: { launchArgs: "--settings C:/Users/me/AppData/allow.json --append-system-prompt-file C:/Users/me/AppData/prompt.md" } },
       },
     });
   });
@@ -136,8 +138,9 @@ describe("engineSettings", () => {
 
   it("quotes the settings path in single quotes when it has a space", () => {
     const launchArgs = (path: string) => engine.engineSettings({ ...INFO, allowSettingsPath: path }).providerInstanceMutation.instance.config.launchArgs;
-    expect(launchArgs("C:\\Users\\Ahmed Mulla\\allow.json")).toBe("--settings 'C:\\Users\\Ahmed Mulla\\allow.json'");
-    expect(launchArgs("C:\\Users\\o'brien\\my dir\\allow.json")).toBe(`--settings "C:\\\\Users\\\\o'brien\\\\my dir\\\\allow.json"`);
+    const told = " --append-system-prompt-file C:/Users/me/AppData/prompt.md";
+    expect(launchArgs("C:\\Users\\Ahmed Mulla\\allow.json")).toBe(`--settings 'C:\\Users\\Ahmed Mulla\\allow.json'${told}`);
+    expect(launchArgs("C:\\Users\\o'brien\\my dir\\allow.json")).toBe(`--settings "C:\\\\Users\\\\o'brien\\\\my dir\\\\allow.json"${told}`);
   });
 });
 

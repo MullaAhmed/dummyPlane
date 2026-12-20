@@ -1,7 +1,8 @@
-import { engineGet, engineStart, type EngineInfo } from "@/ipc/engine";
+import { engineChatKit, engineGet, engineStart, engineSweepKits, type EngineInfo, type KitFiles } from "@/ipc/engine";
 import { connectEngine } from "./client";
 import { messageOf, type EngineConnection, type EngineStream } from "./connection";
 import { engineGetting } from "./getting";
+import { applyShellItem, emptyShell } from "./shell";
 
 /**
  * The one connection to the engine, for every chat of the app: the engine is started (or found running) once, its
@@ -13,8 +14,15 @@ let running: Promise<EngineConnection> | null = null;
 /** The engine's projects by folder (`folderKey`), for the connection they were read on. */
 const projects = new Map<string, Promise<string>>();
 
-/** A chat's model as the engine takes it: on the one Claude it is set up with (`engineSettings`). */
-export const modelSelection = (model: string) => ({ instanceId: "claudeAgent", model });
+/** The Claude of the chats that have no kit of their own (`engineSettings`). */
+export const DEFAULT_INSTANCE = "claudeAgent";
+
+/** A chat's model as the engine takes it: on the Claude of its kit, with its effort when it has one. */
+export const modelSelection = (model: string, instanceId: string = DEFAULT_INSTANCE, effort?: string) => ({
+  instanceId,
+  model,
+  ...(effort ? { options: [{ id: "effort", value: effort }] } : {}),
+});
 
 /** The engine started, connected and set up for dummyPlane's chats. */
 export function ensureEngine(): Promise<EngineConnection> {
@@ -53,12 +61,75 @@ async function start(onLost: () => void): Promise<EngineConnection> {
   connection.onClose(onLost);
   try {
     await connection.call("server.updateSettings", engineSettings(info));
+    for (const kit of info.kits) await registerKit(connection, kit);
   } catch (error) {
     // Without its settings a chat would continue unasked after a restart and have none of dummyPlane's tools.
     connection.close();
     throw error;
   }
+  // Nothing to sweep where no kit was ever written.
+  if (info.kits.length > 0) void sweepKits(connection, info.kits).catch((error: unknown) => console.warn("unused kits not removed", error));
   return connection;
+}
+
+/** The arguments each kit was registered with, for each connection. */
+const registered = new WeakMap<EngineConnection, Map<string, string>>();
+/** The kits of this run's launches: one under way has no thread yet. */
+const launching = new Set<string>();
+let swept = false;
+
+/** A kit's launch arguments (`--plugin-dir`: its project's skills). */
+export const kitArgs = ({ settings, prompt, plugins }: KitFiles) =>
+  `--settings ${launchArg(settings)} --append-system-prompt-file ${launchArg(prompt)}${plugins ? ` --plugin-dir ${launchArg(plugins)}` : ""}`;
+
+const claudeInstance = (instanceId: string, launchArgs: string) => ({ operation: "upsert", instanceId, instance: { driver: "claudeAgent", config: { launchArgs } } });
+
+/** Each new instance has the engine start Claude once to look at it: one that did not change is left alone. */
+async function registerKit(connection: EngineConnection, kit: KitFiles) {
+  const known = registered.get(connection) ?? new Map<string, string>();
+  registered.set(connection, known);
+  const launchArgs = kitArgs(kit);
+  if (known.get(kit.instanceId) === launchArgs) return;
+  await connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: claudeInstance(kit.instanceId, launchArgs) });
+  known.set(kit.instanceId, launchArgs);
+}
+
+/** The instance node `nodeId`'s chat is to be launched on: its kit, written and registered. */
+export async function chatKit(connection: EngineConnection, nodeId: string, cwd: string, manager: boolean): Promise<string> {
+  const kit = await engineChatKit(nodeId, cwd, manager);
+  launching.add(kit.instanceId);
+  await registerKit(connection, kit);
+  return kit.instanceId;
+}
+
+type Thread = { modelSelection?: { instanceId?: unknown } };
+
+/** Every thread of the engine, archived and snoozed ones included. */
+async function threadsOf(connection: EngineConnection): Promise<Thread[]> {
+  const open = new Promise<Thread[]>((resolve, reject) => {
+    const stream: EngineStream = connection.stream("orchestration.subscribeShell", {}, (item) => {
+      resolve(Object.values(applyShellItem(emptyShell, item).records) as Thread[]);
+      queueMicrotask(() => stream.cancel());
+    });
+    stream.done.then(() => reject(new Error("The engine sent no list")), reject);
+  });
+  const [now, archived] = await Promise.all([open, connection.call<{ threads: Thread[] }>("orchestration.getArchivedShellSnapshot", {})]);
+  return [...now, ...archived.threads];
+}
+
+/**
+ * Removes, once a run, the kits no thread is on: a chat in the list without a card must still take a message, so
+ * nothing goes unless the whole list was read.
+ */
+async function sweepKits(connection: EngineConnection, kits: readonly KitFiles[]) {
+  if (swept) return;
+  swept = true;
+  const threads = await threadsOf(connection);
+  const settings = await connection.call<{ providerInstances?: Record<string, unknown> }>("server.getSettings", {});
+  const used = new Set([...threads.flatMap(({ modelSelection }) => (typeof modelSelection?.instanceId === "string" ? [modelSelection.instanceId] : [])), ...launching]);
+  const unused = [...new Set([...Object.keys(settings.providerInstances ?? {}), ...kits.map(({ instanceId }) => instanceId)])].filter((id) => id.startsWith("dp-") && !used.has(id));
+  for (const instanceId of unused) await connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: { operation: "remove", instanceId } });
+  await engineSweepKits([...used]);
 }
 
 /**
@@ -103,11 +174,7 @@ export function engineSettings(info: EngineInfo) {
         },
       },
     },
-    providerInstanceMutation: {
-      operation: "upsert",
-      instanceId: "claudeAgent",
-      instance: { driver: "claudeAgent", config: { launchArgs: `--settings ${launchArg(info.allowSettingsPath)}` } },
-    },
+    providerInstanceMutation: claudeInstance(DEFAULT_INSTANCE, `--settings ${launchArg(info.allowSettingsPath)} --append-system-prompt-file ${launchArg(info.defaultPromptPath)}`),
   };
 }
 
