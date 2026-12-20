@@ -10,6 +10,7 @@ import { clearDraft, trackInput } from "@/nodes/terminal/draft";
 import { freshText, touchedAgo, typedAgo } from "@/nodes/terminal/registry";
 import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
 import { setMission } from "@/mission/store";
+import type { ChatMode } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
@@ -418,6 +419,48 @@ describe("a mission's Yes once", () => {
     expect(vi.mocked(ptyWrite).mock.calls).toEqual([["robin", "\r"]]);
     waits("boss");
     expect((await pick("chef", "Manager", "1")).isError).toBeUndefined();
+  });
+
+  describe("under a chat", () => {
+    const { update } = nodesStore.getState();
+    const chat = (mode: ChatMode) => update("odin", { engine: { threadId: "t-odin", model: "m", mode } });
+    // Odin's chat opened Thor, a terminal of another CLI, and Thor Loki.
+    beforeEach(() => update("thor", { spawnedBy: "odin", underChat: true }));
+    afterEach(() => {
+      update("odin", { engine: undefined });
+      update("thor", { spawnedBy: undefined, underChat: undefined });
+    });
+
+    it("is the user's for a terminal's own helper too, unless the chat is in auto", async () => {
+      for (const mode of ["plan", "asks", "edits"] as const) {
+        chat(mode);
+        waits("loki");
+        expect(textOf(await pick("thor", "Loki", "Yes")), mode).toContain("The user has to say it");
+      }
+      expect(ptyWrite).not.toHaveBeenCalled();
+      expect((await pick("thor", "Loki", "No")).isError).toBeUndefined();
+      chat("auto");
+      waits("loki");
+      expect((await pick("thor", "Loki", "Yes")).isError).toBeUndefined();
+    });
+
+    it("is the user's when the chat is gone", async () => {
+      waits("loki");
+      expect(textOf(await pick("thor", "Loki", "Yes"))).toContain("The user has to say it");
+    });
+
+    it("is not sent when a stricter mode is picked while the cursor moves", async () => {
+      chat("auto");
+      waits("loki");
+      screens.loki = NO_AT_PROMPT;
+      vi.mocked(ptyWrite).mockImplementation(async (id, keys) => {
+        if (keys === "\x1b[A") screens[id] = PERMISSION;
+        chat("asks");
+      });
+      const late = await pick("thor", "Loki", "Yes");
+      expect(textOf(late)).toContain("The user has to say it");
+      expect(vi.mocked(ptyWrite).mock.calls).toEqual([["loki", "\x1b[A"]]);
+    });
   });
 
   it("stays with an ordinary parent, whatever a mission's mode", async () => {
