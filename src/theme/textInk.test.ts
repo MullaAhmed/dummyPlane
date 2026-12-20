@@ -152,7 +152,7 @@ describe("the terminals' text in a chosen colour", () => {
     return (plain ? [canvas] : ["#FFFFFF", "#000000"].map((picture) => blend(picture, canvas, dim))).map((behind) => blend(behind, TERMINAL_THEMES[palette].background, opacity));
   };
 
-  it("reads at 4.5:1 on the body and on Claude's panels, 3:1 on its diff lines, whatever is picked", () => {
+  it("reads at 4.5:1 on the body and on Claude's panels, 3:1 on its diff lines and its selection, whatever is picked", () => {
     for (const palette of PALETTES) {
       const base = TERMINAL_THEMES[palette];
       for (const ground of grounds(palette)) {
@@ -161,6 +161,8 @@ describe("the terminals' text in a chosen colour", () => {
           const where = `${palette} ${picked} at ${ground.opacity}${ground.plain ? "" : " over a picture"}`;
           expect(least(theme.foreground, [...bodies(palette, ground), base.black]), where).toBeGreaterThanOrEqual(4.5);
           expect(least(theme.foreground, DIFF_GROUNDS), where).toBeGreaterThanOrEqual(DIFF_FLOOR);
+          // And on the highlight Claude lays under selected text (claude_theme.json: 238 of the 256 colours).
+          expect(contrast(theme.foreground, "#444444"), where).toBeGreaterThanOrEqual(DIFF_FLOOR);
           expect(theme.foreground === picked, where).toBe(moved === null);
         }
       }
