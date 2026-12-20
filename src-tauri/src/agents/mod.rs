@@ -9,6 +9,7 @@ pub mod codex_profile;
 pub mod codex_usage;
 pub mod delete_guard;
 pub mod engine;
+mod engine_backup;
 pub mod engine_fetch;
 mod engine_tools;
 pub mod extensions;
