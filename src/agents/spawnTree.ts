@@ -4,22 +4,17 @@ import type { AppState } from "@excalidraw/excalidraw/types";
 import { canvasStore } from "@/canvas/canvasStore";
 import { editStoredScene } from "@/canvas/sceneCache";
 import { sameInputs, sceneStamp, type SceneStamp } from "@/canvas/sceneChanges";
-import { isManagerNode, nodesStore, terminalOf } from "@/store/nodes";
+import { isManagerNode, nodesStore } from "@/store/nodes";
 import { arrangedLayoutOf, groupInfoOf, withArrangedLayout } from "@/canvas/groups";
-import { arrangedElements } from "./arrange";
-import type { ArrangeLayout } from "./arrangeLayout";
-import { anchorsOf } from "./attachments";
 import { makingRoomFor, withRoomForGroups } from "./groupRoom";
 import { fleetOfMissionNode, laidOutWithMission, missionBlockOf, missionOfFleet, settledMission } from "./missionLayout";
 import { drawingIdOf } from "@/canvas/drawings";
 import { keptActive } from "@/canvas/keptActive";
-import { agentOfWork, inFamilyGroup, withFamilyLaidOut } from "./families";
+import { agentOfWork, inFamilyGroup, withFamilyLaidOut, withGroupAsArranged } from "./families";
 import { byHandData, isByHand, NUDGE } from "./familyLayout";
 import { setReflow } from "./reflowPort";
 import { sceneAccess } from "./sceneAccess";
-import { viewOfScene } from "./sceneView";
 import { isDownTree, isPinned, spawnTreeOf } from "./spawnLayout";
-import { rerouteWires } from "./wires";
 import type { Point } from "./terminals";
 
 /** The terminal whose agent spawned `nodeId` (spawn_agent), closed ones included: their records stay. */
@@ -95,7 +90,7 @@ export function spawnLayoutOf(before: readonly ExcalidrawElement[], nodeId: stri
   if (tree && frame && layout) {
     if (groupInfoOf(frame)!.folded) return null;
     const whole = [...tree.ids].every((id) => before.some((e) => e.id === id && !e.isDeleted && e.frameId === frame.id));
-    if (whole && !byHand) return laidOutInGroup(before, frame.id, layout);
+    if (whole && !byHand) return withGroupAsArranged(before, frame.id, fold);
     scene = released(before, frame.id);
   }
   const pinned = withPins(scene, new Set(pin), byHand);
@@ -112,25 +107,6 @@ export function spawnLayoutOf(before: readonly ExcalidrawElement[], nodeId: stri
 
 const changedWith = (e: ExcalidrawElement, fields: Partial<ExcalidrawElement>) =>
   ({ ...e, ...fields, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2 ** 31), updated: Date.now() }) as ExcalidrawElement;
-
-/** `elements` with the group `frameId` laid out again in the layout its own Arrange gave it (./arrange.ts), its wires routed again. */
-function laidOutInGroup(elements: readonly ExcalidrawElement[], frameId: string, layout: ArrangeLayout): readonly ExcalidrawElement[] | null {
-  const { view } = canvasStore.getState();
-  const result = arrangedElements({
-    elements,
-    parentOf: spawnedBy,
-    isMinimized: (id) => terminalOf(nodesStore.getState().nodes[id])?.minimized === true,
-    attachedTo: anchorsOf(elements),
-    only: [frameId],
-    layout,
-    aspect: view.width > 0 && view.height > 0 ? view.width / view.height : undefined,
-    view: viewOfScene(elements),
-    clearTreeMarks: true,
-    isDownRoot: isManagerNode,
-    keepOrder: true,
-  });
-  return result ? rerouteWires(result.elements, result.movedNodeIds) : null;
-}
 
 /** `elements` with the group `frameId`'s layout given up: its mark off, its sub-agents pinned where they stand, as moved by hand. */
 function released(elements: readonly ExcalidrawElement[], frameId: string): readonly ExcalidrawElement[] {

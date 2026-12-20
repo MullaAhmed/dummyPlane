@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { withArrangedLayout, withGroupFolded } from "@/canvas/groups";
 import { createNodeElement } from "@/canvas/nodeElement";
+import { TIMELINE_ROOM } from "@/canvas/overlay/timeline";
+import { NOTE_GAP } from "@/nodes/note/link";
 import { nodesStore } from "@/store/nodes";
 import { familiesSettled, inFamilyGroup, withFamilyLaidOut, withWiresAtRest } from "./families";
 import { isByHand, standsByHand } from "./familyLayout";
@@ -38,6 +40,9 @@ const moved = (scene: Scene, id: string, fields: Partial<ExcalidrawElement>) => 
 const node = (kind: "output" | "terminal" | "kanban", id: string, fields: Partial<ExcalidrawElement>) =>
   ({ ...(createNodeElement(kind, { x: 0, y: 0 }) as unknown as ExcalidrawElement), id, ...fields }) as ExcalidrawElement;
 
+/** Between a parent and its quick note under it: its frieze of steps, then a note's air. */
+const UNDER = TIMELINE_ROOM + NOTE_GAP;
+
 const WORKING = ["k3", "k7"];
 const CARDS = SUBS.filter((id) => !WORKING.includes(id));
 
@@ -55,13 +60,14 @@ describe("the user's group of 2026-12-17, opened again", () => {
     expect(standsByHand(SUBS.map((id) => get(before, id)))).toEqual(new Set());
   });
 
-  it("comes out as a tree: the parent where it stands, its board and its note under it, its sub-agents in one column, theirs in the next", () => {
+  it("comes out as a tree: the parent where it stands, its note and its board under it, its sub-agents in one column, theirs in the next", () => {
     const after = familiesSettled(before);
     expect(at(after, ROOT)).toEqual(at(before, ROOT));
     const root = get(after, ROOT);
-    expect(at(after, BOARD)).toEqual(spot(root.x, root.y + root.height + ROW_GAP));
-    const board = get(after, BOARD);
-    expect(at(after, NOTE)).toEqual(spot(root.x, board.y + board.height + ROW_GAP));
+    // The note straight under its parent, the two one thing (the user, 2026-12-20), then what the parent made.
+    const [note, board] = [get(after, NOTE), get(after, BOARD)];
+    expect(at(after, NOTE)).toEqual(spot(root.x, root.y + root.height + UNDER));
+    expect(at(after, BOARD)).toEqual(spot(root.x, note.y + note.height + ROW_GAP));
     // Right of the board too, which is wider than the parent: the trunk runs down clear of it.
     const column = board.x + board.width + GROUP_GAP;
     expect(new Set(KIDS.map((id) => get(after, id).x))).toEqual(new Set([column]));
@@ -151,14 +157,17 @@ describe("which lines are drawn", () => {
     expect(withWiresAtRest(folded)).toBe(folded);
   });
 
-  it("leaves a group its own Arrange laid out as it stands, every line drawn", () => {
-    const scene = messyFamily(WORKING).map((e) => (e.id === FRAME ? ({ ...e, customData: withArrangedLayout(e.customData, "grid") } as ExcalidrawElement) : e));
+  it("leaves a group its own Arrange laid out where it stands, the lines that repeat another undrawn there too (the user, 2026-12-20)", () => {
+    nodesStore.setState({ nodes: messyRecords([]) as never });
+    const scene = messyFamily(SUBS).map((e) => (e.id === FRAME ? ({ ...e, customData: withArrangedLayout(e.customData, "grid") } as ExcalidrawElement) : e));
     expect(inFamilyGroup(scene, ROOT)).toBe(false);
-    expect(familiesSettled(scene)).toBe(scene);
+    const settled = familiesSettled(scene);
+    for (const id of [ROOT, BOARD, NOTE, FRAME, ...SUBS]) expect(at(settled, id), id).toEqual(at(scene, id));
+    expect(drawn(settled)).toEqual(drawn(familiesSettled(messyFamily(SUBS))));
     // And takes a line off the trunk once the group is one: nothing stands left of its column any more.
-    const after = familiesSettled(messyFamily(WORKING)).map((e) => (e.id === FRAME ? ({ ...e, customData: withArrangedLayout(e.customData, "row") } as ExcalidrawElement) : e));
+    const after = familiesSettled(messyFamily(SUBS)).map((e) => (e.id === FRAME ? ({ ...e, customData: withArrangedLayout(e.customData, "row") } as ExcalidrawElement) : e));
     const loose = withWiresAtRest(after);
-    expect(drawn(loose)).toHaveLength(19);
+    expect(drawn(loose)).toEqual(drawn(after));
     expect(wires(loose).filter((w) => (w.customData!.dummyplane as { trunk?: boolean }).trunk)).toEqual([]);
   });
 });
@@ -187,8 +196,8 @@ describe("what keeps its place", () => {
     const place = { x: at(after, ROOT).x, y: 4000 };
     const next = withFamilyLaidOut(moved(after, BOARD, { ...place, customData: { ...get(after, BOARD).customData, byHand: true } }), ROOT)!;
     expect(at(next, BOARD)).toEqual(place);
-    // The note takes the place under the parent, and the column the room the board leaves.
-    expect(get(next, NOTE).y).toBe(get(next, ROOT).y + get(next, ROOT).height + ROW_GAP);
+    // The note stays under the parent, and the column takes the room the board leaves.
+    expect(get(next, NOTE).y).toBe(get(next, ROOT).y + get(next, ROOT).height + UNDER);
     expect(get(next, "k1").x).toBe(get(next, ROOT).x + get(next, ROOT).width + GROUP_GAP);
     tidy(next);
   });
@@ -216,7 +225,7 @@ describe("what an agent of the family made", () => {
     const after = shown(ROOT);
     const board = get(after, BOARD);
     expect(at(after, "out")).toEqual(spot(board.x, board.y + board.height + ROW_GAP));
-    expect(get(after, NOTE).y).toBeCloseTo(get(after, "out").y + get(after, "out").height + ROW_GAP);
+    expect(get(after, NOTE).y).toBeCloseTo(get(after, ROOT).y + get(after, ROOT).height + UNDER);
     tidy(after, [ROOT, BOARD, NOTE, ...SUBS, "out"]);
   });
 

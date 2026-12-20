@@ -33,6 +33,7 @@ import { setActiveTerminal } from "./activeTerminal";
 import { createActivationTracker } from "./activation";
 import { currentWorkArea } from "@/shell/lane";
 import { canvasStore, EMPTY_VIEW, fullSizeView, useCanvas, viewFrom } from "./canvasStore";
+import { installCtrlSelect } from "./ctrlSelect";
 import { installDoubleClickSelect } from "./doubleClickSelect";
 import { arrivedInPlace } from "./arrive";
 import { activatedByPress, installLiveControls } from "./liveControls";
@@ -146,6 +147,8 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
   // A box scrolled under the canvas would leave Excalidraw's hit tests off by that much (after a resize).
   useEffect(() => (api ? pinCanvasScroll(api.refresh) : undefined), [api]);
 
+  // Ctrl+click on a node adds it to the selection, or takes it out. Before the double-click's, which two of them are not.
+  useEffect(() => (api ? installCtrlSelect() : undefined), [api]);
   // A click or a double-click on a terminal or the Fleet selects it, whatever tool is active (a drag still draws or pans).
   useEffect(() => (api ? installDoubleClickSelect() : undefined), [api]);
   // A press on a control of a node that is not the active one activates it and stays the control's.

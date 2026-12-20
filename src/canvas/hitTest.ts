@@ -1,6 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { lockedByEraser } from "./eraserLock";
-import { nodeKindOf, type NodeKind } from "./nodeElement";
+import { NODE_KINDS, nodeKindOf, type NodeKind } from "./nodeElement";
 
 /**
  * Topmost live node of one of `kinds` containing the scene point, or null. Later
@@ -23,6 +23,11 @@ function findNodeAt(elements: readonly ExcalidrawElement[], x: number, y: number
 /** Topmost live terminal node containing the scene point, or null. */
 export function findTerminalAt(elements: readonly ExcalidrawElement[], x: number, y: number): ExcalidrawElement | null {
   return findNodeAt(elements, x, y, ["terminal"]);
+}
+
+/** Topmost live node of any kind containing the scene point, or null: what a Ctrl+click adds to the selection. */
+export function findAnyNodeAt(elements: readonly ExcalidrawElement[], x: number, y: number): ExcalidrawElement | null {
+  return findNodeAt(elements, x, y, NODE_KINDS);
 }
 
 /** Topmost live terminal or Fleet (kind "fleet") node containing the scene point, or null: what a click or a double-click selects. */

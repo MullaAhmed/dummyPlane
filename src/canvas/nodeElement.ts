@@ -2,7 +2,7 @@ import type { ExcalidrawElement, ExcalidrawEmbeddableElement } from "@excalidraw
 
 export type NodeKind = "terminal" | "fleet" | "note" | "kanban" | "git" | "file" | "subagent" | "output";
 
-const NODE_KINDS: readonly NodeKind[] = ["terminal", "fleet", "note", "kanban", "git", "file", "subagent", "output"];
+export const NODE_KINDS: readonly NodeKind[] = ["terminal", "fleet", "note", "kanban", "git", "file", "subagent", "output"];
 
 /**
  * Stored data: how a fleet's kind is saved, in the `nodes` table of the database (`nodes.kind`), in the

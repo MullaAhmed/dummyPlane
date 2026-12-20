@@ -116,7 +116,8 @@ export function installFoldWatch(): () => void {
     let next = withStraysOut(before);
     let held = false;
     // Calm, each family closes up, one whose strip is right included: an agent may have come out where it was in nobody's way.
-    for (const id of fold ? familyRoots(next) : familiesToFold(next)) {
+    // In a group its own Arrange laid out, only a strip that changes: the rest stands as it was left.
+    for (const id of fold ? new Set([...familyRoots(next), ...familiesToFold(next)]) : familiesToFold(next)) {
       const laid = withFamilyLaidOut(next, id, fold);
       const way = laid ? inTheWay(next, laid) : null;
       if (!fold) {

@@ -27,7 +27,7 @@ const DRAG_FROM = 4;
  *
  * Over the nodes, as the groups' labels (./GroupLabels): a folded agent's own element under it is locked and shows
  * nothing, so the strip moves itself: dragged, from its line or a card, it stays where it is let go (@/agents/foldWatch
- * `moveStrip`), as a sub-agent dragged does, until Arrange as a tree. With a drawing tool the press is the tool's. The
+ * `moveStrip`), as a sub-agent dragged does, until its group is arranged. With a drawing tool the press is the tool's. The
  * wheel stays the canvas's.
  */
 export function FinishedStrips() {

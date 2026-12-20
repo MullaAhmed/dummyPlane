@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { arrangedLayoutOf } from "@/canvas/groups";
-import { foldedIn, isFoldedIn } from "@/canvas/strips";
+import { foldedIn } from "@/canvas/strips";
 import { nodesStore } from "@/store/nodes";
 import { arrangeWorkspace } from "./arrangeCanvas";
 import { familiesSettled, withFamilyLaidOut } from "./families";
@@ -22,7 +22,7 @@ const from = (n: number) => Math.round(n) + 0;
 /** Where each stands from the parent, the strip's once. */
 const shape = () => [BOARD, NOTE, ...SUBS].map((id) => [id, from(get(id).x - get(ROOT).x), from(get(id).y - get(ROOT).y), get(id).width, get(id).height]);
 const apart = () => {
-  const ids = [ROOT, BOARD, NOTE, ...SUBS];
+  const ids = [ROOT, BOARD, NOTE, "k3", "k7", "k2"];
   ids.forEach((a, i) => ids.slice(i + 1).forEach((b) => expect(overlap(get(a), get(b)), `${a} ${b}`).toBe(0)));
 };
 
@@ -44,12 +44,11 @@ describe("Arrange and a family's group", () => {
     }
   });
 
-  it("lays its agents out one by one in the layout picked for it, none left folded", () => {
+  it("lays its agents out one by one in the layout picked for it, who is folded staying in the strip (the user, 2026-12-20)", () => {
     expect(arrangeWorkspace("w", { only: [FRAME], layout: "grid", undoable: true })).toBe(true);
     expect(arrangedLayoutOf(get(FRAME))).toBe("grid");
-    expect(scene.filter(isFoldedIn)).toEqual([]);
-    for (const id of SUBS) expect(get(id).locked, id).toBe(false);
-    expect(get("k2")).toMatchObject({ width: 280, height: 68 });
+    expect(foldedIn(scene, ROOT)).toHaveLength(7);
+    for (const id of SUBS) expect(get(id).locked, id).toBe(!["k3", "k7"].includes(id));
     apart();
   });
 

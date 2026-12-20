@@ -52,7 +52,8 @@ export function arrangeCoversCanvas(workspaceId: string, only?: readonly string[
 function arranged(elements: readonly ExcalidrawElement[], options: { only?: readonly string[]; scope?: ArrangeScope; layout?: ArrangeLayout; undoable: boolean }): readonly ExcalidrawElement[] | null {
   const result = arrangedElements(arrangeInput(elements, options));
   if (!result) return null;
-  // A group its own Arrange lays out has no strip any more: its folded agents are laid out with the others, each its card.
+  // A family laid out downward as a tree has no strip any more: its folded agents are laid out with the others, each its
+  // card. In every other layout the strip stays one thing, under the rest (./arrange.ts).
   const out = withStripsOutFor(elements, result.elements);
   const again = out === elements ? null : arrangedElements(arrangeInput(out, options));
   if (!again) return rerouteWires(result.elements, result.movedNodeIds);
@@ -88,7 +89,7 @@ function gathered(workspaceId: string, before: readonly ExcalidrawElement[], opt
  * the tidying after it). The user's Arrange in another layout than the tree
  * lays a tree it laid out downward back into its flowchart, its mark taken
  * off, in that step; Auto-arrange leaves it downward. A group that one family fills is back in its family's layout when
- * arranged as a tree. The user's Arrange gathers what each agent made first (`gathered`), in the same step: in its group,
+ * arranged as a tree; in any other layout its finished agents stay in their strip. The user's Arrange gathers what each agent made first (`gathered`), in the same step: in its group,
  * in one column beside it for the tree, and in a layout but the tree each thing a node of its own that the layout places
  * (./arrange.ts `laidApart`). False when nothing moved.
  */

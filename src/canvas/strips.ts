@@ -4,7 +4,7 @@ import { nodeKindOf } from "./nodeElement";
 
 /**
  * The strip of a family's group (src/agents/familyLayout.ts): its finished sub-agents folded into one line at the bottom
- * of their column, opened by a press into their small cards. No node of its own: each folded agent's element stands at
+ * of their column (under the group's grid in another layout: src/agents/arrange.ts), opened by a press into their small cards. No node of its own: each folded agent's element stands at
  * the strip's place and size, clear and locked, so its wires, and the lights on them, run to the strip; the strip itself
  * is drawn over them (./overlay/FinishedStrips.tsx).
  *
@@ -89,7 +89,7 @@ export function withStripMark(customData: ExcalidrawElement["customData"], mark:
 /** `customData` key of a parent whose strip the user dragged: where it stands, from the parent's corner. */
 const STRIP_PLACE = "stripPlace";
 
-/** Where the user put a parent's strip, from its corner: the family's layout keeps it there, as a sub-agent dragged; null when they did not. */
+/** Where the user put a parent's strip, from its corner: the layouts keep it there, as a sub-agent dragged, until the group is arranged; null when they did not. */
 export function stripPlaceOf(element: ExcalidrawElement | undefined): { x: number; y: number } | null {
   const raw = element?.customData?.[STRIP_PLACE] as { x?: unknown; y?: unknown } | undefined;
   return raw && typeof raw.x === "number" && typeof raw.y === "number" && Number.isFinite(raw.x) && Number.isFinite(raw.y) ? { x: raw.x, y: raw.y } : null;
