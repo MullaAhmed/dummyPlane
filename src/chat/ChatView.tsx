@@ -30,14 +30,20 @@ interface Props {
   details: ChatDetails;
   onShowOnCanvas: () => void;
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
+  /** The buttons of the head, before "Show on canvas" and after it. */
+  tools?: ReactNode;
   menu?: ReactNode;
+  /** What stands beside the conversation, in the details' place (`./beside`): over it where there is no room for both. */
+  beside?: ReactNode;
+  /** What stands under both, over the whole width. */
+  under?: ReactNode;
 }
 
 /**
  * The same chat, full size: the canvas's card and this are two views of one agent. The head says who and where it
  * stands, the conversation keeps a readable column, and the details stand beside it where there is room for both.
  */
-export function ChatView({ agent, title, state, folder, shown, actions, details, onShowOnCanvas, fieldRef, menu }: Props) {
+export function ChatView({ agent, title, state, folder, shown, actions, details, onShowOnCanvas, fieldRef, tools, menu, beside, under }: Props) {
   const t = useMessages(chatMessages).view;
   const { Icon } = AGENTS[agent];
   const any = details.steps.length > 0 || details.card !== undefined || details.report !== undefined;
@@ -56,6 +62,7 @@ export function ChatView({ agent, title, state, folder, shown, actions, details,
           </span>
         )}
         <span className="ml-auto flex shrink-0 items-center gap-1">
+          {tools}
           <Button type="button" size="sm" variant="outline" onClick={onShowOnCanvas}>
             <SquareDashedMousePointer aria-hidden />
             {t.showOnCanvas}
@@ -64,9 +71,13 @@ export function ChatView({ agent, title, state, folder, shown, actions, details,
         </span>
       </header>
       <div className="flex min-h-0 flex-1">
-        <ChatBody shown={shown} actions={actions} fieldRef={fieldRef} roomy />
-        {any && <Details details={details} />}
+        {/* Never unmounted for what stands beside it: what is being written, and the place read, stay. */}
+        <div data-chat-column="" className={cn("flex min-h-0 min-w-0 flex-1", beside && "hidden @3xl/view:flex @3xl/view:flex-none @3xl/view:basis-[42%]")}>
+          <ChatBody shown={shown} actions={actions} fieldRef={fieldRef} roomy={!beside} />
+        </div>
+        {beside ?? (any && <Details details={details} />)}
       </div>
+      {under}
     </section>
   );
 }
