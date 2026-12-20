@@ -327,6 +327,7 @@ that day either. A project added later is asked about at its first start.
 
 - **Add to mine** (decided 2026-12-20, so that no new way to start is made): an approved preset or fleet type is copied among yours, a
   fleet type with the presets its roles name. From then on it starts, is edited and can be the Default like any of yours.
+  - The button stands on the item's page, once you approved it. Have you this very one already, it opens yours.
   - You see first what it gives: its permission, the programs its servers run, plugins, Chrome, model, instructions. The button alone
     saves nothing.
   - Rust gives the copy only of the version you approved, as it stands at that moment. One byte changed, and there is nothing to add.

@@ -24,6 +24,7 @@ import { waitingAsked } from "@/nodes/without/waitingAsked";
 import { useProjects } from "@/store/projects";
 import { ExportDialog } from "./ExportDialog";
 import { previewShare } from "./ipc";
+import { ImportButton } from "./ImportDialog";
 import { ItemPage } from "./ItemPage";
 import { libraryMessages } from "./messages";
 import { ofKind, sharedAs } from "./own";
@@ -35,7 +36,7 @@ import { setupMessages } from "./setupMessages";
 import { placeKey, useSetup, type SetupEntry } from "./setupStore";
 import { ShareDialog, type Sharing } from "./ShareDialog";
 import { useLibrary } from "./store";
-import { LIBRARY_KINDS, type FolderWaits, type LibraryItem } from "./types";
+import { LIBRARY_KINDS, type FolderWaits, type ItemRef, type LibraryItem } from "./types";
 import { myFleets, myPlugins, myPresets, rowLine, toShare, type Mine, type PluginsRead, type Yours } from "./view";
 
 /*
@@ -161,6 +162,11 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
     // The item it would replace as it is shown now: a read on the window's return cannot swap it under the person.
     setSharing({ own, name: mine.name, seen: sharedAs(own, items) ?? null });
   };
+  /** What came waits for approval: its page, where the press is. */
+  const brought = (first: ItemRef | undefined) => {
+    read();
+    if (first) setChosen(`shared:${first.kind}:${first.key}`);
+  };
   const menu = <ShareMenu projectId={projectId} items={items} yours={yours} plugins={plugins} onShare={share} />;
 
   return (
@@ -168,7 +174,7 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
       {problem && <InlineProblem place="band" {...problem} />}
       {setup.status === "error" && <InlineProblem place="band" title={setupMessages.waitingFailed} error={setup.error} action={{ label: t.retry, onClick: read }} />}
       {items.length === 0 && !waits && others.length === 0 && !atWaiting && folder === null && approved === 0 ? (
-        <EmptyPane icon={LibraryIcon} title={t.empty} data-library-empty="" actions={menu}>
+        <EmptyPane icon={LibraryIcon} title={t.empty} data-library-empty="" actions={<>{menu}<ImportButton projectId={projectId} onBrought={brought} /></>}>
           {t.what}
         </EmptyPane>
       ) : (
@@ -177,6 +183,7 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
             <div className="flex shrink-0 flex-col p-2">{menu}</div>
             <ItemRows items={items} waiting={waits?.waits.length ?? 0} folders={others} chosen={folder !== null ? chosen : atWaiting ? WAITING : (shown?.id ?? null)} onChoose={setChosen} />
             <div className="shrink-0 border-t border-dp-line p-2">
+              <ImportButton projectId={projectId} onBrought={brought} className="w-full" />
               <TakeBack projectId={projectId} approved={approved} onTaken={again} />
               <Button type="button" variant="ghost" size="sm" data-library-export onClick={() => setExporting(true)} className="w-full justify-start text-dp-text-2 hover:text-dp-text">
                 {t.export}
@@ -193,7 +200,7 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
               ) : (
                 <EmptyState grace>{t.reading}</EmptyState>
               ))}
-            {shown && <ItemPage key={shown.id} projectId={projectId} item={shown} items={items} onChoose={setChosen} />}
+            {shown && <ItemPage key={shown.id} projectId={projectId} item={shown} items={items} configDir={configDir} onChoose={setChosen} onStale={read} />}
           </div>
         </div>
       )}
