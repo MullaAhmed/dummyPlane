@@ -77,10 +77,11 @@ function openNow() {
   });
 }
 
-/** Read at each question and again at the click. Never starts the engine: without its list, the chats are unread. */
+/** Read at each question and again at the click. Without the engine's whole list the chats are unread, not none. */
 export async function knownNow(project: string): Promise<Known> {
   const { shell } = shellStore.getState();
-  if (shell.sequence < 0) return knownFrom(null, null, liveSlugs(project), openNow());
+  // A change that was missed leaves a gap in the list: a chat may be in it.
+  if (shell.sequence < 0 || shell.missed) return knownFrom(null, null, liveSlugs(project), openNow());
   const archived = await ensureEngine()
     .then((engine) => engine.call("orchestration.getArchivedShellSnapshot", {}))
     .then((snapshot) => {
