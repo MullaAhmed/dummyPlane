@@ -169,9 +169,13 @@ fn held(hold: &CodexHold) -> String {
     }
     let mut folders: Vec<String> = Vec::new();
     for folder in &hold.untrusted {
-        let folder = folder.to_string_lossy();
-        // Codex writes them in small letters on Windows, and takes either.
-        for name in [folder.to_lowercase(), folder.into_owned()] {
+        let mut folder = folder.to_string_lossy().into_owned();
+        if cfg!(windows) {
+            folder = folder.replace('/', "\\");
+        }
+        // On Windows Codex looks a folder up in small letters before it looks for it as it is written: one in capitals alone
+        // loses to the user's own "trusted" (tried on 0.175.0).
+        for name in [folder.to_lowercase(), folder.to_ascii_lowercase(), folder] {
             if !folders.contains(&name) {
                 folders.push(name);
             }
@@ -570,8 +574,13 @@ mod tests {
         );
         assert_eq!(skill["enabled"].as_bool(), Some(false));
         for folder in ["C:/It's", "c:/it's"] {
+            let folder = if cfg!(windows) {
+                folder.replace('/', "\\")
+            } else {
+                folder.to_string()
+            };
             assert_eq!(
-                read["projects"][folder]["trust_level"].as_str(),
+                read["projects"][&folder]["trust_level"].as_str(),
                 Some("untrusted")
             );
         }

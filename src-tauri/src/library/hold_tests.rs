@@ -10,6 +10,7 @@ use super::approvals::Approvals;
 use super::hold::{self, ClaudeHold, CodexHold, Go, Hold, Start, Unchecked, Way, Why};
 use super::settings::Thing;
 use super::setup::Program;
+use super::tests::link;
 use super::waiting::Decision;
 use crate::agents::chat_kit::{self, Composed, HeldIn, KitSpec};
 use crate::agents::claude_settings::held;
@@ -775,6 +776,35 @@ fn codex_loses_a_skill_alone_and_all_the_rest_at_once() {
         on.codex().untrusted,
         [on.folder.clone(), pc.project.clone()]
     );
+}
+
+/// Codex goes by where a folder really is: one known by its link alone would be trusted all the same.
+#[test]
+fn a_codex_started_by_a_link_has_the_real_folders_untrusted_too() {
+    let pc = Pc::new();
+    pc.put(".codex/config.toml", "[mcp_servers.t]\ncommand = \"x\"\n");
+    pc.put(".agents/skills/a/SKILL.md", SKILL);
+    pc.put("sub/a.txt", "a");
+    let sub = pc.project.join("sub");
+    for (name, to, named) in [
+        ("whole", &pc.project, vec![pc.base.join("whole")]),
+        // Inside a repository, though nothing in the link's own path says so.
+        ("part", &sub, Vec::new()),
+    ] {
+        let mut on = On::new(&pc);
+        on.folder = pc.base.join(name);
+        link(&on.folder, to);
+        let hold = on.codex();
+        for dir in named.iter().chain([to, &pc.project]) {
+            assert!(hold.untrusted.contains(dir), "{name}: {:?}", hold.untrusted);
+        }
+        let skill = pc.project.join(".agents").join("skills").join("a");
+        assert!(
+            hold.skills.contains(&skill.join("SKILL.md")),
+            "{name}: {:?}",
+            hold.skills
+        );
+    }
 }
 
 #[test]

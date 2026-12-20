@@ -50,7 +50,15 @@ agents' programs load by themselves. One approval covers both.
   is asked too. When git does not answer within five seconds, the subfolders it last named are looked at, and the answer says that
   there may be more. Outside a repository they are not searched, and the answer says so.
 - **Not searched in subfolders:** what git ignores, in the project or in a repository inside it; what stands behind a link to a folder,
-  on macOS and Linux; and the worktrees Claude Code makes under `.claude/worktrees/`, each looked at when a start is made there.
+  on macOS and Linux; and linked worktrees under `.claude/worktrees/`, each looked at when a start is made there.
+- **Two known gaps there, for later.** In both an agent can write a skill that Claude Code loads once it works in that folder, with nobody
+  asked; git brings neither.
+  - **A worktree under `.claude/worktrees/`.** Looking into them adds about 40 ms a worktree to each start (0.7 s for 16, git's two lists
+    alone, measured on 2026-12-20), and a copy that differs would turn the project's own skill of that name off too. The way: ask nothing
+    for a file approved at the same place in the project, and turn off the copy alone by its long name (`<folder>:<skill>`), which
+    2.1.353 takes only while a second skill of that name is loaded.
+  - **A subfolder whose `.claude` alone is ignored** (`pkg/.claude/skills/x`, with `.claude/` in a `.gitignore` and `pkg` not). 2.1.353 loads
+    it, and not one whose folder is ignored itself (tried). The way: look for a `.claude/skills` in each folder git lists.
 - **A file where a program wants a folder holds nothing back:** no program loads anything by it. Git on Windows writes a link as a small
   text file, so a `.claude/skills` that links to `.agents/skills` is one there.
 - **Above the project, outside a repository,** Claude Code looks for skills, commands and subagents in every folder up to the top of the
@@ -175,7 +183,9 @@ are from their documentation.
   `name:` says inside; a subagent and a plugin go by the name inside. A `SKILL.md` in a folder of commands goes by that folder (`a:b`, or `commands` in none). Two skills of
   one name go off together: the approved one is then named among what goes with it. A subagent whose front matter could be read two ways has the whole project held.
 - **Codex:** a skill turned off in the profile stays off where the project's own config turns it on, by its file or its name. With only
-  the subfolder marked untrusted, the config at the repository's root was still loaded, so the root is marked too.
+  the subfolder marked untrusted, the config at the repository's root was still loaded, so the root is marked too. Codex looks a folder
+  up by where it really is, in small letters: one marked as it is written, or by a link to it, stayed trusted. So each is marked by
+  its real path too.
   A list of skills on the command line replaces another there, but counts beside the one in the profile, and beside yours.
 
 **The engine's chats** (engine 0.1.16, the real Claude Code, a stand-in for the model):
