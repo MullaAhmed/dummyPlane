@@ -42,7 +42,7 @@ export interface Hand {
 }
 
 /** Why nothing more comes of this picture. */
-type End = { kind: "setup"; command: string } | { kind: "unavailable"; reason: string } | { kind: "gone" } | { kind: "lost"; error: unknown };
+type End = { kind: "setup"; need: "sandbox" | "libraries" } | { kind: "unavailable"; reason: string } | { kind: "gone" } | { kind: "lost"; error: unknown };
 
 /** A wait before "the first time" is said: a browser already there shows its page well before. */
 const SLOW_MS = 4000;
@@ -171,7 +171,7 @@ export function Picture(props: Props) {
         onFileChooser: setChooser,
         onSelectMenu: setMenu,
         onPopup: (id) => mine() && now.current.onPopup(id),
-        onHostSetup: (setup) => setEnd({ kind: "setup", command: setup.command }),
+        onHostSetup: (setup) => setEnd({ kind: "setup", need: setup.need }),
         onUnavailable: (reason) => setEnd({ kind: "unavailable", reason }),
         onGone: () => setEnd({ kind: "gone" }),
         onFailed: (error) => {
@@ -411,12 +411,7 @@ export function Picture(props: Props) {
           className="pointer-events-none absolute top-0 left-0 size-px resize-none opacity-0"
         />
 
-        {end?.kind === "setup" && (
-          <div className="flex max-w-full flex-col items-center gap-2 p-4">
-            <InlineProblem place="row" tone="warning" title={t.setup} action={{ label: t.retry, onClick: props.onRetry }} />
-            <code className="max-w-full rounded-sm bg-dp-hover px-2 py-1 font-mono text-xs break-all text-dp-text select-text">{end.command}</code>
-          </div>
-        )}
+        {end?.kind === "setup" && <InlineProblem tone="warning" title={t.setup[end.need]} action={{ label: t.retry, onClick: props.onRetry }} />}
         {end?.kind === "unavailable" && <InlineProblem title={t.unavailable} error={end.reason} action={{ label: t.retry, onClick: props.onRetry }} />}
         {end?.kind === "lost" && <InlineProblem title={t.lost} error={end.error} action={{ label: t.retry, onClick: props.onRetry }} />}
         {end?.kind === "gone" && <p className="p-4 text-xs text-dp-text-2">{t.gone}</p>}

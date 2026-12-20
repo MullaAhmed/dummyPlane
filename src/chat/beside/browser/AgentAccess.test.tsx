@@ -29,7 +29,7 @@ const draw = (what = <AgentAccessLine cwd="/work/example-project" />) => act(asy
 const button = (name: string) => [...document.body.querySelectorAll("button")].find((b) => b.textContent === name)!;
 const click = (name: string) => act(async () => button(name).click());
 const dialog = () => document.body.querySelector<HTMLElement>("[data-browser-access]");
-const listed = (projects: typeof emptyShell.projects) => shellStore.setState({ shell: { ...emptyShell, projects } });
+const listed = (projects: typeof emptyShell.projects, sequence = 1) => shellStore.setState({ shell: { ...emptyShell, sequence, projects } });
 const known = { p1: { id: "p1", title: "example-project", workspaceRoot: "/work/example-project" } };
 
 beforeEach(() => {
@@ -106,6 +106,15 @@ it("makes the engine's project on Turn on alone, never to read", async () => {
   await click("Turn on");
   expect(engine.ensure).toHaveBeenCalledWith({}, "/work/example-project");
   expect(engine.set).toHaveBeenCalledWith({}, "p1", true);
+});
+
+it("says nothing before the engine's list is read", async () => {
+  listed({}, -1);
+  await draw();
+  expect(host.textContent).toBe("");
+  await draw(<AgentAccessSetting />);
+  expect(host.textContent).toContain("You can change this once a chat has run");
+  expect(host.textContent).not.toContain("Agents cannot");
 });
 
 it("stands in Settings › Agents for the project open, with the same dialog", async () => {

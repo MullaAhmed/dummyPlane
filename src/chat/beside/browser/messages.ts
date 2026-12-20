@@ -28,7 +28,10 @@ export const browserMessages = defineMessages({
   blank: "Type an address above",
   starting: "Starting the browser",
   firstTime: "The first time, the browser is downloaded: 128 MB",
-  setup: "The browser needs setting up on this PC",
+  setup: {
+    sandbox: "The browser needs its sandbox set up on this PC",
+    libraries: "This PC is missing libraries the browser needs",
+  },
   unavailable: "The browser could not start",
   gone: "This tab is closed",
   lost: "The picture was lost",

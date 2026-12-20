@@ -233,7 +233,7 @@ describe("what the browser says before there is a page", () => {
   });
 
   it.each([
-    ["onHostSetup", { need: "sandbox", command: "run this" }, "needs setting up"],
+    ["onHostSetup", { need: "sandbox", command: "sudo npx t3 browser setup" }, "sandbox set up"],
     ["onUnavailable", "no browser here", "could not start"],
     ["onFailed", new Error("refused"), "The picture was lost"],
   ])("says what %s means and starts again on Try again", async (event, value, words) => {
@@ -243,6 +243,7 @@ describe("what the browser says before there is a page", () => {
     await tell([tab("a")]);
     await act(async () => picture().events[event](value));
     expect(text()).toContain(words);
+    expect(text()).not.toContain("t3");
     await act(async () => button("Try again").click());
     expect(world.pictures).toHaveLength(2);
     expect(world.pictures[0].stopped).toBe(true);

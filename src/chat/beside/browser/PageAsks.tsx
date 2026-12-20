@@ -16,7 +16,7 @@ import { browserMessages } from "./messages";
 import { bytes } from "./sizes";
 
 /** A box over the picture: opaque, as it hides what is under it. */
-export const OVER = "dp-solid-ground rounded-lg border border-dp-line bg-dp-surface p-3 shadow-lg";
+export const OVER = "dp-solid-ground rounded-lg border border-dp-line bg-dp-surface p-3 shadow-dp";
 
 /** Keys typed into a box over the page are the box's: neither the page's, the pane's nor the canvas's. */
 const keep = (event: KeyboardEvent) => event.stopPropagation();
