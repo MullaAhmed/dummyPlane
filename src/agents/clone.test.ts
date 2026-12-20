@@ -13,6 +13,13 @@ const claude: TerminalPayload = {
 };
 
 describe("cloneTerminalPayload", () => {
+  it("keeps a chat's mode and effort, and gives it its own thread, not the source's kit nor its launch", () => {
+    const chat: TerminalPayload = { ...claude, engine: { threadId: "t1", model: "m", mode: "plan", effort: "low", instance: "dp-1", launched: true } };
+    const { engine } = cloneTerminalPayload(chat, "Superman");
+    expect(engine).toEqual({ threadId: expect.not.stringMatching("^t1$"), model: "m", mode: "plan", effort: "low" });
+    expect(cloneTerminalPayload(chat, "Flash", "asks").engine?.mode).toBe("asks");
+  });
+
   it("keeps agent, folder and shell; gives a new name and a new conversation", () => {
     const copy = cloneTerminalPayload(claude, "Superman");
     expect(copy).toMatchObject({ title: "Claude · api", agent: "claude", cwd: "C:/api", shell: "cmd", name: "Superman" });

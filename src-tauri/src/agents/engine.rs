@@ -18,14 +18,12 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use serde_json::json;
 
 use super::browser_guard;
-use super::delete_guard::GUARDED_TOOLS;
+use super::chat_kit::{self, KitFiles};
 use super::engine_backup;
 pub use super::engine_backup::Missed;
-use super::engine_tools;
-use super::hooks_server::CHAT_HEADER;
+use super::mode_gate::Held;
 use crate::process::{ProcessTree, hide_window, output_within};
 use crate::sync::lock;
 
@@ -37,10 +35,9 @@ const TICKET_PATH: &str = "/api/auth/websocket-ticket";
 const HOME_OWNED: i32 = 78;
 /// How long the engine's own command to issue a session token has.
 const TOKEN_TIMEOUT: Duration = Duration::from_secs(15);
-/// The settings file every chat of the engine starts with (`chat_settings`).
+/// The settings file of the chats no kit of their own was made for (`chat_kit::settings`), and what they are told.
 const ALLOW_FILE: &str = "dummyplane-allow.json";
-/// What the engine sets in the environment of each chat's Claude: the chat's id.
-const CHAT_VARIABLE: &str = "T3CODE_THREAD_ID";
+const PROMPT_FILE: &str = "dummyplane-prompt.md";
 /// What is read of an answer of the engine: its description is about 2 KB.
 const ANSWER_LIMIT: u64 = 256 * 1024;
 /// What of the engine's log goes in an error.
@@ -54,6 +51,10 @@ pub struct EngineInfo {
     pub token: String,
     pub bridge: Bridge,
     pub allow_settings_path: String,
+    /// What the chats of no kit are told (`--append-system-prompt-file`).
+    pub default_prompt_path: String,
+    /// The kits written again at this start, for the interface to register.
+    pub kits: Vec<KitFiles>,
 }
 
 /// The stdio tool server the engine starts in each chat: the bridge to dummyPlane's `/mcp`.
@@ -104,6 +105,8 @@ pub struct Launch {
     pub mcp_url: String,
     /// Where the chats' commands are read before they run (`HookServer::chat_guard_url`).
     pub guard_url: String,
+    /// What a chat of no kit is told: dummyPlane's instructions and the user's own.
+    pub default_prompt: String,
     /// The bridge program, next to the app's own.
     pub bridge_exe: PathBuf,
 }
@@ -426,6 +429,8 @@ impl EngineState {
             },
             // Forward slashes: the engine reads this path in a line of launch arguments, where a backslash is lost.
             allow_settings_path: files.allow.display().to_string().replace('\\', "/"),
+            default_prompt_path: files.prompt.display().to_string().replace('\\', "/"),
+            kits: Vec::new(),
         };
         Ok((info, key))
     }
@@ -474,6 +479,15 @@ impl EngineState {
         self.chats.home_of(chat)
     }
 
+    /// Holds the chat's calls to a stricter mode, or lets them go (`ChatBindings::hold`).
+    pub fn hold_chat(&self, chat: &str, mode: Option<Held>) {
+        self.chats.hold(chat, mode);
+    }
+
+    pub fn chat_held(&self, chat: &str) -> Option<Held> {
+        self.chats.held(chat)
+    }
+
     pub fn unbind_chat(&self, node_id: &str) {
         self.chats.unbind(node_id);
     }
@@ -490,33 +504,8 @@ pub struct ChatBindings {
     key: Mutex<Option<String>>,
     /// Thread id -> the node that shows it, and the folder it works in.
     chats: Mutex<HashMap<String, (String, PathBuf)>>,
-}
-
-/// What every chat of the engine starts with: dummyPlane's own tools run without asking, its commands are read for
-/// deletes before they run, as a terminal's are (`delete_guard`), and so is each use of the engine's own tools, which
-/// ask nobody by themselves (`engine_tools`; its browser's by `browser_guard`, which hears how they ended too). One
-/// file for all: each says which chat it is.
-fn chat_settings(guard_url: &str) -> String {
-    let hook = json!({
-        "type": "http",
-        "url": guard_url,
-        "timeout": 2,
-        "headers": { CHAT_HEADER: format!("${CHAT_VARIABLE}") },
-        "allowedEnvVars": [CHAT_VARIABLE],
-    });
-    let browser = json!({ "matcher": browser_guard::MATCHER, "hooks": [&hook] });
-    json!({
-        "permissions": { "allow": ["mcp__dummyplane"], "deny": engine_tools::denied() },
-        "hooks": {
-            "PreToolUse": [
-                { "matcher": GUARDED_TOOLS.join("|"), "hooks": [&hook] },
-                { "matcher": engine_tools::MATCHER, "hooks": [&hook] },
-            ],
-            "PostToolUse": [&browser],
-            "PostToolUseFailure": [&browser],
-        },
-    })
-    .to_string()
+    /// Thread id -> the stricter mode its calls are held to until the engine is told of it (`mode_gate`).
+    held: Mutex<HashMap<String, Held>>,
 }
 
 impl ChatBindings {
@@ -529,6 +518,18 @@ impl ChatBindings {
             thread_id.to_string(),
             (node_id.to_string(), PathBuf::from(folder)),
         );
+    }
+
+    pub fn hold(&self, chat: &str, mode: Option<Held>) {
+        let mut held = lock(&self.held);
+        match mode {
+            Some(mode) => held.insert(chat.to_string(), mode),
+            None => held.remove(chat),
+        };
+    }
+
+    pub fn held(&self, chat: &str) -> Option<Held> {
+        lock(&self.held).get(chat).copied()
     }
 
     /// The node that shows the chat, and the folder it works in.
@@ -568,6 +569,7 @@ struct Files {
     exe: PathBuf,
     home: PathBuf,
     allow: PathBuf,
+    prompt: PathBuf,
     log: PathBuf,
 }
 
@@ -588,8 +590,12 @@ impl Files {
         let home = launch.data_dir.join("engine").join("home");
         fs::create_dir_all(&home).map_err(|err| wrong(format!("{}: {err}", home.display())))?;
         let allow = home.join(ALLOW_FILE);
-        fs::write(&allow, chat_settings(&launch.guard_url))
+        let settings = chat_kit::settings(&launch.guard_url, false, None);
+        chat_kit::put_settings(&allow, &settings, &launch.guard_url)
             .map_err(|err| wrong(format!("{}: {err}", allow.display())))?;
+        let prompt = home.join(PROMPT_FILE);
+        chat_kit::put_prompt(&prompt, &launch.default_prompt)
+            .map_err(|err| wrong(format!("{}: {err}", prompt.display())))?;
         browser_guard::engine_started();
         // One log per start, the one before kept: what a crash said is read after the next start.
         let log = home.join("serve.log");
@@ -598,6 +604,7 @@ impl Files {
             exe,
             home,
             allow,
+            prompt,
             log,
         })
     }
@@ -789,6 +796,7 @@ mod tests {
             version: Some(VERSION.into()),
             mcp_url: "http://127.0.0.1:1/mcp".into(),
             guard_url: "http://127.0.0.1:1/chat-guard?t=k".into(),
+            default_prompt: String::new(),
             bridge_exe: dir.join("dummyplane-mcp-bridge.exe"),
         }
     }
@@ -842,33 +850,18 @@ mod tests {
     /// Checked on the real engine (2026-12-20): the chat's id comes in the header, and the question reaches the person
     /// with its reason, in a chat that asks before it acts and in one with full access.
     #[test]
-    fn a_chat_starts_with_its_commands_read_for_deletes() {
-        let settings: serde_json::Value =
-            serde_json::from_str(&chat_settings("http://127.0.0.1:1/chat-guard?t=k")).unwrap();
-        assert_eq!(settings["permissions"]["allow"], json!(["mcp__dummyplane"]));
-        let hook = &settings["hooks"]["PreToolUse"][0];
-        assert_eq!(hook["matcher"], "Bash|PowerShell|EnterWorktree");
-        assert_eq!(
-            hook["hooks"],
-            json!([{
-                "type": "http",
-                "url": "http://127.0.0.1:1/chat-guard?t=k",
-                "timeout": 2,
-                "headers": { "X-dummyPlane-Chat": "$T3CODE_THREAD_ID" },
-                "allowedEnvVars": ["T3CODE_THREAD_ID"],
-            }])
-        );
-        let tools = &settings["hooks"]["PreToolUse"][1];
-        assert_eq!(tools["matcher"], "mcp__t3-code__.*");
-        assert_eq!(tools["hooks"], hook["hooks"]);
-        let denied = settings["permissions"]["deny"].as_array().unwrap();
-        assert!(denied.contains(&json!("mcp__t3-code__t3_thread_send")));
-        // The browser's calls are heard after they ran as well.
-        for event in ["PostToolUse", "PostToolUseFailure"] {
-            let browser = &settings["hooks"][event][0];
-            assert_eq!(browser["matcher"], browser_guard::MATCHER, "{event}");
-            assert_eq!(browser["hooks"], hook["hooks"], "{event}");
-        }
+    fn a_chat_of_no_kit_starts_with_the_floor_of_every_kit_and_what_it_is_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut launch = launch(dir.path());
+        launch.default_prompt = "told".into();
+        fs::create_dir_all(&launch.engine_dir).unwrap();
+        fs::write(engine_exe(&launch), "").unwrap();
+        fs::write(&launch.bridge_exe, "").unwrap();
+        let files = Files::ready(&launch).unwrap();
+        let written: serde_json::Value =
+            serde_json::from_slice(&fs::read(&files.allow).unwrap()).unwrap();
+        assert_eq!(written, chat_kit::settings(&launch.guard_url, false, None));
+        assert_eq!(fs::read_to_string(&files.prompt).unwrap(), "told");
     }
 
     #[test]
@@ -972,6 +965,13 @@ mod tests {
                 }],
             },
             allow_settings_path: "C:/data/engine/home/dummyplane-allow.json".into(),
+            default_prompt_path: "C:/data/engine/home/dummyplane-prompt.md".into(),
+            kits: vec![KitFiles {
+                instance_id: "dp-1".into(),
+                settings: "C:/data/engine/kits/dp-1/settings.json".into(),
+                prompt: "C:/data/engine/kits/dp-1/prompt.md".into(),
+                plugins: "C:/data/engine/kits/dp-1/skills".into(),
+            }],
         };
         assert_eq!(
             serde_json::to_value(info).unwrap(),
@@ -984,6 +984,13 @@ mod tests {
                     "env": [{ "name": "DUMMYPLANE_MCP_URL", "value": "http://127.0.0.1:1/mcp" }],
                 },
                 "allowSettingsPath": "C:/data/engine/home/dummyplane-allow.json",
+                "defaultPromptPath": "C:/data/engine/home/dummyplane-prompt.md",
+                "kits": [{
+                    "instanceId": "dp-1",
+                    "settings": "C:/data/engine/kits/dp-1/settings.json",
+                    "prompt": "C:/data/engine/kits/dp-1/prompt.md",
+                    "plugins": "C:/data/engine/kits/dp-1/skills",
+                }],
             })
         );
     }
@@ -1017,7 +1024,8 @@ mod tests {
         let key = info.bridge.env[1].value.clone();
         assert_eq!(
             fs::read_to_string(&info.allow_settings_path).unwrap(),
-            chat_settings(&launch.guard_url)
+            serde_json::to_string_pretty(&chat_kit::settings(&launch.guard_url, false, None))
+                .unwrap()
         );
         // The same facts while it lives; the key and the chats work.
         assert_eq!(state.start(&launch).unwrap(), info);

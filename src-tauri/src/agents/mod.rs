@@ -1,5 +1,6 @@
 pub mod activity;
 pub mod browser_guard;
+pub mod chat_kit;
 pub mod claude_account;
 pub mod claude_settings;
 pub mod claude_theme;
@@ -20,6 +21,7 @@ pub mod gemini_usage;
 pub mod hooks_server;
 pub mod mcp;
 pub mod mcp_files;
+pub mod mode_gate;
 pub mod models;
 pub mod plugins;
 pub mod presets;

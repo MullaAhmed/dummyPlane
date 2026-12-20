@@ -10,7 +10,7 @@ import type { WebSocketLike } from "../client";
 const mocks = vi.hoisted(() => ({ engineStart: vi.fn() }));
 vi.mock("@/ipc/engine", () => ({ engineStart: mocks.engineStart }));
 
-const INFO: EngineInfo = { url: "http://127.0.0.1:4100", token: "t", bridge: { command: "bridge", args: [], env: [] }, allowSettingsPath: "C:/allow.json" };
+const INFO: EngineInfo = { url: "http://127.0.0.1:4100", token: "t", bridge: { command: "bridge", args: [], env: [] }, allowSettingsPath: "C:/allow.json", defaultPromptPath: "C:/prompt.md", kits: [] };
 
 type Frame = { _tag: string; id?: string; tag?: string; requestId?: string };
 
