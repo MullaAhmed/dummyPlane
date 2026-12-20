@@ -36,6 +36,19 @@ export function onAgentBackground(handler: (event: BackgroundEvent) => void): Pr
   return listen<BackgroundEvent>("agent-background", (event) => handler(event.payload));
 }
 
+/** Mirrors Rust's `UnheardEvent`: a Claude terminal nothing is heard from, so its delete question cannot work. */
+export interface UnheardEvent {
+  nodeId: string;
+  unheard: boolean;
+}
+
+export function onAgentUnheard(handler: (event: UnheardEvent) => void): Promise<UnlistenFn> {
+  return listen<UnheardEvent>("agent-unheard", (event) => handler(event.payload));
+}
+
+/** The terminals said to be unheard when the page loaded. */
+export const agentUnheardSnapshot = () => call<string[]>("agent_unheard_snapshot");
+
 /** The dialog a wait was on left the screen with no key typed (`@/agents/answeredDialogs`). */
 export const agentAnswered = (nodeId: string) => call<void>("agent_answered", { nodeId });
 

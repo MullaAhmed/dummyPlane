@@ -123,6 +123,8 @@ pub trait HookSink: Send + Sync + 'static {
     fn codex_thread(&self, _node_id: &str, _thread: &str) {}
     /// What a Claude session's status line was given: its usage.
     fn status(&self, _node_id: &str, _status: Value) {}
+    /// A Claude session was heard: by its status line, else by one of its hooks (`unheard`).
+    fn heard(&self, _node_id: &str, _status_line: bool) {}
     /// A Gemini turn ended: the file its conversation is kept in (`transcript_path`), to read what it has used.
     fn gemini_turn(&self, _node_id: &str, _transcript: Option<&str>, _session: Option<&str>) {}
 }
@@ -691,6 +693,7 @@ fn status_line_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> u1
     }
     match json_body(request) {
         Ok(json) => {
+            sink.heard(&node_id, true);
             sink.status(&node_id, json);
             204
         }
@@ -707,6 +710,9 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
     };
     if *request.method() != Method::Post {
         return (405, None);
+    }
+    if source == HookSource::Claude {
+        sink.heard(&node_id, false);
     }
     let hint = request.body_length().unwrap_or(0);
     let HookBody { json, cut } = match parse_hook_body(request.as_reader(), hint, HOOK_MAX_BODY) {

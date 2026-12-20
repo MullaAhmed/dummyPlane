@@ -245,6 +245,7 @@ pub fn run() {
             commands::memory::memory_remove_fact,
             commands::memory::memory_agent,
             commands::agents::agent_activity_snapshot,
+            commands::agents::agent_unheard_snapshot,
             commands::agents::agent_answered,
             commands::agents::subagent_snapshot,
             commands::agents::mcp_reply,
