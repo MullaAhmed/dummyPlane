@@ -733,6 +733,37 @@ fn approving_an_item_approves_all_it_names_and_nothing_else_until_one_of_them_ch
     let print = shown.fingerprint.clone().unwrap();
     assert_eq!(stands(Kind::Fleet, "audit"), Some(Approval::Waiting));
 
+    // All it would approve can be read first: its own file, and what each item it names runs or says.
+    let texts = |id: &str| {
+        let at = Where {
+            project_id: "p",
+            project: root,
+            folder: root,
+            program: None,
+            installed: &nothing_installed,
+        };
+        waiting::texts(&approvals, &db, at, id).unwrap()
+    };
+    let read = texts(&shown.id);
+    assert_eq!(read.len(), shown.pieces.len());
+    for text in &read {
+        assert!(text.now.is_some() && text.before.is_none(), "{text:?}");
+    }
+    let says = |path: &str, word: &str| {
+        let now = read
+            .iter()
+            .filter(|text| text.path == path)
+            .filter_map(|text| text.now.as_deref());
+        assert!(now.into_iter().any(|text| text.contains(word)), "{path}");
+    };
+    says(AUDIT, "Critic");
+    says(REVIEWER, "critic");
+    says(".claude/skills/review-folder/run.sh", "echo 1");
+    says(".mcp.json", "node tools/tickets.mjs");
+    says("tools/db.mjs", "d");
+    says(".dummyplane/skills/steps/SKILL.md", "Do it.");
+    assert!(texts("shared:fleet:none").is_empty());
+
     // Not under another's fingerprint, nor when something it names changed since it was shown.
     let other = look(root, Kind::Preset, "reviewer").fingerprint.unwrap();
     assert!(!approve(&shown.id, &other));
@@ -757,6 +788,11 @@ fn approving_an_item_approves_all_it_names_and_nothing_else_until_one_of_them_ch
 
     put(root, "tools/db.mjs", "changed");
     assert_eq!(stands(Kind::Fleet, "audit"), Some(Approval::Changed));
+    let now = serde_json::to_value(texts(&shown.id)).unwrap();
+    assert_eq!(
+        now,
+        json!([{ "path": "tools/db.mjs", "before": "d", "now": "changed" }])
+    );
     assert_eq!(stands(Kind::Skill, "steps"), Some(Approval::Approved));
     put(root, "tools/db.mjs", "d");
     assert_eq!(stands(Kind::Fleet, "audit"), Some(Approval::Approved));

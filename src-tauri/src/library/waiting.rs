@@ -201,7 +201,7 @@ pub fn decide(
 ) -> Outcome {
     let settled = before::settle(approvals, db, at.project_id);
     let keep = decision == Decision::Approve;
-    let mut setup = setup::look(at.project, at.folder, keep);
+    let setup = setup::look(at.project, at.folder, keep);
     let shelf = Shelf::new(At {
         project: at.project,
         folder: at.folder,
@@ -242,7 +242,7 @@ pub fn decide(
             let kept: Vec<(Piece, Option<String>)> = pieces
                 .into_iter()
                 .map(|piece| {
-                    let text = setup.texts.remove(&piece);
+                    let text = text_now(&setup, &at, &piece);
                     (piece, text)
                 })
                 .collect();
@@ -279,22 +279,40 @@ pub struct Text {
     pub now: Option<String>,
 }
 
-/// What to show for "Show the changes" of one thing: each of its pieces that is not approved.
-pub fn texts(
-    approvals: &Approvals,
-    db: &Db,
-    project_id: &str,
-    project: &Path,
-    folder: &Path,
-    id: &str,
-) -> AppResult<Vec<Text>> {
-    let (known, _) = approvals.of(db, project_id);
-    let setup = setup::look(project, folder, true);
-    let Some(unit) = setup.units.iter().find(|unit| unit.id == id) else {
-        return Ok(Vec::new());
+/// What a piece says now, as it is shown and kept.
+fn text_now(setup: &Setup, at: &Where, piece: &Piece) -> Option<String> {
+    if let Some(text) = setup.texts.get(piece) {
+        return Some(text.clone());
+    }
+    // A plugin is no file of the project: its name, and the version this PC has.
+    if let Some(plugin) = piece.entry.strip_prefix("plugin:")
+        && piece.path.is_empty()
+    {
+        let version = (at.installed)(plugin).unwrap_or_default();
+        return Some(format!("{plugin} {version}").trim_end().to_string());
+    }
+    setup::text_of(at.project, at.folder, piece)
+}
+
+/// What to show for "Show the changes" of one thing that waits, or of an item of the Library with all it names: each of
+/// its pieces that is not approved.
+pub fn texts(approvals: &Approvals, db: &Db, at: Where, id: &str) -> AppResult<Vec<Text>> {
+    let (known, _) = approvals.of(db, at.project_id);
+    let setup = setup::look(at.project, at.folder, true);
+    let pieces = match setup.units.iter().find(|unit| unit.id == id) {
+        Some(unit) => unit.pieces.clone(),
+        None => {
+            let shelf = Shelf::new(At {
+                project: at.project,
+                folder: at.folder,
+                installed: at.installed,
+            });
+            item_of(&shelf, id).map_or_else(Vec::new, |item| item.pieces)
+        }
     };
     let mut there: HashMap<(&str, &str), HashSet<&str>> = HashMap::new();
-    for piece in setup.units.iter().flat_map(|unit| &unit.pieces) {
+    let all = setup.units.iter().flat_map(|unit| &unit.pieces);
+    for piece in all.chain(&pieces) {
         there
             .entry((&piece.path, &piece.entry))
             .or_default()
@@ -302,14 +320,14 @@ pub fn texts(
     }
     let none = HashSet::new();
     let mut shown = Vec::new();
-    for piece in unit.pieces.iter().filter(|piece| !known.approves(piece)) {
+    for piece in pieces.iter().filter(|piece| !known.approves(piece)) {
         let now = there
             .get(&(piece.path.as_str(), piece.entry.as_str()))
             .unwrap_or(&none);
         shown.push(Text {
             path: piece.path.clone(),
-            before: db.with(|conn| text_before(conn, project_id, piece, now))?,
-            now: setup.texts.get(piece).cloned(),
+            before: db.with(|conn| text_before(conn, at.project_id, piece, now))?,
+            now: text_now(&setup, &at, piece),
         });
     }
     Ok(shown)

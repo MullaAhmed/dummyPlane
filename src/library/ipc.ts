@@ -28,7 +28,7 @@ export const writeExport = (projectId: string, chosen: Chosen, path: string) => 
 /** What waits in a folder of the project, and whether a start there asks. */
 export const setupWaiting = (projectId: string, { folder, program }: SetupPlace = {}) => call<SetupWaiting>("library_waiting", { projectId, folder: folder ?? null, program: program ?? null });
 
-/** "Show the changes" of one thing that waits: each file or setting of it that is not approved. */
+/** All that approving would approve, each file or setting as it was and as it is: of one thing that waits, or of an item of the Library (its id) with all it names. */
 export const setupTexts = (projectId: string, folder: string | undefined, id: string) => call<SetupText[]>("library_texts", { projectId, folder: folder ?? null, id });
 
 /** The commit that brought some files. Slower than the list: ask for it once the list shows. */

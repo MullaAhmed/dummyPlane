@@ -1010,7 +1010,7 @@ fn the_changes_are_shown_against_what_was_approved_without_any_secret() {
     pc.put(".claude/skills/a/SKILL.md", "two");
     pc.put(".claude/skills/a/.env", "TOKEN=2");
     let id = pc.look().waits[0].unit.id.clone();
-    let texts = waiting::texts(&pc.approvals, &pc.db, P, &pc.project, &pc.project, &id).unwrap();
+    let texts = waiting::texts(&pc.approvals, &pc.db, pc.at(&pc.project), &id).unwrap();
     assert_eq!(
         serde_json::to_value(texts).unwrap(),
         json!([
@@ -1088,7 +1088,7 @@ fn the_interface_gets_what_waits_as_it_expects_it() {
     let unit = &now.waits[0].unit;
     let expected = json!({
         "waits": [{
-            "id": unit.id, "what": "hook", "name": "Stop", "runs": true, "programs": ["claude"],
+            "id": unit.id, "what": "hook", "name": "Stop", "runs": true, "programs": ["claude", "grok"],
             "path": ".claude/settings.json", "shown": "node .claude/hooks/a.mjs", "fingerprint": unit.fingerprint,
             "held": null, "change": "new", "declined": false,
             "files": [{ "path": ".claude/hooks/a.mjs", "change": "new" }],
