@@ -27,21 +27,22 @@ export function newChatPayload(options: LaunchOptions, name: string): TerminalPa
 
 /**
  * A new chat of workspace `workspaceId` at `center` (scene coordinates), in the group under it if any, as an agent
- * is placed (`launchAgent`): no preset, and no first question to watch, since no CLI runs for it.
+ * is placed (`launchAgent`): no preset, and no first question to watch, since no CLI runs for it. `at`: the folder it
+ * works in, a worktree just made for it say, when that is not the workspace's.
  */
-export const addChat = (workspaceId: string, center: Point): Promise<string | null> => placeChatOf(workspaceId, center);
+export const addChat = (workspaceId: string, center: Point, at?: { cwd: string; title?: string }): Promise<string | null> => placeChatOf(workspaceId, center, at);
 
-/** The same for a chat the engine has already: its card goes on with that thread, in its folder (`./openThread.ts`). */
+/** The same; with a `threadId`, for a chat the engine has already: its card goes on with that thread (`./openThread.ts`). */
 export async function placeChatOf(
   workspaceId: string,
   center: Point,
-  thread?: { threadId: string; cwd: string; title?: string; model?: string },
+  given?: { cwd: string; title?: string; threadId?: string; model?: string },
 ): Promise<string | null> {
   const group = groupAt(canvasStore.getState().frames, center);
   const name = await nameForNewAgent(workspaceId, group?.group.pantheon);
   const options = defaultLaunchOptions(workspaceId);
-  const payload = newChatPayload(thread ? { ...options, cwd: thread.cwd, title: thread.title ?? "" } : options, name);
-  if (thread) payload.engine = { threadId: thread.threadId, model: thread.model ?? CHAT_MODEL, launched: true };
+  const payload = newChatPayload(given ? { ...options, cwd: given.cwd, title: given.title ?? "" } : options, name);
+  if (given?.threadId) payload.engine = { threadId: given.threadId, model: given.model ?? CHAT_MODEL, launched: true };
   const groupId = group?.id ?? null;
   return addTerminal(workspaceId, payload, center, groupId, IN_VIEW, (elements, element) => placeTerminal(elements, element, groupId, [], center));
 }
