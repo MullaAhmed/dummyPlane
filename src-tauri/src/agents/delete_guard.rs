@@ -302,7 +302,7 @@ fn decide_for(json: &Value, url: &str, chat: bool, windows: bool) -> Option<Valu
         json["cwd"].as_str(),
         scope_of(url).as_deref(),
         node_of(url),
-        json["permission_mode"].as_str() == Some("dontAsk"),
+        json["permission_mode"].as_str(),
         chat,
         windows,
     )?)
@@ -352,14 +352,14 @@ fn verdict_json(verdict: &Verdict) -> Option<Value> {
 
 /// What the guard says of a command, read as each shell that may run it (`readings`), the stricter answer
 /// standing, within one budget of time: `cwd` is the session's folder when it ran, `scope` the folder it was started in
-/// (`with_scope`; without it, `cwd`), `node` the node it runs in, `unattended` that nobody can answer an ask (`dontAsk`),
-/// `pushes` that its pushes are read too.
+/// (`with_scope`; without it, `cwd`), `node` the node it runs in, `mode` the session's permission mode (`dontAsk`:
+/// nobody can answer an ask), `pushes` that its pushes are read too.
 fn judge_command(
     readings: &[(Shell, String)],
     cwd: Option<&str>,
     scope: Option<&str>,
     node: Option<&str>,
-    unattended: bool,
+    mode: Option<&str>,
     pushes: bool,
     windows: bool,
 ) -> Option<Verdict> {
@@ -376,7 +376,8 @@ fn judge_command(
         .filter_map(|folder| folder.to_str())
         .collect();
     let mut guard = Guard::new(scope.or(cwd), cwd, home.as_deref(), &temps, windows);
-    guard.unattended = unattended;
+    guard.unattended = mode == Some("dontAsk");
+    guard.freedom = mode.map_or(ASKS, freedom);
     guard.pushes = pushes;
     guard.node = node.map(str::to_string);
     guard.deadline = Some(Instant::now() + READ_BUDGET);
@@ -804,6 +805,81 @@ fn filters(shell: Shell, words: &[String]) -> bool {
     }
 }
 
+/// The freedom of a session whose mode asks before a command.
+const ASKS: u8 = 1;
+
+/// How much a permission mode, by Claude's names, lets run unasked.
+fn freedom(mode: &str) -> u8 {
+    match mode.to_ascii_lowercase().as_str() {
+        "plan" => 0,
+        "acceptedits" => 2,
+        "auto" => 3,
+        "bypasspermissions" => 4,
+        _ => ASKS,
+    }
+}
+
+/// The agent program a command starts, and how much its flags let it run unasked. What a settings file or the
+/// environment tells it is not read.
+fn started_agent(name: &str, args: &[String]) -> Option<(&'static str, u8)> {
+    let name = [".cmd", ".ps1", ".bat"]
+        .iter()
+        .find_map(|end| name.strip_suffix(end))
+        .unwrap_or(name);
+    // Also by its package: `npx @anthropic-ai/claude-code`.
+    let by_package = matches!(name, "npx" | "bunx" | "pnpm" | "yarn");
+    let program = ["claude", "codex", "gemini", "grok"]
+        .into_iter()
+        .find(|program| {
+            name == *program
+                || by_package
+                    && args.iter().any(|arg| {
+                        arg.contains(match *program {
+                            "claude" => "claude-code",
+                            "codex" => "@openai/codex",
+                            "gemini" => "gemini-cli",
+                            _ => "grok-cli",
+                        })
+                    })
+        })?;
+    // `--flag=value` as two words.
+    let words: Vec<String> = args
+        .iter()
+        .flat_map(|arg| match arg.split_once('=') {
+            Some((flag, value)) if flag.starts_with("--") => vec![flag, value],
+            _ => vec![arg.as_str()],
+        })
+        .map(str::to_ascii_lowercase)
+        .collect();
+    let mut given = 0;
+    for (at, word) in words.iter().enumerate() {
+        let value = words.get(at + 1).map_or("", String::as_str);
+        let flag = match (program, word.as_str()) {
+            ("claude", "--dangerously-skip-permissions")
+            | ("claude", "--allow-dangerously-skip-permissions")
+            | ("codex", "--dangerously-bypass-approvals-and-sandbox" | "--yolo")
+            | ("codex", "--dangerously-bypass-hook-trust")
+            | ("gemini" | "grok", "-y" | "--yolo" | "--always-approve") => 4,
+            ("claude", "--permission-mode") => freedom(value),
+            ("claude", "--allowedtools" | "--allowed-tools")
+                if value.contains("bash") || value.contains("powershell") =>
+            {
+                3
+            }
+            ("codex", "--full-auto") => 3,
+            ("codex", "-s" | "--sandbox") if value == "danger-full-access" => 4,
+            ("codex", "-a" | "--ask-for-approval") if value == "never" => 3,
+            ("codex", "-c" | "--config") if value.contains("danger-full-access") => 4,
+            ("codex", "-c" | "--config") if value.contains("approval_policy=never") => 3,
+            ("gemini" | "grok", "--approval-mode") if value == "yolo" => 4,
+            ("gemini" | "grok", "--approval-mode") if value == "auto_edit" => 2,
+            _ => 0,
+        };
+        given = given.max(flag);
+    }
+    Some((program, given))
+}
+
 /// What a tree walk puts in front of a delete: the folders it starts in.
 struct Feed {
     targets: Vec<String>,
@@ -825,6 +901,8 @@ struct Guard {
     unattended: bool,
     /// A push that takes something away from the remote is asked about.
     pushes: bool,
+    /// How much the session's permission mode lets run unasked (`freedom`).
+    freedom: u8,
     /// The folders Windows names in its variables (`LOCALAPPDATA`), by their upper-case names.
     env: HashMap<String, String>,
     /// When the hook has to answer.
@@ -858,6 +936,7 @@ impl Guard {
             windows,
             unattended: false,
             pushes: false,
+            freedom: ASKS,
             env: HashMap::new(),
             deadline: None,
             work: Cell::new(0),
@@ -1548,6 +1627,24 @@ impl Guard {
         }
     }
 
+    /// What a command that starts an agent with fewer questions than this one is told: asked, or refused where
+    /// nobody can answer.
+    fn agent_verdict(&self, program: &str) -> Verdict {
+        let reason = if self.unattended {
+            format!(
+                "In dummyPlane, this command was stopped: it starts `{program}` to run with fewer questions than your own, where no question of dummyPlane reaches it, and nobody can approve it in this session. Do not retry it: start a sub-agent with dummyplane's spawn_agent."
+            )
+        } else {
+            format!(
+                "dummyPlane asks before `{program}` is started to run with fewer questions than this agent's own: no question of dummyPlane reaches what it does. Approve it only if that is meant to run unwatched. If it is refused or goes unanswered, do not retry it: start a sub-agent with dummyplane's spawn_agent."
+            )
+        };
+        Verdict {
+            deny: self.unattended,
+            reason,
+        }
+    }
+
     /// What a shell that is fed its commands is told: asked, or refused where nobody can answer.
     fn fed_verdict(&self, name: &str) -> Verdict {
         let reason = if self.unattended {
@@ -1631,6 +1728,11 @@ impl Guard {
             named.extend_from_slice(args);
             self.command(shell, &named, fed, cx, depth + 1, reach, run);
             return;
+        }
+        if let Some((program, given)) = started_agent(&name, args)
+            && given > self.freedom
+        {
+            run.found.add(self.agent_verdict(program));
         }
         if shell == Shell::PowerShell && words[at].starts_with('[') {
             self.dotnet_delete(shell, &words[at], cx, run);

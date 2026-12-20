@@ -1098,3 +1098,51 @@ fn the_history_s_content_and_a_command_by_another_name_are_judged() {
         assert!(!answered(json!({ field: "rm -rf /d/d" })), "{field}");
     }
 }
+
+/// An agent program started with fewer questions than the session's own is asked about: nothing of ours reaches it.
+#[test]
+fn an_agent_started_with_a_looser_mode_is_asked_about() {
+    for command in [
+        "claude -p 'clean up' --dangerously-skip-permissions",
+        "claude --permission-mode auto -p x",
+        "claude --permission-mode=bypassPermissions",
+        "claude -p x --allowedTools 'Bash(rm *)'",
+        "timeout 600 claude.cmd --permission-mode acceptEdits -p x",
+        "npx -y @anthropic-ai/claude-code --dangerously-skip-permissions",
+        "codex exec --dangerously-bypass-approvals-and-sandbox x",
+        "codex -s danger-full-access -a never x",
+        "codex --full-auto x",
+        "gemini --yolo x",
+    ] {
+        assert!(asks(command).contains("started"), "{command}");
+    }
+    for command in [
+        "claude -p x",
+        "claude --permission-mode plan -p x",
+        "claude --version",
+        "codex exec 'look around'",
+        "gemini -p x",
+        "git log --grep=--dangerously-skip-permissions",
+    ] {
+        passes(command);
+    }
+    assert!(power("Start-Process claude -ArgumentList '--dangerously-skip-permissions'").is_some());
+    let url = with_scope(
+        "http://127.0.0.1:1/hook/claude/n1?t=tok",
+        Path::new("D:/Projects/w"),
+    );
+    let answered = |mode: &str, command: &str| {
+        let mut call = call("Bash", command, "D:/Projects/w");
+        call["permission_mode"] = json!(mode);
+        decide(&call, &url, true)
+            .map(|answer| answer["hookSpecificOutput"]["permissionDecision"].clone())
+    };
+    // No looser than its own; looser than its own; nobody to ask.
+    assert_eq!(answered("auto", "claude --permission-mode auto -p x"), None);
+    assert_eq!(answered("bypassPermissions", "gemini --yolo x"), None);
+    assert_eq!(answered("auto", "gemini --yolo x"), Some(json!("ask")));
+    assert_eq!(
+        answered("dontAsk", "codex --full-auto x"),
+        Some(json!("deny"))
+    );
+}
