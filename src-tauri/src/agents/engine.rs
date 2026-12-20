@@ -14,6 +14,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -23,11 +24,19 @@ use crate::sync::lock;
 
 /// The engine answers its environment's description when it can take calls (about 4 s after its start).
 const READY_PATH: &str = "/.well-known/t3/environment";
+/// Where a session token is traded for a connection's ticket: only the engine that issued it takes it.
+const TICKET_PATH: &str = "/api/auth/websocket-ticket";
+/// The exit code of an engine whose home another one holds.
+const HOME_OWNED: i32 = 78;
+/// The version this dummyPlane was made for, and where it comes from (`scripts/engine-lib.mjs` reads it too).
+const PINNED: &str = include_str!("../../engine.json");
 /// How long the engine's own command to issue a session token has.
 const TOKEN_TIMEOUT: Duration = Duration::from_secs(15);
 /// The settings file that lets the agents of the engine run dummyPlane's own tools without asking.
 const ALLOW_FILE: &str = "dummyplane-allow.json";
 const ALLOW_SETTINGS: &str = r#"{"permissions":{"allow":["mcp__dummyplane"]}}"#;
+/// What is read of an answer of the engine: its description is about 2 KB.
+const ANSWER_LIMIT: u64 = 256 * 1024;
 /// What of the engine's log goes in an error.
 const LOG_TAIL_LINES: usize = 12;
 
@@ -60,14 +69,13 @@ pub struct Limits {
     /// For the engine to answer, the first start on a fresh home included (it probes the providers).
     pub ready: Duration,
     /// For another engine on the same home to leave: the one of a dummyPlane that is closing.
-    #[expect(dead_code, reason = "read once a held home is waited for")]
     pub owner: Duration,
 }
 
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            ready: Duration::from_secs(60),
+            ready: Duration::from_secs(180),
             owner: Duration::from_secs(11),
         }
     }
@@ -77,13 +85,14 @@ impl Default for Limits {
 pub struct Launch {
     /// The app's data folder: the engine's home is in `engine/` under it.
     pub data_dir: PathBuf,
-    /// Where the installer put the engine.
-    #[expect(dead_code, reason = "read once the installer carries the engine")]
-    pub installed_dir: PathBuf,
+    /// The folder the engine is in.
+    pub engine_dir: PathBuf,
     /// `DUMMYPLANE_ENGINE_EXE`, when set: the engine to run instead of the installed one.
     pub exe_override: Option<PathBuf>,
     /// What goes before the engine's own arguments: nothing, but for a stand-in in the tests.
     pub leading_args: Vec<String>,
+    /// The only version taken (`pinned_version`); none for an engine pointed at by hand, which may be any.
+    pub version: Option<String>,
     pub limits: Limits,
     /// dummyPlane's own MCP server (`HookServer::mcp_url`).
     pub mcp_url: String,
@@ -91,11 +100,11 @@ pub struct Launch {
     pub bridge_exe: PathBuf,
 }
 
-/// The engine's process and what was said of it.
+/// The engine's process, and what was said of it once it was ready.
 struct Running {
     child: Child,
     tree: ProcessTree,
-    info: EngineInfo,
+    info: Option<EngineInfo>,
 }
 
 impl Running {
@@ -103,7 +112,7 @@ impl Running {
         matches!(self.child.try_wait(), Ok(None))
     }
 
-    /// Ends the engine with everything it started.
+    /// Ends the engine with everything it started; returns once it is gone.
     fn end(&mut self) {
         self.tree.end();
         let _ = self.child.kill();
@@ -115,37 +124,204 @@ impl Running {
 #[derive(Default)]
 pub struct EngineState {
     /// Held across a start, so two calls at once start one engine.
+    starting: Mutex<()>,
+    /// The engine's process, from its first moment: a stop reaches one still starting. Never held for long.
     process: Mutex<Option<Running>>,
+    /// Counts the stops, under `process`: a start that finds another count than at its beginning gives up.
+    stops: AtomicU64,
     chats: ChatBindings,
+}
+
+/// Why one attempt at a start came to nothing.
+enum Fault {
+    /// Another engine holds the home.
+    Owned,
+    Other(String),
 }
 
 impl EngineState {
     /// Runs the engine, or answers the facts of the one that runs. One that ended is started again.
     pub fn start(&self, launch: &Launch) -> Result<EngineInfo, String> {
-        let mut slot = lock(&self.process);
-        if let Some(running) = slot.as_mut() {
-            if running.alive() {
-                return Ok(running.info.clone());
+        let stops = self.stops.load(Ordering::SeqCst);
+        let _one = lock(&self.starting);
+        {
+            let mut slot = lock(&self.process);
+            if let Some(running) = slot.as_mut() {
+                if let (true, Some(info)) = (running.alive(), &running.info) {
+                    return Ok(info.clone());
+                }
+                log::warn!("the engine ended: starting it again");
             }
-            log::warn!("the engine ended: starting it again");
+            if let Some(mut ended) = slot.take() {
+                ended.end();
+            }
         }
-        if let Some(mut ended) = slot.take() {
-            ended.end();
+        let files = Files::ready(launch)?;
+        let began = Instant::now();
+        loop {
+            match self.attempt(launch, &files, stops) {
+                Ok(info) => return Ok(info),
+                Err(Fault::Owned) if began.elapsed() < launch.limits.owner => {
+                    std::thread::sleep(Duration::from_millis(250));
+                }
+                Err(Fault::Owned) => {
+                    return Err(format!("engine-owned: {}", files.home.display()));
+                }
+                Err(Fault::Other(error)) => return Err(error),
+            }
         }
-        let (running, key) = launch_engine(launch)?;
-        let info = running.info.clone();
-        self.chats.set_key(Some(key));
-        *slot = Some(running);
-        Ok(info)
     }
 
-    /// Ends the engine, when the app does. A start still going on is left: the job it was put in ends the engine
-    /// with the app's process.
-    pub fn stop(&self) {
-        if let Ok(mut slot) = self.process.try_lock()
-            && let Some(mut running) = slot.take()
+    /// One engine started and waited for; ended if it came to nothing.
+    fn attempt(&self, launch: &Launch, files: &Files, stops: u64) -> Result<EngineInfo, Fault> {
+        let port = free_port().map_err(|err| failed(format!("no free port: {err}")))?;
         {
-            self.chats.set_key(None);
+            let mut slot = lock(&self.process);
+            // A stop asked before there was a process to end.
+            if self.stops.load(Ordering::SeqCst) != stops {
+                return Err(failed("it was stopped while it started".into()));
+            }
+            let child = files
+                .serve(launch, port)
+                .spawn()
+                .map_err(|err| failed(format!("{}: {err}", files.exe.display())))?;
+            let tree = ProcessTree::of_child(&child);
+            *slot = Some(Running {
+                child,
+                tree,
+                info: None,
+            });
+        }
+        log::info!("engine started on port {port}");
+        let made = self
+            .wait_ready(launch, files, port)
+            .and_then(|()| self.introduce(launch, files, port));
+        let mut slot = lock(&self.process);
+        match made {
+            Ok((info, key)) => {
+                let Some(running) = slot.as_mut() else {
+                    return Err(failed("it was stopped while it started".into()));
+                };
+                running.info = Some(info.clone());
+                self.chats.set_key(Some(key));
+                Ok(info)
+            }
+            Err(fault) => {
+                if let Some(mut running) = slot.take() {
+                    running.end();
+                }
+                Err(fault)
+            }
+        }
+    }
+
+    /// Waits for the engine to answer, or says why it will not: it ended, was stopped, or the limit passed.
+    fn wait_ready(&self, launch: &Launch, files: &Files, port: u16) -> Result<(), Fault> {
+        let began = Instant::now();
+        loop {
+            self.still_starting(files)?;
+            if let Ok(answer) = http(port, "GET", READY_PATH, None)
+                && answer.status == 200
+            {
+                return match (&launch.version, version_in(&answer.body)) {
+                    (Some(needed), found) if found != Some(needed) => {
+                        let found = found.unwrap_or("none");
+                        Err(Fault::Other(format!(
+                            "engine-version: found {found}, needs {needed}"
+                        )))
+                    }
+                    _ => Ok(()),
+                };
+            }
+            if began.elapsed() >= launch.limits.ready {
+                return Err(failed(format!(
+                    "no answer within {} s\n{}",
+                    launch.limits.ready.as_secs(),
+                    log_tail(&files.log)
+                )));
+            }
+            std::thread::sleep(Duration::from_millis(150));
+        }
+    }
+
+    /// The engine being started still runs.
+    fn still_starting(&self, files: &Files) -> Result<(), Fault> {
+        let mut slot = lock(&self.process);
+        let Some(running) = slot.as_mut() else {
+            return Err(failed("it was stopped while it started".into()));
+        };
+        match running.child.try_wait() {
+            Ok(None) => Ok(()),
+            Ok(Some(status)) if status.code() == Some(HOME_OWNED) => Err(Fault::Owned),
+            Ok(Some(status)) => Err(failed(format!(
+                "the engine ended with {status}\n{}",
+                log_tail(&files.log)
+            ))),
+            Err(err) => Err(failed(format!("the engine's state is unknown: {err}"))),
+        }
+    }
+
+    /// What the interface needs to reach the engine that answers on `port`, and the key its chats' tools come with.
+    fn introduce(
+        &self,
+        launch: &Launch,
+        files: &Files,
+        port: u16,
+    ) -> Result<(EngineInfo, String), Fault> {
+        let token = issue_token(&files.exe, &launch.leading_args, &files.home).map_err(failed)?;
+        self.take_token(files, port, &token)?;
+        let key = uuid::Uuid::new_v4().to_string();
+        let var = |name: &str, value: &str| EnvVar {
+            name: name.into(),
+            value: value.into(),
+        };
+        let info = EngineInfo {
+            url: format!("http://127.0.0.1:{port}"),
+            token,
+            bridge: Bridge {
+                command: launch.bridge_exe.display().to_string(),
+                args: Vec::new(),
+                env: vec![
+                    var("DUMMYPLANE_MCP_URL", &launch.mcp_url),
+                    var("DUMMYPLANE_MCP_KEY", &key),
+                ],
+            },
+            // Forward slashes: the engine reads this path in a line of launch arguments, where a backslash is lost.
+            allow_settings_path: files.allow.display().to_string().replace('\\', "/"),
+        };
+        Ok((info, key))
+    }
+
+    /// What answers on `port` takes the engine's token: the port was free a moment before the engine took it, and another
+    /// program could have got there first. A busy engine that is slow to answer is asked again.
+    fn take_token(&self, files: &Files, port: u16, token: &str) -> Result<(), Fault> {
+        let began = Instant::now();
+        loop {
+            match http(port, "POST", TICKET_PATH, Some(token)) {
+                Ok(answer) if (200..300).contains(&answer.status) => return Ok(()),
+                Ok(answer) => {
+                    return Err(failed(format!(
+                        "what answers on port {port} does not take this engine's token ({})",
+                        answer.status
+                    )));
+                }
+                Err(err) if began.elapsed() >= TOKEN_TIMEOUT => {
+                    return Err(failed(format!("no answer to the engine's token: {err}")));
+                }
+                Err(_) => {
+                    self.still_starting(files)?;
+                    std::thread::sleep(Duration::from_millis(150));
+                }
+            }
+        }
+    }
+
+    /// Ends the engine, one still starting included, and returns once it is gone.
+    pub fn stop(&self) {
+        let mut slot = lock(&self.process);
+        self.stops.fetch_add(1, Ordering::SeqCst);
+        self.chats.set_key(None);
+        if let Some(mut running) = slot.take() {
             running.end();
         }
     }
@@ -196,112 +372,90 @@ impl ChatBindings {
     }
 }
 
+/// The version of the engine this dummyPlane was made for.
+pub fn pinned_version() -> String {
+    serde_json::from_str::<serde_json::Value>(PINNED)
+        .ok()
+        .and_then(|pinned| Some(pinned.get("version")?.as_str()?.to_string()))
+        .expect("engine.json names a version")
+}
+
 fn engine_exe(launch: &Launch) -> PathBuf {
     launch.exe_override.clone().unwrap_or_else(|| {
-        let name = if cfg!(windows) { "t3.exe" } else { "t3" };
-        launch.data_dir.join("engine").join("t3").join(name)
+        launch
+            .engine_dir
+            .join(if cfg!(windows) { "t3.exe" } else { "t3" })
     })
 }
 
-fn launch_engine(launch: &Launch) -> Result<(Running, String), String> {
-    let exe = engine_exe(launch);
-    if !exe.is_file() {
-        return Err(format!("engine-missing: {}", exe.display()));
-    }
-    let home = launch.data_dir.join("engine").join("home");
-    fs::create_dir_all(&home).map_err(|err| failed(format!("{}: {err}", home.display())))?;
-    let allow = home.join(ALLOW_FILE);
-    fs::write(&allow, ALLOW_SETTINGS)
-        .map_err(|err| failed(format!("{}: {err}", allow.display())))?;
-    let log_path = home.join("serve.log");
-    let log = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&log_path)
-        .map_err(|err| failed(format!("{}: {err}", log_path.display())))?;
-    let port = free_port().map_err(|err| failed(format!("no free port: {err}")))?;
-
-    let mut command = Command::new(&exe);
-    command
-        .args(&launch.leading_args)
-        .arg("serve")
-        .arg("--base-dir")
-        .arg(&home)
-        .args(["--host", "127.0.0.1", "--port"])
-        .arg(port.to_string())
-        .arg("--no-browser")
-        .arg(&home)
-        .stdin(Stdio::null())
-        .stdout(
-            log.try_clone()
-                .map_err(|err| failed(format!("{}: {err}", log_path.display())))?,
-        )
-        .stderr(log);
-    clean_env(&mut command);
-    let child = hide_window(&mut command)
-        .spawn()
-        .map_err(|err| failed(format!("{}: {err}", exe.display())))?;
-    let tree = ProcessTree::of_child(&child);
-    // From here, a failure ends the engine: `Running`'s end.
-    let mut running = Running {
-        child,
-        tree,
-        info: EngineInfo {
-            url: format!("http://127.0.0.1:{port}"),
-            token: String::new(),
-            bridge: Bridge {
-                command: String::new(),
-                args: Vec::new(),
-                env: Vec::new(),
-            },
-            allow_settings_path: String::new(),
-        },
-    };
-    log::info!("engine started on port {port}");
-    if let Err(detail) = wait_ready(port, &mut running.child, launch.limits.ready) {
-        running.end();
-        return Err(failed(format!("{detail}\n{}", log_tail(&log_path))));
-    }
-    let token = match issue_token(&exe, &launch.leading_args, &home) {
-        Ok(token) => token,
-        Err(detail) => {
-            running.end();
-            return Err(failed(detail));
-        }
-    };
-    if !launch.bridge_exe.is_file() {
-        // The chats still run; only dummyPlane's tools are out of their reach.
-        log::warn!(
-            "the engine's tool bridge is missing: {}",
-            launch.bridge_exe.display()
-        );
-    }
-    let key = uuid::Uuid::new_v4().to_string();
-    running.info = EngineInfo {
-        url: running.info.url,
-        token,
-        bridge: Bridge {
-            command: launch.bridge_exe.display().to_string(),
-            args: Vec::new(),
-            env: vec![
-                EnvVar {
-                    name: "DUMMYPLANE_MCP_URL".into(),
-                    value: launch.mcp_url.clone(),
-                },
-                EnvVar {
-                    name: "DUMMYPLANE_MCP_KEY".into(),
-                    value: key.clone(),
-                },
-            ],
-        },
-        // Forward slashes: the engine reads this path in a line of launch arguments, where a backslash is lost.
-        allow_settings_path: allow.display().to_string().replace('\\', "/"),
-    };
-    Ok((running, key))
+/// The engine's files on disk, checked and written before it starts.
+struct Files {
+    exe: PathBuf,
+    home: PathBuf,
+    allow: PathBuf,
+    log: PathBuf,
 }
 
-fn failed(detail: String) -> String {
-    format!("engine-failed: {detail}")
+impl Files {
+    fn ready(launch: &Launch) -> Result<Self, String> {
+        let exe = engine_exe(launch);
+        if !exe.is_file() {
+            return Err(format!("engine-missing: {}", exe.display()));
+        }
+        let wrong = |detail: String| format!("engine-failed: {detail}");
+        if !launch.bridge_exe.is_file() {
+            // The chats would run with none of dummyPlane's tools, and nothing would say so.
+            return Err(wrong(format!(
+                "the tool bridge is missing: {}",
+                launch.bridge_exe.display()
+            )));
+        }
+        let home = launch.data_dir.join("engine").join("home");
+        fs::create_dir_all(&home).map_err(|err| wrong(format!("{}: {err}", home.display())))?;
+        let allow = home.join(ALLOW_FILE);
+        fs::write(&allow, ALLOW_SETTINGS)
+            .map_err(|err| wrong(format!("{}: {err}", allow.display())))?;
+        // One log per start, the one before kept: what a crash said is read after the next start.
+        let log = home.join("serve.log");
+        let _ = fs::rename(&log, home.join("serve.previous.log"));
+        Ok(Self {
+            exe,
+            home,
+            allow,
+            log,
+        })
+    }
+
+    /// The command that runs the engine on `port`, its words in the log.
+    fn serve(&self, launch: &Launch, port: u16) -> Command {
+        let log = || {
+            OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&self.log)
+                .map_or_else(|_| Stdio::null(), Stdio::from)
+        };
+        let mut command = Command::new(&self.exe);
+        command
+            .args(&launch.leading_args)
+            .arg("serve")
+            .arg("--base-dir")
+            .arg(&self.home)
+            .args(["--host", "127.0.0.1", "--port"])
+            .arg(port.to_string())
+            .arg("--no-browser")
+            .arg(&self.home)
+            .stdin(Stdio::null())
+            .stdout(log())
+            .stderr(log());
+        clean_env(&mut command);
+        hide_window(&mut command);
+        command
+    }
+}
+
+fn failed(detail: String) -> Fault {
+    Fault::Other(format!("engine-failed: {detail}"))
 }
 
 /// A variable of the session dummyPlane runs in, which must not reach the agents the engine starts: it would tell
@@ -372,45 +526,42 @@ fn free_port() -> std::io::Result<u16> {
         .port())
 }
 
-/// Waits for the engine to answer, or says why it will not: it ended, or `limit` passed.
-fn wait_ready(port: u16, child: &mut Child, limit: Duration) -> Result<(), String> {
-    let started = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return Err(format!("the engine ended with {status}")),
-            Ok(None) => {}
-            Err(err) => return Err(format!("the engine's state is unknown: {err}")),
-        }
-        if matches!(http_status(port, READY_PATH), Ok(200)) {
-            return Ok(());
-        }
-        if started.elapsed() >= limit {
-            return Err(format!("no answer within {} s", limit.as_secs()));
-        }
-        std::thread::sleep(Duration::from_millis(150));
-    }
+struct Answer {
+    status: u16,
+    body: String,
 }
 
-/// The status of a GET to the engine, by plain HTTP.
-fn http_status(port: u16, path: &str) -> std::io::Result<u16> {
+/// One request to the engine, by plain HTTP. 1.0: the answer comes whole, not in chunks, and the connection closes.
+fn http(port: u16, method: &str, path: &str, token: Option<&str>) -> std::io::Result<Answer> {
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(2))?;
     stream.set_read_timeout(Some(Duration::from_secs(3)))?;
     stream.set_write_timeout(Some(Duration::from_secs(3)))?;
-    write!(
-        stream,
-        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
-    )?;
-    let mut head = [0u8; 256];
-    let mut read = 0;
-    // The status line is all that is read: the body is not waited for.
-    while read < head.len() && !head[..read].contains(&b'\n') {
-        match stream.read(&mut head[read..])? {
-            0 => break,
-            more => read += more,
-        }
-    }
-    status_of(&head[..read]).ok_or_else(|| std::io::Error::other("no status line"))
+    let authorization = token.map_or(String::new(), |token| {
+        format!("Authorization: Bearer {token}\r\n")
+    });
+    // In one piece: an answer to the first piece alone would close the connection under the rest.
+    let request = format!(
+        "{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n{authorization}Content-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(request.as_bytes())?;
+    let mut raw = Vec::new();
+    // An answer cut short (a reset after the last byte, on Windows) still says its status.
+    let cut = stream.take(ANSWER_LIMIT).read_to_end(&mut raw).err();
+    let status = status_of(&raw)
+        .ok_or_else(|| cut.unwrap_or_else(|| std::io::Error::other("no status line")))?;
+    let text = String::from_utf8_lossy(&raw);
+    let body = text.split_once("\r\n\r\n").map_or("", |(_, body)| body);
+    Ok(Answer {
+        status,
+        body: body.to_string(),
+    })
+}
+
+/// The version the engine says it is, in its environment's description.
+fn version_in(body: &str) -> Option<&str> {
+    let rest = body.split_once(r#""serverVersion":""#)?.1;
+    Some(rest.split_once('"')?.0)
 }
 
 /// The code in an HTTP response's first line (`HTTP/1.1 200 OK`).
@@ -428,14 +579,18 @@ mod tests {
     fn launch(dir: &Path) -> Launch {
         Launch {
             data_dir: dir.to_path_buf(),
-            installed_dir: dir.join("installed"),
+            engine_dir: dir.join("installed"),
             exe_override: None,
             leading_args: Vec::new(),
             limits: Limits::default(),
+            version: Some(VERSION.into()),
             mcp_url: "http://127.0.0.1:1/mcp".into(),
             bridge_exe: dir.join("dummyplane-mcp-bridge.exe"),
         }
     }
+
+    /// The version the stand-in engine says it is, unless its plan says another.
+    const VERSION: &str = "1.2.3";
 
     #[test]
     fn a_chat_bound_to_a_node_acts_as_that_node_with_the_engine_key() {
@@ -578,46 +733,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn waits_for_the_engine_to_answer_and_gives_up_when_it_ended() {
-        // A stand-in that answers 503 once, then 200.
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let server = std::thread::spawn(move || {
-            for status in ["503 Service Unavailable", "200 OK"] {
-                let (mut stream, _) = listener.accept().unwrap();
-                let mut request = [0u8; 512];
-                let _ = stream.read(&mut request);
-                let _ = write!(
-                    stream,
-                    "HTTP/1.1 {status}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
-                );
-            }
-        });
-        // Any process that lives long enough.
-        let mut command = if cfg!(windows) {
-            let mut ping = Command::new("ping");
-            ping.args(["-n", "30", "127.0.0.1"]);
-            ping
-        } else {
-            let mut sleep = Command::new("sleep");
-            sleep.arg("30");
-            sleep
-        };
-        let mut child = hide_window(&mut command)
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap();
-        let ready = wait_ready(port, &mut child, Duration::from_secs(20));
-        let _ = child.kill();
-        let _ = child.wait();
-        server.join().unwrap();
-        assert_eq!(ready, Ok(()));
-        // An engine that already ended is not waited for.
-        let ended = wait_ready(port, &mut child, Duration::from_secs(20)).unwrap_err();
-        assert!(ended.starts_with("the engine ended with"), "{ended}");
-    }
-
     /// The real engine, by hand: `DUMMYPLANE_ENGINE_EXE=<t3.exe> cargo test engine_live -- --ignored --nocapture`.
     #[test]
     #[ignore = "starts the real engine"]
@@ -629,12 +744,19 @@ mod tests {
         let state = EngineState::default();
         let launch = Launch {
             exe_override: Some(PathBuf::from(exe)),
+            version: Some(pinned_version()),
             ..launch(dir.path())
         };
+        fs::write(&launch.bridge_exe, "").unwrap();
         let started = Instant::now();
         let info = state.start(&launch).unwrap();
         println!("started in {:?}: {info:?}", started.elapsed());
-        assert_eq!(http_status(port_of(&info.url), READY_PATH).unwrap(), 200);
+        assert_eq!(
+            http(port_of(&info.url), "GET", READY_PATH, None)
+                .unwrap()
+                .status,
+            200
+        );
         assert!(!info.token.is_empty() && !info.token.contains('\n'));
         assert_eq!(info.bridge.env[0].value, launch.mcp_url);
         let key = info.bridge.env[1].value.clone();
@@ -651,11 +773,22 @@ mod tests {
         // Ended with its tree: nobody answers on its port any more.
         let port = port_of(&info.url);
         state.stop();
-        std::thread::sleep(Duration::from_millis(500));
-        assert!(http_status(port, READY_PATH).is_err());
+        assert!(!listens(port));
         // And started again after it ended.
         let again = state.start(&launch).unwrap();
         assert_ne!(again.url, info.url);
+        // A second dummyPlane on the same home is told so.
+        let other = Launch {
+            limits: Limits {
+                owner: Duration::from_secs(3),
+                ..Limits::default()
+            },
+            exe_override: launch.exe_override.clone(),
+            version: None,
+            ..self::launch(dir.path())
+        };
+        let error = EngineState::default().start(&other).unwrap_err();
+        assert!(error.starts_with("engine-owned: "), "{error}");
         state.stop();
     }
 
@@ -715,6 +848,8 @@ mod tests {
             Duration::from_millis(told("ready_after=").map_or(0, |ms| ms.parse().unwrap()));
         let started = Instant::now();
         let port: u16 = after("--port").unwrap().parse().unwrap();
+        let version = told("version=").unwrap_or(VERSION);
+        let described = format!(r#"{{"platform":{{"os":"windows"}},"serverVersion":"{version}"}}"#);
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).unwrap();
         loop {
             let (mut stream, _) = listener.accept().unwrap();
@@ -731,7 +866,7 @@ mod tests {
             } else if started.elapsed() < ready_after {
                 ("503 Service Unavailable", "{}")
             } else {
-                ("200 OK", "{}")
+                ("200 OK", described.as_str())
             };
             let _ = write!(
                 stream,
@@ -794,6 +929,7 @@ mod tests {
     fn stand_in(dir: &Path, plan: &str) -> Launch {
         fs::create_dir_all(home_of(dir)).unwrap();
         fs::write(home_of(dir).join("stand-in.txt"), plan).unwrap();
+        fs::write(dir.join("dummyplane-mcp-bridge.exe"), "").unwrap();
         Launch {
             exe_override: Some(std::env::current_exe().unwrap()),
             leading_args: stand_in_args("stand_in_engine"),
@@ -929,6 +1065,84 @@ mod tests {
     }
 
     #[test]
+    fn two_starts_at_once_give_one_engine() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        let launch = stand_in(dir.path(), "ready_after=500");
+        let (first, second) = std::thread::scope(|scope| {
+            let other = scope.spawn(|| state.start(&launch));
+            (state.start(&launch), other.join().unwrap())
+        });
+        assert_eq!(first.unwrap(), second.unwrap());
+        assert_eq!(starts(dir.path()), 1);
+        state.stop();
+    }
+
+    #[test]
+    fn an_engine_that_ended_is_started_again_when_asked_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        let first = state.start(&stand_in(dir.path(), "")).unwrap();
+        lock(&state.process).as_mut().unwrap().child.kill().unwrap();
+        assert!(within(Duration::from_secs(5), || !listens(port_of(
+            &first.url
+        ))));
+        let second = state.start(&stand_in(dir.path(), "")).unwrap();
+        assert!(listens(port_of(&second.url)));
+        // The key of the engine that ended opens nothing any more.
+        state.bind_chat("node", "thread");
+        let key = |info: &EngineInfo| info.bridge.env[1].value.clone();
+        assert_eq!(state.node_for(&key(&first), "thread"), None);
+        assert_eq!(state.node_for(&key(&second), "thread"), Some("node".into()));
+        state.stop();
+    }
+
+    #[test]
+    fn an_engine_of_another_version_is_refused_and_ended() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        let error = state
+            .start(&stand_in(dir.path(), "version=9.9.9"))
+            .unwrap_err();
+        assert_eq!(
+            error,
+            format!("engine-version: found 9.9.9, needs {VERSION}")
+        );
+        assert!(lock(&state.process).is_none());
+        // One pointed at by hand (`DUMMYPLANE_ENGINE_EXE`) may be any.
+        let any = Launch {
+            version: None,
+            ..stand_in(dir.path(), "version=9.9.9")
+        };
+        state.start(&any).unwrap();
+        state.stop();
+    }
+
+    #[test]
+    fn the_version_asked_for_is_the_one_the_build_pins() {
+        let pinned = pinned_version();
+        assert!(pinned.split('.').count() == 3, "{pinned}");
+        assert!(include_str!("../../engine.json").contains(&format!("t3-{pinned}-win32-x64.zip")));
+    }
+
+    #[test]
+    fn a_start_without_the_tool_bridge_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let launch = stand_in(dir.path(), "");
+        fs::remove_file(&launch.bridge_exe).unwrap();
+        // Without it every chat would run with none of dummyPlane's tools, and no word of it.
+        let error = EngineState::default().start(&launch).unwrap_err();
+        assert_eq!(
+            error,
+            format!(
+                "engine-failed: the tool bridge is missing: {}",
+                launch.bridge_exe.display()
+            )
+        );
+        assert_eq!(starts(dir.path()), 0);
+    }
+
+    #[test]
     fn a_stop_asked_while_the_engine_starts_is_not_lost() {
         let dir = tempfile::tempdir().unwrap();
         let state = EngineState::default();
@@ -939,7 +1153,12 @@ mod tests {
             assert!(within(Duration::from_secs(20), || {
                 fs::read_to_string(&port_file).is_ok_and(|port| !port.is_empty())
             }));
+            let asked = Instant::now();
             state.stop();
+            assert!(
+                asked.elapsed() < Duration::from_secs(2),
+                "the app's end waits for a start"
+            );
             let ended = starting.join().unwrap();
             assert!(
                 ended.is_err(),
@@ -1009,16 +1228,10 @@ mod tests {
     }
 
     #[test]
-    fn the_engine_of_the_installer_is_the_one_that_runs() {
+    fn the_engine_is_looked_for_in_its_folder_and_nowhere_else() {
         let dir = tempfile::tempdir().unwrap();
-        let launch = launch(dir.path());
         let name = if cfg!(windows) { "t3.exe" } else { "t3" };
-        // Where a start without any engine says it looked, too.
-        assert_eq!(engine_exe(&launch), dir.path().join("installed").join(name));
-        // One left in the data folder by an earlier trial is not it.
-        let old = dir.path().join("engine").join("t3");
-        fs::create_dir_all(&old).unwrap();
-        fs::write(old.join(name), "").unwrap();
-        assert_eq!(engine_exe(&launch), dir.path().join("installed").join(name));
+        let looked = engine_exe(&launch(dir.path()));
+        assert_eq!(looked, dir.path().join("installed").join(name));
     }
 }

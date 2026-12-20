@@ -1,11 +1,12 @@
 //! The engine, for the interface: start it, and tell which canvas node each of its chats is.
-//! Errors are plain strings that start with a code (`engine-missing: <path>`, `engine-failed: <detail>`).
+//! Errors are plain strings that start with a code: `engine-missing: <path>`, `engine-version: <found and needed>`,
+//! `engine-owned: <home>` (another dummyPlane has it), `engine-failed: <detail>`.
 
 use std::path::PathBuf;
 
 use tauri::{AppHandle, Manager, State};
 
-use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits};
+use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits, pinned_version};
 use crate::commands::agents::AgentState;
 
 /// The environment variable that points at an engine to run instead of the one in the data folder.
@@ -22,17 +23,14 @@ fn launch_of(app: &AppHandle) -> Result<Launch, String> {
         .ok_or("engine-failed: dummyPlane's tool server is not running")?;
     let app_exe = std::env::current_exe()
         .map_err(|err| format!("engine-failed: the app's own program is unknown: {err}"))?;
-    let installed_dir = app
-        .path()
-        .resource_dir()
-        .map_err(|err| format!("engine-failed: no program folder: {err}"))?
-        .join("engine");
+    let exe_override = std::env::var_os(EXE_VARIABLE).map(PathBuf::from);
     Ok(Launch {
+        engine_dir: data_dir.join("engine").join("t3"),
         data_dir,
-        installed_dir,
         leading_args: Vec::new(),
+        version: exe_override.is_none().then(pinned_version),
         limits: Limits::default(),
-        exe_override: std::env::var_os(EXE_VARIABLE).map(PathBuf::from),
+        exe_override,
         mcp_url,
         bridge_exe: bridge_next_to(&app_exe),
     })
@@ -51,7 +49,7 @@ fn bridge_next_to(app_exe: &std::path::Path) -> PathBuf {
 /// Runs the engine hidden, or answers the facts of the one that runs.
 #[tauri::command]
 pub async fn engine_start(app: AppHandle) -> Result<EngineInfo, String> {
-    // Up to a minute: not on the thread that serves the window.
+    // Up to some minutes: not on the thread that serves the window.
     tauri::async_runtime::spawn_blocking(move || {
         let launch = launch_of(&app)?;
         app.state::<EngineState>().start(&launch)
