@@ -1,6 +1,6 @@
 import { useLayoutEffect, type ReactNode } from "react";
 import type { Decorator } from "@storybook/react-vite";
-import { DEFAULT_GROUND_SETTINGS, groundStore, type BuiltInGround } from "@/app/ground";
+import { DEFAULT_GROUND_SETTINGS, groundStore, type GroundId } from "@/app/ground";
 import { readThemeChoice, themeStore } from "@/app/theme";
 import { DotGridBackground } from "@/canvas/overlay/DotGrid";
 import { DOT_STEP } from "@/canvas/overlay/grid";
@@ -8,14 +8,14 @@ import { HINT_DELAY_MS, TooltipProvider } from "@/components/ui/tooltip";
 import { AppToaster } from "@/shell/AppToaster";
 
 /**
- * The palette and the Glass ground of the toolbar, set as the app sets them: through its stores, which write
+ * The palette and the background of the toolbar, set as the app sets them: through its stores, which write
  * `data-palette`, `data-theme`, `color-scheme`, `data-ground` and the ground's Dim and Blur on <html> (src/app/theme.ts,
  * src/app/ground.ts). Components that read the palette (`usePalette`, `useTheme`) read it too.
  */
 export function applyLook(globals: Record<string, unknown>) {
   const choice = readThemeChoice(globals.palette);
   if (themeStore.getState().choice !== choice) themeStore.setState({ choice });
-  const id = (globals.ground as BuiltInGround | undefined) ?? DEFAULT_GROUND_SETTINGS.id;
+  const id = (globals.ground as GroundId | undefined) ?? DEFAULT_GROUND_SETTINGS.id;
   if (groundStore.getState().settings.id !== id) groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id } });
 }
 
@@ -30,7 +30,7 @@ export type Ground = "canvas" | "plain" | "none";
 
 /**
  * The ground of the app around the story: `canvas` (the default) the canvas colour and its dots, as the project view
- * draws it, and the Glass picture under Glass; `plain` the same without the dots; `none` nothing (the story brings its
+ * draws it, and the background's picture when one is chosen; `plain` the same without the dots; `none` nothing (the story brings its
  * own, a full screen). `parameters.pad` is the room around the story, 24 px unless set (0 for full bleed).
  */
 function StoryGround({ ground, pad, children }: { ground: Ground; pad: number; children: ReactNode }) {

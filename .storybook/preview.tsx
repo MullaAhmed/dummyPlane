@@ -6,7 +6,7 @@ import type { Preview } from "@storybook/react-vite";
 import { toast } from "sonner";
 import { openAccounts } from "@/accounts/store";
 import { resetTellings } from "@/agents/agentChanges";
-import { BUILT_IN_GROUNDS, DEFAULT_GROUND } from "@/app/ground";
+import { BUILT_IN_GROUNDS, DEFAULT_GROUND, PLAIN_GROUND } from "@/app/ground";
 import { DEFAULT_THEME, PALETTES, startTheme, type ThemeChoice } from "@/app/theme";
 import { forgetScene } from "@/canvas/sceneCache";
 import { forgetNotesSessions } from "@/notes/notesSession";
@@ -59,7 +59,7 @@ async function forgetStoryBefore() {
 }
 
 const preview: Preview = {
-  // Every component gets its Docs page, its stories each in a frame of their own (the Glass ground is fixed to it).
+  // Every component gets its Docs page, its stories each in a frame of their own (the background is fixed to it).
   tags: ["autodocs"],
   globalTypes: {
     palette: {
@@ -72,11 +72,11 @@ const preview: Preview = {
       },
     },
     ground: {
-      description: "The Glass palette's ground (Settings › Themes › Background)",
+      description: "What stands behind the panes (Settings › Themes › Background)",
       toolbar: {
-        title: "Ground",
+        title: "Background",
         icon: "photo",
-        items: BUILT_IN_GROUNDS.map((id) => ({ value: id, title: `${id[0].toUpperCase()}${id.slice(1)}` })),
+        items: [PLAIN_GROUND, ...BUILT_IN_GROUNDS].map((id) => ({ value: id, title: `${id[0].toUpperCase()}${id.slice(1)}` })),
         dynamicTitle: true,
       },
     },
