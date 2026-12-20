@@ -1,3 +1,4 @@
+import { useSubagentsByNode } from "@/agents/subagentRows";
 import { useEffect, useState } from "react";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { toastError } from "@/lib/errorToast";
@@ -28,6 +29,7 @@ export function useGoToData(): { items: GoToItem[]; loading: boolean } {
   const nodes = useNodes((s) => s.nodes);
   const statuses = useStore(terminalStatusStore, (s) => s.statuses);
   const activities = useActivities();
+  const subagents = useSubagentsByNode();
   const [scenes, setScenes] = useState<Record<string, readonly ExcalidrawElement[]>>({});
   const home = view !== "project";
 
@@ -61,7 +63,7 @@ export function useGoToData(): { items: GoToItem[]; loading: boolean } {
   }, [home, workspaces, activeWorkspaceId]);
 
   // A workspace's "N working": its agents at work, as its tab's badge counts them.
-  const working = Object.fromEntries(workspaces.map((w) => [w.id, tallyAgents(workspaceNodeIds(nodes, w.id), nodes, statuses, activities).working]));
+  const working = Object.fromEntries(workspaces.map((w) => [w.id, tallyAgents(workspaceNodeIds(nodes, w.id), nodes, statuses, activities, subagents).working]));
   // At home no project is open, even if "All projects…" kept the last one's id.
   const items = goToItems({ home, projects, activeProjectId: home ? null : activeProjectId, workspaces, activeWorkspaceId, scenes, nodes, working });
   return { items, loading: !home && workspaces.some((w) => !(w.id in scenes)) };

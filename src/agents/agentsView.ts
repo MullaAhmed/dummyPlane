@@ -6,6 +6,7 @@ import type { AgentActivity } from "@/store/agentActivity";
 import type { TerminalStatus } from "@/store/terminalStatus";
 import { agentStateOf } from "./agentState";
 import { agentsMessages } from "./messages";
+import type { SubagentRow } from "./subagentRows";
 import { ROLES } from "./roles";
 
 /**
@@ -44,6 +45,16 @@ export interface PanelAgent {
   state: PanelState;
   /** Since when the agent is in its state (running agents only). */
   since?: number;
+  /** The sub-agents its session runs itself, listed under it. */
+  subagents?: SubagentRow[];
+}
+
+/** The agent as `filter` and the search list it, with those of its sub-agents that pass; null when neither it nor one of them does. */
+export function narrowed<T extends PanelAgent>(agent: T, filter: PanelFilter, match: (agent: PanelAgent) => boolean): T | null {
+  const own = match(agent);
+  const subagents = agent.subagents?.filter((s) => inFilter(s, filter) && (own || match({ ...agent, name: s.name })));
+  if (!(own && inFilter(agent, filter)) && !subagents?.length) return null;
+  return subagents ? { ...agent, subagents } : agent;
 }
 
 export interface PanelSection {
@@ -96,7 +107,7 @@ export function panelSections(
   filter: PanelFilter,
   match: (agent: PanelAgent) => boolean = () => true,
 ): PanelSection[] {
-  const shown = (all: readonly PanelAgent[]) => all.filter((a) => inFilter(a, filter) && match(a));
+  const shown = (all: readonly PanelAgent[]) => all.flatMap((a) => narrowed(a, filter, match) ?? []);
   const totals = (all: readonly PanelAgent[]) => ({
     members: all.length,
     working: all.filter((a) => a.state === "working").length,

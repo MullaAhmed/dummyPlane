@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Ellipsis, Folder, Network, Pause, Play, Plus, Search, Shapes, SquareTerminal, X } from "lucide-react";
 import { useStore } from "zustand";
 import { useCanvas } from "@/canvas/canvasStore";
@@ -39,6 +39,7 @@ import { PANEL_FILTERS, type PanelFilter } from "./agentsView";
 import { GroupMenu } from "./GroupMenu";
 import { countsText } from "./groupSummary";
 import { agentsMessages } from "./messages";
+import { useSubagentsByNode, type SubagentRow } from "./subagentRows";
 import { OutsideNamesMenu } from "./NamesMenu";
 import { NewFleetButton } from "./NewFleetButton";
 import { newConsole } from "./quickActions";
@@ -95,7 +96,10 @@ function useSessions(filter: PanelFilter, query: string): SessionsTree {
   const nodes = useNodes((s) => s.nodes);
   const statuses = useStore(terminalStatusStore, (s) => s.statuses);
   const activities = useActivities();
-  const sceneWorkspaceId = sceneWorkspaceOf(workspaces, activeId, lastCanvasId);
+  const subagents = useSubagentsByNode();
+  // Off the canvas (a Code, Memory, Settings or output tab) its scene is taken down: its agents list with their canvas.
+  const taken = sceneNodeIds.length === 0 && !isCanvas(workspaces.find((w) => w.id === activeId));
+  const sceneWorkspaceId = taken ? null : sceneWorkspaceOf(workspaces, activeId, lastCanvasId);
 
   // The other canvases' nodes come into memory with their scene, as the palette's "Go to" reads them.
   useEffect(() => {
@@ -116,10 +120,11 @@ function useSessions(filter: PanelFilter, query: string): SessionsTree {
         isClosed: (id) => nodesStore.getState().isClosed(id),
         statuses,
         activities,
+        subagents,
         filter,
         query,
       }),
-    [workspaces, sceneWorkspaceId, sceneNodeIds, frames, nodes, statuses, activities, filter, query],
+    [workspaces, sceneWorkspaceId, sceneNodeIds, frames, nodes, statuses, activities, subagents, filter, query],
   );
 }
 
@@ -132,9 +137,10 @@ function useElsewhere(filter: PanelFilter, query: string): Elsewhere {
   const statuses = useStore(terminalStatusStore, (s) => s.statuses);
   const activities = useActivities();
   const projectOf = useStore(workspaceProjectsStore, (s) => s.projectOf);
+  const subagents = useSubagentsByNode();
   const elsewhere = useMemo(
-    () => elsewhereProjects({ projects, openProjectId, workspaces, nodes, isClosed: (id) => nodesStore.getState().isClosed(id), statuses, activities, projectOf, filter, query }),
-    [projects, openProjectId, workspaces, nodes, statuses, activities, projectOf, filter, query],
+    () => elsewhereProjects({ projects, openProjectId, workspaces, nodes, isClosed: (id) => nodesStore.getState().isClosed(id), statuses, activities, subagents, projectOf, filter, query }),
+    [projects, openProjectId, workspaces, nodes, statuses, activities, subagents, projectOf, filter, query],
   );
   const unplaced = elsewhere.unplaced.map((a) => a.id).join(",");
   useEffect(() => {
@@ -445,8 +451,8 @@ function AgentsTree({ tree, filter, query, folded }: { tree: SessionsTree; filte
               {sectionOpen && (
                 <div className={LEVEL}>
                   {section.agents.map((a) => (
+                    <Fragment key={a.id}>
                     <AgentRow
-                      key={a.id}
                       id={a.id}
                       showAgent={section.mixed}
                       onOpen={() => focusNode(a.id)}
@@ -457,6 +463,8 @@ function AgentsTree({ tree, filter, query, folded }: { tree: SessionsTree; filte
                         </span>
                       }
                     />
+                    <Subagents rows={a.subagents} onOpen={(s) => focusNode(s.elementId ?? a.id)} />
+                    </Fragment>
                   ))}
                 </div>
               )}
@@ -482,7 +490,10 @@ function AgentsTree({ tree, filter, query, folded }: { tree: SessionsTree; filte
             {!folded.has(FLEETS) && (
               <div className={LEVEL}>
                 {tree.fleets.map((fleet) => (
-                  <FleetRow key={fleet.id} id={fleet.id} name={fleet.name} />
+                  <Fragment key={fleet.id}>
+                    <FleetRow id={fleet.id} name={fleet.name} />
+                    <Subagents rows={fleet.subagents} onOpen={(s) => focusNode(s.elementId ?? fleet.id)} />
+                  </Fragment>
                 ))}
               </div>
             )}
@@ -595,13 +606,15 @@ function ElsewhereRow({ row, projectId }: { row: SessionRow; projectId: string |
   const t = useMessages(agentsMessages).panel;
   const pill = useRowPill(row.id);
   const meta = AGENTS[row.agent];
+  const go = () => void goToPlane({ projectId, workspaceId: row.workspaceId, nodeId: row.id }, row.name).catch((error: unknown) => console.warn("agent not reached", error));
   return (
+    <>
     <Hint label={t.goTo(row.name, row.workspaceName)}>
       <Button
         type="button"
         variant="ghost"
         data-session-row={row.id}
-        onClick={() => void goToPlane({ projectId, workspaceId: row.workspaceId, nodeId: row.id }, row.name).catch((error: unknown) => console.warn("agent not reached", error))}
+        onClick={go}
         className={cn(GO_ROW, "pr-1")}
       >
         {pill && <StatusDot state={DOT_OF_TONE[pill.tone]} label={pill.label} />}
@@ -610,5 +623,25 @@ function ElsewhereRow({ row, projectId }: { row: SessionRow; projectId: string |
         <span className={cn(STATUS_TEXT, "ml-auto")}>{pill?.label}</span>
       </Button>
     </Hint>
+    {/* Its card is on a canvas not on screen: the row goes to the agent that runs it. */}
+    <Subagents rows={row.subagents} onOpen={go} />
+    </>
+  );
+}
+
+/** The sub-agents an agent's session runs itself, one level under its row. */
+function Subagents({ rows, onOpen }: { rows?: readonly SubagentRow[]; onOpen: (row: SubagentRow) => void }) {
+  const words = useMessages(agentsMessages).filters;
+  if (!rows?.length) return null;
+  return (
+    <div className={LEVEL}>
+      {rows.map((row) => (
+        <Button key={row.id} type="button" variant="ghost" data-subagent-row={row.id} title={row.name} onClick={() => onOpen(row)} className={cn(GO_ROW, "pr-1")}>
+          <StatusDot state={row.state} />
+          <span className="min-w-0 truncate text-dp-text">{row.name}</span>
+          <span className={cn(STATUS_TEXT, "ml-auto")}>{row.state === "working" ? words.working : words.done}</span>
+        </Button>
+      ))}
+    </div>
   );
 }

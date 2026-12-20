@@ -250,3 +250,37 @@ describe("elsewhereProjects", () => {
     expect(elsewhere({ query: "zzz" })).toMatchObject({ projects: [], total: 5 });
   });
 });
+
+describe("the sub-agents an agent runs itself", () => {
+  const input: SessionsInput = {
+    workspaces,
+    sceneWorkspaceId: "w1",
+    sceneNodeIds: ["ada", "bob"],
+    frames,
+    nodes,
+    isClosed: () => false,
+    statuses: { ada: { state: "running" }, bob: { state: "running" } },
+    activities: { ada: { activity: "idle", since: 1 }, bob: { activity: "idle", since: 1 } },
+    subagents: {
+      ada: [
+        { id: "s1", name: "Explore · Find it", state: "working" },
+        { id: "s2", name: "Plan", state: "idle" },
+      ],
+    },
+    filter: "all",
+    query: "",
+  };
+  const rows = (tree: ReturnType<typeof sessionsTree>) => tree.sections.flatMap((s) => s.agents.flatMap((a) => [a.name, ...(a.subagents ?? []).map((sub) => sub.name)]));
+
+  it("lists them under it and counts them", () => {
+    const tree = sessionsTree(input);
+    expect(rows(tree)).toEqual(expect.arrayContaining(["Ada", "Explore · Find it", "Plan", "Bob"]));
+    expect(tree.counts.working).toBe(1);
+    expect(tree.active).toBe(3);
+  });
+
+  it("keeps a resting agent listed for its running sub-agent, under Working and in a search", () => {
+    expect(rows(sessionsTree({ ...input, filter: "working" }))).toEqual(["Ada", "Explore · Find it"]);
+    expect(rows(sessionsTree({ ...input, query: "find it" }))).toEqual(["Ada", "Explore · Find it"]);
+  });
+});

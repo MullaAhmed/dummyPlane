@@ -87,10 +87,3 @@ export function setAgentsFilter(filter: PanelFilter) {
 export function setAgentsView(view: AgentsPanelView) {
   agentsPanelStore.setState({ view });
 }
-
-/** The title bar's Working count: the panel, on the agents at work. */
-export function showAgents(filter: PanelFilter) {
-  setAgentsPanel(true);
-  setAgentsView("agents");
-  setAgentsFilter(filter);
-}

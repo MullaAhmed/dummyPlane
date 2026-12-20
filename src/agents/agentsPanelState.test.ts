@@ -12,7 +12,6 @@ import {
   releaseAgentsPanel,
   setAgentsFilter,
   setAgentsPanel,
-  showAgents,
 } from "./agentsPanelState";
 import { errorToasts } from "@/lib/errorToast.testkit";
 
@@ -94,13 +93,6 @@ describe("the agents panel's state", () => {
   });
 });
 
-it("opens on what the title bar's Working count counts", () => {
-  mockIPC(() => undefined);
-  agentsPanelStore.setState({ open: false, filter: "all" });
-  showAgents("working");
-  expect(agentsPanelStore.getState()).toMatchObject({ open: true, filter: "working" });
-});
-
 it("forgets the filter when the panel is reopened from the rail", () => {
   mockIPC(() => undefined);
   setAgentsPanel(true);
@@ -156,14 +148,6 @@ describe("folded by a work window", () => {
     expect(agentsPanelStore.getState().open).toBe(false);
   });
 
-  it("is reopened by the title bar's Working count over a window", () => {
-    agentsPanelStore.setState({ open: true });
-    holdAgentsPanel();
-    showAgents("working");
-    releaseAgentsPanel();
-    expect(agentsPanelStore.getState()).toMatchObject({ open: true, filter: "working", held: false });
-  });
-
   it("does not come back twice, nor from a hold it did not make", () => {
     agentsPanelStore.setState({ open: true });
     holdAgentsPanel();
@@ -201,7 +185,7 @@ describe("the panel's filter, as it is kept now", () => {
     mockIPC(() => undefined);
     setAgentsFilter("stopped" as never);
     expect(agentsPanelStore.getState().filter).toBe("done");
-    showAgents("idle" as never);
-    expect(agentsPanelStore.getState()).toMatchObject({ open: true, filter: "done" });
+    setAgentsFilter("idle" as never);
+    expect(agentsPanelStore.getState().filter).toBe("done");
   });
 });

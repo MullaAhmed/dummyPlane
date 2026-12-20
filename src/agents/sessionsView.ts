@@ -6,8 +6,9 @@ import { terminalOf, type NodeRecord } from "@/store/nodes";
 import type { TerminalStatus } from "@/store/terminalStatus";
 import type { Workspace } from "@/store/workspaces";
 import { isAgentNode, missionWorks, tallyAgents } from "./agentState";
-import { filterCounts, inFilter, panelSections, panelStateOf, type PanelAgent, type PanelFilter, type PanelSection } from "./agentsView";
+import { filterCounts, narrowed, panelSections, panelStateOf, type PanelAgent, type PanelFilter, type PanelSection } from "./agentsView";
 import { AGENTS } from "./catalog";
+import type { SubagentRows } from "./subagentRows";
 
 /*
  * The Agents dropdown (AgentsPanel.tsx): the open project's agents, as a tree. It lists every agent of its canvases: the
@@ -28,6 +29,7 @@ export interface SceneFleet {
   id: string;
   name: string;
   state: PanelAgent["state"];
+  subagents?: PanelAgent["subagents"];
 }
 
 export interface SessionsTree {
@@ -60,6 +62,8 @@ export interface SessionsInput {
   isClosed: (id: string) => boolean;
   statuses: Readonly<Record<string, TerminalStatus | undefined>>;
   activities: Readonly<Record<string, AgentActivity | undefined>>;
+  /** The sub-agents each agent's session runs itself. */
+  subagents?: SubagentRows;
   filter: PanelFilter;
   /** The search: an agent's name, its CLI or its canvas's name; empty shows all. */
   query: string;
@@ -73,7 +77,12 @@ function listed(record: NodeRecord | undefined): boolean {
 }
 
 /** An agent as the panel reads it (`panelStateOf`); a Fleet at rest whose mission works is at work. */
-function readAgent(id: string, record: NodeRecord, input: Pick<SessionsInput, "statuses" | "activities">): PanelAgent {
+function readAgent(id: string, record: NodeRecord, input: Pick<SessionsInput, "statuses" | "activities" | "subagents">): PanelAgent {
+  const own = input.subagents?.[id];
+  return { ...readNode(id, record, input), ...(own ? { subagents: own } : {}) };
+}
+
+function readNode(id: string, record: NodeRecord, input: Pick<SessionsInput, "statuses" | "activities">): PanelAgent {
   const status = input.statuses[id] ?? { state: "stopped" as const };
   const activity = input.activities[id];
   if (record.kind === "fleet") {
@@ -95,6 +104,9 @@ function readAgent(id: string, record: NodeRecord, input: Pick<SessionsInput, "s
 
 const folded = (text: string) => text.toLocaleLowerCase();
 
+/** Each row and those under it: what the filters' figures count. */
+const withSubagents = (agents: readonly PanelAgent[]): Pick<PanelAgent, "state">[] => agents.flatMap((a) => [a, ...(a.subagents ?? [])]);
+
 /** A tab that holds terminals and Fleets: not the project's code, notes or settings, nor an output's (`isCanvas`). */
 const holdsAgents = (kind: Workspace["kind"]) => kind !== "code" && kind !== "notes" && kind !== "settings" && kind !== "output";
 
@@ -113,7 +125,7 @@ export function sessionsTree(input: SessionsInput): SessionsTree {
     const record = nodes[id];
     if (!listed(record)) continue;
     const agent = readAgent(id, record, input);
-    if (record.kind === "fleet") sceneFleets.push({ id, name: agent.name, state: agent.state });
+    if (record.kind === "fleet") sceneFleets.push({ id, name: agent.name, state: agent.state, ...(agent.subagents ? { subagents: agent.subagents } : {}) });
     else sceneAgents.push(agent);
   }
 
@@ -132,8 +144,8 @@ export function sessionsTree(input: SessionsInput): SessionsTree {
   const sceneName = canvases.find((w) => w.id === input.sceneWorkspaceId)?.name;
   const fleetAgent = (f: SceneFleet): PanelAgent => ({ ...f, agent: "claude" });
   const sections = panelSections(sceneAgents, input.frames, filter, (a) => match(a, sceneName));
-  const fleets = sceneFleets.filter((f) => inFilter(f, filter) && match(fleetAgent(f), sceneName));
-  const shownOthers = others.filter((r) => inFilter(r, filter) && match(r, r.workspaceName));
+  const fleets = sceneFleets.flatMap((f) => narrowed(fleetAgent(f), filter, (a) => match(a, sceneName)) ?? []);
+  const shownOthers = others.flatMap((r) => narrowed(r, filter, (a) => match(a, r.workspaceName)) ?? []);
 
   const everyone = [...sceneAgents, ...sceneFleets.map(fleetAgent), ...others];
   return {
@@ -142,9 +154,9 @@ export function sessionsTree(input: SessionsInput): SessionsTree {
     allFleets: sceneFleets.length,
     others: shownOthers,
     shown: sections.reduce((n, s) => n + s.agents.length, 0) + fleets.length + shownOthers.length,
-    counts: filterCounts(everyone),
-    active: tallyAgents(everyone.map((a) => a.id), nodes, input.statuses, input.activities).active,
-    total: everyone.length,
+    counts: filterCounts(withSubagents(everyone)),
+    active: tallyAgents(everyone.map((a) => a.id), nodes, input.statuses, input.activities, input.subagents).active,
+    total: withSubagents(everyone).length,
   };
 }
 
@@ -155,7 +167,7 @@ export interface ElsewhereProject {
   rows: SessionRow[];
 }
 
-export interface ElsewhereInput extends Pick<SessionsInput, "workspaces" | "nodes" | "isClosed" | "statuses" | "activities" | "filter" | "query"> {
+export interface ElsewhereInput extends Pick<SessionsInput, "workspaces" | "nodes" | "isClosed" | "statuses" | "activities" | "subagents" | "filter" | "query"> {
   /** Every project, in the picker's order. */
   projects: readonly Project[];
   openProjectId: string | null;
@@ -207,14 +219,14 @@ export function elsewhereProjects(input: ElsewhereInput): Elsewhere {
   for (const project of input.projects) {
     const own = byProject.get(project.id);
     if (!own) continue;
-    const live = tallyAgents(own.map((r) => r.id), nodes, input.statuses, input.activities).active;
+    const live = tallyAgents(own.map((r) => r.id), nodes, input.statuses, input.activities, input.subagents).active;
     if (live === 0) continue;
     active += live;
     // Its canvases go unnamed: another project's tabs are not read, the project's name stands for them.
     const rows = own.map((r): SessionRow => ({ ...r, workspaceName: project.name }));
     everyone.push(...rows);
-    const shown = rows.filter((r) => inFilter(r, filter) && (has(project.name) || has(r.name) || has(AGENTS[r.agent]?.label)));
+    const shown = rows.flatMap((r) => narrowed(r, filter, (a) => has(project.name) || has(a.name) || has(AGENTS[a.agent]?.label)) ?? []);
     if (shown.length > 0) projects.push({ id: project.id, name: project.name, rows: shown.sort((a, b) => RANK[a.state] - RANK[b.state] || a.name.localeCompare(b.name)) });
   }
-  return { projects, counts: filterCounts(everyone), active, total: everyone.length, unplaced };
+  return { projects, counts: filterCounts(withSubagents(everyone)), active, total: withSubagents(everyone).length, unplaced };
 }
