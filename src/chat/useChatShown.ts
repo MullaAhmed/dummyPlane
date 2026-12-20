@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo } from "react";
+import { useDeferredValue, useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import { approvalText } from "@/engine/approvalText";
 import { answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "@/engine/chatAnswers";
@@ -7,11 +7,14 @@ import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
 import { answerChat, discardUnsent, retryChat, sendAgain, sendDraft, stopChat } from "@/engine/chatSession";
 import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
 import { rewindable, stepFailed, waitingOn } from "@/engine/chatView";
+import { turnsOf } from "@/engine/code/changes";
 import { chatPhase, emptyChat, pendingApprovals, queuedMessages, type ChatState } from "@/engine/reducer";
 import { readStill, wordsOf } from "@/engine/stillChat";
 import type { TerminalPayload } from "@/nodes/types";
+import { openBeside } from "./beside/besideStore";
 import { closeCards } from "./closeCards";
 import type { ChatActions, ChatShown, LiveWords, RequestOutcome, ShownApproval } from "./shown";
+import { turnLines } from "./turnLines";
 
 /** How a request ended: one let go unanswered (its run stopped) is neither allowed nor denied. */
 export function requestOutcome(chat: ChatState, requestId: string): RequestOutcome {
@@ -49,6 +52,8 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   const link = useChatLink(nodeId);
   const draft = useChatDraft(nodeId);
   const files = useChatFiles(nodeId);
+  const linesBefore = useRef<ReturnType<typeof turnLines>>(undefined);
+  const lines = useMemo(() => (linesBefore.current = turnLines(rows, turnsOf(chat), linesBefore.current)), [rows, chat]);
   const threadId = payload.engine?.threadId ?? "";
   // After the letter itself is drawn: in a long chat, every message of the person's is drawn again for the first one.
   const writes = useDeferredValue(draft.trim() !== "" || files.length > 0);
@@ -69,7 +74,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
       errors: chat.errors,
     };
   }, [chat, threadId, writes]);
-  return { name, link, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", ...facts };
+  return { name, link, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", turnLines: lines, ...facts };
 }
 
 /** What the chat's parts ask for, sent to the engine. The same object for as long as the chat's node and payload are. */
@@ -96,6 +101,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
         return done;
       },
       openStep: (stepId) => showStep(nodeId, stepId),
+      openTurn: (turn) => openBeside(nodeId, "changes", turn),
       retry: () => retryChat(nodeId, payload),
       close: () => closeCards([nodeId]),
       queue: {

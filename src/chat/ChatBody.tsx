@@ -58,6 +58,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
             outcomeOf={shown.outcomeOf}
             stepFailed={shown.stepFailed}
             canGoBack={shown.canGoBack}
+            turnLines={shown.turnLines}
             actions={actions}
             scrollRef={scrollRef}
             roomy={roomy}
@@ -103,10 +104,10 @@ const Asks = memo(function Asks({ approvals, questions, secrets, actions }: Pick
   return null;
 });
 
-type ConversationProps = Pick<ChatShown, "name" | "folder" | "rows" | "words" | "phase" | "errors" | "outcomeOf" | "stepFailed" | "canGoBack"> & Required<Pick<ChatBodyProps, "actions" | "roomy">> & Pick<ChatBodyProps, "scrollRef">;
+type ConversationProps = Pick<ChatShown, "name" | "folder" | "rows" | "words" | "phase" | "errors" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines"> & Required<Pick<ChatBodyProps, "actions" | "roomy">> & Pick<ChatBodyProps, "scrollRef">;
 
 /** The conversation in its scroll. It takes what it draws one by one, not the chat whole: a letter typed in the field draws none of it again. */
-const Conversation = memo(function Conversation({ name, folder, rows, words, phase, errors, outcomeOf, stepFailed, canGoBack, actions, scrollRef, roomy }: ConversationProps) {
+const Conversation = memo(function Conversation({ name, folder, rows, words, phase, errors, outcomeOf, stepFailed, canGoBack, turnLines, actions, scrollRef, roomy }: ConversationProps) {
   const t = useMessages(chatMessages);
   const own = useRef<HTMLDivElement>(null);
   const box = scrollRef ?? own;
@@ -173,6 +174,8 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
                 outcomeOf={outcomeOf}
                 stepFailed={stepFailed}
                 canGoBack={canGoBack}
+                turnLines={turnLines}
+                openTurn={actions.openTurn}
                 openStep={actions.openStep}
                 sendAgain={actions.sendAgain}
                 discard={actions.discard}

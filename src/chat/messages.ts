@@ -46,6 +46,7 @@ export const chatMessages = defineMessages({
     earlier: (count: number) => `Show ${plural(count, "earlier step", "earlier steps")}`,
   },
   agents: { label: "Sub-agents", running: "Working", done: "Done", failed: "Failed", untitled: "Sub-agent" },
+  changed: (files: number) => `${plural(files, "file", "files")} changed`,
   plan: { label: "Plan", progress: (done: number, all: number) => `${done} of ${all}`, todo: "to do", doing: "under way", done: "done" },
   /** The record of a request, where it was asked. */
   request: {
