@@ -28,6 +28,7 @@ import { isCanvas, useWorkspaces, workspacesStore, type Workspace } from "@/stor
 import { openChatView } from "../chatViewStore";
 import { closeCardsOf } from "../closeCards";
 import { chatSections, stateSince, type ChatCardFacts, type ListedRow } from "./listView";
+import { rowPulls } from "./rowPull";
 import { chatListMessages } from "./messages";
 import type { ChatListActions, ChatListShown, FoundChats } from "./shown";
 
@@ -120,6 +121,7 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
   const now = useListNow(here);
   const list = useMemo(() => chatSections(here, { now, openId, settledShown }, cards), [here, now, openId, settledShown, cards]);
   const { hits, state } = useMessageSearch(query);
+  const pulls = useMemo(() => rowPulls({ ...shell.archived, ...shell.records }), [shell.records, shell.archived]);
 
   const shown = useMemo((): ChatListShown => {
     const row = (chat: ListChat): ListedRow => ({ chat, card: cards[chat.id], status: chatStatus(chat), unread: isUnread(chat, now), at: stateSince(chat, now) });
@@ -145,8 +147,9 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
       chatOf: (id) => byId[id],
       menuOf: (ids) => menuFor(ids.flatMap((id) => byId[id] ?? []), { now, groupsOn: true }),
       cardsOf: (ids) => ids.filter((id) => cards[id]).length,
+      pulls,
     };
-  }, [list, now, openId, shell.sequence, query, hits, state, archive, isHere, here, byId, cards]);
+  }, [list, now, openId, shell.sequence, query, hits, state, archive, isHere, here, byId, cards, pulls]);
 
   const latest = useRef(cards);
   latest.current = cards;

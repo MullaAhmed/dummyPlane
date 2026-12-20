@@ -13,12 +13,13 @@ import { IconButton } from "@/shell/buttons";
 import { ChatMenuItems, MENU_ICONS, SnoozeItems, type MenuActions } from "./ChatListMenu";
 import type { ListedRow } from "./listView";
 import { chatListMessages } from "./messages";
+import { PullMark } from "./PullMark";
 import type { ChatListShown } from "./shown";
 import { dotOf, rowTime, stateWord, titleOf } from "./words";
 
 export interface RowProps extends MenuActions {
   row: ListedRow;
-  shown: Pick<ChatListShown, "now" | "openId" | "tags" | "groups" | "chatOf" | "menuOf">;
+  shown: Pick<ChatListShown, "now" | "openId" | "tags" | "groups" | "chatOf" | "menuOf" | "pulls">;
   /** Some chats are picked: each row then shows its box. */
   picking: boolean;
   picked: boolean;
@@ -49,6 +50,7 @@ export function ChatListRow({ row, shown, picking, picked, press, pick, namesGro
   const snoozed = isSnoozed(chat, now);
   const Rest = chat.archivedAt ? Archive : snoozed ? Moon : chat.settled && chat.pinnedAt === null ? CircleCheck : null;
   const title = titleOf(chat);
+  const pull = shown.pulls?.[chat.id];
   const items = shown.menuOf([chat.id]);
   const quick = items.filter((item) => QUICK.includes(item.id) && item.disabled === null);
   const snooze = items.find((item) => item.id === "snooze" && item.disabled === null);
@@ -88,6 +90,7 @@ export function ChatListRow({ row, shown, picking, picked, press, pick, namesGro
             <Marked text={title} ranges={ranges} />
           </span>
           {Rest && card && <span className="shrink-0 text-xs text-dp-text-3">{card.name}</span>}
+          {Rest && pull && <PullMark pull={pull} />}
           <span className={cn("ml-auto shrink-0 text-xs text-dp-text-2", aside)}>
             <Figures text={rowTime(row, now)} />
           </span>
@@ -100,10 +103,15 @@ export function ChatListRow({ row, shown, picking, picked, press, pick, namesGro
             <span data-chat-state="" className={cn("truncate", status === "approval" || status === "question" ? "text-dp-wait" : status === "failed" && "text-dp-danger")}>
               {card ? `${card.name} · ${word}` : word}
             </span>
-            {(card?.column || (namesGroup && chat.group)) && (
-              <span className={cn("ml-auto flex max-w-32 shrink-0 items-center gap-1", aside)}>
-                {namesGroup && chat.group ? <Layers aria-hidden className="size-3 shrink-0" /> : <SquareKanban aria-hidden className="size-3 shrink-0" />}
-                <span className="truncate">{namesGroup && chat.group ? chat.group.name : card?.column}</span>
+            {(pull || card?.column || (namesGroup && chat.group)) && (
+              <span className={cn("ml-auto flex shrink-0 items-center gap-2", aside)}>
+                {pull && <PullMark pull={pull} word />}
+                {(card?.column || (namesGroup && chat.group)) && (
+                  <span className={cn("flex items-center gap-1", pull ? "max-w-20" : "max-w-32")}>
+                    {namesGroup && chat.group ? <Layers aria-hidden className="size-3 shrink-0" /> : <SquareKanban aria-hidden className="size-3 shrink-0" />}
+                    <span className="truncate">{namesGroup && chat.group ? chat.group.name : card?.column}</span>
+                  </span>
+                )}
               </span>
             )}
           </span>
