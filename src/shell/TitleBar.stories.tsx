@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { EXAMPLE_AGENTS, EXAMPLE_GROUPS, LONG_TEXT, exampleProjects, withFixtures } from "@sb/fixtures";
-import { ELSEWHERE, SHELL_WORKSPACES, seedElsewhere, seedUsage } from "@sb/fixtures/shell";
+import { ELSEWHERE, MANY_WORKSPACES, SHELL_WORKSPACES, seedElsewhere, seedUsage } from "@sb/fixtures/shell";
 import { updatesStore } from "@/app/updates";
-import { BARS_GAP } from "./layout";
+import { workspacesStore } from "@/store/workspaces";
 import { ProjectPicker } from "./ProjectPicker";
 import { SearchField } from "./SearchField";
 import { TitleBar } from "./TitleBar";
@@ -14,7 +14,7 @@ import { WorkspaceTabs } from "./WorkspaceTabs";
 
 const APP_NAME = <span className="text-(length:--text-ui) font-medium text-dp-text">dummyPlane</span>;
 
-/** The bar as a project's view fills it. */
+/** The one floating bar as a project's view fills it: the project, its workspaces' tabs, the search, the usage. */
 function ProjectBar() {
   return (
     <TitleBar
@@ -24,6 +24,7 @@ function ProjectBar() {
           <WaitingElsewhere />
         </>
       }
+      tabs={<WorkspaceTabs />}
       center={<SearchField />}
       trailing={
         <>
@@ -51,7 +52,13 @@ type Story = StoryObj<typeof meta>;
 /** The app's name alone, as the start-up and crash screens have it: logo, name, window buttons, in a floating rounded bar. */
 export const AppName: Story = {};
 
-/** A project open: picker, search, usage, the count of agents working. */
+/** At home, no project open: no tabs, the search in the middle of the bar. */
+export const Home: Story = {
+  args: { center: <SearchField /> },
+  parameters: withFixtures({ projects: exampleProjects(), open: null }),
+};
+
+/** A project open: picker, its tabs as pills, search, usage, the count of agents working. */
 export const Project: Story = {
   render: () => <ProjectBar />,
   parameters: withFixtures({ ...world, apply: () => seedUsage() }),
@@ -70,23 +77,10 @@ export const EveryChip: Story = {
   }),
 };
 
-/** The two floating bars, as the project view stacks them: the title bar, then the tabs, only as wide as they are. */
-export const WithTabs: Story = {
-  render: () => (
-    <>
-      <ProjectBar />
-      <div style={{ paddingTop: BARS_GAP }}>
-        <WorkspaceTabs />
-      </div>
-    </>
-  ),
-  parameters: withFixtures({ ...world, apply: () => seedUsage() }),
-};
+/** The bar over a picture: a frosted pane, the picture showing round it. */
+export const OverPicture: Story = { ...Project, globals: { ground: "aurora" } };
 
-/** The two bars over a picture: frosted panes, the picture showing round and between them. */
-export const OverPicture: Story = { ...WithTabs, globals: { ground: "aurora" } };
-
-/** At the window's 960 px minimum with an update waiting: the window buttons never move; the search field is squeezed to a sliver, and today its icon and keycap spill under the update chip. */
+/** At the window's 960 px minimum with an update waiting: the search gives way first, then the tabs; the window buttons never move. */
 export const NarrowWindow: Story = {
   render: () => (
     <div style={{ width: 960 }}>
@@ -98,6 +92,19 @@ export const NarrowWindow: Story = {
     apply: () => {
       seedUsage({ claude: { session: 92, week: 74, fable: 40 } });
       updatesStore.setState({ available: { version: "0.10.0", notes: "" } });
+    },
+  }),
+};
+
+/** More workspaces than the bar holds: the search is its icon, the tabs scroll to the one on screen, a menu says how many are out of sight. */
+export const ManyTabs: Story = {
+  render: () => <ProjectBar />,
+  parameters: withFixtures({
+    ...world,
+    workspaces: MANY_WORKSPACES,
+    apply: () => {
+      seedUsage();
+      workspacesStore.setState({ activeId: "w-6" });
     },
   }),
 };

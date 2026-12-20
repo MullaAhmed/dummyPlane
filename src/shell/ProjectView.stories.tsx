@@ -21,14 +21,14 @@ const view = (patch: Fixtures = {}) => withFixtures({ ...exampleWorld(), ...patc
 const meta = {
   title: "Shell/ProjectView",
   component: ProjectView,
-  // The whole window: it brings its own ground, bars and rails.
+  // The whole window: it brings its own ground, bar and rails.
   parameters: { ground: "none", docs: { story: { height: "800px" } } },
 } satisfies Meta<typeof ProjectView>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** A project open on an empty canvas: the bars, the rails, the Agents panel, the command bar, the zoom. */
+/** A project open on an empty canvas: the floating bar with its tabs, the rails, the Agents dropdown, the command bar, the zoom. */
 export const EmptyCanvas: Story = {
   parameters: view({ agents: [], groups: [], ipc: { git_status: { branch: "main", changed: 7 } }, apply: () => seedUsage() }),
 };
@@ -57,7 +57,7 @@ const grouped = () => {
   return { agents, scene: { ...scene, elementsJson: JSON.stringify(elements), appStateJson: JSON.stringify({ scrollX: 80, scrollY: 140, zoom: { value: 0.5 } }) }, ids };
 };
 
-/** Over a picture: the floating bars, the capsule rails, the sidebar, a group's frost and its terminals', all glass. */
+/** Over a picture: the floating bar, the capsule rails, the Agents dropdown, a group's frost and its terminals', all glass. */
 export const OverPicture: Story = {
   globals: { ground: "aurora" },
   parameters: view({

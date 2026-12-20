@@ -3,6 +3,7 @@ import { fireEvent, screen, userEvent, within } from "storybook/test";
 import { EXAMPLE_AGENTS, EXAMPLE_GROUPS, EXAMPLE_WORKSPACES, LONG_TEXT, exampleProjects, withFixtures } from "@sb/fixtures";
 import { MANY_WORKSPACES, SHELL_WORKSPACES } from "@sb/fixtures/shell";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
+import { TITLE_BAR_HEIGHT } from "./layout";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 
 const tabs = (workspaces: Workspace[], activeId = workspaces[0].id) =>
@@ -14,10 +15,20 @@ const tabs = (workspaces: Workspace[], activeId = workspaces[0].id) =>
     apply: () => workspacesStore.setState({ activeId }),
   });
 
+/** The tabs stand in the title bar (TitleBar): a bar of its height around them. */
+function InBar({ width }: { width?: number }) {
+  return (
+    <div className="dp-glass-strong flex w-max max-w-full rounded-full px-2" style={{ height: TITLE_BAR_HEIGHT, width }}>
+      <WorkspaceTabs />
+    </div>
+  );
+}
+
 const meta = {
   title: "Shell/WorkspaceTabs",
   component: WorkspaceTabs,
-  parameters: { pad: 0, docs: { story: { height: "100px" } }, ...tabs(SHELL_WORKSPACES) },
+  render: () => <InBar />,
+  parameters: { docs: { story: { height: "110px" } }, ...tabs(SHELL_WORKSPACES) },
 } satisfies Meta<typeof WorkspaceTabs>;
 
 export default meta;
@@ -35,14 +46,20 @@ export const OutputActive: Story = { parameters: tabs(SHELL_WORKSPACES, "w-outpu
 /** The project's one canvas: it cannot be deleted, so it has no ✕. */
 export const OneCanvas: Story = { parameters: tabs(EXAMPLE_WORKSPACES) };
 
-/** More tabs than the row holds: it scrolls by the wheel, the cut edge fades, "+" stays in reach. */
+/** More tabs than the row holds: it scrolls by the wheel, the cut edge fades, a menu says how many are out of sight, "+" stays in reach. */
 export const Overflowing: Story = {
-  render: () => (
-    <div style={{ width: 640 }}>
-      <WorkspaceTabs />
-    </div>
-  ),
+  render: () => <InBar width={640} />,
   parameters: tabs(MANY_WORKSPACES, "w-6"),
+};
+
+/** The menu of every workspace: a tick on the one on screen, a click picks one. */
+export const AllTabsMenu: Story = {
+  render: () => <InBar width={480} />,
+  parameters: { docs: { story: { height: "480px" } }, ...tabs(MANY_WORKSPACES, "w-6") },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: /out of sight/ }));
+    await screen.findByRole("menu");
+  },
 };
 
 /** A long name and a long folder: both cut. */

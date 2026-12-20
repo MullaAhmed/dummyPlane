@@ -8,7 +8,7 @@ const inMode = (mode: "zen" | "reading" | null) => withFixtures({ apply: () => s
 const meta = {
   title: "Shell/ModeExit",
   component: ModeExit,
-  // It stands at the top right of the project view, under the bars.
+  // It stands at the top right of the project view, under the bar.
   render: () => (
     <div className="relative h-40 w-full">
       <ModeExit />

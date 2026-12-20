@@ -29,7 +29,7 @@ export const Alone: Story = {
     <div className="p-6">
       <Compare mockup={`${mockups}/02-agents-panel-crop.png`} height={604}>
         {/* The lane's own offsets, cancelled: the panel stands at the top of its box, as tall as it. */}
-        <div className="relative h-full w-[356px] [&>aside]:top-0! [&>aside]:right-[10px]! [&>aside]:h-full!">
+        <div className="relative h-full w-[356px] [&>aside]:top-0! [&>aside]:right-[10px]! [&>aside]:max-h-full!">
           <AgentsPanel />
         </div>
       </Compare>

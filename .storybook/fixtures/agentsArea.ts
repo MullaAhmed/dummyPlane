@@ -14,9 +14,6 @@ import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { seedAgents, type AgentSeed } from "./agents";
 import { PROJECT_ID, WORKSPACE_ID } from "./names";
-import { EXAMPLE_WORKSPACES } from "./projects";
-import { workspaceProjectsStore } from "@/store/workspaceProjects";
-import type { Workspace } from "@/store/workspaces";
 
 /* What the agents, autonomy, notifications and accounts stories stand on, past the shared fixtures. */
 
@@ -162,32 +159,12 @@ export async function type(selector: string, keys: string) {
   await userEvent.keyboard(keys);
 }
 
-/* ---------- The sessions sidebar: agents outside the canvas on screen ---------- */
+/* ---------- The Agents dropdown: agents on a canvas not on screen ---------- */
 
-/** The one canvas of each project not on screen, by name: the sidebar's rows of that project say it. */
-export const OTHER_CANVASES: Record<string, string> = { "p-dummyplane": "Planning", "p-dummyindex": "Parsers" };
-
-export const canvasOfProject = (projectId: string) => `w-of-${projectId}`;
-
-/**
- * `list_workspaces` for a sidebar: the open project's tabs, another project's canvas. The sidebar reads another
- * project's tabs once a page, so every story answers it the same.
- */
-export const tabsByProject = (open: readonly Workspace[] = EXAMPLE_WORKSPACES) => ({
-  list_workspaces: ({ projectId }: Record<string, unknown>) =>
-    projectId === PROJECT_ID
-      ? open
-      : [{ id: canvasOfProject(projectId as string), projectId, name: OTHER_CANVASES[projectId as string], position: 0, pantheon: null, kind: "canvas", folder: null }],
-});
-
-/**
- * Agents on a canvas not on screen: another canvas of the open project (its id), or another project's
- * (`canvasOfProject`, with the project's id). Only those whose process runs show for another project.
- */
-export function seedSessions(agents: readonly AgentSeed[], workspaceId: string, projectId?: string) {
+/** Agents on another canvas of the open project (a workspace's id): nodes and states, none of them on the scene. */
+export function seedSessions(agents: readonly AgentSeed[], workspaceId: string) {
   const onScreen = canvasStore.getState().nodeIds;
   seedAgents(agents);
   canvasStore.setState({ nodeIds: onScreen });
   nodesStore.setState((s) => ({ nodes: { ...s.nodes, ...Object.fromEntries(agents.map((a) => [a.id, { ...s.nodes[a.id]!, workspaceId }])) } }));
-  if (projectId) workspaceProjectsStore.setState((s) => ({ projectOf: { ...s.projectOf, [workspaceId]: projectId } }));
 }
