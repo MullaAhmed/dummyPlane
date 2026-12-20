@@ -4,7 +4,7 @@ import { defineMessages } from "@/i18n";
 export const freshMessages = defineMessages({
   menu: "New chat in a worktree…",
   title: "New chat in a worktree",
-  body: "It works in a folder and on a branch of its own, apart from your files",
+  body: "It works in a folder and on a branch of its own",
   about: "What is it for?",
   aboutHint: "Names the chat and its branch",
   example: "Fix the sign-in page",
