@@ -4,12 +4,13 @@
  * (`access.reach.test.ts` holds it).
  */
 import { useEffect, useRef, useState } from "react";
+import { useStore } from "zustand";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { readAgentBrowser, setAgentBrowser } from "@/engine/browser/access";
 import { ensureProject } from "@/engine/engine";
 import { engineLink } from "@/engine/link";
-import { wantChatList } from "@/engine/roster";
+import { shellStore, wantChatList } from "@/engine/roster";
 import { useMessages } from "@/i18n";
 import { logError } from "@/lib/errorToast";
 import { AccentButton, QuietButton } from "@/shell/buttons";
@@ -23,6 +24,7 @@ import { useEngineLink, useEngineProject, useProjectFolder } from "./useEngine";
 function useSwitch(folder: string | null) {
   const link = useEngineLink();
   const projectId = useEngineProject(folder);
+  const listed = useStore(shellStore, (s) => s.shell.sequence >= 0);
   const said = useAccess(projectId);
   const [failed, setFailed] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -43,7 +45,7 @@ function useSwitch(folder: string | null) {
     connected,
     projectId,
     // A project the engine does not know yet has no switch of its own: agents are refused there.
-    on: connected && folder !== null ? (projectId === null ? false : said) : undefined,
+    on: connected && listed && folder !== null ? (projectId === null ? false : said) : undefined,
     busy,
     failed,
     /** Runs one change the person asked for; on a failure the switch shows what the engine then says. */
@@ -190,7 +192,7 @@ export function AgentAccessSetting() {
         data-setting="agent-browser"
         label={t.row}
         labels={false}
-        hint={sw.on === undefined ? `${t.cannot(project.name)}. ${t.afterChat}` : sw.on ? t.can(project.name) : t.cannot(project.name)}
+        hint={sw.on === undefined ? t.afterChat : sw.on ? t.can(project.name) : t.cannot(project.name)}
         control={({ describedBy }) => <SwitchButton name={project.name} sw={sw} describedBy={describedBy} />}
       />
       {sw.failed !== undefined && <InlineProblem place="band" title={t.failed} error={sw.failed} />}

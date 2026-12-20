@@ -31,7 +31,8 @@ export default function BrowserNode({ nodeId }: { nodeId: string }) {
   const payload = record?.kind === "browser" ? record.payload : null;
   const chat = useNodes((s) => (payload ? terminalOf(s.nodes[payload.chatId]) : undefined));
   const selected = useCanvas((s) => s.view.selectedIds.includes(nodeId));
-  const zoom = useCanvas((s) => s.view.zoom);
+  // In quarter steps: the picture's size is asked in steps anyway, and a zoom under way draws nothing again.
+  const zoom = useCanvas((s) => Math.ceil(s.view.zoom * 4) / 4);
   const far = useStore(farStore, (s) => s.far);
   // The chat view stands over the canvas, which stays mounted under it.
   const covered = useChatView((s) => s.open);
@@ -54,7 +55,7 @@ export default function BrowserNode({ nodeId }: { nodeId: string }) {
       <NodeHeader>
         <Globe aria-hidden className="size-4 shrink-0 text-dp-text-2" />
         <span data-node-title className="flex min-w-0 items-baseline gap-2">
-          <span className="min-w-0 truncate dp-chrome-name font-medium text-dp-text">{title}</span>
+          {!far && <span className="min-w-0 truncate dp-chrome-name font-medium text-dp-text">{title}</span>}
           {chatName && <span className="min-w-0 shrink-[9999] truncate dp-chrome-text text-dp-text-2">{t.of(chatName)}</span>}
         </span>
         <NodeHeaderEnd>
