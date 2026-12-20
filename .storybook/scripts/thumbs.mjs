@@ -75,24 +75,35 @@ const send = (method, params = {}, sessionId, patience = 20000) => new Promise((
   ws.send(JSON.stringify({ id, method, params, sessionId }));
 });
 
-/** What the story draws, on screen: the box around all that paints, without the ground it stands on. */
+/** What the story draws, on screen: the box around all that paints, without the ground it stands on; of a dialog, the
+ *  dialog alone, without the page it dims. */
 const BOX = `(() => {
   const root = document.querySelector("#storybook-root");
   if (!root || document.body.classList.contains("sb-show-errordisplay")) return null;
   const ground = root.querySelector(":scope > .dp-ambient");
   const own = (el) => el === ground || el.parentElement === ground || el.closest("[data-sonner-toaster]:empty, #storybook-docs, .sb-wrapper, .sb-preparing-story, .sb-preparing-docs");
+  const dialog = [...document.querySelectorAll("[role=dialog], [role=alertdialog]")].find((el) => el.checkVisibility() && getComputedStyle(el).position === "fixed");
   let box = null;
   const add = (r) => {
     const x = Math.max(0, r.left), y = Math.max(0, r.top), right = Math.min(innerWidth, r.right), bottom = Math.min(innerHeight, r.bottom);
     if (right - x < 2 || bottom - y < 2) return;
     box = box ? { x: Math.min(box.x, x), y: Math.min(box.y, y), right: Math.max(box.right, right), bottom: Math.max(box.bottom, bottom) } : { x, y, right, bottom };
   };
-  for (const el of document.body.querySelectorAll("*")) {
+  if (dialog) add(dialog.getBoundingClientRect());
+  else for (const el of document.body.querySelectorAll("*")) {
     if (own(el) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|LINK)$/.test(el.tagName)) continue;
     if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const css = getComputedStyle(el);
-    const paints = /^(svg|img|canvas|input|textarea|video|iframe)$/i.test(el.tagName) || css.backgroundImage !== "none" || !/^(rgba\\(0, 0, 0, 0\\)|transparent)$/.test(css.backgroundColor) || parseFloat(css.borderTopWidth) > 0 && css.borderTopStyle !== "none" || [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim());
+    const paints = /^(svg|img|canvas|input|textarea|video|iframe)$/i.test(el.tagName) || css.backgroundImage !== "none" || !/^(rgba\\(0, 0, 0, 0\\)|transparent)$/.test(css.backgroundColor) || parseFloat(css.borderTopWidth) > 0 && css.borderTopStyle !== "none";
     if (paints) add(el.getBoundingClientRect());
+    // Words take the room they fill, not their line's.
+    for (const text of el.childNodes) {
+      if (text.nodeType !== 3 || !text.data.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const words = range.getBoundingClientRect(), line = el.getBoundingClientRect();
+      add({ left: Math.max(words.left, line.left), top: words.top, right: Math.min(words.right, line.right), bottom: words.bottom });
+    }
   }
   return box && { x: box.x, y: box.y, width: box.right - box.x, height: box.bottom - box.y };
 })()`;

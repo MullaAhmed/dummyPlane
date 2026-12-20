@@ -8,7 +8,10 @@
   }
 
   /* The sidebar's selected row, filled as the app fills one. */
-  .sidebar-item[data-selected="true"] {
+  .sidebar-item[data-selected="true"],
+  .sidebar-item[data-selected="true"]::before,
+  .sidebar-item[data-selected="true"] button {
     background: #2b2d34 !important;
+    border-radius: 6px;
   }
 </style>

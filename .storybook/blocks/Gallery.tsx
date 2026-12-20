@@ -65,7 +65,7 @@ function Card({ component, thumb }: { component: Component; thumb?: Thumb }) {
     >
       <span className={cn("flex h-48 justify-center overflow-hidden bg-dp-canvas px-3", thumb?.cut ? "items-end pt-3" : "items-center py-3")}>
         {thumb ? (
-          <img src={`./thumbs/${thumb.file}`} alt="" loading="lazy" decoding="async" width={thumb.width} height={thumb.height} className="block h-auto max-h-full w-auto max-w-full object-contain" />
+          <img src={`./thumbs/${thumb.file}`} alt="" loading="lazy" decoding="async" style={{ width: thumb.width, aspectRatio: `${thumb.width} / ${thumb.height}` }} className="block max-h-full max-w-full object-contain object-bottom" />
         ) : (
           <span className="text-xs text-dp-text-3">No picture yet</span>
         )}
