@@ -259,6 +259,8 @@ describe("the sections", () => {
     seed(note("old", "success", "Alan · Done", "w2", { plane: { projectId: "p1", workspaceId: "w2", nodeId: "alan", projectName: "Alpha", workspaceName: "Second" } }));
     await open();
     expect(headings()).toEqual(["With the Decider1"]);
+    // What the live row stands in place of is not counted unread.
+    expect(bell().querySelector("[data-pip]")).toBeNull();
     expect(rows()[0].textContent).toContain("Alan · With the Decider");
     expect(rows()[0].textContent).toContain("Which parser stays?");
     // It asks nothing of the person, and is no unread news.
