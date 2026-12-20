@@ -18,5 +18,8 @@ describe("a chat out of view", () => {
     expect(css).toMatch(
       /@supports \(content-visibility: hidden\) \{\s*\.excalidraw \.excalidraw__embeddable-container\[style\*="display: none"\]:has\(\[data-chat\]\) \{\s*display: block !important;\s*content-visibility: hidden;\s*\}/,
     );
+    // Excalidraw makes its box 0 px wide meanwhile: the card holds the size it was last seen at (ChatCard.test.tsx).
+    expect(css).toMatch(/\[style\*="display: none"\] \[data-chat\] \{\s*width: var\(--dp-card-width\);\s*height: var\(--dp-card-height\);\s*\}/);
+    for (const name of ["width", "height"]) expect(css).toMatch(new RegExp(`@property --dp-card-${name} \\{\\s*syntax: "<length>";\\s*inherits: false;`));
   });
 });
