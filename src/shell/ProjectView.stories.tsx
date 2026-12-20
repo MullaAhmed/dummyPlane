@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { EXAMPLE_AGENTS, EXAMPLE_GROUPS, exampleWorld, ipcError, withFixtures, type Fixtures } from "@sb/fixtures";
-import { seedUsage } from "@sb/fixtures/shell";
+import { screenBytes } from "@sb/fixtures/nodes";
+import { SHELL_WORKSPACES, seedUsage } from "@sb/fixtures/shell";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { setLivePtys } from "@/nodes/terminal/registry";
 import { workspacesStore } from "@/store/workspaces";
@@ -53,7 +54,7 @@ const grouped = () => {
   const scene = canvasOf(ids);
   const frame = { ...createNodeElement("terminal", { x: 100, y: 180 }), id: "g-signin", type: "frame", name: "Sign-in rework", link: null, width: 1960, height: 540, customData: { dummyplane: { kind: "group", role: "backend", pantheon: "marvel" } } };
   const elements = [...(JSON.parse(scene.elementsJson) as object[]).map((e) => ({ ...e, frameId: "g-signin" })), frame];
-  return { agents, scene: { ...scene, elementsJson: JSON.stringify(elements), appStateJson: JSON.stringify({ scrollX: 20, scrollY: 20, zoom: { value: 0.5 } }) }, ids };
+  return { agents, scene: { ...scene, elementsJson: JSON.stringify(elements), appStateJson: JSON.stringify({ scrollX: 80, scrollY: 140, zoom: { value: 0.5 } }) }, ids };
 };
 
 /** Over a picture: the floating bars, the capsule rails, the sidebar, a group's frost and its terminals', all glass. */
@@ -62,7 +63,8 @@ export const OverPicture: Story = {
   parameters: view({
     agents: grouped().agents,
     groups: EXAMPLE_GROUPS.slice(0, 1),
-    ipc: { load_workspace: grouped().scene, git_status: { branch: "main", changed: 2 } },
+    workspaces: SHELL_WORKSPACES,
+    ipc: { load_workspace: grouped().scene, git_status: { branch: "main", changed: 2 }, get_scrollback: () => screenBytes() },
     apply: () => {
       setLivePtys(grouped().ids);
       seedUsage();
