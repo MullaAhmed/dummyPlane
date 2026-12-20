@@ -14,7 +14,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -23,6 +23,7 @@ use serde_json::json;
 use super::browser_guard;
 use super::delete_guard::GUARDED_TOOLS;
 use super::engine_backup;
+pub use super::engine_backup::Missed;
 use super::engine_tools;
 use super::hooks_server::CHAT_HEADER;
 use crate::process::{ProcessTree, hide_window, output_within};
@@ -137,6 +138,15 @@ pub struct EngineState {
     /// Counts the stops, under `process`: a start that finds another count than at its beginning gives up.
     stops: AtomicU64,
     chats: ChatBindings,
+    /// The last start was stopped by the chats' database: only then may the person have its files changed.
+    refused: AtomicBool,
+    /// Why no copy of the database was made, until the interface has asked, and the folder of the copies.
+    missed: Mutex<Option<(PathBuf, Missed)>>,
+}
+
+/// Where the copies of the chats' database are kept.
+fn copies_of(launch: &Launch) -> PathBuf {
+    launch.data_dir.join("engine").join("copies")
 }
 
 /// Why one attempt at a start came to nothing.
@@ -165,37 +175,93 @@ impl EngineState {
         }
         let files = Files::ready(launch)?;
         // No engine of this app's runs on the home: what it holds is copied, and kept if the engine starts on it.
-        let copies = launch.data_dir.join("engine").join("copies");
-        let mut copy = engine_backup::take(&files.home, &copies)?;
+        let copies = copies_of(launch);
+        let mut taken =
+            engine_backup::take(&files.home, &copies).map_err(|why| self.refuse(&copies, &why))?;
         let began = Instant::now();
         loop {
             match self.attempt(launch, &files, stops) {
                 Ok(info) => {
-                    if let Some(copy) = copy {
-                        engine_backup::keep(copy);
+                    self.refused.store(false, Ordering::SeqCst);
+                    if let Some(missed) = engine_backup::keep(&copies, taken) {
+                        if engine_backup::untold(&copies) {
+                            *lock(&self.missed) = Some((copies, missed));
+                        }
                     }
                     return Ok(info);
                 }
                 Err(Fault::Owned) if began.elapsed() < launch.limits.owner => {
                     // Taken while another engine had the home: it may be half written, and is never kept.
-                    copy = None;
+                    taken = Default::default();
                     std::thread::sleep(Duration::from_millis(250));
                 }
                 Err(Fault::Owned) => {
                     return Err(format!("engine-owned: {}", files.home.display()));
                 }
-                // The engine says so itself, and that a copy would do: where one is.
-                Err(Fault::Other(error)) if error.contains("is damaged") => {
-                    return Err(match engine_backup::newest(&copies) {
-                        Some(copy) => {
-                            format!("{error}\nA copy taken before is in {}", copy.display())
-                        }
-                        None => error,
-                    });
+                // The engine says so itself (0.1.16), of a database that begins as one.
+                Err(Fault::Other(error))
+                    if error.contains("is damaged or is not a SQLite database") =>
+                {
+                    let why = error.strip_prefix("engine-failed: ").unwrap_or(&error);
+                    return Err(self.refuse(&copies, why));
                 }
                 Err(Fault::Other(error)) => return Err(error),
             }
         }
+    }
+
+    /// The error of a start the chats' database stopped, as the interface reads it: when the copy on offer holds the
+    /// chats as of, in ms since 1970, or `none`.
+    fn refuse(&self, copies: &Path, why: &str) -> String {
+        self.refused.store(true, Ordering::SeqCst);
+        let copy = engine_backup::offered(copies)
+            .map_or_else(|| "none".to_string(), |offer| offer.at_ms.to_string());
+        format!("engine-damaged: copy={copy}: {why}")
+    }
+
+    /// The person's click on a refused start: the copy on offer takes the database's place, and the engine starts.
+    pub fn bring_back(&self, launch: &Launch) -> Result<EngineInfo, String> {
+        let copies = copies_of(launch);
+        self.change_database(launch, |home, aside| {
+            engine_backup::restore(home, &copies, aside)
+        })?;
+        self.start(launch).inspect_err(|error| {
+            if error.starts_with("engine-damaged:") {
+                engine_backup::tried(&copies);
+            }
+        })
+    }
+
+    /// The person's other answer: the engine starts with no chats.
+    pub fn begin_anew(&self, launch: &Launch) -> Result<EngineInfo, String> {
+        let copies = copies_of(launch);
+        self.change_database(launch, |home, aside| {
+            engine_backup::anew(home, &copies, aside)
+        })?;
+        self.start(launch)
+    }
+
+    /// Runs `change` on the database's files, with the home and the folder for what is moved aside: only after a start
+    /// they stopped, and with no engine running.
+    fn change_database(
+        &self,
+        launch: &Launch,
+        change: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+    ) -> Result<(), String> {
+        let _one = lock(&self.starting);
+        if !self.refused.load(Ordering::SeqCst) || self.running().is_some() {
+            return Err("engine-failed: the chats' database stopped no start".to_string());
+        }
+        let engine = launch.data_dir.join("engine");
+        change(&engine.join("home"), &engine.join("set-aside"))
+            .map_err(|err| format!("engine-failed: the chats' database was not changed: {err}"))
+    }
+
+    /// Why no copy was made of the chats' database, once: not again until a copy was made in between.
+    pub fn copy_missed(&self) -> Option<Missed> {
+        let (copies, missed) = lock(&self.missed).take()?;
+        engine_backup::told(&copies);
+        Some(missed)
     }
 
     /// What was said of the engine that runs, if one does.
@@ -1027,7 +1093,7 @@ mod tests {
             std::process::exit(OWNED);
         }
         if let Some(code) = told("exit=") {
-            eprintln!("its last words");
+            eprintln!("{}", told("says=").unwrap_or("its last words"));
             std::process::exit(code.parse().unwrap());
         }
         if told("chatter").is_some() {
@@ -1277,21 +1343,64 @@ mod tests {
         state.stop();
     }
 
+    /// A database of one chat where the engine keeps its own.
+    fn chats_database(dir: &Path) -> PathBuf {
+        let userdata = home_of(dir).join("userdata");
+        fs::create_dir_all(&userdata).unwrap();
+        let path = userdata.join("statev2.sqlite");
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch("CREATE TABLE chats(name TEXT)")
+            .unwrap();
+        path
+    }
+
     #[test]
-    fn an_emptied_database_with_a_copy_stops_the_start_and_says_where_the_copy_is() {
+    fn a_refused_start_is_answered_by_the_copy_or_by_beginning_anew() {
         let dir = tempfile::tempdir().unwrap();
         let state = EngineState::default();
-        let userdata = home_of(dir.path()).join("userdata");
-        fs::create_dir_all(&userdata).unwrap();
-        let database = userdata.join("statev2.sqlite");
-        fs::write(&database, b"SQLite format 3\0chats").unwrap();
+        let database = chats_database(dir.path());
+        let whole = fs::read(&database).unwrap();
         state.start(&stand_in(dir.path(), "")).unwrap();
+        // While nothing stopped a start, neither answer touches the files.
+        assert!(state.begin_anew(&stand_in(dir.path(), "")).is_err());
         state.stop();
+        assert!(state.bring_back(&stand_in(dir.path(), "")).is_err());
+        assert_eq!(fs::read(&database).unwrap(), whole);
+
         fs::write(&database, "").unwrap();
         let error = state.start(&stand_in(dir.path(), "")).unwrap_err();
-        assert!(error.contains("copies"), "{error}");
+        assert!(error.starts_with("engine-damaged: copy="), "{error}");
+        assert!(!error.contains("copy=none"), "{error}");
         assert_eq!(starts(dir.path()), 1);
-        assert_eq!(fs::read(&database).unwrap(), b"");
+        state.bring_back(&stand_in(dir.path(), "")).unwrap();
+        assert_eq!(fs::read(&database).unwrap(), whole);
+        assert_eq!(starts(dir.path()), 2);
+        state.stop();
+
+        fs::write(&database, "").unwrap();
+        assert!(state.start(&stand_in(dir.path(), "")).is_err());
+        state.begin_anew(&stand_in(dir.path(), "")).unwrap();
+        assert!(!database.exists());
+        state.stop();
+        let aside = dir.path().join("engine").join("set-aside");
+        assert_eq!(fs::read_dir(aside).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn what_the_engine_calls_damaged_is_refused_the_same_way() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        let database = chats_database(dir.path());
+        let says = "exit=1\nsays=The database at x is damaged or is not a SQLite database";
+        let error = state.start(&stand_in(dir.path(), says)).unwrap_err();
+        assert!(error.starts_with("engine-damaged: copy=none: "), "{error}");
+        // With nothing to go back to, only beginning anew answers it.
+        assert!(state.bring_back(&stand_in(dir.path(), "")).is_err());
+        assert!(database.is_file());
+        state.begin_anew(&stand_in(dir.path(), "")).unwrap();
+        assert!(!database.exists());
+        state.stop();
     }
 
     #[test]
