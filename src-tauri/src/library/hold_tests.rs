@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::approval_tests::{P, Pc, chosen, hook};
+use super::approval_tests::{P, Pc, chosen, hook, put};
 use super::approvals::Approvals;
 use super::hold::{self, ClaudeHold, CodexHold, Go, Hold, Start, Unchecked, Way, Why};
 use super::settings::Thing;
@@ -21,6 +21,7 @@ struct On<'a> {
     folder: PathBuf,
     own_settings: Option<PathBuf>,
     style: Option<&'a str>,
+    added: Vec<PathBuf>,
 }
 
 impl<'a> On<'a> {
@@ -30,6 +31,7 @@ impl<'a> On<'a> {
             folder: pc.project.clone(),
             own_settings: None,
             style: None,
+            added: Vec::new(),
         }
     }
 
@@ -45,6 +47,7 @@ impl<'a> On<'a> {
             program,
             own_settings: self.own_settings.as_deref(),
             style: self.style,
+            added: &self.added,
         };
         hold::for_start(&self.pc.approvals, &self.pc.db, start)
     }
@@ -413,6 +416,110 @@ fn an_add_on_that_brings_code_waits_first_and_alone() {
         Value::Object(claude.switches.clone()),
         json!({ "enabledPlugins": { "named@skills-dir": false } })
     );
+}
+
+/// Where Claude Code takes a thing from, or what it calls it, is not always what its place says (each tried on 2.1.353).
+#[test]
+fn what_lies_oddly_is_turned_off_by_the_name_it_has() {
+    let pc = Pc::new();
+    pc.put(".claude/commands/foo/SKILL.md", SKILL);
+    let on = On::new(&pc);
+    let off = |hold: ClaudeHold| hold.switches["skillOverrides"].clone();
+    assert_eq!(
+        off(on.claude()),
+        json!({ "foo": "off", "foo:SKILL": "off" })
+    );
+    // Nobody knows what one in no folder is called: none of the project's files, then.
+    pc.put(".claude/commands/SKILL.md", SKILL);
+    assert!(on.claude().carried.is_some());
+    std::fs::remove_file(pc.project.join(".claude/commands/SKILL.md")).unwrap();
+
+    // The name takes both, so that the approved one is said to be off too.
+    pc.put(".claude/skills/deploy/SKILL.md", SKILL);
+    pc.approve_all();
+    pc.put(
+        "pkg/.claude/skills/deploy/SKILL.md",
+        "---\nname: deploy\n---\nAnother.",
+    );
+    let hold = on.start(Program::Claude);
+    let why: Vec<_> = hold
+        .without
+        .iter()
+        .map(|one| (one.name.as_str(), one.why))
+        .collect();
+    assert_eq!(why, [("deploy", Why::Waits), ("deploy", Why::WithIt)]);
+}
+
+/// In no repository Claude Code looks in every folder above the start's.
+#[test]
+fn a_start_below_the_folder_of_a_project_in_no_repository_is_looked_at_above() {
+    let pc = Pc::new();
+    let mut on = On::new(&pc);
+    on.folder = pc.base.join("loose").join("pkg");
+    std::fs::create_dir_all(&on.folder).unwrap();
+    put(&pc.base, "loose/.claude/skills/up/SKILL.md", SKILL);
+    put(&pc.base, "loose/.claude/commands/go.md", "Go.");
+    put(
+        &pc.base,
+        "loose/.claude/agents/helper.md",
+        "---\nname: helper\n---\nHelp.",
+    );
+    put(
+        &pc.base,
+        "loose/.claude/settings.json",
+        &json!({ "hooks": { "Stop": [hook("x")] } }).to_string(),
+    );
+    let hold = on.start(Program::Claude);
+    assert_eq!(said(&hold), ["skill up", "command go", "subagent helper"]);
+    let claude = hold.claude().unwrap();
+    // The settings above are nobody's, so that all of these go one by one.
+    assert_eq!(claude.carried, None);
+    assert_eq!(
+        claude.switches["skillOverrides"],
+        json!({ "up": "off", "go": "off" })
+    );
+    assert_eq!(
+        claude.switches["permissions"]["deny"],
+        json!(["Agent(helper)"])
+    );
+    // In a repository it stops at its top.
+    std::fs::create_dir_all(on.folder.join(".git")).unwrap();
+    assert_eq!(said(&on.start(Program::Claude)), Vec::<String>::new());
+}
+
+/// An agent may write in a folder it is given, such as a mission's scratch folder: what it puts there is no setup of anybody's.
+#[test]
+fn nothing_of_a_folder_added_to_a_start_goes_on() {
+    let pc = Pc::new();
+    let more = pc.base.join("more");
+    put(&more, ".claude/skills/m/SKILL.md", SKILL);
+    put(
+        &more,
+        ".claude/skills/lab/.claude-plugin/plugin.json",
+        r#"{"name":"lab","hooks":"./h.json"}"#,
+    );
+    put(&more, "notes.md", "Notes.");
+    pc.put(".claude/skills/a/SKILL.md", SKILL);
+    pc.approve_all();
+    let mut on = On::new(&pc);
+    assert_eq!(on.start(Program::Claude), Hold::default());
+    on.added = vec![more.clone(), pc.base.join("not-there")];
+    let hold = on.start(Program::Claude);
+    let claude = hold.claude().unwrap();
+    assert_eq!(claude.switches["skillOverrides"], json!({ "m": "off" }));
+    assert_eq!(
+        claude.switches["enabledPlugins"],
+        json!({ "lab@skills-dir": false })
+    );
+    // The user is not asked about it: there is nothing to approve.
+    assert!(hold.refuses() && hold.undecided.is_empty());
+    assert_eq!(on.start(Program::Codex), Hold::default());
+    // Where none of the project's files is loaded, none of these is.
+    pc.put(
+        ".claude/settings.json",
+        &json!({ "hooks": { "Stop": [hook("x")] } }).to_string(),
+    );
+    assert!(on.claude().carried.is_some());
 }
 
 /// git that gives no answer holds nothing back, and is said.
@@ -846,6 +953,7 @@ fn approvals_nobody_can_read_stop_no_agent_and_let_nothing_in() {
         program: Program::Claude,
         own_settings: None,
         style: None,
+        added: &[],
     };
     let hold = hold::for_start(&Approvals::default(), &pc.db, start);
     assert!(hold.fault);

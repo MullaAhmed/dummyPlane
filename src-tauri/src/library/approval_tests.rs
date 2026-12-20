@@ -638,6 +638,7 @@ fn a_file_where_a_program_wants_a_folder_holds_nothing_back() {
             program,
             own_settings: None,
             style: None,
+            added: &[],
         };
         let hold = hold::for_start(&pc.approvals, &pc.db, start);
         assert!(hold.without.is_empty(), "{program:?}: {hold:?}");

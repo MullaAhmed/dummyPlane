@@ -120,6 +120,8 @@ pub struct ClaudeHold {
     pub carried: Option<Value>,
     /// The servers of `.mcp.json` that wait, which the app may otherwise pass itself.
     pub servers: BTreeSet<String>,
+    /// All of `.mcp.json` waits, as it cannot be read for what it is, or nobody could look.
+    pub no_servers: bool,
     /// The texts of the project that are then read by nobody, to be told.
     pub texts: String,
     /// The places of the settings that do not go on for their shape alone.
@@ -165,6 +167,8 @@ pub struct Start<'a> {
     pub own_settings: Option<&'a Path>,
     /// The output style this start is given by the app.
     pub style: Option<&'a str>,
+    /// The folders it is given beside its own (`--add-dir`), such as a mission's scratch folder.
+    pub added: &'a [PathBuf],
 }
 
 /// What a start goes without. It never fails: where the app cannot say what is approved, the start goes without the
@@ -174,16 +178,23 @@ pub fn for_start(approvals: &Approvals, db: &Db, start: Start) -> Hold {
     let looked = catch_unwind(AssertUnwindSafe(|| {
         let id = start.project_id.unwrap_or_default();
         let program = Some(start.program);
-        waiting::look(approvals, db, id, start.project, start.folder, program)
+        let (waiting, setup) =
+            waiting::look(approvals, db, id, start.project, start.folder, program);
+        // What an agent may write there is nobody's setup: none of it goes on.
+        let added: Vec<Unit> = (start.added.iter())
+            .filter(|_| start.program == Program::Claude)
+            .flat_map(|dir| setup::of_added(dir))
+            .collect();
+        (waiting, setup, added)
     }));
-    let Ok((waiting, setup)) = looked else {
+    let Ok((waiting, setup, added)) = looked else {
         log::error!(
             "the setup of {} could not be looked at",
             start.folder.display()
         );
         return blind(&start);
     };
-    let mut hold = of(&waiting, &setup, &start);
+    let mut hold = of(&waiting, &setup, &added, &start);
     hold.fault = !hold.is_free() && (waiting.fault || start.project_id.is_none());
     hold.unsearched = setup.unanswered && start.program == Program::Claude;
     // A fault of ours stops no agent.
@@ -207,6 +218,7 @@ fn blind(start: &Start) -> Hold {
     let way = match start.program {
         Program::Claude => {
             let mut hold = alone(start, &HashSet::new());
+            hold.no_servers = true;
             laid(&mut hold.switches, no_schedule());
             Way::Claude(hold)
         }
@@ -255,7 +267,7 @@ impl Hold {
     pub fn digest(&self) -> String {
         let claude = self
             .claude()
-            .map(|hold| json!([hold.switches, hold.carried, hold.servers]));
+            .map(|hold| json!([hold.switches, hold.carried, hold.servers, hold.no_servers]));
         let without: Vec<String> = self.without.iter().map(Without::said).collect();
         let whole = json!([claude, self.own_skills, without]);
         sha256(whole.to_string().as_bytes())[..16].to_string()
@@ -383,12 +395,13 @@ fn plain(name: &str) -> String {
     format!("\"{}\"", kept.trim())
 }
 
-fn of(waiting: &Waiting, setup: &Setup, start: &Start) -> Hold {
+fn of(waiting: &Waiting, setup: &Setup, added: &[Unit], start: &Start) -> Hold {
     let waits: Vec<&Unit> = waiting
         .waits
         .iter()
         .map(|one| &one.unit)
         .filter(|unit| unit.programs.contains(&start.program))
+        .chain(added)
         .collect();
     if waits.is_empty() {
         return Hold::default();
@@ -498,7 +511,12 @@ fn claude<'a>(waits: &[&Unit], stand: &[&'a Unit], start: &Start) -> (Way, Vec<&
     } else {
         ClaudeHold::default()
     };
+    // Two of one name, and one of them waits: the name turns off both (tried on 2.1.353).
+    let named = switches.skills.clone();
+    let agents = switches.subagents.clone();
     hold.servers = switches.servers.clone();
+    hold.no_servers =
+        (waits.iter()).any(|unit| unit.what == Thing::File && unit.path.ends_with(".mcp.json"));
     if !all {
         hold.switches = switches.settings();
     }
@@ -511,13 +529,9 @@ fn claude<'a>(waits: &[&Unit], stand: &[&'a Unit], start: &Start) -> (Way, Vec<&
         .filter(|unit| match unit.what {
             Thing::Schedule => schedule,
             Thing::Command if unit.path.ends_with(".claude/loop.md") => schedule,
-            Thing::Skill
-            | Thing::Command
-            | Thing::Subagent
-            | Thing::OutputStyle
-            | Thing::Workflow
-            | Thing::Server
-            | Thing::File => all,
+            Thing::Skill | Thing::Command => all || named.contains(&unit.name),
+            Thing::Subagent => all || agents.contains(&unit.name),
+            Thing::OutputStyle | Thing::Workflow | Thing::Server | Thing::File => all,
             Thing::Plugin | Thing::Code => all && kept_in_skills(unit),
             _ => false,
         })
@@ -574,9 +588,9 @@ fn alone(start: &Start, stands: &HashSet<(&str, &str, &str)>) -> ClaudeHold {
     ClaudeHold {
         switches,
         carried: Some(settings),
-        servers: BTreeSet::new(),
         texts: texts_for_claude(start.folder),
         odd,
+        ..ClaudeHold::default()
     }
 }
 
@@ -611,7 +625,14 @@ impl Switches {
             }
             Thing::Command => {
                 let there = format!("/commands/{}.md", unit.name.replace(':', "/"));
-                unit.path.ends_with(&there) && {
+                // A `SKILL.md` goes by the name of its folder; one in none has no name this knows.
+                let folder = unit.name.to_ascii_lowercase();
+                let of_skill = folder == "skill" || folder.ends_with(":skill");
+                let named = unit.name.len().saturating_sub(":skill".len());
+                unit.path.ends_with(&there) && !(of_skill && named == 0) && {
+                    if of_skill {
+                        self.skills.insert(unit.name[..named].to_string());
+                    }
                     self.skills.insert(unit.name.clone());
                     true
                 }

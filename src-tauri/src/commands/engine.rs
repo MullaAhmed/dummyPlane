@@ -153,7 +153,7 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
 fn hold_in(app: &AppHandle, node_id: &str, choices: Option<&Choices>, folder: &Path) -> Hold {
     let style = choices.and_then(|choices| choices.output_style.as_deref());
     let config_dir = choices.and_then(|choices| choices.config_dir.as_deref());
-    agents::hold_of(app, node_id, Agent::Claude, style, folder, config_dir)
+    agents::hold_of(app, node_id, Agent::Claude, style, folder, config_dir, &[])
 }
 
 /// Writes the kit of a chat in `folder`: the one `spec` makes, for what that folder holds as it stands.

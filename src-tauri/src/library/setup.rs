@@ -343,13 +343,7 @@ pub fn look(project: &Path, folder: &Path, keep: bool) -> Setup {
 /// `look`, with the time git has to answer (a test's own).
 pub(super) fn look_within(project: &Path, folder: &Path, keep: bool, limit: Duration) -> Setup {
     let repo = Repo::of(folder);
-    let mut scan = Scan {
-        repo: &repo,
-        files: Vec::new(),
-        known: HashMap::new(),
-        drafts: Vec::new(),
-        entry_texts: HashMap::new(),
-    };
+    let mut scan = Scan::new(&repo);
     std::thread::scope(|scope| {
         // git beside the reading of the folders: it is the slower of the two.
         let nested = scope.spawn(|| nested_skills(&repo, folder, limit));
@@ -363,6 +357,12 @@ pub(super) fn look_within(project: &Path, folder: &Path, keep: bool, limit: Dura
             }
         }
         scan.of_the_main_checkout();
+        // Outside a repository Claude Code goes on to the top of the disk (tried on 2.1.353).
+        if !repo.top.join(".git").exists() {
+            for above in folder.ancestors().skip(1).filter(|dir| !is_home(dir)) {
+                scan.of_another_folder(above);
+            }
+        }
         scan.folders(
             Thing::Skill,
             &project.join(".dummyplane").join("skills"),
@@ -379,6 +379,18 @@ pub(super) fn look_within(project: &Path, folder: &Path, keep: bool, limit: Dura
         }
         scan.finish(nested.answer, keep)
     })
+}
+
+/// What Claude Code loads of a folder a start is given beside its own (`--add-dir`): not its settings, nor its `CLAUDE.md`
+/// (tried on 2.1.353). Nothing of it is the project's, so that nobody approves it.
+pub fn of_added(dir: &Path) -> Vec<Unit> {
+    let repo = Repo {
+        roots: vec![dir.to_path_buf()],
+        top: dir.to_path_buf(),
+    };
+    let mut scan = Scan::new(&repo);
+    scan.of_another_folder(dir);
+    scan.finish(Answer::Whole, false).units
 }
 
 /// Whether a folder is the user's own, whose `.claude` and the like are no project's.
@@ -670,6 +682,10 @@ pub fn file_at(project: &Path, folder: &Path, path: &str) -> PathBuf {
     if path.starts_with(".dummyplane/") {
         return within(project, path);
     }
+    // Above what is no repository, or in a folder added to a start.
+    if Path::new(path).is_absolute() {
+        return PathBuf::from(path);
+    }
     let top = Repo::of(folder).top;
     let there = within(&top, path);
     if there.exists() {
@@ -740,7 +756,37 @@ struct Scan<'a> {
     entry_texts: HashMap<Piece, String>,
 }
 
-impl Scan<'_> {
+impl<'a> Scan<'a> {
+    fn new(repo: &'a Repo) -> Scan<'a> {
+        Scan {
+            repo,
+            files: Vec::new(),
+            known: HashMap::new(),
+            drafts: Vec::new(),
+            entry_texts: HashMap::new(),
+        }
+    }
+
+    /// The skills, commands and subagents of a folder that is none of the repository's, each by its whole path.
+    fn of_another_folder(&mut self, dir: &Path) {
+        for at in FROM_MAIN {
+            let path = within(dir, at);
+            let shown = path.to_string_lossy().replace('\\', "/");
+            self.one_of_claudes(at, &path, &shown);
+        }
+    }
+
+    /// `at`: one of `FROM_MAIN`.
+    fn one_of_claudes(&mut self, at: &str, path: &Path, shown: &str) {
+        match at {
+            ".claude/skills" => self.folders(Thing::Skill, path, shown, &[Claude]),
+            ".claude/commands" => {
+                self.each_file(Thing::Command, path, shown, &["md"], &[], &[Claude]);
+            }
+            _ => self.each_file(Thing::Subagent, path, shown, &["md"], &[], &[Claude]),
+        }
+    }
+
     fn place(&mut self, place: &Place, root: &Path, above: bool) {
         let path = within(root, place.at);
         let shown = self.repo.shown(&path);
@@ -776,14 +822,7 @@ impl Scan<'_> {
             if own {
                 continue;
             }
-            let path = within(&main, at);
-            match at {
-                ".claude/skills" => self.folders(Thing::Skill, &path, at, &[Claude]),
-                ".claude/commands" => {
-                    self.each_file(Thing::Command, &path, at, &["md"], &[], &[Claude]);
-                }
-                _ => self.each_file(Thing::Subagent, &path, at, &["md"], &[], &[Claude]),
-            }
+            self.one_of_claudes(at, &within(&main, at), at);
         }
     }
 
