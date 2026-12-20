@@ -274,6 +274,24 @@ describe.each(LAYOUTS)("the cells of a family's group arranged as %s", (layout) 
   });
 });
 
+describe("a group that holds another agent beside the family", () => {
+  /** The family with p1 in its group, an agent no one of it opened. */
+  const guest = () => {
+    const start = arrangeScene().filter((e) => !["p2", PAIR].includes(e.id));
+    return familiesSettled(edit(start, "p1", { frameId: FAMILY, x: 1700, y: 60 }));
+  };
+  it.each(LAYOUTS)("keeps the layout its own Arrange gave it (%s) when the canvas is arranged in another", (layout) => {
+    const after = arranged(guest(), layout, [FAMILY])!;
+    const size = (of: Scene) => [get(of, FAMILY).width, get(of, FAMILY).height].map(Math.round);
+    for (const other of ["row", "column", "grid"] as const) {
+      const next = arranged(after, other) ?? after;
+      expect(size(next), other).toEqual(size(after));
+      expect(arrangedLayoutOf(get(next, FAMILY))).toBe(layout);
+      expect(folded(next)).toEqual([...FINISHED]);
+    }
+  });
+});
+
 describe("an agent in no group and its quick note are one thing", () => {
   const right = (of: Scene, id: string) => get(of, id).x + get(of, id).width;
 

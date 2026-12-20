@@ -1199,9 +1199,11 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
   // group keeps the layout on its frame, for the spawn reflow to lay it out in again (./spawnTree.ts `spawnLayoutOf`). Not
   // a tree the tree laid out downward whole, nor a Manager's (its team keeps the vertical tree); and not Auto-arrange,
   // nor a group tidied by the canvas's Arrange: a tree moves whole there.
+  // A group that keeps a layout of its own is laid out in it, and in the order it kept, by every other arrange: taken for
+  // one block among the group's others, its family carried a hole where another agent stood between two of its own.
   const ownArrange = insideOne !== null && input.clearTreeMarks === true;
+  const keepsOwn = (frame: ExcalidrawElement) => !ownArrange && arrangedLayoutOf(frame) !== null;
   const withSpawner = (nodeId: string): boolean => {
-    if (!ownArrange) return true;
     const seen = new Set<string>();
     let root = nodeId;
     for (let up: string | null = nodeId; up && !seen.has(up); up = liveParent(up)) {
@@ -1213,7 +1215,7 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
   };
 
   // Inside each group in scope: every member laid out again. Not a folded group (its terminals are hidden).
-  const groupScene: GroupScene = {
+  const sceneFor = (frame: ExcalidrawElement): GroupScene => ({
     live,
     byId,
     nodeIds,
@@ -1222,20 +1224,20 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
     attachmentOf,
     loose: (e) => inFrame(e) === null,
     aspect,
-    layout,
-    withSpawner,
-    followsLayout: ownArrange,
-    keepsStripPlaces: input.keepOrder === true,
-  };
+    layout: keepsOwn(frame) ? arrangedLayoutOf(frame)! : layout,
+    withSpawner: ownArrange || keepsOwn(frame) ? withSpawner : () => true,
+    followsLayout: ownArrange || keepsOwn(frame),
+    keepsStripPlaces: input.keepOrder === true || keepsOwn(frame),
+  });
   for (const frame of tidyFrames) {
     const info = groupInfoOf(frame);
     if (!info || info.folded) continue;
     // The spawn reflow lays the group out again in the layout and the order it kept.
-    const kept = ownArrange && input.keepOrder === true && arrangedLayoutOf(frame) === layout ? arrangedOrderOf(frame) : null;
+    const kept = keepsOwn(frame) || (ownArrange && input.keepOrder === true && arrangedLayoutOf(frame) === layout) ? arrangedOrderOf(frame) : null;
     const tidy = tidyGroup(
       frame,
       live.filter((e) => e.id !== frame.id && groupFrameOf(e) === frame.id),
-      groupScene,
+      sceneFor(frame),
       kept,
     );
     if (!tidy) continue;
