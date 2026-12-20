@@ -78,9 +78,9 @@ export function ShareDialog({ projectId, sharing, onShow, onClose }: { projectId
             <Lines kind="refused" title={t.refusedTitle} lines={noteLines(notes.refused)} />
           ) : (
             <>
-              {notes && notes.leftOut.length > 0 && <Lines kind="leftOut" title={t.leftOutTitle} lines={noteLines(notes.leftOut)} />}
+              {notes && notes.leftOut.length > 0 && <Lines kind="leftOut" lines={noteLines(notes.leftOut)} />}
               {notes && notes.warned.length > 0 && <Lines kind="warned" title={t.warnedTitle} lines={noteLines(notes.warned)} />}
-              {notes && notes.needs.length > 0 && <Lines kind="needs" title={t.needsTitle} lines={noteLines(notes.needs)} />}
+              {notes && notes.needs.length > 0 && <Lines kind="needs" lines={noteLines(notes.needs)} />}
               {preview?.text && (
                 <details className="text-(length:--text-ui) text-dp-text-2">
                   <summary className="w-fit cursor-pointer rounded-sm outline-none hover:text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent/70">{t.seeFile}</summary>
@@ -119,14 +119,17 @@ export function ShareDialog({ projectId, sharing, onShow, onClose }: { projectId
   );
 }
 
-/** A titled list of what Rust says of a file; a refusal and a warning wear the warning's mark. */
-export function Lines({ kind, title, lines = [] }: { kind: "refused" | "conflict" | "warned" | "leftOut" | "needs" | "along"; title: string; lines?: string[] }) {
+/**
+ * A list of what Rust says of a file; a refusal and a warning wear the warning's mark. No title where each line says
+ * what it is by itself ("Left out, …", "Each person needs their own: …").
+ */
+export function Lines({ kind, title, lines = [] }: { kind: "refused" | "conflict" | "warned" | "leftOut" | "needs" | "along"; title?: string; lines?: string[] }) {
   const warns = kind === "refused" || kind === "conflict" || kind === "warned";
   return (
     <div data-notes={kind} className="flex gap-2">
       {warns && <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-dp-wait" />}
       <div className="flex min-w-0 flex-col gap-0.5">
-        <p className="text-(length:--text-ui) font-medium text-dp-text">{title}</p>
+        {title && <p className="text-(length:--text-ui) font-medium text-dp-text">{title}</p>}
         {lines.map((line) => (
           <p key={line} className="text-(length:--text-ui) leading-5 break-words text-dp-text-2">
             {line}

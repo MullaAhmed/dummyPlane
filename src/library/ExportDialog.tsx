@@ -51,13 +51,18 @@ export function ExportDialog({
   const key = JSON.stringify(chosen);
   useEffect(() => {
     if (nothing) return;
+    // An answer for ticks since changed is dropped: coming late, it would take the place of the one for these.
+    let alive = true;
     const timer = setTimeout(() => {
       previewExport(projectId, chosen).then(
-        (preview) => setRead({ key, preview }),
-        (error: unknown) => setRead({ key, error }),
+        (preview) => alive && setRead({ key, preview }),
+        (error: unknown) => alive && setRead({ key, error }),
       );
     }, PREVIEW_AFTER_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
     // `key` is `chosen`: the same ticks ask once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, key]);
@@ -137,9 +142,9 @@ export function ExportDialog({
             <>
               {preview.notes.refused.length > 0 && <Lines kind="refused" title={t.refusedTitle} lines={noteLines(preview.notes.refused)} />}
               {along.length > 0 && <Lines kind="along" title={t.goesAlong} lines={along.map((ref) => `${t.kind[ref.kind]} ${names.get(tickOf(ref)) ?? ref.key}`)} />}
-              {preview.notes.leftOut.length > 0 && <Lines kind="leftOut" title={t.leftOutTitle} lines={noteLines(preview.notes.leftOut)} />}
+              {preview.notes.leftOut.length > 0 && <Lines kind="leftOut" lines={noteLines(preview.notes.leftOut)} />}
               {preview.notes.warned.length > 0 && <Lines kind="warned" title={t.warnedTitle} lines={noteLines(preview.notes.warned)} />}
-              {preview.notes.needs.length > 0 && <Lines kind="needs" title={t.needsTitle} lines={noteLines(preview.notes.needs)} />}
+              {preview.notes.needs.length > 0 && <Lines kind="needs" lines={noteLines(preview.notes.needs)} />}
               {preview.size !== null && <p className="text-xs text-dp-text-2">{t.exportSize(formatSize(preview.size))}</p>}
             </>
           ) : (
