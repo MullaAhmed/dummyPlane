@@ -7,6 +7,13 @@ export interface KnownChat {
   branch: string | null;
 }
 
+/** A terminal open now: its node is saved a moment after it changes, so the app is told of it directly. */
+export interface KnownOpen {
+  node: string;
+  who: string;
+  folder: string;
+}
+
 export interface Known {
   /** Every chat, the archived too; null when they could not be read, which is not the same as none. */
   chats: KnownChat[] | null;
@@ -14,6 +21,7 @@ export interface Known {
   missions: string[];
   /** A mission is being launched: its worktrees are being made. */
   launching: boolean;
+  open: KnownOpen[];
 }
 
 type Raw = Readonly<Record<string, unknown>>;
@@ -21,10 +29,10 @@ const str = (value: unknown) => (typeof value === "string" ? value : null);
 
 /**
  * `listed`: the engine's rows of the chats in its list, null before it came. `archived`: the archived ones, null when
- * they could not be read. `slugs`: `liveSlugs`' answer.
+ * they could not be read. `slugs`: `liveSlugs`' answer. `open`: the terminals on the canvas.
  */
-export function knownFrom(listed: readonly Raw[] | null, archived: readonly Raw[] | null, slugs: string[] | "launching"): Known {
+export function knownFrom(listed: readonly Raw[] | null, archived: readonly Raw[] | null, slugs: string[] | "launching", open: KnownOpen[] = []): Known {
   const chats =
     listed && archived ? [...listed, ...archived].map((row) => ({ title: str(row.title) ?? "a chat", worktreePath: str(row.worktreePath), branch: str(row.branch) })) : null;
-  return { chats, missions: slugs === "launching" ? [] : slugs, launching: slugs === "launching" };
+  return { chats, missions: slugs === "launching" ? [] : slugs, launching: slugs === "launching", open };
 }

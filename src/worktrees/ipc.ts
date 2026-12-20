@@ -1,8 +1,10 @@
 /** What the interface calls for a project's worktrees. A new one is made with `worktreeMake` (`@/ipc/worktree`). */
 import { ensureEngine } from "@/engine/engine";
 import { shellStore } from "@/engine/roster";
+import { isClosedNode } from "@/agents/closedNode";
 import { call } from "@/ipc/invoke";
 import { liveSlugs } from "@/mission/leftovers";
+import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
 import type { BranchRef } from "./baseBranch";
 import { knownFrom, type Known } from "./known";
 import type { SetupCommand } from "./setupApproval";
@@ -67,10 +69,18 @@ export interface Ran {
   output: string;
 }
 
+/** Every terminal and chat on the canvas, whatever it is doing: each holds its folder. */
+function openNow() {
+  return Object.entries(nodesStore.getState().nodes).flatMap(([node, record]) => {
+    const folder = terminalOf(record)?.cwd;
+    return folder && !isClosedNode(node) ? [{ node, who: nodeNameOf(record) || "a terminal", folder }] : [];
+  });
+}
+
 /** Read at each question and again at the click. Never starts the engine: without its list, the chats are unread. */
 export async function knownNow(project: string): Promise<Known> {
   const { shell } = shellStore.getState();
-  if (shell.sequence < 0) return knownFrom(null, null, liveSlugs(project));
+  if (shell.sequence < 0) return knownFrom(null, null, liveSlugs(project), openNow());
   const archived = await ensureEngine()
     .then((engine) => engine.call("orchestration.getArchivedShellSnapshot", {}))
     .then((snapshot) => {
@@ -78,7 +88,7 @@ export async function knownNow(project: string): Promise<Known> {
       return Array.isArray(threads) ? (threads as Record<string, unknown>[]) : null;
     })
     .catch(() => null);
-  return knownFrom(Object.values(shellStore.getState().shell.records), archived, liveSlugs(project));
+  return knownFrom(Object.values(shellStore.getState().shell.records), archived, liveSlugs(project), openNow());
 }
 
 /** `base`: the project's base branch setting, "" for its default one. Read only. */

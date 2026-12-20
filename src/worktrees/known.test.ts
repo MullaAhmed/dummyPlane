@@ -12,5 +12,5 @@ it("tells every chat, the archived too, and says when they could not be read", (
   expect(known).toMatchObject({ missions: ["auth"], launching: false });
   expect(knownFrom(null, [], []).chats).toBeNull();
   expect(knownFrom([row], null, []).chats).toBeNull();
-  expect(knownFrom([], [], "launching")).toEqual({ chats: [], missions: [], launching: true });
+  expect(knownFrom([], [], "launching")).toEqual({ chats: [], missions: [], launching: true, open: [] });
 });
