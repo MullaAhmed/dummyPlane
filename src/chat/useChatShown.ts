@@ -9,6 +9,7 @@ import { feedInput, rewindable, stepFailed, waitingOn } from "@/engine/chatView"
 import { feedOf, type FeedRow } from "@/engine/feed";
 import { chatPhase, pendingApprovals, queuedMessages, type ChatState } from "@/engine/reducer";
 import type { TerminalPayload } from "@/nodes/types";
+import { closeCards } from "./closeCards";
 import type { ChatActions, ChatShown, RequestOutcome, ShownApproval } from "./shown";
 
 /** How a request ended: one let go unanswered (its run stopped) is neither allowed nor denied. */
@@ -89,6 +90,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       },
       openStep: (stepId) => showStep(nodeId, stepId),
       retry: () => retryChat(nodeId, payload),
+      close: () => closeCards([nodeId]),
       queue: {
         edit: (runId, text) => editQueued(nodeId, runId, text),
         remove: (runId) => removeQueued(nodeId, runId),

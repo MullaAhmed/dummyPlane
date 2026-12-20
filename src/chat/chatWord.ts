@@ -1,6 +1,7 @@
 import { stateWords } from "@/agents/messages";
 import { engineMessages } from "@/engine/messages";
 import type { PillTone } from "@/nodes/terminal/pill";
+import { chatMessages } from "./messages";
 import type { ChatShown } from "./shown";
 
 /** Where a chat stands, as its header says it, in the agents' one vocabulary (Working, Waiting, Ready, Failed) and the pill's tones. */
@@ -8,6 +9,8 @@ export function chatWord({ link, phase, approvals, questions, secrets }: Pick<Ch
   const t = engineMessages.states;
   if (link.state === "connecting" || link.state === "getting") return { label: t.starting, tone: "starting" };
   if (link.state === "reconnecting") return { label: t.reconnecting, tone: "starting" };
+  // Nothing failed: the person deleted it. The mark of what ended, as a stopped agent's.
+  if (link.state === "gone") return { label: chatMessages.link.goneWord, tone: "stopped" };
   if (link.state !== "ready") return { label: stateWords.failed, tone: "failed" };
   if (approvals.length + questions.length + secrets.length > 0) return { label: stateWords.waiting, tone: "waiting" };
   if (phase === "stopping") return { label: t.stopping, tone: "working" };

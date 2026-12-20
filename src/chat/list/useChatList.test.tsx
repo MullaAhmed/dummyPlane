@@ -50,7 +50,7 @@ function Probe() {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  mockIPC(() => undefined);
+  mockIPC((cmd) => (cmd === "load_workspace" ? { elementsJson: null, appStateJson: null, files: [], nodes: [] } : undefined));
   projectsStore.setState({ activeId: "p", projects: [{ id: "p", path: "C:/api" } as Project] });
   workspacesStore.setState({ projectId: "p", activeId: "w1", workspaces: [canvas("w1"), canvas("w2")] });
   nodesStore.setState({ nodes: {} });
@@ -77,6 +77,15 @@ it("lists the open project's chats alone, each with its card's agent", () => {
   expect(now.shown.cardsOf(["carded", "cardless"])).toBe(1);
 });
 
+it("lists the chats of a workspace that works in a folder of its own, and those with a card here whatever their folder", async () => {
+  await act(async () => workspacesStore.setState({ workspaces: [canvas("w1"), { ...canvas("w2"), folder: "C:/web" }] }));
+  expect(now.shown.list.order).toContain("elsewhere");
+  await act(async () => workspacesStore.setState({ workspaces: [canvas("w1"), canvas("w2")] }));
+  expect(now.shown.list.order).not.toContain("elsewhere");
+  await act(async () => void nodesStore.getState().create("n3", { workspaceId: "w1", kind: "terminal", payload: payload("elsewhere") }));
+  expect(now.shown.list.order).toContain("elsewhere");
+});
+
 it("opens a chat on the card it has, and places one only for a chat that has none", async () => {
   await act(async () => now.actions.open("second"));
   expect([chatViewStore.getState().nodeId, calls.openThread.mock.calls.length]).toEqual(["n2", 0]);
@@ -98,8 +107,8 @@ it("says what a change did, with Undo when there is one, and what was refused in
   const undo = vi.fn(() => Promise.resolve(done(["carded"])));
   calls.change.mockResolvedValue(done(["carded", "second"], { undo, refused: [{ id: "cardless", words: "It is running" }] }));
   await act(async () => now.actions.change(["carded", "second", "cardless"], { type: "settle" }));
-  const [title, { action }] = calls.success.mock.calls[0];
-  expect([title, action.label]).toEqual(["Settled 2 chats", "Undo"]);
+  const [title, { action, description }] = calls.success.mock.calls[0];
+  expect([title, description, action.label]).toEqual(["Settled 2 chats", "Their sessions ended. A new message brings one back", "Undo"]);
   await act(async () => action.onClick());
   expect(undo).toHaveBeenCalledOnce();
   expect(calls.error).toHaveBeenCalledExactlyOnceWith("1 chat could not be changed", { error: new Error("It is running") });
@@ -110,9 +119,11 @@ it("says what a change did, with Undo when there is one, and what was refused in
 it.each(["delete", "archive"] as const)("closes the card of a chat it could %s, on whatever canvas, and of no other", async (type) => {
   calls.change.mockResolvedValue(done(["carded", "cardless"], { refused: [] }));
   await act(async () => now.actions.change(["carded", "cardless"], { type }));
+  await vi.waitFor(() => expect(calls.removeNodes).toHaveBeenCalled());
   expect([calls.removeNodes.mock.calls, calls.removeStored.mock.calls]).toEqual([[[["n1"]]], []]);
   calls.change.mockResolvedValue(done(["second"], { refused: [{ id: "carded", words: "no" }] }));
   await act(async () => now.actions.change(["second", "carded"], { type }));
+  await vi.waitFor(() => expect(calls.removeStored).toHaveBeenCalled());
   expect([calls.removeNodes.mock.calls.length, calls.removeStored.mock.calls]).toEqual([1, [["w2", new Set(["n2"])]]]);
 });
 
