@@ -172,7 +172,7 @@ describe("openChat", () => {
   it("binds the chat to its thread before it subscribes to the thread", async () => {
     const connection = await opened();
 
-    expect(mocks.engineBindChat).toHaveBeenCalledExactlyOnceWith("n1", "t1");
+    expect(mocks.engineBindChat).toHaveBeenCalledExactlyOnceWith("n1", "t1", "C:/Work/App");
     expect(order).toEqual(["bind", "subscribe"]);
     expect(mocks.ensureProject).toHaveBeenCalledExactlyOnceWith(connection, "C:/Work/App");
     expect(connection.streams[0].tag).toBe("orchestration.subscribeThread");
@@ -711,7 +711,7 @@ describe("sendChatLine", () => {
 
 describe("the chat as an agent of the app", () => {
   const RUN = "run:t1:ordinal:1";
-  const REQUEST_PENDING = { kind: "event", sequence: 3, event: { type: "runtime-request.updated", runId: RUN, payload: { id: "r1", kind: "file-change", status: "pending" } } };
+  const REQUEST_PENDING = { kind: "event", sequence: 3, event: { type: "runtime-request.updated", runId: RUN, payload: { id: "r1", kind: "file-change", status: "pending", responseCapability: { type: "live" } } } };
   const APPROVAL_ITEM = {
     kind: "event",
     sequence: 4,
