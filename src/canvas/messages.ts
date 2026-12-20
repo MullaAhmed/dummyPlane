@@ -39,6 +39,7 @@ export const canvasMessages = defineMessages(
         reported: "It has reported, so no message reaches it",
         resting: "It sleeps, and wakes on its own canvas only",
         stopped: "Start it again to message it",
+        manager: "It runs a mission now, and answers its team alone",
         tabClosed: "Open its tab once to message it",
         projectClosed: "Open its project once to message it",
         closed: "This agent was closed",

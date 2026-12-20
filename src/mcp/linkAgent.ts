@@ -1,6 +1,7 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { agentChanged } from "@/agents/agentChanges";
 import { linkableAgent } from "@/agents/agentLinks";
+import { linkBetween } from "@/agents/elsewhere/links";
 import { AGENTS } from "@/agents/catalog";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { sceneUndo } from "@/agents/sceneUndo";
@@ -13,6 +14,7 @@ import { messages } from "@/i18n";
 import { sameName } from "@/mission/mission";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodeNameOf, nodesStore, terminalOf, type NodeRecord } from "@/store/nodes";
+import { workspaceProjectsStore } from "@/store/workspaceProjects";
 import { refused, said, type ToolResult } from "./agentTools";
 import { fitted } from "./compact";
 import { editMessages } from "./editMessages";
@@ -28,8 +30,9 @@ import { parseNodeLink } from "./nodeTools";
  * to is told so in a line (`@/agents/linkNotices`), and nothing else: no approval is asked. Named by a group, it links
  * the caller to each agent of that group (a group of groups: of its groups).
  *
- * An agent of another canvas, a tab of the project's or another project's, is linked too, with no wire (`./elsewhereLinks.ts`):
- * one named by its id or its dummyplane:// link, or by a name that no agent here has and one alone has there.
+ * An agent of another tab of the caller's project is linked too, with no wire (`./elsewhereLinks.ts`), named by its id or
+ * its dummyplane:// link only: a name is this canvas's. One of another project never is: only the user links two
+ * projects' agents, with "+ Link". Neither refusal gives an id of another canvas: read_node would read its terminal by it.
  */
 
 const t = () => messages(agentMessages).linkAgent;
@@ -66,7 +69,7 @@ function kindWord(record: NodeRecord): string {
  * `found`, the nodes a name or a session id fits, narrowed to what the caller can link to: those of its own canvas, and
  * among them the ones it still shows (a closed terminal's record is kept for an undo, and must not make a live one's
  * name ambiguous). Only when none is shown are the rest kept, to be refused; and only when none is here, those of the
- * other canvases (`linkAgentElsewhere` narrows them in turn).
+ * other canvases, which a name does not reach (`linkAgentTool`).
  */
 function narrowed(found: readonly (readonly [string, NodeRecord])[], workspaceId: string, live: ReadonlySet<string>): string[] {
   const here = found.filter(([, r]) => r.workspaceId === workspaceId);
@@ -92,6 +95,18 @@ function nodesNamed(raw: string, workspaceId: string, live: ReadonlySet<string>)
   if (bySession.length > 0) return narrowed(bySession, workspaceId, live);
   const agents = entries.filter(([, r]) => r.kind === "terminal" && answersTo(r.payload, raw));
   return narrowed(agents.length > 0 ? agents : entries.filter(([, r]) => r.kind === "fleet" && sameName(r.payload.name, raw)), workspaceId, live);
+}
+
+/** Whether `raw` names a node by its id or its dummyplane:// link, not by a name. */
+function byIdOrLink(raw: string): boolean {
+  const id = parseNodeLink(raw)?.id ?? raw;
+  return Object.prototype.hasOwnProperty.call(nodesStore.getState().nodes, id);
+}
+
+/** Whether two workspaces are of one project, as the app knows it; one not known is taken for another's. */
+function oneProject(a: string, b: string): boolean {
+  const { projectOf } = workspaceProjectsStore.getState();
+  return projectOf[a] !== undefined && projectOf[a] === projectOf[b];
 }
 
 /** What the caller's canvas shows now: the terminals and Fleets it has not closed. */
@@ -133,7 +148,15 @@ export function linkAgentTool(callerId: string, args: Record<string, unknown>): 
     if (groups.length === 1) return linkToGroup(callerId, workspaceId, elements, live, groups[0]);
     return refused(l.unknown(raw, linkable(callerId, workspaceId, elements, live)));
   }
-  if (found.every((id) => nodes[id].workspaceId !== workspaceId && linkableAgent(id))) return linkAgentElsewhere(callerId, raw, found);
+  // None of them on this canvas: a name reaches no other one, and nothing of those it fits is said, their ids least of all.
+  if (found.every((id) => nodes[id].workspaceId !== workspaceId)) {
+    if (!byIdOrLink(raw)) return refused(l.unknown(raw, linkable(callerId, workspaceId, elements, live)));
+    const [farId] = found;
+    // One the user linked it to with "+ Link", in whatever project: it says so.
+    if (linkBetween(callerId, farId)) return linkAgentElsewhere(callerId, farId);
+    if (!oneProject(workspaceId, nodes[farId].workspaceId)) return refused(messages(agentMessages).elsewhere.otherProject(called(farId)));
+    if (terminalOf(nodes[farId]) && linkableAgent(farId)) return linkAgentElsewhere(callerId, farId);
+  }
   if (found.length > 1) return refused(l.ambiguous(raw, found.map((id) => `${called(id)}: ${id}`).join(", ")));
   const [peerId] = found;
   const record = nodes[peerId];

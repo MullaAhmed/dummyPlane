@@ -46,6 +46,7 @@ function unheard(seen: SeenLink): string | null {
   const name = endName(seen.peer);
   if (standing === "projectClosed") return l.projectClosed(name, placeOf(seen.peer, seen.own).name);
   if (standing === "starting" || standing === "closed" || standing === "projectGone") return l[standing](name);
+  if (standing === "manager") return l.managerNow(name);
   return l[standing as "reported" | "resting" | "stopped" | "tabClosed"](name, whereOf(seen));
 }
 
@@ -82,21 +83,18 @@ export function messageElsewhere(nodeId: string, seen: SeenLink, args: Record<st
 }
 
 /**
- * link_agent to an agent of another canvas: `found`, the nodes there that answer to `raw`, one when it was named by its
- * id or its link. By a name, only one that takes a message now counts, and only when it is the one so named.
+ * link_agent to `peerId`, an agent of another tab of the caller's project, named by its id or its link (`./linkAgent.ts`,
+ * which refuses one of another project: that link is the user's alone). Only one that takes a message now.
  */
-export function linkAgentElsewhere(callerId: string, raw: string, found: readonly string[]): ToolResult {
+export function linkAgentElsewhere(callerId: string, peerId: string): ToolResult {
   const l = t();
-  const able = found.filter(linkableElsewhere);
-  if (able.length > 1) return refused(l.several(raw, able.length));
-  const peerId = able[0] ?? found[0];
   const name = linkedName(peerId);
   const standing = linkBetween(callerId, peerId);
   if (standing) return said(l.already(name, whereOf(seenFrom(callerId, [standing])[0])));
   if (isManagerNode(peerId)) return refused(l.manager(name));
-  if (able.length === 0 && found.length > 1) return refused(l.several(raw, found.length));
   const [own, peer] = [endOf(callerId), endOf(peerId)];
-  const made = able.length > 0 ? linkSelfElsewhere(callerId, peerId) : null;
-  if (!made) return refused(able.length > 0 && !elsewhereLinksStore.getState().loaded ? l.notRead : l.notNow(name, own && peer ? whereInWords(placeOf(peer, own)) : l.project("")));
+  const able = linkableElsewhere(peerId);
+  const made = able ? linkSelfElsewhere(callerId, peerId) : null;
+  if (!made) return refused(able && !elsewhereLinksStore.getState().loaded ? l.notRead : l.notNow(name, own && peer ? whereInWords(placeOf(peer, own)) : l.tab("")));
   return said(l.linked(name, whereOf(seenFrom(callerId, [made.link])[0]), made.told));
 }
