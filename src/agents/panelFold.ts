@@ -23,7 +23,7 @@ export function openWorkWindows(): Record<(typeof WINDOWS)[number], boolean> {
 
 /**
  * What a work window that opens folds: the right lane's occupant (shell/layout.ts), the Agents panel, and an open Edit panel.
- * - A work window that opens folds the Agents panel to its rail badge, and it comes back when the last one goes if it
+ * - A work window that opens folds the Agents panel, and it comes back when the last one goes if it
  *   was open before. A panel the person reopened over a window is folded again by the next one that opens (a review to
  *   the git window, Code Studio to Notes): their choice holds until the window it was made over closes. So the
  *   occupant is always newer than any open window, and stands above it where the window cannot start beside it.
