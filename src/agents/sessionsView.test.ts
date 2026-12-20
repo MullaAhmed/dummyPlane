@@ -5,7 +5,7 @@ import type { TerminalPayload } from "@/nodes/types";
 import type { AgentActivity } from "@/store/agentActivity";
 import type { NodeRecord } from "@/store/nodes";
 import type { TerminalStatus } from "@/store/terminalStatus";
-import { sessionsTree, type SessionsInput } from "./sessionsView";
+import { elsewhereProjects, sessionsTree, type ElsewhereInput, type SessionsInput } from "./sessionsView";
 
 const terminal = (workspaceId: string, name: string, agent: AgentId = "claude", extra: Partial<TerminalPayload> = {}): NodeRecord => ({
   workspaceId,
@@ -148,8 +148,8 @@ describe("sessionsTree", () => {
     const tree = sessionsTree(input());
     // Ada, Bob, Console, Atlas on screen; Cy, Dee, Hera on w2.
     expect(tree.total).toBe(7);
-    // Waiting: Bob. Working: Ada, Dee. Ready (idle): Atlas, Hera. Stopped: Cy. The console is active: under All alone.
-    expect(tree.counts).toEqual({ all: 7, waiting: 1, working: 2, done: 2, stopped: 1 });
+    // Waiting: Bob. Working: Ada, Dee. Done: Atlas and Hera at rest, Cy stopped. The console is active: under All alone.
+    expect(tree.counts).toEqual({ all: 7, waiting: 1, working: 2, done: 3 });
     // Active: the agents that run with the agent in them (no console, no stopped one): Ada, Bob, Atlas, Dee, Hera.
     expect(tree.active).toBe(5);
     const narrowed = sessionsTree(input({ filter: "working", query: "ada" }));
@@ -165,7 +165,7 @@ describe("sessionsTree", () => {
     // A section's figures still count its members whatever the filter.
     expect(working.sections[0]).toMatchObject({ members: 2, working: 1 });
     expect(sessionsTree(input({ filter: "done" })).fleets.map((f) => f.id)).toEqual(["atlas"]);
-    expect(names(sessionsTree(input({ filter: "stopped" })).others)).toEqual(["Cy"]);
+    expect(names(sessionsTree(input({ filter: "done" })).others)).toEqual(["Cy", "Hera"]);
   });
 
   it("searches an agent's name, its CLI and its canvas's name, ignoring case and the field's blanks", () => {
@@ -185,5 +185,102 @@ describe("sessionsTree", () => {
     const tree = sessionsTree(input({ filter: "working", query: "second" }));
     expect(names(tree.others)).toEqual(["Dee"]);
     expect(tree.sections).toEqual([]);
+  });
+});
+
+describe("elsewhereProjects", () => {
+  const project = (id: string, name: string) => ({ id, name, path: `C:/code/${name}`, position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 });
+  const away: Record<string, NodeRecord> = {
+    eve: terminal("w9", "Eve"),
+    fay: terminal("w9", "Fay"),
+    ida: terminal("w9", "Ida"),
+    old: terminal("w9", "Old"),
+    shell: terminal("w9", "Console", "shell"),
+    gus: terminal("w10", "Gus", "codex"),
+    hal: terminal("w11", "Hal"),
+  };
+  // Ida's turn is over, Old has no process. p4's only agent is stopped, its only other node a console at work.
+  const quiet = { jo: terminal("w12", "Jo"), box: terminal("w12", "Box", "shell") };
+  const runs = live({ eve: running("working"), fay: running("waiting"), ida: running("idle"), shell: running("working"), gus: running("working"), hal: running("waiting"), box: running("working") });
+  const elsewhere = (over: Partial<ElsewhereInput> = {}) =>
+    elsewhereProjects({
+      projects: [project("p1", "open"), project("p3", "third"), project("p2", "second"), project("p4", "quiet")],
+      openProjectId: "p1",
+      workspaces,
+      nodes: { ...nodes, ...away, ...quiet },
+      isClosed: () => false,
+      ...runs,
+      projectOf: { w9: "p2", w10: "p3", w12: "p4" },
+      filter: "all",
+      query: "",
+      ...over,
+    });
+  const listedRows = (e: ReturnType<typeof elsewhereProjects>) => e.projects.map((p) => [p.id, names(p.rows)]);
+
+  it("lists each other project with an active agent, in the picker's order, with its running agents, none stopped: waiting, working, then at rest", () => {
+    const e = elsewhere();
+    expect(listedRows(e)).toEqual([
+      ["p3", ["Gus"]],
+      ["p2", ["Fay", "Eve", "Console", "Ida"]],
+    ]);
+    // The same figures as the first tab's, over those projects: the console is under All alone, p4 is not counted.
+    expect(e.counts).toEqual({ all: 5, waiting: 1, working: 2, done: 1 });
+    expect([e.active, e.total]).toEqual([4, 5]);
+    // Hal's canvas has no known project yet: asked for.
+    expect(e.unplaced).toEqual([{ id: "hal", workspaceId: "w11", projectId: null }]);
+  });
+
+  it("filters the rows by the panel's filter, the figures whole", () => {
+    expect(listedRows(elsewhere({ filter: "working" }))).toEqual([
+      ["p3", ["Gus"]],
+      ["p2", ["Eve"]],
+    ]);
+    expect(listedRows(elsewhere({ filter: "done" }))).toEqual([["p2", ["Ida"]]]);
+    expect(elsewhere({ filter: "done" }).counts).toEqual(elsewhere().counts);
+  });
+
+  it("leaves out the open project's agents and a closed node", () => {
+    expect(listedRows(elsewhere({ openProjectId: "p2", isClosed: (id) => id === "gus" }))).toEqual([]);
+  });
+
+  it("searches the project's name, the agent's and its CLI's, the figures whole", () => {
+    expect(listedRows(elsewhere({ query: "second" }))).toEqual([["p2", ["Fay", "Eve", "Console", "Ida"]]]);
+    expect(listedRows(elsewhere({ query: "eve" }))).toEqual([["p2", ["Eve"]]]);
+    expect(listedRows(elsewhere({ query: "codex" }))).toEqual([["p3", ["Gus"]]]);
+    expect(elsewhere({ query: "zzz" })).toMatchObject({ projects: [], total: 5 });
+  });
+});
+
+describe("the sub-agents an agent runs itself", () => {
+  const input: SessionsInput = {
+    workspaces,
+    sceneWorkspaceId: "w1",
+    sceneNodeIds: ["ada", "bob"],
+    frames,
+    nodes,
+    isClosed: () => false,
+    statuses: { ada: { state: "running" }, bob: { state: "running" } },
+    activities: { ada: { activity: "idle", since: 1 }, bob: { activity: "idle", since: 1 } },
+    subagents: {
+      ada: [
+        { id: "s1", name: "Explore · Find it", state: "working" },
+        { id: "s2", name: "Plan", state: "idle" },
+      ],
+    },
+    filter: "all",
+    query: "",
+  };
+  const rows = (tree: ReturnType<typeof sessionsTree>) => tree.sections.flatMap((s) => s.agents.flatMap((a) => [a.name, ...(a.subagents ?? []).map((sub) => sub.name)]));
+
+  it("lists them under it and counts them", () => {
+    const tree = sessionsTree(input);
+    expect(rows(tree)).toEqual(expect.arrayContaining(["Ada", "Explore · Find it", "Plan", "Bob"]));
+    expect(tree.counts.working).toBe(1);
+    expect(tree.active).toBe(3);
+  });
+
+  it("keeps a resting agent listed for its running sub-agent, under Working and in a search", () => {
+    expect(rows(sessionsTree({ ...input, filter: "working" }))).toEqual(["Ada", "Explore · Find it"]);
+    expect(rows(sessionsTree({ ...input, query: "find it" }))).toEqual(["Ada", "Explore · Find it"]);
   });
 });

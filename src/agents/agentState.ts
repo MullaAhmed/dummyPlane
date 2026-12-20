@@ -1,4 +1,5 @@
 import type { TerminalReportStatus } from "@/nodes/types";
+import type { SubagentRows } from "./subagentRows";
 import type { AgentActivity } from "@/store/agentActivity";
 import { sessionOf, type NodeRecord } from "@/store/nodes";
 import type { TerminalStatus } from "@/store/terminalStatus";
@@ -89,12 +90,13 @@ export interface AgentTally {
   active: number;
 }
 
-/** The agents among `ids`, counted by state. */
+/** The agents among `ids`, counted by state; a live one's running sub-agents (`./subagentRows`) are at work too. */
 export function tallyAgents(
   ids: Iterable<string>,
   nodes: Readonly<Record<string, NodeRecord>>,
   statuses: Readonly<Record<string, TerminalStatus | undefined>>,
   activities: Readonly<Record<string, AgentActivity | undefined>>,
+  subagents: SubagentRows = {},
 ): AgentTally {
   const tally: AgentTally = { working: 0, waiting: 0, active: 0 };
   for (const id of ids) {
@@ -104,6 +106,9 @@ export function tallyAgents(
     tally.active += 1;
     if (state === "working") tally.working += 1;
     if (state === "waiting") tally.waiting += 1;
+    const running = subagents[id]?.filter((s) => s.state === "working").length ?? 0;
+    tally.active += running;
+    tally.working += running;
   }
   return tally;
 }

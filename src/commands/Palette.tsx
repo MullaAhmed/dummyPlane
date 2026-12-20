@@ -3,6 +3,8 @@ import { Command } from "cmdk";
 import { FileText } from "lucide-react";
 import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
+import { recentPress } from "@/lib/nearPress";
+import { FLOAT_INSET, TOP_ROW_HEIGHT } from "@/shell/layout";
 import { OVERLAY_TOP } from "@/shell/overlayBounds";
 import { useProjects } from "@/store/projects";
 import { useFileIndex } from "@/studio/fileIndex";
@@ -35,7 +37,9 @@ const HEADING =
 const ITEM =
   "flex h-8 cursor-default items-center gap-2 rounded-md px-2.5 text-(length:--text-ui) text-dp-text-2 data-[selected=true]:bg-dp-accent-soft data-[selected=true]:dp-on-soft";
 
-/** The palette, under the title bar, centered; rendered only while open. */
+const WIDTH = 560;
+
+/** The palette, under the title bar: under the bar's button that opened it, else centred; rendered only while open. */
 export function Palette() {
   const open = usePalette((s) => s.open);
   const openings = usePalette((s) => s.openings);
@@ -44,6 +48,14 @@ export function Palette() {
 
 function PaletteBody() {
   const t = useMessages(commandsMessages).palette;
+  // Pressed in the title bar (the search field): it opens under that button (lib/nearPress.ts), kept in the window.
+  const [from] = useState(() => {
+    const press = recentPress();
+    if (!press || press.box.bottom > TOP_ROW_HEIGHT) return null;
+    const width = Math.min(WIDTH, window.innerWidth - 2 * FLOAT_INSET);
+    const middle = (press.box.left + press.box.right) / 2 - width / 2;
+    return Math.round(Math.max(FLOAT_INSET, Math.min(middle, window.innerWidth - width - FLOAT_INSET)));
+  });
   const query = usePalette((s) => s.query);
   const context = usePalette((s) => s.context);
   const mode = modeOf(query);
@@ -97,8 +109,8 @@ function PaletteBody() {
     <div data-palette-backdrop className="fixed inset-0 z-50" onPointerDown={(e) => e.target === e.currentTarget && closePalette()}>
       {/* dp-glass-strong carries the opaque surface, hairline and floating shadow, as for every menu. */}
       <div
-        className="dp-glass-strong absolute left-1/2 -translate-x-1/2 overflow-hidden rounded-lg"
-        style={{ top: OVERLAY_TOP, width: "min(560px, calc(100vw - 32px))" }}
+        className="dp-glass-strong absolute overflow-hidden rounded-lg"
+        style={{ top: OVERLAY_TOP, width: `min(${WIDTH}px, calc(100vw - 32px))`, ...(from === null ? { left: "50%", translate: "-50%" } : { left: from }) }}
       >
         <Command
           label={t.label}

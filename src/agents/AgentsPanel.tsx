@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Ellipsis, Network, Pause, Play, Plus, Search, Shapes, SquareTerminal, X } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, Ellipsis, Folder, Network, Pause, Play, Plus, Search, Shapes, SquareTerminal, X } from "lucide-react";
 import { useStore } from "zustand";
 import { useCanvas } from "@/canvas/canvasStore";
 import { focusNode } from "@/canvas/focusNode";
@@ -9,6 +9,7 @@ import { RoleMark } from "@/components/marks";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMessages } from "@/i18n";
 import { formatDuration } from "@/lib/format";
@@ -27,25 +28,31 @@ import { useActivities, useActivity } from "@/store/agentActivity";
 import { nodesStore, terminalOf, useNodes } from "@/store/nodes";
 import { useProjects } from "@/store/projects";
 import { terminalStatusStore, useTerminalStatus } from "@/store/terminalStatus";
+import { workspaceProjectsStore } from "@/store/workspaceProjects";
 import { isCanvas, isOutput, useWorkspaces, type Workspace } from "@/store/workspaces";
 import { AgentMenu } from "./AgentMenu";
 import { AgentRow, useRowPill } from "./AgentRow";
-import { setAgentsFilter, setAgentsPanel, useAgentsPanel } from "./agentsPanelState";
+import { setAgentsFilter, setAgentsPanel, setAgentsView, useAgentsPanel, type AgentsPanelView } from "./agentsPanelState";
 import { canPause, canResume, pauseAll, resumeAll, workspaceTerminalIds } from "./broadcast";
 import { AGENTS, INDIGO } from "./catalog";
 import { PANEL_FILTERS, type PanelFilter } from "./agentsView";
 import { GroupMenu } from "./GroupMenu";
 import { countsText } from "./groupSummary";
 import { agentsMessages } from "./messages";
+import { useSubagentsByNode, type SubagentRow } from "./subagentRows";
 import { OutsideNamesMenu } from "./NamesMenu";
 import { NewFleetButton } from "./NewFleetButton";
 import { newConsole } from "./quickActions";
 import { resumeOfferRoom, resumeOfferStore } from "./ResumeAllToast";
-import { sessionsTree, type SessionRow, type SessionsTree } from "./sessionsView";
+import { elsewhereProjects, sessionsTree, type Elsewhere, type SessionRow, type SessionsTree } from "./sessionsView";
+import { lookUpProjects } from "./waitingElsewhere";
 
 const OUTSIDE = "outside";
 const canvasKey = (id: string) => `canvas:${id}`;
 const FLEETS = "fleets";
+const projectKey = (id: string) => `project:${id}`;
+/** The switch's segment: the one on raised in the track, never an accent outline. */
+const SWITCH_SEGMENT = "data-active:border-dp-line data-active:bg-dp-surface data-active:shadow-sm";
 
 /** A header row of the tree (a group, the Fleets, another canvas): a disclosure, so no press scale, its label in sentence case. */
 const SECTION_ROW =
@@ -89,7 +96,10 @@ function useSessions(filter: PanelFilter, query: string): SessionsTree {
   const nodes = useNodes((s) => s.nodes);
   const statuses = useStore(terminalStatusStore, (s) => s.statuses);
   const activities = useActivities();
-  const sceneWorkspaceId = sceneWorkspaceOf(workspaces, activeId, lastCanvasId);
+  const subagents = useSubagentsByNode();
+  // Off the canvas (a Code, Memory, Settings or output tab) its scene is taken down: its agents list with their canvas.
+  const taken = sceneNodeIds.length === 0 && !isCanvas(workspaces.find((w) => w.id === activeId));
+  const sceneWorkspaceId = taken ? null : sceneWorkspaceOf(workspaces, activeId, lastCanvasId);
 
   // The other canvases' nodes come into memory with their scene, as the palette's "Go to" reads them.
   useEffect(() => {
@@ -110,24 +120,49 @@ function useSessions(filter: PanelFilter, query: string): SessionsTree {
         isClosed: (id) => nodesStore.getState().isClosed(id),
         statuses,
         activities,
+        subagents,
         filter,
         query,
       }),
-    [workspaces, sceneWorkspaceId, sceneNodeIds, frames, nodes, statuses, activities, filter, query],
+    [workspaces, sceneWorkspaceId, sceneNodeIds, frames, nodes, statuses, activities, subagents, filter, query],
   );
+}
+
+/** The other projects' agents, read from the stores; the ones Rust has not placed yet are asked of it. */
+function useElsewhere(filter: PanelFilter, query: string): Elsewhere {
+  const projects = useProjects((s) => s.projects);
+  const openProjectId = useProjects((s) => s.activeId);
+  const workspaces = useWorkspaces((s) => s.workspaces);
+  const nodes = useNodes((s) => s.nodes);
+  const statuses = useStore(terminalStatusStore, (s) => s.statuses);
+  const activities = useActivities();
+  const projectOf = useStore(workspaceProjectsStore, (s) => s.projectOf);
+  const subagents = useSubagentsByNode();
+  const elsewhere = useMemo(
+    () => elsewhereProjects({ projects, openProjectId, workspaces, nodes, isClosed: (id) => nodesStore.getState().isClosed(id), statuses, activities, subagents, projectOf, filter, query }),
+    [projects, openProjectId, workspaces, nodes, statuses, activities, subagents, projectOf, filter, query],
+  );
+  const unplaced = elsewhere.unplaced.map((a) => a.id).join(",");
+  useEffect(() => {
+    if (unplaced) lookUpProjects(elsewhere.unplaced);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids say when to ask again
+  }, [unplaced]);
+  return elsewhere;
 }
 
 /**
  * The Agents dropdown: the open project's agents, hanging in the right lane (shell/layout.ts), on its edge and its top,
  * the lane's width, as tall as what it lists and never past the lane's foot, where the list scrolls. It is the lane's
  * occupant, which a work window folds (panelFold.ts). The canvas on screen comes first, by group, then its Fleets, then
- * the project's other canvases (sessionsView.ts).
+ * the project's other canvases; its second tab lists the other projects with an active agent, under the same filters
+ * (sessionsView.ts).
  */
 export function AgentsPanel() {
   const t = useMessages(agentsMessages).panel;
   // On screen, it holds the lane: the work area, the work windows and the camera keep clear of it.
   useLaneOccupant("agents");
   const filter = useAgentsPanel((s) => s.filter);
+  const view = useAgentsPanel((s) => s.view);
   // The room the Resume offer takes, a line more when it names the finished sub-agents it leaves stopped.
   const offerRoom = useStore(resumeOfferStore, resumeOfferRoom);
   // Its Close gives the keyboard back to what opened it (the rail's Agents button, or what had it before the palette), else to that button.
@@ -146,6 +181,12 @@ export function AgentsPanel() {
     searchToggle.current?.focus();
   };
   const tree = useSessions(filter, query);
+  const elsewhere = useElsewhere(filter, query);
+  // The folds last while the dropdown is mounted: the other tab and back keeps them.
+  const folded = useFolds();
+  // The second tab's figure: who asks to be looked at.
+  const busyElsewhere = elsewhere.counts.waiting + elsewhere.counts.working;
+  const searchLabel = view === "agents" ? t.searchAgents : t.searchProjects;
 
   return (
     <aside
@@ -155,46 +196,65 @@ export function AgentsPanel() {
       // A dropdown: as tall as its content, down to the lane's foot at most, or one gap above the Resume offer.
       style={{ right: LANE_RIGHT, top: LANE_TOP, maxHeight: `calc(100% - ${LANE_TOP + (offerRoom === null ? LANE_BOTTOM : offerRoom + FLOAT_INSET)}px)` }}
     >
-      <div className="flex h-8 shrink-0 items-center gap-2 pl-2">
-        <h2 className="shrink-0 text-sm font-medium text-dp-text">{t.title}</h2>
-        <span data-sidebar-lead className="min-w-0 truncate text-xs text-dp-text-2">
-          <Figures text={t.active(tree.active)} />
-        </span>
-        <span className="ml-auto flex shrink-0 items-center gap-0.5">
-          <AgentsActions />
-          <IconButton ref={searchToggle} label={t.search} aria-expanded={searching} onClick={() => (searching ? closeSearch() : setSearching(true))}>
-            <Search />
-          </IconButton>
+      <Tabs value={view} onValueChange={(next) => setAgentsView(next as AgentsPanelView)} className="min-h-0 flex-1 gap-0">
+        <div className="flex shrink-0 items-center gap-1">
+          <TabsList aria-label={t.views} className="h-8 flex-1">
+            <TabsTrigger value="agents" data-view="agents" className={SWITCH_SEGMENT}>
+              {t.hereView}
+            </TabsTrigger>
+            <TabsTrigger value="projects" data-view="projects" className={SWITCH_SEGMENT}>
+              {t.projectsView}
+              {busyElsewhere > 0 && <span className="font-mono text-xs text-dp-text-3 tabular-nums">{busyElsewhere}</span>}
+            </TabsTrigger>
+          </TabsList>
           <IconButton label={t.closePanel} onClick={closePanel}>
             <X />
           </IconButton>
-        </span>
-      </div>
-      {searching && (
-        <div className="flex shrink-0 items-center gap-1 pt-1">
-          <Input
-            autoFocus
-            // Text, not "search": the field's own clear button would stand beside the close.
-            type="text"
-            role="searchbox"
-            value={query}
-            aria-label={t.searchAgents}
-            placeholder={t.searchAgents}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              // The field's Escape is its own: it closes the search, never the panel or a dialog under it.
-              e.stopPropagation();
-              closeSearch();
-            }}
-            className="h-7 bg-dp-field text-xs"
-          />
-          <IconButton label={t.closeSearch} onClick={closeSearch}>
-            <X />
-          </IconButton>
         </div>
-      )}
-      <AgentsTree tree={tree} filter={filter} query={query} />
+        <div className="flex h-8 shrink-0 items-center gap-2 pl-2">
+          <span data-sidebar-lead className="min-w-0 truncate text-xs text-dp-text-2">
+            <Figures text={t.active(view === "agents" ? tree.active : elsewhere.active)} />
+          </span>
+          <span className="ml-auto flex shrink-0 items-center gap-0.5">
+            {/* Pause all and Resume all act on the canvas on screen: not on the other projects' tab. */}
+            {view === "agents" && <AgentsActions />}
+            <FoldMenu />
+            <IconButton ref={searchToggle} label={t.search} aria-expanded={searching} onClick={() => (searching ? closeSearch() : setSearching(true))}>
+              <Search />
+            </IconButton>
+          </span>
+        </div>
+        {searching && (
+          <div className="flex shrink-0 items-center gap-1 pt-1">
+            <Input
+              autoFocus
+              // Text, not "search": the field's own clear button would stand beside the close.
+              type="text"
+              role="searchbox"
+              value={query}
+              aria-label={searchLabel}
+              placeholder={searchLabel}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Escape") return;
+                // The field's Escape is its own: it closes the search, never the panel or a dialog under it.
+                e.stopPropagation();
+                closeSearch();
+              }}
+              className="h-7 bg-dp-field text-xs"
+            />
+            <IconButton label={t.closeSearch} onClick={closeSearch}>
+              <X />
+            </IconButton>
+          </div>
+        )}
+        <TabsContent value="agents" className="flex min-h-0 flex-1 flex-col">
+          <AgentsTree tree={tree} filter={filter} query={query} folded={folded} />
+        </TabsContent>
+        <TabsContent value="projects" className="flex min-h-0 flex-1 flex-col">
+          <ProjectsList elsewhere={elsewhere} filter={filter} query={query} folded={folded} />
+        </TabsContent>
+      </Tabs>
       <footer className="mt-1 flex shrink-0 items-center gap-1 border-t border-dp-line pt-2">
         <AgentMenu
           side="left"
@@ -217,7 +277,7 @@ export function AgentsPanel() {
   );
 }
 
-/** Pause all and Resume all (the canvas on screen's terminals, as they always were), and the tree's fold actions. */
+/** Pause all and Resume all (the canvas on screen's terminals, as they always were). */
 function AgentsActions() {
   const t = useMessages(agentsMessages).panel;
   const nodeIds = useCanvas((s) => s.nodeIds);
@@ -245,18 +305,25 @@ function AgentsActions() {
           <Play />
         </IconButton>
       </GreyedHint>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <IconButton label={t.moreActions}>
-            <Ellipsis />
-          </IconButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => foldStore.collapseAll()}>{t.foldAll}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => foldStore.expandAll()}>{t.unfoldAll}</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
     </>
+  );
+}
+
+/** The fold actions of the tree on screen. */
+function FoldMenu() {
+  const t = useMessages(agentsMessages).panel;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton label={t.moreActions}>
+          <Ellipsis />
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => foldStore.collapseAll()}>{t.foldAll}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => foldStore.expandAll()}>{t.unfoldAll}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -273,8 +340,9 @@ const setFolds = (next: ReadonlySet<string>) => {
   foldListeners.forEach((listen) => listen());
 };
 const foldStore = {
-  collapseAll: () => setFolds(new Set(knownKeys)),
-  expandAll: () => setFolds(new Set()),
+  // The tab on screen's sections only: the other tab keeps its folds.
+  collapseAll: () => setFolds(new Set([...folds, ...knownKeys])),
+  expandAll: () => setFolds(new Set([...folds].filter((key) => !knownKeys.includes(key)))),
   toggle: (key: string) => {
     const next = new Set(folds);
     if (!next.delete(key)) next.add(key);
@@ -296,41 +364,48 @@ function useFolds(): ReadonlySet<string> {
   return folds;
 }
 
-function AgentsTree({ tree, filter, query }: { tree: SessionsTree; filter: PanelFilter; query: string }) {
+/** The filters and their figures, the same on both tabs: the choice holds across them. */
+function FilterChips({ filter, counts }: { filter: PanelFilter; counts: Record<PanelFilter, number> }) {
+  const t = useMessages(agentsMessages).panel;
+  return (
+    <ToggleGroup
+      type="single"
+      aria-label={t.filters}
+      value={filter}
+      // One filter is always on: pressing it again keeps it.
+      onValueChange={(id) => id && setAgentsFilter(id as PanelFilter)}
+      spacing={0.5}
+      className="w-full shrink-0 flex-wrap py-2"
+    >
+      {PANEL_FILTERS.map(({ id, label }) => (
+        <ToggleGroupItem
+          key={id}
+          value={id}
+          data-filter={id}
+          data-on={id === filter}
+          variant="choice"
+          size="sm"
+          className="gap-1 px-2 data-[state=on]:dp-on-soft"
+        >
+          {label}
+          <span className="font-mono text-xs text-dp-text-3 tabular-nums">{counts[id]}</span>
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+function AgentsTree({ tree, filter, query, folded }: { tree: SessionsTree; filter: PanelFilter; query: string; folded: ReadonlySet<string> }) {
   const t = useMessages(agentsMessages).panel;
   const projectId = useProjects((s) => s.activeId);
-  const folded = useFolds();
   const now = useNow(15_000);
   const canvases = canvasesOf(tree.others);
+  // "Collapse all" reaches the tree on screen: this tab's sections are the ones it can name.
   knownKeys = [...tree.sections.map((s) => s.id ?? OUTSIDE), ...(tree.allFleets > 0 ? [FLEETS] : []), ...canvases.map((c) => canvasKey(c.workspaceId))];
   const empty = tree.shown > 0 ? null : query.trim() !== "" ? t.noMatch : tree.total > 0 ? t.noneInFilter : t.none;
   return (
     <>
-      <ToggleGroup
-        type="single"
-        aria-label={t.filters}
-        value={filter}
-        // One filter is always on: pressing it again keeps it.
-        onValueChange={(id) => id && setAgentsFilter(id as PanelFilter)}
-        spacing={0.5}
-        className="w-full shrink-0 flex-wrap py-2"
-      >
-        {/* Stopped is counted apart from Ready, and has its chip only while an agent is stopped (or its filter is on). */}
-        {PANEL_FILTERS.filter(({ id }) => id !== "stopped" || tree.counts.stopped > 0 || filter === "stopped").map(({ id, label }) => (
-          <ToggleGroupItem
-            key={id}
-            value={id}
-            data-filter={id}
-            data-on={id === filter}
-            variant="choice"
-            size="sm"
-            className="gap-1 px-2 data-[state=on]:dp-on-soft"
-          >
-            {label}
-            <span className="font-mono text-xs text-dp-text-3 tabular-nums">{tree.counts[id]}</span>
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      <FilterChips filter={filter} counts={tree.counts} />
       {/* A native scroller: the panel has only a max-height, and a ScrollArea's viewport needs a definite one. */}
       <div data-sessions-tree className="min-h-0 flex-1 overflow-y-auto">
         {tree.sections.map((section) => {
@@ -376,8 +451,8 @@ function AgentsTree({ tree, filter, query }: { tree: SessionsTree; filter: Panel
               {sectionOpen && (
                 <div className={LEVEL}>
                   {section.agents.map((a) => (
+                    <Fragment key={a.id}>
                     <AgentRow
-                      key={a.id}
                       id={a.id}
                       showAgent={section.mixed}
                       onOpen={() => focusNode(a.id)}
@@ -388,6 +463,8 @@ function AgentsTree({ tree, filter, query }: { tree: SessionsTree; filter: Panel
                         </span>
                       }
                     />
+                    <Subagents rows={a.subagents} onOpen={(s) => focusNode(s.elementId ?? a.id)} />
+                    </Fragment>
                   ))}
                 </div>
               )}
@@ -413,7 +490,10 @@ function AgentsTree({ tree, filter, query }: { tree: SessionsTree; filter: Panel
             {!folded.has(FLEETS) && (
               <div className={LEVEL}>
                 {tree.fleets.map((fleet) => (
-                  <FleetRow key={fleet.id} id={fleet.id} name={fleet.name} />
+                  <Fragment key={fleet.id}>
+                    <FleetRow id={fleet.id} name={fleet.name} />
+                    <Subagents rows={fleet.subagents} onOpen={(s) => focusNode(s.elementId ?? fleet.id)} />
+                  </Fragment>
                 ))}
               </div>
             )}
@@ -465,6 +545,42 @@ function canvasesOf(rows: readonly SessionRow[]): { workspaceId: string; name: s
   return canvases;
 }
 
+/** The other tab: the same filters over each other project with an active agent; a row opens its project on the agent. */
+function ProjectsList({ elsewhere, filter, query, folded }: { elsewhere: Elsewhere; filter: PanelFilter; query: string; folded: ReadonlySet<string> }) {
+  const t = useMessages(agentsMessages).panel;
+  knownKeys = elsewhere.projects.map((p) => projectKey(p.id));
+  const empty = elsewhere.projects.length > 0 ? null : elsewhere.total === 0 ? t.noneElsewhere : query.trim() !== "" ? t.noMatch : t.noneInFilter;
+  return (
+    <>
+      <FilterChips filter={filter} counts={elsewhere.counts} />
+      <div data-sessions-tree className="min-h-0 flex-1 overflow-y-auto">
+        {elsewhere.projects.map((project) => {
+          const key = projectKey(project.id);
+          const open = !folded.has(key);
+          return (
+            <section key={project.id} data-project-section={project.id} className="not-first:mt-1">
+              <Button type="button" variant="ghost" data-section={key} aria-expanded={open} onClick={() => foldStore.toggle(key)} className={cn(SECTION_ROW, "w-full pr-1")}>
+                <ChevronDown className={cn(CHEVRON, !open && "-rotate-90")} />
+                <Folder aria-hidden className="size-3.5 shrink-0 text-dp-text-2" />
+                <span className="truncate font-medium text-dp-text">{project.name}</span>
+                <span className="ml-auto font-mono text-xs text-dp-text-2 tabular-nums">{project.rows.length}</span>
+              </Button>
+              {open && (
+                <div className={LEVEL}>
+                  {project.rows.map((row) => (
+                    <ElsewhereRow key={row.id} row={row} projectId={project.id} />
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })}
+        {empty && <p className="py-4 text-center text-xs text-dp-text-2">{empty}</p>}
+      </div>
+    </>
+  );
+}
+
 /** A Fleet of the canvas on screen: its dot, its name and mark, the word its node's header shows (`FleetStatusPill`). */
 function FleetRow({ id, name }: { id: string; name: string }) {
   const status = useTerminalStatus(id);
@@ -490,13 +606,15 @@ function ElsewhereRow({ row, projectId }: { row: SessionRow; projectId: string |
   const t = useMessages(agentsMessages).panel;
   const pill = useRowPill(row.id);
   const meta = AGENTS[row.agent];
+  const go = () => void goToPlane({ projectId, workspaceId: row.workspaceId, nodeId: row.id }, row.name).catch((error: unknown) => console.warn("agent not reached", error));
   return (
+    <>
     <Hint label={t.goTo(row.name, row.workspaceName)}>
       <Button
         type="button"
         variant="ghost"
         data-session-row={row.id}
-        onClick={() => void goToPlane({ projectId, workspaceId: row.workspaceId, nodeId: row.id }, row.name).catch((error: unknown) => console.warn("agent not reached", error))}
+        onClick={go}
         className={cn(GO_ROW, "pr-1")}
       >
         {pill && <StatusDot state={DOT_OF_TONE[pill.tone]} label={pill.label} />}
@@ -505,5 +623,25 @@ function ElsewhereRow({ row, projectId }: { row: SessionRow; projectId: string |
         <span className={cn(STATUS_TEXT, "ml-auto")}>{pill?.label}</span>
       </Button>
     </Hint>
+    {/* Its card is on a canvas not on screen: the row goes to the agent that runs it. */}
+    <Subagents rows={row.subagents} onOpen={go} />
+    </>
+  );
+}
+
+/** The sub-agents an agent's session runs itself, one level under its row. */
+function Subagents({ rows, onOpen }: { rows?: readonly SubagentRow[]; onOpen: (row: SubagentRow) => void }) {
+  const words = useMessages(agentsMessages).filters;
+  if (!rows?.length) return null;
+  return (
+    <div className={LEVEL}>
+      {rows.map((row) => (
+        <Button key={row.id} type="button" variant="ghost" data-subagent-row={row.id} title={row.name} onClick={() => onOpen(row)} className={cn(GO_ROW, "pr-1")}>
+          <StatusDot state={row.state} />
+          <span className="min-w-0 truncate text-dp-text">{row.name}</span>
+          <span className={cn(STATUS_TEXT, "ml-auto")}>{row.state === "working" ? words.working : words.done}</span>
+        </Button>
+      ))}
+    </div>
   );
 }

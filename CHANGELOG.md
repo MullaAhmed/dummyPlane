@@ -8,6 +8,66 @@ dummyPlane's first release will be 0.1.0; until then, its changes are listed und
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-20
+
+### Added
+
+- **ui:** what a button opens stands beside it: the link list, dialogs, the placement's hint, the search
+- **shell:** the project picker shows each project's working agents, where Close was
+- **agents:** the panel's first tab is named Here
+- **agents:** the second tab, Elsewhere, has the first tab's filters
+- **agents:** the Agents panel has a tab for other projects, and its filters are All, Waiting, Working, Done
+
+### Fixed
+
+- **agents:** Elsewhere lists running agents only, so its figures do not depend on the tabs visited
+
+### Documentation
+
+- **agents:** say the Done filter is the one exception to the state table
+
+## [0.10.0] - 2026-12-20
+
+### Added
+
+- **canvas:** Ctrl+click selects several nodes
+- **agents:** the Agents panel is a dropdown of this project's agents
+- **shell:** one floating top bar, the workspace tabs in it
+- **terminal:** ANSI colours lift just enough to keep 4.5:1 at any terminal opacity over a picture; Calm's terminal opacity floor rises to 85%
+- **themes:** themes are colours only: Calm and Expressive, each with the glass chrome and an editable background (plain by default); Glass folds into Expressive
+- **agents:** the Agents panel becomes a sessions sidebar of every project's agents
+- **shell:** the title bar and the tabs float as two rounded bars, and the rails are capsules, in every theme
+- **terminal:** in Glass, a terminal's body is frosted at the opacity the user sets
+- **glass:** Frost, Opacity and Terminal opacity sliders for the panes; quieter inks lift to keep 4.5:1, tints stay seen, status marks keep their hue
+- **groups:** in Glass, a group's body is lightly frosted and its label is glass
+- **themes:** remove the Electric palette; a saved Electric reads as Expressive
+- **outputs:** an output's wheel zoom steps on the buttons' tenths (a notch is one press: 110%, 120%), a zoom's percentage sizes to its own figures so 200% fits at a zoomed-out canvas, and its zoom is in the ⋯ menu too, for a node too narrow for the header's control (the user, 2026-12-18)
+- **outputs:** an output zooms its own content, from 50% to 200%, in its node and its tab. A "− 100% +" group in the header (a press on the percentage gives 100% back; from a header 28rem wide, as a terminal's chips), the same in the tab's head, and Ctrl+wheel (or a pinch) over the body while it is the one selected or the active node; over any other output the wheel stays the canvas's. The zoom is CSS zoom on a box inside the element the node's height follows, so tables reflow to the narrower or wider room and the node still fits at any zoom. It is kept on the payload (zoom, absent = 100%) and an agent's show_output update leaves it (the user, 2026-12-18)
+- **worktrees:** a new worktree of a Rust project starts with its dependencies compiled
+- **worktrees:** every worktree of a project goes in <project>.worktrees, made with make_worktree
+- **terminal:** an agent's header shows the memory it and all it started use, and lists its processes with Stop
+- **agents:** an agent and all it starts run at a lower priority than your own programs
+
+### Fixed
+
+- **tests:** the priority tests expect a released process at normal, even where the test itself was started below it (GitHub's runner)
+- **arrange:** the canvas's Arrange lays a group that keeps its own layout out in that layout, not as one block with a hole
+- **arrange:** a family keeps its strip of finished agents and its undrawn lines in every layout of its group (the user, 2026-12-20)
+- **arrange:** a quick note and its terminal are one thing in every layout (the user, 2026-12-20)
+- **wires:** lines that share a narrow gap stand closer, so none runs under the edge of the node beside it nor out of its group
+- **outputs:** a table keeps its header in view again in every theme, on an opaque ground; drop the terminals' unreachable opaque branch
+- **agents:** an agent that a message reached after its report, with nothing new to do, reports again, so its terminal goes back to its card and its group's strip can fold (the user, 2026-12-18: "closing and grouping isnt working")
+- **arrange:** every node an agent made follows the Arrange layout as a node of its own (outputs, boards, drawings), right after its agent; quick notes stay beside their terminal, the tree keeps work with its agent (the user, 2026-12-18)
+- **mcp:** linked_agents no longer tells agents that a line between two of one group shows only while one of them is picked: it is drawn at rest since 47323b98
+- **groups:** what two agents of one group said to each other is drawn at rest, not only while one of them is picked (the user, 2026-12-18: "i want self agent links to be always visible not only on click")
+- **groups:** a strip the user dragged comes back where they put it when it breaks up and forms again
+- **groups:** a strip of finished agents can be dragged, and stays where it is let go (the user, 2026-12-18: "im unable to move this")
+
+### Performance
+
+- **terminals:** draw terminals at 2x zoom at most, in canvases of 4096 px
+- **terminals:** hold 6 WebGL contexts at most and free one 30 s off screen
+
 ## [0.9.0] - 2026-12-17
 
 ### Added

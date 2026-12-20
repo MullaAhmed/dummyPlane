@@ -21,6 +21,7 @@ import { installRestartWatch } from "@/mission/restartWatch";
 import { installMissionRestore } from "@/mission/restore";
 import { installSubagentNodes } from "@/nodes/subagent/sync";
 import { forgetLivePty, setLivePtys } from "@/nodes/terminal/registry";
+import { installAnsweredDialogs } from "@/agents/answeredDialogs";
 import { installFinishedStops } from "@/agents/finishedStop";
 import { installFoldWatch } from "@/agents/foldWatch";
 import { installIdleStops } from "@/agents/idleStop";
@@ -103,6 +104,7 @@ export function boot(): Promise<void> {
     await onAgentRam((samples) => agentRamStore.getState().apply(samples));
     // Listened to before the snapshot: no change can fall between the two.
     await onAgentActivity((event) => agentActivityStore.getState().apply(event));
+    installAnsweredDialogs();
     // The user's first prompt to an agent: its quick note stands beside it at once.
     await installQuickNoteSeed();
     await onAgentSubagents(({ nodeId, running }) => subagentsStore.getState().set(nodeId, running));

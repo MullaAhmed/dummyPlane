@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
+import { agentActivityStore } from "@/store/agentActivity";
 import { projectsStore } from "@/store/projects";
 import { ProjectPicker } from "./ProjectPicker";
 
@@ -11,20 +12,21 @@ vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }))
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-beforeEach(() => mockIPC(() => undefined));
+// Opening the menu reads the projects again: Rust answers what the store holds.
+beforeEach(() => mockIPC((cmd) => (cmd === "list_projects" ? projectsStore.getState().projects : undefined)));
 afterEach(() => {
+  agentActivityStore.setState({ activities: {} });
   clearMocks();
   vi.restoreAllMocks();
 });
 
-it("names the open project in the title bar, lists the projects with their path, closes it from its own row", async () => {
-  projectsStore.setState({
-    projects: [
-      { id: "p1", name: "mk-webapp", path: "C:/code/mk-webapp", position: 0, lastOpenedAt: 1, workspaceCount: 1, missing: false, liveAgents: 0 },
-    ],
-    activeId: "p1",
-  } as never);
-  const close = vi.spyOn(projectsStore.getState(), "close").mockResolvedValue();
+it("names the open project in the title bar, lists the projects with their path and how many of their agents work, with no Close", async () => {
+  const project = (id: string, name: string, position: number, liveAgentIds: string[]) => ({ id, name, path: `C:/code/${name}`, position, lastOpenedAt: 1, workspaceCount: 1, missing: false, liveAgents: liveAgentIds.length, liveAgentIds });
+  projectsStore.setState({ projects: [project("p1", "mk-webapp", 0, ["a", "b", "c"]), project("p2", "api", 1, ["d"]), project("p3", "docs", 2, ["e"])], activeId: "p1" } as never);
+  for (const [nodeId, activity] of [["a", "working"], ["b", "working"], ["c", "idle"], ["d", "working"], ["e", "waiting"]] as const) {
+    agentActivityStore.getState().apply({ nodeId, activity, since: 1 });
+  }
+  const refresh = vi.spyOn(projectsStore.getState(), "refresh");
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -32,19 +34,21 @@ it("names the open project in the title bar, lists the projects with their path,
   const trigger = host.querySelector("button")!;
   expect(trigger.textContent).toBe("mk-webapp");
   await act(async () => trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-  // The open project is its own row, ticked, with Close on it, named by what it closes.
-  const row = document.querySelector<HTMLElement>("[data-open-project]")!;
-  expect(row.getAttribute("role")).toBe("group");
-  expect(row.getAttribute("aria-label")).toBe("mk-webapp, open");
-  expect(row.querySelector("[data-path]")!.textContent).toBe("C:/code/mk-webapp");
+  // Which agents run is asked again at each opening.
+  expect(refresh).toHaveBeenCalled();
   const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-  expect(items.map((i) => i.textContent)).toEqual(["mk-webappC:/code/mk-webapp", "Close", "All projects…"]);
-  // The row comes before Close: the keyboard that opens the menu lands on the row, and Enter there closes nothing.
+  // Each row ends on its working count, said in words to a screen reader; none when nothing works, and no Close.
+  expect(items.map((i) => i.textContent)).toEqual([
+    "mk-webappC:/code/mk-webapp22 agents working",
+    "apiC:/code/api11 agent working",
+    "docsC:/code/docs",
+    "All projects…",
+  ]);
   expect(items[0].getAttribute("aria-current")).toBe("true");
-  expect(items[1].closest("[data-open-project]")).toBe(row);
-  expect(items[1].getAttribute("aria-label")).toBe("Close the project");
-  await act(async () => items[1].click());
-  expect(close).toHaveBeenCalled();
+  expect(document.querySelector("[data-close-project]")).toBeNull();
+  // A count follows the agents while the menu is open.
+  await act(async () => agentActivityStore.getState().apply({ nodeId: "a", activity: "idle", since: 2 }));
+  expect(document.querySelector("[data-current-project] [data-working]")!.textContent).toBe("11 agent working");
   await act(async () => root.unmount());
   host.remove();
 });
@@ -71,7 +75,7 @@ it("greys a project whose folder is gone and says so in its hint", async () => {
   host.remove();
 });
 
-it("does not reopen nor close the project already open when its row is picked, and tells when opening another fails", async () => {
+it("does not reopen the project already open when its row is picked, and tells when opening another fails", async () => {
   projectsStore.setState({
     projects: [
       { id: "p1", name: "a", path: "C:/a", position: 0, lastOpenedAt: 2, workspaceCount: 1, missing: false, liveAgents: 0 },
@@ -85,36 +89,15 @@ it("does not reopen nor close the project already open when its row is picked, a
   const root = createRoot(host);
   await act(async () => root.render(<ProjectPicker />));
   await act(async () => host.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-  const close = vi.spyOn(projectsStore.getState(), "close").mockResolvedValue();
   let items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-  expect(items.map((i) => i.textContent)).toEqual(["aC:/a", "Close", "bC:/b", "All projects…"]);
+  expect(items.map((i) => i.textContent)).toEqual(["aC:/a", "bC:/b", "All projects…"]);
   await act(async () => items[0].click());
   expect(open).not.toHaveBeenCalled();
-  expect(close).not.toHaveBeenCalled();
   await act(async () => host.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-  await act(async () => items[2].click());
+  await act(async () => items[1].click());
   expect(open).toHaveBeenCalledWith("p2");
   expect(toast.error).toHaveBeenCalled();
-  await act(async () => root.unmount());
-  host.remove();
-});
-
-it("tells when closing the project fails: the setting that remembers it closed could not be written", async () => {
-  projectsStore.setState({
-    projects: [{ id: "p1", name: "a", path: "C:/a", position: 0, lastOpenedAt: 1, workspaceCount: 1, missing: false, liveAgents: 0 }],
-    activeId: "p1",
-  } as never);
-  vi.mocked(toast.error).mockClear();
-  const close = vi.spyOn(projectsStore.getState(), "close").mockRejectedValue(new Error("disk full"));
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  await act(async () => root.render(<ProjectPicker />));
-  await act(async () => host.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-  await act(async () => document.querySelector<HTMLElement>("[data-close-project]")!.click());
-  expect(close).toHaveBeenCalled();
-  expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe("Could not close the project");
   await act(async () => root.unmount());
   host.remove();
 });
