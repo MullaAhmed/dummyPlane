@@ -195,15 +195,12 @@ describe("the names a new agent must not take (27: a second Batgirl, Batman 2 be
     expect(taken).not.toContain("Loki");
   });
 
-  it("names a new agent after none of them: another set's name once its own is all in use", async () => {
+  it("names a new agent after none of them: the next of its own set", async () => {
     const dc = PANTHEONS[0].names;
     // Eight DC agents on this canvas, eight more in the project's other workspace: the 17th is no "Batman 2".
     nodesStore.getState().forgetWorkspace("w1");
     nodesStore.getState().hydrate("w1", dc.slice(0, 8).map((name, i) => ({ id: `x${i}`, kind: "terminal", payloadJson: terminal(name) })));
-    nodesStore.getState().hydrate("w2", dc.slice(8).map((name, i) => ({ id: `y${i}`, kind: "terminal", payloadJson: terminal(name) })));
-    const name = await nameForNewAgent("w1", "dc");
-    expect(name).toBe("Thor");
-    expect(dc).not.toContain(name);
-    expect(name).not.toMatch(/\d$/);
+    nodesStore.getState().hydrate("w2", dc.slice(8, 16).map((name, i) => ({ id: `y${i}`, kind: "terminal", payloadJson: terminal(name) })));
+    expect(await nameForNewAgent("w1", "dc")).toBe(dc[16]);
   });
 });

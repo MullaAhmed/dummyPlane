@@ -30,6 +30,7 @@ import { isTypingKey, startsOnKeystroke } from "./pill";
 import { acceptsInput, reattachSession, relaunchSession, restoreSession, startSession, type SessionState } from "./session";
 import { beginBoot, endBoot, forgetBoot, holdInput, isTerminalReport, watchBoot } from "./boot";
 import { createWebglPool } from "./webglPool";
+import { notePastedBlock } from "@/agents/typedWords";
 
 // Terminals live outside React: Excalidraw unmounts embeddables on a
 // workspace switch, and the xterm instance must survive it. Remounting moves the
@@ -148,6 +149,8 @@ function create(nodeId: string): Entry {
     "paste",
     (event) => {
       entry.lastTouch = Date.now();
+      // Pasted words are not the user's typing (`@/agents/typedWords`), bracketed by xterm or not.
+      notePastedBlock(nodeId, event.clipboardData?.getData("text/plain") ?? "");
       takeOverPaste(event, (text) => pasteIntoTerminal(nodeId, text));
     },
     { capture: true },
@@ -481,6 +484,7 @@ export function terminalSelection(nodeId: string): string {
 
 /** Text pasted into a terminal as by Ctrl+V: bracketed when its program asks for it. */
 export function pasteIntoTerminal(nodeId: string, text: string) {
+  notePastedBlock(nodeId, text);
   entries.get(nodeId)?.term.paste(text);
 }
 

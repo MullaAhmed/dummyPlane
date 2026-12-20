@@ -24,6 +24,7 @@ export function cloneTerminalPayload(source: TerminalPayload, name: string, mode
   delete copy.forCards;
   delete copy.task;
   delete copy.coordinator;
+  delete copy.coordinatorOff;
   // Autonomy is the user's switch for one agent; a copy of the Decider is no second Decider.
   delete copy.autonomous;
   delete copy.decider;

@@ -25,6 +25,7 @@ import { keepChatWheel } from "./chatWheel";
 import { NameField } from "./NameField";
 import { HeaderButton, NodeHeader, NodeHeaderEnd, WIDE_ONLY } from "./NodeHeader";
 import { StatusPill } from "./StatusPill";
+import { ManagerBadge } from "./TerminalHeader";
 import { useWorktree, workplaceOf } from "./worktree";
 import { WorktreeFact } from "./WorktreeFact";
 
@@ -106,6 +107,7 @@ export const ChatHeader = memo(function ChatHeader({ nodeId, payload, shown }: H
         }}
       />
       <NodeHeaderEnd>
+        {payload.coordinator && !editing && <ManagerBadge />}
         {worktree?.linked && <WorktreeFact worktree={worktree} className="hidden max-w-48 truncate px-1 text-xs text-dp-text-2 @md/head:block" />}
         <StatusPill status={SHOWN_STATUS} word={chatWord(shown)} labelClassName="@max-xs/head:sr-only" />
         {payload.engine && <span className={cn(WIDE_ONLY, "px-1 text-xs text-dp-text-2")}>{modelLabel(payload.engine.model)}</span>}

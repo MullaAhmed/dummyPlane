@@ -13,6 +13,7 @@ import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { statusOf, terminalStatusStore } from "@/store/terminalStatus";
 import { AGENTS } from "./catalog";
+import { heardFromCommandBar } from "./manager";
 import { agentsMessages } from "./messages";
 import { isSlashCommand, spelledFor, takesCommands } from "./slashCommands";
 
@@ -282,7 +283,14 @@ export function resumedText(count: number): string {
  */
 export async function sendCommand(ids: readonly string[], text: string, images: readonly string[] = []): Promise<number> {
   // The wires reaching the agents show the command going down them.
-  const { sent, skipped, waiting, unsuited, without, starting } = await sendToAgents(ids, text, (id) => signalWire(id, "toAgent"), images);
+  const reached: string[] = [];
+  const onSent = (id: string) => {
+    reached.push(id);
+    signalWire(id, "toAgent");
+  };
+  const { sent, skipped, waiting, unsuited, without, starting } = await sendToAgents(ids, text, onSent, images);
+  // "You are the manager", sent from the bar, marks who got it (`./manager.ts`).
+  heardFromCommandBar(reached, text);
   const word = /^\s*(\/[\w-]+)/.exec(text)?.[1] ?? text;
   for (const warning of [skippedText(skipped), startingText(starting), waitingText(waiting), unsuitedText(unsuited), withoutText(word, without)]) {
     if (warning) toast.warning(warning.title, { description: warning.description });

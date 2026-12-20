@@ -8,6 +8,7 @@ import { workspacesStore } from "@/store/workspaces";
 import { agentsStore } from "./agentsStore";
 import { noteLaunched } from "./defaultAgent";
 import { watchFirstQuestion } from "./firstQuestion";
+import { setManager } from "./manager";
 import { nameForNewAgent } from "./naming";
 import { IN_VIEW } from "./arrivals";
 import { personMayStart } from "./personStart";
@@ -22,6 +23,8 @@ export interface LaunchOptions {
   ollama?: OllamaLaunch;
   oneShot?: boolean;
   accountId?: string;
+  /** This one launch is a Manager: its switch is on from the start (`./manager.ts`). */
+  manager?: true;
 }
 
 /**
@@ -53,6 +56,7 @@ export async function launchAgent(agent: AgentId, options: LaunchOptions, center
   const nodeId = await addTerminal(workspaceId, payload, center, groupId, IN_VIEW, (elements, element) => placeTerminal(elements, element, groupId, [], center));
   // A launch of the person's: it becomes the Default agent while no CLI is fixed (an install's one-shot terminal is Custom).
   if (nodeId && !options.oneShot) noteLaunched(agent);
+  if (nodeId && options.manager) setManager(nodeId, true);
   // Its first question (trust this folder?) is the user's, and waits as any question does.
   if (nodeId) watchFirstQuestion(nodeId, agent);
   return nodeId;

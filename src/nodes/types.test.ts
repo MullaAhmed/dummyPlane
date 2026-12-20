@@ -126,6 +126,8 @@ describe("readTerminalPayload", () => {
     expect(read).toEqual({ ...robin, coordinator: true });
     expect(read?.role).toBeUndefined();
     expect(readTerminalPayload({ ...robin, coordinator: "yes" })).toEqual(robin);
+    // Switched off by hand or undone: words never turn it on again, after a restart too.
+    expect(readTerminalPayload({ ...robin, coordinatorOff: true })).toEqual({ ...robin, coordinatorOff: true });
   });
 
   it("keeps across a restart that dummyPlane stopped a finished sub-agent to free its memory", () => {

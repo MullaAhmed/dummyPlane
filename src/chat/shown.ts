@@ -90,6 +90,8 @@ export interface ChatActions {
   /** Sends the draft: behind the work under way, or handed to it (`steer`). */
   send: (how?: { steer?: boolean }) => void;
   attach: (files: readonly File[]) => void;
+  /** Words pasted into the field: a block of them is not the person's typing (`@/agents/typedWords`). */
+  pasted: (text: string) => void;
   retryFile: (id: string) => void;
   removeFile: (id: string) => void;
   stop: () => void;
