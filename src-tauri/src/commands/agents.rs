@@ -714,9 +714,9 @@ pub fn hooks_for(
 ) -> AgentHooks {
     let style = claude.and_then(ClaudeLaunch::applied_output_style);
     let hold = hold_of(app, node_id, agent, style, cwd, config_dir);
-    if let Way::Not(cause) = &hold.way {
+    if let Some(cause) = hold.refusal() {
         return AgentHooks {
-            waits: Some(cause.clone()),
+            waits: Some(cause),
             ..Default::default()
         };
     }

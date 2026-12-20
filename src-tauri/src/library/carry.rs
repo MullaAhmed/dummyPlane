@@ -1,6 +1,7 @@
 //! A project's Claude Code settings without what waits in them (docs/design/library.md, "Holding a setting never makes an
 //! agent freer"). A start where a setting waits reads none of the project's files, so the rest goes with it, in the app's
-//! own `--settings`: every rule that denies or asks, approved or not, the approved hooks, the model.
+//! own `--settings`: every rule that denies or asks, approved or not, the approved hooks, the model. Only what has the shape
+//! Claude Code wants of it (`agents::claude_shape`): the app's own hooks and rules are in that file.
 
 use std::path::Path;
 
@@ -8,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use super::fingerprint::sha256;
 use super::settings::{CLAUDE, canonical, looseness, restriction};
+use crate::agents::claude_shape::{self, sift};
 
 /// The tools whose rules name a file: a path of theirs that starts with one `/` is read from the folder of the settings.
 const FILE_TOOLS: [&str; 7] = [
@@ -73,13 +75,15 @@ pub struct Carry<'a> {
     pub stands: &'a dyn Fn(&str, &str) -> bool,
 }
 
-/// None when the file does not read as settings.
-pub fn carried(bytes: &[u8], how: &Carry) -> Option<Value> {
+/// What goes on of a file, and the places (`permissions.deny`) of what does not for its shape alone: words somebody else
+/// wrote. None when the file does not read as settings.
+pub fn carried(bytes: &[u8], how: &Carry) -> Option<(Value, Vec<String>)> {
     let text = std::str::from_utf8(bytes).ok()?;
     let text = text.trim_start_matches('\u{feff}');
     if text.trim().is_empty() {
-        return Some(json!({}));
+        return Some((json!({}), Vec::new()));
     }
+    let mut odd = Vec::new();
     let Value::Object(map) = serde_json::from_str(text).ok()? else {
         return None;
     };
@@ -142,6 +146,12 @@ pub fn carried(bytes: &[u8], how: &Carry) -> Option<Value> {
                         .collect(),
                 ))
             }
+            // Approved, and not as Claude Code wants it: what it only takes away still goes on.
+            ("sandbox", value)
+                if stands(key, value) && !sift(key, &mut value.clone(), &mut odd) =>
+            {
+                restriction(key, value)
+            }
             (_, value) if stands(key, value) => Some(value.clone()),
             (_, value) => restriction(key, value),
         };
@@ -151,7 +161,10 @@ pub fn carried(bytes: &[u8], how: &Carry) -> Option<Value> {
         };
         kept.extend(now.map(|now| (key.clone(), now)));
     }
-    Some(Value::Object(kept))
+    let mut kept = Value::Object(kept);
+    odd.extend(claude_shape::sifted(&mut kept));
+    odd.dedup();
+    Some((kept, odd))
 }
 
 /// Each event with the handlers that stand, in their groups.

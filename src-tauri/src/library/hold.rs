@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 
 use super::approvals::Approvals;
 use super::carry::{Carry, carried, laid_over};
+use super::fingerprint::sha256;
 use super::parts::roots;
 use super::settings::{MODE, Thing};
 use super::setup::{self, Program, Setup, Unit};
@@ -36,8 +37,48 @@ pub struct Without {
     pub name: String,
     /// It may refuse what an agent does: nothing checks that at this start.
     pub refuses: bool,
+    pub why: Why,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Why {
+    /// The user has not approved it.
+    Waits,
+    /// Its program would pass over every setting for this one, whose type is not the one it wants.
+    Odd,
     /// It is approved, and off because its program cannot leave out the rest without it.
-    pub approved: bool,
+    WithIt,
+}
+
+/// What a start nobody is asked about does when something that may refuse a call is off, and the user never said to go on
+/// without it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Go {
+    #[default]
+    On,
+    /// It waits for the user, for these things.
+    Waits(Vec<String>),
+}
+
+/// The rule for `Go`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Unchecked {
+    GoesOn,
+    #[cfg_attr(not(test), expect(dead_code, reason = "the user is still to choose"))]
+    Waits,
+}
+
+/// One rule for every start that asks nobody: a wake, an Undo, a mission's, an agent's own restart, a chat's message. One the
+/// person presses was asked before, so that nothing is undecided by then.
+const UNCHECKED: Unchecked = Unchecked::GoesOn;
+
+/// What becomes of a start that goes without `undecided`.
+pub(super) fn go(rule: Unchecked, undecided: &[String]) -> Go {
+    match rule {
+        Unchecked::Waits if !undecided.is_empty() => Go::Waits(undecided.to_vec()),
+        _ => Go::On,
+    }
 }
 
 /// What a start goes without, and how its program is told.
@@ -50,6 +91,10 @@ pub struct Hold {
     /// The names of the project's own skills (`.dummyplane/skills`) that wait: the app gives those itself.
     pub own_skills: BTreeSet<String>,
     pub way: Way,
+    /// Of what may refuse a call, what is off and the user neither approved nor started without: to be asked about.
+    pub undecided: Vec<String>,
+    /// Whether the start goes on all the same.
+    pub go: Go,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -74,6 +119,8 @@ pub struct ClaudeHold {
     pub servers: BTreeSet<String>,
     /// The texts of the project that are then read by nobody, to be told.
     pub texts: String,
+    /// The places of the settings that do not go on for their shape alone.
+    pub odd: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -86,6 +133,9 @@ pub struct CodexHold {
     pub texts: String,
     /// What is dropped restricted the agent, and cannot be carried: this start asks before it writes or runs anything.
     pub strict: bool,
+    /// The same for the project's own mode, where the user's is looser: it counts where the app gives the start no mode, as
+    /// the app's outranks the project's at any start.
+    pub tighter: bool,
 }
 
 impl ClaudeHold {
@@ -132,7 +182,20 @@ pub fn for_start(approvals: &Approvals, db: &Db, start: Start) -> Hold {
     };
     let mut hold = of(&waiting, &setup, &start);
     hold.fault = !hold.is_free() && (waiting.fault || start.project_id.is_none());
+    // A fault of ours stops no agent.
+    if !hold.fault {
+        hold.undecided = undecided(&waiting, &start);
+        hold.go = go(UNCHECKED, &hold.undecided);
+    }
     hold
+}
+
+fn undecided(waiting: &Waiting, start: &Start) -> Vec<String> {
+    let ours = waiting.waits.iter().filter(|one| {
+        !one.declined && one.unit.programs.contains(&start.program) && may_refuse(&one.unit)
+    });
+    ours.map(|one| without_one(&one.unit, Why::Waits).said())
+        .collect()
 }
 
 /// The start of an app that does not know what is there: without any of it.
@@ -155,11 +218,12 @@ fn blind(start: &Start) -> Hold {
             what: Thing::File,
             name: "the whole setup of the project".into(),
             refuses: false,
-            approved: false,
+            why: Why::Waits,
         }],
         fault: true,
         own_skills: folders_in(&start.project.join(".dummyplane").join("skills")),
         way,
+        ..Hold::default()
     }
 }
 
@@ -171,6 +235,28 @@ fn folders_in(dir: &Path) -> BTreeSet<String> {
 }
 
 impl Hold {
+    /// Why this start does not go on, when it does not.
+    pub fn refusal(&self) -> Option<String> {
+        match (&self.way, &self.go) {
+            (Way::Not(why), _) => Some(why.clone()),
+            (_, Go::Waits(checks)) => Some(format!(
+                "{} is off until you approve it as it is now, and this start does not go on without it: open Settings > Library, read it, and approve it or start without it",
+                checks.join(", ")
+            )),
+            _ => None,
+        }
+    }
+
+    /// What is off and what goes on, as one word: another one, another start. None of it is a secret's value.
+    pub fn digest(&self) -> String {
+        let claude = self
+            .claude()
+            .map(|hold| json!([hold.switches, hold.carried, hold.servers]));
+        let without: Vec<String> = self.without.iter().map(Without::said).collect();
+        let whole = json!([claude, self.own_skills, without]);
+        sha256(whole.to_string().as_bytes())[..16].to_string()
+    }
+
     /// Whether the start is the one it would be without any of this.
     pub fn is_free(&self) -> bool {
         self.way == Way::Free && self.own_skills.is_empty()
@@ -232,7 +318,7 @@ impl Hold {
         let (approved, waits): (Vec<_>, Vec<_>) = self
             .without
             .iter()
-            .partition(|one| one.approved && !one.refuses);
+            .partition(|one| one.why == Why::WithIt && !one.refuses);
         let mut said: Vec<String> = waits.iter().take(MOST).map(|one| one.said()).collect();
         if waits.len() > MOST {
             said.push(format!("{} more", waits.len() - MOST));
@@ -254,8 +340,13 @@ impl Without {
         } else {
             ""
         };
+        let odd = if self.why == Why::Odd {
+            " (not as Claude Code reads it)"
+        } else {
+            ""
+        };
         let what = self.what.word().replace("outputStyle", "output style");
-        format!("{what} {}{refuses}", plain(&self.name))
+        format!("{what} {}{refuses}{odd}", plain(&self.name))
     }
 }
 
@@ -302,23 +393,37 @@ fn of(waiting: &Waiting, setup: &Setup, start: &Start) -> Hold {
             (Way::Not(cannot(start.program, one.copied())), Vec::new())
         }
     };
-    let mut without: Vec<Without> = waits.iter().map(|unit| without_one(unit, false)).collect();
-    without.extend(with_it.into_iter().map(|unit| without_one(unit, true)));
-    without.sort_by_key(|one| (!one.refuses, one.approved));
+    let mut without: Vec<Without> = (waits.iter())
+        .map(|unit| without_one(unit, Why::Waits))
+        .collect();
+    if let Way::Claude(hold) = &way {
+        without.extend(hold.odd.iter().map(|place| Without {
+            what: Thing::Setting,
+            name: place.clone(),
+            refuses: MAY_REFUSE.contains(&place.as_str()),
+            why: Why::Odd,
+        }));
+    }
+    without.extend(
+        with_it
+            .into_iter()
+            .map(|unit| without_one(unit, Why::WithIt)),
+    );
+    without.sort_by_key(|one| (!one.refuses, one.why));
     Hold {
         without,
-        fault: false,
         own_skills: own.into_iter().filter_map(own_skill).collect(),
         way,
+        ..Hold::default()
     }
 }
 
-fn without_one(unit: &Unit, approved: bool) -> Without {
+fn without_one(unit: &Unit, why: Why) -> Without {
     Without {
         what: unit.what,
         name: unit.name.clone(),
         refuses: may_refuse(unit),
-        approved,
+        why,
     }
 }
 
@@ -426,6 +531,7 @@ fn no_schedule() -> Map<String, Value> {
 fn alone(start: &Start, stands: &HashSet<(&str, &str, &str)>) -> ClaudeHold {
     let own_mode = start.own_settings.and_then(mode_of);
     let mut settings = json!({});
+    let mut odd = Vec::new();
     for (file, local) in [("settings.json", false), ("settings.local.json", true)] {
         let shown = setup::place_of(start.folder, &format!(".claude/{file}"));
         let Ok(bytes) = std::fs::read(start.folder.join(".claude").join(file)) else {
@@ -438,7 +544,10 @@ fn alone(start: &Start, stands: &HashSet<(&str, &str, &str)>) -> ClaudeHold {
             stands: &|place, digest| stands.contains(&(&*shown, place, digest)),
         };
         match carried(&bytes, &how) {
-            Some(file) => settings = laid_over(settings, &file),
+            Some((file, not)) => {
+                settings = laid_over(settings, &file);
+                odd.extend(not);
+            }
             None => log::warn!("{shown} does not read as settings: nothing of it is carried"),
         }
     }
@@ -449,6 +558,7 @@ fn alone(start: &Start, stands: &HashSet<(&str, &str, &str)>) -> ClaudeHold {
         carried: Some(settings),
         servers: BTreeSet::new(),
         texts: texts_for_claude(start.folder),
+        odd,
     }
 }
 
@@ -764,11 +874,11 @@ fn codex<'a>(waits: &[&Unit], stand: &[&'a Unit], start: &Start) -> (Way, Vec<&'
         .collect();
     let dropped = || waits.iter().copied().chain(with_it.iter().copied());
     let strict = dropped()
-        .any(|unit| may_refuse(unit) || (unit.what == Thing::Rule && forbids(unit, start)))
-        || config_is_stricter(start);
+        .any(|unit| may_refuse(unit) || (unit.what == Thing::Rule && forbids(unit, start)));
     let hold = CodexHold {
         skills,
         strict,
+        tighter: config_is_tighter(start),
         ..untrusted(start)
     };
     (Way::Codex(hold), with_it)
@@ -808,27 +918,73 @@ fn forbids(unit: &Unit, start: &Start) -> bool {
     })
 }
 
-/// Whether the project's `config.toml` asks or confines more than the user's own does.
-fn config_is_stricter(start: &Start) -> bool {
+/// Whether a `config.toml` of the project asks or confines more than the user's own does, or cannot be read.
+fn config_is_tighter(start: &Start) -> bool {
     let read =
         |file: &Path| -> Option<toml::Table> { std::fs::read_to_string(file).ok()?.parse().ok() };
     let own = start.own_settings.and_then(read).unwrap_or_default();
-    let said = |config: &toml::Table, key: &str, loosest: &str| {
-        config.get(key).map(|value| value.as_str() == Some(loosest))
-    };
     roots(start.folder).iter().any(|root| {
-        read(&root.join(".codex").join("config.toml")).is_some_and(|project| {
-            [
-                ("approval_policy", "never"),
-                ("sandbox_mode", "danger-full-access"),
-            ]
-            .iter()
-            .any(|(key, loosest)| {
-                said(&project, key, loosest) == Some(false)
-                    && said(&own, key, loosest) == Some(true)
-            })
-        })
+        let file = root.join(".codex").join("config.toml");
+        file.exists() && read(&file).is_none_or(|project| tighter(&project, &own))
     })
+}
+
+/// How little a mode lets go unasked, or reach: none for one this does not know.
+fn tightness(key: &str, value: &toml::Value) -> Option<usize> {
+    let order: &[&str] = match key {
+        "approval_policy" => &["never", "on-failure", "on-request", "untrusted"],
+        _ => &["danger-full-access", "workspace-write", "read-only"],
+    };
+    let mode = value.as_str()?;
+    order.iter().position(|one| *one == mode)
+}
+
+/// The user's own for what they leave unsaid is Codex's, in a folder written down as untrusted: it asks before all but what
+/// is known to be safe, and lets the folder be written to.
+fn tighter(project: &toml::Table, own: &toml::Table) -> bool {
+    let profile = own
+        .get("profile")
+        .and_then(|name| own.get("profiles")?.get(name.as_str()?)?.as_table());
+    let mine = |key: &str| profile.and_then(|it| it.get(key)).or_else(|| own.get(key));
+    let mode = [("approval_policy", 3), ("sandbox_mode", 1)]
+        .into_iter()
+        .any(|(key, unsaid)| {
+            project.get(key).is_some_and(|theirs| {
+                let mine = mine(key);
+                if mine == Some(theirs) {
+                    return false;
+                }
+                let mine = mine.map_or(Some(unsaid), |mine| tightness(key, mine));
+                match (tightness(key, theirs), mine) {
+                    (Some(theirs), Some(mine)) => theirs > mine,
+                    // A list of its own of what is asked.
+                    _ => true,
+                }
+            })
+        });
+    mode || project
+        .get("sandbox_workspace_write")
+        .is_some_and(|theirs| reaches_less(theirs, mine("sandbox_workspace_write")))
+}
+
+/// Whether what the project says of a sandbox that writes in its folder reaches less than what the user says of theirs.
+fn reaches_less(project: &toml::Value, own: Option<&toml::Value>) -> bool {
+    let on = |table: Option<&toml::Value>, key: &str| {
+        table
+            .and_then(|it| it.get(key)?.as_bool())
+            .unwrap_or_default()
+    };
+    let said = |key: &str| project.get(key).is_some();
+    let folders = |table: Option<&toml::Value>| -> Vec<toml::Value> {
+        let folders = table.and_then(|it| it.get("writable_roots")?.as_array().cloned());
+        folders.unwrap_or_default()
+    };
+    let theirs = folders(Some(project));
+    (said("network_access") && on(own, "network_access") && !on(Some(project), "network_access"))
+        || (said("writable_roots") && folders(own).iter().any(|one| !theirs.contains(one)))
+        || ["exclude_tmpdir_env_var", "exclude_slash_tmp"]
+            .iter()
+            .any(|key| on(Some(project), key) && !on(own, key))
 }
 
 /// Every skill Codex would find from a folder, without a look at what they hold.

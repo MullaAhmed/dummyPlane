@@ -165,6 +165,9 @@ fn kit_in(
 ) -> Result<KitFiles, String> {
     let kits = kits_dir(app)?;
     let hold = hold_in(app, node_id, spec.choices.as_ref(), folder);
+    if let Some(why) = hold.refusal() {
+        return Err(chat_kit::failed("the chat's kit", why));
+    }
     let spec = KitSpec {
         held: HeldIn::of(&hold, folder),
         ..spec

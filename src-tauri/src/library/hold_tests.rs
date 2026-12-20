@@ -7,10 +7,11 @@ use serde_json::{Value, json};
 
 use super::approval_tests::{P, Pc, chosen, hook};
 use super::approvals::Approvals;
-use super::hold::{self, ClaudeHold, CodexHold, Hold, Start, Way};
+use super::hold::{self, ClaudeHold, CodexHold, Go, Hold, Start, Unchecked, Way, Why};
 use super::setup::Program;
 use super::waiting::Decision;
 use crate::agents::claude_settings::held;
+use crate::agents::claude_shape::sifted;
 
 const SKILL: &str = "---\nname: other\ndescription: d\n---\nDo it.";
 
@@ -253,8 +254,8 @@ fn where_a_hook_waits_the_rest_of_the_settings_goes_on_without_it() {
             "skill a"
         ]
     );
-    assert!(whole.without[0].refuses && !whole.without[0].approved);
-    assert!(whole.without[2].approved && whole.without[3].approved);
+    assert!(whole.without[0].refuses && whole.without[0].why == Why::Waits);
+    assert!(whole.without[2..4].iter().all(|one| one.why == Why::WithIt));
 }
 
 /// A list of what hooks may call, or of what they may send, and a sandbox's network rules can keep Claude Code from asking
@@ -296,6 +297,147 @@ fn what_can_silence_the_guard_waits_and_does_not_go_on() {
     // Approved, they are the project's: the app's own address and variable stand beside them (`HookLimits`).
     pc.approve_all();
     assert_eq!(on.start(Program::Claude), Hold::default());
+}
+
+/// Claude Code passes over a whole file for one value of the wrong type, and the app's own hooks are in this one.
+#[test]
+fn only_what_claude_code_reads_goes_on_and_the_rest_is_named() {
+    let pc = Pc::new();
+    let settings = |hook_too: bool| {
+        let mut said = json!({
+            "cleanupPeriodDays": "x", "model": 5, "language": "French", "outputStyle": { "a": 1 },
+            "statusLine": { "type": "command", "command": "line", "padding": null },
+            "env": { "A": "1", "B": [2] },
+            "permissions": { "deny": ["Read(.env)", 5], "ask": "x", "allow": [{}], "disableAutoMode": 5, "defaultMode": "any" },
+            "skillOverrides": { "a": true, "b": "off" }, "enabledPlugins": { "p@m": "no" },
+            "deniedMcpServers": "x", "disableWorkflows": true, "unheardOf": { "a": 1 },
+            "sandbox": { "enabled": true, "filesystem": { "denyRead": [1, "~/.ssh"] }, "network": { "deniedDomains": "x" } },
+            "hooks": { "PreToolUse": [{ "hooks": [{ "type": "command", "command": "a" }, { "type": "command", "command": "b", "timeout": "1" }] }] },
+        });
+        if hook_too {
+            said["hooks"]["Stop"] = json!([hook("new")]);
+        }
+        said.to_string()
+    };
+    pc.put(".claude/settings.json", &settings(false));
+    pc.approve_all();
+    pc.put(".claude/settings.json", &settings(true));
+    let on = On::new(&pc);
+    let mut carried = on.claude().carried.unwrap();
+    assert_eq!(
+        carried,
+        json!({
+            "language": "French",
+            "statusLine": { "type": "command", "command": "line" },
+            "env": { "A": "1" },
+            "permissions": { "deny": ["Read(.env)"], "allow": [] },
+            "skillOverrides": { "b": "off" }, "enabledPlugins": {},
+            "disableWorkflows": true,
+            "sandbox": { "enabled": true, "autoAllowBashIfSandboxed": false, "allowUnsandboxedCommands": false,
+                "filesystem": { "denyRead": ["~/.ssh"] } },
+            "hooks": { "PreToolUse": [{ "hooks": [{ "type": "command", "command": "a" }] }] },
+        })
+    );
+    assert_eq!(sifted(&mut carried), Vec::<String>::new());
+    let whole = on.start(Program::Claude);
+    let odd: Vec<_> = (whole.without.iter())
+        .filter(|one| one.why == Why::Odd)
+        .map(|one| (one.name.as_str(), one.refuses))
+        .collect();
+    assert_eq!(odd[0], ("hooks.PreToolUse", true));
+    for place in [
+        "cleanupPeriodDays",
+        "model",
+        "permissions.deny",
+        "env.B",
+        "sandbox",
+        "unheardOf",
+    ] {
+        assert!(odd.contains(&(place, false)), "{place}: {odd:?}");
+    }
+    assert!(
+        whole
+            .told()
+            .unwrap()
+            .contains("not as Claude Code reads it")
+    );
+}
+
+/// A chat goes on with the Claude it has while its kit keeps its name.
+#[test]
+fn another_thing_held_or_let_go_is_another_start() {
+    let pc = Pc::new();
+    let on = On::new(&pc);
+    let digest = || on.start(Program::Claude).digest();
+    let seen = std::cell::RefCell::new(vec![digest()]);
+    let next = |what: &str| {
+        let now = digest();
+        assert_eq!(now, digest(), "{what}");
+        assert!(!seen.borrow().contains(&now), "{what}");
+        seen.borrow_mut().push(now);
+    };
+    let same = |what: &str| assert_eq!(seen.borrow().last(), Some(&digest()), "{what}");
+    pc.put(".claude/skills/a/SKILL.md", SKILL);
+    next("a skill waits");
+    pc.put(".claude/skills/b/SKILL.md", SKILL);
+    next("another one");
+    pc.put(".claude/settings.json", r#"{"model":"opus"}"#);
+    same("nothing more is held");
+    let approve = |skill: &str| {
+        let shown = chosen(&pc.look());
+        let one: Vec<_> = (shown.into_iter())
+            .filter(|one| one.id.contains(skill))
+            .collect();
+        assert_eq!(one.len(), 1);
+        pc.decide(&one, Decision::Approve);
+    };
+    approve("skills/a");
+    next("the first is approved, and the other still waits");
+    pc.put(".mcp.json", r#"{"mcpServers":{"t":{"command":"x"}}}"#);
+    next("a server");
+    let settings =
+        |model: &str| json!({ "model": model, "hooks": { "Stop": [hook("x")] } }).to_string();
+    pc.put(".claude/settings.json", &settings("opus"));
+    next("a hook, so that the settings are carried");
+    pc.put(".claude/settings.json", &settings("haiku"));
+    next("another value carried");
+    approve("skills/b");
+    same("it is off with all the project's files, approved or not");
+}
+
+/// One rule for the starts that ask nobody: as it is now, they go on.
+#[test]
+fn a_start_without_a_check_says_what_the_user_has_not_decided() {
+    let pc = Pc::new();
+    pc.put(
+        ".claude/settings.json",
+        &json!({ "hooks": { "PreToolUse": [hook("a")], "Stop": [hook("b")] } }).to_string(),
+    );
+    let on = On::new(&pc);
+    let hold = on.start(Program::Claude);
+    assert_eq!(hold.undecided.len(), 1);
+    assert!(
+        hold.undecided[0].starts_with("hook \"PreToolUse"),
+        "{:?}",
+        hold.undecided
+    );
+    assert_eq!((hold.go, hold.way.clone() == Way::Free), (Go::On, false));
+    assert_eq!(hold::go(Unchecked::GoesOn, &hold.undecided), Go::On);
+    let waits = hold::go(Unchecked::Waits, &hold.undecided);
+    assert_eq!(waits, Go::Waits(hold.undecided.clone()));
+    assert_eq!(hold::go(Unchecked::Waits, &[]), Go::On);
+    let held_up = Hold {
+        go: waits,
+        ..Hold::default()
+    };
+    assert!(held_up.refusal().unwrap().contains("PreToolUse"));
+    // The user said to go on without it: decided, and still off.
+    pc.decide(&chosen(&pc.look()), Decision::StartWithout);
+    let hold = on.start(Program::Claude);
+    assert!(hold.refuses() && hold.undecided.is_empty());
+    // The app's own fault is no question to the user.
+    let nobodys = on.start_of(Program::Claude, None);
+    assert!(nobodys.fault && nobodys.refuses() && nobodys.undecided.is_empty());
 }
 
 #[test]
@@ -373,7 +515,7 @@ fn a_scheduled_prompt_takes_the_schedule_away_and_nothing_else() {
     // The approved one stops with it.
     let whole = on.start(Program::Claude);
     assert_eq!(said(&whole), ["schedule * * * * *", "schedule 0 9 * * *"]);
-    assert!(whole.without[1].approved);
+    assert!(whole.without[1].why == Why::WithIt);
     // With a hook that waits beside it, both variables are there.
     pc.put(
         ".claude/settings.json",
@@ -469,19 +611,93 @@ fn codex_asks_before_it_acts_where_it_loses_a_prohibition() {
     let hooks = |event: &str| json!({ "hooks": { event: [hook("x")] } }).to_string();
     assert!(strict(".codex/hooks.json", &hooks("PreToolUse"), ""));
     assert!(!strict(".codex/hooks.json", &hooks("Stop"), ""));
-    let config = "sandbox_mode = \"workspace-write\"\n";
-    assert!(strict(
-        ".codex/config.toml",
-        config,
-        "sandbox_mode = \"danger-full-access\"\n"
-    ));
-    // The user's own is as strict, or Codex's own default for a folder it does not trust.
-    assert!(!strict(
-        ".codex/config.toml",
-        config,
-        "sandbox_mode = \"read-only\"\n"
-    ));
-    assert!(!strict(".codex/config.toml", config, ""));
+}
+
+/// The app's own mode at a start outranks the project's, with or without a hold: this is for a start that has none.
+#[test]
+fn codex_asks_where_the_mode_it_loses_is_tighter_than_the_users() {
+    let tighter = |project: &str, own: &str| {
+        let pc = Pc::new();
+        pc.put(".codex/config.toml", project);
+        pc.approve_all();
+        pc.put(".codex/agents/new.toml", "x = 1");
+        let own_file = pc.base.join("config.toml");
+        std::fs::write(&own_file, own).unwrap();
+        let mut on = On::new(&pc);
+        on.own_settings = Some(own_file);
+        let hold = on.codex();
+        assert!(!hold.strict, "{project}");
+        hold.tighter
+    };
+    let sandbox = |mode: &str| format!("sandbox_mode = \"{mode}\"\n");
+    let approval = |mode: &str| format!("approval_policy = \"{mode}\"\n");
+    let (read, write, full) = (
+        sandbox("read-only"),
+        sandbox("workspace-write"),
+        sandbox("danger-full-access"),
+    );
+    for (project, own, so) in [
+        (&read, &full, true),
+        (&read, &write, true),
+        (&read, &read, false),
+        (&write, &full, true),
+        (&write, &write, false),
+        (&write, &read, false),
+        (&full, &write, false),
+        // Left unsaid, a folder written down as untrusted may be written to.
+        (&read, &String::new(), true),
+        (&write, &String::new(), false),
+        (&approval("on-request"), &approval("never"), true),
+        (&approval("on-request"), &approval("on-failure"), true),
+        (&approval("untrusted"), &approval("on-request"), true),
+        (&approval("never"), &approval("on-request"), false),
+        // Left unsaid, Codex asks before anything it does not know there.
+        (&approval("untrusted"), &String::new(), false),
+        (&approval("on-request"), &String::new(), false),
+        // A mode nobody here knows, and one of the user's.
+        (&sandbox("new"), &write, true),
+        (&read, &sandbox("new"), true),
+        (&sandbox("new"), &sandbox("new"), false),
+        (
+            &"approval_policy = { granular = { rules = true } }\n".to_string(),
+            &approval("never"),
+            true,
+        ),
+        // What the user's profile says is what they have.
+        (
+            &write,
+            &format!("{read}profile = \"p\"\n[profiles.p]\n{full}"),
+            true,
+        ),
+        (&"model = \"x\"\n".to_string(), &full, false),
+    ] {
+        assert_eq!(tighter(project, own), so, "{project} over {own}");
+    }
+    let table = |said: &str| format!("[sandbox_workspace_write]\n{said}\n");
+    for (project, own, so) in [
+        ("network_access = false", "network_access = true", true),
+        ("network_access = false", "network_access = false", false),
+        ("network_access = true", "network_access = false", false),
+        (
+            "writable_roots = []",
+            "writable_roots = [\"D:/other\"]",
+            true,
+        ),
+        ("writable_roots = [\"D:/a\"]", "writable_roots = []", false),
+        ("exclude_slash_tmp = true", "", true),
+        (
+            "exclude_slash_tmp = true",
+            "exclude_slash_tmp = true",
+            false,
+        ),
+        ("", "network_access = true", false),
+    ] {
+        assert_eq!(
+            tighter(&table(project), &table(own)),
+            so,
+            "{project} over {own}"
+        );
+    }
 }
 
 #[test]

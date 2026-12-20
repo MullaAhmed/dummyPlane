@@ -939,12 +939,19 @@ pub(crate) fn codex_command(
         }
         None => {}
     }
-    let strict = matches!(&hooks.went_without.way, Way::Codex(hold) if hold.strict);
+    let (strict, tighter) = match &hooks.went_without.way {
+        Way::Codex(hold) => (hold.strict, hold.tighter),
+        _ => (false, false),
+    };
     codex.push_str(match (role, launch.and_then(|l| l.permission)) {
         // Day and night, nothing a fleet or a Manager runs can write, and it never waits for a yes.
         (role, _) if role.reads_only() => " -s read-only -a never",
         // The project's own prohibitions are off at this start, and Codex takes them from nowhere else: it asks instead.
         _ if strict => " -s read-only -a on-request",
+        // Nor can it take the project's mode, which is off too: where the app gives none, or one that the project narrows.
+        (_, Some(Permission::Edits | Permission::Ask) | None) if tighter => {
+            " -s read-only -a on-request"
+        }
         (_, Some(Permission::Work)) => " -s danger-full-access -a never",
         // Edits in its folder and sandboxed commands go ahead; a commit, or anything else out of the sandbox, asks or fails.
         (_, Some(Permission::Edits)) => " -s workspace-write -a on-request",

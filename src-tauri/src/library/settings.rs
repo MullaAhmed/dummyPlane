@@ -347,8 +347,12 @@ pub(super) fn restriction(key: &str, value: &Value) -> Option<Value> {
         ("filesystem", "denyWrite"),
         ("network", "deniedDomains"),
     ] {
-        if let Some(denied) = value.get(group).and_then(|group| group.get(list)) {
-            kept[group][list] = denied.clone();
+        // Claude Code would pass over the whole file for one that is no text (`agents::claude_shape`).
+        if let Some(Value::Array(denied)) = value.get(group).and_then(|group| group.get(list)) {
+            let texts = denied
+                .iter()
+                .filter(|one| one.as_str().is_some_and(|one| !one.is_empty()));
+            kept[group][list] = texts.cloned().collect();
         }
     }
     // This PC is where the app hears the delete guard's question.
