@@ -772,4 +772,4 @@ fn ran(chat: &mut Chat, tool: &str, json: &Value, cut: bool) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

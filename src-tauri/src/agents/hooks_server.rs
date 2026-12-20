@@ -2028,6 +2028,7 @@ mod tests {
     /// The browser tools of a chat are read at the same address, before and after they run.
     #[test]
     fn the_browser_calls_of_a_chat_are_read_before_and_after_they_run() {
+        let _alone = browser_guard::tests::alone();
         let (tx, _rx) = mpsc::channel();
         let sink = Arc::new(TestSink::new(tx));
         sink.chats.bind("n1", "browser-over-http", "/work/proj");
