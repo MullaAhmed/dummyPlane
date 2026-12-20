@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { attachFile, removeFile, retryFile } from "./chatFiles";
-import { closeChat, openChat, sendAgain, sendDraft } from "./chatSession";
+import { closeChat, forgetWritten, openChat, sendAgain, sendDraft } from "./chatSession";
 import { chatOf, chatStore } from "./chatStore";
 import { EngineCallError } from "./connection";
 import { FakeConnection } from "./ported/fakeConnection";
@@ -63,6 +63,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   closeChat("n1");
+  // A closed card keeps what was written: the next case starts clean.
+  forgetWritten("n1");
   (mocks.link as EngineSupervisor).release();
   nodesStore.setState({ nodes: {} });
 });

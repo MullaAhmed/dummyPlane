@@ -153,6 +153,34 @@ impl Approvals {
         said(db.with(|conn| decline(conn, project_id, pieces)))
     }
 
+    /// How many approvals given by a press the project has: what `take_back` would take.
+    pub fn given(&self, db: &Db, project_id: &str) -> AppResult<usize> {
+        db.with(|conn| {
+            let count: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM library_approved WHERE project_id = ?1 AND how = ?2",
+                params![project_id, How::Approved.word()],
+                |row| row.get(0),
+            )?;
+            Ok(usize::try_from(count).unwrap_or_default())
+        })
+    }
+
+    /// Takes back every approval the user gave by a press, for the project as a whole: what they wrote in this app and
+    /// what was there on the first day stay. The next look holds back again; what runs keeps what it started with. How
+    /// many were taken.
+    pub fn take_back(&self, db: &Db, project_id: &str) -> AppResult<usize> {
+        let taken = db.with(|conn| {
+            let taken = conn.execute(
+                "DELETE FROM library_approved WHERE project_id = ?1 AND how = ?2",
+                params![project_id, How::Approved.word()],
+            )?;
+            Ok(taken)
+        })?;
+        // Read again from the database, with nothing kept in memory of what is gone.
+        self.forget(project_id);
+        Ok(taken)
+    }
+
     fn change(&self, project_id: &str, change: impl FnOnce(&mut Known)) {
         let mut projects = lock(&self.projects);
         let kept = projects.entry(project_id.to_string()).or_default();

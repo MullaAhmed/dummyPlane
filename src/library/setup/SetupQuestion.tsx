@@ -18,7 +18,8 @@ import { canApprove, WaitsList } from "./WaitsList";
 const ALL_OR_NOTHING: readonly StartPlace["program"][] = ["gemini", "grok"];
 
 /**
- * The question before an agent the person starts, when something of the project's setup is not approved. What is sent is
+ * The question before an agent the person starts, when something of the project's setup is not approved, and before their
+ * message to a chat that would work without a check nobody decided on (`place.message`). What is sent is
  * what the list showed, never a later reading. Closed or left, nothing starts. Cancel has the keyboard first: what is
  * asked about comes from files anyone who works on the project may have changed.
  */
@@ -48,7 +49,7 @@ export default function SetupQuestion({ project, place, waiting: first, onAnswer
       if (decided.status === "done" && !decided.saved) toast.warning(t.notSaved);
       onAnswer("start");
     } catch (error) {
-      toastError(t.decideFailed, { error });
+      toastError(place.message ? t.decideNotSent : t.decideFailed, { error });
     } finally {
       setBusy(false);
     }
@@ -67,7 +68,7 @@ export default function SetupQuestion({ project, place, waiting: first, onAnswer
       >
         <DialogHeader>
           <DialogTitle className="text-balance">{t.title(project, known)}</DialogTitle>
-          <DialogDescription>{wholeOnly ? t.needsAnswer(program) : t.asks(program)}</DialogDescription>
+          <DialogDescription>{place.message ? t.holdsMessage : wholeOnly ? t.needsAnswer(program) : t.asks(program)}</DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-3">
           {changed && <ChangedNotice />}
@@ -79,12 +80,12 @@ export default function SetupQuestion({ project, place, waiting: first, onAnswer
           </QuietButton>
           {acts && !wholeOnly && (
             <Button type="button" variant="outline" size="lg" className="text-(length:--text-ui) font-normal" data-start-without="" disabled={busy} onClick={() => void decide(acts.startWithout, shown)}>
-              {t.startWithout}
+              {place.message ? t.sendWithout : t.startWithout}
             </Button>
           )}
           {acts && approvable.length > 0 && (
             <AccentButton size="lg" data-approve="" disabled={busy} onClick={() => void decide(acts.approve, approvable)}>
-              {t.approveAndStart}
+              {place.message ? t.approveAndSend : t.approveAndStart}
             </AccentButton>
           )}
         </DialogFooter>

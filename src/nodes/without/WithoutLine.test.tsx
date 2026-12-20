@@ -92,12 +92,22 @@ describe.each(PLACES)("what an agent went without, in %s", (_name, kind, place) 
     expect(line()!.textContent).not.toMatch(/you have not approved|your approval/);
   });
 
+  it("says when skills were not looked for, with or without something left out", async () => {
+    await draw({ ...kind, skillsUnsearched: true }, place);
+    expect(line()!.dataset.without).toBe("unsearched");
+    expect(line()!.textContent).toContain("Skills in subfolders were not looked for: git did not answer, so this agent may use one you have not approved");
+    await act(async () => updateSession("n1", { wentWithout: NAMES, withoutRefuses: true }));
+    expect(line()!.dataset.without).toBe("refuses");
+    expect(line()!.textContent).toContain("Skills in subfolders were not looked for, as git did not answer");
+    await act(async () => updateSession("n1", { wentWithout: undefined, withoutRefuses: undefined, skillsUnsearched: undefined }));
+    expect(line()).toBeNull();
+  });
+
   it("opens the Library at what waits, and goes once the agent has everything", async () => {
     await draw({ ...kind, wentWithout: 'skill "review"' }, place);
-    const before = waitingAsked.getState().times;
     await act(async () => line()!.querySelector<HTMLElement>("[data-see-waiting]")!.click());
     expect(openSettings).toHaveBeenCalledExactlyOnceWith("library");
-    expect(waitingAsked.getState().times).toBe(before + 1);
+    expect(waitingAsked.getState()).toEqual({ folder: "C:/example-project" });
     await act(async () => updateSession("n1", { wentWithout: undefined }));
     expect(line()).toBeNull();
   });

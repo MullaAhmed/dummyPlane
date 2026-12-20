@@ -98,6 +98,11 @@ export interface TerminalPayload {
   /** Its workspace's Decider (`@/autonomy/decider`): it answers for the autonomous agents, recognised by this mark, not its name. */
   decider?: true;
   /**
+   * Opened by a chat of the engine on another CLI's terminal, or by such a one: its permission is at most what the chat may
+   * do (`@/engine/together/spawnChat` holdUnderChat), and its Ask really asks, whatever the user's own settings of its CLI say.
+   */
+  underChat?: true;
+  /**
    * Its agent was started by hand in this Shell terminal (`./terminal/shellAgent`): the process it runs is the shell,
    * which dummyPlane started, and the agent in it is the user's own, with none of the terminal's settings, hooks or
    * tools. Its next launch starts the agent with them, on this conversation when it is known. Read only to follow
@@ -152,6 +157,8 @@ export interface TerminalPayload {
   withoutRefuses?: boolean;
   /** With `wentWithout`: the app could not read its own approvals, and left out all it could not tell. The user may well have approved it. */
   withoutFault?: boolean;
+  /** git did not say at its latest launch which subfolders have skills: one nobody looked at may be in use. Beside `wentWithout` or alone. */
+  skillsUnsearched?: boolean;
   /**
    * The launch settings its latest process started with, kept when it starts (`startSession`). Its process outlives
    * a webview reload, so this is stored with the node: while it runs, a setting changed since (its folder above all)
@@ -591,6 +598,7 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (r.stoppedIdle === true) payload.stoppedIdle = true;
   if (r.autonomous === true) payload.autonomous = true;
   if (r.decider === true) payload.decider = true;
+  if (r.underChat === true) payload.underChat = true;
   const extensions = readExtensionChoice(r.extensions);
   if (extensions) payload.extensions = extensions;
   const extras = readSubagentExtras(r.extras);
@@ -605,6 +613,7 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
     if (r.withoutRefuses === true) payload.withoutRefuses = true;
     if (r.withoutFault === true) payload.withoutFault = true;
   }
+  if (r.skillsUnsearched === true) payload.skillsUnsearched = true;
   const launched = readLaunchSettings(r.launched);
   if (launched) payload.launched = launched;
   const engine = readEngineChat(r.engine);

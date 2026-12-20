@@ -118,6 +118,8 @@ export interface AgentLaunch {
   fleetType?: string;
   /** Started by another agent, not by a person: a CLI's first-run question about the folder is skipped where it can be. */
   byAgent?: boolean;
+  /** Opened under a chat of the engine (`TerminalPayload.underChat`): its Ask is written in full. */
+  underChat?: boolean;
   /** The Decider of autonomous mode (`@/autonomy`): it always asks (`--permission-mode default`), whatever mode the user's own settings start in. */
   decider?: boolean;
 }

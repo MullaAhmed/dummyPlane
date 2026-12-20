@@ -43,7 +43,7 @@ export function WaitsList({ projectId, folder, waiting }: { projectId: string; f
         </section>
       ))}
       <Origin projectId={projectId} folder={folder} waits={waits} />
-      {!waiting.subfolders && <p className="text-xs leading-4 text-dp-text-2">{t.subfoldersNotSearched}</p>}
+      {waiting.unanswered && <p className="text-xs leading-4 text-dp-text-2">{t.subfoldersNotSearched}</p>}
     </div>
   );
 }
@@ -79,7 +79,8 @@ function Waits({ projectId, folder, one }: { projectId: string; folder?: string;
       )}
       {shown && shown.hidden.length > 0 && <Warned>{t.hidden(shown.hidden)}</Warned>}
       {shown?.cut && <Warned>{t.tooLong}</Warned>}
-      {unseen.length > 0 && <Warned>{t.unseen(unseen)}</Warned>}
+      {/* The count is known at once, the names once the texts are read. */}
+      {unseen.length > 0 ? <Warned>{t.unseen(unseen)}</Warned> : one.held === null && !!one.unshown && <Warned>{t.unshown(one.unshown)}</Warned>}
       {one.held && <Warned>{t.held(one.held)}</Warned>}
       {one.declined && <p className="text-xs leading-4 text-dp-text-2">{t.declined}</p>}
       {open && (

@@ -100,6 +100,10 @@ describe("what agents can reach", () => {
     expect(naming.sort()).toEqual(["library/approve.ts", "library/ipc.ts", "library/mine.ts"]);
   });
 
+  it("takes an approval back from the file of the user's decisions alone", () => {
+    expect([...files].filter((file) => /["'`]library_take_back["'`]/.test(textOf(file)))).toEqual(["library/approve.ts"]);
+  });
+
   it("is told of every screen that decides as the user", () => {
     for (const [module, screens] of Object.entries(SCREENS)) {
       const importers = [...files].filter((file) => !file.startsWith("library/") && named(file).includes(module));
@@ -133,6 +137,7 @@ describe("what agents can reach", () => {
       "agents/personStart.ts",
       "agents/terminals.ts",
       "engine/placeChat.ts",
+      "engine/undecided.ts",
       "fleet/fleets.ts",
       "nodes/terminal/restartByHand.ts",
       "suggestions/analyst.ts",
@@ -147,7 +152,13 @@ describe("what agents can reach", () => {
       "nodes/fleet/ToolsUnavailable.tsx",
       "nodes/terminal/ResumeCard.tsx",
       "nodes/terminal/restartByHand.ts",
+      "plugins/pluginRestart.ts",
     ]);
+    // A chat asks before the person's own message alone: what an agent hands it says so.
+    expect(using(/\bpersonSendsOn\(/)).toEqual(["engine/chatSession.ts", "engine/undecided.ts"]);
+    for (const file of ["engine/together/lines.ts", "engine/together/spawnChat.ts"]) {
+      for (const [call] of textOf(file).matchAll(/\bsendChatLine\([^;]*;/g)) expect(call, file).toContain('by: "agent"');
+    }
     // What an agent opens goes by these, which ask nothing.
     for (const file of ["agents/spawn.ts", "engine/together/spawnChat.ts", "autonomy/decider.ts", "mission/manager.ts", "nodes/terminal/session.ts"]) {
       expect(textOf(file), file).not.toMatch(/\b(launchAgent|addAgentToGroup|duplicateTerminal|addChat|placeChatOf|addFleet)\(/);

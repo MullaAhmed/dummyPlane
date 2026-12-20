@@ -4,10 +4,42 @@
 use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
+
+/// The file in a worktree's git record that says which copy of dummyPlane made it, or held its maker's card.
+const MADE_IN: &str = "dummyplane-made-in";
+/// This copy of the app, by its data folder: another copy has its own.
+static THIS_APP: OnceLock<String> = OnceLock::new();
+
+/// Names this copy, once, at its start.
+pub(crate) fn we_are(home: String) {
+    let _ = THIS_APP.set(home);
+}
+
+/// The git record of the worktree at `path`: what only git and dummyPlane write.
+pub(crate) fn record(path: &Path) -> Option<PathBuf> {
+    git(path, &["rev-parse", "--absolute-git-dir"])
+        .ok()
+        .map(|record| native(&record))
+}
+
+/// Writes in `record` that the worktree is this copy's. Never a failure: without it the worktree is only kept.
+pub(crate) fn mark_ours(record: &Path) {
+    if let Some(home) = THIS_APP.get()
+        && let Err(err) = std::fs::write(record.join(MADE_IN), home)
+    {
+        log::warn!("{} is not marked as this app's: {err}", record.display());
+    }
+}
+
+pub(crate) fn made_here(record: &Path) -> bool {
+    THIS_APP.get().is_some_and(|home| {
+        std::fs::read_to_string(record.join(MADE_IN)).is_ok_and(|held| held == *home)
+    })
+}
 
 pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     // A merge reads the worktrees' status and runs merge drivers: never a program the repository names (`git::command`).

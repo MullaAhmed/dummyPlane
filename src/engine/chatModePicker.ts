@@ -5,11 +5,14 @@
  * choice made while a chat works is kept on its card as the next one and sent, runtime and interaction modes together,
  * at the first moment nothing runs or waits its turn. A stricter one counts at once: until then the guard holds the
  * chat's calls to it (`engineHoldChat`). No message is held back, cancelled or sent again.
+ *
+ * The same for one made while the chat's thread is being launched: the thread may start in the mode before it.
  */
 import { engineHoldChat } from "@/ipc/engine";
 import type { ChatMode } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { chatModeOf, modeSettings, stricter, threadModeOf } from "./chatMode";
+import { isLaunching } from "./chatSession";
 import { chatOf, chatStore, sendingOf } from "./chatStore";
 import { isSettled, type ChatState } from "./reducer";
 import { shellStore } from "./roster";
@@ -21,9 +24,9 @@ const engineOf = (nodeId: string) => terminalOf(nodesStore.getState().nodes[node
 
 const atWork = (chat: ChatState) => Object.values(chat.runs).some((run) => !run.held && !isSettled(run.status));
 
-/** A run under way or waiting for leave, or one about to start: a message on its way, or waiting its turn. */
+/** A run under way or waiting for leave, or one about to start: a launch, a message on its way, or waiting its turn. */
 function isBusy(nodeId: string, threadId: string): boolean {
-  if (sendingOf(nodeId).sent.length > 0 || lineUnderWay(nodeId)) return true;
+  if (isLaunching(nodeId) || sendingOf(nodeId).sent.length > 0 || lineUnderWay(nodeId)) return true;
   if (chatStore.getState().links[nodeId]?.state === "ready") return atWork(chatOf(nodeId));
   const row = shellStore.getState().shell.rows[threadId];
   // Not in the list yet: nothing says it rests.
@@ -44,11 +47,25 @@ async function hold(nodeId: string) {
 const refused = new Map<string, unknown>();
 const sending = new Set<string>();
 
+const isLaunched = (nodeId: string) => engineOf(nodeId)?.launched || chatOf(nodeId).launched;
+
+/** Whether the chat is in the mode picked as its next already: picked while it was launched, and launched in it. */
+function isInNext(nodeId: string): boolean {
+  const engine = engineOf(nodeId);
+  if (!engine?.next || isLaunching(nodeId)) return false;
+  return (isLaunched(nodeId) ? threadModeOf(nodeId) : engine.mode) === engine.next;
+}
+
 /** Sends the chat's next mode, when it has one and nothing runs. */
 async function send(nodeId: string): Promise<void> {
   const engine = engineOf(nodeId);
   const next = engine?.next;
-  if (!engine || !next || sending.has(nodeId) || isBusy(nodeId, engine.threadId)) return;
+  if (!engine || !next || sending.has(nodeId)) return;
+  if (isInNext(nodeId)) {
+    nodesStore.getState().update(nodeId, { engine: { ...engine, mode: next, next: undefined } });
+    return hold(nodeId);
+  }
+  if (isBusy(nodeId, engine.threadId)) return;
   const record = shellStore.getState().shell.records[engine.threadId];
   if (refused.has(nodeId) && refused.get(nodeId) === record) return;
   sending.add(nodeId);
@@ -85,12 +102,13 @@ async function send(nodeId: string): Promise<void> {
 export async function setChatMode(nodeId: string, mode: ChatMode): Promise<boolean> {
   const engine = engineOf(nodeId);
   if (!engine) return false;
-  const launched = engine.launched || chatOf(nodeId).launched;
-  // Before its launch it is the node's alone; the mode in force, picked again, has nothing to send.
-  const next = launched && mode !== chatModeOf(nodeId) ? mode : undefined;
+  const launched = isLaunched(nodeId);
+  // Before its launch it is the node's alone; while it is launched, the thread starts in it or in the one before, and it
+  // is its next until the engine said which. The mode in force, picked again, has nothing to send.
+  const next = isLaunching(nodeId) || (launched && mode !== chatModeOf(nodeId)) ? mode : undefined;
   refused.delete(nodeId);
   nodesStore.getState().update(nodeId, { engine: { ...engine, mode: launched ? engine.mode : mode, next } });
-  if (!launched) return true;
+  if (!launched && !next && !engine.next) return true;
   await hold(nodeId);
   await send(nodeId);
   return true;

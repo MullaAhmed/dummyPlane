@@ -4,7 +4,7 @@ import { messages } from "@/i18n";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { answerApproval, answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "./chatAnswers";
-import { answerChat, closeChat, openChat, sendDraft, stopChat } from "./chatSession";
+import { answerChat, closeChat, forgetWritten, openChat, sendDraft, stopChat } from "./chatSession";
 import { chatOf, chatStore } from "./chatStore";
 import { rewindable, waitingOn } from "./chatView";
 import { EngineCallError } from "./connection";
@@ -55,6 +55,8 @@ beforeEach(() => {
 
 afterEach(() => {
   closeChat("n1");
+  // A closed card keeps what was written: the next case starts clean.
+  forgetWritten("n1");
   (mocks.link as EngineSupervisor).release();
   nodesStore.setState({ nodes: {} });
 });

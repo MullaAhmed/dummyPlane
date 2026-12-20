@@ -106,8 +106,10 @@ fn copy_skills(kits: &Path, spec: &KitSpec, added: Option<&Value>, hold: &Hold) 
     }
     let on = |id: &str| overrides.get(id).and_then(Value::as_str) != Some("off");
     // Copied aside first, then brought into the folder chats read, so that none sees a skill half copied.
-    let synced =
-        skills::session_plugin(&kits.join(spec.id()), "staging", project, on).and_then(|staged| {
+    let synced = chat_kit::own_kit(kits, spec)
+        .map_err(|err| err.to_string())
+        .and_then(|kit| skills::session_plugin(&kit, chat_kit::STAGING, project, on))
+        .and_then(|staged| {
             chat_kit::sync_plugin(staged.as_deref(), &chat_kit::plugin_folder(kits, spec))
                 .map_err(|err| err.to_string())
         });
@@ -153,7 +155,7 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
 fn hold_in(app: &AppHandle, node_id: &str, choices: Option<&Choices>, folder: &Path) -> Hold {
     let style = choices.and_then(|choices| choices.output_style.as_deref());
     let config_dir = choices.and_then(|choices| choices.config_dir.as_deref());
-    agents::hold_of(app, node_id, Agent::Claude, style, folder, config_dir)
+    agents::hold_of(app, node_id, Agent::Claude, style, folder, config_dir, &[])
 }
 
 /// Writes the kit of a chat in `folder`: the one `spec` makes, for what that folder holds as it stands.
@@ -165,6 +167,9 @@ fn kit_in(
 ) -> Result<KitFiles, String> {
     let kits = kits_dir(app)?;
     let hold = hold_in(app, node_id, spec.choices.as_ref(), folder);
+    if let Some(why) = hold.refusal() {
+        return Err(chat_kit::failed("the chat's kit", why));
+    }
     let spec = KitSpec {
         held: HeldIn::of(&hold, folder),
         ..spec

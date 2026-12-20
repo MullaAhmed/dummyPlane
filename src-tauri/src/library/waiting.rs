@@ -42,6 +42,9 @@ pub struct Waits {
     pub declined: bool,
     /// Its files that are not approved: of a skill, or the script a hook names.
     pub files: Vec<FileWaits>,
+    /// Of those, how many no screen can show: too long, no text, or one that may hold a secret. Counted for a screen alone
+    /// (`unshown_counted`).
+    pub unshown: usize,
 }
 
 /// What waits in one folder.
@@ -55,8 +58,10 @@ pub struct Waiting {
     pub ask: bool,
     /// The app could not read its own approvals: nothing but what was approved since it started counts.
     pub fault: bool,
-    /// Whether the subfolders' skills were looked for.
+    /// Whether the subfolders' skills were looked for, all of them.
     pub subfolders: bool,
+    /// They were not, as git did not say which there are (`Setup::unanswered`): there may be some nobody was asked about.
+    pub unanswered: bool,
 }
 
 /// What waits in `folder`, and the whole look it comes from.
@@ -90,6 +95,7 @@ fn compare(setup: &Setup, known: &Known, read: bool, program: Option<Program>) -
         waits,
         fault: !read,
         subfolders: setup.subfolders,
+        unanswered: setup.unanswered,
     }
 }
 
@@ -126,8 +132,21 @@ fn waits_of(unit: &Unit, known: &Known) -> Waits {
                 change: change(known.knows_place(piece)),
             })
             .collect(),
+        unshown: 0,
         unit: unit.clone(),
     }
+}
+
+/// The same, saying how many files of each thing the user could not be shown: a yes is for what was read.
+pub fn unshown_counted(mut waiting: Waiting, project: &Path, folder: &Path) -> Waiting {
+    for one in &mut waiting.waits {
+        let waits = |piece: &&Piece| one.files.iter().any(|file| file.path == piece.path);
+        one.unshown = (one.unit.pieces.iter())
+            .filter(waits)
+            .filter(|piece| setup::text_of(project, folder, piece).is_none())
+            .count();
+    }
+    waiting
 }
 
 /// Where an item of the Library stands: none while it is held.

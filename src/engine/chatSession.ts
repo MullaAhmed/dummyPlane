@@ -3,7 +3,8 @@ import { engineBindChat, engineUnbindChat } from "@/ipc/engine";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { chatAgentState, forgetChat, reflectChat } from "./agentState";
-import { chatOf, chatStore, sendingOf, type ChatLink } from "./chatStore";
+import { chatOf, chatStore, drawUnsent, sendingOf, type ChatLink } from "./chatStore";
+import { judgeLater } from "./keptFields";
 import { type EngineConnection, messageOf, type EngineCallError } from "./connection";
 import { dropFiles, filesToSend, forgetFiles, giveBackFiles } from "./chatFiles";
 import { waitingOn } from "./chatView";
@@ -18,6 +19,7 @@ import { engineMessages } from "./messages";
 import { activeRun, applyItem, emptyChat, holdsMessage, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed, withUnsent, isSettled } from "./reducer";
 import { callCut, confirmed, discard, notArrived, send, sendAgain as again, snapshotCame, type MessageIds, type SentFile, type SentMessage } from "./sentMessages";
 import type { EngineLink } from "./supervisor";
+import { personSendsOn, Undecided } from "./undecided";
 
 /**
  * Each chat's link to the engine, kept outside React like a terminal's xterm (`@/nodes/terminal/registry`): Excalidraw
@@ -166,26 +168,32 @@ export async function moveTo(connection: EngineConnection, nodeId: string, insta
 }
 
 /** The kits being made ready for a turn, by node: two messages at once ask once. */
-const settling = new Map<string, Promise<void>>();
+const settling = new Map<string, { asks: boolean; ready: Promise<void> }>();
 
 /**
  * Makes ready the kit of the chat's next turn. At rest, a turn starts its agent: the project's setup may hold something the
  * user has not approved since the last one, so the kit is the one for what the folder holds now, and the chat is moved when
- * that is another. At work, it goes on with what it started with.
+ * that is another. At work, it goes on with what it started with. `asks`: for the person's own message, rejects with
+ * `Undecided` when they must decide first. Not shared with a turn of nobody's: an agent's line neither asks nor waits for it.
  */
-function readyForTurn(connection: EngineConnection, nodeId: string): Promise<void> {
+async function readyForTurn(connection: EngineConnection, nodeId: string, asks = false): Promise<void> {
   const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
   const instance = instanceOf(nodeId);
   // Not known yet: the thread says which, and its kit is asked for then.
   if (!payload || !instance || !atRest(nodeId)) return ensureKit(connection, instance);
   const under = settling.get(nodeId);
-  if (under) return under;
+  if (under?.asks === asks) return under.ready;
+  if (under) {
+    await under.ready.catch(() => undefined);
+    // It may be at work by now, or on another kit.
+    return readyForTurn(connection, nodeId, asks);
+  }
   const kit = instance.startsWith("dp-")
-    ? turnKit(connection, nodeId, instance, payload.cwd)
+    ? turnKit(connection, nodeId, instance, payload.cwd, asks)
     : // Launched before chats had kits: it gets one.
-      chatChoices(nodeId, payload).then((choices) => chatKit(connection, nodeId, payload.cwd, payload.role === "manager", choices));
+      chatChoices(nodeId, payload).then((choices) => chatKit(connection, nodeId, payload.cwd, payload.role === "manager", choices, asks));
   const ready = kit.then((next) => moveTo(connection, nodeId, next)).finally(() => settling.delete(nodeId));
-  settling.set(nodeId, ready);
+  settling.set(nodeId, { asks, ready });
   return ready;
 }
 
@@ -199,6 +207,7 @@ async function registerFor({ nodeId }: Session, kit: Promise<void>): Promise<str
     setRefusal(nodeId, null);
     return null;
   } catch (error) {
+    if (error instanceof Undecided) throw error;
     const refusal = refusalIn(error);
     setRefusal(nodeId, refusal);
     return refusal?.text ?? messageOf(error);
@@ -217,13 +226,44 @@ export async function kitReady(nodeId: string): Promise<void> {
   if (connection) await readyForTurn(connection, nodeId);
 }
 
-/** The same for a command that starts a turn: false, with why said in the chat, when its kit could not be had. */
+/**
+ * The same for a command of the person's that starts a turn: false when its kit could not be had, with why said in the
+ * chat, or when they gave up at the question before it.
+ */
 export async function turnReady(nodeId: string): Promise<boolean> {
   const live = ready(nodeId);
   if (!live) return false;
-  const why = await registerFor(live.session, readyForTurn(live.connection, nodeId));
+  const why = await decidedFirst(live, true, ({ session, connection }, asks) => registerFor(session, readyForTurn(connection, nodeId, asks)));
+  if (why === HELD) return false;
   if (why) chatStore.getState().update(nodeId, (chat) => withError(chat, why));
   return !why;
+}
+
+/** The person gave up at the question before their turn: nothing was sent, and nothing went wrong. */
+const HELD = Symbol("held");
+
+/**
+ * Runs `go`, and for a turn of the person's (`asks`) puts the question it was refused for, then runs it once more, asking
+ * nothing: what the kit says by then is what their card says, as at a start. Asked here, where nothing but this message
+ * waits on it: an agent's line, a launch and another message go on meanwhile.
+ */
+async function decidedFirst(live: Live, asks: boolean, go: (live: Live, asks: boolean) => Promise<string | null>): Promise<string | null | typeof HELD> {
+  try {
+    return await go(live, asks);
+  } catch (error) {
+    if (!(error instanceof Undecided)) throw error;
+  }
+  const { nodeId } = live.session;
+  if (!(await personSendsOn(nodeId))) return HELD;
+  // The question may have stood for long: the engine was lost meanwhile, or the chat closed.
+  const now = ready(nodeId);
+  return now ? go(now, false) : messages(engineMessages).notSent;
+}
+
+/** What was written in the chat of a card that no Undo can bring back: gone with its files. */
+export function forgetWritten(nodeId: string): void {
+  dropFiles(nodeId);
+  chatStore.getState().drop(nodeId);
 }
 
 /** Opens the chat of `nodeId` once: the engine, its project for the folder, the thread bound to the node, its stream. */
@@ -235,6 +275,8 @@ export function openChat(nodeId: string, payload: TerminalPayload) {
   // Back on the canvas before the engine heard of its end: there is no end any more.
   toStop.delete(session.threadId);
   chatStore.getState().setLink(nodeId, { state: "connecting" });
+  // Back by an Undo: what was not sent is drawn again.
+  for (const message of sendingOf(nodeId).sent) if (message.state === "failed") drawUnsent(nodeId, message);
   session.unhear = engineLink.onChange((link) => hear(session, link));
   const before = engineLink.link;
   engineLink.want();
@@ -268,8 +310,14 @@ export function closeChat(nodeId: string) {
   }
   if (session) end(session);
   forgetChat(nodeId);
-  dropFiles(nodeId);
-  chatStore.getState().drop(nodeId);
+  // What was on its way is judged by what the engine holds, should an Undo open the chat again.
+  for (const { messageId, state } of sendingOf(nodeId).sent) {
+    if (state !== "sending") continue;
+    judgeLater(messageId);
+    chatStore.getState().setSending(nodeId, callCut(sendingOf(nodeId), messageId));
+  }
+  // Its words and files stay: an Undo brings the card back with them (`forgetWritten` when none can).
+  chatStore.getState().close(nodeId);
   void engineUnbindChat(nodeId).catch((error: unknown) => console.warn("chat not unbound", error));
 }
 
@@ -484,30 +532,19 @@ type Outgoing = MessageIds & { text: string; files?: readonly SentFile[] };
 /**
  * Hands a message to the engine: as the thread's first, which launches it, queued after the run under way, or given to
  * that run now. Returns why it did not arrive, null once it did. A call the connection was lost under says neither:
- * `onCut` hears it, and what the engine holds of the thread once it is back decides.
+ * `onCut` hears it, and what the engine holds of the thread once it is back decides. `HELD`: the person gave up at the
+ * question before it, which another agent's words never put.
  */
-async function deliver(session: Session, message: Outgoing, how: How, onCut: () => void = () => undefined): Promise<string | null> {
+async function deliver(session: Session, message: Outgoing, how: How, onCut: () => void = () => undefined): Promise<string | null | typeof HELD> {
   const live = ready(session.nodeId);
   if (!live) return messages(engineMessages).notSent;
-  const { connection } = live;
+  /** The connection of the latest try. */
+  let { connection } = live;
   try {
-    const launched = chatOf(session.nodeId).launched;
-    const refused = launched ? await registerFor(session, readyForTurn(connection, session.nodeId)) : null;
-    if (refused) return refused;
-    if (!launched) await launch(live, message, how);
-    else {
-      try {
-        await dispatch(live, message, how);
-      } catch (error) {
-        if (!isForgotten(error)) throw error;
-        // The engine lost the kit's instance since it was registered: registered again, and the message sent anew.
-        forgetKit(connection, instanceOf(session.nodeId));
-        const why = await registerFor(session, ensureKit(connection, instanceOf(session.nodeId)));
-        if (why) return why;
-        await dispatch(live, { ...message, commandId: crypto.randomUUID() }, how);
-      }
-    }
-    return null;
+    return await decidedFirst(live, how.by !== "agent", (on, asks) => {
+      connection = on.connection;
+      return handTo(on, message, how, asks);
+    });
   } catch (error) {
     const refusal = refusalIn(error);
     if (refusal) {
@@ -525,7 +562,32 @@ async function deliver(session: Session, message: Outgoing, how: How, onCut: () 
 
 type Live = NonNullable<ReturnType<typeof ready>>;
 
-async function launch(live: Live, message: Outgoing, how: How): Promise<void> {
+/** One try of `deliver`: why its kit could not be had, or null. Rejects with what the engine answered. */
+async function handTo(live: Live, message: Outgoing, how: How, asks: boolean): Promise<string | null> {
+  const { session, connection } = live;
+  if (!chatOf(session.nodeId).launched) {
+    await launch(live, message, how, asks);
+    return null;
+  }
+  const refused = await registerFor(session, readyForTurn(connection, session.nodeId, asks));
+  if (refused) return refused;
+  try {
+    await dispatch(live, message, how);
+  } catch (error) {
+    if (!isForgotten(error)) throw error;
+    // The engine lost the kit's instance since it was registered: registered again, and the message sent anew.
+    forgetKit(connection, instanceOf(session.nodeId));
+    const why = await registerFor(session, ensureKit(connection, instanceOf(session.nodeId)));
+    if (why) return why;
+    await dispatch(live, { ...message, commandId: crypto.randomUUID() }, how);
+  }
+  return null;
+}
+
+/** Whether the chat's thread is being launched: the mode it starts in may have been read from its card already. */
+export const isLaunching = (nodeId: string) => sessions.get(nodeId)?.launching !== undefined;
+
+async function launch(live: Live, message: Outgoing, how: How, asks: boolean): Promise<void> {
   const { session, connection, projectId } = live;
   // A message sent while the thread's launch is under way waits for it: a second launch of one thread fails.
   while (session.launching) await session.launching.catch(() => undefined);
@@ -535,15 +597,18 @@ async function launch(live: Live, message: Outgoing, how: How): Promise<void> {
   const payload = terminalOf(nodesStore.getState().nodes[session.nodeId]);
   // Its kit first: no chat starts without the guard it brings.
   const launching = chatChoices(session.nodeId, payload)
-    .then((choices) => chatKit(connection, session.nodeId, session.cwd, payload?.role === "manager", choices))
+    .then((choices) => chatKit(connection, session.nodeId, session.cwd, payload?.role === "manager", choices, asks))
     .then(async (instance) => {
+      // As its card says now, not when the message was sent: writing the kit takes seconds, and a mode picked meanwhile is the
+      // one it starts in. One picked from here on is its next (`./chatModePicker.ts`).
+      const mode = terminalOf(nodesStore.getState().nodes[session.nodeId])?.engine?.mode ?? payload?.engine?.mode;
       await connection.call("orchestration.launchThread", {
         commandId: message.commandId,
         threadId: session.threadId,
         projectId,
         title: payload?.title?.trim() || titleOf(message.text) || message.files?.[0]?.name || "",
         modelSelection: modelSelection(modelOf(session), instance, payload?.engine?.effort),
-        ...modeSettings(payload?.engine?.mode),
+        ...modeSettings(mode),
         workspaceStrategy: session.worktree ? { type: "existing_worktree", worktreePath: session.worktree.path, branch: session.worktree.branch } : { type: "root" },
         initialMessage: { messageId: message.messageId, text: message.text, attachments: message.files ?? [] },
       });
@@ -621,7 +686,10 @@ async function handOver(nodeId: string, message: SentMessage, how: How): Promise
   setSending(nodeId, after);
   const stays = after.sent.some((one) => one.messageId === message.messageId);
   if (!stays && message.files) giveBackFiles(nodeId, message.files);
-  update(nodeId, (chat) => withError(stays ? withUnsent(chat, message.messageId) : withSendFailed(chat, message.messageId), why));
+  update(nodeId, (chat) => {
+    const back = stays ? withUnsent(chat, message.messageId) : withSendFailed(chat, message.messageId);
+    return why === HELD ? back : withError(back, why);
+  });
   return false;
 }
 
@@ -678,7 +746,11 @@ export async function sendChat(nodeId: string, text: string, how: How = {}): Pro
   update(nodeId, (chat) => withSent(chat, message.messageId, text));
   const why = await deliver(live.session, message, how);
   if (why === null) return true;
-  if (!live.session.over) update(nodeId, (chat) => withError(withSendFailed(chat, message.messageId), why));
+  if (live.session.over) return false;
+  update(nodeId, (chat) => {
+    const back = withSendFailed(chat, message.messageId);
+    return why === HELD ? back : withError(back, why);
+  });
   return false;
 }
 

@@ -5,6 +5,7 @@ import { connectEngine } from "./client";
 import { messageOf, type EngineConnection, type EngineStream } from "./connection";
 import { engineGetting } from "./getting";
 import { applyShellItem, emptyShell } from "./shell";
+import { Undecided } from "./undecided";
 
 /**
  * The one connection to the engine, for every chat of the app: the engine is started (or found running) once, its
@@ -162,19 +163,21 @@ export async function standIn(connection: EngineConnection, gone: string, like: 
 }
 
 /** The instance node `nodeId`'s chat is to be launched on: its kit, written and registered. */
-export async function chatKit(connection: EngineConnection, nodeId: string, cwd: string, manager: boolean, choices: KitChoices = {}): Promise<string> {
-  return takeKit(connection, nodeId, await engineChatKit(nodeId, cwd, manager, choices));
+export async function chatKit(connection: EngineConnection, nodeId: string, cwd: string, manager: boolean, choices: KitChoices = {}, asks = false): Promise<string> {
+  return takeKit(connection, nodeId, await engineChatKit(nodeId, cwd, manager, choices), asks);
 }
 
 /** The instance the next turn of node `nodeId`'s chat, on `instance` now, is to run on: for what its folder holds now. */
-export const turnKit = async (connection: EngineConnection, nodeId: string, instance: string, cwd: string): Promise<string> =>
-  takeKit(connection, nodeId, await engineTurnKit(nodeId, instance, cwd));
+export const turnKit = async (connection: EngineConnection, nodeId: string, instance: string, cwd: string, asks = false): Promise<string> =>
+  takeKit(connection, nodeId, await engineTurnKit(nodeId, instance, cwd), asks);
 
-async function takeKit(connection: EngineConnection, nodeId: string, kit: KitFiles): Promise<string> {
+/** `asks`: the turn is the person's, who decides first on a check it would run without. Refused, then, with nothing done. */
+async function takeKit(connection: EngineConnection, nodeId: string, kit: KitFiles, asks: boolean): Promise<string> {
+  if (asks && kit.undecided?.length) throw new Undecided();
   launching.add(kit.instanceId);
   await registerKit(connection, kit);
   // Said in the chat's report.
-  keepWentWithout(nodeId, { line: kit.without, refuses: kit.withoutRefuses, fault: kit.withoutFault });
+  keepWentWithout(nodeId, { line: kit.without, refuses: kit.withoutRefuses, fault: kit.withoutFault, unsearched: kit.unsearched });
   return kit.instanceId;
 }
 

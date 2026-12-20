@@ -14,9 +14,10 @@ import { canApprove, versionsOf, WaitsList } from "./WaitsList";
 
 /**
  * "Waiting for you" in the Library: all of the project's setup that is not approved, what the person started without
- * included, with the one press that approves it, under the list and never before it.
+ * included, with the one press that approves it, under the list and never before it. `at`: a folder of the project other
+ * than its own, a worktree say, whose files are its own version, with who runs there.
  */
-export function WaitingPage({ projectId, waiting }: { projectId: string; waiting: SetupWaiting }) {
+export function WaitingPage({ projectId, at, waiting, onDecided }: { projectId: string; at?: { folder: string; agents: readonly string[] }; waiting: SetupWaiting; onDecided: () => void }) {
   const t = useMessages(setupMessages);
   const acts = useSetupActs();
   const [busy, setBusy] = useState(false);
@@ -29,7 +30,7 @@ export function WaitingPage({ projectId, waiting }: { projectId: string; waiting
     setBusy(true);
     setChanged(false);
     try {
-      const decided = await useSetup.getState().decide(acts.approve, projectId, {}, approvable);
+      const decided = await useSetup.getState().decide(acts.approve, projectId, at ? { folder: at.folder } : {}, approvable);
       if (decided.status === "changed") setChanged(true);
       else if (decided.saved) toast.success(t.approved(approvable.length), { description: t.later });
       else toast.warning(t.notSaved);
@@ -37,6 +38,7 @@ export function WaitingPage({ projectId, waiting }: { projectId: string; waiting
       toastError(t.approveFailed, { error });
     } finally {
       setBusy(false);
+      onDecided();
     }
   };
 
@@ -45,9 +47,24 @@ export function WaitingPage({ projectId, waiting }: { projectId: string; waiting
       <Head title={t.waiting} />
       <div className={PAGE}>
         <div className={COLUMN}>
-          <p className={SETTING_HINT}>{t.waitingHint}</p>
+          {at && (
+            <div data-waiting-in={at.folder}>
+              <p className="text-(length:--text-ui) leading-5 text-dp-text">{t.inFolder(at.agents)}</p>
+              <p className="font-mono text-xs break-all text-dp-text-2">{at.folder}</p>
+            </div>
+          )}
+          {waiting.waits.length > 0 ? (
+            <p className={SETTING_HINT}>{t.waitingHint}</p>
+          ) : (
+            !waiting.fault && (
+              <div data-nothing-waits="">
+                <p className="text-(length:--text-ui) leading-5 text-dp-text">{t.nothingWaits}</p>
+                <p className={SETTING_HINT}>{t.nothingWaitsHint}</p>
+              </div>
+            )
+          )}
           {(changed || another) && <ChangedNotice />}
-          <WaitsList projectId={projectId} waiting={waiting} />
+          <WaitsList projectId={projectId} folder={at?.folder} waiting={waiting} />
           {acts && approvable.length > 0 && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <AccentButton data-approve="" disabled={busy} onClick={() => void approve()}>

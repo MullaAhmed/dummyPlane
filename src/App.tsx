@@ -17,7 +17,7 @@ import { FleetAgentDialog } from "@/fleet/FleetAgentDialog";
 import { QuietBoundary } from "@/components/ErrorBoundary";
 import { HINT_DELAY_MS, TooltipProvider } from "@/components/ui/tooltip";
 import { HomeScreen } from "@/home/HomeScreen";
-import { approve, startWithout } from "@/library/approve";
+import { approve, startWithout, takeBack } from "@/library/approve";
 import { userActs } from "@/library/mine";
 import { SetupActs } from "@/library/setup/acts";
 import { SetupQuestionHost } from "@/library/setup/SetupQuestionHost";
@@ -45,7 +45,7 @@ import { SetupApproval } from "@/worktrees/fresh/SetupApproval";
 const FreshChatDialog = lazy(() => import("@/worktrees/fresh/FreshChatDialog"));
 
 /** Approving what others wrote is the user's alone: given here, where no agent tool leads (`SetupActs`). */
-const setupActs: SetupActs = { approve, startWithout };
+const setupActs: SetupActs = { approve, startWithout, takeBack };
 
 /** What asks each dialog again: read by its own boundary, never here, so App does not re-render on each. */
 const usePaletteOpenings = () => usePalette((s) => s.openings);

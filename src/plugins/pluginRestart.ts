@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createStore, useStore } from "zustand";
 import { profileNamed } from "@/accounts/store";
 import { canRestartNow, restartNow } from "@/canvas/launchRestart";
+import { mayRestart } from "@/nodes/terminal/restartByHand";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { isRestarting, isRunning, terminalStatusStore } from "@/store/terminalStatus";
@@ -66,9 +67,13 @@ export function useStaleAgents(cli: PluginCli): { all: string[]; idle: string[] 
   return { all, idle: all.filter(canRestartNow) };
 }
 
-/** Restarts those of `nodeIds` that can restart this very moment and lose nothing. */
-export function restartIdle(nodeIds: readonly string[]) {
-  for (const id of nodeIds) if (canRestartNow(id)) void restartNow(id, { ifIdle: true });
+/**
+ * Restarts those of `nodeIds` that can restart this very moment and lose nothing, once the person was asked about what
+ * waits in their project's setup: one question for all the agents of a folder, as "Resume all" puts it.
+ */
+export async function restartIdle(nodeIds: readonly string[]) {
+  const may = await mayRestart(nodeIds.filter(canRestartNow));
+  for (const id of may) void restartNow(id, { ifIdle: true, asked: true });
 }
 
 /** For tests: no agent is noted. */

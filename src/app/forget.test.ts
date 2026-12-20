@@ -1,0 +1,50 @@
+// @vitest-environment happy-dom
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, expect, it, vi } from "vitest";
+import { FakeConnection } from "@/engine/ported/fakeConnection";
+import { superviseEngine, type EngineSupervisor } from "@/engine/supervisor";
+import { chatStore } from "@/engine/chatStore";
+import { nodesStore, type NodeRecord } from "@/store/nodes";
+import { forgetWorkspaces } from "./forget";
+
+const mocks = vi.hoisted(() => ({ link: null as unknown }));
+vi.mock("@/engine/link", () => ({
+  get engineLink() {
+    return mocks.link;
+  },
+}));
+vi.mock("@excalidraw/excalidraw", () => ({}));
+
+const chat = (workspaceId: string, threadId: string) =>
+  ({ workspaceId, kind: "terminal", payload: { name: "Quill", title: "", cwd: "C:/Work/example-project", agent: "claude", command: "", shell: "default", engine: { threadId, model: "claude-sonnet-5-5", launched: true } } }) as unknown as NodeRecord;
+
+afterEach(() => {
+  (mocks.link as EngineSupervisor).release();
+  nodesStore.setState({ nodes: {} });
+  clearMocks();
+});
+
+it("stops the chats of a deleted workspace, and no other", async () => {
+  const commands: string[] = [];
+  mockIPC((command, args) => void commands.push(`${command} ${(args as { nodeId?: string }).nodeId ?? ""}`.trim()));
+  const connection = new FakeConnection();
+  const call = vi.spyOn(connection, "call");
+  const link = superviseEngine({ connect: () => Promise.resolve(connection), probe: () => Promise.resolve(), isBlocked: () => false });
+  mocks.link = link;
+  link.want();
+  await vi.waitFor(() => expect(link.connection).toBe(connection));
+  nodesStore.setState({ nodes: { a: chat("w1", "t-a"), b: chat("w2", "t-b") } });
+
+  chatStore.getState().setDraft("a", "typed in a deleted workspace");
+  chatStore.getState().setDraft("b", "typed elsewhere");
+
+  forgetWorkspaces(["w1"]);
+
+  // No Undo brings the card back: its words go, the others stay.
+  expect(chatStore.getState().drafts).toEqual({ b: "typed elsewhere" });
+  const told = () => (call.mock.calls as unknown as [string, { type?: string; threadId?: string }][]).filter(([, command]) => command.type === "thread.stop").map(([, command]) => command.threadId);
+  await vi.waitFor(() => expect(told()).toEqual(["t-a"]));
+  expect(commands).toContain("engine_unbind_chat a");
+  expect(commands).not.toContain("engine_unbind_chat b");
+  expect(Object.keys(nodesStore.getState().nodes)).toEqual(["b"]);
+});

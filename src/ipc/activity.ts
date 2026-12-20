@@ -45,6 +45,8 @@ export interface WithoutEvent {
   refuses: boolean;
   /** The app could not read its own approvals: the user may well have approved them. */
   fault: boolean;
+  /** git did not say which subfolders have skills, so that one nobody looked at may be in use; with or without a `line`. */
+  unsearched: boolean;
 }
 
 export function onAgentWithout(handler: (event: WithoutEvent) => void): Promise<UnlistenFn> {

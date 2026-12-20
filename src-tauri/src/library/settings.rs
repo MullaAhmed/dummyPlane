@@ -12,6 +12,8 @@ use super::secrets;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Thing {
+    /// An add-on of the project that may bring code of its own to the program: it can answer for the user what the app asks.
+    Code,
     Hook,
     /// A prompt Claude Code starts by itself at set times.
     Schedule,
@@ -43,6 +45,7 @@ impl Thing {
 
     pub fn word(self) -> &'static str {
         match self {
+            Thing::Code => "code",
             Thing::Hook => "hook",
             Thing::Schedule => "schedule",
             Thing::Server => "server",
@@ -347,8 +350,12 @@ pub(super) fn restriction(key: &str, value: &Value) -> Option<Value> {
         ("filesystem", "denyWrite"),
         ("network", "deniedDomains"),
     ] {
-        if let Some(denied) = value.get(group).and_then(|group| group.get(list)) {
-            kept[group][list] = denied.clone();
+        // Claude Code would pass over the whole file for one that is no text (`agents::claude_shape`).
+        if let Some(Value::Array(denied)) = value.get(group).and_then(|group| group.get(list)) {
+            let texts = denied
+                .iter()
+                .filter(|one| one.as_str().is_some_and(|one| !one.is_empty()));
+            kept[group][list] = texts.cloned().collect();
         }
     }
     // This PC is where the app hears the delete guard's question.

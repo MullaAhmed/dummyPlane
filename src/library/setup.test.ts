@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { approve, startWithout } from "./approve";
+import { approve, startWithout, takeBack } from "./approve";
 import { setupMessages } from "./setupMessages";
 import { placeKey, useSetup } from "./setupStore";
 import type { SetupWaiting, SetupWaits } from "./types";
@@ -56,6 +56,22 @@ describe("a decision of the user's", () => {
   });
 });
 
+describe("an approval taken back", () => {
+  it("is taken back for the project, and every place of it read here is read again", async () => {
+    call.mockResolvedValue(waiting());
+    await useSetup.getState().load("p1");
+    await useSetup.getState().load("p1", { folder: "C:/w" });
+    await useSetup.getState().load("p2");
+    call.mockReset().mockImplementation((command: string) => Promise.resolve(command === "library_take_back" ? 3 : waiting(waits("a"))));
+
+    await expect(useSetup.getState().takeBack(takeBack, "p1")).resolves.toBe(3);
+
+    expect(call.mock.calls[0]).toEqual(["library_take_back", { projectId: "p1" }]);
+    await vi.waitFor(() => expect(useSetup.getState().byPlace[placeKey("p1", { folder: "C:/w" })]).toEqual({ status: "ready", waiting: waiting(waits("a")) }));
+    expect(call.mock.calls.slice(1).map(([command, args]) => [command, args.projectId, args.folder])).toEqual([["library_waiting", "p1", null], ["library_waiting", "p1", "C:/w"]]);
+  });
+});
+
 describe("its words", () => {
   it("say a looser mode as what it means", () => {
     expect(setupMessages.line(waits("x", { what: "mode", name: "bypassPermissions" }))).toBe("Agents here would no longer ask");
@@ -68,6 +84,7 @@ describe("its words", () => {
     expect(setupMessages.line(waits("x", { what: "variable", name: "T3CODE_THREAD_ID" }))).toContain("check before deletes");
     expect(setupMessages.line(waits("x", { what: "variable", name: "HTTPS_PROXY" }))).toBe("Variable HTTPS_PROXY is new");
     expect(setupMessages.line(waits("x", { what: "setting", name: "sandbox" }))).toBe("Setting sandbox is new");
+    expect(setupMessages.line(waits("x", { what: "code", name: "lab" }))).toBe("Add-on with code lab is new. It is code of this project that can answer dummyPlane's questions for you");
   });
 
   it("say where it came from with what git knows", () => {

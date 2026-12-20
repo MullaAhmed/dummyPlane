@@ -43,17 +43,33 @@ pub enum Body {
     Skill(String),
 }
 
+/// Where a file or a folder is with its links followed, written the short way. None when it is not there.
+pub fn real(path: &Path) -> Option<PathBuf> {
+    let real = std::fs::canonicalize(path).ok()?;
+    let short = (real.to_str())
+        .and_then(|text| text.strip_prefix(r"\\?\"))
+        .filter(|rest| !rest.starts_with("UNC"))
+        .map(PathBuf::from);
+    Some(short.unwrap_or(real))
+}
+
 /// The folders a name is looked for in: `folder`, then each one above it up to the repository's root. Only `folder` when
-/// it is in no repository.
+/// it is in no repository. A link to a folder inside one is in it: the programs go by where a folder really is.
 pub fn roots(folder: &Path) -> Vec<PathBuf> {
+    up_to_the_root(folder)
+        .or_else(|| up_to_the_root(&real(folder)?))
+        .unwrap_or_else(|| vec![folder.to_path_buf()])
+}
+
+fn up_to_the_root(folder: &Path) -> Option<Vec<PathBuf>> {
     let mut found = Vec::new();
     for dir in folder.ancestors() {
         found.push(dir.to_path_buf());
         if dir.join(".git").exists() {
-            return found;
+            return Some(found);
         }
     }
-    vec![folder.to_path_buf()]
+    None
 }
 
 /// The project's folder of this kind, when it does not lead out of the project.

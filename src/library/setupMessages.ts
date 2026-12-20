@@ -4,6 +4,7 @@ import type { SetupOrigin, SetupWaits, SetupWhat } from "./types";
 
 /** What each thing of a project's setup is called, one and several. */
 const KIND: Record<SetupWhat, [one: string, many: string]> = {
+  code: ["add-on with code", "add-ons with code"],
   hook: ["hook", "hooks"],
   schedule: ["scheduled prompt", "scheduled prompts"],
   server: ["server", "servers"],
@@ -39,23 +40,29 @@ export const setupMessages = defineMessages({
   title: (project: string, known: boolean) => (known ? `${project}'s setup changed since you approved it` : `${project} comes with a setup you have not approved yet`),
   /** Under the title, at a start: what the two answers do. */
   asks: (program: string) => `These files come with the project. Read them first: ${program} starts with them only if you approve.`,
+  /** The same, before a message to a chat: it would run without a check that may refuse a command. */
+  holdsMessage: "A check of this project is off until you approve it, so your message waits. Cancel sends nothing.",
   needsAnswer: (program: string) => `These files come with the project. ${program} cannot start without them, so read them, then approve or cancel.`,
   runs: "Runs programs or gives rights",
   texts: "Text agents follow",
   kind: (what: SetupWhat, count = 1) => `${count} ${KIND[what][count === 1 ? 0 : 1]}`,
   /** One line: what it is, and whether it is new. */
   line: ({ what, name, change }: Pick<SetupWaits, "what" | "name" | "change">): string =>
-    what === "mode" ? (MODE[name] ?? "Agents here would no longer ask") : `${cap(KIND[what][0])} ${name} ${change === "new" ? "is new" : "changed"}${(what === "setting" || what === "variable") && MUTES.test(name) ? ". It can switch off dummyPlane's check before deletes" : ""}`,
+    what === "mode" ? (MODE[name] ?? "Agents here would no longer ask") : `${cap(KIND[what][0])} ${name} ${change === "new" ? "is new" : "changed"}${(what === "setting" || what === "variable") && MUTES.test(name) ? ". It can switch off dummyPlane's check before deletes" : what === "code" ? ". It is code of this project that can answer dummyPlane's questions for you" : ""}`,
   origin: ({ commit, uncommitted }: SetupOrigin): string => {
     const from = commit ? `From commit ${commit.hash}, "${commit.subject}", by ${commit.author}. ` : "";
     return `${from}${uncommitted > 0 ? `${plural(uncommitted, "file is", "files are")} not committed.` : ""}`.trim();
   },
   approveAndStart: "Approve and start",
+  approveAndSend: "Approve and send",
   approve: "Approve",
   startWithout: "Start without them",
+  sendWithout: "Send without them",
   cancel: "Cancel",
   decideFailed: "Your answer could not be kept, so nothing was started",
+  decideNotSent: "Your answer could not be kept, so nothing was sent",
   questionFailed: "Could not show what this project would run, so nothing was started",
+  questionNotSent: "Could not show what this project would run, so nothing was sent",
   approveFailed: "Could not approve",
   /** A thing that is new has no changes: it is shown whole. */
   show: (change: SetupWaits["change"]) => (change === "new" ? "Show it" : "Show the changes"),
@@ -73,6 +80,21 @@ export const setupMessages = defineMessages({
   waitingHint: "These files come with the project, and you have not approved them. Agents start without them.",
   waitingRow: "Agents start without these",
   waitingFailed: "Could not look at what waits for you",
+  /** A folder of the project other than its own, as a row: who runs there. */
+  runsThere: (names: readonly string[]) => (names.length === 0 ? "No agent here" : names.length > 2 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more` : names.join(" and ")),
+  /** On such a folder's page, over its path. */
+  inFolder: (names: readonly string[]) => (names.length === 0 ? "In this folder" : `In the folder of ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]}`),
+  otherFolders: "In other folders",
+  nothingWaitsHint: "An agent at work keeps what it started with until its next start",
+  takeBack: "Take back approvals",
+  takeBackTitle: "Take back your approvals?",
+  takeBackWhat: (count: number) =>
+    `You approved ${plural(count, "file or setting", "files and settings")} of this project. Agents start without ${count === 1 ? "it" : "them"} until you approve again. An agent at work keeps what it has, and a chat goes without from its next message.`,
+  takeBackYes: "Take back",
+  takeBackNo: "Keep them",
+  tookBack: (count: number) => `${plural(count, "approval", "approvals")} taken back`,
+  tookBackNext: "Agents at work keep what they have until their next start",
+  takeBackFailed: "Could not take back your approvals",
   /** Beside the press that approves, and after it: an agent at work does not have it at once. */
   later: "Chats have it from their next message, terminals from their next start",
   approved: (count: number) => `${plural(count, "thing", "things")} approved`,
@@ -81,6 +103,8 @@ export const setupMessages = defineMessages({
   /** A thing that cannot be compared: why, then what it means. */
   held: (held: NonNullable<SetupWaits["held"]>) => `${libraryMessages.held(held)}. Agents start without it.`,
   notShown: "Too long to show here, or it may hold a secret",
+  /** On the row itself: it can be approved, though not all of it was shown. */
+  unshown: (count: number) => `${plural(count, "file", "files")} of it cannot be shown here: too long, not a text, or with a secret in it. Open ${count === 1 ? "it" : "them"} before you approve.`,
   /** On its line, before it is approved: what nobody can read here. */
   unseen: (paths: readonly string[]) =>
     `Not shown here, as it is too long or may hold a secret: ${paths.slice(0, 3).join(", ")}${paths.length > 3 ? ` and ${paths.length - 3} more` : ""}. Read it in its file before you approve.`,

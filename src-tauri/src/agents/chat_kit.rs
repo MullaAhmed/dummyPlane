@@ -224,17 +224,26 @@ pub struct Composed {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeldIn {
     pub folder: PathBuf,
-    /// None of the project's own files is loaded: launch arguments say so, and a kit's never change.
+    /// None of the project's own files is loaded: launch arguments say so.
     pub alone: bool,
+    /// What is off and what goes on (`Hold::digest`). A running Claude keeps the settings it started with, so that a chat where
+    /// this changed goes to another kit, with a Claude that has what its report says. None of older records.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub what: String,
 }
 
 impl HeldIn {
     pub fn of(hold: &Hold, folder: &Path) -> Option<HeldIn> {
         (!hold.is_free()).then(|| HeldIn {
             folder: folder.to_path_buf(),
-            alone: hold.claude().is_some_and(|hold| hold.carried.is_some()),
+            alone: alone(hold),
+            what: hold.digest(),
         })
     }
+}
+
+fn alone(hold: &Hold) -> bool {
+    hold.claude().is_some_and(|hold| hold.carried.is_some())
 }
 
 /// The choices that make a kit, and name it. The instructions and the memory are not among them: they are rewritten
@@ -270,6 +279,10 @@ pub struct KitFiles {
     pub without_refuses: bool,
     /// The app could not read its own approvals.
     pub without_fault: bool,
+    /// git did not say which subfolders have skills (`Hold::unsearched`): said with or without a line.
+    pub unsearched: bool,
+    /// What may refuse a call, is off, and the user neither approved nor started without: to ask about before a turn.
+    pub undecided: Vec<String>,
 }
 
 impl KitSpec {
@@ -462,11 +475,13 @@ pub fn plugin_folder(kits: &Path, spec: &KitSpec) -> PathBuf {
 }
 
 fn ensure_plugin(folder: &Path) -> io::Result<()> {
-    let manifest = folder.join(".claude-plugin").join("plugin.json");
+    own_folder(folder)?;
+    let meta = folder.join(".claude-plugin");
+    own_folder(&meta)?;
+    let manifest = meta.join("plugin.json");
     if manifest.is_file() {
         return Ok(());
     }
-    fs::create_dir_all(folder.join(".claude-plugin"))?;
     let named =
         json!({ "name": PLUGIN_NAME, "description": "This project's skills, kept by dummyPlane." });
     put(&manifest, named.to_string().as_bytes())
@@ -518,6 +533,51 @@ fn folders_in(dir: &Path) -> Vec<std::ffi::OsString> {
         .collect()
 }
 
+// An agent can put a link among the kits' folders, leading to a folder of the person's: what the app writes and clears
+// there would then be written and cleared in that folder. So a link found on the way is taken away, the link alone.
+
+/// Takes away a link found at `path`, never what it leads to.
+fn unlinked(path: &Path) -> io::Result<()> {
+    if !fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink()) {
+        return Ok(());
+    }
+    log::warn!("a link in a chat's kit is taken away: {}", path.display());
+    // A junction and a link to a folder go as folders, a link to a file as a file.
+    fs::remove_dir(path).or_else(|_| fs::remove_file(path))
+}
+
+/// `path` as a folder of the app's own, made when it is not there.
+fn own_folder(path: &Path) -> io::Result<()> {
+    unlinked(path)?;
+    fs::create_dir_all(path)
+}
+
+/// Takes away every link anywhere under `folder`.
+fn unlinked_under(folder: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            unlinked(&entry.path())?;
+        } else if kind.is_dir() {
+            unlinked_under(&entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+/// The folder in a kit where its project's skills are copied aside first.
+pub const STAGING: &str = "staging";
+
+/// Kit `spec`'s folder under `kits`, with no link on the way to it or to its staging folder.
+pub fn own_kit(kits: &Path, spec: &KitSpec) -> io::Result<PathBuf> {
+    own_folder(kits)?;
+    let dir = kits.join(spec.id());
+    own_folder(&dir)?;
+    unlinked(&dir.join(STAGING))?;
+    Ok(dir)
+}
+
 /// Writes under `to` what `from` holds that differs, each file whole (`put`).
 fn put_tree(from: &Path, to: &Path) -> io::Result<()> {
     for file in files_under(from)? {
@@ -536,7 +596,8 @@ fn put_tree(from: &Path, to: &Path) -> io::Result<()> {
 pub fn sync_plugin(staged: Option<&Path>, live: &Path) -> io::Result<()> {
     ensure_plugin(live)?;
     let skills = live.join("skills");
-    fs::create_dir_all(&skills)?;
+    own_folder(&skills)?;
+    unlinked_under(&skills)?;
     let from = staged.map(|staged| staged.join("skills"));
     let wanted = from.as_deref().map(folders_in).unwrap_or_default();
     for name in &wanted {
@@ -581,8 +642,7 @@ pub fn write(
     composed: &Composed,
 ) -> io::Result<KitFiles> {
     let id = spec.id();
-    let dir = kits.join(&id);
-    fs::create_dir_all(&dir)?;
+    let dir = own_kit(kits, spec)?;
     let file = dir.join(SETTINGS_FILE);
     let mut made = settings(guard_url, spec.manager, composed.added.as_ref());
     composed.limits.keep(&mut made, Some(CHAT_VARIABLE));
@@ -629,12 +689,15 @@ pub fn write(
         prompt: slashes(&told),
         plugins: slashes(&plugins),
         mcp,
+        // As the settings just written go, not as its record says: a kit may be written again when something else waits.
         alone_in: (spec.held.as_ref())
-            .filter(|held| held.alone)
+            .filter(|_| alone(&composed.hold))
             .map(|held| slashes(&held.folder)),
         without: composed.hold.line(),
         without_refuses: composed.hold.refuses(),
         without_fault: composed.hold.fault,
+        unsearched: composed.hold.unsearched,
+        undecided: composed.hold.undecided.clone(),
     })
 }
 
@@ -725,7 +788,7 @@ pub fn rewrite(
 
 /// Removes the kits no chat uses any more: every one not in `used`. Answers their ids.
 pub fn sweep(kits: &Path, used: &[String]) -> Vec<String> {
-    let Ok(entries) = fs::read_dir(kits) else {
+    let Ok(entries) = unlinked(kits).and_then(|()| fs::read_dir(kits)) else {
         return Vec::new();
     };
     entries
@@ -999,6 +1062,24 @@ mod tests {
         assert!(asks_here(Path::new(&kit.settings), URL));
         assert!(!asks_here(Path::new(&kit.settings), "http://127.0.0.1:2/x"));
 
+        // Something else is held: another kit, with a Claude of its own. The same again is the same.
+        let more = Hold {
+            own_skills: ["b".to_string()].into(),
+            ..hold(&allow)
+        };
+        assert_ne!(spec(&more).id(), spec(&hold(&allow)).id());
+        assert_eq!(spec(&hold(&allow)).id(), kit.instance_id);
+        // Written again when nothing waits any more, its settings and its arguments say the same.
+        let freed = rewrite(dir.path(), &kit.instance_id, URL, |_| {
+            Ok(Composed::default())
+        })
+        .unwrap();
+        assert_eq!((freed.alone_in, freed.without), (None, None));
+        // A record of before this was said keeps its name.
+        let mut old = spec(&hold(&allow));
+        old.held.as_mut().unwrap().what.clear();
+        assert!(!serde_json::to_string(&old).unwrap().contains("what"));
+
         // Too long a list of what may go unasked: the chat starts, and asks.
         let long: Vec<String> = (0..2_000).map(|n| format!("Bash(tool-{n} *)")).collect();
         let (_, written) = kit_of(hold(&long));
@@ -1044,6 +1125,93 @@ mod tests {
         assert!(settle(&file, "http://127.0.0.1:2/g?t=new", failed()).is_err() && !file.exists());
         fs::write(&file, r#"{"hooks":{"PreToolUse":["#).unwrap();
         assert!(settle(&file, URL, failed()).is_err() && !file.exists());
+    }
+
+    /// A junction on Windows, a symbolic link elsewhere: what `mklink /J` and `ln -s` make.
+    fn link(at: &Path, to: &Path) {
+        #[cfg(windows)]
+        {
+            // `cmd` reads a forward slash as a switch.
+            let plain = |path: &Path| path.components().collect::<PathBuf>();
+            let made = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(plain(at))
+                .arg(plain(to))
+                .output()
+                .unwrap();
+            assert!(made.status.success());
+        }
+        #[cfg(not(windows))]
+        std::os::unix::fs::symlink(to, at).unwrap();
+    }
+
+    /// A folder of the person's, with a file at two depths, and the check that both are still all it holds.
+    fn their_folder(dir: &Path) -> (PathBuf, impl Fn()) {
+        let theirs = dir.join("Documents");
+        fs::create_dir_all(theirs.join("deep")).unwrap();
+        fs::write(theirs.join("letter.txt"), "mine").unwrap();
+        fs::write(theirs.join("deep").join("photo"), "mine too").unwrap();
+        let held = theirs.clone();
+        let untouched = move || {
+            let mut files = files_under(&held).unwrap();
+            files.sort();
+            assert_eq!(
+                files,
+                [
+                    PathBuf::from("deep").join("photo"),
+                    PathBuf::from("letter.txt")
+                ]
+            );
+        };
+        (theirs, untouched)
+    }
+
+    #[test]
+    fn a_link_in_a_kit_s_skills_is_taken_away_and_nothing_where_it_led_is_touched() {
+        let dir = tempfile::tempdir().unwrap();
+        let (theirs, untouched) = their_folder(dir.path());
+        let (staged, live) = (dir.path().join("staged"), dir.path().join("live"));
+        fs::create_dir_all(staged.join("skills").join("foo")).unwrap();
+        fs::write(staged.join("skills/foo/SKILL.md"), "1").unwrap();
+        sync_plugin(Some(&staged), &live).unwrap();
+        let skill = live.join("skills").join("foo");
+        // The skill's own folder is the link, then a folder inside it, the folder of all skills, and the plugin itself.
+        fs::remove_dir_all(&skill).unwrap();
+        for at in [
+            skill.clone(),
+            skill.join("inside"),
+            live.join("skills"),
+            live.clone(),
+        ] {
+            if at == live.join("skills") || at == live {
+                fs::remove_dir_all(&at).unwrap();
+            }
+            link(&at, &theirs);
+            sync_plugin(Some(&staged), &live).unwrap();
+            untouched();
+            assert_eq!(
+                files_under(&live.join("skills")).unwrap(),
+                [PathBuf::from("foo").join("SKILL.md")]
+            );
+        }
+    }
+
+    #[test]
+    fn a_kit_folder_that_is_a_link_is_made_anew_beside_what_it_led_to() {
+        let dir = tempfile::tempdir().unwrap();
+        let (theirs, untouched) = their_folder(dir.path());
+        let kits = dir.path().join("kits");
+        let spec = KitSpec {
+            manager: false,
+            project: None,
+            choices: None,
+            held: None,
+        };
+        fs::create_dir_all(&kits).unwrap();
+        link(&kits.join(spec.id()), &theirs);
+        write(&kits, &spec, URL, &told("told")).unwrap();
+        untouched();
+        assert!(kits.join(spec.id()).join(SETTINGS_FILE).is_file());
     }
 
     #[test]

@@ -48,7 +48,7 @@ fn at(folder: &Path) -> At<'_> {
 }
 
 /// A junction on Windows (no right to ask for), a symbolic link elsewhere: both are links to `std`.
-fn link(from: &Path, to: &Path) {
+pub(super) fn link(from: &Path, to: &Path) {
     #[cfg(windows)]
     {
         let plain = |path: &Path| path.to_string_lossy().replace('/', "\\");
@@ -408,6 +408,18 @@ fn names_are_looked_for_up_to_the_repositorys_root() {
     assert_eq!(parts::roots(tree.path()), [tree.path().to_path_buf()]);
     let loose = tempfile::tempdir().unwrap();
     assert_eq!(parts::roots(loose.path()), [loose.path().to_path_buf()]);
+    // A link to a folder inside a repository is in it.
+    let by = loose.path().join("by");
+    link(&by, &app);
+    let real = dunce::canonicalize(dir.path()).unwrap();
+    assert_eq!(
+        parts::roots(&by),
+        [
+            real.join("packages").join("app"),
+            real.join("packages"),
+            real
+        ]
+    );
 }
 
 /// Everything a Claude preset can name in a repository.

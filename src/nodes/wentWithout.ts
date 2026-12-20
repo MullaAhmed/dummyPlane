@@ -9,16 +9,20 @@ export interface WentWithout {
   refuses?: boolean;
   /** The app could not read its own approvals. */
   fault?: boolean;
+  /** git did not say which subfolders have skills: said with or without a line. */
+  unsearched?: boolean;
 }
 
-/** The three fields a terminal keeps of it, set and cleared together. */
-export function withoutFields({ line, refuses, fault }: WentWithout): Pick<TerminalPayload, "wentWithout" | "withoutRefuses" | "withoutFault"> {
-  return { wentWithout: line || undefined, withoutRefuses: line && refuses ? true : undefined, withoutFault: line && fault ? true : undefined };
+const FIELDS = ["wentWithout", "withoutRefuses", "withoutFault", "skillsUnsearched"] as const;
+
+/** The fields a terminal keeps of it, set and cleared together. */
+export function withoutFields({ line, refuses, fault, unsearched }: WentWithout): Pick<TerminalPayload, (typeof FIELDS)[number]> {
+  return { skillsUnsearched: unsearched ? true : undefined, wentWithout: line || undefined, withoutRefuses: line && refuses ? true : undefined, withoutFault: line && fault ? true : undefined };
 }
 
 /** Keeps what the latest start of `nodeId` went without, when it is not what the node has already. */
 export function keepWentWithout(nodeId: string, said: WentWithout) {
   const has = sessionOf(nodesStore.getState().nodes[nodeId]);
   const now = withoutFields(said);
-  if (has?.wentWithout !== now.wentWithout || has?.withoutRefuses !== now.withoutRefuses || has?.withoutFault !== now.withoutFault) updateSession(nodeId, now);
+  if (FIELDS.some((field) => has?.[field] !== now[field])) updateSession(nodeId, now);
 }

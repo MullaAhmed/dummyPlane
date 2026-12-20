@@ -1,4 +1,5 @@
 import { defineMessages, plural } from "@/i18n";
+import type { Permission } from "@/ipc/pty";
 import type { ChatMode } from "@/nodes/types";
 import type { MissionState, TitleHolder } from "@/mission/mission";
 
@@ -221,7 +222,7 @@ export const agentMessages = defineMessages({
       answerDialog:
         "Answer a dialog a sub-agent of yours waits on (one you opened with spawn_agent; for a Manager, its team; for a Fleet, also its Manager), by picking one of its options, never by typing. " +
         "Without option: reads it (its lines, its options, which you may pick and why not, and its dialog id). With dialog (that id) and option (its number or its exact words): picks it, if the same dialog is still on its screen. " +
-        "Yours: a permission request's Yes for this once, or No, never one that approves for the session or for good (a mission's Fleet or Manager: Yes only in a mission run in Edit files and run commands, else No); a project's new MCP servers: only going on without them; a question: an option. " +
+        "Yours: a permission request's Yes for this once, or No, never one that approves for the session or for good (a mission's Fleet or Manager: Yes only in a mission run in Edit files and run commands, else No; a chat, or a terminal under one: Yes only while that chat is in auto mode); a project's new MCP servers: only going on without them; a question: an option. " +
         "The user's: a login, a project's MCP server to approve, a question its CLI asks before its session opens (but going on without new MCP servers), and Yes to a prompt dummyPlane's guard raised (a recursive delete outside its folder): only No is yours. The user is shown every answer.",
       subAgent: "Your sub-agent's name (or its id).",
       subAgentCommand: "The command, as typed: /compact [instructions] or /clear.",
@@ -525,6 +526,11 @@ export const agentMessages = defineMessages({
       /** A choice of MCP servers holds back this PC's Claude servers only. */
       chatServers: "A chat keeps dummyPlane's and the engine's own tool servers besides.",
       chatElsewhere: (cli: string) => `It is a ${cli} terminal, not a chat: the user sends that level to ${cli}.`,
+      /** What a terminal opened under a chat may do: never full access (`holdUnderChat`). */
+      heldUnderChat: (permission: Permission, lowered: boolean) =>
+        `It ${permission === "ask" ? "asks before it edits or runs anything" : permission === "edits" ? "edits files in its folder unasked, and asks for what goes further" : "edits files and runs commands unasked, as the user lets its parent"}${lowered ? ", less than it would have had: a sub-agent under a chat is never looser than the chat, nor in full access" : ""}. It cannot run git push.`,
+      chatPlanElsewhere: (cli: string) =>
+        `Not opened: you are in plan mode, and the user sends that level to ${cli}, which has no plan mode to be held to. Nothing was started. Give a level that opens a chat, or go on once the user takes you out of plan mode.`,
       brief: (parent: string, task: string) =>
         `[dummyPlane · sub-agent of ${parent}] ${task}\n\nWhen you are done, commit if you changed files, then call report (summary, status): ${parent} reads it.`,
       notStarted: (name: string) => `${name} did not start: its task is not sent.`,
@@ -772,6 +778,8 @@ export const agentMessages = defineMessages({
       modes: { ask: "Ask", edits: "Edit files", work: "Edit files and run commands" },
       notWork: (mode: string) =>
         `This mission runs in ${mode}: only the user approves a command there (a Fleet's or a Manager's Yes once is for missions in Edit files and run commands). Answer No, or tell the user.`,
+      chatNotAuto: (mode: ChatMode) =>
+        `Yes is not yours here: a chat that works ${MODE_WORDS[mode]} approves nothing for its helpers, nor do they for theirs. The user has to say it, and sees this one waiting. Answer No, or leave it to them and carry on.`,
       onceOnly: "That option approves more than this one request (for the session, for good) or changes the permission mode: the user's. Yours: Yes for this once, or No.",
       tickboxes: "A choice among ticked options is the user's.",
       freeText: "That option asks for text: a parent picks, it never types an answer. Pick another, or message it once the dialog is gone.",
