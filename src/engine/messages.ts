@@ -1,6 +1,6 @@
 import { defineMessages } from "@/i18n";
 
-/** The texts of a chat run by the engine (src/engine, src/nodes/terminal/ChatNode.tsx). */
+/** The texts of a chat run by the engine (src/engine) outside its screens, whose texts are src/chat/messages.ts. */
 export const engineMessages = defineMessages({
   /** A restart asked of a chat: the engine runs it, there is no process of its own to start again. */
   noProcess: "A chat runs in the engine: it has no process of its own to restart",
@@ -21,22 +21,11 @@ export const engineMessages = defineMessages({
   stopFirst: "Stop the agent first",
   /** A change asked for while the engine is being reached again. */
   outOfReach: "The engine is out of reach for a moment: nothing was changed",
-  /** Under a message that did not arrive while something else was being written. */
-  unsent: { label: "Not sent", again: "Send again", drop: "Remove" },
   /** The Add menu's row (src/agents/AgentMenu.tsx). */
   menu: {
     chat: "Chat",
     chatHint: "an agent as a conversation, run by the engine",
   },
-  /** The chat's frame, for assistive technology. */
-  conversation: (name: string) => `Conversation with ${name}`,
-  connecting: "Starting the engine…",
-  missing: {
-    title: "The engine is not installed",
-    where: "dummyPlane looks for it at",
-    how: "Put the engine there, then retry",
-  },
-  failed: "The chat could not reach the engine",
   /** The engine runs once on a PC's data: another dummyPlane has it (`engine-owned:`). */
   owned: "Another dummyPlane is using the engine. Close it, then retry",
   /** Why this PC could not get the engine, which it downloads once for each version. */
@@ -50,15 +39,6 @@ export const engineMessages = defineMessages({
   },
   /** Not the version this dummyPlane was made for (`engine-version:`). */
   version: "The engine is not the version this dummyPlane needs",
-  retry: "Retry",
-  empty: "Ask for anything. The agent works in this folder, and asks before it changes a file or runs a command.",
-  field: (name: string) => `Message to ${name}`,
-  placeholder: "Message the agent…",
-  send: "Send (Enter)",
-  stop: "Stop",
-  stopping: "Stopping…",
-  /** The engine sent no word on a run that ended in failure. */
-  runFailed: "The run failed",
   states: {
     starting: "Starting",
     /** The engine was lost while the chat was open, and is being reached again. */
@@ -69,29 +49,5 @@ export const engineMessages = defineMessages({
     fileChange: "Wants to change a file",
     command: "Wants to run a command",
     other: "Wants your approval",
-    allow: "Allow",
-    deny: "Deny",
-    sending: "Sending…",
-  },
-  /** The transcript's line for a request: what was asked, then how it ended. */
-  request: {
-    allowed: "allowed",
-    denied: "denied",
-    waiting: "waiting for you",
-    unanswered: "not answered",
-  },
-  /** Under the pinned approval: the others that wait their turn. */
-  moreWaiting: (count: number) => (count === 1 ? "1 more request waits" : `${count} more requests wait`),
-  /** Above the field: what was sent while the agent worked, and waits its turn. */
-  queued: {
-    label: "Waiting their turn",
-    next: "Next:",
-    held: "On hold:",
-  },
-  tool: {
-    plan: (done: number, all: number) => `Plan: ${done} of ${all} done`,
-    subagent: "Sub-agent",
-    failed: "failed",
-    running: "running",
   },
 });

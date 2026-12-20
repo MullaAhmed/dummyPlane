@@ -1,0 +1,103 @@
+import { useRef, useState } from "react";
+import { ArrowUpToLine, Pencil, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import type { QueuedMessage } from "@/engine/reducer";
+import { useMessages } from "@/i18n";
+import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
+import { HintedButton } from "@/shell/buttons";
+import { chatMessages } from "./messages";
+import type { ChatActions } from "./shown";
+
+/**
+ * What was sent and waits its turn, out of the conversation until the agent takes it up, so it is never read as
+ * answered. Each can be changed, taken out, put first, or handed to the agent now (`steers`: something works).
+ */
+export function QueueList({ queued, steers, queue }: { queued: readonly QueuedMessage[]; steers: boolean; queue: ChatActions["queue"] }) {
+  const t = useMessages(chatMessages).queue;
+  const [editing, setEditing] = useState<string | null>(null);
+  if (queued.length === 0) return null;
+  const held = queued.some((message) => message.held);
+  return (
+    <div data-chat-queue={held ? "held" : "next"} className="min-w-0 rounded-lg border border-dp-line bg-dp-card">
+      {held && (
+        <div className="flex min-h-9 items-center gap-2 border-b border-dp-line py-1 pr-1.5 pl-3 text-xs text-dp-text-2">
+          <span className="min-w-0 truncate">{t.held}</span>
+          <Button type="button" size="xs" variant="outline" className="ml-auto" onClick={() => void queue.resume()}>
+            {t.resume}
+          </Button>
+        </div>
+      )}
+      <ul aria-label={t.label} className="flex max-h-40 flex-col divide-y divide-dp-line overflow-y-auto">
+        {queued.map((message, i) =>
+          editing === message.runId ? (
+            <EditLine key={message.messageId} message={message} save={(text) => queue.edit(message.runId, text)} done={() => setEditing(null)} />
+          ) : (
+            <li key={message.messageId} className="flex min-h-9 min-w-0 items-center gap-2 py-1 pr-1.5 pl-3 text-xs">
+              <span className="w-7 shrink-0 text-dp-text-2">{i === 0 ? t.next : t.then}</span>
+              <span title={message.text} className="min-w-0 flex-1 truncate text-dp-text">
+                {message.text}
+              </span>
+              <span className="flex shrink-0 items-center">
+                {steers && !message.held && (
+                  <HintedButton size="xs" variant="ghost" hint={t.steerHint} hintSide="top" onClick={() => void queue.steer(message.runId)}>
+                    {t.steer}
+                  </HintedButton>
+                )}
+                {i > 0 && (
+                  <HintedButton size="icon-xs" variant="ghost" aria-label={t.first} hint={t.first} hintSide="top" className="text-dp-text-2" onClick={() => void queue.move(message.runId, queued[0].runId)}>
+                    <ArrowUpToLine />
+                  </HintedButton>
+                )}
+                <HintedButton size="icon-xs" variant="ghost" aria-label={t.edit} hint={t.edit} hintSide="top" className="text-dp-text-2" onClick={() => setEditing(message.runId)}>
+                  <Pencil />
+                </HintedButton>
+                <HintedButton size="icon-xs" variant="ghost" aria-label={t.remove} hint={t.remove} hintSide="top" className="text-dp-text-2" onClick={() => void queue.remove(message.runId)}>
+                  <X />
+                </HintedButton>
+              </span>
+            </li>
+          ),
+        )}
+      </ul>
+    </div>
+  );
+}
+
+/** A waiting message being changed, in its place. Not taken by the engine, the words stay here to be saved again. */
+function EditLine({ message, save, done }: { message: QueuedMessage; save: (text: string) => Promise<boolean>; done: () => void }) {
+  const t = useMessages(chatMessages).queue;
+  const [text, setText] = useState(message.text);
+  const [saving, setSaving] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const keep = () => {
+    if (!text.trim() || saving) return;
+    if (text === message.text) return done();
+    setSaving(true);
+    void save(text).then(
+      (taken) => (taken ? done() : setSaving(false)),
+      () => setSaving(false),
+    );
+  };
+  useNativeKeyDown(field, (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Escape") done();
+    else if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      keep();
+    }
+  });
+  return (
+    <li className="flex flex-col gap-1.5 p-2">
+      <Textarea ref={field} autoFocus value={text} aria-label={t.editing} className="max-h-28 min-h-8 resize-none py-1.5" onChange={(event) => setText(event.target.value)} />
+      <div className="flex gap-1.5">
+        <Button type="button" size="xs" disabled={saving || !text.trim()} onClick={keep}>
+          {t.save}
+        </Button>
+        <Button type="button" size="xs" variant="ghost" onClick={done}>
+          {t.cancel}
+        </Button>
+      </div>
+    </li>
+  );
+}
