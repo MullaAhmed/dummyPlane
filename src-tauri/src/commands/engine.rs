@@ -97,8 +97,10 @@ fn copy_skills(kits: &Path, spec: &KitSpec, added: Option<&Value>) {
     }
     let on = |id: &str| overrides.get(id).and_then(Value::as_str) != Some("off");
     // Copied aside first, then brought into the folder chats read, so that none sees a skill half copied.
-    let synced =
-        skills::session_plugin(&kits.join(spec.id()), "staging", project, on).and_then(|staged| {
+    let synced = chat_kit::own_kit(kits, spec)
+        .map_err(|err| err.to_string())
+        .and_then(|kit| skills::session_plugin(&kit, chat_kit::STAGING, project, on))
+        .and_then(|staged| {
             chat_kit::sync_plugin(staged.as_deref(), &chat_kit::plugin_folder(kits, spec))
                 .map_err(|err| err.to_string())
         });

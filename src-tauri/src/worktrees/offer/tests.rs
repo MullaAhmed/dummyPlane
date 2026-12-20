@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::git::test_repos::git;
+use crate::worktrees::safe;
 
 fn holds(folders: &[&str]) -> Vec<Holder> {
     folders
@@ -78,6 +79,11 @@ struct Repo {
     root: PathBuf,
 }
 
+/// This copy of the app, as these tests name it.
+fn this_app() {
+    safe::we_are("this app".into());
+}
+
 fn repo() -> Repo {
     let dir = crate::mission::real_temp_dir();
     let root = dir.path().join("example-project");
@@ -137,6 +143,9 @@ impl Repo {
             &self.root,
             &["worktree", "add", "-q", "-b", name, &shown, "main"],
         );
+        // As the app leaves the worktrees it makes.
+        this_app();
+        safe::mark_ours(&safe::record(&path).unwrap());
         path
     }
 
@@ -229,6 +238,7 @@ fn work_main_does_not_have_all_of_is_never_offered() {
 #[test]
 fn a_branch_with_no_commit_is_not_merged_and_its_maker_holds_it_from_the_main_checkout() {
     let repo = repo();
+    this_app();
     let made = crate::mission::make(&repo.root, "node-1", "fresh", None, None).unwrap();
     let offer = repo.offer_with("fresh", &read(), &Saved::default());
     assert!(!offer.committed);
@@ -256,6 +266,52 @@ fn a_branch_with_no_commit_is_not_merged_and_its_maker_holds_it_from_the_main_ch
         repo.offer_with("fresh", &known, &Saved::default()).reasons,
         [Reason::InUse { by }]
     );
+}
+
+/// A worktree as git alone makes it: no mark of any app.
+fn by_hand(repo: &Repo, name: &str) -> PathBuf {
+    let path = repo.folder().join(name);
+    let shown = path.to_string_lossy().into_owned();
+    git(
+        &repo.root,
+        &["worktree", "add", "-q", "-b", name, &shown, "main"],
+    );
+    path
+}
+
+#[test]
+fn a_worktree_this_app_cannot_tell_it_made_is_never_offered() {
+    let repo = repo();
+    this_app();
+    by_hand(&repo, "hand");
+    // Another copy's agent made it: its mark names a card this app has not, and another data folder.
+    let theirs = safe::record(&by_hand(&repo, "theirs")).unwrap();
+    std::fs::write(theirs.join(crate::mission::MADE_BY), "their-node").unwrap();
+    std::fs::write(theirs.join("dummyplane-made-in"), "another app").unwrap();
+    for (name, marked) in [("hand", false), ("theirs", true)] {
+        let offer = repo.offer_with(name, &read(), &Saved::default());
+        assert_eq!(offer.reasons, [Reason::Stranger { marked }], "{name}");
+        assert_eq!(repo.click(&[offer]).removed, Vec::<String>::new(), "{name}");
+    }
+}
+
+#[test]
+fn a_worktree_whose_maker_this_app_had_is_offered_once_that_card_is_gone() {
+    let repo = repo();
+    this_app();
+    // Made before worktrees were marked as an app's: only its maker's card says it is ours.
+    let old = safe::record(&by_hand(&repo, "old")).unwrap();
+    std::fs::write(old.join(crate::mission::MADE_BY), "node-9").unwrap();
+    let saved = Saved {
+        nodes: vec![node("node-9", "Loki", &repo.root)],
+        projects: vec![],
+    };
+    let by = vec!["Loki".to_string()];
+    assert_eq!(
+        repo.offer_with("old", &read(), &saved).reasons,
+        [Reason::InUse { by }]
+    );
+    assert_eq!(repo.reasons("old"), []);
 }
 
 #[test]

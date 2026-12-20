@@ -4,11 +4,12 @@
  * comes back as cut: what the engine holds of the thread then says whether it arrived, so none is sent twice.
  */
 import { messages } from "@/i18n";
+import { projectsOfNodes } from "@/ipc/db";
+import { toastError } from "@/lib/errorToast";
 import type { Attachment } from "./attachments";
-import { fileSent, giveBackFiles } from "./chatFiles";
-import { chatOf, chatStore, sendingOf } from "./chatStore";
+import { dropFiles, fileSent, giveBackFiles } from "./chatFiles";
+import { chatOf, chatStore, drawUnsent, sendingOf } from "./chatStore";
 import { engineMessages } from "./messages";
-import { holdsMessage, withSent, withUnsent } from "./reducer";
 import type { SentFile, SentMessage } from "./sentMessages";
 
 export type FieldStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -32,6 +33,9 @@ function keptFile({ name, state }: Attachment): KeptFile {
   return state.status === "ready" && sent ? { ...sent, id: state.uploadedId } : { name };
 }
 
+/** The person was told that what they type is not kept, and it has not been since. */
+let told = false;
+
 function save(storage: FieldStorage, { drafts, outbox, files }: ChatsState) {
   const chats: Record<string, Kept> = {};
   for (const id of new Set([...Object.keys(drafts), ...Object.keys(outbox), ...Object.keys(files)])) {
@@ -40,29 +44,36 @@ function save(storage: FieldStorage, { drafts, outbox, files }: ChatsState) {
   try {
     if (Object.keys(chats).length === 0) storage.removeItem(KEY);
     else storage.setItem(KEY, JSON.stringify(chats));
+    told = false;
   } catch (error) {
-    console.warn("what is in the chats' fields could not be kept", error);
+    // All fields are one entry: one too long for the storage stops every chat's words from being kept.
+    if (told) return;
+    told = true;
+    const t = messages(engineMessages).notKept;
+    toastError(t.title, { error, next: t.next });
   }
 }
 
-/** A message that stayed as not sent is drawn in its chat, with Send again and Remove, as before the app ended. */
-function draw(nodeId: string, { messageId, text, files }: SentMessage) {
-  chatStore.getState().update(nodeId, (chat) => (holdsMessage(chat, messageId) ? chat : withUnsent(withSent(chat, messageId, text, files), messageId)));
-}
+/** The messages that were on their way or not sent when their chat was left, until the engine says what it holds. */
+const waiting = new Set<string>();
 
-/** Puts back what was kept. Returns the ids of the messages that were on their way or not sent. */
-function restore(storage: FieldStorage): Set<string> {
-  const waiting = new Set<string>();
+/** `messageId` was on its way when its chat was closed: its files go with it again if it turns out not to have arrived. */
+export const judgeLater = (messageId: string) => void waiting.add(messageId);
+
+/** Puts back what was kept. Returns the ids of the cards it was kept for. */
+function restore(storage: FieldStorage): string[] {
+  const restored: string[] = [];
   let chats: Record<string, Kept>;
   try {
     chats = JSON.parse(storage.getItem(KEY) ?? "{}") as Record<string, Kept>;
   } catch (error) {
     console.warn("what was in the chats' fields could not be read", error);
-    return waiting;
+    return restored;
   }
   for (const [nodeId, kept] of Object.entries(chats)) {
     const now = chatStore.getState();
     if (now.drafts[nodeId] !== undefined || now.outbox[nodeId] !== undefined || now.files[nodeId] !== undefined) continue;
+    restored.push(nodeId);
     const sent = (kept.sent ?? []).map((message): SentMessage => (message.state === "sending" ? { ...message, state: "cut" } : message));
     now.setSending(nodeId, { field: { text: kept.text ?? "", ...(kept.returned ? { returned: kept.returned } : {}) }, sent });
     giveBackFiles(nodeId, (kept.files ?? []).filter((file): file is SentFile => "id" in file));
@@ -70,38 +81,61 @@ function restore(storage: FieldStorage): Set<string> {
     if (lost.length > 0) chatStore.getState().setFiles(nodeId, [...(chatStore.getState().files[nodeId] ?? []), ...lost]);
     for (const message of sent) {
       waiting.add(message.messageId);
-      if (message.state === "failed") draw(nodeId, message);
+      if (message.state === "failed") drawUnsent(nodeId, message);
     }
   }
-  return waiting;
+  return restored;
 }
 
 /**
  * A restored message that the engine turned out not to have came back to the field, or stays as not sent: its files go
  * with it again.
  */
-function settle(waiting: Set<string>, { outbox }: ChatsState) {
+function settle({ outbox }: ChatsState) {
   for (const [nodeId, { returned, sent }] of Object.entries(outbox)) {
     for (const message of [returned, ...sent]) {
       if (!message || message.state !== "failed" || !waiting.delete(message.messageId)) continue;
       if (message === returned) {
         if (message.files) giveBackFiles(nodeId, message.files);
       } else if (!chatOf(nodeId).entries.some((entry) => entry.id === message.messageId && entry.kind === "message" && entry.unsent)) {
-        draw(nodeId, sendingOf(nodeId).sent.find((one) => one.messageId === message.messageId) ?? message);
+        drawUnsent(nodeId, sendingOf(nodeId).sent.find((one) => one.messageId === message.messageId) ?? message);
       }
     }
   }
 }
 
+/** The cards of `ids` the app's database still has. */
+const stillThere = async (ids: string[]) => Object.keys(await projectsOfNodes(ids));
+
+/**
+ * A card that is not in the database any more cannot be brought back: its Undo ended with the run that closed it, or its
+ * workspace was deleted. What was written in it goes, rather than be kept for ever.
+ */
+function dropGone(ids: string[], cards: (ids: string[]) => Promise<readonly string[]>) {
+  if (ids.length === 0) return;
+  void cards(ids).then(
+    (there) => {
+      for (const id of ids) {
+        if (there.includes(id)) continue;
+        dropFiles(id);
+        chatStore.getState().drop(id);
+      }
+    },
+    (error: unknown) => console.warn("what was written for closed cards is kept: the database did not answer", error),
+  );
+}
+
 /** Puts back what was kept, then keeps what changes. Returns what stops it. */
-export function keepFields(storage: FieldStorage): () => void {
-  const waiting = restore(storage);
+export function keepFields(storage: FieldStorage, cards: (ids: string[]) => Promise<readonly string[]> = stillThere): () => void {
+  const restored = restore(storage);
   // What was "cut" is judged by the engine later; what was "failed" already is settled now.
-  settle(waiting, chatStore.getState());
+  settle(chatStore.getState());
   save(storage, chatStore.getState());
-  return chatStore.subscribe((state, before) => {
+  const stop = chatStore.subscribe((state, before) => {
     if (state.drafts === before.drafts && state.outbox === before.outbox && state.files === before.files) return;
     save(storage, state);
-    settle(waiting, state);
+    settle(state);
   });
+  dropGone(restored, cards);
+  return stop;
 }

@@ -6,7 +6,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::{Known, Open, Saved};
-use crate::worktrees::safe::{git, inside, native};
+use crate::worktrees::safe::inside;
 
 /// Someone who uses a folder or a branch: a worktree they stand in is not offered.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -170,9 +170,8 @@ pub(super) fn holders(known: &Known, saved: &Saved) -> Vec<Holder> {
 
 /// The node that had this worktree made (`make_worktree`), while the app still has it: an agent works in it from a
 /// folder that says nothing of it.
-pub(super) fn maker(worktree: &Path, saved: &Saved, open: &[Open]) -> Option<String> {
-    let record = git(worktree, &["rev-parse", "--absolute-git-dir"]).ok()?;
-    let id = std::fs::read_to_string(native(&record).join(crate::mission::MADE_BY)).ok()?;
+pub(super) fn maker(record: &Path, saved: &Saved, open: &[Open]) -> Option<String> {
+    let id = std::fs::read_to_string(record.join(crate::mission::MADE_BY)).ok()?;
     if let Some(open) = open.iter().find(|open| open.node == id.trim()) {
         return Some(open.who.clone());
     }

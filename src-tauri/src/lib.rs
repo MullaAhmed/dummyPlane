@@ -69,6 +69,8 @@ pub fn run() {
         // The corner widget follows the main window: shown while it is minimized.
         .on_window_event(widget::on_window_event)
         .setup(|app| {
+            // Which copy of the app this is: what its worktrees are marked with, to be told from another's.
+            worktrees::safe::we_are(app.path().app_data_dir()?.to_string_lossy().into_owned());
             // Before the window, whose page asks for the engine as soon as it loads.
             app.manage(commands::engine::depot(app.handle())?);
             // Built here, not from the config, for what the config cannot say: the

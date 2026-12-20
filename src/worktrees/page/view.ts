@@ -28,6 +28,8 @@ export function reasonWords(reason: Reason, main: string | null): string {
   switch (reason.kind) {
     case "inUse":
       return words.inUse(reason.by);
+    case "stranger":
+      return words.stranger(reason.marked);
     case "unsaved":
       return words.unsaved(reason.count);
     case "notInMain":

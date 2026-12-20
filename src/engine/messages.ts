@@ -25,6 +25,8 @@ export const engineMessages = defineMessages({
     damaged: "Their database does not read through",
     failed: "The copy could not be written",
   },
+  /** The page's storage takes no more: what is typed in chats would be lost if the app closed. */
+  notKept: { title: "What you type in chats is no longer kept", next: "Send or shorten your longest message: closing the app now would lose it" },
   /** Going back to a message while a turn runs. */
   stopFirst: "Stop the agent first",
   /** A change asked for while the engine is being reached again. */
