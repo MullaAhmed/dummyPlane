@@ -13,6 +13,7 @@ use crate::agents::plugins::{Action, Cli, Outcome as PluginOutcome};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::library::approvals::Approvals;
+use crate::library::folders::{self, FolderWaits};
 use crate::library::made::Mine;
 use crate::library::origin::{self, Origin};
 use crate::library::setup::Program;
@@ -47,6 +48,29 @@ pub async fn library_waiting(
             folders(&app, &project_id, folder).map_err(|err| err.to_string())?;
         let (approvals, db) = (app.state::<Approvals>(), app.state::<Db>());
         Ok(waiting::look(&approvals, &db, &project_id, &project, &folder, program).0)
+    })
+    .await
+}
+
+/// The folders of the project in which something waits, its own first: its worktrees and where its agents run too.
+#[tauri::command]
+pub async fn library_waiting_folders(
+    app: AppHandle,
+    project_id: String,
+) -> AppResult<Vec<FolderWaits>> {
+    blocking(move || {
+        let (approvals, db) = (app.state::<Approvals>(), app.state::<Db>());
+        let project = project_root(&db, &project_id).map_err(|err| err.to_string())?;
+        let runs = db
+            .with(|conn| folders::saved_runs(conn, &project_id))
+            .map_err(|err| err.to_string())?;
+        Ok(folders::waiting_in(
+            &approvals,
+            &db,
+            &project_id,
+            &project,
+            &runs,
+        ))
     })
     .await
 }
