@@ -15,6 +15,7 @@ export const engineMessages = defineMessages({
     tooLarge: (megabytes: number) => `A file can be ${megabytes} MB at most`,
     pictureTooLarge: (megabytes: number) => `A picture can be ${megabytes} MB at most`,
     cut: "The transfer was cut",
+    notKept: "It was still going up when the app closed: attach it again",
     refused: (status: number) => `The engine refused the file (${status})`,
   },
   /** Going back to a message while a turn runs. */
