@@ -18,7 +18,7 @@ vi.mock("@/ipc/engine", () => ({
   engineUnbindChat: mocks.engineUnbindChat,
 }));
 vi.mock("./workplace", () => ({ workplaceOf: mocks.workplaceOf }));
-vi.mock("./engine", () => ({ ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, chatKit: mocks.chatKit, modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
+vi.mock("./engine", () => ({ ensureKit: () => Promise.resolve(), ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, chatKit: mocks.chatKit, modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
 
 /** The session and the store it writes to: both fresh for each test, as the session keeps its chats in module state. */
 let session: typeof import("./chatSession");
@@ -632,6 +632,16 @@ describe("sendChat", () => {
     expect(connection.launches()).toEqual([]);
     expect(userTexts()).toEqual([]);
     expect(chat().errors).toEqual(["engine-failed: the chat's choices: its plugin is gone"]);
+  });
+
+  it("says in the chat what its choices lack, and gives the message back", async () => {
+    const connection = await openedNew();
+    mocks.chatKit.mockRejectedValue(new Error('engine-choices: {"missing":[{"kind":"skill","name":"review"}],"why":null}'));
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(false);
+    expect(connection.launches()).toEqual([]);
+    expect(chat().errors[0]).toContain('the skill "review"');
+    const { refusals } = await import("./together/choices");
+    expect(refusals.getState().byNode.n1?.missing).toEqual([{ kind: "skill", name: "review" }]);
   });
 
   it("takes a message back and says why when its dispatch fails", async () => {

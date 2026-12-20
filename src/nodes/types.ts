@@ -176,6 +176,8 @@ export interface EngineChat {
   effort?: string;
   /** The provider instance it was launched on: its kit (`engine/engine.ts`). */
   instance?: string;
+  /** What of its choices the person said to start without, `kind:name`. */
+  skip?: string[];
   /** The engine had the thread once: from then on, one it does not have was deleted, and is never launched anew. */
   launched?: true;
 }
@@ -195,6 +197,7 @@ export function readEngineChat(raw: unknown): EngineChat | undefined {
     ...(next ? { next } : {}),
     ...(typeof r.effort === "string" && r.effort ? { effort: r.effort } : {}),
     ...(typeof r.instance === "string" && r.instance ? { instance: r.instance } : {}),
+    ...(Array.isArray(r.skip) ? { skip: r.skip.filter((one): one is string => typeof one === "string") } : {}),
     ...(r.launched === true ? { launched: true as const } : {}),
   };
 }
