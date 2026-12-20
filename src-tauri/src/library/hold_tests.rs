@@ -139,7 +139,7 @@ fn what_waits_alone_is_turned_off_alone_by_the_name_claude_code_goes_by() {
     assert_eq!(hold.texts, "");
     assert!(hold.servers.contains("tickets"));
     let mut expected = json!({
-        "skillOverrides": { "fold": "off", "below": "off", "pkg:below": "off", "sub:cmd": "off" },
+        "skillOverrides": { "fold": "off", "below": "off", "sub:cmd": "off" },
         "permissions": { "deny": ["Agent(README)", "Agent(file)", "Agent(inner)"] },
         "enabledPlugins": { "spname@skills-dir": false },
         "disabledMcpjsonServers": ["tickets"],

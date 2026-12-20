@@ -467,23 +467,12 @@ struct Switches {
 
 impl Switches {
     /// Whether this one can be turned off alone. The names are those Claude Code goes by (tried on 2.1.353): the folder of a
-    /// skill, the file of a command, what is written in a subagent and in a plugin. One it may read otherwise than this does is
+    /// skill, one of a folder below too, the file of a command, what is written in a subagent and in a plugin. One it may read otherwise than this does is
     /// not turned off alone.
     fn off(&mut self, unit: &Unit, start: &Start) -> bool {
         let file = || setup::file_at(start.project, start.folder, &unit.path);
         match unit.what {
             Thing::Skill if unit.path.ends_with(&format!("/skills/{}", unit.name)) => {
-                // One of a folder below goes by that folder too.
-                let below = unit
-                    .path
-                    .split("/.claude/skills/")
-                    .next()
-                    .unwrap_or_default();
-                if below != unit.path && !below.is_empty() {
-                    self.skills.insert(format!("{below}:{}", unit.name));
-                    let last = below.rsplit('/').next().unwrap_or(below);
-                    self.skills.insert(format!("{last}:{}", unit.name));
-                }
                 self.skills.insert(unit.name.clone());
                 true
             }
