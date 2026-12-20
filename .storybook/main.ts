@@ -38,7 +38,8 @@ mkdirSync(here("./thumbs"), { recursive: true });
 export default defineMain({
   framework: { name: "@storybook/react-vite", options: {} },
   // Stories beside their component; the gallery it opens on and the few pages of prose in .storybook/docs.
-  stories: ["./docs/*.stories.tsx", "./docs/*.mdx", "../src/**/*.stories.@(ts|tsx)"],
+  // STORIES=chat,home builds those folders of src alone: a look at one area in a fraction of the time.
+  stories: process.env.STORIES ? process.env.STORIES.split(",").map((area) => `../src/${area}/**/*.stories.@(ts|tsx)`) : ["./docs/*.stories.tsx", "./docs/*.mdx", "../src/**/*.stories.@(ts|tsx)"],
   addons: ["@storybook/addon-docs"],
   // The sidebar's areas, in README.md's order (Storybook 11 reads it here, not from the preview). The first entry is the
   // page Storybook opens on: the components, never the notes for who writes stories (Docs, last).
