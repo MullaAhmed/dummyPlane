@@ -7,7 +7,7 @@ import { StatusDot, type DotState } from "./StatusDot";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const STATES: DotState[] = ["working", "waiting", "idle", "done", "stopped", "error"];
+const STATES: DotState[] = ["working", "waiting", "idle", "done", "stopped", "asleep", "error"];
 const looks = {} as Record<DotState, string>;
 
 beforeAll(async () => {
@@ -31,7 +31,7 @@ beforeAll(async () => {
 it("is one 8px dot whose shape tells the state apart, not its colour alone: solid alive, a ring at rest, a square on error", () => {
   for (const state of STATES) expect(looks[state], state).toContain("size-2");
   for (const state of ["working", "waiting"] as const) expect(looks[state], state).toMatch(/\bbg-dp-/);
-  for (const state of ["idle", "done", "stopped"] as const) expect(looks[state], state).toContain("border-[1.5px]");
+  for (const state of ["idle", "done", "stopped", "asleep"] as const) expect(looks[state], state).toContain("border-[1.5px]");
   expect(looks.error).not.toContain("rounded-full");
   expect(new Set(STATES.map((s) => looks[s])).size).toBe(STATES.length);
 });

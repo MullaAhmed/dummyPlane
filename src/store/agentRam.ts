@@ -16,6 +16,8 @@ export interface ShownRam {
 
 interface AgentRamState {
   shown: Readonly<Record<string, ShownRam>>;
+  /** What each held at the last sample, in bytes: for a sum, never shown as it is. */
+  bytes: Readonly<Record<string, number>>;
   /** Counts the samples: an open menu reads its list again at each. */
   samples: number;
   /** One sample, of every agent that runs: one it does not name runs no more. */
@@ -26,6 +28,7 @@ interface AgentRamState {
 
 export const agentRamStore = createStore<AgentRamState>()((set) => ({
   shown: {},
+  bytes: {},
   samples: 0,
   apply: (samples) =>
     set((state) => {
@@ -38,16 +41,23 @@ export const agentRamStore = createStore<AgentRamState>()((set) => ({
         shown[nodeId] = same ? before : next;
         changed ||= !same;
       }
-      return { shown: changed ? shown : state.shown, samples: state.samples + 1 };
+      return { shown: changed ? shown : state.shown, bytes: Object.fromEntries(samples.map((s) => [s.nodeId, s.bytes])), samples: state.samples + 1 };
     }),
   remove: (nodeId) =>
     set((state) => {
       if (!(nodeId in state.shown)) return state;
       const { [nodeId]: _ended, ...shown } = state.shown;
-      return { shown };
+      const { [nodeId]: _held, ...bytes } = state.bytes;
+      return { shown, bytes };
     }),
 }));
 
 /** What `nodeId`'s chip says; undefined before its first sample. A component reading it renders again only when that changes. */
 export const useShownRam = (nodeId: string) => useStore(agentRamStore, (state) => state.shown[nodeId]);
+/** What all the agents hold together, as a figure ("8.2 GB"); null before the first sample, and while none runs. A component reading it renders again only when the figure changes. */
+export const useRamTotal = () =>
+  useStore(agentRamStore, ({ bytes }) => {
+    const held = Object.values(bytes);
+    return held.length > 0 ? formatMemory(held.reduce((sum, one) => sum + one, 0)) : null;
+  });
 export const useRamSamples = () => useStore(agentRamStore, (state) => state.samples);

@@ -1,3 +1,4 @@
+import { TAG } from "@/components/Tag";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { agentPresetsMessages } from "./messages";
@@ -23,4 +24,4 @@ export function Marks({ isDefault, isSubagentDefault, className }: { isDefault: 
 }
 
 /** A mark: a word in a hairline tag, the chip's radius, quiet ink. */
-export const MARK ="rounded-sm border border-dp-line px-1.5 text-xs leading-5 text-dp-text-2";
+export const MARK = TAG;

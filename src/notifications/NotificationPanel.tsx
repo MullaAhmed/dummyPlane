@@ -1,24 +1,32 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useStore } from "zustand";
-import { Bell, X } from "lucide-react";
+import { Bell, ChevronLeft, Scale, X } from "lucide-react";
 import { undoChange, useChangeUndo } from "@/agents/agentChanges";
+import { Figures } from "@/components/Figures";
+import { SectionHead } from "@/components/SectionCard";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useMessages } from "@/i18n";
+import { messages, useMessages } from "@/i18n";
 import { formatAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/useNow";
+import { nodesMessages } from "@/nodes/messages";
 import { IconButton, ToolButton } from "@/shell/buttons";
+import { shellMessages } from "@/shell/messages";
+import { agentActivityStore, useActivities } from "@/store/agentActivity";
+import { deciderWaitsStore } from "@/store/deciderWaits";
+import { useNodes } from "@/store/nodes";
 import { useProjects } from "@/store/projects";
+import { terminalStatusStore } from "@/store/terminalStatus";
+import { workspaceProjectsStore } from "@/store/workspaceProjects";
 import { useWorkspaces } from "@/store/workspaces";
-import { openNotification } from "./go";
+import { goToPlane, openNotification } from "./go";
 import { notificationsMessages } from "./messages";
 import { NewsMark } from "./NewsMark";
 import { notificationPanelStore, setNotificationsOpen } from "./panelStore";
 import { planeLabel } from "./plane";
-import { notificationsStore, unreadCount, useNotifications, type NotificationEntry } from "./store";
-import { filterCounts, filterNotifications, NOTIFICATION_FILTERS, sectionsByProject, spansWorkspaces, type NotificationFilter } from "./view";
+import { notificationsStore, unreadCount, useNotifications, type NotificationEntry, type Plane } from "./store";
+import { NEWS_SECTIONS, sectionOf, withTheDecider, type DeciderRow, type NotificationFilter } from "./view";
 
 /**
  * The Undo of a change an agent made, beside its row (never inside the row's button): the button while it can run,
@@ -59,19 +67,26 @@ function UndoSlot({ entry, focusable }: { entry: NotificationEntry; focusable: b
   );
 }
 
-/**
- * One notification: its tone, what it told, its type and when. A click goes there. Its project is its section's
- * heading; `where` is its workspace, said only when the section's rows are about more than one.
- */
-function Row(props: {
-  entry: NotificationEntry;
-  index: number;
-  focusable: boolean;
-  now: number;
+/** One row of the list, of a notification or of a wait the Decider holds. */
+interface Item {
+  key: string;
+  mark: ReactNode;
+  title: string;
+  description: string | undefined;
+  /** A change's second line is who did what (meta, 12px), a question or a report is read. */
+  meta: boolean;
+  at: number;
+  unread: boolean;
+  plane: Pick<Plane, "projectId" | "workspaceId" | "nodeId">;
   where: string | null;
-  onGo: (entry: NotificationEntry) => void;
-}) {
-  const { entry, index, focusable, now, where, onGo } = props;
+  /** It asks for the person: the word that says where a press goes. */
+  asks: boolean;
+  onPress: () => void;
+  entry?: NotificationEntry;
+}
+
+/** One notification: its mark, what it told and when. A click goes there. */
+function Row({ item, index, focusable, now }: { item: Item; index: number; focusable: boolean; now: number }) {
   const t = useMessages(notificationsMessages);
   return (
     <li className="flex items-start gap-1">
@@ -79,74 +94,133 @@ function Row(props: {
         type="button"
         variant="ghost"
         data-row={index}
-        data-unread={!entry.read}
+        data-unread={item.unread}
         tabIndex={focusable ? 0 : -1}
-        onClick={() => onGo(entry)}
+        onClick={item.onPress}
         className="h-auto min-w-0 flex-1 items-start justify-start gap-2.5 rounded-md px-2 py-2 text-left font-normal whitespace-normal active:scale-100"
       >
-        <NewsMark type={entry.type} kind={entry.kind} by={entry.by} className="mt-0.5" />
+        {item.mark}
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             {/* Unread is the row's weight and ink, its title and its time: no dot, the round dot is an agent's mark. */}
-            <span
-              data-unread-dot={entry.read ? undefined : true}
-              className={cn("min-w-0 flex-1 text-(length:--text-ui) break-words", entry.read ? "text-dp-text-2" : "font-medium text-dp-text")}
-            >
-              {!entry.read && <span className="sr-only">{`${t.unread}. `}</span>}
-              {entry.title}
+            <span data-unread-dot={item.unread ? true : undefined} className={cn("min-w-0 flex-1 text-(length:--text-ui) break-words", item.unread ? "font-medium text-dp-text" : "text-dp-text-2")}>
+              {item.unread && <span className="sr-only">{`${t.unread}. `}</span>}
+              {item.title}
             </span>
-            <time dateTime={new Date(entry.at).toISOString()} className={cn("shrink-0 font-mono text-xs tabular-nums", entry.read ? "text-dp-text-3" : "text-dp-text")}>
-              {formatAgo(entry.at, now)}
+            <time dateTime={new Date(item.at).toISOString()} className={cn("shrink-0 text-xs tabular-nums", item.unread ? "text-dp-text" : "text-dp-text-3")}>
+              <Figures text={formatAgo(item.at, now)} />
             </time>
           </span>
-          {/* A question or a report is read; who changed the thing above is its second line (meta, 12 px). */}
-          {entry.description && (
-            <span className={cn("mt-0.5 line-clamp-2 block break-words text-dp-text-2", entry.type === "change" ? "text-xs leading-4" : "text-(length:--text-ui) leading-5")}>{entry.description}</span>
-          )}
+          {item.description && <span className={cn("mt-0.5 line-clamp-2 break-words text-dp-text-2", item.meta ? "text-xs leading-4" : "text-(length:--text-ui) leading-5")}>{item.description}</span>}
           {/* A row with none says nothing under its title: "Flash · Ready" is one line. */}
-          {where && (
-            <span data-where className="mt-0.5 block truncate text-xs text-dp-text-3">
-              {where}
+          {(item.where !== null || item.asks) && (
+            <span className="mt-0.5 flex items-baseline gap-2 text-xs">
+              {item.where !== null && (
+                <span data-where className="min-w-0 truncate text-dp-text-3">
+                  {item.where}
+                </span>
+              )}
+              {/* The row is the button: the word says where a press goes, it is not a second one. */}
+              {item.asks && (
+                <span aria-hidden data-open className="ml-auto shrink-0 font-medium text-dp-text-2">
+                  {t.open}
+                </span>
+              )}
             </span>
           )}
         </span>
       </Button>
-      <UndoSlot entry={entry} focusable={focusable} />
+      {item.entry && <UndoSlot entry={item.entry} focusable={focusable} />}
     </li>
   );
 }
 
-/** The panel's content: the filters, the list, the two actions. Mounted only while the panel is open. */
-function Panel({ onGo, onClose }: { onGo: (entry: NotificationEntry) => void; onClose: () => void }) {
+/** The panel's content: the sections (or the changes) and the actions. Mounted only while the panel is open. */
+function Panel({ onGo, onDecider, onClose }: { onGo: (entry: NotificationEntry) => void; onDecider: (row: DeciderRow) => void; onClose: () => void }) {
   const t = useMessages(notificationsMessages);
   const entries = useNotifications((s) => s.entries);
   const workspaces = useWorkspaces((s) => s.workspaces);
   const openProjectId = useWorkspaces((s) => s.projectId);
   const projects = useProjects((s) => s.projects);
+  const nodes = useNodes((s) => s.nodes);
+  const statuses = useStore(terminalStatusStore, (s) => s.statuses);
+  const activities = useStore(agentActivityStore, (s) => s.activities);
+  const waits = useStore(deciderWaitsStore);
+  const projectOf = useStore(workspaceProjectsStore, (s) => s.projectOf);
+  // What the person waits on, a Fleet's decisions included: a question read is not a question answered.
+  const person = useActivities();
   const now = useNow(30_000);
-  // The filter it opens on is the opener's: the bell's All, a toast's "See all" the changes.
+  // The view it opens on is the opener's: the bell's news, a toast's "See all" the changes.
   const [filter, setFilter] = useState<NotificationFilter>(() => notificationPanelStore.getState().filter);
   const [current, setCurrent] = useState(0);
   const root = useRef<HTMLDivElement>(null);
-
-  // By project, the open one first: the rows are numbered in the order they show, which the arrows follow.
-  const sections = useMemo(() => sectionsByProject(filterNotifications(entries, filter), openProjectId), [entries, filter, openProjectId]);
-  const shown = useMemo(() => sections.flatMap((section) => section.entries), [sections]);
-  const counts = useMemo(() => filterCounts(entries), [entries]);
+  const changes = entries.filter((e) => e.type === "change").length;
   const unread = unreadCount(entries);
-  // One row is in the tab order; the arrows move it. A shorter list keeps it on the last row.
-  const focusable = Math.min(current, Math.max(0, shown.length - 1));
   const sources = { workspaces, projectId: openProjectId, projects };
 
+  /** The project said on a row only when it is not the open one; else its workspace, when the list is about several. */
+  const whereOf = (plane: Plane, several: boolean) => {
+    if (plane.projectId !== null && plane.projectId !== openProjectId) return planeLabel(plane, sources, t.closed).project;
+    return several && plane.projectId !== null ? planeLabel(plane, sources, t.closed).workspace : null;
+  };
+
+  const deciding = useMemo(() => withTheDecider(nodes, statuses, activities, waits, projectOf), [nodes, statuses, activities, waits, projectOf]);
+  const held = new Set(deciding.map((row) => row.nodeId));
+  // One row per agent: what the Decider holds is its latest word, whatever was kept before.
+  const listed = entries.filter((e) => (filter === "changes" ? e.type === "change" : e.type !== "change" && !(e.plane.nodeId !== null && !e.standalone && held.has(e.plane.nodeId))));
+  const several = new Set(listed.filter((e) => e.plane.projectId === openProjectId).map((e) => e.plane.workspaceId)).size > 1;
+
+  const itemOf = (entry: NotificationEntry, asks: boolean): Item => ({
+    key: entry.id,
+    mark: <NewsMark type={entry.type} kind={entry.kind} by={entry.by} className="mt-0.5" />,
+    title: entry.title,
+    description: entry.description,
+    meta: entry.type === "change",
+    at: entry.at,
+    unread: !entry.read,
+    plane: entry.plane,
+    where: whereOf(entry.plane, several),
+    asks,
+    onPress: () => onGo(entry),
+    entry,
+  });
+  const deciderItem = (row: DeciderRow): Item => {
+    const plane: Plane = { projectId: row.projectId, workspaceId: row.workspaceId, nodeId: row.nodeId, projectName: null, workspaceName: null };
+    return {
+      key: `decider:${row.nodeId}`,
+      mark: <Scale aria-hidden data-mark="decider" className="mt-0.5 size-4 shrink-0 text-dp-text-2" />,
+      title: messages(shellMessages).notification.title(row.name, messages(nodesMessages).pill.deciding),
+      description: row.message || t.deciderAsks,
+      meta: false,
+      at: row.since,
+      unread: false,
+      plane,
+      where: whereOf(plane, false),
+      asks: false,
+      onPress: () => onDecider(row),
+    };
+  };
+
+  const waiting = (nodeId: string) => person[nodeId]?.activity === "waiting";
+  const sectioned = NEWS_SECTIONS.map((id) => ({ id, items: listed.filter((e) => sectionOf(e, waiting) === id).map((e) => itemOf(e, id === "needs")) }));
+  const [needs, finished, earlier] = sectioned;
+  const sections: { id: keyof typeof t.section; items: Item[] }[] = (
+    filter === "changes" ? [{ id: "changes" as const, items: listed.map((e) => itemOf(e, false)) }] : [needs!, { id: "decider" as const, items: deciding.map(deciderItem) }, finished!, earlier!]
+  ).filter((section) => section.items.length > 0);
+  // The rows are numbered in the order they show, which the arrows follow.
+  const shown = sections.reduce((n, section) => n + section.items.length, 0);
+  // One row is in the tab order; the arrows move it. A shorter list keeps it on the last row.
+  const focusable = Math.min(current, Math.max(0, shown - 1));
+
   const focusRow = (index: number) => {
-    const row = Math.max(0, Math.min(shown.length - 1, index));
+    const row = Math.max(0, Math.min(shown - 1, index));
     setCurrent(row);
     root.current?.querySelector<HTMLElement>(`[data-row="${row}"]`)?.focus();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // From the row's own button, or its Undo beside it.
     const from = Number((event.target as HTMLElement).closest("li")?.querySelector<HTMLElement>("[data-row]")?.dataset.row ?? focusable);
-    const to = { ArrowDown: from + 1, ArrowUp: from - 1, Home: 0, End: shown.length - 1 }[event.key];
+    const to = { ArrowDown: from + 1, ArrowUp: from - 1, Home: 0, End: shown - 1 }[event.key];
     if (to === undefined) return;
     event.preventDefault();
     focusRow(to);
@@ -159,6 +233,29 @@ function Panel({ onGo, onClose }: { onGo: (entry: NotificationEntry) => void; on
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3">
         <Bell aria-hidden className="size-4 shrink-0 text-dp-text-2" />
         <span className="shrink-0 text-sm font-medium">{t.title}</span>
+        {(changes > 0 || filter === "changes") && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            data-view={filter === "changes" ? "all" : "changes"}
+            onClick={() => {
+              setFilter(filter === "changes" ? "all" : "changes");
+              setCurrent(0);
+            }}
+            className="gap-1 text-dp-text-2 hover:text-dp-text"
+          >
+            {filter === "changes" ? (
+              <>
+                <ChevronLeft aria-hidden /> {t.back}
+              </>
+            ) : (
+              <>
+                {t.changes} <span className="font-mono tabular-nums">{changes}</span>
+              </>
+            )}
+          </Button>
+        )}
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <Button
             type="button"
@@ -191,58 +288,22 @@ function Panel({ onGo, onClose }: { onGo: (entry: NotificationEntry) => void; on
           </IconButton>
         </div>
       </header>
-      <ToggleGroup
-        type="single"
-        aria-label={t.filters}
-        value={filter}
-        // One filter is always on: pressing it again keeps it.
-        onValueChange={(next) => {
-          if (!next) return;
-          setFilter(next as NotificationFilter);
-          setCurrent(0);
-        }}
-        spacing={0.5}
-        className="w-full shrink-0 flex-wrap px-2 pt-2 pb-2"
-      >
-        {/* All always; the others once they hold something (or are the one chosen): a filter of nothing is no choice. */}
-        {NOTIFICATION_FILTERS.filter((id) => id === "all" || id === filter || counts[id] > 0).map((id) => (
-          <ToggleGroupItem key={id} value={id} data-filter={id} variant="choice" size="sm" className="gap-1 px-2 data-[state=on]:dp-on-soft">
-            {t.filter[id]}
-            <span className="font-mono text-xs text-dp-text-3 tabular-nums">{counts[id]}</span>
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
       {/* A native scroller, like the agents panel's: the panel has only a max-height. */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        {shown.length === 0 ? (
-          <p className="py-4 text-center text-xs text-dp-text-2">{entries.length === 0 ? t.empty : filter === "all" && counts.changes > 0 ? t.onlyChanges : t.noneInFilter}</p>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        {shown === 0 ? (
+          <p className="py-4 text-center text-xs text-dp-text-2">{filter === "changes" ? t.noChanges : changes > 0 ? t.onlyChanges : t.empty}</p>
         ) : (
           <div role="group" aria-label={t.list} onKeyDown={onKeyDown} className="flex flex-col gap-2">
             {sections.map((section, at) => {
-              const first = sections.slice(0, at).reduce((sum, before) => sum + before.entries.length, 0);
-              const name = section.projectId === null ? t.noProject : (planeLabel(section.entries[0]!.plane, sources, t.closed).project ?? t.closed);
-              // Everything is about the open project: its name is in the title bar, a heading would only repeat it.
-              const headed = sections.length > 1 || section.projectId !== openProjectId;
-              const manyWorkspaces = spansWorkspaces(section);
+              const first = sections.slice(0, at).reduce((sum, before) => sum + before.items.length, 0);
+              const name = t.section[section.id];
+              const news = section.items.filter((item) => item.unread).length;
               return (
-                <section key={section.projectId ?? ""} data-section={section.projectId ?? ""} aria-label={section.unread > 0 ? t.sectionUnread(name, section.unread) : name}>
-                  {headed && (
-                    <h3 aria-hidden className="dp-label flex items-baseline gap-2 px-2 pt-1 pb-1">
-                      <span className="min-w-0 truncate">{name}</span>
-                      {section.unread > 0 && <span className="font-mono tabular-nums text-dp-text">{section.unread}</span>}
-                    </h3>
-                  )}
+                <section key={section.id} data-section={section.id} aria-label={news > 0 ? t.sectionUnread(name, news) : name}>
+                  <SectionHead aria-hidden title={name} count={section.items.length} className="px-2 pt-1 pb-1" />
                   <ul className="flex flex-col gap-0.5">
-                    {section.entries.map((entry, i) => (
-                      <Row
-                        key={entry.id}
-                        entry={entry}
-                        index={first + i}
-                        focusable={first + i === focusable}
-                        now={now}
-                        where={manyWorkspaces ? planeLabel(entry.plane, sources, t.closed).workspace : null}
-                        onGo={onGo}
-                      />
+                    {section.items.map((item, i) => (
+                      <Row key={item.key} item={item} index={first + i} focusable={first + i === focusable} now={now} />
                     ))}
                   </ul>
                 </section>
@@ -256,11 +317,11 @@ function Panel({ onGo, onClose }: { onGo: (entry: NotificationEntry) => void; on
 }
 
 /**
- * The bell of the right rail and the panel it opens: what agents and boards told, by project (the open one first),
- * newest first in each: an agent that finished, a question an agent asks, a board whose cards are all done, one row
- * per agent and per board (its latest word, `./store`); and, under their own filter, the changes agents made, each
- * with its Undo (`./capture`). Popups are not kept. A click on one goes there and reads it; what the user has seen is
- * read by itself (`./seen`). The bell's pip counts the unread ones.
+ * The bell of the right rail and the panel it opens: what agents and boards told, by what the person must do (what
+ * needs them, what the Decider holds, what finished, what was read), newest first in each, one row per agent and per
+ * board (its latest word, `./store`); and, in a view of their own, the changes agents made, each with its Undo
+ * (`./capture`). Popups are not kept. A click on one goes there and reads it; what the user has seen is read by
+ * itself (`./seen`). The bell's pip counts the unread ones.
  */
 export function NotificationsButton() {
   const t = useMessages(notificationsMessages);
@@ -272,10 +333,17 @@ export function NotificationsButton() {
   // The panel goes with its bell (the home screen has none): it does not come back open with it.
   useEffect(() => () => setNotificationsOpen(false), []);
 
-  const go = (entry: NotificationEntry) => {
+  const leave = () => {
     leaving.current = true;
     setNotificationsOpen(false);
+  };
+  const go = (entry: NotificationEntry) => {
+    leave();
     void openNotification(entry);
+  };
+  const goDecider = (row: DeciderRow) => {
+    leave();
+    void goToPlane({ projectId: row.projectId, workspaceId: row.workspaceId, nodeId: row.nodeId }, row.name);
   };
 
   return (
@@ -309,7 +377,7 @@ export function NotificationsButton() {
         // The toasts lift clear of it (shell/toastLift.ts).
         data-rail-overlay=""
         aria-label={t.title}
-        className="flex w-96 max-h-[min(36rem,var(--radix-popover-content-available-height))] flex-col overflow-hidden p-0"
+        className="flex w-104 max-h-[min(36rem,var(--radix-popover-content-available-height))] flex-col overflow-hidden p-0"
         // The keyboard starts on the first notification, so the arrows and Enter work at once.
         onOpenAutoFocus={(event) => {
           const first = content.current?.querySelector<HTMLElement>("[data-row][tabindex='0']");
@@ -321,7 +389,7 @@ export function NotificationsButton() {
           if (leaving.current) event.preventDefault();
         }}
       >
-        <Panel onGo={go} onClose={() => setNotificationsOpen(false)} />
+        <Panel onGo={go} onDecider={goDecider} onClose={() => setNotificationsOpen(false)} />
       </PopoverContent>
     </Popover>
   );
