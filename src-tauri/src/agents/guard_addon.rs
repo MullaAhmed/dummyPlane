@@ -1,6 +1,8 @@
 //! The app's own add-on, written at each start of a Claude that knows add-ons with code of their own, and named in its
-//! settings. A project's add-on keeps its skills and commands; its code is left out before it loads, as it would stand
-//! above the delete guard and could answer in its place (`guard_addon/register.ts`).
+//! settings (`guard_addon/register.ts`). A project's add-on keeps its skills and commands and loses its code, which
+//! would stand above the delete guard. A question of the guard's is the person's alone to answer, and a command changed
+//! after the guard read it is refused. Where this did not load, or the Claude knows none, the guard refuses instead of
+//! asking.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -23,8 +25,33 @@ pub struct Addon {
     pub loaded: PathBuf,
 }
 
+/// The variable that names folders of add-ons for Claude to load: the person's, where they set it.
+const FOLDERS_VARIABLE: &str = "CLAUDE_CODE_PLUGIN_DIRS";
+
+/// Where the person's own add-ons lie: their skills folder, and the folders they name in their settings or environment.
+fn own_folders(places: &Places) -> Vec<String> {
+    let user = read_json(&places.config.join("settings.json")).unwrap_or_default();
+    let named = [
+        user["env"][FOLDERS_VARIABLE].as_str().map(str::to_string),
+        std::env::var(FOLDERS_VARIABLE).ok(),
+    ];
+    let split = if cfg!(windows) { ';' } else { ':' };
+    let named = named.into_iter().flatten();
+    let folders = named.flat_map(|list| {
+        list.split(split)
+            .filter(|folder| !folder.trim().is_empty())
+            .map(|folder| PathBuf::from(folder.trim()))
+            .collect::<Vec<_>>()
+    });
+    std::iter::once(places.config.join("skills"))
+        .chain(folders)
+        .map(|folder| format!("{}/", slashed(&folder).trim_end_matches('/')).to_lowercase())
+        .collect()
+}
+
 /// Writes the add-on of the terminal `node` under `dir`, anew at each start: none of it comes from a project's folder.
-pub fn write(dir: &Path, node: &str, places: &Places) -> io::Result<Addon> {
+/// `rules` are the app's own `ask` rules, whose questions stay the person's too.
+pub fn write(dir: &Path, node: &str, places: &Places, rules: &[String]) -> io::Result<Addon> {
     let folder = dir.join(format!("{node}.guard"));
     let loaded = dir.join(format!("{node}.guard-loaded"));
     if let Err(err) = std::fs::remove_file(&loaded)
@@ -34,7 +61,8 @@ pub fn write(dir: &Path, node: &str, places: &Places) -> io::Result<Addon> {
     }
     let config = json!({
         "own": places.own_plugins(),
-        "skills": format!("{}/", slashed(&places.config.join("skills"))).to_lowercase(),
+        "folders": own_folders(places),
+        "rules": rules,
         "loaded": slashed(&loaded),
     });
     std::fs::create_dir_all(folder.join(".claude-plugin"))?;
@@ -119,7 +147,8 @@ mod tests {
         let places = Places::of(dir.path(), Some(&profile)).unwrap();
         let hooks = dir.path().join("hooks");
         put(&hooks.join("n1.guard-loaded"), "loaded");
-        let addon = write(&hooks, "n1", &places).unwrap();
+        let rules = ["Edit(//c/x/settings.json)".to_string()];
+        let addon = write(&hooks, "n1", &places, &rules).unwrap();
         // The mark of the start before does not count for this one.
         assert!(!addon.loaded.exists());
         let module =
@@ -127,6 +156,7 @@ mod tests {
         assert!(!module.contains("__CONFIG__"));
         assert!(module.contains("mine@market") && !module.contains("off@market"));
         assert!(module.contains("profile/skills/"));
+        assert!(module.contains("Edit(//c/x/settings.json)"));
         assert!(
             addon
                 .folder

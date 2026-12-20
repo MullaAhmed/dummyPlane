@@ -275,6 +275,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         app.path().app_data_dir()?.join("engine"),
         hooks_dir.clone(),
         mcp_dir.clone(),
+        app.path().app_data_dir()?.join("skills-plugin"),
     ]);
     if let Some(home) = codex_profile::codex_home() {
         codex_profile::clear(&home);

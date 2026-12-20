@@ -149,7 +149,7 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
     let knows = claude.is_none_or(|version| version >= guard_addon::SINCE);
     let addon = places.as_ref().filter(|_| knows).and_then(|places| {
         chat_kit::own_kit(kits, spec)
-            .and_then(|kit| guard_addon::write(&kit, "addon", places))
+            .and_then(|kit| guard_addon::write(&kit, "addon", places, &[]))
             .inspect_err(|err| log::error!("add-on of the kit {} not written: {err}", spec.id()))
             .ok()
     });
