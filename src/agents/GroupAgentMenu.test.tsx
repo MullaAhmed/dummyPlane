@@ -64,7 +64,7 @@ describe("the list of Add agent of a group", () => {
     agentsStore.setState({ agents: detected });
     expect(menu()).toBeNull();
     await ask();
-    expect(names()).toEqual(["Claude", "Aider", "Shell"]);
+    expect(names()).toEqual(["Claude", "Aider", "Terminal"]);
     const anchor = document.querySelector<HTMLElement>("[data-group-agent-anchor]")!;
     expect([anchor.style.left, anchor.style.top]).toEqual(["120px", "80px"]);
     expect(menu()!.getAttribute("aria-label")).toBe("Add an agent to the group");
@@ -88,7 +88,7 @@ describe("the list of Add agent of a group", () => {
     detected = found("codex", "gemini");
     agentsStore.setState({ agents: detected });
     await ask();
-    expect(names()).toEqual(["Codex", "Gemini", "Shell"]);
+    expect(names()).toEqual(["Codex", "Gemini", "Terminal"]);
     expect(items().map((i) => i.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
     expect(document.activeElement).toBe(items()[0]);
   });
@@ -146,7 +146,7 @@ describe("the list of Add agent of a group", () => {
     agentsStore.setState({ agents: [], shells: [], loaded: false });
     detected = found("codex");
     await ask();
-    expect(names()).toEqual(["Codex", "Shell"]);
+    expect(names()).toEqual(["Codex", "Terminal"]);
   });
 
   it("says no agent was found, above the Shell, on a machine with no agent's program: the Shell is all there is to add", async () => {
@@ -154,7 +154,7 @@ describe("the list of Add agent of a group", () => {
     agentsStore.setState({ agents: detected });
     await ask();
     expect(menu()!.querySelector("[data-group-agent-empty]")!.textContent).toBe("No agent foundInstall one from Add to canvas");
-    expect(names()).toEqual(["Shell"]);
+    expect(names()).toEqual(["Terminal"]);
     expect(document.activeElement).toBe(items()[0]);
   });
 

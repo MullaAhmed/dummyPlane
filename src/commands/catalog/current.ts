@@ -283,6 +283,13 @@ export const CURRENT: readonly Command[] = [
       await navigator.clipboard.writeText(terminalSelection(terminalId(ctx)));
     },
   }),
+  // Into the message being written in the chat picked, as a file: nothing is sent.
+  command("terminal.addToChat", {
+    section: terminalSection,
+    available: hasProcess,
+    disabled: (ctx) => (terminalSelection(terminalId(ctx)) ? null : catalog().reasons.noSelection),
+    run: (ctx) => requestUi({ kind: "addToChat", text: terminalSelection(terminalId(ctx)), at: windowPointOf(ctx) }),
+  }),
   command("terminal.paste", {
     section: terminalSection,
     available: hasProcess,

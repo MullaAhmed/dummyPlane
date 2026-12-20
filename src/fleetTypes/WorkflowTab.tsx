@@ -204,7 +204,7 @@ export function WorkflowTab(props: { projectId: string; type: FleetType; presets
           <aside
             data-workflow-panel={picked?.kind}
             aria-label={role ? w.editLane(role.name) : phase ? w.editPhase(phase.title) : undefined}
-            className="absolute inset-y-0 right-0 z-10 flex w-[min(26rem,100%)] flex-col gap-2 overflow-y-auto border-l border-dp-line bg-dp-surface px-4 pt-3 pb-6 shadow-dp-float"
+            className="dp-solid-ground absolute inset-y-0 right-0 z-10 flex w-[min(26rem,100%)] flex-col gap-2 overflow-y-auto border-l border-dp-line bg-dp-surface px-4 pt-3 pb-6 shadow-dp-float"
           >
             <div className="flex items-center justify-between">
               <span className="dp-label">{role ? w.laneTitle : w.phaseTitle}</span>

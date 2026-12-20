@@ -166,9 +166,11 @@ export const agentsMessages = defineMessages({
       sections: { pinned: "Pinned", agents: "Agents", terminals: "Terminals", boards: "Fleet and boards", files: "Files" },
       markdown: "Markdown",
       markdownHint: "a .md file of the project, rendered",
-      /** Under "Shell" before the shells are known: what it opens. */
+      /** The app's own plain terminal, by its whole name; "Terminal" where the room is small (the catalog's label). */
+      terminal: "dummyPlane terminal",
+      /** Under it before the shells are known: what it opens. */
       plainShell: "a terminal without an agent",
-      /** Under "Shell": the shells it offers, "PowerShell, Command Prompt, Git Bash". */
+      /** Under it: the shells it offers, "PowerShell, Command Prompt, Git Bash". */
       shellChoices: (names: readonly string[]) => names.join(", "),
       fleet: "Fleet",
       fleetHint: "commands groups and agents",
@@ -308,7 +310,7 @@ export const agentsMessages = defineMessages({
         missionGroup: (group: string) => `${clip(group, 40)} keeps to its mission's team`,
       },
     },
-    /** The ＋ menu's "Shell": which shell the terminal opens. */
+    /** The ＋ menu's "dummyPlane terminal": which shell it opens. */
     shellPicker: {
       title: "Shell",
       hints: {

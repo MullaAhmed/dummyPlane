@@ -41,8 +41,9 @@ const PLUGIN_FOLDER: &str = "skills";
 const MCP_FILE: &str = "mcp.json";
 /// dummyPlane's own server, as settings and MCP files name it.
 const OWN_SERVER: &str = "dummyplane";
-/// The engine hands claude the content of the settings file on its command line, which Windows cuts at 32,767
-/// characters, and a cut file runs with no guard. Room is left for the engine's own arguments.
+/// The engine hands claude the content of the settings file on its command line, which Windows holds to 32,767
+/// characters: past it the chat does not start (seen at 60,000; 23,900 starts). Refused here in words, with room left
+/// for the engine's own arguments.
 const SETTINGS_LIMIT: usize = 24_000;
 /// What a kit may set besides denials: nothing else of what it brings is kept.
 const ADDABLE: [&str; 4] = [
@@ -63,7 +64,9 @@ pub struct Choices {
     pub extras: Option<Pick>,
     pub preset: Option<PresetLaunch>,
     pub output_style: Option<String>,
-    /// What the person said to start without, `kind:name`.
+    /// What the person said to start without, `kind:name`. Left out when empty, so that the kits named before it
+    /// existed keep their names.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub skip: Vec<String>,
 }
 
@@ -586,7 +589,9 @@ pub fn write(
         }
     };
     if on_a_command_line(&held) > SETTINGS_LIMIT {
-        let refused = Refused::because("too many choices to start a chat with: choose fewer");
+        let refused = Refused::because(
+            "its choices and rules are too long to start a chat with: choose fewer",
+        );
         let told = serde_json::to_string(&refused)?;
         return Err(io::Error::other(format!("engine-choices: {told}")));
     }
@@ -671,9 +676,18 @@ pub fn forget_instances(file: &Path) -> io::Result<()> {
     put(file, &serde_json::to_vec_pretty(&held)?)
 }
 
+/// Whatever keeps a kit from being written again is said in the chat, where the person can choose again.
+fn chosen_again(why: String) -> String {
+    if why.starts_with("engine-choices:") {
+        return why;
+    }
+    let told = serde_json::to_string(&Refused::because(why)).unwrap_or_default();
+    format!("engine-choices: {told}")
+}
+
 /// What makes the kit `id`, from its own record.
 pub fn spec_of(kits: &Path, id: &str) -> Result<KitSpec, String> {
-    let wrong = |why: String| failed(&format!("the kit {id}"), why);
+    let wrong = chosen_again;
     let dir = kits.join(id);
     if !id.starts_with(PREFIX) || ids(kits).iter().all(|known| known != id) {
         return Err(wrong("there is no such kit".into()));
@@ -696,8 +710,7 @@ pub fn rewrite(
 ) -> Result<KitFiles, String> {
     let spec = spec_of(kits, id)?;
     let composed = compose(&spec)?;
-    write(kits, &spec, guard_url, &composed)
-        .map_err(|err| failed(&format!("the kit {id}"), err.to_string()))
+    write(kits, &spec, guard_url, &composed).map_err(|err| chosen_again(err.to_string()))
 }
 
 /// Removes the kits no chat uses any more: every one not in `used`. Answers their ids.
@@ -836,7 +849,9 @@ mod tests {
             Err("gone".into())
         );
         assert!(!Path::new(&other.settings).exists());
-        assert!(rewrite(kits, "dp-none", new, |_| Ok(told("x"))).is_err());
+        // No such kit, or one that cannot be read, is a refusal the chat can say.
+        let unknown = rewrite(kits, "dp-none", new, |_| Ok(told("x"))).unwrap_err();
+        assert!(unknown.starts_with("engine-choices:"), "{unknown}");
     }
 
     #[test]
@@ -1115,6 +1130,26 @@ mod tests {
                 assert_eq!(&kept[key], value, "{key}");
             }
         }
+    }
+
+    /// A kit's name is on the threads of its chats: what goes into it must not change under them.
+    #[test]
+    fn the_names_of_kits_written_before_stay() {
+        let spec = |choices| KitSpec {
+            manager: false,
+            project: None,
+            choices,
+        };
+        assert_eq!(spec(None).id(), "dp-195b423a4b086ba3");
+        let picked = Choices {
+            cwd: "w".into(),
+            extras: Some(Pick {
+                skills: Some(vec!["a".into()]),
+                ..Pick::default()
+            }),
+            ..Choices::default()
+        };
+        assert_eq!(spec(Some(picked)).id(), "dp-d14af72c62c90925");
     }
 
     #[test]

@@ -1,5 +1,6 @@
 import { presetApplies } from "@/agentPresets/fingerprint";
 import { launchPresetOf } from "@/agentPresets/launch";
+import { dialogOnScreen } from "@/agents/dialogs";
 import { talk } from "@/agents/talkWires";
 import { pauseAgents } from "@/agents/broadcast";
 import { wakeable, wakeFinished, wakingUp } from "@/agents/finishedStop";
@@ -1083,7 +1084,7 @@ async function write(fleetId: string, caller: string, mission: Mission, args: Re
   const activity = agentActivityStore.getState().activities[member.nodeId];
   // An agent that exited leaves its shell: the text would run there as a command.
   if (!isRunning(member.nodeId) || activity?.left) return refused(t().fleet.stopped(member.name));
-  if (activity?.activity === "waiting") return refused(t().fleet.waiting(member.name));
+  if (activity?.activity === "waiting" || dialogOnScreen(member.nodeId)) return refused(t().fleet.waiting(member.name));
   // Typed now, the text would be spliced into the user's own, unsent, and sent with it (a notice waits as long as it takes: this answers now).
   if (hasUnsentInput(member.nodeId)) return refused(t().fleet.typing(member.name));
   // dummyPlane still waits for its Claude to type its sub-task: a line now would cross it, or answer a question meant for the user.

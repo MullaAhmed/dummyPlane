@@ -31,6 +31,9 @@ vi.mock("@/nodes/terminal/registry", () => ({ terminalText: vi.fn(() => ""), sto
 // Nobody is at a terminal: what keeps an agent open is its own state alone.
 vi.mock("@/agents/finishedStop", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/agents/finishedStop")>()), takenOver: vi.fn(() => false) }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
+// Whether a chat's project lets agents use the browser: the engine's to say.
+const browsing = vi.hoisted(() => ({ on: false }));
+vi.mock("@/nodes/browser/allowed", () => ({ agentsMayBrowse: vi.fn(async () => browsing.on) }));
 vi.mock("@/agents/agentChanges", () => ({ agentChanged: vi.fn() }));
 
 /**
@@ -336,7 +339,7 @@ describe("delete_node", () => {
     nothingChanged(before);
     // A node of a kind with no row of its own (git): told as a node, not as a drawing.
     scenes.w1 = [...before, node("git", "g1", 7000)];
-    expect(await refusal("g1")).toBe('"g1" is a git node: delete_node deletes an output, a quick note or a file node (list_nodes lists them).');
+    expect(await refusal("g1")).toBe('"g1" is a git node: delete_node deletes an output, a quick note, a file node or a browser node (list_nodes lists them).');
     expect(agentChanged).not.toHaveBeenCalled();
   });
 
@@ -1503,5 +1506,36 @@ describe("delete_group", () => {
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(fakeApi.updateScene).toHaveBeenCalledTimes(2);
     expect(elementOf("kid")).toMatchObject({ isDeleted: false, frameId: team.frame.id });
+  });
+});
+
+describe("a chat's browser node", () => {
+  beforeEach(async () => {
+    browsing.on = false;
+    await nodesStore.getState().create("web", { workspaceId: "w1", kind: "browser", payload: { chatId: "batman", title: "Private page" } });
+    scenes.w1 = [...scenes.w1, node("browser", "web", 4800)];
+  });
+
+  it("is named by list_nodes and read_node, never with the page it shows", async () => {
+    const listed = await call("batman", "list_nodes", { kind: "browser" });
+    expect(linesOf(listed)).toEqual([{ id: "web", kind: "browser", of: "Batman", link: "dummyplane://browser/web" }]);
+    const read = textOf(await call("batman", "read_node", { link: "dummyplane://browser/web" }));
+    expect(read).toContain("The browser of Batman");
+    expect(textOf(listed) + read).not.toContain("Private page");
+  });
+
+  it("is not closed while the browser is off in its project", async () => {
+    const result = await call("batman", "delete_node", { node: "web" });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("only the user closes it");
+    expect(scenes.w1.find((e) => e.id === "web")!.isDeleted).toBe(false);
+  });
+
+  it("is taken off where the browser is on, its chat left as it is, with an Undo", async () => {
+    browsing.on = true;
+    expect((await call("batman", "delete_node", { node: "web" })).isError).toBeUndefined();
+    expect(scenes.w1.find((e) => e.id === "web")!.isDeleted).toBe(true);
+    expect(scenes.w1.find((e) => e.id === "batman")!.isDeleted).toBe(false);
+    expect(agentChanged).toHaveBeenCalledOnce();
   });
 });

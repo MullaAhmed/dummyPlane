@@ -5,7 +5,13 @@ import { messages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
 import type { TerminalReportStatus } from "@/nodes/types";
 
-export type PillTone = "live" | "ready" | "working" | "workingIndigo" | "waiting" | "starting" | "stopped" | "done" | "failed";
+export type PillTone = "live" | "ready" | "working" | "workingIndigo" | "waiting" | "starting" | "stopped" | "asleep" | "done" | "failed";
+
+/**
+ * The ink of a state's word where it stands beside its mark: only what asks for the person takes a colour (a wait, a
+ * failure). Work, rest and sleep are the quiet ink, whatever surface says them.
+ */
+export const wordInk = (tone: PillTone): string => (tone === "waiting" ? "text-dp-wait" : tone === "failed" ? "text-dp-danger" : "");
 
 /** A report reads like a status: done rests (ok), blocked waits for the user, failed is an error. */
 const REPORT_TONES: Record<TerminalReportStatus, PillTone> = { done: "done", blocked: "waiting", failed: "failed" };
@@ -48,7 +54,7 @@ export function pillActivity(status: TerminalStatus, activity?: AgentActivity, s
  */
 export function pillOf(status: TerminalStatus, activity?: PillActivity, indigo = false, report?: TerminalReportStatus, asleep = false): Pill {
   const t = messages(nodesMessages).pill;
-  if (asleep && (status.state === "stopped" || status.state === "exited")) return report ? { label: t[report], tone: REPORT_TONES[report], report } : { label: t.asleepWord, tone: "stopped" };
+  if (asleep && (status.state === "stopped" || status.state === "exited")) return report ? { label: t[report], tone: REPORT_TONES[report], report } : { label: t.asleepWord, tone: "asleep" };
   switch (status.state) {
     case "starting":
       return { label: t.starting, tone: "starting" };

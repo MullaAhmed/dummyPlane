@@ -54,24 +54,24 @@ describe("a ring follows the layout the person saved", () => {
   });
 
   it("puts a More entry pinned onto the ring on it, and what it displaced in More", () => {
-    layout("ring.terminal", ["terminal.copy", ...TERMINAL.slice(1)], ["terminal.review", "terminal.stop", "terminal.duplicate", "terminal.leaveGroup", "terminal.arrange"], []);
+    layout("ring.terminal", ["terminal.copy", ...TERMINAL.slice(1)], ["terminal.review", "terminal.stop", "terminal.duplicate", "terminal.leaveGroup", "terminal.arrange"], ["terminal.addToChat"]);
     expect(labels("terminal")[0]).toBe("Copy");
     const more = last(ringSlotsOf("terminal", ctx));
     expect(more.arc!(ctx).map((slot) => lineOf(slot, ctx)!.label)).toEqual(["Review changes", "Stop the process", "Duplicate", "Leave the group", "Arrange"]);
   });
 
   it("drops More when it holds nothing and brings it back when it holds something", () => {
-    layout("ring.terminal", [...TERMINAL, "terminal.copy"], [], ["terminal.stop", "terminal.duplicate", "terminal.leaveGroup", "terminal.arrange"]);
+    layout("ring.terminal", [...TERMINAL, "terminal.copy"], [], ["terminal.stop", "terminal.duplicate", "terminal.leaveGroup", "terminal.arrange", "terminal.addToChat"]);
     expect(ringSlotsOf("terminal", ctx)).toHaveLength(8);
     expect(ringSlotsOf("terminal", ctx).some((slot) => slot.command === null)).toBe(false);
-    layout("ring.terminal", TERMINAL, ["terminal.copy"], ["terminal.stop", "terminal.duplicate", "terminal.leaveGroup", "terminal.arrange"]);
+    layout("ring.terminal", TERMINAL, ["terminal.copy"], ["terminal.stop", "terminal.duplicate", "terminal.leaveGroup", "terminal.arrange", "terminal.addToChat"]);
     expect(ringSlotsOf("terminal", ctx)).toHaveLength(8);
     expect(last(ringSlotsOf("terminal", ctx)).command).toBeNull();
   });
 
   it("holds more than eight in More by paging it: ten entries show seven and More (3), More in the last place", () => {
     const entries = ["terminal.copy", "terminal.stop", "terminal.duplicate", "terminal.leaveGroup", "terminal.arrange", "terminal.minimize", "terminal.copyLink", ...TERMINAL.slice(0, 3)];
-    layout("ring.terminal", TERMINAL.slice(3), entries, []);
+    layout("ring.terminal", TERMINAL.slice(3), entries, ["terminal.addToChat"]);
     const more = last(ringSlotsOf("terminal", ctx));
     expect(ringSlotsOf("terminal", ctx)).toHaveLength(5);
     const view = levelView({ slot: 4, slots: more.arc!(ctx), context: ctx, label: "More", parent: null });
@@ -92,7 +92,7 @@ describe("a ring follows the layout the person saved", () => {
     // A saved layout names what it hides: a default it does not mention comes back where the default puts it.
     layout("ring.canvas", ["agent.console", "canvas.overview"], [], ["launch.default", "launch.second", "agent.inFolder", "agent.fleet", "drawing.paste", "scene.arrange", "agent.other", "studio.kanban"]);
     expect(ringSlotsOf("canvas", ctx).map((slot) => lineOf(slot, ctx)!.short)).toEqual(["Console", "Overview"]);
-    layout("ring.terminal", ["terminal.copyLink", "terminal.minimize"], [], [...TERMINAL, ...TERMINAL_MORE]);
+    layout("ring.terminal", ["terminal.copyLink", "terminal.minimize"], [], [...TERMINAL, ...TERMINAL_MORE, "terminal.addToChat"]);
     expect(ringSlotsOf("terminal", ctx).map((slot) => lineOf(slot, ctx)!.short)).toEqual(["Copy link", "Minimize"]);
   });
 

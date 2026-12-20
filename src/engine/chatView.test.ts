@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feedInput, rewindInput, threadRequests } from "./chatView";
+import { feedInput, rewindInput, secretsAsked, stepFailed, threadRequests, waitingOn } from "./chatView";
 import { applyItem, chatPhase, emptyChat, type ChatState } from "./reducer";
 
 let sequence = 0;
@@ -145,5 +145,44 @@ describe("opening a very long chat", () => {
     // Four times the steps: about four times the work, never sixteen. The floor keeps a busy PC from failing it.
     const small = Math.max(took(2_000), 10);
     expect(took(8_000)).toBeLessThan(small * 10);
+  });
+});
+
+describe("how often the engine's records are gone through", () => {
+  /** A chat whose records count each time they are gone through, whole. */
+  function counted() {
+    const state = apply(emptyChat, run(1, "running"), item("secret", "secret_request", 1_000_001, { label: "Token", secretStatus: "pending" }), item("step", "command_execution", 1_000_002, { input: "ls" }));
+    let readings = 0;
+    const items = new Proxy(state.records.items, { ownKeys: (target) => (readings++, Reflect.ownKeys(target)) });
+    return { state: { ...state, records: { ...state.records, items } }, readings: () => readings };
+  }
+  const piece = (state: ChatState, offset: number) => apply(state, { kind: "text-delta", sequence: ++sequence, target: "message", id: "m", offset, chunk: "x" });
+
+  it("is once for what waits on the person, whoever asks and however much text streams", () => {
+    const { state, readings } = counted();
+    // The lists ask with no thread, the chat with its own: each reads once.
+    const ask = (chat: ChatState) => [waitingOn("", chat), waitingOn("thread-1", chat)];
+    ask(state);
+    const before = readings();
+    let streamed = state;
+    for (let offset = 0; offset < 5; offset++) ask((streamed = piece(streamed, offset)));
+    expect(readings()).toBe(before);
+  });
+
+  it("is once for the secrets asked for", () => {
+    const { state, readings } = counted();
+    expect(secretsAsked(state).map(({ id }) => id)).toEqual(["secret"]);
+    const before = readings();
+    expect(secretsAsked(piece(state, 0))).toBe(secretsAsked(state));
+    expect(readings()).toBe(before);
+  });
+
+  it("is once for a step's output, until the step changes", () => {
+    let readings = 0;
+    const printed = { id: "step", type: "command_execution", runId: "run-1", ordinal: 1_000_002, status: "completed", input: "ls" };
+    const state = apply(emptyChat, run(1, "running"), event("turn-item.updated", Object.defineProperty({ ...printed }, "output", { enumerable: true, get: () => (readings++, "ls: command not found") })));
+    expect([stepFailed(state, "step"), stepFailed(state, "step"), stepFailed(piece(state, 0), "step")]).toEqual([true, true, true]);
+    expect(readings).toBe(1);
+    expect(stepFailed(apply(state, event("turn-item.updated", { ...printed, output: "a.ts" })), "step")).toBe(false);
   });
 });

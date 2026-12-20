@@ -57,7 +57,7 @@ function watchRequest(nodeId: string, requestId: string): void {
 }
 
 /** Allow or Deny, from the request's card. Never silent: with no engine to hear it, the chat says so. */
-export async function answerApproval(nodeId: string, requestId: string, decision: "accept" | "decline"): Promise<boolean> {
+export async function answerApproval(nodeId: string, requestId: string, decision: "accept" | "acceptForSession" | "decline"): Promise<boolean> {
   const reached = await answerChat(nodeId, requestId, decision);
   // Refused by an engine that is there, its reason is in the chat already.
   if (!reached && !ready(nodeId)) watchRequest(nodeId, requestId);

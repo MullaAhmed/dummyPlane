@@ -28,6 +28,7 @@ import { missionMessages } from "@/mission/messages";
 import { closedByParent } from "@/mission/stalls";
 import { stopTerminal } from "@/nodes/terminal/registry";
 import { oneLine } from "@/mission/mission";
+import { agentsMayBrowse } from "@/nodes/browser/allowed";
 import { isNote, noteHostsOf, noteLinkOf } from "@/nodes/note/link";
 import { isManagerNode, nodeNameOf, nodesStore } from "@/store/nodes";
 import { isRunning, waitForExit } from "@/store/terminalStatus";
@@ -57,10 +58,10 @@ const t = () => messages(editMessages).nodes;
 export const NODE_TOOLS: ReadonlySet<string> = new Set(["list_nodes", "delete_node", "create_group", "update_group", "arrange_group", "ungroup", "delete_group", "close_agent"]);
 
 /** What list_nodes lists, in the order it lists them. A board is a Kanban node; a drawing is an agent's, a sketch the user's. */
-export const LIST_KINDS = ["terminal", "fleet", "output", "board", "file", "note", "group", "drawing", "sketch"] as const;
+export const LIST_KINDS = ["terminal", "fleet", "output", "board", "file", "note", "browser", "group", "drawing", "sketch"] as const;
 export type ListKind = (typeof LIST_KINDS)[number];
 
-const LISTED_AS: Partial<Record<NodeKind, ListKind>> = { terminal: "terminal", fleet: "fleet", output: "output", kanban: "board", file: "file", note: "note" };
+const LISTED_AS: Partial<Record<NodeKind, ListKind>> = { terminal: "terminal", fleet: "fleet", output: "output", kanban: "board", file: "file", note: "note", browser: "browser" };
 
 /** A deleted quick note's first words, in the line that tells the user. */
 const NOTE_START = 30;
@@ -116,6 +117,10 @@ export function listedNodes(callerId: string, workspaceId: string, elements: rea
       case "file":
         lines.push({ id, kind, path: record.payload.path, group, link });
         break;
+      case "browser":
+        // Never its title: that is what the person is looking at, which an agent learns by the browser's tools alone.
+        lines.push({ id, kind, of: nameOf(record.payload.chatId) || undefined, group, link });
+        break;
       case "note": {
         const host = hosts[id];
         lines.push({ id, kind, text: shortened(record.payload.text, LISTED_TEXT, ""), host: host ? nameOf(host) || host : undefined, group, link });
@@ -169,7 +174,7 @@ function undoRemoval(removal: NodeRemoval): UndoOutcome {
  * the other members alone: only its element and its wires are marked deleted, and the Undo brings it back into the frame
  * it stood in. The other kinds have a tool of their own, named in the refusal.
  */
-function deleteNode(callerId: string, args: Record<string, unknown>): ToolResult {
+function deleteNode(callerId: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult> {
   const d = t().delete;
   if (args.node !== undefined && args.node !== null && typeof args.node !== "string") return refused(d.notText);
   const raw = typeof args.node === "string" ? args.node.trim() : "";
@@ -212,11 +217,27 @@ function deleteNode(callerId: string, args: Record<string, unknown>): ToolResult
       return refused(d.fleet(id));
     case "kanban":
       return refused(d.board(id));
+    case "browser":
+      return deleteBrowser(callerId, id, record.payload.chatId);
   }
   const removal = removeNodes(reach.workspaceId, [id]);
   if (!removal) return outOfReach(id);
   agentChanged({ agentId: callerId, workspaceId: reach.workspaceId, nodeId: id, text, undo: () => undoRemoval(removal) });
   return said(answer);
+}
+
+/** delete_node of a chat's browser node: only where that chat's project lets agents use the browser. */
+async function deleteBrowser(callerId: string, id: string, chatId: string): Promise<ToolResult> {
+  const d = t().delete;
+  if (!(await agentsMayBrowse(chatId))) return refused(d.browserOff(id));
+  // Read again: the wait may have been long.
+  const reach = reachOf(callerId);
+  if (isRefusal(reach)) return reach;
+  const removal = removeNodes(reach.workspaceId, [id]);
+  if (!removal) return outOfReach(id);
+  const chat = nodeNameOf(nodesStore.getState().nodes[chatId]);
+  agentChanged({ agentId: callerId, workspaceId: reach.workspaceId, nodeId: id, text: messages(editMessages).change.browserDeleted(actorOf(callerId), chat), undo: () => undoRemoval(removal) });
+  return said(d.browser);
 }
 
 /** The group tools' specs: create_group, update_group, arrange_group, ungroup, delete_group. */
@@ -319,6 +340,8 @@ function memberName(element: ExcalidrawElement): string {
       return m.board(record.payload.title || element.id);
     case "file":
       return m.file(record.payload.path.split(/[\\/]/).filter(Boolean).pop() ?? record.payload.path);
+    case "browser":
+      return m.browser(element.id);
     default: {
       const kind = nodeKindOf(element);
       return kind ? m.other(kind, element.id) : m.drawing(element.id);
@@ -334,6 +357,7 @@ function memberForUser(element: ExcalidrawElement): string {
   if (record?.kind === "output") return m.output;
   if (record?.kind === "kanban") return m.board;
   if (record?.kind === "file") return m.file;
+  if (record?.kind === "browser") return m.browser;
   return nodeKindOf(element) ? m.other : m.drawing;
 }
 

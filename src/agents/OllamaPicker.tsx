@@ -58,7 +58,7 @@ export function OllamaPicker(props: { aiderAvailable: boolean; onBack: () => voi
   };
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <MenuBack onClick={onBack}>{t.title}</MenuBack>
       <ToggleGroup
         type="single"
@@ -117,7 +117,9 @@ export function OllamaPicker(props: { aiderAvailable: boolean; onBack: () => voi
           {models && "models" in models && models.models.length === 0 && <p className={META}>{t.noModels}</p>}
           {installed.map((model) => (
             <Button key={model} type="button" variant="ghost" data-model={model} onClick={() => onPick({ model, mode })} className={ROW}>
-              <span className={MODEL}>{model}</span>
+              <span className={cn(MODEL, "min-w-0")} title={model}>
+                {model}
+              </span>
             </Button>
           ))}
         </div>

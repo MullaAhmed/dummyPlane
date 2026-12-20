@@ -200,6 +200,8 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
       { command: "terminal.duplicate", short: "duplicate", icon: ICONS.duplicate },
       { command: "terminal.leaveGroup", short: "leaveGroup", icon: ICONS.leaveGroup },
       arrangeAround((ctx) => ctx.terminalId, "terminal.arrange"),
+      // Last: the others keep the places they are known by.
+      { command: "terminal.addToChat", short: "toChat", icon: ICONS.toChat },
     ]),
   ],
   group: [

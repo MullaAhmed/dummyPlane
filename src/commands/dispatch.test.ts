@@ -70,6 +70,16 @@ it("lets every key through while a modal dialog is open", () => {
   expect(reachedXterm).toHaveBeenCalled();
 });
 
+it("looks for a dialog through the page for a shortcut alone, not for each letter typed", () => {
+  const looks = vi.spyOn(document, "querySelector");
+  for (const key of ["a", "B", " ", "Enter", "Backspace", "ArrowUp"]) press({ key });
+  expect(looks).not.toHaveBeenCalled();
+  expect(reachedXterm).toHaveBeenCalledTimes(6);
+  press({ key: "Tab", ctrlKey: true });
+  expect(looks).toHaveBeenCalled();
+  looks.mockRestore();
+});
+
 it("closes the palette before a command that moves the keyboard: no key typed after it reaches an agent", () => {
   openPalette("goTo", ctx);
   press({ key: "Tab", ctrlKey: true });
@@ -223,4 +233,30 @@ it("opens the git window with Ctrl+Shift+B from inside a terminal: xterm sends a
   // Ctrl+B alone stays the shell's (back one character) and the editor's.
   expect(press({ key: "b", ctrlKey: true }).defaultPrevented).toBe(false);
   expect(gitRun).toHaveBeenCalledTimes(1);
+});
+
+describe("a web page that has the keyboard", () => {
+  it("gets every key: no command of the app runs, nor is the key taken from it", () => {
+    const commands: Command[] = [
+      { ...next, id: "palette.open", shortcut: "Ctrl+P" },
+      { ...next, id: "canvas.release", shortcut: "Shift+Escape" },
+    ];
+    const off = installShortcuts(window, commands, () => ctx);
+    const sink = document.createElement("textarea");
+    sink.setAttribute("data-page-keys", "");
+    document.body.append(sink);
+    run.mockClear();
+    for (const init of [{ key: "p", ctrlKey: true }, { key: "Escape", shiftKey: true }]) {
+      const event = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
+      sink.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(run).not.toHaveBeenCalled();
+    // The same keys from a field of the app's own still run them.
+    sink.removeAttribute("data-page-keys");
+    sink.dispatchEvent(new KeyboardEvent("keydown", { key: "p", ctrlKey: true, bubbles: true, cancelable: true }));
+    expect(run).toHaveBeenCalledOnce();
+    off();
+    sink.remove();
+  });
 });

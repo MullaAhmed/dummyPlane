@@ -1,78 +1,57 @@
 import { describe, expect, it } from "vitest";
-import type { NotificationType } from "./capture";
+import type { AgentActivity } from "@/store/agentActivity";
+import type { DeciderWaitsState } from "@/store/deciderWaits";
+import type { NodeRecord } from "@/store/nodes";
+import type { NotificationType, ToastKind } from "./capture";
 import type { NotificationEntry } from "./store";
-import { filterCounts, filterNotifications, NOTIFICATION_FILTERS, sectionsByProject, spansWorkspaces } from "./view";
+import { sectionOf, withTheDecider } from "./view";
 
-const entry = (id: string, type: NotificationType, workspaceId: string | null, over: Partial<NotificationEntry> = {}): NotificationEntry => ({
-  id,
+const entry = (type: NotificationType, kind: ToastKind, read = false, over: Partial<NotificationEntry> = {}): NotificationEntry => ({
+  id: "a",
   at: 0,
   type,
-  kind: type === "question" ? "info" : "success",
-  title: id,
-  read: false,
-  plane: { projectId: "p1", workspaceId, nodeId: null, projectName: "Alpha", workspaceName: null },
+  kind,
+  title: "a",
+  read,
+  plane: { projectId: "p1", workspaceId: "w1", nodeId: "n1", projectName: "Alpha", workspaceName: null },
   ...over,
 });
 
-const entries = [entry("a", "question", "w1"), entry("b", "finished", "w2"), entry("c", "finished", "w1"), entry("d", "board", null), entry("e", "question", "w2")];
-const ids = (list: readonly NotificationEntry[]) => list.map((e) => e.id);
+describe("the sections, by what the person must do", () => {
+  const nobody = () => false;
 
-describe("the filters", () => {
-  it("are All, Questions, Finished, Boards and Changes: no Errors, and no This workspace (the list is by project)", () => {
-    expect(NOTIFICATION_FILTERS).toEqual(["all", "question", "finished", "board", "changes"]);
+  it("put an unanswered question, a failure and a blocked report not seen yet under Needs you", () => {
+    expect(sectionOf(entry("question", "info"), nobody)).toBe("needs");
+    expect(sectionOf(entry("finished", "error"), nobody)).toBe("needs");
+    expect(sectionOf(entry("finished", "warning"), nobody)).toBe("needs");
   });
 
-  it("All keeps the news, in order", () => {
-    expect(ids(filterNotifications(entries, "all"))).toEqual(["a", "b", "c", "d", "e"]);
+  it("put what was done and not seen under Finished: reports, a turn over, boards", () => {
+    expect(sectionOf(entry("finished", "success"), nobody)).toBe("finished");
+    expect(sectionOf(entry("finished", "plain"), nobody)).toBe("finished");
+    expect(sectionOf(entry("board", "success"), nobody)).toBe("finished");
   });
 
-  it("Questions, Finished and Boards each keep their type, in any workspace", () => {
-    expect(ids(filterNotifications(entries, "question"))).toEqual(["a", "e"]);
-    expect(ids(filterNotifications(entries, "finished"))).toEqual(["b", "c"]);
-    expect(ids(filterNotifications(entries, "board"))).toEqual(["d"]);
+  it("put what was read under Earlier, a failure seen included", () => {
+    for (const read of [entry("finished", "error", true), entry("finished", "success", true), entry("board", "success", true), entry("question", "info", true)]) expect(sectionOf(read, nobody)).toBe("earlier");
   });
 
-  it("Changes alone keeps the changes agents made: All leaves them out, so a busy agent's log never buries a question", () => {
-    const withChanges = [entry("f", "change", "w2"), ...entries, entry("g", "change", "w1")];
-    expect(ids(filterNotifications(withChanges, "changes"))).toEqual(["f", "g"]);
-    expect(ids(filterNotifications(withChanges, "all"))).toEqual(["a", "b", "c", "d", "e"]);
-    expect(ids(filterNotifications(withChanges, "finished"))).toEqual(["b", "c"]);
-    expect(filterCounts(withChanges)).toEqual({ all: 5, question: 2, finished: 2, board: 1, changes: 2 });
-  });
-
-  it("count what each keeps", () => {
-    expect(filterCounts(entries)).toEqual({ all: 5, question: 2, finished: 2, board: 1, changes: 0 });
+  it("keep a question read but not answered under Needs you: its agent still waits", () => {
+    expect(sectionOf(entry("question", "info", true), (id) => id === "n1")).toBe("needs");
+    // News that stands by itself (a preset proposed) is no question of its agent's: read is read.
+    expect(sectionOf(entry("question", "info", true, { standalone: true }), () => true)).toBe("earlier");
   });
 });
 
-describe("the sections", () => {
-  const of = (id: string, projectId: string | null, workspaceId: string | null, read = false) =>
-    entry(id, "finished", workspaceId, { read, plane: { projectId, workspaceId, nodeId: null, projectName: projectId, workspaceName: null } });
-  // Newest first: Gamma's is the newest of all, the open project's (Beta) comes third.
-  const mixed = [of("g1", "gamma", "wg"), of("a1", "alpha", "wa"), of("b1", "beta", "wb1"), of("n1", null, null), of("a2", "alpha", "wa", true), of("b2", "beta", "wb2")];
+describe("with the Decider", () => {
+  const terminal = (name: string): NodeRecord => ({ workspaceId: "w1", kind: "terminal", payload: { title: name, name, agent: "claude", cwd: "C:/x", shell: "default", command: "" } });
+  const nodes = { sif: terminal("Sif"), thor: terminal("Thor"), loki: terminal("Loki"), gone: terminal("Elide") };
+  const statuses = { sif: { state: "running" as const }, thor: { state: "running" as const }, loki: { state: "running" as const }, gone: { state: "stopped" as const } };
+  const asks = (since: number, message?: string): AgentActivity => ({ activity: "waiting", since, ...(message ? { message } : {}) });
+  const waits: DeciderWaitsState = { autonomous: { sif: true, loki: true, gone: true }, released: { loki: 5 }, turnsBack: {} };
 
-  it("put the open project first, then the others by their newest entry, and what is about no project last", () => {
-    const sections = sectionsByProject(mixed, "beta");
-    expect(sections.map((s) => s.projectId)).toEqual(["beta", "gamma", "alpha", null]);
-    expect(sections.map((s) => ids(s.entries))).toEqual([["b1", "b2"], ["g1"], ["a1", "a2"], ["n1"]]);
-  });
-
-  it("keep the order of the newest entries when no project is open (the home screen)", () => {
-    expect(sectionsByProject(mixed, null).map((s) => s.projectId)).toEqual(["gamma", "alpha", "beta", null]);
-  });
-
-  it("count each project's unread rows", () => {
-    expect(sectionsByProject(mixed, "beta").map((s) => s.unread)).toEqual([2, 1, 1, 1]);
-  });
-
-  it("are none for an empty list", () => {
-    expect(sectionsByProject([], "beta")).toEqual([]);
-  });
-
-  it("say when their rows are about more than one workspace: only then does a row name its own", () => {
-    const [beta, gamma, alpha] = sectionsByProject(mixed, "beta");
-    expect(spansWorkspaces(beta!)).toBe(true);
-    expect(spansWorkspaces(gamma!)).toBe(false);
-    expect(spansWorkspaces(alpha!)).toBe(false);
+  it("lists the waits the Decider holds, the newest first: not the person's own, nor one handed back, nor a stopped agent's", () => {
+    const rows = withTheDecider(nodes, statuses, { sif: asks(2, "Which parser?"), thor: asks(3), loki: asks(5), gone: asks(9) }, waits, { w1: "p1" });
+    expect(rows).toEqual([{ nodeId: "sif", name: "Sif", message: "Which parser?", since: 2, workspaceId: "w1", projectId: "p1" }]);
   });
 });

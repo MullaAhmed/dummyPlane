@@ -44,6 +44,12 @@ export function defaultTitle(agent: AgentId, cwd: string): string {
   return folder ? `${AGENTS[agent].label} · ${folder}` : AGENTS[agent].label;
 }
 
+/** The app gave this title, not the person: it follows the folder and the agent. A plain terminal was titled "Shell" through v0.11. */
+export const isDefaultTitle = (title: string, agent: AgentId, cwd: string): boolean => {
+  const given = defaultTitle(agent, cwd);
+  return title === given || (agent === "shell" && title === given.replace(AGENTS.shell.label, "Shell"));
+};
+
 export interface LaunchInput {
   title: string;
   cwd: string;

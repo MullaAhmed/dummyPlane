@@ -86,7 +86,12 @@ it("lists the profiles and uses, logs in and removes them, ", async () => {
   await act(async () => button("Log in").click());
   const { launchLogin } = await import("@/agents/quickActions");
   expect(launchLogin).toHaveBeenCalledWith("p1");
-  expect(button("Remove")).toBeTruthy();
+  // Quiet at rest, the danger tone once pointed at or reached; the one filled button is Add.
+  expect(button("Remove").className.split(" ")).not.toContain("text-dp-danger");
+  expect(button("Remove").className).toContain("hover:text-dp-danger");
+  expect([...document.querySelectorAll<HTMLElement>('[role="dialog"] [data-variant="default"]')].map((b) => b.textContent)).toEqual(["Add"]);
+  // A name or a folder too long for its row is cut there, whole in its title.
+  expect([...document.querySelectorAll<HTMLElement>('[data-profile="Travail"] .truncate')].map((line) => line.title)).toEqual([WORK.name, WORK.configDir]);
   await act(async () => button("Remove").click());
   await vi.waitFor(() => expect(calls.some((c) => c.cmd === "account_remove" && c.args.id === "p1")).toBe(true));
   await act(async () => root.unmount());

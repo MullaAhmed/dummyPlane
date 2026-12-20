@@ -32,6 +32,7 @@ export const radialMessages = defineMessages(
     /** The name under a wedge's icon: a word or two, the room is small. The hub tells the full name. */
     short: {
       copy: "Copy",
+      toChat: "To a chat",
       paste: "Paste",
       rename: "Rename",
       restart: "Restart",

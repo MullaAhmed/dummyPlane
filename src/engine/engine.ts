@@ -68,7 +68,7 @@ async function start(onLost: () => void): Promise<EngineConnection> {
     throw error;
   }
   // Only the chats on a canvas now: each instance has the engine look at Claude once. The rest follow when opened.
-  for (const instance of canvasKits()) void ensureKit(connection, instance).catch((error: unknown) => console.warn("a chat's kit not registered", error));
+  void registerInTurn(connection, canvasKits());
   // Nothing to sweep where no kit was ever written.
   if (info.kits.length > 0) void sweepKits(connection, info.kits).catch((error: unknown) => console.warn("unused kits not removed", error));
   return connection;
@@ -116,6 +116,11 @@ async function registerKit(connection: EngineConnection, kit: KitFiles) {
   known.set(kit.instanceId, launchArgs);
 }
 
+/** One at a time: each one has the engine change its settings and start Claude. */
+async function registerInTurn(connection: EngineConnection, instances: readonly string[]) {
+  for (const instance of instances) await ensureKit(connection, instance).catch((error: unknown) => console.warn("a chat's kit not registered", error));
+}
+
 /** The kits of the chats on the canvases now. */
 const canvasKits = () => [...new Set(Object.values(nodesStore.getState().nodes).flatMap((record) => terminalOf(record)?.engine?.instance ?? []))];
 
@@ -132,6 +137,24 @@ export function ensureKit(connection: EngineConnection, instanceId: string | und
     .finally(() => writing.delete(instanceId));
   writing.set(instanceId, written);
   return written;
+}
+
+/** Drops what was remembered of kit `instanceId`: the engine no longer has it, and it is registered again. */
+export function forgetKit(connection: EngineConnection, instanceId: string | undefined) {
+  if (instanceId) registered.get(connection)?.delete(instanceId);
+}
+
+/**
+ * Has the engine know `gone` again, with the arguments of kit `like`, so that a chat can be moved off it. Answers what
+ * takes it away again. Nothing to do for one the engine has.
+ */
+export async function standIn(connection: EngineConnection, gone: string, like: string): Promise<() => Promise<void>> {
+  const launchArgs = registered.get(connection)?.get(like);
+  if (!gone.startsWith("dp-") || registered.get(connection)?.has(gone) || launchArgs === undefined) return () => Promise.resolve();
+  await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: claudeInstance(gone, launchArgs) }));
+  return async () => {
+    await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: { operation: "remove", instanceId: gone } }));
+  };
 }
 
 /** The instance node `nodeId`'s chat is to be launched on: its kit, written and registered. */

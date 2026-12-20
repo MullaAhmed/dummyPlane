@@ -1,6 +1,7 @@
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { canvasMessages } from "@/canvas/messages";
 import { allowRemoval } from "@/canvas/removalGuard";
+import { browsersLeavingWith, withBrowsersRevived } from "@/nodes/browser/link";
 import { revivableNotes, withNotesRevived } from "@/nodes/note/link";
 import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
@@ -112,9 +113,13 @@ export function removeNodes(workspaceId: string, ids: readonly string[]): NodeRe
     // The notes that left with a host (`removeFromStoredScene`, off screen) come back with it: no note watch runs there. On screen the
     // watch brings them back outside the undo history, as it does the user's own Undo.
     const notes = now.shown ? [] : revivableNotes(brought).map((e) => e.id);
-    now.write([...(now.shown ? brought : withNotesRevived(brought))]);
+    // So do the browsers that left with a chat.
+    const whole = now.shown ? brought : withBrowsersRevived(withNotesRevived(brought));
+    const revived = new Set(whole.filter((e) => !e.isDeleted && byId.get(e.id)?.isDeleted).map((e) => e.id));
+    const browsers = now.shown ? [] : browsersLeavingWith(whole, back, nodesStore.getState().nodes).filter((id) => revived.has(id));
+    now.write([...whole]);
     // Off screen, no canvas brings their rows back; on screen it does, and the second save is the same row.
-    for (const id of [...back, ...notes]) void nodesStore.getState().persist(id).catch((error: unknown) => toastError(messages(canvasMessages).saveFailed, { error }));
+    for (const id of [...back, ...notes, ...browsers]) void nodesStore.getState().persist(id).catch((error: unknown) => toastError(messages(canvasMessages).saveFailed, { error }));
     return "back";
   };
 

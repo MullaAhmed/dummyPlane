@@ -1,0 +1,64 @@
+import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { cn } from "@/lib/utils";
+import { frameStyle, NODE_FRAME } from "@/nodes/terminal/frame";
+import { ChatBody, type ChatBodyProps } from "./ChatBody";
+
+interface Props extends Omit<ChatBodyProps, "roomy"> {
+  nodeId: string;
+  header: ReactNode;
+  selected?: boolean;
+  rootRef?: RefObject<HTMLDivElement | null>;
+  /** Its entrance on the canvas, after this many milliseconds; null for none. */
+  enterDelay?: number | null;
+  children?: ReactNode;
+}
+
+/**
+ * The zoom its header counter-scales by stops here (nodes/chromeZoom.ts): no words of a conversation are written by it,
+ * and without this every row of every chat would be styled anew at each step of a zoom.
+ */
+const NO_ZOOM = { "--dp-zoom": 1 } as CSSProperties;
+
+/**
+ * Keeps on the card the size it was last seen at. Excalidraw makes the box of a node out of view 0 px wide, and the
+ * browser would lay the whole conversation out again at that width, then once more when it comes back: hidden, the card
+ * holds this size instead (theme/excalidraw.css).
+ */
+function holdSize(card: HTMLElement): () => void {
+  if (typeof ResizeObserver === "undefined") return () => undefined;
+  const watch = new ResizeObserver((entries) => {
+    const size = entries.at(-1)?.borderBoxSize[0];
+    if (!size || size.inlineSize === 0) return;
+    card.style.setProperty("--dp-card-width", `${size.inlineSize}px`);
+    card.style.setProperty("--dp-card-height", `${size.blockSize}px`);
+  });
+  watch.observe(card);
+  return () => watch.disconnect();
+}
+
+/**
+ * A chat on the canvas: a node's frame and header, then the chat on a pane of its own. Not on a terminal's ground, which
+ * is dark in every palette: a chat's words are the interface's, and Calm's dark green ones would be lost on it.
+ */
+export function ChatCard({ nodeId, header, selected = false, rootRef, enterDelay = null, children, ...body }: Props) {
+  const { approvals, questions, secrets } = body.shown;
+  const own = useRef<HTMLDivElement>(null);
+  const root = rootRef ?? own;
+  useEffect(() => (root.current ? holdSize(root.current) : undefined), [root]);
+  const frame = frameStyle(selected, approvals.length + questions.length + secrets.length > 0);
+  return (
+    <div
+      ref={root}
+      data-terminal={nodeId}
+      data-chat=""
+      className={cn(NODE_FRAME, enterDelay !== null && "dp-enter")}
+      style={enterDelay === null ? frame : { ...frame, animationDelay: `${enterDelay}ms` }}
+    >
+      {header}
+      <div data-chat-body="" className="relative flex min-h-0 flex-1 flex-col bg-dp-surface" style={NO_ZOOM}>
+        <ChatBody {...body} />
+      </div>
+      {children}
+    </div>
+  );
+}

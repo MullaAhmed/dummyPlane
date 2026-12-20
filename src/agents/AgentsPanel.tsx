@@ -191,6 +191,7 @@ export function AgentsPanel() {
   return (
     <aside
       ref={panel}
+      data-agents-panel=""
       aria-label={t.title}
       className="dp-glass-strong absolute z-30 flex w-84 flex-col overflow-hidden rounded-xl p-2"
       // A dropdown: as tall as its content, down to the lane's foot at most, or one gap above the Resume offer.

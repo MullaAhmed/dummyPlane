@@ -380,8 +380,46 @@ const openByClick = (target: Element = text()) => {
 /** More, the terminal ring's last wedge: ↖. Its five entries put Arrange in the same place. */
 const MORE = placeOf(7, 8);
 
-describe("the More level, from the keyboard and by a slide", () => {
+/**
+ * The terminal ring with "Add to a chat" hidden: More's other five entries, which put Arrange in More's own place. What
+ * happens under a pointer that has not moved is tested on that.
+ */
+const fiveInMore = () =>
+  menuLayoutStore.setState({
+    layouts: {
+      "ring.terminal": {
+        ring: ["terminal.review", "terminal.paste", "terminal.rename", "terminal.relaunch", "terminal.close", "terminal.note", "terminal.pauseResume"],
+        more: ["terminal.copy", "terminal.stop", "terminal.duplicate", "terminal.leaveGroup", "terminal.arrange"],
+        hidden: ["terminal.addToChat"],
+      },
+    },
+  } as never);
+
+describe("More as it ships, with six entries", () => {
   afterEach(() => vi.useRealTimers());
+
+  it("runs nothing when a slide that rests on More is let go there, whichever entry came under it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    pointer(text(), "pointerdown", 300, 300);
+    pointer(text(), "pointermove", MORE.x, MORE.y);
+    vi.advanceTimersByTime(ARC_INTENT_MS);
+    expect(ring().arc!.slots).toHaveLength(6);
+    expect(ring().item).toBeNull();
+    pointer(text(), "pointerup", MORE.x, MORE.y);
+    expect(ring().arc).not.toBeNull();
+    expect(ring()).toMatchObject({ pressed: false, sliding: false });
+    vi.useRealTimers();
+    await nextFrame();
+    expect(arrangeAs).not.toHaveBeenCalled();
+  });
+});
+
+describe("the More level, from the keyboard and by a slide", () => {
+  beforeEach(fiveInMore);
+  afterEach(() => {
+    vi.useRealTimers();
+    menuLayoutStore.setState({ layouts: {} });
+  });
 
   it("opens on Enter on More, its first place pointed; the arrows turn it, Escape and Backspace go back", () => {
     openByClick();
@@ -577,6 +615,8 @@ describe("the More level, from the keyboard and by a slide", () => {
 });
 
 describe("the levels of Arrange and Other agent, from the keyboard and by a slide", () => {
+  beforeEach(fiveInMore);
+  afterEach(() => menuLayoutStore.setState({ layouts: {} }));
   const click = (target: Element, x: number, y: number) => {
     pointer(target, "pointerdown", x, y);
     pointer(target, "pointerup", x, y);
@@ -801,7 +841,7 @@ describe("a ring the person arranged, from the keyboard", () => {
 
   it("turns over the chips that are there: a hidden one is skipped, and Enter runs the one the arrows reach", async () => {
     menuLayoutStore.setState({
-      layouts: { "ring.terminal": { ring: ["terminal.review", "terminal.rename", "terminal.relaunch", "terminal.close", "terminal.note", "terminal.pauseResume"], more: [], hidden: ["terminal.paste", "terminal.copy", "terminal.stop", "terminal.duplicate", "terminal.leaveGroup", "terminal.arrange"] } },
+      layouts: { "ring.terminal": { ring: ["terminal.review", "terminal.rename", "terminal.relaunch", "terminal.close", "terminal.note", "terminal.pauseResume"], more: [], hidden: ["terminal.paste", "terminal.copy", "terminal.stop", "terminal.duplicate", "terminal.leaveGroup", "terminal.arrange", "terminal.addToChat"] } },
     } as never);
     pointer(text(), "pointerdown", 300, 300);
     pointer(text(), "pointerup", 300, 300);

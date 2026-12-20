@@ -7,12 +7,14 @@ import { onFlushAll } from "@/lib/flush";
 import { rebasePath } from "@/lib/paths";
 import { MANAGER_ROLE } from "@/ipc/pty";
 import {
+  readBrowserPayload,
   readFilePayload,
   readKanbanPayload,
   readOutputPayload,
   readFleetPayload,
   readNotePayload,
   readTerminalPayload,
+  type BrowserPayload,
   type FilePayload,
   type KanbanPayload,
   type FleetPayload,
@@ -27,7 +29,8 @@ export type NodeRecord =
   | { workspaceId: string; kind: "file"; payload: FilePayload }
   | { workspaceId: string; kind: "output"; payload: OutputPayload }
   | { workspaceId: string; kind: "kanban"; payload: KanbanPayload }
-  | { workspaceId: string; kind: "note"; payload: NotePayload };
+  | { workspaceId: string; kind: "note"; payload: NotePayload }
+  | { workspaceId: string; kind: "browser"; payload: BrowserPayload };
 
 export interface NodesState {
   nodes: Record<string, NodeRecord>;
@@ -176,6 +179,10 @@ function readRecord(workspaceId: string, node: StoredNode): NodeRecord | null {
     return output ? { workspaceId, kind: "output", payload: output } : null;
   }
   if (kind === "note") return { workspaceId, kind: "note", payload: readNotePayload(raw) };
+  if (kind === "browser") {
+    const browser = readBrowserPayload(raw);
+    return browser ? { workspaceId, kind: "browser", payload: browser } : null;
+  }
   if (kind !== "terminal") return null;
   const payload = readTerminalPayload(raw);
   return payload ? { workspaceId, kind: "terminal", payload } : null;
