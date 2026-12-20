@@ -130,6 +130,8 @@ const ACTIONS: ChatActions = {
   removeFile: log("remove the file"),
   setModel: log("model"),
   setMode: log("mode"),
+  goOnWithout: taken("go on without it"),
+  tryPicksAgain: taken("try the picks again"),
   sendAgain: log("send again"),
   discard: log("remove"),
   answer: taken("answer"),

@@ -43,6 +43,8 @@ const ACTIONS = {
   stop: fn(),
   setModel: fn(),
   setMode: fn(),
+  goOnWithout: no,
+  tryPicksAgain: no,
   answer: no,
   answerQuestion: no,
   dismissQuestion: no,
