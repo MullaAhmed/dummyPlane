@@ -149,3 +149,44 @@ export const OtherFolder: Story = { parameters: inFolders(waitingOf([HOOK, REVIE
 export const NothingWaitsThere: Story = { parameters: inFolders(waitingOf([])), play: press(`[data-waiting-folder="${TREE}"]`) };
 /** Taking back what was approved. */
 export const TakeBack: Story = { parameters: inFolders(waitingOf([HOOK])), play: press("[data-take-back]") };
+
+const COPY = {
+  presets: [
+    {
+      key: "design-reviewer",
+      content: {
+        id: "shared:preset:design-reviewer", name: "Design reviewer", agent: "claude", model: "claude-opus-5-5", effort: "high", permission: "work",
+        skills: ["ux-audit", "release-notes"], plugins: ["design-kit@example-plugins"], mcpServers: ["search", "claude-in-chrome"], subagents: [],
+        carriedMcpServers: [{ name: "example-docs", command: "npx", args: ["-y", "@example/docs-mcp@2.4.0", "--root", "./docs"], env: { DOCS_TOKEN: "", MODE: "read" } }],
+        instructions: "Review the change against the design rules.\nName each finding with its file and what to do instead.",
+      },
+      missingValues: [{ server: "example-docs", name: "DOCS_TOKEN" }],
+    },
+  ],
+  fleet: null,
+};
+/** "Add to mine": all it gives, before it is saved. */
+export const AddToMine: Story = { parameters: withFixtures(libraryWorld({ ...libraryIpc(), ...setupIpc(waitingOf([])), library_copy: COPY })), play: press(row("preset:design-reviewer"), "[data-add-to-mine]") };
+
+const arriving = (kind: string, key: string, name: string, over: object = {}) => ({ kind, key, name, description: "", files: [], held: null, there: "nothing", ...over });
+/** "Import…": what the file holds, and why some of it stays out. */
+export const Import: Story = {
+  parameters: withFixtures(
+    libraryWorld({
+      ...libraryIpc(),
+      ...setupIpc(waitingOf([])),
+      "plugin:dialog|open": "D:/Downloads/team-library.json",
+      library_import_look: {
+        digest: "d",
+        items: [
+          arriving("preset", "api-reviewer", "API reviewer", { description: "Reads a change to the API and names what breaks" }),
+          arriving("skill", "migrate", "migrate", { description: "Use when a table changes" }),
+          arriving("skill", "release-notes", "release-notes", { there: "same" }),
+          arriving("preset", "design-reviewer", "Design reviewer", { there: "other" }),
+          arriving("skill", "odd", "odd", { held: { why: "tooBig", subject: "model.bin" } }),
+        ],
+      },
+    }),
+  ),
+  play: press("[data-library-import]"),
+};
