@@ -17,9 +17,13 @@ import { flagMissionCard, reassignMissionCard } from "@/kanban/fleetBoards";
 import { installMissionEvents, notify, pendingEvents, sendCommand } from "./events";
 import { whenReady } from "./ready";
 import type { Member, Mission } from "./mission";
+import { chatStore } from "@/engine/chatStore";
+import { emptyChat } from "@/engine/reducer";
+import { threadCommand } from "@/engine/threadCommand";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/ipc/pty", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/ipc/pty")>()), ptySendText: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/engine/threadCommand", () => ({ threadCommand: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/engine/chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatSession")>()), sendChatLine: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/nodes/terminal/registry", () => ({ freshText: vi.fn(() => ""), quietFor: vi.fn(() => 0), typedAgo: vi.fn(() => Infinity) }));
 vi.mock("@/agents/remoteControl", () => ({ remoteBusy: vi.fn(() => false) }));
@@ -538,6 +542,39 @@ describe("a chat run by the engine", () => {
     expect(typed).not.toHaveBeenCalled();
     await tick();
     expect(typed).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the lines the engine did not take, in the order they were given", async () => {
+    vi.mocked(sendChatLine).mockRejectedValueOnce(new Error("gone"));
+    activity("jarvis", "waiting");
+    notify("jarvis", "un");
+    notify("jarvis", "deux");
+    activity("jarvis", "idle");
+    await tick();
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] un"]);
+    expect(pendingEvents("jarvis")).toEqual(["un", "deux"]);
+    vi.mocked(sendChatLine).mockClear();
+    activity("jarvis", "working");
+    activity("jarvis", "idle");
+    await tick();
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] un", "jarvis: [dummyPlane] deux"]);
+    expect(pendingEvents("jarvis")).toEqual([]);
+  });
+
+  it("sends a line the engine refused again as the same message, by a new command: it goes on refusing the first", async () => {
+    chatStore.setState({ links: { jarvis: { state: "ready" } } as never, chats: { jarvis: { ...emptyChat, launched: true } } });
+    vi.mocked(threadCommand).mockReset().mockRejectedValueOnce(new Error("gone")).mockResolvedValue(undefined as never);
+    notify("jarvis", "un");
+    await tick();
+    activity("jarvis", "working");
+    activity("jarvis", "idle");
+    await tick();
+    chatStore.setState({ links: {}, chats: {} });
+    const [first, second] = vi.mocked(threadCommand).mock.calls;
+    // The thread and the message, its id with it; then the command's own id.
+    expect(second.slice(0, 2)).toEqual(first.slice(0, 2));
+    expect(second[2]).not.toBe(first[2]);
+    expect(pendingEvents("jarvis")).toEqual([]);
   });
 
   it("sends nothing for a command of its CLI: /rename means nothing to a chat", async () => {

@@ -6,6 +6,7 @@ import { createNodeElement } from "@/canvas/nodeElement";
 import { clearWirePulses, wireActivityStore } from "@/canvas/wireActivity";
 import { fleetTargets, isTalkWire, isWire, withWire } from "@/agents/wires";
 import { ptySendText } from "@/ipc/pty";
+import type { ToolResult } from "@/mcp/agentTools";
 import { linkTool } from "@/mcp/linkTools";
 import { managerTool } from "@/mcp/fleetTools";
 import { report } from "@/mcp/agentTools";
@@ -56,7 +57,7 @@ beforeEach(async () => {
 
 describe("wires form when the agents of a mission talk", () => {
   it("draws a dashed talk wire between two teammates at their first message, and lights it on every message", () => {
-    expect(linkTool("robin", "message_agent", { agent: "Cyborg", text: "Your API is ready" })?.isError).toBeUndefined();
+    expect((linkTool("robin", "message_agent", { agent: "Cyborg", text: "Your API is ready" }) as ToolResult | null)?.isError).toBeUndefined();
     expect(notify).toHaveBeenCalledWith("cyborg", expect.stringContaining("Message from Robin"));
     const [talk] = between("robin", "cyborg");
     expect(isTalkWire(talk)).toBe(true);

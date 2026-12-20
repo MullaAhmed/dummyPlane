@@ -96,8 +96,8 @@ export function ProjectView() {
   // workspace of its own, without them.
   const settingsOpen = useSettingsPage((s) => s.open);
   // The chat view covers the canvas the same way: its bars hide, kept mounted.
-  const chatOnScreen = useChatOnScreen();
-  const covered = settingsOpen || chatOnScreen !== null;
+  const chat = useChatOnScreen();
+  const covered = settingsOpen || chat.open;
   const panelOpen = useAgentsPanel((s) => s.open);
   // The work area's right inset, published beside `--dp-bottom-band`: the activity rail's room, or the lane's while it has an occupant.
   const zones = { [LANE_ROOM_PROPERTY]: `${workArea(useLaneOccupied()).right}px` } as CSSProperties;
@@ -135,15 +135,15 @@ export function ProjectView() {
               <OutputWorkspace nodeId={outputId} />
             ) : (
               // Unseen under the chat view, which is glass and narrower than the window; still there for what goes to an agent.
-              <div className={cn("absolute inset-0", chatOnScreen !== null && "opacity-0")}>
+              <div className={cn("absolute inset-0", chat.open && "opacity-0")}>
                 <Canvas workspaceId={activeId} />
               </div>
             )}
           </ErrorBoundary>
           {canvas && !covered && <ToolRail />}
-          {chatOnScreen !== null && (
+          {chat.open && (
             <ErrorBoundary scope="chat view" fallback={panelCrash}>
-              <ChatWorkspace nodeId={chatOnScreen} />
+              <ChatWorkspace nodeId={chat.nodeId} />
             </ErrorBoundary>
           )}
           <ActivityRail />

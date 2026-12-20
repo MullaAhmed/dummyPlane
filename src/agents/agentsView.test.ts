@@ -61,6 +61,8 @@ describe("panelSections", () => {
   const frames = [frame("g1", ["a", "b"]), frame("plain", ["c"], null), frame("g2", ["d"], "docs")];
 
   it("heads each section with its members and those waiting, at work and at rest, whatever the filter (as the group's canvas label)", () => {
+    const failed = panelSections([{ ...agent("a", "idle"), needsYou: true }, agent("b", "idle")], [frame("g1", ["a", "b"])], "all")[0];
+    expect([failed.waiting, failed.ready]).toEqual([1, 1]);
     const team = [agent("a", "working"), agent("b", "working"), agent("c", "waiting"), agent("d", "idle")];
     const [section] = panelSections(team, [frame("g1", ["a", "b", "c", "d"])], "waiting");
     expect(section.agents.map((a) => a.id)).toEqual(["c"]);

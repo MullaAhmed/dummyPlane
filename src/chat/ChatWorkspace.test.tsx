@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { agentsPanelStore } from "@/agents/agentsPanelState";
 import { chatStore } from "@/engine/chatStore";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
@@ -10,7 +11,15 @@ import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { chatViewStore, openChatView, useChatOnScreen } from "./chatViewStore";
 import { ChatWorkspace } from "./ChatWorkspace";
 
-vi.mock("@/canvas/focusNode", () => ({ focusNode: vi.fn() }));
+const watched = vi.hoisted(() => ({ seen: [] as string[], stopped: [] as string[] }));
+vi.mock("@/notifications/go", () => ({ goToPlane: vi.fn() }));
+vi.mock("@/engine/manage/live", async (original) => ({
+  ...(await original<object>()),
+  watchChat: (threadId: string) => {
+    watched.seen.push(threadId);
+    return () => void watched.stopped.push(threadId);
+  },
+}));
 vi.mock("@/engine/chatSession", async (original) => ({ ...(await original<object>()), openChat: vi.fn() }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -20,7 +29,7 @@ const add = (id: string, chat = true) => nodesStore.getState().create(id, { work
 
 /** The window as ProjectView lays it: the canvas's cards under the chat view. */
 function Window() {
-  const nodeId = useChatOnScreen();
+  const chat = useChatOnScreen();
   return (
     <>
       <div data-canvas-view="">
@@ -30,7 +39,7 @@ function Window() {
           </div>
         ))}
       </div>
-      {nodeId !== null && <ChatWorkspace nodeId={nodeId} />}
+      {chat.open && <ChatWorkspace nodeId={chat.nodeId} />}
     </>
   );
 }
@@ -41,7 +50,10 @@ beforeEach(async () => {
   mockIPC(() => undefined);
   nodesStore.setState({ nodes: {} });
   workspacesStore.setState({ activeId: "w1", workspaces: [{ id: "w1", kind: "canvas", name: "One" } as unknown as Workspace] });
-  chatViewStore.setState({ open: false, nodeId: null, asked: 0 });
+  chatViewStore.setState({ open: false, nodeId: null, asked: 0, list: true });
+  agentsPanelStore.setState({ open: false, held: false });
+  watched.seen = [];
+  watched.stopped = [];
   for (const id of ["quill", "storm"]) {
     await add(id);
     chatStore.getState().setLink(id, { state: "ready" });
@@ -59,6 +71,7 @@ afterEach(async () => {
 });
 
 const view = () => document.querySelector<HTMLElement>("[data-chat-view]");
+const list = () => document.querySelector("[data-chat-list]");
 const goTo = (id: string) => act(async () => document.querySelector<HTMLElement>(`#card-${id}`)!.focus());
 
 describe("the chat view over the canvas", () => {
@@ -85,9 +98,29 @@ describe("the chat view over the canvas", () => {
     expect(document.activeElement?.id).toBe("card-terminal");
   });
 
-  it("gives way to the canvas when no chat is left", async () => {
+  it("stays when no chat is left, with its list and a way to start one", async () => {
     await act(async () => openChatView("quill"));
     await act(async () => nodesStore.setState({ nodes: {} }));
-    expect(view()).toBeNull();
+    expect(view()!.textContent).toContain("Pick a chat, or start a new one");
+    expect(list()).not.toBeNull();
+  });
+
+  it("gives the list's place to the Agents panel while that one is open, and takes it back", async () => {
+    await act(async () => openChatView("quill"));
+    expect(list()).not.toBeNull();
+    await act(async () => agentsPanelStore.setState({ open: true }));
+    expect(list()).toBeNull();
+    await act(async () => view()!.querySelector<HTMLElement>('[aria-label="Show the chats"]')!.click());
+    expect([list() !== null, agentsPanelStore.getState().open]).toEqual([true, false]);
+    await act(async () => view()!.querySelector<HTMLElement>('[aria-label="Hide the chats"]')!.click());
+    expect(list()).toBeNull();
+  });
+
+  it("marks the chat on screen as seen, until another one takes its place", async () => {
+    await act(async () => openChatView("quill"));
+    await goTo("storm");
+    expect(watched).toEqual({ seen: ["quill", "storm"], stopped: ["quill"] });
+    await act(async () => chatViewStore.setState({ open: false }));
+    expect(watched.stopped).toEqual(["quill", "storm"]);
   });
 });

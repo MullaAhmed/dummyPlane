@@ -149,6 +149,10 @@ export const chatMessages = defineMessages({
     missingWhere: "dummyPlane looks for it at",
     failed: "The chat could not reach the engine",
     retry: "Try again",
+    /** Its word in the header, then what its card says in the conversation's place. */
+    goneWord: "Deleted",
+    gone: "This chat was deleted",
+    close: "Close the card",
   },
   view: {
     details: "Details",

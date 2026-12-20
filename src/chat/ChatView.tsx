@@ -21,6 +21,8 @@ export interface ChatDetails {
 
 interface Props {
   agent: AgentId;
+  /** What the chat is about, as the list names it; its agent's name alone before its first message. */
+  title?: string;
   state: { dot: DotState; label: string };
   folder?: string;
   shown: ChatShown;
@@ -35,7 +37,7 @@ interface Props {
  * The same chat, full size: the canvas's card and this are two views of one agent. The head says who and where it
  * stands, the conversation keeps a readable column, and the details stand beside it where there is room for both.
  */
-export function ChatView({ agent, state, folder, shown, actions, details, onShowOnCanvas, fieldRef, menu }: Props) {
+export function ChatView({ agent, title, state, folder, shown, actions, details, onShowOnCanvas, fieldRef, menu }: Props) {
   const t = useMessages(chatMessages).view;
   const { Icon } = AGENTS[agent];
   const any = details.steps.length > 0 || details.card !== undefined || details.report !== undefined;
@@ -43,10 +45,10 @@ export function ChatView({ agent, state, folder, shown, actions, details, onShow
     <section data-chat-view="" aria-label={shown.name} className="dp-glass-strong @container/view flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl">
       <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-dp-line pr-2 pl-4">
         <Icon aria-hidden className="size-4 shrink-0" />
-        <h2 className="min-w-0 truncate text-sm font-medium text-dp-text">{shown.name}</h2>
+        <h2 className="min-w-0 truncate text-sm font-medium text-dp-text">{title || shown.name}</h2>
         <span className="flex shrink-0 items-center gap-1.5 text-xs text-dp-text-2">
           <StatusDot state={state.dot} />
-          {state.label}
+          {title ? `${shown.name} · ${state.label}` : state.label}
         </span>
         {folder && (
           <span title={folder} className="hidden min-w-0 truncate font-mono text-xs text-dp-text-3 @2xl/view:block">

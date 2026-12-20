@@ -1,14 +1,15 @@
 import { useMemo } from "react";
 import { createStore, useStore } from "zustand";
 import { canvasStore } from "@/canvas/canvasStore";
-import { focusNode } from "@/canvas/focusNode";
 import { isEnginePayload } from "@/engine/nodes";
-import { nodesStore, terminalOf, useNodes, type NodeRecord } from "@/store/nodes";
+import { goToPlane } from "@/notifications/go";
+import { nodeNameOf, nodesStore, terminalOf, useNodes, type NodeRecord } from "@/store/nodes";
 import { useWorkspaces, workspacesStore } from "@/store/workspaces";
 
 /**
- * The chat view: one agent's chat, full size, over the canvas of the workspace on screen. The canvas and the chat are two
- * views of the same agents, so the canvas stays as it was under it (`ChatWorkspace`). Not saved: the app opens on the canvas.
+ * The chat view: one agent's chat, full size, beside the list of the project's chats, over the canvas of the workspace on
+ * screen. The canvas and the chat are two views of the same agents, so the canvas stays as it was under it
+ * (`ChatWorkspace`). Not saved: the app opens on the canvas.
  */
 interface ChatViewState {
   open: boolean;
@@ -16,9 +17,14 @@ interface ChatViewState {
   nodeId: string | null;
   /** Counts the times a chat was asked for: its field takes the keyboard each time, the chat shown already included. */
   asked: number;
+  /** Whether the list stands beside the chat. The Agents panel, while open, stands in its place. */
+  list: boolean;
 }
 
-export const chatViewStore = createStore<ChatViewState>()(() => ({ open: false, nodeId: null, asked: 0 }));
+/** Narrower than this (CSS px) the list would leave the chat too little: the view starts without it. */
+const ROOM_FOR_LIST = 1100;
+
+export const chatViewStore = createStore<ChatViewState>()(() => ({ open: false, nodeId: null, asked: 0, list: typeof window === "undefined" || window.innerWidth >= ROOM_FOR_LIST }));
 
 export const useChatView = <T,>(selector: (state: ChatViewState) => T): T => useStore(chatViewStore, selector);
 
@@ -26,38 +32,50 @@ export const useChatView = <T,>(selector: (state: ChatViewState) => T): T => use
 export const chatsOf = (nodes: Readonly<Record<string, NodeRecord>>, workspaceId: string | null): string[] =>
   Object.entries(nodes).flatMap(([id, record]) => (record.workspaceId === workspaceId && isEnginePayload(terminalOf(record)) ? [id] : []));
 
-/** The chat the view shows: the one asked for, while it is there, else the first of the workspace. Null for none. */
-export function shownChat(nodeId: string | null, chats: readonly string[]): string | null {
-  return nodeId !== null && chats.includes(nodeId) ? nodeId : (chats[0] ?? null);
+interface Known {
+  nodes: Readonly<Record<string, NodeRecord>>;
+  isClosed: (id: string) => boolean;
+  /** The open project's workspaces, and the one on screen. */
+  workspaces: readonly { id: string }[];
+  activeId: string | null;
+}
+
+/**
+ * The chat the view shows: the one asked for while it has a card, on whatever canvas of the project; else the first of
+ * the canvas on screen. Null for none: the view then shows its list alone.
+ */
+export function shownChat(nodeId: string | null, { nodes, isClosed, workspaces, activeId }: Known): string | null {
+  const record = nodeId === null ? undefined : nodes[nodeId];
+  if (nodeId !== null && record && isEnginePayload(terminalOf(record)) && !isClosed(nodeId) && workspaces.some(({ id }) => id === record.workspaceId)) return nodeId;
+  return chatsOf(nodes, activeId).find((id) => !isClosed(id)) ?? null;
 }
 
 /** Opens the chat view: on this chat, else on the one selected on the canvas, else on the last one shown. */
 export function openChatView(nodeId?: string) {
-  const { nodes, isClosed } = nodesStore.getState();
-  const chats = chatsOf(nodes, workspacesStore.getState().activeId).filter((id) => !isClosed(id));
-  const selected = canvasStore.getState().view.selectedIds.find((id) => chats.includes(id));
-  const chosen = shownChat(nodeId ?? selected ?? chatViewStore.getState().nodeId, chats);
-  if (chosen !== null) chatViewStore.setState((s) => ({ open: true, nodeId: chosen, asked: s.asked + 1 }));
+  const { nodes } = nodesStore.getState();
+  const selected = canvasStore.getState().view.selectedIds.find((id) => isEnginePayload(terminalOf(nodes[id])));
+  chatViewStore.setState((s) => ({ open: true, nodeId: nodeId ?? selected ?? s.nodeId, asked: s.asked + 1 }));
 }
 
 export const closeChatView = () => chatViewStore.setState({ open: false });
 
-/**
- * The chat on screen in the chat view, null while the canvas shows: without a chat left in the workspace (the last one
- * closed, another workspace opened) the canvas comes back by itself.
- */
-export function useChatOnScreen(): string | null {
+/** Whether the chat view is on screen, and the chat it shows. Over a canvas only: the other tabs have no chat to show. */
+export function useChatOnScreen(): { open: boolean; nodeId: string | null } {
   const open = useChatView((s) => s.open);
   const asked = useChatView((s) => s.nodeId);
-  const workspaceId = useWorkspaces((s) => s.activeId);
-  const canvas = useWorkspaces((s) => (s.workspaces.find((w) => w.id === s.activeId)?.kind ?? "canvas") === "canvas");
+  const workspaces = useWorkspaces((s) => s.workspaces);
+  const activeId = useWorkspaces((s) => s.activeId);
+  const canvas = (workspaces.find((w) => w.id === activeId)?.kind ?? "canvas") === "canvas";
   const nodes = useNodes((s) => s.nodes);
   const isClosed = useNodes((s) => s.isClosed);
-  return useMemo(() => (open && canvas ? shownChat(asked, chatsOf(nodes, workspaceId).filter((id) => !isClosed(id))) : null), [open, canvas, asked, nodes, workspaceId, isClosed]);
+  const nodeId = useMemo(() => shownChat(asked, { nodes, isClosed, workspaces, activeId }), [asked, nodes, isClosed, workspaces, activeId]);
+  return { open: open && canvas, nodeId };
 }
 
-/** Back to the canvas, on the chat's own card. */
+/** Back to the canvas the chat's card is on, at the card. */
 export function showOnCanvas(nodeId: string) {
+  const record = nodesStore.getState().nodes[nodeId];
+  if (!record) return;
   closeChatView();
-  focusNode(nodeId);
+  void goToPlane({ projectId: workspacesStore.getState().projectId, workspaceId: record.workspaceId, nodeId }, nodeNameOf(record));
 }

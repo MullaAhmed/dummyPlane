@@ -7,6 +7,7 @@ import type { ChatTool, QueuedMessage } from "@/engine/reducer";
 import type { StepDetail } from "@/engine/toolResult";
 import { MODEL_CHOICES } from "@/mission/router";
 import { ChatBody } from "./ChatBody";
+import { chatWord } from "./chatWord";
 import type { ChatShown, ShownApproval } from "./shown";
 import { StepDetailView } from "./StepDetailView";
 import { actionsOf, shownOf } from "./testShape";
@@ -310,6 +311,15 @@ describe("the message field", () => {
 });
 
 describe("the engine on its way", () => {
+  it("says a deleted chat is deleted, as nothing that failed, and offers to close its card alone", async () => {
+    const gone = { link: { state: "gone" as const } };
+    const { actions } = await body(gone);
+    expect(host.textContent).toBe("This chat was deletedClose the card");
+    expect(chatWord(shownOf(gone))).toEqual({ label: "Deleted", tone: "stopped" });
+    await click(button("Close the card")!);
+    expect(actions.close).toHaveBeenCalledOnce();
+  });
+
   const bar = () => find('[role="progressbar"]')!;
 
   it("shows how much of the download is here", async () => {

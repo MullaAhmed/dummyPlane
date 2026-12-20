@@ -42,6 +42,7 @@ export const actionsOf = () =>
     sendAgain: vi.fn(),
     discard: vi.fn(),
     retry: vi.fn(),
+  close: vi.fn(),
     queue: {
       edit: vi.fn(() => Promise.resolve(true)),
       remove: vi.fn(() => Promise.resolve(true)),

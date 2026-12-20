@@ -44,7 +44,8 @@ import { notify } from "@/mission/events";
 import { KANBAN_PRIORITIES, type KanbanPriority } from "@/nodes/types";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { relaunchMode } from "@/nodes/terminal/launch";
-import { relaunchTerminal, terminalText } from "@/nodes/terminal/registry";
+import { relaunchTerminal } from "@/nodes/terminal/registry";
+import { agentScreen, onScreen } from "@/engine/together/screen";
 import { agentActivityStore } from "@/store/agentActivity";
 import { isManagerNode, nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { isRestarting, isRunning, statusOf } from "@/store/terminalStatus";
@@ -1050,14 +1051,15 @@ function stepProgress(steps: readonly { title: string; state: StepState }[] | un
   return { progress: `${done}/${steps.length}${current ? `, now: ${current.title}` : ""}${failed ? `, ${failed} failed` : ""}` };
 }
 
-function readOutput(mission: Mission, args: Record<string, unknown>): ToolResult {
+function readOutput(mission: Mission, args: Record<string, unknown>): ToolResult | Promise<ToolResult> {
   const member = memberNamed(mission, args.agent);
   if (typeof member === "string") return refused(member);
   const lines = typeof args.lignes === "number" ? Math.min(200, Math.max(1, Math.floor(args.lignes))) : 50;
-  const text = terminalText(member.nodeId, lines);
-  if (text) return said(text);
-  // Not shown since dummyPlane started, its screen is blank: it is stopped, not dead (13 Nov, four such agents were replaced).
-  return said(agentState(member.nodeId) === "arrêté" && !isRestarting(member.nodeId) ? t().fleet.stoppedUnread(member.name) : t().fleet.emptyTerminal);
+  return onScreen(agentScreen(member.nodeId, lines, t().chat.unread), (text) => {
+    if (text) return said(text);
+    // Not shown since dummyPlane started, its screen is blank: it is stopped, not dead (13 Nov, four such agents were replaced).
+    return said(agentState(member.nodeId) === "arrêté" && !isRestarting(member.nodeId) ? t().fleet.stoppedUnread(member.name) : t().fleet.emptyTerminal);
+  });
 }
 
 async function write(fleetId: string, caller: string, mission: Mission, args: Record<string, unknown>): Promise<ToolResult> {
