@@ -10,7 +10,7 @@ import { showOutput } from "@/nodes/output/show";
 import { OUTPUT_HEIGHT, OUTPUT_WIDTH } from "@/nodes/output/size";
 import { entryOfElement, subagentNodesStore } from "@/nodes/subagent/store";
 import { subagentAbout, subagentAnswer, subagentType } from "@/nodes/subagent/title";
-import { terminalText } from "@/nodes/terminal/registry";
+import { agentScreen, onScreen } from "@/engine/together/screen";
 import { COMPONENT_NAMES } from "@/openui/detect";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { refused, said, type ToolResult } from "./agentTools";
@@ -90,7 +90,7 @@ export function parseNodeLink(raw: string): { kind: string | null; id: string } 
   return /^[\w-]+$/.test(text) ? { kind: null, id: text } : null;
 }
 
-function readTerminal(nodeId: string, lines: number): ToolResult {
+function readTerminal(nodeId: string, lines: number): ToolResult | Promise<ToolResult> {
   const r = t().read;
   const record = nodesStore.getState().nodes[nodeId];
   const session = sessionOf(record);
@@ -99,9 +99,7 @@ function readTerminal(nodeId: string, lines: number): ToolResult {
   const payload = terminalOf(record);
   if (payload?.task) head.push(r.task(payload.task));
   if (payload?.lastReport) head.push(r.report(payload.lastReport.status, payload.lastReport.summary));
-  const screen = terminalText(nodeId, lines);
-  head.push(screen ? `${r.screen(lines)}\n${screen}` : r.notShown);
-  return said(head.join("\n"));
+  return onScreen(agentScreen(nodeId, lines, t().chat.unread), (screen) => said([...head, screen ? `${r.screen(lines)}\n${screen}` : r.notShown].join("\n")));
 }
 
 /** dummyPlane keeps a subagent's prompt and texts up to a length (src-tauri subagent_transcript.rs), marked with "…". */
