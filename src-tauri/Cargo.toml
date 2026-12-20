@@ -35,6 +35,8 @@ tauri-plugin-notification = "=2.8.0"
 tauri-plugin-single-instance = "=2.5.5"
 rusqlite = { version = "0.40", features = ["bundled"] }
 tiny_http = "0.12"
+# The fingerprints of what others shared (`library`): a hash nobody can aim at.
+sha2 = "0.10.9"
 tauri-plugin-log = "2"
 log = "0.4"
 

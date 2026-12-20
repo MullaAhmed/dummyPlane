@@ -1,0 +1,129 @@
+//! The project's Library (docs/design/library.md): the plugins, skills, agent presets and fleet types its people share
+//! as files of the project, and the user's approval of each exact version of them.
+//!
+//! The rule: what somebody else wrote does nothing until the user approved that very version, and an agent can never
+//! approve. So the fingerprint of an item (`fingerprint`, over what `parts` finds) is always computed here, from the
+//! disk, never taken from the interface; approvals live in a table of their own (`approvals`), which no generic command
+//! writes; and a launch asks again in the folder it really uses (`gate`).
+
+pub mod acts;
+pub mod approvals;
+pub mod before;
+pub mod bundle;
+pub mod file;
+pub mod fingerprint;
+pub mod gate;
+pub mod parts;
+pub mod secrets;
+pub mod share;
+pub mod shelf;
+
+#[cfg(test)]
+mod tests;
+
+use serde::{Deserialize, Serialize};
+
+/// What an item is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Plugin,
+    Skill,
+    Preset,
+    Fleet,
+}
+
+impl Kind {
+    /// In the order a Library lists them.
+    pub const ALL: [Kind; 4] = [Kind::Plugin, Kind::Skill, Kind::Preset, Kind::Fleet];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Kind::Plugin => "plugin",
+            Kind::Skill => "skill",
+            Kind::Preset => "preset",
+            Kind::Fleet => "fleet",
+        }
+    }
+
+    pub fn from_word(word: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|kind| kind.word() == word)
+    }
+
+    /// The folder of the project that holds this kind, as the user sees it.
+    pub fn folder(self) -> &'static str {
+        match self {
+            Kind::Plugin => ".dummyplane/library/plugins",
+            Kind::Skill => ".dummyplane/skills",
+            Kind::Preset => ".dummyplane/library/presets",
+            Kind::Fleet => ".dummyplane/library/fleets",
+        }
+    }
+
+    /// The item's path in the project: its file, or a skill's folder.
+    pub fn path(self, key: &str) -> String {
+        match self {
+            Kind::Skill => format!("{}/{key}", self.folder()),
+            _ => format!("{}/{key}.json", self.folder()),
+        }
+    }
+}
+
+/// The id a shared item goes by in the interface: never one a local preset or fleet type can have (theirs are UUIDs).
+pub fn shared_id(kind: Kind, key: &str) -> String {
+    format!("shared:{}:{key}", kind.word())
+}
+
+/// One item, as a command names it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct ItemRef {
+    pub kind: Kind,
+    pub key: String,
+}
+
+impl ItemRef {
+    pub fn new(kind: Kind, key: &str) -> ItemRef {
+        ItemRef {
+            kind,
+            key: key.to_string(),
+        }
+    }
+}
+
+/// Why an item cannot be checked, and so cannot be approved nor used: never skipped in silence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HeldWhy {
+    /// A link (a symbolic link, a junction) inside it, or one that leaves the repository.
+    Link,
+    /// A `.git` inside it: nothing git brings, and nothing the fingerprint could follow.
+    NestedGit,
+    /// More files or bytes than one check reads.
+    TooBig,
+    /// A file that cannot be read, or whose name is not text.
+    Unreadable,
+    /// Its file does not hold what its kind holds; `subject` says what.
+    Format,
+    /// Its file was written by a newer dummyPlane.
+    Newer,
+    /// It names an item of the Library that is not there.
+    MissingItem,
+    /// A fleet type's folder that would open a place of this PC to its agents.
+    Folder,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Held {
+    pub why: HeldWhy,
+    /// What it is about: a path of the project, a field, an item's key.
+    pub subject: String,
+}
+
+impl Held {
+    pub fn new(why: HeldWhy, subject: impl Into<String>) -> Held {
+        Held {
+            why,
+            subject: subject.into(),
+        }
+    }
+}

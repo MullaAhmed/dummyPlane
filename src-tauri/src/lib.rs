@@ -5,6 +5,7 @@ mod db;
 mod error;
 mod git;
 mod github;
+mod library;
 mod logging;
 mod memory;
 mod mission;
