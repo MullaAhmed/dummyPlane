@@ -64,6 +64,7 @@ it("stands, and says so, when a press changed nothing", async () => {
 it("says why when nothing can be left out, and offers only another try", async () => {
   await draw({ missing: [], why: "its preset Reviewer could not be read" });
   expect($('[data-ask="refusal"]')!.textContent).toContain("its preset Reviewer could not be read");
+  expect($('[data-ask="refusal"]')!.textContent).not.toContain("missing");
   expect($("[data-go-on]")).toBeNull();
   expect($("[data-try-picks]")).not.toBeNull();
 });
