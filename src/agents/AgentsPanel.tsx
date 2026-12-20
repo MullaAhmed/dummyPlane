@@ -157,7 +157,6 @@ function useElsewhere(filter: PanelFilter, query: string): Elsewhere {
  * the project's other canvases; its second tab lists the other projects with an active agent, under the same filters
  * (sessionsView.ts).
  */
-// Not on screen for now: the title bar's count is the agent list (@/shell/WorkingCount).
 export function AgentsPanel() {
   const t = useMessages(agentsMessages).panel;
   // On screen, it holds the lane: the work area, the work windows and the camera keep clear of it.
@@ -166,7 +165,7 @@ export function AgentsPanel() {
   const view = useAgentsPanel((s) => s.view);
   // The room the Resume offer takes, a line more when it names the finished sub-agents it leaves stopped.
   const offerRoom = useStore(resumeOfferStore, resumeOfferRoom);
-  // Its Close gives the keyboard back to what opened it (the rail's Agents button, or what had it before the palette), else to that button.
+  // Its Close gives the keyboard back to what opened it (the title bar's count, or what had it before the palette), else to that button.
   const opener = useOpener();
   const panel = useRef<HTMLElement>(null);
   const closePanel = () => {

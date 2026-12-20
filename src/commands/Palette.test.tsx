@@ -6,6 +6,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { canvasStore } from "@/canvas/canvasStore";
+import { agentsPanelStore } from "@/agents/agentsPanelState";
 import { agentsStore } from "@/agents/agentsStore";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
@@ -180,13 +181,15 @@ describe("the palette", () => {
 
   it("offers the last function again first: Ctrl+Shift+P then Entrée repeats it", async () => {
     recentStore.setState({ ids: [] });
+    agentsPanelStore.setState({ open: false });
     await act(async () => openPalette("functions", busy));
-    await act(async () => setPaletteQuery("> write an instruction"));
+    await act(async () => setPaletteQuery("> agents panel"));
     await act(async () => press("Enter"));
+    expect(agentsPanelStore.getState().open).toBe(true);
     await act(async () => openPalette("functions", busy));
     const first = items()[0];
     expect(first.closest("[cmdk-group]")!.textContent).toContain("Recent");
-    expect(first.textContent).toContain("Write an instruction");
+    expect(first.textContent).toContain("Hide the Agents panel");
     expect(first.textContent).toContain("Navigation");
     expect(selected()).toBe(first);
   });
