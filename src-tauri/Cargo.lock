@@ -952,6 +952,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tiny_http",
+ "toml 1.1.8+spec-1.1.0",
  "uuid",
  "which",
  "windows-sys 0.61.2",

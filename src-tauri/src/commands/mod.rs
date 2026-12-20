@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod agents;
 pub mod app;
+pub mod approval;
 pub mod background;
 pub mod engine;
 pub mod fleet_types;

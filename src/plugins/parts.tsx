@@ -15,6 +15,7 @@ import { GROUP_HEADING, SETTING_HINT } from "@/settings/parts";
 import type { Brings, PluginAction, Where } from "./ipc";
 import { pluginsMessages } from "./messages";
 import { failedTitle, nameOf, placeKey, subjectOf, usePlugins } from "./pluginsStore";
+import { useRunPlugin } from "./useRunPlugin";
 
 /** The parts the pages of Settings › Plugins are written with. Every name and description here is other people's: plain text. */
 
@@ -170,7 +171,7 @@ export function InstallLine({ where, id, name }: { where: Where; id: string; nam
   const t = useMessages(pluginsMessages);
   const busy = usePlugins((s) => s.busy[where.cli]);
   const problem = usePlugins((s) => s.problem[where.cli]);
-  const run = usePlugins((s) => s.run);
+  const run = useRunPlugin();
   // A CLI without places, or no project open: for every project, said by nothing to choose.
   const choice = where.cli === "claude" && where.projectId !== null;
   const [place, setPlace] = useState<"everywhere" | "here">("everywhere");
@@ -212,7 +213,7 @@ export function Problem({ where, subject }: { where: Where; subject: string }) {
   const t = useMessages(pluginsMessages);
   const problem = usePlugins((s) => s.problem[where.cli]);
   const list = usePlugins((s) => s.byPlace[placeKey(where)]?.list);
-  const run = usePlugins((s) => s.run);
+  const run = useRunPlugin();
   const clear = usePlugins((s) => s.clearProblem);
   if (!problem || subjectOf(problem.action) !== subject) return null;
   const { action, result } = problem;
