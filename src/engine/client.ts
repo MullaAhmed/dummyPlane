@@ -19,6 +19,20 @@ export interface EngineClientDeps {
   WebSocket?: new (url: string) => WebSocketLike;
 }
 
+/** How long each step of a connection may take. An engine that answers nothing would hold the link for good. */
+const CONNECT_LIMIT = 20_000;
+
+/** `step`, or a failure once the limit passed; `late` lets go of what it was waiting on. */
+function within<T>(step: Promise<T>, late: () => void = () => {}): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      late();
+      reject(new EngineCallError("The engine did not answer in time"));
+    }, CONNECT_LIMIT);
+    step.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
 /** How much of the engine's text (a failed ticket's body, a cause with no message) goes into an error: enough to read, not a page. */
 const CAUSE_CHARS = 300;
 
@@ -281,10 +295,10 @@ export async function connectEngine(url: string, token: string, deps: EngineClie
 
   let response: Response;
   try {
-    response = await doFetch(`${base}/api/auth/websocket-ticket`, {
+    response = await within(doFetch(`${base}/api/auth/websocket-ticket`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
-    });
+    }));
   } catch (error) {
     throw new EngineCallError(`ticket request failed: ${errorText(error)}`, error);
   }
@@ -294,7 +308,7 @@ export async function connectEngine(url: string, token: string, deps: EngineClie
   }
   let granted: unknown;
   try {
-    granted = await response.json();
+    granted = await within(response.json());
   } catch (error) {
     throw new EngineCallError(`ticket reply is not JSON: ${errorText(error)}`, error);
   }
@@ -304,7 +318,8 @@ export async function connectEngine(url: string, token: string, deps: EngineClie
   }
 
   const socketUrl = `${base.replace(/^http/, "ws")}/ws?orchestrationProtocol=2&wsTicket=${encodeURIComponent(ticket)}`;
-  return new Promise<EngineConnection>((resolve, reject) => {
+  let opening: WebSocketLike | undefined;
+  const socket = new Promise<EngineConnection>((resolve, reject) => {
     let ws: WebSocketLike;
     try {
       ws = new Socket(socketUrl);
@@ -312,6 +327,7 @@ export async function connectEngine(url: string, token: string, deps: EngineClie
       reject(new EngineCallError(`The engine's WebSocket would not start: ${errorText(error)}`, error));
       return;
     }
+    opening = ws;
     const client = new Client(ws, base);
     let opened = false;
     // All four handlers are set now, not on open: a frame can arrive in the same tick as the open.
@@ -337,6 +353,7 @@ export async function connectEngine(url: string, token: string, deps: EngineClie
       reject(new EngineCallError(`The engine's WebSocket closed before it opened${reason ? `: ${reason}` : ""}`));
     };
   });
+  return within(socket, () => opening && closeQuietly(opening));
 }
 
 function closeQuietly(ws: WebSocketLike): void {
