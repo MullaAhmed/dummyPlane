@@ -15,9 +15,8 @@ import { ROLES } from "./roles";
 export type PanelState = "working" | "waiting" | "active" | "idle" | "stopped";
 
 /**
- * What the panel's filters show, in their order: All, Waiting, Working, Done (the user, 2026-12-20). `done`: not
- * working and not waiting: reported done, finished its turn (idle) or its process ended; each row's word still says
- * which. A starting agent, one whose activity is not known yet or a busy console (state `active`) shows under `all`
+ * What the panel's filters show, in their order: All, Waiting, Working, Done. `done`: not working and not waiting:
+ * reported done, finished its turn (idle) or its process ended; each row's word still says which. A starting agent, one whose activity is not known yet or a busy console (state `active`) shows under `all`
  * alone.
  */
 export type PanelFilter = "all" | "waiting" | "working" | "done";

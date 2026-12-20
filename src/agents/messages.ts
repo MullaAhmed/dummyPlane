@@ -9,6 +9,7 @@ const whoJoined = (names: readonly string[]) =>
 /**
  * The state table: the one word of each state an agent stands in, read by every surface that names one (the foot and
  * the status pill, the rows, the panel's filters, the group labels and counts, the mission rows, the finish alerts).
+ * One exception: the panel's *Done* filter holds every agent at rest, the ready and the stopped too.
  * `ready`: its turn is over and it waits for your next message; `done` only for an agent that reported done. A word that
  * stands inside a line is read lowercase (`inLine`). `src/i18n/wording.test.ts` holds every surface to this table.
  */

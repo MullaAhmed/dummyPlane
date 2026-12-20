@@ -112,7 +112,7 @@ describe("one state vocabulary (Working, Waiting, Ready, Blocked, Failed, Exited
     expect([bar.done(5, 20), bar.blocked(5, 20), bar.failed(5, 20)]).toEqual(["Done in 5 min of 20", "Blocked after 5 min of 20", "Failed after 5 min of 20"]);
   });
 
-  it("reads it in the panel's filters: the resting filter is Done, the one place it means more than a report (the user, 2026-12-20)", () => {
+  it("reads it in the panel's filters: the resting filter is Done, the one place it means more than a report", () => {
     const { filters } = messages(agentsMessages);
     expect([filters.all, filters.waiting, filters.working, filters.done]).toEqual(["All", stateWords.waiting, stateWords.working, stateWords.done]);
   });
