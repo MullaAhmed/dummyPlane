@@ -75,7 +75,7 @@ it("opens one thing at a time beside the chat, in the details' place, and its ow
   expect(host.querySelector('aside[aria-label="Details"]')).not.toBeNull();
   await act(async () => button("changes").click());
   expect(open()).toBe("changes");
-  expect(button("changes").getAttribute("aria-pressed")).toBe("true");
+  expect(button("changes").getAttribute("aria-expanded")).toBe("true");
   expect(host.querySelector('aside[aria-label="Details"]')).toBeNull();
   await act(async () => button("browser").click());
   expect(open()).toBe("browser");

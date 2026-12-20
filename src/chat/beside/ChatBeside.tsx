@@ -12,7 +12,7 @@ export function BesideButtons({ panes = PANES }: { panes?: readonly Pane[] }) {
   const t = useMessages(chatMessages).beside;
   const open = useBeside((s) => s.pane);
   return panes.map(({ id, icon: Icon }) => (
-    <IconButton key={id} label={t[id]} aria-pressed={open === id} data-beside-button={id} onClick={() => toggleBeside(id)}>
+    <IconButton key={id} label={t[id]} aria-expanded={open === id} data-beside-button={id} onClick={() => toggleBeside(id)}>
       <Icon />
     </IconButton>
   ));
