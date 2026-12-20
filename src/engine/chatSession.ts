@@ -1,6 +1,7 @@
 import { messages } from "@/i18n";
 import { engineBindChat, engineUnbindChat } from "@/ipc/engine";
 import type { TerminalPayload } from "@/nodes/types";
+import { nodesStore, terminalOf } from "@/store/nodes";
 import { chatAgentState, forgetChat, reflectChat } from "./agentState";
 import { chatOf, chatStore, type ChatLink } from "./chatStore";
 import { messageOf, type EngineCallError } from "./connection";
@@ -69,7 +70,9 @@ function watchAgents() {
       const link = state.links[nodeId];
       const chat = state.chats[nodeId];
       if (link === previous.links[nodeId] && chat === previous.chats[nodeId]) continue;
-      reflectChat(nodeId, chatAgentState(link, chat ?? emptyChat));
+      const told = chatAgentState(link, chat ?? emptyChat);
+      // While it connects it has nothing to say yet: what the engine's list said of it stays (`./roster.ts`).
+      if (told.status !== null) reflectChat(nodeId, told);
     }
   });
 }
@@ -271,12 +274,40 @@ export async function sendChat(nodeId: string, text: string): Promise<boolean> {
   }
 }
 
+/** How long a line waits for its chat to be able to talk: past it, its sender keeps it. */
+const LINE_WAIT = 60_000;
+
+/** The chat can talk, opened first if nobody did: false when it cannot be reached, or took too long. */
+function reachable(nodeId: string): Promise<boolean> {
+  const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
+  if (!sessions.has(nodeId) && payload) openChat(nodeId, payload);
+  const standing = () => {
+    const state = chatStore.getState().links[nodeId]?.state;
+    return state === "connecting" || state === "reconnecting" ? null : state === "ready";
+  };
+  const now = standing();
+  if (now !== null) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const settle = (reached: boolean) => {
+      clearTimeout(timer);
+      unhear();
+      resolve(reached);
+    };
+    const timer = setTimeout(() => settle(false), LINE_WAIT);
+    const unhear = chatStore.subscribe(() => {
+      const reached = standing();
+      if (reached !== null) settle(reached);
+    });
+  });
+}
+
 /**
  * A line dummyPlane hands the chat (a linked agent's message, a sub-agent's news, the command bar's text): sent as a
- * message of the person's. Rejects when it did not reach the engine, for the caller to keep it or say so.
+ * message of the person's, the chat opened for it when nobody did. Rejects when it did not reach the engine, for the
+ * caller to keep it or say so.
  */
 export async function sendChatLine(nodeId: string, text: string): Promise<void> {
-  if (!(await sendChat(nodeId, text))) throw new Error(messages(engineMessages).notSent);
+  if (!(await reachable(nodeId)) || !(await sendChat(nodeId, text))) throw new Error(messages(engineMessages).notSent);
 }
 
 /** Stops the run under way. The engine can take seconds to settle it: the chat reads Stopping until it does. */

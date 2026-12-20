@@ -1,13 +1,39 @@
-import type { ChatAgentState } from "./agentState";
-import type { ChatRow } from "./shell";
+import { nodesStore, terminalOf } from "@/store/nodes";
+import { approvalLine, forgetChat, reflectChat, type ChatAgentState } from "./agentState";
+import { chatStore } from "./chatStore";
+import { followStream } from "./follow";
+import { engineLink } from "./link";
+import { isSettled } from "./reducer";
+import { applyShellItem, emptyShell, type ChatRow, type Shell } from "./shell";
 import type { EngineLink } from "./supervisor";
+
+const NOTHING: ChatAgentState = { status: null, activity: null };
+const STOPPED: ChatAgentState = { status: "stopped", activity: null };
 
 /**
  * Where a chat nobody opened stands, as any agent: from its row in the engine's list. `row` is undefined for a chat not
  * launched yet, once the list came (`listed`).
  */
-export function rowAgentState(_link: EngineLink, _listed: boolean, _row: ChatRow | undefined): ChatAgentState {
-  throw new Error("rowAgentState is not written yet");
+export function rowAgentState(link: EngineLink, listed: boolean, row: ChatRow | undefined): ChatAgentState {
+  if (link.phase === "blocked" || (link.phase === "waiting" && link.error !== null)) return STOPPED;
+  if (!listed) return NOTHING;
+  if (row?.pendingRequest) return { status: "running", activity: { activity: "waiting", message: approvalLine({ ...row.pendingRequest, status: "pending" }) } };
+  const working = row !== undefined && row.status !== "idle" && !isSettled(row.status);
+  return { status: "running", activity: { activity: working ? "working" : "idle" } };
+}
+
+/** An opened chat says its state itself, and knows more than its row: from the moment it is past its first connecting. */
+function speaksForItself(nodeId: string): boolean {
+  const link = chatStore.getState().links[nodeId];
+  return link !== undefined && link.state !== "connecting";
+}
+
+/** The chats of the canvas: each node's thread. */
+function chatsHere(): [nodeId: string, threadId: string][] {
+  return Object.entries(nodesStore.getState().nodes).flatMap(([id, record]) => {
+    const threadId = terminalOf(record)?.engine?.threadId;
+    return threadId ? [[id, threadId] as [string, string]] : [];
+  });
 }
 
 /**
@@ -16,5 +42,56 @@ export function rowAgentState(_link: EngineLink, _listed: boolean, _row: ChatRow
  * A chat opened here says more itself (`./chatSession.ts`), and is left to it. Returns what stops it.
  */
 export function installRoster(): () => void {
-  throw new Error("installRoster is not written yet");
+  let shell: Shell = emptyShell;
+  let unfollow: (() => void) | undefined;
+  const told = new Set<string>();
+
+  const follow = () => {
+    unfollow?.();
+    unfollow = followStream(engineLink, {
+      tag: "orchestration.subscribeShell",
+      payload: () => ({}),
+      onValue: (item) => {
+        const before = shell;
+        shell = applyShellItem(shell, item);
+        // Something was missed: the list is read again, whole.
+        if (shell.missed && !before.missed) follow();
+        else if (shell.rows !== before.rows || before.sequence < 0) tell();
+      },
+      onRefused: (error) => console.warn("the engine's list of chats was refused", error),
+      onBroken: (error) => console.warn("the engine's list of chats keeps breaking", error),
+    });
+  };
+
+  const tell = () => {
+    const chats = chatsHere();
+    const ids = new Set(chats.map(([id]) => id));
+    for (const id of told) {
+      if (ids.has(id)) continue;
+      told.delete(id);
+      forgetChat(id);
+    }
+    for (const [id, threadId] of chats) {
+      told.add(id);
+      if (speaksForItself(id)) continue;
+      const state = rowAgentState(engineLink.link, shell.sequence >= 0, shell.rows[threadId]);
+      if (state.status !== null) reflectChat(id, state);
+    }
+    if (chats.length > 0 && !unfollow) {
+      follow();
+      engineLink.want();
+    }
+  };
+
+  const unhear = [
+    engineLink.onChange(tell),
+    nodesStore.subscribe((state, before) => {
+      if (state.nodes !== before.nodes) tell();
+    }),
+  ];
+  tell();
+  return () => {
+    for (const stop of unhear) stop();
+    unfollow?.();
+  };
 }
