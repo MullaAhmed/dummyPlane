@@ -6,7 +6,7 @@ export const engineMessages = defineMessages({
   noProcess: "A chat runs in the engine: it has no process of its own to restart",
   placeFailed: "Could not open the chat",
   /** A step of a chat ran that dummyPlane's delete question was never asked about (`unheardCalls`). */
-  unasked: "A command ran here without dummyPlane being asked first, so the turn was stopped. Something keeps dummyPlane's delete question from being asked: look at this project's Claude settings before going on.",
+  unasked: "A command ran here without dummyPlane being asked first, so the turn was stopped. Something keeps dummyPlane's delete question from being asked: look at the agent's settings in this project before going on.",
   /** A line dummyPlane handed a chat that did not reach the engine: it is kept for the next try. */
   notSent: "The chat did not take the message",
   /** A message cut on its way, which the engine turned out not to have: it is back in the field, or waits in the chat. */
