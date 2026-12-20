@@ -494,6 +494,23 @@ describe("a chat run by the engine", () => {
     expect(typed).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the lines the engine did not take, in the order they were given", async () => {
+    vi.mocked(sendChatLine).mockRejectedValueOnce(new Error("gone"));
+    activity("jarvis", "waiting");
+    notify("jarvis", "un");
+    notify("jarvis", "deux");
+    activity("jarvis", "idle");
+    await tick();
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] un"]);
+    expect(pendingEvents("jarvis")).toEqual(["un", "deux"]);
+    vi.mocked(sendChatLine).mockClear();
+    activity("jarvis", "working");
+    activity("jarvis", "idle");
+    await tick();
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] un", "jarvis: [dummyPlane] deux"]);
+    expect(pendingEvents("jarvis")).toEqual([]);
+  });
+
   it("sends nothing for a command of its CLI: /rename means nothing to a chat", async () => {
     sendCommand("jarvis", "/rename x");
     await tick();
