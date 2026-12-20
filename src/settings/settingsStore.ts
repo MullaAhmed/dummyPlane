@@ -2,7 +2,7 @@ import { createStore, useStore } from "zustand";
 import { focusOpener } from "@/lib/focusReturn";
 import { projectsStore } from "@/store/projects";
 import { isSettings, useWorkspaces, workspacesStore, type WorkspacesState } from "@/store/workspaces";
-import type { SettingsSectionId } from "./sections";
+import type { SettingsSectionId } from "./sectionIds";
 
 /*
  * Where Settings is, and on which section. In an open project it is the project's Settings tab, a workspace tab as
