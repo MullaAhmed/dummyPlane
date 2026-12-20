@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   ensureProject: vi.fn(),
   workplaceOf: vi.fn(),
   chatKit: vi.fn(),
+  ensureKit: vi.fn(),
+  forgetKit: vi.fn(),
 }));
 vi.mock("@/ipc/engine", () => ({
   engineStart: mocks.engineStart,
@@ -18,7 +20,7 @@ vi.mock("@/ipc/engine", () => ({
   engineUnbindChat: mocks.engineUnbindChat,
 }));
 vi.mock("./workplace", () => ({ workplaceOf: mocks.workplaceOf }));
-vi.mock("./engine", () => ({ ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, chatKit: mocks.chatKit, modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
+vi.mock("./engine", () => ({ ensureKit: mocks.ensureKit, forgetKit: mocks.forgetKit, ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, chatKit: mocks.chatKit, modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
 
 /** The session and the store it writes to: both fresh for each test, as the session keeps its chats in module state. */
 let session: typeof import("./chatSession");
@@ -159,6 +161,7 @@ beforeEach(async () => {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.ensureProject.mockResolvedValue("p1");
   mocks.chatKit.mockResolvedValue("claudeAgent");
+  mocks.ensureKit.mockResolvedValue(undefined);
   mocks.workplaceOf.mockImplementation(async (cwd: string) => ({ project: cwd, worktree: null }));
   mocks.engineBindChat.mockImplementation(async () => {
     order.push("bind");
@@ -383,6 +386,35 @@ describe("openChat", () => {
     expect(connection.calls).toEqual([]);
   });
 
+  it("says the engine is removed until a message asks for it again, and sends that message once it can", async () => {
+    await openedKnown();
+    const { engineLink } = await import("./link");
+    // As `removeEngine` leaves an open chat.
+    engineLink.release();
+    store.chatStore.getState().setLink("n1", { state: "removed" });
+    store.chatStore.getState().setDraft("n1", "hello again");
+    const connection = new FakeConnection();
+    mocks.ensureEngine.mockClear().mockResolvedValue(connection);
+    const sent = session.sendDraft("n1");
+    expect(link()?.state).not.toBe("removed");
+    await vi.waitFor(() => expect(connection.streams).toHaveLength(1));
+    connection.streams[0].emit(SNAPSHOT);
+    await expect(sent).resolves.toBe(true);
+    expect(mocks.ensureEngine).toHaveBeenCalled();
+    expect(userTexts()).toEqual(["hello again"]);
+  });
+
+  it("never says removed of an engine that was merely lost", async () => {
+    const connection = await openedKnown();
+    const seen: string[] = [];
+    const unhear = store.chatStore.subscribe((state) => seen.push(state.links.n1?.state ?? ""));
+    mocks.ensureEngine.mockRejectedValue(new Error("engine-failed: gone"));
+    connection.fireClose();
+    await vi.waitFor(() => expect(link()?.state).toBe("error"));
+    unhear();
+    expect(seen).not.toContain("removed");
+  });
+
   it("opens a new chat again after a loss, its thread still not launched", async () => {
     const connection = await openedNew();
     const again = new FakeConnection();
@@ -605,12 +637,48 @@ describe("sendChat", () => {
     expect(chat().errors).toEqual(["engine-failed: the chat's choices: its plugin is gone"]);
   });
 
+  it("says in the chat what its choices lack, and gives the message back", async () => {
+    const connection = await openedNew();
+    mocks.chatKit.mockRejectedValue(new Error('engine-choices: {"missing":[{"kind":"skill","name":"review"}],"why":null}'));
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(false);
+    expect(connection.launches()).toEqual([]);
+    expect(chat().errors[0]).toContain('the skill "review"');
+    const { refusals } = await import("./together/choices");
+    expect(refusals.getState().byNode.n1?.missing).toEqual([{ kind: "skill", name: "review" }]);
+  });
+
   it("takes a message back and says why when its dispatch fails", async () => {
     const connection = await openedKnown();
     connection.respond = () => Promise.reject(new Error("dispatch refused"));
     await expect(session.sendChat("n1", "hello")).resolves.toBe(false);
     expect(userTexts()).toEqual([]);
     expect(chat().errors).toEqual(["dispatch refused"]);
+  });
+});
+
+describe("a chat whose kit cannot be registered", () => {
+  const refused = new Error('engine-choices: {"missing":[{"kind":"skill","name":"review"}],"why":null}');
+
+  it("still reads its conversation, and keeps the person's text in the field", async () => {
+    mocks.ensureKit.mockRejectedValue(refused);
+    const connection = await openedKnown();
+    expect(link()).toEqual({ state: "ready" });
+    store.chatStore.getState().setDraft("n1", "hello");
+    await expect(session.sendDraft("n1")).resolves.toBe(false);
+    expect(connection.dispatches("message.dispatch")).toEqual([]);
+    expect(store.sendingOf("n1").field.text).toBe("hello");
+    expect(chat().errors[0]).toContain('the skill "review"');
+  });
+
+  it("registers it again once when the engine lost it, under a new command id", async () => {
+    const connection = await openedKnown();
+    const lost = new EngineCallError('Provider instance "dp-1" is disabled for project p1.');
+    connection.respond = vi.fn().mockRejectedValueOnce(lost).mockResolvedValue(undefined);
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(true);
+    const [first, second] = connection.dispatches("message.dispatch");
+    expect(mocks.forgetKit).toHaveBeenCalled();
+    expect(second.commandId).not.toBe(first.commandId);
+    expect(second.messageId).toBe(first.messageId);
   });
 });
 

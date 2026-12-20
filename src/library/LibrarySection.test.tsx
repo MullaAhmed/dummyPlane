@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import { accountsStore } from "@/accounts/store";
@@ -12,12 +12,16 @@ import { fleetTypesStore } from "@/fleetTypes/store";
 import { errorToasts } from "@/lib/errorToast.testkit";
 import { openSettings } from "@/settings/settingsStore";
 import { projectsStore } from "@/store/projects";
+import { approve, startWithout } from "./approve";
 import LibrarySection from "./LibrarySection";
+import { SetupActs } from "./setup/acts";
+import { useSetup } from "./setupStore";
 import { useLibrary } from "./store";
 import { libraryItem } from "./testItem";
-import type { ExportPreview, LibraryItem, Notes, ShareOutcome } from "./types";
+import type { ExportPreview, LibraryItem, Notes, SetupText, SetupWaiting, SetupWaits, ShareOutcome } from "./types";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
+vi.mock("./setup/holds", () => ({ STARTS_HOLD_BACK: true }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock("@/settings/settingsStore", () => ({ openSettings: vi.fn() }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), custom: vi.fn(), dismiss: vi.fn() }) }));
@@ -34,6 +38,9 @@ let preview: { text: string | null; notes: Notes };
 let outcome: ShareOutcome;
 let removed: boolean;
 let exported: ExportPreview;
+let waiting: SetupWaiting;
+let texts: SetupText[];
+let decided: unknown;
 let calls: [string, Record<string, unknown>][];
 let host: HTMLDivElement;
 let root: Root;
@@ -59,11 +66,17 @@ const FLEET = libraryItem("fleet", "audit", {
   parts: [{ what: "item", name: "Audit", path: ".dummyplane/library/fleets/audit.json", digest: "", files: [] }],
 });
 
+const waits = (id: string, over: Partial<SetupWaits> = {}): SetupWaits => ({ id, what: "skill", name: id, runs: false, programs: ["claude"], path: `.claude/skills/${id}`, shown: null, fingerprint: `of ${id}`, held: null, change: "new", declined: false, files: [], ...over });
+const waitingFor = (...list: SetupWaits[]): SetupWaiting => ({ waits: list, ask: list.length > 0, fault: false, subfolders: true });
+
 beforeEach(() => {
   library = [SKILL, SHORT, HELD, FLEET];
   preview = { text: '{\n  "name": "Mine"\n}\n', notes: notes() };
   outcome = { status: "saved", item: libraryItem("preset", "mine", { name: "Mine" }), notes: notes() };
   removed = true;
+  waiting = waitingFor();
+  texts = [];
+  decided = { status: "done", saved: true, now: waitingFor() };
   exported = { items: [{ kind: "preset", key: "short" }], notes: notes(), size: 2048 };
   calls = [];
   vi.mocked(save).mockReset();
@@ -79,12 +92,17 @@ beforeEach(() => {
     if (cmd === "library_share_preview") return preview;
     if (cmd === "library_share") return outcome;
     if (cmd === "library_unshare") return removed;
+    if (cmd === "library_waiting") return waiting;
+    if (cmd === "library_texts") return texts;
+    if (cmd === "library_origin") return { commit: null, uncommitted: 0 };
+    if (cmd === "library_approve") return decided;
     if (cmd === "library_export_preview" || cmd === "library_export") return exported;
     if (cmd === "plugins_list") return { plugins: [], marketplaces: [] };
     if (cmd === "accounts_list") return { profiles: [], active: null };
     return null;
   });
   useLibrary.setState({ byProject: {} });
+  useSetup.setState({ byPlace: {} });
   accountsStore.setState({ profiles: [], active: null, loaded: true });
   projectsStore.setState({ view: "project", activeId: "p1" });
   agentPresetsStore.setState({
@@ -105,11 +123,13 @@ afterEach(async () => {
 
 const tick = () => act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 const wait = (ms: number) => act(async () => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-async function render() {
+async function render(acts: SetupActs | null = { approve, startWithout }) {
   await act(async () =>
     root.render(
       <TooltipProvider>
-        <LibrarySection />
+        <SetupActs value={acts}>
+          <LibrarySection />
+        </SetupActs>
         <ConfirmDialog />
       </TooltipProvider>,
     ),
@@ -163,7 +183,7 @@ it("says of a preset what is missing, what each PC needs with a shape and a word
   await render();
   await press('[data-library-row="shared:preset:short"]');
   const page = one("[data-library-item]")!;
-  expect(page.textContent!.split("Shared items cannot be used yet")).toHaveLength(2);
+  expect(page.textContent!.split("No agent can start from a shared preset")).toHaveLength(2);
   expect(page.querySelector('[data-said="missing"]')!.textContent).toContain("The server docs needs a value for TOKEN");
   expect(page.querySelector('[data-said="missing"]')!.textContent).toContain("The skill review is not on this PC");
   expect(all("[data-need]").map((row) => [row.dataset.need, row.querySelector("svg") !== null, row.lastElementChild!.textContent])).toEqual([
@@ -356,4 +376,77 @@ it("reads again when the window is back, and asks nothing with no project open",
   await act(async () => projectsStore.setState({ view: "home", activeId: null }));
   await tick();
   expect(one("[data-library-no-project]")!.textContent).toContain("Open a project");
+});
+
+const approvals = () => calls.filter(([cmd]) => cmd === "library_approve").map(([, args]) => args);
+const back = async () => {
+  await act(async () => void window.dispatchEvent(new Event("focus")));
+  await tick();
+};
+
+describe("what waits for the person", () => {
+  it("is the first row, with its count, and the page that opens; approving sends what it showed", async () => {
+    waiting = waitingFor(waits("lint", { what: "hook", runs: true, shown: "node lint.mjs" }), waits("review", { declined: true }));
+    await render();
+    expect(one("[data-waiting-row]")!.textContent).toContain("2");
+    const page = one("[data-library-waiting]")!;
+    expect(page.textContent).toContain("node lint.mjs");
+    expect(page.textContent).toContain("You started without this version");
+    await press("[data-library-waiting] [data-approve]");
+    expect(approvals()).toEqual([{ projectId: "p1", folder: null, program: null, chosen: [{ id: "lint", fingerprint: "of lint" }, { id: "review", fingerprint: "of review" }] }]);
+    expect(one("[data-waiting-row]")).toBeNull();
+    expect(one("[data-library-item]")!.dataset.libraryItem).toBe("shared:skill:lint");
+  });
+
+  it("shows with nothing shared, and leaves the list as it was when nothing waits", async () => {
+    library = [];
+    waiting = waitingFor(waits("review"));
+    await render();
+    expect(one("[data-library-waiting]")).not.toBeNull();
+    expect(one("[data-library-empty]")).toBeNull();
+  });
+
+  it("says so when another version takes the place of the one that was read", async () => {
+    waiting = waitingFor(waits("review"));
+    await render();
+    await back();
+    expect(one("[data-changed-under]")).toBeNull();
+    waiting = waitingFor(waits("review", { fingerprint: "other" }));
+    await back();
+    expect(one("[data-changed-under]")).not.toBeNull();
+  });
+
+  it("has no button where the app's root gives nothing that approves", async () => {
+    waiting = waitingFor(waits("review"));
+    await render(null);
+    expect(one("[data-library-waiting]")).not.toBeNull();
+    expect(one("[data-approve]")).toBeNull();
+  });
+});
+
+describe("the approval of an item", () => {
+  const PENDING = libraryItem("skill", "lint", { name: "Lint", content: "Run it", approval: "changed", fingerprint: "now" });
+
+  it("comes under every text it is for, and is for that very version", async () => {
+    library = [PENDING];
+    texts = [
+      { path: ".dummyplane/skills/lint/SKILL.md", before: "Run\n", now: "Run it\n" },
+      { path: ".dummyplane/skills/lint/run.mjs", before: null, now: "go()\n" },
+    ];
+    await render();
+    expect(one('[data-said="approval"]')!.textContent).toContain("Changed since you approved it");
+    const order = all("[data-text], [data-approval] [data-approve]").map((element) => element.dataset.text ?? "approve");
+    expect(order).toEqual([".dummyplane/skills/lint/SKILL.md", ".dummyplane/skills/lint/run.mjs", "approve"]);
+    library = [libraryItem("skill", "lint", { ...PENDING, approval: "approved" } as Partial<LibraryItem>)];
+    await press("[data-approval] [data-approve]");
+    expect(approvals()[0].chosen).toEqual([{ id: "shared:skill:lint", fingerprint: "now" }]);
+    expect(one('[data-approval="approved"]')!.textContent).toContain("You approved this version");
+  });
+
+  it("cannot be pressed while its texts are not there", async () => {
+    library = [PENDING];
+    await render();
+    expect(one("[data-approval]")).not.toBeNull();
+    expect(one("[data-approve]")).toBeNull();
+  });
 });

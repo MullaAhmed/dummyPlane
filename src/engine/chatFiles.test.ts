@@ -16,7 +16,7 @@ vi.mock("./link", () => ({
     return mocks.link;
   },
 }));
-vi.mock("./engine", () => ({ ensureProject: () => Promise.resolve("project-1"), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
+vi.mock("./engine", () => ({ ensureKit: () => Promise.resolve(), ensureProject: () => Promise.resolve("project-1"), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
 vi.mock("@/ipc/engine", () => ({ engineBindChat: () => Promise.resolve(), engineUnbindChat: () => Promise.resolve(), engineStart: vi.fn() }));
 vi.mock("./upload", () => ({
   uploadBytes: (url: string, file: File, progress: (share: number) => void, signal: AbortSignal) =>

@@ -3,14 +3,19 @@ import type { FleetType } from "@/fleetTypes/types";
 import type { InstalledPlugin, Marketplace, PluginsList } from "@/plugins/ipc";
 import { libraryMessages } from "./messages";
 import { keyOf, ownFleet, ownPlugin, ownPreset, sharedAs, standingOf } from "./own";
+import { STARTS_HOLD_BACK } from "./setup/holds";
 import type { Chosen, ItemRef, LibraryItem, Note, Own, Part, PartWhat } from "./types";
 
 /* What the Library's screen reads out of its items: no store, no call. */
 
+/** Where the person stands on an item; nothing, as long as no start asks for their approval. */
+export const approvalOf = (item: LibraryItem): LibraryItem["approval"] => (STARTS_HOLD_BACK ? item.approval : null);
+
 /** A row's one line: where the item stands when that is news, else what it is for. */
 export function rowLine(item: LibraryItem): string | undefined {
   const standing = standingOf(item);
-  if (standing === "complete") return item.description.trim() || undefined;
+  const approval = approvalOf(item);
+  if (standing === "complete") return (approval && approval !== "approved" ? libraryMessages.approval[approval] : item.description.trim()) || undefined;
   return libraryMessages.standing[standing];
 }
 

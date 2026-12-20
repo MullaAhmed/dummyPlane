@@ -12,6 +12,8 @@ import { SETTING_HINT } from "@/settings/parts";
 import { openSettings } from "@/settings/settingsStore";
 import { libraryMessages } from "./messages";
 import { otherVersion } from "./own";
+import { STARTS_HOLD_BACK } from "./setup/holds";
+import { isPending, ItemApproval } from "./setup/ItemApproval";
 import { useLibrary } from "./store";
 import type { LibraryItem, Part as LibraryPart } from "./types";
 import { hereOf, missingLines, partGroups } from "./view";
@@ -32,11 +34,12 @@ export function ItemPage({ projectId, item, items, onChoose }: { projectId: stri
         <div className={COLUMN}>
           <div className="flex flex-col gap-2">
             {/* Once, over what cannot be used yet: a skill's folder reaches agents already. */}
-            {item.kind !== "skill" && <p className="text-xs text-dp-text-2">{t.notUsable}</p>}
+            {item.kind !== "skill" && <p className="text-xs text-dp-text-2">{t.notUsable(STARTS_HOLD_BACK)}</p>}
             <p className="font-mono text-xs break-all text-dp-text-2">{item.path}</p>
             {item.description.trim() && <p className="text-(length:--text-ui) leading-5 text-pretty break-words text-dp-text">{item.description}</p>}
           </div>
           {item.held && <Said kind="held" icon={TriangleAlert} title={t.standing.held} lines={[t.held(item.held)]} />}
+          {isPending(item) && <Said kind="approval" icon={TriangleAlert} title={t.approval[item.approval!]} />}
           {missing.length > 0 && <Said kind="missing" icon={TriangleAlert} title={t.missingTitle} lines={missing} />}
           {item.kind === "plugin" && otherVersion(item) && <Said kind="version" icon={Info} title={t.otherVersion(item.installed!, item.content!.release)} />}
           {groups.length > 0 && (
@@ -98,7 +101,9 @@ export function ItemPage({ projectId, item, items, onChoose }: { projectId: stri
               </ul>
             </Part>
           )}
-          <Content item={item} />
+          {/* A skill that waits shows its text once, where it is approved. */}
+          {!(item.kind === "skill" && isPending(item)) && <Content item={item} />}
+          <ItemApproval projectId={projectId} item={item} />
           <Out projectId={projectId} item={item} />
         </div>
       </div>
@@ -114,7 +119,7 @@ const HERE: Record<ReturnType<typeof hereOf>, { icon: LucideIcon; ink: string }>
 };
 
 /** What there is to say of an item before anything else: why it is held, what it lacks, another version. */
-function Said({ kind, icon: Icon, title, lines = [] }: { kind: "held" | "missing" | "version"; icon: LucideIcon; title: string; lines?: string[] }) {
+function Said({ kind, icon: Icon, title, lines = [] }: { kind: "held" | "approval" | "missing" | "version"; icon: LucideIcon; title: string; lines?: string[] }) {
   return (
     <div data-said={kind} className="flex gap-2 rounded-lg border border-dp-line px-3 py-2.5">
       <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", kind === "version" ? "text-dp-text-2" : "text-dp-wait")} />

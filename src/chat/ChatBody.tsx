@@ -11,6 +11,7 @@ import { ChatFeed } from "./ChatFeed";
 import { ChatLinkPane, talks } from "./ChatLinkPane";
 import { chatMessages } from "./messages";
 import { QuestionCard } from "./QuestionCard";
+import { RefusalCard } from "./RefusalCard";
 import { QueueList } from "./QueueList";
 import { SecretCard } from "./SecretCard";
 import type { ChatActions, ChatShown } from "./shown";
@@ -65,7 +66,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
           />
           <div className={cn("shrink-0", roomy ? "px-6 pb-4" : "px-2 pb-2")}>
             <div className={cn(COLUMN, "flex flex-col gap-2")}>
-              <Asks approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} actions={actions} />
+              <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} actions={actions} />
               <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />
               <ChatComposer
                 name={shown.name}
@@ -87,6 +88,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
                 leave={actions.leave}
                 denies={shown.approvals.length > 0}
                 online={shown.link.state === "ready"}
+                removed={shown.link.state === "removed"}
                 fieldRef={fieldRef}
               />
             </div>
@@ -100,8 +102,10 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
 }
 
 /** What waits on the person, one card at a time, the oldest of each kind first: leave to go on, then questions, then secrets. */
-const Asks = memo(function Asks({ approvals, questions, secrets, actions }: Pick<ChatShown, "approvals" | "questions" | "secrets"> & Pick<ChatBodyProps, "actions">) {
+const Asks = memo(function Asks({ refusal, approvals, questions, secrets, actions }: Pick<ChatShown, "refusal" | "approvals" | "questions" | "secrets"> & Pick<ChatBodyProps, "actions">) {
   const more = approvals.length + questions.length + secrets.length - 1;
+  // First: nothing else can be asked of a chat that does not run.
+  if (refusal) return <RefusalCard refusal={refusal} goOnWithout={actions.goOnWithout} tryAgain={actions.tryPicksAgain} />;
   if (approvals[0]) return <ApprovalCard key={approvals[0].id} approval={approvals[0]} more={more} answer={actions.answer} />;
   if (questions[0]) return <QuestionCard key={questions[0].requestId} ask={questions[0]} more={more} answer={actions.answerQuestion} dismiss={actions.dismissQuestion} />;
   if (secrets[0]) return <SecretCard key={secrets[0].id} request={secrets[0]} more={more} send={actions.sendSecret} />;

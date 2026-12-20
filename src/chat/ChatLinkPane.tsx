@@ -1,17 +1,29 @@
-import type { ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { Figures } from "@/components/Figures";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
+import { Busy, Middle } from "./Busy";
+import { UnlessDamaged } from "./Damaged";
 import { chatMessages } from "./messages";
 import type { ChatShown } from "./shown";
 
-/** The link's states with a conversation to show: while it reconnects the words stay, and the field says nothing can be sent. */
-export const talks = (link: ChatShown["link"]): boolean => link.state === "ready" || link.state === "reconnecting";
+/**
+ * The link's states with a conversation to show: while it reconnects the words stay, and the field says nothing can be
+ * sent; with the engine removed they stay too, and a message asks for it again.
+ */
+export const talks = (link: ChatShown["link"]): boolean => link.state === "ready" || link.state === "reconnecting" || link.state === "removed";
 
 /** Before the chat can talk: the engine on its way to this PC, being checked, starting, missing, or out of reach; or the chat deleted. */
-export function ChatLinkPane({ link, retry, close }: { link: ChatShown["link"]; retry: () => void; close: () => void }) {
+export function ChatLinkPane(props: { link: ChatShown["link"]; retry: () => void; close: () => void }) {
+  return (
+    <UnlessDamaged>
+      <LinkPane {...props} />
+    </UnlessDamaged>
+  );
+}
+
+function LinkPane({ link, retry, close }: { link: ChatShown["link"]; retry: () => void; close: () => void }) {
   const t = useMessages(chatMessages).link;
   const action = { label: t.retry, onClick: retry };
   switch (link.state) {
@@ -38,17 +50,6 @@ export function ChatLinkPane({ link, retry, close }: { link: ChatShown["link"]; 
       return <Busy text={t.connecting} />;
   }
 }
-
-const Middle = ({ children }: { children: ReactNode }) => <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6">{children}</div>;
-
-const Busy = ({ text }: { text: string }) => (
-  <Middle>
-    <p role="status" className="flex items-center gap-2 text-(length:--text-ui) text-dp-text-2">
-      <Loader2 aria-hidden className="size-3.5 motion-safe:animate-spin" />
-      {text}
-    </p>
-  </Middle>
-);
 
 /** The download: how much of it is here, as a figure and a bar. Its size not known yet, it only says it is on its way. */
 function Getting({ share }: { share: number | null }) {

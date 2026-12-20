@@ -1,7 +1,9 @@
 //! The engine, for the interface: start it, and tell which canvas node each of its chats is.
 //! Errors are plain strings that start with a code: `engine-missing: <path>`, `engine-absent: <MB to download>` (this PC
 //! does not have this version of it yet: `engine_get`), `engine-fetch: <why>`, `engine-version: <found and needed>`,
-//! `engine-owned: <home>` (another dummyPlane has it), `engine-failed: <detail>`.
+//! `engine-owned: <home>` (another dummyPlane has it), `engine-failed: <detail>`, and
+//! `engine-damaged: copy=<ms since 1970, or none>: <detail>` (the chats' database stops it: `engine_restore_copy` and
+//! `engine_begin_anew`, both on the person's click and neither an agent's tool).
 
 use std::path::{Path, PathBuf};
 
@@ -9,7 +11,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
 use crate::agents::chat_kit::{self, Choices, Composed, KitFiles, KitSpec};
-use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits};
+use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits, Missed};
 use crate::agents::engine_fetch::{Depot, Pinned, Progress};
 use crate::agents::extensions::{self, Places};
 use crate::agents::mode_gate::Held;
@@ -94,7 +96,13 @@ fn copy_skills(kits: &Path, spec: &KitSpec, added: Option<&Value>) {
         overrides.extend(patch.clone());
     }
     let on = |id: &str| overrides.get(id).and_then(Value::as_str) != Some("off");
-    if let Err(err) = skills::session_plugin(&kits.join(spec.id()), "skills", project, on) {
+    // Copied aside first, then brought into the folder chats read, so that none sees a skill half copied.
+    let synced =
+        skills::session_plugin(&kits.join(spec.id()), "staging", project, on).and_then(|staged| {
+            chat_kit::sync_plugin(staged.as_deref(), &chat_kit::plugin_folder(kits, spec))
+                .map_err(|err| err.to_string())
+        });
+    if let Err(err) = synced {
         log::error!("skills of the kit {} not copied: {err}", spec.id());
     }
 }
@@ -105,7 +113,11 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec) -> Result<Composed, St
     let choices = spec.choices.as_ref().filter(|_| !spec.manager);
     let added = choices
         .map(|choices| chat_kit::applied(choices, &which_locate))
-        .transpose()?
+        .transpose()
+        .map_err(|refused| {
+            let told = serde_json::to_string(&refused).unwrap_or_default();
+            format!("engine-choices: {told}")
+        })?
         .unwrap_or_default();
     copy_skills(kits, spec, added.settings.as_ref());
     Ok(Composed {
@@ -130,7 +142,10 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         .ok_or("engine-failed: dummyPlane's tool server is not running")?;
     let app_exe = std::env::current_exe()
         .map_err(|err| format!("engine-failed: the app's own program is unknown: {err}"))?;
-    let exe_override = std::env::var_os(EXE_VARIABLE).map(PathBuf::from);
+    let exe_override = crate::agents::engine_fetch::pointed_at(
+        std::env::var_os(EXE_VARIABLE),
+        cfg!(debug_assertions),
+    );
     let engine_dir = match app.state::<Depot>().installed(pinned) {
         Some(folder) => folder,
         None if exe_override.is_some() => PathBuf::new(),
@@ -175,19 +190,38 @@ pub async fn engine_start(app: AppHandle) -> Result<EngineInfo, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let pinned = pinned();
         let launch = launch_of(&app, &pinned)?;
-        // The guard's address is this run's: every kit is written with it before a chat can start.
-        let kits_dir = kits_dir(&app)?;
-        let kits = chat_kit::rewrite_all(&kits_dir, &launch.guard_url, |spec| {
-            composed(&app, &kits_dir, spec)
-        })?;
         let mut info = app.state::<EngineState>().start(&launch)?;
-        info.kits = kits;
+        info.kits = chat_kit::ids(&kits_dir(&app)?);
         if launch.exe_override.is_none() {
             // This version runs: the ones before have no use any more. Their removal holds nobody up.
             let app = app.clone();
             std::thread::spawn(move || app.state::<Depot>().keep_only(&pinned));
         }
         Ok(info)
+    })
+    .await
+    .map_err(|err| format!("engine-failed: {err}"))?
+}
+
+/// Puts the copy of the chats' database back and starts; what was there is moved aside.
+#[tauri::command]
+pub async fn engine_restore_copy(app: AppHandle) -> Result<(), String> {
+    on_database(app, EngineState::bring_back).await
+}
+
+/// Starts with no chats; the database and its copies are moved aside.
+#[tauri::command]
+pub async fn engine_begin_anew(app: AppHandle) -> Result<(), String> {
+    on_database(app, EngineState::begin_anew).await
+}
+
+async fn on_database(
+    app: AppHandle,
+    answer: fn(&EngineState, &Launch) -> Result<EngineInfo, String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let launch = launch_of(&app, &pinned())?;
+        answer(&app.state::<EngineState>(), &launch).map(drop)
     })
     .await
     .map_err(|err| format!("engine-failed: {err}"))?
@@ -220,13 +254,31 @@ pub async fn engine_chat_kit(
             choices,
         };
         let kits = kits_dir(&app)?;
-        let composed = composed(&app, &kits, &spec)
-            .map_err(|err| format!("engine-failed: the chat's choices: {err}"))?;
+        let composed = composed(&app, &kits, &spec)?;
         chat_kit::write(&kits, &spec, &guard_url(&app)?, &composed)
-            .map_err(|err| format!("engine-failed: the chat's kit: {err}"))
+            .map_err(|err| chat_kit::failed("the chat's kit", err))
     })
     .await
     .map_err(|err| format!("engine-failed: {err}"))?
+}
+
+/// The kit `instance_id` written again from its record, for a chat of it that is opened.
+#[tauri::command]
+pub async fn engine_write_kit(app: AppHandle, instance_id: String) -> Result<KitFiles, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let kits = kits_dir(&app)?;
+        chat_kit::rewrite(&kits, &instance_id, &guard_url(&app)?, |spec| {
+            composed(&app, &kits, spec)
+        })
+    })
+    .await
+    .map_err(|err| format!("engine-failed: {err}"))?
+}
+
+/// Why no copy of the chats' database was made, once; `None` when there is nothing to tell.
+#[tauri::command]
+pub fn engine_copy_missed(engine: State<'_, EngineState>) -> Option<Missed> {
+    engine.copy_missed()
 }
 
 /// Removes the kits not in `used` (every thread's instance, archived ones too); answers those removed.

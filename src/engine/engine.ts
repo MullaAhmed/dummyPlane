@@ -1,4 +1,5 @@
-import { engineChatKit, engineGet, engineStart, engineSweepKits, type EngineInfo, type KitChoices, type KitFiles } from "@/ipc/engine";
+import { engineChatKit, engineGet, engineStart, engineSweepKits, engineWriteKit, type EngineInfo, type KitChoices, type KitFiles } from "@/ipc/engine";
+import { nodesStore, terminalOf } from "@/store/nodes";
 import { connectEngine } from "./client";
 import { messageOf, type EngineConnection, type EngineStream } from "./connection";
 import { engineGetting } from "./getting";
@@ -61,12 +62,13 @@ async function start(onLost: () => void): Promise<EngineConnection> {
   connection.onClose(onLost);
   try {
     await inTime(connection.call("server.updateSettings", engineSettings(info)));
-    for (const kit of info.kits) await registerKit(connection, kit);
   } catch (error) {
     // Without its settings a chat would continue unasked after a restart and have none of dummyPlane's tools.
     connection.close();
     throw error;
   }
+  // Only the chats on a canvas now: each instance has the engine look at Claude once. The rest follow when opened.
+  void registerInTurn(connection, canvasKits());
   // Nothing to sweep where no kit was ever written.
   if (info.kits.length > 0) void sweepKits(connection, info.kits).catch((error: unknown) => console.warn("unused kits not removed", error));
   return connection;
@@ -109,6 +111,47 @@ async function registerKit(connection: EngineConnection, kit: KitFiles) {
   known.set(kit.instanceId, launchArgs);
 }
 
+/** One at a time: each one has the engine change its settings and start Claude. */
+async function registerInTurn(connection: EngineConnection, instances: readonly string[]) {
+  for (const instance of instances) await ensureKit(connection, instance).catch((error: unknown) => console.warn("a chat's kit not registered", error));
+}
+
+/** The kits of the chats on the canvases now. */
+const canvasKits = () => [...new Set(Object.values(nodesStore.getState().nodes).flatMap((record) => terminalOf(record)?.engine?.instance ?? []))];
+
+/** Kits being written, by connection and id: two chats of one kit ask once. */
+const writing = new Map<string, Promise<void>>();
+
+/** Has the engine know kit `instanceId` before a turn starts on it: written again from its record, then registered. */
+export function ensureKit(connection: EngineConnection, instanceId: string | undefined): Promise<void> {
+  if (!instanceId?.startsWith("dp-") || registered.get(connection)?.has(instanceId)) return Promise.resolve();
+  const under = writing.get(instanceId);
+  if (under) return under;
+  const written = engineWriteKit(instanceId)
+    .then((kit) => registerKit(connection, kit))
+    .finally(() => writing.delete(instanceId));
+  writing.set(instanceId, written);
+  return written;
+}
+
+/** Drops what was remembered of kit `instanceId`: the engine no longer has it, and it is registered again. */
+export function forgetKit(connection: EngineConnection, instanceId: string | undefined) {
+  if (instanceId) registered.get(connection)?.delete(instanceId);
+}
+
+/**
+ * Has the engine know `gone` again, with the arguments of kit `like`, so that a chat can be moved off it. Answers what
+ * takes it away again. Nothing to do for one the engine has.
+ */
+export async function standIn(connection: EngineConnection, gone: string, like: string): Promise<() => Promise<void>> {
+  const launchArgs = registered.get(connection)?.get(like);
+  if (!gone.startsWith("dp-") || registered.get(connection)?.has(gone) || launchArgs === undefined) return () => Promise.resolve();
+  await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: claudeInstance(gone, launchArgs) }));
+  return async () => {
+    await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: { operation: "remove", instanceId: gone } }));
+  };
+}
+
 /** The instance node `nodeId`'s chat is to be launched on: its kit, written and registered. */
 export async function chatKit(connection: EngineConnection, nodeId: string, cwd: string, manager: boolean, choices: KitChoices = {}): Promise<string> {
   const kit = await engineChatKit(nodeId, cwd, manager, choices);
@@ -139,14 +182,16 @@ async function threadsOf(connection: EngineConnection): Promise<Thread[]> {
  * Removes, once a run, the kits no thread is on: a chat in the list without a card must still take a message, so
  * nothing goes unless the whole list was read.
  */
-async function sweepKits(connection: EngineConnection, kits: readonly KitFiles[]) {
+async function sweepKits(connection: EngineConnection, kits: readonly string[]) {
   if (swept) return;
   swept = true;
   const threads = await threadsOf(connection);
   const settings = await connection.call<{ providerInstances?: Record<string, unknown> }>("server.getSettings", {});
   const used = new Set([...threads.flatMap(({ modelSelection }) => (typeof modelSelection?.instanceId === "string" ? [modelSelection.instanceId] : [])), ...launching]);
-  const unused = [...new Set([...Object.keys(settings.providerInstances ?? {}), ...kits.map(({ instanceId }) => instanceId)])].filter((id) => id.startsWith("dp-") && !used.has(id));
+  const unused = Object.keys(settings.providerInstances ?? {}).filter((id) => id.startsWith("dp-") && !used.has(id));
   for (const instanceId of unused) await connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: { operation: "remove", instanceId } });
+  // A kit no thread is on goes with its files.
+  if (kits.some((id) => !used.has(id))) await engineSweepKits([...used]);
   await engineSweepKits([...used]);
 }
 

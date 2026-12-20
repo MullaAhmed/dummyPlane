@@ -4,12 +4,12 @@ import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { chatAgentState, forgetChat, reflectChat } from "./agentState";
 import { chatOf, chatStore, sendingOf, type ChatLink } from "./chatStore";
-import { messageOf, type EngineCallError } from "./connection";
+import { type EngineConnection, messageOf, type EngineCallError } from "./connection";
 import { dropFiles, filesToSend, forgetFiles, giveBackFiles } from "./chatFiles";
 import { waitingOn } from "./chatView";
 import { modeSettings } from "./chatMode";
-import { chatKit, ensureProject, modelSelection } from "./engine";
-import { chatChoices } from "./together/choices";
+import { chatKit, ensureKit, ensureProject, forgetKit, modelSelection } from "./engine";
+import { chatChoices, refusalIn, setRefusal } from "./together/choices";
 import { workplaceOf, type Workplace } from "./workplace";
 import { followStream } from "./follow";
 import { engineGetting } from "./getting";
@@ -136,6 +136,40 @@ async function tellToStop(threadId: string) {
     if (!isMissingThread(error)) console.warn("closed chat's agent not stopped", error);
   }
   if (toStop.get(threadId) === commandId) toStop.delete(threadId);
+}
+
+/** The instance a turn of the chat runs on: the engine's word for its thread, else the one it was launched on. */
+export function instanceOf(nodeId: string): string | undefined {
+  const held = (chatOf(nodeId).records.thread?.modelSelection as { instanceId?: unknown } | undefined)?.instanceId;
+  return typeof held === "string" ? held : terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.instance;
+}
+
+/** The engine does not have the instance a turn was to run on. */
+const isForgotten = (error: unknown) => refusedFor(error, /Provider instance .* is disabled/);
+
+/** Registers the chat's kit, and keeps why it could not be for the chat to say (`./together/choices.ts`). */
+async function registerFor({ nodeId }: Session, connection: EngineConnection, instance = instanceOf(nodeId)): Promise<string | null> {
+  try {
+    await ensureKit(connection, instance);
+    setRefusal(nodeId, null);
+    return null;
+  } catch (error) {
+    const refusal = refusalIn(error);
+    setRefusal(nodeId, refusal);
+    return refusal?.text ?? messageOf(error);
+  }
+}
+
+/** Forgets that chat `nodeId`'s kit was registered. */
+export function dropKit(nodeId: string) {
+  const { connection } = engineLink;
+  if (connection) forgetKit(connection, instanceOf(nodeId));
+}
+
+/** Rejects unless the engine knows the kit chat `nodeId` runs on: for a turn started outside its session (a line). */
+export async function kitReady(nodeId: string): Promise<void> {
+  const { connection } = engineLink;
+  if (connection) await ensureKit(connection, instanceOf(nodeId));
 }
 
 /** Opens the chat of `nodeId` once: the engine, its project for the folder, the thread bound to the node, its stream. */
@@ -282,6 +316,9 @@ async function setUp(session: Session) {
     await engineBindChat(session.nodeId, session.threadId, session.cwd);
     if (gone()) return;
     session.projectId = projectId;
+    // Its kit, before a turn can start on it; one that cannot be is said, and the conversation still reads.
+    await registerFor(session, connection);
+    if (gone()) return;
     follow(session);
   } catch (error) {
     if (!gone()) chatStore.getState().setLink(session.nodeId, { state: "error", message: messageOf(error) });
@@ -316,7 +353,11 @@ function follow(session: Session) {
       const whole = !chatOf(nodeId).missed;
       update(nodeId, (chat) => applyItem(chat, item));
       settleSent(session, kind === "snapshot");
-      if (kind === "snapshot") remember(session);
+      if (kind === "snapshot") {
+        remember(session);
+        // A chat from the list has no kit on its card: the thread says which, registered before a turn can start.
+        if (engineLink.connection) void registerFor(session, engineLink.connection);
+      }
       ready();
       // A piece of live text was lost: the thread is read again, whole.
       if (whole && chatOf(nodeId).missed) readAgain(session);
@@ -396,9 +437,29 @@ async function deliver(session: Session, message: Outgoing, how: How, onCut: () 
   if (!live) return messages(engineMessages).notSent;
   const { connection } = live;
   try {
-    await (chatOf(session.nodeId).launched ? dispatch(live, message, how) : launch(live, message, how));
+    const launched = chatOf(session.nodeId).launched;
+    const refused = launched ? await registerFor(session, connection) : null;
+    if (refused) return refused;
+    if (!launched) await launch(live, message, how);
+    else {
+      try {
+        await dispatch(live, message, how);
+      } catch (error) {
+        if (!isForgotten(error)) throw error;
+        // The engine lost the kit's instance since it was registered: registered again, and the message sent anew.
+        forgetKit(connection, instanceOf(session.nodeId));
+        const why = await registerFor(session, connection);
+        if (why) return why;
+        await dispatch(live, { ...message, commandId: crypto.randomUUID() }, how);
+      }
+    }
     return null;
   } catch (error) {
+    const refusal = refusalIn(error);
+    if (refusal) {
+      setRefusal(session.nodeId, refusal);
+      return refusal.text;
+    }
     if (session.over) return messageOf(error);
     // The thread's launch by another message, which this one waited for, can have been cut as well.
     if (!connection.closed) return messageOf(error);
@@ -434,6 +495,7 @@ async function launch(live: Live, message: Outgoing, how: How): Promise<void> {
       });
       const engine = terminalOf(nodesStore.getState().nodes[session.nodeId])?.engine;
       if (engine) nodesStore.getState().update(session.nodeId, { engine: { ...engine, instance } });
+      setRefusal(session.nodeId, null);
     })
     .catch((error: unknown) => {
       if (!isThereAlready(error)) throw error;
@@ -514,6 +576,8 @@ async function handOver(nodeId: string, message: SentMessage, how: How): Promise
  * went (a file still going up holds the message), or when it did not arrive: all of it is then back in the field, or stays in the chat as not sent when something else is being written.
  */
 export async function sendDraft(nodeId: string, how: How = {}): Promise<boolean> {
+  // Removed from this PC: this message asks for the engine again, and goes once the chat can talk.
+  if (chatStore.getState().links[nodeId]?.state === "removed" && !(await backAgain(nodeId))) return false;
   const live = ready(nodeId);
   const nothing = () => !filesToSend(nodeId) || (!sendingOf(nodeId).field.text.trim() && filesToSend(nodeId)?.length === 0);
   if (!live || nothing()) return false;
@@ -567,10 +631,33 @@ export async function sendChat(nodeId: string, text: string, how: How = {}): Pro
 /** How long a line waits for its chat to be able to talk: past it, its sender keeps it. */
 const LINE_WAIT = 60_000;
 
+/** Asks for the removed engine again. True once the chat can talk, however long the download takes. */
+function backAgain(nodeId: string): Promise<boolean> {
+  const standing = () => {
+    const state = chatStore.getState().links[nodeId]?.state;
+    if (state === "ready") return true;
+    return state === undefined || state === "gone" || FAILED.has(state) ? false : null;
+  };
+  // Nothing else does: an open chat is no new one.
+  engineLink.want();
+  const now = standing();
+  if (now !== null) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const unhear = chatStore.subscribe(() => {
+      const reached = standing();
+      if (reached === null) return;
+      unhear();
+      resolve(reached);
+    });
+  });
+}
+
 /** The chat can talk, opened first if nobody did: false when it cannot be reached, or took too long. */
 function reachable(nodeId: string): Promise<boolean> {
   const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
   if (!sessions.has(nodeId) && payload) openChat(nodeId, payload);
+  // A line is a message too: it asks for a removed engine again.
+  if (chatStore.getState().links[nodeId]?.state === "removed") engineLink.want();
   const standing = () => {
     const state = chatStore.getState().links[nodeId]?.state;
     return state === "connecting" || state === "reconnecting" ? null : state === "ready";

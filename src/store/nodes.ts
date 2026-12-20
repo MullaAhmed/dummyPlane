@@ -1,9 +1,7 @@
 import { createStore, useStore } from "zustand";
 import { fromStoredKind } from "@/canvas/nodeElement";
 import { saveNode, type StoredNode } from "@/ipc/db";
-import { toastError } from "@/lib/errorToast";
-import { messages } from "@/i18n";
-import { storeMessages } from "./messages";
+import { forgetSaving, keepSaving } from "./keepSaving";
 import { debounce, type Debounced } from "@/lib/debounce";
 import { onFlushAll } from "@/lib/flush";
 import { rebasePath } from "@/lib/paths";
@@ -45,7 +43,10 @@ export interface NodesState {
     id: string,
     patch: Partial<TerminalPayload> | Partial<FleetPayload> | Partial<KanbanPayload> | Partial<FilePayload> | Partial<OutputPayload> | Partial<NotePayload>,
   ) => void;
-  /** Saves a node now, e.g. when an undo brings back a node purged from SQLite: its changes are saved again from then on. */
+  /**
+   * Saves a node now, e.g. when an undo brings back a node purged from SQLite: its changes are saved again from then on.
+   * It never rejects: a write that fails is told once and tried again until it lands (`./keepSaving.ts`).
+   */
   persist: (id: string) => Promise<void>;
   /**
    * A node removed from the canvas: kept in memory for an undo, but none of its changes is saved until `persist`
@@ -75,24 +76,21 @@ export function createNodesStore() {
       return saveNode(id, record.workspaceId, record.kind, JSON.stringify(record.payload));
     };
 
+    /** Saves it, and again by itself until it lands: a refused write is told once, and never left at that. */
+    const keep = (id: string) => keepSaving(`node:${id}`, () => write(id) ?? Promise.resolve());
+
     const saveLater = (id: string) => {
       let save = pendingSaves.get(id);
       if (!save) {
-        // The timer drops the result: a refused save must reach the user, not the console as an unhandled rejection.
-        save = debounce(() => {
-          const written = write(id);
-          written?.catch((error: unknown) => toastError(messages(storeMessages).saveFailed, { error }));
-          return written;
-        }, SAVE_DELAY_MS);
+        save = debounce(() => keep(id), SAVE_DELAY_MS);
         pendingSaves.set(id, save);
       }
       save();
     };
 
-    const saveNow = async (id: string) => {
+    const saveNow = (id: string) => {
       closed.delete(id);
       pendingSaves.get(id)?.cancel();
-      await write(id);
     };
 
     return {
@@ -110,7 +108,9 @@ export function createNodesStore() {
 
       create: async (id, record) => {
         set((s) => ({ nodes: { ...s.nodes, [id]: record } }));
-        await saveNow(id);
+        // A card that cannot be written is not placed: its caller says so.
+        saveNow(id);
+        await write(id);
       },
 
       update: (id, patch) => {
@@ -121,11 +121,15 @@ export function createNodesStore() {
         if (!closed.has(id)) saveLater(id);
       },
 
-      persist: saveNow,
+      persist: async (id) => {
+        saveNow(id);
+        await keep(id);
+      },
 
       close: (id) => {
         closed.add(id);
         pendingSaves.get(id)?.cancel();
+        forgetSaving(`node:${id}`);
         closeListeners.forEach((listener) => listener(id));
       },
 
@@ -142,7 +146,9 @@ export function createNodesStore() {
           pendingSaves.get(id)?.cancel();
           pendingSaves.delete(id);
           closed.delete(id);
+          forgetSaving(`node:${id}`);
         }
+        forgetSaving(`scene:${workspaceId}`);
         set((s) => ({ nodes: Object.fromEntries(Object.entries(s.nodes).filter(([id]) => !ids.includes(id))) }));
         return ids;
       },

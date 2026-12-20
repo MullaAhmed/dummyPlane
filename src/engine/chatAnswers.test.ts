@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { messages } from "@/i18n";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
-import { answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "./chatAnswers";
+import { answerApproval, answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "./chatAnswers";
 import { answerChat, closeChat, openChat, sendDraft, stopChat } from "./chatSession";
 import { chatOf, chatStore } from "./chatStore";
 import { rewindable, waitingOn } from "./chatView";
 import { EngineCallError } from "./connection";
+import { engineMessages } from "./messages";
+import { pendingApprovals } from "./reducer";
 import { FakeConnection } from "./ported/fakeConnection";
 import { superviseEngine, type EngineSupervisor } from "./supervisor";
 
@@ -17,7 +20,7 @@ vi.mock("./link", () => ({
     return mocks.link;
   },
 }));
-vi.mock("./engine", () => ({ ensureProject: () => Promise.resolve("project-1"), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
+vi.mock("./engine", () => ({ ensureKit: () => Promise.resolve(), ensureProject: () => Promise.resolve("project-1"), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
 vi.mock("@/ipc/engine", () => ({ engineBindChat: () => Promise.resolve(), engineUnbindChat: () => Promise.resolve(), engineStart: vi.fn() }));
 
 const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: "claude-sonnet-5-5" } } as unknown as TerminalPayload;
@@ -95,6 +98,56 @@ describe("what a chat waits on the person for", () => {
       ["runtime-request.respond", "r2", "decline"],
       ["message.dispatch", undefined, undefined],
     ]);
+  });
+});
+
+describe("Allow or Deny with the engine away", () => {
+  /** A link that is lost by hand, and comes back to a connection of its own when `back` is called. */
+  async function lost() {
+    let back: () => void = () => undefined;
+    let next = connection;
+    mocks.link = superviseEngine({ connect: () => Promise.resolve(next), probe: () => Promise.resolve(), isBlocked: () => false });
+    await open({ runs: [run(1, "running")], runtimeRequests: [approval("r1")] });
+    const again = new FakeConnection();
+    const waiting = new Promise<FakeConnection>((resolve) => (back = () => resolve(again)));
+    const link = mocks.link as EngineSupervisor;
+    next = waiting as unknown as FakeConnection;
+    connection.lose("gone");
+    return {
+      link,
+      async returns(projection: object) {
+        back();
+        await vi.waitFor(() => expect(again.streams).toHaveLength(1), 3000);
+        again.streams[0].give({ kind: "snapshot", snapshotSequence: 20, projection: { thread: thread(), ...projection } });
+        await vi.waitFor(() => expect(chatStore.getState().links.n1).toEqual({ state: "ready" }));
+        return again;
+      },
+    };
+  }
+  const t = () => messages(engineMessages).approval;
+
+  it("says it is not connected, keeps the request, and then that the agent still waits", async () => {
+    const away = await lost();
+    await expect(answerApproval("n1", "r1", "accept")).resolves.toBe(false);
+    expect(chatOf("n1").errors).toEqual([t().away]);
+    expect(pendingApprovals(chatOf("n1")).map((one) => one.id)).toEqual(["r1"]);
+    await away.returns({ runs: [run(1, "running")], runtimeRequests: [approval("r1")] });
+    expect(chatOf("n1").errors).toEqual([t().stillWaits]);
+    await expect(answerApproval("n1", "r1", "accept")).resolves.toBe(true);
+  });
+
+  it("says the request lapsed when the engine no longer waits for it", async () => {
+    const away = await lost();
+    await answerApproval("n1", "r1", "decline");
+    await away.returns({ runs: [run(1, "interrupted")], runtimeRequests: [approval("r1", { status: "expired" })] });
+    expect(chatOf("n1").errors).toEqual([t().lapsed]);
+  });
+
+  it("says nothing more of a request that was answered for them meanwhile", async () => {
+    const away = await lost();
+    await answerApproval("n1", "r1", "accept");
+    await away.returns({ runs: [run(1, "running")], runtimeRequests: [approval("r1", { status: "resolved", decision: "accept" })] });
+    expect(chatOf("n1").errors).toEqual([]);
   });
 });
 

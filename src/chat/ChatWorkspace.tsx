@@ -20,6 +20,7 @@ import { BesideButtons, ChatBeside, useOpenPane } from "./beside/ChatBeside";
 import { ChatView, type ChatDetails } from "./ChatView";
 import { askFresh } from "@/worktrees/fresh/freshStore";
 import { chatViewStore, closeChatView, openChatView, showOnCanvas, useChatView } from "./chatViewStore";
+import { UnlessDamaged } from "./Damaged";
 import { chatWord } from "./chatWord";
 import { ChatList } from "./list/ChatList";
 import { chatListMessages } from "./list/messages";
@@ -97,16 +98,18 @@ function NoChat({ menu }: { menu: ReactNode }) {
   return (
     <section data-chat-view="" aria-label={t.title} className="dp-glass-strong flex h-full flex-col rounded-xl">
       <header className="flex h-12 shrink-0 items-center justify-end px-2">{menu}</header>
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 pb-12">
-        <p className="text-(length:--text-ui) text-dp-text-2">{t.pick}</p>
-        <Button type="button" size="sm" onClick={() => void startChat()}>
-          <Plus aria-hidden />
-          {t.newChat}
-        </Button>
-        <Button type="button" size="sm" variant="ghost" className="text-dp-text-2" onClick={askFresh}>
-          {t.newWorktreeChat}
-        </Button>
-      </div>
+      <UnlessDamaged>
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 pb-12">
+          <p className="text-(length:--text-ui) text-dp-text-2">{t.pick}</p>
+          <Button type="button" size="sm" onClick={() => void startChat()}>
+            <Plus aria-hidden />
+            {t.newChat}
+          </Button>
+          <Button type="button" size="sm" variant="ghost" className="text-dp-text-2" onClick={askFresh}>
+            {t.newWorktreeChat}
+          </Button>
+        </div>
+      </UnlessDamaged>
     </section>
   );
 }

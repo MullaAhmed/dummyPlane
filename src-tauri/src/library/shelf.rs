@@ -11,7 +11,9 @@ use serde_json::Value;
 use super::file::Content;
 use super::fingerprint::{self, Part, What};
 use super::parts::{self, At, Body, Found};
+use super::setup::Piece;
 use super::share::{self, Need, NeedKind};
+use super::waiting::Approval;
 use super::{Held, HeldWhy, ItemRef, Kind, shared_id};
 use crate::agents::extensions::{ClaudeExtensions, ExtensionItem};
 
@@ -61,6 +63,11 @@ pub struct Item {
     pub file_digest: Option<String>,
     /// A plugin's version on this PC; none when it is not installed.
     pub installed: Option<String>,
+    /// What an approval of it keeps: all it covers, the items it names included.
+    #[serde(skip)]
+    pub pieces: Vec<Piece>,
+    /// Whether the user approved it as it stands; none while it is held. Said by whoever knows the approvals.
+    pub approval: Option<Approval>,
 }
 
 impl Item {
@@ -96,6 +103,7 @@ struct Read {
     names: Vec<ItemRef>,
     missing: Vec<ItemRef>,
     fingerprint: String,
+    pieces: Vec<Piece>,
 }
 
 impl<'a> Shelf<'a> {
@@ -137,6 +145,8 @@ impl<'a> Shelf<'a> {
             content: Value::Null,
             file_digest: self.file_digest(kind, key),
             installed: None,
+            pieces: Vec::new(),
+            approval: None,
         };
         let read = match read {
             Ok(read) => read,
@@ -185,6 +195,7 @@ impl<'a> Shelf<'a> {
             .collect();
         item.missing_items = read.missing;
         item.fingerprint = Some(read.fingerprint);
+        item.pieces = read.pieces;
         item.parts = read.found.parts;
         Some(item)
     }
@@ -214,6 +225,11 @@ impl<'a> Shelf<'a> {
     fn with(&self, item: &ItemRef, mut found: Found) -> Result<Read, Held> {
         let mut names: Vec<ItemRef> = Vec::new();
         let mut missing: Vec<ItemRef> = Vec::new();
+        let mut pieces: Vec<Piece> = found
+            .parts
+            .iter()
+            .flat_map(|part| part.pieces.clone())
+            .collect();
         for named in &found.names {
             match self.read(named.kind, &named.key) {
                 // A preset goes without a skill it names and lacks, as one of the user's own does. A fleet type does not go
@@ -228,7 +244,9 @@ impl<'a> Shelf<'a> {
                         path: Some(named.kind.path(&named.key)),
                         digest: read.fingerprint,
                         files: Vec::new(),
+                        pieces: Vec::new(),
                     });
+                    pieces.extend(read.pieces);
                     names.push(named.clone());
                     names.extend(read.names);
                     missing.extend(read.missing);
@@ -240,11 +258,14 @@ impl<'a> Shelf<'a> {
         names.dedup();
         missing.sort();
         missing.dedup();
+        pieces.sort();
+        pieces.dedup();
         Ok(Read {
             fingerprint: fingerprint::of(item.kind, &item.key, &found.parts),
             found,
             names,
             missing,
+            pieces,
         })
     }
 }

@@ -1,0 +1,72 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { approve, startWithout } from "./approve";
+import { setupMessages } from "./setupMessages";
+import { placeKey, useSetup } from "./setupStore";
+import type { SetupWaiting, SetupWaits } from "./types";
+
+const call = vi.hoisted(() => vi.fn());
+vi.mock("@/ipc/invoke", () => ({ call }));
+
+const waits = (id: string, over: Partial<SetupWaits> = {}): SetupWaits => ({
+  id,
+  what: "skill",
+  name: id,
+  runs: false,
+  programs: ["claude"],
+  path: `.claude/skills/${id}`,
+  shown: null,
+  fingerprint: `of ${id}`,
+  held: null,
+  change: "new",
+  declined: false,
+  files: [],
+  ...over,
+});
+const waiting = (...list: SetupWaits[]): SetupWaiting => ({ waits: list, ask: list.length > 0, fault: false, subfolders: true });
+
+beforeEach(() => {
+  call.mockReset();
+  useSetup.setState({ byPlace: {} });
+});
+
+describe("a decision of the user's", () => {
+  it("sends each thing with the fingerprint it was shown with, and leaves out what cannot be compared", async () => {
+    call.mockResolvedValue({ status: "done", saved: true, now: waiting() });
+    await approve("p1", { folder: "C:/w", program: "codex" }, [waits("a"), waits("b", { fingerprint: null, held: { why: "tooBig", subject: "b" } })]);
+    expect(call).toHaveBeenCalledExactlyOnceWith("library_approve", { projectId: "p1", folder: "C:/w", program: "codex", chosen: [{ id: "a", fingerprint: "of a" }] });
+  });
+
+  it("shows what is there after it, whatever an older read still answers", async () => {
+    let late!: (value: SetupWaiting) => void;
+    call.mockReturnValueOnce(new Promise((resolve) => (late = resolve)));
+    const reading = useSetup.getState().load("p1");
+    call.mockResolvedValueOnce({ status: "done", saved: true, now: waiting() });
+    await useSetup.getState().decide(startWithout, "p1", {}, [waits("a")]);
+    late(waiting(waits("a")));
+    await reading;
+    expect(useSetup.getState().byPlace[placeKey("p1")]).toEqual({ status: "ready", waiting: waiting() });
+  });
+
+  it("keeps the last list when a read fails", async () => {
+    call.mockResolvedValueOnce(waiting(waits("a")));
+    await useSetup.getState().load("p1");
+    call.mockRejectedValueOnce(new Error("no"));
+    await useSetup.getState().load("p1");
+    expect(useSetup.getState().byPlace[placeKey("p1")]).toMatchObject({ status: "error", waiting: waiting(waits("a")) });
+  });
+});
+
+describe("its words", () => {
+  it("say a looser mode as what it means", () => {
+    expect(setupMessages.line(waits("x", { what: "mode", name: "bypassPermissions" }))).toBe("Agents here would no longer ask");
+    expect(setupMessages.line(waits("x", { what: "hook", name: "SessionStart" }))).toBe("Hook SessionStart is new");
+    expect(setupMessages.line(waits("review", { change: "changed" }))).toBe("Skill review changed");
+  });
+
+  it("say where it came from with what git knows", () => {
+    const commit = { hash: "4f1c2d", subject: "Add checks", author: "Robin" };
+    expect(setupMessages.origin({ commit, uncommitted: 1 })).toBe('From commit 4f1c2d, "Add checks", by Robin. 1 file is not committed.');
+    expect(setupMessages.origin({ commit: null, uncommitted: 2 })).toBe("2 files are not committed.");
+    expect(setupMessages.origin({ commit: null, uncommitted: 0 })).toBe("");
+  });
+});

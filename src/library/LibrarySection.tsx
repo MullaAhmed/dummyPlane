@@ -24,6 +24,10 @@ import { previewShare } from "./ipc";
 import { ItemPage } from "./ItemPage";
 import { libraryMessages } from "./messages";
 import { ofKind, sharedAs } from "./own";
+import { STARTS_HOLD_BACK } from "./setup/holds";
+import { WaitingPage } from "./setup/WaitingPage";
+import { setupMessages } from "./setupMessages";
+import { placeKey, useSetup, type SetupEntry } from "./setupStore";
 import { ShareDialog, type Sharing } from "./ShareDialog";
 import { useLibrary } from "./store";
 import { LIBRARY_KINDS, type LibraryItem } from "./types";
@@ -31,9 +35,15 @@ import { myFleets, myPlugins, myPresets, rowLine, toShare, type Mine, type Plugi
 
 /*
  * Settings › Library (docs/design/library.md): what the project's people share as its files, down the left, one item's
- * page on the right. Only the person's own clicks share, take out and export. Nothing here uses an item: that waits for
- * approval, which is not built.
+ * page on the right. First, what of the project's setup waits for the person's approval. Only their own clicks approve,
+ * share, take out and export. Nothing here uses an item yet.
  */
+
+/** The row of what waits, beside the items' ids. */
+const WAITING = "waiting";
+
+/** What waits, as long as no start asks for approval. */
+const NOTHING_WAITS: SetupEntry = { status: "ready", waiting: { waits: [], ask: false, fault: false, subfolders: true } };
 
 export default function LibrarySection() {
   const t = useMessages(libraryMessages);
@@ -77,7 +87,12 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
   const [sharing, setSharing] = useState<Sharing | null>(null);
   const [exporting, setExporting] = useState(false);
 
-  const read = useCallback(() => void load(projectId, configDir), [load, projectId, configDir]);
+  const setup = useSetup((s) => (STARTS_HOLD_BACK ? s.byPlace[placeKey(projectId)] : NOTHING_WAITS));
+  const loadSetup = useSetup((s) => s.load);
+  const read = useCallback(() => {
+    void load(projectId, configDir);
+    if (STARTS_HOLD_BACK) void loadSetup(projectId);
+  }, [load, loadSetup, projectId, configDir]);
   // Files that git, an editor or an agent may change at any time: read when the section opens and when the window is back.
   useEffect(() => {
     read();
@@ -96,9 +111,14 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
   }, [presets, fleets, plugins.read]);
 
   const problem = entry?.status === "error" ? { title: t.readFailed, next: t.readNext, error: entry.error, action: { label: t.retry, onClick: read } } : null;
-  if (!items) return problem ? <InlineProblem {...problem} /> : <EmptyState grace>{t.reading}</EmptyState>;
+  const waiting = setup?.waiting;
+  // Both are read before the first row is chosen: what waits would take an item's place under the person's eyes.
+  if (!items || !setup || (setup.status === "loading" && !waiting)) return problem && !items ? <InlineProblem {...problem} /> : <EmptyState grace>{t.reading}</EmptyState>;
 
-  const shown = items.find((item) => item.id === chosen) ?? firstOf(items);
+  const waits = waiting && waiting.waits.length > 0 ? waiting : null;
+  const picked = items.find((item) => item.id === chosen);
+  const atWaiting = waits !== null && !picked;
+  const shown = atWaiting ? undefined : (picked ?? firstOf(items));
   const share = (mine: Mine) => {
     const own = mine.own([]);
     // The item it would replace as it is shown now: a read on the window's return cannot swap it under the person.
@@ -109,7 +129,8 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
   return (
     <div data-library className="flex min-h-0 flex-1 flex-col">
       {problem && <InlineProblem place="band" {...problem} />}
-      {items.length === 0 ? (
+      {setup.status === "error" && <InlineProblem place="band" title={setupMessages.waitingFailed} error={setup.error} action={{ label: t.retry, onClick: read }} />}
+      {items.length === 0 && !waits ? (
         <EmptyPane icon={LibraryIcon} title={t.empty} data-library-empty="" actions={menu}>
           {t.what}
         </EmptyPane>
@@ -117,7 +138,7 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
         <div className="@container flex min-h-0 flex-1">
           <div className={SIDE_LIST}>
             <div className="flex shrink-0 flex-col p-2">{menu}</div>
-            <ItemRows items={items} chosen={shown?.id ?? null} onChoose={setChosen} />
+            <ItemRows items={items} waiting={waits?.waits.length ?? 0} chosen={atWaiting ? WAITING : (shown?.id ?? null)} onChoose={setChosen} />
             <div className="shrink-0 border-t border-dp-line p-2">
               <Button type="button" variant="ghost" size="sm" data-library-export onClick={() => setExporting(true)} className="w-full justify-start text-dp-text-2 hover:text-dp-text">
                 {t.export}
@@ -125,6 +146,7 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
             </div>
           </div>
           <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+            {atWaiting && <WaitingPage projectId={projectId} waiting={waits} />}
             {shown && <ItemPage key={shown.id} projectId={projectId} item={shown} items={items} onChoose={setChosen} />}
           </div>
         </div>
@@ -138,10 +160,21 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
 /** The first row of the list, as it is drawn: by kind, in the kinds' order. */
 const firstOf = (items: readonly LibraryItem[]): LibraryItem | undefined => LIBRARY_KINDS.flatMap<LibraryItem>((kind) => ofKind(items, kind))[0];
 
-function ItemRows({ items, chosen, onChoose }: { items: readonly LibraryItem[]; chosen: string | null; onChoose: (id: string) => void }) {
+function ItemRows({ items, waiting, chosen, onChoose }: { items: readonly LibraryItem[]; waiting: number; chosen: string | null; onChoose: (id: string) => void }) {
   const t = useMessages(libraryMessages);
   return (
     <nav aria-label={t.listLabel} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      {waiting > 0 && (
+        <ListRow
+          chosen={chosen === WAITING}
+          aria-current={chosen === WAITING ? "true" : undefined}
+          name={setupMessages.waiting}
+          nameAside={<span className="font-mono text-xs text-dp-text-2 tabular-nums">{waiting}</span>}
+          summary={setupMessages.waitingRow}
+          data-waiting-row=""
+          onClick={() => onChoose(WAITING)}
+        />
+      )}
       {LIBRARY_KINDS.map((kind) => {
         const list = ofKind(items, kind);
         if (list.length === 0) return null;
