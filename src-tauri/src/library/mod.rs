@@ -2,18 +2,30 @@
 //! as files of the project.
 //!
 //! It lists them (`shelf`), says what each would run or read as one fingerprint (`fingerprint`, over what `parts` finds),
-//! makes the files (`file`, `share`) and exports them (`bundle`). It puts nothing in use: what somebody else wrote does
-//! nothing until the user approved that very version, and approval is not built yet.
+//! makes the files (`file`, `share`) and exports them (`bundle`). Beside it, what the agents' programs load of the project
+//! by themselves (`setup`, its settings one by one in `settings`).
+//!
+//! What somebody else wrote does nothing until the user approved that very version: `waiting` says what waits and takes the
+//! approval, `approvals` keeps it, `before` is the first day and `made` what the user saves in this app.
 
 pub mod acts;
+pub mod approvals;
+pub mod before;
 pub mod bundle;
 pub mod file;
 pub mod fingerprint;
+pub mod made;
+pub mod origin;
 pub mod parts;
 pub mod secrets;
+pub mod settings;
+pub mod setup;
 pub mod share;
 pub mod shelf;
+pub mod waiting;
 
+#[cfg(test)]
+mod approval_tests;
 #[cfg(test)]
 mod tests;
 

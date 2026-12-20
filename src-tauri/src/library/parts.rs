@@ -8,6 +8,8 @@ use serde_json::Value;
 
 use super::file::{self, Content, PresetFile};
 use super::fingerprint::{self, MAX_BYTES, Part, What};
+use super::settings::canonical;
+use super::setup::Piece;
 use super::{Held, HeldWhy, ItemRef, Kind};
 use crate::agents::extensions::front_matter;
 use crate::{notes, skills};
@@ -130,6 +132,7 @@ fn skill(dir: &Path, key: &str, shown: &str) -> Result<Found, Held> {
             name: key.to_string(),
             path: Some(shown.to_string()),
             digest: folder.digest(),
+            pieces: folder.pieces(shown),
             files: folder.files.into_iter().map(|(file, _)| file).collect(),
         }],
         body: Body::Skill(text),
@@ -144,8 +147,9 @@ fn from_file(kind: Kind, key: &str, path: &Path, shown: &str, at: &At) -> Result
         what: What::Item,
         name: key.to_string(),
         path: Some(shown.to_string()),
-        digest: fingerprint::sha256(&bytes),
+        digest: fingerprint::content(&bytes),
         files: Vec::new(),
+        pieces: vec![whole(shown, fingerprint::content(&bytes))],
     }];
     let names = named_by(&content);
     match &content {
@@ -194,12 +198,27 @@ const OWN_SKILL: &str = "dummyplane:";
 const SKILLS_DIR: &str = "@skills-dir";
 
 pub fn plugin_part(id: &str, version: &str) -> Part {
+    let digest = fingerprint::sha256(version.as_bytes());
     Part {
         what: What::Plugin,
         name: id.to_string(),
         path: None,
-        digest: fingerprint::sha256(version.as_bytes()),
         files: Vec::new(),
+        pieces: vec![Piece {
+            // No file of the project: no path can be empty.
+            path: String::new(),
+            entry: format!("plugin:{id}"),
+            digest: digest.clone(),
+        }],
+        digest,
+    }
+}
+
+fn whole(path: &str, digest: String) -> Piece {
+    Piece {
+        path: path.to_string(),
+        entry: String::new(),
+        digest,
     }
 }
 
@@ -260,6 +279,7 @@ impl Repo {
             what,
             name: name.to_string(),
             digest: folder.digest(),
+            pieces: folder.pieces(&shown),
             files: folder.files.into_iter().map(|(file, _)| file).collect(),
             path: Some(shown),
         })
@@ -268,10 +288,12 @@ impl Repo {
     fn file_part(&self, what: What, name: &str, path: &Path) -> Result<Part, Held> {
         self.inside(path)?;
         let shown = self.shown(path);
+        let digest = fingerprint::file(path, &shown)?;
         Ok(Part {
             what,
             name: name.to_string(),
-            digest: fingerprint::file(path, &shown)?,
+            pieces: vec![whole(&shown, digest.clone())],
+            digest,
             path: Some(shown),
             files: Vec::new(),
         })
@@ -470,16 +492,22 @@ fn servers(repo: &Repo, names: &[String]) -> Result<Vec<Part>, Held> {
             continue;
         };
         for name in names {
-            let Some((_, server)) = entries.iter().find(|(key, _)| same(key, name)) else {
+            let Some((key, server)) = entries.iter().find(|(key, _)| same(key, name)) else {
                 continue;
             };
+            // As JSON says it, without the spaces it was written with.
+            let digest = fingerprint::sha256(canonical(server).as_bytes());
             parts.push(Part {
                 what: What::Server,
                 name: name.clone(),
                 path: Some(shown.clone()),
-                // As JSON says it, without the spaces it was written with.
-                digest: fingerprint::sha256(server.to_string().as_bytes()),
                 files: Vec::new(),
+                pieces: vec![Piece {
+                    path: shown.clone(),
+                    entry: format!("mcpServers.{key}"),
+                    digest: digest.clone(),
+                }],
+                digest,
             });
             let command = server.get("command").and_then(Value::as_str);
             let args = server.get("args").and_then(Value::as_array);
