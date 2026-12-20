@@ -30,7 +30,7 @@ function useCounted() {
 }
 
 /**
- * The counts of the workspace on screen: the rail's waiting pip and the title bar's Working count read the same
+ * The counts of the workspace on screen: the title bar's Working count reads these
  * numbers. The Agents dropdown's filters count more: every canvas of the open project (sessionsView.ts). Fleets and
  * Managers count like any agent, only while they work or wait; plain shells and agents that exited never.
  */

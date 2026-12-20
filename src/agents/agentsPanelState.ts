@@ -58,7 +58,7 @@ export function setAgentsPanel(open: boolean) {
 }
 
 /**
- * A work window (the review panel, the git window, Code Studio, Notes) came up: an open panel folds to its rail badge
+ * A work window (the review panel, the git window, Code Studio, Notes) came up: an open panel folds
  * and remembers to come back. Not saved: the saved setting stays what the person chose.
  */
 export function holdAgentsPanel() {
