@@ -66,7 +66,7 @@ pub fn pack_skill(project: &Path, key: &str) -> Result<(Packed, Notes), Held> {
         let bytes =
             fingerprint::read_within(&dir.join(&path), &format!("{shown}/{path}"), MAX_BYTES)?;
         // What was checked is what is packed.
-        if fingerprint::sha256(&bytes) != digest {
+        if fingerprint::content(&bytes) != digest {
             return Err(unreadable());
         }
         let (text, base64) = match String::from_utf8(bytes) {

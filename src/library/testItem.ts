@@ -19,5 +19,6 @@ export const libraryItem = (kind: LibraryKind, key: string, over: Partial<Librar
     content: null,
     fileDigest: kind === "skill" ? null : "d".repeat(64),
     installed: null,
+    approval: "approved",
     ...over,
   }) as LibraryItem;

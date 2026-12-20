@@ -180,6 +180,7 @@ fn every_field_of_a_part_counts_and_their_order_does_not() {
         path: path.map(String::from),
         digest: digest.into(),
         files: vec![],
+        pieces: vec![],
     };
     let a = part(What::Skill, "ab", Some("c"), "d1");
     let b = part(What::Subagent, "b", None, "d2");
@@ -879,6 +880,7 @@ fn the_interface_gets_these_names() {
     assert_eq!(
         names(&item),
         [
+            "approval",
             "content",
             "description",
             "fileDigest",
@@ -1385,8 +1387,8 @@ fn an_item_of_an_export_that_would_not_read_is_held() {
 
 // ---------------------------------------------------------------- nothing is put in use
 
-/// Until the user can approve, what is shared is only listed, shared and exported: no launch, agent tool or mission may
-/// read it, and no file is brought in. The commands that show it are the module's only callers.
+/// What is shared is only listed, shared, exported and approved: no launch, agent tool or mission may read it or approve
+/// anything, and no file is brought in. The commands of the user's own screens are the module's only callers.
 #[test]
 fn nothing_but_its_own_commands_uses_the_library() {
     fn sources(dir: &Path, found: &mut Vec<(String, String)>) {
@@ -1413,9 +1415,22 @@ fn nothing_but_its_own_commands_uses_the_library() {
         .map(|(name, _)| name.as_str())
         .collect();
     users.sort_unstable();
-    assert_eq!(users, ["commands/library.rs", "lib.rs"]);
+    assert_eq!(
+        users,
+        ["commands/approval.rs", "commands/library.rs", "lib.rs"]
+    );
     let (_, wiring) = all.iter().find(|(name, _)| name == "lib.rs").unwrap();
     for line in wiring.lines().filter(|line| line.contains("library::")) {
-        assert!(line.trim().starts_with("commands::library::"), "{line}");
+        // At its start the app only reads what was approved, and settles the first day.
+        let known = [
+            "commands::library::",
+            "app.manage(library::approvals::Approvals::default());",
+            "app.state::<library::approvals::Approvals>(),",
+            "library::before::settle_all(&approvals, &db);",
+        ];
+        assert!(
+            known.iter().any(|one| line.trim().starts_with(one)),
+            "{line}"
+        );
     }
 }

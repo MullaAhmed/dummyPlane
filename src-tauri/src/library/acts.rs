@@ -192,7 +192,7 @@ pub fn export(project: &Path, chosen: &Chosen, installed: Installed) -> Result<E
         let text = fingerprint::read_within(&project.join(&path), &path, fingerprint::MAX_BYTES)
             .ok()
             .filter(|bytes| {
-                let digest = fingerprint::sha256(bytes);
+                let digest = fingerprint::content(bytes);
                 found
                     .parts
                     .iter()

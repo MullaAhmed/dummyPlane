@@ -17,7 +17,9 @@ import { FleetAgentDialog } from "@/fleet/FleetAgentDialog";
 import { QuietBoundary } from "@/components/ErrorBoundary";
 import { HINT_DELAY_MS, TooltipProvider } from "@/components/ui/tooltip";
 import { HomeScreen } from "@/home/HomeScreen";
+import { userActs } from "@/library/mine";
 import { SettingsHost } from "@/settings/SettingsPage";
+import { UserActs } from "@/settings/userActs";
 import { AppToaster } from "@/shell/AppToaster";
 import { ProjectView } from "@/shell/ProjectView";
 import { StatusScreen } from "@/shell/StatusScreen";
@@ -78,14 +80,17 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={HINT_DELAY_MS}>
-      {/* Settings opens from Home too, as its floating page: no setting waits for a project (the per-repo ones say so). */}
-      {view === "home" && (
-        <>
-          <HomeScreen />
-          <SettingsHost home />
-        </>
-      )}
-      {view === "project" && <ProjectView />}
+      {/* What the user changes in Settings is theirs: given here, where no agent tool leads (`UserActs`). */}
+      <UserActs value={userActs}>
+        {/* Settings opens from Home too, as its floating page: no setting waits for a project (the per-repo ones say so). */}
+        {view === "home" && (
+          <>
+            <HomeScreen />
+            <SettingsHost home />
+          </>
+        )}
+        {view === "project" && <ProjectView />}
+      </UserActs>
       {view === "loading" && <StatusScreen message={t.loading} />}
       {view === "error" && <StatusScreen failed message={t.startFailed} detail={errorDetail(error)} />}
       {/* A dialog that failed once shows nothing; it tries again the next time it is asked for (its key changes). */}
