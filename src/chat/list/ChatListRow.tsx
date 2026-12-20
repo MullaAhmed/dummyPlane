@@ -51,6 +51,7 @@ export function ChatListRow({ row, shown, picking, picked, press, pick, namesGro
   const Rest = chat.archivedAt ? Archive : snoozed ? Moon : chat.settled && chat.pinnedAt === null ? CircleCheck : null;
   const title = titleOf(chat);
   const pull = shown.pulls?.[chat.id];
+  const where = namesGroup && chat.group ? chat.group.name : card?.column;
   const items = shown.menuOf([chat.id]);
   const quick = items.filter((item) => QUICK.includes(item.id) && item.disabled === null);
   const snooze = items.find((item) => item.id === "snooze" && item.disabled === null);
@@ -107,9 +108,10 @@ export function ChatListRow({ row, shown, picking, picked, press, pick, namesGro
               <span className={cn("ml-auto flex shrink-0 items-center gap-2", aside)}>
                 {pull && <PullMark pull={pull} word />}
                 {(card?.column || (namesGroup && chat.group)) && (
-                  <span className={cn("flex items-center gap-1", pull ? "max-w-20" : "max-w-32")}>
+                  // Beside a pull request the mark keeps its name to itself: the row's state is read first, and must fit.
+                  <span title={pull ? where : undefined} className="flex max-w-32 items-center gap-1">
                     {namesGroup && chat.group ? <Layers aria-hidden className="size-3 shrink-0" /> : <SquareKanban aria-hidden className="size-3 shrink-0" />}
-                    <span className="truncate">{namesGroup && chat.group ? chat.group.name : card?.column}</span>
+                    <span className={pull ? "sr-only" : "truncate"}>{where}</span>
                   </span>
                 )}
               </span>
