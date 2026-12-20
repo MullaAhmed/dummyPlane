@@ -179,15 +179,16 @@ export interface Elsewhere {
 const RANK: Record<PanelAgent["state"], number> = { waiting: 0, working: 1, active: 2, idle: 3, stopped: 4 };
 
 /**
- * The other projects with an active agent, and every agent of theirs in memory. An agent's process starts only from its
- * terminal on screen, so every one that runs anywhere is known: a project not opened this run has none.
+ * The other projects with an active agent, and their running agents. An agent's process starts only from its terminal on
+ * screen, so every one that runs anywhere is known: a project not opened this run has none. A stopped one may not be in
+ * memory (only the canvases read this run are): none is listed, or the figures would change with the tabs visited.
  */
 export function elsewhereProjects(input: ElsewhereInput): Elsewhere {
   const { nodes, isClosed, projectOf, filter } = input;
   const query = folded(input.query.trim());
   const has = (text: string | undefined) => query === "" || (text !== undefined && folded(text).includes(query));
   const openTabs = new Set(input.workspaces.map((w) => w.id));
-  const byProject = new Map<string, [string, NodeRecord][]>();
+  const byProject = new Map<string, Omit<SessionRow, "workspaceName">[]>();
   const unplaced: Elsewhere["unplaced"] = [];
   for (const [id, record] of Object.entries(nodes)) {
     const { workspaceId } = record;
@@ -195,8 +196,10 @@ export function elsewhereProjects(input: ElsewhereInput): Elsewhere {
     const projectId = projectOf[workspaceId];
     // The open project's, a tab of its still being read included.
     if (projectId !== undefined && projectId === input.openProjectId) continue;
+    const agent = readAgent(id, record, input);
+    if (agent.state === "stopped") continue;
     if (projectId === undefined) unplaced.push({ id, workspaceId, projectId: null });
-    else byProject.set(projectId, [...(byProject.get(projectId) ?? []), [id, record]]);
+    else byProject.set(projectId, [...(byProject.get(projectId) ?? []), { ...agent, workspaceId, fleet: record.kind === "fleet" }]);
   }
   const projects: ElsewhereProject[] = [];
   const everyone: SessionRow[] = [];
@@ -204,11 +207,11 @@ export function elsewhereProjects(input: ElsewhereInput): Elsewhere {
   for (const project of input.projects) {
     const own = byProject.get(project.id);
     if (!own) continue;
-    const live = tallyAgents(own.map(([id]) => id), nodes, input.statuses, input.activities).active;
+    const live = tallyAgents(own.map((r) => r.id), nodes, input.statuses, input.activities).active;
     if (live === 0) continue;
     active += live;
     // Its canvases go unnamed: another project's tabs are not read, the project's name stands for them.
-    const rows = own.map(([id, record]): SessionRow => ({ ...readAgent(id, record, input), workspaceId: record.workspaceId, workspaceName: project.name, fleet: record.kind === "fleet" }));
+    const rows = own.map((r): SessionRow => ({ ...r, workspaceName: project.name }));
     everyone.push(...rows);
     const shown = rows.filter((r) => inFilter(r, filter) && (has(project.name) || has(r.name) || has(AGENTS[r.agent]?.label)));
     if (shown.length > 0) projects.push({ id: project.id, name: project.name, rows: shown.sort((a, b) => RANK[a.state] - RANK[b.state] || a.name.localeCompare(b.name)) });

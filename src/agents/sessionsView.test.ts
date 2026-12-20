@@ -217,15 +217,15 @@ describe("elsewhereProjects", () => {
     });
   const listedRows = (e: ReturnType<typeof elsewhereProjects>) => e.projects.map((p) => [p.id, names(p.rows)]);
 
-  it("lists each other project with an active agent, in the picker's order, with all its agents: waiting, working, then at rest and stopped", () => {
+  it("lists each other project with an active agent, in the picker's order, with its running agents, none stopped: waiting, working, then at rest", () => {
     const e = elsewhere();
     expect(listedRows(e)).toEqual([
       ["p3", ["Gus"]],
-      ["p2", ["Fay", "Eve", "Console", "Ida", "Old"]],
+      ["p2", ["Fay", "Eve", "Console", "Ida"]],
     ]);
     // The same figures as the first tab's, over those projects: the console is under All alone, p4 is not counted.
-    expect(e.counts).toEqual({ all: 6, waiting: 1, working: 2, done: 2 });
-    expect([e.active, e.total]).toEqual([4, 6]);
+    expect(e.counts).toEqual({ all: 5, waiting: 1, working: 2, done: 1 });
+    expect([e.active, e.total]).toEqual([4, 5]);
     // Hal's canvas has no known project yet: asked for.
     expect(e.unplaced).toEqual([{ id: "hal", workspaceId: "w11", projectId: null }]);
   });
@@ -235,7 +235,7 @@ describe("elsewhereProjects", () => {
       ["p3", ["Gus"]],
       ["p2", ["Eve"]],
     ]);
-    expect(listedRows(elsewhere({ filter: "done" }))).toEqual([["p2", ["Ida", "Old"]]]);
+    expect(listedRows(elsewhere({ filter: "done" }))).toEqual([["p2", ["Ida"]]]);
     expect(elsewhere({ filter: "done" }).counts).toEqual(elsewhere().counts);
   });
 
@@ -244,9 +244,9 @@ describe("elsewhereProjects", () => {
   });
 
   it("searches the project's name, the agent's and its CLI's, the figures whole", () => {
-    expect(listedRows(elsewhere({ query: "second" }))).toEqual([["p2", ["Fay", "Eve", "Console", "Ida", "Old"]]]);
+    expect(listedRows(elsewhere({ query: "second" }))).toEqual([["p2", ["Fay", "Eve", "Console", "Ida"]]]);
     expect(listedRows(elsewhere({ query: "eve" }))).toEqual([["p2", ["Eve"]]]);
     expect(listedRows(elsewhere({ query: "codex" }))).toEqual([["p3", ["Gus"]]]);
-    expect(elsewhere({ query: "zzz" })).toMatchObject({ projects: [], total: 6 });
+    expect(elsewhere({ query: "zzz" })).toMatchObject({ projects: [], total: 5 });
   });
 });
