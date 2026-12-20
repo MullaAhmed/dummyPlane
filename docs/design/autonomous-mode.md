@@ -138,8 +138,10 @@ Installed at boot beside `installWaitingAlerts`. It hears activity changes and f
   it needs to show that it is another agent"). It stands in the group holding the most of its autonomous agents (a tie
   keeps it where it is, else the group of the agent that needed it, else the first on the canvas; none in a group: it
   stays beside them; never a folded group, a group of groups nor a mission's group), placed so when it opens and moved
-  only when what it answers for changes, never on the user's drag (`src/autonomy/deciderHome.ts`, `homeDecider`); one on
-  a canvas saved before goes there at its first line after the app starts. It is a
+  when what it answers for changes or those agents' groups do (`src/autonomy/deciderHome.ts`, `homeDecider`; the
+  canvas's `createDeciderHomeWatch`, so for a canvas not shown, once it is: until 2026-12-21 a group the agent got later
+  left the Decider outside). The user's hand wins: dragged into a group or out of one, or taken out by "Remove from
+  group", it stays there (`withPutByHand`). It is a
   frame child, so it moves, folds and is arranged with the group, but `memberIds` leaves it out (`deciderIds`,
   `nodesShownIn` in `src/canvas/groups.ts`): it is no worker in counts, `@group`, Pause, Resume, Close, Fleet agents,
   listings or links, and closing the group sets it free where it stands. Its frame's hairline is dotted, as its wires

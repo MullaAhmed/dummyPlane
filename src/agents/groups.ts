@@ -1,6 +1,8 @@
 import { can } from "@/agents/capabilities";
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import { projectOfWorkspace, withDefaultPreset } from "@/agentPresets/launch";
+import { withPutByHand } from "@/autonomy/deciderHome";
+import { isDeciderRecord } from "@/autonomy/roles";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { canvasStore } from "@/canvas/canvasStore";
 import { returnKeyboardToCanvas } from "@/canvas/keyboardFocus";
@@ -365,8 +367,10 @@ export function leftGroup(elements: readonly ExcalidrawElement[], nodeId: string
 /** "Remove from group" of a terminal or a Fleet: see `leftGroup`. One undoable step. */
 export function leaveGroup(nodeId: string) {
   const api = canvasStore.getState().api;
-  const next = api ? leftGroup(api.getSceneElementsIncludingDeleted(), nodeId) : null;
-  if (!api || !next) return;
+  const left = api ? leftGroup(api.getSceneElementsIncludingDeleted(), nodeId) : null;
+  if (!api || !left) return;
+  // A Decider taken out by hand stays out, wherever its agents' group goes (@/autonomy/deciderHome).
+  const next = isDeciderRecord(nodesStore.getState().nodes[nodeId]) ? left.map((e) => (e.id === nodeId ? newElementWith(e, { customData: withPutByHand(e) }) : e)) : left;
   // A group that went with its last agent leaves its nest fitted, or gone, in this step (./nests.ts).
   api.updateScene({ elements: [...withNestsKept(next)], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
   returnKeyboardToCanvas();
