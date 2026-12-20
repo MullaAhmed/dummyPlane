@@ -105,9 +105,9 @@ export const Fleets: Story = {
 /** A Fleet and no agent. */
 export const FleetsOnly: Story = { parameters: panel({ agents: [], groups: [], apply: withFleets }) };
 
-/** The Stopped filter, its chip there only while an agent is stopped. */
-export const StoppedFilter: Story = {
-  parameters: panel({ apply: () => agentsPanelStore.setState({ filter: "stopped" }) }),
+/** The Done filter: who finished, rests, stopped or failed; each row's word still says which. */
+export const DoneFilter: Story = {
+  parameters: panel({ apply: () => agentsPanelStore.setState({ filter: "done" }) }),
 };
 
 /** A group folded: its header keeps the figures. */
