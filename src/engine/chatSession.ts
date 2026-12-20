@@ -16,6 +16,7 @@ import { followStream } from "./follow";
 import { engineGetting } from "./getting";
 import { engineLink } from "./link";
 import { engineMessages } from "./messages";
+import { watchUnheard } from "./unheardCalls";
 import { activeRun, applyItem, emptyChat, holdsMessage, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed, withUnsent, isSettled } from "./reducer";
 import { callCut, confirmed, discard, notArrived, send, sendAgain as again, snapshotCame, type MessageIds, type SentFile, type SentMessage } from "./sentMessages";
 import type { EngineLink } from "./supervisor";
@@ -86,6 +87,8 @@ let watching = false;
 function watchAgents() {
   if (watching) return;
   watching = true;
+  // A chat whose steps run without the guard being asked is stopped.
+  watchUnheard((nodeId) => void stopChat(nodeId));
   engineLink.onChange((link) => {
     if (link.phase === "connected") for (const threadId of toStop.keys()) void tellToStop(threadId);
   });

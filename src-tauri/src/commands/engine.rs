@@ -11,9 +11,12 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
 use crate::agents::chat_kit::{self, Choices, Composed, HeldIn, KitFiles, KitSpec};
+use crate::agents::claude_settings;
 use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits, Missed};
 use crate::agents::engine_fetch::{Depot, Pinned, Progress};
 use crate::agents::extensions::{self, Places};
+use crate::agents::guard_addon;
+use crate::agents::heard_calls::{self, Missed as MissedCalls, Step};
 use crate::agents::mode_gate::Held;
 use crate::agents::{presets, prompts};
 use crate::commands::agents::{self, AgentState};
@@ -138,16 +141,36 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
         .or(spec.choices.as_ref().map(|choices| choices.cwd.as_path()))
         .or(spec.project.as_deref());
     let config_dir = (spec.choices.as_ref()).and_then(|choices| choices.config_dir.as_deref());
-    let limits = folder
-        .and_then(|folder| Places::of(folder, config_dir))
-        .map(|places| places.hook_limits())
+    let places = folder.and_then(|folder| Places::of(folder, config_dir));
+    let limits = places.as_ref().map(Places::hook_limits).unwrap_or_default();
+    let claude = claude_settings::claude_here();
+    // The app's own add-on, for a Claude that knows add-ons with code (and one whose version cannot be read): a
+    // project's code would stand above the guard. Without it the chat starts all the same.
+    let knows = claude.is_none_or(|version| version >= guard_addon::SINCE);
+    let addon = places.as_ref().filter(|_| knows).and_then(|places| {
+        chat_kit::own_kit(kits, spec)
+            .and_then(|kit| guard_addon::write(&kit, "addon", places, &[]))
+            .inspect_err(|err| log::error!("add-on of the kit {} not written: {err}", spec.id()))
+            .ok()
+    });
+    let left_out = (addon.as_ref().zip(places.as_ref()))
+        .map(|(_, places)| guard_addon::project_addons(&places.cwd, &places.config))
         .unwrap_or_default();
+    // Where no add-on can be, its mark is one that is never made: what would ask is refused.
+    let mark = match &addon {
+        Some(addon) => Some(addon.loaded.clone()),
+        None => (!knows).then(|| kits.join("no-add-on")),
+    };
     Ok(Composed {
         prompt: told(app, spec, added.rules.as_deref(), &hold),
         added: added.settings,
         servers: added.servers,
         hold,
         limits,
+        claude,
+        addon: addon.map(|addon| addon.folder),
+        mark,
+        left_out,
     })
 }
 
@@ -203,6 +226,8 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         None if exe_override.is_some() => PathBuf::new(),
         None => return Err(format!("engine-absent: {}", pinned.size / (1024 * 1024))),
     };
+    // Asked once per state of its file, before the chats' settings are written.
+    claude_settings::note_chats_claude(claude_settings::claude_here());
     Ok(Launch {
         engine_dir,
         data_dir,
@@ -418,4 +443,10 @@ mod tests {
                 .starts_with("dummyplane-mcp-bridge")
         );
     }
+}
+
+/// Which of the steps a chat ran the guard was not asked about (`heard_calls`).
+#[tauri::command]
+pub fn engine_missed_calls(steps: Vec<Step>) -> MissedCalls {
+    heard_calls::missed(&steps)
 }

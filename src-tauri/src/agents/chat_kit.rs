@@ -21,10 +21,11 @@ use sha2::{Digest, Sha256};
 
 use super::browser_guard;
 use super::claude_settings::{self, HookLimits};
-use super::delete_guard::GUARDED_TOOLS;
+use super::delete_guard::{self, guard_matcher, own};
 use super::engine_tools;
 use super::extensions::{self, ExtensionChoice, Places};
 use super::extras::{self, ClaudeExtras, Pick};
+use super::guard_addon;
 use super::hooks_server::{ASKED_TOOLS, CHAT_HEADER, manager_hook_url};
 use super::mode_gate;
 use super::presets::{self, Locate, MissingKind, PresetLaunch};
@@ -218,6 +219,14 @@ pub struct Composed {
     pub hold: Hold,
     /// What the user's and the project's files limit their hooks to.
     pub limits: HookLimits,
+    /// The version of the Claude its chats start; none when it could not be read.
+    pub claude: Option<claude_settings::Version>,
+    /// The folder of the app's own add-on written for the kit (`guard_addon`).
+    pub addon: Option<PathBuf>,
+    /// The mark that add-on leaves; one that is never made, for a Claude too old for any.
+    pub mark: Option<PathBuf>,
+    /// The project's add-ons whose code that one leaves out, by name.
+    pub left_out: Vec<String>,
 }
 
 /// A chat's folder where something waits for the user: what it goes without is that folder's, so no other chat takes its kit.
@@ -275,6 +284,8 @@ pub struct KitFiles {
     pub alone_in: Option<String>,
     /// What its chats go without, for their reports (`library::hold`).
     pub without: Option<String>,
+    /// The app's own add-on (`guard_addon`), loaded before the project's skills.
+    pub guard: Option<String>,
     /// One of them may refuse a call.
     pub without_refuses: bool,
     /// The app could not read its own approvals.
@@ -302,6 +313,21 @@ impl KitSpec {
     }
 }
 
+/// What a kit's chats go without: what waits for the user, and the code of a project's add-ons.
+fn without_line(composed: &Composed) -> Option<String> {
+    let addons = (!composed.left_out.is_empty()).then(|| {
+        format!(
+            "the code of the project's add-on {}, which could answer in place of the delete question",
+            composed.left_out.join(", ")
+        )
+    });
+    let said: Vec<String> = [composed.hold.line(), addons]
+        .into_iter()
+        .flatten()
+        .collect();
+    (!said.is_empty()).then(|| said.join("; "))
+}
+
 /// The settings a chat starts with. `added`: a kit's own, of which only denials and switches are taken.
 pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value {
     let url = if manager {
@@ -322,6 +348,7 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
     // gone still answers at once.
     let hook = heard(10);
     let mut deny = engine_tools::denied();
+    deny.extend(own::deny_rules(own::folders()));
     let mut settings = Map::new();
     if let Some(added) = added {
         for key in ADDABLE {
@@ -338,6 +365,10 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
                 deny.push(rule.into());
             }
         }
+    }
+    // The variables that start a Claude without hooks are emptied over whatever a project or a kit sets them to.
+    for mode in claude_settings::HOOKLESS_MODES {
+        settings.entry("env").or_insert_with(|| json!({}))[mode] = json!("");
     }
     // A project's own settings, which an agent can write, would otherwise switch every hook off. It also brings back
     // the hooks the user had turned off that way.
@@ -357,7 +388,7 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
         json!({
             "PreToolUse": [
                 { "matcher": ASKED_TOOLS.join("|"), "hooks": [hook] },
-                { "matcher": GUARDED_TOOLS.join("|"), "hooks": [hook] },
+                { "matcher": guard_matcher(), "hooks": [hook] },
                 { "matcher": mode_gate::MATCHER, "hooks": [hook] },
                 { "matcher": engine_tools::MATCHER, "hooks": [hook] },
             ],
@@ -365,7 +396,57 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
             "PostToolUseFailure": [browser],
         }),
     );
-    Value::Object(settings)
+    let mut settings = Value::Object(settings);
+    // A call that cannot be asked about is refused, not run. `hold_to` takes this back for a Claude too old for it.
+    for entry in settings["hooks"]["PreToolUse"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+    {
+        for hook in entry["hooks"].as_array_mut().into_iter().flatten() {
+            hook["onFailure"] = json!("block");
+        }
+    }
+    settings
+}
+
+/// What of a kit's guard depends on the Claude its chats start (`claude_settings`): one too old to block is not told
+/// to, and one that knows the event hears the commands a skill runs as it loads. A version not read blocks, and is
+/// told of no event it may not know.
+pub fn hold_to(settings: &mut Value, claude: Option<claude_settings::Version>) {
+    if claude.is_some_and(|version| version < claude_settings::BLOCKS) {
+        for entry in settings["hooks"]["PreToolUse"]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+        {
+            for hook in entry["hooks"].as_array_mut().into_iter().flatten() {
+                hook.as_object_mut().map(|hook| hook.remove("onFailure"));
+            }
+        }
+    }
+    if claude.is_some_and(|version| version >= claude_settings::HEARS_SKILL_COMMANDS) {
+        // The guard's own hook: the same address, header and wait.
+        let hook = settings["hooks"]["PreToolUse"][1]["hooks"][0].clone();
+        settings["hooks"]["PreSkillShellCommand"] = json!([{ "hooks": [hook] }]);
+    }
+}
+
+/// Has each hook that judges a call say which mark the kit's add-on leaves (`delete_guard::addon_missing`).
+fn name_mark(settings: &mut Value, mark: &Path) {
+    for event in ["PreToolUse", "PreSkillShellCommand"] {
+        for entry in settings["hooks"][event]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+        {
+            for hook in entry["hooks"].as_array_mut().into_iter().flatten() {
+                if let Some(url) = hook["url"].as_str() {
+                    hook["url"] = json!(delete_guard::with_mark(url, mark));
+                }
+            }
+        }
+    }
 }
 
 /// The engine's own variables: they say which chat a call of the guard comes from. A proxy goes on: the guard is heard with
@@ -423,6 +504,11 @@ fn asks_here(file: &Path, guard_url: &str) -> bool {
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         .is_some_and(|held| {
+            // At this run's address, with or without what a kit adds to it.
+            let here = |url: &str, ours: &str| {
+                url.strip_prefix(ours)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('&'))
+            };
             let hooks = held["hooks"]["PreToolUse"].as_array();
             // Beside the project's own that go on.
             let mut ours = hooks
@@ -434,7 +520,7 @@ fn asks_here(file: &Path, guard_url: &str) -> bool {
             ours.peek().is_some()
                 && ours.all(|one| {
                     let url = one["url"].as_str();
-                    url == Some(guard_url) || url == Some(&manager)
+                    url.is_some_and(|url| here(url, guard_url) || here(url, &manager))
                 })
         })
 }
@@ -457,7 +543,12 @@ fn settle(file: &Path, guard_url: &str, written: io::Result<()>) -> io::Result<(
 
 /// A settings file, written so that no chat reads it half made (`put`, `settle`).
 pub fn put_settings(file: &Path, settings: &Value, guard_url: &str) -> io::Result<()> {
-    let written = serde_json::to_vec_pretty(settings)
+    // A value Claude does not take would have it pass over the whole file, the guard with it.
+    let mut settings = settings.clone();
+    for place in claude_settings::keep_what_claude_takes(&mut settings) {
+        log::warn!("a kit's settings: {place} left out, or Claude would pass over the file");
+    }
+    let written = serde_json::to_vec_pretty(&settings)
         .map_err(io::Error::from)
         .and_then(|bytes| put(file, &bytes));
     settle(file, guard_url, written)
@@ -646,6 +737,14 @@ pub fn write(
     let file = dir.join(SETTINGS_FILE);
     let mut made = settings(guard_url, spec.manager, composed.added.as_ref());
     composed.limits.keep(&mut made, Some(CHAT_VARIABLE));
+    hold_to(&mut made, composed.claude);
+    if composed.addon.is_some() {
+        let ours = format!("{}@inline", guard_addon::NAME);
+        made["enabledPlugins"][ours.as_str()] = json!(true);
+    }
+    if let Some(mark) = &composed.mark {
+        name_mark(&mut made, mark);
+    }
     let held = match composed.hold.claude() {
         None => made,
         Some(hold) => {
@@ -693,7 +792,8 @@ pub fn write(
         alone_in: (spec.held.as_ref())
             .filter(|_| alone(&composed.hold))
             .map(|held| slashes(&held.folder)),
-        without: composed.hold.line(),
+        without: without_line(composed),
+        guard: composed.addon.as_deref().map(slashes),
         without_refuses: composed.hold.refuses(),
         without_fault: composed.hold.fault,
         unsearched: composed.hold.unsearched,
@@ -828,7 +928,7 @@ mod tests {
             matchers(&settings),
             [
                 "Task|Agent|Workflow|Skill",
-                "Bash|PowerShell|EnterWorktree",
+                &guard_matcher(),
                 mode_gate::MATCHER,
                 "mcp__t3-code__.*"
             ]
@@ -868,6 +968,8 @@ mod tests {
         assert!(deny.contains(&json!("WebFetch")));
         assert_eq!(deny.len(), engine_tools::denied().len() + 1);
         assert_eq!(kit["skillOverrides"], json!({ "review": "off" }));
+        // The only variables are the app's own: a kit adds none.
+        assert_eq!(kit["env"], floor["env"]);
         let mut keys: Vec<_> = kit.as_object().unwrap().keys().collect();
         keys.sort_unstable();
         assert_eq!(
@@ -875,6 +977,7 @@ mod tests {
             [
                 "allowedHttpHookUrls",
                 "disableAllHooks",
+                "env",
                 "hooks",
                 "permissions",
                 "skillOverrides"
@@ -1039,7 +1142,7 @@ mod tests {
         assert_eq!(written["skillOverrides"]["new"], "off");
         assert_eq!(
             written["env"],
-            json!({ "A": "1", "HTTPS_PROXY": "http://x" })
+            json!({ "A": "1", "HTTPS_PROXY": "http://x", "CLAUDE_CODE_SAFE_MODE": "", "CLAUDE_CODE_SIMPLE": "" })
         );
         let rules = &written["permissions"];
         for denied in ours["permissions"]["deny"].as_array().unwrap() {

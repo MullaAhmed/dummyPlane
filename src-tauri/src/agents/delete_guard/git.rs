@@ -174,6 +174,8 @@ pub(super) enum Loss {
 /// long option may be cut short (`--del`), and short ones come in a bundle (`-uf`).
 pub(super) fn push_loss(args: &[String]) -> Option<Loss> {
     let mut loss = None;
+    // As the last of `--dry-run` and `--no-dry-run` says.
+    let mut dry = false;
     let mut names = false;
     let mut at = 0;
     while at < args.len() {
@@ -190,7 +192,11 @@ pub(super) fn push_loss(args: &[String]) -> Option<Loss> {
             names = true;
             None
         } else if cut("--dry-run", 4) {
-            return None;
+            dry = true;
+            None
+        } else if cut("--no-dry-run", 8) {
+            dry = false;
+            None
         } else if cut("--delete", 4) || cut("--mirror", 3) || cut("--prune", 5) {
             Some(Loss::Deletes)
         } else if word.starts_with("--force") && !word.starts_with("--force-if") {
@@ -203,7 +209,7 @@ pub(super) fn push_loss(args: &[String]) -> Option<Loss> {
             let mut found = None;
             for (place, flag) in word.char_indices().skip(1) {
                 match flag {
-                    'n' => return None,
+                    'n' => dry = true,
                     'f' => found = found.or(Some(Loss::Overwrites)),
                     'd' => found = Some(Loss::Deletes),
                     // Its value is the rest of the word, or the next one.
@@ -219,6 +225,9 @@ pub(super) fn push_loss(args: &[String]) -> Option<Loss> {
         if found == Some(Loss::Deletes) || loss.is_none() {
             loss = found.or(loss);
         }
+    }
+    if dry {
+        return None;
     }
     loss
 }
@@ -410,6 +419,7 @@ mod tests {
             "--repo --force-me main",
             "--dry-run --force origin main",
             "--force -n origin main",
+            "--no-dry-run --dry-run --force origin main",
             "origin fix/force-delete",
         ] {
             assert_eq!(loss(line), None, "{line}");

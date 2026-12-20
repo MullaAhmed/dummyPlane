@@ -32,6 +32,8 @@ export interface KitFiles {
   aloneIn?: string | null;
   /** What of the project's setup its chats go without, not approved by the user; null when they have everything. */
   without?: string | null;
+  /** The app's own add-on, loaded before the project's skills (`agents::guard_addon`). */
+  guard?: string | null;
   /** One of them may refuse a call. */
   withoutRefuses?: boolean;
   /** The app could not read its own approvals. */
@@ -58,6 +60,9 @@ export interface KitChoices {
  * `engine-damaged: copy=<ms since 1970, or none>: <detail>` (the chats' database stops it: `src/engine/damaged.ts`).
  */
 export const engineStart = () => call<EngineInfo>("engine_start");
+
+/** The steps a chat ran that the guard was not asked about, and since when the app's server has taken its questions. */
+export const engineMissedCalls = (steps: { call: string; tool: string }[]) => call<{ since: number; calls: string[] }>("engine_missed_calls", { steps });
 
 /** Why no copy of the chats' database was made: no `room`, a database that does not read through (`damaged`), or `failed`. */
 export interface CopyMissed {

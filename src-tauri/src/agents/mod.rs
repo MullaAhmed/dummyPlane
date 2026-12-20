@@ -20,6 +20,8 @@ pub mod forked_skills;
 pub mod gemini_extension;
 pub mod gemini_policy;
 pub mod gemini_usage;
+pub mod guard_addon;
+pub mod heard_calls;
 pub mod hooks_server;
 pub mod mcp;
 pub mod mcp_files;
@@ -32,6 +34,7 @@ pub mod scratch;
 pub mod subagent_transcript;
 pub mod subagents;
 pub mod transcripts;
+pub mod unheard;
 
 use std::process::Command;
 

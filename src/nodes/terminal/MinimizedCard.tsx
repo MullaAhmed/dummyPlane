@@ -1,9 +1,11 @@
 import { useEffect, useRef } from "react";
 import { Maximize2, Scale } from "lucide-react";
+import { useStore } from "zustand";
 import { AGENTS, INDIGO } from "@/agents/catalog";
 import { spawnedTask } from "@/agents/taskSummary";
 import { memberOf } from "@/mission/store";
 import { isAsleep, type TerminalPayload } from "@/nodes/types";
+import { agentUnheardStore } from "@/store/agentUnheard";
 import type { AgentActivity } from "@/store/agentActivity";
 import { useNodes } from "@/store/nodes";
 import type { TerminalStatus } from "@/store/terminalStatus";
@@ -40,7 +42,10 @@ export function cardLine(payload: TerminalPayload, task?: string): string {
  */
 export function MinimizedCard(props: { nodeId: string; payload: TerminalPayload; status: TerminalStatus; activity?: AgentActivity }) {
   const { nodeId, payload, status, activity } = props;
-  const t = useMessages(nodesMessages).minimized;
+  const all = useMessages(nodesMessages);
+  const t = all.minimized;
+  // Nothing heard from its Claude: that takes the line's place, as the card has room for one.
+  const unheard = useStore(agentUnheardStore, (s) => s.nodes[nodeId] === true);
   const task = useNodes(() => memberOf(nodeId, { evenClosed: true })?.member.task);
   const ref = useRef<HTMLDivElement>(null);
   const meta = AGENTS[payload.agent];
@@ -90,10 +95,16 @@ export function MinimizedCard(props: { nodeId: string; payload: TerminalPayload;
         </div>
       </div>
       {/* Under the name: the 16px icon and its 8px gap. */}
-      {line && (
-        <p title={lineTitle} className="truncate pl-6 leading-5 text-dp-text-2">
-          {line}
+      {unheard ? (
+        <p role="status" data-unheard-card={nodeId} title={all.unheard.what} className="truncate pl-6 leading-5 text-dp-danger">
+          {all.unheard.title}
         </p>
+      ) : (
+        line && (
+          <p title={lineTitle} className="truncate pl-6 leading-5 text-dp-text-2">
+            {line}
+          </p>
+        )
       )}
     </div>
   );

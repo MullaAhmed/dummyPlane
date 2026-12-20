@@ -8,45 +8,46 @@
 ; with it. An uninstall the person cancels removes nothing.
 
 ; With the box ticked, Tauri's uninstaller deletes the two data folders with `RmDir /r`, which follows a link: what it
-; leads to would be emptied (a worktree's node_modules holds links, and one may lead to the person's .claude). The links
-; are taken away first, never what they lead to. One that stays (held, or no right to it) would still be followed: then
-; the box is unticked, and nothing of the person's is deleted.
+; leads to would be emptied (a worktree's node_modules holds links, and one may lead to the person's .claude; a data
+; folder may be a link itself, moved elsewhere by the person). The links are taken away first, never what they lead to.
+; One that stays (held, or no right to it) would still be followed: then the box is unticked, and nothing of the
+; person's is deleted.
 Var DpLinksLeft
 
-Function un.DpUnlink ; the folder on the stack
+Function un.DpUnlink ; the file or folder on the stack
   Exch $0
   Push $1
   Push $2
   Push $3
-  FindFirst $1 $2 "$0\*"
-  ${DoWhile} $2 != ""
-    ${If} $2 != "."
-    ${AndIf} $2 != ".."
-      System::Call 'kernel32::GetFileAttributesW(w "$0\$2") i .r3'
-      ${If} $3 <> -1
-        ; A folder (0x10), a link (0x400).
-        IntOp $3 $3 & 0x410
-        ${If} $3 = 0x410
-          ClearErrors
-          RMDir "$0\$2"
-          ${If} ${Errors}
-            IntOp $DpLinksLeft $DpLinksLeft + 1
-          ${EndIf}
-        ${ElseIf} $3 = 0x400
-          ClearErrors
-          Delete "$0\$2"
-          ${If} ${Errors}
-            IntOp $DpLinksLeft $DpLinksLeft + 1
-          ${EndIf}
-        ${ElseIf} $3 = 0x10
+  System::Call 'kernel32::GetFileAttributesW(w "$0") i .r3'
+  ${If} $3 <> -1
+    ; A folder (0x10), a link (0x400).
+    IntOp $3 $3 & 0x410
+    ${If} $3 = 0x410
+      ClearErrors
+      RMDir "$0"
+      ${If} ${Errors}
+        IntOp $DpLinksLeft $DpLinksLeft + 1
+      ${EndIf}
+    ${ElseIf} $3 = 0x400
+      ClearErrors
+      Delete "$0"
+      ${If} ${Errors}
+        IntOp $DpLinksLeft $DpLinksLeft + 1
+      ${EndIf}
+    ${ElseIf} $3 = 0x10
+      FindFirst $1 $2 "$0\*"
+      ${DoWhile} $2 != ""
+        ${If} $2 != "."
+        ${AndIf} $2 != ".."
           Push "$0\$2"
           Call un.DpUnlink
         ${EndIf}
-      ${EndIf}
+        FindNext $1 $2
+      ${Loop}
+      FindClose $1
     ${EndIf}
-    FindNext $1 $2
-  ${Loop}
-  FindClose $1
+  ${EndIf}
   Pop $3
   Pop $2
   Pop $1
@@ -69,7 +70,7 @@ FunctionEnd
       Call un.DpUnlink
       ${If} $DpLinksLeft > 0
         StrCpy $DeleteAppDataCheckboxState 0
-        MessageBox MB_OK|MB_ICONINFORMATION "A link in dummyPlane's data folders could not be removed, so your chats, boards and settings were not deleted: they are still in $APPDATA\${BUNDLEID} and $LOCALAPPDATA\${BUNDLEID}." /SD IDOK
+        MessageBox MB_OK|MB_ICONINFORMATION "A link in dummyPlane's data folders could not be removed, so your chats, boards and settings were not deleted: they are still in $APPDATA\${BUNDLEID} and $LOCALAPPDATA\${BUNDLEID}. Other links there may have been removed: what they led to is where it was, but is no longer reached from those folders." /SD IDOK
       ${EndIf}
     ${EndIf}
   ${EndIf}

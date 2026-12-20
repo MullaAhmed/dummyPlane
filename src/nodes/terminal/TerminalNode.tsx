@@ -14,6 +14,7 @@ import { frameStyle, NODE_FRAME, TERMINAL_BODY } from "./frame";
 import { MinimizedCard } from "./MinimizedCard";
 import { MissingNode } from "./MissingNode";
 import { ResumeCard } from "./ResumeCard";
+import { UnheardCard } from "./UnheardCard";
 import { TerminalHeader } from "./TerminalHeader";
 import { useIsDocked } from "./dockedTerminal";
 import { useTerminalHost } from "./useTerminalHost";
@@ -112,6 +113,7 @@ function XtermNode({ nodeId }: { nodeId: string }) {
         <div ref={hostRef} className="relative h-full w-full overflow-hidden" />
         <ResumeCard nodeId={nodeId} payload={payload} status={status} left={activity?.left} />
         <BootCard nodeId={nodeId} agent={payload.agent} />
+        <UnheardCard nodeId={nodeId} className="absolute inset-x-3 top-3 z-10" />
       </div>
       {/* Under the body, which gives up its height to them: the host's ResizeObserver fits the grid again. */}
       {!minimized && <WithoutBand payload={payload} running={status.state === "running"} />}

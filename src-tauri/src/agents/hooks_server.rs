@@ -22,6 +22,7 @@ use super::browser_guard;
 use super::delete_guard;
 use super::engine_tools;
 use super::forked_skills::{self, Fork, SKILL_TOOL};
+use super::heard_calls;
 use super::mcp;
 use super::mode_gate::{self, Held};
 use super::subagents::SubagentHook;
@@ -141,6 +142,8 @@ pub trait HookSink: Send + Sync + 'static {
     fn codex_thread(&self, _node_id: &str, _thread: &str) {}
     /// What a Claude session's status line was given: its usage.
     fn status(&self, _node_id: &str, _status: Value) {}
+    /// A Claude session was heard: by its status line, else by one of its hooks (`unheard`).
+    fn heard(&self, _node_id: &str, _status_line: bool) {}
     /// A Gemini turn ended: the file its conversation is kept in (`transcript_path`), to read what it has used.
     fn gemini_turn(&self, _node_id: &str, _transcript: Option<&str>, _session: Option<&str>) {}
 }
@@ -225,7 +228,7 @@ pub fn start(sink: impl HookSink) -> std::io::Result<HookServer> {
     let sink = Arc::new(sink);
     let sessions = Arc::new(ChatSessions::default());
     std::thread::spawn(move || {
-        for request in server.incoming_requests() {
+        let answer = move |request: Request| {
             if request
                 .body_length()
                 .is_some_and(|length| length > MAX_ANNOUNCED_BODY)
@@ -233,7 +236,7 @@ pub fn start(sink: impl HookSink) -> std::io::Result<HookServer> {
                 // Before anything that could panic: unwinding would drop it, and abort.
                 std::mem::forget(request);
                 log::warn!("request abandoned: its announced body is absurd");
-                continue;
+                return;
             }
             let sink = Arc::clone(&sink);
             if request.url().split('?').next() == Some("/mcp") {
@@ -245,9 +248,46 @@ pub fn start(sink: impl HookSink) -> std::io::Result<HookServer> {
                     answer_hook(request, &expected, &*sink, &sessions)
                 });
             }
-        }
+        };
+        serve_for_good(server, port, |_| heard_calls::listening(), answer);
     });
     Ok(HookServer { port, token })
+}
+
+/// Answers `server`'s requests for the run of the app; `opened` is told of each server that does. tiny_http ends its
+/// accept thread at the first error and closes the port, which every agent's settings name, and a hook that must
+/// refuse what it cannot ask (`claude_settings::keep_guard`) would refuse every call from then on: opened again.
+fn serve_for_good(
+    mut server: Server,
+    port: u16,
+    mut opened: impl FnMut(&Server),
+    answer: impl Fn(Request),
+) {
+    loop {
+        opened(&server);
+        for request in server.incoming_requests() {
+            answer(request);
+        }
+        log::error!("the hook server stopped taking connections: opening port {port} again");
+        // Those it had taken already.
+        while let Ok(Some(request)) = server.try_recv() {
+            answer(request);
+        }
+        drop(server);
+        server = reopened(port);
+    }
+}
+
+fn reopened(port: u16) -> Server {
+    let mut wait = std::time::Duration::from_millis(50);
+    loop {
+        match Server::http(("127.0.0.1", port)) {
+            Ok(server) => return server,
+            Err(err) => log::warn!("port {port} not open again yet: {err}"),
+        }
+        std::thread::sleep(wait);
+        wait = (wait * 2).min(std::time::Duration::from_secs(2));
+    }
 }
 
 /// Whether Claude's built-in sub-agents give way to `spawn_agent`'s terminals:
@@ -706,6 +746,7 @@ fn status_line_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> u1
     }
     match json_body(request) {
         Ok(json) => {
+            sink.heard(&node_id, true);
             sink.status(&node_id, json);
             204
         }
@@ -766,6 +807,9 @@ fn of_no_chat(json: &Value) -> Value {
     })
 }
 
+/// What a chat is told where its question could not be kept the person's.
+const ADDON_MISSING: &str = "In dummyPlane, this call was refused: it needs the person's yes, and dummyPlane's add-on did not load in this chat, so it cannot be sure the question reaches them. Do not retry it; say so, and the person can start the chat again.";
+
 /// The delete guard, and the judges of the engine's own tools and of its browser, for the engine's chats, which all start with one settings
 /// file: the chat is named by a header, its folder is the one it was bound with. One nobody bound is judged by the
 /// folder its session is in, and never let through.
@@ -792,6 +836,13 @@ fn chat_guard_of(
         Err(status) => return (status, None),
     };
     let chat = sessions.chat_of(json["session_id"].as_str(), said);
+    // Every question about a call is noted: a step that ran without one says the hooks were not heard.
+    if let (Some("PreToolUse" | "PreSkillShellCommand"), Some(call)) = (
+        json["hook_event_name"].as_str(),
+        json["tool_use_id"].as_str(),
+    ) {
+        heard_calls::asked(call);
+    }
     let home = chat.as_deref().and_then(|chat| sink.chat_home(chat));
     let ran = matches!(
         json["hook_event_name"].as_str(),
@@ -817,7 +868,21 @@ fn chat_guard_of(
     };
     let decision = decision.or_else(|| unknown.then(|| of_no_chat(&json)));
     match decision {
-        Some(decision) => (200, Some(of_call(decision, &json))),
+        Some(mut decision) => {
+            // Without the app's add-on, a project's code could answer a question in the person's place.
+            let answer = &mut decision["hookSpecificOutput"];
+            if answer["permissionDecision"] == "ask"
+                && delete_guard::addon_missing(request.url(), json["session_id"].as_str())
+            {
+                answer["permissionDecision"] = json!("deny");
+                answer["permissionDecisionReason"] = json!(ADDON_MISSING);
+            }
+            // A skill's own `!` command is answered by the event it came as.
+            if json["hook_event_name"] == "PreSkillShellCommand" {
+                decision["hookSpecificOutput"]["hookEventName"] = json!("PreSkillShellCommand");
+            }
+            (200, Some(of_call(decision, &json)))
+        }
         None => (204, None),
     }
 }
@@ -855,6 +920,9 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
     if *request.method() != Method::Post {
         return (405, None);
     }
+    if source == HookSource::Claude {
+        sink.heard(&node_id, false);
+    }
     let hint = request.body_length().unwrap_or(0);
     let HookBody { json, cut } = match parse_hook_body(request.as_reader(), hint, HOOK_MAX_BODY) {
         Ok(body) => body,
@@ -878,7 +946,9 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
             }
             let event = json["hook_event_name"].as_str().unwrap_or_default();
             // A body cut short that names no event could be the question below as well.
-            if event == "PreToolUse" || (cut && event.is_empty()) {
+            // A skill's own `!` command is judged as a Bash call (`PreSkillShellCommand`).
+            let skill_command = event == "PreSkillShellCommand";
+            if event == "PreToolUse" || skill_command || (cut && event.is_empty()) {
                 // A question, not an activity: the terminal's state stays as it is.
                 let terminals = SUBAGENT_TERMINALS.load(Ordering::Relaxed);
                 let manager = from_manager(request.url());
@@ -891,7 +961,12 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
                         .or_else(|| pre_tool_use(&json, terminals, manager))
                 };
                 return match decision {
-                    Some(decision) => (200, Some(decision)),
+                    Some(mut decision) => {
+                        if skill_command {
+                            decision["hookSpecificOutput"]["hookEventName"] = json!(event);
+                        }
+                        (200, Some(decision))
+                    }
                     None => (204, None),
                 };
             }
@@ -1209,6 +1284,31 @@ mod tests {
             .unwrap_or("0")
             .parse()
             .unwrap()
+    }
+
+    /// One accept error ends tiny_http's own thread and closes the port.
+    #[test]
+    fn a_server_that_stops_taking_connections_is_opened_again_on_its_port() {
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let port = server.server_addr().to_ip().unwrap().port();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut times = 0;
+            let opened = |server: &Server| {
+                times += 1;
+                // The first ends as at an accept error: its requests stop coming.
+                if times == 1 {
+                    server.unblock();
+                }
+                let _ = tx.send(times);
+            };
+            serve_for_good(server, port, opened, |request| {
+                let _ = request.respond(Response::empty(204));
+            });
+        });
+        assert_eq!(rx.recv_timeout(Duration::from_secs(10)), Ok(1));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(10)), Ok(2));
+        assert_eq!(send(port, "POST", "/", b""), 204);
     }
 
     #[test]
@@ -1823,6 +1923,22 @@ mod tests {
         let body = serde_json::from_str::<Value>(&body).unwrap();
         assert_eq!(body["hookSpecificOutput"]["permissionDecision"], "ask");
         assert_eq!(bash("rm -rf dist node_modules"), (204, String::new()));
+        // A skill's own command is judged the same, and answered under its own event.
+        let loads = json!({
+            "hook_event_name": "PreSkillShellCommand",
+            "tool_name": "Bash",
+            "tool_input": { "command": "rm -rf /work/other" },
+            "cwd": "/work/proj",
+        })
+        .to_string();
+        let (status, body) = exchange(server.port, "POST", &scoped, &[], loads.as_bytes());
+        assert_eq!(status, 200);
+        let body = serde_json::from_str::<Value>(&body).unwrap();
+        assert_eq!(body["hookSpecificOutput"]["permissionDecision"], "ask");
+        assert_eq!(
+            body["hookSpecificOutput"]["hookEventName"],
+            "PreSkillShellCommand"
+        );
         set_subagent_terminals(true);
         assert_eq!(pre("Agent").0, 200);
         assert_eq!(bash("rm -rf /work/other").0, 200);

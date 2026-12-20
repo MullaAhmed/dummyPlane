@@ -146,6 +146,23 @@ describe.skipIf(process.platform !== "win32" || !fs.existsSync(MAKENSIS) || !PRO
     expect(fs.readFileSync(path.join(claude, "projects", "one.jsonl"), "utf8")).toBe("a chat");
   });
 
+  // The person may have moved a data folder elsewhere and left a link in its place.
+  it("takes away a data folder that is itself a link when the box is ticked, and empties nothing it leads to", () => {
+    const moved = folders.map((folder, index) => path.join(work, "moved", String(index)));
+    fs.mkdirSync(path.join(work, "moved"), { recursive: true });
+    folders.forEach((folder, index) => {
+      fs.renameSync(folder, moved[index]);
+      fs.symlinkSync(moved[index], folder, "junction");
+    });
+    run("/BOX");
+    expect(folders.filter((folder) => fs.existsSync(folder))).toEqual([]);
+    // Each file where the folder was moved to, as it was.
+    for (const [what, file] of Object.entries(ALL)) {
+      const index = folders.findIndex((folder) => file.startsWith(folder + path.sep));
+      expect(fs.readFileSync(path.join(moved[index], path.relative(folders[index], file)), "utf8")).toBe(what);
+    }
+  });
+
   // A link that stays (held open, or no right to it) would be followed by that deletion: then nothing of the person's
   // goes. The downloads still do, by their own removal, which follows none.
   it("keeps the data when a link cannot be removed, and empties nothing it leads to", () => {
