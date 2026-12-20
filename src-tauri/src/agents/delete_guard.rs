@@ -80,7 +80,8 @@ use forms::{
 };
 use git::{git_call, mutates};
 use shell::{
-    CLOSE, ENTER, LEAVE, OPEN, Statement, assignment, command_at, command_name, statements,
+    CLOSE, ENTER, LEAVE, OPEN, Statement, assignment, case_turn, command_at, command_name,
+    statements,
 };
 use vars::Vars;
 
@@ -1551,6 +1552,8 @@ impl Guard {
         let mut upstream: Option<Statement> = None;
         // Where each Bash shell of its own that is open was started from.
         let mut outer = Vec::new();
+        // The `case`s without their `esac` in the one being read, and whether an `esac` came that closed none.
+        let (mut cases, mut unpaired) = (0isize, false);
         // What fed the pipe before each PowerShell block that is open.
         let mut blocks = Vec::new();
         for statement in statements(shell, command) {
@@ -1566,7 +1569,8 @@ impl Guard {
                         run.over = true;
                         return;
                     }
-                    outer.push((cx.cwd.clone(), cx.oldpwd.clone(), cx.stack.clone()));
+                    let shell_left = (cx.cwd.clone(), cx.oldpwd.clone(), cx.stack.clone());
+                    outer.push((shell_left, std::mem::take(&mut cases)));
                     continue;
                 }
                 Some(OPEN) => {
@@ -1585,13 +1589,21 @@ impl Guard {
                     continue;
                 }
                 Some(LEAVE) => {
-                    // One that opens nothing is a `case`'s.
-                    if let Some((cwd, oldpwd, stack)) = outer.pop() {
+                    // With a `case` open, it ends a pattern.
+                    if cases == 0
+                        && let Some(((cwd, oldpwd, stack), held)) = outer.pop()
+                    {
                         (cx.cwd, cx.oldpwd, cx.stack) = (cwd, oldpwd, stack);
+                        cases = held;
                     }
                     continue;
                 }
                 _ => {}
+            }
+            if shell == Shell::Bash {
+                cases += case_turn(&statement.words);
+                unpaired |= cases < 0;
+                cases = cases.max(0);
             }
             let fed = upstream.as_ref().filter(|_| statement.piped);
             self.command(shell, &statement.words, fed, cx, depth, false, run);
@@ -1607,6 +1619,10 @@ impl Guard {
             if !(statement.piped && filters(shell, &statement.words)) {
                 upstream = Some(statement);
             }
+        }
+        // `case` and `esac` that do not pair leave it untold which `)` ended which shell, so where a delete ran.
+        if unpaired || cases > 0 || outer.iter().any(|(_, held)| *held > 0) {
+            run.found.add(unread(self.unattended));
         }
     }
 

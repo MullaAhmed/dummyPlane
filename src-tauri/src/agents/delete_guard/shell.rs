@@ -397,15 +397,55 @@ fn substitutions(shell: Shell, text: &str) -> Vec<String> {
     found
 }
 
-/// What a `(` opened, up to its matching `)`, which is taken off: quotes hide a parenthesis.
+/// What a statement does to the `case`s open where it stands (Bash): 1 opens one, -1 closes one. The `)` that ends a
+/// pattern of an open one closes no shell of its own.
+pub(super) fn case_turn(words: &[String]) -> isize {
+    let mut words = words.iter().map(String::as_str).skip_while(|word| {
+        matches!(
+            *word,
+            "if" | "then" | "else" | "elif" | "do" | "while" | "until" | "!" | "{" | "}" | "time"
+        )
+    });
+    match words.next() {
+        // `case x in esac` is closed where it opens.
+        Some("case") => isize::from(words.last() != Some("esac")),
+        Some("esac") => -1,
+        _ => 0,
+    }
+}
+
+/// What a `(` opened, up to its matching `)`, which is taken off: quotes hide a parenthesis, and in Bash the `)` that
+/// ends a `case`'s pattern closes nothing.
 fn group(
     shell: Shell,
     chars: &mut std::iter::Peekable<std::str::Chars>,
     no_end: &mut NoEnd,
 ) -> String {
     let mut out = String::new();
-    let mut depth = 1usize;
+    // Per `(` still open, the `case`s in it that have no `esac` yet.
+    let mut open = vec![0isize];
+    // The statement being read, for those words: a quoted one is neither, nor what a comment holds.
+    let mut words: Vec<String> = Vec::new();
+    let mut word = String::new();
+    let mut comment = false;
     while let Some(c) = chars.next() {
+        if shell == Shell::Bash {
+            comment = c != '\n' && (comment || (c == '#' && word.is_empty()));
+            let ends = !comment && matches!(c, '\n' | ';' | '&' | '|' | '(' | ')');
+            if ends || c.is_whitespace() {
+                if !word.is_empty() {
+                    words.push(std::mem::take(&mut word));
+                }
+            } else if !comment {
+                word.push(c);
+            }
+            if ends {
+                if let Some(cases) = open.last_mut() {
+                    *cases = (*cases + case_turn(&words)).max(0);
+                }
+                words.clear();
+            }
+        }
         match c {
             // A here-string is copied whole: its quotes and parentheses close nothing.
             '@' if shell == Shell::PowerShell => {
@@ -414,10 +454,11 @@ fn group(
                     continue;
                 }
             }
-            '(' => depth += 1,
-            ')' => {
-                depth -= 1;
-                if depth == 0 {
+            '(' => open.push(0),
+            // With a `case` open it ends a pattern.
+            ')' if open.last() == Some(&0) => {
+                open.pop();
+                if open.is_empty() {
                     break;
                 }
             }
