@@ -7,6 +7,7 @@ import type { SecretRequest } from "@/engine/secretRequest";
 import { ChatBody } from "./ChatBody";
 import type { ChatShown } from "./shown";
 import { actionsOf, shownOf } from "./testShape";
+import { shownApproval } from "./useChatShown";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -53,15 +54,21 @@ describe("leave the agent asks for", () => {
     expect(actions.answer).toHaveBeenCalledWith("a1", "acceptForSession");
   });
 
-  it("says why it is asked, as the agent's own words", async () => {
+  it("says why it is asked, when the engine says", async () => {
     await body({ approvals: [{ ...approval, reason: "To see that the fix holds" }] });
-    expect(host.querySelector("[data-approval-reason]")?.textContent).toBe("Its reason: To see that the fix holds");
+    expect(host.querySelector("[data-approval-reason]")?.textContent).toBe("Why: To see that the fix holds");
   });
 
   it("is asked every time when dummyPlane's guard asks, with the guard's reason", async () => {
     await body({ approvals: [{ ...approval, reason: "Deletes a folder outside this chat's", guarded: true }] });
     expect(host.querySelector("[data-approval-reason]")?.textContent).toBe("Deletes a folder outside this chat's");
     expect(all("[data-ask] button").map((each) => each.textContent)).toEqual(["Allow", "Deny"]);
+  });
+
+  it("names the hidden characters of the reason, as of the request", () => {
+    const asked = { requestId: "a1", threadId: "t", requestKind: "command", supportsFeedback: false, prompt: "rm\u202e old", reason: "Clears\u200b a folder", guarded: true as const };
+    expect(shownApproval(asked)).toMatchObject({ text: "rm⟨U+202E⟩ old", reason: "Clears⟨U+200B⟩ a folder", hidden: ["U+202E", "U+200B"], guarded: true });
+    expect(shownApproval({ ...asked, reason: undefined, guarded: undefined })).not.toHaveProperty("reason");
   });
 
   it("says that a message sent now denies it, once there is one to send", async () => {
