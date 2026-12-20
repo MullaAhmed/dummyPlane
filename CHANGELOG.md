@@ -8,6 +8,24 @@ dummyPlane's first release will be 0.1.0; until then, its changes are listed und
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-20
+
+### Added
+
+- **ui:** what a button opens stands beside it: the link list, dialogs, the placement's hint, the search
+- **shell:** the project picker shows each project's working agents, where Close was
+- **agents:** the panel's first tab is named Here
+- **agents:** the second tab, Elsewhere, has the first tab's filters
+- **agents:** the Agents panel has a tab for other projects, and its filters are All, Waiting, Working, Done
+
+### Fixed
+
+- **agents:** Elsewhere lists running agents only, so its figures do not depend on the tabs visited
+
+### Documentation
+
+- **agents:** say the Done filter is the one exception to the state table
+
 ## [0.10.0] - 2026-12-20
 
 ### Added
