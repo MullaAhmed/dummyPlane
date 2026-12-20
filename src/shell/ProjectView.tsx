@@ -18,6 +18,7 @@ import { SettingsHost, SettingsWorkspace } from "@/settings/SettingsPage";
 import { useSettingsPage } from "@/settings/settingsStore";
 import { ChatWorkspace } from "@/chat/ChatWorkspace";
 import { useChatOnScreen } from "@/chat/chatViewStore";
+import { AddToChatMenu } from "@/chat/terminal/AddToChatMenu";
 import { ViewSwitch } from "@/chat/ViewSwitch";
 import { ActivityRail } from "./ActivityRail";
 import { CommandBar } from "./CommandBar";
@@ -171,6 +172,7 @@ export function ProjectView() {
               <RadialMenu />
             </>
           )}
+          <AddToChatMenu />
           <ModeExit />
           <ErrorBoundary scope="review" fallback={panelCrash}>
             <ReviewPanel />

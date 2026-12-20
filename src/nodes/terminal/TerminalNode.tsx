@@ -15,6 +15,7 @@ import { MinimizedCard } from "./MinimizedCard";
 import { MissingNode } from "./MissingNode";
 import { ResumeCard } from "./ResumeCard";
 import { TerminalHeader } from "./TerminalHeader";
+import { useIsDocked } from "./dockedTerminal";
 import { useTerminalHost } from "./useTerminalHost";
 import { layoutTerminal, xtermOf } from "./registry";
 import { keepTerminalWheel } from "./terminalWheel";
@@ -51,7 +52,9 @@ function XtermNode({ nodeId }: { nodeId: string }) {
   const entering = useEntrance(nodeId);
 
   // Minimized, its xterm stays mounted under the card, hidden (a hidden host is never laid out): its process goes on.
-  useTerminalHost(nodeId, hostRef, hasPayload);
+  // Shown under a chat, its one screen is there: mounted here again once it is let go.
+  const docked = useIsDocked(nodeId);
+  useTerminalHost(nodeId, hostRef, hasPayload && !docked);
 
   // Expanded again: its grid takes the size back once, a frame later, when the host has it.
   const wasMinimized = useRef(minimized);

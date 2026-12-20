@@ -50,7 +50,7 @@ describe("the group ring's Add agent opens a level of the agents", () => {
   it("lists the agents the group menu's list offers, in its order, the Shell with them and the default agent marked", () => {
     expect(lineOf(GROUP_ADD, ctx)).toMatchObject({ opens: true, enabled: true });
     const lines = entries();
-    expect(lines.map((line) => line.label)).toEqual(["Claude", "Codex", "Gemini", "Shell"]);
+    expect(lines.map((line) => line.label)).toEqual(["Claude", "Codex", "Gemini", "Terminal"]);
     expect(lines.map((line) => line.marked)).toEqual([true, false, false, false]);
   });
 
@@ -71,7 +71,7 @@ describe("the group ring's Add agent opens a level of the agents", () => {
     found("shell", "custom");
     const lines = entries();
     expect(lines[0]).toMatchObject({ label: "No agent found", enabled: false });
-    expect(lines.slice(1).map((line) => line.label)).toEqual(["Shell"]);
+    expect(lines.slice(1).map((line) => line.label)).toEqual(["Terminal"]);
     expect(lineOf(GROUP_ADD, ctx)?.opens).toBe(true);
   });
 });

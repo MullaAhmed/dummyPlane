@@ -157,6 +157,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "studio.kanban",
   ],
   "commands terminal.*": [
+    "terminal.addToChat",
     "terminal.close",
     "terminal.continueLatest",
     "terminal.copy",
@@ -257,6 +258,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
   ],
   "ring terminal › more": [
     "group.arrange",
+    "terminal.addToChat",
     "terminal.copy",
     "terminal.duplicate",
     "terminal.leaveGroup",
