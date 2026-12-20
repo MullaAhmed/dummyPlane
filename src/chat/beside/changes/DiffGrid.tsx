@@ -173,7 +173,7 @@ export function DiffGrid({ path, lines, comments, onKeep, onRemove, onWriting }:
         aria-describedby={hint}
         onKeyDown={onKeyDown}
         onFocus={(event) => event.target.hasAttribute("data-diff-cell") && rove(event.currentTarget, event.target)}
-        className="min-w-0 flex-1 overflow-auto font-mono text-xs leading-normal"
+        className="@container min-w-0 flex-1 overflow-auto font-mono text-xs leading-normal"
       >
         {/* As wide as the longest line, so a line's tint and its comments reach the end of a sideways scroll. */}
         <div className="w-max min-w-full">
@@ -199,7 +199,7 @@ export function DiffGrid({ path, lines, comments, onKeep, onRemove, onWriting }:
               {(places.get(row) ?? []).map(({ comment }) =>
                 writing?.id === comment.id ? null : (
                   <div key={comment.id} role="row">
-                    <div role="gridcell" data-comment={comment.id} className="sticky left-0 my-1 mr-3 ml-22 max-w-xl rounded-md bg-dp-accent-soft px-2 py-1 font-sans dp-on-soft">
+                    <div role="gridcell" data-comment={comment.id} className="sticky left-0 my-1 ml-22 w-[min(36rem,calc(100cqi-6.25rem))] rounded-md bg-dp-accent-soft px-2 py-1 font-sans dp-on-soft">
                       <p className="text-(length:--text-ui) leading-5 break-words whitespace-pre-wrap text-dp-text">{comment.note}</p>
                       <div className="flex items-center gap-1">
                         <span className="mr-auto font-mono text-xs text-dp-text-2">{comment.range}</span>
@@ -225,7 +225,8 @@ export function DiffGrid({ path, lines, comments, onKeep, onRemove, onWriting }:
               )}
               {writing?.to === row && (
                 <div role="row">
-                  <div role="gridcell" className="sticky left-0 max-w-xl py-1 pr-3 pl-22 font-sans">
+                  {/* As wide as what is in sight, not as the longest line. */}
+                  <div role="gridcell" className="sticky left-0 w-[min(42rem,100cqi)] py-1 pr-3 pl-22 font-sans">
                     <CommentField
                       // The range as the comment will name it.
                       label={t.commentLabel(commentOnDiff({ id: "", path, lines: shown, from: writing.from, to: writing.to, note: "" })?.range ?? "")}
