@@ -24,10 +24,23 @@ pub const NO_SCHEDULE: &str = "CLAUDE_CODE_DISABLE_CRON";
 pub const TEXTS_OF_ADDED: &str = "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD";
 
 /// The hooks that may refuse what an agent does: a start without one says so first.
-const MAY_REFUSE: [&str; 3] = [
+const MAY_REFUSE: [&str; 7] = [
     "hooks.PreToolUse",
+    "hooks.PreSkillShellCommand",
     "hooks.PermissionRequest",
     "hooks.UserPromptSubmit",
+    "hooks.UserPromptExpansion",
+    "hooks.ConfigChange",
+    "hooks.TaskCreated",
+];
+
+/// The hooks that may keep an agent at work where it would stop. Most only tell somebody that it is done, so they are named
+/// for what they may do, and are no refusal.
+const MAY_KEEP_ON: [&str; 4] = [
+    "hooks.Stop",
+    "hooks.SubagentStop",
+    "hooks.TaskCompleted",
+    "hooks.TeammateIdle",
 ];
 
 /// One thing a start goes without.
@@ -37,6 +50,8 @@ pub struct Without {
     pub name: String,
     /// It may refuse what an agent does: nothing checks that at this start.
     pub refuses: bool,
+    /// What else is worth saying of it, in brackets after its name.
+    also: &'static str,
     pub why: Why,
 }
 
@@ -84,7 +99,7 @@ pub(super) fn go(rule: Unchecked, undecided: &[String]) -> Go {
 /// What a start goes without, and how its program is told.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Hold {
-    /// What may refuse first, then what waits, then what goes with it.
+    /// What may refuse first, then what may do something else of weight, then what waits, then what goes with it.
     pub without: Vec<Without>,
     /// The app could not read its own approvals, or look at the project: the fault is its own.
     pub fault: bool,
@@ -239,6 +254,7 @@ fn blind(start: &Start) -> Hold {
             what: Thing::File,
             name: "the whole setup of the project".into(),
             refuses: false,
+            also: "",
             why: Why::Waits,
         }],
         fault: true,
@@ -366,7 +382,7 @@ impl Without {
         let refuses = if self.refuses {
             " (may refuse a call)"
         } else {
-            ""
+            self.also
         };
         let odd = if self.why == Why::Odd {
             " (not as Claude Code reads it)"
@@ -436,6 +452,7 @@ fn of(waiting: &Waiting, setup: &Setup, added: &[Unit], start: &Start) -> Hold {
             what: Thing::Setting,
             name: place.clone(),
             refuses: MAY_REFUSE.contains(&place.as_str()),
+            also: "",
             why: Why::Odd,
         }));
     }
@@ -444,7 +461,7 @@ fn of(waiting: &Waiting, setup: &Setup, added: &[Unit], start: &Start) -> Hold {
             .into_iter()
             .map(|unit| without_one(unit, Why::WithIt)),
     );
-    without.sort_by_key(|one| (!one.refuses, one.why));
+    without.sort_by_key(|one| (!one.refuses, one.also.is_empty(), one.why));
     Hold {
         without,
         own_skills: own.into_iter().filter_map(own_skill).collect(),
@@ -458,14 +475,22 @@ fn without_one(unit: &Unit, why: Why) -> Without {
         what: unit.what,
         name: unit.name.clone(),
         refuses: may_refuse(unit),
+        also: match unit.what {
+            Thing::Hook if any_at(unit, &MAY_KEEP_ON) => " (may keep an agent from stopping)",
+            // One the settings turn on: what it brings is in no file of the project.
+            Thing::Plugin if !kept_in_skills(unit) => " (may bring hooks of its own)",
+            _ => "",
+        },
         why,
     }
 }
 
 fn may_refuse(unit: &Unit) -> bool {
-    unit.what == Thing::Code
-        || unit.what == Thing::Hook
-            && (unit.pieces.iter()).any(|piece| MAY_REFUSE.contains(&piece.entry.as_str()))
+    unit.what == Thing::Code || unit.what == Thing::Hook && any_at(unit, &MAY_REFUSE)
+}
+
+fn any_at(unit: &Unit, places: &[&str]) -> bool {
+    (unit.pieces.iter()).any(|piece| places.contains(&piece.entry.as_str()))
 }
 
 /// The name of one of the project's own skills (`.dummyplane/skills`), which the app gives to every program itself.

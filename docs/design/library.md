@@ -160,7 +160,8 @@ It starts without what waits, and only that where its program allows. Nothing is
 | Goes on | your approved hooks, variables, permissions and other settings, all that only restricts, `CLAUDE.md` with what it imports, `rules/`, and by the app's hand `CLAUDE.local.md` and the `CLAUDE.md` of the folders above |
 | Off with the rest, though approved | the project's skills, commands, subagents, styles, workflows, plugins and `.mcp.json` servers |
 
-- The agent is told what it goes without, in its instructions: what may refuse a call first, then the rest, by kind and name. A name is cut to a name
+- The agent is told what it goes without, in its instructions: what may refuse a call first, then a hook that may keep an agent from
+  stopping and a plugin that may bring hooks, both in those words and no refusal, then the rest, by kind and name. A name is cut to a name
   (60 characters, letters and a few signs), as somebody else wrote it.
 - **Whoever started it reads the same line in its report,** whether or not the agent says so itself.
 - The skills in `.dummyplane/skills` are given by the app, so the app leaves out those that wait, for every program. The `skills` and
