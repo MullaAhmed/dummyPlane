@@ -183,10 +183,10 @@ impl EngineState {
             match self.attempt(launch, &files, stops) {
                 Ok(info) => {
                     self.refused.store(false, Ordering::SeqCst);
-                    if let Some(missed) = engine_backup::keep(&copies, taken) {
-                        if engine_backup::untold(&copies) {
-                            *lock(&self.missed) = Some((copies, missed));
-                        }
+                    if let Some(missed) = engine_backup::keep(&copies, taken)
+                        && engine_backup::untold(&copies)
+                    {
+                        *lock(&self.missed) = Some((copies, missed));
                     }
                     return Ok(info);
                 }
