@@ -101,6 +101,7 @@ describe("engineSettings", () => {
       patch: {
         continueThreadsAfterServerUpdate: false,
         threadGroupsEnabled: true,
+        promptSuggestionsEnabled: false,
         mcpServers: {
           dummyplane: {
             enabled: true,
