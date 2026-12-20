@@ -6,6 +6,7 @@ pub mod cli;
 pub mod codex_profile;
 pub mod codex_usage;
 pub mod delete_guard;
+pub mod chat_kit;
 pub mod engine;
 pub mod engine_fetch;
 mod engine_tools;

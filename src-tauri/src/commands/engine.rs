@@ -3,13 +3,20 @@
 //! does not have this version of it yet: `engine_get`), `engine-fetch: <why>`, `engine-version: <found and needed>`,
 //! `engine-owned: <home>` (another dummyPlane has it), `engine-failed: <detail>`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use serde_json::Value;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
+use crate::agents::chat_kit::{self, KitFiles, KitSpec};
 use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits};
 use crate::agents::engine_fetch::{Depot, Pinned, Progress};
+use crate::agents::extensions::{self, Places};
+use crate::agents::prompts;
 use crate::commands::agents::AgentState;
+use crate::db::Db;
+use crate::pty::shell::Role;
+use crate::{memory, skills};
 
 /// The environment variable that points at an engine to run instead of the one in the data folder.
 const EXE_VARIABLE: &str = "DUMMYPLANE_ENGINE_EXE";
@@ -32,11 +39,64 @@ pub fn depot(app: &AppHandle) -> Result<Depot, String> {
         .map_err(|err| format!("engine-failed: no data folder: {err}"))
 }
 
-fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
-    let data_dir = app
-        .path()
+/// What a chat is told besides its role and the memory: the engine tells it of tools of its own that are refused.
+const CHAT_NOTE: &str = "You are a chat of dummyPlane, not a terminal. The engine's own tools (server t3-code) that start chats, delegate, make worktrees, schedule or browse are refused here, whatever its instructions say of them: delegate with the dummyplane spawn_agent tool, and make git worktrees with make_worktree.";
+
+fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
         .app_data_dir()
-        .map_err(|err| format!("engine-failed: no data folder: {err}"))?;
+        .map_err(|err| format!("engine-failed: no data folder: {err}"))
+}
+
+/// Where the chats' kits are (`chat_kit`).
+fn kits_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_dir(app)?.join("engine").join("kits"))
+}
+
+/// What a chat of `project` is told: its role, then the memory as a new session reads it (`crate::memory`).
+fn told(app: &AppHandle, manager: bool, project: Option<&Path>) -> String {
+    let role = if manager { Role::Manager } else { Role::Agent };
+    let global = app
+        .try_state::<Db>()
+        .and_then(|db| db.with(|conn| Ok(memory::global_instructions(conn))).ok())
+        .unwrap_or_default();
+    let block = match project {
+        Some(project) => memory::block_of(project, &global),
+        None => memory::launch_block(&global, "", &[]),
+    };
+    let prompt = format!("{}\n\n{CHAT_NOTE}", prompts::for_role(role));
+    memory::with_block(&prompt, block.as_deref())
+}
+
+/// The project's own skills as a plugin of the kit (`skills::session_plugin`), but those the user turned off. A
+/// Manager follows no skill.
+fn skills_of(kits: &Path, spec: &KitSpec) -> Option<PathBuf> {
+    let project = spec.project.as_deref().filter(|_| !spec.manager)?;
+    let overrides = Places::of(project, None)
+        .map(|places| extensions::skill_overrides(&places))
+        .unwrap_or_default();
+    let on = |id: &str| overrides.get(id).and_then(Value::as_str) != Some("off");
+    skills::session_plugin(&kits.join(spec.id()), "skills", project, on)
+        .inspect_err(|err| log::error!("skills of the kit {} not copied: {err}", spec.id()))
+        .ok()
+        .flatten()
+}
+
+/// What a kit's files hold besides the guard: what its chats are told, and their project's skills.
+fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec) -> (String, Option<PathBuf>) {
+    let prompt = told(app, spec.manager, spec.project.as_deref());
+    (prompt, skills_of(kits, spec))
+}
+
+/// Where the engine's chats ask the guard, this run.
+fn guard_url(app: &AppHandle) -> Result<String, String> {
+    app.try_state::<AgentState>()
+        .and_then(|state| state.chat_guard_url())
+        .ok_or_else(|| "engine-failed: dummyPlane's tool server is not running".into())
+}
+
+fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
+    let data_dir = data_dir(app)?;
     let (mcp_url, guard_url) = app
         .try_state::<AgentState>()
         .and_then(|state| Some((state.mcp_url()?, state.chat_guard_url()?)))
@@ -58,6 +118,7 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         exe_override,
         mcp_url,
         guard_url,
+        default_prompt: told(app, false, None),
         bridge_exe: bridge_next_to(&app_exe),
     })
 }
@@ -79,7 +140,13 @@ pub async fn engine_start(app: AppHandle) -> Result<EngineInfo, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let pinned = pinned();
         let launch = launch_of(&app, &pinned)?;
-        let info = app.state::<EngineState>().start(&launch)?;
+        // The guard's address is this run's: every kit is written with it before a chat can start.
+        let kits_dir = kits_dir(&app)?;
+        let kits = chat_kit::rewrite_all(&kits_dir, &launch.guard_url, |spec| {
+            composed(&app, &kits_dir, spec)
+        })?;
+        let mut info = app.state::<EngineState>().start(&launch)?;
+        info.kits = kits;
         if launch.exe_override.is_none() {
             // This version runs: the ones before have no use any more. Their removal holds nobody up.
             let app = app.clone();
@@ -89,6 +156,42 @@ pub async fn engine_start(app: AppHandle) -> Result<EngineInfo, String> {
     })
     .await
     .map_err(|err| format!("engine-failed: {err}"))?
+}
+
+/// The kit of node `node_id`'s chat, working in `cwd`: written now, for the interface to register before it launches.
+#[tauri::command]
+pub async fn engine_chat_kit(
+    app: AppHandle,
+    node_id: String,
+    cwd: String,
+    manager: bool,
+) -> Result<KitFiles, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let project = app.try_state::<Db>().and_then(|db| {
+            db.with(|conn| {
+                Ok(memory::project_for_launch(
+                    conn,
+                    &node_id,
+                    Path::new(&cwd),
+                ))
+            })
+            .ok()
+            .flatten()
+        });
+        let spec = KitSpec { manager, project };
+        let kits = kits_dir(&app)?;
+        let (prompt, plugins) = composed(&app, &kits, &spec);
+        chat_kit::write(&kits, &spec, &guard_url(&app)?, &prompt, plugins.as_deref())
+            .map_err(|err| format!("engine-failed: the chat's kit: {err}"))
+    })
+    .await
+    .map_err(|err| format!("engine-failed: {err}"))?
+}
+
+/// Removes the kits not in `used` (every thread's instance, archived ones too); answers those removed.
+#[tauri::command]
+pub fn engine_sweep_kits(app: AppHandle, used: Vec<String>) -> Result<Vec<String>, String> {
+    Ok(chat_kit::sweep(&kits_dir(&app)?, &used))
 }
 
 /// Downloads the engine, checks it and puts it in place; nothing when this version is here.
