@@ -1,7 +1,7 @@
 import { startsWithOwnId } from "@/agents/capabilities";
 import type { TerminalPayload } from "@/nodes/types";
 import type { NodeRecord } from "@/store/nodes";
-import { defaultTitle, newConversation } from "./launch";
+import { defaultTitle, isDefaultTitle, newConversation } from "./launch";
 
 /** Why a node's folder cannot be changed: a Fleet stays in the project, a mission's agent in its worktree. */
 export type FolderLock = "fleet" | "mission";
@@ -62,7 +62,7 @@ export function folderChange(payload: TerminalPayload, cwd: string, running = fa
 
 /** A title still the old folder's default ("Claude · api") becomes the new folder's; a title the user gave stays. */
 function followingTitle(payload: TerminalPayload, cwd: string): Partial<TerminalPayload> {
-  return payload.title === defaultTitle(payload.agent, payload.cwd) ? { title: defaultTitle(payload.agent, cwd) } : {};
+  return isDefaultTitle(payload.title, payload.agent, payload.cwd) ? { title: defaultTitle(payload.agent, cwd) } : {};
 }
 
 /** What `--session-id` and `--resume` take: the PTY refuses any other conversation id (`shell.rs`). */

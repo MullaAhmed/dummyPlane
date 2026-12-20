@@ -11,10 +11,11 @@ import { StatusDot, type DotState } from "@/nodes/terminal/StatusDot";
 import type { StepState } from "@/nodes/steps";
 import { Markdown } from "@/openui/plainParts";
 import { HintedButton } from "@/shell/buttons";
+import type { Block } from "./blocks";
 import { SentFiles } from "./FileChips";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown, LiveWords } from "./shown";
-import { WorkRow } from "./WorkRow";
+import { LIVE_STEPS, WorkRow } from "./WorkRow";
 
 type Of<K extends FeedRow["kind"]> = Extract<FeedRow, { kind: K }>;
 
@@ -30,22 +31,57 @@ const failedIn = (steps: readonly { id: string }[], stepFailed: ChatShown["stepF
     .join("\n");
 
 /**
- * The conversation's rows, in the engine's order. A row whose object did not change is not drawn again (`feedOf` keeps
- * it): what it reads beside that object (a request's end, the steps that failed) is handed to it as plain words.
+ * Each block is laid out and painted by itself (`contain`): words that stream into the last one leave the thousands of
+ * rows above it alone. Never `content-visibility`, which skips more: Chrome then leaves what is out of sight out of the
+ * accessibility tree, and a screen reader finds the rows on screen alone. A block is cut at its box: the box reaches over
+ * the list's margins and half the gap on each side, so the focus ring of what it holds is drawn whole.
+ */
+const BLOCK_BOX = "-mx-3 -my-1.5 flex min-w-0 flex-col gap-3 px-3 py-1.5 [contain:layout_paint_style]";
+
+/** About how tall a row is (px): the room kept for those still to come. Measured in a card and in the chat view. */
+function heightOf(row: FeedRow): number {
+  switch (row.kind) {
+    case "message":
+      return row.entry.role === "user" ? 18 + 20 * Math.ceil(row.entry.text.length / 61) : 18 + Math.round(row.entry.text.length * 0.29);
+    case "work":
+      return 28 * (row.live ? Math.min(Math.max(row.steps.length, 1), LIVE_STEPS + 1) : 1);
+    case "agents":
+      return 36 * row.agents.length;
+    case "plan":
+      return 36 + 24 * row.steps.length;
+    case "request":
+      return 28;
+    default:
+      return 16;
+  }
+}
+
+/** With the gap between the rows, half of it above and under the block (`BLOCK_BOX`). */
+const sizeOf = (rows: readonly FeedRow[]) => rows.reduce((sum, row) => sum + heightOf(row) + 12, 0);
+
+/**
+ * The conversation's rows, in the engine's order, in blocks (`./blocks.ts`); the first `undrawn` of them are still to
+ * come, and only their room is kept. A row whose object did not change is not drawn again (`feedOf` keeps it): what it
+ * reads beside that object (a request's end, the steps that failed) is handed to it as plain words.
  */
 export const ChatFeed = memo(function ChatFeed(
-  props: Pick<ChatShown, "rows" | "words" | "outcomeOf" | "stepFailed" | "canGoBack"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack">,
+  props: { blocks: readonly Block[]; undrawn: number } & Pick<ChatShown, "words" | "outcomeOf" | "stepFailed" | "canGoBack"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack">,
 ) {
-  const { rows, words = NO_WORDS, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack } = props;
+  const { blocks, undrawn, words = NO_WORDS, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack } = props;
   return (
     <Words value={words}>
       <div className="flex min-w-0 flex-col gap-3">
-        {rows.map((row) => {
-          if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} />;
-          if (row.kind === "work") return <WorkRow key={row.id} row={row} failed={failedIn(row.steps, stepFailed)} openStep={openStep} />;
-          if (row.kind === "message" && row.entry.unsent) return <UnsentRow key={row.id} row={row} sendAgain={sendAgain} discard={discard} />;
-          return <StillRow key={row.id} row={row} goBack={row.kind === "message" && canGoBack(row.id) ? goBack : undefined} />;
-        })}
+        {undrawn > 0 && <div aria-hidden className="-my-1.5 shrink-0" style={{ height: blocks.slice(0, undrawn).reduce((sum, block) => sum + sizeOf(block.rows), 0) }} />}
+        {blocks.slice(undrawn).map((block) => (
+          <div key={block.id} className={BLOCK_BOX}>
+            {block.rows.map((row) => {
+              if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} />;
+              if (row.kind === "work") return <WorkRow key={row.id} row={row} failed={failedIn(row.steps, stepFailed)} openStep={openStep} />;
+              if (row.kind === "message" && row.entry.unsent) return <UnsentRow key={row.id} row={row} sendAgain={sendAgain} discard={discard} />;
+              return <StillRow key={row.id} row={row} goBack={row.kind === "message" && canGoBack(row.id) ? goBack : undefined} />;
+            })}
+          </div>
+        ))}
       </div>
     </Words>
   );

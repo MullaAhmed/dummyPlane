@@ -102,6 +102,7 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
       "Close",
       "Leave the group",
       "Copy",
+      "Add to a chat…",
       "Paste",
       "Copy link",
       "Rename the group",
@@ -139,6 +140,7 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
       "terminal.close",
       "terminal.leaveGroup",
       "terminal.copy",
+      "terminal.addToChat",
       "terminal.paste",
       "terminal.copyLink",
       "group.rename",
@@ -157,7 +159,7 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
       "group.frame",
     ]);
     // Cyborg is stopped and outside any group.
-    expect(ids(ctx("cyborg"))).toEqual(["terminal.rename", "terminal.duplicate", "terminal.review", "terminal.relaunch", "terminal.minimize", "terminal.note", "terminal.close", "terminal.copy", "terminal.paste", "terminal.copyLink"]);
+    expect(ids(ctx("cyborg"))).toEqual(["terminal.rename", "terminal.duplicate", "terminal.review", "terminal.relaunch", "terminal.minimize", "terminal.note", "terminal.close", "terminal.copy", "terminal.addToChat", "terminal.paste", "terminal.copyLink"]);
   });
 
   it("restarts nothing while the terminal is being started already: a second start would kill the first's session (review 12 Nov)", async () => {

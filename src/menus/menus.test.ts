@@ -47,7 +47,7 @@ describe("the ten menus", () => {
       expect(def.ring.length + (def.more.length ? 1 : 0), id).toBeLessThanOrEqual(RING_PLACES);
     }
     expect(menuDef("ring.terminal").ring[0]).toBe("terminal.review");
-    expect(menuDef("ring.terminal").more).toEqual(["terminal.copy", "terminal.stop", "terminal.duplicate", "terminal.leaveGroup", "terminal.arrange"]);
+    expect(menuDef("ring.terminal").more).toEqual(["terminal.copy", "terminal.stop", "terminal.duplicate", "terminal.leaveGroup", "terminal.arrange", "terminal.addToChat"]);
     expect(menuDef("ring.canvas").more).toEqual([]);
   });
 

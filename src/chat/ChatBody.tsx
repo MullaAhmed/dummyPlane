@@ -5,6 +5,7 @@ import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { cn } from "@/lib/utils";
 import { ApprovalCard } from "./ApprovalCard";
+import { useBlocks, useUndrawn } from "./blocks";
 import { ChatComposer } from "./ChatComposer";
 import { ChatFeed } from "./ChatFeed";
 import { ChatLinkPane, talks } from "./ChatLinkPane";
@@ -115,6 +116,8 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
   const atBottom = useRef(true);
   const [away, setAway] = useState(false);
   const inner = useRef<HTMLDivElement>(null);
+  const blocks = useBlocks(rows);
+  const undrawn = useUndrawn(blocks.length);
   const stay = () => {
     if (box.current && atBottom.current) box.current.scrollTop = box.current.scrollHeight;
   };
@@ -124,7 +127,9 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
     atBottom.current = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM_PX;
     setAway(!atBottom.current);
   };
-  useLayoutEffect(stay, [rows, errors, phase, box]);
+  useLayoutEffect(stay, [rows, undrawn, errors, phase, box]);
+  // Opened empty, the list itself comes with the first row: watched from then on.
+  const listed = rows.length > 0 || errors.length > 0;
   // Its height changes without a new row too: words that stream in, a font that came, a card that opened over the field,
   // a field that grew.
   useEffect(() => {
@@ -136,7 +141,7 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
     watch.observe(box.current);
     watch.observe(inner.current);
     return () => watch.disconnect();
-  }, [box]);
+  }, [box, listed]);
   const toLatest = () => {
     atBottom.current = true;
     setAway(false);
@@ -147,6 +152,8 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
       <div
         ref={box}
         role="log"
+        // What was said before and is still coming in is no news to read out.
+        aria-live={undrawn > 0 ? "off" : undefined}
         aria-label={t.conversation(name)}
         tabIndex={0}
         onScroll={look}
@@ -154,7 +161,7 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
         onClickCapture={() => (atBottom.current = false)}
         className={cn("min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset", roomy ? "px-6 py-5" : "px-3 py-3")}
       >
-        {rows.length === 0 && errors.length === 0 ? (
+        {!listed ? (
           <div className="flex h-full flex-col items-center justify-center gap-1 px-4 text-center">
             <p className="text-(length:--text-ui) font-medium text-dp-text">{t.empty}</p>
             <p className="max-w-72 text-(length:--text-ui) leading-5 text-dp-text-2">{t.emptyHint}</p>
@@ -163,7 +170,8 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
           <div ref={inner} className={COLUMN}>
             <ChatFolder value={folder ?? ""}>
               <ChatFeed
-                rows={rows}
+                blocks={blocks}
+                undrawn={undrawn}
                 words={words}
                 outcomeOf={outcomeOf}
                 stepFailed={stepFailed}

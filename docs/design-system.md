@@ -283,7 +283,7 @@ One meaning, one glyph. A ring's chip, a ⋯ menu's row and the palette's line t
 
 | Meaning | Glyph | Meaning | Glyph |
 |---|---|---|---|
-| Copy · Paste · Duplicate | `Copy` · `ClipboardPaste` · `CopyPlus` | Close (a terminal, a group, a Fleet), in danger ink | `X` |
+| Copy · Paste · Duplicate · Add to a chat | `Copy` · `ClipboardPaste` · `CopyPlus` · `MessageCirclePlus` | Close (a terminal, a group, a Fleet), in danger ink | `X` |
 | Rename · Quick note · Write an instruction | `Pencil` · `StickyNote` · `MessageSquare` | Delete (a drawing only) | `Trash2` |
 | Review changes · Zoom to group | `FileDiff` · `Focus` | Stop · Pause · Resume · Restart | `Square` · `Pause` · `Play` · `RotateCw` |
 | Arrange | `LayoutGrid` | Bring to front · Send to back | `BringToFront` · `SendToBack` |

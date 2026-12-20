@@ -36,7 +36,8 @@ export const AGENTS: Record<AgentId, AgentMeta> = {
     Icon: markFor("ollama"),
   },
   shell: {
-    label: "Shell",
+    // The app's own plain terminal; the shell it runs (PowerShell, Git Bash) is a choice inside it.
+    label: "Terminal",
     get vendor() {
       return messages(agentsMessages).catalog.shellVendor;
     },

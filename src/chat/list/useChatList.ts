@@ -54,14 +54,15 @@ function cardsOfChats(nodes: Readonly<Record<string, NodeRecord>>, isClosed: (id
 
 /** The list's moment: it moves on by itself, and to the second a snoozed chat wakes. */
 function useListNow(chats: readonly ListChat[]): string {
-  const [now, setNow] = useState(() => new Date().toISOString());
+  const [tick, setTick] = useState(0);
+  // A change is dated by the clock of the moment: a list read at an older one would not show a chat just snoozed as such.
+  // Told with the chats themselves, not after them: the list would be read and drawn twice for each news.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `chats` and `tick` are what it is told again for
+  const now = useMemo(() => new Date().toISOString(), [chats, tick]);
   useEffect(() => {
-    const timer = setTimeout(() => setNow(new Date().toISOString()), Math.min(wakeDelay(chats, now) ?? TICK_MS, TICK_MS) + 50);
+    const timer = setTimeout(() => setTick((count) => count + 1), Math.min(wakeDelay(chats, now) ?? TICK_MS, TICK_MS) + 50);
     return () => clearTimeout(timer);
   }, [chats, now]);
-  // A change is dated by the clock of the moment: a list read at an older one would not show a chat just snoozed as such.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `chats` is what it is told again for
-  useEffect(() => setNow(new Date().toISOString()), [chats]);
   return now;
 }
 
@@ -93,7 +94,8 @@ function useMessageSearch(query: string): { hits: readonly MessageHit[]; state: 
 /** The chats of the open project as the list draws them, and what it does to them. `openId`: the chat on screen. */
 export function useChatList(openId: string | null): { shown: ChatListShown; actions: ChatListActions } {
   const byId = useSyncExternalStore(chatChanges.subscribe, chatChanges.view);
-  const shell = useStore(shellStore, (s) => s.shell);
+  const projects = useStore(shellStore, (s) => s.shell.projects);
+  const read = useStore(shellStore, (s) => s.shell.sequence >= 0);
   const folder = useProjects((s) => s.projects.find((project) => project.id === s.activeId)?.path ?? null);
   const nodes = useNodes((s) => s.nodes);
   const isClosed = useNodes((s) => s.isClosed);
@@ -115,7 +117,7 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
     const ids = new Set([folder, ...workspaces.map(ownFolder)].flatMap((path) => (path ? (projectOfFolder(path) ?? []) : [])));
     return (chat: ListChat) => ids.has(chat.projectId) || cards[chat.id] !== undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `projectOfFolder` reads the shell's projects
-  }, [folder, workspaces, cards, shell.projects]);
+  }, [folder, workspaces, cards, projects]);
   const here = useMemo(() => Object.values(byId).filter(isHere), [byId, isHere]);
   const now = useListNow(here);
   const list = useMemo(() => chatSections(here, { now, openId, settledShown }, cards), [here, now, openId, settledShown, cards]);
@@ -136,7 +138,7 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
       list,
       now,
       openId,
-      read: shell.sequence >= 0,
+      read,
       query,
       found: query.trim() === "" ? null : found(),
       archive: archive === null ? null : { rows: archivedChats().filter(isHere).map(row), state: archive },
@@ -146,7 +148,7 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
       menuOf: (ids) => menuFor(ids.flatMap((id) => byId[id] ?? []), { now, groupsOn: true }),
       cardsOf: (ids) => ids.filter((id) => cards[id]).length,
     };
-  }, [list, now, openId, shell.sequence, query, hits, state, archive, isHere, here, byId, cards]);
+  }, [list, now, openId, read, query, hits, state, archive, isHere, here, byId, cards]);
 
   const latest = useRef(cards);
   latest.current = cards;
@@ -193,14 +195,16 @@ async function open(id: string, cards: Readonly<Record<string, ChatCardFacts>>) 
   }
 }
 
-export async function startChat() {
+export async function startChat(): Promise<string | null> {
   const { activeId } = workspacesStore.getState();
-  if (activeId === null) return;
+  if (activeId === null) return null;
   try {
     const nodeId = await addChat(activeId, center());
     if (nodeId) openChatView(nodeId);
+    return nodeId;
   } catch (error) {
     toastError(messages(chatListMessages).openFailed, { error });
+    return null;
   }
 }
 

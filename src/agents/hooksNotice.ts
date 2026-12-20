@@ -30,7 +30,7 @@ export function installHooksNotice(): () => void {
     const project = projects.find(({ id }) => id === activeId);
     if (activeId && !project) return;
     last = activeId;
-    if (project && !project.missing) tell(project).catch((error: unknown) => console.warn("not known whether Claude's hooks are turned off", error));
+    if (project && !project.missing) tell(project).catch((error: unknown) => console.warn("not known whether the hooks are turned off", error));
   };
   look();
   return projectsStore.subscribe(look);

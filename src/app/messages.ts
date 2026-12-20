@@ -9,8 +9,8 @@ export const appMessages = defineMessages(
     /** Claude's settings turn every hook off, which dummyPlane's agents do not follow (`@/agents/hooksNotice`). */
     hooksOn: "Hooks are on in dummyPlane's agents",
     hooksOnWhy: {
-      project: "This project's Claude settings turn them off, but the delete guard needs them",
-      user: "Your Claude settings turn them off, but the delete guard needs them",
+      project: "This project's .claude settings turn them off, but the delete guard needs them",
+      user: "Your own ~/.claude settings turn them off, but the delete guard needs them",
     },
     aboutDescription: "A local, open source canvas for agents",
     logsFailed: "Could not open the logs folder",

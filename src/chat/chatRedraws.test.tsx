@@ -47,6 +47,8 @@ async function canvas(): Promise<[string, string]> {
     chatStore.getState().update(id, conversation);
   }
   await act(async () => root.render(ids.map((id) => <TerminalNode key={id} nodeId={id} />)));
+  // Their earlier turns come a moment after the last ones (`useUndrawn`).
+  while (host.querySelectorAll("[data-chat-user]").length < 22) await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
   return ids;
 }
 

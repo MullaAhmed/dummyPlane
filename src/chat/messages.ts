@@ -175,6 +175,14 @@ export const chatMessages = defineMessages({
     gone: "This chat was deleted",
     close: "Close the card",
   },
+  /** What stands beside the conversation in the chat view: its button, and its head. */
+  beside: {
+    changes: "Changes",
+    pulls: "Pull requests",
+    browser: "Browser",
+    close: "Close",
+    loading: "Opening…",
+  },
   view: {
     details: "Details",
     steps: "Steps",
