@@ -9,10 +9,10 @@ import { asking, chat, minutesAgo, NOW } from "./testChats";
 
 const CHATS = [
   chat("pay", { ...asking(), title: "Chat/List rows" }),
-  chat("login", { title: "Chat/List rows", runCompletedAt: minutesAgo(5) }),
-  chat("expiry", { title: "Chat/List rows", runCompletedAt: minutesAgo(40) }),
-  chat("notes", { title: "Chat/List rows", runCompletedAt: minutesAgo(90) }),
-  chat("old", { title: "Chat/List rows", settled: true, settledAt: minutesAgo(600) }),
+  chat("login", { title: "Keep the sign-in redirect on this site", runCompletedAt: minutesAgo(5) }),
+  chat("expiry", { title: "Add a session expiry", runCompletedAt: minutesAgo(40) }),
+  chat("notes", { title: "Write the release notes", runCompletedAt: minutesAgo(90) }),
+  chat("old", { title: "Rename the settings page", settled: true, settledAt: minutesAgo(600) }),
 ];
 const of = (id: string) => CHATS.find((one) => one.id === id);
 const SHOWN: ChatListShown = {
@@ -38,7 +38,7 @@ const SHOWN: ChatListShown = {
 
 /** The chat list, its rows saying their pull requests. */
 const meta = {
-  title: "Chat/List rows",
+  title: "Chat/List",
   component: ChatList,
   args: { shown: SHOWN, actions: { open: fn(), change: fn(), newChat: fn(), newWorktreeChat: fn(), setQuery: fn(), showOlder: fn(), showArchive: fn() } },
   decorators: [
