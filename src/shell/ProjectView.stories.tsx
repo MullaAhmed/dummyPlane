@@ -2,18 +2,21 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { EXAMPLE_AGENTS, EXAMPLE_GROUPS, exampleWorld, ipcError, withFixtures, type Fixtures } from "@sb/fixtures";
 import { chatPayload } from "@sb/fixtures/chat";
 import { rawChats } from "@sb/fixtures/chatList";
-import { nodeRecord, screenBytes, seedRecords } from "@sb/fixtures/nodes";
+import { holdStatus, nodeRecord, screenBytes, seedRecords } from "@sb/fixtures/nodes";
 import { SHELL_WORKSPACES, seedUsage } from "@sb/fixtures/shell";
 import { agentsPanelStore } from "@/agents/agentsPanelState";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { chatViewStore } from "@/chat/chatViewStore";
+import { dockStore } from "@/chat/terminal/dock";
 import { chatAgentState, reflectChat } from "@/engine/agentState";
 import { chatStore } from "@/engine/chatStore";
 import stream from "@/engine/fixtures/thread-stream.json";
 import { applyItem, emptyChat } from "@/engine/reducer";
 import { shellStore } from "@/engine/roster";
-import { setLivePtys } from "@/nodes/terminal/registry";
+import { setLivePtys, xtermOf } from "@/nodes/terminal/registry";
+import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
+import { requestUi } from "@/commands/uiRequests";
 import { userEvent, waitFor } from "storybook/test";
 import { ProjectView } from "./ProjectView";
 
@@ -130,6 +133,62 @@ export const ChatsOnCanvas: Story = {
 /** The same chat, full size, over the canvas. */
 export const ChatViewOpen: Story = {
   parameters: view({ agents: [], groups: [], ipc: { load_workspace: canvasOf(["chat-quill", "chat-storm"], 760), git_status: { branch: "main", changed: 2 } }, apply: chats(true) }),
+};
+
+/** What a plain terminal printed: a test run that fails. */
+const TEST_RUN = [
+  "\x1b[32mexample-project\x1b[0m $ pnpm vitest tests/total.test.ts",
+  "",
+  " \x1b[32m✓\x1b[0m one line \x1b[2m2 ms\x1b[0m",
+  " \x1b[32m✓\x1b[0m two lines \x1b[2m1 ms\x1b[0m",
+  " \x1b[31m×\x1b[0m three lines, one discounted \x1b[2m4 ms\x1b[0m",
+  "",
+  "AssertionError: expected 30.01 to be 30",
+  "  tests/total.test.ts:41:22",
+  "",
+  "\x1b[32mexample-project\x1b[0m $ ",
+].join("\r\n");
+
+const plain = (name: string) => nodeRecord("terminal", { agent: "shell", name, title: "Terminal · example-project", cwd: chatPayload("Quill", "claude-sonnet-5-5").cwd, shell: "gitbash", command: "" } as never);
+
+const withTerminals = (extra: () => void = () => undefined): Fixtures => ({
+  agents: [],
+  groups: [],
+  ipc: { load_workspace: canvasOf(["chat-quill", "t-gale", "t-reef"], 760), git_status: { branch: "main", changed: 2 }, get_scrollback: () => [...new TextEncoder().encode(TEST_RUN)] },
+  apply: () => {
+    chats(true)();
+    seedRecords({ "t-gale": plain("Gale"), "t-reef": plain("Reef") });
+    for (const id of ["t-gale", "t-reef"]) terminalStatusStore.getState().set(id, { state: "running" });
+    holdStatus(["t-gale", "t-reef"]);
+    extra();
+  },
+});
+
+/** The plain terminals of the chat's folder, under the chat; two lines selected in the one shown. */
+export const TerminalUnderChat: Story = {
+  parameters: view(withTerminals(() => dockStore.setState({ open: true, nodeId: "t-gale", asked: false }))),
+  play: async () => {
+    const term = await waitFor(() => {
+      const found = xtermOf("t-gale");
+      if (!found || found.buffer.active.length === 0 || !found.buffer.active.getLine(6)?.translateToString().includes("AssertionError")) throw new Error("nothing printed yet");
+      return found;
+    });
+    term.select(0, 6, term.cols + 27);
+  },
+};
+
+/** The same chat with no terminal in its folder. */
+export const NoTerminalUnderChat: Story = {
+  parameters: view({ ...withTerminals(), ipc: { load_workspace: canvasOf(["chat-quill", "chat-storm"], 760), git_status: { branch: "main", changed: 2 } }, apply: () => { chats(true)(); dockStore.setState({ open: true, nodeId: null, asked: false }); } }),
+};
+
+/** "Add to a chat" from a terminal on the canvas: the chats it can go to. */
+export const AddToAChat: Story = {
+  parameters: view(withTerminals(() => { chatViewStore.setState({ open: false }); seedRecords({}); })),
+  play: async () => {
+    await new Promise((done) => setTimeout(done, 800));
+    requestUi({ kind: "addToChat", text: "AssertionError: expected 30.01 to be 30\n  tests/total.test.ts:41:22", at: { x: 760, y: 330 } });
+  },
 };
 
 /** While the workspaces are read. */
