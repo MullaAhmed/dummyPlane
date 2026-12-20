@@ -442,7 +442,7 @@ fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
     // as it was where no file has a list, and is left out where one has.
     let ours: Vec<&str> = url.split('/').take(3).collect();
     let mut addresses = vec![format!("{}/*", ours.join("/"))];
-    if !grants.hooks_listed {
+    if !grants.hooks_listed && !grants.hooks.addresses {
         addresses.push("*".into());
     }
     settings["allowedHttpHookUrls"] = json!(addresses);
@@ -1105,7 +1105,9 @@ mod tests {
         assert_eq!(path, hooks.join("n1.json"));
         let read: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(read, settings_json(URL, Role::Agent));
+        let mut expected = settings_json(URL, Role::Agent);
+        keep_guard(&mut expected, URL, Grants::default());
+        assert_eq!(read, expected);
         write(
             &hooks,
             "n1",

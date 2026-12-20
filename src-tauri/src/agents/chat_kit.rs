@@ -968,6 +968,8 @@ mod tests {
         assert!(deny.contains(&json!("WebFetch")));
         assert_eq!(deny.len(), engine_tools::denied().len() + 1);
         assert_eq!(kit["skillOverrides"], json!({ "review": "off" }));
+        // The only variables are the app's own: a kit adds none.
+        assert_eq!(kit["env"], floor["env"]);
         let mut keys: Vec<_> = kit.as_object().unwrap().keys().collect();
         keys.sort_unstable();
         assert_eq!(
@@ -975,6 +977,7 @@ mod tests {
             [
                 "allowedHttpHookUrls",
                 "disableAllHooks",
+                "env",
                 "hooks",
                 "permissions",
                 "skillOverrides"
@@ -1139,7 +1142,7 @@ mod tests {
         assert_eq!(written["skillOverrides"]["new"], "off");
         assert_eq!(
             written["env"],
-            json!({ "A": "1", "HTTPS_PROXY": "http://x" })
+            json!({ "A": "1", "HTTPS_PROXY": "http://x", "CLAUDE_CODE_SAFE_MODE": "", "CLAUDE_CODE_SIMPLE": "" })
         );
         let rules = &written["permissions"];
         for denied in ours["permissions"]["deny"].as_array().unwrap() {
