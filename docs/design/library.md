@@ -93,7 +93,7 @@ It starts without what waits, and only that where its program allows. Nothing is
 | Grok Build | anything | No flag found that holds a folder for one start: it **does not start** until you answer |
 
 **How this is known.** Claude Code and Codex: run in scratch projects against a stand-in for the model on this PC, no login. Claude
-Code does the same in an interactive terminal as in print mode, all five rows of it. Gemini and Grok are not on this PC: their rows
+Code does the same in an interactive terminal as in print mode. Gemini and Grok are not on this PC: their rows
 are from their documentation. Still to check in the real app: engine chats, as the engine passes its own `--setting-sources`.
 
 **What holding Codex back adds:**
