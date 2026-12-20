@@ -156,14 +156,15 @@ if [ -n \"${3:-}\" ]; then printf '%s' \"$input\" | bash -c \"$3\"; fi\n";
 /// The curl config that gives the local server's token to curl as a header
 ///: on a command line, any program of the
 /// account could read it. Rewritten at each start, next to the settings
-/// files that already hold the token.
+/// files that already hold the token. `noproxy`: curl would send the token
+/// to a proxy the project or this PC names, and dummyPlane would hear nothing.
 pub fn write_curl_config(dir: &Path, token: &str) -> io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
     let path = dir.join("curl.cfg");
     std::fs::write(
         &path,
         format!(
-            "header = \"{}: {token}\"\n",
+            "header = \"{}: {token}\"\nnoproxy = \"*\"\n",
             super::hooks_server::TOKEN_HEADER
         ),
     )?;
@@ -706,7 +707,7 @@ mod tests {
         assert_eq!(path, dir.path().join("hooks").join("curl.cfg"));
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
-            "header = \"X-dummyPlane-Token: tok-1\"\n"
+            "header = \"X-dummyPlane-Token: tok-1\"\nnoproxy = \"*\"\n"
         );
         let line = status_line_json(&status(None));
         assert!(!line["command"].as_str().unwrap().contains("t="));
