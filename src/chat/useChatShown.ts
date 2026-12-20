@@ -9,7 +9,7 @@ import { feedInput, rewindable, stepFailed, waitingOn } from "@/engine/chatView"
 import { feedOf, type FeedRow } from "@/engine/feed";
 import { chatPhase, pendingApprovals, queuedMessages, type ChatState } from "@/engine/reducer";
 import type { TerminalPayload } from "@/nodes/types";
-import type { ChatActions, ChatShown, RequestOutcome } from "./shown";
+import type { ChatActions, ChatShown, RequestOutcome, ShownApproval } from "./shown";
 
 /** How a request ended: one let go unanswered (its run stopped) is neither allowed nor denied. */
 export function requestOutcome(chat: ChatState, requestId: string): RequestOutcome {
@@ -17,6 +17,20 @@ export function requestOutcome(chat: ChatState, requestId: string): RequestOutco
   if (!approval || pendingApprovals(chat).some((one) => one.id === requestId)) return "waiting";
   if (approval.status !== "resolved") return "unanswered";
   return approval.decision === "accept" ? "allowed" : approval.decision === "decline" ? "denied" : "unanswered";
+}
+
+/** A request as its card shows it: what it asks and why, the characters a screen would not draw named in both. */
+export function shownApproval({ requestId, requestKind, prompt, from, reason, guarded }: ReturnType<typeof waitingOn>["approvals"][number]): ShownApproval {
+  const asked = prompt ? approvalText(prompt) : { cut: false, hidden: [] };
+  const why = reason ? approvalText(reason) : null;
+  return {
+    id: requestId,
+    kind: requestKind,
+    from,
+    ...asked,
+    ...(why ? { reason: why.text, cut: asked.cut || why.cut, hidden: [...new Set([...asked.hidden, ...why.hidden])] } : {}),
+    ...(guarded ? { guarded } : {}),
+  };
 }
 
 /** A chat of the engine as the chat's parts draw it (`./shown.ts`): the canvas's card and the chat view read the same. */
@@ -37,7 +51,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
     const back = writes || phase === "running" || phase === "stopping" || phase === "queued" ? {} : rewindable(chat);
     return {
       phase,
-      approvals: approvals.map(({ requestId, requestKind, prompt, from }) => ({ id: requestId, kind: requestKind, from, ...(prompt ? approvalText(prompt) : { cut: false, hidden: [] }) })),
+      approvals: approvals.map(shownApproval),
       questions,
       secrets: secretsAsked(chat).filter((secret) => secret.status === "pending"),
       canGoBack: (messageId: string) => Object.prototype.hasOwnProperty.call(back, messageId),
