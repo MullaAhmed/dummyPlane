@@ -471,6 +471,9 @@ async function deliver(session: Session, message: Outgoing, how: How, onCut: () 
 
 type Live = NonNullable<ReturnType<typeof ready>>;
 
+/** Whether the chat's thread is being launched: the mode it starts in may have been read from its card already. */
+export const isLaunching = (nodeId: string) => sessions.get(nodeId)?.launching !== undefined;
+
 async function launch(live: Live, message: Outgoing, how: How): Promise<void> {
   const { session, connection, projectId } = live;
   // A message sent while the thread's launch is under way waits for it: a second launch of one thread fails.
@@ -483,13 +486,16 @@ async function launch(live: Live, message: Outgoing, how: How): Promise<void> {
   const launching = chatChoices(session.nodeId, payload)
     .then((choices) => chatKit(connection, session.nodeId, session.cwd, payload?.role === "manager", choices))
     .then(async (instance) => {
+      // As its card says now, not when the message was sent: writing the kit takes seconds, and a mode picked meanwhile is the
+      // one it starts in. One picked from here on is its next (`./chatModePicker.ts`).
+      const mode = terminalOf(nodesStore.getState().nodes[session.nodeId])?.engine?.mode ?? payload?.engine?.mode;
       await connection.call("orchestration.launchThread", {
         commandId: message.commandId,
         threadId: session.threadId,
         projectId,
         title: payload?.title?.trim() || titleOf(message.text) || message.files?.[0]?.name || "",
         modelSelection: modelSelection(modelOf(session), instance, payload?.engine?.effort),
-        ...modeSettings(payload?.engine?.mode),
+        ...modeSettings(mode),
         workspaceStrategy: session.worktree ? { type: "existing_worktree", worktreePath: session.worktree.path, branch: session.worktree.branch } : { type: "root" },
         initialMessage: { messageId: message.messageId, text: message.text, attachments: message.files ?? [] },
       });

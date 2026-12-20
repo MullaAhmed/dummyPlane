@@ -13,11 +13,13 @@ const mocks = vi.hoisted(() => ({
   chatKit: vi.fn(),
   ensureKit: vi.fn(),
   forgetKit: vi.fn(),
+  engineHoldChat: vi.fn(),
 }));
 vi.mock("@/ipc/engine", () => ({
   engineStart: mocks.engineStart,
   engineBindChat: mocks.engineBindChat,
   engineUnbindChat: mocks.engineUnbindChat,
+  engineHoldChat: mocks.engineHoldChat,
 }));
 vi.mock("./workplace", () => ({ workplaceOf: mocks.workplaceOf }));
 vi.mock("./engine", () => ({ ensureKit: mocks.ensureKit, forgetKit: mocks.forgetKit, ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, chatKit: mocks.chatKit, modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
@@ -584,6 +586,85 @@ describe("sendChat", () => {
         dispatchMode: { type: "queue_after_active" },
       },
     ]);
+  });
+
+  describe("with a mode picked while its thread is launched", () => {
+    const card = () => cards.terminalOf(cards.nodesStore.getState().nodes.n1)!.engine!;
+    let cards: typeof import("@/store/nodes");
+    let picker: typeof import("./chatModePicker");
+    let stop: () => void;
+    const held = () => mocks.engineHoldChat.mock.calls.at(-1);
+
+    /** A new chat in auto, its first message on its way, the kit and the launch as slow as the test wants. */
+    async function launchingInAuto() {
+      const [connection, kit, launch] = [await openedNew(), deferred<string>(), deferred()];
+      mocks.chatKit.mockReturnValue(kit.promise);
+      mocks.engineHoldChat.mockResolvedValue(undefined);
+      connection.respond = (tag) => (tag === "orchestration.launchThread" ? launch.promise : Promise.resolve(undefined));
+      cards = await import("@/store/nodes");
+      picker = await import("./chatModePicker");
+      cards.nodesStore.setState({ nodes: { n1: { workspaceId: "w1", kind: "terminal", payload: { ...PAYLOAD, engine: { ...PAYLOAD.engine!, mode: "auto" } } } } });
+      stop = picker.installModeWatcher();
+      const sent = session.sendChat("n1", "Go");
+      await flush();
+      return { connection, kit, launch, sent };
+    }
+    /** The thread as the engine says it once it is there, in the mode it was launched in. */
+    const said = (connection: FakeConnection) => {
+      const { runtimeMode, interactionMode } = connection.launches()[0];
+      connection.streams.at(-1)!.emit({ kind: "snapshot", snapshotSequence: 1, projection: { thread: { id: "t1", runtimeMode, interactionMode }, runs: [{ id: "r1", ordinal: 1, status: "running" }] } });
+    };
+    afterEach(() => stop());
+
+    it("starts in it when it comes before the launch itself, and holds the chat to nothing", async () => {
+      const { connection, kit, launch, sent } = await launchingInAuto();
+      await picker.setChatMode("n1", "plan");
+      kit.resolve("claudeAgent");
+      await flush();
+      expect(connection.launches()[0]).toMatchObject({ runtimeMode: "approval-required", interactionMode: "plan" });
+      launch.resolve();
+      await expect(sent).resolves.toBe(true);
+      said(connection);
+      await flush();
+      expect(card()).toMatchObject({ mode: "plan" });
+      expect(card().next).toBeUndefined();
+      expect(held()).toEqual(["t1", null]);
+      expect(connection.dispatches()).toEqual([]);
+    });
+
+    it("is held to it when the thread has started in the one before, until it rests and takes it", async () => {
+      const { connection, kit, launch, sent } = await launchingInAuto();
+      kit.resolve("claudeAgent");
+      await flush();
+      expect(connection.launches()[0]).toMatchObject({ runtimeMode: "auto" });
+      await picker.setChatMode("n1", "asks");
+      // Before the engine has answered: its first call may come any moment.
+      expect(held()).toEqual(["t1", "asks"]);
+      launch.resolve();
+      await expect(sent).resolves.toBe(true);
+      said(connection);
+      await flush();
+      expect(card().next).toBe("asks");
+      expect(held()).toEqual(["t1", "asks"]);
+      // No run is ended for it.
+      expect(connection.dispatches()).toEqual([]);
+    });
+
+    it("is the mode of its next try when the launch fails, and is held no more", async () => {
+      const { connection, kit, launch, sent } = await launchingInAuto();
+      kit.resolve("claudeAgent");
+      await flush();
+      await picker.setChatMode("n1", "asks");
+      launch.reject(new Error("launch refused"));
+      await expect(sent).resolves.toBe(false);
+      await flush();
+      expect(card()).toMatchObject({ mode: "asks" });
+      expect(card().next).toBeUndefined();
+      expect(held()).toEqual(["t1", null]);
+      connection.respond = () => Promise.resolve(undefined);
+      await expect(session.sendChat("n1", "Again")).resolves.toBe(true);
+      expect(connection.launches()[1]).toMatchObject({ runtimeMode: "approval-required", interactionMode: "default" });
+    });
   });
 
   it("dispatches, never launches, once a snapshot of the thread came", async () => {
