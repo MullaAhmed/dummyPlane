@@ -334,7 +334,7 @@ function follow(session: Session) {
 const READ_EVERY = 2_000;
 
 function readAgain(session: Session) {
-  const wait = Math.max(0, session.readAt + READ_EVERY - Date.now());
+  const wait = Math.min(READ_EVERY, Math.max(0, session.readAt + READ_EVERY - Date.now()));
   setTimeout(() => {
     if (session.over || !chatOf(session.nodeId).missed) return;
     session.readAt = Date.now();

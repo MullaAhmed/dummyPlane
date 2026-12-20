@@ -44,15 +44,29 @@ async function give(nodeId: string, text: string, { messageId, commandId }: Line
   await sendChatLine(nodeId, text, { by: "agent", ids: { messageId, commandId } });
 }
 
+function last(nodeId: string, tail: Promise<void>) {
+  tails.set(nodeId, tail);
+  const done = () => {
+    if (tails.get(nodeId) === tail) tails.delete(nodeId);
+  };
+  tail.then(done, done);
+}
+
+/** Whether a line is on its way to the chat. */
+export const lineUnderWay = (nodeId: string) => tails.has(nodeId);
+
+/** Runs `task` now, with no line under way, and has the lines given meanwhile go after it, whatever became of it. */
+export function betweenLines(nodeId: string, task: () => Promise<void>): Promise<void> {
+  const done = task();
+  last(nodeId, done.catch(() => undefined));
+  return done;
+}
+
 /** Rejects when the line did not reach the engine, as do those waiting behind it: kept and sent again, in order. */
 export function chatLine(nodeId: string, text: string, ids: LineIds): Promise<void> {
   // With none under way, it goes at once.
   const before = tails.get(nodeId);
   const sent = before ? before.then(() => hand(nodeId, text, ids)) : hand(nodeId, text, ids);
-  tails.set(nodeId, sent);
-  const done = () => {
-    if (tails.get(nodeId) === sent) tails.delete(nodeId);
-  };
-  sent.then(done, done);
+  last(nodeId, sent);
   return sent;
 }

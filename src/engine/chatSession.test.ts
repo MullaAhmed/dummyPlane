@@ -248,6 +248,19 @@ describe("openChat", () => {
     expect(link()).toEqual({ state: "ready" });
   });
 
+  it("still reads it again soon when the PC's clock went back in between", async () => {
+    const connection = await openedKnown();
+    const lose = (stream: number, sequence: number) => connection.streams[stream]!.emit({ kind: "text-delta", sequence, target: "message", id: "m9", offset: 40, chunk: "lost before this" });
+    lose(0, 2);
+    await vi.waitFor(() => expect(connection.streams).toHaveLength(2));
+    connection.streams[1]!.emit({ kind: "snapshot", snapshotSequence: 5, projection: { thread: { id: "t1" } } });
+    // An hour back, as a clock set right after a sleep: the next read waits two seconds at most, not the hour.
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() - 3_600_000);
+    lose(1, 6);
+    await vi.waitFor(() => expect(connection.streams).toHaveLength(3), 4_000);
+    vi.restoreAllMocks();
+  });
+
   it("says a stream that breaks from the first as the link's error, and is ready when it comes back", async () => {
     const connection = await opened();
     for (const index of [0, 1, 2]) {

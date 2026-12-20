@@ -11,9 +11,12 @@ import { chatStore } from "./chatStore";
 import { emptyChat, type ChatState } from "./reducer";
 import { shellStore } from "./roster";
 import { threadCommand } from "./threadCommand";
+import { readThread } from "./together/asks";
+import { chatLine, lineIds } from "./together/lines";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("./threadCommand", () => ({ threadCommand: vi.fn(() => Promise.resolve()) }));
+vi.mock("./together/asks", () => ({ readThread: vi.fn() }));
 vi.mock("@/ipc/engine", () => ({ engineHoldChat: vi.fn(() => Promise.resolve()), engineBindChat: vi.fn(), engineUnbindChat: vi.fn() }));
 
 const engine = () => terminalOf(nodesStore.getState().nodes.ada)!.engine!;
@@ -43,6 +46,8 @@ describe("a chat's mode", () => {
     card("auto", true);
     vi.mocked(threadCommand).mockReset().mockResolvedValue(undefined as never);
     vi.mocked(engineHoldChat).mockClear();
+    // The engine says what the open chat shows.
+    vi.mocked(readThread).mockReset().mockImplementation(async () => chatStore.getState().chats.ada ?? emptyChat);
   });
 
   it("asks when none is kept, and no mode is full access", () => {
@@ -104,6 +109,34 @@ describe("a chat's mode", () => {
     await setChatMode("ada", "asks");
     expect(engine().next).toBeUndefined();
     expect(threadCommand).not.toHaveBeenCalled();
+  });
+
+  it("waits for the engine's own word that the chat rests", async () => {
+    runs("completed");
+    vi.mocked(readThread).mockImplementation(async () => ({ ...emptyChat, runs: { r: { id: "r", ordinal: 1, status: "starting", begun: true } } }) as ChatState);
+    await setChatMode("ada", "asks");
+    expect(sent()).toEqual([]);
+    expect(engine().next).toBe("asks");
+  });
+
+  it("and a line never overlap: the line under way goes first, one given meanwhile goes after both modes", async () => {
+    runs("completed");
+    let take: () => void = () => {};
+    vi.mocked(threadCommand).mockImplementationOnce(() => new Promise<never>((resolve) => (take = resolve as () => void)));
+    const first = chatLine("ada", "one", lineIds());
+    await setChatMode("ada", "asks");
+    expect(sent().map((one) => one.type)).toEqual(["message.dispatch"]);
+    take();
+    await first;
+    vi.mocked(threadCommand).mockClear().mockImplementationOnce(() => new Promise<never>((resolve) => (take = resolve as () => void)));
+    const change = setChatMode("ada", "asks");
+    await tick();
+    const second = chatLine("ada", "two", lineIds());
+    await tick();
+    expect(sent().map((one) => one.type)).toEqual(["thread.runtime-mode.set"]);
+    take();
+    await Promise.all([change, second]);
+    expect(sent().map((one) => one.type)).toEqual(["thread.runtime-mode.set", "thread.interaction-mode.set", "message.dispatch"]);
   });
 
   it("is kept when a background command refuses it, and sent once the thread says something new", async () => {
