@@ -102,6 +102,8 @@ describe("filterCounts", () => {
 
   it("counts nobody under the filters when nobody runs; an agent of unknown activity or one that starts is in All alone", () => {
     expect(filterCounts([])).toEqual({ all: 0, waiting: 0, working: 0, done: 0 });
+    // One that failed or is blocked needs the person, at rest or stopped: under Waiting, never Done.
+    expect(filterCounts([{ ...agent("a", "idle"), needsYou: true }, { ...agent("b", "stopped"), needsYou: true }])).toEqual({ all: 2, waiting: 2, working: 0, done: 0 });
     expect(filterCounts([agent("a", "active")])).toEqual({ all: 1, waiting: 0, working: 0, done: 0 });
   });
 });

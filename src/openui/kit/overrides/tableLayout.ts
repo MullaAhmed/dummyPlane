@@ -20,6 +20,10 @@ import { cellText, isElement } from "./tableSort";
  *   across, and a column of Tags or figures is never folded: those are what
  *   the eye runs down.
  *
+ * When even that does not fit, the table is **tight**: the host gives up its
+ * floor and wraps down to its longest word, and the cells stand closer, so the
+ * last column stays inside the output.
+ *
  * The widths are estimates (a character is about 6.8 px at 13 px in the UI
  * sans), which is enough to decide what folds; the browser still lays the
  * columns out. With no width yet (before the first layout, or in a test), no
@@ -50,6 +54,8 @@ export interface TablePlan {
   fit: boolean[];
   /** The columns drawn as lines of the host's cell, in the order written. */
   folded: number[];
+  /** With every column folded that may, the rest still asks for more than the width given. */
+  tight: boolean;
 }
 
 const blank = (value: unknown) => value == null || (typeof value === "string" && value.trim() === "");
@@ -69,8 +75,8 @@ export function planColumns(cols: readonly TableColumn[], numeric: readonly bool
   const host = prose < 0 ? lead : prose;
   const width = cols.map((col, i) => (i === host ? LEAD_WIDTH + PAD : fit[i] ? Math.max(col.label.length, longest[i]) * CHAR + PAD + (parts[i] ? TAG_PAD : 0) : PROSE_WIDTH + PAD));
   const folded: number[] = [];
+  let need = width.reduce((sum, w) => sum + w, 0);
   if (available > 0 && host >= 0) {
-    let need = width.reduce((sum, w) => sum + w, 0);
     const fold = (keep: (i: number) => boolean) => {
       for (let i = cols.length - 1; i >= 0 && need > available; i--) {
         if (i === host || i === lead || folded.includes(i) || !keep(i)) continue;
@@ -81,5 +87,5 @@ export function planColumns(cols: readonly TableColumn[], numeric: readonly bool
     fold((i) => !fit[i]);
     fold((i) => fit[i] && words(i));
   }
-  return { lead, host, fit, folded: folded.sort((a, b) => a - b) };
+  return { lead, host, fit, folded: folded.sort((a, b) => a - b), tight: available > 0 && need > available };
 }

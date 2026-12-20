@@ -23,7 +23,7 @@ export function ToolsUnavailable({ nodeId, message }: { nodeId: string; message:
   };
   return (
     <div role="alert" className="absolute inset-0 z-10 grid place-items-center bg-dp-terminal p-4">
-      <div data-node-chrome="" className="flex max-w-sm flex-col items-center gap-2 rounded-lg border border-dp-line bg-dp-surface p-4 text-center">
+      <div data-node-chrome="" className="dp-solid-ground flex max-w-sm flex-col items-center gap-2 rounded-lg border border-dp-line bg-dp-surface p-4 text-center">
         <p className="text-(length:--text-ui) font-medium text-dp-text">{t.title}</p>
         <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{message}</p>
         <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.consequence}</p>

@@ -323,6 +323,12 @@ describe("a table's head", () => {
   });
 });
 
+describe("an accordion's title", () => {
+  it("starts each of its lines at the left: a button centres its words", () => {
+    expect(kitCss).toMatch(/\.openui-accordion-clear \.openui-accordion-trigger,[^{]*\{[^}]*text-align: left;/);
+  });
+});
+
 describe("the status colours of a chart", () => {
   it("are the palette's own inks: ok, wait, danger, the accent's ink and the third text ink, each 3:1 or more on the surface", () => {
     for (const choice of CHOICES) {
