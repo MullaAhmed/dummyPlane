@@ -21,6 +21,13 @@ export interface ChatRow {
   updatedAt: string;
 }
 
+/** A project of the engine: a folder its chats work in. */
+export interface ShellProject {
+  id: string;
+  title: string;
+  workspaceRoot: string;
+}
+
 export interface Shell {
   /** Items at or under it are in the rows already. -1 until the first full list came. */
   sequence: number;
@@ -29,11 +36,13 @@ export interface Shell {
   records: Readonly<Record<string, Raw>>;
   /** The same for the archived ones the engine told of; none is in `rows`. */
   archived: Readonly<Record<string, Raw>>;
+  /** By id. */
+  projects: Readonly<Record<string, ShellProject>>;
   /** A change came for a chat that is not here: something was missed, and the whole list must be read again. */
   missed: boolean;
 }
 
-export const emptyShell: Shell = { sequence: -1, rows: {}, records: {}, archived: {}, missed: false };
+export const emptyShell: Shell = { sequence: -1, rows: {}, records: {}, archived: {}, projects: {}, missed: false };
 
 type Rec = Raw;
 const rec = (value: unknown): Rec | undefined => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Rec) : undefined);
@@ -77,6 +86,23 @@ function readRow(before: ChatRow | undefined, raw: Rec): ChatRow {
 
 const without = <T>(rows: Readonly<Record<string, T>>, id: string): Readonly<Record<string, T>> => (id in rows ? Object.fromEntries(Object.entries(rows).filter(([key]) => key !== id)) : rows);
 
+function projectOf(value: unknown): ShellProject | null {
+  const raw = rec(value);
+  const id = str(raw?.id);
+  const workspaceRoot = str(raw?.workspaceRoot);
+  return id && workspaceRoot ? { id, title: str(raw?.title) ?? "", workspaceRoot } : null;
+}
+
+const sameProject = (a: ShellProject | undefined, b: ShellProject) => a?.title === b.title && a.workspaceRoot === b.workspaceRoot;
+
+/** The projects of a full list; the ones held when it names none, and the same object when nothing changed. */
+function projectsIn(shell: Shell, list: Rec): Shell["projects"] {
+  if (!Array.isArray(list.projects)) return shell.projects;
+  const found = list.projects.flatMap((value) => projectOf(value) ?? []);
+  const same = found.length === Object.keys(shell.projects).length && found.every((project) => sameProject(shell.projects[project.id], project));
+  return same ? shell.projects : Object.fromEntries(found.map((project) => [project.id, project]));
+}
+
 /** A full list takes the place of the one held, even a newer one: the engine is the one that knows. */
 function fromList(shell: Shell, item: Rec): Shell {
   const list = rec(item.snapshot);
@@ -94,7 +120,7 @@ function fromList(shell: Shell, item: Rec): Shell {
   const ids = Object.keys(rows);
   const before = Object.keys(shell.rows);
   const same = ids.length === before.length && ids.every((id, at) => id === before[at] && rows[id] === shell.rows[id]);
-  return { sequence: typeof list.snapshotSequence === "number" ? list.snapshotSequence : -1, rows: same ? shell.rows : rows, records, archived: shell.archived, missed: false };
+  return { sequence: typeof list.snapshotSequence === "number" ? list.snapshotSequence : -1, rows: same ? shell.rows : rows, records, archived: shell.archived, projects: projectsIn(shell, list), missed: false };
 }
 
 /** Every field the engine can leave out of a whole row, at rest: a row it sends whole keeps nothing of the one before. */
@@ -135,6 +161,14 @@ export function applyShellItem(shell: Shell, value: unknown): Shell {
     case "thread.removed": {
       const id = str(item.threadId);
       return id ? at(without(shell.rows, id), { records: without(records, id), archived: without(archived, id) }) : shell;
+    }
+    case "project.updated": {
+      const project = projectOf(item.project);
+      return project ? at(shell.rows, sameProject(shell.projects[project.id], project) ? {} : { projects: { ...shell.projects, [project.id]: project } }) : at(shell.rows);
+    }
+    case "project.removed": {
+      const id = str(item.projectId);
+      return at(shell.rows, id ? { projects: without(shell.projects, id) } : {});
     }
     default:
       return shell;
