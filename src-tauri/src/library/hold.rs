@@ -181,13 +181,18 @@ pub fn for_start(approvals: &Approvals, db: &Db, start: Start) -> Hold {
         let (waiting, setup) =
             waiting::look(approvals, db, id, start.project, start.folder, program);
         // What an agent may write there is nobody's setup: none of it goes on.
-        let added: Vec<Unit> = (start.added.iter())
-            .filter(|_| start.program == Program::Claude)
-            .flat_map(|dir| setup::of_added(dir))
-            .collect();
-        (waiting, setup, added)
+        let mut added = Vec::new();
+        let mut whole = true;
+        for dir in start.added {
+            if start.program == Program::Claude {
+                let (units, all) = setup::of_added(dir);
+                added.extend(units);
+                whole &= all;
+            }
+        }
+        (waiting, setup, added, whole)
     }));
-    let Ok((waiting, setup, added)) = looked else {
+    let Ok((waiting, setup, added, whole)) = looked else {
         log::error!(
             "the setup of {} could not be looked at",
             start.folder.display()
@@ -196,7 +201,7 @@ pub fn for_start(approvals: &Approvals, db: &Db, start: Start) -> Hold {
     };
     let mut hold = of(&waiting, &setup, &added, &start);
     hold.fault = !hold.is_free() && (waiting.fault || start.project_id.is_none());
-    hold.unsearched = setup.unanswered && start.program == Program::Claude;
+    hold.unsearched = (setup.unanswered || !whole) && start.program == Program::Claude;
     // A fault of ours stops no agent.
     if !hold.fault {
         hold.undecided = undecided(&waiting, &start);
@@ -280,7 +285,7 @@ impl Hold {
 
     /// What the agent is told of it.
     pub fn told(&self) -> Option<String> {
-        const UNSEARCHED: &str = "git did not answer dummyPlane in time, so nobody looked for skills in this project's subfolders: one you find there may be one the user has not approved. Ask the user before you use it, and say it in your report.";
+        const UNSEARCHED: &str = "dummyPlane could not look in time for the skills in this project's subfolders: one you find there may be one the user has not approved. Ask the user before you use it, and say it in your report.";
         let Some(list) = self.line() else {
             return self.unsearched.then(|| UNSEARCHED.to_string());
         };
@@ -625,15 +630,16 @@ impl Switches {
             }
             Thing::Command => {
                 let there = format!("/commands/{}.md", unit.name.replace(':', "/"));
-                // A `SKILL.md` goes by the name of its folder; one in none has no name this knows.
-                let folder = unit.name.to_ascii_lowercase();
-                let of_skill = folder == "skill" || folder.ends_with(":skill");
-                let named = unit.name.len().saturating_sub(":skill".len());
-                unit.path.ends_with(&there) && !(of_skill && named == 0) && {
-                    if of_skill {
-                        self.skills.insert(unit.name[..named].to_string());
-                    }
-                    self.skills.insert(unit.name.clone());
+                let mut names = vec![unit.name.clone()];
+                // A `SKILL.md` goes by the name of its folder.
+                let file = unit.name.to_ascii_lowercase();
+                if file == "skill" {
+                    names.push("commands".into());
+                } else if file.ends_with(":skill") {
+                    names.push(unit.name[..unit.name.len() - ":skill".len()].to_string());
+                }
+                unit.path.ends_with(&there) && {
+                    self.skills.extend(names);
                     true
                 }
             }

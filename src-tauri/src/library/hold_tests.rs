@@ -430,10 +430,12 @@ fn what_lies_oddly_is_turned_off_by_the_name_it_has() {
         off(on.claude()),
         json!({ "foo": "off", "foo:SKILL": "off" })
     );
-    // Nobody knows what one in no folder is called: none of the project's files, then.
     pc.put(".claude/commands/SKILL.md", SKILL);
-    assert!(on.claude().carried.is_some());
-    std::fs::remove_file(pc.project.join(".claude/commands/SKILL.md")).unwrap();
+    pc.put(".claude/commands/a/b/skill.md", SKILL);
+    let names = off(on.claude());
+    for name in ["commands", "SKILL", "a:b", "a:b:skill", "foo"] {
+        assert_eq!(names[name], "off", "{names}");
+    }
 
     // The name takes both, so that the approved one is said to be off too.
     pc.put(".claude/skills/deploy/SKILL.md", SKILL);
@@ -500,6 +502,7 @@ fn nothing_of_a_folder_added_to_a_start_goes_on() {
         r#"{"name":"lab","hooks":"./h.json"}"#,
     );
     put(&more, "notes.md", "Notes.");
+    put(&more, "site/pages/.claude/skills/deep/SKILL.md", SKILL);
     pc.put(".claude/skills/a/SKILL.md", SKILL);
     pc.approve_all();
     let mut on = On::new(&pc);
@@ -507,7 +510,10 @@ fn nothing_of_a_folder_added_to_a_start_goes_on() {
     on.added = vec![more.clone(), pc.base.join("not-there")];
     let hold = on.start(Program::Claude);
     let claude = hold.claude().unwrap();
-    assert_eq!(claude.switches["skillOverrides"], json!({ "m": "off" }));
+    assert_eq!(
+        claude.switches["skillOverrides"],
+        json!({ "m": "off", "deep": "off" })
+    );
     assert_eq!(
         claude.switches["enabledPlugins"],
         json!({ "lab@skills-dir": false })
@@ -531,7 +537,7 @@ fn a_start_that_git_kept_from_being_looked_at_whole_says_so() {
         ..Hold::default()
     };
     assert!(unsearched.is_free() && unsearched.line().is_none());
-    assert!(unsearched.after("Work.").contains("git did not answer"));
+    assert!(unsearched.after("Work.").contains("could not look in time"));
     assert_eq!(unsearched.digest(), Hold::default().digest());
     let pc = Pc::new();
     pc.put(".claude/skills/a/SKILL.md", SKILL);
@@ -542,7 +548,7 @@ fn a_start_that_git_kept_from_being_looked_at_whole_says_so() {
         ..hold
     };
     let told = both.told().unwrap();
-    assert!(told.contains("skill \"a\"") && told.contains("git did not answer"));
+    assert!(told.contains("skill \"a\"") && told.contains("could not look in time"));
 }
 
 /// A chat goes on with the Claude it has while its kit keeps its name.

@@ -76,6 +76,7 @@ function Waits({ projectId, folder, one }: { projectId: string; folder?: string;
       )}
       {shown && shown.hidden.length > 0 && <Warned>{t.hidden(shown.hidden)}</Warned>}
       {shown?.cut && <Warned>{t.tooLong}</Warned>}
+      {one.held === null && !!one.unshown && <Warned>{t.unshown(one.unshown)}</Warned>}
       {one.held && <Warned>{t.held(one.held)}</Warned>}
       {one.declined && <p className="text-xs leading-4 text-dp-text-2">{t.declined}</p>}
       {open && (

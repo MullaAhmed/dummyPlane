@@ -198,6 +198,8 @@ export interface SetupWaits {
   declined: boolean;
   /** Its files that are not approved. */
   files: { path: string; change: "new" | "changed" }[];
+  /** Of those, how many cannot be shown: too long, no text, or one that may hold a secret. It can be approved all the same. */
+  unshown?: number;
 }
 
 /** What waits in one folder of the project. */

@@ -46,7 +46,8 @@ pub async fn library_waiting(
         let (project, folder) =
             folders(&app, &project_id, folder).map_err(|err| err.to_string())?;
         let (approvals, db) = (app.state::<Approvals>(), app.state::<Db>());
-        Ok(waiting::look(&approvals, &db, &project_id, &project, &folder, program).0)
+        let (waiting, _) = waiting::look(&approvals, &db, &project_id, &project, &folder, program);
+        Ok(waiting::unshown_counted(waiting, &project, &folder))
     })
     .await
 }
@@ -114,7 +115,15 @@ async fn decide(
             program,
             installed: &version,
         };
-        Ok(waiting::decide(&approvals, &db, at, &chosen, decision))
+        let outcome = waiting::decide(&approvals, &db, at, &chosen, decision);
+        let counted = |now| waiting::unshown_counted(now, &project, &folder);
+        Ok(match outcome {
+            Outcome::Done { saved, now } => Outcome::Done {
+                saved,
+                now: counted(now),
+            },
+            Outcome::Changed { now } => Outcome::Changed { now: counted(now) },
+        })
     })
     .await
 }

@@ -367,6 +367,27 @@ fn a_hook_waits_with_the_script_it_names_and_is_approved_with_it() {
     assert_eq!(now.waits[0].files[0].change, Change::Changed);
 }
 
+/// A yes is for what was read: what no screen can show of a thing is counted on its row.
+#[test]
+fn a_file_the_user_cannot_be_shown_is_counted() {
+    let pc = Pc::new();
+    pc.put(
+        ".claude/settings.json",
+        &json!({ "hooks": { "Stop": [hook("node a.mjs")] } }).to_string(),
+    );
+    pc.put("a.mjs", "run();");
+    pc.put(".claude/skills/a/SKILL.md", "---\nname: a\n---\nDo it.");
+    let counted = || {
+        let waiting = waiting::unshown_counted(pc.look(), &pc.project, &pc.project);
+        let counts = waiting.waits.iter().map(|one| one.unshown);
+        counts.collect::<Vec<_>>()
+    };
+    assert_eq!(counted(), [0, 0]);
+    pc.put("a.mjs", &"run();\n".repeat(20_000));
+    pc.put(".claude/skills/a/logo.png", "\0PNG");
+    assert_eq!(counted(), [1, 1]);
+}
+
 #[test]
 fn the_script_is_found_however_the_hook_names_the_folder() {
     let pc = Pc::new();

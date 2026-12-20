@@ -54,9 +54,9 @@ agents' programs load by themselves. One approval covers both.
 - **A file where a program wants a folder holds nothing back:** no program loads anything by it. Git on Windows writes a link as a small
   text file, so a `.claude/skills` that links to `.agents/skills` is one there.
 - **Above the project, outside a repository,** Claude Code looks for skills, commands and subagents in every folder up to the top of the
-  disk, though not for settings. They are looked at too, each named by its whole path; your own `~/.claude` is yours.
+  disk, though not for settings. In a repository it stops at its top. They are looked at too, each named by its whole path; your own `~/.claude` is yours.
 - **A folder added to a start** (`--add-dir`, such as a mission's scratch folder): Claude Code takes its skills, commands and subagents
-  too. Agents write there, so nothing of it is anybody's setup: it is always left out, and there is nothing to approve.
+  too, and those of a folder below it once it works there, but neither its hooks nor an add-on's code. Agents write there, so nothing of it is anybody's setup: it is always left out, and there is nothing to approve.
 - Only these places are read, never all of `.claude/`: its `worktrees/` can hold whole copies of the project.
 - **Runs programs or gives rights:** hooks, scheduled prompts, servers, plugins, rules, settings. Settings are compared one by one (below).
 - **An add-on with code of its own,** kept in a folder of `.claude/skills`, is more than a skill: it can refuse a call, and it can answer
@@ -171,7 +171,7 @@ Code does the same in an interactive terminal as in print mode. Gemini and Grok 
 are from their documentation.
 
 - **Names, on Claude Code:** a skill goes by its folder, one of a subfolder of the project too, and a command by its file, whatever
-  `name:` says inside; a subagent and a plugin go by the name inside. A `SKILL.md` in a folder of commands goes by that folder. Two skills of
+  `name:` says inside; a subagent and a plugin go by the name inside. A `SKILL.md` in a folder of commands goes by that folder (`a:b`, or `commands` in none). Two skills of
   one name go off together: the approved one is then named among what goes with it. A subagent whose front matter could be read two ways has the whole project held.
 - **Codex:** a skill turned off in the profile stays off where the project's own config turns it on, by its file or its name. With only
   the subfolder marked untrusted, the config at the repository's root was still loaded, so the root is marked too.

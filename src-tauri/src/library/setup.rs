@@ -382,15 +382,50 @@ pub(super) fn look_within(project: &Path, folder: &Path, keep: bool, limit: Dura
 }
 
 /// What Claude Code loads of a folder a start is given beside its own (`--add-dir`): not its settings, nor its `CLAUDE.md`
-/// (tried on 2.1.353). Nothing of it is the project's, so that nobody approves it.
-pub fn of_added(dir: &Path) -> Vec<Unit> {
+/// (tried on 2.1.353); and the skills of a folder below once it works there. Nothing of it is the project's, so that nobody
+/// approves it. False when there were too many folders to look in them all.
+pub fn of_added(dir: &Path) -> (Vec<Unit>, bool) {
     let repo = Repo {
         roots: vec![dir.to_path_buf()],
         top: dir.to_path_buf(),
     };
     let mut scan = Scan::new(&repo);
     scan.of_another_folder(dir);
-    scan.finish(Answer::Whole, false).units
+    let (below, whole) = skills_below(dir);
+    for path in below {
+        let shown = path.to_string_lossy().replace('\\', "/");
+        scan.one_of_claudes(".claude/skills", &path, &shown);
+    }
+    (scan.finish(Answer::Whole, false).units, whole)
+}
+
+/// The skills folders below one that is in no repository, each folder looked in, links not followed.
+fn skills_below(dir: &Path) -> (Vec<PathBuf>, bool) {
+    const MOST: usize = 5_000;
+    const LIMIT: Duration = Duration::from_millis(500);
+    let began = Instant::now();
+    let mut found = Vec::new();
+    let mut level = vec![dir.to_path_buf()];
+    let mut looked = 0;
+    while let Some(at) = level.pop() {
+        looked += 1;
+        if looked > MOST || began.elapsed() > LIMIT {
+            return (found, false);
+        }
+        for entry in std::fs::read_dir(&at).into_iter().flatten().flatten() {
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            let path = entry.path();
+            let claudes = entry.file_name().eq_ignore_ascii_case(".claude");
+            if !claudes {
+                level.push(path);
+            } else if at != dir && path.join("skills").is_dir() {
+                found.push(path.join("skills"));
+            }
+        }
+    }
+    (found, true)
 }
 
 /// Whether a folder is the user's own, whose `.claude` and the like are no project's.

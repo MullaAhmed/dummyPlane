@@ -82,6 +82,8 @@ export const setupMessages = defineMessages({
   /** A thing that cannot be compared: why, then what it means. */
   held: (held: NonNullable<SetupWaits["held"]>) => `${libraryMessages.held(held)}. Agents start without it.`,
   notShown: "Too long to show here, or it may hold a secret",
+  /** On the row itself: it can be approved, though not all of it was shown. */
+  unshown: (count: number) => `${plural(count, "file", "files")} of it cannot be shown here: too long, not a text, or with a secret in it. Open ${count === 1 ? "it" : "them"} before you approve.`,
   beforeNotKept: "The version you approved was not kept",
   /** The answer to a press when something changed meanwhile. */
   changed: "Something changed since this was shown. Look at it again.",

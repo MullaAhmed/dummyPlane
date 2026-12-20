@@ -103,6 +103,14 @@ describe("the question at a start", () => {
     expect(document.activeElement?.textContent).toBe("Cancel");
   });
 
+  it("says on the row that something of it was not shown, though it can be approved", async () => {
+    there = waiting({ ...HOOK, unshown: 1 }, SKILL);
+    await start();
+    expect($('[data-waits="lint"]')!.textContent).toContain("1 file of it cannot be shown here");
+    expect($('[data-waits="review"]')!.textContent).not.toContain("cannot be shown");
+    expect($("[data-approve]")).not.toBeNull();
+  });
+
   it("sends what it showed, whatever is there by then", async () => {
     const answer = await start();
     there = waiting(waits("another"));
