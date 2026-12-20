@@ -1,0 +1,205 @@
+/*
+ * Copied from T3 Code v0.1.16, packages/shared/src/preview.ts, with its imports changed and only what the address field needs.
+ * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
+ */
+/** What the address field of a browser opens: an address as typed, else a search. */
+import { isLocalLoopbackHost, isWildcardHost, normalizeHostname } from "./hosts";
+
+export type BrowserSearchEngine = "duckduckgo" | "google" | "bing" | "brave" | "kagi" | "ecosia" | "custom";
+
+const LOOPBACK_PREFIX_PATTERN = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::|\/|$)/i;
+
+/** Says why, never what was typed: an address can carry a password or a token. */
+export class PreviewUrlNormalizationError extends Error {
+  readonly inputLength: number;
+  readonly reason: "empty" | "parse" | "unsupported-protocol";
+  readonly protocol?: string;
+  declare readonly cause?: unknown;
+
+  constructor(of: { inputLength: number; reason: "empty" | "parse" | "unsupported-protocol"; protocol?: string; cause?: unknown }) {
+    super(`Not an address the browser opens (${of.reason}${of.protocol === undefined ? "" : `: ${of.protocol}`}; ${of.inputLength} characters).`);
+    this.name = "PreviewUrlNormalizationError";
+    this.inputLength = of.inputLength;
+    this.reason = of.reason;
+    if (of.protocol !== undefined) this.protocol = of.protocol;
+    if (of.cause !== undefined) this.cause = of.cause;
+  }
+}
+
+function previewUrlProtocol(rawUrl: string): string | undefined {
+  return /^([A-Za-z][A-Za-z\d+.-]*):/.exec(rawUrl)?.[1]?.toLowerCase().concat(":");
+}
+
+const LOCALHOST_NAME = String.raw`(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)*localhost\.?`;
+const LOCALHOST_NAME_PATTERN = new RegExp(`^${LOCALHOST_NAME}$`, "i");
+const ADDRESS_HOST_PATTERN = new RegExp(
+  String.raw`^(?:${LOCALHOST_NAME}|\d{1,3}(?:\.\d{1,3}){3}|\[[\da-f:.]+\])$`,
+  "i",
+);
+const BARE_HOST_PORT_PATTERN = /^[^/?#:@]+:\d+(?:[/?#]|$)/;
+const URL_SCHEME_WITH_AUTHORITY_PATTERN = /^(?:[a-z][a-z\d+.-]*:\/\/|https?:\/)/i;
+const PROTOCOL_RELATIVE_AUTHORITY_PATTERN = /^\/\/[^/?#\\\s]/;
+const KNOWN_NON_WEB_SCHEMES: ReadonlySet<string> = new Set([
+  "about:",
+  "blob:",
+  "chrome:",
+  "data:",
+  "file:",
+  "ftp:",
+  "javascript:",
+  "mailto:",
+  "sms:",
+  "ssh:",
+  "tel:",
+  "view-source:",
+  "ws:",
+  "wss:",
+]);
+
+/** Address bar search URL templates; `%s` is replaced with the encoded query. */
+const BROWSER_SEARCH_URL_TEMPLATES = {
+  duckduckgo: "https://duckduckgo.com/?q=%s",
+  google: "https://www.google.com/search?q=%s",
+  bing: "https://www.bing.com/search?q=%s",
+  brave: "https://search.brave.com/search?q=%s",
+  kagi: "https://kagi.com/search?q=%s",
+  ecosia: "https://www.ecosia.org/search?q=%s",
+} satisfies Record<Exclude<BrowserSearchEngine, "custom">, string>;
+
+function fillSearchUrlTemplate(template: string, query: string): string {
+  return template.replaceAll("%s", encodeURIComponent(query));
+}
+
+/**
+ * Whether a custom search URL is an http(s) URL with `%s` where the query goes.
+ * `%s` in the host or credentials is rejected: the query would never reach a
+ * search page, and a query with spaces would make the host unreachable.
+ */
+export function isValidSearchUrlTemplate(template: string): boolean {
+  if (!template.includes("%s")) return false;
+  try {
+    // Two queries land on different authorities only when `%s` sits before the path.
+    const authority = (url: URL) => `${url.username}:${url.password}@${url.host}`;
+    const url = new URL(fillSearchUrlTemplate(template, "a"));
+    const other = new URL(fillSearchUrlTemplate(template, "b"));
+    return (
+      (url.protocol === "http:" || url.protocol === "https:") && authority(url) === authority(other)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The search URL template for the chosen engine. An unusable custom template
+ * falls back to DuckDuckGo so a query typed in the address bar always searches.
+ */
+export function resolveSearchUrlTemplate(settings: {
+  readonly browserSearchEngine: BrowserSearchEngine;
+  readonly browserCustomSearchUrl: string;
+}): string {
+  if (settings.browserSearchEngine !== "custom") {
+    return BROWSER_SEARCH_URL_TEMPLATES[settings.browserSearchEngine];
+  }
+  const custom = settings.browserCustomSearchUrl.trim();
+  return isValidSearchUrlTemplate(custom) ? custom : BROWSER_SEARCH_URL_TEMPLATES.duckduckgo;
+}
+
+export function resolveAddressBarInput(
+  rawInput: string,
+  searchUrlTemplate: string = BROWSER_SEARCH_URL_TEMPLATES.duckduckgo,
+): string {
+  const trimmed = rawInput.trim();
+  if (URL_SCHEME_WITH_AUTHORITY_PATTERN.test(trimmed) || trimmed.length === 0)
+    return normalizePreviewUrl(trimmed);
+  const protocolRelative = PROTOCOL_RELATIVE_AUTHORITY_PATTERN.test(trimmed);
+  const address = protocolRelative ? trimmed.slice(2) : trimmed;
+  if (/\s/.test(address)) {
+    // Text with spaces is a search unless it starts with localhost (or a .localhost subdomain) or
+    // an IP address and a port, then a path, query or fragment. The port is optional for localhost
+    // names, but a bare IP is not enough ("10.0.0.0/8 vs 172.16.0.0/12"), nor a port ("16:9/4:3 ratio").
+    const [, host, port] = /^([^/?#:@]+|\[[^/?#@]+\])(:\d+)?[/?#]/.exec(address) ?? [];
+    const hostPattern = port === undefined ? LOCALHOST_NAME_PATTERN : ADDRESS_HOST_PATTERN;
+    if (host !== undefined && hostPattern.test(host)) {
+      try {
+        return normalizePreviewUrl(trimmed);
+      } catch {}
+    }
+  } else {
+    // Reject explicit schemes before URL normalization can misread mailto as bare-host credentials.
+    const protocol = previewUrlProtocol(trimmed);
+    if (
+      protocol !== undefined &&
+      (KNOWN_NON_WEB_SCHEMES.has(protocol) || !BARE_HOST_PORT_PATTERN.test(trimmed))
+    ) {
+      if (protocol === "http:" || protocol === "https:") return normalizePreviewUrl(trimmed);
+      if (KNOWN_NON_WEB_SCHEMES.has(protocol)) {
+        throw new PreviewUrlNormalizationError({
+          inputLength: rawInput.length,
+          reason: "unsupported-protocol",
+          protocol,
+        });
+      }
+      // An unknown prefix such as "std::vector" or "re:invent" is text, not a scheme.
+      return fillSearchUrlTemplate(searchUrlTemplate, trimmed);
+    }
+    const authority = address.split(/[/?#]/, 1)[0] ?? "";
+    const host = authority.replace(/^[^@]*@/, "").replace(/:\d+$/, "");
+    const hasPort = host.length < authority.replace(/^[^@]*@/, "").length;
+    if (hasPort || ADDRESS_HOST_PATTERN.test(host) || /^[^.]+(?:\.[^.]+)+\.?$/.test(host)) {
+      try {
+        return normalizePreviewUrl(trimmed);
+      } catch {}
+    }
+  }
+  return fillSearchUrlTemplate(searchUrlTemplate, trimmed);
+}
+
+export function normalizePreviewUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0) {
+    throw new PreviewUrlNormalizationError({ inputLength: rawUrl.length, reason: "empty" });
+  }
+  const explicitProtocol = previewUrlProtocol(trimmed);
+  if (explicitProtocol !== undefined && KNOWN_NON_WEB_SCHEMES.has(explicitProtocol)) {
+    throw new PreviewUrlNormalizationError({
+      inputLength: rawUrl.length,
+      reason: "unsupported-protocol",
+      protocol: explicitProtocol,
+    });
+  }
+  const useHttp = LOOPBACK_PREFIX_PATTERN.test(trimmed);
+  const hasExplicitScheme =
+    URL_SCHEME_WITH_AUTHORITY_PATTERN.test(trimmed) ||
+    ((explicitProtocol === "http:" || explicitProtocol === "https:") &&
+      !BARE_HOST_PORT_PATTERN.test(trimmed));
+  const candidate = hasExplicitScheme ? trimmed : `${useHttp ? "http" : "https"}://${trimmed}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch (cause) {
+    throw new PreviewUrlNormalizationError({
+      inputLength: rawUrl.length,
+      reason: "parse",
+      protocol: previewUrlProtocol(candidate),
+      cause,
+    });
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new PreviewUrlNormalizationError({
+      inputLength: rawUrl.length,
+      reason: "unsupported-protocol",
+      protocol: parsed.protocol,
+    });
+  }
+  // RFC 6761 keeps every *.localhost name on loopback, and Chromium resolves them there.
+  const loopback =
+    isLocalLoopbackHost(parsed.hostname) ||
+    isWildcardHost(parsed.hostname) ||
+    normalizeHostname(parsed.hostname).endsWith(".localhost");
+  // Re-parse rather than swap the protocol so an explicit :443 survives as a non-default HTTP port.
+  if (!hasExplicitScheme && !useHttp && loopback) {
+    return new URL(`http://${trimmed}`).href;
+  }
+  return parsed.href;
+}
