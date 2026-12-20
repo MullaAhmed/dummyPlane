@@ -19,7 +19,7 @@ const MB_IN_GB = 1 / 1024;
 
 export const SCENE_GROUPS: GroupSeed[] = [
   { id: "g-project", name: "example-project", role: "general" },
-  { id: "g-index", name: "dummyindex", role: "docs" },
+  { id: "g-index", name: "example-index", role: "docs" },
 ];
 
 const AGENTS: AgentSeed[] = [

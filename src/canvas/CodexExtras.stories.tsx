@@ -11,9 +11,9 @@ const installed: Listing = {
     skills: [
       { name: "code-review", description: "Review the current diff for bugs", on: true },
       { name: "frontend-design", description: "Design guidance for new interfaces", on: false },
-      { name: "dummyindex", description: "Index a codebase into .context", on: true, plugin: "dummyindex@example-plugins", locked: "plugin" },
+      { name: "example-index", description: "Index a codebase into .context", on: true, plugin: "example-index@example-plugins", locked: "plugin" },
     ],
-    plugins: [{ name: "dummyindex@example-plugins", description: "Codebase index", on: true }],
+    plugins: [{ name: "example-index@example-plugins", description: "Codebase index", on: true }],
     mcpServers: [
       { name: "dummyplane", on: true, locked: "own" },
       { name: "docs-search", on: true },

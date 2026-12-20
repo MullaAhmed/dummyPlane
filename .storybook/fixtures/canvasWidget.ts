@@ -11,7 +11,7 @@ export function exampleSnapshot(patch: Partial<WidgetSnapshot> = {}): WidgetSnap
     { nodeId: "t-loki", title: "Loki · Waiting", detail: "Keep the old settings file, or move it?", where: "dummyPlane › Workspace 1", since: min(9) },
   ];
   const unread: WidgetSnapshot["unread"] = [
-    { id: "n1", type: "question", tone: "warning", title: "Sif asks a question", detail: "Which of the two parsers should stay?", label: "", where: "dummyindex › Workspace 1", at: min(4) },
+    { id: "n1", type: "question", tone: "warning", title: "Sif asks a question", detail: "Which of the two parsers should stay?", label: "", where: "example-index › Workspace 1", at: min(4) },
     { id: "n2", type: "finished", tone: "success", title: "Wanda · Done", detail: "Docs check: 4 links fixed, 1 left.", label: "", where: "example-project › Workspace 1", at: min(12) },
     { id: "n3", type: "finished", tone: "plain", title: "Storm · Ready", label: "", where: "example-project › Workspace 1", at: min(25) },
   ];

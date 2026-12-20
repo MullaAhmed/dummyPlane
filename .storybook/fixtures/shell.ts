@@ -100,7 +100,7 @@ export const MANY_WORKSPACES: Workspace[] = [
 export interface ElsewhereSeed {
   id: string;
   name: string;
-  /** "p-dummyplane" or "p-dummyindex"; left out, its project is not known yet. */
+  /** "p-dummyplane" or "p-example-index"; left out, its project is not known yet. */
   projectId?: string;
   message?: string;
   minutes?: number;
@@ -108,7 +108,7 @@ export interface ElsewhereSeed {
 
 export const ELSEWHERE: ElsewhereSeed[] = [
   { id: "t-loki2", name: "Loki", projectId: "p-dummyplane", minutes: 9, message: "Keep the old settings file, or move it?" },
-  { id: "t-sif2", name: "Sif", projectId: "p-dummyindex", minutes: 4, message: "Which of the two parsers should stay? Both pass the tests, one is half the size but drops comments." },
+  { id: "t-sif2", name: "Sif", projectId: "p-example-index", minutes: 4, message: "Which of the two parsers should stay? Both pass the tests, one is half the size but drops comments." },
 ];
 
 /** Agents waiting in projects not on screen: nodes in a workspace of their own, running, asking. */

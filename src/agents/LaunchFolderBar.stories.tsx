@@ -33,7 +33,7 @@ export const ProjectFolder: Story = {};
 
 /** The project's folder, with folders used lately as chips. */
 export const WithRecent: Story = {
-  parameters: at(null, ["D:/Projects/example-project/api", "D:/Projects/example-project/web", "D:/Projects/dummyindex"]),
+  parameters: at(null, ["D:/Projects/example-project/api", "D:/Projects/example-project/web", "D:/Projects/example-index"]),
 };
 
 /** A folder of the workspace's own: the way back to the project's is by the heading. */

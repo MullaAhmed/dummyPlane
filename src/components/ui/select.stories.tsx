@@ -55,7 +55,7 @@ export const Disabled: Story = { render: () => <Pick value="dummyPlane" disabled
 export const Invalid: Story = { render: () => <Pick invalid /> };
 
 /** A value far too long is cut in the trigger. */
-export const LongText: Story = { render: () => <Pick value={LONG_TEXT} items={[LONG_TEXT, "dummyindex"]} /> };
+export const LongText: Story = { render: () => <Pick value={LONG_TEXT} items={[LONG_TEXT, "example-index"]} /> };
 
 /** Open, `item-aligned` (the default): the chosen item lies over the trigger. */
 export const OpenItemAligned: Story = {

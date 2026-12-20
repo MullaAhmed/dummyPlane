@@ -12,7 +12,7 @@ export function preset(id: string, name: string, patch: Partial<AgentPreset> = {
 export function examplePresets(): ProjectPresets {
   return {
     presets: [
-      preset("a1", "Default", { model: "opus", effort: "high", permission: "edits", skills: ["code-review", "dummyindex"], mcpServers: ["docs-search"], instructions: "Work in small commits. Say plainly when a step was skipped." }),
+      preset("a1", "Default", { model: "opus", effort: "high", permission: "edits", skills: ["code-review", "example-index"], mcpServers: ["docs-search"], instructions: "Work in small commits. Say plainly when a step was skipped." }),
       preset("a2", "Sub-agents default", { model: "haiku", effort: "low", skills: ["code-review"] }),
       preset("a3", "Design reviewer", { description: "Reviews a UI change against the design rules", skills: ["design-review", "ux-audit"], plugins: ["design-kit@example-plugins"] }),
       preset("a4", "Docs checker", { agent: "codex", model: "gpt-6-sol", effort: "high", instructions: "Check every doc page against the code. Report drift with the file and line." }),

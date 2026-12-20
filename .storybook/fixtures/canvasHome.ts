@@ -31,7 +31,7 @@ export const noCli: IpcAnswers = {
 
 /* ---------- A Home with something to say ---------- */
 
-/** The canvas of dummyindex, read this run like the one of example-project. */
+/** The canvas of example-index, read this run like the one of example-project. */
 const INDEX_WORKSPACE = "w-index";
 
 const HOME_AGENTS: AgentSeed[] = [
@@ -80,7 +80,7 @@ export function homeScene({ agents, week = 31, finishes = true }: HomeSceneOptio
       const { nodes } = nodesStore.getState();
       const moved = Object.fromEntries(IN_INDEX.filter((id) => nodes[id]).map((id) => [id, { ...nodes[id], workspaceId: INDEX_WORKSPACE }]));
       nodesStore.setState({ nodes: { ...nodes, ...moved } });
-      workspaceProjectsStore.setState({ projectOf: { [WORKSPACE_ID]: PROJECT_ID, [INDEX_WORKSPACE]: "p-dummyindex" } });
+      workspaceProjectsStore.setState({ projectOf: { [WORKSPACE_ID]: PROJECT_ID, [INDEX_WORKSPACE]: "p-example-index" } });
       deciderWaitsStore.setState({ autonomous: { "t-sif": true } });
       if (week !== null) {
         seedUsage({ claude: { session: 42, week } });

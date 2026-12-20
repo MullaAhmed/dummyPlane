@@ -11,7 +11,7 @@ export function exampleExtensions(): ClaudeExtensions {
       item("code-review", "Review the current diff for bugs"),
       item("dataviz", "Charts that read as one system", { enabled: false }),
       item("frontend-design", "Guidance for new interfaces", { source: "project" }),
-      item("dummyindex", "Index a codebase into .context", { source: "plugin", plugin: "dummyindex@example-plugins", fixed: "plugin" }),
+      item("example-index", "Index a codebase into .context", { source: "plugin", plugin: "example-index@example-plugins", fixed: "plugin" }),
       item("release-notes", "Write the notes of a release"),
       item("test-writer", "Write the tests of a change"),
       item("lint-sweep", "Fix lint errors, one kind at a time"),
@@ -19,7 +19,7 @@ export function exampleExtensions(): ClaudeExtensions {
       item("sql-review", "Read a migration before it runs"),
       item("security-pass", "Look for the usual holes"),
     ],
-    plugins: [item("dummyindex@example-plugins", "Codebase index", { name: "dummyindex" }), item("design-kit@example-plugins", "Design review", { name: "design-kit", enabled: false })],
+    plugins: [item("example-index@example-plugins", "Codebase index", { name: "example-index" }), item("design-kit@example-plugins", "Design review", { name: "design-kit", enabled: false })],
     mcp: [item("dummyplane", "The canvas's own tools", { source: "app", fixed: "own" }), item("docs-search", "Search the docs"), item("playwright", "Drive a browser", { enabled: false })],
     agents: [item("reviewer", "Reviews a change", { source: "project" }), item("explorer", "Sweeps the code")],
   };
