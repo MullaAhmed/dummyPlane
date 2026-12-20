@@ -948,10 +948,15 @@ mod tests {
         fs::write(staged.join("skills/foo/SKILL.md"), "1").unwrap();
         sync_plugin(Some(&staged), &live).unwrap();
         let skill = live.join("skills").join("foo");
-        // The skill's own folder is the link, then a folder inside it, then the folder of all skills.
+        // The skill's own folder is the link, then a folder inside it, the folder of all skills, and the plugin itself.
         fs::remove_dir_all(&skill).unwrap();
-        for at in [skill.clone(), skill.join("inside"), live.join("skills")] {
-            if at == live.join("skills") {
+        for at in [
+            skill.clone(),
+            skill.join("inside"),
+            live.join("skills"),
+            live.clone(),
+        ] {
+            if at == live.join("skills") || at == live {
                 fs::remove_dir_all(&at).unwrap();
             }
             link(&at, &theirs);
