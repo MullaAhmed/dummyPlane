@@ -22,8 +22,10 @@ const single = (seed: AgentSeed) => ({
   parameters: withFixtures({ agents: [seed] }),
 });
 
+/** A row of the Agents panel, not on screen since 20 December 2026 (Agents/AgentsPanel). */
 const meta = {
   title: "Agents/AgentRow",
+  tags: ["off-screen"],
   component: AgentRow,
   args: { id: "t-row" },
   render: (args) => <Rows ids={[args.id]} showAgent={args.showAgent} />,

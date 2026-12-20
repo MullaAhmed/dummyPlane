@@ -47,6 +47,8 @@ agree. A story that only makes sense in one theme, or over a picture, pins it: `
   status (`Working`, `Waiting`, `Ready`, `Done`, `Stopped`…), `Disabled`, a filter on, a menu open. A story that shows
   several states side by side (`AllStates`, `VariantsBySize`) comes in addition, never instead.
 - A one-line doc comment above each story says what to look at: it is the story's description on its Docs page.
+- A component the app keeps but shows nowhere has `tags: ["off-screen"]` on its meta: its card in the gallery says so, and
+  the sidebar's tag filter hides or keeps them. Take the tag off when the app shows it again.
 - Every component gets a Docs page (`tags: ["autodocs"]`), each story in its own frame: give a tall one room with
   `parameters: { docs: { story: { height: "720px" } } }`.
 

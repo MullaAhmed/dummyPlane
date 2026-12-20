@@ -18,8 +18,10 @@ function InLane({ height = 820 }: { height?: number }) {
 const world = { agents: EXAMPLE_AGENTS, groups: EXAMPLE_GROUPS, projects: exampleProjects() };
 const panel = (patch: Fixtures = {}) => withFixtures({ ...world, ...patch });
 
+/** Not on screen since 20 December 2026: the title bar's count lists the agents instead (Shell/WorkingCount). Kept for its return. */
 const meta = {
   title: "Agents/AgentsPanel",
+  tags: ["off-screen"],
   component: AgentsPanel,
   render: () => <InLane />,
   parameters: {

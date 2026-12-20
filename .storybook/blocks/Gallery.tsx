@@ -10,6 +10,8 @@ interface Entry {
   type: "story" | "docs";
   title: string;
   name: string;
+  /** `off-screen`: the app keeps the component and shows it nowhere. */
+  tags?: string[];
 }
 
 /** A component's picture, as scripts/thumbs.mjs took it: its file, its story, its size on screen. */
@@ -72,6 +74,7 @@ function Card({ component, thumb }: { component: Component; thumb?: Thumb }) {
       </span>
       <span className="flex items-baseline gap-2 border-t border-dp-line px-3 py-2">
         <span className="min-w-0 flex-1 truncate text-(length:--text-ui) font-medium text-dp-text">{component.name}</span>
+        {component.stories.every((s) => s.tags?.includes("off-screen")) && <span className="shrink-0 text-xs text-dp-text-2">Not on screen</span>}
         <span className="shrink-0 font-mono text-xs text-dp-text-3">{component.stories.length}</span>
       </span>
     </a>

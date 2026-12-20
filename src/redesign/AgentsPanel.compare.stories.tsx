@@ -5,7 +5,7 @@ import { BARE_ARG_TYPES, BARE_ARGS, describeRedesign, placeView, sceneFixtures, 
 import { AgentsPanel } from "@/agents/AgentsPanel";
 import { ProjectView } from "@/shell/ProjectView";
 
-const meta: Meta<{ bare: boolean }> = { title: "Redesign/AgentsPanel", args: BARE_ARGS, argTypes: BARE_ARG_TYPES };
+const meta: Meta<{ bare: boolean }> = { title: "Redesign/AgentsPanel", tags: ["off-screen"], args: BARE_ARGS, argTypes: BARE_ARG_TYPES };
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -17,7 +17,7 @@ const CHANGES = [
   "The filters hold on one line",
 ];
 
-/** The dropdown alone. */
+/** The dropdown alone: the app no longer shows it, its redesign is on hold. */
 export const Alone: Story = {
   render: (_, { globals }) => (
     <div className="p-6">
@@ -32,7 +32,7 @@ export const Alone: Story = {
   parameters: { pad: 0, ...withFixtures(sceneFixtures()), docs: { ...describeRedesign("One job: who is here and where each stands.", CHANGES), story: { height: "860px" } } },
 };
 
-/** In place, over the canvas. */
+/** In place, over the canvas: now without it, the title bar's count lists the agents. */
 export const OnTheCanvas: Story = {
   render: ({ bare }, { id, globals }) =>
     bare ? (
