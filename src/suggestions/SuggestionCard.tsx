@@ -37,7 +37,7 @@ export function SuggestionCard({ projectId, suggestion }: { projectId: string; s
   if (suggestion.status === "accepted" && suggestion.followUp === "facts") {
     const facts = suggestion.draft.kind === "skill" ? (suggestion.draft.facts?.length ?? 0) : 0;
     return (
-      <article aria-labelledby={titleId} data-suggestion={suggestion.id} data-follow-up className="flex flex-col gap-3 rounded-lg border border-dp-line bg-dp-card p-4">
+      <article aria-labelledby={titleId} data-suggestion={suggestion.id} data-follow-up className="flex flex-col gap-3 rounded-lg border border-dp-line p-4">
         <header className="flex flex-col gap-1">
           <h3 id={titleId} className="text-(length:--text-ui) leading-5 font-medium text-dp-text">
             {suggestion.title}
@@ -58,7 +58,7 @@ export function SuggestionCard({ projectId, suggestion }: { projectId: string; s
 
   const memory = suggestion.draft.kind === "memory";
   return (
-    <article aria-labelledby={titleId} data-suggestion={suggestion.id} data-kind={suggestion.kind} className="flex flex-col gap-3 rounded-lg border border-dp-line bg-dp-card p-4">
+    <article aria-labelledby={titleId} data-suggestion={suggestion.id} data-kind={suggestion.kind} className="flex flex-col gap-3 rounded-lg border border-dp-line p-4">
       <header className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span data-kind-tag className="rounded-sm border border-dp-line px-1.5 py-px text-xs leading-5 text-dp-text-2">
@@ -95,7 +95,7 @@ export function SuggestionCard({ projectId, suggestion }: { projectId: string; s
         </details>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" disabled={busy} data-suggestion-accept onClick={() => void answer(() => (memory ? acceptAllMemory(projectId, suggestion.id) : acceptSuggestion(projectId, suggestion.id)))}>
+        <Button type="button" size="sm" variant="outline" disabled={busy} data-suggestion-accept onClick={() => void answer(() => (memory ? acceptAllMemory(projectId, suggestion.id) : acceptSuggestion(projectId, suggestion.id)))}>
           {memory ? t.view.acceptAll : t.view.accept}
         </Button>
         <Button type="button" size="sm" variant="ghost" disabled={busy} className="text-dp-text-2" data-suggestion-dismiss onClick={() => void answer(() => dismissSuggestion(projectId, suggestion.id))}>

@@ -30,9 +30,9 @@ interface Form {
   maxMinutes: string;
 }
 
-/** A loop's own actions: quiet until hovered, as a profile's in the accounts dialog; removing reads in the danger tone there too. */
+/** A loop's own actions: quiet until pointed at, as a profile's in the accounts dialog; removing takes the danger tone then. */
 const ROW_BUTTON = "font-normal text-dp-text-2 hover:text-dp-text";
-const ROW_REMOVE = "font-normal text-dp-danger hover:bg-dp-danger/10 hover:text-dp-danger";
+const ROW_REMOVE = "font-normal text-dp-text-2 hover:bg-dp-danger/10 hover:text-dp-danger focus-visible:text-dp-danger";
 
 /**
  * A field's label: plain `<label>`, as the agents' rows below, in the section label's style. The Label primitive's
@@ -224,16 +224,16 @@ export function LoopsDialog() {
         {/* The list or the form scrolls between the header and the footer, under the title bar at 960x600. */}
         <DialogBody>
           {form === null ? (
-            <div ref={list} className="flex flex-col gap-2">
+            <div ref={list} className="flex flex-col">
               {loops.length === 0 && !deleted && <p className="py-4 text-center text-xs text-dp-text-2">{t.empty}</p>}
               {elsewhere > 0 && (
-                <p data-loops-elsewhere className="text-(length:--text-ui) leading-5 text-dp-text-2">
+                <p data-loops-elsewhere className="pb-2 text-(length:--text-ui) leading-5 text-dp-text-2">
                   {t.elsewhere(elsewhere)}
                 </p>
               )}
               {withDeleted(
                 deleted && (
-                  <div key={DELETED_ROW} data-loop-row={DELETED_ROW} className="flex items-center gap-2 rounded-md border border-dashed border-dp-line px-3 py-2">
+                  <div key={DELETED_ROW} data-loop-row={DELETED_ROW} className="my-1 flex items-center gap-2 rounded-md border border-dashed border-dp-line px-3 py-2">
                     <p id={`${formId}-deleted`} className="min-w-0 flex-1 truncate text-sm text-dp-text-2">
                       {t.removed(deleted.loop.name)}
                     </p>
@@ -257,7 +257,8 @@ export function LoopsDialog() {
                   const problem: LoopProblem | null = noAgent ? "noAgent" : reason === "noTargets" || reason === "noAgents" ? reason : null;
                   const ended = reason === "runs" || reason === "duration" || reason === "manual" ? reason : null;
                   return (
-                    <div key={loop.id} data-loop-row={loop.id} className="flex items-center gap-2 rounded-md bg-dp-card px-3 py-2">
+                    // A line of a list between hairlines, its actions quiet: the dialog's one filled button is New loop.
+                    <div key={loop.id} data-loop-row={loop.id} className="flex items-center gap-2 border-t border-dp-line py-2.5 first:border-t-0">
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-dp-text">{loop.name}</p>
                         <p className="truncate text-xs text-dp-text-2">
@@ -277,7 +278,7 @@ export function LoopsDialog() {
                       </div>
                       <Button
                         size="sm"
-                        variant={running ? "destructive" : problem ? "ghost" : "default"}
+                        variant={problem ? "ghost" : "outline"}
                         className={problem ? ROW_BUTTON : undefined}
                         disabled={noAgent}
                         onClick={() => (running ? loopsStore.getState().stop(loop.id) : loopsStore.getState().start(loop.id))}
@@ -286,7 +287,7 @@ export function LoopsDialog() {
                       </Button>
                       <Button
                         size="sm"
-                        variant={problem ? "default" : "ghost"}
+                        variant={problem ? "outline" : "ghost"}
                         className={problem ? undefined : ROW_BUTTON}
                         onClick={() => {
                           setForm(formOf(loop, nodes, inProject));
