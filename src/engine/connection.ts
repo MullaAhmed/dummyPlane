@@ -33,5 +33,12 @@ export class EngineCallError extends Error {
   }
 }
 
+/** The engine's words as they may be shown: it names itself by its maker's product, which never reaches the screen. */
+export const ownWords = (text: string) =>
+  text
+    .replace(/\b([Tt]he) T3 Code(?: server)?\b/g, "$1 engine")
+    .replace(/(^|[.!?]\s+)T3 Code(?: server)?\b/g, "$1The engine")
+    .replace(/\bT3 Code(?: server)?\b/g, "the engine");
+
 /** A failure's own words, whatever was thrown: an `Error`, or the plain string a Tauri command rejects with. */
-export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+export const messageOf = (error: unknown) => ownWords(error instanceof Error ? error.message : String(error));

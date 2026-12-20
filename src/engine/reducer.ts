@@ -5,6 +5,7 @@
  * engine adds or drops must not break the view.
  */
 
+import { ownWords } from "./connection";
 import { withoutMark } from "./requests";
 import type { SentFile } from "./sentMessages";
 
@@ -339,7 +340,7 @@ function lineOf(state: ChatState, item: Rec): ChatEntry | null {
   if (NOT_A_LINE.has(type)) return null;
   const status = str(item.status) ?? "";
   if (NOTICES.has(type)) {
-    const text = str(item.title) ?? str(item.message);
+    const text = ownWords(str(item.title) ?? str(item.message) ?? "");
     return text ? { kind: "notice", id, type, text, status, run, at: 0 } : null;
   }
   const title = str(item.title) ?? null;
