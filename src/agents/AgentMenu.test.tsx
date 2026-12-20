@@ -582,8 +582,8 @@ it("takes the keyboard on the first usable agent, and Tab follows the sections",
   const tabbable = [...content.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")].map((b) => b.textContent ?? "");
   const at = (text: string) => tabbable.findIndex((label) => label.startsWith(text));
   expect(at("Change…")).toBe(0);
-  expect([at("Claude"), at("Shell"), at("Fleet"), at("Kanban"), at("Markdown"), at("Options")]).toEqual(
-    [at("Claude"), at("Shell"), at("Fleet"), at("Kanban"), at("Markdown"), at("Options")].sort((a, b) => a - b),
+  expect([at("Claude"), at("dummyPlane terminal"), at("Fleet"), at("Kanban"), at("Markdown"), at("Options")]).toEqual(
+    [at("Claude"), at("dummyPlane terminal"), at("Fleet"), at("Kanban"), at("Markdown"), at("Options")].sort((a, b) => a - b),
   );
   expect(at("Claude")).toBeGreaterThan(at("Change…"));
   expect(at("Options")).toBe(tabbable.length - 1);
@@ -612,7 +612,7 @@ describe("Shell, the Terminals section's one row", () => {
     const section = document.body.querySelector('[data-section="terminals"]')!.parentElement!;
     expect([...section.querySelectorAll("button")]).toEqual([shellRow()]);
     expect(button("New console")).toBeUndefined();
-    expect(shellRow().textContent).toBe("ShellPowerShell, Command Prompt, Git Bash, WSL");
+    expect(shellRow().textContent).toBe("dummyPlane terminalPowerShell, Command Prompt, Git Bash, WSL");
   });
 
   it("asks which shell, and places a Shell terminal in the one picked", async () => {

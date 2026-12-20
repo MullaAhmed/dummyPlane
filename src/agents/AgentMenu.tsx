@@ -300,7 +300,7 @@ export function AgentMenu({
         <Button type="button" variant="ghost" data-agent-pick="shell" onClick={() => pick("shell")} className={ROW}>
           <ShellIcon shell="default" />
           <span className="min-w-0 flex-1">
-            <span className={NAME}>{AGENTS.shell.label}</span>
+            <span className={NAME}>{t.agentMenu.terminal}</span>
             <span className={SUB}>{shellChoices.length ? t.agentMenu.shellChoices(shellChoices.map((shell) => SHELL_LABELS[shell])) : t.agentMenu.plainShell}</span>
           </span>
           {shellChoices.length > 1 && <ChevronRight className={END} />}

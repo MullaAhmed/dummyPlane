@@ -158,7 +158,7 @@ it("lists under Add an agent the agents this machine has and no more, none greye
   const trigger = [...document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-sub-trigger"]')].find((i) => i.textContent === "Add an agent")!;
   await act(async () => void trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
   const rows = () => [...document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-sub-content"] [role="menuitem"]')];
-  expect(rows().map((i) => i.textContent?.trim())).toEqual(["Claude", "Aider", "Shell"]);
+  expect(rows().map((i) => i.textContent?.trim())).toEqual(["Claude", "Aider", "Terminal"]);
   expect(rows().some((i) => i.hasAttribute("data-disabled"))).toBe(false);
   await act(async () => rows()[1].click());
   expect(addAgentToGroup).toHaveBeenCalledWith("g", "aider");

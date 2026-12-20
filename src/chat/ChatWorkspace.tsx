@@ -16,6 +16,7 @@ import { IconButton } from "@/shell/buttons";
 import { useLaneOccupant, useLaneOccupied } from "@/shell/lane";
 import { FLOAT_INSET, LANE_RIGHT, LANE_TOP, workArea } from "@/shell/layout";
 import { terminalOf, useNodes } from "@/store/nodes";
+import { BesideButtons, ChatBeside, useOpenPane } from "./beside/ChatBeside";
 import { ChatView, type ChatDetails } from "./ChatView";
 import { askFresh } from "@/worktrees/fresh/freshStore";
 import { chatViewStore, closeChatView, openChatView, showOnCanvas, useChatView } from "./chatViewStore";
@@ -23,6 +24,8 @@ import { chatWord } from "./chatWord";
 import { ChatList } from "./list/ChatList";
 import { chatListMessages } from "./list/messages";
 import { startChat, useChatList } from "./list/useChatList";
+import { ChatDock, DockButton } from "./terminal/ChatDock";
+import { useDock } from "./terminal/dock";
 import { useChatActions, useChatShown } from "./useChatShown";
 import { useSeen } from "./useSeen";
 
@@ -123,7 +126,30 @@ function OpenChat({ nodeId, payload, menu }: { nodeId: string; payload: Terminal
   // The title the list has, with what was asked of it and not yet confirmed (a rename).
   const title = useSyncExternalStore(chatChanges.subscribe, () => (threadId ? chatChanges.view()[threadId]?.title : undefined));
   const word = chatWord(shown);
-  return <ChatView agent={payload.agent} title={title} menu={menu} state={{ dot: DOT_OF_TONE[word.tone], label: word.label }} folder={payload.cwd} shown={shown} actions={actions} details={details} fieldRef={field} onShowOnCanvas={() => showOnCanvas(nodeId)} />;
+  const pane = useOpenPane();
+  const dock = useDock((s) => s.open);
+  return (
+    <ChatView
+      agent={payload.agent}
+      title={title}
+      state={{ dot: DOT_OF_TONE[word.tone], label: word.label }}
+      folder={payload.cwd}
+      shown={shown}
+      actions={actions}
+      details={details}
+      fieldRef={field}
+      onShowOnCanvas={() => showOnCanvas(nodeId)}
+      tools={
+        <>
+          <BesideButtons />
+          <DockButton chatId={nodeId} folder={payload.cwd} />
+        </>
+      }
+      menu={menu}
+      beside={pane && <ChatBeside nodeId={nodeId} pane={pane} />}
+      under={dock && <ChatDock chatId={nodeId} name={shown.name} folder={payload.cwd} />}
+    />
+  );
 }
 
 /** What the agent said of its work, with the tools every agent has: its steps, the card it holds, its last report. */

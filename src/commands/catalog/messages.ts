@@ -123,6 +123,7 @@ export const catalogMessages = defineMessages({
       "terminal.modelDefault": e("Default model at next start", "model", "default", "router", "clear"),
       "terminal.close": e("Close", "close", "terminal"),
       "terminal.copy": e("Copy", "copy", "selection", "clipboard"),
+      "terminal.addToChat": e("Add to a chat…", "chat", "add", "selection", "attach", "message"),
       "terminal.paste": e("Paste", "paste", "clipboard"),
       "terminal.copyLink": e("Copy link", "copy", "link", "address", "path", "dummyplane", "read_node", "clipboard"),
       "terminal.note": e("Quick note", "note", "quick note", "sticky", "memo", "annotate", "comment"),

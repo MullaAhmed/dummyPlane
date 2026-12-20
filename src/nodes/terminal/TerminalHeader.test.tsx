@@ -592,7 +592,7 @@ describe("an agent the user started by hand in a Shell terminal", () => {
     const payload = { ...claude, fromShell: true } as TerminalPayload;
     await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload });
     const view = await mount(<TerminalHeader nodeId="batman" payload={payload} status={{ state: "running" }} />);
-    const shell = (await agentMenu(view.host)).find((item) => item.textContent?.trim().startsWith("Shell"))!;
+    const shell = (await agentMenu(view.host)).find((item) => item.textContent?.trim().startsWith("Terminal"))!;
     await act(async () => shell.click());
     expect(nodesStore.getState().nodes.batman?.payload).toMatchObject({ agent: "shell" });
     expect((nodesStore.getState().nodes.batman?.payload as TerminalPayload).fromShell).toBeUndefined();
@@ -604,7 +604,7 @@ describe("an agent the user started by hand in a Shell terminal", () => {
     const calls = asked();
     await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: claude });
     const view = await mount(<TerminalHeader nodeId="batman" payload={claude} status={{ state: "running" }} />);
-    const shell = (await agentMenu(view.host)).find((item) => item.textContent?.trim().startsWith("Shell"))!;
+    const shell = (await agentMenu(view.host)).find((item) => item.textContent?.trim().startsWith("Terminal"))!;
     await act(async () => shell.click());
     expect(calls.map((call) => call.cmd)).not.toContain("agent_process_dismiss");
     await view.unmount();
