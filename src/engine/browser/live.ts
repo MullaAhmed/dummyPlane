@@ -4,7 +4,7 @@ import { followStream } from "../follow";
 import { engineLink } from "../link";
 import { waitBefore, type EngineSupervisor } from "../supervisor";
 import type { ViewportSetting } from "./devices";
-import { createPreviewStreamClient, PREVIEW_STREAM_BASE_PATH, previewStreamDownloadUrl, type DeviceHubAccess, type PreviewStreamClient, type PreviewStreamEvents, type PreviewStreamTarget } from "./stream";
+import { createPreviewStreamClient, PREVIEW_STREAM_BASE_PATH, type DeviceHubAccess, type PreviewStreamClient, type PreviewStreamEvents, type PreviewStreamTarget } from "./stream";
 import { activate, applyEvent, applyList, applyTab, closeFailed, closeStarted, noTabs, type BrowserEvent, type BrowserTab, type TabList, type ThreadTabs } from "./tabs";
 
 export interface Browser {
@@ -100,7 +100,10 @@ async function reach({ at = engineStart, fetch: doFetch = globalThis.fetch }: En
   const { url, token } = await at();
   const base = url.replace(/\/+$/, "");
   const send = async (address: string, init: RequestInit = {}) => {
-    const response = await doFetch(address, { ...init, headers: { Authorization: `Bearer ${token}` } });
+    // The stream's addresses carry its ticket, spent by then: the token alone opens them.
+    const to = new URL(address);
+    to.searchParams.delete("wsTicket");
+    const response = await doFetch(to.href, { ...init, headers: { Authorization: `Bearer ${token}` } });
     if (!response.ok) throw new Error((await response.text().catch(() => "")) || `The engine answered ${response.status}`);
     return response;
   };
@@ -197,7 +200,7 @@ export async function uploadFiles(chooser: { uploadUrl: string }, files: readonl
 }
 
 /** A file a page offered for download (`onDownload`). */
-export async function downloadFile(threadId: string, tabId: string, id: string, door: EngineDoor = {}): Promise<Blob> {
-  const { send, access } = await reach(door);
-  return (await send(previewStreamDownloadUrl({ access: access({}), threadId, tabId }, id))).blob();
+export async function downloadFile(download: { url: string }, door: EngineDoor = {}): Promise<Blob> {
+  const { send } = await reach(door);
+  return (await send(download.url)).blob();
 }

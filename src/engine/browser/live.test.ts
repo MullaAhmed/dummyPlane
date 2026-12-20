@@ -140,11 +140,11 @@ describe("a tab's picture and its files", () => {
   });
 
   it("sends and fetches files with the token", async () => {
-    await uploadFiles({ uploadUrl: "http://127.0.0.1:9/api/preview-stream/upload?chooser=c" }, [new Blob(["x"])], door);
-    await downloadFile("thread", "tab", "d1", door);
+    await uploadFiles({ uploadUrl: "http://127.0.0.1:9/api/preview-stream/upload?chooser=c&wsTicket=spent" }, [new Blob(["x"])], door);
+    await downloadFile({ url: "http://127.0.0.1:9/api/preview-stream/download?id=d1&wsTicket=spent" }, door);
     expect(asked.map((one) => [one.url, one.init.method, one.init.headers])).toEqual([
       ["http://127.0.0.1:9/api/preview-stream/upload?chooser=c", "POST", { Authorization: "Bearer secret" }],
-      ["http://127.0.0.1:9/api/preview-stream/download?threadId=thread&tabId=tab&id=d1", undefined, { Authorization: "Bearer secret" }],
+      ["http://127.0.0.1:9/api/preview-stream/download?id=d1", undefined, { Authorization: "Bearer secret" }],
     ]);
   });
 });
