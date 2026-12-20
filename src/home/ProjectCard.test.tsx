@@ -83,7 +83,7 @@ it("says what its live agents do in the state words, the one that asks first lea
   document.body.replaceChildren();
 });
 
-it("shows its facts unbroken, in the text face, and the end of its path, with the project's own letter for a mark", async () => {
+it("shows its facts unbroken, in the text face, its path with the last folder kept, and the project's own letter for a mark", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -91,10 +91,11 @@ it("shows its facts unbroken, in the text face, and the end of its path, with th
   // A letter of its own, not the folder every card shared.
   expect(host.querySelector("[data-project-mark]")!.textContent).toBe("a");
   expect(host.querySelector("svg.lucide-folder")).toBeNull();
-  // The path is cut at its start (the right-to-left box), whole in its title and under the name.
-  const tail = host.querySelector<HTMLElement>("[data-path-tail]")!;
-  expect(tail.style.direction).toBe("rtl");
-  expect(tail.textContent).toBe("C:/Users/demo/src/acme-api");
+  // The path starts where the name does and is cut before its last folder, which stays whole; all of it in its title.
+  const path = host.querySelector<HTMLElement>("[data-card-path]")!;
+  expect([...path.children].map((part) => part.textContent)).toEqual(["C:/Users/demo/src", "/acme-api"]);
+  expect(path.firstElementChild!.className).toContain("shrink-[9999]");
+  expect(path.textContent).toBe("C:/Users/demo/src/acme-api");
   // The facts: the words in the text face, the figures alone in mono, nothing broken inside.
   const facts = host.querySelector<HTMLElement>("[data-facts]")!;
   expect(facts.className).not.toContain("font-mono");
