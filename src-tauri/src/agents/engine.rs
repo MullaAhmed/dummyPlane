@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -186,10 +186,17 @@ impl EngineState {
             if self.stops.load(Ordering::SeqCst) != stops {
                 return Err(failed("it was stopped while it started".into()));
             }
-            let child = files
+            let mut child = files
                 .serve(launch, port)
                 .spawn()
                 .map_err(|err| failed(format!("{}: {err}", files.exe.display())))?;
+            if let Some(printed) = child.stdout.take() {
+                let log = files.open_log();
+                std::thread::spawn(move || match log {
+                    Some(log) => keep_log(printed, log),
+                    None => keep_log(printed, std::io::sink()),
+                });
+            }
             let tree = ProcessTree::of_child(&child);
             *slot = Some(Running {
                 child,
@@ -462,15 +469,14 @@ impl Files {
         })
     }
 
-    /// The command that runs the engine on `port`, its words in the log.
+    fn open_log(&self) -> Option<fs::File> {
+        let mut options = OpenOptions::new();
+        options.create(true).append(true).open(&self.log).ok()
+    }
+
+    /// The command that runs the engine on `port`, its words for the log.
     fn serve(&self, launch: &Launch, port: u16) -> Command {
-        let log = || {
-            OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&self.log)
-                .map_or_else(|_| Stdio::null(), Stdio::from)
-        };
+        let log = || self.open_log().map_or_else(Stdio::null, Stdio::from);
         let mut command = Command::new(&self.exe);
         command
             .args(&launch.leading_args)
@@ -482,11 +488,38 @@ impl Files {
             .arg("--no-browser")
             .arg(&self.home)
             .stdin(Stdio::null())
-            .stdout(log())
+            // Read line by line (`keep_log`): it prints a code that lets its reader in as its administrator.
+            .stdout(Stdio::piped())
             .stderr(log());
         clean_env(&mut command);
         hide_window(&mut command);
         command
+    }
+}
+
+/// Whether a line the engine prints tells its start code: in words, in a link, or as a picture of one in block characters.
+fn tells_code(line: &str) -> bool {
+    let line = line.to_lowercase();
+    ["token", "pairing", "app link", "█", "▀", "▄"]
+        .iter()
+        .any(|sign| line.contains(sign))
+}
+
+/// Writes what the engine prints to its log until it ends, its start code left out: logs are sent to others.
+fn keep_log(printed: impl Read, mut log: impl Write) {
+    let mut printed = BufReader::new(printed);
+    let mut line = Vec::new();
+    let mut left_out = false;
+    // Read on whatever the log's state: a full pipe would hold the engine.
+    while matches!(printed.read_until(b'\n', &mut line), Ok(read) if read > 0) {
+        if !tells_code(&String::from_utf8_lossy(&line)) {
+            let _ = log.write_all(&line);
+            left_out = false;
+        } else if !left_out {
+            let _ = log.write_all("(the engine's start code is left out)\n".as_bytes());
+            left_out = true;
+        }
+        line.clear();
     }
 }
 
@@ -753,6 +786,25 @@ mod tests {
         );
         assert_eq!(status_of(b"garbage"), None);
         assert_eq!(status_of(b""), None);
+    }
+
+    #[test]
+    fn the_log_keeps_what_the_engine_prints_but_its_start_code() {
+        // As the engine prints it at its start (0.1.16).
+        let printed = "listening\nT3 Code server is ready.\nConnection string: http://127.0.0.1:9\nToken: ABCD-1234\nPairing URL: http://127.0.0.1:9/pair#token=ABCD-1234\nApp link: t3code://pair?x=ABCD-1234\n\n  █▀▀▄ ▄█\n  ▀ ▀  ▀\n\nrun started\nlast, with no end of line";
+        let mut log = Vec::new();
+        keep_log(printed.as_bytes(), &mut log);
+        let log = String::from_utf8(log).unwrap();
+        assert!(!log.contains("ABCD-1234") && !log.contains('█') && !log.contains('▀'));
+        for kept in [
+            "listening\n",
+            "server is ready.",
+            "http://127.0.0.1:9\n",
+            "run started\nlast, with no end of line",
+        ] {
+            assert!(log.contains(kept), "{kept}: {log}");
+        }
+        assert_eq!(log.matches("start code is left out").count(), 2);
     }
 
     #[test]
