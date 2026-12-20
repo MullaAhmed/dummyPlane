@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FeedRow } from "@/engine/feed";
 
-/** Rows side by side, skipped together while they are out of sight (`ChatFeed`). */
+/** Rows side by side, laid out and painted apart from the others (`ChatFeed`). */
 export interface Block {
   id: number;
   rows: FeedRow[];
 }
 
-/** A block is full at this many rows: a screen of them or so, and few enough blocks that watching each is nothing. */
+/** A block is full at this many rows: a screen of them or so. */
 export const BLOCK_ROWS = 8;
 
 /**
