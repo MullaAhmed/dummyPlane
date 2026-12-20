@@ -75,7 +75,9 @@ use forms::{
     shell_c_script, xargs_plan,
 };
 use git::{git_call, mutates};
-use shell::{ENTER, LEAVE, Statement, assignment, command_at, command_name, statements};
+use shell::{
+    CLOSE, ENTER, LEAVE, OPEN, Statement, assignment, command_at, command_name, statements,
+};
 use vars::Vars;
 
 /// Tools that run no command of their own: files, searches, the web, Claude's own lists. A tool is heard unless
@@ -132,6 +134,8 @@ const MAX_STATS: usize = 16;
 const MAX_NEST: u8 = 4;
 /// The variable standing for what a tree walk (`find`, `Get-ChildItem`) finds, which nothing sets.
 const WALK: &str = "__dummyplane_walk";
+/// The name standing for each of those a loop goes over.
+const LOOPED: &str = "dummyplane-loop";
 /// Whether the shell, or the command, fills a target in: a wildcard, braces, a variable, what a command prints.
 fn expands(shell: Shell, target: &str) -> bool {
     target.contains(['*', '?', '[', '{', '$', '`'])
@@ -723,6 +727,27 @@ fn filtered(args: &[String]) -> bool {
     })
 }
 
+/// Whether a statement only picks among the names it is fed, or orders them.
+fn filters(shell: Shell, words: &[String]) -> bool {
+    let Some(at) = command_at(shell, words) else {
+        return false;
+    };
+    let args = &words[at + 1..];
+    let flag =
+        |arg: &String| arg.starts_with(['-', '+']) || arg.chars().all(|c| c.is_ascii_digit());
+    match (shell, command_name(&words[at]).as_str()) {
+        (Shell::Bash, "head" | "tail" | "sort" | "uniq") => args.iter().all(flag),
+        // With a file of its own, `grep` reads that one and not what it is fed.
+        (Shell::Bash, "grep") => args.iter().filter(|arg| !flag(arg)).count() <= 1,
+        (
+            Shell::PowerShell,
+            "where-object" | "where" | "?" | "sort-object" | "sort" | "select-object" | "select"
+            | "get-unique",
+        ) => true,
+        _ => false,
+    }
+}
+
 /// What a tree walk puts in front of a delete: the folders it starts in.
 struct Feed {
     targets: Vec<String>,
@@ -1129,7 +1154,7 @@ impl Guard {
             let sub = if plain {
                 self.variable(name, cwd, vars)
             } else {
-                Sub::Unknown
+                self.operated(name, cwd, vars)
             };
             return (sub, 3 + end);
         }
@@ -1153,6 +1178,34 @@ impl Guard {
         }
         let name = &after[..end];
         (self.variable(name, cwd, vars), 1 + end)
+    }
+
+    /// `${f:?}` is what `f` holds, and `${f%.*}` that without its extension; no other operator is read.
+    fn operated(&self, text: &str, cwd: Option<&str>, vars: &Vars) -> Sub {
+        let Some(at) = text.find(['?', '%']) else {
+            return Sub::Unknown;
+        };
+        let (name, operator) = text.split_at(at);
+        let name = name.strip_suffix(':').unwrap_or(name);
+        if !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+            return Sub::Unknown;
+        }
+        let Sub::Value(value) = self.variable(name, cwd, vars) else {
+            return Sub::Unknown;
+        };
+        if operator.starts_with('?') {
+            return Sub::Value(value);
+        }
+        if operator != "%.*" {
+            return Sub::Unknown;
+        }
+        let name_at = value.rfind('/').map_or(0, |at| at + 1);
+        match value[name_at..].rfind('.') {
+            Some(dot) => Sub::Value(value[..name_at + dot].to_string()),
+            // A loop's name, which stands for one with an extension or without.
+            None if value.ends_with(LOOPED) => Sub::Value(value),
+            None => Sub::Unknown,
+        }
     }
 
     /// What a backtick pair at the start of `rest` stands for.
@@ -1372,6 +1425,8 @@ impl Guard {
         let mut upstream: Option<Statement> = None;
         // Where each Bash shell of its own that is open was started from.
         let mut outer = Vec::new();
+        // What fed the pipe before each PowerShell block that is open.
+        let mut blocks = Vec::new();
         for statement in statements(shell, command) {
             let cost = statement.words.iter().map(|word| word.len() + 1).sum();
             if !self.charge(cost) {
@@ -1386,6 +1441,21 @@ impl Guard {
                         return;
                     }
                     outer.push((cx.cwd.clone(), cx.oldpwd.clone(), cx.stack.clone()));
+                    continue;
+                }
+                Some(OPEN) => {
+                    let held = upstream.iter().flat_map(|one| &one.words);
+                    if !self.charge(held.map(String::len).sum()) {
+                        run.over = true;
+                        return;
+                    }
+                    blocks.push(upstream.clone());
+                    continue;
+                }
+                Some(CLOSE) => {
+                    if let Some(before) = blocks.pop() {
+                        upstream = before;
+                    }
                     continue;
                 }
                 Some(LEAVE) => {
@@ -1407,7 +1477,10 @@ impl Guard {
             {
                 run.found.add(self.fed_verdict(&name));
             }
-            upstream = Some(statement);
+            // A filter passes on the names it was fed: what lists them still stands.
+            if !(statement.piped && filters(shell, &statement.words)) {
+                upstream = Some(statement);
+            }
         }
     }
 
@@ -1474,8 +1547,18 @@ impl Guard {
                 .is_some_and(|word| word.eq_ignore_ascii_case("in"))
             && let Some(variable) = words[at].strip_prefix('$')
         {
-            // `foreach ($x in …)`: what it holds only the running shell knows.
-            cx.vars.set(self.key(variable), None);
+            // `foreach ($x in …)`: names written out are in the current folder, as Bash's loop reads them; what
+            // else it holds only the running shell knows.
+            let mut names = args[1..].iter().flat_map(|arg| arg.split(',')).peekable();
+            let own = names.peek().is_some()
+                && names
+                    .all(|name| loop_safe(name) && !is_command_like(&name.to_ascii_lowercase()));
+            let value = cx
+                .cwd
+                .as_ref()
+                .filter(|_| own)
+                .map(|cwd| format!("{cwd}/{LOOPED}"));
+            cx.vars.set(self.key(variable), value);
             return;
         }
         if depth < 3
@@ -1515,7 +1598,7 @@ impl Guard {
                         .cwd
                         .as_ref()
                         .filter(|_| own)
-                        .map(|cwd| format!("{cwd}/dummyplane-loop"));
+                        .map(|cwd| format!("{cwd}/{LOOPED}"));
                     cx.vars.set(self.key(variable), value);
                 }
             }
@@ -1590,7 +1673,8 @@ impl Guard {
                         run.over = true;
                         return;
                     }
-                    self.command(shell, &command, None, cx, depth + 1, feed.is_some(), run);
+                    let tree = feed.as_ref().is_some_and(|feed| feed.tree);
+                    self.command(shell, &command, None, cx, depth + 1, tree, run);
                 }
             }
             (_, "bash" | "sh" | "zsh" | "dash" | "ksh") if depth < 3 => {
@@ -1791,6 +1875,25 @@ impl Guard {
                 (plan.starts.len() <= MAX_STARTS).then(|| Feed {
                     targets: find_targets(&plan.starts, plan.whole),
                     tree: true,
+                })
+            }
+            (Shell::Bash, "ls") => {
+                let starts: Vec<String> = args
+                    .iter()
+                    .filter(|arg| !arg.starts_with('-'))
+                    .cloned()
+                    .collect();
+                // Without a folder named, what is listed could be anything the folder holds: not read.
+                if starts.is_empty() || starts.len() > MAX_STARTS {
+                    return None;
+                }
+                let tree = args.iter().any(|arg| {
+                    arg == "--recursive"
+                        || (arg.starts_with('-') && !arg.starts_with("--") && arg.contains('R'))
+                });
+                Some(Feed {
+                    targets: find_targets(&starts, false),
+                    tree,
                 })
             }
             (Shell::PowerShell, "get-childitem" | "gci" | "dir" | "ls") => {

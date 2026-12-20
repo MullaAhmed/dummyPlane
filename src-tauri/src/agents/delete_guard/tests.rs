@@ -1015,3 +1015,42 @@ fn a_heredoc_s_body_hides_nothing_that_follows_it() {
         assert!(reason.contains("D:/x"), "{command}: {reason}");
     }
 }
+
+/// What names a file in the agent's own folder, or narrows a list of them, asks nothing.
+#[test]
+fn what_stays_in_the_folder_through_a_variable_or_a_filter_asks_nothing() {
+    for command in [
+        "f=build/x.log; rm -f \"${f:?}\"",
+        "f=dist/app.ts; rm -f \"${f%.*}.js\"",
+        "for f in a.js b.js; do rm -f \"${f%.*}.map\"; done",
+        "ls -t logs | tail -n +6 | xargs rm",
+        "ls logs | grep .tmp | xargs rm -f",
+        "find logs -name '*.x' | head -3 | xargs rm",
+    ] {
+        passes(command);
+    }
+    for command in [
+        "f=/d/other/x.log; rm -f \"${f:?}\"",
+        "ls /d/other | tail -n +6 | xargs rm",
+        "ls logs | grep '' /d/list | xargs rm",
+        "cat list | sort | xargs rm",
+    ] {
+        asks(command);
+    }
+    for command in [
+        "foreach ($f in 'a.log','b.log') { Remove-Item $f }",
+        "Get-ChildItem logs | Sort-Object LastWriteTime | Select-Object -Skip 5 | Remove-Item",
+        "Get-ChildItem logs | Where-Object { $_.Length -eq 0 } | Remove-Item",
+        "Get-ChildItem logs | Sort-Object { $_.Name } | Remove-Item",
+    ] {
+        assert_eq!(power(command), None, "{command}");
+    }
+    for command in [
+        "foreach ($f in 'D:\\other\\a.log') { Remove-Item $f }",
+        "Get-ChildItem D:\\other | Where-Object { $_.Length -eq 0 } | Remove-Item",
+        "Get-Content list | Where-Object { $_ } | Remove-Item",
+        "Get-ChildItem logs | ForEach-Object { $_.Target } | Remove-Item",
+    ] {
+        assert!(power(command).is_some(), "{command}: not asked");
+    }
+}

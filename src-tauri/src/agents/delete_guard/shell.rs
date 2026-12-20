@@ -22,6 +22,9 @@ pub(super) struct Statement {
 /// The words of the marks that stand where a Bash shell of its own starts and ends.
 pub(super) const ENTER: &str = "\u{1}(";
 pub(super) const LEAVE: &str = "\u{1})";
+/// Those where a PowerShell block does: what is piped on after one comes from before it.
+pub(super) const OPEN: &str = "\u{1}{";
+pub(super) const CLOSE: &str = "\u{1}}";
 
 impl Statement {
     fn mark(word: &str) -> Self {
@@ -296,6 +299,7 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
             }
             '{' | '}' if shell == Shell::PowerShell => {
                 end_statement!(false);
+                statements.push(Statement::mark(if c == '{' { OPEN } else { CLOSE }));
             }
             c if c.is_whitespace() => {
                 end_word!();
