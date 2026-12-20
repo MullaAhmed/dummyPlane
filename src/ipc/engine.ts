@@ -50,5 +50,8 @@ export const engineChatKit = (nodeId: string, cwd: string, manager: boolean) => 
 /** Removes the kits not in `used`. */
 export const engineSweepKits = (used: string[]) => call<string[]>("engine_sweep_kits", { used });
 
+/** Holds the calls of the chat `threadId` to a stricter mode until the engine can be told of it; null lets them go. */
+export const engineHoldChat = (threadId: string, mode: "plan" | "asks" | "edits" | null) => call<void>("engine_hold_chat", { threadId, mode });
+
 /** The node no longer answers for its thread: closed, its calls are refused. */
 export const engineUnbindChat = (nodeId: string) => call<void>("engine_unbind_chat", { nodeId });

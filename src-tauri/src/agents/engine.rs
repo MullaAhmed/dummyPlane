@@ -21,6 +21,7 @@ use serde::Serialize;
 
 use super::browser_guard;
 use super::chat_kit::{self, KitFiles};
+use super::mode_gate::Held;
 use crate::process::{ProcessTree, hide_window, output_within};
 use crate::sync::lock;
 
@@ -354,6 +355,15 @@ impl EngineState {
         self.chats.home_of(chat)
     }
 
+    /// Holds the chat's calls to a stricter mode, or lets them go (`ChatBindings::hold`).
+    pub fn hold_chat(&self, chat: &str, mode: Option<Held>) {
+        self.chats.hold(chat, mode);
+    }
+
+    pub fn chat_held(&self, chat: &str) -> Option<Held> {
+        self.chats.held(chat)
+    }
+
     pub fn unbind_chat(&self, node_id: &str) {
         self.chats.unbind(node_id);
     }
@@ -370,6 +380,8 @@ pub struct ChatBindings {
     key: Mutex<Option<String>>,
     /// Thread id -> the node that shows it, and the folder it works in.
     chats: Mutex<HashMap<String, (String, PathBuf)>>,
+    /// Thread id -> the stricter mode its calls are held to until the engine is told of it (`mode_gate`).
+    held: Mutex<HashMap<String, Held>>,
 }
 
 impl ChatBindings {
@@ -382,6 +394,18 @@ impl ChatBindings {
             thread_id.to_string(),
             (node_id.to_string(), PathBuf::from(folder)),
         );
+    }
+
+    pub fn hold(&self, chat: &str, mode: Option<Held>) {
+        let mut held = lock(&self.held);
+        match mode {
+            Some(mode) => held.insert(chat.to_string(), mode),
+            None => held.remove(chat),
+        };
+    }
+
+    pub fn held(&self, chat: &str) -> Option<Held> {
+        lock(&self.held).get(chat).copied()
     }
 
     /// The node that shows the chat, and the folder it works in.
@@ -876,7 +900,8 @@ mod tests {
         let key = info.bridge.env[1].value.clone();
         assert_eq!(
             fs::read_to_string(&info.allow_settings_path).unwrap(),
-            serde_json::to_string_pretty(&chat_kit::settings(&launch.guard_url, false, None)).unwrap()
+            serde_json::to_string_pretty(&chat_kit::settings(&launch.guard_url, false, None))
+                .unwrap()
         );
         // The same facts while it lives; the key and the chats work.
         assert_eq!(state.start(&launch).unwrap(), info);

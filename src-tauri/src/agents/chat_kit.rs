@@ -22,6 +22,7 @@ use super::browser_guard;
 use super::delete_guard::GUARDED_TOOLS;
 use super::engine_tools;
 use super::hooks_server::{ASKED_TOOLS, CHAT_HEADER, manager_hook_url};
+use super::mode_gate;
 use crate::skills::PLUGIN_NAME;
 
 /// What the engine sets in the environment of each chat's Claude: the chat's id.
@@ -99,7 +100,10 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
                 settings.insert(key.into(), value.clone());
             }
         }
-        let rules = added["permissions"]["deny"].as_array().into_iter().flatten();
+        let rules = added["permissions"]["deny"]
+            .as_array()
+            .into_iter()
+            .flatten();
         for rule in rules.filter_map(Value::as_str) {
             if !deny.iter().any(|denied| denied == rule) {
                 deny.push(rule.into());
@@ -121,6 +125,7 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
             "PreToolUse": [
                 { "matcher": ASKED_TOOLS.join("|"), "hooks": [hook] },
                 { "matcher": GUARDED_TOOLS.join("|"), "hooks": [hook] },
+                { "matcher": mode_gate::MATCHER, "hooks": [hook] },
                 { "matcher": engine_tools::MATCHER, "hooks": [hook] },
             ],
             "PostToolUse": [browser],
@@ -205,9 +210,7 @@ pub fn put_settings(file: &Path, settings: &Value, guard_url: &str) -> io::Resul
 
 /// What a chat is told, written as whole as its settings; the one there serves when it cannot be.
 pub fn put_prompt(file: &Path, prompt: &str) -> io::Result<()> {
-    put(file, prompt.as_bytes()).or_else(|err| {
-        if file.is_file() { Ok(()) } else { Err(err) }
-    })
+    put(file, prompt.as_bytes()).or_else(|err| if file.is_file() { Ok(()) } else { Err(err) })
 }
 
 /// The kit's plugin folder, there whether or not its project has skills: the launch arguments name it, and a change of
@@ -222,7 +225,8 @@ fn ensure_plugin(folder: &Path) -> io::Result<()> {
         return Ok(());
     }
     fs::create_dir_all(folder.join(".claude-plugin"))?;
-    let named = json!({ "name": PLUGIN_NAME, "description": "This project's skills, kept by dummyPlane." });
+    let named =
+        json!({ "name": PLUGIN_NAME, "description": "This project's skills, kept by dummyPlane." });
     put(&manifest, named.to_string().as_bytes())
 }
 
@@ -280,8 +284,14 @@ pub fn rewrite_all(
                 let file = dir.join(SETTINGS_FILE);
                 log::error!("the kit {} is not written again: {err}", dir.display());
                 // Kept only if it asks at this run's address: else removed, and its chats cannot start.
-                if settle(&file, guard_url, Err(err)).is_err() && file.exists() && !asks_here(&file, guard_url) {
-                    return Err(wrong(&file, io::Error::other("an old file cannot be removed")));
+                if settle(&file, guard_url, Err(err)).is_err()
+                    && file.exists()
+                    && !asks_here(&file, guard_url)
+                {
+                    return Err(wrong(
+                        &file,
+                        io::Error::other("an old file cannot be removed"),
+                    ));
                 }
             }
         }
@@ -331,6 +341,7 @@ mod tests {
             [
                 "Task|Agent|Workflow|Skill",
                 "Bash|PowerShell|EnterWorktree",
+                mode_gate::MATCHER,
                 "mcp__t3-code__.*"
             ]
         );
@@ -370,7 +381,10 @@ mod tests {
         assert_eq!(kit["skillOverrides"], json!({ "review": "off" }));
         let mut keys: Vec<_> = kit.as_object().unwrap().keys().collect();
         keys.sort_unstable();
-        assert_eq!(keys, ["disableAllHooks", "hooks", "permissions", "skillOverrides"]);
+        assert_eq!(
+            keys,
+            ["disableAllHooks", "hooks", "permissions", "skillOverrides"]
+        );
         assert_eq!(kit["disableAllHooks"], json!(false));
     }
 
@@ -437,10 +451,24 @@ mod tests {
             project: None,
         };
         let kit = write(dir.path(), &spec, URL, "told").unwrap();
-        assert!(Path::new(&kit.plugins).join(".claude-plugin/plugin.json").is_file());
-        assert!(!dir.path().join(&kit.instance_id).read_dir().unwrap().any(|entry| {
-            entry.unwrap().path().extension().is_some_and(|ext| ext == "partial")
-        }));
+        assert!(
+            Path::new(&kit.plugins)
+                .join(".claude-plugin/plugin.json")
+                .is_file()
+        );
+        assert!(
+            !dir.path()
+                .join(&kit.instance_id)
+                .read_dir()
+                .unwrap()
+                .any(|entry| {
+                    entry
+                        .unwrap()
+                        .path()
+                        .extension()
+                        .is_some_and(|ext| ext == "partial")
+                })
+        );
     }
 
     #[test]

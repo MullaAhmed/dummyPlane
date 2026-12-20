@@ -12,6 +12,7 @@ use crate::agents::chat_kit::{self, KitFiles, KitSpec};
 use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits};
 use crate::agents::engine_fetch::{Depot, Pinned, Progress};
 use crate::agents::extensions::{self, Places};
+use crate::agents::mode_gate::Held;
 use crate::agents::prompts;
 use crate::commands::agents::AgentState;
 use crate::db::Db;
@@ -169,15 +170,9 @@ pub async fn engine_chat_kit(
 ) -> Result<KitFiles, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let project = app.try_state::<Db>().and_then(|db| {
-            db.with(|conn| {
-                Ok(memory::project_for_launch(
-                    conn,
-                    &node_id,
-                    Path::new(&cwd),
-                ))
-            })
-            .ok()
-            .flatten()
+            db.with(|conn| Ok(memory::project_for_launch(conn, &node_id, Path::new(&cwd))))
+                .ok()
+                .flatten()
         });
         let spec = KitSpec { manager, project };
         let kits = kits_dir(&app)?;
@@ -219,6 +214,12 @@ pub fn engine_bind_chat(
     folder: String,
 ) {
     engine.bind_chat(&node_id, &thread_id, &folder);
+}
+
+/// Holds the calls of the chat `thread_id` to a stricter mode until the engine is told of it; none lets them go.
+#[tauri::command]
+pub fn engine_hold_chat(engine: State<'_, EngineState>, thread_id: String, mode: Option<Held>) {
+    engine.hold_chat(&thread_id, mode);
 }
 
 /// The node shows no chat any more.

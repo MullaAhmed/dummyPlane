@@ -36,12 +36,27 @@ function modeOfThread(thread: Raw | null | undefined): ChatMode | undefined {
   }
 }
 
-/** The mode chat `nodeId` runs in, for its card, its picker and what a sub-agent of it may have. */
+/** The mode picked for chat `nodeId` while it worked, which it takes once it rests. */
+export const nextChatModeOf = (nodeId: string): ChatMode | undefined => terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.next;
+
+/** What a sub-agent of chat `nodeId` may have: the stricter of its mode and the one that comes. */
+export function ceilingOf(nodeId: string): ChatMode {
+  const next = nextChatModeOf(nodeId);
+  return next ? stricter(chatModeOf(nodeId), next) : chatModeOf(nodeId);
+}
+
+/** What the engine says launched chat `nodeId` runs in; undefined before its thread was read. */
+export function threadModeOf(nodeId: string): ChatMode | undefined {
+  const threadId = terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.threadId ?? "";
+  return modeOfThread(chatOf(nodeId).records.thread) ?? modeOfThread(shellStore.getState().shell.records[threadId]);
+}
+
+/** The mode chat `nodeId` runs in, for its card and its picker. */
 export function chatModeOf(nodeId: string): ChatMode {
   const engine = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
   if (!engine) return "asks";
   const chat = chatOf(nodeId);
   if (!engine.launched && !chat.launched) return engine.mode ?? "asks";
   // Launched and not read yet: the strictest of what it can safely be taken for.
-  return modeOfThread(chat.records.thread) ?? modeOfThread(shellStore.getState().shell.records[engine.threadId]) ?? "asks";
+  return threadModeOf(nodeId) ?? "asks";
 }

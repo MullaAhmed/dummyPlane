@@ -14,7 +14,7 @@ import { checkSubagentExtras, EXTRA_KINDS, readSubagentExtras, subagentExtras, t
 import { agentMessages } from "@/mcp/messages";
 import { outLevel } from "@/mcp/protocol";
 import { duplicateWork } from "@/mission/activeWork";
-import { chatModeOf } from "@/engine/chatMode";
+import { ceilingOf } from "@/engine/chatMode";
 import { chatChild, deliverChat } from "@/engine/together/spawnChat";
 import { notify } from "@/mission/events";
 import { oneLine } from "@/mission/mission";
@@ -601,7 +601,7 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   if (routed.model) payload.model = routed.model;
   // A chat's sub-agent is a chat too; one a level sent to another CLI opens that CLI's terminal, as for a terminal.
   const boss = terminalOf(record)?.engine;
-  const chat = boss && routed.agent === "claude" ? chatChild(payload, chatModeOf(parentId), routed.model ?? presetModel, preset) : undefined;
+  const chat = boss && routed.agent === "claude" ? chatChild(payload, ceilingOf(parentId), routed.model ?? presetModel, preset) : undefined;
   // One write, one undo step: a Ctrl+Z takes the sub-agent, its spawn wire and the group made for its family back
   // together, its parent loose again. The family's group is made from the scene as it is once the sub-agent's node
   // exists (something may now stand in its way: the sub-agent then opens beside its parent). Nothing selected,
