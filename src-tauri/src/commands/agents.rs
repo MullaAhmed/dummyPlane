@@ -71,6 +71,11 @@ impl AgentState {
         self.hooks.as_ref().map(HookServer::mcp_url)
     }
 
+    /// Where the commands of the engine's chats are read before they run.
+    pub fn chat_guard_url(&self) -> Option<String> {
+        self.hooks.as_ref().map(HookServer::chat_guard_url)
+    }
+
     /// The terminals whose agent exited back to their shell ("Agent exited"): no agent is there, so the
     /// home screen does not count them among the live agents, like the interface's live-agent counts.
     pub fn left_nodes(&self) -> HashSet<String> {
@@ -332,6 +337,10 @@ impl HookSink for AppSink {
 
     fn mcp_chat_node(&self, token: &str, chat: &str) -> Option<String> {
         self.0.try_state::<EngineState>()?.node_for(token, chat)
+    }
+
+    fn chat_home(&self, chat: &str) -> Option<(String, PathBuf)> {
+        self.0.try_state::<EngineState>()?.chat_home(chat)
     }
 
     fn codex_thread(&self, node_id: &str, thread: &str) {

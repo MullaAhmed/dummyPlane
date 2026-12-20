@@ -203,7 +203,7 @@ async function setUp(session: Session) {
     const projectId = await ensureProject(connection, session.cwd);
     if (gone()) return;
     // Bound before the thread is launched: its first tool call already acts as this node.
-    await engineBindChat(session.nodeId, session.threadId);
+    await engineBindChat(session.nodeId, session.threadId, session.cwd);
     if (gone()) return;
     session.projectId = projectId;
     follow(session);
