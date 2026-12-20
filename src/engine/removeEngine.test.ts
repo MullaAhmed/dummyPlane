@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { chatStore } from "./chatStore";
 import { connectEngine } from "./client";
 import type { EngineConnection } from "./connection";
 import { engineGetting } from "./getting";
@@ -113,6 +114,18 @@ describe("removing the engine", () => {
     expect(await removeEngine()).toEqual(["C:/left"]);
     expect(order).toEqual(["released", "removed"]);
     expect(shellStore.getState().shell.sequence).toBe(-1);
+  });
+
+  it("says of each open chat that the engine is removed, and of none when it stays", async () => {
+    const links = () => Object.fromEntries(Object.entries(chatStore.getState().links).map(([node, link]) => [node, link.state]));
+    chatStore.setState({ links: { n1: { state: "ready" }, n2: { state: "reconnecting" }, n3: { state: "gone" } } });
+    engine([chat("a", { status: "running" })]);
+    await expect(removeEngine()).rejects.toBeInstanceOf(EngineBusy);
+    expect(links()).toEqual({ n1: "ready", n2: "reconnecting", n3: "gone" });
+    running.mockResolvedValue(null);
+    await removeEngine();
+    expect(links()).toEqual({ n1: "removed", n2: "removed", n3: "gone" });
+    chatStore.setState({ links: {} });
   });
 
   it("starts no engine to remove one that does not run", async () => {

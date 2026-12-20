@@ -5,6 +5,7 @@
  */
 import type { EngineInfo } from "@/ipc/engine";
 import { engineRemoveDownloads, engineRunning } from "@/ipc/removeEngine";
+import { chatStore } from "./chatStore";
 import { connectEngine } from "./client";
 import { messageOf } from "./connection";
 import { firstShell } from "./engine";
@@ -105,6 +106,9 @@ export async function removeEngine(): Promise<string[]> {
     const left = await engineRemoveDownloads();
     // A list kept would have the worktrees page ask the engine for its archived chats, and so start it.
     shellStore.setState({ shell: emptyShell });
+    // Each open chat says so, not that the engine is being reached again. A deleted one stays deleted.
+    const { links, setLink } = chatStore.getState();
+    for (const [nodeId, link] of Object.entries(links)) if (link.state !== "gone") setLink(nodeId, { state: "removed" });
     return left;
   } catch (error) {
     // The engine stays: the app takes it up again.
