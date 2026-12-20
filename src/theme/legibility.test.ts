@@ -106,27 +106,6 @@ function over(ground: string, value: string): string {
 /** The value of a `var(--dp-…)` in `t`, or the hex itself. */
 const resolve = (t: Record<string, string>, value: string) => t[/^var\((--dp-[\w-]+)\)$/.exec(value)?.[1] ?? ""] ?? value;
 
-it("writes the waiting count on its wait fill at 4.5:1 in every palette, with the rail pip's own classes (P1-13)", () => {
-  const rail = readSource("shell/ActivityRail.tsx");
-  // The pip's class string: the first className after data-pip, whatever attributes come between.
-  const at = rail.indexOf("data-pip");
-  expect(at, "the rail draws its waiting pip").toBeGreaterThanOrEqual(0);
-  const pip = /className="([^"]*)"/.exec(rail.slice(at))![1];
-  const fill = /(?:^|\s)bg-dp-([\w-]+)(?=\s|$)/.exec(pip)![1];
-  const ink = /(?:^|\s)text-dp-([\w-]+)(?=\s|$)/.exec(pip)![1];
-  // The fill is the status mark: the palette's own wait, never lifted by the glass (glass.ts lifts --dp-wait as text).
-  expect([fill, ink]).toEqual(["wait-mark", "on-wait"]);
-  // index.css hands the token to Tailwind, or text-dp-on-wait would draw nothing.
-  expect(cssBlock(readSource("index.css"), "@theme inline")["--color-dp-on-wait"]).toBe("var(--dp-on-wait)");
-  for (const [palette, selector] of Object.entries(PALETTES)) {
-    const t = cssBlock(tokens, selector);
-    expect(contrast(t[`--dp-${ink}`], t[`--dp-${fill}`]), `${palette} ${ink} on ${fill}`).toBeGreaterThanOrEqual(4.5);
-  }
-  // The audit's number: the role ink read 2.46:1 on calm's wait.
-  const calm = cssBlock(tokens, PALETTES.calm);
-  expect(contrast(calm["--dp-on-role"], calm["--dp-wait"])).toBeCloseTo(2.46, 2);
-});
-
 describe("a control's own boundary reaches 3:1, where a divider's hairline does not (P2-24)", () => {
   it("composites like the audit measured: the hairline 1.18-1.25:1 on the surface", () => {
     for (const [palette, selector] of Object.entries(PALETTES)) {

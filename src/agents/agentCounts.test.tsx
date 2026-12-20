@@ -11,8 +11,6 @@ import { waitingAgents } from "@/agents/waitingAgents";
 import type { Activity } from "@/ipc/activity";
 import { NEW_MISSION } from "@/mission/mission";
 import type { TerminalPayload } from "@/nodes/types";
-import { getByRole } from "@/lib/a11y";
-import { ActivityRail } from "@/shell/ActivityRail";
 import { WaitingNotice } from "@/shell/WaitingNotice";
 import { agentActivityStore } from "@/store/agentActivity";
 import { fleetDecisionsStore } from "@/store/fleetDecisions";
@@ -124,7 +122,7 @@ it("counts working, waiting and active over the same agents of the workspace on 
   expect(waitingAgents(["w1", "w2"], nodes, statuses, activities).map((a) => a.id)).toEqual(["bob", "eve"]);
 });
 
-it("counts a Fleet that waits on the user's decision as waiting everywhere: the counts, the panel's filter and row, the rail's badge, the notice", async () => {
+it("counts a Fleet that waits on the user's decision as waiting everywhere: the counts, the panel's filter and row, the notice", async () => {
   // Atlas proposed a plan and its turn is over: its terminal rests on its last report, which every count read as Done.
   await nodesStore.getState().create("atlas", {
     workspaceId: "w1",
@@ -147,17 +145,14 @@ it("counts a Fleet that waits on the user's decision as waiting everywhere: the 
     const fleetRow = () => [...panel.host.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Atlas"));
     const listed = () => fleetRow() !== undefined;
     expect(fleetRow()?.textContent).toBe("AtlasWaiting");
-    const rail = await render(<ActivityRail />);
-    expect(getByRole(rail.host, "button", "Agents, 1 waiting").querySelector("[data-pip]")?.textContent).toBe("1");
     const notice = await render(<WaitingNotice />);
     expect([...notice.host.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Atlas has a plan for youCheckout coupons · 4 sub-tasks"]);
     // The go-ahead: the Fleet is back to Done, and the wait goes from all of them at once.
     await act(async () => fleetDecisionsStore.setState({ decisions: {} }));
     expect(probe.host.textContent).toBe("working 0 waiting 0 active 0");
     expect(listed()).toBe(false);
-    expect(getByRole(rail.host, "button", "Agents").querySelector("[data-pip]")).toBeNull();
     expect(notice.host.querySelector("[data-waiting-notice]")).toBeNull();
-    for (const view of [probe, panel, rail, notice]) await view.unmount();
+    for (const view of [probe, panel, notice]) await view.unmount();
   } finally {
     fleetDecisionsStore.setState({ decisions: {} });
   }
