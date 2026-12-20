@@ -103,6 +103,8 @@ describe("engineSettings", () => {
         threadGroupsEnabled: true,
         promptSuggestionsEnabled: false,
         enableAgentBrowserAccess: false,
+        agentFeedback: { mode: "off" },
+        worktreeCleanup: { mode: "off" },
         mcpServers: {
           dummyplane: {
             enabled: true,

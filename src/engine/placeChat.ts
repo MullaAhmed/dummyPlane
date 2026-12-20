@@ -29,10 +29,19 @@ export function newChatPayload(options: LaunchOptions, name: string): TerminalPa
  * A new chat of workspace `workspaceId` at `center` (scene coordinates), in the group under it if any, as an agent
  * is placed (`launchAgent`): no preset, and no first question to watch, since no CLI runs for it.
  */
-export async function addChat(workspaceId: string, center: Point): Promise<string | null> {
+export const addChat = (workspaceId: string, center: Point): Promise<string | null> => placeChatOf(workspaceId, center);
+
+/** The same for a chat the engine has already: its card goes on with that thread, in its folder (`./openThread.ts`). */
+export async function placeChatOf(
+  workspaceId: string,
+  center: Point,
+  thread?: { threadId: string; cwd: string; title?: string; model?: string },
+): Promise<string | null> {
   const group = groupAt(canvasStore.getState().frames, center);
   const name = await nameForNewAgent(workspaceId, group?.group.pantheon);
-  const payload = newChatPayload(defaultLaunchOptions(workspaceId), name);
+  const options = defaultLaunchOptions(workspaceId);
+  const payload = newChatPayload(thread ? { ...options, cwd: thread.cwd, title: thread.title ?? "" } : options, name);
+  if (thread) payload.engine = { threadId: thread.threadId, model: thread.model ?? CHAT_MODEL };
   const groupId = group?.id ?? null;
   return addTerminal(workspaceId, payload, center, groupId, IN_VIEW, (elements, element) => placeTerminal(elements, element, groupId, [], center));
 }
