@@ -138,6 +138,7 @@ pub fn run() {
             commands::background::read_background,
             commands::background::remove_background,
             commands::engine::engine_start,
+            agents::browser_guard::engine_browser_projects,
             commands::engine::engine_get,
             commands::engine::engine_bind_chat,
             commands::engine::engine_unbind_chat,

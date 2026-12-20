@@ -7,6 +7,9 @@
 //! - **asked of the person alone** (`GUARD_MARKER`: no Decider, no parent may say yes): what writes on GitHub or Linear
 //!   under their name, and any tool on no list, so that a new engine cannot add a silent one;
 //! - **free:** what only reads the project and its issues, or labels the chat itself.
+//!
+//! Its browser's tools (`preview_*`, `t3_preview_close`) are `browser_guard`'s. The engine gives them to a chat only where
+//! its project has the browser on.
 
 use serde_json::{Value, json};
 
@@ -72,7 +75,7 @@ const REFUSED: [(&str, &[&str]); 5] = [
         ],
     ),
     (
-        "this chat has no browser and no device",
+        "this chat has no device, and no page of its own to draw",
         &[
             "html_preview",
             "html_render",
@@ -85,10 +88,11 @@ const REFUSED: [(&str, &[&str]); 5] = [
 ];
 
 /// Whole families refused, whatever an engine adds to them.
-const REFUSED_FAMILIES: [&str; 4] = ["preview_", "t3_preview_", "device_", "html_"];
+const REFUSED_FAMILIES: [&str; 2] = ["device_", "html_"];
 
 /// They read, or touch the chat's own labels and tasks.
-const FREE: [&str; 37] = [
+const FREE: [&str; 38] = [
+    "t3_preview_list",
     "orchestrator_capabilities",
     "t3_environment_read",
     "t3_environment_links",
@@ -148,7 +152,7 @@ const MAX_GIVEN: usize = 6_000;
 
 /// What the agent gives the tool, for the person to read before they answer: the engine's approval shows the reason
 /// alone for a tool that is no command. Cut in its middle, and said so, when it is very long.
-fn given(tool: &str, input: &Value) -> String {
+pub(super) fn given(tool: &str, input: &Value) -> String {
     let text = serde_json::to_string_pretty(input).unwrap_or_default();
     let count = text.chars().count();
     if count <= MAX_GIVEN {
@@ -174,7 +178,7 @@ pub fn pre_tool_use(json: &Value) -> Option<Value> {
             REFUSED_FAMILIES
                 .iter()
                 .any(|family| tool.starts_with(family))
-                .then_some("this chat has no browser and no device")
+                .then_some("this chat has no device, and no page of its own to draw")
         });
     let (decision, reason) = match instead {
         Some(instead) => (
@@ -236,8 +240,6 @@ mod tests {
             "html_render",
             "schedule_task",
             "pull_request_merge",
-            "preview_open",
-            "t3_preview_new",
             "device_tap",
         ] {
             assert_eq!(judged(&format!("{SERVER}{tool}")).0, "deny", "{tool}");
@@ -317,6 +319,11 @@ mod tests {
                 "{free}"
             );
         }
-        assert!(denied.contains(&"mcp__t3-code__preview_*".to_string()));
+        assert!(denied.contains(&"mcp__t3-code__device_*".to_string()));
+        // The browser's are the engine's own switch and `browser_guard`'s.
+        assert!(!denied.iter().any(|tool| {
+            tool.starts_with("mcp__t3-code__preview_")
+                || tool.starts_with("mcp__t3-code__t3_preview_")
+        }));
     }
 }
