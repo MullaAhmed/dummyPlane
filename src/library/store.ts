@@ -15,8 +15,11 @@ export type LibraryEntry =
 
 interface LibraryState {
   byProject: Record<string, LibraryEntry>;
-  /** Reads the project's Library again; the last list stays meanwhile. */
-  load: (projectId: string) => Promise<void>;
+  /**
+   * Reads the project's Library again; the last list stays meanwhile. `configDir`: the account whose plugins count,
+   * kept for the reads a change makes; left out, the one given last.
+   */
+  load: (projectId: string, configDir?: string | null) => Promise<void>;
   /**
    * Shares one of the user's own. `seen`: the item it replaces, as the user saw it; null for a new one. A `conflict`
    * writes nothing: show the item it answers, and ask again with that one.
@@ -30,17 +33,23 @@ interface LibraryState {
 
 /** The read still running per project: a later one wins, an earlier answer is dropped. */
 const reads = new Map<string, number>();
+/** The account each project's Library was last read for. */
+const accounts = new Map<string, string>();
 
 export const useLibrary = create<LibraryState>()((set, get) => ({
   byProject: {},
-  load: async (projectId) => {
+  load: async (projectId, configDir) => {
+    if (configDir !== undefined) {
+      if (configDir === null) accounts.delete(projectId);
+      else accounts.set(projectId, configDir);
+    }
     const ticket = (reads.get(projectId) ?? 0) + 1;
     reads.set(projectId, ticket);
     const previous = get().byProject[projectId]?.items;
     const put = (entry: LibraryEntry) => set((s) => ({ byProject: { ...s.byProject, [projectId]: entry } }));
     put({ status: "loading", items: previous });
     try {
-      const items = await listLibrary(projectId);
+      const items = await listLibrary(projectId, accounts.get(projectId));
       if (reads.get(projectId) === ticket) put({ status: "ready", items });
     } catch (error) {
       if (reads.get(projectId) === ticket) put({ status: "error", error, items: previous });
