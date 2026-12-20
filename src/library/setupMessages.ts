@@ -4,6 +4,7 @@ import type { SetupOrigin, SetupWaits, SetupWhat } from "./types";
 
 /** What each thing of a project's setup is called, one and several. */
 const KIND: Record<SetupWhat, [one: string, many: string]> = {
+  code: ["add-on with code", "add-ons with code"],
   hook: ["hook", "hooks"],
   schedule: ["scheduled prompt", "scheduled prompts"],
   server: ["server", "servers"],
@@ -45,7 +46,7 @@ export const setupMessages = defineMessages({
   kind: (what: SetupWhat, count = 1) => `${count} ${KIND[what][count === 1 ? 0 : 1]}`,
   /** One line: what it is, and whether it is new. */
   line: ({ what, name, change }: Pick<SetupWaits, "what" | "name" | "change">): string =>
-    what === "mode" ? (MODE[name] ?? "Agents here would no longer ask") : `${cap(KIND[what][0])} ${name} ${change === "new" ? "is new" : "changed"}${(what === "setting" || what === "variable") && MUTES.test(name) ? ". It can switch off dummyPlane's check before deletes" : ""}`,
+    what === "mode" ? (MODE[name] ?? "Agents here would no longer ask") : `${cap(KIND[what][0])} ${name} ${change === "new" ? "is new" : "changed"}${(what === "setting" || what === "variable") && MUTES.test(name) ? ". It can switch off dummyPlane's check before deletes" : what === "code" ? ". It is code of this project that can answer dummyPlane's questions for you" : ""}`,
   origin: ({ commit, uncommitted }: SetupOrigin): string => {
     const from = commit ? `From commit ${commit.hash}, "${commit.subject}", by ${commit.author}. ` : "";
     return `${from}${uncommitted > 0 ? `${plural(uncommitted, "file is", "files are")} not committed.` : ""}`.trim();

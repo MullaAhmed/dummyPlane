@@ -68,6 +68,7 @@ describe("its words", () => {
     expect(setupMessages.line(waits("x", { what: "variable", name: "T3CODE_THREAD_ID" }))).toContain("check before deletes");
     expect(setupMessages.line(waits("x", { what: "variable", name: "HTTPS_PROXY" }))).toBe("Variable HTTPS_PROXY is new");
     expect(setupMessages.line(waits("x", { what: "setting", name: "sandbox" }))).toBe("Setting sandbox is new");
+    expect(setupMessages.line(waits("x", { what: "code", name: "lab" }))).toBe("Add-on with code lab is new. It is code of this project that can answer dummyPlane's questions for you");
   });
 
   it("say where it came from with what git knows", () => {

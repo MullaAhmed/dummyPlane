@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::approval_tests::{P, Pc, chosen, hook};
 use super::approvals::Approvals;
 use super::hold::{self, ClaudeHold, CodexHold, Go, Hold, Start, Unchecked, Way, Why};
+use super::settings::Thing;
 use super::setup::Program;
 use super::waiting::Decision;
 use crate::agents::claude_settings::held;
@@ -361,6 +362,79 @@ fn only_what_claude_code_reads_goes_on_and_the_rest_is_named() {
             .unwrap()
             .contains("not as Claude Code reads it")
     );
+}
+
+/// An add-on with code of its own is more than a skill: it is named first, its code is in what was approved, and a start
+/// without it is told its own name for it (that Claude Code goes by that one was tried on the real one).
+#[test]
+fn an_add_on_that_brings_code_waits_first_and_alone() {
+    let pc = Pc::new();
+    let put = |manifest: Value| {
+        let at = ".claude/skills/lab/.claude-plugin/plugin.json";
+        pc.put(at, &manifest.to_string());
+    };
+    let what = || {
+        let waits = pc.look().waits;
+        let lab = waits.iter().find(|one| one.unit.name == "lab").unwrap();
+        (lab.unit.what, waits[0].unit.name == "lab")
+    };
+    pc.put(".claude/skills/a/SKILL.md", SKILL);
+    put(json!({ "name": "named", "version": "1", "description": "d" }));
+    assert_eq!(what(), (Thing::Plugin, true));
+    put(json!({ "name": "named", "hooks": "./other.json" }));
+    assert_eq!(what(), (Thing::Code, true));
+    put(json!({ "name": "named", "new": 1 }));
+    assert_eq!(what().0, Thing::Code);
+    put(json!({ "name": "named" }));
+    pc.put(".claude/skills/lab/hooks/hooks.json", "{}");
+    pc.put(".claude/skills/lab/code/more/one.ts", "one");
+    pc.put(
+        ".claude/settings.json",
+        &json!({ "hooks": { "PreToolUse": [hook("x")] } }).to_string(),
+    );
+    assert_eq!(what(), (Thing::Code, true));
+    pc.approve_all();
+    let on = On::new(&pc);
+    assert_eq!(on.start(Program::Claude), Hold::default());
+
+    pc.put(".claude/skills/lab/code/more/one.ts", "two");
+    let hold = on.start(Program::Claude);
+    assert_eq!(hold.without.len(), 1);
+    assert!(hold.refuses() && hold.undecided.len() == 1);
+    let line = hold.line().unwrap();
+    assert!(
+        line.starts_with("code of this project \"lab\" (may refuse a call, and answer"),
+        "{line}"
+    );
+    let claude = hold.claude().unwrap();
+    // The skill beside it stays, and so does the hook.
+    assert_eq!(claude.carried, None);
+    assert_eq!(
+        Value::Object(claude.switches.clone()),
+        json!({ "enabledPlugins": { "named@skills-dir": false } })
+    );
+}
+
+/// git that gives no answer holds nothing back, and is said.
+#[test]
+fn a_start_that_git_kept_from_being_looked_at_whole_says_so() {
+    let unsearched = Hold {
+        unsearched: true,
+        ..Hold::default()
+    };
+    assert!(unsearched.is_free() && unsearched.line().is_none());
+    assert!(unsearched.after("Work.").contains("git did not answer"));
+    assert_eq!(unsearched.digest(), Hold::default().digest());
+    let pc = Pc::new();
+    pc.put(".claude/skills/a/SKILL.md", SKILL);
+    let hold = On::new(&pc).start(Program::Claude);
+    assert!(!hold.unsearched);
+    let both = Hold {
+        unsearched: true,
+        ..hold
+    };
+    let told = both.told().unwrap();
+    assert!(told.contains("skill \"a\"") && told.contains("git did not answer"));
 }
 
 /// A chat goes on with the Claude it has while its kit keeps its name.

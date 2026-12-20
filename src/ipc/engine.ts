@@ -36,6 +36,8 @@ export interface KitFiles {
   withoutRefuses?: boolean;
   /** The app could not read its own approvals. */
   withoutFault?: boolean;
+  /** git did not say which subfolders have skills, so that one nobody looked at may be in use; with or without `without`. */
+  unsearched?: boolean;
   /** What may refuse a call, is off, and the user neither approved nor started without: to ask about before the turn. */
   undecided?: string[];
 }

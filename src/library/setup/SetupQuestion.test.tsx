@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { askBeforeStart, type StartPlace } from "@/agents/startQuestion";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -48,6 +48,9 @@ async function start(place = CLAUDE) {
   });
   return answer;
 }
+
+// Read once ahead: on a busy PC it takes longer than a test waits.
+beforeAll(() => import("./SetupQuestion"), 60_000);
 
 beforeEach(async () => {
   there = waiting(HOOK, SKILL);

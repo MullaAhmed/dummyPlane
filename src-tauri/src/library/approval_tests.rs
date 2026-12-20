@@ -1286,6 +1286,7 @@ fn the_interface_gets_what_waits_as_it_expects_it() {
         (&json!("done"), &json!(true), &json!(true))
     );
     let words = [
+        (Thing::Code, "code"),
         (Thing::Hook, "hook"),
         (Thing::Schedule, "schedule"),
         (Thing::Server, "server"),

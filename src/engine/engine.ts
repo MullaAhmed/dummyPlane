@@ -174,7 +174,7 @@ async function takeKit(connection: EngineConnection, nodeId: string, kit: KitFil
   launching.add(kit.instanceId);
   await registerKit(connection, kit);
   // Said in the chat's report.
-  keepWentWithout(nodeId, { line: kit.without, refuses: kit.withoutRefuses, fault: kit.withoutFault });
+  keepWentWithout(nodeId, { line: kit.without, refuses: kit.withoutRefuses, fault: kit.withoutFault, unsearched: kit.unsearched });
   return kit.instanceId;
 }
 

@@ -279,6 +279,8 @@ pub struct KitFiles {
     pub without_refuses: bool,
     /// The app could not read its own approvals.
     pub without_fault: bool,
+    /// git did not say which subfolders have skills (`Hold::unsearched`): said with or without a line.
+    pub unsearched: bool,
     /// What may refuse a call, is off, and the user neither approved nor started without: to ask about before a turn.
     pub undecided: Vec<String>,
 }
@@ -647,6 +649,7 @@ pub fn write(
         without: composed.hold.line(),
         without_refuses: composed.hold.refuses(),
         without_fault: composed.hold.fault,
+        unsearched: composed.hold.unsearched,
         undecided: composed.hold.undecided.clone(),
     })
 }

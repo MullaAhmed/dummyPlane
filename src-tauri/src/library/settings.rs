@@ -12,6 +12,8 @@ use super::secrets;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Thing {
+    /// An add-on of the project that may bring code of its own to the program: it can answer for the user what the app asks.
+    Code,
     Hook,
     /// A prompt Claude Code starts by itself at set times.
     Schedule,
@@ -43,6 +45,7 @@ impl Thing {
 
     pub fn word(self) -> &'static str {
         match self {
+            Thing::Code => "code",
             Thing::Hook => "hook",
             Thing::Schedule => "schedule",
             Thing::Server => "server",

@@ -88,6 +88,9 @@ pub struct Hold {
     pub without: Vec<Without>,
     /// The app could not read its own approvals, or look at the project: the fault is its own.
     pub fault: bool,
+    /// git did not say which subfolders have skills, so that this start may have one nobody looked at (Claude Code's alone).
+    /// Nothing is left out for it.
+    pub unsearched: bool,
     /// The names of the project's own skills (`.dummyplane/skills`) that wait: the app gives those itself.
     pub own_skills: BTreeSet<String>,
     pub way: Way,
@@ -182,6 +185,7 @@ pub fn for_start(approvals: &Approvals, db: &Db, start: Start) -> Hold {
     };
     let mut hold = of(&waiting, &setup, &start);
     hold.fault = !hold.is_free() && (waiting.fault || start.project_id.is_none());
+    hold.unsearched = setup.unanswered && start.program == Program::Claude;
     // A fault of ours stops no agent.
     if !hold.fault {
         hold.undecided = undecided(&waiting, &start);
@@ -264,7 +268,10 @@ impl Hold {
 
     /// What the agent is told of it.
     pub fn told(&self) -> Option<String> {
-        let list = self.line()?;
+        const UNSEARCHED: &str = "git did not answer dummyPlane in time, so nobody looked for skills in this project's subfolders: one you find there may be one the user has not approved. Ask the user before you use it, and say it in your report.";
+        let Some(list) = self.line() else {
+            return self.unsearched.then(|| UNSEARCHED.to_string());
+        };
         let why = if self.fault {
             "dummyPlane could not read what its user approved of this project's setup"
         } else {
@@ -275,6 +282,10 @@ impl Hold {
         );
         if self.refuses() {
             told.push_str(" A hook that may refuse is one of them, so nothing checks here what it checks elsewhere.");
+        }
+        if self.unsearched {
+            told.push(' ');
+            told.push_str(UNSEARCHED);
         }
         Some(told)
     }
@@ -345,6 +356,12 @@ impl Without {
         } else {
             ""
         };
+        if self.what == Thing::Code {
+            return format!(
+                "code of this project {} (may refuse a call, and answer dummyPlane's questions for the user)",
+                plain(&self.name)
+            );
+        }
         let what = self.what.word().replace("outputStyle", "output style");
         format!("{what} {}{refuses}{odd}", plain(&self.name))
     }
@@ -428,8 +445,9 @@ fn without_one(unit: &Unit, why: Why) -> Without {
 }
 
 fn may_refuse(unit: &Unit) -> bool {
-    unit.what == Thing::Hook
-        && (unit.pieces.iter()).any(|piece| MAY_REFUSE.contains(&piece.entry.as_str()))
+    unit.what == Thing::Code
+        || unit.what == Thing::Hook
+            && (unit.pieces.iter()).any(|piece| MAY_REFUSE.contains(&piece.entry.as_str()))
 }
 
 /// The name of one of the project's own skills (`.dummyplane/skills`), which the app gives to every program itself.
@@ -500,7 +518,7 @@ fn claude<'a>(waits: &[&Unit], stand: &[&'a Unit], start: &Start) -> (Way, Vec<&
             | Thing::Workflow
             | Thing::Server
             | Thing::File => all,
-            Thing::Plugin => all && kept_in_skills(unit),
+            Thing::Plugin | Thing::Code => all && kept_in_skills(unit),
             _ => false,
         })
         .copied()
@@ -625,7 +643,7 @@ impl Switches {
                 }
                 true
             }
-            Thing::Plugin if kept_in_skills(unit) => {
+            Thing::Plugin | Thing::Code if kept_in_skills(unit) => {
                 let manifest = file().join(".claude-plugin").join("plugin.json");
                 let name = std::fs::read(manifest)
                     .ok()

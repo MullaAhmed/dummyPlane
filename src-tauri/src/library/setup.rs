@@ -568,6 +568,43 @@ fn skills_in(repo: &Path, until: Instant) -> InRepo {
     found
 }
 
+/// What an add-on may say of itself and bring nothing that decides for the program.
+const PLAIN: [&str; 16] = [
+    "$schema",
+    "name",
+    "version",
+    "description",
+    "displayName",
+    "author",
+    "homepage",
+    "repository",
+    "license",
+    "keywords",
+    "commands",
+    "agents",
+    "skills",
+    "outputStyles",
+    "mcpServers",
+    "lspServers",
+];
+
+/// Whether an add-on in a folder of skills brings hooks or code of its own, or says of itself what this does not know. Only its
+/// own folder's count for Claude Code 2.1.353, and all of its files are in its fingerprint.
+fn may_bring_code(dir: &Path) -> bool {
+    let manifest = dir.join(".claude-plugin").join("plugin.json");
+    let plain = fingerprint::read_within(&manifest, "plugin.json", MAX_SETTINGS)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|said| {
+            Some(
+                said.as_object()?
+                    .keys()
+                    .all(|key| PLAIN.contains(&key.as_str())),
+            )
+        });
+    dir.join("hooks").exists() || plain != Some(true)
+}
+
 const SKILLS_AT: &[u8] = b"/.claude/skills/";
 
 /// A worktree Claude Code made under `.claude/worktrees`: a whole copy of the project, looked at when a start is made there.
@@ -911,7 +948,11 @@ impl Scan<'_> {
                 }
             }
             let plugin = path.join(".claude-plugin").join("plugin.json").is_file();
-            let what = if plugin { Thing::Plugin } else { what };
+            let what = match plugin {
+                true if by.contains(&Claude) && may_bring_code(&path) => Thing::Code,
+                true => Thing::Plugin,
+                false => what,
+            };
             match files_of(&path, &shown) {
                 Ok(files) => {
                     let mut draft = self.draft(what, &name, &shown, by);

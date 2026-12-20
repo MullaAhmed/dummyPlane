@@ -641,6 +641,8 @@ struct WithoutEvent<'a> {
     refuses: bool,
     /// The app could not read its own approvals.
     fault: bool,
+    /// git did not say which subfolders have skills.
+    unsearched: bool,
 }
 
 /// Says to the interface what a start goes without; nothing, for one that has everything.
@@ -650,6 +652,7 @@ pub fn went_without(app: &AppHandle, node_id: &str, hold: &Hold) {
         line: hold.line(),
         refuses: hold.refuses(),
         fault: hold.fault,
+        unsearched: hold.unsearched,
     };
     let _ = app.emit("agent-without", event);
 }

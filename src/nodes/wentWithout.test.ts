@@ -22,6 +22,15 @@ describe("what a start went without", () => {
     expect(kept()).toEqual([undefined, undefined, undefined]);
   });
 
+  it("says a look that git cut short with or without a line", () => {
+    const unsearched = () => sessionOf(nodesStore.getState().nodes.a)?.skillsUnsearched;
+    keepWentWithout("a", { line: null, unsearched: true });
+    expect([unsearched(), ...kept()]).toEqual([true, undefined, undefined, undefined]);
+    keepWentWithout("a", { line: 'skill "x"', unsearched: false });
+    expect([unsearched(), kept()[0]]).toEqual([undefined, 'skill "x"']);
+    expect(readTerminalPayload({ title: "a", agent: "claude", cwd: "C:/code", skillsUnsearched: true })).toMatchObject({ skillsUnsearched: true });
+  });
+
   it("writes nothing when nothing changed", () => {
     keepWentWithout("a", { line: 'skill "x"', fault: true });
     const before = nodesStore.getState().nodes;

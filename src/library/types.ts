@@ -157,9 +157,10 @@ export interface SetupPlace {
 /**
  * What a thing of the setup is. The first ten run programs or give rights. `schedule`: a prompt Claude Code starts by itself
  * at set times (`name`: when, or its file; `shown`: the prompt). `mode`: the agents would ask less, or no
- * longer (`name` says which mode). `file`: one that does not read as what it is, or whose use is not known.
+ * longer (`name` says which mode). `code`: an add-on of the project that may bring code to the agents' program. `file`: one that does not read as what it is, or whose use is not known.
  */
 export type SetupWhat =
+  | "code"
   | "hook"
   | "schedule"
   | "server"
