@@ -905,6 +905,17 @@ fn a_command_of_the_largest_size_is_read_within_the_hook_s_time() {
             "return ".repeat(SIZE / 7),
         ),
         (
+            "many heredocs on a line",
+            Shell::Bash,
+            "cat <<a ".repeat(SIZE / 8),
+        ),
+        (
+            "quotes and substitutions never closed",
+            Shell::Bash,
+            "\"$(".repeat(SIZE / 3),
+        ),
+        ("subshells", Shell::Bash, "(cd a;".repeat(SIZE / 6)),
+        (
             "a concatenation",
             Shell::PowerShell,
             format!(

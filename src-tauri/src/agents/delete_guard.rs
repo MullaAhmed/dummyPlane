@@ -75,7 +75,7 @@ use forms::{
     shell_c_script, xargs_plan,
 };
 use git::{git_call, mutates};
-use shell::{Statement, assignment, command_at, command_name, statements};
+use shell::{ENTER, LEAVE, Statement, assignment, command_at, command_name, statements};
 use vars::Vars;
 
 /// Tools that run no command of their own: files, searches, the web, Claude's own lists. A tool is heard unless
@@ -608,6 +608,106 @@ fn assigns(word: &str) -> Option<usize> {
         }
     }
     None
+}
+
+/// The name of a statement's shell that reads its commands from its input, having no script and no file of them.
+fn reads_commands(shell: Shell, words: &[String]) -> Option<String> {
+    let prefix = (shell == Shell::PowerShell)
+        .then(|| powershell_prefix(words))
+        .flatten();
+    let words = prefix.as_ref().map_or(words, |prefix| &prefix.rest[..]);
+    let at = command_at(shell, words)?;
+    let name = command_name(&words[at]);
+    let args: Vec<String> = words[at + 1..]
+        .iter()
+        .map(|arg| arg.to_ascii_lowercase())
+        .collect();
+    let reads = match name.as_str() {
+        "bash" | "sh" | "zsh" | "dash" | "ksh" => {
+            let script = args
+                .iter()
+                .any(|arg| arg.starts_with('-') && !arg.starts_with("--") && arg.contains('c'));
+            // `-s` reads them whatever follows; else a word that is no option is a script's file.
+            let mut valued = false;
+            let file = args.iter().any(|arg| {
+                let value = std::mem::replace(&mut valued, arg == "-o" || arg == "+o");
+                !value && !arg.starts_with(['-', '+'])
+            });
+            !script && (args.iter().any(|arg| arg == "-s" || arg == "-") || !file)
+        }
+        "powershell" | "pwsh" => {
+            let mut valued = false;
+            let mut reads = true;
+            for arg in &args {
+                let flag =
+                    |full: &str| arg.len() > 1 && arg.starts_with('-') && full.starts_with(arg);
+                if std::mem::take(&mut valued) {
+                    continue;
+                }
+                if flag("-file") || flag("-encodedcommand") {
+                    return None;
+                }
+                valued = flag("-executionpolicy")
+                    || flag("-windowstyle")
+                    || flag("-version")
+                    || flag("-inputformat")
+                    || flag("-outputformat")
+                    || flag("-workingdirectory")
+                    || arg == "-ep";
+                // A command of its own; `-` is the input's.
+                reads &= arg.starts_with('-') || valued;
+            }
+            reads
+        }
+        "cmd" => !args
+            .iter()
+            .any(|arg| matches!(arg.as_str(), "/c" | "//c" | "/k" | "//k" | "/r" | "//r")),
+        "iex" | "invoke-expression" => shell == Shell::PowerShell && args.is_empty(),
+        _ => false,
+    };
+    reads.then_some(name)
+}
+
+/// What PowerShell's `Start-Process` runs: its program, and its arguments as words.
+fn started(args: &[String]) -> Option<Vec<String>> {
+    let mut program = None;
+    let mut arguments = Vec::new();
+    let mut at = 0;
+    while at < args.len() {
+        let arg = &args[at];
+        let flag = arg.to_ascii_lowercase();
+        at += 1;
+        let named = |full: &str| flag.len() > 1 && full.starts_with(&flag);
+        if named("-filepath") {
+            program = args.get(at).cloned();
+            at += 1;
+        } else if named("-argumentlist") || flag == "-args" {
+            arguments.extend(args.get(at));
+            at += 1;
+        } else if named("-workingdirectory")
+            || named("-verb")
+            || named("-windowstyle")
+            || named("-credential")
+            || named("-redirectstandardoutput")
+            || named("-redirectstandardinput")
+            || named("-redirectstandarderror")
+        {
+            at += 1;
+        } else if !flag.starts_with('-') {
+            if program.is_none() {
+                program = Some(arg.clone());
+            } else {
+                arguments.push(arg);
+            }
+        }
+    }
+    // `'push --force'`, `push,--force`, `@('push','--force')`.
+    let words = arguments
+        .iter()
+        .flat_map(|list| list.split([' ', ',', '@', '(', ')', '\'', '"']))
+        .filter(|word| !word.is_empty())
+        .map(str::to_string);
+    Some(std::iter::once(program?).chain(words).collect())
 }
 
 /// Whether `Remove-Item` is told which files of its targets to take (`-Include`, `-Filter`, `-Exclude`).
@@ -1270,18 +1370,61 @@ impl Guard {
 
     fn scan(&self, shell: Shell, command: &str, cx: &mut Cx, depth: u8, run: &mut Run) {
         let mut upstream: Option<Statement> = None;
+        // Where each Bash shell of its own that is open was started from.
+        let mut outer = Vec::new();
         for statement in statements(shell, command) {
             let cost = statement.words.iter().map(|word| word.len() + 1).sum();
             if !self.charge(cost) {
                 run.over = true;
                 return;
             }
+            match statement.words.first().map(String::as_str) {
+                Some(ENTER) => {
+                    let held = cx.cwd.as_ref().map_or(0, String::len) + 64 * cx.stack.len();
+                    if !self.charge(held) {
+                        run.over = true;
+                        return;
+                    }
+                    outer.push((cx.cwd.clone(), cx.oldpwd.clone(), cx.stack.clone()));
+                    continue;
+                }
+                Some(LEAVE) => {
+                    // One that opens nothing is a `case`'s.
+                    if let Some((cwd, oldpwd, stack)) = outer.pop() {
+                        (cx.cwd, cx.oldpwd, cx.stack) = (cwd, oldpwd, stack);
+                    }
+                    continue;
+                }
+                _ => {}
+            }
             let fed = upstream.as_ref().filter(|_| statement.piped);
             self.command(shell, &statement.words, fed, cx, depth, false, run);
             if run.over {
                 return;
             }
+            if (statement.piped || statement.text_in)
+                && let Some(name) = reads_commands(shell, &statement.words)
+            {
+                run.found.add(self.fed_verdict(&name));
+            }
             upstream = Some(statement);
+        }
+    }
+
+    /// What a shell that is fed its commands is told: asked, or refused where nobody can answer.
+    fn fed_verdict(&self, name: &str) -> Verdict {
+        let reason = if self.unattended {
+            format!(
+                "In dummyPlane, this command was stopped: `{name}` reads its commands from a pipe or a heredoc, so they could not be checked for deletes, and nobody can approve it in this session. Do not retry it: run the commands themselves."
+            )
+        } else {
+            format!(
+                "dummyPlane asks before `{name}` reads its commands from a pipe or a heredoc: what it will run cannot be checked for deletes. The user approves it only if that is meant to run. If it is refused or goes unanswered, do not retry it: run the commands themselves."
+            )
+        };
+        Verdict {
+            deny: self.unattended,
+            reason,
         }
     }
 
@@ -1333,6 +1476,13 @@ impl Guard {
         {
             // `foreach ($x in …)`: what it holds only the running shell knows.
             cx.vars.set(self.key(variable), None);
+            return;
+        }
+        if depth < 3
+            && let Some(mut named) = self.held_command(shell, &words[at], args, cx)
+        {
+            named.extend_from_slice(args);
+            self.command(shell, &named, fed, cx, depth + 1, reach, run);
             return;
         }
         if shell == Shell::PowerShell && words[at].starts_with('[') {
@@ -1464,6 +1614,16 @@ impl Guard {
             }
             (Shell::PowerShell, "iex" | "invoke-expression") if depth < 3 => {
                 self.nested(Shell::PowerShell, &args.join(" "), cx, depth, run);
+            }
+            (Shell::PowerShell, "start-process" | "saps" | "start") if depth < 3 => {
+                if let Some(started) = started(args) {
+                    self.command(shell, &started, None, cx, depth + 1, reach, run);
+                }
+            }
+            (Shell::Bash, "trap") if depth < 3 => {
+                if let Some(script) = args.iter().find(|arg| !arg.starts_with('-')) {
+                    self.nested(Shell::Bash, script, cx, depth, run);
+                }
             }
             (_, "git") => self.git(&words[..at], args, cx, run),
             _ => {}
@@ -1689,6 +1849,40 @@ impl Guard {
         // A folder that deep is not one this keeps building by hand: the guard stops following it.
         .filter(|folder| folder.len() <= MAX_VALUE * 2);
         cx.oldpwd = std::mem::replace(&mut cx.cwd, now);
+    }
+
+    /// The command a variable in a command's place holds (`$GIT push`), in words; `git` for one only the running
+    /// shell knows that is named for it, or is given `push`. None for any other word.
+    fn held_command(
+        &self,
+        shell: Shell,
+        word: &str,
+        args: &[String],
+        cx: &Cx,
+    ) -> Option<Vec<String>> {
+        // A variable and nothing else: `$HOME/bin/rm` is named by its end already.
+        let name = word.strip_prefix('$')?.trim_matches(['{', '}']);
+        if name.is_empty()
+            || !name
+                .chars()
+                .all(|c| c.is_alphanumeric() || c == '_' || c == ':')
+        {
+            return None;
+        }
+        match self.expand(word, cx.cwd.as_deref(), &cx.vars) {
+            Exp::Known(value) if command_name(&value) == "git" => Some(vec!["git".to_string()]),
+            // Bash splits what a variable holds into words; PowerShell runs it as one name.
+            Exp::Known(value) if shell == Shell::Bash && value.len() <= MAX_VALUE => {
+                let words: Vec<String> = value.split_whitespace().map(str::to_string).collect();
+                (!words.is_empty()).then_some(words)
+            }
+            Exp::Known(_) => None,
+            Exp::Partial { .. } => {
+                let meant = name.to_ascii_lowercase().contains("git")
+                    || args.first().is_some_and(|arg| arg == "push");
+                meant.then(|| vec!["git".to_string()])
+            }
+        }
     }
 
     /// Sets what Bash's `NAME=value` sets.

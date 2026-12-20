@@ -15,6 +15,22 @@ pub(super) struct Statement {
     pub words: Vec<String>,
     /// The statement before it ended with a `|`: its output is this one's input.
     pub piped: bool,
+    /// A heredoc or a here-string is its input.
+    pub text_in: bool,
+}
+
+/// The words of the marks that stand where a Bash shell of its own starts and ends.
+pub(super) const ENTER: &str = "\u{1}(";
+pub(super) const LEAVE: &str = "\u{1})";
+
+impl Statement {
+    fn mark(word: &str) -> Self {
+        Statement {
+            words: vec![word.to_string()],
+            piped: false,
+            text_in: false,
+        }
+    }
 }
 
 /// The closing marks a text was found not to have from some point on: none stands later either, so no other
@@ -51,6 +67,7 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
     let mut inner: Vec<String> = Vec::new();
     // The statement being read was fed by a pipe.
     let mut piped = false;
+    let mut text_in = false;
     let mut no_end = NoEnd::default();
     let mut chars = command.chars().peekable();
     let (escape, backslash_escapes) = match shell {
@@ -79,12 +96,20 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
             // A redirection's file does not stand past the statement: `read x < <(rm …)`.
             skip = false;
             for script in inner.drain(..) {
+                // Bash runs a substitution in a shell of its own: its `cd` ends with it.
+                if shell == Shell::Bash {
+                    statements.push(Statement::mark(ENTER));
+                }
                 statements.extend(statements_in(shell, &script, nest + 1));
+                if shell == Shell::Bash {
+                    statements.push(Statement::mark(LEAVE));
+                }
             }
             if !words.is_empty() {
                 statements.push(Statement {
                     words: std::mem::take(&mut words),
                     piped,
+                    text_in: std::mem::take(&mut text_in),
                 });
                 piped = $pipe;
             } else if $pipe {
@@ -232,6 +257,8 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
                 } else {
                     end_word!();
                 }
+                // `<<` and `<<<` hand the command its input.
+                text_in |= c == '<' && shell == Shell::Bash && chars.peek() == Some(&'<');
                 while matches!(chars.peek(), Some('>' | '<')) {
                     chars.next();
                 }
@@ -258,6 +285,10 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
             ';' if shell == Shell::Cmd => {
                 in_word = true;
                 word.push(';');
+            }
+            '(' | ')' if shell == Shell::Bash => {
+                end_statement!(false);
+                statements.push(Statement::mark(if c == '(' { ENTER } else { LEAVE }));
             }
             '\n' | ';' | '&' | '(' | ')' => {
                 end_statement!(false);
@@ -421,37 +452,35 @@ fn until_backtick(chars: &mut std::iter::Peekable<std::str::Chars>) -> String {
 }
 
 /// A heredoc's body is text for its command (a script being written), not commands to run, unless a shell reads
-/// it (`bash <<EOF`). The `$( )` of a body whose delimiter is not quoted run all the same.
+/// it (`bash <<EOF`). The `$( )` of a body whose delimiter is not quoted run all the same. A body that never ends
+/// takes the rest, as Bash reads it.
 fn without_heredocs(command: &str) -> String {
     let mut out = String::with_capacity(command.len());
-    // The delimiter whose body is being left out, and what that body says when it is expanded.
-    let mut ending: Option<(String, bool)> = None;
-    let mut body = String::new();
-    for line in command.lines() {
-        if let Some((delimiter, quoted)) = &ending {
-            if line.trim() == delimiter {
-                if !quoted {
-                    for script in substitutions(Shell::Bash, &body) {
-                        out.push_str(&script);
-                        out.push('\n');
-                    }
-                }
-                body.clear();
-                ending = None;
-            } else if !quoted {
-                body.push_str(line);
-                body.push('\n');
-            }
-            continue;
-        }
-        ending = heredoc_delimiter(line).filter(|_| !feeds_a_shell(line));
+    let mut open = Vec::new();
+    let mut lines = command.lines();
+    while let Some(line) = lines.next() {
         out.push_str(line);
         out.push('\n');
-    }
-    // A body that never ends is expanded too.
-    for script in substitutions(Shell::Bash, &body) {
-        out.push_str(&script);
-        out.push('\n');
+        let found = heredocs(line, &mut open);
+        let shell = !found.is_empty() && feeds_a_shell(line);
+        for (delimiter, quoted) in found {
+            let mut body = String::new();
+            for text in lines.by_ref() {
+                if text.trim() == delimiter {
+                    break;
+                }
+                body.push_str(text);
+                body.push('\n');
+            }
+            if shell {
+                out.push_str(&body);
+            } else if !quoted {
+                for script in substitutions(Shell::Bash, &body) {
+                    out.push_str(&script);
+                    out.push('\n');
+                }
+            }
+        }
     }
     out
 }
@@ -469,28 +498,129 @@ fn feeds_a_shell(line: &str) -> bool {
     })
 }
 
-/// The word `<<EOF`, `<<-EOF`, `<<'EOF'` or `<< "EOF"` of a line ends its body with, and whether it is
-/// quoted; not `<<<`'s, nor `1<<2`'s.
-fn heredoc_delimiter(line: &str) -> Option<(String, bool)> {
-    let mut rest = line;
-    while let Some(at) = rest.find("<<") {
-        let after = &rest[at + 2..];
-        if let Some(here_string) = after.strip_prefix('<') {
-            rest = here_string;
-            continue;
+/// What the reader of heredocs stands in, from one line to the next: only in code does `<<` open one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Within {
+    /// `( )`, `$( )`.
+    Parens,
+    Backticks,
+    /// `(( ))`, `$(( ))`: a `<<` there is a shift.
+    Sum,
+    /// A parenthesis inside a sum.
+    Term,
+    Single,
+    /// `$'…'`.
+    Ansi,
+    Double,
+}
+
+/// The heredocs a line opens, each with the word that ends it and whether that word is quoted. `open` carries the
+/// quotes and parentheses still open from the lines before. What this misreads is left in, to be read as commands.
+fn heredocs(line: &str, open: &mut Vec<Within>) -> Vec<(String, bool)> {
+    let mut found = Vec::new();
+    let mut chars = line.chars().peekable();
+    // A `#` starts a comment only where a word starts.
+    let mut word_starts = true;
+    while let Some(c) = chars.next() {
+        let starts = std::mem::replace(
+            &mut word_starts,
+            c.is_whitespace() || matches!(c, ';' | '|' | '&' | '(' | ')'),
+        );
+        let within = open.last().copied();
+        match within {
+            Some(Within::Single) => {
+                if c == '\'' {
+                    open.pop();
+                }
+            }
+            Some(Within::Ansi) => match c {
+                '\\' => {
+                    chars.next();
+                }
+                '\'' => {
+                    open.pop();
+                }
+                _ => {}
+            },
+            Some(Within::Double) => match c {
+                '\\' => {
+                    chars.next();
+                }
+                '"' => {
+                    open.pop();
+                }
+                '`' => open.push(Within::Backticks),
+                '$' if chars.next_if_eq(&'(').is_some() => {
+                    let sum = chars.next_if_eq(&'(').is_some();
+                    open.push(if sum { Within::Sum } else { Within::Parens });
+                    word_starts = true;
+                }
+                _ => {}
+            },
+            Some(Within::Sum | Within::Term) => match c {
+                '(' => open.push(Within::Term),
+                ')' if within == Some(Within::Term) => {
+                    open.pop();
+                }
+                ')' if chars.next_if_eq(&')').is_some() => {
+                    open.pop();
+                }
+                _ => {}
+            },
+            Some(Within::Parens | Within::Backticks) | None => match c {
+                '\\' => {
+                    chars.next();
+                    word_starts = false;
+                }
+                '\'' => open.push(Within::Single),
+                '"' => open.push(Within::Double),
+                '$' if chars.next_if_eq(&'\'').is_some() => open.push(Within::Ansi),
+                '#' if starts => break,
+                '(' if chars.next_if_eq(&'(').is_some() => open.push(Within::Sum),
+                '(' => open.push(Within::Parens),
+                ')' if within == Some(Within::Parens) => {
+                    open.pop();
+                }
+                '`' if within == Some(Within::Backticks) => {
+                    open.pop();
+                }
+                '`' => open.push(Within::Backticks),
+                '<' if chars.next_if_eq(&'<').is_some() => {
+                    // `<<<` is a here-string.
+                    if chars.next_if_eq(&'<').is_none()
+                        && let Some(heredoc) = heredoc_word(&mut chars)
+                    {
+                        found.push(heredoc);
+                    }
+                }
+                _ => {}
+            },
         }
-        let marked = after.trim_start_matches('-').trim_start();
-        let word = marked.trim_start_matches(['\'', '"', '\\']);
-        let name: String = word
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-            .collect();
-        if name.chars().next().is_some_and(|c| !c.is_ascii_digit()) {
-            return Some((name, word.len() < marked.len()));
-        }
-        rest = after;
     }
-    None
+    found
+}
+
+/// The word after `<<` or `<<-`, its quotes taken off; none for a number (`let x=1<<2`).
+fn heredoc_word(chars: &mut std::iter::Peekable<std::str::Chars>) -> Option<(String, bool)> {
+    chars.next_if_eq(&'-');
+    while chars.next_if(|c| *c == ' ' || *c == '\t').is_some() {}
+    let mut name = String::new();
+    let mut quoted = false;
+    while let Some(c) = chars.next_if(|c| !c.is_whitespace() && !";|&<>()".contains(*c)) {
+        match c {
+            '\'' | '"' => {
+                quoted = true;
+                name.extend(chars.by_ref().take_while(|q| *q != c));
+            }
+            '\\' => {
+                quoted = true;
+                name.extend(chars.next());
+            }
+            c => name.push(c),
+        }
+    }
+    let number = name.starts_with(|c: char| c.is_ascii_digit());
+    (!name.is_empty() && !number).then_some((name, quoted))
 }
 
 /// Whether `word` is `NAME=value` as Bash reads an assignment.
@@ -564,6 +694,7 @@ fn is_wrapper(name: &str) -> bool {
             | "setsid"
             | "stdbuf"
             | "busybox"
+            | "winpty"
             | "timeout"
     )
 }

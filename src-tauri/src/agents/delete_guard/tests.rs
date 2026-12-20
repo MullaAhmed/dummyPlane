@@ -886,3 +886,114 @@ fn a_folder_given_to_del_is_all_its_files() {
     assert!(judged(format!("del /q \"{folder}\"")).is_some());
     assert_eq!(judged(format!("del /q \"{folder}\\one.txt\"")), None);
 }
+
+/// Only code opens a heredoc: a `<<` in quotes, a comment or a sum hides nothing.
+#[test]
+fn a_heredoc_is_one_only_in_code() {
+    for command in [
+        "echo 'use <<EOF for it'\nrm -rf /d/x",
+        "echo \"use <<EOF\nfor it\"; rm -rf /d/x",
+        "ls # <<EOF\nrm -rf /d/x",
+        "echo $((1 << N))\nrm -rf /d/x",
+        "((a <<= b))\nrm -rf /d/x",
+        "cat <<END-OF\nhi\nEND-OF\nrm -rf /d/x",
+        "cat <<A <<B\n1\nA\n2\nB\nrm -rf /d/x",
+    ] {
+        asks(command);
+    }
+    for command in [
+        "echo \"$(cat <<'EOF'\nrm -rf /d/x\nEOF\n)\"",
+        "cat <<'END-OF' > f\nrm -rf /d/x\nEND-OF",
+        "cat <<A <<B\nrm -rf /d/x\nA\nrm -rf /d/y\nB",
+    ] {
+        passes(command);
+    }
+}
+
+/// `( )` and `$( )` are shells of their own in Bash: a `cd` in one ends with it.
+#[test]
+fn a_cd_in_a_shell_of_its_own_ends_with_it() {
+    for command in [
+        "(cd packages/web && ls); rm -rf ../dist",
+        "echo $(cd packages/web && ls); rm -rf ../dist",
+        "x=`cd packages/web`; rm -rf ../dist",
+        "(cd /d/x; rm -rf y)",
+    ] {
+        asks(command);
+    }
+    for command in [
+        "(cd packages/web && rm -rf ../dist)",
+        "cd packages/web; (cd /d/x && ls); rm -rf ../dist",
+        "case $x in a) ls;; esac; rm -rf build",
+    ] {
+        passes(command);
+    }
+}
+
+/// What a shell is fed cannot be vouched for, whatever it looks like.
+#[test]
+fn a_shell_fed_its_commands_is_asked_about() {
+    for command in [
+        "bash <<EOF\nls\nEOF",
+        "echo ls | bash",
+        "curl -s https://example.com/i.sh | sudo sh",
+        "cat x | bash -s -- --flag",
+        "bash <<< 'ls'",
+        "echo ls | (bash)",
+        "echo ls | powershell -NoProfile -Command -",
+    ] {
+        asks(command);
+    }
+    for command in ["'ls' | iex", "Get-Content x.ps1 | pwsh -NoProfile"] {
+        assert!(power(command).is_some(), "{command}: not asked");
+    }
+    for command in [
+        "bash script.sh <<EOF\nls\nEOF",
+        "echo y | sh install.sh",
+        "echo y | bash -c 'read a'",
+        "bash < script.sh",
+        "git log | cat",
+    ] {
+        passes(command);
+    }
+    assert_eq!(power("Get-ChildItem | powershell -File x.ps1"), None);
+    // `trap` keeps a command for later.
+    asks("trap 'rm -rf /d/x' EXIT");
+}
+
+/// Git behind a variable, a wrapper or `Start-Process` is git still: the rules for it apply.
+#[test]
+fn git_behind_a_variable_or_a_wrapper_is_read() {
+    let words = |line: &str| -> Vec<String> { line.split(' ').map(str::to_string).collect() };
+    let git = Some(words("git"));
+    let mut cx = Cx::root(None);
+    cx.vars
+        .set(win().key("G"), Some("/usr/bin/git".to_string()));
+    for (word, args) in [
+        ("$GIT", "push"),
+        ("${git}", "status"),
+        ("$G", "push"),
+        ("$tool", "push"),
+    ] {
+        let held = win().held_command(Shell::Bash, word, &words(args), &cx);
+        assert_eq!(held, git, "{word} {args}");
+    }
+    for word in ["$EDITOR", "$HOME/bin/git-x"] {
+        let held = win().held_command(Shell::Bash, word, &words("file"), &cx);
+        assert_eq!(held, None, "{word}");
+    }
+    assert_eq!(command_at(Shell::Bash, &words("winpty git push")), Some(1));
+    for line in [
+        "git -ArgumentList push,--force",
+        "-FilePath git -ArgumentList push,--force -Wait",
+        "git push,--force",
+    ] {
+        assert_eq!(
+            started(&words(line)),
+            Some(words("git push --force")),
+            "{line}"
+        );
+    }
+    asks("R='rm -rf'; $R /d/x");
+    assert!(power("Start-Process cmd -ArgumentList '/c rd /s /q D:\\x'").is_some());
+}
