@@ -73,7 +73,7 @@ describe("an uninstall", () => {
   it("has a box that says what it deletes, in Tauri's own words but for that", () => {
     expect(bundle.windows.nsis.customLanguageFiles).toEqual({ English: "nsis/English.nsh" });
     const words = read("src-tauri/nsis/English.nsh");
-    expect(words).toContain('LangString deleteAppData ${LANG_ENGLISH} "Also delete my chats and boards"');
+    expect(words).toContain('LangString deleteAppData ${LANG_ENGLISH} "Also delete my chats, boards and settings"');
     expect(words.match(/^LangString /gm)).toHaveLength(27);
     // A new CLI may bring words this copy lacks: compare nsis/English.nsh with its file, then raise the version here.
     expect(JSON.parse(read("node_modules/@tauri-apps/cli/package.json")).version).toBe("2.12.4");
