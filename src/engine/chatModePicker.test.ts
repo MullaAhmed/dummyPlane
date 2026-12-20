@@ -40,4 +40,8 @@ describe("a chat's mode", () => {
   it("is changed in one file only", () => {
     expect([...files].filter((file) => /thread\.(runtime|interaction)-mode\.set/.test(textOf(file)))).toEqual([PICKER]);
   });
+
+  it("takes no next mode from any other file: the watcher sends whatever a card keeps", () => {
+    expect([...files].filter((file) => /\bengine:\s*\{[^{}]*\bnext\b/.test(textOf(file)))).toEqual([PICKER]);
+  });
 });

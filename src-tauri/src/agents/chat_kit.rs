@@ -420,7 +420,7 @@ mod tests {
 
         let written = rewrite_all(kits, "http://127.0.0.1:2/g?t=new", |_| "after".into());
 
-        assert_eq!(written.unwrap(), [first.clone()]);
+        assert_eq!(written.unwrap(), std::slice::from_ref(&first));
         assert!(
             fs::read_to_string(&first.settings)
                 .unwrap()

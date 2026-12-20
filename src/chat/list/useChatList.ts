@@ -28,6 +28,7 @@ import { isCanvas, useWorkspaces, workspacesStore, type Workspace } from "@/stor
 import { openChatView } from "../chatViewStore";
 import { closeCardsOf } from "../closeCards";
 import { chatSections, stateSince, type ChatCardFacts, type ListedRow } from "./listView";
+import { rowPulls } from "./rowPull";
 import { chatListMessages } from "./messages";
 import type { ChatListActions, ChatListShown, FoundChats } from "./shown";
 
@@ -95,6 +96,8 @@ function useMessageSearch(query: string): { hits: readonly MessageHit[]; state: 
 export function useChatList(openId: string | null): { shown: ChatListShown; actions: ChatListActions } {
   const byId = useSyncExternalStore(chatChanges.subscribe, chatChanges.view);
   const projects = useStore(shellStore, (s) => s.shell.projects);
+  const records = useStore(shellStore, (s) => s.shell.records);
+  const archived = useStore(shellStore, (s) => s.shell.archived);
   const read = useStore(shellStore, (s) => s.shell.sequence >= 0);
   const folder = useProjects((s) => s.projects.find((project) => project.id === s.activeId)?.path ?? null);
   const nodes = useNodes((s) => s.nodes);
@@ -122,6 +125,7 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
   const now = useListNow(here);
   const list = useMemo(() => chatSections(here, { now, openId, settledShown }, cards), [here, now, openId, settledShown, cards]);
   const { hits, state } = useMessageSearch(query);
+  const pulls = useMemo(() => rowPulls({ ...archived, ...records }), [records, archived]);
 
   const shown = useMemo((): ChatListShown => {
     const row = (chat: ListChat): ListedRow => ({ chat, card: cards[chat.id], status: chatStatus(chat), unread: isUnread(chat, now), at: stateSince(chat, now) });
@@ -147,8 +151,9 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
       chatOf: (id) => byId[id],
       menuOf: (ids) => menuFor(ids.flatMap((id) => byId[id] ?? []), { now, groupsOn: true }),
       cardsOf: (ids) => ids.filter((id) => cards[id]).length,
+      pulls,
     };
-  }, [list, now, openId, read, query, hits, state, archive, isHere, here, byId, cards]);
+  }, [list, now, openId, read, query, hits, state, archive, isHere, here, byId, cards, pulls]);
 
   const latest = useRef(cards);
   latest.current = cards;

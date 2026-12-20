@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, type CSSProperties } from "react";
+import { lazy, memo, Suspense, useEffect, useRef, type CSSProperties } from "react";
 import { useStore } from "zustand";
 import type { NonDeleted, ExcalidrawEmbeddableElement } from "@excalidraw/excalidraw/element/types";
 import { useCanvas } from "@/canvas/canvasStore";
@@ -19,6 +19,9 @@ import { TerminalNode } from "./terminal/TerminalNode";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "./messages";
 import { isNodeHidden } from "@/canvas/groups";
+
+// Loaded on its own: most canvases hold no browser.
+const BrowserNode = lazy(() => import("./browser/BrowserNode"));
 
 /**
  * Renders the dummyPlane node behind an Excalidraw embeddable, chosen by its kind.
@@ -69,6 +72,12 @@ const NodeOfKind = memo(function NodeOfKind({ element }: { element: NonDeleted<E
       return <SubagentNode nodeId={element.id} />;
     case "output":
       return <OutputNode nodeId={element.id} />;
+    case "browser":
+      return (
+        <Suspense fallback={<div className="h-full rounded-xl border border-dp-line bg-dp-surface" />}>
+          <BrowserNode nodeId={element.id} />
+        </Suspense>
+      );
     default:
       return <div className="grid h-full place-items-center rounded-md border border-dp-line bg-dp-surface text-dp-text-2">{t.unknownNode}</div>;
   }

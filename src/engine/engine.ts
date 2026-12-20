@@ -60,7 +60,7 @@ async function start(onLost: () => void): Promise<EngineConnection> {
   const connection = await connectEngine(info.url, info.token);
   connection.onClose(onLost);
   try {
-    await connection.call("server.updateSettings", engineSettings(info));
+    await inTime(connection.call("server.updateSettings", engineSettings(info)));
     for (const kit of info.kits) await registerKit(connection, kit);
   } catch (error) {
     // Without its settings a chat would continue unasked after a restart and have none of dummyPlane's tools.
@@ -70,6 +70,17 @@ async function start(onLost: () => void): Promise<EngineConnection> {
   // Nothing to sweep where no kit was ever written.
   if (info.kits.length > 0) void sweepKits(connection, info.kits).catch((error: unknown) => console.warn("unused kits not removed", error));
   return connection;
+}
+
+/** How long the engine has to take its settings: a frozen one would leave the chats connecting for good. */
+const SETTINGS_LIMIT = 20_000;
+
+async function inTime<T>(answer: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("The engine did not answer in time")), SETTINGS_LIMIT);
+  });
+  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
 }
 
 /** The arguments each kit was registered with, for each connection. */
@@ -93,7 +104,7 @@ async function registerKit(connection: EngineConnection, kit: KitFiles) {
   registered.set(connection, known);
   const launchArgs = kitArgs(kit);
   if (known.get(kit.instanceId) === launchArgs) return;
-  await connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: claudeInstance(kit.instanceId, launchArgs) });
+  await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: claudeInstance(kit.instanceId, launchArgs) }));
   known.set(kit.instanceId, launchArgs);
 }
 
@@ -111,7 +122,10 @@ type Thread = { modelSelection?: { instanceId?: unknown } };
 async function threadsOf(connection: EngineConnection): Promise<Thread[]> {
   const open = new Promise<Thread[]>((resolve, reject) => {
     const stream: EngineStream = connection.stream("orchestration.subscribeShell", {}, (item) => {
-      resolve(Object.values(applyShellItem(emptyShell, item).records) as Thread[]);
+      const shell = applyShellItem(emptyShell, item);
+      // Anything but a snapshot holds no list: nothing is removed on the strength of it.
+      if (shell.sequence < 0) return;
+      resolve(Object.values(shell.records) as Thread[]);
       queueMicrotask(() => stream.cancel());
     });
     stream.done.then(() => reject(new Error("The engine sent no list")), reject);

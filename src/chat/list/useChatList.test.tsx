@@ -144,3 +144,11 @@ it("searches the messages once the typing pauses, and drops the answer to words 
   expect(now.shown.found?.state).toBe("done");
   expect(now.shown.found?.messages.map(({ row, snippet }) => [row.chat.id, snippet])).toEqual([["cardless", "use roundTotal once"]]);
 });
+
+it("says each chat's pull request from the engine's list, and again when the list changes", async () => {
+  expect(now.shown.pulls).toEqual({});
+  const link = { host: "github.com", repository: "example/example-project", number: 42, url: "https://github.com/example/example-project/pull/42", source: "agent", linkedAt: "2026-12-20", stack: null, snapshot: { state: "open", title: "t", headBranch: "h", baseBranch: "main", isDraft: true } };
+  const { shell } = shellStore.getState();
+  await act(async () => shellStore.setState({ shell: { ...shell, records: { ...shell.records, carded: { ...shell.records.carded, pullRequests: [link] } } } }));
+  expect(now.shown.pulls).toEqual({ carded: { number: 42, state: "draft", others: 0 } });
+});

@@ -8,7 +8,7 @@ import type { SettingsSectionId } from "./sectionIds";
  * Where Settings is, and on which section. In an open project it is the project's Settings tab, a workspace tab as
  * Notes is (`SettingsWorkspace`): created the first time, selected after. With no project open, it is the floating
  * page (`SettingsHost`). Light on purpose: the gear menu, the palette and the Agents panel import it, the page and its
- * sections stay out of their modules. The section ids are the registry's (`sections.tsx`), read here as a type only.
+ * sections stay out of their modules. The section ids stand apart from the registry (`sectionIds.ts`).
  */
 
 interface SettingsPageState {

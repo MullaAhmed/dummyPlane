@@ -11,16 +11,20 @@ import type { ChatMode } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { chatModeOf, modeSettings, stricter, threadModeOf } from "./chatMode";
 import { chatOf, chatStore, sendingOf } from "./chatStore";
-import { isSettled } from "./reducer";
+import { isSettled, type ChatState } from "./reducer";
 import { shellStore } from "./roster";
 import { threadCommand } from "./threadCommand";
+import { readThread } from "./together/asks";
+import { betweenLines, lineUnderWay } from "./together/lines";
 
 const engineOf = (nodeId: string) => terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
 
+const atWork = (chat: ChatState) => Object.values(chat.runs).some((run) => !run.held && !isSettled(run.status));
+
 /** A run under way or waiting for leave, or one about to start: a message on its way, or waiting its turn. */
 function isBusy(nodeId: string, threadId: string): boolean {
-  if (sendingOf(nodeId).sent.length > 0) return true;
-  if (chatStore.getState().links[nodeId]?.state === "ready") return Object.values(chatOf(nodeId).runs).some((run) => !run.held && !isSettled(run.status));
+  if (sendingOf(nodeId).sent.length > 0 || lineUnderWay(nodeId)) return true;
+  if (chatStore.getState().links[nodeId]?.state === "ready") return atWork(chatOf(nodeId));
   const row = shellStore.getState().shell.rows[threadId];
   // Not in the list yet: nothing says it rests.
   return row === undefined || row.pendingRequest !== null || (row.status !== "idle" && !isSettled(row.status));
@@ -48,10 +52,20 @@ async function send(nodeId: string): Promise<void> {
   const record = shellStore.getState().shell.records[engine.threadId];
   if (refused.has(nodeId) && refused.get(nodeId) === record) return;
   sending.add(nodeId);
+  let told = false;
   try {
-    const { runtimeMode, interactionMode } = modeSettings(next);
-    await threadCommand(engine.threadId, { type: "thread.runtime-mode.set", runtimeMode });
-    await threadCommand(engine.threadId, { type: "thread.interaction-mode.set", interactionMode });
+    // The lines given meanwhile go after: one that started a run between the two would have it ended.
+    await betweenLines(nodeId, async () => {
+      // Asked of the engine itself: a message it took may not have been told here yet.
+      const fresh = await readThread(engine.threadId);
+      if (atWork(fresh) || sendingOf(nodeId).sent.length > 0) return;
+      const { runtimeMode, interactionMode } = modeSettings(next);
+      await threadCommand(engine.threadId, { type: "thread.runtime-mode.set", runtimeMode });
+      await threadCommand(engine.threadId, { type: "thread.interaction-mode.set", interactionMode });
+      told = true;
+    });
+    // Not at rest after all: sent when the chat says something new.
+    if (!told) return;
     refused.delete(nodeId);
     const now = engineOf(nodeId);
     // Picked again meanwhile: that choice stays next.
@@ -64,7 +78,7 @@ async function send(nodeId: string): Promise<void> {
   } finally {
     sending.delete(nodeId);
   }
-  if (engineOf(nodeId)?.next !== next) await send(nodeId);
+  if (told && engineOf(nodeId)?.next !== next) await send(nodeId);
 }
 
 /** For a picker. False when there is no such chat. `chatModeOf` says the mode in force, `nextChatModeOf` what follows. */
