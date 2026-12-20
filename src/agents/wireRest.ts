@@ -17,6 +17,9 @@ import { isDeciderWire, isHiddenWire, isSpawnWire, isTalkWire, isWire, wireFlags
  *
  * Nor are the wires to agents folded in a strip, but for one: they all end there (`intoStrips`).
  *
+ * All of it whatever layout the group's own Arrange gave it: who is linked to whom is the same in a grid, a row or a tree
+ * (the user, 2026-12-20, on every hidden line drawn again by an Arrange). Only the trunk is the family's own layout's.
+ *
  * A wire is a permission too (a board's cards, who messages whom): none is deleted nor left undone here, and every tool
  * reads them as before. What is hidden is hidden only while the line that stands for it is there: a board the parent is
  * not wired to, linked to its sub-agent by hand, keeps its line.
@@ -46,11 +49,13 @@ function joinedWires(elements: readonly ExcalidrawElement[], live: ReadonlyMap<s
  */
 export function wiresAtRest<T extends ExcalidrawElement>(elements: readonly T[], parentOf: ParentOf, isDownRoot: IsDownRoot): readonly T[] {
   if (!elements.some((e) => !e.isDeleted && e.type === "arrow" && isWire(e))) return elements;
-  const families = familiesOf(elements, parentOf, isDownRoot);
+  const all = familiesOf(elements, parentOf, isDownRoot, true);
+  // Laid out as one (./familyLayout.ts): the trunk and the lines straight down are that layout's.
+  const families = all.filter((family) => !family.arranged);
   const live = liveNodes(elements);
   const strips = new Map([...live.values()].flatMap((e) => (foldedInOf(e) ? [[e.id, foldedInOf(e)!.of] as const] : [])));
   const wires = joinedWires(elements, live);
-  const hidden = new Set(families.flatMap((family) => repeatedLinks(family, wires, live)));
+  const hidden = new Set(all.flatMap((family) => repeatedLinks(family, wires, live)));
   const homes = new Map(families.flatMap((family, i) => [...family.ids].map((id) => [id, i] as const)));
   // Who messaged whom inside a family is drawn at rest too, not only while one of the two is picked (the user, 2026-12-18:
   // "i want self agent links to be always visible not only on click"). Into a strip, one line stands for them (`intoStrips`).

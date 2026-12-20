@@ -157,14 +157,17 @@ describe("which lines are drawn", () => {
     expect(withWiresAtRest(folded)).toBe(folded);
   });
 
-  it("leaves a group its own Arrange laid out as it stands, every line drawn", () => {
-    const scene = messyFamily(WORKING).map((e) => (e.id === FRAME ? ({ ...e, customData: withArrangedLayout(e.customData, "grid") } as ExcalidrawElement) : e));
+  it("leaves a group its own Arrange laid out where it stands, the lines that repeat another undrawn there too (the user, 2026-12-20)", () => {
+    nodesStore.setState({ nodes: messyRecords([]) as never });
+    const scene = messyFamily(SUBS).map((e) => (e.id === FRAME ? ({ ...e, customData: withArrangedLayout(e.customData, "grid") } as ExcalidrawElement) : e));
     expect(inFamilyGroup(scene, ROOT)).toBe(false);
-    expect(familiesSettled(scene)).toBe(scene);
+    const settled = familiesSettled(scene);
+    for (const id of [ROOT, BOARD, NOTE, FRAME, ...SUBS]) expect(at(settled, id), id).toEqual(at(scene, id));
+    expect(drawn(settled)).toEqual(drawn(familiesSettled(messyFamily(SUBS))));
     // And takes a line off the trunk once the group is one: nothing stands left of its column any more.
-    const after = familiesSettled(messyFamily(WORKING)).map((e) => (e.id === FRAME ? ({ ...e, customData: withArrangedLayout(e.customData, "row") } as ExcalidrawElement) : e));
+    const after = familiesSettled(messyFamily(SUBS)).map((e) => (e.id === FRAME ? ({ ...e, customData: withArrangedLayout(e.customData, "row") } as ExcalidrawElement) : e));
     const loose = withWiresAtRest(after);
-    expect(drawn(loose)).toHaveLength(19);
+    expect(drawn(loose)).toEqual(drawn(after));
     expect(wires(loose).filter((w) => (w.customData!.dummyplane as { trunk?: boolean }).trunk)).toEqual([]);
   });
 });

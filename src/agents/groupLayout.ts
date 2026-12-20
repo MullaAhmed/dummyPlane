@@ -253,7 +253,7 @@ export function freeSpot(spot: Rect, obstacles: readonly Rect[]): Rect {
 }
 
 /** Far enough to stand for "without end" in the scene. */
-const FAR = 1_000_000;
+export const FAR = 1_000_000;
 
 /**
  * `spot` placed by `freeSpot` among `obstacles`, kept out from under `avoid` (the occupied lane on screen,
