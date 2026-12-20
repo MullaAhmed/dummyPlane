@@ -69,6 +69,8 @@ export const engineMessages = defineMessages({
     fileChange: "Wants to change a file",
     command: "Wants to run a command",
     other: "Wants your approval",
+    question: "Has a question",
+    secret: "Asks for a secret",
     allow: "Allow",
     deny: "Deny",
     sending: "Sending…",

@@ -5,7 +5,9 @@ import { rewindable } from "./chatView";
 import { engineMessages } from "./messages";
 import { activeRun, withError, type ChatState, type Raw } from "./reducer";
 import { rewindCommand } from "./rewind";
-import type { SecretAnswer, SecretField, SecretRequest } from "./secretRequest";
+import type { SecretAnswer } from "./secretRequest";
+
+export { secretsAsked } from "./chatView";
 
 /**
  * What a person answers an agent, and taking a chat back to one of their messages. Allow and Deny are `answerChat`
@@ -17,31 +19,6 @@ export const answerQuestion = (nodeId: string, requestId: string, answers: Recor
 
 /** Lets a question go unanswered: the agent goes on without it. */
 export const dismissQuestion = (nodeId: string, requestId: string) => command(nodeId, { type: "thread.user-input.dismiss", requestId });
-
-const SECRET_STATES = new Set(["pending", "saved", "declined", "cancelled"]);
-const text = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
-
-function fieldsOf(value: unknown): SecretField[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  return value.flatMap((raw: Raw | null) => {
-    const name = text(raw?.name);
-    if (!raw || !name) return [];
-    const placeholder = text(raw.placeholder);
-    return [{ name, label: text(raw.label) ?? name, ...(placeholder ? { placeholder } : {}), ...(raw.secret === false ? { secret: false } : {}) }];
-  });
-}
-
-/** The secrets the agent asked for in this chat, answered ones included, in its order: what `./secretRequest.ts` reads. */
-export function secretsAsked(state: ChatState): SecretRequest[] {
-  return Object.entries(state.records.items).flatMap(([id, item]) => {
-    if (item.type !== "secret_request") return [];
-    const fields = fieldsOf(item.fields);
-    const placeholder = text(item.placeholder);
-    // A state not known here is not one to type a secret into.
-    const status = SECRET_STATES.has(item.secretStatus as string) ? (item.secretStatus as SecretRequest["status"]) : "cancelled";
-    return [{ id, label: text(item.label) ?? "", reason: text(item.reason) ?? "", ...(placeholder ? { placeholder } : {}), ...(item.delivery === "file" ? { delivery: "file" as const } : {}), ...(fields ? { fields } : {}), status }];
-  });
-}
 
 /**
  * Gives the engine the answer to a secret's card. Rejects when it did not take it, for `secretFailed` to read: nothing is
@@ -60,6 +37,8 @@ export interface Rewound {
   /** The folders whose files could not be put back. */
   unrestored: string[];
 }
+
+const text = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 
 /** What the thread's record says of the rewind `commandId`, under `key`. */
 function saidOf(state: ChatState, key: "rollbackFailure" | "rollbackUnrestored", commandId: string): Raw | null {

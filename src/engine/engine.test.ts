@@ -100,6 +100,7 @@ describe("engineSettings", () => {
     expect(engine.engineSettings(INFO)).toStrictEqual({
       patch: {
         continueThreadsAfterServerUpdate: false,
+        threadGroupsEnabled: true,
         mcpServers: {
           dummyplane: {
             enabled: true,

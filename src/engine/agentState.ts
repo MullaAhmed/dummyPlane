@@ -4,7 +4,8 @@ import { agentActivityStore } from "@/store/agentActivity";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import type { ChatLink } from "./chatStore";
 import { engineMessages } from "./messages";
-import { chatPhase, pendingApprovals, type ChatApproval, type ChatState } from "./reducer";
+import { secretsAsked, waitingOn } from "./chatView";
+import { chatPhase, type ChatApproval, type ChatState } from "./reducer";
 
 /**
  * A chat as the rest of the app reads any agent: its terminal status and its activity, in the stores a terminal's
@@ -23,19 +24,37 @@ export interface ChatAgentState {
 /** What an approval asks, in one line for the waiting chip and the notifications: its words when the engine sent them. */
 export function approvalLine(approval: ChatApproval): string {
   const t = messages(engineMessages).approval;
-  const title = approval.kind === "file-change" ? t.fileChange : approval.kind === "command" ? t.command : t.other;
+  const title = approval.kind === "file-change" ? t.fileChange : approval.kind === "command" ? t.command : approval.kind === "user_input" ? t.question : t.other;
   return approval.prompt ? `${title}: ${approval.prompt.split(/\r?\n/)[0].slice(0, 160)}` : title;
 }
 
+/** A question of the agent's, in one line. */
+function questionLine(question: string | undefined): string {
+  const t = messages(engineMessages).approval;
+  return question ? `${t.question}: ${question.split(/\r?\n/)[0].slice(0, 160)}` : t.question;
+}
+
 /**
- * The chat's status and activity: running while linked, working while a run is under way, waiting on an approval. While
+ * What the chat waits on the person for, in one line; null for nothing. Only what they can answer: the header and the
+ * lists must not say Waiting where the chat has no card to answer.
+ */
+export function waitingLine(chat: ChatState): string | null {
+  const { approvals, questions } = waitingOn("", chat);
+  if (approvals.length > 0) return approvalLine({ id: approvals[0].requestId, kind: approvals[0].requestKind, status: "pending", prompt: approvals[0].prompt });
+  if (questions.length > 0) return questionLine(questions[0].questions[0]?.question);
+  const secret = secretsAsked(chat).find(({ status }) => status === "pending");
+  return secret ? `${messages(engineMessages).approval.secret}: ${secret.label}` : null;
+}
+
+/**
+ * The chat's status and activity: running while linked, working while a run is under way, waiting on an answer. While
  * it reconnects it keeps its last state: a short loss is no news, and the engine says what became of it right after.
  */
 export function chatAgentState(link: ChatLink | undefined, chat: ChatState): ChatAgentState {
   if (!link || link.state === "connecting" || link.state === "getting") return { status: null, activity: null };
   if (link.state !== "ready" && link.state !== "reconnecting") return { status: "stopped", activity: null };
-  const asked = pendingApprovals(chat)[0];
-  if (asked) return { status: "running", activity: { activity: "waiting", message: approvalLine(asked) } };
+  const asked = waitingLine(chat);
+  if (asked !== null) return { status: "running", activity: { activity: "waiting", message: asked } };
   const phase = chatPhase(chat);
   return { status: "running", activity: { activity: phase === "running" || phase === "stopping" || phase === "queued" ? "working" : "idle" } };
 }
