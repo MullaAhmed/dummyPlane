@@ -65,18 +65,40 @@ pub fn write(dir: &Path, node: &str, places: &Places, rules: &[String]) -> io::R
         "rules": rules,
         "loaded": slashed(&loaded),
     });
+    let described = folder.join(".claude-plugin").join("plugin.json");
+    let listed = folder.join("hooks").join("hooks.json");
+    let code = folder.join("hooks").join("register.ts");
+    // Ours stay where they are, for another start that reads them now.
+    remove_but(&folder, &[described.clone(), listed.clone(), code.clone()]);
     std::fs::create_dir_all(folder.join(".claude-plugin"))?;
     std::fs::create_dir_all(folder.join("hooks"))?;
     let manifest = json!({ "name": NAME, "version": "1.0.0", "description": "dummyPlane's guard" });
-    std::fs::write(
-        folder.join(".claude-plugin").join("plugin.json"),
-        manifest.to_string(),
-    )?;
+    std::fs::write(described, manifest.to_string())?;
     let modules = json!({ "modules": ["./register.ts"] });
-    std::fs::write(folder.join("hooks").join("hooks.json"), modules.to_string())?;
+    std::fs::write(listed, modules.to_string())?;
     let module = MODULE.replace("__CONFIG__", &config.to_string());
-    std::fs::write(folder.join("hooks").join("register.ts"), module)?;
+    std::fs::write(code, module)?;
     Ok(Addon { folder, loaded })
+}
+
+/// Removes `path` and what lies under it, but for the files `kept`, as far as it can: a file that is held stays.
+/// Claude writes files of its own into the add-on's folder, and what else lies there would load as ours. A link is
+/// removed, never followed.
+pub(super) fn remove_but(path: &Path, kept: &[PathBuf]) {
+    let Ok(found) = std::fs::symlink_metadata(path) else {
+        return;
+    };
+    if found.is_dir() {
+        for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
+            remove_but(&entry.path(), kept);
+        }
+        if !kept.iter().any(|kept| kept.starts_with(path)) {
+            let _ = std::fs::remove_dir(path);
+        }
+    } else if !(found.is_file() && kept.iter().any(|kept| kept == path)) {
+        // A file, or a link: one to a folder goes with `remove_dir`.
+        let _ = std::fs::remove_file(path).or_else(|_| std::fs::remove_dir(path));
+    }
 }
 
 fn slashed(path: &Path) -> String {
@@ -164,6 +186,71 @@ mod tests {
                 .join("plugin.json")
                 .is_file()
         );
+    }
+
+    /// A link at `at` to the folder `to`: a junction on Windows, which needs no right of its own.
+    fn link(at: &Path, to: &Path) {
+        #[cfg(windows)]
+        {
+            let back = |path: &Path| path.to_string_lossy().replace('/', "\\");
+            let done = std::process::Command::new("cmd")
+                .args(["/c", "mklink", "/J", &back(at), &back(to)])
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "{done:?}");
+        }
+        #[cfg(not(windows))]
+        std::os::unix::fs::symlink(to, at).unwrap();
+    }
+
+    #[test]
+    fn a_start_leaves_nothing_in_the_folder_but_the_add_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let places = Places::of(dir.path(), Some(&dir.path().join("profile"))).unwrap();
+        let outside = dir.path().join("outside");
+        put(&outside.join("plugin.json"), "theirs");
+        let folder = dir.path().join("hooks").join("n1.guard");
+        put(&folder.join("types/claude.d.ts"), "Claude's own");
+        put(&folder.join("hooks/other.ts"), "not ours");
+        put(&folder.join(".mcp.json"), "{}");
+        link(&folder.join("skills"), &outside);
+        // A link where a folder of ours stands: it goes, and nothing is written through it.
+        link(&folder.join(".claude-plugin"), &outside);
+        write(&dir.path().join("hooks"), "n1", &places, &[]).unwrap();
+        for gone in ["types", "hooks/other.ts", ".mcp.json", "skills"] {
+            assert!(folder.join(gone).symlink_metadata().is_err(), "{gone}");
+        }
+        for ours in [
+            ".claude-plugin/plugin.json",
+            "hooks/hooks.json",
+            "hooks/register.ts",
+        ] {
+            assert!(folder.join(ours).is_file(), "{ours}");
+        }
+        assert_eq!(
+            std::fs::read_to_string(outside.join("plugin.json")).unwrap(),
+            "theirs"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_is_held_does_not_stop_a_start() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let places = Places::of(dir.path(), Some(&dir.path().join("profile"))).unwrap();
+        let folder = dir.path().join("n1.guard");
+        put(&folder.join("types/held.d.ts"), "x");
+        put(&folder.join("types/free.d.ts"), "x");
+        // Shared with nobody: it cannot be removed while open.
+        let _held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(folder.join("types/held.d.ts"))
+            .unwrap();
+        let addon = write(dir.path(), "n1", &places, &[]).unwrap();
+        assert!(addon.folder.join("hooks/register.ts").is_file());
+        assert!(!folder.join("types/free.d.ts").exists());
     }
 
     #[test]

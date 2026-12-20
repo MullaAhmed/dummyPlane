@@ -943,6 +943,47 @@ fn a_cd_in_a_shell_of_its_own_ends_with_it() {
     }
 }
 
+#[test]
+fn a_case_s_pattern_ends_no_shell_of_its_own() {
+    for command in [
+        "(cd /d/x; case $y in a) rm -rf y;; esac)",
+        "echo $(cd /d/x; case $1 in a) rm -rf y;; esac)",
+        "(cd /d/x; case $y in (a) rm -rf y;; esac)",
+        "(cd /d/x; case $y in a) ;; (b|c) rm -rf y;; esac)",
+        "(cd /d/x; case $y in a) case $z in b) ls;; esac;; *) rm -rf y;; esac)",
+        "(cd /d/x\ncase $y in\na)\nrm -rf y\n;;\nesac\n)",
+        "(cd /d/x; if true; then case $y in a) rm -rf y;; esac; fi)",
+        "x=$(cd /d/x; case $y in a) echo case;; esac; rm -rf y)",
+        "echo $(cd /d/x # in case\ncase $1 in a) rm -rf y;; esac)",
+        "cd /d/x; case $y in a) rm -rf y;; esac",
+        // Where they do not pair, what ran where is not told.
+        "(cd /d/x; case $y in a) rm -rf y)",
+        "case $x in a) ls",
+        "x=$(case $y in a) ls)",
+        "case $x in a) \"esac\";; b) ls;; esac",
+    ] {
+        asks(command);
+    }
+    // An ordinary script in the agent's own folder asks nothing.
+    for command in [
+        "case $x in a) rm -rf build;; esac",
+        "(case $x in a) rm -rf build;; esac)",
+        "(case $x in (a) ls;; esac); rm -rf build",
+        "(cd packages/web; case $1 in a|b) rm -rf ../dist;; *) ls;; esac); rm -rf build",
+        "case \"$1\" in\n  start) npm start ;;\n  clean) rm -rf dist ;;\n  *) echo \"use: $0 start\" ;;\nesac\nrm -rf build",
+        "echo $(case $x in a) ls;; esac); rm -rf build",
+        "(cd /d/x && ls); case $x in a) rm -rf build;; esac",
+        "echo case; (cd /d/x && ls); rm -rf build",
+        "grep -rn case src; rm -rf build",
+        "x=$(echo case); rm -rf build",
+        "x=$(ls # just in case\n); rm -rf build",
+        "for f in case esac; do echo $f; done; rm -rf build",
+        "case $x in esac; rm -rf build",
+    ] {
+        passes(command);
+    }
+}
+
 /// What a shell is fed cannot be vouched for, whatever it looks like.
 #[test]
 fn a_shell_fed_its_commands_is_asked_about() {
