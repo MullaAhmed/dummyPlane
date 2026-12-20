@@ -38,6 +38,7 @@ import { installCtrlSelect } from "./ctrlSelect";
 import { installDoubleClickSelect } from "./doubleClickSelect";
 import { arrivedInPlace } from "./arrive";
 import { activatedByPress, installLiveControls } from "./liveControls";
+import { installPinchZoom } from "./pinchZoom";
 import { scheduleEraserGuard } from "./eraserGuard";
 import { framesFromScene } from "./groups";
 import { drawnSelectionOf } from "./drawnSelection";
@@ -152,6 +153,8 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
   useEffect(() => (api ? installDoubleClickSelect() : undefined), [api]);
   // A press on a control of a node that is not the active one activates it and stays the control's.
   useEffect(() => (api ? installLiveControls() : undefined), [api]);
+  // Ctrl+wheel and a pinch inside the active board or file zoom the canvas too (pinchZoom.ts).
+  useEffect(() => (api ? installPinchZoom() : undefined), [api]);
   // With the selection tool, an inactive node's controls take the pointer (theme/excalidraw.css).
   const liveControls = useCanvas((s) => s.view.tool === "selection");
   // A node selected alone: Excalidraw's link bar has nothing of the user's to show there (theme/excalidraw.css hides it).
