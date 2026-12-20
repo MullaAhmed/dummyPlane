@@ -47,7 +47,10 @@ export async function setChatModel(nodeId: string, model: string): Promise<boole
   choose(model);
   // Not launched yet: its first message launches it with the node's model.
   if (!chatOf(nodeId).launched) return true;
-  const taken = await command(nodeId, { type: "thread.model-selection.set", modelSelection: modelSelection(model) });
+  // On the instance it is on: another would move it off its kit.
+  const held = (chatOf(nodeId).records.thread?.modelSelection as { instanceId?: unknown } | undefined)?.instanceId;
+  const instance = typeof held === "string" ? held : engine.instance;
+  const taken = await command(nodeId, { type: "thread.model-selection.set", modelSelection: modelSelection(model, instance, engine.effort) });
   if (!taken) choose(engine.model);
   return taken;
 }

@@ -9,12 +9,14 @@ import { foldedInOf, stripMarkOf, stripPlaceOf, withFoldedIn, withStripMark, wit
 import { fleetTypeIdFor } from "@/fleetTypes/choice";
 import { expandedSize } from "@/nodes/terminal/minimize";
 import { disposeTerminal, markForAutostart, startUnseen } from "@/nodes/terminal/registry";
+import { browsersLeavingWith, withBrowsersLeft } from "@/nodes/browser/link";
 import { notesLeavingWith, remapCopiedNotes, withNotesLeft } from "@/nodes/note/link";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
 import { announceArrival, IN_VIEW, type Arrival } from "./arrivals";
+import { chatModeOf, nextChatModeOf } from "@/engine/chatMode";
 import { cloneTerminalPayload } from "./clone";
 import { closingNeedsAsk } from "./closeAsk";
 import { laneCovers } from "./laneCover";
@@ -145,7 +147,7 @@ export async function duplicateTerminal(workspaceId: string, nodeId: string) {
   const center = { x: element.x + element.width * 1.5 + NODE_GAP, y: element.y + element.height / 2 };
   const name = await nameForNewAgent(workspaceId, group?.group.pantheon);
   // A copy the user asked for: its first question (trust this folder?) is theirs, and waits as any question does.
-  const added = await addTerminal(workspaceId, cloneTerminalPayload(source, name), center, group?.id ?? null);
+  const added = await addTerminal(workspaceId, cloneTerminalPayload(source, name, source.engine ? (nextChatModeOf(nodeId) ?? chatModeOf(nodeId)) : undefined), center, group?.id ?? null);
   // A chat has no CLI screen whose first question there is to watch.
   if (!source.engine) watchLaunched([added]);
 }
@@ -182,6 +184,11 @@ export async function adoptCopies(workspaceId: string, copies: readonly { id: st
       await nodesStore.getState().create(id, { workspaceId, kind: "file", payload: { ...source.payload } });
       continue;
     }
+    // A copy of a chat's browser shows the same chat's tabs: it opens none.
+    if (source.kind === "browser") {
+      await nodesStore.getState().create(id, { workspaceId, kind: "browser", payload: { ...source.payload } });
+      continue;
+    }
     if (source.kind === "output") {
       // A copied output shows the same content; its agent can only update the one it made.
       await nodesStore.getState().create(id, { workspaceId, kind: "output", payload: { ...source.payload } });
@@ -202,7 +209,7 @@ export async function adoptCopies(workspaceId: string, copies: readonly { id: st
     const frameId = api.getSceneElementsIncludingDeleted().find((e) => e.id === id)?.frameId;
     const group = canvasStore.getState().frames.find((f) => f.id === frameId);
     const name = await nameForNewAgent(workspaceId, (frameId ? pantheons.get(frameId) : undefined) ?? group?.group?.pantheon);
-    await nodesStore.getState().create(id, { workspaceId, kind: "terminal", payload: cloneTerminalPayload(source.payload, name) });
+    await nodesStore.getState().create(id, { workspaceId, kind: "terminal", payload: cloneTerminalPayload(source.payload, name, source.payload.engine ? (nextChatModeOf(sourceId) ?? chatModeOf(sourceId)) : undefined) });
   }
   if (refused.size) removeNodes([...refused]);
   const ids = new Set(copies.map((copy) => copy.id).filter((id) => !refused.has(id)));
@@ -291,9 +298,11 @@ export function removeFromStoredScene(workspaceId: string, ids: ReadonlySet<stri
   const elements = scene.elements();
   const terminals = elements.filter((e) => ids.has(e.id) && nodeKindOf(e) === "terminal").map((e) => e.id);
   const leaving = new Set(notesLeavingWith(elements, ids));
-  scene.write(withNotesLeft(elements, leaving).map((e) => (ids.has(e.id) && !e.isDeleted ? newElementWith(e, { isDeleted: true }) : e)));
+  const { nodes } = nodesStore.getState();
+  const browsers = new Set(browsersLeavingWith(elements, ids, nodes));
+  scene.write(withBrowsersLeft(withNotesLeft(elements, leaving), browsers, nodes).map((e) => (ids.has(e.id) && !e.isDeleted ? newElementWith(e, { isDeleted: true }) : e)));
   // Their rows closed, as a closed terminal's: no late save of a note's text writes one again once the scene's save has purged it.
-  for (const id of leaving) nodesStore.getState().close(id);
+  for (const id of [...leaving, ...browsers]) nodesStore.getState().close(id);
   for (const id of terminals) disposeTerminal(id);
   reflowSpawnTreesOf(workspaceId, terminals);
 }

@@ -99,7 +99,7 @@ it("says when a chat cannot be opened, its folder unknown or a canvas unread, an
   calls.openThread.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("no canvas"));
   await act(async () => now.actions.open("cardless"));
   await act(async () => now.actions.open("cardless"));
-  expect(calls.error.mock.calls.map(([title]) => title)).toEqual(["The chat did not open", "The chat did not open"]);
+  expect(calls.error.mock.calls.map(([title]) => title)).toEqual(["Could not open the chat", "Could not open the chat"]);
   expect(chatViewStore.getState().nodeId).toBeNull();
 });
 
@@ -111,7 +111,7 @@ it("says what a change did, with Undo when there is one, and what was refused in
   expect([title, description, action.label]).toEqual(["Settled 2 chats", "Their sessions ended. A new message brings one back", "Undo"]);
   await act(async () => action.onClick());
   expect(undo).toHaveBeenCalledOnce();
-  expect(calls.error).toHaveBeenCalledExactlyOnceWith("1 chat could not be changed", { error: new Error("It is running") });
+  expect(calls.error).toHaveBeenCalledExactlyOnceWith("Could not change 1 chat", { error: new Error("It is running") });
   // Settled, a chat keeps its card.
   expect(calls.removeNodes).not.toHaveBeenCalled();
 });
@@ -143,4 +143,12 @@ it("searches the messages once the typing pauses, and drops the answer to words 
   await act(async () => answers[1]([{ threadId: "cardless", source: "user", snippet: "use roundTotal once", quality: 1 }, { threadId: "elsewhere", source: "user", snippet: "roundTotal", quality: 1 }]));
   expect(now.shown.found?.state).toBe("done");
   expect(now.shown.found?.messages.map(({ row, snippet }) => [row.chat.id, snippet])).toEqual([["cardless", "use roundTotal once"]]);
+});
+
+it("says each chat's pull request from the engine's list, and again when the list changes", async () => {
+  expect(now.shown.pulls).toEqual({});
+  const link = { host: "github.com", repository: "example/example-project", number: 42, url: "https://github.com/example/example-project/pull/42", source: "agent", linkedAt: "2026-12-20", stack: null, snapshot: { state: "open", title: "t", headBranch: "h", baseBranch: "main", isDraft: true } };
+  const { shell } = shellStore.getState();
+  await act(async () => shellStore.setState({ shell: { ...shell, records: { ...shell.records, carded: { ...shell.records.carded, pullRequests: [link] } } } }));
+  expect(now.shown.pulls).toEqual({ carded: { number: 42, state: "draft", others: 0 } });
 });
