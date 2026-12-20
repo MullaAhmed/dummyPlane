@@ -15,7 +15,7 @@ describe("newChatPayload", () => {
     // No CLI session: the thread is the conversation.
     expect(payload).not.toHaveProperty("sessionId");
     expect(payload.engine?.threadId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(payload.engine?.model).toBe(CHAT_MODEL);
+    expect(payload.engine).toMatchObject({ model: CHAT_MODEL, mode: "auto" });
   });
 
   it("gives each chat a thread of its own", () => {
