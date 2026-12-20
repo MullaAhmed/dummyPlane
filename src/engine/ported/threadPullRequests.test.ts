@@ -53,7 +53,7 @@ describe("a chat's pull requests", () => {
 
   it("takes the order of a stack the host knows", () => {
     const layers = stack([5, "a", "merged"], [6, "b", "open"]);
-    const { list } = pulls(link(6, { snapshot: snapshot({ headBranch: "b" }), stack: layers }), link(5, { snapshot: snapshot({ state: "merged", headBranch: "a" }), stack: layers }), link(8));
+    const { list } = pulls(link(6, { snapshot: snapshot({ headBranch: "b" }), stack: layers }), link(5, { snapshot: snapshot({ state: "merged", headBranch: "a" }), stack: layers }), link(8, { linkedAt: "2025-01-01T00:00:00.000Z" }));
     expect(list.map((pull) => [pull.ref.number, pull.stack])).toEqual([
       [5, { kind: "native", size: 2 }],
       [6, null],
@@ -98,7 +98,7 @@ describe("a chat's pull requests", () => {
     const branchPullRequest = { projectId: "project-2", repository: "Example-Org/Example-Project", number: 42, url: "https://github.com/example-org/example-project/pull/42" };
     const both = chatPulls({ projectId: "project-1", pullRequests: [link(7)], branchPullRequest });
     expect(numbers(both.list).sort()).toEqual([42, 7]);
-    expect(both.list.find((pull) => pull.ref.number === 42)?.ref).toEqual({ projectId: "project-2", repository: "Example-Org/Example-Project", number: 42 });
+    expect(both.list.find((pull) => pull.ref.number === 42)?.ref).toEqual({ projectId: "project-2", host: "github.com", repository: "Example-Org/Example-Project", number: 42 });
     expect(chatPulls({ projectId: "project-1", pullRequests: [link(42, { snapshot: snapshot({ title: "Fix login" }) })], branchPullRequest }).list.map((pull) => pull.title)).toEqual(["Fix login"]);
     expect(chatPulls({ projectId: "project-1", pullRequests: [link(42, { source: "stack-dismissed" })], branchPullRequest }).list).toEqual([]);
   });
