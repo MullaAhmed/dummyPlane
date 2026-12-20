@@ -2,9 +2,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { FINISHED, CardStory } from "@sb/fixtures/chat";
 import { WithoutLine, type Without } from "./WithoutLine";
 
-const SKILL: Without = { line: 'skill "review", MCP server "example-docs"', refuses: false, fault: false };
-const CHECK: Without = { line: 'hook "PreToolUse (Bash)" (may refuse a call), skill "review", and, though approved, 2 that cannot be loaded without them', refuses: true, fault: false };
-const FAULT: Without = { line: 'skill "review", MCP server "example-docs", command "release"', refuses: false, fault: true };
+const SKILL: Without = { folder: "C:/example-project", unsearched: false, line: 'skill "review", MCP server "example-docs"', refuses: false, fault: false };
+const CHECK: Without = { folder: "C:/example-project", unsearched: false, line: 'hook "PreToolUse (Bash)" (may refuse a call), skill "review", and, though approved, 2 that cannot be loaded without them', refuses: true, fault: false };
+const FAULT: Without = { folder: "C:/example-project", unsearched: false, line: 'skill "review", MCP server "example-docs", command "release"', refuses: false, fault: true };
 
 /** What an agent works without, as the person has not approved it: under a terminal's body, and in a chat. */
 const meta = {
@@ -32,3 +32,5 @@ export const Quiet: Story = {};
 export const ACheckIsOff: Story = { args: { without: CHECK } };
 export const TheAppsFault: Story = { args: { without: FAULT } };
 export const BothAtOnce: Story = { args: { without: { ...CHECK, fault: true } } };
+export const SkillsNotLookedFor: Story = { args: { without: { ...SKILL, line: "", unsearched: true } } };
+export const CheckOffAndNotLookedFor: Story = { args: { without: { ...CHECK, line: 'hook "PreToolUse (Bash)" (may refuse a call)', unsearched: true } } };

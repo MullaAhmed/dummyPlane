@@ -18,7 +18,7 @@ const meta = {
   args: { project: "example-project", place: place(), waiting: FIRST, onAnswer: (answer) => console.info("answer", answer) },
   decorators: [
     (Story) => (
-      <SetupActs value={{ approve: done(waitingOf([])), startWithout: done(waitingOf([])) }}>
+      <SetupActs value={{ approve: done(waitingOf([])), startWithout: done(waitingOf([])), takeBack: () => Promise.resolve(0) }}>
         <Story />
       </SetupActs>
     ),
@@ -55,7 +55,7 @@ export const ChangedWhileRead: Story = {
   args: { waiting: CHANGED },
   decorators: [
     (Story) => (
-      <SetupActs value={{ approve: () => Promise.resolve({ status: "changed", now: waitingOf([{ ...HOOK, shown: "node scripts/lint.mjs --all", fingerprint: "other" }, REVIEW]) }), startWithout: done(waitingOf([])) }}>
+      <SetupActs value={{ approve: () => Promise.resolve({ status: "changed", now: waitingOf([{ ...HOOK, shown: "node scripts/lint.mjs --all", fingerprint: "other" }, REVIEW]) }), startWithout: done(waitingOf([])), takeBack: () => Promise.resolve(0) }}>
         <Story />
       </SetupActs>
     ),
@@ -64,3 +64,5 @@ export const ChangedWhileRead: Story = {
 };
 /** The app could not read its own list of approvals. */
 export const Fault: Story = { args: { waiting: waitingOf([HOOK, NOTES], { fault: true, subfolders: false }) } };
+/** Before a message to a chat that would work without a check. */
+export const HoldsAMessage: Story = { args: { place: { ...place("claude"), message: true }, waiting: CHANGED } };

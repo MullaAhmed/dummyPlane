@@ -5,10 +5,10 @@ import { LIBRARY_ITEMS, libraryIpc, libraryWorld, REFUSED, SHARE_PREVIEW } from 
 import { inPane } from "@sb/fixtures/settings";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { HOOK, LEFT, NOTES, REVIEW, SERVER, setupIpc, TEXTS, waitingOf } from "@sb/fixtures/setup";
-import { approve, startWithout } from "./approve";
+import { approve, startWithout, takeBack } from "./approve";
 import LibrarySection from "./LibrarySection";
 import { SetupActs } from "./setup/acts";
-import type { LibraryItem } from "./types";
+import type { LibraryItem, SetupWaiting } from "./types";
 
 /** Settings › Library: what the project shares, and sharing, taking out and exporting it. */
 const meta = {
@@ -16,7 +16,7 @@ const meta = {
   component: LibrarySection,
   decorators: [inPane(760)],
   render: () => (
-    <SetupActs value={{ approve, startWithout }}>
+    <SetupActs value={{ approve, startWithout, takeBack }}>
       <LibrarySection />
       <ConfirmDialog />
     </SetupActs>
@@ -126,3 +126,26 @@ export const ItemWaiting: Story = {
   ),
   play: press(row("skill:release-notes")),
 };
+
+const TREE = "D:/Projects/example-project.worktrees/fix-login";
+const inFolders = (there: SetupWaiting) =>
+  withFixtures(
+    libraryWorld({
+      ...libraryIpc(),
+      ...setupIpc(waitingOf([HOOK])),
+      library_waiting: ({ folder }: { folder?: unknown }) => (folder ? there : waitingOf([HOOK])),
+      library_waiting_folders: [
+        { folder: "D:/Projects/example-project", own: true, waits: 1, declined: 0, agents: [] },
+        { folder: TREE, own: false, waits: 3, declined: 1, agents: [{ node: "a", name: "Quill" }, { node: "b", name: "Robin" }] },
+        { folder: "D:/Projects/example-project.worktrees/a-folder-with-quite-a-long-name", own: false, waits: 1, declined: 1, agents: [] },
+      ],
+      library_approved: 7,
+    }),
+  );
+
+/** Something waits in a worktree too: a row of its own, with who works there. */
+export const OtherFolder: Story = { parameters: inFolders(waitingOf([HOOK, REVIEW, LEFT])), play: press(`[data-waiting-folder="${TREE}"]`) };
+/** Come from an agent's line, when nothing waits there any more. */
+export const NothingWaitsThere: Story = { parameters: inFolders(waitingOf([])), play: press(`[data-waiting-folder="${TREE}"]`) };
+/** Taking back what was approved. */
+export const TakeBack: Story = { parameters: inFolders(waitingOf([HOOK])), play: press("[data-take-back]") };
