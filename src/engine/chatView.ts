@@ -57,11 +57,12 @@ export function threadRequests(threadId: string, state: ChatState): ThreadReques
 }
 
 /** The engine's own records, whose shapes `./rewind.ts` reads defensively. */
-export function rewindInput(state: ChatState): { runs: RewindRun[]; checkpoints: RewindCheckpoint[]; turnItems: RewindTurnItem[] } {
+export function rewindInput(state: ChatState): { runs: RewindRun[]; checkpoints: RewindCheckpoint[]; turnItems: RewindTurnItem[]; worktreePath: string | null } {
   return {
     runs: Object.values(state.runs),
     checkpoints: Object.values(state.records.checkpoints) as unknown as RewindCheckpoint[],
     turnItems: Object.values(state.records.items) as unknown as RewindTurnItem[],
+    worktreePath: text(state.records.thread?.worktreePath) ?? null,
   };
 }
 
