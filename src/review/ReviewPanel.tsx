@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { FileDiff, RotateCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
@@ -24,6 +24,7 @@ import { AccentButton, IconButton } from "@/shell/buttons";
 import { sessionOf, useNodes } from "@/store/nodes";
 import { DiffRow, FILE_STATUS, fileSummary, MAX_LINES, statusWords } from "./DiffRow";
 import { CutHint, PathTail } from "./PathTail";
+import { onGridKey, rove } from "./gridKeys";
 import { missionBranchFor, openRow, parseDiff, remarkRow, reviewMessage, rowKeys, type DiffLine, type Remark } from "./review";
 import { reviewMessages } from "./messages";
 import { reviewStore, useReview } from "./reviewStore";
@@ -376,40 +377,6 @@ function FileDiffView({ cwd, file, base, refresh }: { cwd: string; file: Changed
       </div>
     </>
   );
-}
-
-/** How far Page Up and Page Down move in a diff. */
-const PAGE = 20;
-
-/**
- * Makes `cell` the grid's one tab stop and focuses it. Done on the DOM: the arrows move
- * through up to 4000 lines, and none of them is rendered again for it.
- */
-function rove(grid: HTMLElement, cell: HTMLElement) {
-  for (const other of grid.querySelectorAll<HTMLElement>('[data-diff-cell][tabindex="0"]')) if (other !== cell) other.tabIndex = -1;
-  cell.tabIndex = 0;
-  // Its row, for a refresh to find it again.
-  const row = cell.closest<HTMLElement>("[data-diff-index]")?.dataset.diffIndex;
-  if (row !== undefined) grid.dataset.stop = row;
-  if (document.activeElement !== cell) cell.focus();
-}
-
-/** The diff's keys, on its lines only (the remark field keeps its own): the arrows, Home, End, the pages, and Enter. */
-function onGridKey(e: ReactKeyboardEvent<HTMLDivElement>) {
-  const cell = e.target as HTMLElement;
-  if (!cell.hasAttribute("data-diff-cell")) return;
-  if (e.key === "Enter") {
-    e.preventDefault();
-    cell.click();
-    return;
-  }
-  const cells = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-diff-cell]")];
-  const at = cells.indexOf(cell);
-  const to = ({ ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: cells.length - 1, PageDown: at + PAGE, PageUp: at - PAGE } as Record<string, number>)[e.key];
-  if (to === undefined) return;
-  // The grid scrolls to the line it focuses: the container must not scroll a second time.
-  e.preventDefault();
-  rove(e.currentTarget, cells[Math.max(0, Math.min(to, cells.length - 1))]);
 }
 
 /** The field of a remark: its words are its own state, and kept in `draft` too, so that they follow it to another line. */
