@@ -93,7 +93,7 @@ function flush(fleetId: string) {
       continue;
     }
     const line = entry.command ? entry.line : `[dummyPlane] ${entry.line}`;
-    void (chat ? sendChatLine(fleetId, line) : ptySendText(fleetId, line)).then(
+    void (chat ? sendChatLine(fleetId, line, { by: "agent" }) : ptySendText(fleetId, line)).then(
       () => entry.typed?.(),
       () => {
         // Not typed (its session ended meanwhile): back in line for its next start.
