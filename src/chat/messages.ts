@@ -149,7 +149,7 @@ export const chatMessages = defineMessages({
       asks: ["Asks before each edit and command"],
       plan: ["Reads and writes a plan, changes nothing"],
     },
-    failed: "Its permissions were not changed",
+    failed: "Could not change its permissions",
   },
   files: {
     label: "Attached files",
