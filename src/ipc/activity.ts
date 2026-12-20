@@ -36,6 +36,9 @@ export function onAgentBackground(handler: (event: BackgroundEvent) => void): Pr
   return listen<BackgroundEvent>("agent-background", (event) => handler(event.payload));
 }
 
+/** The dialog a wait was on left the screen with no key typed (`@/agents/answeredDialogs`). */
+export const agentAnswered = (nodeId: string) => call<void>("agent_answered", { nodeId });
+
 export const agentActivitySnapshot = () => call<ActivitySnapshot>("agent_activity_snapshot");
 
 export function onAgentActivity(handler: (event: ActivityEvent) => void): Promise<UnlistenFn> {
