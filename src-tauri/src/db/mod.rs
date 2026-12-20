@@ -77,6 +77,57 @@ fn newer_base() -> String {
         .to_string()
 }
 
+/// What the window says when the base at `path` comes from a newer dummyPlane, and how to go back to the copy made before
+/// that upgrade; `None` for any other failure. It names the user's folder: for the window only, never for the log.
+pub fn newer_base_window(path: &Path) -> Option<String> {
+    if version_of(path)? <= MIGRATIONS.len() {
+        return None;
+    }
+    let name = |file: &Path| {
+        file.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
+    let (base, folder) = (name(path), path.parent().unwrap_or(path).display());
+    let back = match copy_to_go_back_to(path) {
+        Some(copy) => format!(
+            "To stay with this version, go back to the copy made before the upgrade. What you made since is not in it.\n\
+             1. Move {base} to another folder, with {base}-wal and {base}-shm if they are there. Keep them: they hold what you made since.\n\
+             2. Rename {} to {base}.\n\
+             3. Start dummyPlane again.",
+            name(&copy)
+        ),
+        None => "There is no copy beside it that this version could open.".to_string(),
+    };
+    Some(format!(
+        "Your database comes from a newer version of dummyPlane. This version cannot open it, so it will close. Nothing in it was changed.\n\n\
+         Install the latest version: it opens everything as you left it.\n\n\
+         {back}\n\n\
+         The folder:\n{folder}"
+    ))
+}
+
+/// The schema version of the base at `path`; `None` when there is none there, or it does not read.
+fn version_of(path: &Path) -> Option<usize> {
+    if !path.is_file() {
+        return None;
+    }
+    let version: i64 = Connection::open(path)
+        .and_then(|conn| conn.query_row("PRAGMA user_version", [], |row| row.get(0)))
+        .ok()?;
+    usize::try_from(version).ok()
+}
+
+/// The newest copy made before an upgrade that this version can open, read to be sure that it is one.
+fn copy_to_go_back_to(path: &Path) -> Option<PathBuf> {
+    (1..=MIGRATIONS.len())
+        .rev()
+        .map(|version| (version, backup_path(path, version)))
+        .find(|(version, copy)| version_of(copy) == Some(*version))
+        .map(|(_, copy)| copy)
+}
+
 /// A base from a newer dummyPlane is left untouched; an older one is copied
 /// before its first missing migration. A copy
 /// already there is the one made before a first, failed attempt: it is kept.
@@ -779,6 +830,99 @@ mod tests {
             .unwrap();
         let err = Db::open(&path).err().unwrap().to_string();
         assert!(err.contains("newer version of dummyPlane"), "{err}");
+    }
+
+    #[test]
+    fn the_window_of_a_newer_base_names_the_copy_to_go_back_to_and_what_to_do_with_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dummyplane.db");
+        let ours = MIGRATIONS.len();
+        base_at_version(&path, ours);
+        // Today's base opens: nothing to say. Nor of a file that is no base.
+        assert_eq!(newer_base_window(&path), None);
+        let other = dir.path().join("other.db");
+        std::fs::write(&other, b"not a base").unwrap();
+        assert_eq!(newer_base_window(&other), None);
+
+        let set = |file: &Path, version: usize| {
+            Connection::open(file)
+                .unwrap()
+                .pragma_update(None, "user_version", version as i64)
+                .unwrap()
+        };
+        set(&path, ours + 2);
+        let alone = newer_base_window(&path).unwrap();
+        assert!(alone.contains("no copy beside it"), "{alone}");
+        assert!(!alone.contains("Rename"), "{alone}");
+
+        // The one of this version, not an older one, nor one only a newer version opens.
+        for version in [ours - 1, ours, ours + 1] {
+            set(&backup_path(&path, version), version);
+        }
+        let message = newer_base_window(&path).unwrap();
+        assert!(
+            message.contains(&format!(
+                "Rename dummyplane.v{ours}-backup.db to dummyplane.db."
+            )),
+            "{message}"
+        );
+        assert!(message.contains("dummyplane.db-wal"), "{message}");
+        assert!(
+            message.ends_with(&dir.path().display().to_string()),
+            "{message}"
+        );
+        let (latest, back) = (message.find("Install the latest"), message.find("go back"));
+        assert!(latest.is_some() && latest < back, "{message}");
+
+        // A copy that does not read is not one to go back to: the one before it is named.
+        std::fs::write(backup_path(&path, ours), b"cut short").unwrap();
+        let message = newer_base_window(&path).unwrap();
+        let before = format!("dummyplane.v{}-backup.db", ours - 1);
+        assert!(message.contains(&before), "{message}");
+        // What the log takes of it names no folder.
+        let logged = Db::open(&path).err().unwrap().to_string();
+        assert!(
+            !logged.contains(&dir.path().display().to_string()),
+            "{logged}"
+        );
+    }
+
+    /// The steps the window gives, done as written: the app starts, with what the copy holds.
+    #[test]
+    fn going_back_as_the_window_says_opens_the_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dummyplane.db");
+        let ours = MIGRATIONS.len();
+        base_at_version(&path, ours);
+        raw_workspace(&Connection::open(&path).unwrap());
+        // As the newer version does before it upgrades, then after it.
+        copy_checked(
+            &Connection::open(&path).unwrap(),
+            &backup_path(&path, ours),
+            ours,
+        )
+        .unwrap();
+        let conn = Connection::open(&path).unwrap();
+        conn.execute("DELETE FROM projects", []).unwrap();
+        conn.pragma_update(None, "user_version", ours as i64 + 1)
+            .unwrap();
+        drop(conn);
+        assert!(Db::open(&path).is_err());
+
+        let aside = dir.path().join("aside");
+        std::fs::create_dir(&aside).unwrap();
+        for file in ["dummyplane.db", "dummyplane.db-wal", "dummyplane.db-shm"] {
+            let file = dir.path().join(file);
+            if file.exists() {
+                std::fs::rename(&file, aside.join(file.file_name().unwrap())).unwrap();
+            }
+        }
+        std::fs::rename(backup_path(&path, ours), &path).unwrap();
+        let projects: i64 = Db::open(&path)
+            .unwrap()
+            .with(|conn| Ok(conn.query_row("SELECT COUNT(*) FROM projects", [], |r| r.get(0))?))
+            .unwrap();
+        assert_eq!(projects, 1);
     }
 
     #[test]
