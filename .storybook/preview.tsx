@@ -18,10 +18,12 @@ import { applyLook, withApp } from "./decorators";
 import { applyFixtures, exampleProjects, type Fixtures } from "./fixtures";
 import { fails, LEFT, releaseHeld, resetIpc, takeSceneReads } from "./mocks/ipc";
 import { resetStores } from "./mocks/zustand";
+import { followPage, framingGlobals } from "./pageLook";
 
 document.documentElement.lang = "en";
 // What main.tsx does first: the stores write the palette and the ground on <html> from now on.
 startTheme();
+followPage();
 
 const palettes = Object.keys(PALETTES) as ThemeChoice[];
 
@@ -82,7 +84,7 @@ const preview: Preview = {
       },
     },
   },
-  initialGlobals: { palette: DEFAULT_THEME, ground: DEFAULT_GROUND },
+  initialGlobals: { palette: framingGlobals()?.palette ?? DEFAULT_THEME, ground: framingGlobals()?.ground ?? DEFAULT_GROUND },
   parameters: {
     layout: "fullscreen",
     // The ground is the app's (decorators.tsx), never Storybook's.
