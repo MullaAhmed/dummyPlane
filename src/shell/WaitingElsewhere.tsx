@@ -1,18 +1,11 @@
-import { useWaitingElsewhere, type ElsewhereAgent } from "@/agents/waitingElsewhere";
+import { useWaitingElsewhere } from "@/agents/waitingElsewhere";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useMessages } from "@/i18n";
-import { projectsOfNodes } from "@/ipc/db";
-import { goToPlane } from "@/notifications/go";
+import { reachAgent } from "@/notifications/reachAgent";
 import { StatusDot } from "@/nodes/terminal/StatusDot";
 import { HintedButton } from "./buttons";
 import { barMenuOffset } from "./layout";
 import { shellMessages } from "./messages";
-
-/** A row's click: its project opens (Rust names it if the map did not yet), then its workspace, on the agent. */
-async function goToElsewhere(agent: ElsewhereAgent) {
-  const projectId = agent.projectId ?? (await projectsOfNodes([agent.id]).catch(() => ({}) as Record<string, string>))[agent.id] ?? null;
-  await goToPlane({ projectId, workspaceId: agent.workspaceId, nodeId: agent.id }, agent.name);
-}
 
 /**
  * Who waits for the user in a project not on screen: a chip in the title bar, beside the project picker, for as long
@@ -47,7 +40,7 @@ export function WaitingElsewhere() {
           <DropdownMenuContent align="start" sideOffset={barMenuOffset(24)} className="w-80">
             <DropdownMenuLabel>{t.waitingElsewhere.heading}</DropdownMenuLabel>
             {agents.map((agent) => (
-              <DropdownMenuItem key={agent.id} data-waiting-elsewhere-row onSelect={() => void goToElsewhere(agent).catch((error: unknown) => console.warn("waiting agent not reached", error))} className="items-start">
+              <DropdownMenuItem key={agent.id} data-waiting-elsewhere-row onSelect={() => void reachAgent(agent).catch((error: unknown) => console.warn("waiting agent not reached", error))} className="items-start">
                 <span className="flex h-5 shrink-0 items-center">
                   <StatusDot state="waiting" />
                 </span>

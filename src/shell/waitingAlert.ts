@@ -1,15 +1,16 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { onAction, sendNotification, type ActionPerformed } from "@tauri-apps/plugin-notification";
 import { nativeNotificationsStore } from "@/app/nativeNotifications";
-import { goToAgent } from "@/commands/goToRun";
-import { currentWaitingAgents, openAgent, type WaitingAgent } from "@/agents/waitingAgents";
+import { anyAgent, everyWaitingAgent, type WaitingAgent } from "@/agents/waitingAgents";
+import { otherProjectName } from "@/agents/waitingElsewhere";
 import { messages } from "@/i18n";
 import { recordNotification } from "@/notifications/capture";
+import { reachAgent } from "@/notifications/reachAgent";
 import { notificationsStore } from "@/notifications/store";
 import { agentActivityStore, personActivities } from "@/store/agentActivity";
 import { deciderWaitsStore } from "@/store/deciderWaits";
 import { fleetDecisionsStore } from "@/store/fleetDecisions";
-import { projectsStore } from "@/store/projects";
+import { nodesStore } from "@/store/nodes";
 import { shellMessages } from "./messages";
 
 const warn = (error: unknown) => console.warn("Windows notification failed", error);
@@ -19,7 +20,7 @@ const warn = (error: unknown) => console.warn("Windows notification failed", err
  * Windows notification's words, the agent as its plane, unread until the agent no longer waits.
  */
 function recordQuestion(nodeId: string) {
-  const agent = currentWaitingAgents().find((a) => a.id === nodeId);
+  const agent = everyWaitingAgent().find((a) => a.id === nodeId);
   if (!agent) return;
   const t = messages(shellMessages).notification;
   // The panel is in the window, not on a lock screen: it keeps the question itself, as the waiting notice shows it.
@@ -38,13 +39,19 @@ function bodyOf(agent: WaitingAgent): string {
   return agent.decision ? t.decision[agent.decision] : t.question;
 }
 
+/** A notification's body, with the project of its agent first when that is not the one on screen. */
+export function bodyIn(workspaceId: string | undefined, line: string): string {
+  const project = workspaceId === undefined ? null : otherProjectName(workspaceId);
+  return project === null ? line : messages(shellMessages).notification.elsewhere(project, line);
+}
+
 /**
  * A Windows notification for an agent that has been held long on the user (`@/mission/stalls`), while the window is
  * not focused: a login that ran out overnight is seen nowhere else. Its panel entry and popup are the caller's.
  */
 export async function alertStuck(nodeId: string, title: string, body: string) {
   if (!nativeNotificationsStore.getState().enabled || (await getCurrentWindow().isFocused())) return;
-  sendNotification({ title, body, extra: { nodeId } });
+  sendNotification({ title, body: bodyIn(nodesStore.getState().nodes[nodeId]?.workspaceId, body), extra: { nodeId } });
 }
 
 /** The panel's questions whose agent does not wait (any more): answered, or no longer asked. */
@@ -56,15 +63,15 @@ function readAnsweredQuestions() {
 
 async function alertFor(nodeId: string) {
   if (!nativeNotificationsStore.getState().enabled) return;
-  const agent = currentWaitingAgents().find((a) => a.id === nodeId);
+  const agent = everyWaitingAgent().find((a) => a.id === nodeId);
   if (!agent || (await getCurrentWindow().isFocused())) return;
   const t = messages(shellMessages).notification;
-  sendNotification({ title: t.title(agent.name, stateOf(agent)), body: bodyOf(agent), extra: { nodeId } });
+  sendNotification({ title: t.title(agent.name, stateOf(agent)), body: bodyIn(agent.workspaceId, bodyOf(agent)), extra: { nodeId } });
 }
 
 /**
- * A click on the notification: back to the window, on the agent if it still waits and a canvas can show it.
- * A finish's notification (`./finishAlert`) arrives on its agent if it is still in the open project.
+ * A click on the notification: back to the window, on the agent if it still waits, its project opened first when it is
+ * not on screen (`reachAgent`). A finish's notification (`./finishAlert`) arrives on its agent if it is still there.
  */
 async function comeBack({ actionId, notification }: ActionPerformed) {
   if (actionId !== "tap") return;
@@ -72,9 +79,8 @@ async function comeBack({ actionId, notification }: ActionPerformed) {
   await appWindow.unminimize();
   await appWindow.setFocus();
   const nodeId = notification?.extra.nodeId;
-  const agent =
-    notification?.extra.finished === true && typeof nodeId === "string" ? openAgent(nodeId) : currentWaitingAgents().find((a) => a.id === nodeId);
-  if (agent && projectsStore.getState().view === "project") goToAgent(agent);
+  const agent = notification?.extra.finished === true && typeof nodeId === "string" ? anyAgent(nodeId) : everyWaitingAgent().find((a) => a.id === nodeId);
+  if (agent) await reachAgent(agent);
 }
 
 /**
@@ -82,7 +88,7 @@ async function comeBack({ actionId, notification }: ActionPerformed) {
  * focused, and the question in the notification panel, read once the agent no
  * longer waits. Installed after the activity snapshot, so a reload does not
  * repeat the waits already known; a question kept from before whose agent no
- * longer waits is read then. Its failures are only logged: the notice in the
+ * longer waits is read then. Every project whose agents run is heard, not the one on screen alone. Its failures are only logged: the notice in the
  * window says the same. A Fleet that waits on a decision its panel asks (a plan's
  * go-ahead, Land, Clean up) waits as an agent's question does (`personActivities`),
  * but one found standing as its Fleet is first read is not told again. An autonomous agent's wait that the Decider

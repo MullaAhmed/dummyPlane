@@ -8,7 +8,10 @@ const project = (id: string, name: string): Project => ({ id, name, path: `C:/${
 const workspace = (id: string, name: string): Workspace => ({ id, projectId: "p1", name, position: 0, pantheon: null, kind: "canvas", folder: null });
 const sources = { workspaces: [workspace("w1", "Main"), workspace("w2", "Second")], projectId: "p1", projects: [project("p1", "Alpha")] };
 
-const agent = (id: string, over: Partial<WaitingAgent> = {}): WaitingAgent => ({ id, kind: "terminal", name: id, workspaceId: "w1", since: 1_000, ...over });
+const agent = (id: string, over: Partial<WaitingAgent> = {}): SnapshotInput["waiting"][number] => {
+  const workspaceId = over.workspaceId ?? "w1";
+  return { id, kind: "terminal", name: id, workspaceId, since: 1_000, plane: { projectId: "p1", workspaceId, nodeId: id, projectName: null, workspaceName: null }, ...over };
+};
 function entry(id: string, over: Partial<NotificationEntry> = {}): NotificationEntry {
   return {
     id,
@@ -32,6 +35,16 @@ describe("the corner widget's snapshot", () => {
       { nodeId: "Fleet", title: "Fleet · Waiting", detail: "Has a plan for your go-ahead", where: "Alpha › Second", since: 1_000 },
     ]);
     expect(snapshot.waitingTotal).toBe(2);
+  });
+
+  it("names the project of an agent that waits in one not on screen", () => {
+    const projects = [project("p1", "Alpha"), project("p2", "example-project")];
+    const plane = (workspaceName: string | null) => ({ projectId: "p2", workspaceId: "w9", nodeId: "Cyborg", projectName: "example-project", workspaceName });
+    const where = (workspaceName: string | null) =>
+      build({ sources: { ...sources, projects }, waiting: [agent("Cyborg", { workspaceId: "w9" })].map((a) => ({ ...a, plane: plane(workspaceName) })) }).waiting[0].where;
+    expect(where("Main")).toBe("example-project › Main");
+    // A tab never read has no name to keep: its project alone, never "Closed".
+    expect(where(null)).toBe("example-project");
   });
 
   it("lists the unread notifications, newest first as kept, with their type's word and their plane", () => {

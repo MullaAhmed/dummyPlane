@@ -1,16 +1,17 @@
-import { currentWaitingAgents, openAgent } from "@/agents/waitingAgents";
+import { anyAgent, everyWaitingAgent } from "@/agents/waitingAgents";
 import { PALETTES, themeStore } from "@/app/theme";
-import { goToAgent } from "@/commands/goToRun";
 import { onWidgetGo, widgetSnapshot } from "@/ipc/widget";
 import { debounce } from "@/lib/debounce";
 import { openNotification } from "@/notifications/go";
-import { notificationsStore } from "@/notifications/store";
+import { reachAgent } from "@/notifications/reachAgent";
+import { notificationsStore, planeOf } from "@/notifications/store";
 import { agentActivityStore } from "@/store/agentActivity";
 import { deciderWaitsStore } from "@/store/deciderWaits";
 import { fleetDecisionsStore } from "@/store/fleetDecisions";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
+import { workspaceProjectsStore } from "@/store/workspaceProjects";
 import { workspacesStore } from "@/store/workspaces";
 import { buildWidgetSnapshot, readTarget, type WidgetSnapshot, type WidgetTarget } from "./snapshot";
 
@@ -24,7 +25,7 @@ export function currentWidgetSnapshot(): WidgetSnapshot {
   const workspaces = workspacesStore.getState();
   const choice = themeStore.getState().choice;
   return buildWidgetSnapshot({
-    waiting: currentWaitingAgents(),
+    waiting: everyWaitingAgent().map((agent) => ({ ...agent, plane: planeOf({ nodeId: agent.id }) })),
     entries: notificationsStore.getState().entries,
     sources: { workspaces: workspaces.workspaces, projectId: workspaces.projectId, projects: projectsStore.getState().projects },
     palette: choice,
@@ -34,8 +35,8 @@ export function currentWidgetSnapshot(): WidgetSnapshot {
 
 /**
  * A click in the widget, the main window already back (Rust restored and focused it): a notification opens as a
- * click in the panel does, and is read; a waiting agent is reached on its canvas. One that is gone since, or a
- * project not on screen for an agent, leaves the view where it is.
+ * click in the panel does, and is read; a waiting agent is reached on its canvas, its project opened first when it
+ * is not on screen (`reachAgent`). One that is gone since leaves the view where it is.
  */
 export function goFromWidget(target: WidgetTarget) {
   if (target.kind === "notice") {
@@ -43,8 +44,8 @@ export function goFromWidget(target: WidgetTarget) {
     if (entry) void openNotification(entry).catch(warn);
     return;
   }
-  const agent = openAgent(target.nodeId);
-  if (agent && projectsStore.getState().view === "project") goToAgent(agent);
+  const agent = anyAgent(target.nodeId);
+  if (agent) void reachAgent(agent).catch(warn);
 }
 
 /**
@@ -61,7 +62,7 @@ export function installWidgetSync(): () => void {
     void widgetSnapshot(snapshot).catch(warn);
   };
   const pushSoon = debounce(push, PUSH_DELAY_MS);
-  const stores = [notificationsStore, agentActivityStore, fleetDecisionsStore, deciderWaitsStore, nodesStore, terminalStatusStore, workspacesStore, projectsStore, themeStore];
+  const stores = [notificationsStore, agentActivityStore, fleetDecisionsStore, deciderWaitsStore, nodesStore, terminalStatusStore, workspacesStore, projectsStore, workspaceProjectsStore, themeStore];
   const unsubscribes = stores.map((store) => store.subscribe(() => pushSoon()));
   push();
   const listening = onWidgetGo((raw) => {

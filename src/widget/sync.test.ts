@@ -3,7 +3,8 @@ import { goToAgent } from "@/commands/goToRun";
 import type { Project, Workspace } from "@/ipc/db";
 import { onWidgetGo, widgetSnapshot } from "@/ipc/widget";
 import { openNotification } from "@/notifications/go";
-import { notificationsStore, type NotificationEntry } from "@/notifications/store";
+import { reachAgent } from "@/notifications/reachAgent";
+import { connectNotifications, notificationsStore, type NotificationEntry } from "@/notifications/store";
 import { readSource } from "@/theme/cssBlocks";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
@@ -15,6 +16,10 @@ import { goFromWidget, installWidgetSync } from "./sync";
 vi.mock("@/ipc/widget", () => ({ widgetSnapshot: vi.fn(() => Promise.resolve()), onWidgetGo: vi.fn(() => Promise.resolve(() => undefined)) }));
 vi.mock("@/notifications/go", () => ({ openNotification: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/commands/goToRun", () => ({ goToAgent: vi.fn() }));
+vi.mock("@/notifications/reachAgent", async (original) => {
+  const real = await original<typeof import("@/notifications/reachAgent")>();
+  return { reachAgent: vi.fn(real.reachAgent) };
+});
 
 const project = (id: string, name: string): Project => ({ id, name, path: `C:/${name}`, position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 });
 const workspace = (id: string, name: string): Workspace => ({ id, projectId: "p1", name, position: 0, pantheon: null, kind: "canvas", folder: null });
@@ -55,17 +60,30 @@ describe("a click in the corner widget, back in the main window", () => {
     expect(goToAgent).toHaveBeenCalledWith({ id: "storm", kind: "terminal", name: "Storm", workspaceId: "w1" });
   });
 
-  it("stays where it is for what is gone, or with no project on screen", () => {
+  it("stays where it is for what is gone", () => {
     goFromWidget({ kind: "notice", id: "cleared" });
     goFromWidget({ kind: "agent", nodeId: "closed" });
-    projectsStore.setState({ view: "home" } as never);
-    goFromWidget({ kind: "agent", nodeId: "storm" });
     expect(openNotification).not.toHaveBeenCalled();
-    expect(goToAgent).not.toHaveBeenCalled();
+    expect(reachAgent).not.toHaveBeenCalled();
   });
 });
 
 describe("the main window's side of the widget", () => {
+  it("lists an agent waiting in a project left for another, and a click reaches it", () => {
+    // As at boot: the tab is read, and so kept, before its project is left.
+    connectNotifications();
+    workspacesStore.setState({ projectId: "p2", activeId: "w2", workspaces: [{ ...workspace("w2", "Main"), projectId: "p2" }] } as never);
+    projectsStore.setState({ activeId: "p2", projects: [project("p1", "Alpha"), project("p2", "example-project")] });
+    terminalStatusStore.setState({ statuses: { storm: { state: "running" } } } as never);
+    agentActivityStore.setState({ activities: { storm: { activity: "waiting", since: 5 } } });
+    vi.mocked(reachAgent).mockImplementationOnce(async () => undefined);
+    uninstall = installWidgetSync();
+    expect(vi.mocked(widgetSnapshot).mock.calls[0][0].waiting.map((row) => [row.nodeId, row.where])).toEqual([["storm", "Alpha › Main"]]);
+    goFromWidget({ kind: "agent", nodeId: "storm" });
+    expect(reachAgent).toHaveBeenCalledWith({ id: "storm", kind: "terminal", name: "Storm", workspaceId: "w1" });
+    agentActivityStore.setState({ activities: {} });
+  });
+
   it("hands over a first snapshot at once, then one per burst of changes, and none when nothing it shows changed", () => {
     vi.useFakeTimers();
     uninstall = installWidgetSync();
