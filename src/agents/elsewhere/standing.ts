@@ -19,9 +19,10 @@ import { elsewhereLinksStore, type LinkEnd } from "./links";
  *   its own parent gives it that, never a link (`reported`, and `resting` for one that sleeps and takes a seat to wake);
  * - `stopped`: no process, or its agent quit to its shell, which would run a message as a command;
  * - `projectClosed`, `tabClosed`: its project, or its tab, was not opened since dummyPlane started: no process of it runs;
- * - `closed`: the agent is gone; `projectGone`: its whole project is.
+ * - `closed`: the agent is gone; `projectGone`: its whole project is;
+ * - `manager`: it runs a mission now, and answers its team alone, whatever it was when the two were linked.
  */
-export type Standing = "live" | "asleep" | "starting" | "reported" | "resting" | "stopped" | "tabClosed" | "projectClosed" | "closed" | "projectGone";
+export type Standing = "live" | "asleep" | "starting" | "reported" | "resting" | "stopped" | "manager" | "tabClosed" | "projectClosed" | "closed" | "projectGone";
 
 /** Whether a message reaches it as it stands. */
 export const hearsMessages = (standing: Standing): boolean => standing === "live" || standing === "asleep";
@@ -43,6 +44,7 @@ export function standingOf(peer: LinkEnd, own: LinkEnd): Standing {
   if (nodesStore.getState().isClosed(peer.nodeId)) return "closed";
   const payload = terminalOf(record);
   if (!payload || !linkableAgent(peer.nodeId)) return "stopped";
+  if (isManagerNode(peer.nodeId)) return "manager";
   if (payload.lastReport || hasReported(peer.nodeId)) return "reported";
   if (wakingUp(peer.nodeId)) return "asleep";
   if (isLaunching(peer.nodeId) || isRestarting(peer.nodeId)) return "starting";

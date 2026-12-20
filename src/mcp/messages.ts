@@ -191,7 +191,8 @@ export const agentMessages = defineMessages({
         "Link yourself to another agent on your canvas that you talk with (through Claude Code's own SendMessage, or because the user told you about it), or to every agent of a group, so that message_agent and read_agent reach it, and it reaches you the same way. " +
         "One call, at once: no approval; dummyPlane only tells the agent, in one line, that you linked yourself to it. Name it by its name or title (the name linked_agents and its terminal show, and that Claude's other sessions see), by its dummyplane:// link, by its id, or by its session id; a group by its name or its id (list_nodes gives them). " +
         "It must be an agent that takes instructions (not a plain shell), and not a Fleet or a board. A wrong or ambiguous name is refused with the agents you can link to. " +
-        "An agent of another tab, or of another project, can be linked to as well while it runs, by its dummyplane:// link, its id, or a name no other agent has: the two of you then exchange messages only (read_agent, boards, notes and groups stay on each canvas), and a dashed card stands for it on your canvas, as for you on its. " +
+        "An agent of another tab of your project can be linked to as well while it runs, by its dummyplane:// link or its id only, never by a name: the two of you then exchange messages only (read_agent, boards, notes and groups stay on each canvas), and a dashed card stands for it on your canvas, as for you on its. " +
+        "An agent of another project is never yours to link: only the user links you to it, with \"+ Link\" under your terminal; ask them. " +
         "The link is a dashed wire on the canvas, the same one a message between two agents draws; the user deletes it to unlink. Two agents of one parent's group reach each other as members of the group, linked or not.",
       linkAgentWhom:
         "The agent to link yourself to: its name or title, its dummyplane:// link (the user copies it from its terminal's menu), its id, or its Claude or Codex session id. Or a group, by its name or id: you are linked to each agent in it.",
@@ -856,7 +857,7 @@ export const agentMessages = defineMessages({
       closed: (name: string) => `Not sent: ${name} was closed, nobody is left to hear it. The user takes the link away with Unlink on its card.`,
       projectGone: (name: string) => `Not sent: ${name}'s project was removed from dummyPlane. The user takes the link away with Unlink on its card.`,
       /** Its state in linked_agents where it has no agent's state. */
-      states: { asleep: "asleep", resting: "asleep", starting: "starting", reported: "reported", stopped: "stopped", tabClosed: "tab not opened", projectClosed: "project not opened", closed: "closed", projectGone: "project removed" },
+      states: { manager: "runs a mission", asleep: "asleep", resting: "asleep", starting: "starting", reported: "reported", stopped: "stopped", tabClosed: "tab not opened", projectClosed: "project not opened", closed: "closed", projectGone: "project removed" },
       /** link_agent across two canvases (`./linkAgent.ts`). */
       linked: (name: string, where: string, told: boolean) =>
         `Linked to ${name}, an agent of ${where}: message_agent reaches it now, and it reaches you the same way. Messages only: neither of you reads the other's terminal, boards or notes. ${
@@ -867,14 +868,16 @@ export const agentMessages = defineMessages({
       notNow: (name: string, where: string) => `${name}, in ${where}, takes no message now (stopped, starting, finished or closed): not linked. Try again while it runs.`,
       manager: (name: string) => `${name} runs a mission, and answers its team alone: not linked.`,
       notRead: "The saved links could not be read: nothing was linked. Try again in a moment.",
-      /** A name several agents of other canvases have: their ids are not given, the user's link is. */
-      several: (name: string, count: number) => `${count} agents of other tabs or projects are named "${name}": ask the user for the dummyplane:// link of the one you mean (its terminal's menu copies it).`,
+      /** link_agent to an agent of another project: that link is the user's alone ("+ Link"). */
+      otherProject: (name: string) =>
+        `${name} is in another project: only the user links agents of two projects, with "+ Link" under your terminal. Ask the user to link you if you need it. Nothing was linked.`,
+      managerNow: (name: string) => `Not sent: ${name} runs a mission now, and answers its team alone.`,
     },
     /** link_agent: an agent links itself to another, with a talk wire (`./linkAgent.ts`). */
     linkAgent: {
       noCanvas: "Your workspace's canvas is not loaded: open it in dummyPlane, then try again.",
       whom: (list: string) => `Which agent (agent)? Its name or title, its dummyplane:// link, its id or its session id. Agents on your canvas you can link to: ${list}.`,
-      unknown: (name: string, list: string) => `No agent "${name}" on your canvas. Agents you can link to: ${list}. Name one by its name or title, its dummyplane:// link, its id or its session id. One of another tab or project is found once that was opened since dummyPlane started.`,
+      unknown: (name: string, list: string) => `No agent "${name}" on your canvas. Agents you can link to: ${list}. Name one by its name or title, its dummyplane:// link, its id or its session id. One of another tab of your project is linked by its dummyplane:// link or its id only; one of another project only by the user, with "+ Link" under your terminal.`,
       nobody: "none: no other agent that takes instructions is on your canvas",
       linkedAlready: "linked",
       more: (left: number) => `, and ${left} more (give an id or a dummyplane:// link)`,

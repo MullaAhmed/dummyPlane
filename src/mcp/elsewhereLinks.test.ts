@@ -177,6 +177,16 @@ describe("what such a link does not give", () => {
 });
 
 describe("when the other does not run", () => {
+  it("refuses a message to one that runs a mission since it was linked", async () => {
+    linkElsewhere("storm", "hulk");
+    vi.mocked(ptySendText).mockClear();
+    nodesStore.getState().update("hulk", { role: "manager", fleet: "chef" } as never);
+    expect(await call("storm", "message_agent", { agent: "Hulk", text: "Hello" })).toEqual({ text: expect.stringContaining("Hulk runs a mission now"), refused: true });
+    expect(JSON.parse((await call("storm", "linked_agents")).text)[0]).toMatchObject({ name: "Hulk", state: "runs a mission" });
+    expect(typed()).toEqual([]);
+    nodesStore.getState().update("hulk", { role: undefined, fleet: undefined } as never);
+  });
+
   it("wakes one that sleeps, and sends once its session is up", async () => {
     linkElsewhere("storm", "hulk");
     vi.mocked(ptySendText).mockClear();
@@ -220,56 +230,101 @@ describe("when the other does not run", () => {
   });
 });
 
+/** Whether a text gives the node id `id` (ids are lower case here, names capitalised). */
+const givesId = (text: string, id: string) => new RegExp(`(^|[^\\w-])${id}([^\\w-]|$)`).test(text);
+
 describe("link_agent to another project", () => {
   it.each([
-    ["its id", "loki"],
-    ["its dummyplane:// link", "dummyplane://terminal/loki"],
-    ["its name", "Loki"],
-  ])("links by %s, tells the other, and tells the user with an Undo", async (_how, agent) => {
+    ["its id", "loki", "only the user links agents of two projects"],
+    ["its dummyplane:// link", "dummyplane://terminal/loki", "only the user links agents of two projects"],
+    ["its name", "Loki", 'No agent "Loki" on your canvas'],
+  ])("is refused by %s: only the user links two projects' agents, with + Link", async (_how, agent, why) => {
     vi.mocked(sendChatLine).mockClear();
-    const linked = await call("storm", "link_agent", { agent });
-    expect(linked).toEqual({ text: expect.stringContaining('Linked to Loki, an agent of the project "example-api"'), refused: false });
-    expect(chatted()).toEqual([expect.stringContaining('an agent of the project "example-web", linked itself to you')]);
-    expect(chatted()[0]).not.toContain("storm)");
-    const [change] = vi.mocked(agentChanged).mock.calls[0];
-    expect(change).toMatchObject({ agentId: "storm", workspaceId: "w1", text: { who: "Storm", what: "Loki", did: "linked itself to it, in example-api" } });
-    // It reaches it, and the Undo takes it away from both.
+    const refused = await call("storm", "link_agent", { agent });
+    expect(refused).toEqual({ text: expect.stringContaining(why), refused: true });
+    expect(refused.text).toContain("+ Link");
+    expect(givesId(refused.text, "loki")).toBe(false);
+    expect(links()).toEqual([]);
+    expect([...typed(), ...chatted()]).toEqual([]);
+    expect(agentChanged).not.toHaveBeenCalled();
+    // Nor does the other end link itself back.
+    expect((await call("loki", "link_agent", { agent: "storm" })).refused).toBe(true);
+    expect(links()).toEqual([]);
+  });
+
+  it("leaves a link the user made with + Link to the two, both ways", async () => {
+    linkElsewhere("storm", "loki");
+    expect((await call("storm", "link_agent", { agent: "loki" })).text).toContain("Already linked to Loki");
     expect((await call("loki", "message_agent", { agent: "Storm", text: "Hi" })).refused).toBe(false);
-    expect((await call("storm", "link_agent", { agent })).text).toContain("Already linked to Loki");
+  });
+
+  it("gives no id of an agent of another canvas in a refusal, whatever the name fits", async () => {
+    await create("fury-2", "w2", "Fury", { decider: true });
+    await create("twin-a", "w2", "Twin");
+    await create("twin-b", "w3", "Twin");
+    run("fury-2", "twin-a", "twin-b");
+    for (const agent of ["Fury", "Twin", "twin"]) {
+      const refused = await call("storm", "link_agent", { agent });
+      expect(refused.refused).toBe(true);
+      for (const id of ["fury", "fury-2", "twin-a", "twin-b", "loki", "hulk"]) expect(givesId(refused.text, id), `${agent}: ${id}`).toBe(false);
+    }
+    expect(links()).toEqual([]);
+    for (const id of ["fury-2", "twin-a", "twin-b"]) nodesStore.getState().close(id);
+  });
+});
+
+describe("link_agent to another tab of its project", () => {
+  it.each([
+    ["its id", "rogue"],
+    ["its dummyplane:// link", "dummyplane://terminal/rogue"],
+  ])("links by %s, tells the other, and tells the user with an Undo", async (_how, agent) => {
+    vi.mocked(ptySendText).mockClear();
+    const linked = await call("storm", "link_agent", { agent });
+    expect(linked).toEqual({ text: expect.stringContaining('Linked to Rogue, an agent of the tab "Review" of your project'), refused: false });
+    expect(typed()).toEqual([expect.stringMatching(/^rogue: \[dummyPlane\] Storm \(.*\), an agent of the tab "Main" of your project, linked itself to you/)]);
+    expect(givesId(typed()[0].slice("rogue: ".length), "storm")).toBe(false);
+    const [change] = vi.mocked(agentChanged).mock.calls[0];
+    expect(change).toMatchObject({ agentId: "storm", workspaceId: "w1", text: { who: "Storm", what: "Rogue", did: "linked itself to it, in Review" } });
+    expect((await call("rogue", "message_agent", { agent: "Storm", text: "Hi" })).refused).toBe(false);
+    expect((await call("storm", "link_agent", { agent })).text).toContain("Already linked to Rogue");
     expect(links()).toHaveLength(1);
     expect(change.undo!()).toEqual({ done: true });
     expect(links()).toEqual([]);
   });
 
-  it("is a chat's to call too, for a terminal", async () => {
-    expect((await call("loki", "link_agent", { agent: "Storm" })).text).toContain('Linked to Storm, an agent of the project "example-web"');
-    expect(typed()).toEqual([expect.stringMatching(/^storm: \[dummyPlane\] Loki \(.*\), an agent of the project "example-api", linked itself to you/)]);
-  });
-
-  it("refuses a name two agents elsewhere have, without giving their ids", async () => {
-    await create("loki-2", "w2", "Loki");
-    run("loki-2");
-    const refused = await call("storm", "link_agent", { agent: "Loki" });
-    expect(refused).toEqual({ text: expect.stringContaining("2 agents of other tabs or projects"), refused: true });
-    expect(refused.text).not.toContain("loki-2");
-    nodesStore.getState().close("loki-2");
-    terminalStatusStore.getState().remove("loki-2");
-    // The other closed since: the name is one agent's again.
-    expect((await call("storm", "link_agent", { agent: "Loki" })).refused).toBe(false);
-  });
-
-  it.each([
-    ["a Decider", "fury"],
-    ["a plain shell", "sh"],
-    ["a Fleet", "chef"],
-  ])("never links to %s", async (_what, agent) => {
-    expect((await call("storm", "link_agent", { agent })).refused).toBe(true);
+  it("is refused by a bare name, as one of this canvas's", async () => {
+    const refused = await call("storm", "link_agent", { agent: "Rogue" });
+    expect(refused).toEqual({ text: expect.stringContaining('No agent "Rogue" on your canvas'), refused: true });
+    expect(refused.text).toContain("by its dummyplane:// link or its id only");
+    expect(givesId(refused.text, "rogue")).toBe(false);
     expect(links()).toEqual([]);
   });
 
+  it("is a chat's to call too, for a terminal", async () => {
+    await create("vision", "w2", "Vision", { engine: { threadId: "t-vision", model: "m" } });
+    run("vision");
+    // Its own canvas is read: link_agent asks it.
+    rememberScene("w2", [{ ...createNodeElement("terminal", { x: 0, y: 0 }), id: "vision" }] as never, {} as never, {}, []);
+    vi.mocked(ptySendText).mockClear();
+    expect((await call("vision", "link_agent", { agent: "storm" })).text).toContain('Linked to Storm, an agent of the tab "Main" of your project');
+    expect(typed()).toEqual([expect.stringMatching(/^storm: \[dummyPlane\] Vision \(.*\), an agent of the tab "Review" of your project, linked itself to you/)]);
+    nodesStore.getState().close("vision");
+  });
+
+  it.each([
+    ["a Decider", "fury-3", { decider: true }],
+    ["a plain shell", "sh-3", { agent: "shell" }],
+  ])("never links to %s", async (_what, id, more) => {
+    await create(id, "w2", "Other", more);
+    run(id);
+    expect((await call("storm", "link_agent", { agent: id })).refused).toBe(true);
+    expect(links()).toEqual([]);
+    nodesStore.getState().close(id);
+  });
+
   it("does not link to one that takes no message now", async () => {
-    terminalStatusStore.getState().set("hulk", { state: "stopped" });
-    expect(await call("storm", "link_agent", { agent: "Hulk" })).toEqual({ text: expect.stringContaining('Hulk, in the project "example-api", takes no message now'), refused: true });
+    terminalStatusStore.getState().set("rogue", { state: "stopped" });
+    expect(await call("storm", "link_agent", { agent: "rogue" })).toEqual({ text: expect.stringContaining('Rogue, in the tab "Review" of your project, takes no message now'), refused: true });
     expect(links()).toEqual([]);
   });
 
