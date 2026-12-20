@@ -117,6 +117,11 @@ pub trait HookSink: Send + Sync + 'static {
     fn subagent(&self, node_id: &str, hook: SubagentHook);
     /// The node an MCP token was given to.
     fn mcp_node(&self, token: &str) -> Option<String>;
+    /// The node a chat of the engine is, for a call that came with the engine's key (`token`) and the chat's id
+    /// (`CHAT_HEADER`). None for any other key, or a chat no node was bound to.
+    fn mcp_chat_node(&self, _token: &str, _chat: &str) -> Option<String> {
+        None
+    }
     /// `tools/list` or `tools/call` for a node, answered by the interface.
     fn mcp_call(&self, node_id: &str, method: &str, params: Value) -> Result<Value, String>;
     /// A Codex turn ended in this thread (its notify's `thread-id`).
@@ -130,6 +135,9 @@ pub trait HookSink: Send + Sync + 'static {
 /// The header that carries the token for callers given it through a curl
 /// config file, so it never shows on a command line.
 pub const TOKEN_HEADER: &str = "X-dummyPlane-Token";
+
+/// The header with which the engine's tool bridge says which chat a call comes from.
+pub const CHAT_HEADER: &str = "X-dummyPlane-Chat";
 
 pub struct HookServer {
     pub port: u16,
@@ -791,15 +799,29 @@ fn answer_mcp(mut request: Request, sink: &dyn HookSink) {
     let _ = request.respond(response);
 }
 
-/// The token names the calling node (401 first, like the hooks' 403).
-fn mcp_response(request: &mut Request, sink: &dyn HookSink) -> (u16, Option<Value>) {
-    let header = request
+/// The value of the request's header `name`.
+fn header_value(request: &Request, name: &'static str) -> Option<String> {
+    request
         .headers()
         .iter()
-        .find(|header| header.field.equiv("Authorization"))
-        .map(|header| header.value.as_str().to_string());
-    let Some(node_id) = mcp::bearer(header.as_deref()).and_then(|token| sink.mcp_node(token))
-    else {
+        .find(|header| header.field.equiv(name))
+        .map(|header| header.value.as_str().to_string())
+}
+
+/// The token names the calling node (401 first, like the hooks' 403). The engine's key does it with the chat
+/// the call says it comes from: a node's own token is tried first, and the chat is read for no other.
+fn mcp_response(request: &mut Request, sink: &dyn HookSink) -> (u16, Option<Value>) {
+    let header = header_value(request, "Authorization");
+    let chat = header_value(request, CHAT_HEADER);
+    let node = mcp::bearer(header.as_deref()).and_then(|token| {
+        sink.mcp_node(token).or_else(|| {
+            chat.as_deref()
+                .map(str::trim)
+                .filter(|chat| !chat.is_empty())
+                .and_then(|chat| sink.mcp_chat_node(token, chat))
+        })
+    });
+    let Some(node_id) = node else {
         return (401, None);
     };
     if *request.method() != Method::Post {
@@ -920,6 +942,7 @@ mod tests {
         subagents: Mutex<Vec<(String, SubagentHook)>>,
         statuses: Mutex<Vec<(String, serde_json::Value)>>,
         tokens: mcp::Tokens,
+        chats: crate::agents::engine::ChatBindings,
     }
 
     impl TestSink {
@@ -929,6 +952,7 @@ mod tests {
                 subagents: Mutex::new(Vec::new()),
                 statuses: Mutex::new(Vec::new()),
                 tokens: mcp::Tokens::default(),
+                chats: crate::agents::engine::ChatBindings::default(),
             }
         }
     }
@@ -947,6 +971,9 @@ mod tests {
             self.tokens
                 .node(token)
                 .or_else(|| token.strip_prefix("tok-").map(str::to_string))
+        }
+        fn mcp_chat_node(&self, token: &str, chat: &str) -> Option<String> {
+            self.chats.node_for(token, chat)
         }
         fn status(&self, node_id: &str, status: serde_json::Value) {
             assert_ne!(node_id, "boom", "a sink that panics");
@@ -1671,6 +1698,51 @@ mod tests {
         );
         let json: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(json["error"]["message"], "dummyPlane is not responding");
+    }
+
+    /// The engine's key and the chat a call says it comes from act as the node the chat is bound to; any other
+    /// call behaves as before.
+    #[test]
+    fn serves_mcp_to_the_node_a_chat_of_the_engine_is_bound_to() {
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        sink.chats.set_key(Some("engine-key".into()));
+        sink.chats.bind("n7", "thread-a");
+        let server = start(Arc::clone(&sink)).unwrap();
+        let call = br#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"etape"}}"#;
+        let engine = |chat: &[(&'static str, &'static str)], key: &'static str| {
+            let bearer = format!("Bearer {key}");
+            let mut headers = vec![("Authorization", bearer.as_str())];
+            headers.extend_from_slice(chat);
+            exchange(server.port, "POST", "/mcp", &headers, call)
+        };
+
+        // The engine's key and a bound chat: the chat's node.
+        let (status, body) = engine(&[(CHAT_HEADER, "thread-a")], "engine-key");
+        assert_eq!(status, 200);
+        let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(json["result"]["node"], "n7");
+        // The header's name is read in any case, and its value without the spaces around it.
+        let (status, _) = engine(&[("x-dummyplane-chat", "  thread-a ")], "engine-key");
+        assert_eq!(status, 200);
+        // A chat nobody bound, no chat, an empty chat: refused.
+        assert_eq!(engine(&[(CHAT_HEADER, "thread-z")], "engine-key").0, 401);
+        assert_eq!(engine(&[], "engine-key").0, 401);
+        assert_eq!(engine(&[(CHAT_HEADER, "")], "engine-key").0, 401);
+        // A bound chat with another key: refused.
+        assert_eq!(engine(&[(CHAT_HEADER, "thread-a")], "other-key").0, 401);
+        // A node's own token still works, with a chat header or without: the header is not read for it.
+        let (status, body) = engine(&[], "tok-n1");
+        assert_eq!(status, 200);
+        let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(json["result"]["node"], "n1");
+        let (status, body) = engine(&[(CHAT_HEADER, "thread-a")], "tok-n1");
+        assert_eq!(status, 200);
+        let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(json["result"]["node"], "n1");
+        // The chat unbound: refused again.
+        sink.chats.unbind("n7");
+        assert_eq!(engine(&[(CHAT_HEADER, "thread-a")], "engine-key").0, 401);
     }
 
     #[test]

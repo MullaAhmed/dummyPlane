@@ -82,7 +82,8 @@ export function accountChange(payload: TerminalPayload, accountId: string | unde
 /** Whether the running terminal's next launch reads other settings than its process started with, its lists included. */
 export function launchDiffers(nodeId: string): boolean {
   const session = sessionNow(nodeId);
-  if (!session || !isRunning(nodeId)) return false;
+  // A chat's process is the engine's: no launch of its own to tell apart from its settings.
+  if (!session || session.engine || !isRunning(nodeId)) return false;
   const { launched } = session;
   return (launched !== undefined && !sameLaunch(launched, launchSettingsOf(session))) || startedChoiceDiffers(nodeId, session.extensions, session.extras);
 }

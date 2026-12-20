@@ -243,6 +243,13 @@ describe("the launch block of every CLI", () => {
     expect(canResume({ ...of("shell"), sessionId: SESSION })).toBe(false);
   });
 
+  it("takes up no conversation of a chat run by the engine: its thread is the engine's, whatever else the node holds", () => {
+    const chat = of("claude", { sessionId: SESSION, engine: { threadId: "t1", model: "m1" } });
+    expect(canResume(chat)).toBe(false);
+    expect(relaunchMode(chat)).toBe("new");
+    expect(canResume({ ...chat, engine: undefined })).toBe(true);
+  });
+
   it("says a launch was an agent's (spawn_agent, a team, a Fleet or a Manager), never a person's", () => {
     expect(buildSpawnSpec(of("gemini"), "new").launch).not.toHaveProperty("byAgent");
     expect(buildSpawnSpec(of("gemini", { spawnedBy: "batman" }), "new").launch).toHaveProperty("byAgent", true);

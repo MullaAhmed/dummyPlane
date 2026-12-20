@@ -54,10 +54,17 @@ function groupOfCurrent(ctx: CommandContext): SceneGroup | null {
 function factsOf(ctx: CommandContext): AgentFacts | null {
   const payload = payloadOf(ctx);
   if (!payload || !ctx.terminalId) return null;
-  return { agent: payload.agent, running: isRunning(ctx.terminalId), activity: agentActivityStore.getState().activities[ctx.terminalId]?.activity };
+  return {
+    agent: payload.agent,
+    running: isRunning(ctx.terminalId),
+    activity: agentActivityStore.getState().activities[ctx.terminalId]?.activity,
+    ...(payload.engine ? { chat: true } : {}),
+  };
 }
 
 const hasTerminal = (ctx: CommandContext) => payloadOf(ctx) !== undefined;
+/** A terminal with a process and a screen of its own: a chat run by the engine has neither to restart, shrink or copy from. */
+const hasProcess = (ctx: CommandContext) => hasTerminal(ctx) && payloadOf(ctx)?.engine === undefined;
 /** The terminal's CLI takes its conversation up again by choice (./nodes/terminal/resumes.ts, from the capability table). */
 const resumable = (ctx: CommandContext) => {
   const payload = payloadOf(ctx);
@@ -152,7 +159,7 @@ export const CURRENT: readonly Command[] = [
   command("terminal.relaunch", {
     section: terminalSection,
     icon: "restart",
-    available: hasTerminal,
+    available: hasProcess,
     disabled: whileRestarting,
     // A CLI that holds a conversation it can resume takes it up again, the others start anew. Not a second time while one is under way.
     run: (ctx) => {
@@ -202,7 +209,7 @@ export const CURRENT: readonly Command[] = [
     section: terminalSection,
     icon: "stop",
     tone: "danger",
-    available: (ctx) => hasTerminal(ctx) && isRunning(terminalId(ctx)),
+    available: (ctx) => hasProcess(ctx) && isRunning(terminalId(ctx)),
     unavailable: () => catalog().reasons.notRunning,
     run: (ctx) => stopTerminal(terminalId(ctx)),
   }),
@@ -231,7 +238,7 @@ export const CURRENT: readonly Command[] = [
   command("terminal.minimize", {
     section: terminalSection,
     icon: "minimize",
-    available: (ctx) => payloadOf(ctx)?.minimized !== true && hasTerminal(ctx),
+    available: (ctx) => payloadOf(ctx)?.minimized !== true && hasProcess(ctx),
     run: (ctx) => {
       minimizeTerminal(terminalId(ctx));
     },
@@ -270,7 +277,7 @@ export const CURRENT: readonly Command[] = [
   }),
   command("terminal.copy", {
     section: terminalSection,
-    available: hasTerminal,
+    available: hasProcess,
     disabled: (ctx) => (terminalSelection(terminalId(ctx)) ? null : catalog().reasons.noSelection),
     run: async (ctx) => {
       await navigator.clipboard.writeText(terminalSelection(terminalId(ctx)));
@@ -278,7 +285,7 @@ export const CURRENT: readonly Command[] = [
   }),
   command("terminal.paste", {
     section: terminalSection,
-    available: hasTerminal,
+    available: hasProcess,
     run: async (ctx) => {
       const data = await readClipboard();
       // An image (and no text) goes in as Ctrl+V sends it: saved, its path pasted (imagePaste.ts).

@@ -129,6 +129,8 @@ export function newConversation(agent: AgentId): Partial<TerminalPayload> {
 
 /** A conversation it can take up again: its CLI resumes one, and the terminal holds its id (given at start, or learnt). */
 export function canResume(payload: TerminalPayload): boolean {
+  // A chat's conversation is the engine's thread: no process to resume, so it stays out of every offer that gates on this.
+  if (payload.engine) return false;
   return can(payload.agent, "resume") && Boolean(payload.sessionId);
 }
 

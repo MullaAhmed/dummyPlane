@@ -20,8 +20,22 @@ import { layoutTerminal, xtermOf } from "./registry";
 import { keepTerminalWheel } from "./terminalWheel";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
+import { ChatNode } from "./ChatNode";
 
 export function TerminalNode({ nodeId }: { nodeId: string }) {
+  const chat = useNodes((s) => terminalOf(s.nodes[nodeId])?.engine !== undefined);
+  // A chat run by the engine is drawn as its conversation: no xterm is made for it, so no PTY ever starts (`useTerminalHost`).
+  return chat ? <ChatTerminal nodeId={nodeId} /> : <XtermNode nodeId={nodeId} />;
+}
+
+function ChatTerminal({ nodeId }: { nodeId: string }) {
+  const payload = useNodes((s) => terminalOf(s.nodes[nodeId]));
+  const t = useMessages(nodesMessages).terminal;
+  return payload ? <ChatNode nodeId={nodeId} payload={payload} /> : <MissingNode text={t.notFound} />;
+}
+
+/** A terminal with its process: the xterm, its header and foot, its cards. */
+function XtermNode({ nodeId }: { nodeId: string }) {
   const payload = useNodes((s) => terminalOf(s.nodes[nodeId]));
   const status = useTerminalStatus(nodeId);
   const activity = useActivity(nodeId);

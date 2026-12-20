@@ -300,3 +300,15 @@ describe("the folders a terminal is granted (--add-dir)", () => {
     expect(readTerminalPayload(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
   });
 });
+
+describe("a chat run by the engine", () => {
+  const stored = { title: "t", name: "Batman", agent: "claude", cwd: "C:/api", shell: "default", command: "" };
+
+  it("keeps a valid engine block, and drops one without its thread or its model", () => {
+    expect(readTerminalPayload({ ...stored, engine: { threadId: "t1", model: "m1" } })?.engine).toEqual({ threadId: "t1", model: "m1" });
+    expect(readTerminalPayload({ ...stored, engine: { model: "m1" } })).not.toHaveProperty("engine");
+    expect(readTerminalPayload({ ...stored, engine: { threadId: "t1" } })).not.toHaveProperty("engine");
+    expect(readTerminalPayload({ ...stored, engine: { threadId: "", model: "m1" } })).not.toHaveProperty("engine");
+    expect(readTerminalPayload({ ...stored, engine: "t1" })).not.toHaveProperty("engine");
+  });
+});

@@ -22,8 +22,10 @@ it("loads nothing from the network and runs no injected script", () => {
   expect(csp["object-src"]).toEqual(["'none'"]);
   const remote = Object.values(csp)
     .flat()
-    .filter((source) => /^(https?|wss?):/.test(source) && source !== "http://ipc.localhost");
+    // The loopback ports the engine listens on are not the network: it runs on this machine.
+    .filter((source) => /^(https?|wss?):/.test(source) && source !== "http://ipc.localhost" && !/^(http|ws):\/\/127\.0\.0\.1:\*$/.test(source));
   expect(remote).toEqual([]);
+  expect(csp["connect-src"]).toEqual(expect.arrayContaining(["http://127.0.0.1:*", "ws://127.0.0.1:*"]));
 });
 
 it("keeps index.html free of inline scripts, which the policy would block", () => {
