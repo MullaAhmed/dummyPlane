@@ -75,8 +75,12 @@ export function launchArg(value: string): string {
 /**
  * The engine's settings for dummyPlane: no chat continues by itself after an engine restart (dummyPlane restores its
  * own), chats can be put in groups (the engine keeps that off otherwise), no model is asked to guess the next message
- * after each turn (nothing shows it, and it uses the subscription), dummyPlane's tools reach every chat through the
- * stdio bridge, and its chats start with the settings file that lets those tools run unasked. The bridge's key is marked sensitive: the engine keeps it out of what it shows.
+ * after each turn (nothing shows it, and it uses the subscription), no agent has the engine's browser until the person
+ * turns it on for a project (its tools ask nobody: seen to read a local page, send a file of this PC and read a
+ * signed-in page), no agent reports to the engine's makers, and the engine removes no worktree by itself (the app's own
+ * page does, at the person's click). dummyPlane's tools reach every chat through the stdio bridge, and its chats start
+ * with the settings file that lets those tools run unasked. The bridge's key is marked sensitive: the engine keeps it
+ * out of what it shows.
  */
 export function engineSettings(info: EngineInfo) {
   return {
@@ -84,6 +88,9 @@ export function engineSettings(info: EngineInfo) {
       continueThreadsAfterServerUpdate: false,
       threadGroupsEnabled: true,
       promptSuggestionsEnabled: false,
+      enableAgentBrowserAccess: false,
+      agentFeedback: { mode: "off" },
+      worktreeCleanup: { mode: "off" },
       mcpServers: {
         dummyplane: {
           enabled: true,

@@ -54,6 +54,19 @@ describe("what the agent waits on the person for", () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
+  // Ours: the shape the real engine sends for a question of dummyPlane's delete guard (2026-12-20).
+  it("says why an approval is asked, and marks the guard's own as the person's alone", () => {
+    const because = (id: string, reason: string) => ({ ...promptItem(id, "rm -rf ../other"), reason });
+    const { approvals } = pendingRequests(
+      thread([asked("r-guard", "command"), asked("r-why", "command"), asked("r-plain", "command")], [because("r-guard", "[dummyPlane-guard] It leaves the folder"), because("r-why", "A rule asks"), promptItem("r-plain", "ls")]),
+    );
+    expect(approvals.map(({ requestId, reason, guarded }) => [requestId, reason, guarded])).toEqual([
+      ["r-guard", "It leaves the folder", true],
+      ["r-why", "A rule asks", undefined],
+      ["r-plain", undefined, undefined],
+    ]);
+  });
+
   it("declines every pending approval before a message is sent", async () => {
     let answer: (value: boolean) => void = () => {};
     const first = new Promise<boolean>((resolve) => (answer = resolve));
