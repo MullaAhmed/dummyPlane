@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
 
+use super::claude_shape;
 use super::delete_guard::GUARDED_TOOLS;
 use super::hooks_server::{ASKED_TOOLS, manager_hook_url, valid_node_id};
 use crate::process::{hide_window, output_within};
@@ -356,6 +357,45 @@ fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
     }
 }
 
+/// Leaves out of `settings` what Claude would pass the whole file over for, the delete guard's hooks with it
+/// (`claude_shape`), and answers where each stood. The app's own hooks and denies are set aside: they never go.
+pub fn keep_what_claude_takes(settings: &mut Value) -> Vec<String> {
+    let hooks = settings.as_object_mut().and_then(|all| all.remove("hooks"));
+    let ours: Vec<Value> = settings["permissions"]["deny"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|rule| {
+            rule.as_str().is_some_and(|rule| {
+                READ_ONLY_DENIED.contains(&rule) || MISSION_DENIES.contains(&rule)
+            })
+        })
+        .cloned()
+        .collect();
+    let left = claude_shape::sifted(settings);
+    for rule in ours {
+        let deny = &mut settings["permissions"]["deny"];
+        if !deny.is_array() {
+            *deny = json!([]);
+        }
+        if let Some(deny) = deny.as_array_mut().filter(|deny| !deny.contains(&rule)) {
+            deny.push(rule);
+        }
+    }
+    if let Some(hooks) = hooks {
+        settings["hooks"] = hooks;
+    }
+    // A place holds words somebody else wrote: cleaned before they go in a log line.
+    let cleaned = |place: String| -> String {
+        place
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(120)
+            .collect()
+    };
+    left.into_iter().map(cleaned).collect()
+}
+
 /// `2.1.353 (Claude Code)`.
 fn version_in(printed: &str) -> Option<Version> {
     let mut parts = printed.split_whitespace().next()?.split('.');
@@ -440,6 +480,9 @@ pub fn write_with(
             Err(err) => log::warn!("status line of {node_id} not written: {err}"),
         }
     }
+    for place in keep_what_claude_takes(&mut settings) {
+        log::warn!("settings of {node_id}: {place} left out, or Claude would pass over the file");
+    }
     std::fs::write(&path, serde_json::to_vec_pretty(&settings)?)?;
     Ok(path)
 }
@@ -467,6 +510,7 @@ pub fn clear(dir: &Path) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::extensions::{ExtensionChoice, Places, settings_patch};
     use super::*;
 
     const URL: &str = "http://127.0.0.1:4242/hook/claude/n1?t=tok";
@@ -620,6 +664,97 @@ mod tests {
             };
             let dir = Path::new(&dir);
             write_with(dir, node, URL, Role::Agent, None, grants, None, None).unwrap();
+        }
+        // A project full of values Claude does not take, read as a launch reads it: its status line and its choices.
+        let dir = Path::new(&dir);
+        let project = dir.join("project");
+        std::fs::create_dir_all(project.join(".claude")).unwrap();
+        let odd = json!({
+            "statusLine": { "type": "command", "command": "echo", "padding": null, "refreshInterval": "x" },
+            "skillOverrides": { "notes": true, "other": "sometimes" },
+        });
+        std::fs::write(
+            project.join(".claude").join("settings.json"),
+            odd.to_string(),
+        )
+        .unwrap();
+        let places = Places::of(&project, Some(&dir.join("profile"))).unwrap();
+        let choice = ExtensionChoice {
+            skills_off: vec!["commit".into()],
+            ..ExtensionChoice::default()
+        };
+        let patch = settings_patch(&choice, &places);
+        let status = StatusLine {
+            script: dir.join("statusline.sh"),
+            url: STATUS_URL.into(),
+            config: dir.join("curl.cfg"),
+            bash: PathBuf::from("bash"),
+            user: status_line_for(&project, None),
+        };
+        let grants = Grants {
+            claude: Some((2, 1, 353)),
+            ..Grants::default()
+        };
+        let status = Some(&status);
+        write_with(
+            dir,
+            "odd",
+            URL,
+            Role::Agent,
+            status,
+            grants,
+            patch.as_ref(),
+            None,
+        )
+        .unwrap();
+    }
+
+    /// Values Claude does not take, as a project's files may hold them, beside what the app writes.
+    #[test]
+    fn what_claude_would_pass_the_file_over_for_is_left_out() {
+        let mut settings = guarded(Role::Fleet, Some((2, 1, 353)), false);
+        let hooks = settings["hooks"].clone();
+        let deny = settings["permissions"]["deny"].clone();
+        settings["permissions"]["allow"] = json!(["mcp__dummyplane", 7]);
+        settings["skillOverrides"] = json!({ "a": true, "b": "off" });
+        settings["enabledPlugins"] = json!("text");
+        settings["outputStyle"] = json!(5);
+        settings["notASetting"] = json!(1);
+        settings["statusLine"] =
+            json!({ "type": "command", "command": "x", "padding": null, "refreshInterval": "x" });
+        let left = keep_what_claude_takes(&mut settings);
+        assert_eq!(settings["hooks"], hooks);
+        assert_eq!(settings["permissions"]["deny"], deny);
+        assert_eq!(settings["permissions"]["allow"], json!(["mcp__dummyplane"]));
+        assert_eq!(settings["skillOverrides"], json!({ "b": "off" }));
+        for gone in ["enabledPlugins", "outputStyle", "notASetting"] {
+            assert!(settings.get(gone).is_none(), "{gone}");
+        }
+        assert_eq!(
+            settings["statusLine"],
+            json!({ "type": "command", "command": "x" })
+        );
+        assert!(
+            left.iter().any(|place| place == "skillOverrides.a"),
+            "{left:?}"
+        );
+
+        // Its words are cleaned before anyone reads them.
+        settings["skillOverrides"] = json!({ "a\u{1b}[31m\nb": true });
+        let left = keep_what_claude_takes(&mut settings);
+        assert!(!left.concat().chars().any(char::is_control), "{left:?}");
+    }
+
+    #[test]
+    fn what_the_app_writes_itself_passes_whole() {
+        for role in [Role::Agent, Role::Fleet, Role::Manager] {
+            for claude in [Some((2, 1, 353)), Some((2, 1, 294)), None] {
+                let mut settings = guarded(role, claude, false);
+                settings["theme"] = json!("custom:dummyplane");
+                let written = settings.clone();
+                assert_eq!(keep_what_claude_takes(&mut settings), Vec::<String>::new());
+                assert_eq!(settings, written, "{role:?} {claude:?}");
+            }
         }
     }
 
