@@ -3,7 +3,7 @@ import { agentsMessages } from "./messages";
 
 /**
  * A pantheon is a themed set of names (DC, Marvel…): each group draws its
- * agents' names from its own. The first ones were mythologies.
+ * agents' names from its own, and no other. The first ones were mythologies.
  */
 export type PantheonId = "dc" | "marvel" | "throne-of-glass" | "star-wars" | "lord-of-the-rings";
 
@@ -20,35 +20,35 @@ export const PANTHEONS: readonly Pantheon[] = [
     get label() {
       return messages(agentsMessages).pantheons.dc;
     },
-    names: ["Batman", "Superman", "Aquaman", "Flash", "Cyborg", "Robin", "Batgirl", "Nightwing", "Zatanna", "Raven", "Starfire", "Shazam", "Supergirl", "Hawkgirl", "Catwoman", "Joker"],
+    names: ["Batman", "Superman", "Aquaman", "Flash", "Cyborg", "Robin", "Batgirl", "Nightwing", "Zatanna", "Raven", "Starfire", "Shazam", "Supergirl", "Hawkgirl", "Catwoman", "Joker", "Wonderwoman", "Alfred", "Harley", "Constantine", "Deathstroke", "Darkseid", "Riddler", "Brainiac", "Sinestro", "Bizarro", "Oliver", "Firestorm", "Azrael", "Hippolyta", "Clayface", "Etrigan", "Steppenwolf", "Barbara", "Talia", "Blackfire", "Metallo", "Bluebeetle", "Beastboy", "Deadshot"],
   },
   {
     id: "marvel",
     get label() {
       return messages(agentsMessages).pantheons.marvel;
     },
-    names: ["Thor", "Hulk", "Loki", "Wolverine", "Storm", "Rogue", "Cyclops", "Ironman", "Deadpool", "Vision", "Groot", "Gamora", "Daredevil", "Hawkeye", "Wanda", "Spiderman"],
+    names: ["Thor", "Hulk", "Loki", "Wolverine", "Storm", "Rogue", "Cyclops", "Ironman", "Deadpool", "Vision", "Groot", "Gamora", "Daredevil", "Hawkeye", "Wanda", "Spiderman", "Thanos", "Ultron", "Magneto", "Quicksilver", "Heimdall", "Frigga", "Drax", "Moonknight", "Okoye", "Elektra", "Nightcrawler", "Psylocke", "Jarvis", "Sersi", "Juggernaut", "Medusa", "Valkyrie", "Galactus", "Mephisto", "Cerebro", "Kamala", "Rhodey", "Dormammu", "Sabretooth"],
   },
   {
     id: "throne-of-glass",
     get label() {
       return messages(agentsMessages).pantheons["throne-of-glass"];
     },
-    names: ["Celaena", "Aelin", "Rowan", "Dorian", "Chaol", "Manon", "Nehemia", "Lysandra", "Aedion", "Elide", "Fenrys", "Lorcan", "Yrene", "Nesryn", "Kaltain", "Abraxos"],
+    names: ["Celaena", "Aelin", "Rowan", "Dorian", "Chaol", "Manon", "Nehemia", "Lysandra", "Aedion", "Elide", "Fenrys", "Lorcan", "Yrene", "Nesryn", "Kaltain", "Abraxos", "Arobynn", "Perrington", "Maeve", "Georgina", "Sartaq", "Malakai", "Vaughan", "Connall", "Petrah", "Asterin", "Iskra", "Borte", "Falkan", "Ansel", "Ilias", "Darrow", "Hafiza", "Endymion", "Brannon", "Evangeline", "Arghun", "Ghislaine", "Blackbeak", "Murtaugh"],
   },
   {
     id: "star-wars",
     get label() {
       return messages(agentsMessages).pantheons["star-wars"];
     },
-    names: ["Luke", "Leia", "Han", "Yoda", "Chewbacca", "Anakin", "Ahsoka", "Padme", "Kenobi", "Rey", "Finn", "Lando", "Mando", "Grogu", "Maul", "Vader"],
+    names: ["Luke", "Leia", "Han", "Yoda", "Chewbacca", "Anakin", "Ahsoka", "Padme", "Kenobi", "Rey", "Finn", "Lando", "Mando", "Grogu", "Maul", "Vader", "Palpatine", "Dooku", "Tarkin", "Cassian", "Thrawn", "Sabine", "Ezra", "Yaddle", "Ackbar", "Mothma", "Aayla", "Quigon", "Greedo", "Jabba", "Phasma", "Snoke", "Bossk", "Gideon", "Ventress", "Wicket", "Chirrut", "Krennic", "Threepio", "Artoo"],
   },
   {
     id: "lord-of-the-rings",
     get label() {
       return messages(agentsMessages).pantheons["lord-of-the-rings"];
     },
-    names: ["Frodo", "Samwise", "Gandalf", "Aragorn", "Legolas", "Gimli", "Boromir", "Faramir", "Galadriel", "Elrond", "Arwen", "Eowyn", "Theoden", "Bilbo", "Pippin", "Eomer"],
+    names: ["Frodo", "Samwise", "Gandalf", "Aragorn", "Legolas", "Gimli", "Boromir", "Faramir", "Galadriel", "Elrond", "Arwen", "Eowyn", "Theoden", "Bilbo", "Pippin", "Eomer", "Sauron", "Eldarion", "Gollum", "Treebeard", "Radagast", "Lobelia", "Ungoliant", "Beorn", "Imrahil", "Thranduil", "Fingolfin", "Haldir", "Celeborn", "Glorfindel", "Denethor", "Shelob", "Isildur", "Elendil", "Luthien", "Gothmog", "Feanor", "Morgoth", "Goldberry", "Cirdan"],
   },
 ];
 
@@ -114,22 +114,15 @@ export function pantheonOfNames(names: readonly string[]): PantheonId | null {
 
 /**
  * The first name of the set that nobody has (`taken`: the agents alive or on the canvas in the project, and the
- * members of its running missions). Once the whole set is in use, the first free name of another set, in order, so
- * that no agent is named after one that is still there; "Batman 2", "Superman 2"… only when every set is in use.
+ * members of its running missions). Once the whole set is in use, "Batman 2", "Superman 2"…: never another set's
+ * name, so that a group's names agree with its own.
  */
 export function nextName(pantheon: string, taken: readonly string[]): string {
   const own = pantheonById(pantheon);
   const used = new Set(taken.map((name) => name.toLowerCase()));
   const stems = new Set(taken.map(stem));
-  const free = (names: readonly string[]) => names.find((name) => !stems.has(name.toLowerCase()));
-  const first = free(own.names);
+  const first = own.names.find((name) => !stems.has(name.toLowerCase()));
   if (first) return first;
-  // The sets after its own, wrapping round to those before it.
-  const at = PANTHEONS.findIndex((p) => p.id === own.id);
-  for (let i = 1; i < PANTHEONS.length; i++) {
-    const other = free(PANTHEONS[(at + i) % PANTHEONS.length].names);
-    if (other) return other;
-  }
   for (let round = 2; ; round++) {
     for (const name of own.names) {
       const candidate = `${name} ${round}`;
