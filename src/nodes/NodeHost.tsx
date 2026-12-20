@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, type CSSProperties } from "react";
+import { useStore } from "zustand";
 import type { NonDeleted, ExcalidrawEmbeddableElement } from "@excalidraw/excalidraw/element/types";
 import { useCanvas } from "@/canvas/canvasStore";
 import { nodeKindOf } from "@/canvas/nodeElement";
@@ -6,6 +7,8 @@ import { keepOutOfTabOrder } from "@/canvas/tabStops";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { CrashNotice } from "@/shell/CrashNotice";
 import { chromeZoom } from "./chromeZoom";
+import { FarCard } from "./far/FarCard";
+import { farStore } from "./far/farZoom";
 import { FileNode } from "./file/FileNode";
 import { KanbanNode } from "./kanban/KanbanNode";
 import { NoteNode } from "./note/NoteNode";
@@ -30,10 +33,15 @@ export const NodeHost = memo(function NodeHost({ element }: { element: NonDelete
   useEffect(() => (box.current && !active ? keepOutOfTabOrder(box.current) : undefined), [active]);
   // The zoom the chrome counter-scales by (`dp-chrome-text`): the wrapper draws no box, its children inherit the property.
   const zoom = useCanvas((s) => chromeZoom(s.view.zoom));
+  // Seen from afar, a terminal or a Fleet is its card, drawn over it; the node under it stays as it is (nodes/far).
+  const far = useStore(farStore, (s) => s.far);
+  const hidden = useCanvas((s) => isNodeHidden(s.frames, element.id));
+  const kind = nodeKindOf(element);
   return (
     <div ref={box} data-node-id={element.id} className="contents" style={{ "--dp-zoom": zoom } as CSSProperties}>
       <ErrorBoundary scope="node" fallback={(error, retry) => <CrashNotice error={error} retry={retry} compact />}>
         <NodeOfKind element={element} />
+        {far && !hidden && (kind === "terminal" || kind === "fleet") && <FarCard nodeId={element.id} />}
       </ErrorBoundary>
     </div>
   );

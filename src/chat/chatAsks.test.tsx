@@ -72,10 +72,18 @@ describe("leave the agent asks for", () => {
     expect(actions.answer).toHaveBeenCalledExactlyOnceWith("a1", "accept");
   });
 
+  it("makes No the easy answer too when the request's end is nowhere to read, and says so", async () => {
+    await body({ approvals: [{ ...approval, endMissing: true }] });
+    expect(all("[data-ask] button").map((each) => [each.textContent, each.getAttribute("data-variant")])).toEqual([["Deny", "default"], ["Allow", "outline"]]);
+    expect(host.querySelector("[data-ask]")?.textContent).toContain("Its end is missing");
+    expect(host.querySelector("[data-ask]")?.textContent).not.toContain("middle");
+  });
+
   it("names the hidden characters of the reason, as of the request", () => {
     const asked = { requestId: "a1", threadId: "t", requestKind: "command", supportsFeedback: false, prompt: "rm\u202e old", reason: "Clears\u200b a folder", guarded: true as const };
     expect(shownApproval(asked)).toMatchObject({ text: "rm⟨U+202E⟩ old", reason: "Clears⟨U+200B⟩ a folder", hidden: ["U+202E", "U+200B"], guarded: true });
     expect(shownApproval({ ...asked, reason: undefined, guarded: undefined })).not.toHaveProperty("reason");
+    expect(shownApproval({ ...asked, guarded: undefined, cut: true })).toMatchObject({ cut: false, endMissing: true });
   });
 
   it("says that a message sent now denies it, once there is one to send", async () => {

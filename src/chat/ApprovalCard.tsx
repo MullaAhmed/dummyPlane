@@ -10,21 +10,23 @@ import type { ChatActions, ShownApproval } from "./shown";
 
 /**
  * Leave the agent asks for: to run a command, change a file, or something else. An Allow is for what the person read:
- * what a screen cannot show of the request is said (`@/engine/approvalText`). Where dummyPlane's guard asks, the easy
- * answer is No: Deny is the filled button, in Allow's usual place, and Enter never presses Allow (the pointer or Space).
+ * what a screen cannot show of the request is said (`@/engine/approvalText`). Where dummyPlane's guard asks, or where the
+ * request's end is nowhere to read, the easy answer is No: Deny is the filled button, in Allow's usual place, Enter never
+ * presses Allow (the pointer or Space), and it is for this once.
  */
 export function ApprovalCard({ approval, more, answer }: { approval: ShownApproval; more: number; answer: ChatActions["answer"] }) {
   const t = useMessages(chatMessages).approval;
   const [sending, setSending] = useState(false);
+  const careful = approval.guarded === true || approval.endMissing === true;
   const allow = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const button = allow.current;
-    if (!button || !approval.guarded) return;
+    if (!button || !careful) return;
     // A native listener: on the canvas no key reaches React's own (`useNativeKeyDown`).
     const keepEnter = (event: KeyboardEvent) => event.key === "Enter" && event.preventDefault();
     button.addEventListener("keydown", keepEnter);
     return () => button.removeEventListener("keydown", keepEnter);
-  }, [approval.guarded]);
+  }, [careful]);
   const title = approval.kind === "file-change" ? t.fileChange : approval.kind === "command" ? t.command : t.other;
   const icon = approval.kind === "file-change" ? FilePen : approval.kind === "command" ? SquareTerminal : ShieldQuestion;
   // Taken, the buttons stay shut until the engine settles the request and the card goes; not taken, they open again.
@@ -37,8 +39,9 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
       () => setSending(false),
     );
   };
+  const warnings = [approval.hidden.length > 0 ? t.hidden(approval.hidden) : "", approval.cut ? t.cut : "", approval.endMissing ? t.endMissing : ""].filter(Boolean);
   const deny = (
-    <Button type="button" size="sm" variant={approval.guarded ? "default" : "outline"} disabled={sending} onClick={() => decide("decline")}>
+    <Button type="button" size="sm" variant={careful ? "default" : "outline"} disabled={sending} onClick={() => decide("decline")}>
       {t.deny}
     </Button>
   );
@@ -62,23 +65,23 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
           </span>
         </p>
       )}
-      {(approval.hidden.length > 0 || approval.cut) && (
+      {warnings.length > 0 && (
         <p className="flex items-start gap-1.5 text-xs leading-4 text-dp-text">
           <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-dp-wait" />
-          <span className="min-w-0 break-words">{[approval.hidden.length > 0 ? t.hidden(approval.hidden) : "", approval.cut ? t.cut : ""].filter(Boolean).join(". ")}</span>
+          <span className="min-w-0 break-words">{warnings.join(". ")}</span>
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {approval.guarded && deny}
-        <Button ref={allow} type="button" size="sm" variant={approval.guarded ? "outline" : "default"} disabled={sending} onClick={() => decide("accept")}>
+        {careful && deny}
+        <Button ref={allow} type="button" size="sm" variant={careful ? "outline" : "default"} disabled={sending} onClick={() => decide("accept")}>
           {t.allow}
         </Button>
-        {!approval.guarded && (
+        {!careful && (
           <HintedButton size="sm" variant="outline" hint={t.allowChatHint} hintSide="top" disabled={sending} onClick={() => decide("acceptForSession")}>
             {t.allowChat}
           </HintedButton>
         )}
-        {!approval.guarded && deny}
+        {!careful && deny}
         {sending && <Sending />}
       </div>
     </AskCard>

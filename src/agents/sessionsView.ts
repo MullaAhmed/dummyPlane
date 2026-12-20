@@ -113,6 +113,10 @@ function readNode(id: string, record: NodeRecord, input: Pick<SessionsInput, "st
   };
 }
 
+/** Whether the agent `id` asks for the person, as its row says: what the Agents panel counts under Waiting, for any other count of the same agents. */
+export const asksForPerson = (id: string, nodes: Readonly<Record<string, NodeRecord>>, input: Pick<SessionsInput, "statuses" | "activities">): boolean =>
+  isAgentNode(nodes[id]) && readNode(id, nodes[id], input).needsYou === true;
+
 const folded = (text: string) => text.toLocaleLowerCase();
 
 /** Each row and those under it: what the filters' figures count. */
