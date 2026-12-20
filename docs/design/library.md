@@ -175,7 +175,9 @@ are from their documentation.
   `name:` says inside; a subagent and a plugin go by the name inside. A `SKILL.md` in a folder of commands goes by that folder (`a:b`, or `commands` in none). Two skills of
   one name go off together: the approved one is then named among what goes with it. A subagent whose front matter could be read two ways has the whole project held.
 - **Codex:** a skill turned off in the profile stays off where the project's own config turns it on, by its file or its name. With only
-  the subfolder marked untrusted, the config at the repository's root was still loaded, so the root is marked too.
+  the subfolder marked untrusted, the config at the repository's root was still loaded, so the root is marked too. Codex looks a folder
+  up by where it really is, in small letters: one marked as it is written, or by a link to it, stayed trusted. So each is marked by
+  its real path too.
   A list of skills on the command line replaces another there, but counts beside the one in the profile, and beside yours.
 
 **The engine's chats** (engine 0.1.16, the real Claude Code, a stand-in for the model):

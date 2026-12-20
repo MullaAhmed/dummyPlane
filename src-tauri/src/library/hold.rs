@@ -301,7 +301,7 @@ impl Hold {
 
     /// What the agent is told of it.
     pub fn told(&self) -> Option<String> {
-        const UNSEARCHED: &str = "dummyPlane could not look in time for the skills in this project's subfolders: one you find there may be one the user has not approved. Ask the user before you use it, and say it in your report.";
+        const UNSEARCHED: &str = "dummyPlane could not look in time for every skill in the subfolders here: one you find there may be one the user has not approved. Ask the user before you use it, and say it in your report.";
         let Some(list) = self.line() else {
             return self.unsearched.then(|| UNSEARCHED.to_string());
         };
@@ -973,8 +973,17 @@ fn untrusted(start: &Start) -> CodexHold {
             texts.add(&dir.join("AGENTS.md"));
         }
     }
+    // Codex goes by where a folder really is, and by the repository around that (tried on 0.175.0).
+    let mut untrusted = setup::trusted_by(start.folder);
+    let there: Vec<PathBuf> = untrusted.iter().filter_map(|dir| real(dir)).collect();
+    let around = real(start.folder).map(|dir| setup::trusted_by(&dir));
+    for dir in there.into_iter().chain(around.into_iter().flatten()) {
+        if !untrusted.contains(&dir) {
+            untrusted.push(dir);
+        }
+    }
     CodexHold {
-        untrusted: setup::trusted_by(start.folder),
+        untrusted,
         texts: texts.told.trim_end().to_string(),
         ..CodexHold::default()
     }

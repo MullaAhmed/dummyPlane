@@ -44,16 +44,22 @@ pub enum Body {
 }
 
 /// The folders a name is looked for in: `folder`, then each one above it up to the repository's root. Only `folder` when
-/// it is in no repository.
+/// it is in no repository. A link to a folder inside one is in it: the programs go by where a folder really is.
 pub fn roots(folder: &Path) -> Vec<PathBuf> {
+    up_to_the_root(folder)
+        .or_else(|| up_to_the_root(&dunce::canonicalize(folder).ok()?))
+        .unwrap_or_else(|| vec![folder.to_path_buf()])
+}
+
+fn up_to_the_root(folder: &Path) -> Option<Vec<PathBuf>> {
     let mut found = Vec::new();
     for dir in folder.ancestors() {
         found.push(dir.to_path_buf());
         if dir.join(".git").exists() {
-            return found;
+            return Some(found);
         }
     }
-    vec![folder.to_path_buf()]
+    None
 }
 
 /// The project's folder of this kind, when it does not lead out of the project.
