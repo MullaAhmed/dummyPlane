@@ -78,17 +78,18 @@ function AskDialog({ project, open, onOpenChange, onConfirm }: { project: string
           event.preventDefault();
           no.current?.focus();
         }}
-        className="flex max-h-[85vh] flex-col sm:max-w-lg"
+        className="flex max-h-[85vh] flex-col sm:max-w-xl"
       >
         <DialogHeader>
           <DialogTitle>{t.title(project)}</DialogTitle>
-          <DialogDescription>{t.later}</DialogDescription>
         </DialogHeader>
         <ul className="min-h-0 list-disc space-y-1.5 overflow-y-auto pl-5 text-(length:--text-ui) leading-5 text-dp-text">
           {t.rules.map((rule) => (
             <li key={rule}>{rule}</li>
           ))}
         </ul>
+        {/* The rules first, then when it takes effect. */}
+        <DialogDescription>{t.later}</DialogDescription>
         <DialogFooter>
           <QuietButton ref={no} onClick={() => onOpenChange(false)}>
             {t.cancel}
