@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { wiredBoardsOf } from "@/agents/boardLinks";
 import { isClosedNode } from "@/agents/closedNode";
 import { hasSpawnedAtWork, markReported, unmarkReported } from "@/agents/spawnFamily";
 import { notify } from "@/mission/events";
@@ -11,11 +12,13 @@ import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore, type TerminalStatus } from "@/store/terminalStatus";
 import { forgetLimits, holdLimit } from "@/usage/limit";
 import { moveCard } from "./board";
-import { checkBoards, HELD_REST_MS } from "./boardWatch";
+import { checkBoards, HELD_REST_MS, STALE_REST_MS } from "./boardWatch";
 import { boardAgents, cardState } from "./carrierState";
+import { boardWritten, unwrittenWork } from "./unwritten";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { NEVER: "never" }, newElementWith: (e: object, fields: object) => ({ ...e, ...fields }) }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
+vi.mock("@/agents/boardLinks", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/agents/boardLinks")>()), wiredBoardsOf: vi.fn(() => []) }));
 vi.mock("@/agents/closedNode", () => ({ isClosedNode: vi.fn(() => false) }));
 vi.mock("@/agents/spawnFamily", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/agents/spawnFamily")>()), hasSpawnedAtWork: vi.fn(() => false) }));
 
@@ -206,5 +209,45 @@ describe("an agent closed with no report", () => {
     nodesStore.getState().update("b1", { cards: { ...board().cards, c1: card("c1", "Login", { agent: "Cyborg" }) } });
     checkBoards(NOW);
     expect(board().cards.c1.agentStatus).toBeUndefined();
+  });
+});
+
+describe("the word to an agent that worked and changed nothing on its board", () => {
+  const said = () => vi.mocked(notify).mock.calls.filter(([, line]) => line.includes("since you last changed your board"));
+  /** Batman works from `from` for `min` minutes, looked at on the clock's pace, then rests; answers when it stopped. */
+  const works = (from: number, min: number) => {
+    activity("batman", { activity: "working", since: from } as AgentActivity);
+    for (let at = from; at <= from + min * MINUTE; at += 15_000) checkBoards(at);
+    const end = from + min * MINUTE;
+    activity("batman", { activity: "idle", since: end } as AgentActivity);
+    return end;
+  };
+
+  beforeEach(() => {
+    unwrittenWork.clear();
+    vi.mocked(wiredBoardsOf).mockReturnValue([{ nodeId: "b1", board: board() }]);
+  });
+
+  it("is said once, after enough work and a short rest", () => {
+    const end = works(NOW, 4);
+    checkBoards(end + STALE_REST_MS - 1);
+    expect(said()).toHaveLength(0);
+    checkBoards(end + STALE_REST_MS);
+    expect(said()).toHaveLength(1);
+    expect(said()[0][0]).toBe("batman");
+    // Its answer is a few seconds of work: no second line.
+    checkBoards(works(end + 3 * MINUTE, 0.5) + STALE_REST_MS);
+    expect(said()).toHaveLength(1);
+  });
+
+  it("is not said after little work, after a change of a board, nor with none wired", () => {
+    checkBoards(works(NOW, 1) + STALE_REST_MS);
+    unwrittenWork.clear();
+    const changed = works(NOW + 10 * MINUTE, 4);
+    boardWritten("batman");
+    checkBoards(changed + STALE_REST_MS);
+    vi.mocked(wiredBoardsOf).mockReturnValue([]);
+    checkBoards(works(NOW + 20 * MINUTE, 4) + STALE_REST_MS);
+    expect(said()).toHaveLength(0);
   });
 });
