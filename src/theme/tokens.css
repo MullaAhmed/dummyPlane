@@ -167,7 +167,7 @@
   --dp-glass-tab-on: rgba(23,63,50,0.07);
   --dp-glass-field: rgba(23,63,50,0.04);
   --dp-glass-solid: #F3ECDD;
-  /* What opens over the page (menus, dialogs, the search) is opaque here (the user, 2026-12-20): the light pane turned
+  /* What opens over the page (menus, dialogs, the search, the Agents panel) is opaque here (the user, 2026-12-20): the light pane turned
      grey over a terminal, and grey-green over the page a dialog dims. */
   --dp-glass-over: var(--dp-glass-solid);
   --dp-glass-edge: rgba(23,63,50,0.12);
