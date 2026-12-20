@@ -19,9 +19,6 @@ export const shellMessages = defineMessages(
     },
     workingCount: {
       hint: "Agents working",
-      heading: "Working on this canvas",
-      none: "No agent is working",
-      under: (name: string) => `Sub-agent of ${name}`,
       // A count's name says its number first, as the count shows it (WCAG 2.5.3 label in name).
       name: agentsWorking,
     },

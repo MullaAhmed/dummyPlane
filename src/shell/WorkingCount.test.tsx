@@ -12,7 +12,7 @@ import { workspacesStore } from "@/store/workspaces";
 import { subagentNodesStore } from "@/nodes/subagent/store";
 import { WorkingCount } from "./WorkingCount";
 
-// Excalidraw does not load under Vitest (roughjs); the count only reaches it through a row's click.
+// Excalidraw does not load under Vitest (roughjs); the count only reaches it through the panel's state.
 vi.mock("@excalidraw/excalidraw", () => ({}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -92,23 +92,20 @@ it("counts the agents of the canvas on screen only", async () => {
   await bar.unmount();
 });
 
-it("lists the agents it counts and no other, a running sub-agent included, and leaves the panel shut", async () => {
+it("opens the Agents panel on everyone, and shuts it, counting a running sub-agent with its agent", async () => {
   await agent("ada", "working");
   await agent("bob", "idle");
-  await agent("cy", "working");
   canvasStore.getState().setNodeIds(["ada", "bob"]);
   subagentNodesStore.getState().upsert({ nodeId: "ada", agentId: "s1", agentType: "Explore", description: "Find it", state: "running" });
   subagentNodesStore.getState().upsert({ nodeId: "ada", agentId: "s2", agentType: "Plan", state: "done" });
+  agentsPanelStore.setState({ open: false, view: "projects", filter: "waiting" });
   const bar = await mount();
   expect(bar.count()!.textContent).toBe("2");
-  await act(async () => {
-    bar.count()!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
-  });
-  const rows = [...document.querySelectorAll("[data-working-row]")].map((row) => row.textContent);
-  expect(rows).toHaveLength(2);
-  expect(rows[0]).toContain("ada");
-  expect(rows[1]).toContain("Explore · Find it");
-  expect(rows[1]).toContain("Sub-agent of ada");
+  expect(bar.count()!.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => bar.count()!.click());
+  expect(agentsPanelStore.getState()).toMatchObject({ open: true, view: "agents", filter: "all" });
+  expect(bar.count()!.getAttribute("aria-expanded")).toBe("true");
+  await act(async () => bar.count()!.click());
   expect(agentsPanelStore.getState().open).toBe(false);
   await bar.unmount();
   subagentNodesStore.getState().forgetNode("ada");

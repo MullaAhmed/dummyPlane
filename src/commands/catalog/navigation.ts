@@ -4,6 +4,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { framesFromScene, hiddenNodeIds } from "@/canvas/groups";
 import { stepTerminal, terminalOrder } from "@/canvas/terminalOrder";
 import { fitScene, zoomTo } from "@/canvas/viewActions";
+import { agentsPanelStore, setAgentsPanel } from "@/agents/agentsPanelState";
 import { gitWindowStore, openGitWindow } from "@/git/gitWindowStore";
 import { currentWaitingAgents } from "@/agents/waitingAgents";
 import { focusCommandBar } from "@/shell/commandBarFocus";
@@ -15,6 +16,7 @@ import { inCodeWorkspace, openGoToLine } from "@/studio/GoToLine";
 import { inputOf, type Command, type CommandContext } from "../command";
 import { goToNextWaiting } from "../goToRun";
 import { command, sectionNamed } from "./define";
+import { catalog } from "./messages";
 import { openPalette } from "../paletteState";
 
 export const inProject = (ctx: CommandContext) => ctx.project;
@@ -49,6 +51,12 @@ export const NAVIGATION: readonly Command[] = [
   command("canvas.fit", { section: nav, available: inProject, run: (ctx) => fitScene(inputOf(ctx)) }),
   command("canvas.zoom100", { section: nav, available: inProject, run: () => zoomTo(1) }),
   command("commandBar.focus", { section: nav, available: inProject, run: () => void focusCommandBar() }),
+  command("agentsPanel.toggle", {
+    label: () => (agentsPanelStore.getState().open ? catalog().hideAgentsPanel : catalog().showAgentsPanel),
+    section: nav,
+    available: inProject,
+    run: () => setAgentsPanel(!agentsPanelStore.getState().open),
+  }),
   // The Memory tab, which holds the notes: its id is from when it held them alone.
   command("notes.open", { section: nav, available: inProject, run: () => openMemory() }),
   // The Suggestions inbox's button, from the keyboard: asks first, then opens the analyst agent.
