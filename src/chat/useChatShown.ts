@@ -13,12 +13,14 @@ import { turnsOf } from "@/engine/code/changes";
 import { chatPhase, emptyChat, pendingApprovals, queuedMessages, type ChatState } from "@/engine/reducer";
 import { readStill, wordsOf } from "@/engine/stillChat";
 import { shellStore } from "@/engine/roster";
+import { applyChoices, startWithout } from "@/engine/together/rechoose";
 import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
 import { openBeside } from "./beside/besideStore";
 import { closeCards } from "./closeCards";
 import { chatMessages } from "./messages";
+import { answerRefusal, useRefusal } from "./refusal";
 import type { ChatActions, ChatShown, LiveWords, RequestOutcome, ShownApproval } from "./shown";
 import { turnLines } from "./turnLines";
 
@@ -64,6 +66,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   // Read again at each drawing, so with the card and the conversation; the list's row is all there is before that one is read.
   const threadMode = useStore(shellStore, () => chatModeOf(nodeId));
   const modes = modesShown(threadMode, payload.engine?.next);
+  const refusal = useRefusal(nodeId);
   // After the letter itself is drawn: in a long chat, every message of the person's is drawn again for the first one.
   const writes = useDeferredValue(draft.trim() !== "" || files.length > 0);
   const facts = useMemo(() => {
@@ -83,7 +86,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
       errors: chat.errors,
     };
   }, [chat, threadId, writes]);
-  return { name, link, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", turnLines: lines, ...modes, ...facts };
+  return { name, link, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", turnLines: lines, refusal, ...modes, ...facts };
 }
 
 /** A stricter choice counts at once, whatever the engine still has; a looser one stands beside the one in force. */
@@ -105,6 +108,8 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       removeFile: (id) => removeFile(nodeId, id),
       stop: () => void stopChat(nodeId),
       setModel: (model) => void setChatModel(nodeId, model),
+      goOnWithout: () => answerRefusal(nodeId, startWithout),
+      tryPicksAgain: () => answerRefusal(nodeId, applyChoices),
       setMode: (mode) => {
         const t = messages(chatMessages).mode;
         setChatMode(nodeId, mode).then(
