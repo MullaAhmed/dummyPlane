@@ -56,3 +56,5 @@ export const SubAgent: Story = story(seed("mc-sub", "working", { name: "Thor", p
 export const Decider: Story = story(seed("mc-decider", "ready", { name: "Decider", payload: { title: "Decider", decider: true } }));
 /** Long name and line: both cut. */
 export const LongText: Story = story(seed("mc-long", "working", { name: "Nehemia the very thorough end-to-end tester", payload: { title: LONG_TEXT } }));
+/** A check of the project is off for it: a small mark, the whole line in its hint. */
+export const ACheckIsOff: Story = story(seed("mc-without", "working", { payload: { wentWithout: 'hook "PreToolUse (Bash)" (may refuse a call), skill "review"', withoutRefuses: true } }));

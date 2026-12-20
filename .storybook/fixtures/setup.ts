@@ -24,7 +24,7 @@ export const TEXTS: SetupText[] = [
 
 export const setupIpc = (waiting: SetupWaiting) => ({
   library_waiting: waiting,
-  library_texts: TEXTS,
+  library_texts: ({ id }: { id?: unknown }) => (id === REVIEW.id ? TEXTS : []),
   library_origin: { commit: { hash: "4f1c2d8", subject: "Lint each changed file", author: "Robin" }, uncommitted: 1 },
   library_approve: { status: "done", saved: true, now: waitingOf([]) },
   library_start_without: { status: "done", saved: true, now: waitingOf([]) },
