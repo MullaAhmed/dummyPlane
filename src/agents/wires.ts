@@ -460,8 +460,8 @@ function formOf(fromId: string, toId: string, startPoint: FixedPoint, endPoint: 
  * - a route goes round the nodes between its ends (`bestChannel`): its middle run takes the channel nearest the
  *   middle that crosses none, and when the facing sides cannot get by (a node right between two terminals of one
  *   column), the wire leaves and comes in by the same side, round the column's edge (`bestSides`);
- * - two runs that would lie on one another in one channel are drawn LANE apart, in the order that crosses neither
- *   (`lanesSpread`);
+ * - two runs that would lie on one another in one channel are drawn LANE apart, in the order that crosses neither, closer
+ *   where the channel is too narrow for them all (`lanesSpread`);
  * - a vertical tree's wires (`down`) keep their trunk out of the middle of the parent's bottom, round the layout's channels;
  * - a family's (`trunk`, `under`) are the opposite of a fan: one line out of the parent that each sub-agent's leaves;
  * - one that is not drawn (`isHiddenWire`) is routed alone, through the middle of its sides, and takes no place from the others.
@@ -625,14 +625,42 @@ interface Run {
   way: 1 | -1;
   /** Both its ends on one side: out to the channel and back. */
   around: boolean;
+  /** The frame both its ends stand in, which it stays inside of; null when there is none. */
+  home: string | null;
+}
+
+/**
+ * The free room across the channel the runs of `cluster` share, about `middle`: up to the nodes on each side of it, and
+ * to the edges of the frame when all of them stand in one. Null when there is none to speak of.
+ */
+function laneRoom(cluster: readonly Run[], middle: number, boxes: readonly ExcalidrawElement[]): [number, number] | null {
+  const { vertical, home } = cluster[0];
+  const along = cluster.flatMap((r) => [r.enter, r.leave]);
+  const [from, to] = [Math.min(...along), Math.max(...along)];
+  let [low, high] = [-Infinity, Infinity];
+  for (const box of boxes) {
+    const [near, far] = vertical ? [box.x, box.x + box.width] : [box.y, box.y + box.height];
+    if (box.type === "frame") {
+      if (box.id !== home || cluster.some((r) => r.home !== home)) continue;
+      [low, high] = [Math.max(low, near), Math.min(high, far)];
+      continue;
+    }
+    const [start, end] = vertical ? [box.y, box.y + box.height] : [box.x, box.x + box.width];
+    if (start >= to || end <= from) continue;
+    if (far <= middle) low = Math.max(low, far);
+    else if (near >= middle) high = Math.min(high, near);
+  }
+  return high - low > 2 * GAP ? [low + GAP, high - GAP] : null;
 }
 
 /**
  * The runs that would lie on one another in one channel drawn LANE apart, about where they were: ordered so that none
  * crosses another (across the channel's way, the run that turns up first and the one that turns down last stand
- * nearest its start; out and back by one side, the shorter span inside).
+ * nearest its start; out and back by one side, the shorter span inside). Where the channel has no room for that (the gap
+ * between two columns of a grid), they stand closer, so that none runs under the node beside it nor out of its frame:
+ * `boxes`, the scene's nodes and frames.
  */
-function lanesSpread(runs: Run[]) {
+function lanesSpread(runs: Run[], boxes: readonly ExcalidrawElement[]) {
   const span = (r: Run) => [Math.min(r.enter, r.leave), Math.max(r.enter, r.leave)];
   const shares = (a: Run, b: Run) => {
     const [a1, a2] = span(a);
@@ -652,7 +680,8 @@ function lanesSpread(runs: Run[]) {
         }
       }
     }
-    if (cluster.length < 2) continue;
+    // One alone keeps its channel, but for one that goes round its two nodes: the frame may end before it turns.
+    if (cluster.length < 2 && !(run.around && run.home)) continue;
     // Its order across the channel, from the side the wires come from.
     const key = (r: Run): [number, number] => {
       if (r.around) return [0, Math.abs(r.leave - r.enter)];
@@ -666,9 +695,13 @@ function lanesSpread(runs: Run[]) {
       return ka - kb || va - vb || (a.id < b.id ? -1 : 1);
     });
     const way = cluster[0].way;
-    const middle = cluster.reduce((sum, r) => sum + r.channel, 0) / cluster.length;
+    const wanted = cluster.reduce((sum, r) => sum + r.channel, 0) / cluster.length;
+    const [low, high] = laneRoom(cluster, wanted, boxes) ?? [-Infinity, Infinity];
+    const lane = Math.min(LANE, (high - low) / Math.max(sorted.length - 1, 1));
+    const half = (lane * (sorted.length - 1)) / 2;
+    const middle = Math.min(Math.max(wanted, low + half), high - half);
     sorted.forEach((r, i) => {
-      const offset = (i - (sorted.length - 1) / 2) * LANE * (r.around ? (way === 1 ? 1 : -1) : way);
+      const offset = (i - (sorted.length - 1) / 2) * lane * (r.around ? (way === 1 ? 1 : -1) : way);
       r.channel = middle + offset;
       if (r.vertical) {
         r.corners[1] = { ...r.corners[1], x: r.channel };
@@ -770,9 +803,10 @@ export function wireForms(elements: readonly ExcalidrawElement[]): Map<string, E
       leave: vertical ? end.y : end.x,
       way: (vertical ? corners[1].x >= start.x : corners[1].y >= start.y) ? 1 : -1,
       around: sides[0] === sides[1],
+      home: from.frameId !== null && from.frameId === to.frameId ? from.frameId : null,
     });
   }
-  lanesSpread(runs);
+  lanesSpread(runs, [...nodes, ...elements.filter((e) => !e.isDeleted && e.type === "frame")]);
   for (const [id, { plan, startPoint, endPoint, corners }] of ends) forms.set(id, formOf(plan.from.id, plan.to.id, startPoint, endPoint, corners[0], pointsFrom(corners)));
   return forms;
 }
