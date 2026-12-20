@@ -871,11 +871,17 @@ pub fn hooks_for(
             // The app's own add-on, for a Claude that knows add-ons with code (and one whose version cannot be read):
             // a project's code would stand above the guard. Without it the agent starts all the same.
             let version = claude_version_here();
+            // A change to the person's Claude setup, or to what the app loads into it, is theirs to allow.
+            let ask = places.as_ref().map(|places| {
+                let app = [state.hooks_dir.as_path(), state.skills_dir.as_path()];
+                claude_settings::own_rules(&places.config, &app)
+            });
+            let ask = ask.unwrap_or_default();
             let addon = places
                 .as_ref()
                 .filter(|_| version.is_none_or(|version| version >= guard_addon::SINCE))
                 .and_then(|places| {
-                    guard_addon::write(&state.hooks_dir, node_id, places, &[])
+                    guard_addon::write(&state.hooks_dir, node_id, places, &ask)
                         .inspect_err(|err| log::error!("add-on of {node_id} not written: {err}"))
                         .ok()
                 });
@@ -895,6 +901,7 @@ pub fn hooks_for(
                     linear,
                     addon: addon.is_some(),
                     left_out: left_out.as_deref().unwrap_or_default(),
+                    ask: &ask,
                     ..Default::default()
                 },
                 places.as_ref(),
@@ -914,6 +921,10 @@ pub fn hooks_for(
                 let mut unheard = lock(&state.unheard);
                 if unheard.watch(node_id, &launch.session_id, &config, line, loaded) {
                     say_unheard(app, node_id, None);
+                }
+                if places.as_ref().is_some_and(Places::person_turns_hooks_off) {
+                    unheard.off(node_id);
+                    say_unheard(app, node_id, Some(Why::HooksOff));
                 }
             }
             let mark = addon.as_ref().map(|addon| addon.loaded.clone());

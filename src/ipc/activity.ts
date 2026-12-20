@@ -36,8 +36,8 @@ export function onAgentBackground(handler: (event: BackgroundEvent) => void): Pr
   return listen<BackgroundEvent>("agent-background", (event) => handler(event.payload));
 }
 
-/** Mirrors Rust's `Why`: nothing heard from a Claude terminal, or the app's own add-on not loaded in it. */
-export type GuardFault = "unheard" | "noAddon";
+/** Mirrors Rust's `Why`: the person's hooks off, nothing heard from a Claude terminal, or the app's add-on not loaded. */
+export type GuardFault = "hooksOff" | "unheard" | "noAddon";
 
 /** Mirrors Rust's `UnheardEvent`: what is wrong with a Claude terminal's guard, or nothing any more (`why` null). */
 export interface UnheardEvent {

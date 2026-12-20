@@ -27,6 +27,8 @@ pub enum Session {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Why {
+    /// The person's own settings turn hooks off: the terminal was started without them.
+    HooksOff,
     /// Nothing heard: the settings file not taken, hooks off, or not sent.
     Unheard,
     /// The app's own add-on did not load: a project's add-on could stand above the guard.
@@ -79,6 +81,13 @@ impl Unheard {
             .is_some_and(|before| before.said.is_some())
     }
 
+    /// The Claude of `node`, just watched, was started with the person's hooks off.
+    pub fn off(&mut self, node: &str) {
+        if let Some(watched) = self.0.get_mut(node) {
+            watched.said = Some(Why::HooksOff);
+        }
+    }
+
     /// The terminal is gone. True when it was said to be unheard.
     pub fn forget(&mut self, node: &str) -> bool {
         self.0
@@ -116,6 +125,10 @@ impl Unheard {
     ) -> Vec<(String, Option<Why>)> {
         let mut changes = Vec::new();
         for (node, watched) in &mut self.0 {
+            // Said as it started, and so for its whole life.
+            if watched.said == Some(Why::HooksOff) {
+                continue;
+            }
             let Some(session) = record(&watched.config, &watched.session) else {
                 // Not up yet, or gone: nothing is said of it.
                 watched.up_since = None;
@@ -294,6 +307,19 @@ mod tests {
         assert!(unheard.watch(NODE, "s", Path::new("/config"), true, None));
         assert!(unheard.said().is_empty());
         assert!(!unheard.forget(NODE));
+    }
+
+    #[test]
+    fn a_terminal_started_with_hooks_off_is_said_so_for_its_whole_life() {
+        let (mut unheard, start) = watching(true);
+        unheard.off(NODE);
+        assert_eq!(unheard.said(), [(NODE.to_string(), Why::HooksOff)]);
+        assert!(!unheard.heard(NODE, true));
+        for seconds in [0, 60] {
+            assert!(after(&mut unheard, start, seconds, Some(Session::Busy)).is_empty());
+        }
+        assert!(after(&mut unheard, start, 90, None).is_empty());
+        assert!(unheard.forget(NODE));
     }
 
     #[test]

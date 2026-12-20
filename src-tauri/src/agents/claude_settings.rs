@@ -281,6 +281,8 @@ pub struct Grants<'a> {
     pub addon: bool,
     /// The project's add-ons whose code that one leaves out, by name.
     pub left_out: &'a [String],
+    /// Rules that keep a change the person's to allow (`own_rules`).
+    pub ask: &'a [String],
 }
 
 pub type Version = (u32, u32, u32);
@@ -352,6 +354,12 @@ fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
         addresses.push("*".into());
     }
     settings["allowedHttpHookUrls"] = json!(addresses);
+    if !grants.ask.is_empty() {
+        let held = settings["permissions"]["ask"].as_array().cloned();
+        let mut ask = held.unwrap_or_default();
+        ask.extend(grants.ask.iter().map(|rule| json!(rule)));
+        settings["permissions"]["ask"] = json!(ask);
+    }
     if grants.addon {
         let ours = format!("{}@inline", guard_addon::NAME);
         settings["enabledPlugins"][ours.as_str()] = json!(true);
@@ -415,6 +423,30 @@ pub fn keep_what_claude_takes(settings: &mut Value) -> Vec<String> {
             .collect()
     };
     left.into_iter().map(cleaned).collect()
+}
+
+/// Rules that keep a change to the person's Claude setup, and to the app's own add-ons, theirs to allow. `Edit` covers
+/// every tool that writes a file.
+pub fn own_rules(config: &Path, app: &[&Path]) -> Vec<String> {
+    let absolute = |path: &Path| {
+        let slashed = path.to_string_lossy().replace('\\', "/");
+        match slashed.split_once(':') {
+            // A Windows drive as `//c/…`, the only form of it that holds (tried on 2.1.353).
+            Some((drive, rest)) if drive.len() == 1 => {
+                format!("//{}{rest}", drive.to_ascii_lowercase())
+            }
+            _ => format!("//{}", slashed.trim_start_matches('/')),
+        }
+    };
+    let config = absolute(config);
+    let mut rules = vec![format!("Edit({config}/settings*.json)")];
+    let folders = ["skills", "plugins", "dev-mods"];
+    rules.extend(folders.map(|folder| format!("Edit({config}/{folder}/**)")));
+    rules.extend(
+        app.iter()
+            .map(|folder| format!("Edit({}/**)", absolute(folder))),
+    );
+    rules
 }
 
 /// `2.1.353 (Claude Code)`.
@@ -764,6 +796,33 @@ mod tests {
         settings["skillOverrides"] = json!({ "a\u{1b}[31m\nb": true });
         let left = keep_what_claude_takes(&mut settings);
         assert!(!left.concat().chars().any(char::is_control), "{left:?}");
+    }
+
+    #[test]
+    fn a_change_to_the_person_s_claude_setup_is_theirs_to_allow() {
+        let rules = own_rules(
+            Path::new("C:\\Users\\a\\.claude"),
+            &[Path::new("/data/hooks")],
+        );
+        assert_eq!(
+            rules,
+            [
+                "Edit(//c/Users/a/.claude/settings*.json)",
+                "Edit(//c/Users/a/.claude/skills/**)",
+                "Edit(//c/Users/a/.claude/plugins/**)",
+                "Edit(//c/Users/a/.claude/dev-mods/**)",
+                "Edit(//data/hooks/**)",
+            ]
+        );
+        let grants = Grants {
+            ask: &rules,
+            ..Grants::default()
+        };
+        let mut settings = settings_json(URL, Role::Agent);
+        keep_guard(&mut settings, URL, grants);
+        assert_eq!(settings["permissions"]["ask"], json!(rules));
+        assert_eq!(keep_what_claude_takes(&mut settings), Vec::<String>::new());
+        assert_eq!(settings["permissions"]["ask"], json!(rules));
     }
 
     #[test]
