@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answerStartsWith, type StartAnswer, type StartPlace } from "@/agents/startQuestion";
 import type { TerminalPayload } from "@/nodes/types";
-import { nodesStore, type NodeRecord } from "@/store/nodes";
+import { nodesStore, updateSession, type NodeRecord } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { mayRestart, restartByHand } from "./restartByHand";
@@ -69,6 +69,16 @@ describe("a restart by hand", () => {
     };
     expect(await restartByHand("b", vi.fn())).toBe(false);
   });
+});
+
+it("hands the start the terminal as it is after the answer, not as it was at the press", async () => {
+  answer = () => {
+    updateSession("a", { cwd: "C:/example-project/web", sessionId: "the-new-one" });
+    return "start";
+  };
+  const start = vi.fn();
+  await restartByHand("a", start);
+  expect(start).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cwd: "C:/example-project/web", sessionId: "the-new-one" }));
 });
 
 describe("several at once", () => {

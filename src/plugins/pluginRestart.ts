@@ -68,7 +68,7 @@ export function useStaleAgents(cli: PluginCli): { all: string[]; idle: string[] 
 
 /** Restarts those of `nodeIds` that can restart this very moment and lose nothing. */
 export function restartIdle(nodeIds: readonly string[]) {
-  for (const id of nodeIds) if (canRestartNow(id)) restartNow(id);
+  for (const id of nodeIds) if (canRestartNow(id)) void restartNow(id, { ifIdle: true });
 }
 
 /** For tests: no agent is noted. */

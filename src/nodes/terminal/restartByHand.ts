@@ -1,5 +1,6 @@
 import { personMayStart } from "@/agents/personStart";
 import type { AgentId } from "@/ipc/pty";
+import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { isRestarting, isRunning } from "@/store/terminalStatus";
 
@@ -8,17 +9,19 @@ import { isRestarting, isRunning } from "@/store/terminalStatus";
  * one is under way. A second click is the same wish, not a new one, and its start would kill the session the first
  * one just opened. It asks first, as a new start does, about what others wrote in the project's setup (`personMayStart`),
  * unless `asked` says that was done. `start` runs only when it goes ahead, so that nothing it writes first (a new
- * conversation's id) is left behind by one ignored or given up. Whether it went ahead.
+ * conversation's id) is left behind by one ignored or given up. It gets the terminal as it is then: the question may
+ * have stood for minutes, and its folder or its conversation changed. Whether it went ahead.
  *
  * The user's presses alone come here: a wake, an Undo, a mission's restart and an agent's own ask nobody.
  */
-export async function restartByHand(nodeId: string, start: () => unknown, { asked = false } = {}): Promise<boolean> {
+export async function restartByHand(nodeId: string, start: (session: TerminalPayload) => unknown, { asked = false } = {}): Promise<boolean> {
   if (isRestarting(nodeId)) return false;
   const ran = isRunning(nodeId);
   if (!asked && !(await mayRestart([nodeId])).has(nodeId)) return false;
   // Meanwhile another press, its mission or its wake may have started it, or its node been closed.
-  if (isRestarting(nodeId) || (!ran && isRunning(nodeId)) || !sessionOf(nodesStore.getState().nodes[nodeId])) return false;
-  start();
+  const session = sessionOf(nodesStore.getState().nodes[nodeId]);
+  if (!session || isRestarting(nodeId) || (!ran && isRunning(nodeId))) return false;
+  start(session);
   return true;
 }
 
