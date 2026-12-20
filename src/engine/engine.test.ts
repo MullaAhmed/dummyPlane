@@ -110,6 +110,7 @@ describe("engineSettings", () => {
         enableAgentBrowserAccess: false,
         agentFeedback: { mode: "off" },
         worktreeCleanup: { mode: "off" },
+        defaultRuntimeMode: "approval-required",
         mcpServers: {
           dummyplane: {
             enabled: true,

@@ -212,7 +212,8 @@ export function launchArg(value: string): string {
  * after each turn (nothing shows it, and it uses the subscription), no agent has the engine's browser until the person
  * turns it on for a project (its tools ask nobody: seen to read a local page, send a file of this PC and read a
  * signed-in page), no agent reports to the engine's makers, and the engine removes no worktree by itself (the app's own
- * page does, at the person's click). dummyPlane's tools reach every chat through the stdio bridge, and its chats start
+ * page does, at the person's click), and a chat begun past dummyPlane asks (the engine's own default is full access; ours
+ * name their mode themselves). dummyPlane's tools reach every chat through the stdio bridge, and its chats start
  * with the settings file that lets those tools run unasked. The bridge's key is marked sensitive: the engine keeps it
  * out of what it shows.
  */
@@ -225,6 +226,7 @@ export function engineSettings(info: EngineInfo) {
       enableAgentBrowserAccess: false,
       agentFeedback: { mode: "off" },
       worktreeCleanup: { mode: "off" },
+      defaultRuntimeMode: "approval-required",
       mcpServers: {
         dummyplane: {
           enabled: true,
