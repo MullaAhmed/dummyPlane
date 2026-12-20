@@ -13,10 +13,10 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** A rail button: at rest, a tool in force (`active`, a pressed toggle), disabled. */
+/** A rail button, round, in its capsule: at rest, a tool in force (`active`, a pressed toggle, a filled circle), disabled. */
 export const Tool: Story = {
   render: () => (
-    <div className="dp-glass flex w-max gap-0.5 rounded-lg p-1">
+    <div className="dp-glass flex w-max gap-0.5 rounded-full p-1">
       <ToolButton label="Select (V)">
         <Plus />
       </ToolButton>

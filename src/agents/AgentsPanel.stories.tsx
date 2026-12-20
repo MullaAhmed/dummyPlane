@@ -55,7 +55,7 @@ export const SeveralProjects: Story = { parameters: elsewhere };
 
 /** The other projects unfolded: each row says which canvas it stands on. */
 export const OtherProjectsUnfolded: Story = {
-  parameters: elsewhere,
+  parameters: sidebar({ agents: EXAMPLE_AGENTS.slice(0, 3), groups: EXAMPLE_GROUPS.slice(0, 1), ipc: tabsByProject(), apply: atWork }),
   play: async () => {
     await press('[data-project-toggle="p-dummyplane"]');
     await press('[data-project-toggle="p-dummyindex"]');
