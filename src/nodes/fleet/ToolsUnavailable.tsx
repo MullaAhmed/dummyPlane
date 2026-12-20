@@ -2,7 +2,7 @@ import { openLogDir } from "@/app/logs";
 import { Button } from "@/components/ui/button";
 import { relaunchMode } from "@/nodes/terminal/launch";
 import { relaunchTerminal } from "@/nodes/terminal/registry";
-import { nodesStore } from "@/store/nodes";
+import { restartByHand } from "@/nodes/terminal/restartByHand";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
 
@@ -16,11 +16,7 @@ import { nodesMessages } from "@/nodes/messages";
  */
 export function ToolsUnavailable({ nodeId, message }: { nodeId: string; message: string }) {
   const t = useMessages(nodesMessages).toolsUnavailable;
-  const retry = () => {
-    const record = nodesStore.getState().nodes[nodeId];
-    const session = record?.kind === "fleet" ? record.payload.session : undefined;
-    if (session) void relaunchTerminal(nodeId, session, relaunchMode(session));
-  };
+  const retry = () => void restartByHand(nodeId, (session) => relaunchTerminal(nodeId, session, relaunchMode(session)));
   return (
     <div role="alert" className="absolute inset-0 z-10 grid place-items-center bg-dp-terminal p-4">
       <div data-node-chrome="" className="dp-solid-ground flex max-w-sm flex-col items-center gap-2 rounded-lg border border-dp-line bg-dp-surface p-4 text-center">

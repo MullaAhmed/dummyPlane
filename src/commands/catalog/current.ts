@@ -79,10 +79,8 @@ const continuable = (ctx: CommandContext) => {
 const whileRestarting = (ctx: CommandContext) => (ctx.terminalId && isRestarting(ctx.terminalId) ? catalog().reasons.restarting : null);
 /** A restart of the terminal in the given way, by hand. */
 async function restartBy(ctx: CommandContext, mode: "resume" | "continue") {
-  const payload = payloadOf(ctx);
-  if (!payload || !ctx.terminalId) return;
   const id = ctx.terminalId;
-  await restartByHand(id, () => relaunchTerminal(id, payload, mode));
+  if (id) await restartByHand(id, (payload) => relaunchTerminal(id, payload, mode));
 }
 const hasGroup = (ctx: CommandContext) => groupOfCurrent(ctx) !== null;
 /**
@@ -163,9 +161,7 @@ export const CURRENT: readonly Command[] = [
     disabled: whileRestarting,
     // A CLI that holds a conversation it can resume takes it up again, the others start anew. Not a second time while one is under way.
     run: async (ctx) => {
-      const payload = payloadOf(ctx);
-      if (!payload) return;
-      await restartByHand(terminalId(ctx), () => relaunchTerminal(terminalId(ctx), payload, relaunchMode(payload)));
+      await restartByHand(terminalId(ctx), (payload) => relaunchTerminal(terminalId(ctx), payload, relaunchMode(payload)));
     },
   }),
   // A session whose CLI resumes takes its conversation up again by choice: the ⋯ menu's three ways, each a command of its own.
@@ -182,9 +178,7 @@ export const CURRENT: readonly Command[] = [
     available: resumable,
     disabled: whileRestarting,
     run: async (ctx) => {
-      const payload = payloadOf(ctx);
-      if (!payload) return;
-      await restartByHand(terminalId(ctx), () => {
+      await restartByHand(terminalId(ctx), (payload) => {
         const fresh = newConversation(payload.agent);
         nodesStore.getState().update(terminalId(ctx), fresh);
         return relaunchTerminal(terminalId(ctx), { ...payload, ...fresh }, "new");

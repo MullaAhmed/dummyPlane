@@ -13,6 +13,8 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import type { SessionUsage } from "@/usage/usage";
 import { usageStore } from "@/usage/usageStore";
+import { answerStartsWith, type StartAnswer, type StartPlace } from "@/agents/startQuestion";
+import { workspacesStore } from "@/store/workspaces";
 import { restartTerminal } from "./folderMove";
 import { TerminalEdit } from "./TerminalEdit";
 
@@ -152,6 +154,37 @@ it("says a running terminal stays in its old folder until it restarts, and offer
   expect(spawns[1].cwd).toBe("D:/work/web");
   expect(spawns[1].claude?.sessionId).toBe(stored().sessionId);
   expect(spawns[1].claude?.sessionId).not.toBe(spawns[0].claude?.sessionId);
+});
+
+it("asks about the new folder before that restart; given up, it goes on in the old one, the offer still there", async () => {
+  const info = vi.spyOn(toast, "info");
+  const dismiss = vi.spyOn(toast, "dismiss");
+  await startedIn("D:/work/api");
+  await showEdit();
+  await pickFolder("D:/work/web");
+  workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w", projectId: "p1" }] as never });
+  const asked = vi.fn((_place: StartPlace) => Promise.resolve<StartAnswer>("cancelled"));
+  answerStartsWith(asked);
+  try {
+    dismiss.mockClear();
+    const [, options] = info.mock.calls[0] as unknown as [string, { action: { onClick: (event: unknown) => void } }];
+    const press = new MouseEvent("click", { cancelable: true });
+    await act(async () => options.action.onClick(press));
+    expect(asked).toHaveBeenCalledExactlyOnceWith({ projectId: "p1", folder: "D:/work/web", program: "claude" });
+    // A toast whose action was not prevented goes by itself.
+    expect(press.defaultPrevented).toBe(true);
+    expect(dismiss).not.toHaveBeenCalled();
+    expect(spawns).toHaveLength(1);
+    expect(terminalStatusStore.getState().statuses.t1?.state).toBe("running");
+    // And so does the Folder row's.
+    await act(async () => buttonNamed("Restart in web")!.click());
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(spawns).toHaveLength(1);
+    expect(buttonNamed("Restart in web")).toBeDefined();
+  } finally {
+    answerStartsWith(null);
+    workspacesStore.setState({ projectId: null, workspaces: [] });
+  }
 });
 
 it("moved back to the folder it runs in, keeps the conversation that runs there, says so, and resumes it at the next launch", async () => {

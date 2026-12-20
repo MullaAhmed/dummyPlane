@@ -64,7 +64,7 @@ describe("the agents a plugin change has not reached", () => {
   it("restart only when they lose nothing by it: one at work is left alone", () => {
     free.add("a");
     restartIdle(["a", "b"]);
-    expect(vi.mocked(restartNow).mock.calls).toEqual([["a"]]);
+    expect(vi.mocked(restartNow).mock.calls).toEqual([["a", { ifIdle: true }]]);
   });
 
   it("are no longer counted once they stopped: the next start reads the plugins", async () => {

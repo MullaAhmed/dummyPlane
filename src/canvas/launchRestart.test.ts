@@ -219,14 +219,14 @@ it("counts the start from its own restart for a CLI whose launch nobody dates", 
   expect(restartTerminal).toHaveBeenCalledTimes(2);
 });
 
-it("restarts at once on 'Restart now' whatever its start: the click is the user's", () => {
+it("restarts at once on 'Restart now' whatever its start: the click is the user's", async () => {
   run(claude());
   usageStore.setState({ launchedAt: { t1: Date.now() } });
   activity("idle");
   edit({ model: "claude-haiku-5-5" });
   vi.advanceTimersByTime(QUIET_MS);
   expect(restartTerminal).not.toHaveBeenCalled();
-  restartNow("t1");
+  await restartNow("t1");
   expect(restartTerminal).toHaveBeenCalledTimes(1);
   vi.advanceTimersByTime(60_000);
   expect(restartTerminal).toHaveBeenCalledTimes(1);
@@ -559,12 +559,21 @@ it("drops the restart when the terminal stops during the quiet", () => {
   expect(restartTerminal).not.toHaveBeenCalled();
 });
 
-it("restarts at once on 'Restart now', with nothing left to fire when the quiet ends", () => {
+it("leaves alone an agent that went to work while the question stood, where only idle ones were meant", async () => {
+  run(claude());
+  activity("idle");
+  const pressed = restartNow("t1", { ifIdle: true });
+  activity("working");
+  await pressed;
+  expect(restartTerminal).not.toHaveBeenCalled();
+});
+
+it("restarts at once on 'Restart now', with nothing left to fire when the quiet ends", async () => {
   run(claude());
   activity("idle");
   edit({ model: "claude-haiku-5-5" });
   vi.advanceTimersByTime(500);
-  restartNow("t1");
+  await restartNow("t1");
   expect(restartTerminal).toHaveBeenCalledTimes(1);
   expect(restartTerminal).toHaveBeenCalledWith("t1");
   vi.advanceTimersByTime(10_000);
@@ -575,7 +584,7 @@ it("restarts at once on 'Restart now', with nothing left to fire when the quiet 
   edit({ shell: "pwsh" });
   vi.advanceTimersByTime(QUIET_MS);
   expect(restartTerminal).not.toHaveBeenCalled();
-  restartNow("t1");
+  await restartNow("t1");
   expect(restartTerminal).toHaveBeenCalledTimes(1);
   activity("idle");
   vi.advanceTimersByTime(10_000);
