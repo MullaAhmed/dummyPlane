@@ -1,18 +1,19 @@
-import { useMemo, useRef } from "react";
+import { useDeferredValue, useMemo, useRef } from "react";
+import { useStore } from "zustand";
 import { approvalText } from "@/engine/approvalText";
 import { answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "@/engine/chatAnswers";
 import { editQueued, moveQueued, removeQueued, resumeQueue, setChatModel, showStep, steerWithQueued } from "@/engine/chatCommands";
 import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
 import { answerChat, discardUnsent, retryChat, sendAgain, sendDraft, stopChat } from "@/engine/chatSession";
-import { chatStore, useChat, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
-import { feedInput, rewindable, stepFailed, waitingOn } from "@/engine/chatView";
+import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
+import { rewindable, stepFailed, waitingOn } from "@/engine/chatView";
 import { turnsOf } from "@/engine/code/changes";
-import { feedOf, type FeedRow } from "@/engine/feed";
-import { chatPhase, pendingApprovals, queuedMessages, type ChatState } from "@/engine/reducer";
+import { chatPhase, emptyChat, pendingApprovals, queuedMessages, type ChatState } from "@/engine/reducer";
+import { readStill, wordsOf } from "@/engine/stillChat";
 import type { TerminalPayload } from "@/nodes/types";
 import { openBeside } from "./beside/besideStore";
 import { closeCards } from "./closeCards";
-import type { ChatActions, ChatShown, RequestOutcome, ShownApproval } from "./shown";
+import type { ChatActions, ChatShown, LiveWords, RequestOutcome, ShownApproval } from "./shown";
 import { turnLines } from "./turnLines";
 
 /** How a request ended: one let go unanswered (its run stopped) is neither allowed nor denied. */
@@ -38,20 +39,25 @@ export function shownApproval({ requestId, requestKind, prompt, from, reason, gu
   };
 }
 
-/** A chat of the engine as the chat's parts draw it (`./shown.ts`): the canvas's card and the chat view read the same. */
+/**
+ * A chat of the engine as the chat's parts draw it (`./shown.ts`): the canvas's card and the chat view read the same.
+ * Words that stream in draw nothing here: the row they are in follows them itself (`words`).
+ */
 export function useChatShown(nodeId: string, name: string, payload: TerminalPayload): ChatShown {
-  const chat = useChat(nodeId);
+  const [read, words] = useMemo(
+    (): [ReturnType<typeof readStill>, LiveWords] => [readStill(), { subscribe: chatStore.subscribe, of: (messageId) => wordsOf(chatOf(nodeId), messageId) }],
+    [nodeId],
+  );
+  const { chat, rows } = useStore(chatStore, (s) => read(s.chats[nodeId] ?? emptyChat));
   const link = useChatLink(nodeId);
   const draft = useChatDraft(nodeId);
   const files = useChatFiles(nodeId);
-  // The rows of the last reading: a row nothing changed in stays the same object, and is not drawn again.
-  const before = useRef<readonly FeedRow[]>([]);
-  const rows = useMemo(() => (before.current = feedOf(feedInput(chat), before.current)), [chat]);
   const linesBefore = useRef<ReturnType<typeof turnLines>>(undefined);
   const lines = useMemo(() => (linesBefore.current = turnLines(rows, turnsOf(chat), linesBefore.current)), [rows, chat]);
   const threadId = payload.engine?.threadId ?? "";
-  const writes = draft.trim() !== "" || files.length > 0;
-  const read = useMemo(() => {
+  // After the letter itself is drawn: in a long chat, every message of the person's is drawn again for the first one.
+  const writes = useDeferredValue(draft.trim() !== "" || files.length > 0);
+  const facts = useMemo(() => {
     const phase = chatPhase(chat);
     const { approvals, questions } = waitingOn(threadId, chat);
     // Only while nothing works, and not over words being written: a message gone back to returns to the field.
@@ -68,7 +74,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
       errors: chat.errors,
     };
   }, [chat, threadId, writes]);
-  return { name, link, folder: payload.cwd, rows, draft, files, model: payload.engine?.model ?? "", turnLines: lines, ...read };
+  return { name, link, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", turnLines: lines, ...facts };
 }
 
 /** What the chat's parts ask for, sent to the engine. The same object for as long as the chat's node and payload are. */

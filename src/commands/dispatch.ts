@@ -31,12 +31,15 @@ export function installShortcuts(
       return;
     }
     const shortcut = shortcutOf(event);
+    // A held Ctrl+P must not reach the palette's list (cmdk reads the repeats).
+    const held = shortcut ? null : heldShortcutOf(event);
+    // A letter like any other: nothing to run. Asked first, since a dialog is looked for through the whole page, which a
+    // long chat makes large, and this hears every key typed.
+    if (!shortcut && !held) return;
     if (isModalOpen(target.document)) return;
     // Ctrl+Shift+G in a terminal or a field is theirs, held or not: it never ungroups a group from there.
     const fieldKeeps = (s: Shortcut) => SELECTION_SHORTCUTS.has(s) && isTypedInto(event.target);
     if (!shortcut) {
-      // A held Ctrl+P must not reach the palette's list (cmdk reads the repeats).
-      const held = heldShortcutOf(event);
       if (held && !fieldKeeps(held) && commandFor(commands, held, context())) {
         event.preventDefault();
         event.stopImmediatePropagation();

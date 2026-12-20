@@ -4,6 +4,7 @@ import { inPane } from "@sb/fixtures/settings";
 import { turnsOf } from "@/engine/code/changes";
 import { feedOf } from "@/engine/feed";
 import { emptyChat, type ChatEntry, type ChatState } from "@/engine/reducer";
+import { blocksOf } from "./blocks";
 import { ChatFeed } from "./ChatFeed";
 import { turnLines } from "./turnLines";
 
@@ -35,7 +36,8 @@ const meta = {
   title: "Chat/Turn line",
   component: ChatFeed,
   args: {
-    rows,
+    blocks: blocksOf(rows, new Map()),
+    undrawn: 0,
     turnLines: turnLines(rows, turnsOf(chat)),
     outcomeOf: () => "waiting",
     stepFailed: () => false,

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { turnsOf } from "@/engine/code/changes";
 import { feedOf } from "@/engine/feed";
 import { emptyChat, type ChatEntry, type ChatState } from "@/engine/reducer";
+import { blocksOf } from "./blocks";
 import { ChatFeed } from "./ChatFeed";
 import { actionsOf, shownOf } from "./testShape";
 import { turnLines } from "./turnLines";
@@ -56,7 +57,7 @@ describe("the line of a turn that changed files", () => {
     const root = createRoot(host);
     const openTurn = vi.fn();
     const shown = shownOf({ rows, turnLines: lines });
-    await act(async () => root.render(<ChatFeed {...shown} {...actionsOf()} openTurn={openTurn} />));
+    await act(async () => root.render(<ChatFeed {...shown} {...actionsOf()} blocks={blocksOf(rows, new Map())} undrawn={0} openTurn={openTurn} />));
     const drawn = [...host.querySelectorAll<HTMLButtonElement>("[data-turn-line]")];
     expect(drawn.map((line) => line.textContent)).toEqual(["3 files changed", "1 file changed"]);
     await act(async () => drawn[0].click());
