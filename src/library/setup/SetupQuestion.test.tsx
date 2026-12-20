@@ -103,6 +103,16 @@ describe("the question at a start", () => {
     expect(document.activeElement?.textContent).toBe("Cancel");
   });
 
+  it("speaks of the message it holds, before a message to a chat", async () => {
+    const answer = await start({ ...CLAUDE, message: true });
+    expect(dialog()!.textContent).toContain("A check of this project is off until you approve it, so your message waits. Cancel sends nothing.");
+    expect($("[data-approve]")!.textContent).toBe("Approve and send");
+    expect($("[data-start-without]")!.textContent).toBe("Send without them");
+    await click($("[data-start-without]"));
+    expect(answer.is).toBe("start");
+    expect(decisions().map(([command]) => command)).toEqual(["library_start_without"]);
+  });
+
   it("says on the row that something of it was not shown, though it can be approved", async () => {
     there = waiting({ ...HOOK, unshown: 1 }, SKILL);
     await start();

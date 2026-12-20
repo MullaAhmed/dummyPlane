@@ -40,6 +40,8 @@ export const setupMessages = defineMessages({
   title: (project: string, known: boolean) => (known ? `${project}'s setup changed since you approved it` : `${project} comes with a setup you have not approved yet`),
   /** Under the title, at a start: what the two answers do. */
   asks: (program: string) => `These files come with the project. Read them first: ${program} starts with them only if you approve.`,
+  /** The same, before a message to a chat: it would run without a check that may refuse a command. */
+  holdsMessage: "A check of this project is off until you approve it, so your message waits. Cancel sends nothing.",
   needsAnswer: (program: string) => `These files come with the project. ${program} cannot start without them, so read them, then approve or cancel.`,
   runs: "Runs programs or gives rights",
   texts: "Text agents follow",
@@ -52,11 +54,15 @@ export const setupMessages = defineMessages({
     return `${from}${uncommitted > 0 ? `${plural(uncommitted, "file is", "files are")} not committed.` : ""}`.trim();
   },
   approveAndStart: "Approve and start",
+  approveAndSend: "Approve and send",
   approve: "Approve",
   startWithout: "Start without them",
+  sendWithout: "Send without them",
   cancel: "Cancel",
   decideFailed: "Your answer could not be kept, so nothing was started",
+  decideNotSent: "Your answer could not be kept, so nothing was sent",
   questionFailed: "Could not show what this project would run, so nothing was started",
+  questionNotSent: "Could not show what this project would run, so nothing was sent",
   approveFailed: "Could not approve",
   /** A thing that is new has no changes: it is shown whole. */
   show: (change: SetupWaits["change"]) => (change === "new" ? "Show it" : "Show the changes"),
