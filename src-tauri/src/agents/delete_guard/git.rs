@@ -161,6 +161,68 @@ pub(super) fn new_worktree<'a>(call: &GitCall<'a>) -> Option<&'a str> {
     None
 }
 
+/// What a `git push` takes away from the remote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Loss {
+    /// It may put other commits in the place of those there (`--force`, `--force-with-lease`, `+main`).
+    Overwrites,
+    /// It removes branches or tags there (`--delete`, `:name`, `--mirror`, `--prune`).
+    Deletes,
+}
+
+/// What `git push <args>` takes away from the remote; none for a push that only adds, and for a dry run. As git does, a
+/// long option may be cut short (`--del`), and short ones come in a bundle (`-uf`).
+pub(super) fn push_loss(args: &[String]) -> Option<Loss> {
+    let mut loss = None;
+    let mut names = false;
+    let mut at = 0;
+    while at < args.len() {
+        let word = args[at].as_str();
+        at += 1;
+        let cut = |whole: &str, least: usize| word.len() >= least && whole.starts_with(word);
+        let found = if names || !word.starts_with('-') {
+            match word.strip_prefix('+') {
+                Some(_) => Some(Loss::Overwrites),
+                // `:` alone is git's word for the branches both sides have.
+                None => (word.len() > 1 && word.starts_with(':')).then_some(Loss::Deletes),
+            }
+        } else if word == "--" {
+            names = true;
+            None
+        } else if cut("--dry-run", 4) {
+            return None;
+        } else if cut("--delete", 4) || cut("--mirror", 3) || cut("--prune", 5) {
+            Some(Loss::Deletes)
+        } else if word.starts_with("--force") && !word.starts_with("--force-if") {
+            Some(Loss::Overwrites)
+        } else if word.starts_with("--") {
+            let valued = ["--push-option", "--repo", "--receive-pack", "--exec"];
+            at += usize::from(valued.contains(&word));
+            None
+        } else {
+            let mut found = None;
+            for (place, flag) in word.char_indices().skip(1) {
+                match flag {
+                    'n' => return None,
+                    'f' => found = found.or(Some(Loss::Overwrites)),
+                    'd' => found = Some(Loss::Deletes),
+                    // Its value is the rest of the word, or the next one.
+                    'o' => {
+                        at += usize::from(place + 1 == word.len());
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            found
+        };
+        if found == Some(Loss::Deletes) || loss.is_none() {
+            loss = found.or(loss);
+        }
+    }
+    loss
+}
+
 /// Whether `git <sub> <args>` changes the repository it works in: its working tree, its index, its HEAD,
 /// its branches, tags or stash, or its worktrees. Reading (`status`, `log`, `diff`, `show`, `rev-parse`,
 /// `branch --list`, `stash list`, `worktree list`) does not.
@@ -298,6 +360,59 @@ mod tests {
             "add ../w",
         ] {
             assert_eq!(path(line), None, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_push_that_takes_something_away_is_told_from_one_that_adds() {
+        let loss = |line: &str| push_loss(&words(line));
+        for line in [
+            "--force",
+            "-f origin main",
+            "origin main -f",
+            "-uf origin main",
+            "--force-with-lease",
+            "--force-with-lease=main:abc origin main",
+            "origin +main",
+            "origin +main:main",
+            "origin HEAD:x +HEAD:y",
+            "-- origin +main",
+            "--tags --force",
+        ] {
+            assert_eq!(loss(line), Some(Loss::Overwrites), "{line}");
+        }
+        for line in [
+            "origin --delete x",
+            "--del origin x",
+            "-d origin x",
+            "origin :x",
+            "origin :refs/tags/v1",
+            "origin main :x",
+            "--mirror origin",
+            "--prune origin",
+            "--force origin :x",
+        ] {
+            assert_eq!(loss(line), Some(Loss::Deletes), "{line}");
+        }
+        for line in [
+            "",
+            "origin main",
+            "-u origin main",
+            "origin HEAD:refs/heads/x",
+            "origin :",
+            "--follow-tags",
+            "--force-if-includes origin main",
+            "--no-force-with-lease origin main",
+            "--progress origin main",
+            "-o force origin main",
+            "-ofd origin main",
+            "--push-option :x origin main",
+            "--repo --force-me main",
+            "--dry-run --force origin main",
+            "--force -n origin main",
+            "origin fix/force-delete",
+        ] {
+            assert_eq!(loss(line), None, "{line}");
         }
     }
 
