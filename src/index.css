@@ -576,6 +576,7 @@
     [data-sonner-toaster] [data-sonner-toast][data-styled="true"],
     [data-node-id] > :not([data-terminal], [data-subagent]),
     [data-terminal] > header,
+    [data-chat-body],
     [data-subagent] > header,
     [data-agent-foot],
     [data-minimized],
@@ -611,7 +612,7 @@
    shadow token: their light is written here, with a focus ring's own shadows, which it must not hide. A group's label
    tab moves with them, and is blurred as they are. */
 :root[data-palette]
-  :where([data-node-id] > :not([data-terminal], [data-subagent]), [data-terminal] > header, [data-subagent] > header, [data-agent-foot], [data-minimized], [data-group-label]) {
+  :where([data-node-id] > :not([data-terminal], [data-subagent]), [data-terminal] > header, [data-chat-body], [data-subagent] > header, [data-agent-foot], [data-minimized], [data-group-label]) {
   box-shadow: var(--dp-glass-light), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000);
   -webkit-backdrop-filter: var(--dp-glass-blur-node);
   backdrop-filter: var(--dp-glass-blur-node);
@@ -630,6 +631,7 @@
     [data-sonner-toaster] [data-sonner-toast][data-styled="true"],
     [data-node-id] > :not([data-terminal], [data-subagent]),
     [data-terminal] > header,
+    [data-chat-body],
     [data-subagent] > header,
     [data-agent-foot],
     [data-minimized],

@@ -81,6 +81,9 @@ const button = (text: string) => buttons().find((b) => b.textContent?.trim() ===
 /** The header's text: the agent's name, the word for where it stands (Working, Waiting…), its model. */
 const header = () => host!.querySelector("header")!.textContent ?? "";
 
+/** Opens every folded run of steps. */
+const openWork = () => act(async () => host!.querySelectorAll<HTMLButtonElement>('[data-work="done"] > button').forEach((each) => each.click()));
+
 /** Types into a React-controlled field. */
 function type(target: HTMLTextAreaElement, value: string) {
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(target, value);
@@ -147,22 +150,22 @@ describe("before the chat can talk", () => {
     expect(host!.textContent).toContain("Starting the engine…");
   });
 
-  it("shows where the engine should be when it is missing, and Retry asks the chat to open again", async () => {
+  it("shows where the engine should be when it is missing, and Try again asks the chat to open again", async () => {
     const view = await mountChat({ link: { state: "missing", path: "C:/dummyPlane/engine/engine.exe" } });
     expect(host!.querySelector('[role="alert"]')!.textContent).toContain("The engine is not installed");
-    expect(host!.querySelector("code")!.textContent).toBe("C:/dummyPlane/engine/engine.exe");
+    expect(host!.querySelector('[role="alert"]')!.textContent).toContain("C:/dummyPlane/engine/engine.exe");
     expect(header()).toContain("Failed");
-    await act(async () => button("Retry")!.click());
+    await act(async () => button("Try again")!.click());
     expect(session.retryChat).toHaveBeenCalledTimes(1);
     expect(session.retryChat).toHaveBeenCalledWith(view.nodeId, expect.objectContaining({ engine: { threadId: "thread-1", model: MODEL } }));
   });
 
-  it("shows the engine's message when the link failed, with Retry", async () => {
+  it("shows the engine's message when the link failed, with Try again", async () => {
     const view = await mountChat({ link: { state: "error", message: "connection refused on port 5173" } });
     const alert = host!.querySelector('[role="alert"]')!;
     expect(alert.textContent).toContain("The chat could not reach the engine");
     expect(alert.textContent).toContain("connection refused on port 5173");
-    await act(async () => button("Retry")!.click());
+    await act(async () => button("Try again")!.click());
     expect(session.retryChat).toHaveBeenCalledWith(view.nodeId, expect.anything());
   });
 
@@ -174,8 +177,8 @@ describe("the steps that have no words of their own", () => {
     const steps = [{ text: "Read", status: "completed" }, { text: "Write", status: "running" }];
     const chat = [item("s", "subagent", 1, { prompt: "Read the tests" }), item("p", "todo_list", 2, { steps })].reduce(applyItem, whole());
     await mountChat({ link: { state: "ready" }, chat });
-    expect(host!.querySelector('[data-chat-tool="subagent"]')!.textContent).toBe("Read the tests");
-    expect(host!.querySelector('[data-chat-tool="todo_list"]')!.textContent).toBe("Plan: 1 of 2 done");
+    expect(host!.querySelector("[data-chat-agents]")!.textContent).toContain("Read the tests");
+    expect(host!.querySelector("[data-chat-plan]")!.textContent).toContain("1 of 2");
   });
 });
 
@@ -186,7 +189,7 @@ describe("a message sent while the agent works", () => {
     const chat = [run(8, "running"), run(9, "queued"), sent].reduce(applyItem, whole());
     await mountChat({ link: { state: "ready" }, chat });
     const waiting = host!.querySelector('[aria-label="Waiting their turn"]')!;
-    expect(waiting.textContent).toBe("Next:And the tests");
+    expect(waiting.textContent).toBe("NextAnd the testsSend now");
     expect(host!.textContent!.match(/And the tests/g)).toHaveLength(1);
     expect(header()).toContain("Working");
     expect(button("Stop")).toBeDefined();
@@ -217,6 +220,9 @@ describe("a chat that can talk", () => {
 
   it("shows the whole of a finished chat: what was asked, what was answered, what the agent did, and no approval", async () => {
     await mountChat({ link: { state: "ready" }, chat: whole() });
+    // A finished run's steps are folded into one line each, and open on it.
+    expect(host!.querySelectorAll("[data-chat-tool]")).toHaveLength(0);
+    await openWork();
     const asked = [...host!.querySelectorAll("[data-chat-user]")].map((e) => e.textContent);
     expect(asked).toHaveLength(4);
     expect(asked[0]).toMatch(/^Create hello\.txt/);
@@ -226,7 +232,7 @@ describe("a chat that can talk", () => {
     expect(host!.textContent).toContain("REFUSED.");
     expect(host!.querySelector('[role="log"]')!.getAttribute("aria-label")).toBe("Conversation with Batman");
     // What it did between its words: one line per tool, a file by its name, a tool by its title.
-    expect(host!.querySelectorAll("[data-chat-tool]")).toHaveLength(4);
+    expect(host!.querySelectorAll('[data-chat-tool]:not([data-chat-tool="assistant_message"])')).toHaveLength(4);
     expect(host!.querySelectorAll('[data-chat-tool="file_change"]')).toHaveLength(2);
     expect(host!.querySelectorAll('[data-chat-tool="dynamic_tool"]')).toHaveLength(2);
     const tools = [...host!.querySelectorAll("[data-chat-tool]")].map((e) => e.textContent);
@@ -240,7 +246,10 @@ describe("a chat that can talk", () => {
 
   it("marks a tool that failed", async () => {
     await mountChat({ link: { state: "ready" }, chat: whole() });
-    const failed = [...host!.querySelectorAll("[data-chat-tool]")].filter((e) => e.textContent?.includes("failed"));
+    // Said on the folded line already: a failure is never found only by opening it.
+    expect([...host!.querySelectorAll("[data-work]")].filter((e) => e.textContent?.includes("1 failed"))).toHaveLength(1);
+    await openWork();
+    const failed = [...host!.querySelectorAll("[data-chat-tool]")].filter((e) => e.textContent?.includes("Failed"));
     expect(failed).toHaveLength(1);
     expect(failed[0].getAttribute("data-chat-tool")).toBe("file_change");
   });
@@ -463,7 +472,7 @@ describe("writing to the chat", () => {
     await act(async () => press(field(), "d", { ctrlKey: true }));
     await act(async () => press(field(), "k", { metaKey: true }));
     expect(canvasKeys).not.toHaveBeenCalled();
-    // Not a send: with Ctrl or Meta, Enter is the app's.
+    // Not a send: with Ctrl or Meta, Enter hands the words to the work under way, and nothing works here.
     await act(async () => type(field(), "keep me"));
     await act(async () => press(field(), "Enter", { ctrlKey: true }));
     await act(async () => press(field(), "Enter", { metaKey: true }));
@@ -570,8 +579,9 @@ describe("an approval pinned out of the list (the lead's render: rows arriving a
     // The pinned card comes right before the field's row.
     expect(card.closest("[data-pinned-approval]")!.nextElementSibling?.querySelector("textarea")).not.toBeNull();
     const line = log.querySelector('[data-chat-request="waiting"]')!;
-    expect(line.textContent).toContain("Wants to change a file: hello.txt");
-    expect(line.textContent).toContain("waiting for you");
+    expect(line.textContent).toContain("Asked to change a file");
+    expect(line.textContent).toContain("hello.txt");
+    expect(line.textContent).toContain("Waiting for you");
   });
 
   it("keeps the card where it is while the run's rows keep arriving above it", async () => {
