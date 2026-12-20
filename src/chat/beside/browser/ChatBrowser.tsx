@@ -164,7 +164,8 @@ export function ChatBrowser({
       ) : (
         <>
           <div className={bars}>
-            <TabStrip tabs={tabs} current={current?.tabId ?? null} wanted={wanted} onPick={pick} onClose={close} onNew={() => open()} />
+            {/* With no tab, the pane's own "New tab" is the one way: the strip would say it twice. */}
+            {tabs.length > 0 && <TabStrip tabs={tabs} current={current?.tabId ?? null} wanted={wanted} onPick={pick} onClose={close} onNew={() => open()} />}
             <Toolbar
               key={current?.tabId ?? ""}
               tab={current}
