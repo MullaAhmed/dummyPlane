@@ -8,9 +8,14 @@ export const libraryMessages = defineMessages({
   empty: "Nothing is shared in this project yet",
   kinds: { plugin: "Plugins", skill: "Skills", preset: "Presets", fleet: "Fleet types" } satisfies Record<LibraryKind, string>,
   kind: { plugin: "Plugin", skill: "Skill", preset: "Preset", fleet: "Fleet type" } satisfies Record<LibraryKind, string>,
-  /** Until a start can take one, over every shared preset, fleet type and plugin. */
-  notUsable: (approves: boolean) =>
-    approves ? "No agent can start from a shared preset, fleet type or plugin yet. What you approve is remembered." : "No agent can start from a shared preset, fleet type or plugin yet",
+  /** Over an item's page: how agents come to use it. A skill needs no word: its folder reaches them. */
+  useIt: {
+    preset: "Add it to yours, and agents can start from it",
+    fleet: "Add it to yours, and a Fleet can start from it",
+    plugin: "Install it in Settings, Plugins, to use it",
+  },
+  /** The same, while it is not approved. */
+  useAfter: "Approve it first, then add it to yours",
   /** Where the user stands on an item, in a row and on its page. */
   approval: { approved: "You approved this version", waiting: "Not approved yet", changed: "Changed since you approved it" } satisfies Record<NonNullable<LibraryItem["approval"]>, string>,
   approvalTitle: "Your approval",
@@ -37,8 +42,7 @@ export const libraryMessages = defineMessages({
   unshareChanged: "Not taken out: this item changed in the project's files. Look at it again first.",
   export: "Export…",
   exported: (count: number) => `${plural(count, "item", "items")} exported`,
-  /** Bringing one in waits for approval (docs/design/library.md). */
-  importLater: "An export cannot be brought in yet",
+  exportHint: "One file to send someone, who brings it in with Import",
 
   /* The screen (LibrarySection.tsx). */
   reading: "Reading the project's files…",
@@ -109,6 +113,48 @@ export const libraryMessages = defineMessages({
   shareFailed: "Could not share it",
   committed: "Others get it once its file is committed",
   lookAgain: "Look again",
+
+  /* Adding one to the user's own. */
+  addToMine: "Add to mine",
+  addTitle: (name: string) => `Add ${name} to yours`,
+  addHint: "All it lets an agent do. Nothing is saved yet.",
+  addRenamed: (shared: string, name: string) => `You have another ${shared}, so this one is called ${name}`,
+  addPreset: (name: string) => `Its preset ${name}`,
+  addHasPreset: "You have it already",
+  addedBefore: (name: string) => `You have ${name} already`,
+  addedBeforeHint: "One of yours is this very preset, so nothing is added",
+  openMine: "Open mine",
+  added: (name: string) => `${name} is one of yours now`,
+  fillIn: (names: readonly string[]) => `Its author left out ${names.join(", ")}. Fill it in before you use it.`,
+  addStale: "Something changed in the project's files. Look at it again before you add it.",
+  addFailed: "Could not add it to yours",
+  gives: {
+    permission: "Permissions",
+    ownPermission: "Your own settings decide",
+    chrome: "Your browser",
+    chromeHint: "It works in your own Chrome, with your sign-ins",
+    carried: "Programs it starts",
+    servers: "MCP servers",
+    plugins: "Plugins",
+    skills: "Skills",
+    subagents: "Subagents",
+    ownModel: "Your own default",
+    youFill: (name: string) => `${name}: left out, for you to fill in`,
+  },
+
+  /* Importing. */
+  import: "Import…",
+  importYes: "Import",
+  importTitle: "Import into the Library",
+  importWaits: "Nothing of it is used until you approve it",
+  importEmpty: "This file holds nothing to bring in",
+  importSame: "Here already, the very same",
+  importOther: "Another of this name is here, and stays",
+  imported: (count: number) => `${plural(count, "item", "items")} brought in`,
+  importLeft: (count: number) => `${plural(count, "item", "items")} not brought in`,
+  importKept: (name: string) => `${name}: another of this name is here by now`,
+  importReadFailed: "Could not read this file as an export",
+  importFailed: "Could not bring it in",
 
   /* Exporting. */
   exportTitle: "Export from the Library",

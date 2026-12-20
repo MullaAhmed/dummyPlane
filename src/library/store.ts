@@ -1,7 +1,7 @@
-import { save } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { create } from "zustand";
-import { listLibrary, shareItem, unshareItem, writeExport } from "./ipc";
-import type { Chosen, ExportPreview, ItemRef, LibraryItem, Own, ShareOutcome } from "./types";
+import { bringIn, listLibrary, lookAtImport, shareItem, unshareItem, writeExport } from "./ipc";
+import type { Brought, Chosen, ExportPreview, ImportLook, ItemRef, LibraryItem, Own, ShareOutcome } from "./types";
 
 /*
  * The project's Library as its screen shows it. Its items are files that git, an editor or an agent may change at any
@@ -29,6 +29,10 @@ interface LibraryState {
   unshare: (projectId: string, item: ItemRef & { fileDigest: string | null }) => Promise<boolean>;
   /** Asks where, then writes the export; null: the user closed the dialog. Nothing is written when `notes.refused` says why. */
   exportTo: (projectId: string, chosen: Chosen, name: string) => Promise<ExportPreview | null>;
+  /** Asks which export, then says what it holds; null: the user closed the dialog. Nothing is written. */
+  pickImport: (projectId: string) => Promise<(ImportLook & { path: string }) | null>;
+  /** Brings in the chosen items of an export as `pickImport` showed it. Nothing there is replaced, and they wait for approval. */
+  importFrom: (projectId: string, shown: ImportLook & { path: string }, chosen: readonly ItemRef[]) => Promise<Brought>;
 }
 
 /** The read still running per project: a later one wins, an earlier answer is dropped. */
@@ -69,5 +73,14 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
   exportTo: async (projectId, chosen, name) => {
     const path = await save({ defaultPath: `${name}.json`, filters: [{ name: "dummyPlane Library", extensions: ["json"] }] });
     return path === null ? null : writeExport(projectId, chosen, path);
+  },
+  pickImport: async (projectId) => {
+    const path = await open({ multiple: false, directory: false, filters: [{ name: "dummyPlane Library", extensions: ["json"] }] });
+    return path === null ? null : { ...(await lookAtImport(projectId, path)), path };
+  },
+  importFrom: async (projectId, { path, digest }, chosen) => {
+    const brought = await bringIn(projectId, path, digest, chosen);
+    await get().load(projectId);
+    return brought;
   },
 }));

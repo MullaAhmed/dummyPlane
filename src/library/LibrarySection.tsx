@@ -3,6 +3,7 @@ import { Library as LibraryIcon, Plus } from "lucide-react";
 import { useStore } from "zustand";
 import { loadAccounts, useAccounts } from "@/accounts/store";
 import { agentPresetsStore, useAgentPresets } from "@/agentPresets/store";
+import { folderName, sameFolder } from "@/agents/launchFolder";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
@@ -23,16 +24,19 @@ import { waitingAsked } from "@/nodes/without/waitingAsked";
 import { useProjects } from "@/store/projects";
 import { ExportDialog } from "./ExportDialog";
 import { previewShare } from "./ipc";
+import { ImportButton } from "./ImportDialog";
 import { ItemPage } from "./ItemPage";
 import { libraryMessages } from "./messages";
 import { ofKind, sharedAs } from "./own";
 import { STARTS_HOLD_BACK } from "./setup/holds";
+import { TakeBack } from "./setup/TakeBack";
+import { useFolders } from "./setup/useFolders";
 import { WaitingPage } from "./setup/WaitingPage";
 import { setupMessages } from "./setupMessages";
 import { placeKey, useSetup, type SetupEntry } from "./setupStore";
 import { ShareDialog, type Sharing } from "./ShareDialog";
 import { useLibrary } from "./store";
-import { LIBRARY_KINDS, type LibraryItem } from "./types";
+import { LIBRARY_KINDS, type FolderWaits, type ItemRef, type LibraryItem } from "./types";
 import { myFleets, myPlugins, myPresets, rowLine, toShare, type Mine, type PluginsRead, type Yours } from "./view";
 
 /*
@@ -41,8 +45,10 @@ import { myFleets, myPlugins, myPresets, rowLine, toShare, type Mine, type Plugi
  * share, take out and export. Nothing here uses an item yet.
  */
 
-/** The row of what waits, beside the items' ids. */
+/** The row of what waits in the project's own folder, beside the items' ids; in another of its folders, with that. */
 const WAITING = "waiting";
+const waitingIn = (folder: string) => `${WAITING}\n${folder}`;
+const folderOf = (chosen: string | null) => (chosen?.startsWith(`${WAITING}\n`) ? chosen.slice(WAITING.length + 1) : null);
 
 /** What waits, as long as no start asks for approval. */
 const NOTHING_WAITS: SetupEntry = { status: "ready", waiting: { waits: [], ask: false, fault: false, subfolders: true } };
@@ -101,13 +107,28 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
     window.addEventListener("focus", read);
     return () => window.removeEventListener("focus", read);
   }, [read]);
-  // An agent's line asked to see what waits: shown, whatever was open here.
-  const asked = useStore(waitingAsked, (s) => s.times);
+  const { folders, approved, again } = useFolders(projectId);
+  const own = useProjects((s) => s.projects.find(({ id }) => id === projectId)?.path);
+  // Another folder of the project is read when its page opens, and when the window is back.
+  const folder = folderOf(chosen);
+  const there = useSetup((s) => (folder === null ? undefined : s.byPlace[placeKey(projectId, { folder })]));
   useEffect(() => {
-    if (asked === 0) return;
-    setChosen(WAITING);
+    if (folder === null) return;
+    const readIt = () => void loadSetup(projectId, { folder });
+    readIt();
+    window.addEventListener("focus", readIt);
+    return () => window.removeEventListener("focus", readIt);
+  }, [folder, loadSetup, projectId]);
+  // An agent's line asked to see what waits: shown for the folder it works in, read anew, whatever was open here. Once.
+  const asked = useStore(waitingAsked, (s) => s.folder);
+  useEffect(() => {
+    if (asked === null) return;
+    waitingAsked.setState({ folder: null });
+    setChosen(own === undefined || sameFolder(asked, own) ? WAITING : waitingIn(asked));
     read();
-  }, [asked, read]);
+    if (asked === folder) void loadSetup(projectId, { folder });
+    again();
+  }, [asked, folder, own, read, again, loadSetup, projectId]);
   useEffect(() => {
     void agentPresetsStore.getState().load(projectId).catch(() => undefined);
     void fleetTypesStore.getState().load(projectId).catch(() => undefined);
@@ -126,12 +147,25 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
 
   const waits = waiting && waiting.waits.length > 0 ? waiting : null;
   const picked = items.find((item) => item.id === chosen);
-  const atWaiting = waits !== null && !picked;
-  const shown = atWaiting ? undefined : (picked ?? firstOf(items));
+  // Asked for, it is shown with nothing in it as well: an agent's line can be older than the answer.
+  const atWaiting = folder === null && (chosen === WAITING || (waits !== null && !picked));
+  const shown = atWaiting || folder !== null ? undefined : (picked ?? firstOf(items));
+  const others = folders.filter((one) => !one.own);
+  /** What was decided in a worktree counts for the project's own folder too, where the same version waits. */
+  const decidedThere = () => {
+    void loadSetup(projectId);
+    again();
+  };
+  const agentsIn = (path: string) => others.find((one) => sameFolder(one.folder, path))?.agents.map(({ name }) => name) ?? [];
   const share = (mine: Mine) => {
     const own = mine.own([]);
     // The item it would replace as it is shown now: a read on the window's return cannot swap it under the person.
     setSharing({ own, name: mine.name, seen: sharedAs(own, items) ?? null });
+  };
+  /** What came waits for approval: its page, where the press is. */
+  const brought = (first: ItemRef | undefined) => {
+    read();
+    if (first) setChosen(`shared:${first.kind}:${first.key}`);
   };
   const menu = <ShareMenu projectId={projectId} items={items} yours={yours} plugins={plugins} onShare={share} />;
 
@@ -139,24 +173,34 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
     <div data-library className="flex min-h-0 flex-1 flex-col">
       {problem && <InlineProblem place="band" {...problem} />}
       {setup.status === "error" && <InlineProblem place="band" title={setupMessages.waitingFailed} error={setup.error} action={{ label: t.retry, onClick: read }} />}
-      {items.length === 0 && !waits ? (
-        <EmptyPane icon={LibraryIcon} title={t.empty} data-library-empty="" actions={menu}>
+      {items.length === 0 && !waits && others.length === 0 && !atWaiting && folder === null && approved === 0 ? (
+        <EmptyPane icon={LibraryIcon} title={t.empty} data-library-empty="" actions={<>{menu}<ImportButton projectId={projectId} onBrought={brought} /></>}>
           {t.what}
         </EmptyPane>
       ) : (
         <div className="@container flex min-h-0 flex-1">
           <div className={SIDE_LIST}>
             <div className="flex shrink-0 flex-col p-2">{menu}</div>
-            <ItemRows items={items} waiting={waits?.waits.length ?? 0} chosen={atWaiting ? WAITING : (shown?.id ?? null)} onChoose={setChosen} />
+            <ItemRows items={items} waiting={waits?.waits.length ?? 0} folders={others} chosen={folder !== null ? chosen : atWaiting ? WAITING : (shown?.id ?? null)} onChoose={setChosen} />
             <div className="shrink-0 border-t border-dp-line p-2">
+              <ImportButton projectId={projectId} onBrought={brought} className="w-full" />
+              <TakeBack projectId={projectId} approved={approved} onTaken={again} />
               <Button type="button" variant="ghost" size="sm" data-library-export onClick={() => setExporting(true)} className="w-full justify-start text-dp-text-2 hover:text-dp-text">
                 {t.export}
               </Button>
             </div>
           </div>
           <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
-            {atWaiting && <WaitingPage projectId={projectId} waiting={waits} />}
-            {shown && <ItemPage key={shown.id} projectId={projectId} item={shown} items={items} onChoose={setChosen} />}
+            {atWaiting && waiting && <WaitingPage projectId={projectId} waiting={waiting} onDecided={again} />}
+            {folder !== null &&
+              (there?.waiting ? (
+                <WaitingPage key={folder} projectId={projectId} at={{ folder, agents: agentsIn(folder) }} waiting={there.waiting} onDecided={decidedThere} />
+              ) : there?.status === "error" ? (
+                <InlineProblem title={setupMessages.waitingFailed} error={there.error} action={{ label: t.retry, onClick: () => void loadSetup(projectId, { folder }) }} />
+              ) : (
+                <EmptyState grace>{t.reading}</EmptyState>
+              ))}
+            {shown && <ItemPage key={shown.id} projectId={projectId} item={shown} items={items} configDir={configDir} onChoose={setChosen} onStale={read} />}
           </div>
         </div>
       )}
@@ -169,7 +213,7 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
 /** The first row of the list, as it is drawn: by kind, in the kinds' order. */
 const firstOf = (items: readonly LibraryItem[]): LibraryItem | undefined => LIBRARY_KINDS.flatMap<LibraryItem>((kind) => ofKind(items, kind))[0];
 
-function ItemRows({ items, waiting, chosen, onChoose }: { items: readonly LibraryItem[]; waiting: number; chosen: string | null; onChoose: (id: string) => void }) {
+function ItemRows({ items, waiting, folders, chosen, onChoose }: { items: readonly LibraryItem[]; waiting: number; folders: readonly FolderWaits[]; chosen: string | null; onChoose: (id: string) => void }) {
   const t = useMessages(libraryMessages);
   return (
     <nav aria-label={t.listLabel} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
@@ -183,6 +227,31 @@ function ItemRows({ items, waiting, chosen, onChoose }: { items: readonly Librar
           data-waiting-row=""
           onClick={() => onChoose(WAITING)}
         />
+      )}
+      {folders.length > 0 && (
+        <section data-waiting-folders="" aria-labelledby="library-folders" className="not-first:pt-3">
+          <h5 id="library-folders" className={LIST_GROUP_LABEL}>
+            {setupMessages.otherFolders}
+          </h5>
+          <ul>
+            {folders.map(({ folder, waits, agents }) => {
+              const here = chosen !== null && sameFolder(folderOf(chosen) ?? "", folder);
+              return (
+                <li key={folder}>
+                  <ListRow
+                    chosen={here}
+                    aria-current={here ? "true" : undefined}
+                    name={folderName(folder)}
+                    nameAside={<span className="font-mono text-xs text-dp-text-2 tabular-nums">{waits}</span>}
+                    summary={setupMessages.runsThere(agents.map(({ name }) => name))}
+                    data-waiting-folder={folder}
+                    onClick={() => onChoose(waitingIn(folder))}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
       {LIBRARY_KINDS.map((kind) => {
         const list = ofKind(items, kind);

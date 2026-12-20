@@ -2,7 +2,7 @@
 //! as files of the project.
 //!
 //! It lists them (`shelf`), says what each would run or read as one fingerprint (`fingerprint`, over what `parts` finds),
-//! makes the files (`file`, `share`) and exports them (`bundle`). Beside it, what the agents' programs load of the project
+//! makes the files (`file`, `share`), exports them (`bundle`) and brings an export in (`bring`). Beside it, what the agents' programs load of the project
 //! by themselves (`setup`, its settings one by one in `settings`).
 //!
 //! What somebody else wrote does nothing until the user approved that very version: `waiting` says what waits and takes the
@@ -12,8 +12,10 @@
 pub mod acts;
 pub mod approvals;
 pub mod before;
+pub mod bring;
 pub mod bundle;
 pub mod carry;
+pub mod copy;
 pub mod file;
 pub mod fingerprint;
 pub mod folders;

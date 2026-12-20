@@ -26,7 +26,7 @@ vi.mock("@excalidraw/excalidraw", () => ({}));
  */
 let root: Root;
 let asked: string[];
-const setupActs = { approve: vi.fn(), startWithout: vi.fn() };
+const setupActs = { approve: vi.fn(), startWithout: vi.fn(), takeBack: vi.fn() };
 const items: LibraryItem[] = [libraryItem("preset", "mine", { name: "Mine", description: "Reviews a change", approval: "waiting" }), libraryItem("skill", "lint", { name: "Lint", content: "## Steps", approval: "changed" })];
 
 beforeEach(async () => {

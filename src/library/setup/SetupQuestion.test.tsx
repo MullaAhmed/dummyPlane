@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { toast } from "sonner";
 import { askBeforeStart, type StartPlace } from "@/agents/startQuestion";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { approve, startWithout } from "../approve";
+import { approve, startWithout, takeBack } from "../approve";
 import { useSetup } from "../setupStore";
 import type { SetupText, SetupWaiting, SetupWaits } from "../types";
 import { SetupActs } from "./acts";
@@ -72,7 +72,7 @@ beforeEach(async () => {
   await act(async () =>
     root.render(
       <TooltipProvider>
-        <SetupActs value={{ approve, startWithout }}>
+        <SetupActs value={{ approve, startWithout, takeBack }}>
           <SetupQuestionHost />
         </SetupActs>
       </TooltipProvider>,
@@ -101,6 +101,16 @@ describe("the question at a start", () => {
     expect($('[data-waits="lint"] code')!.textContent).toBe("node scripts/lint.mjs --fix");
     expect($("[data-origin]")!.textContent).toBe('From commit 4f1c2d, "Add checks", by Robin. 1 file is not committed.');
     expect(document.activeElement?.textContent).toBe("Cancel");
+  });
+
+  it("speaks of the message it holds, before a message to a chat", async () => {
+    const answer = await start({ ...CLAUDE, message: true });
+    expect(dialog()!.textContent).toContain("A check of this project is off until you approve it, so your message waits. Cancel sends nothing.");
+    expect($("[data-approve]")!.textContent).toBe("Approve and send");
+    expect($("[data-start-without]")!.textContent).toBe("Send without them");
+    await click($("[data-start-without]"));
+    expect(answer.is).toBe("start");
+    expect(decisions().map(([command]) => command)).toEqual(["library_start_without"]);
   });
 
   it("says on the row that something of it was not shown, though it can be approved", async () => {

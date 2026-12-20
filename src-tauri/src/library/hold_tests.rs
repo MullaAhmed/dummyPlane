@@ -837,7 +837,10 @@ fn codex_asks_where_the_mode_it_loses_is_tighter_than_the_users() {
     let tighter = |project: &str, own: &str| {
         let pc = Pc::new();
         pc.put(".codex/config.toml", project);
-        pc.approve_all();
+        // A setting that gives nothing, such as a model, never waits.
+        if !pc.look().waits.is_empty() {
+            pc.approve_all();
+        }
         pc.put(".codex/agents/new.toml", "x = 1");
         let own_file = pc.base.join("config.toml");
         std::fs::write(&own_file, own).unwrap();

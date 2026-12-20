@@ -104,6 +104,16 @@ describe("what agents can reach", () => {
     expect([...files].filter((file) => /["'`]library_take_back["'`]/.test(textOf(file)))).toEqual(["library/approve.ts"]);
   });
 
+  it("adds a shared item to the user's own, or brings one in, at their press in the Library alone", () => {
+    const using = (name: RegExp) => [...files].filter((file) => name.test(textOf(file))).sort();
+    // Each screen that has the button stands here: none but the Library's own, which the entries above never reach.
+    expect([...files].filter((file) => named(file).includes("library/addToMine.ts"))).toEqual(["library/AddDialog.tsx"]);
+    expect(using(/\bapprovedCopy\(/)).toEqual(["library/addToMine.ts"]);
+    expect(using(/["'`]library_copy["'`]/)).toEqual(["library/ipc.ts"]);
+    expect(using(/\bbringIn\(/)).toEqual(["library/store.ts"]);
+    expect(using(/\bimportFrom\(/)).toEqual(["library/ImportDialog.tsx"]);
+  });
+
   it("is told of every screen that decides as the user", () => {
     for (const [module, screens] of Object.entries(SCREENS)) {
       const importers = [...files].filter((file) => !file.startsWith("library/") && named(file).includes(module));
@@ -137,6 +147,7 @@ describe("what agents can reach", () => {
       "agents/personStart.ts",
       "agents/terminals.ts",
       "engine/placeChat.ts",
+      "engine/undecided.ts",
       "fleet/fleets.ts",
       "nodes/terminal/restartByHand.ts",
       "suggestions/analyst.ts",
@@ -153,6 +164,11 @@ describe("what agents can reach", () => {
       "nodes/terminal/restartByHand.ts",
       "plugins/pluginRestart.ts",
     ]);
+    // A chat asks before the person's own message alone: what an agent hands it says so.
+    expect(using(/\bpersonSendsOn\(/)).toEqual(["engine/chatSession.ts", "engine/undecided.ts"]);
+    for (const file of ["engine/together/lines.ts", "engine/together/spawnChat.ts"]) {
+      for (const [call] of textOf(file).matchAll(/\bsendChatLine\([^;]*;/g)) expect(call, file).toContain('by: "agent"');
+    }
     // What an agent opens goes by these, which ask nothing.
     for (const file of ["agents/spawn.ts", "engine/together/spawnChat.ts", "autonomy/decider.ts", "mission/manager.ts", "nodes/terminal/session.ts"]) {
       expect(textOf(file), file).not.toMatch(/\b(launchAgent|addAgentToGroup|duplicateTerminal|addChat|placeChatOf|addFleet)\(/);
