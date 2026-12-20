@@ -651,6 +651,46 @@ describe("answerChat", () => {
   });
 });
 
+describe("a chat the engine no longer has", () => {
+  const card = async (engine: object) => {
+    const { nodesStore } = await import("@/store/nodes");
+    nodesStore.setState({ nodes: { n1: { workspaceId: "w1", kind: "terminal", payload: { ...PAYLOAD, engine: { ...PAYLOAD.engine!, ...engine } } } } });
+    return () => (nodesStore.getState().nodes.n1.payload as TerminalPayload).engine;
+  };
+
+  it("is remembered as launched once the engine said it has it", async () => {
+    const engine = await card({});
+    await openedNew();
+    expect(engine()).not.toHaveProperty("launched");
+    await session.sendChat("n1", "Hello");
+    const { engineLink } = await import("./link");
+    (engineLink.connection as unknown as FakeConnection).streams[1].emit(SNAPSHOT);
+    expect(engine()).toMatchObject({ threadId: "t1", launched: true });
+  });
+
+  it("reads as gone when its card comes back after a delete, and launches nothing", async () => {
+    await card({ launched: true });
+    const connection = await opened();
+    connection.streams[0].fail(NO_SUCH_THREAD);
+    await vi.waitFor(() => expect(link()).toEqual({ state: "gone" }));
+    await expect(session.sendChat("n1", "Hello")).resolves.toBe(false);
+    expect(connection.launches()).toEqual([]);
+  });
+
+  it("reads as gone the moment it is deleted, and stays so through a lost connection", async () => {
+    const connection = await openedKnown();
+    connection.streams[0].emit({ kind: "event", sequence: 5, event: { type: "thread.deleted", payload: { id: "t1", deletedAt: "2026-12-20" } } });
+    expect(link()).toEqual({ state: "gone" });
+    const next = new FakeConnection();
+    mocks.ensureEngine.mockResolvedValue(next);
+    connection.fireClose();
+    const { engineLink } = await import("./link");
+    await vi.waitFor(() => expect(engineLink.connection).toBe(next), { timeout: 5_000 });
+    await flush();
+    expect([link(), next.streams]).toEqual([{ state: "gone" }, []]);
+  });
+});
+
 describe("closeChat", () => {
   it("stops the run under way: no agent goes on working for a node that is gone", async () => {
     const connection = await openedKnown();

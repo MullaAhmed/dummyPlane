@@ -194,10 +194,28 @@ function end(session: Session) {
 
 const FAILED = new Set<ChatLink["state"] | undefined>(["error", "missing", "getFailed"]);
 
+/** The engine has the thread: the card remembers it, and reads as a deleted chat's if the engine ever does not. */
+function remember({ nodeId, threadId }: Session) {
+  const { nodes, update } = nodesStore.getState();
+  const engine = terminalOf(nodes[nodeId])?.engine;
+  if (engine && engine.threadId === threadId && !engine.launched) update(nodeId, { engine: { ...engine, launched: true } });
+}
+
+/** The thread was deleted: nothing more comes of it, and nothing can be sent to it. */
+function setGone(session: Session) {
+  session.unfollow?.();
+  session.unfollow = undefined;
+  for (const settle of session.cut.values()) settle(false);
+  session.cut.clear();
+  chatStore.getState().setLink(session.nodeId, { state: "gone" });
+}
+
 /** What the app's link to the engine means for this chat. */
 function hear(session: Session, link: EngineLink) {
   if (session.over) return;
   const { setLink, links } = chatStore.getState();
+  // No engine brings a deleted chat back.
+  if (links[session.nodeId]?.state === "gone") return;
   if (link.phase === "connected") {
     // Set up once: its stream takes the next connections up by itself, and says when the chat can talk again.
     if (session.projectId === undefined) void setUp(session);
@@ -291,18 +309,21 @@ function follow(session: Session) {
     tag: "orchestration.subscribeThread",
     payload: () => ({ threadId: session.threadId, acceptTextDeltas: true }),
     onValue: (item) => {
+      const { kind, event } = (item ?? {}) as { kind?: unknown; event?: { type?: unknown } };
+      if (event?.type === "thread.deleted") return setGone(session);
       const whole = !chatOf(nodeId).missed;
       update(nodeId, (chat) => applyItem(chat, item));
-      settleSent(session, (item as { kind?: unknown } | null)?.kind === "snapshot");
+      settleSent(session, kind === "snapshot");
+      if (kind === "snapshot") remember(session);
       ready();
       // A piece of live text was lost: the thread is read again, whole.
       if (whole && chatOf(nodeId).missed) readAgain(session);
     },
     onRefused: (error) => {
-      if (!chatOf(nodeId).launched && isMissingThread(error)) {
-        settleSent(session, true);
-        ready();
-      } else say(error);
+      if (!isMissingThread(error)) return say(error);
+      if (chatOf(nodeId).launched || terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.launched) return setGone(session);
+      settleSent(session, true);
+      ready();
     },
     onBroken: say,
   });
