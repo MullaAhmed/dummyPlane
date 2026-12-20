@@ -7,19 +7,19 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { chatStore } from "./chatStore";
 import { closeChat, openChat, sendChatLine } from "./chatSession";
 import { FakeConnection } from "./ported/fakeConnection";
-import { installRoster, rowAgentState } from "./roster";
-import type { ChatRow } from "./shell";
+import { installRoster, projectOfFolder, rowAgentState, shellStore, wantChatList } from "./roster";
+import { emptyShell, type ChatRow } from "./shell";
 import { superviseEngine, type EngineSupervisor } from "./supervisor";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
-const mocks = vi.hoisted(() => ({ link: null as unknown, connect: vi.fn() }));
+const mocks = vi.hoisted(() => ({ link: null as unknown, connect: vi.fn(), engineStart: vi.fn() }));
 vi.mock("./link", () => ({
   get engineLink() {
     return mocks.link;
   },
 }));
-vi.mock("./engine", () => ({ ensureProject: () => Promise.resolve("project-1"), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
-vi.mock("@/ipc/engine", () => ({ engineBindChat: () => Promise.resolve(), engineUnbindChat: () => Promise.resolve(), engineStart: vi.fn() }));
+vi.mock("./engine", async (original) => ({ sameFolder: (await original<typeof import("./engine")>()).sameFolder, ensureProject: () => Promise.resolve("project-1"), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
+vi.mock("@/ipc/engine", () => ({ engineBindChat: () => Promise.resolve(), engineUnbindChat: () => Promise.resolve(), engineStart: mocks.engineStart }));
 
 const payloadOf = (threadId: string) => ({ agent: "claude", cwd: "C:/Work/example-project", engine: { threadId, model: "claude-sonnet-5-5" } }) as unknown as TerminalPayload;
 const chatNode = (threadId: string): NodeRecord => ({ workspaceId: "w1", kind: "terminal", payload: payloadOf(threadId) });
@@ -174,6 +174,34 @@ describe("every chat of the canvas, shown or not", () => {
     shellStreams()[0].give(list(row("t1", { status: "running" })));
     nodesStore.setState({ nodes: {} });
     expect(activity()).toBeUndefined();
+  });
+});
+
+describe("the list of chats, shown with no chat on the canvas", () => {
+  it("is read when the engine is on this PC", async () => {
+    mocks.engineStart.mockResolvedValue({});
+    await start({});
+    void wantChatList();
+    await settle();
+    shellStreams()[0].give(list(row("t1")));
+    expect(Object.keys(shellStore.getState().shell.rows)).toEqual(["t1"]);
+  });
+
+  it("never gets the engine by being looked at: with none there, there is no chat to list", async () => {
+    mocks.engineStart.mockRejectedValue("engine-absent: 198");
+    await start({});
+    await wantChatList();
+    await settle();
+    expect(mocks.connect).not.toHaveBeenCalled();
+  });
+});
+
+describe("the engine's project of a folder", () => {
+  it("is found however the folder is written, and never made", () => {
+    shellStore.setState({ shell: { ...emptyShell, projects: { p1: { id: "p1", title: "example-project", workspaceRoot: "C:/Work/example-project" } } } });
+    expect(projectOfFolder("C:\\Work\\example-project\\")).toBe("p1");
+    expect(projectOfFolder("C:/Work/another")).toBeNull();
+    expect(mocks.engineStart).not.toHaveBeenCalled();
   });
 });
 

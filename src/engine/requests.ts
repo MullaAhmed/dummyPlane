@@ -3,6 +3,7 @@
  * questions to answer, read from the engine's raw runtime requests and turn items. Read defensively: a field the engine
  * adds or drops must never offer an Allow that cannot be kept.
  */
+import { GUARD_MARKER } from "@/agents/dialogScreen";
 import type { PendingUserInputDraftAnswer, PendingUserInputQuestion } from "./ported/pendingUserInput";
 
 /** One thread's requests and turn items, as the engine holds them. */
@@ -27,6 +28,16 @@ export interface Approval {
   /** The sub-agent that asks; absent for the chat's own agent. */
   from?: string;
   supportsFeedback: boolean;
+  /** Why it is asked, when the engine says. */
+  reason?: string;
+  /**
+   * dummyPlane's own guard asks (a delete outside the chat's folder, a tool of the engine that writes outside it): the
+   * person's alone to allow, each time it is asked. "For this chat" means nothing for it, and no Decider nor parent
+   * may say yes. `reason` is then the guard's own words, and no one else's.
+   */
+  guarded?: true;
+  /** The engine left the end of what is asked out of it, and the whole of it is not here: not all there to read. */
+  cut?: true;
 }
 
 export type AskedQuestion = Omit<PendingUserInputQuestion, "options"> & {
@@ -88,10 +99,59 @@ function readQuestion(raw: Rec): AskedQuestion[] {
   ];
 }
 
+const GUARD_OPEN = GUARD_MARKER.slice(0, -1);
+
+/** The words of a request as its record in the conversation shows them: the guard's mark is for the app, not to be read. */
+export const withoutMark = (words: string) => (words.startsWith(GUARD_OPEN) ? words.replace(/^[^\]\s]*\]\s*/, "") : words);
+
+/** The engine's words for a tool that is no command (`tool: {"its":"input"}`), shortened: 400 characters, then dots. */
+const SHORTENED = /^[\w-]+: [\s\S]{390,}\.{3}$/;
+
+/**
+ * A request's words, whole: the engine shortens those of a tool that is no command, and the step of that same call holds
+ * all the tool is given. `cut` when they were shortened and the step is not here (a sub-agent's, say).
+ */
+function wholePrompt(prompt: string | undefined, request: Rec, steps: readonly Rec[]): { prompt?: string; cut?: boolean } {
+  if (!prompt || !SHORTENED.test(prompt)) return { prompt };
+  const call = str(rec(request.nativeRequestRef)?.nativeId);
+  const step = call === undefined ? undefined : steps.find((one) => one.type === "dynamic_tool" && rec(one.nativeItemRef)?.nativeId === call);
+  const tool = str(step?.toolName);
+  // Only the words the engine shortened, gone on with: never another step's.
+  const whole = step && tool && step.input !== undefined ? `${tool}: ${typeof step.input === "string" ? step.input : JSON.stringify(step.input)}` : undefined;
+  return whole?.startsWith(prompt.slice(0, -3)) ? { prompt: whole } : { prompt, cut: true };
+}
+
+/**
+ * What a request asks and why. The guard's words name the call they judge (`of_call`, hooks_server.rs), and are known
+ * by that: an agent writes its call before the call has a name. For a tool that is no command the engine says them in
+ * place of the prompt, and what the agent gives the tool comes after their first blank line. A mark found anywhere else
+ * still leaves the answer to the person alone, and its words are not told as the guard's.
+ */
+function wordsOf(request: Rec, item: Rec | undefined, steps: readonly Rec[]): Pick<Approval, "prompt" | "reason" | "guarded" | "cut"> {
+  const { prompt, cut } = wholePrompt(str(item?.prompt), request, steps);
+  const why = str(item?.reason)?.trim();
+  const call = str(rec(request.nativeRequestRef)?.nativeId);
+  const mark = call && `${GUARD_OPEN}:${call}]`;
+  const told = (asked: string | undefined, reason: string | undefined, guarded: boolean) => ({
+    ...(asked ? { prompt: asked } : {}),
+    ...(reason ? { reason } : {}),
+    ...(guarded ? { guarded: true as const } : {}),
+    ...(cut ? { cut: true as const } : {}),
+  });
+  if (mark && why?.startsWith(mark)) return told(prompt, why.slice(mark.length).trim(), true);
+  if (mark && prompt?.startsWith(mark)) {
+    const [reason, ...given] = prompt.slice(mark.length).trim().split("\n\n");
+    return told(given.join("\n\n"), reason, true);
+  }
+  const marked = [why, prompt].some((words) => words?.includes(GUARD_OPEN));
+  return told(prompt, marked ? undefined : why, marked);
+}
+
 function addThread(found: PendingRequests, { threadId, runtimeRequests, turnItems }: ThreadRequests, from?: string): void {
   // The words of a request are on a turn item of its own; a later one replaces an earlier one.
   const items = new Map<string, Rec>();
-  for (const item of records(turnItems)) {
+  const steps = records(turnItems);
+  for (const item of steps) {
     if (item.type === "approval_request" || item.type === "user_input_request") items.set(`${item.type} ${str(item.requestId)}`, item);
   }
   const asker = from === undefined ? {} : { from };
@@ -109,8 +169,8 @@ function addThread(found: PendingRequests, { threadId, runtimeRequests, turnItem
     }
     // Only a live agent can be told yes or no.
     if (capability?.type !== "live") continue;
-    const prompt = str(items.get(`approval_request ${requestId}`)?.prompt);
-    found.approvals.push({ requestId, threadId, requestKind: kind, ...(prompt ? { prompt } : {}), ...asker, supportsFeedback: capability.supportsFeedback === true });
+    const item = items.get(`approval_request ${requestId}`);
+    found.approvals.push({ requestId, threadId, requestKind: kind, ...asker, supportsFeedback: capability.supportsFeedback === true, ...wordsOf(request, item, steps) });
   }
 }
 

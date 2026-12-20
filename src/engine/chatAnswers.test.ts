@@ -21,7 +21,7 @@ vi.mock("./engine", () => ({ ensureProject: () => Promise.resolve("project-1"), 
 vi.mock("@/ipc/engine", () => ({ engineBindChat: () => Promise.resolve(), engineUnbindChat: () => Promise.resolve(), engineStart: vi.fn() }));
 
 const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: "claude-sonnet-5-5" } } as unknown as TerminalPayload;
-const thread = (more = {}) => ({ id: "t1", projectId: "project-1", ...more });
+const thread = (more = {}) => ({ id: "t1", projectId: "project-1", worktreePath: "C:/w", ...more });
 const run = (ordinal: number, status = "completed") => ({ id: `run-${ordinal}`, ordinal, status, startedAt: "2026-06-20T00:00:00.000Z" });
 const said = (ordinal: number) => ({ id: `item-${ordinal}`, type: "user_message", messageId: `m-${ordinal}`, runId: `run-${ordinal}`, ordinal: ordinal * 1_000_000 + 1, inputIntent: ordinal === 1 ? "turn_start" : "queued_turn", status: "completed" });
 const message = (ordinal: number) => ({ id: `m-${ordinal}`, role: "user", text: `Question ${ordinal}`, runId: `run-${ordinal}` });
@@ -142,6 +142,13 @@ describe("going back to a message", () => {
     expect(ended).toEqual({ done: true, aside: null, unrestored: [] });
     expect(chatStore.getState().drafts.n1).toBe("Question 2");
     expect(chatOf("n1").entries.map((entry) => entry.id)).toEqual(["m-1"]);
+  });
+
+  it("keeps the files where the chat works in the project's own folder, even when asked to restore them", async () => {
+    await open({ ...twoTurns, thread: thread({ worktreePath: null }) });
+    void rewindChat("n1", "m-2", { restoreFiles: true }).catch(() => undefined);
+    await vi.waitFor(() => expect(call).toHaveBeenCalled());
+    expect(commands()[0]).toMatchObject({ type: "checkpoint.rollback", restoreFiles: false });
   });
 
   it("restores the files when asked, and says which folders could not be", async () => {

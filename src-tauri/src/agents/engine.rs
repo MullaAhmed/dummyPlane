@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -18,7 +18,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use serde_json::json;
 
+use super::delete_guard::GUARDED_TOOLS;
+use super::engine_tools;
+use super::hooks_server::CHAT_HEADER;
 use crate::process::{ProcessTree, hide_window, output_within};
 use crate::sync::lock;
 
@@ -30,9 +34,10 @@ const TICKET_PATH: &str = "/api/auth/websocket-ticket";
 const HOME_OWNED: i32 = 78;
 /// How long the engine's own command to issue a session token has.
 const TOKEN_TIMEOUT: Duration = Duration::from_secs(15);
-/// The settings file that lets the agents of the engine run dummyPlane's own tools without asking.
+/// The settings file every chat of the engine starts with (`chat_settings`).
 const ALLOW_FILE: &str = "dummyplane-allow.json";
-const ALLOW_SETTINGS: &str = r#"{"permissions":{"allow":["mcp__dummyplane"]}}"#;
+/// What the engine sets in the environment of each chat's Claude: the chat's id.
+const CHAT_VARIABLE: &str = "T3CODE_THREAD_ID";
 /// What is read of an answer of the engine: its description is about 2 KB.
 const ANSWER_LIMIT: u64 = 256 * 1024;
 /// What of the engine's log goes in an error.
@@ -94,6 +99,8 @@ pub struct Launch {
     pub limits: Limits,
     /// dummyPlane's own MCP server (`HookServer::mcp_url`).
     pub mcp_url: String,
+    /// Where the chats' commands are read before they run (`HookServer::chat_guard_url`).
+    pub guard_url: String,
     /// The bridge program, next to the app's own.
     pub bridge_exe: PathBuf,
 }
@@ -179,10 +186,17 @@ impl EngineState {
             if self.stops.load(Ordering::SeqCst) != stops {
                 return Err(failed("it was stopped while it started".into()));
             }
-            let child = files
+            let mut child = files
                 .serve(launch, port)
                 .spawn()
                 .map_err(|err| failed(format!("{}: {err}", files.exe.display())))?;
+            if let Some(printed) = child.stdout.take() {
+                let log = files.open_log();
+                std::thread::spawn(move || match log {
+                    Some(log) => keep_log(printed, log),
+                    None => keep_log(printed, std::io::sink()),
+                });
+            }
             let tree = ProcessTree::of_child(&child);
             *slot = Some(Running {
                 child,
@@ -324,8 +338,14 @@ impl EngineState {
         }
     }
 
-    pub fn bind_chat(&self, node_id: &str, thread_id: &str) {
-        self.chats.bind(node_id, thread_id);
+    /// `folder` is the one the chat works in.
+    pub fn bind_chat(&self, node_id: &str, thread_id: &str, folder: &str) {
+        self.chats.bind(node_id, thread_id, folder);
+    }
+
+    /// The node and the folder of a chat (`ChatBindings::home_of`).
+    pub fn chat_home(&self, chat: &str) -> Option<(String, PathBuf)> {
+        self.chats.home_of(chat)
     }
 
     pub fn unbind_chat(&self, node_id: &str) {
@@ -342,8 +362,29 @@ impl EngineState {
 #[derive(Default)]
 pub struct ChatBindings {
     key: Mutex<Option<String>>,
-    /// Thread id -> node id.
-    chats: Mutex<HashMap<String, String>>,
+    /// Thread id -> the node that shows it, and the folder it works in.
+    chats: Mutex<HashMap<String, (String, PathBuf)>>,
+}
+
+/// What every chat of the engine starts with: dummyPlane's own tools run without asking, its commands are read for
+/// deletes before they run, as a terminal's are (`delete_guard`), and so is each use of the engine's own tools, which
+/// ask nobody by themselves (`engine_tools`). One file for all: each says which chat it is.
+fn chat_settings(guard_url: &str) -> String {
+    let hook = json!({
+        "type": "http",
+        "url": guard_url,
+        "timeout": 2,
+        "headers": { CHAT_HEADER: format!("${CHAT_VARIABLE}") },
+        "allowedEnvVars": [CHAT_VARIABLE],
+    });
+    json!({
+        "permissions": { "allow": ["mcp__dummyplane"], "deny": engine_tools::denied() },
+        "hooks": { "PreToolUse": [
+            { "matcher": GUARDED_TOOLS.join("|"), "hooks": [hook] },
+            { "matcher": engine_tools::MATCHER, "hooks": [hook] },
+        ] },
+    })
+    .to_string()
 }
 
 impl ChatBindings {
@@ -351,13 +392,21 @@ impl ChatBindings {
         *lock(&self.key) = key;
     }
 
-    pub fn bind(&self, node_id: &str, thread_id: &str) {
-        lock(&self.chats).insert(thread_id.to_string(), node_id.to_string());
+    pub fn bind(&self, node_id: &str, thread_id: &str, folder: &str) {
+        lock(&self.chats).insert(
+            thread_id.to_string(),
+            (node_id.to_string(), PathBuf::from(folder)),
+        );
+    }
+
+    /// The node that shows the chat, and the folder it works in.
+    pub fn home_of(&self, chat: &str) -> Option<(String, PathBuf)> {
+        lock(&self.chats).get(chat).cloned()
     }
 
     /// Every chat of a node: the node no longer shows one.
     pub fn unbind(&self, node_id: &str) {
-        lock(&self.chats).retain(|_, node| node != node_id);
+        lock(&self.chats).retain(|_, (node, _)| node != node_id);
     }
 
     /// The node a call acts as: the one `chat` is bound to, when `token` is the engine's key. Nothing for another
@@ -366,7 +415,7 @@ impl ChatBindings {
         if chat.is_empty() || lock(&self.key).as_deref() != Some(token) {
             return None;
         }
-        lock(&self.chats).get(chat).cloned()
+        self.home_of(chat).map(|(node, _)| node)
     }
 }
 
@@ -407,7 +456,7 @@ impl Files {
         let home = launch.data_dir.join("engine").join("home");
         fs::create_dir_all(&home).map_err(|err| wrong(format!("{}: {err}", home.display())))?;
         let allow = home.join(ALLOW_FILE);
-        fs::write(&allow, ALLOW_SETTINGS)
+        fs::write(&allow, chat_settings(&launch.guard_url))
             .map_err(|err| wrong(format!("{}: {err}", allow.display())))?;
         // One log per start, the one before kept: what a crash said is read after the next start.
         let log = home.join("serve.log");
@@ -420,15 +469,14 @@ impl Files {
         })
     }
 
-    /// The command that runs the engine on `port`, its words in the log.
+    fn open_log(&self) -> Option<fs::File> {
+        let mut options = OpenOptions::new();
+        options.create(true).append(true).open(&self.log).ok()
+    }
+
+    /// The command that runs the engine on `port`, its words for the log.
     fn serve(&self, launch: &Launch, port: u16) -> Command {
-        let log = || {
-            OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&self.log)
-                .map_or_else(|_| Stdio::null(), Stdio::from)
-        };
+        let log = || self.open_log().map_or_else(Stdio::null, Stdio::from);
         let mut command = Command::new(&self.exe);
         command
             .args(&launch.leading_args)
@@ -440,11 +488,38 @@ impl Files {
             .arg("--no-browser")
             .arg(&self.home)
             .stdin(Stdio::null())
-            .stdout(log())
+            // Read line by line (`keep_log`): it prints a code that lets its reader in as its administrator.
+            .stdout(Stdio::piped())
             .stderr(log());
         clean_env(&mut command);
         hide_window(&mut command);
         command
+    }
+}
+
+/// Whether a line the engine prints tells its start code: in words, in a link, or as a picture of one in block characters.
+fn tells_code(line: &str) -> bool {
+    let line = line.to_lowercase();
+    ["token", "pairing", "app link", "█", "▀", "▄"]
+        .iter()
+        .any(|sign| line.contains(sign))
+}
+
+/// Writes what the engine prints to its log until it ends, its start code left out: logs are sent to others.
+fn keep_log(printed: impl Read, mut log: impl Write) {
+    let mut printed = BufReader::new(printed);
+    let mut line = Vec::new();
+    let mut left_out = false;
+    // Read on whatever the log's state: a full pipe would hold the engine.
+    while matches!(printed.read_until(b'\n', &mut line), Ok(read) if read > 0) {
+        if !tells_code(&String::from_utf8_lossy(&line)) {
+            let _ = log.write_all(&line);
+            left_out = false;
+        } else if !left_out {
+            let _ = log.write_all("(the engine's start code is left out)\n".as_bytes());
+            left_out = true;
+        }
+        line.clear();
     }
 }
 
@@ -580,6 +655,7 @@ mod tests {
             limits: Limits::default(),
             version: Some(VERSION.into()),
             mcp_url: "http://127.0.0.1:1/mcp".into(),
+            guard_url: "http://127.0.0.1:1/chat-guard?t=k".into(),
             bridge_exe: dir.join("dummyplane-mcp-bridge.exe"),
         }
     }
@@ -591,7 +667,7 @@ mod tests {
     fn a_chat_bound_to_a_node_acts_as_that_node_with_the_engine_key() {
         let chats = ChatBindings::default();
         chats.set_key(Some("engine-key".into()));
-        chats.bind("node-1", "thread-a");
+        chats.bind("node-1", "thread-a", "/work");
         assert_eq!(
             chats.node_for("engine-key", "thread-a"),
             Some("node-1".into())
@@ -601,7 +677,7 @@ mod tests {
     #[test]
     fn an_unknown_chat_or_another_key_or_no_chat_acts_as_nobody() {
         let chats = ChatBindings::default();
-        chats.bind("node-1", "thread-a");
+        chats.bind("node-1", "thread-a", "/work");
         // No key yet: no engine runs.
         assert_eq!(chats.node_for("engine-key", "thread-a"), None);
         chats.set_key(Some("engine-key".into()));
@@ -618,16 +694,42 @@ mod tests {
     fn unbinding_a_node_frees_every_chat_it_held_and_no_other() {
         let chats = ChatBindings::default();
         chats.set_key(Some("k".into()));
-        chats.bind("node-1", "thread-a");
-        chats.bind("node-1", "thread-b");
-        chats.bind("node-2", "thread-c");
+        chats.bind("node-1", "thread-a", "/work");
+        chats.bind("node-1", "thread-b", "/work");
+        chats.bind("node-2", "thread-c", "/work");
         chats.unbind("node-1");
         assert_eq!(chats.node_for("k", "thread-a"), None);
         assert_eq!(chats.node_for("k", "thread-b"), None);
         assert_eq!(chats.node_for("k", "thread-c"), Some("node-2".into()));
         // A chat taken by another node goes to that node.
-        chats.bind("node-3", "thread-c");
+        chats.bind("node-3", "thread-c", "/work");
         assert_eq!(chats.node_for("k", "thread-c"), Some("node-3".into()));
+    }
+
+    /// Checked on the real engine (2026-12-20): the chat's id comes in the header, and the question reaches the person
+    /// with its reason, in a chat that asks before it acts and in one with full access.
+    #[test]
+    fn a_chat_starts_with_its_commands_read_for_deletes() {
+        let settings: serde_json::Value =
+            serde_json::from_str(&chat_settings("http://127.0.0.1:1/chat-guard?t=k")).unwrap();
+        assert_eq!(settings["permissions"]["allow"], json!(["mcp__dummyplane"]));
+        let hook = &settings["hooks"]["PreToolUse"][0];
+        assert_eq!(hook["matcher"], "Bash|PowerShell|EnterWorktree");
+        assert_eq!(
+            hook["hooks"],
+            json!([{
+                "type": "http",
+                "url": "http://127.0.0.1:1/chat-guard?t=k",
+                "timeout": 2,
+                "headers": { "X-dummyPlane-Chat": "$T3CODE_THREAD_ID" },
+                "allowedEnvVars": ["T3CODE_THREAD_ID"],
+            }])
+        );
+        let tools = &settings["hooks"]["PreToolUse"][1];
+        assert_eq!(tools["matcher"], "mcp__t3-code__.*");
+        assert_eq!(tools["hooks"], hook["hooks"]);
+        let denied = settings["permissions"]["deny"].as_array().unwrap();
+        assert!(denied.contains(&json!("mcp__t3-code__t3_thread_send")));
     }
 
     #[test]
@@ -684,6 +786,25 @@ mod tests {
         );
         assert_eq!(status_of(b"garbage"), None);
         assert_eq!(status_of(b""), None);
+    }
+
+    #[test]
+    fn the_log_keeps_what_the_engine_prints_but_its_start_code() {
+        // As the engine prints it at its start (0.1.16).
+        let printed = "listening\nT3 Code server is ready.\nConnection string: http://127.0.0.1:9\nToken: ABCD-1234\nPairing URL: http://127.0.0.1:9/pair#token=ABCD-1234\nApp link: t3code://pair?x=ABCD-1234\n\n  █▀▀▄ ▄█\n  ▀ ▀  ▀\n\nrun started\nlast, with no end of line";
+        let mut log = Vec::new();
+        keep_log(printed.as_bytes(), &mut log);
+        let log = String::from_utf8(log).unwrap();
+        assert!(!log.contains("ABCD-1234") && !log.contains('█') && !log.contains('▀'));
+        for kept in [
+            "listening\n",
+            "server is ready.",
+            "http://127.0.0.1:9\n",
+            "run started\nlast, with no end of line",
+        ] {
+            assert!(log.contains(kept), "{kept}: {log}");
+        }
+        assert_eq!(log.matches("start code is left out").count(), 2);
     }
 
     #[test]
@@ -757,11 +878,11 @@ mod tests {
         let key = info.bridge.env[1].value.clone();
         assert_eq!(
             fs::read_to_string(&info.allow_settings_path).unwrap(),
-            ALLOW_SETTINGS
+            chat_settings(&launch.guard_url)
         );
         // The same facts while it lives; the key and the chats work.
         assert_eq!(state.start(&launch).unwrap(), info);
-        state.bind_chat("node-1", "thread-a");
+        state.bind_chat("node-1", "thread-a", "/work");
         assert_eq!(state.node_for(&key, "thread-a"), Some("node-1".into()));
         state.unbind_chat("node-1");
         assert_eq!(state.node_for(&key, "thread-a"), None);
@@ -1085,7 +1206,7 @@ mod tests {
         let second = state.start(&stand_in(dir.path(), "")).unwrap();
         assert!(listens(port_of(&second.url)));
         // The key of the engine that ended opens nothing any more.
-        state.bind_chat("node", "thread");
+        state.bind_chat("node", "thread", "/work");
         let key = |info: &EngineInfo| info.bridge.env[1].value.clone();
         assert_eq!(state.node_for(&key(&first), "thread"), None);
         assert_eq!(state.node_for(&key(&second), "thread"), Some("node".into()));

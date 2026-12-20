@@ -67,7 +67,7 @@ fn marketplace_name(name: &str) -> AppResult<&str> {
 }
 
 /// Where a marketplace is added from, trimmed. No refusal repeats it: it may hold a password.
-fn marketplace_source(source: &str) -> AppResult<&str> {
+pub(super) fn marketplace_source(source: &str) -> AppResult<&str> {
     let source = source.trim();
     if source.is_empty() {
         return Err(refused("Type the marketplace's source."));

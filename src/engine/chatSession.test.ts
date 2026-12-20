@@ -9,12 +9,14 @@ const mocks = vi.hoisted(() => ({
   engineUnbindChat: vi.fn(),
   ensureEngine: vi.fn(),
   ensureProject: vi.fn(),
+  workplaceOf: vi.fn(),
 }));
 vi.mock("@/ipc/engine", () => ({
   engineStart: mocks.engineStart,
   engineBindChat: mocks.engineBindChat,
   engineUnbindChat: mocks.engineUnbindChat,
 }));
+vi.mock("./workplace", () => ({ workplaceOf: mocks.workplaceOf }));
 vi.mock("./engine", () => ({ ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
 
 /** The session and the store it writes to: both fresh for each test, as the session keeps its chats in module state. */
@@ -155,6 +157,7 @@ beforeEach(async () => {
   order = [];
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.ensureProject.mockResolvedValue("p1");
+  mocks.workplaceOf.mockImplementation(async (cwd: string) => ({ project: cwd, worktree: null }));
   mocks.engineBindChat.mockImplementation(async () => {
     order.push("bind");
   });
@@ -172,7 +175,7 @@ describe("openChat", () => {
   it("binds the chat to its thread before it subscribes to the thread", async () => {
     const connection = await opened();
 
-    expect(mocks.engineBindChat).toHaveBeenCalledExactlyOnceWith("n1", "t1");
+    expect(mocks.engineBindChat).toHaveBeenCalledExactlyOnceWith("n1", "t1", "C:/Work/App");
     expect(order).toEqual(["bind", "subscribe"]);
     expect(mocks.ensureProject).toHaveBeenCalledExactlyOnceWith(connection, "C:/Work/App");
     expect(connection.streams[0].tag).toBe("orchestration.subscribeThread");
@@ -447,6 +450,35 @@ describe("missingEnginePath", () => {
 });
 
 describe("sendChat", () => {
+  it("goes on with a thread the engine has already, its message sent as any other", async () => {
+    const connection = await openedNew();
+    const there = new EngineCallError("The thread was not launched", [{ _tag: "Fail", error: { cause: { name: "OrchestratorThreadAlreadyExistsError" } } }]);
+    connection.respond = (tag) => (tag === "orchestration.launchThread" ? Promise.reject(there) : Promise.resolve(undefined));
+    await expect(session.sendChat("n1", "Hello")).resolves.toBe(true);
+    expect(connection.dispatches("message.dispatch")).toEqual([expect.objectContaining({ text: "Hello", messageId: (connection.launches()[0].initialMessage as { messageId: string }).messageId })]);
+    expect(chat()).toMatchObject({ launched: true, errors: [] });
+  });
+
+  it("hands over another agent's line as that agent's word, the person's as theirs", async () => {
+    const connection = await openedKnown();
+    connection.streams[0].emit(RUN_CREATED);
+    await session.sendChatLine("n1", "From the command bar");
+    await session.sendChatLine("n1", "[dummyPlane] Storm reported", { by: "agent" });
+    expect(connection.dispatches("message.dispatch").map(({ text, createdBy, creationSource }) => [text, createdBy, creationSource])).toEqual([
+      ["From the command bar", "user", "web"],
+      ["[dummyPlane] Storm reported", "agent", "mcp"],
+    ]);
+  });
+
+  it("launches a chat of a worktree there, under the project of its main checkout", async () => {
+    const worktree = { path: "C:/Work/App.worktrees/login", branch: "feat/login" };
+    mocks.workplaceOf.mockResolvedValue({ project: "C:/Work/App", worktree });
+    const connection = await openedNew();
+    await session.sendChat("n1", "Hello");
+    expect(mocks.ensureProject).toHaveBeenCalledExactlyOnceWith(connection, "C:/Work/App");
+    expect(connection.launches()[0]).toMatchObject({ projectId: "p1", workspaceStrategy: { type: "existing_worktree", worktreePath: worktree.path, branch: worktree.branch } });
+  });
+
   it("launches the thread with the first message, then subscribes to it again", async () => {
     const connection = await openedNew();
 
@@ -619,6 +651,46 @@ describe("answerChat", () => {
   });
 });
 
+describe("a chat the engine no longer has", () => {
+  const card = async (engine: object) => {
+    const { nodesStore } = await import("@/store/nodes");
+    nodesStore.setState({ nodes: { n1: { workspaceId: "w1", kind: "terminal", payload: { ...PAYLOAD, engine: { ...PAYLOAD.engine!, ...engine } } } } });
+    return () => (nodesStore.getState().nodes.n1.payload as TerminalPayload).engine;
+  };
+
+  it("is remembered as launched once the engine said it has it", async () => {
+    const engine = await card({});
+    await openedNew();
+    expect(engine()).not.toHaveProperty("launched");
+    await session.sendChat("n1", "Hello");
+    const { engineLink } = await import("./link");
+    (engineLink.connection as unknown as FakeConnection).streams[1].emit(SNAPSHOT);
+    expect(engine()).toMatchObject({ threadId: "t1", launched: true });
+  });
+
+  it("reads as gone when its card comes back after a delete, and launches nothing", async () => {
+    await card({ launched: true });
+    const connection = await opened();
+    connection.streams[0].fail(NO_SUCH_THREAD);
+    await vi.waitFor(() => expect(link()).toEqual({ state: "gone" }));
+    await expect(session.sendChat("n1", "Hello")).resolves.toBe(false);
+    expect(connection.launches()).toEqual([]);
+  });
+
+  it("reads as gone the moment it is deleted, and stays so through a lost connection", async () => {
+    const connection = await openedKnown();
+    connection.streams[0].emit({ kind: "event", sequence: 5, event: { type: "thread.deleted", payload: { id: "t1", deletedAt: "2026-12-20" } } });
+    expect(link()).toEqual({ state: "gone" });
+    const next = new FakeConnection();
+    mocks.ensureEngine.mockResolvedValue(next);
+    connection.fireClose();
+    const { engineLink } = await import("./link");
+    await vi.waitFor(() => expect(engineLink.connection).toBe(next), { timeout: 5_000 });
+    await flush();
+    expect([link(), next.streams]).toEqual([{ state: "gone" }, []]);
+  });
+});
+
 describe("closeChat", () => {
   it("stops the run under way: no agent goes on working for a node that is gone", async () => {
     const connection = await openedKnown();
@@ -627,13 +699,82 @@ describe("closeChat", () => {
 
     session.closeChat("n1");
 
-    expect(connection.dispatches("run.interrupt")).toEqual([expect.objectContaining({ threadId: "t1", runId: "run:t1:ordinal:1" })]);
+    await vi.waitFor(() => expect(stops(connection)).toEqual([{ type: "thread.stop", commandId: expect.any(String), threadId: "t1" }]));
   });
 
-  it("stops nothing when no run is under way", async () => {
-    const connection = await openedKnown();
+  const stops = (connection: FakeConnection) => connection.dispatches("thread.stop");
+
+  it("stops what a chat that looks idle left at work: a command in the background, a run not told yet", async () => {
+    const connection = await openedNew();
+    await session.sendChat("n1", "work long");
     session.closeChat("n1");
-    expect(connection.dispatches("run.interrupt")).toEqual([]);
+    await vi.waitFor(() => expect(stops(connection)).toHaveLength(1));
+  });
+
+  it("ends the agent's open sessions after the stop, and with them what it left in the background", async () => {
+    const connection = await openedKnown();
+    const sessions = [{ id: "s1", status: "ready" }, { id: "s2", status: "stopped" }];
+    connection.respond = (tag) => Promise.resolve(tag === "orchestration.getThreadProjection" ? { thread: { id: "t1" }, providerSessions: sessions } : undefined);
+    session.closeChat("n1");
+    const ended = () => connection.dispatches("provider-session.detach").map((detach) => detach.providerSessionId);
+    await vi.waitFor(() => expect(ended()).toEqual(["s1"]));
+    expect(connection.dispatches().map((sent) => sent.type)).toEqual(["thread.stop", "provider-session.detach"]);
+  });
+
+  it("ends no session of a chat an undo brought back meanwhile", async () => {
+    const connection = await openedKnown();
+    const read = deferred<unknown>();
+    connection.respond = (tag) => (tag === "orchestration.getThreadProjection" ? read.promise : Promise.resolve(undefined));
+    session.closeChat("n1");
+    await vi.waitFor(() => expect(stops(connection)).toHaveLength(1));
+    session.openChat("n1", PAYLOAD);
+    read.resolve({ providerSessions: [{ id: "s1", status: "ready" }] });
+    await flush();
+    expect(connection.dispatches("provider-session.detach")).toEqual([]);
+  });
+
+  it("stops the agent of a first message still on its way, once the engine has the thread", async () => {
+    const connection = await openedNew();
+    const launch = deferred<unknown>();
+    connection.respond = (tag) => (tag === "orchestration.launchThread" ? launch.promise : Promise.resolve(undefined));
+    void session.sendChat("n1", "work long");
+    await vi.waitFor(() => expect(connection.launches()).toHaveLength(1));
+    session.closeChat("n1");
+    await flush();
+    expect(stops(connection)).toEqual([]);
+    launch.resolve({ threadId: "t1" });
+    await vi.waitFor(() => expect(stops(connection)).toHaveLength(1));
+  });
+
+  it.each([
+    ["stops it once on the next connection when the engine is out of reach", false],
+    ["stops nothing when an undo brought the node back before the engine heard of its end", true],
+  ])("%s", async (_, back) => {
+    const connection = await openedKnown();
+    const next = new FakeConnection();
+    mocks.ensureEngine.mockResolvedValue(next);
+    connection.fireClose();
+    session.closeChat("n1");
+    if (back) session.openChat("n1", PAYLOAD);
+    const { engineLink } = await import("./link");
+    await vi.waitFor(() => expect(engineLink.connection).toBe(next), { timeout: 5_000 });
+    await flush();
+    expect([stops(connection).length, stops(next).length]).toEqual([0, back ? 0 : 1]);
+  });
+
+  it("says nothing of a chat that was never launched, and stops one nobody opened here", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const connection = await openedNew();
+    connection.respond = () => Promise.reject(NO_SUCH_THREAD);
+    session.closeChat("n1");
+    await vi.waitFor(() => expect(stops(connection)).toHaveLength(1));
+    await flush();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+    const { nodesStore } = await import("@/store/nodes");
+    nodesStore.setState({ nodes: { n2: { workspaceId: "w1", kind: "terminal", payload: { ...PAYLOAD, engine: { threadId: "t2", model: "m" } } } } });
+    session.closeChat("n2");
+    await vi.waitFor(() => expect(stops(connection).map((stop) => stop.threadId)).toEqual(["t1", "t2"]));
   });
 
   it("cancels the stream, unbinds the node and drops what the store held", async () => {
@@ -711,7 +852,7 @@ describe("sendChatLine", () => {
 
 describe("the chat as an agent of the app", () => {
   const RUN = "run:t1:ordinal:1";
-  const REQUEST_PENDING = { kind: "event", sequence: 3, event: { type: "runtime-request.updated", runId: RUN, payload: { id: "r1", kind: "file-change", status: "pending" } } };
+  const REQUEST_PENDING = { kind: "event", sequence: 3, event: { type: "runtime-request.updated", runId: RUN, payload: { id: "r1", kind: "file-change", status: "pending", responseCapability: { type: "live" } } } };
   const APPROVAL_ITEM = {
     kind: "event",
     sequence: 4,

@@ -5,6 +5,7 @@ mod db;
 mod error;
 mod git;
 mod github;
+mod library;
 mod logging;
 mod memory;
 mod mission;
@@ -20,6 +21,7 @@ mod sync;
 mod tickets;
 mod tokens;
 mod widget;
+mod worktrees;
 
 use std::time::Duration;
 
@@ -234,6 +236,12 @@ pub fn run() {
             commands::notes::notes_agent_write,
             commands::notes::notes_agent_delete,
             commands::notes::notes_remove,
+            commands::library::library_list,
+            commands::library::library_share_preview,
+            commands::library::library_share,
+            commands::library::library_unshare,
+            commands::library::library_export_preview,
+            commands::library::library_export,
             commands::skills::skills_list,
             commands::skills::skills_read,
             commands::skills::skills_write,
@@ -272,6 +280,14 @@ pub fn run() {
             widget::widget_go,
             widget::widget_dismiss,
             widget::widget_fit,
+            worktrees::commands::worktrees_offers,
+            worktrees::commands::worktrees_remove,
+            worktrees::commands::worktrees_rebuildable,
+            worktrees::commands::worktrees_branches,
+            worktrees::commands::worktrees_project_file,
+            worktrees::commands::worktrees_setup_commands,
+            worktrees::commands::worktrees_approve_setup,
+            worktrees::commands::worktrees_run_setup,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the dummyPlane application");

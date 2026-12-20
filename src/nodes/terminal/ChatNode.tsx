@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Maximize2, X } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
-import { stateWords } from "@/agents/messages";
 import { requestClose } from "@/agents/terminals";
 import { canvasStore, useCanvas } from "@/canvas/canvasStore";
 import { useEntrance } from "@/canvas/entranceSignal";
 import { ChatCard } from "@/chat/ChatCard";
+import { openChatView } from "@/chat/chatViewStore";
+import { chatWord } from "@/chat/chatWord";
+import { useHasKeyboard, useSeen } from "@/chat/useSeen";
+import { chatMessages } from "@/chat/messages";
 import type { ChatShown } from "@/chat/shown";
 import { useChatActions, useChatShown } from "@/chat/useChatShown";
 import { useUiRequest } from "@/commands/uiRequests";
 import { openChat } from "@/engine/chatSession";
-import { engineMessages } from "@/engine/messages";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { modelLabel } from "@/mission/router";
@@ -22,7 +24,6 @@ import { ArrivalFlash } from "./ArrivalFlash";
 import { keepChatWheel } from "./chatWheel";
 import { NameField } from "./NameField";
 import { HeaderButton, NodeHeader, NodeHeaderEnd, WIDE_ONLY } from "./NodeHeader";
-import type { PillTone } from "./pill";
 import { StatusPill } from "./StatusPill";
 
 /** Escape in a chat: the node let go and unselected, the keyboard the canvas's again. */
@@ -51,25 +52,14 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
     return keepChatWheel(root, () => scrollRef.current, canvas);
   }, []);
 
+  useSeen(payload.engine?.threadId, useHasKeyboard(rootRef));
+
   const header = <ChatHeader nodeId={nodeId} payload={payload} shown={shown} />;
   return (
     <ChatCard nodeId={nodeId} header={header} shown={shown} actions={actions} selected={selected} enterDelay={entering} rootRef={rootRef} scrollRef={scrollRef}>
       <ArrivalFlash nodeId={nodeId} />
     </ChatCard>
   );
-}
-
-/** The header's word for the chat, in the agents' one vocabulary (Working, Waiting, Ready, Failed) and the pill's tones. */
-export function chatWord({ link, phase, approvals }: Pick<ChatShown, "link" | "phase" | "approvals">): { label: string; tone: PillTone } {
-  const t = engineMessages.states;
-  if (link.state === "connecting" || link.state === "getting") return { label: t.starting, tone: "starting" };
-  if (link.state === "reconnecting") return { label: t.reconnecting, tone: "starting" };
-  if (link.state !== "ready") return { label: stateWords.failed, tone: "failed" };
-  if (approvals.length > 0) return { label: stateWords.waiting, tone: "waiting" };
-  if (phase === "stopping") return { label: t.stopping, tone: "working" };
-  if (phase === "running" || phase === "queued") return { label: stateWords.working, tone: "working" };
-  if (phase === "failed") return { label: stateWords.failed, tone: "failed" };
-  return { label: stateWords.ready, tone: "ready" };
 }
 
 /** The pill reads the word it is given; this status only keeps it from counting the node as a stopped process. */
@@ -85,6 +75,7 @@ export function ChatHeader({ nodeId, payload, shown }: { nodeId: string; payload
     return true;
   });
   const close = useMessages(nodesMessages).terminal.close;
+  const open = useMessages(chatMessages).view.openChat;
   const meta = AGENTS[payload.agent];
   return (
     <NodeHeader>
@@ -101,6 +92,9 @@ export function ChatHeader({ nodeId, payload, shown }: { nodeId: string; payload
       <NodeHeaderEnd>
         <StatusPill status={SHOWN_STATUS} word={chatWord(shown)} labelClassName="@max-xs/head:sr-only" />
         {payload.engine && <span className={cn(WIDE_ONLY, "px-1 text-xs text-dp-text-2")}>{modelLabel(payload.engine.model)}</span>}
+        <HeaderButton label={open} onClick={() => openChatView(nodeId)}>
+          <Maximize2 />
+        </HeaderButton>
         <HeaderButton label={close} onClick={() => requestClose(nodeId)}>
           <X />
         </HeaderButton>

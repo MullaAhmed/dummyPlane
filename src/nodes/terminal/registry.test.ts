@@ -7,6 +7,7 @@ import type { TerminalPayload } from "@/nodes/types";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import {
   disposeTerminal,
+  focusTerminal,
   hasFocus,
   layoutTerminal,
   markForAutostart,
@@ -137,6 +138,19 @@ beforeEach(() => {
 afterEach(() => {
   disposeTerminal(node);
   document.body.replaceChildren();
+});
+
+it("gives the keyboard to a chat's message field, as it has no xterm", async () => {
+  mockIPC(() => undefined);
+  const other = `${node}-terminal`;
+  await nodesStore.getState().create(node, { workspaceId: "w1", kind: "terminal", payload: { ...payload, engine: { threadId: "t", model: "m" } } });
+  await nodesStore.getState().create(other, { workspaceId: "w1", kind: "terminal", payload });
+  for (const each of [node, other]) host().innerHTML = `<div data-terminal="${each}"><input /><textarea data-chat-field=""></textarea></div>`;
+  focusTerminal(other);
+  expect(document.activeElement).toBe(document.body);
+  focusTerminal(node);
+  expect(document.activeElement).toBe(document.querySelector(`[data-terminal="${node}"] textarea`));
+  clearMocks();
 });
 
 it("starts a stopped terminal again on a keystroke, but not while it is being started already (review 12 Nov)", async () => {

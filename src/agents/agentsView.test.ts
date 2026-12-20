@@ -61,6 +61,8 @@ describe("panelSections", () => {
   const frames = [frame("g1", ["a", "b"]), frame("plain", ["c"], null), frame("g2", ["d"], "docs")];
 
   it("heads each section with its members and those waiting, at work and at rest, whatever the filter (as the group's canvas label)", () => {
+    const failed = panelSections([{ ...agent("a", "idle"), needsYou: true }, agent("b", "idle")], [frame("g1", ["a", "b"])], "all")[0];
+    expect([failed.waiting, failed.ready]).toEqual([1, 1]);
     const team = [agent("a", "working"), agent("b", "working"), agent("c", "waiting"), agent("d", "idle")];
     const [section] = panelSections(team, [frame("g1", ["a", "b", "c", "d"])], "waiting");
     expect(section.agents.map((a) => a.id)).toEqual(["c"]);
@@ -102,6 +104,8 @@ describe("filterCounts", () => {
 
   it("counts nobody under the filters when nobody runs; an agent of unknown activity or one that starts is in All alone", () => {
     expect(filterCounts([])).toEqual({ all: 0, waiting: 0, working: 0, done: 0 });
+    // One that failed or is blocked needs the person, at rest or stopped: under Waiting, never Done.
+    expect(filterCounts([{ ...agent("a", "idle"), needsYou: true }, { ...agent("b", "stopped"), needsYou: true }])).toEqual({ all: 2, waiting: 2, working: 0, done: 0 });
     expect(filterCounts([agent("a", "active")])).toEqual({ all: 1, waiting: 0, working: 0, done: 0 });
   });
 });

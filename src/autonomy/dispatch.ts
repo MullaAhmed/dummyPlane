@@ -2,6 +2,10 @@ import { logInfo } from "@/app/log";
 import { answersDialogs } from "@/agents/capabilities";
 import { dialogText, heldByDialog, pendingDialog } from "@/agents/dialogs";
 import { readDialog } from "@/agents/parentControl";
+import { chatOf } from "@/engine/chatStore";
+import { isEngineNode } from "@/engine/nodes";
+import { asksNow } from "@/engine/together/asks";
+import { chatDialog } from "@/engine/together/dialog";
 import { messages } from "@/i18n";
 import { deciderMessages } from "@/mcp/deciderMessages";
 import { oneLine } from "@/mission/mission";
@@ -129,6 +133,7 @@ function handDialog(nodeId: string, since: number) {
   const cli = sessionOf(nodesStore.getState().nodes[nodeId])?.agent;
   // Only the dialogs of a CLI whose screen dummyPlane reads (the capability table's `dialogs`).
   if (!cli || !answersDialogs(cli)) return giveBack(nodeId, since, "unread");
+  if (isEngineNode(nodeId)) return void handChat(nodeId, since, key);
   const read = readDialog(freshText(nodeId, 50), cli);
   const pending = pendingDialog(nodeId);
   const kind = read?.dialog.kind ?? pending?.kind;
@@ -147,6 +152,34 @@ function handDialog(nodeId: string, since: number) {
 }
 
 /**
+ * `handDialog` for a chat: what it waits on read from the engine, under the same limits. A secret, a guard's prompt,
+ * words not all there to read, an answer that takes typing or ticking: the user's.
+ */
+async function handChat(nodeId: string, since: number, key: string) {
+  const now = await asksNow(nodeId).catch(() => null);
+  if (handed.has(key) || !stillWaiting(nodeId, since)) return;
+  const waiting = now && chatDialog(now.asked);
+  if (!waiting) return giveBack(nodeId, since, "unread");
+  const users = waiting.read.guard ? "guard" : waiting.users;
+  if (users) return giveBack(nodeId, since, users);
+  handed.add(key);
+  const what = plainWhat(activityOf(nodeId)?.message ?? t().kinds[waiting.read.dialog.kind]);
+  logInfo(`autonomy: ${nodeId}'s ${waiting.read.dialog.kind} handed to the Decider`);
+  handOver(
+    nodeId,
+    t().waiting(nameOf(nodeId), what),
+    () => stillWaiting(nodeId, since),
+    () => giveBack(nodeId, since, "not answered"),
+  );
+}
+
+/** What a chat's agent said last: a chat has no screen to read the end of a turn on. */
+function lastReply(nodeId: string): string {
+  const said = [...chatOf(nodeId).entries].reverse().find((entry) => entry.kind === "message" && entry.role === "assistant");
+  return said?.kind === "message" ? said.text : "";
+}
+
+/**
  * Hands over the question `nodeId` ended its turn on at `since`, if it asks one; or, after a Decider's No to its request,
  * the rest that No brought it to, whatever its screen says: the Decider tells it what to do instead.
  */
@@ -162,7 +195,7 @@ function handTurn(nodeId: string, since: number, now = Date.now()) {
   if (!cli) return;
   // A dialog left on its screen is no question of the end of a turn: a reply would be typed into it.
   if (readDialog(freshText(nodeId, 50), cli)) return;
-  const words = afterNo ? null : askedAtTurnEnd(freshText(nodeId, 80), cli);
+  const words = afterNo ? null : askedAtTurnEnd(isEngineNode(nodeId) ? lastReply(nodeId) : freshText(nodeId, 80), cli);
   if (!afterNo && !words) return;
   const recent = (turnTimes.get(nodeId) ?? []).filter((at) => now - at < TURN_WINDOW_MS);
   if (recent.length >= MAX_TURN_QUESTIONS) {

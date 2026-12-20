@@ -1,10 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import type { StepDetail } from "@/engine/toolResult";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { chatMessages } from "./messages";
-import { shortPath } from "./stepWords";
+import { ChatFolder, shortPath } from "./stepWords";
 
 /** A result longer than this shows its start; the rest is one click away, so a long log never slows the conversation. */
 export const SHOWN_LINES = 200;
@@ -51,6 +51,7 @@ const Head = ({ children, title }: { children: ReactNode; title?: string }) => (
 /** What a step holds, opened under its line: a command and what it printed, a file's lines, a search's matches, or text. */
 export function StepDetailView({ detail, className }: { detail: StepDetail; className?: string }) {
   const t = useMessages(chatMessages).step;
+  const folder = useContext(ChatFolder);
   return (
     <div data-step-detail={detail.kind} tabIndex={0} className={cn("rounded-md border border-dp-line bg-dp-field outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70", BOX, className)}>
       {detail.kind === "command" && (
@@ -63,7 +64,7 @@ export function StepDetailView({ detail, className }: { detail: StepDetail; clas
       )}
       {detail.kind === "file" && (
         <>
-          <Head title={detail.path}>{shortPath(detail.path)}</Head>
+          <Head title={detail.path}>{shortPath(detail.path, folder)}</Head>
           {detail.lines.length > 0 ? <Lines lines={detail.lines} numberFrom={detail.startLine ?? 1} /> : <Quiet>{t.emptyFile}</Quiet>}
         </>
       )}
@@ -75,7 +76,7 @@ export function StepDetailView({ detail, className }: { detail: StepDetail; clas
             {detail.files.map((file) => (
               <li key={file.path} className="px-2.5 py-0.5">
                 <p title={file.path} className="break-all">
-                  {file.path}
+                  {shortPath(file.path, folder)}
                 </p>
                 {file.matches.map((match, i) => (
                   <p key={i} className="flex gap-3 text-dp-text-2">

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { ChevronRight, FilePen, FileText, Globe, Loader2, MessageSquareText, Search, SquareTerminal, Wrench, type LucideIcon } from "lucide-react";
 import { Figures } from "@/components/Figures";
 import type { FeedRow } from "@/engine/feed";
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown } from "./shown";
 import { StepDetailView } from "./StepDetailView";
-import { stepRuns, stepStopped, stepWords, workSummary, type StepKind } from "./stepWords";
+import { ChatFolder, stepRuns, stepStopped, stepWords, workSummary, type StepKind } from "./stepWords";
 
 type Work = Extract<FeedRow, { kind: "work" }>;
 
@@ -44,7 +44,9 @@ export function WorkRow({ row, stepFailed, openStep }: { row: Work; stepFailed: 
   }
   const open = chosen ?? row.live;
   const failures = row.steps.filter((step) => stepFailed(step.id)).length;
-  const hidden = row.live ? (from ?? Math.max(0, row.steps.length - LIVE_STEPS)) : 0;
+  // One step is not worth a line that says it is hidden.
+  const past = row.steps.length - LIVE_STEPS;
+  const hidden = row.live ? (from ?? (past > 1 ? past : 0)) : 0;
   // What is being read stays in sight, the run's end included.
   const keep = (first: number) => {
     setFrom(first);
@@ -97,7 +99,7 @@ export function StepRow({ step, failed, openStep, onOpen }: { step: ChatTool; fa
   // The answer of an earlier opening, or of a row that left, is not drawn.
   const asked = useRef(0);
   useEffect(() => () => void (asked.current = -1), []);
-  const words = stepWords(step);
+  const words = stepWords(step, useContext(ChatFolder));
   const runs = stepRuns(step);
   if (words.kind === "say") {
     return (

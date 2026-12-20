@@ -222,7 +222,7 @@ fn is_secret(name: &str) -> bool {
 }
 
 /// An untracked file nothing would hide: no `.gitignore` names it, and it was never committed.
-fn is_loose_secret(file: &str) -> bool {
+pub(crate) fn is_loose_secret(file: &str) -> bool {
     let mut parts = file.split('/').rev();
     parts.next().is_some_and(is_secret) || parts.any(|folder| PRIVATE_FOLDERS.contains(&folder))
 }

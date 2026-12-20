@@ -40,7 +40,7 @@ export function cloneTerminalPayload(source: TerminalPayload, name: string): Ter
     delete copy.oneShot;
   }
   // A copy of a chat is a new empty chat on the same model: its own thread, and no CLI session id.
-  if (source.engine) copy.engine = { ...source.engine, threadId: crypto.randomUUID() };
+  if (source.engine) copy.engine = { threadId: crypto.randomUUID(), model: source.engine.model };
   if (startsWithOwnId(copy.agent) && !copy.engine) copy.sessionId = crypto.randomUUID();
   return copy;
 }

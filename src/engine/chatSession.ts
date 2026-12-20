@@ -8,6 +8,7 @@ import { messageOf, type EngineCallError } from "./connection";
 import { dropFiles, filesToSend, forgetFiles, giveBackFiles } from "./chatFiles";
 import { waitingOn } from "./chatView";
 import { ensureProject, modelSelection } from "./engine";
+import { workplaceOf, type Workplace } from "./workplace";
 import { followStream } from "./follow";
 import { engineGetting } from "./getting";
 import { engineLink } from "./link";
@@ -30,6 +31,8 @@ interface Session {
   cwd: string;
   /** Known once the chat is set up: its project found, its thread bound to the node, its stream followed. */
   projectId?: string;
+  /** The worktree it stands in, when it does: its thread is launched there. */
+  worktree?: Workplace["worktree"];
   /** It could talk at least once: a loss from then on reads as reconnecting. */
   met: boolean;
   /** The messages whose call was cut with the connection, until the engine says whether it has them. */
@@ -50,7 +53,12 @@ const sessions = new Map<string, Session>();
  * The engine has no such thread: what a subscribe to a chat not launched yet ends with, at once (measured on 0.1.16: an
  * `Exit` failure whose cause is `ProjectionStoreThreadNotFoundError`, "No orchestration projection exists for thread").
  */
-export function isMissingThread(error: unknown): boolean {
+export const isMissingThread = (error: unknown) => refusedFor(error, /ThreadNotFound|No orchestration projection exists/);
+
+/** A launch of a thread the engine has already: one whose answer never came, say. The chat goes on as launched. */
+const isThereAlready = (error: unknown) => refusedFor(error, /ThreadAlreadyExists/);
+
+function refusedFor(error: unknown, reason: RegExp): boolean {
   // By name, not instanceof: a module loaded twice (a test's reset, a hot reload) makes a second class.
   if (!(error instanceof Error) || error.name !== "EngineCallError") return false;
   let cause = "";
@@ -59,7 +67,7 @@ export function isMissingThread(error: unknown): boolean {
   } catch {
     cause = "";
   }
-  return /ThreadNotFound|No orchestration projection exists/.test(`${error.message} ${cause}`);
+  return reason.test(`${error.message} ${cause}`);
 }
 
 /** The path `engine_start` looked at, when it says the engine is missing (`engine-missing: <path>`). */
@@ -74,6 +82,9 @@ let watching = false;
 function watchAgents() {
   if (watching) return;
   watching = true;
+  engineLink.onChange((link) => {
+    if (link.phase === "connected") for (const threadId of toStop.keys()) void tellToStop(threadId);
+  });
   engineGetting.subscribe(() => {
     for (const session of sessions.values()) hear(session, engineLink.link);
   });
@@ -89,12 +100,50 @@ function watchAgents() {
   });
 }
 
+/**
+ * The threads whose node was closed and whose agent the engine was not told to stop yet, each with its one command's id:
+ * told at once when the engine can hear it, else on the next connection.
+ */
+const toStop = new Map<string, string>();
+
+/** The agent's sessions still open in the engine, from a reading of the thread. */
+function openSessions(projection: unknown): string[] {
+  const { providerSessions } = (projection ?? {}) as { providerSessions?: unknown };
+  return (Array.isArray(providerSessions) ? (providerSessions as { id?: unknown; status?: unknown }[]) : []).flatMap(({ id, status }) =>
+    typeof id === "string" && status !== "stopped" ? [id] : [],
+  );
+}
+
+/**
+ * Stops all a thread has at work. `thread.stop` ends the run, whatever its stage, and holds what waited its turn; a
+ * command the agent left in the background goes on through it, and ends with the agent's session (both seen on 0.1.16).
+ */
+async function tellToStop(threadId: string) {
+  const { connection } = engineLink;
+  const commandId = toStop.get(threadId);
+  if (!connection || commandId === undefined) return;
+  try {
+    await connection.call("orchestration.dispatchCommand", { type: "thread.stop", commandId, threadId });
+    const open = openSessions(await connection.call("orchestration.getThreadProjection", { threadId, fields: ["providerSessions"] }));
+    // An undo can have brought the chat back meanwhile: its next turn's session is not ended.
+    if (toStop.get(threadId) !== commandId) return;
+    await Promise.all(open.map((providerSessionId) => connection.call("orchestration.dispatchCommand", { type: "provider-session.detach", commandId: crypto.randomUUID(), threadId, providerSessionId })));
+  } catch (error) {
+    if (connection.closed) return;
+    // Never launched: there is nothing to stop.
+    if (!isMissingThread(error)) console.warn("closed chat's agent not stopped", error);
+  }
+  if (toStop.get(threadId) === commandId) toStop.delete(threadId);
+}
+
 /** Opens the chat of `nodeId` once: the engine, its project for the folder, the thread bound to the node, its stream. */
 export function openChat(nodeId: string, payload: TerminalPayload) {
   if (sessions.has(nodeId) || !payload.engine) return;
   watchAgents();
   const session: Session = { nodeId, threadId: payload.engine.threadId, model: payload.engine.model, cwd: payload.cwd, over: false, met: false, cut: new Map(), readAt: 0, unhear: () => undefined };
   sessions.set(nodeId, session);
+  // Back on the canvas before the engine heard of its end: there is no end any more.
+  toStop.delete(session.threadId);
   chatStore.getState().setLink(nodeId, { state: "connecting" });
   session.unhear = engineLink.onChange((link) => hear(session, link));
   const before = engineLink.link;
@@ -112,16 +161,20 @@ export function retryChat(nodeId: string, payload: TerminalPayload) {
 }
 
 /**
- * The node was closed: its run under way is stopped (no agent goes on working for a node that is gone), its stream
- * ends, and the engine's calls for its thread no longer act as it. An undo opens the chat again, on the same thread.
+ * The node was closed: its agent is stopped (none goes on working for a node that is gone), even one whose first message
+ * is still on its way, or that the engine is out of reach of; its stream ends, and the engine's calls for its thread no
+ * longer act as it. An undo opens the chat again, on the same thread.
  */
 export function closeChat(nodeId: string) {
   const session = sessions.get(nodeId);
-  const run = activeRun(chatOf(nodeId));
-  if (session && run) {
-    void engineLink.connection
-      ?.call("orchestration.dispatchCommand", { type: "run.interrupt", commandId: crypto.randomUUID(), threadId: session.threadId, runId: run.id, holdQueue: true })
-      .catch((error: unknown) => console.warn("closed chat's run not stopped", error));
+  const threadId = session?.threadId ?? terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.threadId;
+  if (threadId) {
+    watchAgents();
+    toStop.set(threadId, crypto.randomUUID());
+    // A launch under way has no thread to stop until it ends.
+    void Promise.resolve(session?.launching)
+      .catch(() => undefined)
+      .then(() => tellToStop(threadId));
   }
   if (session) end(session);
   forgetChat(nodeId);
@@ -141,10 +194,28 @@ function end(session: Session) {
 
 const FAILED = new Set<ChatLink["state"] | undefined>(["error", "missing", "getFailed"]);
 
+/** The engine has the thread: the card remembers it, and reads as a deleted chat's if the engine ever does not. */
+function remember({ nodeId, threadId }: Session) {
+  const { nodes, update } = nodesStore.getState();
+  const engine = terminalOf(nodes[nodeId])?.engine;
+  if (engine && engine.threadId === threadId && !engine.launched) update(nodeId, { engine: { ...engine, launched: true } });
+}
+
+/** The thread was deleted: nothing more comes of it, and nothing can be sent to it. */
+function setGone(session: Session) {
+  session.unfollow?.();
+  session.unfollow = undefined;
+  for (const settle of session.cut.values()) settle(false);
+  session.cut.clear();
+  chatStore.getState().setLink(session.nodeId, { state: "gone" });
+}
+
 /** What the app's link to the engine means for this chat. */
 function hear(session: Session, link: EngineLink) {
   if (session.over) return;
   const { setLink, links } = chatStore.getState();
+  // No engine brings a deleted chat back.
+  if (links[session.nodeId]?.state === "gone") return;
   if (link.phase === "connected") {
     // Set up once: its stream takes the next connections up by itself, and says when the chat can talk again.
     if (session.projectId === undefined) void setUp(session);
@@ -200,10 +271,13 @@ async function setUp(session: Session) {
   /** Closed meanwhile, or lost: the next connection sets it up. */
   const gone = () => session.over || engineLink.connection !== connection;
   try {
-    const projectId = await ensureProject(connection, session.cwd);
+    const { project, worktree } = await workplaceOf(session.cwd);
     if (gone()) return;
+    const projectId = await ensureProject(connection, project);
+    if (gone()) return;
+    session.worktree = worktree;
     // Bound before the thread is launched: its first tool call already acts as this node.
-    await engineBindChat(session.nodeId, session.threadId);
+    await engineBindChat(session.nodeId, session.threadId, session.cwd);
     if (gone()) return;
     session.projectId = projectId;
     follow(session);
@@ -235,18 +309,21 @@ function follow(session: Session) {
     tag: "orchestration.subscribeThread",
     payload: () => ({ threadId: session.threadId, acceptTextDeltas: true }),
     onValue: (item) => {
+      const { kind, event } = (item ?? {}) as { kind?: unknown; event?: { type?: unknown } };
+      if (event?.type === "thread.deleted") return setGone(session);
       const whole = !chatOf(nodeId).missed;
       update(nodeId, (chat) => applyItem(chat, item));
-      settleSent(session, (item as { kind?: unknown } | null)?.kind === "snapshot");
+      settleSent(session, kind === "snapshot");
+      if (kind === "snapshot") remember(session);
       ready();
       // A piece of live text was lost: the thread is read again, whole.
       if (whole && chatOf(nodeId).missed) readAgain(session);
     },
     onRefused: (error) => {
-      if (!chatOf(nodeId).launched && isMissingThread(error)) {
-        settleSent(session, true);
-        ready();
-      } else say(error);
+      if (!isMissingThread(error)) return say(error);
+      if (chatOf(nodeId).launched || terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.launched) return setGone(session);
+      settleSent(session, true);
+      ready();
     },
     onBroken: say,
   });
@@ -297,6 +374,10 @@ export async function command(nodeId: string, what: { type: string } & Record<st
 interface How {
   /** Handed to the run under way instead of queued after it. */
   steer?: boolean;
+  /** Another agent's words, not the person's. */
+  by?: "agent";
+  /** The message's own ids, kept by its sender for a next try: the engine takes one message of one id once. */
+  ids?: MessageIds;
 }
 
 const freshIds = (): MessageIds => ({ messageId: crypto.randomUUID(), commandId: crypto.randomUUID() });
@@ -332,6 +413,8 @@ async function launch(live: Live, message: Outgoing, how: How): Promise<void> {
   // A message sent while the thread's launch is under way waits for it: a second launch of one thread fails.
   while (session.launching) await session.launching.catch(() => undefined);
   if (chatOf(session.nodeId).launched) return dispatch(live, message, how);
+  /** The engine had the thread: this launch was none, and its message goes as any other. */
+  let had = false;
   const launching = connection
     .call("orchestration.launchThread", {
       commandId: message.commandId,
@@ -341,8 +424,12 @@ async function launch(live: Live, message: Outgoing, how: How): Promise<void> {
       modelSelection: modelSelection(modelOf(session)),
       runtimeMode: "approval-required",
       interactionMode: "default",
-      workspaceStrategy: { type: "root" },
+      workspaceStrategy: session.worktree ? { type: "existing_worktree", worktreePath: session.worktree.path, branch: session.worktree.branch } : { type: "root" },
       initialMessage: { messageId: message.messageId, text: message.text, attachments: message.files ?? [] },
+    })
+    .catch((error: unknown) => {
+      if (!isThereAlready(error)) throw error;
+      had = true;
     })
     .then(() => {
       if (session.over) return;
@@ -356,14 +443,15 @@ async function launch(live: Live, message: Outgoing, how: How): Promise<void> {
   } finally {
     if (session.launching === launching) session.launching = undefined;
   }
+  if (had) await dispatch(live, { ...message, commandId: crypto.randomUUID() }, how);
 }
 
 async function dispatch({ session, connection }: Live, { messageId, commandId, text, files = [] }: Outgoing, how: How): Promise<void> {
   const working = how.steer ? activeRun(chatOf(session.nodeId)) : undefined;
   await connection.call("orchestration.dispatchCommand", {
     type: "message.dispatch",
-    createdBy: "user",
-    creationSource: "web",
+    // Another agent's line is not the person's word: what they held with Stop stays held.
+    ...(how.by === "agent" ? { createdBy: "agent", creationSource: "mcp" } : { createdBy: "user", creationSource: "web" }),
     commandId,
     threadId: session.threadId,
     messageId,
@@ -460,7 +548,7 @@ export async function sendChat(nodeId: string, text: string, how: How = {}): Pro
   const live = ready(nodeId);
   if (!live || !text.trim()) return false;
   const { update } = chatStore.getState();
-  const message = { ...freshIds(), text };
+  const message = { ...(how.ids ?? freshIds()), text };
   update(nodeId, (chat) => withSent(chat, message.messageId, text));
   const why = await deliver(live.session, message, how);
   if (why === null) return true;
@@ -496,12 +584,12 @@ function reachable(nodeId: string): Promise<boolean> {
 }
 
 /**
- * A line dummyPlane hands the chat (a linked agent's message, a sub-agent's news, the command bar's text): sent as a
- * message of the person's, the chat opened for it when nobody did. Rejects when it did not reach the engine, for the
- * caller to keep it or say so.
+ * A line dummyPlane hands the chat: the command bar's text is the person's word, and what another agent says is not
+ * (`by`). The chat is opened for it when nobody did. Rejects when it did not reach the engine, for the caller to keep it
+ * or say so.
  */
-export async function sendChatLine(nodeId: string, text: string): Promise<void> {
-  if (!(await reachable(nodeId)) || !(await sendChat(nodeId, text))) throw new Error(messages(engineMessages).notSent);
+export async function sendChatLine(nodeId: string, text: string, how: How = {}): Promise<void> {
+  if (!(await reachable(nodeId)) || !(await sendChat(nodeId, text, how))) throw new Error(messages(engineMessages).notSent);
 }
 
 /**

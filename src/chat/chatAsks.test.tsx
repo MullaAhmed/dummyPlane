@@ -1,0 +1,239 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Question } from "@/engine/requests";
+import type { SecretRequest } from "@/engine/secretRequest";
+import { ChatBody } from "./ChatBody";
+import type { ChatShown } from "./shown";
+import { actionsOf, shownOf } from "./testShape";
+import { shownApproval } from "./useChatShown";
+
+vi.mock("@excalidraw/excalidraw", () => ({}));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | undefined;
+let host: HTMLDivElement;
+
+async function body(extra: Partial<ChatShown>, over: Partial<ReturnType<typeof actionsOf>> = {}) {
+  const actions = { ...actionsOf(), ...over };
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<ChatBody shown={shownOf(extra)} actions={actions} />));
+  return actions;
+}
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = undefined;
+  document.body.replaceChildren();
+});
+
+const all = <T extends Element>(selector: string) => [...host.querySelectorAll<T>(selector)];
+const button = (text: string) => all<HTMLButtonElement>("button").find((each) => each.textContent?.trim() === text || each.getAttribute("aria-label") === text)!;
+const click = (target: HTMLElement) => act(async () => target.click());
+const type = (target: HTMLInputElement, value: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(target, value);
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+const approval = { id: "a1", kind: "command", text: "pnpm test", cut: false, hidden: [] };
+const question = (more: Partial<Question["questions"][number]> = {}): Question => ({
+  requestId: "q1",
+  threadId: "t1",
+  viaMessage: false,
+  questions: [{ id: "where", header: "", question: "Where should a signed-out person land?", options: [{ label: "The page they asked for", value: "page" }, { label: "The home page", value: "home" }], ...more }],
+});
+const secret = (more: Partial<SecretRequest> = {}): SecretRequest => ({ id: "s1", label: "Staging token", reason: "To call the staging server", status: "pending", ...more });
+
+describe("leave the agent asks for", () => {
+  it("can be given for the rest of the chat", async () => {
+    const actions = await body({ approvals: [approval] });
+    await click(button("Allow for this chat"));
+    expect(actions.answer).toHaveBeenCalledWith("a1", "acceptForSession");
+  });
+
+  it("says why it is asked, when the engine says", async () => {
+    await body({ approvals: [{ ...approval, reason: "To see that the fix holds" }] });
+    expect(host.querySelector("[data-approval-reason]")?.textContent).toBe("Why: To see that the fix holds");
+  });
+
+  it("is asked every time when dummyPlane's guard asks, with the guard's reason", async () => {
+    const actions = await body({ approvals: [{ ...approval, reason: "Deletes a folder outside this chat's", guarded: true }] });
+    expect(host.querySelector("[data-approval-reason]")?.textContent).toBe("Deletes a folder outside this chat's");
+    // The easy answer is No: Deny is the filled one, where Allow stands otherwise.
+    expect(all("[data-ask] button").map((each) => [each.textContent, each.getAttribute("data-variant")])).toEqual([["Deny", "default"], ["Allow", "outline"]]);
+    // Enter never allows it: the browser's own press on the button is stopped.
+    const enter = (on: HTMLElement) => !on.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    expect([enter(button("Allow")), enter(button("Deny"))]).toEqual([true, false]);
+    await click(button("Allow"));
+    expect(actions.answer).toHaveBeenCalledExactlyOnceWith("a1", "accept");
+  });
+
+  it("names the hidden characters of the reason, as of the request", () => {
+    const asked = { requestId: "a1", threadId: "t", requestKind: "command", supportsFeedback: false, prompt: "rm\u202e old", reason: "Clears\u200b a folder", guarded: true as const };
+    expect(shownApproval(asked)).toMatchObject({ text: "rm⟨U+202E⟩ old", reason: "Clears⟨U+200B⟩ a folder", hidden: ["U+202E", "U+200B"], guarded: true });
+    expect(shownApproval({ ...asked, reason: undefined, guarded: undefined })).not.toHaveProperty("reason");
+  });
+
+  it("says that a message sent now denies it, once there is one to send", async () => {
+    await body({ approvals: [approval] });
+    expect(host.textContent).not.toContain("denies the request");
+    await act(async () => root!.render(<ChatBody shown={shownOf({ approvals: [approval], draft: "Do it another way" })} actions={actionsOf()} />));
+    expect(host.textContent).toContain("Sending this denies the request above");
+  });
+
+  it("is asked first, questions and secrets counted behind it", async () => {
+    await body({ approvals: [approval], questions: [question()], secrets: [secret()] });
+    expect(all("[data-ask]").map((card) => card.getAttribute("data-ask"))).toEqual(["command"]);
+    expect(host.textContent).toContain("2 more requests wait");
+  });
+});
+
+describe("a question the agent asks", () => {
+  it("is answered with the choice picked, and not before one is", async () => {
+    const actions = await body({ questions: [question()] });
+    expect(host.textContent).toContain("Where should a signed-out person land?");
+    expect(button("Answer").disabled).toBe(true);
+    await click(all<HTMLInputElement>('input[type="radio"]')[1]);
+    await click(button("Answer"));
+    expect(actions.answerQuestion).toHaveBeenCalledWith("q1", { where: "home" });
+    expect(button("Answer").disabled).toBe(true);
+  });
+
+  it("takes the person's own words in place of a choice", async () => {
+    const actions = await body({ questions: [question()] });
+    await click(all<HTMLInputElement>('input[type="radio"]')[0]);
+    await type(all<HTMLInputElement>('input[aria-label="Something else"]')[0], "Ask them each time");
+    expect(all<HTMLInputElement>('input[type="radio"]').some((each) => each.checked)).toBe(false);
+    await click(button("Answer"));
+    expect(actions.answerQuestion).toHaveBeenCalledWith("q1", { where: "Ask them each time" });
+  });
+
+  it("offers no words of one's own when it takes none, and several choices when it takes several", async () => {
+    const actions = await body({ questions: [question({ allowCustomAnswer: false, multiSelect: true })] });
+    expect(all('input[aria-label="Something else"]')).toHaveLength(0);
+    for (const each of all<HTMLInputElement>('input[type="checkbox"]')) await click(each);
+    await click(button("Answer"));
+    expect(actions.answerQuestion).toHaveBeenCalledWith("q1", { where: ["page", "home"] });
+  });
+
+  it("can be skipped, and opens again when the answer did not reach the engine", async () => {
+    const actions = await body({ questions: [question()] }, { dismissQuestion: vi.fn(() => Promise.resolve(false)) });
+    await click(button("Skip"));
+    expect(actions.dismissQuestion).toHaveBeenCalledWith("q1");
+    expect(button("Skip").disabled).toBe(false);
+  });
+});
+
+describe("a secret the agent asks for", () => {
+  it("is typed masked, sent once, and said to stay out of the chat", async () => {
+    const actions = await body({ secrets: [secret()] });
+    const field = all<HTMLInputElement>('form input[type="password"]')[0];
+    expect(host.textContent).toContain("never shown in the chat or to the agent");
+    expect(button("Save").disabled).toBe(true);
+    await type(field, "abc123");
+    await click(button("Save"));
+    expect(actions.sendSecret).toHaveBeenCalledExactlyOnceWith("s1", { type: "save", secret: "abc123" });
+    expect(actions.setDraft).not.toHaveBeenCalled();
+    expect(button("Save").disabled).toBe(true);
+  });
+
+  it("does not claim to be hidden when the agent's commands can read it", async () => {
+    await body({ secrets: [secret({ delivery: "file" })] });
+    expect(host.textContent).toContain("The commands the agent runs can read it");
+    expect(host.textContent).not.toContain("never shown");
+  });
+
+  it("opens again after a failure, with nothing of what was typed in its words", async () => {
+    await body({ secrets: [secret()] }, { sendSecret: vi.fn(() => Promise.reject(new Error("bad value abc123"))) });
+    await type(all<HTMLInputElement>('form input[type="password"]')[0], "abc123");
+    await click(button("Save"));
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe("It could not be saved. Try again");
+    expect(host.textContent).not.toContain("abc123");
+    expect(button("Save").disabled).toBe(false);
+  });
+
+  it("asks each of its fields, those that are no secret shown as typed", async () => {
+    const actions = await body({ secrets: [secret({ fields: [{ name: "user", label: "Email", secret: false }, { name: "pass", label: "Password" }] })] });
+    const [user, pass] = all<HTMLInputElement>("form input");
+    expect([user.type, pass.type]).toEqual(["text", "password"]);
+    await type(user, "storm@example.com");
+    expect(button("Save").disabled).toBe(true);
+    await type(pass, "pw");
+    await click(button("Save"));
+    expect(actions.sendSecret).toHaveBeenCalledWith("s1", { type: "save", values: { user: "storm@example.com", pass: "pw" } });
+  });
+
+  it("can be declined", async () => {
+    const actions = await body({ secrets: [secret()] });
+    await click(button("Decline"));
+    expect(actions.sendSecret).toHaveBeenCalledWith("s1", { type: "decline" });
+  });
+});
+
+describe("going back to a message", () => {
+  const rows: ChatShown["rows"] = [{ kind: "message", id: "m1", entry: { kind: "message", id: "m1", role: "user", text: "Fix the login", streaming: false, run: 1, at: 1 } }];
+
+  it("says what is lost and what stays before it does it", async () => {
+    const actions = await body({ rows, canGoBack: (id) => id === "m1" });
+    await click(button("Go back to before this message"));
+    expect(host.querySelector("[data-chat-back]")!.textContent).toContain("Your files stay as they are");
+    expect(actions.goBack).not.toHaveBeenCalled();
+    await click(button("Go back"));
+    expect(actions.goBack).toHaveBeenCalledExactlyOnceWith("m1");
+  });
+
+  it("is not offered where the chat cannot, and Cancel does nothing", async () => {
+    await body({ rows });
+    expect(button("Go back to before this message")).toBeUndefined();
+    await act(async () => root!.render(<ChatBody shown={shownOf({ rows, canGoBack: () => true })} actions={actionsOf()} />));
+    await click(button("Go back to before this message"));
+    await click(button("Cancel"));
+    expect(host.querySelector("[data-chat-back]")).toBeNull();
+  });
+});
+
+describe("files that go with a message", () => {
+  const ready = { id: "f1", name: "login.png", state: { status: "ready" as const, uploadedId: "u1" } };
+  const send = () => button("Send (Enter)");
+
+  it("can be sent with no words", async () => {
+    const actions = await body({ files: [ready] });
+    expect(host.textContent).toContain("login.png");
+    await click(send());
+    expect(actions.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds the message while one is still on its way, its share said", async () => {
+    await body({ draft: "Look at this", files: [ready, { id: "f2", name: "trace.txt", state: { status: "uploading", progress: 0.4 } }] });
+    expect(host.querySelector('[data-chat-file="uploading"]')!.textContent).toContain("40 %");
+    expect(send().disabled).toBe(true);
+  });
+
+  it("says why one failed, and offers to send it again or remove it", async () => {
+    const actions = await body({ draft: "Look at this", files: [{ id: "f3", name: "dump.zip", state: { status: "failed", reason: "It is over 50 MB" } }] });
+    expect(host.querySelector('[data-chat-file="failed"] [role="alert"]')!.textContent).toBe("It is over 50 MB");
+    expect(send().disabled).toBe(true);
+    await click(button("Send dump.zip again"));
+    expect(actions.retryFile).toHaveBeenCalledWith("f3");
+    await click(button("Remove dump.zip"));
+    expect(actions.removeFile).toHaveBeenCalledWith("f3");
+  });
+
+  it("attaches what is picked", async () => {
+    const actions = await body({});
+    const picker = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const file = new File(["a"], "a.txt");
+    Object.defineProperty(picker, "files", { value: [file], configurable: true });
+    await act(async () => void picker.dispatchEvent(new Event("change", { bubbles: true })));
+    expect(actions.attach).toHaveBeenCalledWith([file]);
+  });
+
+  it("shows the names of the files a sent message went with", async () => {
+    await body({ rows: [{ kind: "message", id: "m1", entry: { kind: "message", id: "m1", role: "user", text: "Look", files: [{ id: "u1", type: "image", name: "login.png", mimeType: "image/png", sizeBytes: 10 }], streaming: false, run: 1, at: 1 } }] });
+    expect(host.querySelector("[data-chat-user]")!.textContent).toContain("login.png");
+  });
+});

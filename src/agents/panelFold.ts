@@ -1,13 +1,14 @@
 import { foldEditPanel } from "@/canvas/editPanel";
+import { chatViewStore } from "@/chat/chatViewStore";
 import { gitWindowStore } from "@/git/gitWindowStore";
 import { reviewStore } from "@/review/reviewStore";
 import { settingsOpen, settingsPageStore } from "@/settings/settingsStore";
-import { isCode, isNotes, isOutput, workspacesStore } from "@/store/workspaces";
+import { isCanvas, isCode, isNotes, isOutput, workspacesStore } from "@/store/workspaces";
 import { holdAgentsPanel, releaseAgentsPanel } from "./agentsPanelState";
 
-const WINDOWS = ["review", "git", "code", "notes", "settings", "output"] as const;
+const WINDOWS = ["review", "git", "code", "notes", "settings", "output", "chat"] as const;
 
-/** Which work windows are on screen: the review panel, the git window, the Code Studio and Notes workspaces, Settings (its tab or its floating page), and an output shown large in its tab. */
+/** Which work windows are on screen: the review panel, the git window, the Code Studio and Notes workspaces, Settings (its tab or its floating page), an output shown large in its tab, and the chat view, whose list stands where the panel does. */
 export function openWorkWindows(): Record<(typeof WINDOWS)[number], boolean> {
   const { workspaces, activeId } = workspacesStore.getState();
   const active = workspaces.find((w) => w.id === activeId);
@@ -18,6 +19,7 @@ export function openWorkWindows(): Record<(typeof WINDOWS)[number], boolean> {
     notes: isNotes(active),
     settings: settingsOpen(),
     output: isOutput(active),
+    chat: chatViewStore.getState().open && isCanvas(active),
   };
 }
 
@@ -46,6 +48,6 @@ export function installPanelFold(): () => void {
       foldEditPanel();
     } else if (anyBefore && !anyNow) releaseAgentsPanel();
   };
-  const stops = [reviewStore.subscribe(check), gitWindowStore.subscribe(check), workspacesStore.subscribe(check), settingsPageStore.subscribe(check)];
+  const stops = [reviewStore.subscribe(check), gitWindowStore.subscribe(check), workspacesStore.subscribe(check), settingsPageStore.subscribe(check), chatViewStore.subscribe(check)];
   return () => stops.forEach((stop) => stop());
 }

@@ -39,7 +39,7 @@ export const chatMessages = defineMessages({
     edited: (count: number) => `edited ${plural(count, "file", "files")}`,
     ran: (count: number) => `ran ${plural(count, "command", "commands")}`,
     read: (count: number) => `read ${plural(count, "file", "files")}`,
-    searched: (count: number) => `searched ${plural(count, "time", "times")}`,
+    searched: (count: number) => (count === 1 ? "searched once" : `searched ${count} times`),
     opened: (count: number) => `opened ${plural(count, "page", "pages")}`,
     other: (count: number) => `used ${plural(count, "tool", "tools")}`,
     failed: (count: number) => `${count} failed`,
@@ -62,11 +62,43 @@ export const chatMessages = defineMessages({
     ...engineMessages.approval,
     allow: "Allow",
     deny: "Deny",
-    sending: "Sending…",
+    allowChat: "Allow for this chat",
+    allowChatHint: "Not asked again for this kind of thing in this chat",
     noWords: "The agent has not said what it is for yet",
+    /** Before the reason the engine gives: the CLI's rule or the agent's words, never dummyPlane's own. */
+    reason: "Why:",
     cut: "Its middle is left out here: it is very long",
     hidden: (names: readonly string[]) => `It holds characters you cannot see: ${names.join(", ")}`,
+  },
+  /** What every card that waits for an answer says. */
+  ask: {
+    from: (name: string) => `from ${name}`,
     more: (count: number) => (count === 1 ? "1 more request waits" : `${count} more requests wait`),
+    sending: "Sending…",
+  },
+  question: {
+    title: engineMessages.approval.question,
+    own: "Something else",
+    write: "Your answer",
+    answer: "Answer",
+    skip: "Skip",
+  },
+  secret: {
+    title: engineMessages.approval.secret,
+    kept: "Kept by the engine, never shown in the chat or to the agent",
+    readable: "The commands the agent runs can read it",
+    save: "Save",
+    decline: "Decline",
+    failed: "It could not be saved. Try again",
+    over: "The agent no longer waits for it",
+  },
+  /** Taking the chat back to before one of the person's messages. */
+  back: {
+    open: "Go back to before this message",
+    title: "Go back to before this message?",
+    what: "What came after it leaves the chat. Your files stay as they are.",
+    confirm: "Go back",
+    cancel: "Cancel",
   },
   queue: {
     label: "Waiting their turn",
@@ -86,7 +118,7 @@ export const chatMessages = defineMessages({
   field: {
     label: (name: string) => `Message to ${name}`,
     placeholder: (name: string) => `Message ${name}…`,
-    afterAnswer: (name: string) => `Message ${name}… it is read after your answer`,
+    denies: "Sending this denies the request above",
     send: "Send (Enter)",
     queue: "Send next, after this work (Enter)",
     steer: "Send now",
@@ -96,6 +128,15 @@ export const chatMessages = defineMessages({
     model: "Model",
     modelHint: "For its next turns",
     reconnecting: "Reconnecting… what you write is kept",
+  },
+  files: {
+    label: "Attached files",
+    add: "Attach files",
+    share: (percent: number) => `${percent} %`,
+    remove: (name: string) => `Remove ${name}`,
+    retry: (name: string) => `Send ${name} again`,
+    uploading: "Wait for the files to be sent",
+    failed: "Remove or send again the file that failed",
   },
   link: {
     connecting: "Starting the engine…",
@@ -108,6 +149,10 @@ export const chatMessages = defineMessages({
     missingWhere: "dummyPlane looks for it at",
     failed: "The chat could not reach the engine",
     retry: "Try again",
+    /** Its word in the header, then what its card says in the conversation's place. */
+    goneWord: "Deleted",
+    gone: "This chat was deleted",
+    close: "Close the card",
   },
   view: {
     details: "Details",
@@ -115,6 +160,10 @@ export const chatMessages = defineMessages({
     card: "Board card",
     report: "Last report",
     showOnCanvas: "Show on canvas",
+    openChat: "Open in the chat view",
+    switch: "View",
+    canvas: "Canvas",
+    chat: "Chat",
     stepStates: { a_venir: "to do", en_cours: "under way", fait: "done", echec: "failed" },
   },
 });
