@@ -810,6 +810,23 @@ fn a_start_on_the_first_day_settles_its_own_project() {
 }
 
 #[test]
+fn a_first_day_that_cannot_be_written_is_the_apps_fault_and_is_tried_again() {
+    let pc = Pc::new();
+    pc.put(".claude/skills/a/SKILL.md", "a");
+    pc.first_day();
+    let sql = |text: &str| pc.db.with(|conn| Ok(conn.execute_batch(text)?)).unwrap();
+    sql(
+        "CREATE TRIGGER full BEFORE INSERT ON library_approved BEGIN SELECT RAISE(ABORT, 'full'); END",
+    );
+    let now = pc.look();
+    assert!(now.fault);
+    assert_eq!(names(&now), ["skill a"]);
+    sql("DROP TRIGGER full");
+    let now = pc.look();
+    assert!(!now.fault && now.waits.is_empty());
+}
+
+#[test]
 fn a_project_not_there_on_the_first_day_is_asked_about_when_it_is_back() {
     let pc = Pc::new();
     pc.put(".claude/skills/a/SKILL.md", "a");

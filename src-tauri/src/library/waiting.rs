@@ -68,10 +68,10 @@ pub fn look(
     folder: &Path,
     program: Option<Program>,
 ) -> (Waiting, Setup) {
-    before::settle(approvals, db, project_id);
+    let settled = before::settle(approvals, db, project_id);
     let (known, read) = approvals.of(db, project_id);
     let setup = setup::look(project, folder, false);
-    (compare(&setup, &known, read, program), setup)
+    (compare(&setup, &known, read && settled, program), setup)
 }
 
 fn compare(setup: &Setup, known: &Known, read: bool, program: Option<Program>) -> Waiting {
@@ -199,7 +199,7 @@ pub fn decide(
     chosen: &[Chosen],
     decision: Decision,
 ) -> Outcome {
-    before::settle(approvals, db, at.project_id);
+    let settled = before::settle(approvals, db, at.project_id);
     let keep = decision == Decision::Approve;
     let mut setup = setup::look(at.project, at.folder, keep);
     let shelf = Shelf::new(At {
@@ -209,7 +209,7 @@ pub fn decide(
     });
     let answer = |setup: &Setup| {
         let (known, read) = approvals.of(db, at.project_id);
-        compare(setup, &known, read, at.program)
+        compare(setup, &known, read && settled, at.program)
     };
     let mut pieces: BTreeSet<Piece> = BTreeSet::new();
     for one in chosen {

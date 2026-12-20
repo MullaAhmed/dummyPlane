@@ -333,7 +333,7 @@ pub fn look(project: &Path, folder: &Path, keep: bool) -> Setup {
                 scan.place(place, root, above > 0);
             }
         }
-        scan.from_main();
+        scan.of_the_main_checkout();
         scan.folders(
             Thing::Skill,
             &project.join(".dummyplane").join("skills"),
@@ -493,7 +493,7 @@ impl Scan<'_> {
         }
     }
 
-    fn from_main(&mut self) {
+    fn of_the_main_checkout(&mut self) {
         let Some(main) = main_checkout(&self.repo.top) else {
             return;
         };
@@ -1042,11 +1042,11 @@ fn read_all(files: &[Todo], keep: bool) -> Vec<Result<ReadFile, Held>> {
             if from >= files.len() {
                 break;
             }
-            for at in from..(from + 16).min(files.len()) {
+            for (at, file) in files.iter().enumerate().skip(from).take(16) {
                 let read = if at < MAX_ALL {
-                    read_one(&files[at], keep)
+                    read_one(file, keep)
                 } else {
-                    Err(Held::new(HeldWhy::TooBig, &files[at].shown))
+                    Err(Held::new(HeldWhy::TooBig, &file.shown))
                 };
                 mine.push((at, read));
             }

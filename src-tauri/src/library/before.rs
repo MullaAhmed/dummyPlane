@@ -23,19 +23,20 @@ use crate::sync::lock;
 static TURN: Mutex<()> = Mutex::new(());
 
 /// Approves what `project_id` holds, if its first day is still to come. A start in it waits for that: without it, all of
-/// the project would wait for the user.
-pub fn settle(approvals: &Approvals, db: &Db, project_id: &str) {
+/// the project would wait for the user. False when it could not be done: the app's own fault, to be said as one.
+pub fn settle(approvals: &Approvals, db: &Db, project_id: &str) -> bool {
     // Asked at every start: no turn is taken for a project whose day is over.
     if !db.with(|conn| is_before(conn, project_id)).unwrap_or(false) {
-        return;
+        return true;
     }
     let _turn = lock(&TURN);
     if let Err(error) = settle_one(db, project_id) {
         // Its row is still there: tried again at the next start.
         log::error!("what a project held on the first day could not be approved: {error}");
-        return;
+        return false;
     }
     approvals.forget(project_id);
+    true
 }
 
 /// Every project whose first day is still to come, the last opened first.

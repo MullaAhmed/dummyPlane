@@ -166,7 +166,7 @@ What cannot be read or compared waits. A fault of the app's own must not stop yo
   avoids it.
 - The check itself, on a project with 2,000 files in `.claude`: 110 to 210 ms, most of it opening the files; 60 ms with 28 files,
   nearly all of it git. It runs beside the rest of a start's work. The first one after Windows started, or after many files arrived,
-  can take about 3 seconds, as the antivirus looks at each file first; the app does one ahead, when the project opens.
+  can take about 3 seconds, as the antivirus looks at each file first; so stage 2 does one ahead, when the project opens.
 - A mission at night can work without a skill that was changed that day. It says so in its report.
 
 ### So that it is read, not clicked through

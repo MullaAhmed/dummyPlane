@@ -7,17 +7,13 @@ import type { Approvable, Decided, SetupPlace } from "./types";
  * and does nothing when one is not what the user was shown.
  */
 
-const decide = (command: string, projectId: string, { folder, program }: SetupPlace, shown: readonly Approvable[]) =>
-  call<Decided>(command, {
-    projectId,
-    folder: folder ?? null,
-    program: program ?? null,
-    // One held has no fingerprint and cannot be decided on: it is left out, the rest goes.
-    chosen: shown.flatMap(({ id, fingerprint }) => (fingerprint === null ? [] : [{ id, fingerprint }])),
-  });
+/** Each thing as it was shown. One held has no fingerprint and cannot be decided on: it is left out, the rest goes. */
+const chosen = (shown: readonly Approvable[]) => shown.flatMap(({ id, fingerprint }) => (fingerprint === null ? [] : [{ id, fingerprint }]));
 
 /** Approves what the user was shown: what waits in a folder, or an item of the Library with all it names. */
-export const approve = (projectId: string, place: SetupPlace, shown: readonly Approvable[]) => decide("library_approve", projectId, place, shown);
+export const approve = (projectId: string, { folder, program }: SetupPlace, shown: readonly Approvable[]) =>
+  call<Decided>("library_approve", { projectId, folder: folder ?? null, program: program ?? null, chosen: chosen(shown) });
 
 /** "Start without them": these versions are not asked about again, and stay listed as waiting. */
-export const startWithout = (projectId: string, place: SetupPlace, shown: readonly Approvable[]) => decide("library_start_without", projectId, place, shown);
+export const startWithout = (projectId: string, { folder, program }: SetupPlace, shown: readonly Approvable[]) =>
+  call<Decided>("library_start_without", { projectId, folder: folder ?? null, program: program ?? null, chosen: chosen(shown) });
