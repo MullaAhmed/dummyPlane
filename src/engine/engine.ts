@@ -74,13 +74,14 @@ export function launchArg(value: string): string {
 
 /**
  * The engine's settings for dummyPlane: no chat continues by itself after an engine restart (dummyPlane restores its
- * own), dummyPlane's tools reach every chat through the stdio bridge, and its chats start with the settings file that
+ * own), chats can be put in groups (the engine keeps that off otherwise), dummyPlane's tools reach every chat through the stdio bridge, and its chats start with the settings file that
  * lets those tools run unasked. The bridge's key is marked sensitive: the engine keeps it out of what it shows.
  */
 export function engineSettings(info: EngineInfo) {
   return {
     patch: {
       continueThreadsAfterServerUpdate: false,
+      threadGroupsEnabled: true,
       mcpServers: {
         dummyplane: {
           enabled: true,
