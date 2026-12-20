@@ -171,6 +171,9 @@ pub struct ClaudeLaunch {
     /// settings start Claude in, so an edit or a command of its own waits for a yes and never just runs.
     #[serde(default)]
     pub decider: bool,
+    /// Opened under a chat, as `AgentLaunch::under_chat` says it.
+    #[serde(default)]
+    pub under_chat: bool,
 }
 
 impl ClaudeLaunch {
@@ -254,6 +257,9 @@ pub struct CodexLaunch {
     /// its profile: the model, effort and permission arrive in this block's own fields, the lists in `extras`.
     #[serde(default)]
     pub preset: Option<crate::agents::presets::PresetLaunch>,
+    /// Opened under a chat, as `AgentLaunch::under_chat` says it.
+    #[serde(default)]
+    pub under_chat: bool,
 }
 
 impl CodexLaunch {
@@ -791,6 +797,8 @@ fn claude_node_flags(
         // `default`, which Claude takes under that name beside its newer `manual`. Ask alone passes no flag, so the mode
         // of the user's settings would apply (auto, say) to the one agent that must never act by itself.
         _ if launch.decider => Some("default"),
+        // Nor to a chat's helper, which may do no more than the chat.
+        (_, Some(Permission::Ask)) if launch.under_chat => Some("default"),
         (_, Some(Permission::Edits)) => Some("acceptEdits"),
         (_, Some(Permission::Work)) => Some("dontAsk"),
         (_, Some(Permission::Ask) | None) => None,
@@ -948,6 +956,10 @@ pub(crate) fn codex_command(
         (_, Some(Permission::Work)) => " -s danger-full-access -a never",
         // Edits in its folder and sandboxed commands go ahead; a commit, or anything else out of the sandbox, asks or fails.
         (_, Some(Permission::Edits)) => " -s workspace-write -a on-request",
+        // Ask alone is the user's own config, which can be full access: a chat's helper reads, and asks for the rest.
+        (_, Some(Permission::Ask)) if launch.is_some_and(|l| l.under_chat) => {
+            " -s read-only -a on-request"
+        }
         (_, Some(Permission::Ask) | None) => "",
     });
     if let Some(model) = launch.and_then(|l| l.model.as_deref()) {
@@ -1290,6 +1302,7 @@ mod tests {
             add_dirs: Vec::new(),
             fleet_type: None,
             decider: false,
+            under_chat: false,
         })
     }
 
@@ -1446,6 +1459,7 @@ mod tests {
             add_dirs: Vec::new(),
             fleet_type: None,
             decider: false,
+            under_chat: false,
         });
         let err = agent_command(
             &spec(Agent::Claude, launch),
@@ -1485,6 +1499,7 @@ mod tests {
             add_dirs: Vec::new(),
             fleet_type: None,
             decider: false,
+            under_chat: false,
         })
     }
 
@@ -2259,6 +2274,27 @@ mod tests {
         );
         // No profile (no local server): a plain Codex, as before.
         assert_eq!(codex_line(agent(None), &AgentHooks::default()), "codex");
+    }
+
+    /// Ask passes no flag, and the user's own config may run everything unasked: not for a chat's helper.
+    #[test]
+    fn a_chats_helper_on_codex_asks_whatever_the_users_config_says() {
+        let helper = |permission| CodexLaunch {
+            permission,
+            under_chat: true,
+            ..Default::default()
+        };
+        let hooks = codex_tooled();
+        assert_eq!(
+            codex_line(helper(Some(Permission::Ask)), &hooks),
+            "codex -p dummyplane-n1 -s read-only -a on-request"
+        );
+        assert_eq!(
+            codex_line(helper(Some(Permission::Edits)), &hooks),
+            "codex -p dummyplane-n1 -s workspace-write -a on-request"
+        );
+        // The user's own choice in its Edit panel, "The agent's settings", stays theirs.
+        assert_eq!(codex_line(helper(None), &hooks), "codex -p dummyplane-n1");
     }
 
     /// Codex's Work mode has no sandbox and nobody to ask (`-s danger-full-access -a never`: a commit needs it),
@@ -3233,6 +3269,25 @@ mod tests {
         assert!(!command_with(Some(Permission::Ask)).contains("--permission-mode"));
         assert!(command_with(Some(Permission::Edits)).contains(" --permission-mode acceptEdits"));
         assert!(command_with(Some(Permission::Work)).contains(" --permission-mode dontAsk"));
+    }
+
+    #[test]
+    fn a_claude_under_a_chat_asks_whatever_mode_the_users_settings_start_in() {
+        let flags = |permission| {
+            let launch = with_permission(permission).map(|launch| ClaudeLaunch {
+                under_chat: true,
+                ..launch
+            });
+            claude_command(
+                launch.as_ref(),
+                ShellSyntax::PowerShell,
+                &AgentHooks::default(),
+            )
+            .unwrap()
+        };
+        assert!(flags(Some(Permission::Ask)).contains(" --permission-mode default"));
+        assert!(flags(Some(Permission::Edits)).contains(" --permission-mode acceptEdits"));
+        assert!(!flags(None).contains("--permission-mode"));
     }
 
     #[test]

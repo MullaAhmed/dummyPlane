@@ -34,6 +34,7 @@ const MIGRATIONS: &[Step] = &[
     Step::Sql(include_str!("migrations/007_output_nodes.sql")),
     Step::Sql(include_str!("migrations/008_settings_workspace.sql")),
     Step::Sql(include_str!("migrations/009_library.sql")),
+    Step::Sql(include_str!("migrations/010_browser_nodes.sql")),
 ];
 
 /// The single SQLite connection shared by every command.
@@ -74,6 +75,55 @@ impl Db {
 fn newer_base() -> String {
     "This database comes from a newer version of dummyPlane. Install the latest version."
         .to_string()
+}
+
+/// What the window says when the base at `path` comes from a newer dummyPlane, and how to go back to the copy made before
+/// that upgrade; `None` for any other failure. It names the user's folder: for the window only, never for the log.
+pub fn newer_base_window(path: &Path) -> Option<String> {
+    if version_of(path)? <= MIGRATIONS.len() {
+        return None;
+    }
+    let name = |file: &Path| {
+        file.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
+    let (base, folder) = (name(path), path.parent().unwrap_or(path).display());
+    let back = match copy_to_go_back_to(path) {
+        Some(copy) => format!(
+            "To stay with this version, go back to the copy made before the upgrade. What you made since is not in it.\n\
+             1. Move {base} to another folder, with {base}-wal and {base}-shm if they are there. Keep them: they hold what you made since.\n\
+             2. Rename {} to {base}.\n\
+             3. Start dummyPlane again.",
+            name(&copy)
+        ),
+        None => "There is no copy from before the upgrade beside it.".to_string(),
+    };
+    Some(format!(
+        "Your database comes from a newer version of dummyPlane. This version cannot open it, so it will close. Nothing in it was changed.\n\n\
+         Install the latest version: it opens everything as you left it.\n\n\
+         {back}\n\n\
+         The folder:\n{folder}"
+    ))
+}
+
+/// The schema version of the base at `path`; `None` when there is none there, or it does not read.
+fn version_of(path: &Path) -> Option<usize> {
+    if !path.is_file() {
+        return None;
+    }
+    let version: i64 = Connection::open(path)
+        .and_then(|conn| conn.query_row("PRAGMA user_version", [], |row| row.get(0)))
+        .ok()?;
+    usize::try_from(version).ok()
+}
+
+/// The copy a newer version made of this version's base before it upgraded it, read to be sure that it is one. An older
+/// copy is not offered: it can be from long before.
+fn copy_to_go_back_to(path: &Path) -> Option<PathBuf> {
+    let copy = backup_path(path, MIGRATIONS.len());
+    (version_of(&copy) == Some(MIGRATIONS.len())).then_some(copy)
 }
 
 /// A base from a newer dummyPlane is left untouched; an older one is copied
@@ -509,6 +559,98 @@ mod tests {
         assert_eq!(count("PRAGMA user_version"), 8);
     }
 
+    #[test]
+    fn migration_10_keeps_every_node_of_every_kind_and_a_browser_card_is_there_after_a_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dummyplane.db");
+        base_at_version(&path, 9);
+        let browser =
+            "INSERT INTO nodes VALUES ('b1', 'w1', 'browser', '{\"threadId\":\"t\"}', 20)";
+        let all =
+            "SELECT group_concat(id || kind || payload_json || updated_at || workspace_id, '|')
+                     FROM (SELECT * FROM nodes ORDER BY id)";
+        let before: String = {
+            let conn = Connection::open(&path).unwrap();
+            raw_workspace(&conn);
+            for (at, kind) in [
+                "terminal",
+                "orchestrator",
+                "note",
+                "kanban",
+                "git",
+                "file",
+                "output",
+            ]
+            .iter()
+            .enumerate()
+            {
+                conn.execute(
+                    "INSERT INTO nodes VALUES (?1, 'w1', ?2, ?3, ?4)",
+                    rusqlite::params![
+                        format!("n{at}"),
+                        kind,
+                        format!("{{\"k\":\"é{at}\"}}"),
+                        at as i64
+                    ],
+                )
+                .unwrap();
+            }
+            conn.execute_batch("INSERT INTO terminal_scrollback VALUES ('n0', x'4142', 12);")
+                .unwrap();
+            assert!(conn.execute_batch(browser).is_err());
+            conn.query_row(all, [], |row| row.get(0)).unwrap()
+        };
+
+        let db = Db::open(&path).unwrap();
+        assert!(backup_path(&path, 9).is_file());
+        db.with(|conn| {
+            let count = |sql: &str| conn.query_row(sql, [], |row| row.get::<_, i64>(0));
+            let after: String = conn.query_row(all, [], |row| row.get(0))?;
+            assert_eq!(after, before);
+            assert_eq!(
+                count("SELECT COUNT(*) FROM terminal_scrollback WHERE data = x'4142'")?,
+                1
+            );
+            assert_eq!(
+                count(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'nodes_workspace'"
+                )?,
+                1
+            );
+            nodes::save(
+                conn,
+                "b1",
+                "w1",
+                nodes::NodeKind::Browser,
+                r#"{"threadId":"t"}"#,
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        drop(db);
+
+        // The next start finds the card, and one copy only: there is nothing more to upgrade.
+        let db = Db::open(&path).unwrap();
+        assert_eq!(backups_in(dir.path()), 1);
+        db.with(|conn| {
+            let found = scenes::load(conn, "w1")?.nodes;
+            assert_eq!(found.len(), 8);
+            let card = found.iter().find(|node| node.id == "b1").unwrap();
+            assert_eq!(
+                (card.kind.as_str(), card.payload_json.as_str()),
+                ("browser", r#"{"threadId":"t"}"#)
+            );
+            // The cascades still reach the rebuilt table.
+            let count = |sql: &str| conn.query_row(sql, [], |row| row.get::<_, i64>(0));
+            conn.execute("DELETE FROM nodes WHERE id = 'n0'", [])?;
+            assert_eq!(count("SELECT COUNT(*) FROM terminal_scrollback")?, 0);
+            conn.execute("DELETE FROM projects", [])?;
+            assert_eq!(count("SELECT COUNT(*) FROM nodes")?, 0);
+            Ok(())
+        })
+        .unwrap();
+    }
+
     fn base_at_version(path: &Path, version: usize) {
         let mut conn = Connection::open(path).unwrap();
         migrate_up_to(&mut conn, version, "C:/home").unwrap();
@@ -686,6 +828,97 @@ mod tests {
             .unwrap();
         let err = Db::open(&path).err().unwrap().to_string();
         assert!(err.contains("newer version of dummyPlane"), "{err}");
+    }
+
+    #[test]
+    fn the_window_of_a_newer_base_names_the_copy_to_go_back_to_and_what_to_do_with_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dummyplane.db");
+        let ours = MIGRATIONS.len();
+        base_at_version(&path, ours);
+        // Today's base opens: nothing to say. Nor of a file that is no base.
+        assert_eq!(newer_base_window(&path), None);
+        let other = dir.path().join("other.db");
+        std::fs::write(&other, b"not a base").unwrap();
+        assert_eq!(newer_base_window(&other), None);
+
+        let set = |file: &Path, version: usize| {
+            Connection::open(file)
+                .unwrap()
+                .pragma_update(None, "user_version", version as i64)
+                .unwrap()
+        };
+        set(&path, ours + 2);
+        let alone = newer_base_window(&path).unwrap();
+        assert!(alone.contains("no copy from before"), "{alone}");
+        assert!(!alone.contains("Rename"), "{alone}");
+
+        // The one of this version, not an older one, nor one only a newer version opens.
+        for version in [ours - 1, ours, ours + 1] {
+            set(&backup_path(&path, version), version);
+        }
+        let message = newer_base_window(&path).unwrap();
+        assert!(
+            message.contains(&format!(
+                "Rename dummyplane.v{ours}-backup.db to dummyplane.db."
+            )),
+            "{message}"
+        );
+        assert!(message.contains("dummyplane.db-wal"), "{message}");
+        assert!(
+            message.ends_with(&dir.path().display().to_string()),
+            "{message}"
+        );
+        let (latest, back) = (message.find("Install the latest"), message.find("go back"));
+        assert!(latest.is_some() && latest < back, "{message}");
+
+        // A copy that does not read is not one to go back to, and an older one is not offered in its place.
+        std::fs::write(backup_path(&path, ours), b"cut short").unwrap();
+        assert_eq!(newer_base_window(&path).unwrap(), alone);
+        // What the log takes of it names no folder.
+        let logged = Db::open(&path).err().unwrap().to_string();
+        assert!(
+            !logged.contains(&dir.path().display().to_string()),
+            "{logged}"
+        );
+    }
+
+    /// The steps the window gives, done as written: the app starts, with what the copy holds.
+    #[test]
+    fn going_back_as_the_window_says_opens_the_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dummyplane.db");
+        let ours = MIGRATIONS.len();
+        base_at_version(&path, ours);
+        raw_workspace(&Connection::open(&path).unwrap());
+        // As the newer version does before it upgrades, then after it.
+        copy_checked(
+            &Connection::open(&path).unwrap(),
+            &backup_path(&path, ours),
+            ours,
+        )
+        .unwrap();
+        let conn = Connection::open(&path).unwrap();
+        conn.execute("DELETE FROM projects", []).unwrap();
+        conn.pragma_update(None, "user_version", ours as i64 + 1)
+            .unwrap();
+        drop(conn);
+        assert!(Db::open(&path).is_err());
+
+        let aside = dir.path().join("aside");
+        std::fs::create_dir(&aside).unwrap();
+        for file in ["dummyplane.db", "dummyplane.db-wal", "dummyplane.db-shm"] {
+            let file = dir.path().join(file);
+            if file.exists() {
+                std::fs::rename(&file, aside.join(file.file_name().unwrap())).unwrap();
+            }
+        }
+        std::fs::rename(backup_path(&path, ours), &path).unwrap();
+        let projects: i64 = Db::open(&path)
+            .unwrap()
+            .with(|conn| Ok(conn.query_row("SELECT COUNT(*) FROM projects", [], |r| r.get(0))?))
+            .unwrap();
+        assert_eq!(projects, 1);
     }
 
     #[test]
