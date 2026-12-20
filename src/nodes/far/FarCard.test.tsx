@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ExcalidrawEmbeddableElement, NonDeleted } from "@excalidraw/excalidraw/element/types";
 import { canvasStore } from "@/canvas/canvasStore";
+import { keepTerminalWheel, type WheelTerminal } from "../terminal/terminalWheel";
 import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
 import { agentRamStore } from "@/store/agentRam";
 import { deciderWaitsStore } from "@/store/deciderWaits";
@@ -142,6 +143,34 @@ it("gives the keyboard back to a terminal typed in when the zoom went out, unles
   await act(async () => zoom(1));
   expect(document.activeElement).not.toBe(field);
   host.remove();
+});
+
+it("leaves the wheel to the canvas: a terminal under its card never scrolls unseen, and the active node's card hands it on", async () => {
+  const canvas = document.createElement("canvas");
+  canvas.className = "excalidraw__canvas interactive";
+  const container = document.createElement("div");
+  container.className = "excalidraw";
+  container.append(canvas, host);
+  document.body.append(container);
+  const taken = vi.fn();
+  canvas.addEventListener("wheel", taken);
+  await card();
+  const body = host.querySelector<HTMLElement>("[data-shown='a']")!;
+  body.getBoundingClientRect = () => ({ width: 100, height: 100, left: 0, top: 0, right: 100, bottom: 100 }) as DOMRect;
+  const scrollLines = vi.fn();
+  const term = { scrollLines, rows: 30, element: undefined, buffer: { active: { type: "normal" } }, modes: { mouseTrackingMode: "none" } } as unknown as WheelTerminal;
+  const stop = keepTerminalWheel(body, container, () => term);
+  const wheel = (on: Element) => on.dispatchEvent(new WheelEvent("wheel", { deltaY: 120, clientX: 50, clientY: 50, bubbles: true, cancelable: true }));
+  // Over an inactive node the wheel lands on the canvas: it stays there.
+  wheel(canvas);
+  expect(scrollLines).not.toHaveBeenCalled();
+  expect(taken).toHaveBeenCalledTimes(1);
+  // Over the active one it lands on the card, which hands it on.
+  wheel(far()!);
+  expect(taken).toHaveBeenCalledTimes(2);
+  expect(scrollLines).not.toHaveBeenCalled();
+  stop();
+  container.remove();
 });
 
 it("draws a Fleet's card: its name, its CLI, its task, and the word its pill reads", async () => {

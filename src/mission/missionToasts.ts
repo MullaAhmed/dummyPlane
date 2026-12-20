@@ -15,6 +15,7 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { bodyRoom, footLift } from "./footLift";
 import { memberOf } from "./store";
+import { farStore } from "@/nodes/far/farZoom";
 
 /**
  * The toasts a mission leaves on screen until they are dealt with (`duration: Infinity`): a question to the user
@@ -137,6 +138,8 @@ function footInSight(fleetId: string): boolean {
   const element = api?.getSceneElements().find((e) => e.id === fleetId && !e.isDeleted);
   if (!api || !element) return false;
   const { scrollX, scrollY, zoom, width, height, offsetTop } = api.getAppState();
+  // From afar the Fleet is its card (nodes/far): the panel, and the answers it asks for, are under it.
+  if (farStore.getState().far) return false;
   const left = (element.x + scrollX) * zoom.value;
   const right = (element.x + element.width + scrollX) * zoom.value;
   const drawn = drawnFootBottom(fleetId, element, { scrollY, zoom: zoom.value, height, offsetTop: offsetTop ?? 0 });
