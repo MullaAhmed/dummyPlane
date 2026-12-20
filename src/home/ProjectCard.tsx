@@ -16,7 +16,6 @@ import { messages, useMessages } from "@/i18n";
 import { formatAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { StatusDot } from "@/nodes/terminal/StatusDot";
-import { PathTail } from "@/review/PathTail";
 import { useActivities } from "@/store/agentActivity";
 import { projectsStore, type Project } from "@/store/projects";
 import type { Tally } from "./homeView";
@@ -44,6 +43,22 @@ const KINDS = [
   { kind: "working", dot: "working" },
   { kind: "ready", dot: "idle" },
 ] as const;
+
+/**
+ * A path on one line, cut in its middle: it starts where the name over it starts, and its last folder, which tells
+ * projects apart, stays whole.
+ */
+function CardPath({ path }: { path: string }) {
+  const last = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const at = last > 0 ? last : 0;
+  return (
+    <span data-card-path className="flex min-w-0 flex-1 whitespace-pre">
+      {/* The head gives way long before the last folder does. */}
+      <span className="min-w-0 shrink-[9999] truncate">{path.slice(0, at)}</span>
+      <span className="min-w-0 truncate">{path.slice(at)}</span>
+    </span>
+  );
+}
 
 /** A project of the home screen. `tally`: what Home read of its live agents; alone, the card reads the project's own count. */
 export function ProjectCard({ project, tally }: { project: Project; tally?: Tally }) {
@@ -92,7 +107,7 @@ export function ProjectCard({ project, tally }: { project: Project; tally?: Tall
                 }}
               />
               <p className="flex font-mono text-xs text-dp-text-2">
-                <PathTail path={project.path} />
+                <CardPath path={project.path} />
               </p>
             </>
           ) : (
@@ -111,9 +126,8 @@ export function ProjectCard({ project, tally }: { project: Project; tally?: Tall
             >
               <span className="block truncate pr-7 font-medium text-dp-text">{project.name}</span>
               {/* Above the stretched layer, so its full text shows on hover; a click on it still opens the project. */}
-              {/* Cut from its start: the end of a path is what tells projects apart. */}
               <span id={`${ids}-path`} aria-hidden className="relative z-10 flex font-mono text-xs text-dp-text-2" title={project.path}>
-                <PathTail path={project.path} />
+                <CardPath path={project.path} />
               </span>
             </button>
           )}
