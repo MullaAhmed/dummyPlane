@@ -117,7 +117,7 @@ export const libraryMessages = defineMessages({
   /* Adding one to the user's own. */
   addToMine: "Add to mine",
   addTitle: (name: string) => `Add ${name} to yours`,
-  addHint: "This is all it lets an agent do. Nothing is saved until you add it.",
+  addHint: "All it lets an agent do. Nothing is saved yet.",
   addRenamed: (shared: string, name: string) => `You have another ${shared}, so this one is called ${name}`,
   addPreset: (name: string) => `Its preset ${name}`,
   addHasPreset: "You have it already",
@@ -131,8 +131,8 @@ export const libraryMessages = defineMessages({
   gives: {
     permission: "Permissions",
     ownPermission: "Your own settings decide",
-    chrome: "Claude in Chrome",
-    chromeHint: "It works in your own browser, with your sign-ins",
+    chrome: "Your browser",
+    chromeHint: "It works in your own Chrome, with your sign-ins",
     carried: "Programs it starts",
     servers: "MCP servers",
     plugins: "Plugins",

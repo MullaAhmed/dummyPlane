@@ -442,7 +442,7 @@ describe("adding a shared preset to one's own", () => {
     const dialog = one("[data-add-dialog]")!;
     const given = (what: string) => dialog.querySelector(`[data-gives="${what}"]`)!.textContent;
     expect(given("permission")).toContain("Edit and runCommands run unasked; network and accounts open");
-    expect(given("chrome")).toContain("It works in your own browser, with your sign-ins");
+    expect(given("chrome")).toContain("It works in your own Chrome, with your sign-ins");
     expect(given("carried")).toContain("npx docs-mcp --all⟨U+202E⟩");
     expect(given("carried")).toContain("NODE_OPTIONS=--require ./x.js");
     expect(given("carried")).toContain("TOKEN: left out, for you to fill in");
