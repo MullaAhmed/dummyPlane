@@ -484,19 +484,13 @@ fn the_hook_answers_every_form_in_the_shape_it_always_did() {
     }
 }
 
-/// A plain `rm` that is not recursive removes files by name: what a variable holds there is not
-/// asked about, and a walk that deletes nothing asks nothing.
+/// A walk that deletes nothing asks nothing, nor does a command that is no delete.
 #[test]
 fn what_deletes_no_tree_and_what_deletes_nothing_asks_nothing() {
     for command in [
-        "rm -f $UNSET",
-        "rm $FILE $OTHER",
-        "rm -f \"$(cat list)\"",
         "find $DIR -name '*.pyc'",
         "find /d/x -name y -print",
         "find /d/x -exec echo {} \\;",
-        "xargs rm < list.txt",
-        "cat list.txt | xargs rm -f",
         "ls | xargs echo",
         "rm -rf",
         "xargs",
@@ -506,7 +500,6 @@ fn what_deletes_no_tree_and_what_deletes_nothing_asks_nothing() {
         passes(Shell::Bash, command);
     }
     for command in [
-        "Remove-Item $unset",
         "Get-ChildItem $unset",
         "Get-ChildItem D:\\x -Recurse | Select-Object -First 1",
         "$x = Get-Item y; Write-Host $x",

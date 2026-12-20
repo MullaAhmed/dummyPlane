@@ -785,3 +785,104 @@ fn the_hook_hears_every_tool_but_those_that_run_nothing() {
         assert!(!unheard.contains(&tool) && is_heard(tool), "{tool}");
     }
 }
+
+/// A delete whose target the shell or the command fills in asks outside the agent's folder, recursive or not.
+#[test]
+fn a_delete_that_is_filled_in_is_asked_about_outside_the_folder() {
+    for command in [
+        // Wildcards and braces.
+        "rm -f ../other/*.ts",
+        "rm ../other/file-?.log",
+        "rm ../other/[ab].ts",
+        "rm ../other/{a,b}.ts",
+        "rm ../other/file{1..3}",
+        "cd .. && rm -f *.ts",
+        "cmd //c 'del /q D:\\other\\*'",
+        // A variable in the path.
+        "rm -f \"$UNSET\"",
+        "rm -f ../other/$name",
+        "f=../other/a.ts; rm $f",
+        "cmd //c 'del /q %UNSET%'",
+        // What a command prints.
+        "rm $(cat list)",
+        "rm `ls ../other`",
+        // A list from a pipe or a file.
+        "ls ../other | xargs rm",
+        "cat list.txt | xargs rm -f",
+        "xargs rm < list.txt",
+        "xargs -a list.txt rm",
+        "ls ../other | while read f; do rm \"$f\"; done",
+        "for f in ../other/*; do rm -f \"$f\"; done",
+        "mapfile -t a < list; rm \"${a[@]}\"",
+    ] {
+        let reason = asks(command);
+        assert!(!reason.contains("recursive delete"), "{command}: {reason}");
+    }
+    for command in [
+        "del /q D:\\other\\*",
+        "erase D:\\other\\*.tmp",
+        "Remove-Item D:\\other\\?.log",
+        "Remove-Item D:\\other\\[ab].log",
+        "Remove-Item -Path D:\\other\\* -Force",
+        // What the command itself fills in.
+        "Remove-Item D:\\other -Include *.log",
+        "Remove-Item D:\\other -Filter *.log",
+        "Remove-Item D:\\other -Exclude keep.txt",
+        "Remove-Item $unset",
+        "Remove-Item (Get-ChildItem D:\\other)",
+        "Remove-Item @(Get-Content list.txt)",
+        "Get-ChildItem D:\\other | Remove-Item",
+        "Get-Content list.txt | Remove-Item",
+        "Get-ChildItem D:\\other | ForEach-Object { Remove-Item $_.FullName }",
+        "$f = 'build'; foreach ($f in Get-ChildItem D:\\other) { Remove-Item $f }",
+        "$f = Get-ChildItem D:\\other; Remove-Item $f",
+    ] {
+        assert!(power(command).is_some(), "{command}: not asked");
+    }
+}
+
+/// Inside the folder, in the temp folder, or one file named in full: nothing to ask.
+#[test]
+fn a_delete_that_stays_in_or_names_its_one_file_goes_on() {
+    for command in [
+        "rm -f *.log",
+        "rm -f dist/*.map src/*.orig",
+        "rm /d/other/file.ts",
+        "rm ~/file.ts",
+        "rm -f C:/Users/ahmed/AppData/Local/Temp/claude/*.log",
+        "tmp=$(mktemp); rm -f \"$tmp\"",
+        "rm -f \"$PWD/out.log\"",
+        "rm -f dist/$name.js",
+        "for f in a b; do rm -f $f.log; done",
+        "for i in $(seq 1 3); do rm -f out$i.log; done",
+        "find . -name '*.o' | xargs rm",
+    ] {
+        passes(command);
+    }
+    for command in [
+        "Remove-Item *.log",
+        "Remove-Item D:\\other\\file.log",
+        "Get-ChildItem dist | Remove-Item",
+        "del /q build\\*",
+        "Remove-Item dist -Include *.map",
+        "Remove-Item -Force D:\\other\\file.log",
+    ] {
+        assert_eq!(power(command), None, "{command}");
+    }
+}
+
+/// `cmd`'s `del` given a folder takes every file in it.
+#[cfg(windows)]
+#[test]
+fn a_folder_given_to_del_is_all_its_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = dir.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    std::fs::write(other.join("one.txt"), "x").unwrap();
+    // No temp folder of its own, so that the one the test writes in is as any other.
+    let guard = Guard::new(Some(SCOPE), Some(SCOPE), Some(HOME), &[], true);
+    let folder = other.to_string_lossy();
+    let judged = |command: String| guard.check(Shell::Cmd, &command, &here);
+    assert!(judged(format!("del /q \"{folder}\"")).is_some());
+    assert_eq!(judged(format!("del /q \"{folder}\\one.txt\"")), None);
+}

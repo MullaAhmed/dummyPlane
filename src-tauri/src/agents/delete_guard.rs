@@ -11,6 +11,10 @@
 //!   a file of the drive's current folder) is **denied**, for any `rm`: the agent is told to write
 //!   it with forward slashes.
 //! - A recursive delete of a drive's root, of the home folder or of a folder above it is **denied**.
+//! - A delete that is not recursive is judged the same way where the shell or the command fills its target in: a
+//!   wildcard or braces, a variable, what another command prints, a list from a pipe or a file, `Remove-Item`'s
+//!   `-Include`, `-Filter` and `-Exclude`, a folder given to `cmd`'s `del`. One file named in full is not asked
+//!   about, wherever it is.
 //! - A recursive delete outside the folder the agent was started in is **asked**: the user answers
 //!   in its terminal, told what the target is, where it was started and whether it exists.
 //! - A recursive delete whose target cannot be worked out before the command runs (a variable
@@ -128,6 +132,12 @@ const MAX_STATS: usize = 16;
 const MAX_NEST: u8 = 4;
 /// The variable standing for what a tree walk (`find`, `Get-ChildItem`) finds, which nothing sets.
 const WALK: &str = "__dummyplane_walk";
+/// Whether the shell, or the command, fills a target in: a wildcard, braces, a variable, what a command prints.
+fn expands(shell: Shell, target: &str) -> bool {
+    target.contains(['*', '?', '[', '{', '$', '`'])
+        || (shell == Shell::PowerShell && (target.starts_with('(') || target.starts_with("@(")))
+        || (shell == Shell::Cmd && target.matches(['%', '!']).count() > 1)
+}
 
 /// `url` with `folder` as the session's own folder: relative targets and `cd` start from the
 /// hook's `cwd`, but what is "outside" is decided against where the agent was started, however
@@ -598,6 +608,19 @@ fn assigns(word: &str) -> Option<usize> {
         }
     }
     None
+}
+
+/// Whether `Remove-Item` is told which files of its targets to take (`-Include`, `-Filter`, `-Exclude`).
+fn filtered(args: &[String]) -> bool {
+    args.iter().any(|arg| {
+        let flag = arg.to_ascii_lowercase();
+        let flag = flag.split(':').next().unwrap_or_default();
+        // `-f` is `-Force`.
+        flag.len() > 2
+            && ["-include", "-filter", "-exclude"]
+                .iter()
+                .any(|full| full.starts_with(flag))
+    })
 }
 
 /// What a tree walk puts in front of a delete: the folders it starts in.
@@ -1295,21 +1318,23 @@ impl Guard {
             // Only assignments (and their keywords): what the next commands expand from.
             if shell == Shell::Bash {
                 for word in words {
-                    if let Some((name, value)) = assignment(word) {
-                        let plus = word.as_bytes().get(name.len()) == Some(&b'+');
-                        let value = if plus {
-                            None
-                        } else {
-                            self.assign_value(value, cx.cwd.as_deref(), &cx.vars)
-                        };
-                        cx.vars.set(self.key(name), value);
-                    }
+                    self.assign_bash(word, cx);
                 }
             }
             return;
         };
         let args = &words[at + 1..];
         let name = command_name(&words[at]);
+        if shell == Shell::PowerShell
+            && args
+                .first()
+                .is_some_and(|word| word.eq_ignore_ascii_case("in"))
+            && let Some(variable) = words[at].strip_prefix('$')
+        {
+            // `foreach ($x in …)`: what it holds only the running shell knows.
+            cx.vars.set(self.key(variable), None);
+            return;
+        }
         if shell == Shell::PowerShell && words[at].starts_with('[') {
             self.dotnet_delete(shell, &words[at], cx, run);
             return;
@@ -1328,15 +1353,7 @@ impl Guard {
             }
             (Shell::Bash, "export" | "declare" | "typeset" | "local" | "readonly") => {
                 for arg in args {
-                    if let Some((name, value)) = assignment(arg) {
-                        let plus = arg.as_bytes().get(name.len()) == Some(&b'+');
-                        let value = if plus {
-                            None
-                        } else {
-                            self.assign_value(value, cx.cwd.as_deref(), &cx.vars)
-                        };
-                        cx.vars.set(self.key(name), value);
-                    }
+                    self.assign_bash(arg, cx);
                 }
             }
             (Shell::Bash, "for") => {
@@ -1377,6 +1394,18 @@ impl Guard {
                             targets = feed.targets;
                         }
                         None => targets.push(format!("${{{WALK}}}")),
+                    }
+                }
+                // What the command itself fills in: `Remove-Item`'s filters, a folder given to `cmd`'s `del`.
+                if !recursive && shell == Shell::PowerShell && filtered(args) {
+                    for target in &mut targets {
+                        target.push_str("/*");
+                    }
+                } else if shell == Shell::Cmd && matches!(name.as_str(), "del" | "erase") {
+                    for target in targets.iter_mut().take(MAX_STATS) {
+                        if self.is_folder(target, cx) {
+                            target.push_str("/*");
+                        }
                     }
                 }
                 self.judge(shell, recursive || reach, &targets, cx, run);
@@ -1662,6 +1691,20 @@ impl Guard {
         cx.oldpwd = std::mem::replace(&mut cx.cwd, now);
     }
 
+    /// Sets what Bash's `NAME=value` sets.
+    fn assign_bash(&self, word: &str, cx: &mut Cx) {
+        let Some((name, value)) = assignment(word) else {
+            return;
+        };
+        let plus = word.as_bytes().get(name.len()) == Some(&b'+');
+        let value = if plus {
+            None
+        } else {
+            self.assign_value(value, cx.cwd.as_deref(), &cx.vars)
+        };
+        cx.vars.set(self.key(name), value);
+    }
+
     /// Sets what a PowerShell assignment sets, from what stood right of its operator.
     fn assign_powershell(&self, prefix: &Prefix, cx: &mut Cx) {
         // One target holds the value; of a list (`$a, $b = …`), and after `+=`, nothing is known.
@@ -1718,14 +1761,35 @@ impl Guard {
             }
             let verdict = match self.resolve_in(target, cx.cwd.as_deref(), &cx.vars) {
                 Resolved::DriveRelative => Some(drive_relative(shell, target)),
-                _ if !recursive => None,
+                // One file named in full.
+                _ if !recursive && !expands(shell, target) => None,
                 Resolved::Unknown => self.unresolved(target, None, None),
-                Resolved::Below { folder, bare } => self.judge_below(&folder, bare, target),
+                // Only a delete of a tree takes the folder itself where a value is empty.
+                Resolved::Below { folder, bare } => {
+                    self.judge_below(&folder, bare && recursive, target)
+                }
                 Resolved::Path { path, glob } => self.judge_path(&path, glob, run),
             };
-            if let Some(verdict) = verdict {
+            if let Some(mut verdict) = verdict {
+                if !recursive {
+                    verdict.reason = verdict.reason.replace("recursive delete", "delete");
+                }
                 run.found.add(verdict);
             }
+        }
+    }
+
+    /// Whether a target is a folder: `cmd`'s `del` takes every file in one.
+    fn is_folder(&self, target: &str, cx: &Cx) -> bool {
+        if target.ends_with(['/', '\\']) {
+            return true;
+        }
+        match self.resolve_in(target, cx.cwd.as_deref(), &cx.vars) {
+            // A network share is not asked, which could hold the hook up.
+            Resolved::Path { path, glob: false } => {
+                path.as_bytes().get(1) == Some(&b':') && Path::new(&path).is_dir()
+            }
+            _ => false,
         }
     }
 
