@@ -358,6 +358,37 @@ fn only_the_tab_an_open_made_is_the_agents_own() {
 }
 
 #[test]
+fn a_tab_once_seen_never_passes_for_a_new_one() {
+    let mut calls = Calls::new();
+    calls.open("t1", "http://a.test/", "http://a.test/");
+    let taken = json!({ "tabId": "theirs", "action": "hover" });
+    calls.before("act", taken.clone());
+    calls.after("act", taken, icon("http://a.test/private"));
+    // An answer too long to be read drops where the tabs are, and no more.
+    let body = json!({ "hook_event_name": "PostToolUse", "tool_name": format!("{SERVER}preview_snapshot") });
+    judge(&mut calls.chat, &body, true);
+    // So does the cap, for those the engine still lists.
+    for n in 0..MOST_TABS {
+        let tab = Tab {
+            profile: OWN.to_string(),
+            site: None,
+        };
+        calls.chat.tabs.insert(format!("gone{n}"), tab);
+    }
+    let again = json!({ "url": "http://a.test/" });
+    calls.before("open", again.clone());
+    let reply = json!(
+        json!({ "tabId": "theirs", "url": "http://a.test/", "tabs": [
+        { "tabId": "theirs", "url": "http://a.test/", "owner": "agent" },
+    ] })
+        .to_string()
+    );
+    calls.after("open", again, reply);
+    assert_eq!(calls.chat.tabs.len(), 1);
+    assert_eq!(calls.chat.tabs["theirs"].profile, UNKNOWN);
+}
+
+#[test]
 fn the_current_tab_follows_the_engines() {
     let mut calls = Calls::new();
     calls.open("t1", "http://a.test/", "http://a.test/");

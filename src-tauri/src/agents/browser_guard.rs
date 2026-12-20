@@ -20,7 +20,7 @@ use super::engine_tools::given;
 use crate::sync::lock;
 
 /// The matcher of the hooks that post the browser tools of the engine's own server.
-pub const MATCHER: &str = "mcp__t3-code__(preview_.*|t3_preview_close)";
+pub const MATCHER: &str = "mcp__t3-code__preview_.*|mcp__t3-code__t3_preview_close";
 const SERVER: &str = "mcp__t3-code__";
 /// Read for what it does to the current tab; never asked about.
 const CLOSE: &str = "t3_preview_close";
@@ -541,8 +541,10 @@ fn ran(chat: &mut Chat, tool: &str, json: &Value, cut: bool) {
     {
         chat.allowed.insert(allows);
     }
+    // A tab forgotten would pass for a new one at the next `open`, and a new one for the agent's own: where they are
+    // is dropped, never that they were seen.
     if cut {
-        chat.tabs.clear();
+        chat.tabs.values_mut().for_each(|tab| tab.site = None);
         chat.current = None;
         return;
     }
@@ -567,8 +569,12 @@ fn ran(chat: &mut Chat, tool: &str, json: &Value, cut: bool) {
         }
         return;
     };
-    if chat.tabs.len() >= MOST_TABS {
-        chat.tabs.clear();
+    // Past the cap, only those the engine no longer lists go.
+    if chat.tabs.len() >= MOST_TABS
+        && let Some(list) = reply["tabs"].as_array()
+    {
+        chat.tabs
+            .retain(|id, _| list.iter().any(|entry| entry["tabId"] == json!(id)));
     }
     // A tab this open made: the only one known to be the agent's own. Its `owner` says who drives it now, which the
     // agent does too on a tab the person opened.
