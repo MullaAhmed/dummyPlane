@@ -50,9 +50,10 @@ it("minimizes, maximizes and asks to close the window", async () => {
   expect(calls).toEqual(["minimize", "toggle_maximize", "close"]);
 });
 
-it("closes from a Windows-style corner button that turns red on hover", () => {
+it("closes from a round 30 px button at the bar's right end that turns red on hover", () => {
   const close = button("Close dummyPlane")!;
-  expect(close.className).toContain("w-[46px]");
+  expect(close.className).toContain("size-[30px]");
+  expect(close.className).toContain("rounded-full");
   expect(close.className).toContain("hover:bg-dp-danger");
 });
 

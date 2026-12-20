@@ -25,6 +25,14 @@ export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+/** "8 MB", "640 MB", "1.9 GB": an amount of memory, in as many digits as a glance needs. 1 GB is 1024 MB, as Windows counts. */
+export function formatMemory(bytes: number): string {
+  const mb = bytes / 1024 ** 2;
+  if (mb < 99.5) return `${Math.max(1, Math.round(mb))} MB`;
+  const tens = Math.round(mb / 10) * 10;
+  return tens < 1000 ? `${tens} MB` : `${(mb / 1024).toFixed(1)} GB`;
+}
+
 /** "45 s", "12 min", "1 h 05": how long an agent has been in its state. */
 export function formatDuration(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));

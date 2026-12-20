@@ -11,6 +11,9 @@ import { useWorkWindowPlace } from "@/shell/lane";
 import { outputMessages } from "./messages";
 import { OutputMenuRows, useOutput, useVerdict } from "./useOutput";
 import { VerdictMark } from "./VerdictMark";
+import { useZoomWheel, ZoomBox, ZoomControl } from "./ZoomControl";
+
+const ALWAYS = () => true;
 
 /**
  * An output shown large, in a tab of its own (`./outputTabs.ts`): the same output as its node, live, on a page that stands
@@ -21,10 +24,12 @@ import { VerdictMark } from "./VerdictMark";
 export function OutputWorkspace({ nodeId }: { nodeId: string }) {
   const t = useMessages(outputMessages);
   const place = useWorkWindowPlace();
-  const { payload, workspaceId, title, from, updated, actions, copyText } = useOutput(nodeId);
+  const { payload, workspaceId, title, from, updated, actions, copyText, zoom, setZoom, getZoom } = useOutput(nodeId);
   const [source, setSource] = useState(false);
   const { verdict, onParseResult } = useVerdict(payload?.ui ?? "");
   const page = useRef<HTMLDivElement>(null);
+  // In its tab Ctrl+wheel over the page always zooms the content: there is no canvas to give it to.
+  useZoomWheel(page, getZoom, setZoom, ALWAYS);
 
   // Opened from its node, which went with the canvas: the page takes the keyboard, so the arrows scroll it. A tab that was pressed keeps it.
   useEffect(() => {
@@ -43,6 +48,7 @@ export function OutputWorkspace({ nodeId }: { nodeId: string }) {
               <h2 className="min-w-0 truncate text-sm font-medium">{title}</h2>
               <span className="min-w-0 shrink-[9999] truncate text-xs text-dp-text-2">{[from, updated].filter(Boolean).join(" · ")}</span>
               <div className="ml-auto flex shrink-0 items-center gap-1">
+                <ZoomControl zoom={zoom} onZoom={setZoom} />
                 <Button type="button" variant="ghost" size="sm" onClick={() => workspaceId && goToNode(workspaceId, nodeId, title)}>
                   <Locate />
                   {t.showOnCanvas}
@@ -57,7 +63,9 @@ export function OutputWorkspace({ nodeId }: { nodeId: string }) {
             </header>
             <div ref={page} tabIndex={-1} data-output-page className="min-h-0 flex-1 overflow-auto p-6 outline-none select-text">
               <div className="mx-auto max-w-[1200px]">
-                <GeneratedText text={payload.ui} actions={actions} source={source} title={payload.title} onParseResult={onParseResult} />
+                <ZoomBox zoom={zoom}>
+                  <GeneratedText text={payload.ui} actions={actions} source={source} title={payload.title} onParseResult={onParseResult} />
+                </ZoomBox>
               </div>
             </div>
           </>

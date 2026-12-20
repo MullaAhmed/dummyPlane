@@ -10,6 +10,7 @@ import { addFleet } from "@/fleet/fleets";
 import { workspacesStore } from "@/store/workspaces";
 import { readSource } from "@/theme/cssBlocks";
 import { focusCommandBar } from "./commandBarFocus";
+import { BOTTOM_BAR_HEIGHT, TOP_ROW_HEIGHT } from "./layout";
 import { showTroubleshooting } from "./troubleshoot";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -39,10 +40,12 @@ it("launches an agent, or places a fleet, at the center of the work area", () =>
   launchAt("codex");
   const [agent, , center] = vi.mocked(launchAgent).mock.calls[0];
   expect(agent).toBe("codex");
-  expect(center).toEqual({ x: 500, y: 406 });
+  // Centred between the bars (the top row above, the command band below) in the 800 px canvas.
+  const y = (TOP_ROW_HEIGHT + 800 - BOTTOM_BAR_HEIGHT) / 2;
+  expect(center).toEqual({ x: 500, y });
   placeFleet();
   // No fleet type picked: a Generic fleet.
-  expect(addFleet).toHaveBeenCalledWith("w1", { x: 500, y: 406 }, undefined);
+  expect(addFleet).toHaveBeenCalledWith("w1", { x: 500, y }, undefined);
 });
 
 it("launches an agent or places a fleet where the radial menu was opened", () => {

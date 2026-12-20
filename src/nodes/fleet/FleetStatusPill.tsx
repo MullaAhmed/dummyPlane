@@ -49,13 +49,18 @@ export function missionWord(mission: Mission, refusal: LandRefusal | undefined, 
  * it reads the mission's word (`missionWord`), unless the Fleet itself is at work or waits (its own turn, or a decision
  * the panel asks): those win. A Fleet whose process does not run reads that (Stopped, Tools unavailable…).
  */
-export function FleetStatusPill(props: { nodeId: string; status: TerminalStatus; activity?: AgentActivity; indigo?: boolean; labelClassName?: string }) {
-  const { nodeId, status, activity, indigo, labelClassName } = props;
+export function FleetStatusPill(props: { nodeId: string; status: TerminalStatus; activity?: AgentActivity; indigo?: boolean; labelClassName?: string; dot?: boolean }) {
+  const { nodeId, status, activity, indigo, labelClassName, dot } = props;
+  const word = useFleetWord(nodeId, status, activity);
+  return <StatusPill status={status} activity={activity} indigo={indigo} labelClassName={labelClassName} word={word ?? undefined} dot={dot} />;
+}
+
+/** The word a Fleet's pill reads in place of its own state: its open mission's, while the Fleet itself rests (`FleetStatusPill`). */
+export function useFleetWord(nodeId: string, status: TerminalStatus, activity?: AgentActivity): MissionWord | null {
   const t = useMessages(missionMessages);
   const mission = useNodes((s) => missionOf(s.nodes[nodeId]));
   const refusal = useLandRefusal(nodeId, mission ?? ({ state: "redaction" } as Mission));
   const own = status.state !== "running" || activity?.left || activity?.activity === "working" || activity?.activity === "waiting";
   const now = useNow(60_000);
-  const word = !own && mission ? missionWord(mission, refusal, t, morningShown(mission, now)) : null;
-  return <StatusPill status={status} activity={activity} indigo={indigo} labelClassName={labelClassName} word={word ?? undefined} />;
+  return !own && mission ? missionWord(mission, refusal, t, morningShown(mission, now)) : null;
 }

@@ -24,7 +24,7 @@ export const settingsMessages = defineMessages({
   /** Under a section's name, in the page's header: what the section holds. */
   descriptions: {
     general: "Alerts, the canvas's layout, updates and help",
-    themes: "The palette, and the picture behind the Glass palette",
+    themes: "The palette, the background and the glass",
     agents: "How agents launch, how sub-agents run and which model a task gets",
     agentPresets: "Model, skills, plugins, servers and instructions for one kind of agent",
     fleets: "Lanes of agents, their phases and gates, for one kind of mission, in this repo",
@@ -45,8 +45,10 @@ export const settingsMessages = defineMessages({
     canvas: "Canvas",
     updates: "Updates",
     help: "Help",
-    /** Themes' second group, shown while the Glass palette is on. */
+    /** Themes' second group: what shows behind the canvas, in every palette. */
     background: "Background",
+    /** Its third: the panes themselves. */
+    glass: "Glass",
   },
   /** The app's name and version, over "Check now": what a person checking for updates has. Unknown, the name alone. */
   version: (version: string | null) => (version ? `dummyPlane ${version}` : "dummyPlane"),
@@ -71,6 +73,9 @@ export const settingsMessages = defineMessages({
     maxSpawned: "How many sub-agents run at once, across all agents",
     stopFinished: "A finished sub-agent stops after a minute; its screen is kept",
     stopIdle: "An agent idle 10 minutes, nothing running, stops; a message wakes it",
+    lowPriority: "On a busy PC, your own apps go before what agents run",
+    /** The same where a change does not reach the agents that run (macOS, Linux). */
+    lowPriorityNextStart: "Your own apps go before what agents run, from their next start",
     modelRouter: "Each task's level picks its model",
     nativeNotifications: "When an agent asks or finishes while dummyPlane is in the background",
     followWaiting: "The view moves to an agent that starts waiting for you",
@@ -82,13 +87,16 @@ export const settingsMessages = defineMessages({
     help: "What dummyPlane sees here, and logs for a report",
     background: "Shown behind the canvas, under the frosted panes",
     blur: "Softens the picture",
-    dim: "Darkens the picture, so the panes stay calm over it",
+    dim: "Veils the picture in the canvas colour, so the panes stay calm",
+    frost: "How much the panes blur what is behind them",
+    opacity: "How much of the picture shows through the panes",
+    terminalOpacity: "How much of the picture shows through a terminal",
   },
-  /** The Glass palette's background (src/app/ground.ts). */
+  /** The background, in every palette (src/app/ground.ts). */
   ground: {
     /** The choices, for a screen reader. */
     choices: "Background",
-    names: { aurora: "Aurora", dusk: "Dusk", tide: "Tide", graphite: "Graphite", image: "Your picture" },
+    names: { plain: "Plain", aurora: "Aurora", dusk: "Dusk", tide: "Tide", graphite: "Graphite", image: "Your picture" },
     preview: "How the background looks behind a pane",
     choose: "Choose image…",
     /** The same button once a picture is kept: it replaces it. */
@@ -96,6 +104,9 @@ export const settingsMessages = defineMessages({
     remove: "Remove picture",
     blur: "Blur",
     dim: "Dim",
+    frost: "Frost",
+    opacity: "Opacity",
+    terminalOpacity: "Terminal opacity",
     /** The open dialog's title and its filter's name. */
     dialogTitle: "Choose a background picture",
     filterName: "Images",

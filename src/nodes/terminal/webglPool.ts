@@ -11,24 +11,30 @@
  * terminals).
  *
  * Here at most `cap` terminals hold a context: those on screen, the most
- * recently shown first. One that leaves the screen keeps its context until a
- * terminal on screen needs the slot, so panning back and forth creates none
- * again. Contexts are made once the view is still (`settleMs` after the last
- * change), one per turn: a context and its glyph atlas cost the main thread a
- * frame or more, never in the middle of a pan. The other terminals draw with
- * xterm's DOM renderer; both draw the same buffer, scrollback included.
+ * recently shown first. One on screen keeps its context: with the slots full,
+ * one shown later waits until a holder leaves the screen. One that leaves
+ * keeps its context for `offscreenMs`, unless a terminal waiting on screen
+ * needs the slot, so panning back and forth creates none again while there is
+ * a slot for each. Contexts are made once the view is still (`settleMs` after
+ * the last change), one per turn: a context and its glyph atlas cost the main
+ * thread a frame or more, never in the middle of a pan. The other terminals
+ * draw with xterm's DOM renderer; both draw the same buffer, scrollback
+ * included.
  */
 
-/** Below the browser's 16, with room for a context lost late. */
-export const WEBGL_CAP = 12;
+/** Each context holds graphics memory: this many, well below the browser's 16. */
+export const WEBGL_CAP = 6;
 /** How long the view stays still before contexts are made. */
 export const WEBGL_SETTLE_MS = 300;
+/** How long a terminal off screen keeps a context nobody else needs. */
+export const WEBGL_OFFSCREEN_MS = 30_000;
 /** Between two contexts made in a row: input waiting meanwhile is handled. */
 export const NEXT_GRANT_MS = 16;
 
 export interface WebglPoolDeps {
   cap?: number;
   settleMs?: number;
+  offscreenMs?: number;
   /** Gives the terminal its WebGL renderer; false when WebGL is not available here. */
   attach: (id: string) => boolean;
   /** Takes it back and frees its context: the terminal draws with the DOM renderer. */
@@ -51,9 +57,12 @@ export interface WebglPool {
 export function createWebglPool(deps: WebglPoolDeps): WebglPool {
   const cap = deps.cap ?? WEBGL_CAP;
   const settleMs = deps.settleMs ?? WEBGL_SETTLE_MS;
+  const offscreenMs = deps.offscreenMs ?? WEBGL_OFFSCREEN_MS;
   // Both least recently shown first: a Set keeps the order of insertion.
   const shown = new Set<string>();
   const holding = new Set<string>();
+  // One per holder off screen: it gives its context back when this runs out.
+  const releases = new Map<string, ReturnType<typeof setTimeout>>();
   let unavailable = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -62,6 +71,18 @@ export function createWebglPool(deps: WebglPoolDeps): WebglPool {
     let last: string | undefined;
     for (const id of shown) if (!holding.has(id)) last = id;
     return last;
+  }
+
+  /** It no longer counts down to giving its context back. */
+  function stay(id: string) {
+    clearTimeout(releases.get(id));
+    releases.delete(id);
+  }
+
+  /** Takes its context back, if it holds one. */
+  function release(id: string) {
+    stay(id);
+    if (holding.delete(id)) deps.detach(id);
   }
 
   function schedule(ms: number) {
@@ -78,8 +99,7 @@ export function createWebglPool(deps: WebglPoolDeps): WebglPool {
       const victim = [...holding].find((held) => !shown.has(held));
       // Every holder is on screen: this one keeps the DOM renderer until one leaves.
       if (victim === undefined) return;
-      holding.delete(victim);
-      deps.detach(victim);
+      release(victim);
     }
     if (!deps.attach(id)) {
       unavailable = true;
@@ -94,6 +114,7 @@ export function createWebglPool(deps: WebglPoolDeps): WebglPool {
       if (onScreen) {
         if (shown.has(id)) return;
         shown.add(id);
+        stay(id);
         if (holding.has(id)) {
           // Back on screen with its context: it is now the last one to give it up.
           holding.delete(id);
@@ -102,6 +123,7 @@ export function createWebglPool(deps: WebglPoolDeps): WebglPool {
         }
         schedule(settleMs);
       } else if (shown.delete(id)) {
+        if (holding.has(id)) releases.set(id, setTimeout(release, offscreenMs, id));
         // A terminal on screen without a context may now take this one's.
         schedule(settleMs);
       }
@@ -112,6 +134,7 @@ export function createWebglPool(deps: WebglPoolDeps): WebglPool {
       timer = setTimeout(grant, settleMs);
     },
     lost(id) {
+      stay(id);
       holding.delete(id);
       // Not again in the same turn: a context lost at once would be made again at once.
       shown.delete(id);
@@ -119,7 +142,7 @@ export function createWebglPool(deps: WebglPoolDeps): WebglPool {
     },
     forget(id) {
       shown.delete(id);
-      if (holding.delete(id)) deps.detach(id);
+      release(id);
       schedule(settleMs);
     },
     holders: () => [...holding],

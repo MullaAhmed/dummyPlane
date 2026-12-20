@@ -21,7 +21,7 @@ export const MCP_ONE = [
   "  Enter to confirm · Esc to cancel",
 ].join("\n");
 
-/** The same, naming eight (captured 16 Nov, BOS-Mono backend). */
+/** The same, naming eight (captured 16 Nov, an example project's backend). */
 export const MCP_MANY = [
   RULE,
   " 8 new MCP servers found in this project",

@@ -33,7 +33,7 @@ const input = (over: Partial<ElsewhereInput> = {}): ElsewhereInput => ({
   openProjectId: "p1",
   openWorkspaceIds: ["w1", "w2"],
   projectOf: { w1: "p1", w2: "p1", w3: "p2", w4: "p3" },
-  projects: [project("p1", "dummyPlane"), project("p2", "mk-webapp"), project("p3", "BOS-Mono")],
+  projects: [project("p1", "dummyPlane"), project("p2", "mk-webapp"), project("p3", "example-project")],
   ...over,
 });
 
@@ -44,7 +44,7 @@ describe("waitingElsewhere", () => {
     const agents = waitingElsewhere(input());
     expect(names(agents)).toEqual(["Starfire", "Robin"]);
     expect(agents.map((a) => [a.projectId, a.projectName])).toEqual([
-      ["p3", "BOS-Mono"],
+      ["p3", "example-project"],
       ["p2", "mk-webapp"],
     ]);
     expect(agents[1].message).toBe("Merge to main?");

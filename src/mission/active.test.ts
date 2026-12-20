@@ -49,10 +49,10 @@ describe("the seats of a mission's team", () => {
 describe("a refusal for want of a seat", () => {
   it("is worded and ordered alike for the sub-agents' cap and a mission's own limit", () => {
     const m = agentMessages;
-    const spawn = m.spawn.tooMany({ held: 6, max: 6, who: "Superman, Aquaman (BOS-Mono); Shazam (dummyPlane)" }, "queue");
+    const spawn = m.spawn.tooMany({ held: 6, max: 6, who: "Superman, Aquaman (example-project); Shazam (dummyPlane)" }, "queue");
     const team = m.fleet.relaunchTeamFull("Hulk", { held: 4, max: 4, who: "Thor, Freya, Sif, Loki" });
     // What is at work against which limit, who holds the seats, then what to do next: the same words.
-    expect(spawn).toMatch(/^No seat is free: 6 of 6 sub-agents at work \(.+\): Superman, Aquaman \(BOS-Mono\); Shazam \(dummyPlane\)\. /);
+    expect(spawn).toMatch(/^No seat is free: 6 of 6 sub-agents at work \(.+\): Superman, Aquaman \(example-project\); Shazam \(dummyPlane\)\. /);
     expect(team).toMatch(/^No seat is free: 4 of 4 agents at work \(.+\): Thor, Freya, Sif, Loki\. /);
     // Each says whose limit it is: the user's setting, shared by every project, or the mission's own.
     expect(spawn).toContain("set in dummyPlane's Settings and shared by every project");

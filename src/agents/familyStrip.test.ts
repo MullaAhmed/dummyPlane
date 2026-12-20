@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { framesFromScene, hiddenNodeIds, withArrangedLayout, withGroupFolded } from "@/canvas/groups";
 import { createNodeElement, NODE_SIZE } from "@/canvas/nodeElement";
-import { foldedIn, isFoldedIn, STRIP_HEIGHT, stripHeight } from "@/canvas/strips";
+import { foldedIn, isFoldedIn, STRIP_HEIGHT, stripHeight, stripMarkOf, stripPlaceOf } from "@/canvas/strips";
 import { namedInStrip, wirePaths, wiresOf } from "@/canvas/overlay/wirePaths";
 import { MINIMIZED_HEIGHT, MINIMIZED_WIDTH } from "@/nodes/terminal/minimize";
 import { settleNotes, withNoteLink } from "@/nodes/note/link";
@@ -10,11 +10,11 @@ import type { TerminalPayload } from "@/nodes/types";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
-import { familiesSettled, familiesToFold, withFamilyLaidOut, withFamilyTree, withStraysOut, withStripOpen, withWiresAtRest } from "./families";
+import { familiesSettled, familiesToFold, withFamilyLaidOut, withFamilyTree, withStraysOut, withStripMoved, withStripOpen, withWiresAtRest } from "./families";
 import { BOARD, FRAME, messyFamily, messyRecords, NOTE, ROOT, SUBS } from "./familyFixture";
 import { NODE_GAP, overlap, PADDING, PADDING_BOTTOM, ROW_GAP } from "./groupLayout";
 import { withGroupsFitted } from "./groupFit";
-import { boardLinksOf } from "./wires";
+import { boardLinksOf, wireFlagsOf } from "./wires";
 
 vi.mock("@/ipc/db", () => ({ getSetting: vi.fn(), setSetting: vi.fn().mockResolvedValue(undefined), saveNode: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@excalidraw/excalidraw", () => ({
@@ -71,9 +71,9 @@ describe("the user's group of 2026-12-17, its finished agents folded as it is op
     expect(STRIP_HEIGHT).toBe(MINIMIZED_HEIGHT);
   });
 
-  it("draws four lines where there were nineteen: to the board, to each at work, to the strip", () => {
+  it("draws six lines where there were nineteen: to the board, to each at work, to the strip, and the two talks", () => {
     const after = opened();
-    expect(drawn(after).sort()).toEqual(["w-k1", "w-k3", "w-k7", "w-root-board"]);
+    expect(drawn(after).sort()).toEqual(["w-k1", "w-k3", "w-k6-k3", "w-k7", "w-k7-k1", "w-root-board"]);
     expect(after.filter((e) => e.type === "arrow" && !e.isDeleted)).toHaveLength(19);
     for (const id of SUBS) expect(boardLinksOf(after, id), id).toEqual(id.length === 3 ? [] : [BOARD]);
   });
@@ -195,6 +195,86 @@ describe("the strip opened", () => {
     const below = messyFamily([], { x: 0, y: frame.y + frame.height + 40 }).map((e) => ({ ...e, id: `${e.id}-b`, frameId: e.frameId ? `${e.frameId}-b` : null })).filter((e) => e.type === "frame") as ExcalidrawElement[];
     const open = withStripOpen([...scene, ...below], ROOT, true)!;
     expect(overlap(get(open, FRAME), get(open, `${FRAME}-b`))).toBe(0);
+  });
+});
+
+describe("the strip dragged by the user", () => {
+  const DOWN = { x: 0, y: 1000 };
+  const before = () => familiesSettled(messyFamily(WORKING));
+  const dragged = () => withStripMoved(before(), ROOT, DOWN)!;
+  const at = (scene: Scene) => ({ x: box(scene, "k2").x, y: box(scene, "k2").y });
+
+  it("stays where it is let go, the family as it was, its line off the trunk", () => {
+    const was = before();
+    const after = dragged();
+    const strip = box(was, "k2");
+    for (const id of FINISHED) expect(box(after, id), id).toEqual({ ...strip, y: strip.y + DOWN.y });
+    for (const id of [ROOT, BOARD, NOTE, ...WORKING]) expect(box(after, id), id).toEqual(box(was, id));
+    const root = box(was, ROOT);
+    expect(stripPlaceOf(get(after, ROOT))).toEqual({ x: strip.x - root.x, y: strip.y + DOWN.y - root.y });
+    expect(drawn(after)).toContain("w-k1");
+    expect(wireFlagsOf(get(after, "w-k1")).trunk).toBeFalsy();
+    tidy(after);
+  });
+
+  it("is settled where it stands: laying out again moves nothing", () => {
+    const after = dragged();
+    expect(familiesSettled(after)).toBe(after);
+    expect(familiesToFold(after)).toEqual([]);
+    expect(withFamilyLaidOut(after, ROOT)).toBeNull();
+  });
+
+  it("keeps its place as it opens and folds, as another folds in and as one comes out", () => {
+    const after = dragged();
+    const place = at(after);
+    const open = withStripOpen(after, ROOT, true)!;
+    expect(at(open)).toEqual(place);
+    expect(stripMarkOf(get(open, ROOT))).toMatchObject({ open: true });
+    expect(at(withStripOpen(open, ROOT, false)!)).toEqual(place);
+
+    payload("k3", { lastReport: { status: "done", summary: "x" }, minimized: true });
+    const more = familiesSettled(moved(after, "k3", { width: MINIMIZED_WIDTH, height: MINIMIZED_HEIGHT }));
+    expect(folded(more)).toContain("k3");
+    expect(at(more)).toEqual(place);
+    expect(box(more, "k3")).toEqual(box(more, "k2"));
+
+    payload("k6", { lastReport: undefined, minimized: undefined });
+    const out = withFamilyLaidOut(moved(after, "k6", NODE_SIZE.terminal), "k6")!;
+    expect(folded(out)).not.toContain("k6");
+    expect(at(out)).toEqual(place);
+    expect(stripPlaceOf(get(out, ROOT))).toEqual(stripPlaceOf(get(after, ROOT)));
+    tidy(out);
+  });
+
+  it("comes back where it was put when it breaks up and forms again: two finished, one given new work, then done again", () => {
+    nodesStore.setState({ nodes: messyRecords(["k4", "k5"]) as never });
+    const two = familiesSettled(messyFamily(SUBS.filter((id) => !["k4", "k5"].includes(id))));
+    expect(folded(two).sort()).toEqual(["k4", "k5"]);
+    const after = withStripMoved(two, ROOT, DOWN)!;
+    const place = { x: box(after, "k4").x, y: box(after, "k4").y };
+    expect(place.y).toBe(box(two, "k4").y + DOWN.y);
+    payload("k4", { lastReport: undefined, minimized: undefined });
+    const apart = withFamilyLaidOut(moved(after, "k4", NODE_SIZE.terminal), "k4")!;
+    expect(folded(apart)).toEqual([]);
+    expect(stripPlaceOf(get(apart, ROOT))).toEqual(stripPlaceOf(get(after, ROOT)));
+    payload("k4", { lastReport: { status: "done", summary: "x" }, minimized: true });
+    const again = familiesSettled(moved(apart, "k4", { width: MINIMIZED_WIDTH, height: MINIMIZED_HEIGHT }));
+    expect(folded(again).sort()).toEqual(["k4", "k5"]);
+    expect({ x: box(again, "k4").x, y: box(again, "k4").y }).toEqual(place);
+    tidy(again);
+  });
+
+  it("goes back to the end of its parent's column with Arrange as a tree", () => {
+    const was = before();
+    const back = withFamilyTree(dragged(), FRAME)!;
+    expect(at(back)).toEqual(at(was));
+    expect(stripPlaceOf(get(back, ROOT))).toBeNull();
+    expect(wireFlagsOf(get(back, "w-k1")).trunk).toBe(true);
+  });
+
+  it("is no drag when it went nowhere, nor of a parent with no strip", () => {
+    expect(withStripMoved(before(), ROOT, { x: 0.2, y: -0.3 })).toBeNull();
+    expect(withStripMoved(before(), "k3", DOWN)).toBeNull();
   });
 });
 

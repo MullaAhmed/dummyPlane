@@ -1,0 +1,267 @@
+//! The worktree an agent asks for with the MCP tool `make_worktree`: in the one folder of the project's worktrees,
+//! `<project>.worktrees`, where the missions' are, so that none is made all over the disk.
+
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+
+use super::{
+    Filling, On, add_worktree, branch_exists, git, native, no_commit, plain, worktrees_folder,
+};
+
+/// A file of git's own folder of a worktree (`.git/worktrees/<name>`): the id of the node whose agent asked for it. The
+/// delete guard reads it (`delete_guard`): an agent clears build output in a worktree of its own, in no other. It is
+/// outside the worktree's files, outlives a restart of the app, and goes with the worktree.
+pub const MADE_BY: &str = "dummyplane-made-by";
+
+/// The branches of missions: the clean-up of leftovers takes any worktree on one for a past mission's (`survey`).
+const MISSION_PREFIX: &str = "dummyplane/";
+
+/// A worktree made for an agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Made {
+    pub path: String,
+    pub branch: String,
+    /// The commit it starts from, short.
+    pub commit: String,
+    /// The `target` folders its Rust dependencies are being copied into, compiled already (`warm`).
+    pub filling: Vec<Filling>,
+}
+
+/// The main checkout of the repository `folder` is in, also when `folder` is in a linked worktree of it: its worktrees
+/// go beside the project, never in a `<worktree>.worktrees`. Elsewhere than in an ordinary repository (a submodule, a
+/// git folder kept apart), the root of the folder's own checkout.
+fn main_checkout(folder: &Path) -> Result<PathBuf, String> {
+    let outside = |_| format!("The folder {} is not a git repository.", folder.display());
+    let args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+    let common = git(folder, &args).map_err(outside)?;
+    // A git older than `--path-format` prints it back, then its answer.
+    let common = native(common.lines().last().unwrap_or_default());
+    if common.is_absolute()
+        && common.file_name().is_some_and(|name| name == ".git")
+        && let Some(root) = common.parent()
+    {
+        return Ok(root.to_path_buf());
+    }
+    git(folder, &["rev-parse", "--show-toplevel"])
+        .map(|root| native(&root))
+        .map_err(outside)
+}
+
+/// Why git cannot take `branch` as the name of a branch an agent works on, if it cannot.
+fn refused_branch(root: &Path, branch: &str) -> Option<String> {
+    if branch.starts_with(MISSION_PREFIX) {
+        return Some(format!(
+            "The branches {MISSION_PREFIX}… are the missions' own: give another branch."
+        ));
+    }
+    let valid = !branch.starts_with('-')
+        && git(root, &["check-ref-format", &format!("refs/heads/{branch}")]).is_ok();
+    (!valid).then(|| format!("{branch:?} is not a name git takes for a branch."))
+}
+
+/// Makes the worktree `name` of the project `folder` is in, for the agent of the node `node_id`. `branch`: the new
+/// branch it is on (by default its name), or one that exists, taken as it stands. `base`: what a new branch starts
+/// from, read in `folder`, by default the commit checked out there.
+pub fn make(
+    folder: &Path,
+    node_id: &str,
+    name: &str,
+    branch: Option<&str>,
+    base: Option<&str>,
+) -> Result<Made, String> {
+    let slug = plain(name);
+    if slug.is_empty() {
+        return Err("The name needs letters or digits: it names the folder.".to_string());
+    }
+    let root = main_checkout(folder)?;
+    let dir = worktrees_folder(&root)?;
+    let path = dir.join(&slug);
+    crate::git::writable(&root).map_err(|err| {
+        format!(
+            "{err} Make this worktree with your own git: git worktree add \"{}\".",
+            path.display()
+        )
+    })?;
+    if let Some(refusal) = branch.and_then(|branch| refused_branch(&root, branch)) {
+        return Err(refusal);
+    }
+    if path.exists() {
+        return Err(format!(
+            "The folder {} already exists: give another name, or work in it if it is yours.",
+            path.display()
+        ));
+    }
+    let on = branch.unwrap_or(&slug);
+    let (made, filling) = if branch_exists(&root, on) {
+        if branch.is_none() {
+            return Err(format!(
+                "The branch {on} already exists: give another name, or name a branch (branch {on} takes it as it stands)."
+            ));
+        }
+        if base.is_some() {
+            return Err(format!(
+                "The branch {on} already exists: leave base out to take it as it stands, or name a new branch."
+            ));
+        }
+        add_worktree(&root, &dir, &slug, On::Existing(on), None)?
+    } else {
+        let from = commit_of(folder, base)?;
+        let on = On::New {
+            branch: on,
+            from: &from,
+        };
+        add_worktree(&root, &dir, &slug, on, None)?
+    };
+    let at = Path::new(&made.path);
+    mark(at, node_id);
+    Ok(Made {
+        commit: git(at, &["rev-parse", "--short", "HEAD"]).unwrap_or_default(),
+        branch: made.branch,
+        path: made.path,
+        filling,
+    })
+}
+
+/// The commit `base` names in `folder`, the one checked out there without it. A commit, not a name: a new branch made
+/// from `origin/main` by its name would follow it.
+fn commit_of(folder: &Path, base: Option<&str>) -> Result<String, String> {
+    let asked = base.unwrap_or("HEAD");
+    let commit = format!("{asked}^{{commit}}");
+    let found = (!asked.starts_with('-'))
+        .then(|| git(folder, &["rev-parse", "--verify", "--quiet", &commit]).ok())
+        .flatten();
+    found.ok_or_else(|| match base {
+        Some(base) => format!("Nothing in this repository is named {base:?}: give a branch, a tag or a commit as base."),
+        None => no_commit().replace("launch the mission", "make the worktree"),
+    })
+}
+
+/// Writes whose worktree it is (`MADE_BY`). Never a failure: without it the guard only asks more often.
+fn mark(worktree: &Path, node_id: &str) {
+    let marked = git(worktree, &["rev-parse", "--absolute-git-dir"]).and_then(|record| {
+        std::fs::write(native(&record).join(MADE_BY), node_id).map_err(|err| err.to_string())
+    });
+    if let Err(err) = marked {
+        log::warn!(
+            "the worktree {} is not marked as {node_id}'s: {err}",
+            worktree.display()
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{commit, project, run, same};
+    use super::*;
+
+    #[test]
+    fn a_worktree_goes_in_the_one_folder_on_a_branch_of_its_name() {
+        let Some((parent, proj)) = project() else {
+            return;
+        };
+        let made = make(&proj, "n1", "Warm cache", None, None).unwrap();
+        let home = parent.path().join("proj.worktrees");
+        assert!(same(&made.path, home.join("warm-cache")));
+        assert_eq!(made.branch, "warm-cache");
+        let at = Path::new(&made.path);
+        assert_eq!(run(at, &["branch", "--show-current"]), "warm-cache");
+        assert_eq!(made.commit, run(&proj, &["rev-parse", "--short", "HEAD"]));
+        // Whose it is stays out of its files, and goes with it.
+        assert_eq!(run(at, &["status", "--porcelain", "--ignored"]), "");
+        let mark = proj.join(".git/worktrees/warm-cache").join(MADE_BY);
+        assert_eq!(std::fs::read_to_string(&mark).unwrap(), "n1");
+        run(&proj, &["worktree", "remove", &made.path]);
+        assert!(!mark.exists());
+    }
+
+    #[test]
+    fn from_a_linked_worktree_the_folder_is_still_the_projects() {
+        let Some((parent, proj)) = project() else {
+            return;
+        };
+        let first = make(&proj, "n1", "first", None, None).unwrap();
+        let inside = Path::new(&first.path).join("sub");
+        std::fs::create_dir(&inside).unwrap();
+        commit(Path::new(&first.path), "b.txt", "b\n", "on first");
+        let home = parent.path().join("proj.worktrees");
+        for (folder, name) in [(Path::new(&first.path), "second"), (&inside, "third")] {
+            let made = make(folder, "n1", name, None, None).unwrap();
+            assert!(same(&made.path, home.join(name)), "{}", made.path);
+            // From what its maker works on, not from the project's checkout.
+            assert!(Path::new(&made.path).join("b.txt").exists());
+        }
+        assert!(!home.join("first.worktrees").exists());
+    }
+
+    #[test]
+    fn the_branch_and_the_base_are_the_ones_asked_for() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        run(&proj, &["tag", "v1"]);
+        commit(&proj, "b.txt", "b\n", "second");
+        let made = make(&proj, "n1", "old", Some("feat/old"), Some("v1")).unwrap();
+        assert_eq!(made.branch, "feat/old");
+        assert!(!Path::new(&made.path).join("b.txt").exists());
+        // A branch that exists is taken as it stands.
+        run(&proj, &["branch", "topic", "v1"]);
+        let taken = make(&proj, "n1", "review", Some("topic"), None).unwrap();
+        assert_eq!(taken.branch, "topic");
+        assert_eq!(
+            run(Path::new(&taken.path), &["branch", "--show-current"]),
+            "topic"
+        );
+        let refused = make(&proj, "n1", "again", Some("topic"), Some("main")).unwrap_err();
+        assert!(refused.contains("leave base out"), "{refused}");
+        // One another worktree has checked out is git's to refuse.
+        assert!(make(&proj, "n1", "again", Some("topic"), None).is_err());
+    }
+
+    #[test]
+    fn what_cannot_be_made_is_refused_with_why() {
+        let Some((parent, proj)) = project() else {
+            return;
+        };
+        make(&proj, "n1", "taken", None, None).unwrap();
+        run(&proj, &["branch", "left-over"]);
+        for (name, branch, base, why) in [
+            ("taken", None, None, "already exists"),
+            ("Taken!", Some("other"), None, "already exists"),
+            (
+                "left-over",
+                None,
+                None,
+                "The branch left-over already exists",
+            ),
+            ("..", None, None, "needs letters"),
+            ("x", Some("dummyplane/x"), None, "missions'"),
+            ("x", Some("-f"), None, "not a name git takes"),
+            ("x", Some("a b"), None, "not a name git takes"),
+            ("x", None, Some("nowhere"), "named \"nowhere\""),
+            ("x", None, Some("--all"), "named \"--all\""),
+        ] {
+            let refused = make(&proj, "n1", name, branch, base).unwrap_err();
+            assert!(refused.contains(why), "{name}: {refused}");
+        }
+        let home = parent.path().join("proj.worktrees");
+        assert!(!home.join("x").exists());
+        let plain = parent.path().join("plain");
+        std::fs::create_dir(&plain).unwrap();
+        let refused = make(&plain, "n1", "x", None, None).unwrap_err();
+        assert!(refused.contains("is not a git repository"), "{refused}");
+    }
+
+    /// The clean-up of past missions' leftovers takes the worktrees on their branches: never an agent's own.
+    #[test]
+    fn the_clean_up_of_leftovers_leaves_an_agents_worktree_alone() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        let made = make(&proj, "n1", "mine", None, None).unwrap();
+        let found = super::super::leftovers(&proj, &[], &[]).unwrap();
+        assert!(found.worktrees.is_empty() && found.strays.is_empty());
+        assert!(Path::new(&made.path).exists());
+    }
+}

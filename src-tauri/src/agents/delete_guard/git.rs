@@ -121,6 +121,46 @@ fn names_a_ref(args: &[String], changing: &[&str], listing: &[&str], valued: &[&
     named && !lists
 }
 
+/// Where `git worktree add` makes its worktree, as written. None for any other command, and for one with an option this
+/// does not know, which may take the word after it.
+pub(super) fn new_worktree<'a>(call: &GitCall<'a>) -> Option<&'a str> {
+    let (action, rest) = call.args.split_first()?;
+    if call.sub != "worktree" || action != "add" {
+        return None;
+    }
+    let mut at = 0;
+    while at < rest.len() {
+        let word = rest[at].as_str();
+        at += 1;
+        match word {
+            "--" => return rest.get(at).map(String::as_str),
+            "-b" | "-B" | "--reason" => at += 1,
+            "-f"
+            | "--force"
+            | "-d"
+            | "--detach"
+            | "--checkout"
+            | "--no-checkout"
+            | "--lock"
+            | "--orphan"
+            | "-q"
+            | "--quiet"
+            | "--track"
+            | "--no-track"
+            | "--guess-remote"
+            | "--no-guess-remote"
+            | "--relative-paths"
+            | "--no-relative-paths" => {}
+            _ if word.starts_with("--reason=") => {}
+            // `-bname`
+            _ if word.starts_with("-b") || word.starts_with("-B") => {}
+            _ if word.starts_with('-') => return None,
+            path => return Some(path),
+        }
+    }
+    None
+}
+
 /// Whether `git <sub> <args>` changes the repository it works in: its working tree, its index, its HEAD,
 /// its branches, tags or stash, or its worktrees. Reading (`status`, `log`, `diff`, `show`, `rev-parse`,
 /// `branch --list`, `stash list`, `worktree list`) does not.
@@ -228,6 +268,37 @@ mod tests {
         assert_eq!((found.sub, found.args), ("checkout", &args[11..]));
         assert_eq!(git_call(&words("--version")), None);
         assert_eq!(git_call(&words("-C")), None);
+    }
+
+    #[test]
+    fn the_folder_of_a_new_worktree_is_told_from_the_options_around_it() {
+        let path = |line: &str| {
+            let args = words(line);
+            new_worktree(&git_call(&args).unwrap()).map(str::to_string)
+        };
+        for line in [
+            "worktree add ../w",
+            "worktree add ../w main",
+            "worktree add -b x ../w main",
+            "worktree add -bx ../w",
+            "worktree add -B x --force --lock --reason why ../w",
+            "worktree add --reason=why --no-checkout ../w",
+            "worktree add -- ../w",
+            "-C a worktree add --detach ../w abc",
+        ] {
+            assert_eq!(path(line).as_deref(), Some("../w"), "{line}");
+        }
+        for line in [
+            "worktree add",
+            "worktree add -b x",
+            "worktree add --unheard-of y ../w",
+            "worktree list",
+            "worktree remove ../w",
+            "worktree move a ../w",
+            "add ../w",
+        ] {
+            assert_eq!(path(line), None, "{line}");
+        }
     }
 
     #[test]

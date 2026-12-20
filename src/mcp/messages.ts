@@ -13,7 +13,7 @@ const reassignTakes = (lead: string, titles: readonly (string | { title: string;
   titles.length > 0
     ? `${lead} ${titles.map((t) => (typeof t === "string" ? `"${t}"` : `"${t.title}" (${t.holder})`)).join(", ")}.`
     : "No sub-task can be reassigned now.";
-/** The seats a limit gives and who holds them: how many are at work against `max`, and `who`, named (`Superman, Aquaman (BOS-Mono)`; empty when none is named). */
+/** The seats a limit gives and who holds them: how many are at work against `max`, and `who`, named (`Superman, Aquaman (example-project)`; empty when none is named). */
 export interface Seats {
   held: number;
   max: number;
@@ -96,7 +96,7 @@ export const agentMessages = defineMessages({
         `Your quick note, beside your terminal: what you are on, for the user to see at a glance. Call it when you start a task (its name, then a few short notes on what you do) and when you finish (what you did). One sentence per line, at most ${words} words each, ${lines} lines at most, plain words. Replaces the text of your own note, created the first time; the user's notes stay as they are. Only the session's main agent writes it: a built-in sub-agent never calls it.`,
       quickNoteText: "The note's text: one short sentence per line.",
       report:
-        "Report your mission sub-task to whoever runs your mission (its Manager, or its fleet), or your task to the agent that opened you with spawn_agent: a summary and a status: done when the work is finished and its checks pass, failed when you could not finish it, blocked only when you need a decision or help from outside (failing checks, tests or a build are not blocked: keep fixing them). The cards you carry move with it, to Done or to Blocked.",
+        "Report your mission sub-task to whoever runs your mission (its Manager, or its fleet), or your task to the agent that opened you with spawn_agent: a summary and a status: done when the work is finished and its checks pass, failed when you could not finish it, blocked only when you need a decision or help from outside (failing checks, tests or a build are not blocked: keep fixing them). The cards you carry move with it, to Done or to Blocked. A message after your report reopens your terminal as new work: when it gives you nothing new to do, report again with the same status and a one-line summary, so it goes back to its card.",
       reportCheck: "What the user will have to check by hand, if anything.",
       reportSummary: "Markdown, or OpenUI Lang (root = Stack([...]); see output_guide) for a table or figures: dummyPlane draws it, and passes it on as text.",
       finishSummary: "Markdown, or OpenUI Lang (root = Stack([...]); see output_guide) for a table or figures: dummyPlane draws it in your panel.",
@@ -179,14 +179,14 @@ export const agentMessages = defineMessages({
         "The skills, MCP servers and plugins a sub-agent of yours could be given with spawn_agent's skills, mcp_servers and plugins ([] for none): what its CLI loads in your folder, each described, with whether it is on by default, and why one cannot be picked. " +
         "This repo has presets: with spawn_agent's preset you need none of this, the preset is the kit. Call it only when no preset fits and you pick the lists yourself, and pick for that sub-agent only what its task needs.",
       linkedAgents:
-        "The agents linked to yours by a wire on the canvas (the user draws one with \"+ Link\" under a terminal; spawn_agent's wire to a sub-agent counts too), the other agents of your group (relation \"group\"), and, in a mission its Manager runs, your Manager and your teammates, and the Fleet the user linked you to (relation \"fleet\": message_agent reaches it, hand_off hands it a task, read_agent does not read it): name, id, state and relation. Only these can be messaged or read; the first message to one with no wire draws one. Between two agents of one parent's group the line is not drawn (it shows while one of the two is picked): the list says what is linked, the canvas does not. " +
+        "The agents linked to yours by a wire on the canvas (the user draws one with \"+ Link\" under a terminal; spawn_agent's wire to a sub-agent counts too), the other agents of your group (relation \"group\"), and, in a mission its Manager runs, your Manager and your teammates, and the Fleet the user linked you to (relation \"fleet\": message_agent reaches it, hand_off hands it a task, read_agent does not read it): name, id, state and relation. Only these can be messaged or read; the first message to one with no wire draws one. " +
         "State \"asleep\": dummyPlane stopped the agent's session to free memory, once it had finished or rested idle; message_agent wakes it. \"stopped\": stopped by the user, a message is refused. " +
         "When you are in a group, or a Kanban board is wired to you, a second part gives your group (name, id, speciality, and each member: kind, name or title, id, an agent's state) and the boards wired to you. An agent you talk with that is not listed: link_agent links you to it.",
       linkAgent:
         "Link yourself to another agent on your canvas that you talk with (through Claude Code's own SendMessage, or because the user told you about it), or to every agent of a group, so that message_agent and read_agent reach it, and it reaches you the same way. " +
         "One call, at once: no approval; dummyPlane only tells the agent, in one line, that you linked yourself to it. Name it by its name or title (the name linked_agents and its terminal show, and that Claude's other sessions see), by its dummyplane:// link, by its id, or by its session id; a group by its name or its id (list_nodes gives them). " +
         "It must be an agent that takes instructions (not a plain shell), on your own canvas (workspace), and not a Fleet or a board. A wrong or ambiguous name is refused with the agents you can link to. " +
-        "The link is a dashed wire on the canvas, the same one a message between two agents draws; the user deletes it to unlink. Between two agents of one parent's group it shows only while one of the two is picked: they reach each other as members of the group.",
+        "The link is a dashed wire on the canvas, the same one a message between two agents draws; the user deletes it to unlink. Two agents of one parent's group reach each other as members of the group, linked or not.",
       linkAgentWhom:
         "The agent to link yourself to: its name or title, its dummyplane:// link (the user copies it from its terminal's menu), its id, or its Claude or Codex session id. Or a group, by its name or id: you are linked to each agent in it.",
       messageAgent:
@@ -832,6 +832,9 @@ export const agentMessages = defineMessages({
       groupNotDrawn: (group: string) => `The wires to the agents of the group "${group}" could not be drawn: they are not on your canvas.`,
       ambiguousGroup: (name: string, ids: string) => `Several groups are named "${name}": give one's id instead (${ids}).`,
     },
+    /** The line an agent gets when the user stops a process of its terminal (`@/agents/processStopped`), after "[dummyPlane] ". */
+    processStopped: (name: string) =>
+      `The user stopped "${name}", and what it started, from your terminal's memory menu. It did not fail by itself: do not read its exit as a failed test or build. Nothing to answer.`,
     /**
      * The line an agent gets when a wire is made to it (`@/agents/linkNotices`), by the user or by another agent:
      * typed into its terminal after "[dummyPlane] ".

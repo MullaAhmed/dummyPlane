@@ -47,8 +47,8 @@ export function HintedButton({
 }
 
 /**
- * A button of the floating rails: 36 × 36, the active
- * one in the accent. Its name shows as a hint on the rail's open side
+ * A button of the floating rails: a round 36 px button, the active one a filled circle (the pill-on fill and a
+ * hairline, as the active workspace tab). Its name shows as a hint on the rail's open side
  * (`hintSide`); a menu it opens passes `aria-expanded`, which keeps the hint shut.
  * Only a real on/off (`toggle`: a canvas tool, a panel shown or hidden) says
  * `aria-pressed`: a one-shot action or a menu would read as "toggle, not pressed".
@@ -73,8 +73,8 @@ export function ToolButton({
       aria-pressed={toggle ? active : undefined}
       onFocus={onFocus}
       className={cn(
-        "relative text-dp-text-2 hover:text-dp-text [&_svg:not([class*='size-'])]:size-4",
-        active && "bg-dp-accent-soft text-dp-accent-ink hover:bg-dp-accent-soft hover:text-dp-accent-ink aria-expanded:bg-dp-accent-soft aria-expanded:text-dp-accent-ink",
+        "relative rounded-full text-dp-text-2 hover:text-dp-text [&_svg:not([class*='size-'])]:size-4",
+        active && "border-dp-line bg-dp-pill-on text-dp-text hover:bg-dp-pill-on hover:text-dp-text aria-expanded:bg-dp-pill-on aria-expanded:text-dp-text",
         className,
       )}
       {...props}

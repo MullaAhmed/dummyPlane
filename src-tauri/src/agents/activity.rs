@@ -138,6 +138,17 @@ impl Tracker {
         set(node_id, node, Activity::Working, now)
     }
 
+    /// The dialog a wait was on left the screen with no key typed: clicked with the mouse, answered from a
+    /// phone (Remote Control), or refused by Claude Code itself. No hook says so: it is answered as by a key.
+    pub fn answered(&mut self, node_id: &str, now: Instant) -> Option<Change> {
+        let node = self.nodes.get_mut(node_id)?;
+        if node.activity != Activity::Waiting {
+            return None;
+        }
+        node.answered = Some(now);
+        set(node_id, node, Activity::Working, now)
+    }
+
     /// Claude ended its session; its shell lives on, and the output decides again.
     /// The terminal has left its agent: a change even when it already rested.
     pub fn session_end(&mut self, node_id: &str, now: Instant) -> Option<Change> {
@@ -563,6 +574,22 @@ mod tests {
         waiting(&mut tracker, Some("May I?"), t0);
         let ended = tracker.session_end("a", t0 + ms(20)).unwrap();
         assert_eq!(ended.message, None);
+    }
+
+    #[test]
+    fn a_wait_whose_dialog_left_the_screen_goes_back_to_its_output() {
+        let t0 = Instant::now();
+        let mut tracker = started(t0);
+        assert_eq!(tracker.answered("a", t0), None, "it was not waiting");
+        waiting(&mut tracker, Some("May I?"), t0);
+        // A click says nothing: it may only have focused the terminal.
+        assert_eq!(tracker.input("a", b"\x1b[<0;4;9M", t0 + ms(5)), None);
+        let change = tracker.answered("a", t0 + ms(10)).unwrap();
+        assert_eq!(change.activity, Activity::Working);
+        assert_eq!(change.message, None);
+        assert_eq!(tracker.answered("a", t0 + ms(20)), None);
+        let quiet = tracker.tick(t0 + ms(10) + QUIET_AFTER);
+        assert_eq!(quiet[0].activity, Activity::Idle);
     }
 
     #[test]

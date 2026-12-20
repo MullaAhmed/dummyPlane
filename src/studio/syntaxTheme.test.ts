@@ -15,9 +15,7 @@ const tokens = readSource("theme/tokens.css");
 
 const PALETTES: Record<ThemeChoice, string> = {
   calm: ':root[data-palette="calm"]',
-  electric: ':root[data-palette="electric"]',
   expressive: ':root, :root[data-palette="expressive"]',
-  glass: ':root[data-palette="glass"]',
 };
 
 const HUES: SyntaxHue[] = ["red", "green", "yellow", "blue", "magenta", "cyan"];
@@ -52,12 +50,6 @@ function colors(palette: ThemeChoice): string[] {
 }
 
 describe("syntax colors made for each palette (P1-10)", () => {
-  it("composites like the audit measured: One Dark's comment on electric's surface 2.51, on its active line 2.24", () => {
-    const g = grounds(cssBlock(tokens, PALETTES.electric));
-    expect(contrast("#7D8799", g.surface)).toBeCloseTo(2.51, 2);
-    expect(contrast("#7D8799", g.activeLine)).toBeCloseTo(2.24, 1);
-  });
-
   it("reads every token color at 4.5:1 on the surface and on the active line, in every palette", () => {
     for (const [palette, selector] of Object.entries(PALETTES) as [ThemeChoice, string][]) {
       const t = cssBlock(tokens, selector);

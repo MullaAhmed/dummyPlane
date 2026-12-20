@@ -112,8 +112,9 @@ it("counts working, waiting and active over the same agents of the workspace on 
   await bar.unmount();
   // Under All, the busy console's row reads Working with the filled dot: it runs no agent, so no count takes it in.
   expect(agentsPanelStore.getState().filter).toBe("all");
-  const pill = [...panel.host.querySelectorAll("[data-status]")].find((dot) => dot.closest(".group")?.textContent?.startsWith("console"));
-  expect(pill?.parentElement?.textContent).toBe("Working");
+  const consoleRow = [...panel.host.querySelectorAll<HTMLElement>("[data-agent-row]")].find((row) => row.textContent?.startsWith("console"))!;
+  expect(consoleRow.querySelector("[data-status]")?.getAttribute("data-status")).toBe("working");
+  expect(consoleRow.querySelector("[data-row-actions]")!.previousElementSibling!.firstElementChild!.textContent).toBe("Working");
   await panel.unmount();
 
   // The other tab's question still reaches the user: the waiting notice and its alert cover the whole project.
@@ -244,4 +245,33 @@ it("counts a Fleet at rest as working while its mission works, and as waiting wh
   expect(read()).toBe("working 0 waiting 0 active 1");
   await view.unmount();
   fleetDecisionsStore.setState({ decisions: {} });
+});
+
+it("lets the dropdown's filters count the whole project, other canvases too, while the title bar's Working count reads the canvas on screen", async () => {
+  mockIPC((cmd) => (cmd === "load_workspace" ? { elementsJson: null, appStateJson: null, files: [], nodes: [] } : cmd.startsWith("list_") ? [] : undefined));
+  projectsStore.setState({ view: "project", activeId: "p1", projects: [{ id: "p1", name: "api", path: "C:/code", lastOpenedAt: 0, missing: false } as Project] });
+  workspacesStore.setState({
+    projectId: "p1",
+    activeId: "w1",
+    lastCanvasId: "w1",
+    workspaces: [
+      { id: "w1", projectId: "p1", name: "Main", position: 0, pantheon: null, kind: "canvas", folder: null },
+      { id: "w2", projectId: "p1", name: "Second", position: 1, pantheon: null, kind: "canvas", folder: null },
+    ],
+  });
+  // Ada works on the canvas on screen, Dee on the project's other one.
+  await terminal("ada", { state: "running" }, "working");
+  await terminal("dee", { state: "running" }, "working", { workspaceId: "w2" });
+  canvasStore.getState().setNodeIds(["ada"]);
+  canvasStore.setState({ frames: [] });
+  const panel = await render(<AgentsPanel />);
+  const bar = await render(<WorkingCount />);
+  const working = () => panel.host.querySelector<HTMLElement>('[data-filter="working"]')!.textContent!.replace(/\D+/g, "");
+  expect(working()).toBe("2");
+  expect(bar.host.querySelector("[data-working-count]")!.textContent).toBe("1");
+  // Dee's row stands in a section named for her canvas, in the project's own list.
+  expect(panel.host.querySelector('[data-canvas-section="w2"] [data-section]')!.textContent).toContain("Second");
+  expect(panel.host.querySelector('[data-canvas-section="w2"] [data-session-row="dee"]')).not.toBeNull();
+  await bar.unmount();
+  await panel.unmount();
 });

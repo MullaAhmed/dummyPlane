@@ -3,9 +3,12 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { NEW_MISSION } from "@/mission/mission";
 import type { TerminalPayload } from "@/nodes/types";
+import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
-import { AgentRow } from "./AgentRow";
+import { terminalStatusStore } from "@/store/terminalStatus";
+import { AgentRow, useRowPill } from "./AgentRow";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 
@@ -16,6 +19,8 @@ const robin: TerminalPayload = { title: "Release", name: "Robin", agent: "claude
 beforeEach(() => {
   mockIPC(() => undefined);
   nodesStore.setState({ nodes: {} });
+  terminalStatusStore.setState({ statuses: {} });
+  agentActivityStore.setState({ activities: {} });
 });
 
 afterEach(() => {
@@ -59,6 +64,73 @@ it("names the CLI after the agent only where a group mixes CLIs, and always in i
   expect(host.textContent).toContain("Robin");
   expect(host.textContent).not.toContain("Claude");
   await act(async () => root.render(<AgentRow id="robin" showAgent />));
-  expect(host.querySelector("[data-agent-word]")!.textContent).toBe(" Claude");
+  // A word of its own after the CLI's mark, not run into the name.
+  expect(host.querySelector("[data-agent-word]")!.textContent).toBe("Claude");
   await act(async () => root.unmount());
+});
+
+it("leads with its status dot, then its name and its CLI's mark; the word of its state comes alone, at the end", async () => {
+  terminalStatusStore.getState().set("robin", { state: "running" });
+  agentActivityStore.getState().apply({ nodeId: "robin", activity: "waiting", since: 1 });
+  const view = await row(robin);
+  const button = view.host.querySelector("[data-agent-row] button")!;
+  expect([...button.children].map((c) => c.tagName.toLowerCase())).toEqual(["span", "span", "svg"]);
+  expect(button.children[0].getAttribute("data-status")).toBe("waiting");
+  expect(button.children[1].textContent).toBe("Robin");
+  const status = view.host.querySelector("[data-row-actions]")!.previousElementSibling!;
+  expect(status.firstElementChild!.textContent).toBe("Waiting");
+  // One dot in the row, the leading one: the word has none of its own.
+  expect(view.host.querySelectorAll("[data-status]")).toHaveLength(1);
+  // The dot follows the state.
+  await act(async () => agentActivityStore.getState().apply({ nodeId: "robin", activity: "working", since: 2 }));
+  expect(button.children[0].getAttribute("data-status")).toBe("working");
+  await view.unmount();
+});
+
+it("renders nothing for a node that is no terminal", async () => {
+  await nodesStore.getState().create("robin", { workspaceId: "w1", kind: "fleet", payload: { name: "Atlas" } });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<AgentRow id="robin" />));
+  expect(host.innerHTML).toBe("");
+  await act(async () => root.unmount());
+});
+
+/** The pill a row reads: the dot's tone and the word, as the node's own header reads them. */
+function PillProbe({ id }: { id: string }) {
+  const pill = useRowPill(id);
+  return <p>{pill ? `${pill.label}` : "none"}</p>;
+}
+
+async function pillOf(id: string) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<PillProbe id={id} />));
+  const text = host.textContent;
+  await act(async () => root.unmount());
+  return text;
+}
+
+it("reads a row's pill as its node's header does: an agent's, a console's, a Fleet's mission word, and none for a node it does not list", async () => {
+  await nodesStore.getState().create("robin", { workspaceId: "w1", kind: "terminal", payload: robin });
+  expect(await pillOf("robin")).toBe("Stopped");
+  terminalStatusStore.getState().set("robin", { state: "running" });
+  agentActivityStore.getState().apply({ nodeId: "robin", activity: "working", since: 1 });
+  expect(await pillOf("robin")).toBe("Working");
+  // A plain console runs commands, never an agent's turn: Working while one runs, Ready once quiet.
+  await nodesStore.getState().create("console", { workspaceId: "w1", kind: "terminal", payload: { ...robin, name: "Console", agent: "shell" } });
+  terminalStatusStore.getState().set("console", { state: "running" });
+  agentActivityStore.getState().apply({ nodeId: "console", activity: "idle", since: 1 });
+  expect(await pillOf("console")).toBe("Ready");
+  // A Fleet at rest whose mission is under way says the mission's word, as its header does.
+  await nodesStore.getState().create("atlas", { workspaceId: "w1", kind: "fleet", payload: { name: "Atlas", mission: { ...NEW_MISSION, name: "Auth", state: "en_cours", members: [] } as never } });
+  terminalStatusStore.getState().set("atlas", { state: "running" });
+  agentActivityStore.getState().apply({ nodeId: "atlas", activity: "idle", since: 1 });
+  expect(await pillOf("atlas")).toBe("In progress");
+  // A node that is neither: none.
+  await nodesStore.getState().create("memo", { workspaceId: "w1", kind: "note", payload: { text: "a note" } as never });
+  expect(await pillOf("memo")).toBe("none");
+  expect(await pillOf("missing")).toBe("none");
 });

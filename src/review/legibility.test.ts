@@ -13,9 +13,7 @@ const panel = readSource("review/ReviewPanel.tsx");
 
 const PALETTES = {
   calm: ':root[data-palette="calm"]',
-  electric: ':root[data-palette="electric"]',
   expressive: ':root, :root[data-palette="expressive"]',
-  glass: ':root[data-palette="glass"]',
 };
 
 /** A token as an opaque colour over `ground`: an `rgba(…)` one composited, a `#rrggbb` one as is. */

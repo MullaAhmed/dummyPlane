@@ -125,7 +125,7 @@ describe("what a new session reads at launch", () => {
 
 describe("what a fact's row leads with", () => {
   it("is a short lead-in up to its colon", () => {
-    expect(factHead("BOS-Frontend canvas: a real double-click is click, click, dblclick. Test all three.")).toEqual({ head: "BOS-Frontend canvas:", rest: " a real double-click is click, click, dblclick. Test all three." });
+    expect(factHead("Example-Frontend canvas: a real double-click is click, click, dblclick. Test all three.")).toEqual({ head: "Example-Frontend canvas:", rest: " a real double-click is click, click, dblclick. Test all three." });
   });
 
   it("is else the first sentence, or a first line", () => {
@@ -172,7 +172,7 @@ describe("a fact's code", () => {
   });
 
   it("is not a word with one slash, a domain or a version", () => {
-    expect(code("Headless/CDP input on models.dev with Python 0.2.195, and BOS too")).toEqual([]);
+    expect(code("Headless/CDP input on models.dev with Python 0.2.195, and the example project too")).toEqual([]);
   });
 
   it("keeps every character of the text but the backticks", () => {

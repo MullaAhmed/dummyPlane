@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BASE_FONT_SIZE,
+  CANVAS_SIDE_LIMIT,
   fontFor,
   fontForCell,
   gridFor,
@@ -79,12 +80,41 @@ describe("render zoom", () => {
     expect(renderZoom(1.6, box, 1.5)).toBe(1.6);
   });
 
-  it("stops growing the terminal's canvas past a few times the zoom", () => {
-    expect(renderZoom(8, box, 1)).toBe(MAX_RENDER_ZOOM);
+  it("stops growing the terminal's canvas past twice the zoom", () => {
+    expect(MAX_RENDER_ZOOM).toBe(2);
+    expect(renderZoom(8, box, 1)).toBe(2);
   });
 
-  it("keeps the canvas of a large terminal under the texture limit", () => {
-    const large = { width: 2000, height: 1200 };
-    expect(renderZoom(4, large, 2) * large.width * 2).toBeLessThanOrEqual(MAX_CANVAS_SIDE);
+  it("stops a large terminal's canvas at 4096 px past zoom 1", () => {
+    const wide = { width: 1600, height: 900 };
+    expect(MAX_CANVAS_SIDE).toBe(4096);
+    expect(renderZoom(2, wide, 2) * wide.width * 2).toBe(4096);
+  });
+
+  it("keeps a large terminal sharp up to zoom 1 on a high-DPI screen, past 4096 px", () => {
+    const large = { width: 2800, height: 1500 };
+    for (const dpr of [1.5, 2]) {
+      for (const zoom of [0.3, 0.75, 1, 1.5, 3]) expect(renderZoom(zoom, large, dpr)).toBe(Math.min(zoom, 1));
+    }
+  });
+
+  it("never makes a canvas side past 8192 px, however large the terminal", () => {
+    const huge = { width: 5000, height: 3000 };
+    expect(CANVAS_SIDE_LIMIT).toBe(8192);
+    expect(renderZoom(1, huge, 2) * huge.width * 2).toBeCloseTo(8192);
+  });
+
+  it("fits the same grid in the box at whatever zoom it is drawn at, capped or not", () => {
+    for (const dpr of DPRS) {
+      for (const size of [box, { width: 2800, height: 1500 }]) {
+        const grid = gridFor(size, cascadia, dpr);
+        for (const zoom of [...ZOOMS, 4, 8]) {
+          const scale = renderZoom(zoom, size, dpr);
+          const cell = deviceCell(fontFor(grid, size, scale, cascadia, dpr), dpr);
+          expect(grid.cols * cell.width).toBeLessThanOrEqual((size.width * scale - SCROLLBAR_WIDTH) * dpr);
+          expect(grid.rows * cell.height).toBeLessThanOrEqual(size.height * scale * dpr);
+        }
+      }
+    }
   });
 });

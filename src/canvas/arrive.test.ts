@@ -9,7 +9,7 @@ import { arrivalStore } from "./arrivalSignal";
 import { arrivalView, arrive, arrivedInPlace, FOCUS_FRAMES, arrivingNode, needsMove, nodeInSight, revealNode, showNode } from "./arrive";
 import { readSource } from "@/theme/cssBlocks";
 import { laneStore } from "@/shell/lane";
-import { LANE_BOTTOM, LANE_RIGHT, LANE_TOP, LANE_WIDTH, RAIL_ROOM, workArea } from "@/shell/layout";
+import { LANE_BOTTOM, LANE_RIGHT, LANE_TOP, LANE_WIDTH, RAIL_ROOM, TOP_ROW_HEIGHT, workArea } from "@/shell/layout";
 import { canvasStore } from "./canvasStore";
 import { CAMERA_MS } from "./viewActions";
 
@@ -27,9 +27,9 @@ describe("needsMove", () => {
     expect(needsMove(batman, at100)).toBe(false);
   });
 
-  it("moves it when the terminal is zoomed, under the bars, under the bottom band or off screen", () => {
+  it("moves it when the terminal is zoomed, under the bar, under the bottom band or off screen", () => {
     expect(needsMove(batman, { ...at100, zoom: 0.8 })).toBe(true);
-    expect(needsMove({ ...batman, y: 60 }, at100)).toBe(true);
+    expect(needsMove({ ...batman, y: 40 }, at100)).toBe(true);
     expect(needsMove({ ...batman, y: 900 - 60 - 440 + 1 }, at100)).toBe(true);
     expect(needsMove({ ...batman, x: -10 }, at100)).toBe(true);
     expect(needsMove({ ...batman, x: 1400 - 720 + 1 }, at100)).toBe(true);
@@ -40,9 +40,9 @@ describe("needsMove", () => {
 it("centers a moved terminal at 100 % in the zone utile", () => {
   const view = arrivalView(batman, viewport);
   expect(view.zoom.value).toBe(1);
-  // Screen top of the terminal: equal margins under the 72 px bars and above the 60 px band.
+  // Screen top of the terminal: equal margins under the bar and above the 60 px band.
   const top = batman.y + view.scrollY;
-  expect(top - 72).toBe(900 - 60 - (top + batman.height));
+  expect(top - TOP_ROW_HEIGHT).toBe(900 - 60 - (top + batman.height));
   expect(batman.x + view.scrollX).toBe((1400 - 720) / 2);
 });
 
@@ -384,7 +384,7 @@ describe("revealNode", () => {
     expect(revealNode("batman")).toBe(true);
     // The app asked: a glide of CAMERA_MS at most, never Excalidraw's 500 ms.
     // Centred in the work area, at the zoom it has: a fit held to that zoom (Excalidraw reads the offsets only when it fits).
-    expect(scrollToContent).toHaveBeenCalledWith(batman, { animate: true, duration: CAMERA_MS, fitToContent: true, minZoom: 1, maxZoom: 1, canvasOffsets: { top: 72, right: 70, bottom: 60, left: 70 } });
+    expect(scrollToContent).toHaveBeenCalledWith(batman, { animate: true, duration: CAMERA_MS, fitToContent: true, minZoom: 1, maxZoom: 1, canvasOffsets: { top: TOP_ROW_HEIGHT, right: 70, bottom: 60, left: 70 } });
   });
 
   it("centres it in the work area, clear of an occupied lane", () => {

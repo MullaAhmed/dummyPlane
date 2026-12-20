@@ -52,7 +52,8 @@ export function arrangeCoversCanvas(workspaceId: string, only?: readonly string[
 function arranged(elements: readonly ExcalidrawElement[], options: { only?: readonly string[]; scope?: ArrangeScope; layout?: ArrangeLayout; undoable: boolean }): readonly ExcalidrawElement[] | null {
   const result = arrangedElements(arrangeInput(elements, options));
   if (!result) return null;
-  // A group its own Arrange lays out has no strip any more: its folded agents are laid out with the others, each its card.
+  // A family laid out downward as a tree has no strip any more: its folded agents are laid out with the others, each its
+  // card. In every other layout the strip stays one thing, under the rest (./arrange.ts).
   const out = withStripsOutFor(elements, result.elements);
   const again = out === elements ? null : arrangedElements(arrangeInput(out, options));
   if (!again) return rerouteWires(result.elements, result.movedNodeIds);
@@ -71,7 +72,8 @@ type ArrangeOptions = { only?: readonly string[]; scope?: ArrangeScope; layout?:
 function gathered(workspaceId: string, before: readonly ExcalidrawElement[], options: ArrangeOptions): { elements: readonly ExcalidrawElement[]; options: ArrangeOptions } {
   if (!options.undoable) return { elements: before, options };
   const input = arrangeInput(before, options);
-  const work = withWorkGathered(before, agentsArranged(input), { ...linkGroupOptions(workspaceId), isMissionBoard });
+  // In a layout but the tree, what is in a group already is the layout's to place (./arrange.ts `laidApart`): only what comes in is lined up.
+  const work = withWorkGathered(before, agentsArranged(input), { ...linkGroupOptions(workspaceId), isMissionBoard, lineUp: input.layout === "tree" });
   if (!work) return { elements: before, options };
   return { elements: rerouteWires(work.elements, new Set([...work.moved, ...work.frames])), options: arrangesWholeCanvas(input) ? { ...options, only: undefined, scope: "canvas" } : options };
 }
@@ -87,8 +89,9 @@ function gathered(workspaceId: string, before: readonly ExcalidrawElement[], opt
  * the tidying after it). The user's Arrange in another layout than the tree
  * lays a tree it laid out downward back into its flowchart, its mark taken
  * off, in that step; Auto-arrange leaves it downward. A group that one family fills is back in its family's layout when
- * arranged as a tree. The user's Arrange gathers what each agent made first (`gathered`), in the same step: one column
- * beside it, in its group. False when nothing moved.
+ * arranged as a tree; in any other layout its finished agents stay in their strip. The user's Arrange gathers what each agent made first (`gathered`), in the same step: in its group,
+ * in one column beside it for the tree, and in a layout but the tree each thing a node of its own that the layout places
+ * (./arrange.ts `laidApart`). False when nothing moved.
  */
 export function arrangeWorkspace(workspaceId: string, options: ArrangeOptions): boolean {
   const scene = sceneAccess(workspaceId);

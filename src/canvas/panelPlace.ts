@@ -1,4 +1,4 @@
-import { FLOAT_INSET, type Insets } from "@/shell/layout";
+import { BAR_GAP, FLOAT_INSET, type Insets } from "@/shell/layout";
 import type { Rect } from "./groups";
 
 /**
@@ -28,14 +28,14 @@ export interface PanelPlace {
  *   the node's, one gap under its header; where less than `MIN_VISIBLE` shows there and more shows above the node,
  *   above it, its foot one gap over the node's top.
  * It stays inside the work area (`area`, shell/layout.ts): never under the rails, which the area's sides already keep
- * a gap from, nor under an occupied lane (the Agents panel); one inset (`FLOAT_INSET`) under the bars and above the
- * command band, as the lane's own top and foot. A node that goes past the area's edge leaves its panel on that edge.
+ * a gap from, nor under an occupied lane (the Agents panel); `BAR_GAP` under the bar and one inset
+ * (`FLOAT_INSET`) above the command band, as the lane's own top and foot. A node that goes past the area's edge leaves its panel on that edge.
  */
 export function besideRect(rect: Rect, header: number, canvas: { width: number; height: number }, area: Insets): PanelPlace {
   const minLeft = area.left;
   const maxLeft = Math.max(minLeft, canvas.width - area.right - PANEL_WIDTH);
   const inside = (left: number) => Math.min(Math.max(left, minLeft), maxLeft);
-  const minTop = area.top + FLOAT_INSET;
+  const minTop = area.top + BAR_GAP;
   const foot = canvas.height - area.bottom - FLOAT_INSET;
   const right = rect.x + rect.width + PANEL_GAP;
   const leftSide = rect.x - PANEL_GAP - PANEL_WIDTH;

@@ -366,3 +366,18 @@ describe("the loops in the functions list", () => {
     expect(document.body.textContent).toContain("Loops");
   });
 });
+
+it("opens under the title bar's button that opened it, else in the middle", async () => {
+  const button = document.createElement("button");
+  document.body.append(button);
+  button.getBoundingClientRect = () => new DOMRect(900, 16, 100, 30);
+  const panel = () => document.querySelector<HTMLElement>("[data-palette-backdrop] > div")!;
+  button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  await act(async () => openPalette("goTo", home));
+  // Its 560 px under the button's middle, kept 12 px inside a 1024 px window.
+  expect(panel().style.left).toBe(`${window.innerWidth - 560 - 12}px`);
+  await act(async () => press("Escape"));
+  // The keys that close it are no press of a button: opened again by a shortcut, it is centred.
+  await act(async () => openPalette("goTo", home));
+  expect(panel().style.left).toBe("50%");
+});

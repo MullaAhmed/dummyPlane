@@ -19,7 +19,9 @@ import {
 } from "./registry";
 import { reattachSession, relaunchSession, restoreSession, startSession } from "./session";
 import { nodesStore, sessionOf } from "@/store/nodes";
-import { NEXT_GRANT_MS, WEBGL_CAP, WEBGL_SETTLE_MS } from "./webglPool";
+import { NEXT_GRANT_MS, WEBGL_CAP, WEBGL_OFFSCREEN_MS, WEBGL_SETTLE_MS } from "./webglPool";
+import { clearDefaultCellGrounds } from "./webglFrost";
+import { xtermOptionsFor } from "./terminalTheme";
 
 /** Each xterm's key listener (`onKey`), for a test to type in it. */
 const keyListeners = vi.hoisted(() => new WeakMap<object, (event: { key: string; domEvent: KeyboardEvent }) => void>());
@@ -31,7 +33,10 @@ vi.mock("@xterm/xterm", () => ({
   Terminal: class {
     cols = 80;
     rows = 24;
-    options = {};
+    options: Record<string, unknown> = {};
+    constructor(options: Record<string, unknown> = {}) {
+      this.options = { ...options };
+    }
     unicode = { activeVersion: "" };
     loadAddon() {}
     open() {}
@@ -94,7 +99,13 @@ vi.mock("@xterm/addon-webgl", () => ({
 vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("@/app/theme", () => ({ currentPalette: () => "calm", themeStore: { subscribe: vi.fn() } }));
-vi.mock("./terminalTheme", () => ({ followPalette: vi.fn(), terminalThemeFor: vi.fn(() => ({})) }));
+// The ground the terminals' colours are held over (src/theme/terminalInk.ts): a picture at the user's Terminal opacity and Dim.
+const ground = vi.hoisted(() => ({ opacity: 0.8, dim: 0.5, plain: false }));
+vi.mock("@/app/ground", () => ({ terminalGround: () => ground, terminalGroundFeed: { read: () => ground, subscribe: vi.fn() } }));
+// What the palette gives xterm, marked so a test can tell it was passed through as it is.
+const xtermColors = vi.hoisted(() => ({ allowTransparency: true, theme: { background: "#0B0B0E00" } }));
+vi.mock("./terminalTheme", () => ({ followPalette: vi.fn(), xtermOptionsFor: vi.fn(() => xtermColors) }));
+vi.mock("./webglFrost", () => ({ clearDefaultCellGrounds: vi.fn(() => true) }));
 vi.mock("./dprWatch", () => ({ watchDevicePixelRatio: vi.fn() }));
 vi.mock("./minimize", () => ({ onNewWork: vi.fn() }));
 vi.mock("@/ipc/pty", async (importOriginal) => ({
@@ -333,6 +344,20 @@ describe("WebGL", () => {
       return { id, element };
     });
 
+  it("opens xterm with the palette's options, a frosted ground's allowTransparency and translucent background included, its colours held over the ground", () => {
+    const [{ id }] = mount(1);
+    expect(xtermOptionsFor).toHaveBeenCalledWith("calm", ground);
+    expect(xtermOf(id)!.options).toMatchObject({ allowTransparency: true, theme: { background: "#0B0B0E00" } });
+  });
+
+  it("readies each WebGL renderer it lends for a translucent ground: faint text and links on no opaque box (./webglFrost.ts)", () => {
+    vi.mocked(clearDefaultCellGrounds).mockClear();
+    mount(2);
+    settle();
+    expect(live()).toHaveLength(2);
+    expect(vi.mocked(clearDefaultCellGrounds).mock.calls.map(([addon]) => addon)).toEqual(live());
+  });
+
   it("draws a terminal on screen with WebGL once the view is still, not as it mounts", () => {
     const [{ id }] = mount(1);
     expect(webglAddons).toHaveLength(0);
@@ -364,7 +389,35 @@ describe("WebGL", () => {
     for (const addon of released) expect(addon.loseContext).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the context of a terminal whose canvas left (another workspace), until one on screen needs it", () => {
+  it("gives back the context of a terminal 30 s off screen, and lends one again once it is back", () => {
+    const [{ id, element }] = mount(1);
+    settle();
+    const [addon] = webglAddons;
+    sized(element, 0, 0);
+    layoutTerminal(id, element, 1);
+    vi.advanceTimersByTime(WEBGL_OFFSCREEN_MS);
+    expect(addon.disposed).toBe(true);
+    expect(addon.loseContext).toHaveBeenCalledTimes(1);
+    expect(webglHolders()).toEqual([]);
+    sized(element, 400, 300);
+    layoutTerminal(id, element, 1);
+    settle();
+    expect(live()).toHaveLength(1);
+    expect(webglHolders()).toEqual([id]);
+  });
+
+  it("keeps the columns and rows at every zoom: only the drawing resolution changes", () => {
+    const [{ id, element }] = mount(1);
+    const resize = vi.spyOn(xtermOf(id)!, "resize");
+    const widths = [0.5, 1, 2, 4, 8].map((zoom) => {
+      layoutTerminal(id, element, zoom);
+      return (element.firstElementChild as HTMLElement).style.width;
+    });
+    expect(resize).not.toHaveBeenCalled();
+    expect(widths).toEqual(["200px", "400px", "800px", "800px", "800px"]);
+  });
+
+  it("keeps the context of a terminal whose canvas left (another workspace) a while", () => {
     const [{ id, element }] = mount(1);
     settle();
     unmountTerminal(id, element);

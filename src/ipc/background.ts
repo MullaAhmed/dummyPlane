@@ -2,7 +2,7 @@ import { call } from "./invoke";
 import { decodeOutputImage, type OutputImage } from "./outputImage";
 
 /**
- * The picture behind the Glass theme. The page cannot read a file the user picks (no file-system plugin, no asset
+ * The picture behind the app's glass. The page cannot read a file the user picks (no file-system plugin, no asset
  * protocol), so the commands of `src-tauri/src/commands/background.rs` copy it into the app's data folder and read
  * it back as bytes, which the page draws from a `blob:` URL. Only one picture is kept, and it is named by the bare
  * file name `importBackground` answers, never by a path.

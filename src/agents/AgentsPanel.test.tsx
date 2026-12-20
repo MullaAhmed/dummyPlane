@@ -6,15 +6,19 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { canvasStore } from "@/canvas/canvasStore";
 import { focusNode } from "@/canvas/focusNode";
+import { requestUi } from "@/commands/uiRequests";
 import { FLOAT_INSET, LANE_BOTTOM, LANE_RIGHT, LANE_TOP } from "@/shell/layout";
 import type { Activity } from "@/ipc/activity";
 import { NEW_MISSION } from "@/mission/mission";
+import { goToPlane } from "@/notifications/go";
 import type { TerminalPayload } from "@/nodes/types";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
+import { projectsStore, type Project } from "@/store/projects";
 import { terminalStatusStore, type TerminalStatus } from "@/store/terminalStatus";
-import { requestUi } from "@/commands/uiRequests";
-import { agentsPanelStore } from "./agentsPanelState";
+import { rememberWorkspaceProjects, workspaceProjectsStore } from "@/store/workspaceProjects";
+import { workspacesStore, type Workspace } from "@/store/workspaces";
+import { agentsPanelStore, setAgentsPanel } from "./agentsPanelState";
 import { AgentsPanel } from "./AgentsPanel";
 import { newConsole, placeFleet } from "./quickActions";
 
@@ -22,15 +26,33 @@ import { newConsole, placeFleet } from "./quickActions";
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("./quickActions", () => ({ newConsole: vi.fn(), placeFleet: vi.fn() }));
 vi.mock("@/canvas/focusNode", () => ({ focusNode: vi.fn() }));
-
+// A click on another canvas's row goes there: `goToPlane` is the waiting chip's, tested on its own.
+vi.mock("@/notifications/go", () => ({ goToPlane: vi.fn(async () => undefined) }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement;
 let root: Root;
 
+const project = (id: string, name: string, position: number): Project => ({ id, name, path: `C:/code/${name}`, position, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 });
+const tab = (id: string, projectId: string, name: string, position: number, kind: Workspace["kind"] = "canvas"): Workspace => ({ id, projectId, name, position, pantheon: null, kind, folder: null });
+
+/** dummyPlane is open on its canvas "Canvas", with a second one; example-project is the project of w9, another one's canvas. */
+const PROJECTS = [project("p1", "dummyPlane", 0), project("p2", "example-project", 1), project("p3", "another-example", 2)];
+const TABS = [tab("w1", "p1", "Canvas", 0), tab("w2", "p1", "Second", 1)];
 beforeEach(async () => {
-  mockIPC((cmd) => (cmd.startsWith("list_") ? [] : undefined));
-  agentsPanelStore.setState({ open: true, filter: "all" });
+  vi.clearAllMocks();
+  mockIPC((cmd) => {
+    if (cmd === "load_workspace") return { elementsJson: null, appStateJson: null, files: [], nodes: [] };
+    return cmd.startsWith("list_") ? [] : undefined;
+  });
+  agentsPanelStore.setState({ open: true, view: "agents", filter: "all" });
+  nodesStore.setState({ nodes: {} });
+  terminalStatusStore.setState({ statuses: {} });
+  agentActivityStore.setState({ activities: {} });
+  projectsStore.setState({ projects: PROJECTS, activeId: "p1", view: "project" });
+  workspaceProjectsStore.setState({ projectOf: {} });
+  workspacesStore.setState({ projectId: "p1", workspaces: TABS, activeId: "w1", lastCanvasId: "w1", status: "ready" });
+  rememberWorkspaceProjects([["w9", "p2"]]);
   await nodesStore.getState().create("ada", {
     workspaceId: "w1",
     kind: "terminal",
@@ -48,18 +70,75 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   clearMocks();
+  vi.restoreAllMocks();
+  agentActivityStore.setState({ activities: {} });
 });
 
 const byLabel = (label: string) => host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
+const click = (element: Element | null) => act(async () => (element as HTMLElement).click());
+/** Lets what the panel reads (the other canvases' scenes) come back. */
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 
-it("stands in the right lane, under the tabs, down to the lane's foot at most, with the chips' actions", () => {
+const claude = (name: string, extra: Partial<TerminalPayload> = {}, agent: TerminalPayload["agent"] = "claude"): TerminalPayload => ({ title: name, name, agent, cwd: "C:/code", shell: "default", command: "", ...extra });
+
+/** A terminal in `workspaceId`; its process and activity as given. */
+async function seed(id: string, name: string, workspaceId: string, status: TerminalStatus, activity?: Activity, extra: Partial<TerminalPayload> = {}, agent: TerminalPayload["agent"] = "claude") {
+  await nodesStore.getState().create(id, { workspaceId, kind: "terminal", payload: claude(name, extra, agent) });
+  terminalStatusStore.getState().set(id, status);
+  if (activity) agentActivityStore.getState().apply({ nodeId: id, activity, since: 1 });
+}
+
+/** The names of the agent rows of the canvas on screen, in the tree's order. */
+const agentRows = () => [...host.querySelectorAll("[data-agent-row]")].map((row) => row.querySelector("button")!.textContent);
+/** The ids of the rows that go to another canvas. */
+const sessionRows = () => [...host.querySelectorAll<HTMLElement>("[data-session-row]")].map((row) => row.dataset.sessionRow);
+const agentRowOf = (name: string) => [...host.querySelectorAll<HTMLElement>("[data-agent-row]")].find((row) => row.querySelector("button")!.textContent === name)!;
+
+const openSearch = () => click(byLabel("Search"));
+const typeSearch = (value: string) =>
+  act(async () => {
+    const input = host.querySelector<HTMLInputElement>('[role="searchbox"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+const menuItem = (text: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === text)!;
+const openMoreActions = () => act(async () => byLabel("More actions")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+
+it("hangs in the right lane, under the bars, as tall as its content up to the lane's foot, with its head's actions and the foot's", () => {
   const panel = host.firstElementChild as HTMLElement;
   expect([panel.style.right, panel.style.top]).toEqual([`${LANE_RIGHT}px`, `${LANE_TOP}px`]);
   expect(panel.className).toContain("w-84");
+  // A dropdown: capped at the lane's height, never stretched to it.
   expect(panel.style.maxHeight).toBe(`calc(100% - ${LANE_TOP + LANE_BOTTOM}px)`);
-  for (const label of ["Add to canvas", "New console", "New fleet", "Pause all", "Resume all", "More actions", "Close the panel"]) {
+  expect(panel.style.height).toBe("");
+  // The list is the part that scrolls; the switch, the head, the filters and the foot keep their height.
+  const list = host.querySelector<HTMLElement>("[data-sessions-tree]")!;
+  const view = list.parentElement!;
+  expect(view.getAttribute("role")).toBe("tabpanel");
+  const tabs = view.parentElement!;
+  for (const box of [tabs, view]) expect(box.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-0", "flex-1"]));
+  expect(list.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-0", "flex-1", "overflow-y-auto"]));
+  const fixed = [...view.children, ...[...tabs.children].filter((c) => c !== view && c.getAttribute("role") !== "tabpanel"), ...[...panel.children].filter((c) => c !== tabs)];
+  for (const part of fixed.filter((c) => c !== list)) expect(part.className, part.tagName).toContain("shrink-0");
+  expect(panel.getAttribute("aria-label")).toBe("Agents");
+  for (const label of ["New console", "New fleet", "Pause all", "Resume all", "More actions", "Search", "Close the panel"]) {
     expect(byLabel(label), label).not.toBeNull();
   }
+  expect(host.querySelector("[data-new-agent]")!.textContent).toBe("New agent");
+});
+
+it("heads with the switch and Close, then what runs, Pause all, Resume all, the menu and Search", () => {
+  const tabs = [...host.querySelectorAll<HTMLElement>('[role="tab"]')];
+  expect(tabs.map((t) => t.textContent)).toEqual(["Here", "Elsewhere"]);
+  expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+  expect(host.querySelector('[role="tablist"]')!.parentElement!.querySelector('[aria-label="Close the panel"]')).not.toBeNull();
+  const head = host.querySelector("[data-sidebar-lead]")!.parentElement!;
+  expect(head.querySelector("[data-sidebar-lead]")!.textContent).toBe("Active 0");
+  expect([...head.querySelectorAll("button[aria-label]")].map((b) => b.getAttribute("aria-label"))).toEqual(["Pause all", "Resume all", "More actions", "Search"]);
+  expect(host.textContent).not.toContain("Workspaces");
 });
 
 it("starts New console at the center of the view, the click not taken for a point", async () => {
@@ -73,9 +152,9 @@ it("starts a team with a Fleet, where Compose a group was: New fleet places one 
   expect(placeFleet).toHaveBeenCalledWith();
 });
 
-it("filters on the store's filter: All, Waiting, Working, Ready and, while an agent is stopped, Stopped, in that order, no Active", async () => {
+it("filters on the store's filter: All, Waiting, Working, Done, in that order, no Active", async () => {
   const filters = [...host.querySelectorAll<HTMLButtonElement>("[data-filter]")];
-  expect(filters.map((f) => f.textContent?.replace(/\d+$/, ""))).toEqual(["All", "Waiting", "Working", "Ready", "Stopped"]);
+  expect(filters.map((f) => f.textContent?.replace(/\d+$/, ""))).toEqual(["All", "Waiting", "Working", "Done"]);
   expect(host.querySelector('[data-filter="active"]')).toBeNull();
   await act(async () => filters[3].click());
   expect(agentsPanelStore.getState().filter).toBe("done");
@@ -85,16 +164,7 @@ it("filters on the store's filter: All, Waiting, Working, Ready and, while an ag
   expect(agentsPanelStore.getState().filter).toBe("done");
 });
 
-it("counts and lists the agents by Waiting, Working and Ready; one that starts, or whose activity is unknown, shows under All only", async () => {
-  const claude = (name: string, extra: Partial<TerminalPayload> = {}): TerminalPayload => ({
-    title: name,
-    name,
-    agent: "claude",
-    cwd: "C:/code",
-    shell: "default",
-    command: "",
-    ...extra,
-  });
+it("counts and lists the agents by Waiting, Working and Done; one that starts, or whose activity is unknown, shows under All only", async () => {
   const states: [string, string, TerminalStatus, Activity | null, Partial<TerminalPayload>?][] = [
     ["bob", "Bob", { state: "running" }, "working"],
     ["cy", "Cy", { state: "running" }, "waiting"],
@@ -106,30 +176,42 @@ it("counts and lists the agents by Waiting, Working and Ready; one that starts, 
     ["gus", "Gus", { state: "running" }, null],
     ["hal", "Hal", { state: "starting" }, null],
   ];
-  for (const [id, name, status, activity, extra] of states) {
-    await nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload: claude(name, extra) });
-    terminalStatusStore.getState().set(id, status);
-    if (activity) agentActivityStore.getState().apply({ nodeId: id, activity, since: 1 });
-  }
+  for (const [id, name, status, activity, extra] of states) await seed(id, name, "w1", status, activity ?? undefined, extra);
   await act(async () => canvasStore.getState().setNodeIds(["ada", ...states.map(([id]) => id)]));
   const counts = () => [...host.querySelectorAll<HTMLButtonElement>("[data-filter]")].map((f) => f.textContent);
-  // Dee (Ready) and Eve (Done) are at rest: the Ready filter; Ada's process ended: Stopped, counted apart (audit 3 F-64). Gus (activity unknown) and Hal (starting) are in All alone.
-  expect(counts()).toEqual(["All8", "Waiting1", "Working2", "Ready2", "Stopped1"]);
+  // Dee (Ready) and Eve (Done) are at rest and Ada's process ended: the Done filter. Gus (activity unknown) and Hal (starting) are in All alone.
+  expect(counts()).toEqual(["All8", "Waiting1", "Working2", "Done3"]);
+  // "Active": the agents that run with the agent in them: Bob, Cy, Fay at work or waiting, Dee at rest, Gus not known yet.
+  expect(host.querySelector("[data-sidebar-lead]")!.textContent).toBe("Active 5");
   const shown = async (filter: string) => {
     await act(async () => agentsPanelStore.setState({ filter: filter as "all" }));
-    return ["Ada", "Bob", "Cy", "Dee", "Eve", "Fay", "Gus", "Hal"].filter((name) => host.textContent?.includes(name));
+    return agentRows();
   };
   expect(await shown("waiting")).toEqual(["Cy"]);
   expect(await shown("working")).toEqual(["Bob", "Fay"]);
-  expect(await shown("done")).toEqual(["Dee", "Eve"]);
-  expect(await shown("stopped")).toEqual(["Ada"]);
+  expect(await shown("done")).toEqual(["Ada", "Dee", "Eve"]);
   expect(await shown("all")).toHaveLength(8);
-  // The rows say the same: Eve is Done, Dee Ready, Fay Working again.
-  const row = (name: string) => [...host.querySelectorAll("[data-status]")].find((dot) => dot.closest(".group")?.textContent?.includes(name))?.parentElement?.textContent;
-  expect(row("Eve")).toBe("Done");
-  expect(row("Dee")).toBe("Ready");
-  expect(row("Fay")).toBe("Working");
-  agentActivityStore.setState({ activities: {} });
+  // The rows say the same, by their dot and by their word at the end: Eve is Done, Dee Ready, Fay Working again.
+  const word = (name: string) => agentRowOf(name).querySelector("[data-row-actions]")!.previousElementSibling!.firstElementChild!.textContent;
+  const dot = (name: string) => agentRowOf(name).querySelector("[data-status]")!.getAttribute("data-status");
+  expect([word("Eve"), word("Dee"), word("Fay")]).toEqual(["Done", "Ready", "Working"]);
+  expect([dot("Eve"), dot("Dee"), dot("Fay")]).toEqual(["done", "idle", "working"]);
+});
+
+it("leads each agent row with its dot, then its name and CLI's mark, and ends it with its state's word", async () => {
+  await seed("bob", "Bob", "w1", { state: "running" }, "waiting");
+  await act(async () => canvasStore.getState().setNodeIds(["ada", "bob"]));
+  const row = agentRowOf("Bob");
+  const button = row.querySelector("button")!;
+  // In the button, in this order: the dot (named by the word beside it, so hidden), the name, the CLI's mark.
+  const parts = [...button.children].map((c) => c.tagName.toLowerCase() + (c.getAttribute("data-status") ? `:${c.getAttribute("data-status")}` : ""));
+  expect(parts).toEqual(["span:waiting", "span", "svg"]);
+  expect(button.querySelector("[data-status]")!.getAttribute("aria-hidden")).toBe("true");
+  // The word, once, at the row's end, without a dot of its own: the dot leads the row.
+  const status = row.querySelector("[data-row-actions]")!.previousElementSibling!;
+  expect(status.firstElementChild!.textContent).toBe("Waiting");
+  expect(status.querySelector("[data-status]")).toBeNull();
+  expect(row.querySelectorAll("[data-status]")).toHaveLength(1);
 });
 
 it("wraps its filters rather than clipping one, and says when a filter hides every agent", async () => {
@@ -141,6 +223,23 @@ it("wraps its filters rather than clipping one, and says when a filter hides eve
   await act(async () => agentsPanelStore.setState({ filter: "all" }));
   expect(host.textContent).toContain("No agent");
   expect(host.textContent).not.toContain("dans ce filtre");
+});
+
+it("lists and counts the open project's agents alone on its first tab: no other project's agent, and no row for a project", async () => {
+  // Eve works in another project; Gus stands on a canvas whose project is not known.
+  await seed("eve", "Eve", "w9", { state: "running" }, "working");
+  await seed("gus", "Gus", "w10", { state: "running" }, "waiting");
+  await settle();
+  expect(agentRows()).toEqual(["Ada"]);
+  expect(sessionRows()).toEqual([]);
+  expect([...host.querySelectorAll("[data-filter]")].map((f) => f.textContent)).toEqual(["All1", "Waiting0", "Working0", "Done1"]);
+  expect(host.querySelector("[data-sidebar-lead]")!.textContent).toBe("Active 0");
+  // ("dummyPlane" is another project's name too: the ones elsewhere are what may not show.)
+  for (const { name } of PROJECTS) expect(host.querySelector("[data-sessions-tree]")!.textContent, name).not.toContain(name);
+  // An empty project says No agent, not No agent in this filter, whatever runs elsewhere.
+  await act(async () => canvasStore.getState().setNodeIds([]));
+  await act(async () => nodesStore.setState({ nodes: Object.fromEntries(Object.entries(nodesStore.getState().nodes).filter(([id]) => id !== "ada")) }));
+  expect(host.querySelector("[data-sessions-tree]")!.textContent).toBe("No agent");
 });
 
 it("offers a group's menu on its header, on hover; No group has none", async () => {
@@ -170,11 +269,12 @@ it("marks a group by its role's bar and each agent, Fleets too, by its status do
   const bar = header.querySelector<HTMLElement>('[aria-hidden] > [class~="w-0.5"]')!;
   expect(bar.style.backgroundColor).not.toBe("");
   expect(header.querySelector(".rounded-full")).toBeNull();
-  // The Fleet's row ends on the dot and word its node's header shows.
-  const fleet = [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Atlas"))!;
+  // The Fleet's row leads with the dot and ends on the word its node's header shows.
+  const fleet = host.querySelector<HTMLElement>('[data-fleet-row="atlas"]')!;
   expect(fleet.querySelector("[data-status]")?.getAttribute("data-status")).toBe("working");
   expect(fleet.textContent).toBe("AtlasWorking");
-  agentActivityStore.setState({ activities: {} });
+  await click(fleet);
+  expect(focusNode).toHaveBeenCalledWith("atlas");
 });
 
 it("gives a Fleet's row the word its header shows: its open mission's, while the Fleet itself rests", async () => {
@@ -182,20 +282,19 @@ it("gives a Fleet's row the word its header shows: its open mission's, while the
   terminalStatusStore.getState().set("atlas", { state: "running" });
   agentActivityStore.getState().apply({ nodeId: "atlas", activity: "idle", since: 1 });
   await act(async () => canvasStore.getState().setNodeIds(["ada", "atlas"]));
-  const fleet = () => [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Atlas"))!;
+  const fleet = () => host.querySelector<HTMLElement>('[data-fleet-row="atlas"]')!;
   expect(fleet().textContent).toBe("AtlasIn progress");
   // The Working filter counts it and lists it: the counts, the filters and the row say the same.
   const working = () => host.querySelector<HTMLElement>('[data-filter="working"]')!;
   expect(working().textContent).toMatch(/1$/);
   await act(async () => agentActivityStore.getState().apply({ nodeId: "atlas", activity: "working", since: 2 }));
   expect(fleet().textContent).toBe("AtlasWorking");
-  agentActivityStore.setState({ activities: {} });
 });
 
 it("folds a group and closes", async () => {
-  expect(host.textContent).toContain("Ada");
+  expect(agentRows()).toEqual(["Ada"]);
   await act(async () => host.querySelector<HTMLButtonElement>("[data-section]")!.click());
-  expect(host.textContent).not.toContain("Ada");
+  expect(agentRows()).toEqual([]);
   await act(async () => byLabel("Close the panel")!.click());
   expect(agentsPanelStore.getState().open).toBe(false);
 });
@@ -235,18 +334,20 @@ it("leaves a group's Add an agent to its own list (GroupAgentMenu), which a grou
   expect(document.querySelector('[role="menu"]')).toBeNull();
 });
 
-it("stops above the Resume offer instead of sitting under it", async () => {
+it("caps itself above the Resume offer instead of reaching under it", async () => {
   const panel = host.firstElementChild as HTMLElement;
   const before = panel.style.maxHeight;
+  expect(before).toBe(`calc(100% - ${LANE_TOP + LANE_BOTTOM}px)`);
   await act(async () => resumeOfferStore.setState({ open: true }));
   expect(panel.style.maxHeight).toBe(`calc(100% - ${LANE_TOP + RESUME_OFFER_ROOM + FLOAT_INSET}px)`);
   expect(panel.style.maxHeight).not.toBe(before);
+  expect(panel.style.height).toBe("");
   await act(async () => resumeOfferStore.setState({ open: false }));
   expect(panel.style.maxHeight).toBe(before);
 });
 
 it("gives each agent row Center and Close on hover and on keyboard focus", () => {
-  const row = host.querySelector("[data-filter]")!.closest("aside")!.querySelector<HTMLElement>(".group.flex.items-center.gap-2")!;
+  const row = agentRowOf("Ada");
   const labels = [...row.querySelectorAll("button[aria-label]")].map((b) => b.getAttribute("aria-label"));
   expect(labels.some((l) => /^Center /.test(l!))).toBe(true);
   expect(labels.some((l) => /^Close /.test(l!))).toBe(true);
@@ -255,7 +356,7 @@ it("gives each agent row Center and Close on hover and on keyboard focus", () =>
 });
 
 it("swaps an agent row's status for its actions in one cell on hover: the name never moves (no display change)", () => {
-  const row = host.querySelector("[data-filter]")!.closest("aside")!.querySelector<HTMLElement>(".group.flex.items-center.gap-2")!;
+  const row = agentRowOf("Ada");
   const actions = row.querySelector<HTMLElement>("[data-row-actions]")!;
   const status = actions.previousElementSibling as HTMLElement;
   const cell = actions.parentElement!;
@@ -268,6 +369,10 @@ it("swaps an agent row's status for its actions in one cell on hover: the name n
     expect(layer.className).toContain("transition-[opacity]");
   }
   expect(status.className).toContain("group-hover:opacity-0");
+  // The status layer holds the word alone: the row's dot leads the row, outside the cell the actions replace.
+  expect(status.textContent).toBe("Stopped");
+  expect(status.querySelector("[data-status]")).toBeNull();
+  expect(row.querySelector("[data-status]")!.closest("[data-row-actions]")).toBeNull();
   // Faded out, the status paints above the actions (opacity below 1 stacks it) and took their clicks: Center did
   // nothing (12 Nov). Whichever layer is hidden lets the pointer through.
   expect(status.className.split(/\s+/)).toEqual(expect.arrayContaining(["group-hover:pointer-events-none", "group-focus-within:pointer-events-none"]));
@@ -275,7 +380,7 @@ it("swaps an agent row's status for its actions in one cell on hover: the name n
 });
 
 it("centers the agent from its row's Center action", async () => {
-  const row = host.querySelector("[data-filter]")!.closest("aside")!.querySelector<HTMLElement>(".group.flex.items-center.gap-2")!;
+  const row = agentRowOf("Ada");
   const center = [...row.querySelectorAll<HTMLButtonElement>("button[aria-label]")].find((b) => /^Center /.test(b.getAttribute("aria-label")!))!;
   await act(async () => center.click());
   expect(focusNode).toHaveBeenCalledTimes(1);
@@ -284,12 +389,7 @@ it("centers the agent from its row's Center action", async () => {
 it("names each row's CLI only in a group that mixes CLIs", async () => {
   const words = () => [...host.querySelectorAll("[data-agent-word]")].map((w) => w.textContent!.trim());
   expect(words(), "one CLI: no repeated word").toEqual([]);
-  await nodesStore.getState().create("bo", {
-    workspaceId: "w1",
-    kind: "terminal",
-    payload: { title: "Bo", name: "Bo", agent: "codex", cwd: "C:/code", shell: "default", command: "" },
-  });
-  terminalStatusStore.getState().set("bo", { state: "stopped" });
+  await seed("bo", "Bo", "w1", { state: "stopped" }, undefined, {}, "codex");
   await act(async () => canvasStore.getState().setNodeIds(["ada", "bo"]));
   expect(words()).toEqual(["Claude", "Codex"]);
   await act(async () => canvasStore.getState().setNodeIds(["ada"]));
@@ -310,5 +410,210 @@ it("greys Pause all and Resume all, with why, while no agent could be paused or 
   await act(async () => agentActivityStore.getState().apply({ nodeId: "ada", activity: "idle", since: 2 }));
   expect(button("Pause all").disabled).toBe(true);
   expect(button("Resume all").disabled).toBe(false);
-  agentActivityStore.setState({ activities: {} });
+});
+
+/* ---- The project's other canvases ---- */
+
+it("lists an agent of another canvas in a section of that canvas, with its state's word, and goes there by goToPlane", async () => {
+  await seed("dee", "Dee", "w2", { state: "running" }, "working");
+  await seed("cy", "Cy", "w2", { state: "stopped" });
+  await settle();
+  // The other canvases' agents, stopped ones too (they are the project's own), after the canvas on screen's.
+  expect(agentRows()).toEqual(["Ada"]);
+  expect(sessionRows()).toEqual(["dee", "cy"]);
+  // A section per canvas: the canvas's name and its row count, rows named by their state.
+  const section = host.querySelector<HTMLElement>('[data-canvas-section="w2"]')!;
+  expect(section.parentElement).toBe(host.querySelector("[data-sessions-tree]"));
+  const head = section.querySelector<HTMLButtonElement>('[data-section="canvas:w2"]')!;
+  expect(head.textContent).toBe("Second2");
+  expect(head.getAttribute("aria-expanded")).toBe("true");
+  expect([...section.querySelectorAll<HTMLElement>("[data-session-row]")].map((r) => r.dataset.sessionRow)).toEqual(["dee", "cy"]);
+  const row = host.querySelector<HTMLElement>('[data-session-row="dee"]')!;
+  expect(row.textContent).toBe("DeeWorking");
+  expect(host.querySelector('[data-session-row="cy"]')!.textContent).toBe("CyStopped");
+  // The canvas on screen is no section of its own: it is the groups.
+  expect(host.querySelector('[data-canvas-section="w1"]')).toBeNull();
+  // The filters count them.
+  expect(host.querySelector('[data-filter="all"]')!.textContent).toBe("All3");
+  expect(host.querySelector('[data-filter="working"]')!.textContent).toBe("Working1");
+  await click(row);
+  expect(goToPlane).toHaveBeenCalledWith({ projectId: "p1", workspaceId: "w2", nodeId: "dee" }, "Dee");
+  // The section folds with its head, its count staying.
+  await click(head);
+  expect(head.getAttribute("aria-expanded")).toBe("false");
+  expect(sessionRows()).toEqual([]);
+  expect(head.textContent).toBe("Second2");
+  await click(head);
+  expect(sessionRows()).toEqual(["dee", "cy"]);
+});
+
+it("gives each other canvas its own section, in its tab's order", async () => {
+  workspacesStore.setState({ workspaces: [...TABS, tab("w3", "p1", "Third", 2)] });
+  await seed("fay", "Fay", "w3", { state: "running" }, "idle");
+  await seed("dee", "Dee", "w2", { state: "running" }, "working");
+  await settle();
+  expect([...host.querySelectorAll<HTMLElement>("[data-canvas-section]")].map((s) => s.dataset.canvasSection)).toEqual(["w2", "w3"]);
+  expect(sessionRows()).toEqual(["dee", "fay"]);
+});
+
+it("collapses and expands the whole tree from the head's menu: groups, Fleets and canvases", async () => {
+  await seed("dee", "Dee", "w2", { state: "running" }, "working");
+  await nodesStore.getState().create("atlas", { workspaceId: "w1", kind: "fleet", payload: { name: "Atlas" } });
+  terminalStatusStore.getState().set("atlas", { state: "running" });
+  await act(async () => canvasStore.getState().setNodeIds(["ada", "atlas"]));
+  await settle();
+  const sections = () => [...host.querySelectorAll<HTMLElement>("[data-section]")].map((s) => [s.dataset.section, s.getAttribute("aria-expanded")]);
+  const all = (open: string) => [["outside", open], ["fleets", open], ["canvas:w2", open]];
+  expect(sections()).toEqual(all("true"));
+  // A group the person folded by hand.
+  await click(host.querySelector('[data-section="outside"]'));
+  expect(agentRows()).toEqual([]);
+  await openMoreActions();
+  await click(menuItem("Collapse all"));
+  expect(sections()).toEqual(all("false"));
+  expect(agentRows()).toEqual([]);
+  expect(host.querySelector("[data-fleet-row]")).toBeNull();
+  expect(sessionRows()).toEqual([]);
+  await openMoreActions();
+  await click(menuItem("Expand all"));
+  expect(sections()).toEqual(all("true"));
+  expect(agentRows()).toEqual(["Ada"]);
+  expect(sessionRows()).toEqual(["dee"]);
+  expect(host.querySelector('[data-fleet-row="atlas"]')).not.toBeNull();
+});
+
+/* ---- The search ---- */
+
+it("searches agents by their name, their CLI and their canvas's name, not their project's", async () => {
+  await seed("dee", "Dee", "w2", { state: "running" }, "working");
+  await seed("eve", "Eve", "w9", { state: "running" }, "idle");
+  await settle();
+  // Closed, there is no field; the toggle opens it with the keyboard in it.
+  expect(host.querySelector('[role="searchbox"]')).toBeNull();
+  expect(byLabel("Search")!.getAttribute("aria-expanded")).toBe("false");
+  await openSearch();
+  const field = host.querySelector<HTMLInputElement>('[role="searchbox"]')!;
+  expect(field.getAttribute("aria-label")).toBe("Search agents and workspaces");
+  expect(document.activeElement).toBe(field);
+  expect(byLabel("Search")!.getAttribute("aria-expanded")).toBe("true");
+
+  await typeSearch("ada");
+  expect(agentRows()).toEqual(["Ada"]);
+  expect(sessionRows()).toEqual([]);
+  // By canvas: the other canvas.
+  await typeSearch("second");
+  expect(agentRows()).toEqual([]);
+  expect(sessionRows()).toEqual(["dee"]);
+  // By name, case ignored, an agent of the other canvas.
+  await typeSearch("DEE");
+  expect(sessionRows()).toEqual(["dee"]);
+  // Neither the project's name nor another project's agent matches. Not "No agent": the search hides them.
+  for (const query of ["dummyplane", "eve"]) {
+    await typeSearch(query);
+    expect(host.querySelector("[data-sessions-tree]")!.textContent, query).toBe("Nothing matches");
+  }
+  // The figures of the filters are the project's, the search aside.
+  expect(host.querySelector('[data-filter="all"]')!.textContent).toBe("All2");
+});
+
+it("closes the search with Escape (not the panel), clears it and gives the keyboard back to its toggle", async () => {
+  await openSearch();
+  await typeSearch("zzz");
+  expect(agentRows()).toEqual([]);
+  const field = host.querySelector<HTMLInputElement>('[role="searchbox"]')!;
+  const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  const outside = vi.fn();
+  document.addEventListener("keydown", outside);
+  await act(async () => field.dispatchEvent(escape));
+  document.removeEventListener("keydown", outside);
+  expect(host.querySelector('[role="searchbox"]')).toBeNull();
+  // The field's Escape is its own: it went no further than the field.
+  expect(outside).not.toHaveBeenCalled();
+  expect(agentsPanelStore.getState().open).toBe(true);
+  // Cleared: the tree is whole again.
+  expect(agentRows()).toEqual(["Ada"]);
+  expect(document.activeElement).toBe(byLabel("Search"));
+});
+
+it("closes the search from its own button, and from the toggle", async () => {
+  await openSearch();
+  await typeSearch("zzz");
+  await click(byLabel("Close the search"));
+  expect(host.querySelector('[role="searchbox"]')).toBeNull();
+  expect(agentRows()).toEqual(["Ada"]);
+  await openSearch();
+  await click(byLabel("Search"));
+  expect(host.querySelector('[role="searchbox"]')).toBeNull();
+});
+
+/* ---- The other projects ---- */
+
+const openTab = () => act(async () => host.querySelector<HTMLElement>('[data-view="projects"]')!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+
+it("lists the other projects with an active agent on its second tab, under the same filters, and goes there by goToPlane", async () => {
+  await seed("eve", "Eve", "w9", { state: "running" }, "working");
+  await seed("fay", "Fay", "w9", { state: "running" }, "waiting");
+  await seed("ida", "Ida", "w9", { state: "running" }, "idle");
+  await settle();
+  expect(host.querySelector('[data-view="projects"]')!.textContent).toBe("Elsewhere2");
+  await openTab();
+  expect(agentsPanelStore.getState().view).toBe("projects");
+  const section = host.querySelector<HTMLElement>('[data-project-section="p2"]')!;
+  expect(section.querySelector('[data-section="project:p2"]')!.textContent).toBe("example-project3");
+  expect(sessionRows()).toEqual(["fay", "eve", "ida"]);
+  expect(host.querySelector('[data-project-section="p3"]')).toBeNull();
+  expect([...host.querySelectorAll("[data-filter]")].map((f) => f.textContent)).toEqual(["All3", "Waiting1", "Working1", "Done1"]);
+  expect(host.querySelector("[data-sidebar-lead]")!.textContent).toBe("Active 3");
+  // What acts on the canvas on screen is the first tab's; the fold menu is both's.
+  for (const label of ["Pause all", "Resume all"]) expect(byLabel(label), label).toBeNull();
+  expect(byLabel("More actions")).not.toBeNull();
+  await click(host.querySelector('[data-filter="done"]'));
+  expect(sessionRows()).toEqual(["ida"]);
+  await click(host.querySelector('[data-filter="all"]'));
+  await click(host.querySelector('[data-session-row="eve"]'));
+  expect(goToPlane).toHaveBeenCalledWith({ projectId: "p2", workspaceId: "w9", nodeId: "eve" }, "Eve");
+  // Folded, and still folded after the other tab and back.
+  await click(host.querySelector('[data-section="project:p2"]'));
+  expect(sessionRows()).toEqual([]);
+  await act(async () => agentsPanelStore.setState({ view: "agents" }));
+  await act(async () => agentsPanelStore.setState({ view: "projects" }));
+  expect(sessionRows()).toEqual([]);
+});
+
+it("collapses and expands the tab on screen alone", async () => {
+  await seed("eve", "Eve", "w9", { state: "running" }, "working");
+  await settle();
+  await openTab();
+  await openMoreActions();
+  await click(menuItem("Collapse all"));
+  expect(sessionRows()).toEqual([]);
+  await act(async () => agentsPanelStore.setState({ view: "agents" }));
+  expect(agentRows()).toEqual(["Ada"]);
+  await openMoreActions();
+  await click(menuItem("Expand all"));
+  await act(async () => agentsPanelStore.setState({ view: "projects" }));
+  expect(sessionRows()).toEqual([]);
+});
+
+it("says when no agent is active elsewhere, when the filter hides them all, and when the search does", async () => {
+  await openTab();
+  const list = () => host.querySelector("[data-sessions-tree]")!.textContent;
+  expect(list()).toBe("No active agent in another project");
+  expect(host.querySelector('[data-view="projects"]')!.textContent).toBe("Elsewhere");
+  await seed("eve", "Eve", "w9", { state: "running" }, "working");
+  await settle();
+  await click(host.querySelector('[data-filter="waiting"]'));
+  expect(list()).toBe("No agent in this filter");
+  await click(host.querySelector('[data-filter="all"]'));
+  await openSearch();
+  expect(host.querySelector('[role="searchbox"]')!.getAttribute("aria-label")).toBe("Search agents and projects");
+  await typeSearch("zzz");
+  expect(list()).toBe("Nothing matches");
+});
+
+it("comes back on this project's agents when reopened", async () => {
+  await openTab();
+  await act(async () => byLabel("Close the panel")!.click());
+  await act(async () => setAgentsPanel(true));
+  expect(agentsPanelStore.getState()).toMatchObject({ open: true, view: "agents", filter: "all" });
 });

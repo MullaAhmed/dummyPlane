@@ -5,7 +5,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { groupInfoOf, groupOf, insertIntoFrame, withFoldedDrawingsShown, withGroupFolded, type Rect } from "@/canvas/groups";
 import { allowRemoval } from "@/canvas/removalGuard";
 import { createNodeElement, nodeKindOf, nodeLink } from "@/canvas/nodeElement";
-import { foldedInOf, stripMarkOf, withFoldedIn, withStripMark } from "@/canvas/strips";
+import { foldedInOf, stripMarkOf, stripPlaceOf, withFoldedIn, withStripMark, withStripPlace } from "@/canvas/strips";
 import { fleetTypeIdFor } from "@/fleetTypes/choice";
 import { expandedSize } from "@/nodes/terminal/minimize";
 import { disposeTerminal, markForAutostart, startUnseen } from "@/nodes/terminal/registry";
@@ -225,7 +225,7 @@ export async function adoptCopies(workspaceId: string, copies: readonly { id: st
       // A copy of an agent folded in its group's strip, or of its note, is in none: the strip is the original's.
       const folded = foldedInOf(e);
       const out = folded ? { locked: false, ...(folded.size ?? {}) } : {};
-      const customData = folded || stripMarkOf(e) ? { customData: withStripMark(withFoldedIn(e.customData, null), null) } : {};
+      const customData = folded || stripMarkOf(e) || stripPlaceOf(e) ? { customData: withStripPlace(withStripMark(withFoldedIn(e.customData, null), null), null) } : {};
       return newElementWith(e, { link: nodeLink(nodeKindOf(e) ?? "terminal", e.id), ...customData, ...out, ...(size ?? {}) });
     });
   // A note copied with its terminal stands beside the terminal's copy.

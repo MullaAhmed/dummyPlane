@@ -1098,6 +1098,16 @@ pub fn input(app: &AppHandle, node_id: &str, data: &[u8]) {
     }
 }
 
+/// The interface saw the dialog a wait was on leave the terminal's screen, no key typed.
+#[tauri::command]
+pub async fn agent_answered(app: AppHandle, node_id: String) -> AppResult<()> {
+    let change = lock(&app.state::<AgentState>().tracker).answered(&node_id, Instant::now());
+    if let Some(change) = change {
+        emit(&app, &change);
+    }
+    Ok(())
+}
+
 /// The process ended (or failed to start): forget it and its settings file.
 pub fn ended(app: &AppHandle, node_id: &str) {
     let state = app.state::<AgentState>();

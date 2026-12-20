@@ -7,6 +7,7 @@ import { createNodeElement, NODE_SIZE } from "@/canvas/nodeElement";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { withItemPlaced } from "./agentWork";
+import { columnOrder } from "./arrange";
 import { arrangeWorkspace } from "./arrangeCanvas";
 import { withKeptOut, withKeptOutMarked } from "./attachments";
 import { byHandData } from "./familyLayout";
@@ -86,6 +87,17 @@ function expectColumn(agent: string, ids: readonly string[], elements = scene) {
     y = box.y + box.height + ROW_GAP;
   }
 }
+/**
+ * `ids` laid out by the group's layout right after `agent`, each a piece of its own (the user, 2026-12-18: "all the other
+ * nodes need to adhere to arrange settings"): read column by column, agent then ids; all in its group's frame, none over another.
+ */
+function expectAfter(agent: string, ids: readonly string[], elements = scene) {
+  const host = get(agent, elements);
+  const boxes = [agent, ...ids].map((id) => ({ id, box: boxOf(id, elements) }));
+  expect(columnOrder(boxes, (b) => b.box).map((b) => b.id)).toEqual([agent, ...ids]);
+  for (const { id, box } of boxes) expect(inside(box, get(host.frameId!, elements)), `${id} in the frame`).toBe(true);
+  boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(overlap(a.box, b.box), `${a.id} / ${b.id}`).toBe(0)));
+}
 const arrange = (asked: Partial<Parameters<typeof arrangeWorkspace>[1]> = {}) => arrangeWorkspace("w", { undoable: true, ...asked });
 const groupOf = (id: string, members: readonly ExcalidrawElement[], customData: object = {}) => {
   const frame = createGroupFrame(frameAround(members), "Marvel", { role: "general", pantheon: "marvel" }) as unknown as ExcalidrawElement;
@@ -105,7 +117,7 @@ beforeEach(() => {
 });
 
 describe("Arrange gathers what an agent made", () => {
-  it("puts the screenshot's output and four drawings in one group, in one column, in one undo step; a second Arrange moves nothing", () => {
+  it("puts the screenshot's output and four drawings in one group, laid out by the layout right after their agent, in one undo step; a second Arrange moves nothing", () => {
     scene = screenshot();
     expect(arrange()).toBe(true);
     expect(updateScene).toHaveBeenCalledTimes(1);
@@ -113,17 +125,34 @@ describe("Arrange gathers what an agent made", () => {
     expect(groups()).toHaveLength(1);
     expect(get("aelin").frameId).toBe(groups()[0].id);
     for (const id of IDS) for (const m of drawingMembers(scene, id)) expect(m.frameId, m.id).toBe(groups()[0].id);
-    expectColumn("aelin", ["out", ...IDS]);
+    expectAfter("aelin", ["out", ...IDS]);
     expect(arrange()).toBe(false);
     expect(updateScene).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps them in one column beside their agent when arranged as a tree", () => {
+    scene = screenshot();
+    expect(arrange({ layout: "tree" })).toBe(true);
+    expect(groups()).toHaveLength(1);
+    expectColumn("aelin", ["out", ...IDS]);
+    expect(arrange({ layout: "tree" })).toBe(false);
   });
 
   it("leaves them to the user's Arrange: Auto-arrange, which no undo takes back, gathers nothing", () => {
     scene = screenshot();
     const was = placesOf();
-    arrange({ undoable: false });
+    arrange({ undoable: false, layout: "tree" });
     expect(groups()).toHaveLength(0);
     for (const id of IDS) expect(placesOf()[`${id}-box`], id).toEqual(was[`${id}-box`]);
+    // In the other layouts it makes no group either; each drawing is a block of its own there, moved whole.
+    scene = screenshot();
+    arrange({ undoable: false });
+    expect(groups()).toHaveLength(0);
+    for (const id of IDS) {
+      const [box, text] = [get(`${id}-box`), get(`${id}-text`)];
+      expect([text.x - box.x, text.y - box.y], id).toEqual([10, 10]);
+      expect(box.frameId, id).toBeNull();
+    }
   });
 
   it("gathers each agent's own, and lays the groups out clear of one another, with the one terminal selected as with none", () => {
@@ -131,8 +160,8 @@ describe("Arrange gathers what an agent made", () => {
       scene = [...screenshot(), node("terminal", "hulk", 1500, 300), node("output", "his", -900, 2000), ...drawing("his-plan", "hulk", { width: 500, height: 300 }, 200, -700)];
       expect(arrange({ only })).toBe(true);
       expect(groups()).toHaveLength(2);
-      expectColumn("aelin", ["out", ...IDS]);
-      expectColumn("hulk", ["his", "his-plan"]);
+      expectAfter("aelin", ["out", ...IDS]);
+      expectAfter("hulk", ["his", "his-plan"]);
       expect(overlap(groups()[0], groups()[1])).toBe(0);
     }
   });
@@ -141,7 +170,7 @@ describe("Arrange gathers what an agent made", () => {
     scene = [...screenshot(), node("terminal", "hulk", 1000, 1600), ...drawing("his-plan", "hulk", { width: 500, height: 300 }, 5000, 5000)];
     expect(arrange({ only: ["aelin"], scope: "selection" })).toBe(true);
     expect(groups()).toHaveLength(1);
-    expectColumn("aelin", ["out", ...IDS]);
+    expectAfter("aelin", ["out", ...IDS]);
     expect(overlap(get("hulk"), groups()[0])).toBe(0);
     expect(boxOf("his-plan")).toMatchObject({ x: 5000, y: 5000 });
   });
@@ -151,7 +180,7 @@ describe("Arrange gathers what an agent made", () => {
     scene = [...members, groupOf("g", members), ...drawing("order", "aelin", DRAWINGS[3].size, 4000, -900)];
     expect(arrange({ only: ["g"] })).toBe(true);
     expect(groups().map((g) => g.id)).toEqual(["g"]);
-    expectColumn("aelin", ["order"]);
+    expectAfter("aelin", ["order", "hulk"]);
     expect(overlap(boxOf("order"), get("hulk"))).toBe(0);
     expect(inside(get("hulk"), get("g"))).toBe(true);
     expect(arrange({ only: ["g"] })).toBe(false);
@@ -178,7 +207,7 @@ describe("Arrange gathers what an agent made", () => {
     expect(get("hulk", elements).y).toBeGreaterThan(700);
     expectColumn("hulk", ["his-plan"], elements);
     expect(arrange()).toBe(true);
-    expectColumn("hulk", ["his-plan"]);
+    expectAfter("hulk", ["his-plan"]);
     expect(arrange()).toBe(false);
   });
 
@@ -187,13 +216,13 @@ describe("Arrange gathers what an agent made", () => {
     const before: readonly ExcalidrawElement[] = [...members, groupOf("g", members), node("output", "out", 3000, 900), ...drawing("order", "aelin", DRAWINGS[3].size, 4000, -900)];
     scene = before;
     arrange();
-    expectColumn("aelin", ["out", "order"]);
+    expectAfter("aelin", ["out", "order"]);
     const arranged = scene;
     // What the watch on the scene reads of the undo.
     scene = withGroupItemsKept(arranged, before);
     expect(scene.some((e) => e.customData?.keptOut)).toBe(false);
     expect(arrange()).toBe(true);
-    expectColumn("aelin", ["out", "order"]);
+    expectAfter("aelin", ["out", "order"]);
     // Dragged out by the user after that, they stay out.
     const dragged = scene.map((e) => (e.id === "out" || e.id.startsWith("order") ? ({ ...e, frameId: null, x: e.x + 5000 } as ExcalidrawElement) : e));
     scene = withGroupItemsKept(scene, dragged);
@@ -206,14 +235,15 @@ describe("Arrange gathers what an agent made", () => {
     for (const layout of ["grid", "row", "column", "tree"] as const) {
       scene = [...screenshot(), node("terminal", "hulk", 1500, 300), ...drawing("his-plan", "hulk", { width: 500, height: 300 }, 200, -700)];
       expect(arrange({ layout }), layout).toBe(true);
-      expectColumn("aelin", ["out", ...IDS]);
+      if (layout === "tree") expectColumn("aelin", ["out", ...IDS]);
+      else expectAfter("aelin", ["out", ...IDS]);
       expect(arrange({ layout }), layout).toBe(false);
     }
   });
 
   it("lines up what stands out of the column in the group already, and keeps the order of a column that is straight", () => {
     scene = screenshot();
-    arrange();
+    arrange({ layout: "tree" });
     const agent = get("aelin");
     const x = agent.x + W + NODE_GAP;
     // The drawings swapped by the user, still one column: their order stays, the gap they left closed.
@@ -227,10 +257,10 @@ describe("Arrange gathers what an agent made", () => {
     move("who-runs", { x, y: first.y + second.height + ROW_GAP + 90 });
     move("two-views", { x, y: boxOf("two-views").y + 200 });
     move("order", { x, y: boxOf("order").y + 200 });
-    expect(arrange()).toBe(true);
+    expect(arrange({ layout: "tree" })).toBe(true);
     expectColumn("aelin", ["out", "several-pcs", "who-runs", "two-views", "order"]);
     move("two-views", { x: x - 500, y: boxOf("two-views").y });
-    expect(arrange()).toBe(true);
+    expect(arrange({ layout: "tree" })).toBe(true);
     const lefts = new Set(["out", ...IDS].map((id) => Math.round(boxOf(id).x)));
     expect(lefts.size).toBe(1);
   });
@@ -238,7 +268,7 @@ describe("Arrange gathers what an agent made", () => {
   it("starts under the agent's quick note, one left far off brought back first", () => {
     const note = { ...(createNodeElement("note", { x: 0, y: 0 }) as unknown as ExcalidrawElement), id: "note", x: 5000, y: 5000, frameId: null } as ExcalidrawElement;
     scene = [...screenshot(), { ...note, customData: { ...note.customData, note: { of: "aelin", x: "right", dx: 5000 - W, y: "top", dy: 5000 } } } as ExcalidrawElement];
-    arrange();
+    arrange({ layout: "tree" });
     const placed = get("note");
     const all = ["out", ...IDS].map((id) => boxOf(id));
     expect(Math.abs(placed.x - (get("aelin").x + W))).toBeLessThan(40);

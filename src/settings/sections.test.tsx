@@ -19,6 +19,9 @@ import { fleetAgentStore } from "@/fleet/fleetAgent";
 import { memoryStore } from "@/memory/memoryStore";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
+import { LANE_TOP } from "@/shell/layout";
+import { messages } from "@/i18n";
+import { settingsMessages } from "./messages";
 import { SettingsHost } from "./SettingsPage";
 import { openSettings, settingsPageStore } from "./settingsStore";
 import type { SettingsSectionId } from "./sections";
@@ -47,7 +50,7 @@ beforeEach(async () => {
   modelRouterStore.setState({ on: true, levels: {} });
   arrangeLayoutStore.setState({ layout: "grid" });
   finishAlertsStore.setState({ enabled: true });
-  subagentSettingsStore.setState({ terminals: true, maxSpawned: 6, stopFinished: true });
+  subagentSettingsStore.setState({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -82,8 +85,8 @@ it("holds every setting the gear menu offered, each in its section", async () =>
       "Open the logs folder",
     ],
     agents: ["Default agent", "Sub-agents as terminals", "Stop finished agents", "Model router"],
-    // Themes: the palettes, out of General since the Glass palette brought its background.
-    themes: ["Calm and Playful", "Electric and Energetic", "Dark and Expressive", "Frosted Glass"],
+    // Themes: the palettes, then the background and the glass every palette shares.
+    themes: ["Calm and Playful", "Dark and Expressive", "Background", "Glass"],
   };
   for (const [section, wanted] of Object.entries(expected)) {
     const text = (await show(section as SettingsSectionId)).textContent ?? "";
@@ -95,37 +98,103 @@ it("holds every setting the gear menu offered, each in its section", async () =>
 });
 
 describe("Themes", () => {
-  it("offers the four palettes as one choice, the current one marked, and no background under another palette than Glass", async () => {
-    themeStore.setState({ choice: "electric" });
-    const content = await show("themes");
-    const options = [...content.querySelectorAll<HTMLElement>("[data-palette-choice]")];
-    expect(options.map((option) => option.getAttribute("aria-label"))).toEqual(["Calm and Playful", "Electric and Energetic", "Dark and Expressive", "Frosted Glass"]);
-    expect(options.map((option) => option.getAttribute("aria-checked"))).toEqual(["false", "true", "false", "false"]);
-    expect(names(content)).not.toContain(undefined);
-    expect(content.querySelector("[data-ground-preview]")).toBeNull();
+  it("offers the two palettes as one choice, the current one marked, and the background under either", async () => {
+    for (const choice of ["calm", "expressive"] as const) {
+      themeStore.setState({ choice });
+      const content = await show("themes");
+      const options = [...content.querySelectorAll<HTMLElement>("[data-palette-choice]")];
+      expect(options.map((option) => option.getAttribute("aria-label"))).toEqual(["Calm and Playful", "Dark and Expressive"]);
+      expect(options.map((option) => option.getAttribute("aria-checked"))).toEqual(choice === "calm" ? ["true", "false"] : ["false", "true"]);
+      expect(names(content)).not.toContain(undefined);
+      expect(content.querySelector("[data-ground-preview]"), choice).not.toBeNull();
+    }
     expect((await show("general")).querySelector("[data-palette-choice]")).toBeNull();
+    themeStore.setState({ choice: "expressive" });
   });
 
-  it("shows Glass's background under Glass: the built-in grounds, Choose image…, Dim; the picture, Remove and Blur once one is kept", async () => {
-    themeStore.setState({ choice: "glass" });
+  it("shows the background in every palette: Plain first and chosen by default, the built-in pictures, Choose image…; Dim for a picture; the picture, Remove and Blur once one is kept", async () => {
+    themeStore.setState({ choice: "calm" });
     groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS, imageUrl: null });
     let content = await show("themes");
     expect(content.querySelector("[data-ground-preview]")).not.toBeNull();
     const grounds = () => [...content.querySelectorAll<HTMLElement>("[data-ground-choice]")];
-    expect(grounds().map((choice) => choice.getAttribute("aria-label"))).toEqual(["Aurora", "Dusk", "Tide", "Graphite"]);
-    expect(grounds().map((choice) => choice.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false"]);
+    expect(grounds().map((choice) => choice.getAttribute("aria-label"))).toEqual(["Plain", "Aurora", "Dusk", "Tide", "Graphite"]);
+    expect(grounds().map((choice) => choice.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false", "false"]);
     expect(names(content)).toContain("Choose image…");
     expect(content.querySelector('[data-ground-action="remove"]')).toBeNull();
-    expect(content.querySelector('[data-setting="ground-dim"] [role="slider"]')?.getAttribute("aria-valuetext")).toBe("40%");
+    // Plain has no picture to veil or soften.
+    expect(content.querySelector('[data-setting="ground-dim"]')).toBeNull();
+    expect(content.querySelector('[data-setting="ground-blur"]')).toBeNull();
+    // A built-in picture: Dim, held to the palette's floor (Calm's 55 %, Expressive's 45 %).
+    await act(async () => groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "dusk" } }));
+    content = await show("themes");
+    expect(content.querySelector('[data-setting="ground-dim"] [role="slider"]')?.getAttribute("aria-valuetext")).toBe("55%");
+    expect(content.querySelector('[data-setting="ground-dim"] [role="slider"]')?.getAttribute("aria-valuemin")).toBe("0.55");
+    themeStore.setState({ choice: "expressive" });
+    content = await show("themes");
+    expect(content.querySelector('[data-setting="ground-dim"] [role="slider"]')?.getAttribute("aria-valuetext")).toBe("45%");
     expect(content.querySelector('[data-setting="ground-blur"]')).toBeNull();
     await act(async () => groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "image", file: "bg-1.png", blur: 8 } }));
     content = await show("themes");
-    expect(grounds().map((choice) => choice.getAttribute("aria-label"))).toEqual(["Aurora", "Dusk", "Tide", "Graphite", "Your picture"]);
-    expect(grounds()[4].getAttribute("aria-checked")).toBe("true");
+    expect(grounds().map((choice) => choice.getAttribute("aria-label"))).toEqual(["Plain", "Aurora", "Dusk", "Tide", "Graphite", "Your picture"]);
+    expect(grounds()[5].getAttribute("aria-checked")).toBe("true");
     expect(names(content)).toEqual(expect.arrayContaining(["Choose another…", "Remove picture"]));
     expect(content.querySelector('[data-setting="ground-blur"] [role="slider"]')?.getAttribute("aria-valuetext")).toBe("8 px");
     await act(async () => groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS }));
     themeStore.setState({ choice: "expressive" });
+  });
+
+  it("gives the panes their own group under the background: Frost, Opacity and Terminal opacity, for every ground, Calm's terminals held to 85 %", async () => {
+    themeStore.setState({ choice: "expressive" });
+    groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS, imageUrl: null });
+    let content = await show("themes");
+    const slider = (setting: string) => content.querySelector<HTMLElement>(`[data-setting="${setting}"] [role="slider"]`);
+    const groups = () => [...content.querySelectorAll("[data-settings-group] > h4")].map((heading) => heading.textContent);
+    expect(groups()).toEqual(expect.arrayContaining(["Background", "Glass"]));
+    // The defaults: 20 px of frost, 60 % of tint, a terminal at 85 %.
+    expect(slider("glass-frost")?.getAttribute("aria-valuetext")).toBe("20 px");
+    expect(slider("glass-opacity")?.getAttribute("aria-valuetext")).toBe("60%");
+    expect(slider("glass-terminal-opacity")?.getAttribute("aria-valuetext")).toBe("85%");
+    expect([slider("glass-frost")?.getAttribute("aria-valuemin"), slider("glass-frost")?.getAttribute("aria-valuemax")]).toEqual(["0", "40"]);
+    expect([slider("glass-opacity")?.getAttribute("aria-valuemin"), slider("glass-opacity")?.getAttribute("aria-valuemax")]).toEqual(["0.55", "1"]);
+    expect([slider("glass-terminal-opacity")?.getAttribute("aria-valuemin"), slider("glass-terminal-opacity")?.getAttribute("aria-valuemax")]).toEqual(["0.5", "1"]);
+    // The hint says what the slider does, in one fragment.
+    expect(content.querySelector('[data-setting="glass-opacity"]')?.textContent).toContain("How much of the picture shows through the panes");
+    // Still there for a picture, and for a setting that was saved: the sliders read the store.
+    await act(async () => groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "image", file: "bg-1.png", frost: 0, opacity: 1, terminalOpacity: 0.5 } }));
+    content = await show("themes");
+    expect(slider("glass-frost")?.getAttribute("aria-valuetext")).toBe("0 px");
+    expect(slider("glass-opacity")?.getAttribute("aria-valuetext")).toBe("100%");
+    expect(slider("glass-terminal-opacity")?.getAttribute("aria-valuetext")).toBe("50%");
+    // Calm: the same setting reads at its floor.
+    themeStore.setState({ choice: "calm" });
+    content = await show("themes");
+    expect(slider("glass-terminal-opacity")?.getAttribute("aria-valuetext")).toBe("85%");
+    expect(slider("glass-terminal-opacity")?.getAttribute("aria-valuemin")).toBe("0.85");
+    await act(async () => groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS }));
+    themeStore.setState({ choice: "expressive" });
+  });
+
+  it("moves the panes as a slider is moved and saves them when the move ends", async () => {
+    themeStore.setState({ choice: "expressive" });
+    groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS, imageUrl: null });
+    const content = await show("themes");
+    const thumb = (setting: string) => content.querySelector<HTMLElement>(`[data-setting="${setting}"] [role="slider"]`)!;
+    const press = async (setting: string, key: string) => {
+      await act(async () => {
+        thumb(setting).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      });
+    };
+    await press("glass-frost", "ArrowRight");
+    await press("glass-opacity", "ArrowLeft");
+    await press("glass-terminal-opacity", "ArrowLeft");
+    // One step of each: a pixel, five points of tint, five points of the terminal's.
+    expect(groundStore.getState().settings).toMatchObject({ frost: 21, opacity: 0.55, terminalOpacity: 0.8 });
+    expect(thumb("glass-frost").getAttribute("aria-valuetext")).toBe("21 px");
+    expect(thumb("glass-opacity").getAttribute("aria-valuetext")).toBe("55%");
+    expect(saved.some((s) => s.key === "ui.ground" && (s.value as { frost: number }).frost === 21)).toBe(true);
+    themeStore.setState({ choice: "expressive" });
+    groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS });
   });
 });
 
@@ -222,6 +291,17 @@ describe("Agents", () => {
     expect(options.map((option) => option.textContent)).toEqual(["2", "4", "6", "8", "12"]);
     await act(async () => options.find((option) => option.textContent === "12")!.click());
     expect(subagentSettingsStore.getState().maxSpawned).toBe(12);
+  });
+
+  it("turns the agents' low priority off with its box, and says when a change waits for the next start", async () => {
+    const content = await show("agents");
+    const row = () => content.querySelector<HTMLElement>('[data-setting="low-priority"]')!;
+    expect(row().textContent).toContain(messages(settingsMessages).hints.lowPriority);
+    await act(async () => row().querySelector<HTMLElement>('[role="checkbox"]')!.click());
+    expect(subagentSettingsStore.getState().lowPriority).toBe(false);
+    expect(saved).toContainEqual({ key: "agents.lowPriority", value: false });
+    await act(async () => subagentSettingsStore.setState({ lowPriorityLive: false }));
+    expect(row().textContent).toContain(messages(settingsMessages).hints.lowPriorityNextStart);
   });
 });
 
@@ -491,11 +571,11 @@ describe("Canvas", () => {
 
 it("stands under the title bar and spans the window when it opens over the home screen, which has no tab strip nor rail (audit 3 F-69)", async () => {
   await act(async () => openSettings("general"));
-  // In a project it starts under the tab strip, beside the rail.
-  expect(document.querySelector<HTMLElement>("[data-settings-page]")!.style.top).toBe("84px");
+  // In a project it starts under the bar, beside the rail.
+  expect(document.querySelector<HTMLElement>("[data-settings-page]")!.style.top).toBe(`${LANE_TOP}px`);
   await act(async () => root.render(<SettingsHost home />));
   const page = document.querySelector<HTMLElement>("[data-settings-page]")!;
-  expect(page.style.top).toBe("50px");
+  expect(page.style.top).toBe(`${LANE_TOP}px`);
   expect(page.style.right).toBe("12px");
 });
 

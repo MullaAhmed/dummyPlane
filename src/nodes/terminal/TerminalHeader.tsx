@@ -42,6 +42,7 @@ import { spawnedTask } from "@/agents/taskSummary";
 import { HeaderButton, HeaderMenu, keepFocusAfterMenu, NodeHeader, NodeHeaderEnd, NodeTitle, WIDE_ONLY } from "./NodeHeader";
 import { resumes } from "./resumes";
 import { PresetChip } from "./PresetChip";
+import { RamChip } from "./RamChip";
 import { StatusPill } from "./StatusPill";
 import { AutonomyMark } from "@/autonomy/AutonomyMark";
 import { autonomyMessages } from "@/autonomy/messages";
@@ -216,8 +217,8 @@ function ModelChip({ nodeId, model }: { nodeId: string; model: string }) {
 /**
  * Header of a terminal node. A row of essentials: the
  * agent, the name, where the process stands when the foot does not say it,
- * Remote Control's state, Edit, "⋯" for the rest, Close. Chips of the account and
- * the model join them from 28rem of header on.
+ * Remote Control's state, Edit, "⋯" for the rest, Close. Chips of the memory it holds,
+ * the account and the model join them from 28rem of header on.
  */
 export function TerminalHeader(props: {
   nodeId: string;
@@ -315,6 +316,12 @@ export function TerminalHeader(props: {
       {/* The one that answers for the user: its role beside its name, as a Manager's, once its name no longer says it. */}
       {decider && !editing && shown.trim().toLowerCase() !== roleWord.toLowerCase() && <AutonomyMark payload={payload} />}
       <NodeHeaderEnd>
+        {/* An agent's alone, while it runs: a Shell's memory is the person's own, a sleeping agent holds none. */}
+        {running && payload.agent !== "shell" && !isAsleep(payload) && (
+          <div className={cn(WIDE_ONLY, "items-center")}>
+            <RamChip nodeId={nodeId} />
+          </div>
+        )}
         {/* Which agents will not wait for the user ("Auto"). */}
         {!decider && <AutonomyMark payload={payload} />}
         {showStatus && (

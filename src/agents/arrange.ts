@@ -1,16 +1,18 @@
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { drawingIdOf, drawingMarkOf } from "@/canvas/drawings";
+import { agentDrawings, drawingIdOf, drawingMarkOf } from "@/canvas/drawings";
 import { arrangedLayoutOf, arrangedOrderOf, groupInfoOf, withArrangedLayout, type Rect } from "@/canvas/groups";
 import { nestFrameAround, nestIdsOf, nestsOf } from "@/canvas/nests";
 import { nodeKindOf } from "@/canvas/nodeElement";
+import { foldedInOf, stripPlaceOf, withStripPlace } from "@/canvas/strips";
 import { settleNotes } from "@/nodes/note/link";
 import { boxOf, containerOf, endsOf, followedArrow } from "./arrangeDrawings";
 import { columnHeightsOf, DEFAULT_ARRANGE_LAYOUT, perRowOf, type ArrangeLayout } from "./arrangeLayout";
 import { apartMade, roomMade } from "./arrangeRoom";
 import { treesLaidBack, treesLaidDown, treesOf, wireParents } from "./arrangeTree";
 import { isKeptOut, strandedItems, type Attachment } from "./attachments";
+import { isByHand } from "./familyLayout";
 import { gatheredForArrange } from "./groupGather";
-import { COLUMN_GAP, freeSpot, GROUP_GAP, MAX_ROWS, NODE_GAP, overlap, PADDING, PADDING_BOTTOM, PADDING_TOP, ROW_GAP } from "./groupLayout";
+import { COLUMN_GAP, FAR, freeSpot, GROUP_GAP, MAX_ROWS, NODE_GAP, overlap, PADDING, PADDING_BOTTOM, PADDING_TOP, ROW_GAP } from "./groupLayout";
 import { isDownTree, isPinned, type ParentOf } from "./spawnLayout";
 import type { Point } from "./terminals";
 import { isWire } from "./wires";
@@ -53,12 +55,28 @@ import { isWire } from "./wires";
  * That is the `grid` layout, the default. The others (./arrangeLayout.ts) keep
  * all of the above but the shape: the blocks go in one row, in one column, or
  * N to a row, whatever the view's shape; a group's grid is one row, one column
- * or N columns. The tabs still gather in rows under the rest. The `tree` lays
+ * or N columns. The tabs still gather in rows under the rest.
+ *
+ * What an agent made is a node of its own in every layout but the tree (the user, 2026-12-18: "quick notes stay near
+ * terminals but all the other nodes need to adhere to arrange settings"): its outputs, boards and any other node attached
+ * to it, and its drawings (draw), each one box, take the group's grid as pieces of their own, right after their agent in
+ * its order, and on the canvas are blocks of their own (`laidApart`). Kept with their agent as before: a quick note
+ * (`beside`), what the user dragged in its group by hand (./familyLayout.ts `isByHand`), the work of an agent whose spawn
+ * tree is laid out whole (a family's flowchart puts it under or beside its agent), and a mission's board, Manager and
+ * Fleet, whose block keeps its shape. The tree keeps what an agent made with it, as the family's layout has it. The
+ * user's own sketches go as before: in rows under a group's grid, and left where they are outside frames. The `tree` lays
  * each spawn tree out downward first, then hangs the blocks (in a group, its
  * pieces) under one another by their wires, the trees side by side
  * (./arrangeTree.ts). The user's Arrange in another layout lays the trees the
  * tree laid out downward back into their flowchart, their mark taken off, in
  * the same change (`clearTreeMarks`).
+ *
+ * A quick note and its terminal are one thing (the user, 2026-12-20: "quick notes should not count as an element it and
+ * its agent are 1 component"): one cell, one block as big as both, the note where it stands from its terminal. It is no
+ * item of its own: not in a count, a gap (`blockOf`) nor a selection (`readScene`).
+ *
+ * The finished agents of a family folded in its strip (@/canvas/strips) stay in it: no cell for any of them, the strip one
+ * thing in a row of its own under the group's grid, or where the user dragged it since.
  */
 
 export interface ArrangeInput {
@@ -115,7 +133,7 @@ interface Block {
   /** Elements that move with it: its nodes and frames, whatever its frames hold, and the drawings joined to them. */
   ids: Set<string>;
   rect: Rect;
-  /** A group, a frame, a tree or a node with what belongs to it: given more air around it than a lone node. */
+  /** A group, a frame, a tree or a node with what belongs to it, its quick notes aside: given more air around it than a lone node. */
   compound: boolean;
   /** Minimized terminals outside any frame (a lone one, or one with what is attached to it). */
   tab: boolean;
@@ -387,6 +405,8 @@ interface GroupScene {
   withSpawner: (nodeId: string) => boolean;
   /** The group's own Arrange: its minimized agents follow the layout too, where they else gather in rows under it. */
   followsLayout: boolean;
+  /** A strip the user dragged stays where they put it: not in their own Arrange, which places everything. */
+  keepsStripPlaces: boolean;
 }
 
 /** Members of a group laid out together, and the room they take. */
@@ -413,6 +433,7 @@ interface Piece {
  * The drawings go in rows under it, as wide as it; the tabs in rows under them,
  * but in the group's own Arrange (`followsLayout`): there a minimized agent is a
  * piece of the grid like any other, and the spawn reflow keeps their `order`.
+ * The agents folded in a strip are one piece, right under the grid.
  * What is attached to a member but lies outside the frame stays outside and
  * moves with the side of the frame it stands by, or, kept `beside` its anchor
  * (a quick note), it is laid out with it; but an output or a board of one of
@@ -452,6 +473,13 @@ function tidyGroup(
   const pieces = new Units();
   const placed = own.filter((m) => !linkIds.has(m.id) && !linkIds.has(containerOf(m) ?? ""));
   for (const m of placed) pieces.add(m.id);
+  // The agents laid out with a spawner or a sub-agent of theirs, their tree one piece: their work stays with them.
+  const inTree = new Set<string>();
+  for (const m of placed) {
+    const parent = nodeIds.has(m.id) && !isApart(m.id) ? liveParent(m.id) : null;
+    if (parent && pieces.has(parent)) inTree.add(m.id).add(parent);
+  }
+  const apartFrom = laidApart(scene.layout, byId, (id) => inTree.has(id));
   const drawnGroups = new Map<string, string[]>();
   for (const m of placed) {
     const container = containerOf(m);
@@ -459,17 +487,24 @@ function tidyGroup(
     if (pieces.has(m.frameId)) pieces.join(m.id, m.frameId);
     const parent = nodeIds.has(m.id) && !isApart(m.id) ? liveParent(m.id) : null;
     if (pieces.has(parent)) pieces.join(m.id, parent);
-    const anchor = anchorOf(m);
-    if (pieces.has(anchor)) pieces.join(m.id, anchor);
-    // An agent's drawing (draw) goes with its agent, as its output does: one piece, the column beside it kept
-    // (./agentWork.ts), where it went in rows under the grid, away from the agent that drew it.
+    const attachment = attachmentOf(m);
+    if (attachment && pieces.has(attachment.anchor) && !(nodeIds.has(m.id) && apartFrom(m, attachment))) pieces.join(m.id, attachment.anchor);
+    // An agent's drawing (draw) is a piece of its own, as its output is (`laidApart`); in the tree it goes with its agent.
     const author = drawingIdOf(m) ? (drawingMarkOf(m)?.drawnBy ?? null) : null;
-    if (author && nodeIds.has(author) && pieces.has(author)) pieces.join(m.id, author);
+    if (author && nodeIds.has(author) && pieces.has(author) && !apartFrom(m, { anchor: author })) pieces.join(m.id, author);
     const { start, end } = endsOf(m);
     if ((start === null) !== (end === null) && pieces.has(start ?? end)) pieces.join(m.id, (start ?? end)!);
     for (const g of m.groupIds ?? []) drawnGroups.set(g, [...(drawnGroups.get(g) ?? []), m.id]);
   }
   for (const ids of drawnGroups.values()) for (const id of ids.slice(1)) pieces.join(id, ids[0]);
+  // The agents folded in a strip stand in one place: one piece, their quick notes with them.
+  const strips = new Map<string, string>();
+  for (const m of placed) {
+    const of = foldedInOf(m)?.of;
+    if (of === undefined || !isApart(m.id)) continue;
+    if (strips.has(of)) pieces.join(m.id, strips.get(of)!);
+    else strips.set(of, m.id);
+  }
   // Drawings joined by an arrow are a diagram: kept whole.
   const drawing = (id: string | null): id is string => pieces.has(id) && !nodeIds.has(id) && byId.get(id)?.type !== "frame";
   for (const link of links) {
@@ -507,19 +542,30 @@ function tidyGroup(
   // In the group's own Arrange, a minimized agent is a piece of the grid like any other (one row, one column, N
   // columns, under its spawner in the tree); else the tabs gather in rows under the rest.
   const tree = scene.layout === "tree";
-  const inGrid = (p: Piece) => nodesOf(p).length > 0 && (scene.followsLayout || nodesOf(p).some((n) => !isMinimized(n.id)));
-  const keyOf = (p: Piece) => nodesOf(p)[0]?.id ?? "";
+  // An agent's drawing laid out apart is one box of the grid, as a node is (`laidApart`); the user's sketches go in rows under it.
+  const drawingOf = (p: Piece) => (nodesOf(p).length === 0 ? (p.elements.map(drawingIdOf).find((id) => id !== null) ?? null) : null);
+  const stripRoots = new Map([...strips].map(([rootId, id]) => [pieces.find(id), rootId]));
+  const stripOf = (p: Piece) => stripRoots.get(pieces.find(p.elements[0].id)) ?? null;
+  const inGrid = (p: Piece) => stripOf(p) === null && (nodesOf(p).length > 0 ? scene.followsLayout || nodesOf(p).some((n) => !isMinimized(n.id)) : !tree && drawingOf(p) !== null);
+  const keyOf = (p: Piece) => nodesOf(p)[0]?.id ?? drawingOf(p) ?? "";
   const read = (tree ? readingOrder : columnOrder)(all.filter(inGrid), boxOfPiece);
-  // The order the group kept, for the spawn reflow: a new agent last.
-  const grid = order ? inOrder(read, keyOf, order) : read;
+  // What an agent made, right after it (`afterTheirAgents`); in the order the group kept, for the spawn reflow: a new agent last.
+  const pieceHolding = new Map(all.flatMap((piece) => piece.elements.map((e) => [e.id, piece] as const)));
+  const agentPieceOf = (p: Piece): Piece | undefined => {
+    const agent = workAgentOf(p.elements, nodesOf(p), apartFrom, attachmentOf);
+    return agent ? pieceHolding.get(agent) : undefined;
+  };
+  const grid = afterTheirAgents(order ? inOrder(read, keyOf, order) : read, agentPieceOf);
   const drawings = readingOrder(
-    all.filter((p) => nodesOf(p).length === 0),
+    all.filter((p) => nodesOf(p).length === 0 && !inGrid(p)),
     boxOfPiece,
   );
   const tabs = readingOrder(
-    all.filter((p) => nodesOf(p).length > 0 && !inGrid(p)),
+    all.filter((p) => nodesOf(p).length > 0 && !inGrid(p) && stripOf(p) === null),
     boxOfPiece,
   );
+  const folded = all.filter((p) => stripOf(p) !== null);
+  const placeOf = (p: Piece) => (scene.keepsStripPlaces ? stripPlaceOf(byId.get(stripOf(p)!)) : null);
 
   const at = new Map<Piece, Point>();
   const left = frame.x + PADDING;
@@ -566,6 +612,16 @@ function tidyGroup(
   }
   if (grid.length > 0 && !tree) width = x - COLUMN_GAP - left;
 
+  // The strips in a row right under the grid, as wide as it: what closes the group, whatever its layout.
+  const closing = folded.filter((p) => placeOf(p) === null);
+  if (closing.length > 0) {
+    const layout = shelves(closing, boxOfPiece, Math.max(width, ...closing.map((p) => p.box.width)), () => COLUMN_GAP, () => ROW_GAP);
+    const bandTop = nextBand();
+    for (const { item, x: px, y: py } of layout.placed) at.set(item, { x: left + px, y: bandTop + py });
+    width = Math.max(width, layout.width);
+    bottom = bandTop + layout.height;
+  }
+
   // Its drawings in rows under the grid, as wide as it (alone, about the view's shape).
   if (drawings.length > 0) {
     const layout =
@@ -587,6 +643,23 @@ function tidyGroup(
     for (const { item, x: px, y: py } of layout.placed) at.set(item, { x: left + px, y: bandTop + py });
     width = Math.max(width, layout.width);
     bottom = bandTop + layout.height;
+  }
+
+  // A strip the user dragged: where they put it from its parent, clear of the rest and inside the frame's padding.
+  for (const piece of folded) {
+    const place = placeOf(piece);
+    const parent = place && all.find((p) => p.elements.some((e) => e.id === stripOf(piece)));
+    if (!place || !parent) continue;
+    const root = byId.get(stripOf(piece)!)!;
+    const to = at.get(parent)!;
+    const corner = { x: to.x + root.x - parent.box.x, y: to.y + root.y - parent.box.y };
+    const wanted = { x: Math.max(left, corner.x + place.x), y: Math.max(top, corner.y + place.y), width: piece.box.width, height: piece.box.height };
+    const taken = [...at].map(([p, spot]) => ({ ...p.box, ...spot }));
+    // Right of it or under it, never over the frame's left or top edge.
+    const spot = freeSpot(wanted, [...taken, { x: left - NODE_GAP - FAR, y: top - FAR, width: FAR, height: 2 * FAR }, { x: left - FAR, y: top - ROW_GAP - FAR, width: 2 * FAR, height: FAR }]);
+    at.set(piece, { x: spot.x, y: spot.y });
+    width = Math.max(width, spot.x + spot.width - left);
+    bottom = Math.max(bottom, spot.y + spot.height);
   }
 
   const targets = new Map<string, Rect>();
@@ -618,6 +691,67 @@ function tidyGroup(
     if (dx !== 0 || dy !== 0) targets.set(e.id, { ...rectOf(e), x: e.x + dx, y: e.y + dy });
   }
   return { targets, followers, apart, order: grid.map(keyOf) };
+}
+
+/**
+ * Whether a layout places `element`, attached to `attachment.anchor` (an output to its agent, a board to the agent that
+ * opened it) or drawn by it (`{ anchor: drawnBy }`), as a node of its own rather than with its agent (see the top of this
+ * file): in every layout but the tree, for the work of a terminal; never a quick note (`beside`, or any note), what the user dragged
+ * in its group by hand (`isByHand`), the work of an agent whose spawn tree is laid out whole (`inTree`), nor what hangs
+ * from something else than a terminal (a mission's board from its Fleet, its Manager from the board).
+ */
+function laidApart(layout: ArrangeLayout, byId: ReadonlyMap<string, ExcalidrawElement>, inTree: (agentId: string) => boolean) {
+  return (element: ExcalidrawElement, attachment: Attachment): boolean => {
+    if (layout === "tree" || attachment.beside === true || nodeKindOf(element) === "note" || isByHand(element) || inTree(attachment.anchor)) return false;
+    const agent = byId.get(attachment.anchor);
+    return agent !== undefined && nodeKindOf(agent) === "terminal";
+  };
+}
+
+/** The agent whose work a piece or block is, when it is laid out apart from it (`laidApart`): one node attached to it, or a drawing it drew. */
+function workAgentOf(
+  elements: readonly ExcalidrawElement[],
+  hosts: readonly ExcalidrawElement[],
+  apart: (element: ExcalidrawElement, attachment: Attachment) => boolean,
+  attachmentOf: (element: ExcalidrawElement) => Attachment | null,
+): string | null {
+  if (hosts.length === 1) {
+    const attachment = attachmentOf(hosts[0]);
+    return attachment && apart(hosts[0], attachment) ? attachment.anchor : null;
+  }
+  if (hosts.length > 0) return null;
+  const drawn = elements.find((e) => drawingIdOf(e) !== null);
+  const author = drawn ? drawingMarkOf(drawn)!.drawnBy : null;
+  return drawn && author && apart(drawn, { anchor: author }) ? author : null;
+}
+
+/**
+ * `items` with what each agent made right after it, in the order it came (`agentOf`: the item of its agent, when it is
+ * work laid out apart); the rest as they came. What an agent made goes on where it stood when its agent is not among
+ * them (minimized among the tabs, out of the group).
+ */
+function afterTheirAgents<T>(items: readonly T[], agentOf: (item: T) => T | undefined): T[] {
+  const among = new Set(items);
+  const after = new Map<T, T[]>();
+  const first: T[] = [];
+  for (const item of items) {
+    const agent = agentOf(item);
+    if (agent !== undefined && agent !== item && among.has(agent)) after.set(agent, [...(after.get(agent) ?? []), item]);
+    else first.push(item);
+  }
+  if (after.size === 0) return [...items];
+  const out: T[] = [];
+  const seen = new Set<T>();
+  const visit = (item: T) => {
+    if (seen.has(item)) return;
+    seen.add(item);
+    out.push(item);
+    for (const work of after.get(item) ?? []) visit(work);
+  };
+  first.forEach(visit);
+  // An agent that is itself someone's work, round in a loop: as they came.
+  for (const item of items) visit(item);
+  return out;
 }
 
 /** `items` in `order` (by `key`), those it does not name after them, as they came. */
@@ -819,9 +953,11 @@ export function outsideGroup(frameId: string, input: Pick<ArrangeInput, "element
 /** `arrangedElements`; `treesLaid` once the tree's spawn trees are laid out downward (./arrangeTree.ts). */
 /**
  * What an arrange reads of the scene before it lays anything out: its blocks (units), and which of them the selection
- * asks for (`scope`, tidied inside `insideOne` when the selection lies in one group).
+ * asks for (`scope`, tidied inside `insideOne` when the selection lies in one group). `laying`: an arrange's layout reads
+ * it, where an agent's work is a block of its own (`laidApart`); the room a group makes (`roomForGroups`, `groupsApart`,
+ * `outsideGroup`) moves it with its agent.
  */
-function readScene(input: ArrangeInput) {
+function readScene(input: ArrangeInput, laying = false) {
   const { elements, parentOf } = input;
   const aspect = input.aspect && Number.isFinite(input.aspect) && input.aspect > 0 ? input.aspect : DEFAULT_ASPECT;
   const layout = input.layout ?? DEFAULT_ARRANGE_LAYOUT;
@@ -876,9 +1012,26 @@ function readScene(input: ArrangeInput) {
     });
     for (const id of ids.slice(1)) units.join(id, ids[0]);
   };
+  // What an arrange lays out in a layout but the tree: an agent's work is a block of its own (`laidApart`), but for the work
+  // of a spawn tree that stands outside frames, which moves whole; its drawings outside frames too, each one block, but
+  // for one the user locked (the user's own sketches stay where they are).
+  const spawners = new Set(nodes.map((n) => liveParent(n.id)).filter((id): id is string => id !== null));
+  const looseTree = (id: string) => inFrame(byId.get(id)!) === null && (liveParent(id) !== null || spawners.has(id));
+  const apart = laying ? laidApart(layout, byId, looseTree) : () => false;
   for (const e of live) {
-    const anchor = anchorOf(e);
-    if (anchor) together([e, byId.get(anchor)!]);
+    const attachment = attachmentOf(e);
+    if (attachment && !(nodeIds.has(e.id) && apart(e, attachment))) together([e, byId.get(attachment.anchor)!]);
+  }
+  const drawingUnits = new Set<string>();
+  if (laying && layout !== "tree") {
+    for (const members of agentDrawings(live).values()) {
+      if (members.some((m) => inFrame(m) !== null || m.locked)) continue;
+      for (const m of members) {
+        units.add(m.id);
+        units.join(m.id, members[0].id);
+        drawingUnits.add(m.id);
+      }
+    }
   }
   const drawnGroups = new Map<string, ExcalidrawElement[]>();
   for (const e of live) for (const g of e.groupIds ?? []) drawnGroups.set(g, [...(drawnGroups.get(g) ?? []), e]);
@@ -892,9 +1045,18 @@ function readScene(input: ArrangeInput) {
     unitMembers.set(unit, [...(unitMembers.get(unit) ?? []), e]);
   }
 
+  // What is picked: a quick note is its terminal, the two one thing, however many of them the selection holds.
+  const only = [
+    ...new Set(
+      (input.only ?? []).map((id) => {
+        const attachment = byId.has(id) ? attachmentOf(byId.get(id)!) : null;
+        return attachment?.beside ? attachment.anchor : id;
+      }),
+    ),
+  ];
   // What to arrange: the selection's units, else all of them (the whole canvas asked for: all of them, whatever is selected).
-  const selected = (asked === "canvas" ? [] : (input.only ?? [])).filter(
-    (id) => nodeIds.has(id) || frameIds.has(id) || (byId.has(id) && groupFrameOf(byId.get(id)!) !== null),
+  const selected = (asked === "canvas" ? [] : only).filter(
+    (id) => nodeIds.has(id) || frameIds.has(id) || drawingUnits.has(id) || (byId.has(id) && groupFrameOf(byId.get(id)!) !== null),
   );
   const frameOfSelected = (id: string): string | null => {
     if (frameIds.has(id)) return hostOf.get(id) ?? id;
@@ -907,9 +1069,9 @@ function readScene(input: ArrangeInput) {
   // The selection alone: when asked for, and in `auto` as soon as several elements are selected, however few blocks they
   // make (two terminals of one spawn tree are one block; a terminal and a drawing, one). Never the whole canvas then: one
   // block stays where it stands. A single element selected in `auto` (a stray selection) is still the whole canvas.
-  const alone = asked === "selection" || (asked === "auto" && (input.only ?? []).filter((id) => byId.has(id)).length >= 2);
+  const alone = asked === "selection" || (asked === "auto" && only.filter((id) => byId.has(id)).length >= 2);
   const scope = insideOne ? new Set([unitOf(insideOne)]) : alone ? selectedUnits : new Set(unitMembers.keys());
-  return { aspect, layout, live, byId, frames, frameIds, nodes, nodeIds, inFrame, liveParent, attachmentOf, anchorOf, groupFrameOf, units, unitOf, unitMembers, selected, insideOne, alone, scope, nests };
+  return { aspect, layout, live, byId, frames, frameIds, nodes, nodeIds, inFrame, liveParent, attachmentOf, anchorOf, groupFrameOf, units, unitOf, unitMembers, selected, insideOne, alone, scope, nests, apart };
 }
 
 /**
@@ -917,7 +1079,7 @@ function readScene(input: ArrangeInput) {
  * and not the selection alone asked for. The reading `arrangedElements` makes, whether or not anything moves.
  */
 export function arrangesWholeCanvas(input: ArrangeInput): boolean {
-  const { insideOne, alone, nests } = readScene(input);
+  const { insideOne, alone, nests } = readScene(input, true);
   // A nest alone selected: its own Arrange (`arrangeNest`).
   if ((input.scope ?? "auto") !== "canvas" && input.only?.length === 1 && nests.has(input.only[0])) return false;
   return !insideOne && !alone;
@@ -928,7 +1090,7 @@ export function arrangesWholeCanvas(input: ArrangeInput): boolean {
  * a nest's own Arrange, which moves its groups whole. Their work is gathered first (./workGather.ts).
  */
 export function agentsArranged(input: ArrangeInput): string[] {
-  const { nodes, insideOne, alone, selected, scope, nests, groupFrameOf, unitOf } = readScene(input);
+  const { nodes, insideOne, alone, selected, scope, nests, groupFrameOf, unitOf } = readScene(input, true);
   if ((input.scope ?? "auto") !== "canvas" && input.only?.length === 1 && nests.has(input.only[0])) return [];
   if (alone && selected.length === 0) return [];
   const laidOut = (n: ExcalidrawElement) => (insideOne ? groupFrameOf(n) === insideOne : scope.has(unitOf(n.id)));
@@ -937,7 +1099,7 @@ export function agentsArranged(input: ArrangeInput): string[] {
 
 function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<string> = new Set(), taken = false): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {
   const { elements, parentOf, isMinimized } = input;
-  const reading = readScene(input);
+  const reading = readScene(input, true);
   const { aspect, layout, live, byId, frames, nodes, nodeIds, inFrame, liveParent, attachmentOf, anchorOf, groupFrameOf, unitOf, unitMembers, selected, insideOne, alone, scope } = reading;
   // A nest's own Arrange (its menu's, its ring's): its inner groups laid out as blocks.
   const nestAsked = (input.scope ?? "auto") !== "canvas" && input.only?.length === 1 ? input.only[0] : null;
@@ -960,7 +1122,7 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
       attachmentOf,
     );
     const base = gathered?.elements ?? elements;
-    const adopted = strandedTakenIn(base, gathered ? readScene({ ...input, elements: base }) : reading, tidyFrames);
+    const adopted = strandedTakenIn(base, gathered ? readScene({ ...input, elements: base }, true) : reading, tidyFrames);
     if (gathered || adopted) {
       const next = adopted?.elements ?? base;
       const changedIds = new Set([...(gathered?.changed ?? []), ...(adopted?.taken ?? [])]);
@@ -1036,10 +1198,12 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
   // picked: a family, which is all an "X's sub-agents" group holds, would else be one piece, the same in every layout. The
   // group keeps the layout on its frame, for the spawn reflow to lay it out in again (./spawnTree.ts `spawnLayoutOf`). Not
   // a tree the tree laid out downward whole, nor a Manager's (its team keeps the vertical tree); and not Auto-arrange,
-  // nor a group tidied by the canvas's Arrange: a tree moves whole there.
+  // nor a group tidied by the canvas's Arrange: a tree moves whole there, but for one that keeps a layout.
+  // A group that keeps a layout of its own is laid out in it, and in the order it kept, by every other arrange: taken for
+  // one block among the group's others, its family carried a hole where another agent stood between two of its own.
   const ownArrange = insideOne !== null && input.clearTreeMarks === true;
+  const keepsOwn = (frame: ExcalidrawElement) => !ownArrange && arrangedLayoutOf(frame) !== null;
   const withSpawner = (nodeId: string): boolean => {
-    if (!ownArrange) return true;
     const seen = new Set<string>();
     let root = nodeId;
     for (let up: string | null = nodeId; up && !seen.has(up); up = liveParent(up)) {
@@ -1051,7 +1215,7 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
   };
 
   // Inside each group in scope: every member laid out again. Not a folded group (its terminals are hidden).
-  const groupScene: GroupScene = {
+  const sceneFor = (frame: ExcalidrawElement): GroupScene => ({
     live,
     byId,
     nodeIds,
@@ -1060,19 +1224,20 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
     attachmentOf,
     loose: (e) => inFrame(e) === null,
     aspect,
-    layout,
-    withSpawner,
-    followsLayout: ownArrange,
-  };
+    layout: keepsOwn(frame) ? arrangedLayoutOf(frame)! : layout,
+    withSpawner: ownArrange || keepsOwn(frame) ? withSpawner : () => true,
+    followsLayout: ownArrange || keepsOwn(frame),
+    keepsStripPlaces: input.keepOrder === true || keepsOwn(frame),
+  });
   for (const frame of tidyFrames) {
     const info = groupInfoOf(frame);
     if (!info || info.folded) continue;
     // The spawn reflow lays the group out again in the layout and the order it kept.
-    const kept = ownArrange && input.keepOrder === true && arrangedLayoutOf(frame) === layout ? arrangedOrderOf(frame) : null;
+    const kept = keepsOwn(frame) || (ownArrange && input.keepOrder === true && arrangedLayoutOf(frame) === layout) ? arrangedOrderOf(frame) : null;
     const tidy = tidyGroup(
       frame,
       live.filter((e) => e.id !== frame.id && groupFrameOf(e) === frame.id),
-      groupScene,
+      sceneFor(frame),
       kept,
     );
     if (!tidy) continue;
@@ -1091,6 +1256,11 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
         // A pin the user gave: the group's layout places it now.
         if (isPinned(member)) data.set(id, withoutPin(member.customData));
       }
+      // A strip they dragged, the same: it closes the group again, until the next drag.
+      for (const id of tidy.targets.keys()) {
+        const parent = byId.get(id)!;
+        if (input.keepOrder !== true && stripPlaceOf(parent)) data.set(id, withStripPlace(data.get(id) ?? parent.customData, null));
+      }
     }
   }
 
@@ -1102,9 +1272,20 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
   if (blocks.length > 0) {
     const origin = boundsOf(blocks.map((b) => b.rect));
     const size = (b: Block) => b.rect;
-    const full = readingOrder(
-      blocks.filter((b) => !b.tab),
-      (b) => b.rect,
+    // What an agent made, a block of its own, right after its agent's block (`afterTheirAgents`).
+    const blockHolding = new Map(blocks.flatMap((block) => [...block.ids].map((id) => [id, block] as const)));
+    const agentBlockOf = (block: Block): Block | undefined => {
+      const elements = [...block.ids].flatMap((id) => byId.get(id) ?? []);
+      if (elements.some((e) => e.type === "frame")) return undefined;
+      const agent = workAgentOf(elements, hostsIn(elements, nodeIds, anchorOf), reading.apart, attachmentOf);
+      return agent ? blockHolding.get(agent) : undefined;
+    };
+    const full = afterTheirAgents(
+      readingOrder(
+        blocks.filter((b) => !b.tab),
+        (b) => b.rect,
+      ),
+      agentBlockOf,
     );
     const tabs = readingOrder(
       blocks.filter((b) => b.tab),
@@ -1255,7 +1436,7 @@ type SceneReading = ReturnType<typeof readScene>;
 
 /** Where the elements of the scene stand once `targets` (where an arrange takes them) is applied, and the blocks they make. */
 function standingOf(reading: SceneReading, isMinimized: (nodeId: string) => boolean, targets: ReadonlyMap<string, Rect>) {
-  const { live, frameIds, nodeIds, anchorOf, unitMembers } = reading;
+  const { live, frameIds, nodeIds, attachmentOf, anchorOf, unitMembers } = reading;
   const rectNow = (e: ExcalidrawElement): Rect => targets.get(e.id) ?? rectOf(e);
   const boxNow = (e: ExcalidrawElement): Rect => {
     const box = boxOf(e);
@@ -1268,7 +1449,9 @@ function standingOf(reading: SceneReading, isMinimized: (nodeId: string) => bool
     const held = new Set(members.filter((m) => frameIds.has(m.id)).map((m) => m.id));
     for (const e of live) if (e.frameId && held.has(e.frameId)) ids.add(e.id);
     const unitNodes = hostsIn(members, nodeIds, anchorOf);
-    const lone = members.length === 1 && nodeIds.has(members[0].id);
+    // A terminal and its quick notes are one thing: alone, they keep a lone node's gap.
+    const own = members.filter((m) => !(attachmentOf(m)?.beside === true && ids.has(attachmentOf(m)!.anchor)));
+    const lone = own.length === 1 && nodeIds.has(own[0].id);
     const tab = held.size === 0 && unitNodes.length > 0 && unitNodes.every((n) => isMinimized(n.id));
     return { ids, rect: boundsOf(members.map(boxNow)), compound: !lone, tab };
   };

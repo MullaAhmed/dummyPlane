@@ -83,6 +83,13 @@ fn kill_tree(child: &mut Child) {
 /// hung up: a shell passes that on to its jobs, so a GUI app it started in its own group gets the hang-up too, and
 /// most close on it; one started through `open` (macOS) or `xdg-open`, or with `nohup` or `setsid`, is not in it.
 ///
+/// An agent's tree runs at a low priority (`adopt`, `set_low_priority`): twenty agents that build and test leave the
+/// processor to the person's own programs. On Windows the job holds its processes at below normal, so what they start
+/// follows, a process that asks for another priority is kept at it, and the whole tree changes at once while it runs.
+/// `SetPriorityClass` on the first process would be inherited too, by a windowed app it opens (`code .`) as well, but
+/// any process could leave it, and a change would have to catch each one that runs. Spared apps go back to normal as
+/// the tree ends. On macOS and Linux, the first process is given a nice value as it starts, which what it starts inherits.
+///
 /// A command run outside a terminal is stopped by `output_within` instead (`kill_tree`), only past its limit: a
 /// job closed after each run would also end the helpers it leaves running on purpose (a credential cache).
 pub struct ProcessTree {
@@ -116,8 +123,8 @@ impl Leader {
 
 impl ProcessTree {
     /// The tree of `child`, just spawned. One Windows does not let into a job is still ended alone, by its
-    /// `ChildKiller`, as before.
-    pub fn adopt(child: &dyn portable_pty::Child) -> Self {
+    /// `ChildKiller`, as before. `low_priority`: it runs below the user's own programs from its start.
+    pub fn adopt(child: &dyn portable_pty::Child, low_priority: bool) -> Self {
         #[cfg(windows)]
         {
             let job = child.as_raw_handle().and_then(|process| {
@@ -127,10 +134,17 @@ impl ProcessTree {
                     })
                     .ok()
             });
-            Self { job }
+            let tree = Self { job };
+            if low_priority {
+                tree.set_low_priority(true);
+            }
+            tree
         }
         #[cfg(unix)]
         {
+            if low_priority && let Some(pid) = child.process_id() {
+                be_nice(pid);
+            }
             Self {
                 leader: Leader::new(child.process_id()),
             }
@@ -158,6 +172,51 @@ impl ProcessTree {
         }
     }
 
+    /// Whether `set_low_priority` reaches a tree that runs. Not on macOS and Linux, where a process needs rights of
+    /// its own to take a lower nice value back: there the priority is the one the tree started with.
+    pub const PRIORITY_IS_LIVE: bool = cfg!(windows);
+
+    /// Runs the tree below the user's own programs, or beside them again: at once, what it starts later included.
+    pub fn set_low_priority(&self, on: bool) {
+        #[cfg(windows)]
+        if let Some(job) = &self.job
+            && let Err(err) = job.set_low_priority(on)
+        {
+            log::warn!("a terminal's priority was not changed: {err}");
+        }
+        #[cfg(unix)]
+        let _ = on;
+    }
+
+    /// The memory the tree uses, in bytes, from one `look` shared by every terminal of a sweep: the sum of its processes'
+    /// private working sets, the RAM each holds for itself alone, as Task Manager's Memory column counts it (pages
+    /// shared between processes would be counted once for each, and pages on disk are not in RAM). The windowed apps
+    /// it opened and their helpers are left out: `code .` is the user's, not the agent's (`spared`, as at its end).
+    /// Whose a process is comes from the job, never from its parent: a server started hidden whose parent ended counts.
+    #[cfg(windows)]
+    pub fn memory(&self, look: &Look) -> Option<u64> {
+        Some(self.job.as_ref()?.memory(look))
+    }
+
+    /// The processes `memory` counts, the biggest first. `first` is the terminal's own process.
+    #[cfg(windows)]
+    pub fn processes(&self, first: u32) -> Vec<ProcessUse> {
+        self.job
+            .as_ref()
+            .map(|job| job.uses(&Look::take(), first))
+            .unwrap_or_default()
+    }
+
+    /// Ends the process `pid` created at `created` and those it started, but the windowed apps among them. False,
+    /// and nothing ended, when that process is no longer in this tree (its pid may be another's by now) or is one that
+    /// is not offered a stop (`ProcessUse::stoppable`).
+    #[cfg(windows)]
+    pub fn stop(&self, first: u32, pid: u32, created: u64) -> bool {
+        self.job
+            .as_ref()
+            .is_some_and(|job| job.stop(first, pid, created))
+    }
+
     /// Ends every process of the tree. Idempotent: a tree already ended has none, and its group is hung up once.
     pub fn end(&self) {
         #[cfg(windows)]
@@ -176,27 +235,74 @@ impl ProcessTree {
     }
 }
 
+/// Gives `pid`, a process just spawned, the nice value the `nice` command gives: what it starts inherits it.
+#[cfg(unix)]
+fn be_nice(pid: u32) {
+    const PRIO_PROCESS: i32 = 0;
+    const NICE: i32 = 10;
+    unsafe extern "C" {
+        fn setpriority(which: i32, who: u32, prio: i32) -> i32;
+    }
+    // SAFETY: takes three numbers; the process is this one's child, not waited for yet, so the pid is still its own.
+    if unsafe { setpriority(PRIO_PROCESS, pid, NICE) } != 0 {
+        log::warn!(
+            "a terminal's priority was not lowered: {}",
+            io::Error::last_os_error()
+        );
+    }
+    // Linux weighs the terminals' sessions against each other first, where the kernel groups them (autogroup), and a nice
+    // value counts inside its session alone: the session's own is set too. A kernel without it has no such file.
+    #[cfg(target_os = "linux")]
+    let _ = std::fs::write(format!("/proc/{pid}/autogroup"), NICE.to_string());
+}
+
+/// A process of a terminal's tree, as its menu lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct ProcessUse {
+    pub pid: u32,
+    /// When it was created, as Windows counts it: with `pid`, it is this process and no later one.
+    pub created: u64,
+    /// `process_name::short_name`, never its command line.
+    pub name: String,
+    /// The memory it uses, in bytes (`ProcessTree::memory`).
+    pub bytes: u64,
+    /// False for the terminal's shell and the agent's own CLI: the header's Stop and Close are for those.
+    pub stoppable: bool,
+}
+
+#[cfg(windows)]
+pub use job::Look;
+
 #[cfg(windows)]
 mod job {
     use std::collections::{HashMap, HashSet};
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
+    use std::sync::Mutex;
 
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM};
     use windows_sys::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob,
-        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_BASIC_PROCESS_ID_LIST,
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicProcessIdList,
-        JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
-        TerminateJobObject,
+        AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob, JOB_OBJECT_LIMIT,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_PRIORITY_CLASS,
+        JOBOBJECT_BASIC_PROCESS_ID_LIST, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation, QueryInformationJobObject,
+        SetInformationJobObject, TerminateJobObject,
+    };
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX, PROCESS_MEMORY_COUNTERS_EX2,
     };
     use windows_sys::Win32::System::Threading::{
-        GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
-        PROCESS_TERMINATE, TerminateProcess,
+        BELOW_NORMAL_PRIORITY_CLASS, GetExitCodeProcess, GetProcessTimes, NORMAL_PRIORITY_CLASS,
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, TerminateProcess,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetClassNameW, GetWindowThreadProcessId, IsWindowVisible,
     };
     use windows_sys::core::BOOL;
+
+    use super::ProcessUse;
+    use crate::pty::process_name::short_name;
+    use crate::pty::watch::{self, Probe, Proc, SystemProbe};
 
     /// How many times the job is looked at again while it ends: a process may have started another meanwhile.
     const ROUNDS: usize = 5;
@@ -205,7 +311,12 @@ mod job {
 
     /// A job whose processes end when it is ended, but for the windowed apps it holds (`spared`); and all of them
     /// when its handle closes while it was never ended (a crash).
-    pub struct Job(HANDLE);
+    pub struct Job {
+        handle: HANDLE,
+        /// Held while the job's limits are read, changed and written back: a change of priority must not give back
+        /// the kill on close that the job's end just took away.
+        limits: Mutex<()>,
+    }
 
     /// A process of the job, as `spared` reads it.
     #[derive(Debug, Clone, Copy)]
@@ -222,6 +333,67 @@ mod job {
         handle: OwnedHandle,
     }
 
+    impl Member {
+        /// The memory it uses (`in_use`); 0 when Windows does not say.
+        fn in_use_bytes(&self) -> u64 {
+            if let Some(counters) = self.counters::<PROCESS_MEMORY_COUNTERS_EX2>() {
+                return in_use(&counters);
+            }
+            // A Windows before 10 1809, which has no private working set to give.
+            self.counters::<PROCESS_MEMORY_COUNTERS_EX>()
+                .map_or(0, |counters| counters.PrivateUsage as u64)
+        }
+
+        /// Its memory counters, in the shape `T` (one of the PROCESS_MEMORY_COUNTERS structures).
+        fn counters<T: Default>(&self) -> Option<T> {
+            let mut counters = T::default();
+            // SAFETY: the handle is `self`'s; the counters are as long as the call is told, and start with their size.
+            let read = unsafe {
+                K32GetProcessMemoryInfo(
+                    self.handle.as_raw_handle() as HANDLE,
+                    (&raw mut counters).cast(),
+                    size_of::<T>() as u32,
+                )
+            };
+            (read != 0).then_some(counters)
+        }
+
+        fn terminate(&self) {
+            // SAFETY: a handle opened with PROCESS_TERMINATE, held by `self`.
+            unsafe { TerminateProcess(self.handle.as_raw_handle() as HANDLE, 1) };
+        }
+    }
+
+    /// The figure of a process whose counters Windows filled: its private working set. A Windows that took the longer
+    /// structure but left it empty, while the process has pages in memory, gets what it holds for itself alone instead,
+    /// RAM and disk together: every process in memory has private pages.
+    fn in_use(counters: &PROCESS_MEMORY_COUNTERS_EX2) -> u64 {
+        if counters.PrivateWorkingSetSize > 0 || counters.WorkingSetSize == 0 {
+            counters.PrivateWorkingSetSize as u64
+        } else {
+            counters.PrivateUsage as u64
+        }
+    }
+
+    /// One look at the PC: its processes and the windows on its screen, for every job of a sweep.
+    pub struct Look {
+        procs: HashMap<u32, Proc>,
+        windowed: HashSet<u32>,
+    }
+
+    impl Look {
+        pub fn take() -> Self {
+            Self {
+                procs: by_pid(watch::processes()),
+                windowed: windowed(),
+            }
+        }
+    }
+
+    fn by_pid(procs: Vec<Proc>) -> HashMap<u32, Proc> {
+        procs.into_iter().map(|proc| (proc.pid, proc)).collect()
+    }
+
     // SAFETY: a job's handle may be used and closed from any thread.
     unsafe impl Send for Job {}
     unsafe impl Sync for Job {}
@@ -236,20 +408,84 @@ mod job {
                 if handle.is_null() {
                     return Err(std::io::Error::last_os_error());
                 }
-                let job = Job(handle);
-                let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-                limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-                let set = SetInformationJobObject(
-                    job.0,
-                    JobObjectExtendedLimitInformation,
-                    (&raw const limits).cast(),
-                    size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-                );
-                if set == 0 || AssignProcessToJobObject(job.0, process as HANDLE) == 0 {
+                let job = Job {
+                    handle,
+                    limits: Mutex::new(()),
+                };
+                job.write_limits(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, 0)?;
+                if AssignProcessToJobObject(job.handle, process as HANDLE) == 0 {
                     return Err(std::io::Error::last_os_error());
                 }
                 Ok(job)
             }
+        }
+
+        /// The job's limits: their flags and its priority class, the only ones it ever has.
+        fn read_limits(&self) -> std::io::Result<(JOB_OBJECT_LIMIT, u32)> {
+            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            // SAFETY: the handle is this job's; the limits are as long as the call is told.
+            let read = unsafe {
+                QueryInformationJobObject(
+                    self.handle,
+                    JobObjectExtendedLimitInformation,
+                    (&raw mut limits).cast(),
+                    size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                    std::ptr::null_mut(),
+                )
+            };
+            if read == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            let basic = limits.BasicLimitInformation;
+            Ok((basic.LimitFlags, basic.PriorityClass))
+        }
+
+        fn write_limits(&self, flags: JOB_OBJECT_LIMIT, priority: u32) -> std::io::Result<()> {
+            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            limits.BasicLimitInformation.LimitFlags = flags;
+            limits.BasicLimitInformation.PriorityClass = priority;
+            // SAFETY: the handle is this job's; the limits are as long as the call is told.
+            let set = unsafe {
+                SetInformationJobObject(
+                    self.handle,
+                    JobObjectExtendedLimitInformation,
+                    (&raw const limits).cast(),
+                    size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                )
+            };
+            if set == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        }
+
+        /// Holds the job's processes at below normal, those they start included, or lets them go back to normal. A job
+        /// that already ended is left alone: what it spared is the user's, and no longer the terminal's to slow down.
+        pub fn set_low_priority(&self, on: bool) -> std::io::Result<()> {
+            let _held = crate::sync::lock(&self.limits);
+            let (flags, _) = self.read_limits()?;
+            if flags & JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE == 0 {
+                return Ok(());
+            }
+            if on {
+                self.write_limits(
+                    flags | JOB_OBJECT_LIMIT_PRIORITY_CLASS,
+                    BELOW_NORMAL_PRIORITY_CLASS,
+                )
+            } else {
+                self.back_to_normal(flags).map(|_| ())
+            }
+        }
+
+        /// Takes the priority off the job whose limits are `flags`, and answers the flags left. A limit taken away
+        /// leaves its processes at the class it gave them, and theirs after them: they are brought back to normal first.
+        fn back_to_normal(&self, flags: JOB_OBJECT_LIMIT) -> std::io::Result<JOB_OBJECT_LIMIT> {
+            let without = flags & !JOB_OBJECT_LIMIT_PRIORITY_CLASS;
+            if without != flags {
+                self.write_limits(flags, NORMAL_PRIORITY_CLASS)?;
+                self.write_limits(without, 0)?;
+            }
+            Ok(without)
         }
 
         /// Ends the job's processes, its first one with exit code 1 as `TerminateProcess` did, but the apps with a
@@ -258,12 +494,12 @@ mod job {
         pub fn end(&self) {
             let mut kept = false;
             for _ in 0..ROUNDS {
-                let members = self.members();
+                let members = self.members(&by_pid(watch::processes()));
                 let infos: Vec<Info> = members.iter().map(|member| member.info).collect();
                 let spared = spared(&infos, &windowed());
                 if spared.is_empty() {
                     // SAFETY: the handle is this job's, open until it drops.
-                    unsafe { TerminateJobObject(self.0, 1) };
+                    unsafe { TerminateJobObject(self.handle, 1) };
                     return;
                 }
                 kept = true;
@@ -275,8 +511,7 @@ mod job {
                     break;
                 }
                 for member in doomed {
-                    // SAFETY: a handle opened with PROCESS_TERMINATE, held by `member`.
-                    unsafe { TerminateProcess(member.handle.as_raw_handle() as HANDLE, 1) };
+                    member.terminate();
                 }
             }
             if kept {
@@ -284,15 +519,74 @@ mod job {
             }
         }
 
-        /// What runs in the job, each held open and checked to be the job's (its pid may have gone to another
-        /// process since the list was read). Those already ending are left out.
-        fn members(&self) -> Vec<Member> {
-            let pids = self.pids();
-            let parents: HashMap<u32, u32> = crate::pty::watch::processes()
-                .into_iter()
-                .map(|proc| (proc.pid, proc.parent))
+        /// The job's processes but the windowed apps and what they started: the agent's own.
+        fn own(&self, look: &Look) -> Vec<Member> {
+            let mut members = self.members(&look.procs);
+            let infos: Vec<Info> = members.iter().map(|member| member.info).collect();
+            let spared = spared(&infos, &look.windowed);
+            members.retain(|member| !spared.contains(&member.info.pid));
+            members
+        }
+
+        pub fn memory(&self, look: &Look) -> u64 {
+            self.own(look).iter().map(Member::in_use_bytes).sum()
+        }
+
+        /// What `own` finds, each with its name; `first`, the terminal's process, and the agent's are not stoppable.
+        pub fn uses(&self, look: &Look, first: u32) -> Vec<ProcessUse> {
+            let members = self.own(look);
+            let named: Vec<Named> = members.iter().map(|m| Named::of(m.info, look)).collect();
+            let kept = kept_from_stop(&named, first);
+            let mut uses: Vec<ProcessUse> = members
+                .iter()
+                .zip(named)
+                .map(|(member, named)| ProcessUse {
+                    pid: member.info.pid,
+                    created: member.info.created,
+                    stoppable: !kept.contains(&member.info.pid),
+                    name: named.name,
+                    bytes: member.in_use_bytes(),
+                })
                 .collect();
-            pids.into_iter()
+            uses.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.pid.cmp(&b.pid)));
+            uses
+        }
+
+        /// Ends one process and those it started, looked for again after each round: one may have started another
+        /// meanwhile. Each is told by its pid and its creation, and is this job's while it is held open.
+        pub fn stop(&self, first: u32, pid: u32, created: u64) -> bool {
+            let offered = self
+                .uses(&Look::take(), first)
+                .iter()
+                .any(|one| one.pid == pid && one.created == created && one.stoppable);
+            if !offered {
+                return false;
+            }
+            let mut doomed = HashMap::from([(pid, created)]);
+            for _ in 0..ROUNDS {
+                let members = self.own(&Look::take());
+                let infos: Vec<Info> = members.iter().map(|member| member.info).collect();
+                doomed = with_started(&infos, doomed);
+                let mut left = false;
+                for member in &members {
+                    if doomed.get(&member.info.pid) == Some(&member.info.created) {
+                        member.terminate();
+                        left = true;
+                    }
+                }
+                if !left {
+                    break;
+                }
+            }
+            true
+        }
+
+        /// What runs in the job, each held open and checked to be the job's (its pid may have gone to another
+        /// process since the list was read). Those already ending are left out. `procs`, the PC's processes, say who
+        /// started whom.
+        fn members(&self, procs: &HashMap<u32, Proc>) -> Vec<Member> {
+            self.pids()
+                .into_iter()
                 .filter_map(|pid| {
                     // SAFETY: the handle opened is owned at once; the calls are given room for what they write.
                     unsafe {
@@ -306,7 +600,7 @@ mod job {
                         }
                         let handle = OwnedHandle::from_raw_handle(raw as RawHandle);
                         let mut inside: BOOL = 0;
-                        if IsProcessInJob(raw, self.0, &mut inside) == 0 || inside == 0 {
+                        if IsProcessInJob(raw, self.handle, &mut inside) == 0 || inside == 0 {
                             return None;
                         }
                         let mut code = 0u32;
@@ -320,7 +614,7 @@ mod job {
                         }
                         let created = (u64::from(created.dwHighDateTime) << 32)
                             | u64::from(created.dwLowDateTime);
-                        let parent = parents.get(&pid).copied().unwrap_or(0);
+                        let parent = procs.get(&pid).map_or(0, |proc| proc.parent);
                         Some(Member {
                             info: Info {
                                 pid,
@@ -344,7 +638,7 @@ mod job {
                 // SAFETY: the buffer is as long as the call is told, and aligned for the list it fills.
                 let read = unsafe {
                     QueryInformationJobObject(
-                        self.0,
+                        self.handle,
                         JobObjectBasicProcessIdList,
                         buffer.as_mut_ptr().cast(),
                         (buffer.len() * size_of::<usize>()) as u32,
@@ -366,18 +660,19 @@ mod job {
             }
         }
 
-        /// Its handle's closing no longer ends what it holds: the apps it spared stay open once the terminal is gone.
+        /// Its handle's closing no longer ends what it holds: the apps it spared stay open once the terminal is gone,
+        /// at the normal priority they would have had without it.
         fn spare_on_close(&self) {
-            let limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-            // SAFETY: the handle is this job's; the limits are as long as the call is told.
-            unsafe {
-                SetInformationJobObject(
-                    self.0,
-                    JobObjectExtendedLimitInformation,
-                    (&raw const limits).cast(),
-                    size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-                )
-            };
+            let _held = crate::sync::lock(&self.limits);
+            let raised = self
+                .read_limits()
+                .and_then(|(flags, _)| self.back_to_normal(flags));
+            if let Err(err) = raised {
+                log::warn!("apps a terminal opened keep its low priority: {err}");
+            }
+            if let Err(err) = self.write_limits(0, 0) {
+                log::warn!("apps a terminal opened will close with it: {err}");
+            }
         }
     }
 
@@ -421,38 +716,130 @@ mod job {
     /// started, down to the last child (Chrome's and VS Code's windowless helpers). A parent is known by its pid,
     /// which goes to another process once it ended: a process is the child only of one created before it.
     pub fn spared(members: &[Info], windowed: &HashSet<u32>) -> HashSet<u32> {
-        let created: HashMap<u32, u64> = members
-            .iter()
-            .map(|member| (member.pid, member.created))
-            .collect();
-        let mut spared: HashSet<u32> = members
+        let apps = members
             .iter()
             .filter(|member| windowed.contains(&member.pid))
-            .map(|member| member.pid)
+            .map(|member| (member.pid, member.created))
             .collect();
+        with_started(members, apps).into_keys().collect()
+    }
+
+    /// `family`, processes by their pid with their creation (some may have ended), and those of `members` they started.
+    fn with_started(members: &[Info], mut family: HashMap<u32, u64>) -> HashMap<u32, u64> {
         loop {
-            let more: Vec<u32> = members
+            let more: Vec<(u32, u64)> = members
                 .iter()
                 .filter(|member| {
-                    !spared.contains(&member.pid)
-                        && spared.contains(&member.parent)
-                        && created
+                    !family.contains_key(&member.pid)
+                        && family
                             .get(&member.parent)
                             .is_some_and(|&parent| parent <= member.created)
                 })
-                .map(|member| member.pid)
+                .map(|member| (member.pid, member.created))
                 .collect();
             if more.is_empty() {
-                return spared;
+                return family;
             }
-            spared.extend(more);
+            family.extend(more);
         }
+    }
+
+    /// A process of the job and what it is called.
+    struct Named {
+        info: Info,
+        /// Its program (`watch::program_name`).
+        program: String,
+        /// What a person knows it by (`short_name`).
+        name: String,
+    }
+
+    impl Named {
+        fn of(info: Info, look: &Look) -> Self {
+            let program = look
+                .procs
+                .get(&info.pid)
+                .map_or_else(String::new, |proc| proc.name.clone());
+            let name = short_name(&program, SystemProbe.command_line(info.pid).as_deref());
+            Self {
+                info,
+                program,
+                name,
+            }
+        }
+
+        fn is_agent(&self) -> bool {
+            watch::agent_named(&self.program).is_some() || watch::agent_named(&self.name).is_some()
+        }
+    }
+
+    /// The console a program runs in, a window or not: ending it is ending that program's way to write, not the program.
+    const CONSOLE_HOSTS: [&str; 2] = ["conhost", "openconsole"];
+
+    /// How many shells may stand between the terminal's and the agent's CLI: `cmd` for a `.cmd`, Git Bash's second one.
+    const SHELLS_BETWEEN: usize = 3;
+
+    /// The processes the menu offers no stop for: `first`, the terminal's shell, the agent's own CLI, the shells
+    /// between, and the consoles programs run in (`CONSOLE_HOSTS`): their programs are stopped instead. The CLI is what the shell runs, known by its name or its package's (`codex` under its `node` too); a
+    /// command nobody knows the name of is the agent's as well, when it is all the shell runs.
+    fn kept_from_stop(members: &[Named], first: u32) -> HashSet<u32> {
+        let mut kept = HashSet::from([first]);
+        kept.extend(
+            members
+                .iter()
+                .filter(|member| CONSOLE_HOSTS.contains(&member.program.as_str()))
+                .map(|member| member.info.pid),
+        );
+        let children = |of: &Named| {
+            let parent = of.info;
+            members.iter().filter(move |member| {
+                member.info.parent == parent.pid
+                    && member.info.pid != parent.pid
+                    && member.info.created >= parent.created
+            })
+        };
+        let Some(shell) = members.iter().find(|member| member.info.pid == first) else {
+            return kept;
+        };
+        // What the shells run, each with the shells above it.
+        let mut run: Vec<(&Named, Vec<u32>)> = Vec::new();
+        let mut shells = vec![(shell, Vec::new())];
+        for _ in 0..=SHELLS_BETWEEN {
+            let mut below = Vec::new();
+            for (shell, above) in &shells {
+                for child in children(shell) {
+                    if watch::is_shell(&child.program) {
+                        let above = above.iter().copied().chain([child.info.pid]).collect();
+                        below.push((child, above));
+                    } else {
+                        run.push((child, above.clone()));
+                    }
+                }
+            }
+            shells = below;
+        }
+        let agent_under = |one: &Named| children(one).find(|child| child.is_agent());
+        let known = |one: &Named| one.is_agent() || agent_under(one).is_some();
+        let any_known = run.iter().any(|(one, _)| known(one));
+        for (one, above) in run {
+            if any_known && !known(one) {
+                continue;
+            }
+            kept.insert(one.info.pid);
+            kept.extend(above);
+            // A launcher's child is the CLI too; an agent's own child of that name is a run of its own.
+            if watch::agent_named(&one.program).is_none()
+                && let Some(agent) = agent_under(one)
+            {
+                kept.insert(agent.info.pid);
+            }
+        }
+        kept
     }
 
     impl Drop for Job {
         fn drop(&mut self) {
             // SAFETY: closed once, here. What still runs in a job never ended ends with it (KILL_ON_JOB_CLOSE).
-            unsafe { CloseHandle(self.0) };
+            unsafe { CloseHandle(self.handle) };
         }
     }
 
@@ -466,6 +853,113 @@ mod job {
                 parent,
                 created,
             }
+        }
+
+        #[test]
+        fn counts_the_private_working_set_and_what_is_held_where_windows_gives_none() {
+            let counters = |working: usize, private_working: usize, private: usize| {
+                in_use(&PROCESS_MEMORY_COUNTERS_EX2 {
+                    WorkingSetSize: working,
+                    PrivateWorkingSetSize: private_working,
+                    PrivateUsage: private,
+                    ..Default::default()
+                })
+            };
+            assert_eq!(counters(300, 180, 450), 180);
+            // Its pages all on disk: nothing in RAM.
+            assert_eq!(counters(0, 0, 450), 0);
+            // Pages in memory and no private working set said: an older Windows.
+            assert_eq!(counters(300, 0, 450), 450);
+        }
+
+        fn named(pid: u32, parent: u32, program: &str, name: &str) -> Named {
+            Named {
+                info: info(pid, parent, u64::from(pid)),
+                program: program.into(),
+                name: name.into(),
+            }
+        }
+
+        fn kept(members: &[Named]) -> Vec<u32> {
+            let mut kept: Vec<u32> = kept_from_stop(members, 10).into_iter().collect();
+            kept.sort_unstable();
+            kept
+        }
+
+        #[test]
+        fn offers_no_stop_for_the_shell_and_the_agent_and_does_for_what_it_started() {
+            // Claude under PowerShell, its Bash tool, the tests it runs, an MCP server, a Claude of its own.
+            let claude = [
+                named(10, 1, "powershell", "powershell"),
+                named(11, 10, "claude", "claude"),
+                named(12, 11, "bash", "bash"),
+                named(13, 12, "node", "vitest run"),
+                named(14, 11, "node", "server-github"),
+                named(15, 11, "claude", "claude"),
+                named(16, 13, "conhost", "conhost"),
+            ];
+            assert_eq!(kept(&claude), [10, 11, 16]);
+            // Codex from npm: cmd, then node, then codex's own program.
+            let codex = [
+                named(10, 1, "powershell", "powershell"),
+                named(11, 10, "cmd", "cmd"),
+                named(12, 11, "node", "codex"),
+                named(13, 12, "codex", "codex"),
+                named(14, 13, "cargo", "cargo test"),
+            ];
+            assert_eq!(kept(&codex), [10, 11, 12, 13]);
+        }
+
+        #[test]
+        fn the_agent_is_told_from_what_else_its_shell_runs() {
+            // A server the user left in their Shell before they started Claude in it.
+            let by_hand = [
+                named(10, 1, "bash", "bash"),
+                named(11, 10, "node", "vite"),
+                named(12, 10, "claude", "claude"),
+            ];
+            assert_eq!(kept(&by_hand), [10, 12]);
+            // A command nobody knows: it is the agent. What it started is not.
+            let custom = [
+                named(10, 1, "cmd", "cmd"),
+                named(11, 10, "mytool", "mytool"),
+                named(12, 11, "node", "vite"),
+            ];
+            assert_eq!(kept(&custom), [10, 11]);
+            // Its shell alone, the agent gone; and a server whose starter ended, which is nobody's child any more.
+            let left = [
+                named(10, 1, "powershell", "powershell"),
+                named(13, 12, "node", "vite"),
+            ];
+            assert_eq!(kept(&left), [10]);
+        }
+
+        /// The kill on close survives every change of priority, and no change gives it back once the job let its apps go.
+        #[test]
+        fn a_change_of_priority_leaves_the_kill_on_close_as_it_is() {
+            let mut command = std::process::Command::new("ping");
+            crate::process::hide_window(&mut command)
+                .args(["-n", "30", "127.0.0.1"])
+                .stdout(std::process::Stdio::null());
+            let mut ping = command.spawn().unwrap();
+            let job = Job::holding(ping.as_raw_handle()).unwrap();
+            let flags = || job.read_limits().unwrap().0;
+            let mut seen = vec![flags()];
+            for on in [true, false, true, true] {
+                job.set_low_priority(on).unwrap();
+                seen.push(flags());
+            }
+            job.spare_on_close();
+            seen.push(flags());
+            job.set_low_priority(true).unwrap();
+            seen.push(flags());
+            let _ = ping.kill();
+            let _ = ping.wait();
+            let (kill, low) = (
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_PRIORITY_CLASS,
+            );
+            assert_eq!(seen, [kill, low, kill, low, low, 0, 0]);
         }
 
         #[test]

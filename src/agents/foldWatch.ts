@@ -7,7 +7,7 @@ import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
-import { familiesToFold, familyRoots, inFamilyGroup, isFinished, withFamilyLaidOut, withStraysOut, withStripOpen } from "./families";
+import { familiesToFold, familyRoots, inFamilyGroup, isFinished, withFamilyLaidOut, withStraysOut, withStripMoved, withStripOpen } from "./families";
 import { reflowNow, setReflowSoon } from "./reflowPort";
 import { writeLaidOut } from "./spawnTree";
 
@@ -28,6 +28,9 @@ type Timer = ReturnType<typeof setTimeout>;
 
 /** The pointer over the canvas, in the window; null elsewhere. */
 let pointer: { x: number; y: number } | null = null;
+
+/** A strip the user drags (./FinishedStrips): nothing folds or comes out until they let it go. Excalidraw knows nothing of that drag. */
+let stripDragged = false;
 
 const sameRect = (a: ExcalidrawElement, b: ExcalidrawElement) => Math.abs(a.x - b.x) <= 0.5 && Math.abs(a.y - b.y) <= 0.5 && Math.abs(a.width - b.width) <= 0.5 && Math.abs(a.height - b.height) <= 0.5;
 
@@ -104,7 +107,7 @@ export function installFoldWatch(): () => void {
     const workspaceId = workspacesStore.getState().activeId;
     if (!api || !workspaceId) return;
     const app = api.getAppState();
-    if (app.selectedElementsAreBeingDragged || app.isResizing || app.isRotating || app.cursorButton === "down") {
+    if (stripDragged || app.selectedElementsAreBeingDragged || app.isResizing || app.isRotating || app.cursorButton === "down") {
       timer ??= setTimeout(later, CALM_MS);
       return;
     }
@@ -113,7 +116,8 @@ export function installFoldWatch(): () => void {
     let next = withStraysOut(before);
     let held = false;
     // Calm, each family closes up, one whose strip is right included: an agent may have come out where it was in nobody's way.
-    for (const id of fold ? familyRoots(next) : familiesToFold(next)) {
+    // In a group its own Arrange laid out, only a strip that changes: the rest stands as it was left.
+    for (const id of fold ? new Set([...familyRoots(next), ...familiesToFold(next)]) : familiesToFold(next)) {
       const laid = withFamilyLaidOut(next, id, fold);
       const way = laid ? inTheWay(next, laid) : null;
       if (!fold) {
@@ -200,6 +204,19 @@ export function setStripOpen(rootId: string, open: boolean) {
   const workspaceId = workspacesStore.getState().activeId;
   const next = api ? withStripOpen(api.getSceneElementsIncludingDeleted(), rootId, open) : null;
   if (workspaceId && next) writeLaidOut(workspaceId, next, true);
+}
+
+/** The user takes a strip to drag it (`true`), or lets it go: folds wait meanwhile. */
+export function holdFoldsForStrip(dragging: boolean) {
+  stripDragged = dragging;
+}
+
+/** The user's drag of a strip, `delta` in the scene's units: it stays where they put it, as a sub-agent dragged does. One undo step. */
+export function moveStrip(rootId: string, delta: { x: number; y: number }): boolean {
+  const { api } = canvasStore.getState();
+  const workspaceId = workspacesStore.getState().activeId;
+  const next = api ? withStripMoved(api.getSceneElementsIncludingDeleted(), rootId, delta) : null;
+  return workspaceId !== null && next !== null && writeLaidOut(workspaceId, next, true);
 }
 
 /** The user's press on a card of an open strip: the agent's terminal opens again, at the end of its column, and is the one selected. */

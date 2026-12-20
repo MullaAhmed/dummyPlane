@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { TOP_ROW_HEIGHT } from "@/shell/layout";
 import { canvasStore, EMPTY_VIEW } from "./canvasStore";
 import { CAMERA_MS, cameraMotion, fitScene, zoomTo } from "./viewActions";
 
@@ -26,7 +27,7 @@ it("fits the whole scene, gliding when the rail's button asked, and leaves an em
   reducedMotion(false);
   withScene([{ id: "a" }]);
   fitScene("pointer");
-  expect(scrollToContent).toHaveBeenCalledWith([{ id: "a" }], { fitToViewport: true, viewportZoomFactor: 0.9, animate: true, duration: CAMERA_MS, canvasOffsets: { top: 72, right: 70, bottom: 60, left: 70 } });
+  expect(scrollToContent).toHaveBeenCalledWith([{ id: "a" }], { fitToViewport: true, viewportZoomFactor: 0.9, animate: true, duration: CAMERA_MS, canvasOffsets: { top: TOP_ROW_HEIGHT, right: 70, bottom: 60, left: 70 } });
   withScene([]);
   fitScene("pointer");
   expect(scrollToContent).toHaveBeenCalledTimes(1);
@@ -36,7 +37,7 @@ it("fits at once when the palette asked: never animate what the keyboard set off
   reducedMotion(false);
   withScene([{ id: "a" }]);
   fitScene("keyboard");
-  expect(scrollToContent).toHaveBeenCalledWith([{ id: "a" }], { fitToViewport: true, viewportZoomFactor: 0.9, animate: false, canvasOffsets: { top: 72, right: 70, bottom: 60, left: 70 } });
+  expect(scrollToContent).toHaveBeenCalledWith([{ id: "a" }], { fitToViewport: true, viewportZoomFactor: 0.9, animate: false, canvasOffsets: { top: TOP_ROW_HEIGHT, right: 70, bottom: 60, left: 70 } });
 });
 
 it("moves the camera under 300 ms for the pointer and the app, at once for the keyboard, and at once for all under reduced motion", () => {

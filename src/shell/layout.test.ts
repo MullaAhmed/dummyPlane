@@ -3,6 +3,7 @@ import { readSource } from "@/theme/cssBlocks";
 import { OVERLAY_MARGIN, OVERLAY_TOP } from "./overlayBounds";
 import { TOAST_IN_BAND, TOAST_WIDTH } from "./toastLift";
 import {
+  BAR_GAP,
   BOTTOM_BAR_HEIGHT,
   BOTTOM_CHIP_HEIGHT,
   BOTTOM_GUTTER,
@@ -95,9 +96,9 @@ describe("the layer zones", () => {
     expect(WAITING_NOTICE_LEFT).toBe(RAIL_ROOM);
   });
 
-  it("stands the lane one gap left of the activity rail, one gap under the bars and above the command band", () => {
+  it("stands the lane one gap left of the activity rail, hung from the bar and one gap above the command band", () => {
     expect(LANE_RIGHT).toBe(RAIL_ROOM);
-    expect(LANE_TOP).toBe(TOP_ROW_HEIGHT + FLOAT_INSET);
+    expect(LANE_TOP).toBe(TOP_ROW_HEIGHT + BAR_GAP);
     expect(LANE_BOTTOM).toBe(BOTTOM_BAR_HEIGHT + FLOAT_INSET);
     // The Agents panel's width.
     expect(LANE_WIDTH).toBe(336);
@@ -171,7 +172,7 @@ describe("the layer zones", () => {
   it("opens the notifications and usage popovers from their own buttons, not from the lane", () => {
     const notifications = readSource("notifications/NotificationPanel.tsx");
     expect(notifications).toMatch(/side="left"\s+align="start"\s+sideOffset=\{12\}/);
-    expect(readSource("shell/UsageMeter.tsx")).toContain(`<PopoverContent side="bottom" align="end" data-rail-overlay=""`);
+    expect(readSource("shell/UsageMeter.tsx")).toContain(`<PopoverContent side="bottom" align="end" sideOffset={barMenuOffset(24)} data-rail-overlay=""`);
     for (const file of ["notifications/NotificationPanel.tsx", "shell/UsageMeter.tsx"]) {
       expect(readSource(file), file).not.toMatch(/PopoverAnchor|LANE_/);
       // The toasts still keep clear of them.
@@ -208,6 +209,7 @@ describe("the layer zones are written down (docs/design-system.md, Layer zones)"
     const numbers = {
       FLOAT_INSET,
       TOP_ROW_HEIGHT,
+      BAR_GAP,
       BOTTOM_BAR_HEIGHT,
       RAIL_ROOM,
       LANE_WIDTH,

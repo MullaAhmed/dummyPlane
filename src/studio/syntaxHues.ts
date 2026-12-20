@@ -12,8 +12,5 @@ const EXPRESSIVE_HUES: Record<SyntaxHue, string> = { red: "#ED7874", green: "#5D
 
 export const SYNTAX_HUES: Record<ThemeChoice, Record<SyntaxHue, string>> = {
   calm: { red: "#994735", green: "#326B2D", yellow: "#7E5904", blue: "#316390", magenta: "#864D6E", cyan: "#046B66" },
-  electric: { red: "#FFC0C1", green: "#67E899", yellow: "#F4CC3F", blue: "#ABD4FF", magenta: "#ECC0FF", cyan: "#56E2F1" },
   expressive: { ...EXPRESSIVE_HUES },
-  // Frosted Glass keeps expressive's hues: only its surfaces are glass.
-  glass: { ...EXPRESSIVE_HUES },
 };

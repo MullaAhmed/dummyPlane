@@ -63,7 +63,7 @@ pub fn agent_named(name: &str) -> Option<Agent> {
 
 /// The programs a terminal's shell may run another shell through; the search goes down through these and no
 /// other program, so a build that starts a Claude of its own is not the terminal's agent.
-fn is_shell(name: &str) -> bool {
+pub fn is_shell(name: &str) -> bool {
     matches!(
         name,
         "powershell" | "pwsh" | "cmd" | "bash" | "sh" | "zsh" | "fish" | "dash" | "ksh" | "nu"
@@ -152,7 +152,7 @@ pub trait Probe {
 }
 
 /// The words of a command line: spaces split, double quotes group, the program first.
-fn words(command_line: &str) -> Vec<String> {
+pub(super) fn words(command_line: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut word = String::new();
     let mut quoted = false;

@@ -78,6 +78,21 @@ export const nodesMessages = defineMessages(
       options: "Options…",
       doubleClickRename: "Double-click to rename",
     },
+    /** An agent's memory, in its header, and the processes it opens (./terminal/RamChip.tsx). */
+    ram: {
+      label: (amount: string, large: boolean) => `Memory: ${amount}${large ? ", a lot for one agent" : ""}`,
+      hint: "Memory in use by this agent and all it started",
+      hintLarge: "A lot of memory in use: this agent and all it started",
+      title: "Memory in use",
+      reading: "Reading the processes…",
+      unread: "Could not read the processes",
+      stop: "Stop",
+      stopNamed: (name: string) => `Stop ${name}`,
+      stopNote: "Stop ends a process and what it started",
+      stopped: "Stopped",
+      exited: stateWords.exited,
+      stopFailed: (name: string) => `Could not stop ${name}`,
+    },
     minimized: {
       expand: "Expand",
       doubleClickExpand: "Double-click to expand",

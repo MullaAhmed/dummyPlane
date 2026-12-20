@@ -9,6 +9,7 @@ import {
   readMaxSpawned,
   setMaxSpawned,
   setStopFinished,
+  setLowPriority,
   setStopIdle,
   setSubagentTerminalsSetting,
   subagentSettingsStore,
@@ -28,6 +29,7 @@ function backend(saved: Record<string, unknown> = {}, fail: string[] = []) {
 }
 
 const pushed = () => calls.filter(([cmd]) => cmd === "set_subagent_terminals").map(([, args]) => args);
+const prioritySet = () => calls.filter(([cmd]) => cmd === "set_agents_low_priority").map(([, args]) => args);
 const savedSettings = () => calls.filter(([cmd]) => cmd === "set_setting").map(([, args]) => args);
 
 beforeEach(() => {
@@ -42,20 +44,22 @@ afterEach(() => {
 describe("the sub-agent settings", () => {
   it("open sub-agents as terminals, six at once at most, and stop finished and idle ones, until changed", () => {
     expect(DEFAULT_MAX_SPAWNED).toBe(6);
-    expect(subagentSettingsStore.getInitialState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true });
+    expect(subagentSettingsStore.getInitialState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true });
   });
 
   it("read the saved choices at boot and tell the hooks whether to deny the built-in sub-agents", async () => {
-    backend({ "agents.subagentTerminals": false, "agents.maxSpawned": 4, "agents.stopFinished": false, "agents.stopIdle": false });
+    backend({ "agents.subagentTerminals": false, "agents.maxSpawned": 4, "agents.stopFinished": false, "agents.stopIdle": false, "agents.lowPriority": false });
     await loadSubagentSettings();
-    expect(subagentSettingsStore.getState()).toEqual({ terminals: false, maxSpawned: 4, stopFinished: false, stopIdle: false });
+    expect(subagentSettingsStore.getState()).toEqual({ terminals: false, maxSpawned: 4, stopFinished: false, stopIdle: false, lowPriority: false, lowPriorityLive: true });
     expect(calls.filter(([cmd]) => cmd === "get_setting").map(([, args]) => args)).toEqual([
       { key: "agents.subagentTerminals" },
       { key: "agents.maxSpawned" },
       { key: "agents.stopFinished" },
       { key: "agents.stopIdle" },
+      { key: "agents.lowPriority" },
     ]);
     expect(pushed()).toEqual([{ on: false }]);
+    expect(prioritySet()).toEqual([{ on: false }]);
     // Told once the settings are read, so the hooks follow what was saved.
     expect(calls[calls.length - 1]).toEqual(["set_subagent_terminals", { on: false }]);
   });
@@ -63,16 +67,17 @@ describe("the sub-agent settings", () => {
   it("keep the defaults when nothing was saved, and push them too", async () => {
     backend();
     await loadSubagentSettings();
-    expect(subagentSettingsStore.getState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true });
+    expect(subagentSettingsStore.getState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true });
     expect(pushed()).toEqual([{ on: true }]);
   });
 
   it("take only a saved false for off", async () => {
-    backend({ "agents.subagentTerminals": "off", "agents.stopFinished": 0, "agents.stopIdle": "no" });
+    backend({ "agents.subagentTerminals": "off", "agents.stopFinished": 0, "agents.stopIdle": "no", "agents.lowPriority": null });
     await loadSubagentSettings();
     expect(subagentSettingsStore.getState().terminals).toBe(true);
     expect(subagentSettingsStore.getState().stopFinished).toBe(true);
     expect(subagentSettingsStore.getState().stopIdle).toBe(true);
+    expect(subagentSettingsStore.getState().lowPriority).toBe(true);
     expect(pushed()).toEqual([{ on: true }]);
   });
 
@@ -86,10 +91,10 @@ describe("the sub-agent settings", () => {
 
   it("keep the defaults when the settings cannot be read, and still push them", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    subagentSettingsStore.setState({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true });
+    subagentSettingsStore.setState({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true });
     backend({}, ["get_setting"]);
     await expect(loadSubagentSettings()).resolves.toBeUndefined();
-    expect(subagentSettingsStore.getState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true });
+    expect(subagentSettingsStore.getState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true });
     expect(pushed()).toEqual([{ on: true }]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("sub-agent settings"));
   });
@@ -156,6 +161,30 @@ describe("changing them", () => {
     await setStopIdle(true);
     expect(subagentSettingsStore.getState().stopIdle).toBe(true);
     expect(pushed()).toEqual([]);
+  });
+
+  it("turning the low priority off tells Rust at once and saves the choice", async () => {
+    backend();
+    await setLowPriority(false);
+    expect(subagentSettingsStore.getState().lowPriority).toBe(false);
+    expect(prioritySet()).toEqual([{ on: false }]);
+    expect(savedSettings()).toEqual([{ key: "agents.lowPriority", value: false }]);
+    expect(subagentSettingsStore.getState().lowPriorityLive).toBe(true);
+  });
+
+  it("knows a change waits for the next start where Rust says so", async () => {
+    mockIPC((cmd) => (cmd === "set_agents_low_priority" ? false : undefined));
+    await setLowPriority(true);
+    expect(subagentSettingsStore.getState()).toMatchObject({ lowPriority: true, lowPriorityLive: false });
+  });
+
+  it("keeps the choice when Rust cannot be told", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    backend({}, ["set_agents_low_priority"]);
+    await setLowPriority(false);
+    expect(subagentSettingsStore.getState().lowPriority).toBe(false);
+    expect(savedSettings()).toEqual([{ key: "agents.lowPriority", value: false }]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("agents' priority"));
   });
 
   it("reads a cap as a whole number of 1 at least", () => {

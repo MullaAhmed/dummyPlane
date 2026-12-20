@@ -1,6 +1,6 @@
-import { Fragment, memo, type CSSProperties } from "react";
+import { Fragment, memo, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
-import { openFolded, setStripOpen } from "@/agents/foldWatch";
+import { holdFoldsForStrip, moveStrip, openFolded, setStripOpen } from "@/agents/foldWatch";
 import { forwardWheel } from "@/agents/linkOverlay";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,7 @@ import { MinimizedCard } from "@/nodes/terminal/MinimizedCard";
 import { useActivity } from "@/store/agentActivity";
 import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
 import { useTerminalStatus } from "@/store/terminalStatus";
-import { useCanvas } from "../canvasStore";
+import { canvasStore, useCanvas } from "../canvasStore";
 import { canvasMessages } from "../messages";
 import { stripColumns, STRIP_GAP, STRIP_HEAD, STRIP_HEIGHT, STRIP_PADDING, type Strip } from "../strips";
 import { SceneLayer } from "./layers";
@@ -17,6 +17,8 @@ import { namedInStrip } from "./wirePaths";
 
 /** Past this many names, two lines may not hold them: the ones lit come first. */
 const NAMES_IN_TWO_LINES = 10;
+/** How far the pointer goes, on screen, before a press on the strip is a drag of it, not a click. */
+const DRAG_FROM = 4;
 
 /**
  * The strips of the finished sub-agents (../strips.ts), drawn where their folded agents stand: one line of names, or, open,
@@ -24,7 +26,9 @@ const NAMES_IN_TWO_LINES = 10;
  * agent's terminal opens again. While a node is picked, the names its lines run to are lit (./WireActivity).
  *
  * Over the nodes, as the groups' labels (./GroupLabels): a folded agent's own element under it is locked and shows
- * nothing. With a drawing tool the press is the tool's. The wheel stays the canvas's.
+ * nothing, so the strip moves itself: dragged, from its line or a card, it stays where it is let go (@/agents/foldWatch
+ * `moveStrip`), as a sub-agent dragged does, until its group is arranged. With a drawing tool the press is the tool's. The
+ * wheel stays the canvas's.
  */
 export function FinishedStrips() {
   const frames = useCanvas((s) => s.frames);
@@ -52,14 +56,17 @@ const FinishedStrip = memo(function FinishedStrip({ strip, live }: { strip: Stri
   const named = ids.map((id, i) => ({ id, name: names[i], lit: lit.includes(id) }));
   const shown = named.length > NAMES_IN_TWO_LINES ? [...named.filter((n) => n.lit), ...named.filter((n) => !n.lit)] : named;
   const Chevron = open ? ChevronDown : ChevronRight;
+  const drag = useStripDrag(rootId, live, x, y);
   return (
     <section
       aria-label={t.label(ids.length)}
       data-strip={rootId}
       data-open={open || undefined}
-      className="absolute flex flex-col overflow-hidden rounded-xl border border-dp-line bg-dp-terminal-head text-dp-text"
-      style={{ left: x, top: y, width, height }}
+      data-dragging={drag.shift ? true : undefined}
+      className={cn("absolute flex flex-col overflow-hidden rounded-xl border border-dp-line bg-dp-terminal-head text-dp-text", drag.shift && "cursor-grabbing shadow-lg")}
+      style={{ left: x, top: y, width, height, ...(drag.shift ? { transform: `translate(${drag.shift.x}px, ${drag.shift.y}px)` } : {}) }}
       onWheel={forwardWheel}
+      {...drag.handlers}
     >
       <button
         type="button"
@@ -99,6 +106,65 @@ const FinishedStrip = memo(function FinishedStrip({ strip, live }: { strip: Stri
     </section>
   );
 });
+
+/**
+ * A press on the strip that the pointer takes further than DRAG_FROM drags it: it follows the pointer, then stays where it
+ * is let go; the click that ends the drag opens nothing. `shift`: how far it is from its place, in the scene's units, until
+ * the scene has it there.
+ */
+function useStripDrag(rootId: string, live: boolean, x: number, y: number) {
+  const [shift, setShift] = useState<{ x: number; y: number } | null>(null);
+  const press = useRef<{ id: number; x: number; y: number; on: Element | null; moving: boolean } | null>(null);
+  const dragged = useRef(false);
+  // The scene put it where it was let go: it stands there of itself.
+  useEffect(() => setShift(null), [x, y]);
+  useEffect(() => () => void (press.current?.moving && holdFoldsForStrip(false)), []);
+  /** How far the pointer went from `from`, in the scene's units. */
+  const away = (event: PointerEvent, from: { x: number; y: number }) => {
+    const zoom = canvasStore.getState().view.zoom || 1;
+    return { x: (event.clientX - from.x) / zoom, y: (event.clientY - from.y) / zoom };
+  };
+  const end = (event: PointerEvent<HTMLElement>, drop: boolean) => {
+    const p = press.current;
+    if (!p || p.id !== event.pointerId) return;
+    press.current = null;
+    if (!p.moving) return;
+    dragged.current = true;
+    if (p.on?.hasPointerCapture(event.pointerId)) p.on.releasePointerCapture(event.pointerId);
+    holdFoldsForStrip(false);
+    if (!drop || !moveStrip(rootId, away(event, p))) setShift(null);
+  };
+  return {
+    shift,
+    handlers: {
+      onPointerDown: (event: PointerEvent<HTMLElement>) => {
+        dragged.current = false;
+        if (!live || event.button !== 0) return;
+        const on = event.target instanceof Element ? (event.target.closest("button, li") ?? event.target) : null;
+        press.current = { id: event.pointerId, x: event.clientX, y: event.clientY, on, moving: false };
+      },
+      onPointerMove: (event: PointerEvent<HTMLElement>) => {
+        const p = press.current;
+        if (!p || p.id !== event.pointerId) return;
+        if (!p.moving) {
+          if (Math.hypot(event.clientX - p.x, event.clientY - p.y) < DRAG_FROM) return;
+          p.moving = true;
+          p.on?.setPointerCapture(event.pointerId);
+          holdFoldsForStrip(true);
+        }
+        setShift(away(event, p));
+      },
+      onPointerUp: (event: PointerEvent<HTMLElement>) => end(event, true),
+      onPointerCancel: (event: PointerEvent<HTMLElement>) => end(event, false),
+      // The click a drag ends with is no press on the strip, nor on a card.
+      onClickCapture: (event: MouseEvent) => {
+        if (!dragged.current) return;
+        dragged.current = false;
+        event.stopPropagation();
+      },
+    },
+  };
+}
 
 /** A folded agent's card, in an open strip: the whole of it opens its terminal, as its Expand does for the keyboard. */
 function FoldedCard({ nodeId, lit, live }: { nodeId: string; lit: boolean; live: boolean }) {

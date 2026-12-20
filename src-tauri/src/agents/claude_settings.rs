@@ -387,7 +387,7 @@ mod tests {
             agent["hooks"]["PreToolUse"],
             json!([
                 { "matcher": "Task|Agent|Workflow|Skill", "hooks": [hook] },
-                { "matcher": "Bash|PowerShell", "hooks": [hook] },
+                { "matcher": "Bash|PowerShell|EnterWorktree", "hooks": [hook] },
             ])
         );
         // A fleet has spawn_agent too: its built-in sub-agents are asked about the same way,
@@ -425,7 +425,10 @@ mod tests {
             let path = write(dir.path(), "n1", URL, role, None, None).unwrap();
             let read: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
             let entry = &read["hooks"]["PreToolUse"][1];
-            assert_eq!(entry["matcher"], "Bash|PowerShell", "{role:?}");
+            assert_eq!(
+                entry["matcher"], "Bash|PowerShell|EnterWorktree",
+                "{role:?}"
+            );
             // Plain URL, not a Manager's tagged one: the guard needs no tag.
             assert_eq!(
                 entry["hooks"],
@@ -1046,6 +1049,9 @@ until [ -e release ] || [ ! -e statusline.sh ]; do sleep 0.05; done\n\
     #[test]
     fn a_work_agent_s_delete_guard_reads_bash_and_powershell() {
         let read = work_agent();
-        assert_eq!(read["hooks"]["PreToolUse"][1]["matcher"], "Bash|PowerShell");
+        assert_eq!(
+            read["hooks"]["PreToolUse"][1]["matcher"],
+            "Bash|PowerShell|EnterWorktree"
+        );
     }
 }

@@ -15,6 +15,9 @@ export const shellMessages = defineMessages(
     activityRail: { agents: "Agents", agentsWaiting: (count: number) => `Agents, ${count} waiting`, memory: "Memory", settings: "Settings" },
     workingCount: {
       hint: "Agents working",
+      heading: "Working on this canvas",
+      none: "No agent is working",
+      under: (name: string) => `Sub-agent of ${name}`,
       // A count's name says its number first, as the count shows it (WCAG 2.5.3 label in name).
       name: agentsWorking,
     },
@@ -132,11 +135,11 @@ export const shellMessages = defineMessages(
     statusScreen: { next: "Try again; if it keeps failing, the logs say why", tryAgain: "Try again", openLogs: "Open the logs folder", troubleshooting: "Troubleshooting…" },
     modeExit: { zen: "Leave zen mode", reading: "Leave reading mode" },
     /** The open project's row holds Close: its visible word, its name ("Close the project"), and what the row is called. */
-    projectPicker: { project: "Project", allProjects: "All projects…", close: "Close", closeProject: "Close the project", openProject: (name: string) => `${name}, open`, openFailed: "Could not open the project", closeFailed: "Could not close the project", folderMissing: "Folder not found" },
+    projectPicker: { project: "Project", allProjects: "All projects…", working: agentsWorking, openFailed: "Could not open the project", folderMissing: "Folder not found" },
     searchField: { project: "Search for a project", inProject: (name: string) => `Search in ${name}`, shortcut: "Ctrl+P" },
     settings: {
       theme: "Theme",
-      palettes: { calm: "Calm and Playful", electric: "Electric and Energetic", expressive: "Dark and Expressive", glass: "Frosted Glass" },
+      palettes: { calm: "Calm and Playful", expressive: "Dark and Expressive" },
       system: "System",
       light: "Light (Ivory)",
       dark: "Dark (Clay)",
@@ -161,6 +164,8 @@ export const shellMessages = defineMessages(
       // On, a finished sub-agent shrunk to its card stops its process a minute later; an expand or new work resumes it.
       stopFinished: "Stop finished agents",
       stopIdle: "Stop idle agents",
+      // On, an agent's terminal and all it starts (builds, tests, servers) run below normal priority; a plain Shell never does.
+      lowPriority: "Run agents at low priority",
       // On, every agent's sub-agents, hand_off tasks and mission agents take the model of their level; a node's switch set off still vetoes it.
       modelRouter: "Model router",
       // One noun, the tab's: a workspace (the palette says the same: commands/catalog/messages.ts).
@@ -302,6 +307,8 @@ export const shellMessages = defineMessages(
       folderOf: (path: string) => `Works in ${path}`,
       delete: "Delete",
       newWorkspace: "New workspace",
+      /** The menu of every tab, there while some are out of sight: its figure is how many. */
+      allTabs: (hidden: number) => `All workspaces, ${hidden} out of sight`,
       workingAgents: agentsWorking,
       /** The row's name, a navigation landmark. */
       row: "Workspaces",

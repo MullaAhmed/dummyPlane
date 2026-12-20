@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { toast } from "sonner";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { removeNode } from "@/agents/terminals";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { notify } from "@/mission/events";
 import { canvasStore } from "@/canvas/canvasStore";
@@ -13,6 +14,7 @@ import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { OutputNode } from "./OutputNode";
+import { OutputMenuRows } from "./useOutput";
 
 vi.mock("@excalidraw/excalidraw", () => ({ newElementWith: (e: object, patch: object) => ({ ...e, ...patch }), CaptureUpdateAction: { NEVER: "NEVER" } }));
 vi.mock("@/agents/terminals", () => ({ removeNode: vi.fn() }));
@@ -326,5 +328,253 @@ describe("its entrance", () => {
     const node = host.querySelector<HTMLElement>("[data-output='o1']")!;
     expect(node.className).toContain("dp-enter");
     expect(node.style.animationDelay).toBe("0ms");
+  });
+});
+
+describe("its zoom, apart from the canvas's", () => {
+  const zoomOf = (id = "o1") => (nodesStore.getState().nodes[id].payload as { zoom?: number }).zoom;
+  const percent = (host: HTMLElement) => host.querySelector("[data-output-zoom-reset]")!.textContent;
+  const press = (host: HTMLElement, label: string) => act(async () => button(host, label).click());
+  const select = (ids: string[], active: string | null = null) => act(() => void canvasStore.setState((s) => ({ view: { ...s.view, selectedIds: ids }, activeNode: active })));
+  /** A Ctrl+wheel (or what is given) dispatched on `target`; the state of the event after the handlers are done with it. */
+  const wheel = (target: Element, init: { ctrlKey?: boolean; metaKey?: boolean; deltaY?: number; clientX?: number; clientY?: number } = {}) => {
+    const { ctrlKey = true, metaKey = false, deltaY = -100, clientX = 0, clientY = 0 } = init;
+    const event = new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true });
+    // happy-dom's WheelEvent keeps neither the modifier keys nor the coordinates it is given: they are set on the event, as a browser's carries them.
+    Object.defineProperties(event, { ctrlKey: { value: ctrlKey }, metaKey: { value: metaKey }, clientX: { value: clientX }, clientY: { value: clientY } });
+    act(() => void target.dispatchEvent(event));
+    return event;
+  };
+  const bodyOf = (host: HTMLElement) => host.querySelector<HTMLElement>("[data-output-body]")!;
+  afterEach(() => select([]));
+
+  it("draws the content in a box of its own at the zoom, under the element the node's height follows, which is never zoomed", async () => {
+    const host = await render("o1");
+    const box = host.querySelector<HTMLElement>("[data-output-zoom]")!;
+    expect(box.getAttribute("data-output-zoom")).toBe("1");
+    expect(box.getAttribute("style")).toBeNull();
+    expect(box.querySelector("[data-openui]")).not.toBeNull();
+    // body > inner (measured by useFitHeight) > zoomed box: the measured element is the unzoomed parent.
+    const inner = box.parentElement!;
+    expect(inner.getAttribute("style")).toBeNull();
+    expect(inner.parentElement).toBe(bodyOf(host));
+    await act(async () => nodesStore.getState().update("o1", { zoom: 1.5 }));
+    expect(box.getAttribute("data-output-zoom")).toBe("1.5");
+    expect(box.getAttribute("style")).toContain("zoom: 1.5");
+    expect(inner.getAttribute("style")).toBeNull();
+    // The header is not inside it: its own sizing is the canvas's (chromeZoom), not the content's.
+    expect(box.contains(host.querySelector("header"))).toBe(false);
+  });
+
+  it("shows − 100% + in its header, steps a tenth with each press, and gives 100% back on a press of the percentage", async () => {
+    const host = await render("o1");
+    expect(percent(host)).toBe("100%");
+    expect(zoomOf()).toBeUndefined();
+    await press(host, "Zoom in");
+    expect(zoomOf()).toBe(1.1);
+    expect(percent(host)).toBe("110%");
+    await press(host, "Zoom in");
+    expect(percent(host)).toBe("120%");
+    await press(host, "Zoom out");
+    await press(host, "Zoom out");
+    await press(host, "Zoom out");
+    expect(zoomOf()).toBe(0.9);
+    expect(percent(host)).toBe("90%");
+    expect(button(host, "Zoom 90% – back to 100%")).toBeDefined();
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-output-zoom-reset]")!.click());
+    // 100 % is kept as nothing.
+    expect(zoomOf()).toBeUndefined();
+    expect(percent(host)).toBe("100%");
+    expect(button(host, "Zoom 100%")).toBeDefined();
+  });
+
+  it("stops at half size and double, and a button at its limit says so without being disabled (a disabled one drags the node)", async () => {
+    await addOutput("o-lim");
+    nodesStore.getState().update("o-lim", { zoom: 2 });
+    const host = await render("o-lim");
+    const plus = button(host, "Zoom in");
+    expect(plus.getAttribute("aria-disabled")).toBe("true");
+    expect(plus.disabled).toBe(false);
+    await act(async () => plus.click());
+    expect(zoomOf("o-lim")).toBe(2);
+    expect(button(host, "Zoom out").hasAttribute("aria-disabled")).toBe(false);
+    for (let i = 0; i < 20; i++) await act(async () => button(host, "Zoom out").click());
+    expect(zoomOf("o-lim")).toBe(0.5);
+    expect(percent(host)).toBe("50%");
+    expect(button(host, "Zoom out").getAttribute("aria-disabled")).toBe("true");
+    expect([...host.querySelectorAll("header button")].some((b) => (b as HTMLButtonElement).disabled)).toBe(false);
+  });
+
+  it("keeps the title a place to drag the node by: only the title is marked as a task line, the zoom's buttons are controls", async () => {
+    const host = await render("o1");
+    const header = host.querySelector("header")!;
+    expect([...header.querySelectorAll("[data-task-line]")].map((el) => el.hasAttribute("data-node-title"))).toEqual([true]);
+    expect(header.querySelector("[data-output-zoom-control]")!.querySelectorAll("button")).toHaveLength(3);
+    expect(header.querySelector("[data-output-zoom-control] [data-task-line]")).toBeNull();
+    // From a header 28rem wide, as a terminal's chips: a narrower node keeps the room for its title.
+    expect(header.querySelector("[data-output-zoom-control]")!.className).toContain("hidden @md/head:flex");
+  });
+
+  it("is saved with the output, and an agent's update of its title and content leaves it", async () => {
+    const host = await render("o1");
+    await press(host, "Zoom in");
+    const stored = JSON.parse(JSON.stringify(nodesStore.getState().nodes.o1.payload));
+    expect(stored.zoom).toBe(1.1);
+    await act(async () => nodesStore.getState().update("o1", { title: "Test run 2", ui: 'root = Stack([TextContent("next")])', updatedAt: 99 }));
+    expect(zoomOf()).toBe(1.1);
+    expect(percent(host)).toBe("110%");
+  });
+
+  it("has its zoom in the ⋯ menu too, for a node too narrow for the header's control: rows that keep the menu open", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () =>
+        root.render(
+          <TooltipProvider>
+            <DropdownMenu open modal={false}>
+              <DropdownMenuTrigger>menu</DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <OutputMenuRows nodeId="o1" ui="x" source={false} onSource={() => {}} />
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </TooltipProvider>,
+        ),
+      );
+      const row = (kind: string) => document.querySelector<HTMLElement>(`[data-output-zoom-row=${kind}]`)!;
+      const disabled = (kind: string) => row(kind).getAttribute("aria-disabled") === "true";
+      expect([...document.querySelectorAll("[data-output-zoom-row]")].map((r) => r.textContent)).toEqual(["Zoom in", "Zoom out", "Back to 100%"]);
+      // At 100 % there is nothing to give back.
+      expect(disabled("reset")).toBe(true);
+      await act(async () => row("in").click());
+      await act(async () => row("in").click());
+      expect(zoomOf()).toBe(1.2);
+      // The menu is still open for the next press, and reads the zoom it has now.
+      expect(row("reset")).not.toBeNull();
+      expect(disabled("reset")).toBe(false);
+      await act(async () => row("out").click());
+      expect(zoomOf()).toBe(1.1);
+      await act(async () => row("reset").click());
+      expect(zoomOf()).toBeUndefined();
+      expect(disabled("reset")).toBe(true);
+      nodesStore.getState().update("o1", { zoom: 2 });
+      await act(async () => {});
+      expect(disabled("in")).toBe(true);
+      expect(disabled("out")).toBe(false);
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  describe("Ctrl+wheel over its body", () => {
+    it("zooms its content, not the canvas, while it is the one selected: the event is taken, at a limit too", async () => {
+      const host = await render("o1");
+      select(["o1"]);
+      const up = wheel(bodyOf(host), { deltaY: -100 });
+      expect(up.defaultPrevented).toBe(true);
+      expect(zoomOf()).toBe(1.1);
+      const down = wheel(bodyOf(host), { deltaY: 100 });
+      expect(down.defaultPrevented).toBe(true);
+      // 110 % down a notch is 100 %, which the payload keeps as nothing.
+      expect(zoomOf() ?? 1).toBe(1);
+      // Cmd on a Mac.
+      const meta = wheel(bodyOf(host), { ctrlKey: false, metaKey: true, deltaY: -100 });
+      expect(meta.defaultPrevented).toBe(true);
+      expect(zoomOf()).toBeGreaterThan(1);
+      nodesStore.getState().update("o1", { zoom: 2 });
+      const atMax = wheel(bodyOf(host), { deltaY: -100 });
+      expect(atMax.defaultPrevented).toBe(true);
+      expect(zoomOf()).toBe(2);
+    });
+
+    it("never reaches the canvas: Excalidraw's listeners do not hear it", async () => {
+      const host = await render("o1");
+      select(["o1"]);
+      const heard = vi.fn();
+      document.addEventListener("wheel", heard);
+      try {
+        wheel(bodyOf(host));
+        expect(heard).not.toHaveBeenCalled();
+      } finally {
+        document.removeEventListener("wheel", heard);
+      }
+    });
+
+    it("zooms the content of the active node too: a press on a header button leaves it active and not selected", async () => {
+      const host = await render("o1");
+      select([], "o1");
+      expect(wheel(bodyOf(host)).defaultPrevented).toBe(true);
+      expect(zoomOf()).toBe(1.1);
+    });
+
+    it("is the canvas's when the output is not the one selected: another node, or several, or none", async () => {
+      const host = await render("o1");
+      const heard = vi.fn();
+      document.addEventListener("wheel", heard);
+      try {
+        for (const ids of [[], ["batman"], ["o1", "batman"]]) {
+          select(ids);
+          const event = wheel(bodyOf(host));
+          expect(event.defaultPrevented, ids.join()).toBe(false);
+          expect(zoomOf(), ids.join()).toBeUndefined();
+        }
+        expect(heard).toHaveBeenCalledTimes(3);
+      } finally {
+        document.removeEventListener("wheel", heard);
+      }
+    });
+
+    it("scrolls the output on a plain wheel, apart from the canvas, as before", async () => {
+      const host = await render("o1");
+      select(["o1"]);
+      const heard = vi.fn();
+      document.addEventListener("wheel", heard);
+      try {
+        wheel(bodyOf(host), { ctrlKey: false });
+        expect(heard).not.toHaveBeenCalled();
+        expect(zoomOf()).toBeUndefined();
+      } finally {
+        document.removeEventListener("wheel", heard);
+      }
+    });
+
+    it("steps by the delta: a pinch's tiny events add up to what the fingers moved, not a tenth each", async () => {
+      const host = await render("o1");
+      select(["o1"]);
+      for (let i = 0; i < 4; i++) wheel(bodyOf(host), { deltaY: -0.5 });
+      // Four events of half a pixel: 2 px of delta, about 2 %.
+      expect(zoomOf()).toBe(1.02);
+      for (let i = 0; i < 30; i++) wheel(bodyOf(host), { deltaY: -0.5 });
+      expect(zoomOf()).toBeGreaterThan(1.1);
+      expect(zoomOf()).toBeLessThan(1.2);
+      // Never more than a notch for one event, however large.
+      const before = zoomOf()!;
+      wheel(bodyOf(host), { deltaY: -9000 });
+      expect(zoomOf()!).toBeLessThanOrEqual(before + 0.1 + 1e-9);
+    });
+
+    it("is heard by where the pointer is when the output is selected but not the active node (the node takes no pointer then), and not over a menu above the canvas", async () => {
+      const host = await render("o1");
+      host.classList.add("excalidraw");
+      const canvas = document.createElement("canvas");
+      host.append(canvas);
+      const menu = document.createElement("div");
+      document.body.append(menu);
+      bodyOf(host).getBoundingClientRect = () => ({ left: 100, top: 100, right: 400, bottom: 300, width: 300, height: 200, x: 100, y: 100, toJSON: () => ({}) });
+      select(["o1"]);
+      try {
+        expect(wheel(canvas, { clientX: 500, clientY: 200 }).defaultPrevented).toBe(false);
+        expect(wheel(menu, { clientX: 200, clientY: 200 }).defaultPrevented).toBe(false);
+        expect(zoomOf()).toBeUndefined();
+        expect(wheel(canvas, { clientX: 200, clientY: 200 }).defaultPrevented).toBe(true);
+        expect(zoomOf()).toBe(1.1);
+      } finally {
+        menu.remove();
+      }
+    });
   });
 });

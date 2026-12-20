@@ -1,11 +1,13 @@
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { ArrangeLayout } from "./arrangeLayout";
 import { lockedForGood } from "@/canvas/eraserLock";
 import { agentDrawings, boxOfElements, drawingMarkOf } from "@/canvas/drawings";
 import { arrangedLayoutOf, groupInfoOf, type Rect } from "@/canvas/groups";
 import { heldOf, nestLinkOf } from "@/canvas/nests";
 import { nodeKindOf, NODE_SIZE } from "@/canvas/nodeElement";
-import { foldedInOf, isFoldedIn, stripHeight, stripMarkOf, withFoldedIn, withStripMark, type StripMark } from "@/canvas/strips";
-import { linkFor, noteLinkOf, noteSpotFor, notesByHost, notesStandingWith, sameLink, settleNotes, standsApart, withNoteLink } from "@/nodes/note/link";
+import { foldedInOf, stripHeight, stripMarkOf, stripPlaceOf, withFoldedIn, withStripMark, withStripPlace, type StripMark } from "@/canvas/strips";
+import { TIMELINE_ROOM } from "@/canvas/overlay/timeline";
+import { linkFor, NOTE_GAP, noteLinkOf, noteSpotFor, notesByHost, notesStandingWith, sameLink, settleNotes, standsApart, withNoteLink } from "@/nodes/note/link";
 import { boxOf } from "./arrangeDrawings";
 import { anchorsOf, isKeptOut } from "./attachments";
 import { flowLayout, type Size } from "./flowLayout";
@@ -18,7 +20,8 @@ import { isWire, sameFlags, withWireFlags, withWireForms, wireFlagsOf, type Wire
  * A family's group, laid out so that who belongs to whom reads at a glance (the user, 2026-12-17: "it's a mess and hard
  * to follow which is related to which"; the design they approved is the drawing "Final: all three together"):
  *
- * - the parent on the left, what it made (its boards, outputs, drawings and quick note) under it;
+ * - the parent on the left, its quick note straight under it (the two are one thing: the user, 2026-12-20), then what it
+ *   made (its boards, outputs and drawings);
  * - its sub-agents in one column on its right, theirs in the next column; what a sub-agent with none of its own made
  *   stands in a column right of it, as before (./agentWork.ts);
  * - the sub-agents that are finished folded into one strip at the bottom of the parent's column (`Folded`, @/canvas/strips),
@@ -33,7 +36,9 @@ import { isWire, sameFlags, withWireFlags, withWireForms, wireFlagsOf, type Wire
  *
  * Only a flowchart: not a group its own Arrange laid out, a mission's or a Manager's team, a Fleet's family, a folded
  * group nor a group of groups (`familyAt`). What else stands in the frame (another agent, the Decider, a shape the user
- * drew) is gone around. Pure: elements in, elements out.
+ * drew) is gone around. A family whose group its own Arrange laid out is a family all the same (`anyLayout`): its finished
+ * agents stay in its strip (`withStripFormed`) and the lines that repeat another stay undrawn (./wireRest.ts), while
+ * ./arrange.ts says where everything stands. Pure: elements in, elements out.
  */
 
 /**
@@ -68,20 +73,25 @@ export interface Family {
   ids: ReadonlySet<string>;
   /** Each node's sub-agents among them, in scene order; a spawner that is closed or out of the group leaves them to the next one up. */
   children: Readonly<Record<string, readonly string[]>>;
+  /** The layout its group's own Arrange gave it (./arrange.ts places it); null for one laid out here. */
+  arranged: ArrangeLayout | null;
 }
 
 /**
- * The family `nodeId` belongs to when its group is laid out as one (see above); null for any other node. A sub-agent the
- * user took out of the group is not of it, nor what stands with that one out of the frame.
+ * The family `nodeId` belongs to when its group is laid out as one (see above), or, with `anyLayout`, whatever layout its
+ * group's own Arrange gave it; null for any other node. A sub-agent the user took out of the group is not of it, nor what
+ * stands with that one out of the frame.
  */
-export function familyAt(elements: readonly ExcalidrawElement[], parentOf: ParentOf, nodeId: string, isDownRoot: IsDownRoot): Family | null {
+export function familyAt(elements: readonly ExcalidrawElement[], parentOf: ParentOf, nodeId: string, isDownRoot: IsDownRoot, anyLayout = false): Family | null {
   const tree = spawnTreeOf(elements, parentOf, nodeId);
   if (!tree || !tree.children[tree.rootId]) return null;
   const live = liveNodes(elements);
   const root = live.get(tree.rootId)!;
   const frame = root.frameId ? elements.find((e) => e.id === root.frameId && !e.isDeleted) : undefined;
   const info = frame ? groupInfoOf(frame) : null;
-  if (!frame || !info || info.folded || heldOf(frame).length > 0 || arrangedLayoutOf(frame) !== null) return null;
+  if (!frame || !info || info.folded || heldOf(frame).length > 0) return null;
+  const arranged = arrangedLayoutOf(frame);
+  if (arranged && !anyLayout) return null;
   if (nodeKindOf(root) !== "terminal") return null;
   if ([...tree.ids].some((id) => isDownRoot(id) || isDownTree(live.get(id)))) return null;
   const ids = new Set([tree.rootId]);
@@ -103,16 +113,16 @@ export function familyAt(elements: readonly ExcalidrawElement[], parentOf: Paren
   // In scene order, whatever depth a closed spawner's sub-agents come from.
   const order = new Map([...live.keys()].map((id, i) => [id, i]));
   for (const kids of Object.values(children)) kids.sort((a, b) => order.get(a)! - order.get(b)!);
-  return { rootId: tree.rootId, frame, ids, children };
+  return { rootId: tree.rootId, frame, ids, children, arranged };
 }
 
-/** Every family of the scene laid out as one (`familyAt`), in scene order. */
-export function familiesOf(elements: readonly ExcalidrawElement[], parentOf: ParentOf, isDownRoot: IsDownRoot): Family[] {
+/** Every family of the scene laid out as one, or, with `anyLayout`, in any layout of its group (`familyAt`), in scene order. */
+export function familiesOf(elements: readonly ExcalidrawElement[], parentOf: ParentOf, isDownRoot: IsDownRoot, anyLayout = false): Family[] {
   const live = liveNodes(elements);
   const parents = new Map([...live.keys()].map((id) => [id, liveParent(id, parentOf, live)]));
   const spawners = new Set(parents.values());
   return [...live.keys()].flatMap((id) => {
-    const family = parents.get(id) === null && spawners.has(id) && live.get(id)!.frameId ? familyAt(elements, parentOf, id, isDownRoot) : null;
+    const family = parents.get(id) === null && spawners.has(id) && live.get(id)!.frameId ? familyAt(elements, parentOf, id, isDownRoot, anyLayout) : null;
     return family ? [family] : [];
   });
 }
@@ -158,6 +168,13 @@ export interface Folded {
 /** The strip's place in the flowchart: the last of the parent's sub-agents. */
 const STRIP_ID = "strip";
 
+/** Where the strip of `rootId` stands: where the first of its agents folded in already is; null when none is. */
+function stripSpot(elements: readonly ExcalidrawElement[], rootId: string, ids: readonly string[]): Point | null {
+  const here = new Set(ids);
+  const first = elements.find((e) => !e.isDeleted && here.has(e.id) && foldedInOf(e)?.of === rootId);
+  return first ? { x: first.x, y: first.y } : null;
+}
+
 const rectOf = (e: Rect): Rect => ({ x: e.x, y: e.y, width: e.width, height: e.height });
 const away = (a: Point, b: Point) => Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5;
 
@@ -194,7 +211,8 @@ function workOf(elements: readonly ExcalidrawElement[], family: Family): Map<str
 
 /**
  * A node with what it made: under it for a parent, its right side being its trunk's (its quick notes standing there come
- * under it too, last); in a column right of it, under a note that stands there, for one that opened no sub-agent.
+ * straight under it, before what it made: no note is an item of that column); in a column right of it, under a note that
+ * stands there, for one that opened no sub-agent.
  */
 export function printOf(node: Size & { id: string }, isParent: boolean, work: readonly Work[], notes: readonly ExcalidrawElement[]): Print {
   const own = { x: 0, y: 0, width: node.width, height: node.height };
@@ -214,15 +232,16 @@ export function printOf(node: Size & { id: string }, isParent: boolean, work: re
   const placed: Print["work"] = [];
   const noted: Print["notes"] = [];
   if (isParent) {
-    let y = node.height + ROW_GAP;
-    const put = (size: Size): Point => {
-      const at = { x: 0, y };
+    let foot = node.height;
+    const put = (size: Size, gap: number): Point => {
+      const at = { x: 0, y: foot + gap };
       boxes.push({ ...at, width: size.width, height: size.height });
-      y += size.height + ROW_GAP;
+      foot = at.y + size.height;
       return at;
     };
-    for (const item of work) placed.push({ item, at: put(item.box) });
-    for (const note of under) noted.push({ note, at: put(note) });
+    // As near it as a note beside it, its frieze of steps in between.
+    under.forEach((note, i) => noted.push({ note, at: put(note, i === 0 ? TIMELINE_ROOM + NOTE_GAP : NOTE_GAP) }));
+    for (const item of work) placed.push({ item, at: put(item.box, ROW_GAP) });
   } else if (work.length > 0) {
     const x = node.width + NODE_GAP;
     const width = Math.max(...work.map((w) => w.box.width));
@@ -281,12 +300,18 @@ export function layoutFamily(
   const isParent = (id: string) => (family.children[id]?.length ?? 0) > 0;
   const prints = new Map(shown.map((id) => [id, printOf(node(id), isParent(id), work.get(id) ?? [], notes.get(id) ?? [])]));
   // The strip is as wide as the column it closes.
-  const width = Math.max(NODE_SIZE.terminal.width, ...childrenOf(rootId).filter((id) => !byHand.has(id)).map((id) => node(id).width));
-  const strip = folded && inStrip.size > 0 ? { width, height: stripHeight(inStrip.size, folded.open, width) } : null;
+  const strip = folded && inStrip.size > 0 ? stripSize(childrenOf(rootId).filter((id) => !byHand.has(id)).map((id) => node(id).width), folded) : null;
   if (strip) prints.set(STRIP_ID, printOf({ id: STRIP_ID, ...strip }, false, [...inStrip].flatMap((id) => work.get(id) ?? []), []));
+  // A strip the user dragged (@/canvas/strips `StripPlace`) stays where its agents stand, as one of them put there by hand
+  // would; one that forms again, where it stood from the parent. Any other closes the parent's column.
+  const place = strip ? stripPlaceOf(node(rootId)) : null;
+  const stripAt = place ? (stripSpot(elements, rootId, folded!.ids) ?? { x: node(rootId).x + place.x, y: node(rootId).y + place.y }) : null;
+  /** Where a node stands now, the strip one too. */
+  const rectAt = (id: string): Rect => (id === STRIP_ID ? { ...stripAt!, ...strip! } : rectOf(node(id)));
   const printRect = (id: string): Rect => {
     const { size, offset } = prints.get(id)!;
-    return { x: node(id).x - offset.x, y: node(id).y - offset.y, ...size };
+    const { x, y } = rectAt(id);
+    return { x: x - offset.x, y: y - offset.y, ...size };
   };
 
   // What the family goes around: whatever else stands there, and what the user put in its place.
@@ -301,15 +326,15 @@ export function layoutFamily(
 
   const targets = new Map<string, Point>();
   const stays = (id: string) => byHand.has(id) || still.has(id);
-  const starts = [rootId, ...shown.filter((id) => id !== rootId && stays(id))];
-  const placed: Rect[] = starts.map((id) => rectOf(node(id)));
+  const starts = [rootId, ...shown.filter((id) => id !== rootId && stays(id)), ...(stripAt ? [STRIP_ID] : [])];
+  const placed: Rect[] = starts.map(rectAt);
   // Each starting node stays; what it made and its sub-agents go around it, as one block each.
   const sizes = Object.fromEntries([...prints].map(([id, print]) => [id, print.size]));
   const shifts = new Map<string, Point>();
   for (const start of starts) {
     const print = prints.get(start)!;
-    targets.set(start, { x: node(start).x, y: node(start).y });
-    let box = rectOf(node(start));
+    let box = rectAt(start);
+    targets.set(start, { x: box.x, y: box.y });
     const made = [...print.work.map(({ item, at }) => ({ ...at, width: item.box.width, height: item.box.height })), ...print.notes.map(({ note, at }) => ({ ...at, width: note.width, height: note.height }))].map((r) => ({ ...r, x: r.x + box.x, y: r.y + box.y }));
     if (made.length > 0) {
       const block = bounds(made);
@@ -318,7 +343,7 @@ export function layoutFamily(
       placed.push({ ...block, ...spot });
       box = bounds([printRect(start), { ...block, ...spot }]);
     } else box = printRect(start);
-    const walked = Object.fromEntries(shown.map((id) => [id, [...childrenOf(id).filter((kid) => !stays(kid)), ...(strip && id === rootId ? [STRIP_ID] : [])]]));
+    const walked = Object.fromEntries(shown.map((id) => [id, [...childrenOf(id).filter((kid) => !stays(kid)), ...(strip && !stripAt && id === rootId ? [STRIP_ID] : [])]]));
     const positions = flowLayout({ rootId: start, root: box, children: walked, sizes });
     positions.delete(start);
     if (positions.size === 0) continue;
@@ -355,23 +380,20 @@ export function layoutFamily(
     }
     if (id === STRIP_ID) {
       // Each folded agent at the strip's place and size, its quick notes with it: nothing of them shows, or takes the pointer.
-      const box = { ...at, ...strip! };
       for (const kid of inStrip) {
-        const e = node(kid);
-        join(e);
-        const data = settledData(e, false, []) ?? e.customData;
-        if (!sameBox(e, box) || !e.locked || foldedInOf(e)?.of !== rootId || data !== e.customData) write(e, { ...box, locked: true, customData: withFoldedIn(data, { of: rootId, size: folded!.sizes[kid] }) });
-        for (const note of notes.get(kid) ?? []) {
-          const size = foldedInOf(note)?.size ?? { width: note.width, height: note.height };
-          if (!sameBox(note, box) || !note.locked || !isFoldedIn(note)) write(note, { ...box, locked: true, customData: withFoldedIn(note.customData, { of: rootId, size }) });
-        }
+        join(node(kid));
+        for (const [e, fields] of inStripAt({ ...at, ...strip! }, node(kid), notes.get(kid) ?? [], rootId, folded!.sizes[kid])) write(e, fields);
       }
       continue;
     }
     const e = node(id);
     if (away(e, at)) write(e, at);
     join(e);
-    const data = settledData(e, byHand.has(id), childrenOf(id), id === rootId && strip ? { ids: [...inStrip], ...(folded!.open ? { open: true as const } : {}) } : null);
+    let data = settledData(e, byHand.has(id), childrenOf(id), id === rootId && strip ? { ids: [...inStrip], ...(folded!.open ? { open: true as const } : {}) } : null);
+    // Where the strip the user placed stands from the parent: kept up to date, for when it forms again.
+    const placed = id === rootId && stripAt ? { x: stripAt.x - at.x, y: stripAt.y - at.y } : null;
+    const was = placed ? stripPlaceOf(e) : null;
+    if (placed && (!was || away(was, placed))) data = withStripPlace(data ?? e.customData, placed);
     if (data) write(e, { customData: data });
     for (const { note, at: place } of print.notes) {
       const rect = { x: at.x + place.x + shift.x, y: at.y + place.y + shift.y, width: note.width, height: note.height };
@@ -402,8 +424,8 @@ export function layoutFamily(
     }
     const [start, end] = [startBinding.elementId, endBinding.elementId];
     if (!ids.has(start) && !ids.has(end)) return e;
-    // Into the strip, the parent's lines alone run on the trunk: it stands at the end of the parent's column.
-    const opened = (parent: string, child: string) => parentIn.get(child) === parent && !byHand.has(child) && !inStrip.has(parent) && (!inStrip.has(child) || parent === rootId);
+    // Into the strip, the parent's lines alone run on the trunk: it stands at the end of the parent's column. Not one the user put elsewhere.
+    const opened = (parent: string, child: string) => parentIn.get(child) === parent && !byHand.has(child) && !inStrip.has(parent) && (!inStrip.has(child) || (parent === rootId && !stripAt));
     const before = wireFlagsOf(e);
     const flags: WireFlags = {
       ...before,
@@ -422,6 +444,53 @@ export function layoutFamily(
   return [...settleNotes(joining.size > 0 ? underFrame(routed, joining, frame.id) : routed)];
 }
 
+/** A strip's size: as wide as the widest of `widths`, the agents it stands under, and as a terminal at least. */
+function stripSize(widths: readonly number[], { ids, open }: Folded): Size {
+  const width = Math.max(NODE_SIZE.terminal.width, ...widths);
+  return { width, height: stripHeight(ids.length, open, width) };
+}
+
+/** What puts `agent` and its quick notes in the strip of `rootId` standing at `box`, the size of each kept on it: nothing for what is in it already. */
+function inStripAt(box: Rect, agent: ExcalidrawElement, notes: readonly ExcalidrawElement[], rootId: string, size: Size): [ExcalidrawElement, Partial<ExcalidrawElement>][] {
+  const put = (e: ExcalidrawElement, own: Size, data: ExcalidrawElement["customData"]): [ExcalidrawElement, Partial<ExcalidrawElement>][] =>
+    sameBox(e, box) && e.locked && foldedInOf(e)?.of === rootId && data === e.customData ? [] : [[e, { ...box, locked: true, customData: withFoldedIn(data, { of: rootId, size: own }) }]];
+  return [
+    ...put(agent, size, settledData(agent, false, []) ?? agent.customData),
+    ...notes.flatMap((note) => put(note, foldedInOf(note)?.size ?? { width: note.width, height: note.height }, note.customData)),
+  ];
+}
+
+/**
+ * `elements` with `folded` in the strip of a family whose group its own Arrange laid out (`Family.arranged`), and the
+ * strip's mark on its parent, or taken off it (`folded` null): where the strip stood, or under the parent for a new one, until
+ * the group's layout places it (./arrange.ts). Who comes out is out already (`unfolded`). The scene itself when it is so.
+ */
+export function withStripFormed(elements: readonly ExcalidrawElement[], family: Family, folded: Folded | null): readonly ExcalidrawElement[] {
+  const { rootId, frame, ids } = family;
+  const live = liveNodes(elements);
+  const root = live.get(rootId)!;
+  const next = new Map<string, ExcalidrawElement>();
+  const write = (e: ExcalidrawElement, fields: Partial<ExcalidrawElement>) => next.set(e.id, changed(next.get(e.id) ?? e, fields));
+  const mark = folded ? { ids: [...folded.ids], ...(folded.open ? { open: true as const } : {}) } : null;
+  if (!sameStrip(stripMarkOf(root), mark)) write(root, { customData: withStripMark(root.customData, mark) });
+  const joining = new Set<string>();
+  if (folded) {
+    const notes = notesByHost(elements);
+    const shown = [...ids].filter((id) => id !== rootId && !folded.ids.includes(id)).map((id) => live.get(id)!.width);
+    const box = { ...(stripSpot(elements, rootId, folded.ids) ?? { x: root.x, y: root.y + root.height + ROW_GAP }), ...stripSize(shown, folded) };
+    for (const id of folded.ids) {
+      const e = live.get(id)!;
+      for (const [part, fields] of inStripAt(box, e, notes.get(id) ?? [], rootId, folded.sizes[id])) write(part, fields);
+      if (e.frameId !== null) continue;
+      joining.add(id);
+      write(e, { frameId: frame.id });
+    }
+  }
+  if (next.size === 0) return elements;
+  const formed = elements.map((e) => next.get(e.id) ?? e);
+  return joining.size > 0 ? underFrame(formed, joining, frame.id) : formed;
+}
+
 const sameBox = (a: Rect, b: Rect) => !away(a, b) && Math.abs(a.width - b.width) <= 0.5 && Math.abs(a.height - b.height) <= 0.5;
 
 const sameStrip = (a: StripMark | null, b: StripMark | null) => a === b || (a !== null && b !== null && a.open === b.open && sameList(a.ids, b.ids));
@@ -429,19 +498,20 @@ const sameStrip = (a: StripMark | null, b: StripMark | null) => a === b || (a !=
 /**
  * `elements` with each agent folded in the strip of `rootId`, but for those of `staying`, out of it: unlocked, at the size
  * `sizeOf` gives it (its card's; null for one that is a terminal again, which takes the size it had as one: an undo may
- * have put the strip's back on it), its quick notes with it at theirs. Where they go is the layout's to say. The scene
- * itself when none comes out.
+ * have put the strip's back on it), its quick notes beside it again at theirs (a layout that reads their boxes would else
+ * make no room for them). Where they go is the layout's to say. The scene itself when none comes out.
  */
 export function unfolded(elements: readonly ExcalidrawElement[], rootId: string, staying: ReadonlySet<string>, sizeOf: (nodeId: string) => Size | null): readonly ExcalidrawElement[] {
   const out = new Set(elements.filter((e) => foldedInOf(e)?.of === rootId && nodeKindOf(e) === "terminal" && !staying.has(e.id)).map((e) => e.id));
   if (out.size === 0) return elements;
-  return elements.map((e) => {
+  const apart = elements.map((e) => {
     const mark = foldedInOf(e);
     if (mark?.of !== rootId) return e;
     if (out.has(e.id)) return changed(e, { ...(sizeOf(e.id) ?? mark.size), locked: false, customData: withFoldedIn(e.customData, null) });
     if (nodeKindOf(e) !== "note" || !out.has(noteLinkOf(e)?.of ?? "")) return e;
     return changed(e, { ...(mark.size ?? {}), locked: false, customData: withFoldedIn(e.customData, null) });
   });
+  return settleNotes(apart);
 }
 
 /** A node's `customData` once laid out: no pin but the user's own, its column's order and its strip kept; null when it says so already. */

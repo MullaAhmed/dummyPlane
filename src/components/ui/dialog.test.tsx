@@ -251,3 +251,35 @@ it("gives the keyboard back to the menu's button when one of its items opened th
   await act(async () => root.unmount());
   host.remove();
 });
+
+it("stands beside the button that opened it, and stays centred when none did", async () => {
+  const button = document.createElement("button");
+  const page = document.createElement("div");
+  document.body.append(button, page);
+  button.getBoundingClientRect = () => new DOMRect(400, 300, 60, 24);
+  const open = async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () =>
+      root.render(
+        <Dialog open>
+          <DialogContent>
+            <DialogTitle>t</DialogTitle>
+            <DialogDescription>d</DialogDescription>
+          </DialogContent>
+        </Dialog>,
+      ),
+    );
+    const { left, top, translate } = document.querySelector<HTMLElement>("[data-slot='dialog-content']")!.style;
+    await act(async () => root.unmount());
+    host.remove();
+    return [left, top, translate];
+  };
+  button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  expect(await open()).toEqual(["468px", "300px", "none"]);
+  page.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  expect(await open()).toEqual(["", "", ""]);
+  button.remove();
+  page.remove();
+});

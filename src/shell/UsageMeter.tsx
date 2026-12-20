@@ -17,6 +17,7 @@ import { asLimit, threadsTotal, useCodexUsage } from "@/usage/codexUsage";
 import { geminiTokens, useGeminiUsage } from "@/usage/geminiUsage";
 import { useUsage } from "@/usage/usageStore";
 import { Hint, HintedButton } from "./buttons";
+import { barMenuOffset } from "./layout";
 import { shellMessages } from "./messages";
 import { TokensView } from "./TokensView";
 
@@ -84,7 +85,8 @@ export function UsageMeter() {
           variant="ghost"
           size="xs"
           data-usage
-          className="gap-2 rounded-md px-1.5 font-mono font-normal tabular-nums text-dp-text-2 hover:text-dp-text"
+          // Last to give way in a bar too narrow for it (TitleBar): its end is cut, the count beside it stays whole.
+          className="min-w-0 shrink justify-start gap-2 overflow-hidden rounded-md px-1.5 font-mono font-normal tabular-nums text-dp-text-2 hover:text-dp-text"
         >
           {!shownLimits ? (
             u.title(source)
@@ -122,7 +124,7 @@ export function UsageMeter() {
         </HintedButton>
       </PopoverTrigger>
       {/* It opens under the meter, its right edge on the meter's, inside the window; the toasts keep clear of it. */}
-      <PopoverContent side="bottom" align="end" data-rail-overlay="" className="w-[380px]">
+      <PopoverContent side="bottom" align="end" sideOffset={barMenuOffset(24)} data-rail-overlay="" className="w-[380px]">
         <UsageContent source={source} />
       </PopoverContent>
     </Popover>

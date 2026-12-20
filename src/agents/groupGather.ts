@@ -2,7 +2,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { groupInfoOf, type Rect } from "@/canvas/groups";
 import { heldOf } from "@/canvas/nests";
 import { nodeKindOf } from "@/canvas/nodeElement";
-import { hostOf, isNote, liveHosts, noteLinkOf, notesOf, standsApart } from "@/nodes/note/link";
+import { hostOf, isNote, liveHosts, notesOf, standsApart } from "@/nodes/note/link";
 import { withNoteBackBeside } from "@/nodes/note/placement";
 import { isGroupItem, isKeptOut, withoutKeptOut, type Attachment } from "./attachments";
 import { overlap } from "./groupLayout";
@@ -120,7 +120,8 @@ export function coveredTakenIn<T extends ExcalidrawElement>(
  * - an output or a board of their agents in no frame that the frame covers joins it: standing under the frame, it is
  *   in the group to the eye (one outside the frame is `strandedTakenIn`'s); one the user took out (`isKeptOut`) stays
  *   out, and the layout moves it out from under the frame;
- * - a quick note of their agents left apart from its host (`standsApart`: pushed off, or left behind) goes back beside
+ * - a quick note of their agents left apart from its host (`standsApart`: pushed off, left behind, or under all its host
+ *   made, where a family's layout once put it) goes back beside
  *   it, as its "Back beside" puts it: the layout lays a note out with its host, and one far off made a column as wide
  *   as the canvas.
  * Not a locked item (the user pinned it). Null when nothing changes.
@@ -168,7 +169,7 @@ export function withNotesBack(elements: readonly ExcalidrawElement[], hostIds: R
     const host = hostOf(note, hosts);
     if (!host || !hostIds.has(host.id)) continue;
     const siblings: Rect[] = notesOf(next, host.id).filter((n) => n.id !== note.id);
-    if (noteLinkOf(note)?.stacked || !standsApart(note, host, siblings)) continue;
+    if (!standsApart(note, host, siblings)) continue;
     // Beside its host among its host's notes alone: the layout moves the rest, its grid making room for the note in the
     // host's place. Among them all, a packed grid would put it above or left of its host, and the grid would keep it there.
     const ownIds = new Set([host.id, ...notesOf(next, host.id).map((n) => n.id)]);

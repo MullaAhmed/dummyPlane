@@ -299,7 +299,7 @@ it("scrolls its sections between a header and a footer that stay in view", async
   expect(body.getAttribute("data-slot")).toBe("dialog-body");
   // The dialog turns into a column when it holds a body: the body is what shrinks, under the title bar at 960x600.
   expect(document.querySelector('[role="dialog"]')!.className.split(/\s+/)).toEqual(
-    expect.arrayContaining(["has-data-[slot=dialog-body]:flex", "has-data-[slot=dialog-body]:flex-col", "max-h-[calc(100dvh-92px)]"]),
+    expect.arrayContaining(["has-data-[slot=dialog-body]:flex", "has-data-[slot=dialog-body]:flex-col", "max-h-[calc(100dvh-120px)]"]),
   );
 });
 

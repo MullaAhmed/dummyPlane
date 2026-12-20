@@ -1,5 +1,5 @@
 import type { Point } from "@/agents/terminals";
-import { TITLE_BAR_HEIGHT } from "@/shell/layout";
+import { TITLE_BAR_BOTTOM } from "@/shell/layout";
 
 /**
  * The dial, after Open Tangerine's wheel: a ring of rounded wedges round a hub, up to 8 of them, a gap between each and
@@ -109,7 +109,7 @@ export interface RingArea {
 
 /** The window less the title bar: the dial never rises over it (at 960x600 it did, from y 6). */
 export function ringArea(window: { innerWidth: number; innerHeight: number }): RingArea {
-  return { width: window.innerWidth, height: window.innerHeight, top: TITLE_BAR_HEIGHT };
+  return { width: window.innerWidth, height: window.innerHeight, top: TITLE_BAR_BOTTOM };
 }
 
 /** The ring's center: the click point, moved off the area's edges (MARGIN inside them) so that the dial shows whole. */

@@ -7,6 +7,7 @@ import { AGENT_IDS, MANAGER_ROLE, STORED_FLEET_ROLE, type AgentId, type OllamaLa
 import { readMission, type Mission } from "@/mission/mission";
 import { readEffort, type EffortLevel } from "@/mission/router";
 import { cutWhole } from "@/lib/cut";
+import { readZoom } from "./output/zoom";
 import { readSteps, settledSteps, type Step } from "./steps";
 
 /** Content of a terminal node. */
@@ -309,6 +310,11 @@ export interface OutputPayload {
   autoWidth?: number;
   /** The agent asked for this height (show_output's `height`): the node keeps `autoHeight` and does not follow its content. */
   heightFixed?: boolean;
+  /**
+   * How large the output's content is drawn, apart from the canvas's zoom (`./output/zoom.ts`): 0.5 to 2, shared by its node and its tab.
+   * The user's, never the agent's: an update from show_output leaves it. Missing: 100 %.
+   */
+  zoom?: number;
 }
 
 export type NodePayload = TerminalPayload | FleetPayload | KanbanPayload | FilePayload | OutputPayload | NotePayload;
@@ -326,6 +332,7 @@ export function readOutputPayload(raw: unknown): OutputPayload | null {
     ...(typeof r.autoHeight === "number" && Number.isFinite(r.autoHeight) && r.autoHeight > 0 ? { autoHeight: r.autoHeight } : {}),
     ...(typeof r.autoWidth === "number" && Number.isFinite(r.autoWidth) && r.autoWidth > 0 ? { autoWidth: r.autoWidth } : {}),
     ...(r.heightFixed === true ? { heightFixed: true } : {}),
+    ...(readZoom(r.zoom) !== undefined ? { zoom: readZoom(r.zoom) } : {}),
   };
 }
 

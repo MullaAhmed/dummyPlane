@@ -7,6 +7,7 @@ import { XIcon } from "lucide-react"
 import { useMessages } from "@/i18n"
 import { componentsMessages } from "@/components/messages"
 import { closeAutoFocusTo, RememberOpener } from "@/lib/focusReturn"
+import { placeBeside, recentPress } from "@/lib/nearPress"
 
 function Dialog({
   ...props
@@ -48,15 +49,49 @@ function DialogOverlay({
   )
 }
 
+/**
+ * A dialog a button opened stands beside that button, not in the window's middle (lib/nearPress.ts); one a shortcut, a
+ * command or an agent opened stays centred. Rendered in the content, it moves it and draws nothing.
+ */
+function StandByButton() {
+  const [press] = React.useState(() => recentPress())
+  const mark = React.useRef<HTMLSpanElement>(null)
+  React.useLayoutEffect(() => {
+    const box = mark.current?.parentElement
+    if (!box || !press) return
+    // The move from the centre is not one to watch.
+    box.style.transitionProperty = "opacity, scale"
+    box.style.translate = "none"
+    const place = () => {
+      const at = placeBeside(press.box, { width: box.offsetWidth, height: box.offsetHeight }, { width: window.innerWidth, height: window.innerHeight })
+      box.style.left = `${at.left}px`
+      box.style.top = `${at.top}px`
+    }
+    place()
+    // Content that grows once read (a list, an error) stays in the window.
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place)
+    watch?.observe(box)
+    window.addEventListener("resize", place)
+    return () => {
+      watch?.disconnect()
+      window.removeEventListener("resize", place)
+    }
+  }, [press])
+  return press ? <span ref={mark} hidden /> : null
+}
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  centred = false,
   instant = false,
   onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
+  /** Always in the window's middle: a picture enlarged, which wants the whole of it. */
+  centred?: boolean
   /** A command opened it (the palette, a shortcut): it and its scrim show and leave at once (`data-instant`). */
   instant?: boolean
 }) {
@@ -73,10 +108,10 @@ function DialogContent({
         // The header leaves the close button its corner (DialogHeader reads it).
         data-close-button={showCloseButton ? "" : undefined}
         className={cn(
-          // Never taller than the window less the title bar: centred, with OVERLAY_TOP (46 px) above and below, so it starts
-          // under the title bar. Past that height a dialog with a DialogBody becomes a column whose body scrolls between
+          // Never taller than the window less the title bar: OVERLAY_TOP (46 px) above and below when centred (a button
+          // that opened it moves it beside itself, StandByButton), so it starts under the title bar. Past that height a dialog with a DialogBody becomes a column whose body scrolls between
           // its header and its footer; one without scrolls whole, so its title and its buttons stay reachable.
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-92px)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto p-4 text-sm text-dp-text transition-[opacity,scale,translate] duration-(--dp-dur) ease-(--dp-ease-out) data-closed:duration-(--dp-dur-fast) outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-120px)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto p-4 text-sm text-dp-text transition-[opacity,scale,translate] duration-(--dp-dur) ease-(--dp-ease-out) data-closed:duration-(--dp-dur-fast) outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           "has-data-[slot=dialog-body]:flex has-data-[slot=dialog-body]:flex-col",
           className
         )}
@@ -84,6 +119,7 @@ function DialogContent({
         onCloseAutoFocus={closeAutoFocusTo(opener, onCloseAutoFocus)}
       >
         <RememberOpener into={opener} />
+        {!centred && <StandByButton />}
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>

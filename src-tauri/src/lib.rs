@@ -117,6 +117,7 @@ pub fn run() {
             spawn_scrollback_flusher(app.handle().clone());
             commands::agents::setup(app.handle())?;
             commands::pty::watch_shells(app.handle());
+            commands::pty::watch_memory(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -145,6 +146,7 @@ pub fn run() {
             commands::pty::pty_resize,
             commands::pty::pty_kill,
             commands::pty::pty_list,
+            commands::pty::set_agents_low_priority,
             commands::pty::get_scrollback,
             commands::pty::refresh_path,
             commands::pty::list_agents,
@@ -153,6 +155,8 @@ pub fn run() {
             commands::pty::list_shells,
             commands::pty::agent_process_snapshot,
             commands::pty::agent_process_dismiss,
+            commands::pty::agent_processes,
+            commands::pty::agent_process_stop,
             commands::tokens::token_usage,
             commands::workspace::list_workspaces,
             commands::workspace::projects_of_nodes,
@@ -201,6 +205,7 @@ pub fn run() {
             commands::studio::studio_write,
             commands::mission::mission_prepare,
             commands::mission::mission_add_agent,
+            commands::mission::worktree_make,
             commands::mission::mission_merge,
             commands::mission::mission_sync_agent,
             commands::mission::mission_probe,
@@ -244,6 +249,7 @@ pub fn run() {
             commands::memory::memory_remove_fact,
             commands::memory::memory_agent,
             commands::agents::agent_activity_snapshot,
+            commands::agents::agent_answered,
             commands::agents::subagent_snapshot,
             commands::agents::mcp_reply,
             commands::agents::set_subagent_terminals,

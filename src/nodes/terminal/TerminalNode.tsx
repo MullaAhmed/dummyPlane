@@ -103,7 +103,7 @@ function XtermNode({ nodeId }: { nodeId: string }) {
         />
       )}
       {/* The padding sits on a wrapper (TERMINAL_BODY says why). */}
-      {/* data-terminal-body: the Glass palette paints the terminal's ground here, its frame left clear (index.css). */}
+      {/* data-terminal-body: the glass paints the terminal's ground here, its frame left clear (index.css). */}
       <div ref={bodyRef} data-terminal-body="" className={cn(TERMINAL_BODY, minimized && "hidden")}>
         <div ref={hostRef} className="relative h-full w-full overflow-hidden" />
         <ResumeCard nodeId={nodeId} payload={payload} status={status} left={activity?.left} />
