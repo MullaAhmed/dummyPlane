@@ -27,6 +27,10 @@
 //! it in its own worktree. Reading (`status`, `log`, `diff`, `show`, `branch --list`) goes on, and so
 //! does git in the agent's own worktree. dummyPlane's own landing never goes through an agent's shell.
 //!
+//! A chat of the engine is **asked** before a `git push` that takes something away from the remote: a force push, with
+//! a lease or not, and one that deletes a branch or a tag (`git push --delete`, `:name`, `--mirror`). Chats start in
+//! auto, which runs them unasked, and no Undo brings back what others had there. `gh api` and a script are not read.
+//!
 //! The worktrees of a project are in one folder, `<project>.worktrees` (`worktrees`): `git worktree add` to
 //! another place, and Claude's own tool that makes one in `.claude/worktrees`, are **denied**, and the agent is
 //! told of dummyPlane's `make_worktree`. What cannot be read for sure goes on.
@@ -69,7 +73,7 @@ use forms::{
     cmd_c_script, find_plan, list, powershell_script, remove_item_targets, rm_targets,
     shell_c_script, xargs_plan,
 };
-use git::{git_call, mutates};
+use git::{Loss, git_call, mutates, push_loss};
 use shell::{Statement, assignment, command_at, command_name, statements};
 use vars::Vars;
 
@@ -169,6 +173,11 @@ pub fn pre_tool_use(json: &Value, url: &str) -> Option<Value> {
     guarded(json, || decide(json, url, cfg!(windows)))
 }
 
+/// The same for a chat of the engine, which is asked about its pushes too.
+pub fn pre_tool_use_of_chat(json: &Value, url: &str) -> Option<Value> {
+    guarded(json, || decide_for(json, url, true, cfg!(windows)))
+}
+
 /// `read`, which a panic must not turn into a call that runs unread: the hook server answers a panic
 /// with a 500, which Claude Code takes as a hook that failed, and goes on. So the command is asked
 /// about (refused, unattended), as one too long to be read is.
@@ -183,6 +192,11 @@ fn guarded(json: &Value, read: impl FnOnce() -> Option<Value>) -> Option<Value> 
 
 /// `pre_tool_use`, told whether the paths are Windows paths.
 fn decide(json: &Value, url: &str, windows: bool) -> Option<Value> {
+    decide_for(json, url, false, windows)
+}
+
+/// `chat`: the call is one of a chat's.
+fn decide_for(json: &Value, url: &str, chat: bool, windows: bool) -> Option<Value> {
     let shell = match json["tool_name"].as_str()? {
         "Bash" => Shell::Bash,
         "PowerShell" => Shell::PowerShell,
@@ -200,6 +214,7 @@ fn decide(json: &Value, url: &str, windows: bool) -> Option<Value> {
         scope_of(url).as_deref(),
         node_of(url),
         json["permission_mode"].as_str() == Some("dontAsk"),
+        chat,
         windows,
     )?)
 }
@@ -223,7 +238,9 @@ fn verdict_json(verdict: &Verdict) -> Option<Value> {
 
 /// What the guard says of a shell command, which nothing but the tool's own name stands between
 /// it and a delete: `cwd` is the session's folder when it ran, `scope` the folder it was started in
-/// (`with_scope`; without it, `cwd`), `node` the node it runs in, `unattended` that nobody can answer an ask (`dontAsk`).
+/// (`with_scope`; without it, `cwd`), `node` the node it runs in, `unattended` that nobody can answer an ask (`dontAsk`),
+/// `pushes` that its pushes are read too.
+#[allow(clippy::too_many_arguments)]
 fn judge_command(
     shell: Shell,
     command: &str,
@@ -231,6 +248,7 @@ fn judge_command(
     scope: Option<&str>,
     node: Option<&str>,
     unattended: bool,
+    pushes: bool,
     windows: bool,
 ) -> Option<Verdict> {
     let home = std::env::var("USERPROFILE")
@@ -247,6 +265,7 @@ fn judge_command(
         .collect();
     let mut guard = Guard::new(scope.or(cwd), cwd, home.as_deref(), &temps, windows);
     guard.unattended = unattended;
+    guard.pushes = pushes;
     guard.node = node.map(str::to_string);
     guard.deadline = Some(Instant::now() + READ_BUDGET);
     guard.checkout = guard.mission_checkout();
@@ -450,6 +469,8 @@ struct Guard {
     windows: bool,
     /// Nobody can answer a question (`dontAsk`): what would ask is refused, saying why.
     unattended: bool,
+    /// A push that takes something away from the remote is asked about.
+    pushes: bool,
     /// The folders Windows names in its variables (`LOCALAPPDATA`), by their upper-case names.
     env: HashMap<String, String>,
     /// When the hook has to answer.
@@ -480,6 +501,7 @@ impl Guard {
             temps: Vec::new(),
             windows,
             unattended: false,
+            pushes: false,
             env: HashMap::new(),
             deadline: None,
             work: Cell::new(0),
@@ -1287,6 +1309,22 @@ impl Guard {
             run.found.add(verdict);
             return;
         }
+        if self.pushes && call.sub.eq_ignore_ascii_case("push") {
+            // What the script put in a variable (`$FLAGS`) is read; one nothing tells is left as written.
+            let args: Vec<String> = call
+                .args
+                .iter()
+                .map(|arg| match self.expand(arg, cx.cwd.as_deref(), &cx.vars) {
+                    Exp::Known(value) => value,
+                    Exp::Partial { .. } => arg.clone(),
+                })
+                .collect();
+            if let Some(loss) = push_loss(&args) {
+                run.found
+                    .add(self.push_verdict(loss, &clip(&args.join(" "))));
+            }
+            return;
+        }
         let (Some(checkout), Some(scope)) = (self.checkout.as_deref(), self.scope.as_deref())
         else {
             return;
@@ -1338,6 +1376,27 @@ impl Guard {
                 run.found.add(self.checkout_verdict(&clip(call.sub), &path));
                 return;
             }
+        }
+    }
+
+    /// What a push that takes something away from the remote is told: asked, or refused where nobody can answer.
+    fn push_verdict(&self, loss: Loss, args: &str) -> Verdict {
+        let what = match loss {
+            Loss::Overwrites => "can replace commits on the remote, others' too",
+            Loss::Deletes => "deletes branches or tags on the remote",
+        };
+        let reason = if self.unattended {
+            format!(
+                "In dummyPlane, this push was stopped: `git push {args}` {what}, and nobody can approve it in this session. Do not retry it: {NEW_BRANCH}"
+            )
+        } else {
+            format!(
+                "dummyPlane asks before a push that takes something away: `git push {args}` {what}, and no Undo brings it back. The user approves it only if that is meant. If it is refused or goes unanswered, do not retry it: {NEW_BRANCH}"
+            )
+        };
+        Verdict {
+            deny: self.unattended,
+            reason,
         }
     }
 
@@ -1880,6 +1939,9 @@ const INSTEAD: &str = "delete the specific files you made, by name, or ask the u
 
 /// What an agent does when a `git` command was stopped in the user's checkout: its own worktree is where it works.
 const OWN_WORKTREE: &str = "run the same git command in your own worktree (cd there, or git -C its path), or ask the user (or the agent that gave you the task) to do it in their checkout.";
+
+/// What an agent does when a push that takes something away was stopped.
+const NEW_BRANCH: &str = "push your commits to a new branch, or ask the user (or the agent that gave you the task) to do it.";
 
 /// What an agent does when a target could not be worked out: say where it is.
 const WRITE_OUT: &str = "write the path out in full (print the variable, then name the folder itself) so it can be checked, or";
