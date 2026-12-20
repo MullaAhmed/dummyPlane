@@ -293,6 +293,14 @@ describe("one home per question: the Fleet's panel, a toast only while the Fleet
     expect(shown()).toContain("land-chef");
   });
 
+  it("Land: a Fleet seen from afar is its card, which has no panel to ask in: the question is a toast", async () => {
+    look("inSight");
+    view = { ...view, zoom: { value: 0.4 } };
+    await askToLand("chef", "chef");
+    view = { ...view, zoom: { value: 1 } };
+    expect(shown()).toContain("land-chef");
+  });
+
   it("Land: another workspace, or Home, is out of sight whatever the view", async () => {
     place("inSight");
     workspacesStore.setState({ activeId: "w2" });
