@@ -86,6 +86,11 @@ pub enum Reason {
     Unreadable {
         what: String,
     },
+    /// Nothing tells this copy of the app that the worktree is its own: another's agent may work in it. `marked`: an
+    /// agent this copy has no card of made it; else nothing says who did.
+    Stranger {
+        marked: bool,
+    },
     /// No longer what the person was shown.
     Changed,
 }
@@ -283,7 +288,16 @@ fn judge(question: &Question, listed: &Listed) -> Offer {
         reasons.push(Reason::HoldsWorktree);
     }
     let mut by = used_by(&path, branch.as_deref(), &question.holders);
-    let maker = holders::maker(&path, question.saved, &question.known.open);
+    let record = safe::record(&path);
+    let maker = record
+        .as_deref()
+        .and_then(|record| holders::maker(record, question.saved, &question.known.open));
+    // The app has its maker's card: after that card is closed, the worktree is still known as this app's.
+    if maker.is_some()
+        && let Some(record) = &record
+    {
+        safe::mark_ours(record);
+    }
     let mission = question.known.missions.iter().find(|slug| {
         let slug = std::slice::from_ref(*slug);
         let short = branch
@@ -301,6 +315,10 @@ fn judge(question: &Question, listed: &Listed) -> Offer {
     }
     if !by.is_empty() {
         reasons.push(Reason::InUse { by });
+    } else if !record.as_deref().is_some_and(safe::made_here) {
+        // Nobody is seen in it, and it is not known as this app's: kept, as who works there cannot be told.
+        let marked = record.is_some_and(|record| record.join(crate::mission::MADE_BY).is_file());
+        reasons.push(Reason::Stranger { marked });
     }
     if question.known.chats.is_none() && holders::any_engine_chat(question.saved) {
         reasons.push(unreadable("the chats' list could not be read".to_string()));

@@ -1,15 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const toasts = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock("@/lib/errorToast", () => ({ toastError: toasts.error }));
 import type { FieldStorage } from "./keptFields";
 import type { SentFile, SentMessage } from "./sentMessages";
 
-/** One run of the app: fresh stores, and what the run before it kept. */
-async function start(storage: FieldStorage) {
+/** One run of the app: fresh stores, and what the run before it kept. `cards`: those the database still has. */
+async function start(storage: FieldStorage, cards?: (ids: string[]) => Promise<string[]>) {
   vi.resetModules();
   const kept = await import("./keptFields");
   const store = await import("./chatStore");
   const files = await import("./chatFiles");
   const sending = await import("./sentMessages");
-  kept.keepFields(storage);
+  kept.keepFields(storage, cards);
   const chat = () => store.chatStore.getState();
   return {
     chat,
@@ -34,9 +37,38 @@ const onItsWay: SentMessage = { messageId: "m1", commandId: "c1", text: "Do the 
 
 beforeEach(() => {
   memory = new Map();
+  toasts.error.mockReset();
 });
 
 describe("what was being written when the app ended", () => {
+  it("is said on screen, once, when it can no longer be kept", async () => {
+    let full = true;
+    const tight: FieldStorage = { ...storage, setItem: (key, value) => (full ? raise() : storage.setItem(key, value)) };
+    const raise = () => {
+      throw new Error("The quota has been exceeded.");
+    };
+    const run = await start(tight);
+    run.chat().setDraft("n1", "a very long paste");
+    run.chat().setDraft("n2", "and more");
+    expect(toasts.error).toHaveBeenCalledExactlyOnceWith("What you type in chats is no longer kept", expect.objectContaining({ next: expect.stringContaining("closing the app now would lose it") }));
+    // Kept again, then not: that is news.
+    full = false;
+    run.chat().setDraft("n1", "short");
+    full = true;
+    run.chat().setDraft("n1", "a very long paste again");
+    expect(toasts.error).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes with a card the database no longer has: no Undo brings that one back", async () => {
+    const first = await start(storage);
+    first.chat().setDraft("closed", "of a card that was closed");
+    first.chat().setDraft("open", "of one still there");
+
+    const next = await start(storage, () => Promise.resolve(["open"]));
+    await vi.waitFor(() => expect(next.chat().drafts).toEqual({ open: "of one still there" }));
+    expect([...memory.values()].join()).not.toContain("closed");
+  });
+
   it("comes back: the words, the files already up, and by name the one still going up", async () => {
     const first = await start(storage);
     first.chat().setDraft("n1", "half a sentence");
