@@ -22,6 +22,7 @@ use super::delete_guard;
 use super::engine_tools;
 use super::forked_skills::{self, Fork, SKILL_TOOL};
 use super::mcp;
+use super::mode_gate::{self, Held};
 use super::subagents::SubagentHook;
 
 /// A status line's body: larger ones are refused.
@@ -123,6 +124,10 @@ pub trait HookSink: Send + Sync + 'static {
     /// The node a chat of the engine is, for a call that came with the engine's key (`token`) and the chat's id
     /// (`CHAT_HEADER`). None for any other key, or a chat no node was bound to.
     fn mcp_chat_node(&self, _token: &str, _chat: &str) -> Option<String> {
+        None
+    }
+    /// The stricter mode a chat at work was switched to, which its calls are held to (`mode_gate`).
+    fn chat_held(&self, _chat: &str) -> Option<Held> {
         None
     }
     /// The node a chat of the engine is, and the folder it works in, for the guard on its commands.
@@ -352,6 +357,21 @@ fn pre_tool_use_with(
             "permissionDecisionReason": reason,
         }
     }))
+}
+
+/// A refusal worded for a chat: what it opens with spawn_agent is a chat beside it.
+fn for_a_chat(mut decision: Value) -> Value {
+    let reason = &mut decision["hookSpecificOutput"]["permissionDecisionReason"];
+    if let Some(words) = reason.as_str() {
+        *reason = words
+            .replace("opens as a terminal", "opens as a chat")
+            .replace(
+                "opens in a terminal of its own",
+                "opens as a chat of its own",
+            )
+            .into();
+    }
+    decision
 }
 
 /// A hook or a status line. A panic in the sink is answered 500 rather than
@@ -701,6 +721,9 @@ fn chat_guard_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u1
     if *request.method() != Method::Post {
         return (405, None);
     }
+    // A chat's built-in sub-agents give way to spawn_agent as a terminal's do, a Manager's to its queue.
+    let manager = from_manager(request.url());
+    let terminals = SUBAGENT_TERMINALS.load(Ordering::Relaxed);
     let chat = header_value(request, CHAT_HEADER);
     let home = chat.as_deref().and_then(|chat| sink.chat_home(chat));
     let hint = request.body_length().unwrap_or(0);
@@ -712,13 +735,18 @@ fn chat_guard_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u1
         let folder = home.as_ref().map(|(_, folder)| folder.as_path());
         browser_guard::hook(chat.as_deref(), folder, &json, cut)
     } else if cut || command_too_long(&json) {
-        Some(pre_tool_use_unread(&json, false, false))
+        Some(for_a_chat(pre_tool_use_unread(&json, terminals, manager)))
     } else {
         let url = home.map_or_else(String::new, |(node, folder)| {
             delete_guard::with_scope(&format!("/hook/claude/{node}"), &folder)
         });
         delete_guard::pre_tool_use_of_chat(&json, &url)
             .or_else(|| engine_tools::pre_tool_use(&json))
+            .or_else(|| pre_tool_use(&json, terminals, manager).map(for_a_chat))
+            .or_else(|| {
+                let held = sink.chat_held(chat.as_deref()?)?;
+                mode_gate::pre_tool_use(&json, held)
+            })
     };
     match decision {
         Some(decision) => (200, Some(of_call(decision, &json))),
@@ -1057,6 +1085,9 @@ mod tests {
         }
         fn chat_home(&self, chat: &str) -> Option<(String, PathBuf)> {
             self.chats.home_of(chat)
+        }
+        fn chat_held(&self, chat: &str) -> Option<Held> {
+            self.chats.held(chat)
         }
         fn status(&self, node_id: &str, status: serde_json::Value) {
             assert_ne!(node_id, "boom", "a sink that panics");
@@ -2027,6 +2058,57 @@ mod tests {
         assert!(!body.contains("dummyPlane-guard"), "{body}");
         assert_eq!(post("PostToolUse").0, 204);
         assert_eq!(post("PreToolUse").0, 204);
+    }
+
+    #[test]
+    fn a_chat_switched_to_a_stricter_mode_at_work_asks_before_it_writes() {
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        sink.chats.hold("thread-a", Some(Held::Asks));
+        let server = start(Arc::clone(&sink)).unwrap();
+        let url = server.chat_guard_url();
+        let path = url.split_once(&format!(":{}", server.port)).unwrap().1;
+        let status = |chat: &'static str| {
+            let body =
+                json!({ "hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": {} })
+                    .to_string();
+            exchange(
+                server.port,
+                "POST",
+                path,
+                &[(CHAT_HEADER, chat)],
+                body.as_bytes(),
+            )
+            .0
+        };
+        assert_eq!(status("thread-a"), 200);
+        assert_eq!(status("thread-b"), 204);
+        sink.chats.hold("thread-a", None);
+        assert_eq!(status("thread-a"), 204);
+    }
+
+    #[test]
+    fn a_chat_s_built_in_sub_agents_give_way_to_spawn_agent() {
+        let (tx, _rx) = mpsc::channel();
+        let server = start(Arc::new(TestSink::new(tx))).unwrap();
+        let url = server.chat_guard_url();
+        let path = url.split_once(&format!(":{}", server.port)).unwrap().1;
+        let refused = |path: &str, tool: &str| {
+            let body =
+                json!({ "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {} })
+                    .to_string();
+            let (_, body) = exchange(server.port, "POST", path, &[], body.as_bytes());
+            let json: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let said = &json["hookSpecificOutput"];
+            assert_eq!(said["permissionDecision"], "deny", "{tool}");
+            said["permissionDecisionReason"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        assert!(refused(path, "Agent").contains("opens as a chat"));
+        assert!(refused(path, "Workflow").contains("as a chat of its own"));
+        assert!(refused(&manager_hook_url(path), "Task").contains("start from the queue"));
     }
 
     /// A chat of the engine is guarded as a terminal is, each in the folder it works in, however far a `cd` took it.

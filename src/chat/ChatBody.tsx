@@ -72,6 +72,9 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
                 draft={shown.draft}
                 files={shown.files}
                 model={shown.model}
+                mode={shown.mode}
+                nextMode={shown.nextMode}
+                threadMode={shown.threadMode}
                 setDraft={actions.setDraft}
                 send={actions.send}
                 attach={actions.attach}
@@ -79,6 +82,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
                 removeFile={actions.removeFile}
                 stop={actions.stop}
                 setModel={actions.setModel}
+                setMode={actions.setMode}
                 leave={actions.leave}
                 denies={shown.approvals.length > 0}
                 online={shown.link.state === "ready"}

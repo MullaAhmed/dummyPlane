@@ -19,6 +19,7 @@ use crate::agents::engine::EngineState;
 use crate::agents::extensions::{self, ClaudeExtensions, Places};
 use crate::agents::hooks_server::{self, HookHit, HookServer, HookSink};
 use crate::agents::mcp::{Pending, Tokens};
+use crate::agents::mode_gate::Held;
 use crate::agents::subagents::{Emit, Job, SubagentHook, SubagentSnapshot, Subagents};
 use crate::agents::{
     claude_settings, claude_theme, codex_profile, forked_skills, mcp_files, presets, prompts,
@@ -337,6 +338,10 @@ impl HookSink for AppSink {
 
     fn mcp_chat_node(&self, token: &str, chat: &str) -> Option<String> {
         self.0.try_state::<EngineState>()?.node_for(token, chat)
+    }
+
+    fn chat_held(&self, chat: &str) -> Option<Held> {
+        self.0.try_state::<EngineState>()?.chat_held(chat)
     }
 
     fn chat_home(&self, chat: &str) -> Option<(String, PathBuf)> {

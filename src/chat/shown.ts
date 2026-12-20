@@ -5,6 +5,7 @@ import type { ChatPhase, QueuedMessage } from "@/engine/reducer";
 import type { Question } from "@/engine/requests";
 import type { SecretAnswer, SecretRequest } from "@/engine/secretRequest";
 import type { StepDetail } from "@/engine/toolResult";
+import type { ChatMode } from "@/nodes/types";
 
 /**
  * What the chat's parts draw and what they ask for, apart from where it comes from: the canvas's card and the chat view
@@ -63,6 +64,12 @@ export interface ChatShown {
   files: readonly Attachment[];
   /** The model of its next turns. */
   model: string;
+  /** How far it goes without asking, in force now: a stricter one picked while it works counts at once. */
+  mode: ChatMode;
+  /** A looser one picked while it works: it waits for the next turn, as the engine would end this one for it. */
+  nextMode?: ChatMode;
+  /** The one the engine has for it: what is looser than this waits while it works. */
+  threadMode: ChatMode;
 }
 
 /** Each is false, or null, when it did not reach the engine: its reason is in `ChatShown.errors`. */
@@ -75,6 +82,7 @@ export interface ChatActions {
   removeFile: (id: string) => void;
   stop: () => void;
   setModel: (model: string) => void;
+  setMode: (mode: ChatMode) => void;
   /** `acceptForSession`: this kind of thing, for the rest of the chat. */
   answer: (approvalId: string, decision: "accept" | "acceptForSession" | "decline") => Promise<boolean>;
   answerQuestion: (requestId: string, answers: Record<string, unknown>) => Promise<boolean>;
