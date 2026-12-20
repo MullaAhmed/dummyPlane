@@ -36,6 +36,22 @@ export function onAgentBackground(handler: (event: BackgroundEvent) => void): Pr
   return listen<BackgroundEvent>("agent-background", (event) => handler(event.payload));
 }
 
+/** Mirrors Rust's `Why`: the person's hooks off, nothing heard from a Claude terminal, or the app's add-on not loaded. */
+export type GuardFault = "hooksOff" | "unheard" | "noAddon";
+
+/** Mirrors Rust's `UnheardEvent`: what is wrong with a Claude terminal's guard, or nothing any more (`why` null). */
+export interface UnheardEvent {
+  nodeId: string;
+  why: GuardFault | null;
+}
+
+export function onAgentUnheard(handler: (event: UnheardEvent) => void): Promise<UnlistenFn> {
+  return listen<UnheardEvent>("agent-unheard", (event) => handler(event.payload));
+}
+
+/** What was said of the terminals when the page loaded. */
+export const agentUnheardSnapshot = () => call<UnheardEvent[]>("agent_unheard_snapshot");
+
 /** The dialog a wait was on left the screen with no key typed (`@/agents/answeredDialogs`). */
 export const agentAnswered = (nodeId: string) => call<void>("agent_answered", { nodeId });
 

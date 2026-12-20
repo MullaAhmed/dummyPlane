@@ -75,7 +75,7 @@ const NO_SERVER: &str = "dummyPlane's local server did not start";
 const NOT_WRITTEN: &str = "its settings could not be written (see the log)";
 
 /// A Fleet or a Manager of a CLI that carries one: the server is up and everything its launch needs is written.
-fn fleet_when(server_running: bool, complete: bool) -> Result<(), String> {
+pub(crate) fn fleet_when(server_running: bool, complete: bool) -> Result<(), String> {
     if !server_running {
         return Err(NO_SERVER.to_string());
     }

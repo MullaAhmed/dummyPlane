@@ -407,6 +407,8 @@ pub struct AgentHooks {
     pub system_prompt: Option<PathBuf>,
     /// Claude: `--plugin-dir <folder>`, the project's own skills as a plugin of this session (`skills::session_plugin`).
     pub plugin_dir: Option<PathBuf>,
+    /// Claude: `--plugin-dir <folder>`, the app's own add-on, written at this start (`guard_addon`).
+    pub guard_dir: Option<PathBuf>,
     /// Codex: `-p <name>`, the profile with its role and dummyPlane's tools (`agents::codex_profile`).
     pub codex_profile: Option<String>,
     /// Codex: the MCP token, in the terminal's environment (`codex_profile::TOKEN_ENV`), never on its command line.
@@ -737,6 +739,7 @@ fn claude_node_flags(
         ("--mcp-config", &hooks.mcp_config),
         ("--append-system-prompt-file", &hooks.system_prompt),
         ("--plugin-dir", &hooks.plugin_dir),
+        ("--plugin-dir", &hooks.guard_dir),
     ];
     for (flag, path) in files {
         if let Some(path) = path {
@@ -1103,7 +1106,7 @@ fn manual_claude(
 
 /// The program `name` runs, by its full path, so the wrapper never calls itself.
 /// On Windows, a file a Windows shell starts: npm puts a shell script beside its `.cmd`.
-fn real_program(locate: Locate, name: &str) -> Option<PathBuf> {
+pub fn real_program(locate: Locate, name: &str) -> Option<PathBuf> {
     let found = locate(name)?;
     if !cfg!(windows) {
         return Some(found);
@@ -1230,6 +1233,15 @@ pub fn build_plan(
         interrupt: interrupt_sequence(spec.agent),
         watch_agents: spec.agent == Agent::Shell,
     })
+}
+
+/// A Claude starts with its settings file or not at all: its delete question is in it. The other CLIs guard their own
+/// way.
+pub fn guard_ready(agent: Agent, hooks: &AgentHooks, server_running: bool) -> Result<(), String> {
+    if agent != Agent::Claude {
+        return Ok(());
+    }
+    crate::agents::cli::fleet_when(server_running, hooks.claude_settings.is_some())
 }
 
 #[cfg(test)]
@@ -3759,6 +3771,41 @@ mod tests {
             );
         }
         std::fs::write(&out, serde_json::to_vec_pretty(&plans).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_claude_without_its_settings_file_does_not_start() {
+        let written = AgentHooks {
+            claude_settings: Some(PathBuf::from("n1.json")),
+            ..AgentHooks::default()
+        };
+        assert_eq!(guard_ready(Agent::Claude, &written, true), Ok(()));
+        for (hooks, server) in [(AgentHooks::default(), true), (written, false)] {
+            assert!(guard_ready(Agent::Claude, &hooks, server).is_err());
+            assert_eq!(guard_ready(Agent::Shell, &hooks, server), Ok(()));
+            assert_eq!(guard_ready(Agent::Codex, &hooks, server), Ok(()));
+        }
+    }
+
+    #[test]
+    fn a_claude_launch_takes_the_app_s_add_on_beside_the_project_s_skills() {
+        let hooks = AgentHooks {
+            plugin_dir: Some(PathBuf::from(r"C:\data\skills-plugin\n1")),
+            guard_dir: Some(PathBuf::from(r"C:\data\hooks\n1.guard")),
+            ..tooled()
+        };
+        let line = agent_command(
+            &spec(Agent::Claude, claude(ClaudeMode::Resume, "")),
+            ShellSyntax::PowerShell,
+            &hooks,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(
+            line.contains("skills-plugin") && line.contains("n1.guard"),
+            "{line}"
+        );
+        assert_eq!(line.matches("--plugin-dir").count(), 2, "{line}");
     }
 
     #[test]

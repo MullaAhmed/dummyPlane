@@ -3,7 +3,8 @@ import { appMessages } from "./messages";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { toast } from "sonner";
 import { loadAgentsPanel } from "@/agents/agentsPanelState";
-import { agentActivitySnapshot, onAgentActivity, onAgentBackground } from "@/ipc/activity";
+import { agentActivitySnapshot, agentUnheardSnapshot, onAgentActivity, onAgentBackground, onAgentUnheard } from "@/ipc/activity";
+import { setUnheard } from "@/store/agentUnheard";
 import { onAgentRam } from "@/ipc/agentRam";
 import { onAgentSubagents } from "@/ipc/mcp";
 import { onPtyExit, ptyList } from "@/ipc/pty";
@@ -98,6 +99,7 @@ export function boot(): Promise<void> {
       terminalStatusStore.getState().set(nodeId, { state: "exited", code: exitCode });
       agentActivityStore.getState().remove(nodeId);
       agentRamStore.getState().remove(nodeId);
+      setUnheard(nodeId, null);
       forgetPrompted(nodeId);
     });
     // What each agent holds in memory, for its header's chip: one sample for all of them.
@@ -105,6 +107,9 @@ export function boot(): Promise<void> {
     // Listened to before the snapshot: no change can fall between the two.
     await onAgentActivity((event) => agentActivityStore.getState().apply(event));
     installAnsweredDialogs();
+    // Claude terminals nothing is heard from say so on their card.
+    await onAgentUnheard(({ nodeId, why }) => setUnheard(nodeId, why));
+    for (const { nodeId, why } of (await agentUnheardSnapshot()) ?? []) setUnheard(nodeId, why);
     // The user's first prompt to an agent: its quick note stands beside it at once.
     await installQuickNoteSeed();
     await onAgentSubagents(({ nodeId, running }) => subagentsStore.getState().set(nodeId, running));
