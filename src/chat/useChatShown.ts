@@ -17,6 +17,7 @@ import { applyChoices, startWithout } from "@/engine/together/rechoose";
 import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
+import { withoutOf } from "@/nodes/without/WithoutLine";
 import { openBeside } from "./beside/besideStore";
 import { closeCards } from "./closeCards";
 import { chatMessages } from "./messages";
@@ -86,7 +87,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
       errors: chat.errors,
     };
   }, [chat, threadId, writes]);
-  return { name, link, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", turnLines: lines, refusal, ...modes, ...facts };
+  return { name, link, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
 }
 
 /** A stricter choice counts at once, whatever the engine still has; a looser one stands beside the one in force. */

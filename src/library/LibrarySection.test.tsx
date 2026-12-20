@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { fleetTypesStore } from "@/fleetTypes/store";
 import { errorToasts } from "@/lib/errorToast.testkit";
+import { showWhatWaits } from "@/nodes/without/waitingAsked";
 import { openSettings } from "@/settings/settingsStore";
 import { projectsStore } from "@/store/projects";
 import { approve, startWithout } from "./approve";
@@ -426,6 +427,27 @@ describe("what waits for the person", () => {
 
 describe("the approval of an item", () => {
   const PENDING = libraryItem("skill", "lint", { name: "Lint", content: "Run it", approval: "changed", fingerprint: "now" });
+
+  it("says when agents have it, beside the press and after it: one at work does not at once", async () => {
+    waiting = waitingFor(waits("lint"));
+    await render();
+    const later = "Chats have it from their next message, terminals from their next start";
+    expect(one("[data-library-waiting]")!.textContent).toContain(later);
+    await press("[data-library-waiting] [data-approve]");
+    expect(toast.success).toHaveBeenCalledWith("1 thing approved", { description: later });
+  });
+
+  it("is shown when an agent's line asks for it, read anew, over an item that was open", async () => {
+    waiting = waitingFor(waits("lint"));
+    await render();
+    await press('[data-library-row="shared:skill:lint"]');
+    expect(one("[data-library-waiting]")).toBeNull();
+    const reads = calls.filter(([cmd]) => cmd === "library_waiting").length;
+    await act(async () => showWhatWaits());
+    await tick();
+    expect(one("[data-library-waiting]")).not.toBeNull();
+    expect(calls.filter(([cmd]) => cmd === "library_waiting").length).toBe(reads + 1);
+  });
 
   it("comes under every text it is for, and is for that very version", async () => {
     library = [PENDING];
