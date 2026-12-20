@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use tauri::{AppHandle, Manager, State};
 
-use crate::agents::engine::{EngineInfo, EngineState, Launch};
+use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits};
 use crate::commands::agents::AgentState;
 
 /// The environment variable that points at an engine to run instead of the one in the data folder.
@@ -22,8 +22,16 @@ fn launch_of(app: &AppHandle) -> Result<Launch, String> {
         .ok_or("engine-failed: dummyPlane's tool server is not running")?;
     let app_exe = std::env::current_exe()
         .map_err(|err| format!("engine-failed: the app's own program is unknown: {err}"))?;
+    let installed_dir = app
+        .path()
+        .resource_dir()
+        .map_err(|err| format!("engine-failed: no program folder: {err}"))?
+        .join("engine");
     Ok(Launch {
         data_dir,
+        installed_dir,
+        leading_args: Vec::new(),
+        limits: Limits::default(),
         exe_override: std::env::var_os(EXE_VARIABLE).map(PathBuf::from),
         mcp_url,
         bridge_exe: bridge_next_to(&app_exe),

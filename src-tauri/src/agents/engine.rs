@@ -23,8 +23,6 @@ use crate::sync::lock;
 
 /// The engine answers its environment's description when it can take calls (about 4 s after its start).
 const READY_PATH: &str = "/.well-known/t3/environment";
-/// How long it has to answer, the first start on a fresh home included (it probes the providers).
-const READY_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long the engine's own command to issue a session token has.
 const TOKEN_TIMEOUT: Duration = Duration::from_secs(15);
 /// The settings file that lets the agents of the engine run dummyPlane's own tools without asking.
@@ -57,12 +55,36 @@ pub struct EnvVar {
     pub value: String,
 }
 
+/// How long a start waits, and for what.
+pub struct Limits {
+    /// For the engine to answer, the first start on a fresh home included (it probes the providers).
+    pub ready: Duration,
+    /// For another engine on the same home to leave: the one of a dummyPlane that is closing.
+    #[expect(dead_code, reason = "read once a held home is waited for")]
+    pub owner: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            ready: Duration::from_secs(60),
+            owner: Duration::from_secs(11),
+        }
+    }
+}
+
 /// What a start needs from the app.
 pub struct Launch {
-    /// The app's data folder: the engine's files live in `engine/` under it.
+    /// The app's data folder: the engine's home is in `engine/` under it.
     pub data_dir: PathBuf,
-    /// `DUMMYPLANE_ENGINE_EXE`, when set: the engine to run instead of the one in the data folder.
+    /// Where the installer put the engine.
+    #[expect(dead_code, reason = "read once the installer carries the engine")]
+    pub installed_dir: PathBuf,
+    /// `DUMMYPLANE_ENGINE_EXE`, when set: the engine to run instead of the installed one.
     pub exe_override: Option<PathBuf>,
+    /// What goes before the engine's own arguments: nothing, but for a stand-in in the tests.
+    pub leading_args: Vec<String>,
+    pub limits: Limits,
     /// dummyPlane's own MCP server (`HookServer::mcp_url`).
     pub mcp_url: String,
     /// The bridge program, next to the app's own.
@@ -201,6 +223,7 @@ fn launch_engine(launch: &Launch) -> Result<(Running, String), String> {
 
     let mut command = Command::new(&exe);
     command
+        .args(&launch.leading_args)
         .arg("serve")
         .arg("--base-dir")
         .arg(&home)
@@ -235,11 +258,11 @@ fn launch_engine(launch: &Launch) -> Result<(Running, String), String> {
         },
     };
     log::info!("engine started on port {port}");
-    if let Err(detail) = wait_ready(port, &mut running.child, READY_TIMEOUT) {
+    if let Err(detail) = wait_ready(port, &mut running.child, launch.limits.ready) {
         running.end();
         return Err(failed(format!("{detail}\n{}", log_tail(&log_path))));
     }
-    let token = match issue_token(&exe, &home) {
+    let token = match issue_token(&exe, &launch.leading_args, &home) {
         Ok(token) => token,
         Err(detail) => {
             running.end();
@@ -300,9 +323,10 @@ fn clean_env(command: &mut Command) {
         .env("DO_NOT_TRACK", "1");
 }
 
-fn issue_token(exe: &Path, home: &Path) -> Result<String, String> {
+fn issue_token(exe: &Path, leading: &[String], home: &Path) -> Result<String, String> {
     let mut command = Command::new(exe);
     command
+        .args(leading)
         .args(["auth", "session", "issue", "--base-dir"])
         .arg(home)
         .args(["--token-only", "--label", "dummyPlane"]);
@@ -404,7 +428,10 @@ mod tests {
     fn launch(dir: &Path) -> Launch {
         Launch {
             data_dir: dir.to_path_buf(),
+            installed_dir: dir.join("installed"),
             exe_override: None,
+            leading_args: Vec::new(),
+            limits: Limits::default(),
             mcp_url: "http://127.0.0.1:1/mcp".into(),
             bridge_exe: dir.join("dummyplane-mcp-bridge.exe"),
         }
@@ -461,13 +488,6 @@ mod tests {
             .unwrap_err();
         let looked = engine_exe(&launch(dir.path()));
         assert_eq!(error, format!("engine-missing: {}", looked.display()));
-        assert!(
-            looked.ends_with(Path::new("engine").join("t3").join(if cfg!(windows) {
-                "t3.exe"
-            } else {
-                "t3"
-            }))
-        );
         // The override is what is looked at, when set.
         let elsewhere = dir.path().join("elsewhere").join("t3.exe");
         let error = EngineState::default()
@@ -641,5 +661,364 @@ mod tests {
 
     fn port_of(url: &str) -> u16 {
         url.rsplit(':').next().unwrap().parse().unwrap()
+    }
+
+    // Cases ported from T3 Code v0.1.16, apps/desktop/src/backend/DesktopBackendManager.test.ts, DesktopHomeOwner.test.ts
+    // and DesktopBackendRecovery.test.ts, rewritten against this file.
+    // Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
+
+    /// The exit code of an engine whose home another one holds (seen on 0.1.16).
+    const OWNED: i32 = 78;
+
+    /// The stand-in engine: this test program run again as one of its own, told what to do by `stand-in.txt` in its
+    /// home. It answers as the engine does where a start looks, and needs neither the engine nor a provider.
+    #[test]
+    #[ignore = "a program the tests start, not a test"]
+    #[expect(
+        clippy::zombie_processes,
+        reason = "left to run: what ends it is tested"
+    )]
+    fn stand_in_engine() {
+        let args: Vec<String> = std::env::args().collect();
+        let after = |flag: &str| {
+            let at = args.iter().position(|arg| arg == flag)?;
+            args.get(at + 1).cloned()
+        };
+        let Some(home) = after("--base-dir").map(PathBuf::from) else {
+            return;
+        };
+        if args.iter().any(|arg| arg == "auth") {
+            println!("\nstand-in-token");
+            std::process::exit(0);
+        }
+        let plan = fs::read_to_string(home.join("stand-in.txt")).unwrap_or_default();
+        let told = |key: &str| plan.lines().find_map(|line| line.strip_prefix(key));
+        note_start(&home);
+        if home.join("held").exists() {
+            eprintln!("another engine owns this home");
+            std::process::exit(OWNED);
+        }
+        if let Some(code) = told("exit=") {
+            eprintln!("its last words");
+            std::process::exit(code.parse().unwrap());
+        }
+        if told("chatter").is_some() {
+            // A process of its own that listens and never stops writing.
+            let mut child = Command::new(std::env::current_exe().unwrap());
+            child
+                .args(stand_in_args("stand_in_chatter"))
+                .arg("--base-dir")
+                .arg(&home);
+            hide_window(&mut child).spawn().unwrap();
+        }
+        let ready_after =
+            Duration::from_millis(told("ready_after=").map_or(0, |ms| ms.parse().unwrap()));
+        let started = Instant::now();
+        let port: u16 = after("--port").unwrap().parse().unwrap();
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).unwrap();
+        loop {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 2048];
+            let read = stream.read(&mut request).unwrap_or(0);
+            let request = String::from_utf8_lossy(&request[..read]).into_owned();
+            let (status, body) = if request.starts_with("POST /api/auth/websocket-ticket") {
+                // A server that is not the one started here knows nothing of the token.
+                if told("stranger").is_some() {
+                    ("401 Unauthorized", "{}")
+                } else {
+                    ("200 OK", r#"{"ticket":"once"}"#)
+                }
+            } else if started.elapsed() < ready_after {
+                ("503 Service Unavailable", "{}")
+            } else {
+                ("200 OK", "{}")
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "a program the tests start, not a test"]
+    fn stand_in_chatter() {
+        let mut args = std::env::args()
+            .skip_while(|arg| arg != "--base-dir")
+            .skip(1);
+        let Some(home) = args.next() else {
+            return;
+        };
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        fs::write(Path::new(&home).join("chatter-port"), port.to_string()).unwrap();
+        loop {
+            println!("still writing");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// An app that starts the engine and dies without ending it.
+    #[test]
+    #[ignore = "a program the tests start, not a test"]
+    fn stand_in_app() {
+        let mut args = std::env::args()
+            .skip_while(|arg| arg != "--data-dir")
+            .skip(1);
+        let Some(dir) = args.next().map(PathBuf::from) else {
+            return;
+        };
+        let info = EngineState::default().start(&stand_in(&dir, "")).unwrap();
+        fs::write(dir.join("engine-port"), port_of(&info.url).to_string()).unwrap();
+        std::process::abort();
+    }
+
+    fn stand_in_args(name: &str) -> Vec<String> {
+        [
+            "--exact",
+            &format!("agents::engine::tests::{name}"),
+            "--ignored",
+            "--nocapture",
+            "--",
+        ]
+        .map(str::to_string)
+        .to_vec()
+    }
+
+    fn home_of(dir: &Path) -> PathBuf {
+        dir.join("engine").join("home")
+    }
+
+    /// A start of the stand-in, on a home that holds its plan.
+    fn stand_in(dir: &Path, plan: &str) -> Launch {
+        fs::create_dir_all(home_of(dir)).unwrap();
+        fs::write(home_of(dir).join("stand-in.txt"), plan).unwrap();
+        Launch {
+            exe_override: Some(std::env::current_exe().unwrap()),
+            leading_args: stand_in_args("stand_in_engine"),
+            limits: Limits {
+                ready: Duration::from_secs(30),
+                owner: Duration::from_secs(30),
+            },
+            ..launch(dir)
+        }
+    }
+
+    fn note_start(home: &Path) {
+        let mut starts = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(home.join("starts"))
+            .unwrap();
+        writeln!(starts, "{}", std::process::id()).unwrap();
+    }
+
+    fn starts(dir: &Path) -> usize {
+        fs::read_to_string(home_of(dir).join("starts")).map_or(0, |text| text.lines().count())
+    }
+
+    fn listens(port: u16) -> bool {
+        TcpStream::connect_timeout(
+            &SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
+            Duration::from_millis(500),
+        )
+        .is_ok()
+    }
+
+    fn within(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
+        let started = Instant::now();
+        while started.elapsed() < limit {
+            if done() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        done()
+    }
+
+    #[test]
+    fn an_engine_is_ready_only_when_the_one_started_here_answers() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        // Something answers on the port, but takes no token of this home: another server got there first.
+        let error = state
+            .start(&stand_in(dir.path(), "stranger"))
+            .expect_err("a stranger was taken for the engine");
+        assert!(error.starts_with("engine-failed:"), "{error}");
+        // Nothing of it is kept: the next start is a new one.
+        let info = state.start(&stand_in(dir.path(), "")).unwrap();
+        assert_eq!(info.token, "stand-in-token");
+        assert_eq!(starts(dir.path()), 2);
+        state.stop();
+    }
+
+    #[test]
+    fn an_engine_that_ends_while_it_starts_is_said_at_once_with_its_last_words() {
+        let dir = tempfile::tempdir().unwrap();
+        let started = Instant::now();
+        let error = EngineState::default()
+            .start(&stand_in(dir.path(), "exit=3"))
+            .unwrap_err();
+        assert!(error.starts_with("engine-failed:"), "{error}");
+        assert!(error.contains("its last words"), "{error}");
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "waited for an engine that had ended"
+        );
+    }
+
+    #[test]
+    fn a_slow_start_is_waited_for_and_one_that_never_answers_is_said_and_ended() {
+        // The first start on a fresh home took up to 45 s on a busy PC: a minute is too short.
+        assert!(Limits::default().ready >= Duration::from_secs(180));
+        let slow = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        let info = state
+            .start(&stand_in(slow.path(), "ready_after=1500"))
+            .unwrap();
+        assert!(listens(port_of(&info.url)));
+        state.stop();
+
+        let never = tempfile::tempdir().unwrap();
+        let launch = Launch {
+            limits: Limits {
+                ready: Duration::from_secs(2),
+                ..Limits::default()
+            },
+            ..stand_in(never.path(), "ready_after=600000\nchatter")
+        };
+        let error = EngineState::default().start(&launch).unwrap_err();
+        assert!(error.contains("no answer within 2 s"), "{error}");
+        let chatter = fs::read_to_string(home_of(never.path()).join("chatter-port"));
+        if let Ok(port) = chatter {
+            assert!(within(Duration::from_secs(5), || !listens(
+                port.parse().unwrap()
+            )));
+        }
+    }
+
+    #[test]
+    fn a_stop_ends_the_engine_and_all_it_started_though_they_still_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        let info = state.start(&stand_in(dir.path(), "chatter")).unwrap();
+        let port_file = home_of(dir.path()).join("chatter-port");
+        assert!(within(Duration::from_secs(20), || {
+            fs::read_to_string(&port_file).is_ok_and(|port| !port.is_empty())
+        }));
+        let chatter: u16 = fs::read_to_string(&port_file).unwrap().parse().unwrap();
+        assert!(listens(chatter));
+        state.stop();
+        // The stop returns once the engine is gone: an update may replace its files right after.
+        assert!(!listens(port_of(&info.url)));
+        assert!(within(Duration::from_secs(5), || !listens(chatter)));
+    }
+
+    #[test]
+    fn a_start_right_after_a_stop_gives_a_new_engine() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        let first = state.start(&stand_in(dir.path(), "")).unwrap();
+        assert_eq!(state.start(&stand_in(dir.path(), "")).unwrap(), first);
+        state.stop();
+        let second = state.start(&stand_in(dir.path(), "")).unwrap();
+        assert!(listens(port_of(&second.url)));
+        assert_eq!(starts(dir.path()), 2);
+        state.stop();
+    }
+
+    #[test]
+    fn a_stop_asked_while_the_engine_starts_is_not_lost() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        let launch = stand_in(dir.path(), "ready_after=3000\nchatter");
+        let port_file = home_of(dir.path()).join("chatter-port");
+        std::thread::scope(|scope| {
+            let starting = scope.spawn(|| state.start(&launch));
+            assert!(within(Duration::from_secs(20), || {
+                fs::read_to_string(&port_file).is_ok_and(|port| !port.is_empty())
+            }));
+            state.stop();
+            let ended = starting.join().unwrap();
+            assert!(
+                ended.is_err(),
+                "the engine runs on after the stop: {ended:?}"
+            );
+        });
+        let chatter: u16 = fs::read_to_string(&port_file).unwrap().parse().unwrap();
+        assert!(within(Duration::from_secs(5), || !listens(chatter)));
+    }
+
+    #[test]
+    fn a_home_held_by_a_closing_engine_is_waited_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let launch = stand_in(dir.path(), "");
+        let held = home_of(dir.path()).join("held");
+        fs::write(&held, "").unwrap();
+        let state = EngineState::default();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                within(Duration::from_secs(20), || starts(dir.path()) >= 1);
+                fs::remove_file(&held).unwrap();
+            });
+            let info = state.start(&launch).unwrap();
+            assert!(listens(port_of(&info.url)));
+        });
+        state.stop();
+    }
+
+    #[test]
+    fn a_home_another_engine_keeps_is_said_and_not_tried_for_ever() {
+        let dir = tempfile::tempdir().unwrap();
+        let launch = Launch {
+            limits: Limits {
+                owner: Duration::from_secs(1),
+                ..Limits::default()
+            },
+            ..stand_in(dir.path(), "")
+        };
+        fs::write(home_of(dir.path()).join("held"), "").unwrap();
+        let error = EngineState::default().start(&launch).unwrap_err();
+        assert_eq!(
+            error,
+            format!("engine-owned: {}", home_of(dir.path()).display())
+        );
+        let tried = starts(dir.path());
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(starts(dir.path()), tried);
+    }
+
+    /// T3's own case is for macOS and Linux, where a process outlives the one that started it: ours is not held there.
+    #[cfg(windows)]
+    #[test]
+    fn an_app_that_dies_takes_its_engine_with_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Command::new(std::env::current_exe().unwrap());
+        app.args(stand_in_args("stand_in_app"))
+            .arg("--data-dir")
+            .arg(dir.path())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let status = hide_window(&mut app).status().unwrap();
+        assert!(!status.success());
+        let port = fs::read_to_string(dir.path().join("engine-port")).unwrap();
+        assert!(within(Duration::from_secs(5), || !listens(
+            port.parse().unwrap()
+        )));
+    }
+
+    #[test]
+    fn the_engine_of_the_installer_is_the_one_that_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let launch = launch(dir.path());
+        let name = if cfg!(windows) { "t3.exe" } else { "t3" };
+        // Where a start without any engine says it looked, too.
+        assert_eq!(engine_exe(&launch), dir.path().join("installed").join(name));
+        // One left in the data folder by an earlier trial is not it.
+        let old = dir.path().join("engine").join("t3");
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join(name), "").unwrap();
+        assert_eq!(engine_exe(&launch), dir.path().join("installed").join(name));
     }
 }
