@@ -30,3 +30,6 @@ export class EngineCallError extends Error {
     this.cause = cause;
   }
 }
+
+/** A failure's own words, whatever was thrown: an `Error`, or the plain string a Tauri command rejects with. */
+export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));

@@ -100,7 +100,7 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
       <ChatHeader nodeId={nodeId} payload={payload} link={link} phase={phase} waiting={waiting} />
       {/* data-terminal-body: the Glass palette paints a terminal's ground here, its frame left clear (index.css). */}
       <div data-terminal-body="" className="relative flex min-h-0 flex-1 flex-col">
-        {link.state === "ready" ? (
+        {link.state === "ready" || link.state === "reconnecting" ? (
           <>
             <Conversation chat={chat} phase={phase} scrollRef={scrollRef} name={name} />
             {/* Out of the scrolling list, just above the field: rows arriving above can never move it under the pointer. */}
@@ -120,6 +120,7 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
 function headerWord(link: ChatLink, phase: ChatPhase, waiting: boolean): { label: string; tone: PillTone } {
   const t = engineMessages.states;
   if (link.state === "connecting") return { label: t.starting, tone: "starting" };
+  if (link.state === "reconnecting") return { label: t.reconnecting, tone: "starting" };
   if (link.state !== "ready") return { label: stateWords.failed, tone: "failed" };
   if (waiting) return { label: stateWords.waiting, tone: "waiting" };
   if (phase === "stopping") return { label: t.stopping, tone: "working" };
@@ -170,7 +171,7 @@ function ChatHeader(props: { nodeId: string; payload: TerminalPayload; link: Cha
 /** Before the chat can talk: the engine starting, missing, or failing. */
 function LinkState({ nodeId, payload, link }: { nodeId: string; payload: TerminalPayload; link: ChatLink }) {
   const t = useMessages(engineMessages);
-  if (link.state === "connecting" || link.state === "ready") {
+  if (link.state !== "missing" && link.state !== "error") {
     return (
       <div className="flex flex-1 items-center justify-center gap-2 text-(length:--text-ui) text-dp-text-2">
         <Loader2 aria-hidden className="size-3.5 motion-safe:animate-spin" />
@@ -180,7 +181,7 @@ function LinkState({ nodeId, payload, link }: { nodeId: string; payload: Termina
   }
   return (
     <div role="alert" className="flex flex-1 flex-col items-start justify-center gap-1.5 px-4 text-(length:--text-ui)">
-      <p className="font-medium text-dp-text">{link.state === "missing" ? t.missing.title : link.message === t.lost ? t.lost : t.failed}</p>
+      <p className="font-medium text-dp-text">{link.state === "missing" ? t.missing.title : t.failed}</p>
       {link.state === "missing" ? (
         <>
           <p className="text-dp-text-2">{t.missing.where}</p>
@@ -188,7 +189,7 @@ function LinkState({ nodeId, payload, link }: { nodeId: string; payload: Termina
           <p className="text-dp-text-2">{t.missing.how}</p>
         </>
       ) : (
-        link.message !== t.lost && <p className="max-w-full text-xs break-words text-dp-text-2">{link.message}</p>
+        <p className="max-w-full text-xs break-words text-dp-text-2">{link.message}</p>
       )}
       <Button type="button" size="sm" variant="outline" className="mt-1" onClick={() => retryChat(nodeId, payload)}>
         {t.retry}

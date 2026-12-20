@@ -5,6 +5,8 @@ import { emptyChat, type ChatState } from "./reducer";
 export type ChatLink =
   | { state: "connecting" }
   | { state: "ready" }
+  /** The engine was lost and is being reached again: the chat's words stay, and nothing can be sent for that moment. */
+  | { state: "reconnecting" }
   /** The engine is not where dummyPlane looks for it: `path`, from `engine_start`'s `engine-missing:` error. */
   | { state: "missing"; path: string }
   | { state: "error"; message: string };

@@ -27,10 +27,13 @@ export function approvalLine(approval: ChatApproval): string {
   return approval.prompt ? `${title}: ${approval.prompt.split(/\r?\n/)[0].slice(0, 160)}` : title;
 }
 
-/** The chat's status and activity: running while linked, working while a run is under way, waiting on an approval. */
+/**
+ * The chat's status and activity: running while linked, working while a run is under way, waiting on an approval. While
+ * it reconnects it keeps its last state: a short loss is no news, and the engine says what became of it right after.
+ */
 export function chatAgentState(link: ChatLink | undefined, chat: ChatState): ChatAgentState {
   if (!link || link.state === "connecting") return { status: null, activity: null };
-  if (link.state !== "ready") return { status: "stopped", activity: null };
+  if (link.state !== "ready" && link.state !== "reconnecting") return { status: "stopped", activity: null };
   const asked = pendingApprovals(chat)[0];
   if (asked) return { status: "running", activity: { activity: "waiting", message: approvalLine(asked) } };
   const phase = chatPhase(chat);

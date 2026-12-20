@@ -2,25 +2,32 @@ import { messages } from "@/i18n";
 import { engineBindChat, engineUnbindChat } from "@/ipc/engine";
 import type { TerminalPayload } from "@/nodes/types";
 import { chatAgentState, forgetChat, reflectChat } from "./agentState";
-import { chatOf, chatStore } from "./chatStore";
-import type { EngineCallError, EngineConnection, EngineStream } from "./connection";
-import { ensureEngine, ensureProject } from "./engine";
+import { chatOf, chatStore, type ChatLink } from "./chatStore";
+import { messageOf, type EngineCallError } from "./connection";
+import { ensureProject } from "./engine";
+import { followStream } from "./follow";
+import { engineLink } from "./link";
 import { engineMessages } from "./messages";
 import { activeRun, applyItem, emptyChat, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed } from "./reducer";
+import type { EngineLink } from "./supervisor";
 
 /**
  * Each chat's link to the engine, kept outside React like a terminal's xterm (`@/nodes/terminal/registry`): Excalidraw
  * unmounts a node on a workspace switch, and the chat's stream must not end with it. A chat lets its thread go only
- * when its node is closed (`closeChat`, from `disposeTerminal`).
+ * when its node is closed (`closeChat`, from `disposeTerminal`). The connection is the app's (`engineLink`), and a chat
+ * outlives it: when it is lost, the chat waits for the next one and follows its thread there.
  */
 interface Session {
   nodeId: string;
   threadId: string;
   model: string;
   cwd: string;
-  connection?: EngineConnection;
+  /** Known once the chat is set up: its project found, its thread bound to the node, its stream followed. */
   projectId?: string;
-  stream?: EngineStream;
+  /** It could talk at least once: a loss from then on reads as reconnecting. */
+  met: boolean;
+  unhear: () => void;
+  unfollow?: () => void;
   /** The launch of the thread under way: a message sent meanwhile waits for it, then is dispatched. */
   launching?: Promise<void>;
   /** Closed, or replaced by a retry: what is still under way for it changes nothing. */
@@ -28,9 +35,6 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>();
-
-/** Its words for a failure: the engine's own message, or what `engine_start` said. */
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
  * The engine has no such thread: what a subscribe to a chat not launched yet ends with, at once (measured on 0.1.16: an
@@ -74,15 +78,21 @@ function watchAgents() {
 export function openChat(nodeId: string, payload: TerminalPayload) {
   if (sessions.has(nodeId) || !payload.engine) return;
   watchAgents();
-  const session: Session = { nodeId, threadId: payload.engine.threadId, model: payload.engine.model, cwd: payload.cwd, over: false };
+  const session: Session = { nodeId, threadId: payload.engine.threadId, model: payload.engine.model, cwd: payload.cwd, over: false, met: false, unhear: () => undefined };
   sessions.set(nodeId, session);
-  void connect(session);
+  chatStore.getState().setLink(nodeId, { state: "connecting" });
+  session.unhear = engineLink.onChange((link) => hear(session, link));
+  const before = engineLink.link;
+  engineLink.want();
+  // Already under way, or held: nothing was told by `want`.
+  if (engineLink.link === before) hear(session, before);
 }
 
-/** Opens it again after a failure, from the start: the engine may have come since, or been started again. */
+/** Opens it again after a failure, from the start, and without waiting: the engine may have come since. */
 export function retryChat(nodeId: string, payload: TerminalPayload) {
   const session = sessions.get(nodeId);
   if (session) end(session);
+  engineLink.retryNow();
   openChat(nodeId, payload);
 }
 
@@ -93,9 +103,9 @@ export function retryChat(nodeId: string, payload: TerminalPayload) {
 export function closeChat(nodeId: string) {
   const session = sessions.get(nodeId);
   const run = activeRun(chatOf(nodeId));
-  if (session?.connection && run) {
-    void session.connection
-      .call("orchestration.dispatchCommand", { type: "run.interrupt", commandId: crypto.randomUUID(), threadId: session.threadId, runId: run.id })
+  if (session && run) {
+    void engineLink.connection
+      ?.call("orchestration.dispatchCommand", { type: "run.interrupt", commandId: crypto.randomUUID(), threadId: session.threadId, runId: run.id })
       .catch((error: unknown) => console.warn("closed chat's run not stopped", error));
   }
   if (session) end(session);
@@ -106,80 +116,94 @@ export function closeChat(nodeId: string) {
 
 function end(session: Session) {
   session.over = true;
-  session.stream?.cancel();
+  session.unhear();
+  session.unfollow?.();
   if (sessions.get(session.nodeId) === session) sessions.delete(session.nodeId);
 }
 
-async function connect(session: Session) {
-  const { setLink } = chatStore.getState();
-  setLink(session.nodeId, { state: "connecting" });
+/** What the app's link to the engine means for this chat. */
+function hear(session: Session, link: EngineLink) {
+  if (session.over) return;
+  const { setLink, links } = chatStore.getState();
+  if (link.phase === "connected") {
+    // Set up once: its stream takes the next connections up by itself, and says when the chat can talk again.
+    if (session.projectId === undefined) void setUp(session);
+  } else if (link.phase === "blocked") {
+    setLink(session.nodeId, blockedLink(link.error));
+  } else if (link.phase === "waiting" && link.error !== null) {
+    setLink(session.nodeId, { state: "error", message: link.error });
+  } else if (links[session.nodeId]?.state !== "error" && links[session.nodeId]?.state !== "missing") {
+    // A failure stays in view through the next tries, until one succeeds.
+    setLink(session.nodeId, { state: session.met ? "reconnecting" : "connecting" });
+  }
+}
+
+/** A failure no new try can mend, in the app's words where it has some. */
+function blockedLink(error: unknown): ChatLink {
+  const path = missingEnginePath(error);
+  if (path !== null) return { state: "missing", path };
+  const message = messageOf(error);
+  return { state: "error", message: message.startsWith("engine-owned:") ? messages(engineMessages).owned : message };
+}
+
+async function setUp(session: Session) {
+  const connection = engineLink.connection;
+  if (!connection) return;
+  /** Closed meanwhile, or lost: the next connection sets it up. */
+  const gone = () => session.over || engineLink.connection !== connection;
   try {
-    const connection = await ensureEngine();
-    if (session.over) return;
-    session.connection = connection;
-    // The engine stopped (or the app's socket did): the chat says so, and Retry starts it again with a new address and key.
-    connection.onClose(() => {
-      if (session.over || session.connection !== connection) return;
-      session.connection = undefined;
-      setLink(session.nodeId, { state: "error", message: messages(engineMessages).lost });
-    });
-    session.projectId = await ensureProject(connection, session.cwd);
-    if (session.over) return;
+    const projectId = await ensureProject(connection, session.cwd);
+    if (gone()) return;
     // Bound before the thread is launched: its first tool call already acts as this node.
     await engineBindChat(session.nodeId, session.threadId);
-    if (session.over) return;
-    // Ready once the engine said what it holds of the thread: a message sent before would launch a thread it has.
-    const failed = await subscribe(session, connection);
-    if (failed) throw failed;
-    // Lost meanwhile: its close already said so, and Ready must not cover it.
-    if (session.over || session.connection !== connection || connection.closed) return;
-    setLink(session.nodeId, { state: "ready" });
+    if (gone()) return;
+    session.projectId = projectId;
+    follow(session);
   } catch (error) {
-    if (session.over) return;
-    const path = missingEnginePath(error);
-    setLink(session.nodeId, path !== null ? { state: "missing", path } : { state: "error", message: messageOf(error) });
+    if (!gone()) chatStore.getState().setLink(session.nodeId, { state: "error", message: messageOf(error) });
   }
 }
 
 /**
- * Follows the thread; resolves at its first item, or once it failed before one. A thread the engine does not have yet
- * (a new chat) fails at once (`isMissingThread`): the chat stays empty, and its first message launches the thread, then
- * follows it again. Any other failure before the first item resolves with it, for the caller to say; after, it is said
- * in the chat.
+ * Follows the thread, on this connection and the next ones. The chat can talk once the engine said what it holds of the
+ * thread: a message sent before would launch a thread it has. A thread it does not have yet (a new chat) is refused at
+ * once (`isMissingThread`): the chat stays empty, and its first message launches the thread, then follows it again.
  */
-function subscribe(session: Session, connection: EngineConnection): Promise<unknown> {
-  session.stream?.cancel();
-  let heard = false;
-  let first: (failure: unknown) => void = () => undefined;
-  const firstHeard = new Promise<unknown>((resolve) => (first = resolve));
-  const stream = connection.stream("orchestration.subscribeThread", { threadId: session.threadId, acceptTextDeltas: true }, (item) => {
-    if (session.over || session.stream !== stream) return;
-    heard = true;
-    chatStore.getState().update(session.nodeId, (chat) => applyItem(chat, item));
-    first(null);
-  });
-  session.stream = stream;
-  stream.done.then(
-    () => first(null),
-    (error: unknown) => {
-      if (session.over || session.stream !== stream || connection.closed) return first(null);
-      session.stream = undefined;
-      const launched = chatOf(session.nodeId).launched;
-      if (!heard && !launched && isMissingThread(error)) return first(null);
-      if (!heard && !launched) return first(error);
-      // A thread launched from here that cannot be followed, or a stream that broke: the chat says so.
-      chatStore.getState().update(session.nodeId, (chat) => withError(chat, messageOf(error)));
-      first(null);
+function follow(session: Session) {
+  session.unfollow?.();
+  const { update, setLink } = chatStore.getState();
+  const { nodeId } = session;
+  const isReady = () => chatStore.getState().links[nodeId]?.state === "ready";
+  const ready = () => {
+    session.met = true;
+    if (!isReady()) setLink(nodeId, { state: "ready" });
+  };
+  /** Before the chat can talk the failure is its link's; after, it is said in the chat. */
+  const say = (error: unknown) => {
+    if (isReady()) update(nodeId, (chat) => withError(chat, messageOf(error)));
+    else setLink(nodeId, { state: "error", message: messageOf(error) });
+  };
+  session.unfollow = followStream(engineLink, {
+    tag: "orchestration.subscribeThread",
+    payload: () => ({ threadId: session.threadId, acceptTextDeltas: true }),
+    onValue: (item) => {
+      update(nodeId, (chat) => applyItem(chat, item));
+      ready();
     },
-  );
-  return firstHeard;
+    onRefused: (error) => {
+      if (!chatOf(nodeId).launched && isMissingThread(error)) ready();
+      else say(error);
+    },
+    onBroken: say,
+  });
 }
 
 /** The chat can talk: linked, and the engine said what it holds of the thread (before, a send would launch one it has). */
 const ready = (nodeId: string) => {
   const session = sessions.get(nodeId);
+  const { connection } = engineLink;
   if (chatStore.getState().links[nodeId]?.state !== "ready") return null;
-  return session?.connection && session.projectId ? { session, connection: session.connection, projectId: session.projectId } : null;
+  return session?.projectId && connection ? { session, connection, projectId: session.projectId } : null;
 };
 
 /** A thread's title in the engine: the first line of its first message, cut short. */
@@ -215,8 +239,8 @@ export async function sendChat(nodeId: string, text: string): Promise<boolean> {
         .then(() => {
           if (session.over) return;
           update(nodeId, withLaunched);
-          // The thread exists now: its stream, which failed before, has something to follow.
-          void subscribe(session, connection);
+          // The thread exists now: its stream, refused before, has something to follow.
+          follow(session);
         });
       session.launching = launching;
       try {

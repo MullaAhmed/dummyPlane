@@ -16,7 +16,7 @@ describe("a chat read as any agent", () => {
     expect(chatAgentState(undefined, emptyChat)).toEqual({ status: null, activity: null });
     expect(chatAgentState({ state: "connecting" }, emptyChat)).toEqual({ status: null, activity: null });
     expect(chatAgentState({ state: "missing", path: "C:/x" }, emptyChat)).toEqual({ status: "stopped", activity: null });
-    expect(chatAgentState({ state: "error", message: "The engine stopped" }, emptyChat)).toEqual({ status: "stopped", activity: null });
+    expect(chatAgentState({ state: "error", message: "no answer" }, emptyChat)).toEqual({ status: "stopped", activity: null });
   });
 
   it("runs while linked: idle at rest, working while a run is under way or being stopped", () => {
@@ -25,6 +25,11 @@ describe("a chat read as any agent", () => {
     expect(chatAgentState(READY, running).activity).toEqual({ activity: "working" });
     expect(chatAgentState(READY, withStopAsked(running, activeRun(running)!.id)).activity).toEqual({ activity: "working" });
     expect(chatAgentState(READY, STREAM.reduce(applyItem, emptyChat)).activity).toEqual({ activity: "idle" });
+  });
+
+  it("keeps its last state while the engine is being reached again", () => {
+    const running = upTo(139);
+    expect(chatAgentState({ state: "reconnecting" }, running)).toEqual(chatAgentState(READY, running));
   });
 
   it("waits while an approval is pending, saying what it asks", () => {

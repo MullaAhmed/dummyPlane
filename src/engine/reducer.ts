@@ -235,14 +235,20 @@ function withTurnItem(state: ChatState, item: Rec): ChatState {
     if (!text) return state;
     return upsert(state, id, (_previous, at) => ({ kind: "notice", id, type, text, status, run, at }));
   }
+  const title = str(item.title) ?? null;
+  const toolName = str(item.toolName);
+  const fileName = str(item.fileName);
+  const input = inputText(item.input);
+  // A step with no words to show: one of a newer engine's, say. No blank line for it.
+  if (!title && !toolName && !fileName && !input) return state;
   return upsert(state, id, (_previous, at) => ({
     kind: "tool",
     id,
     type,
-    title: str(item.title) ?? null,
-    ...(str(item.toolName) ? { toolName: str(item.toolName) } : {}),
-    ...(str(item.fileName) ? { fileName: str(item.fileName) } : {}),
-    ...(inputText(item.input) ? { input: inputText(item.input) } : {}),
+    title,
+    ...(toolName ? { toolName } : {}),
+    ...(fileName ? { fileName } : {}),
+    ...(input ? { input } : {}),
     status,
     run,
     at,

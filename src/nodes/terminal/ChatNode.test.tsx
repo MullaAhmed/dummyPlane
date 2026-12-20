@@ -157,11 +157,18 @@ describe("before the chat can talk", () => {
     expect(session.retryChat).toHaveBeenCalledWith(view.nodeId, expect.anything());
   });
 
-  it("says the engine stopped once, in one line, when its socket closed", async () => {
-    await mountChat({ link: { state: "error", message: "The engine stopped" } });
-    const alert = host!.querySelector('[role="alert"]')!;
-    expect(alert.textContent!.match(/The engine stopped/g)).toHaveLength(1);
-    expect(button("Retry")).toBeDefined();
+});
+
+describe("a chat that reconnects", () => {
+  it("keeps the conversation and what is written, says so in its header, and sends nothing meanwhile", async () => {
+    await mountChat({ link: { state: "reconnecting" }, chat: whole(), draft: "half a thought" });
+    expect(header()).toContain("Reconnecting");
+    expect(host!.textContent).toContain("hello.txt");
+    expect(host!.querySelector('[role="alert"]')).toBeNull();
+    expect(field()!.value).toBe("half a thought");
+    await act(async () => void field()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(session.sendChat).not.toHaveBeenCalled();
+    expect(field()!.value).toBe("half a thought");
   });
 });
 

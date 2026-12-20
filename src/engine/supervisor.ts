@@ -1,10 +1,10 @@
-import type { EngineConnection } from "./connection";
+import { messageOf, type EngineConnection } from "./connection";
 
 /** Where the link to the engine stands, for every chat of the app at once. */
 export type EngineLink =
   /** No chat wants the engine: nothing is tried. */
   | { phase: "off" }
-  /** An attempt is under way; `attempt` counts from 1 since the engine was last held. */
+  /** An attempt is under way. `attempt` counts the waits since the engine was last held, from 1. */
   | { phase: "connecting"; attempt: number }
   /** `generation` grows by one with each connection: a stream opened on an earlier one is over. */
   | { phase: "connected"; generation: number }
@@ -38,7 +38,124 @@ export interface SupervisorDeps {
   isBlocked: (error: unknown) => boolean;
 }
 
+const FIRST_WAIT = 250;
+const LONGEST_WAIT = 30_000;
+/** A connection held this long was a good one: the next loss waits the shortest time again. */
+const HELD = 30_000;
+
+/** The wait before the `count`th new try, from 1: 250 ms, doubled each time, 30 s at most. */
+export const waitBefore = (count: number) => Math.min(FIRST_WAIT * 2 ** (count - 1), LONGEST_WAIT);
+
 /** Keeps the app linked to the engine while a chat wants it. */
-export function superviseEngine(_deps: SupervisorDeps): EngineSupervisor {
-  throw new Error("superviseEngine is not written yet");
+export function superviseEngine(deps: SupervisorDeps): EngineSupervisor {
+  let link: EngineLink = { phase: "off" };
+  let connection: EngineConnection | null = null;
+  let listeners: ((link: EngineLink) => void)[] = [];
+  let generation = 0;
+  let waits = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let probed: EngineConnection | null = null;
+  /** The attempt under way: one that was let go (a release) changes nothing when it ends. */
+  let attempt: object | null = null;
+
+  const publish = (next: EngineLink) => {
+    link = next;
+    for (const listener of [...listeners]) listener(next);
+  };
+
+  /** The one timer is either the wait before a try, or the time a connection must hold to count as good. */
+  const after = (ms: number, what: () => void) => {
+    clearTimeout(timer);
+    timer = setTimeout(what, ms);
+  };
+
+  const wait = (error: string | null) => {
+    waits += 1;
+    after(waitBefore(waits), () => void connect());
+    publish({ phase: "waiting", attempt: waits, error });
+  };
+
+  const hold = (next: EngineConnection) => {
+    connection = next;
+    generation += 1;
+    after(HELD, () => (waits = 0));
+    next.onClose(() => {
+      // Let go of already: released, or replaced because it no longer answered.
+      if (connection !== next) return;
+      connection = null;
+      wait(null);
+    });
+    publish({ phase: "connected", generation });
+  };
+
+  async function connect(): Promise<void> {
+    clearTimeout(timer);
+    const mine = (attempt = {});
+    publish({ phase: "connecting", attempt: Math.max(waits, 1) });
+    let next: EngineConnection;
+    try {
+      next = await deps.connect();
+    } catch (error) {
+      if (attempt !== mine) return;
+      attempt = null;
+      if (deps.isBlocked(error)) publish({ phase: "blocked", error });
+      else wait(messageOf(error));
+      return;
+    }
+    if (attempt !== mine) return next.close();
+    attempt = null;
+    // Closed between its opening and here: its close went unheard.
+    if (next.closed) return wait(null);
+    hold(next);
+  }
+
+  return {
+    get link() {
+      return link;
+    },
+    get connection() {
+      return connection;
+    },
+    onChange(listener) {
+      listeners.push(listener);
+      return () => {
+        listeners = listeners.filter((one) => one !== listener);
+      };
+    },
+    want() {
+      if (link.phase === "off") void connect();
+    },
+    release() {
+      clearTimeout(timer);
+      attempt = null;
+      waits = 0;
+      const held = connection;
+      connection = null;
+      held?.close();
+      if (link.phase !== "off") publish({ phase: "off" });
+    },
+    retryNow() {
+      if (link.phase !== "waiting" && link.phase !== "blocked") return;
+      waits = 0;
+      void connect();
+    },
+    wake() {
+      if (link.phase === "waiting") return void connect();
+      const asked = connection;
+      if (!asked || probed === asked) return;
+      probed = asked;
+      deps.probe(asked).then(
+        () => {
+          if (probed === asked) probed = null;
+        },
+        () => {
+          if (probed === asked) probed = null;
+          if (connection !== asked) return;
+          connection = null;
+          asked.close();
+          void connect();
+        },
+      );
+    },
+  };
 }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TerminalPayload } from "@/nodes/types";
 import { EngineCallError, type EngineConnection, type EngineStream } from "./connection";
 import { activeRun, chatPhase, type ChatMessage } from "./reducer";
@@ -165,6 +165,9 @@ beforeEach(async () => {
   activities = await import("@/store/agentActivity");
 });
 
+// Each test's link is its own (a fresh module): let go, or it would go on reconnecting into the next test.
+afterEach(async () => (await import("./link")).engineLink.release());
+
 describe("openChat", () => {
   it("binds the chat to its thread before it subscribes to the thread", async () => {
     const connection = await opened();
@@ -205,7 +208,7 @@ describe("openChat", () => {
 
   it("says a subscribe that fails before any item for another reason: the link is an error, nothing is launched", async () => {
     const connection = await opened();
-    connection.streams[0].fail(new EngineCallError("database locked"));
+    connection.streams[0].fail(new EngineCallError("database locked", [{ _tag: "Fail", error: { message: "database locked" } }]));
     await vi.waitFor(() => expect(link()).toEqual({ state: "error", message: "database locked" }));
     expect(chat().launched).toBe(false);
   });
@@ -216,10 +219,26 @@ describe("openChat", () => {
     expect(session.isMissingThread(new Error("ProjectionStoreThreadNotFoundError"))).toBe(false);
   });
 
-  it("says a stream that breaks after its items in the chat", async () => {
+  it("takes up a stream that breaks after its items, and says it in the chat once it keeps breaking", async () => {
     const connection = await openedKnown();
-    connection.streams[0].fail(new Error("stream broke"));
-    await vi.waitFor(() => expect(chat().errors).toEqual(["stream broke"]));
+    for (const index of [0, 1, 2]) {
+      expect(chat().errors).toEqual([]);
+      connection.streams[index].fail(new Error("stream broke"));
+      await vi.waitFor(() => expect(connection.streams).toHaveLength(index + 2), 3000);
+    }
+    expect(chat().errors).toEqual(["stream broke"]);
+    expect(link()).toEqual({ state: "ready" });
+  });
+
+  it("says a stream that breaks from the first as the link's error, and is ready when it comes back", async () => {
+    const connection = await opened();
+    for (const index of [0, 1, 2]) {
+      expect(link()).toEqual({ state: "connecting" });
+      connection.streams[index].fail(new Error("cannot read the request"));
+      await vi.waitFor(() => expect(connection.streams).toHaveLength(index + 2), 3000);
+    }
+    expect(link()).toEqual({ state: "error", message: "cannot read the request" });
+    connection.streams[3].emit(SNAPSHOT);
     expect(link()).toEqual({ state: "ready" });
   });
 
@@ -261,23 +280,94 @@ describe("openChat", () => {
     expect(connection.streams).toHaveLength(0);
   });
 
-  it("sets the link to error when the engine's connection closes", async () => {
+  it("reconnects by itself when the engine's connection closes: the words stay, and the thread is followed again", async () => {
     const connection = await openedKnown();
+    connection.streams[0].emit(RUN_CREATED);
+    const before = chat();
+    const again = new FakeConnection();
+    mocks.ensureEngine.mockResolvedValue(again);
     connection.fireClose("The engine stopped");
-    expect(link()).toEqual({ state: "error", message: "The engine stopped" });
-    // The connection is gone: nothing is sent to it.
+    expect(link()).toEqual({ state: "reconnecting" });
+    expect(chat()).toBe(before);
+
+    await vi.waitFor(() => expect(again.streams).toHaveLength(1));
+    // Connected, but what the engine holds is not known yet: a message now could launch a thread it has.
+    expect(link()).toEqual({ state: "reconnecting" });
+    again.streams[0].emit(SNAPSHOT);
+    expect(link()).toEqual({ state: "ready" });
+    expect(chat().errors).toEqual([]);
+    // Bound once: the engine's new key acts as the same node.
+    expect(mocks.engineBindChat).toHaveBeenCalledTimes(1);
+    await session.sendChat("n1", "hello");
+    expect(again.dispatches("message.dispatch")).toEqual([expect.objectContaining({ text: "hello" })]);
+  });
+
+  it("sends nothing while it reconnects, and draws nothing: the text is the person's to send again", async () => {
+    const connection = await openedKnown();
+    mocks.ensureEngine.mockReturnValue(new Promise(() => undefined));
+    connection.fireClose();
     await expect(session.sendChat("n1", "hello")).resolves.toBe(false);
+    await expect(session.answerChat("n1", "r1", "accept")).resolves.toBe(false);
+    expect(userTexts()).toEqual([]);
     expect(connection.calls).toEqual([]);
   });
 
-  it("opens again from the start on retry", async () => {
-    mocks.ensureEngine.mockRejectedValueOnce(new Error("engine-failed: boom"));
+  it("opens a new chat again after a loss, its thread still not launched", async () => {
+    const connection = await openedNew();
+    const again = new FakeConnection();
+    mocks.ensureEngine.mockResolvedValue(again);
+    connection.fireClose();
+    await vi.waitFor(() => expect(again.streams).toHaveLength(1));
+    again.streams[0].fail(NO_SUCH_THREAD);
+    await vi.waitFor(() => expect(link()).toEqual({ state: "ready" }));
+    await session.sendChat("n1", "hello");
+    expect(again.launches()).toHaveLength(1);
+  });
+
+  it("sets up a chat lost while it was being set up, on the next connection", async () => {
+    const connection = new FakeConnection();
+    mocks.ensureEngine.mockResolvedValue(connection);
+    mocks.ensureProject.mockReturnValueOnce(new Promise((_, reject) => connection.onClose(() => reject(new Error("closed")))));
     session.openChat("n1", PAYLOAD);
-    await vi.waitFor(() => expect(link()?.state).toBe("error"));
+    await vi.waitFor(() => expect(mocks.ensureProject).toHaveBeenCalledTimes(1));
+    const again = new FakeConnection();
+    mocks.ensureEngine.mockResolvedValue(again);
+    connection.fireClose();
+    await vi.waitFor(() => expect(again.streams).toHaveLength(1));
+    expect(link()?.state).not.toBe("error");
+    expect(mocks.engineBindChat).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why the engine will not start, and is ready without a click once it does", async () => {
+    mocks.ensureEngine.mockRejectedValueOnce(new Error("engine-failed: boom"));
+    const connection = new FakeConnection();
+    mocks.ensureEngine.mockResolvedValue(connection);
+    const seen: (string | undefined)[] = [];
+    store.chatStore.subscribe((state) => seen.push(state.links.n1?.state));
+    session.openChat("n1", PAYLOAD);
+    await vi.waitFor(() => expect(connection.streams).toHaveLength(1));
+    connection.streams[0].emit(SNAPSHOT);
+    // The error stays in view through the next try: no flicker back to Starting.
+    expect(seen.filter((state, at) => state !== seen[at - 1])).toEqual(["connecting", "error", "ready"]);
+  });
+
+  it("says in words that another dummyPlane holds the engine, and waits for Retry", async () => {
+    mocks.ensureEngine.mockRejectedValue(new Error("engine-owned: C:/data/engine/home"));
+    session.openChat("n1", PAYLOAD);
+    await vi.waitFor(() => expect(link()).toEqual({ state: "error", message: "Another dummyPlane is using the engine. Close it, then retry" }));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(mocks.ensureEngine).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens again from the start on retry", async () => {
+    mocks.ensureEngine.mockRejectedValueOnce(new Error("engine-missing: C:/x/t3.exe"));
+    session.openChat("n1", PAYLOAD);
+    await vi.waitFor(() => expect(link()?.state).toBe("missing"));
 
     const connection = new FakeConnection();
     mocks.ensureEngine.mockResolvedValue(connection);
     session.retryChat("n1", PAYLOAD);
+    expect(link()).toEqual({ state: "connecting" });
     await vi.waitFor(() => expect(connection.streams).toHaveLength(1));
     connection.streams[0].emit(SNAPSHOT);
     await vi.waitFor(() => expect(link()).toEqual({ state: "ready" }));
@@ -622,14 +712,18 @@ describe("the chat as an agent of the app", () => {
     expect(activityOf()?.message).toBeUndefined();
   });
 
-  it("reads stopped, with no activity, when the engine's connection closes", async () => {
+  it("keeps its last state through a short loss, and reads stopped once the engine cannot be reached", async () => {
     const connection = await openedKnown();
     connection.streams[0].emit(RUN_CREATED);
     await vi.waitFor(() => expect(activityOf()).toMatchObject({ activity: "working" }));
+    const held = activityOf();
 
+    mocks.ensureEngine.mockRejectedValue(new Error("engine-failed: port in use"));
     connection.fireClose();
+    expect(status()).toEqual({ state: "running" });
+    expect(activityOf()).toBe(held);
 
-    expect(status()).toEqual({ state: "stopped" });
+    await vi.waitFor(() => expect(status()).toEqual({ state: "stopped" }));
     expect(activityOf()).toBeUndefined();
   });
 
@@ -641,9 +735,9 @@ describe("the chat as an agent of the app", () => {
   });
 
   it("is running again once Retry reaches the engine", async () => {
-    const connection = await openedKnown();
-    connection.fireClose();
-    expect(status()).toEqual({ state: "stopped" });
+    mocks.ensureEngine.mockRejectedValue(new Error("engine-missing: C:/x/t3.exe"));
+    session.openChat("n1", PAYLOAD);
+    await vi.waitFor(() => expect(status()).toEqual({ state: "stopped" }));
 
     const again = new FakeConnection();
     mocks.ensureEngine.mockResolvedValue(again);

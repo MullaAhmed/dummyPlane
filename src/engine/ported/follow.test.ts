@@ -108,6 +108,20 @@ describe("a stream that outlives its connection", () => {
     expect(connections[1].streams).toHaveLength(1);
   });
 
+  // Ours, not T3's: a request the engine cannot read is a `Die` too, and never mends.
+  it("says it once when it keeps breaking, and goes on trying", async () => {
+    const onBroken = vi.fn();
+    const { connections } = await follow({ onBroken });
+    for (const [index, delay] of [250, 500, 1_000, 2_000].entries()) {
+      expect(onBroken).toHaveBeenCalledTimes(index < 3 ? 0 : 1);
+      connections[0].streams[index].end(BROKEN);
+      await vi.advanceTimersByTimeAsync(delay);
+    }
+    expect(onBroken).toHaveBeenCalledTimes(1);
+    expect(onBroken.mock.calls[0][0]).toMatchObject({ cause: BROKEN });
+    expect(connections[0].streams).toHaveLength(5);
+  });
+
   it("opens again when the engine ends it with nothing wrong", async () => {
     const { connections } = await follow();
     connections[0].streams[0].end();

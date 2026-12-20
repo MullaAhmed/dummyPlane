@@ -21,8 +21,8 @@ export const engineMessages = defineMessages({
     how: "Put the engine there, then retry",
   },
   failed: "The chat could not reach the engine",
-  /** The engine's socket closed while the chat was open. */
-  lost: "The engine stopped",
+  /** The engine runs once on a PC's data: another dummyPlane has it (`engine-owned:`). */
+  owned: "Another dummyPlane is using the engine. Close it, then retry",
   retry: "Retry",
   empty: "Ask for anything. The agent works in this folder, and asks before it changes a file or runs a command.",
   field: (name: string) => `Message to ${name}`,
@@ -34,6 +34,8 @@ export const engineMessages = defineMessages({
   runFailed: "The run failed",
   states: {
     starting: "Starting",
+    /** The engine was lost while the chat was open, and is being reached again. */
+    reconnecting: "Reconnecting",
     stopping: "Stopping",
   },
   approval: {
