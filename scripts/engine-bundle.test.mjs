@@ -19,7 +19,18 @@ describe("the engine the app fetches", () => {
     }
   });
 
-  // Tauri bundles every program of the crate beside the app (seen in the NSIS script of a build, 2026-12-20).
+  // Nobody hosts or uploads a copy: it comes from its makers' own release, never with the installer.
+  it("comes from its makers alone, never in the installer", () => {
+    expect(engine.from).toMatch(/^https:\/\/github\.com\/pingdotgg\/t3code\//);
+    for (const path of ["src-tauri/tauri.conf.json", "src-tauri/tauri.macos.conf.json"]) {
+      const { bundle } = JSON.parse(read(path));
+      expect(bundle.resources, path).toBeUndefined();
+      expect(bundle.externalBin, path).toBeUndefined();
+    }
+  });
+
+  // Tauri bundles every program of the crate beside the app: seen in the NSIS script of a build, and read in the Mac
+  // bundler's source (`copy_binaries_to_bundle`, tauri-cli 2.12.4), where each is signed too. Not tried on a Mac.
   it("has its tool bridge beside the app: a program of the app's own crate", () => {
     expect(read("src-tauri/src/bin/dummyplane-mcp-bridge.rs")).toContain("fn main()");
     expect(read("src-tauri/Cargo.toml")).not.toMatch(/^autobins\s*=\s*false/m);
