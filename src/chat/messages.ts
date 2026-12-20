@@ -179,6 +179,21 @@ export const chatMessages = defineMessages({
     gone: "This chat was deleted",
     close: "Close the card",
   },
+  /** The chats' database stops the engine: gone, empty or damaged. Every chat waits on the person's answer. */
+  damaged: {
+    title: "Could not read your chats",
+    copy: "Their database is damaged or gone. There is a copy of it, without what was said since.",
+    noCopy: "Their database is damaged or gone, and there is no copy of it",
+    aside: "Nothing is deleted: what was there is put aside",
+    bring: (when: string) => `Bring back the copy from ${when}`,
+    bringFailed: "Could not bring that copy back",
+    begin: "Begin with no chats",
+    beginAsk: "Begin with no chats?",
+    beginCopy: (when: string) => `Your chats leave the app, those of the copy from ${when} too. Their database and its copies are put aside, not deleted.`,
+    beginNone: "Your chats leave the app. Their database is put aside, not deleted.",
+    beginFailed: "Could not begin with no chats",
+    cancel: "Cancel",
+  },
   /** What stands beside the conversation in the chat view: its button, and its head. */
   beside: {
     changes: "Changes",

@@ -4,6 +4,7 @@ import { Figures } from "@/components/Figures";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
+import { UnlessDamaged } from "./Damaged";
 import { chatMessages } from "./messages";
 import type { ChatShown } from "./shown";
 
@@ -14,7 +15,15 @@ import type { ChatShown } from "./shown";
 export const talks = (link: ChatShown["link"]): boolean => link.state === "ready" || link.state === "reconnecting" || link.state === "removed";
 
 /** Before the chat can talk: the engine on its way to this PC, being checked, starting, missing, or out of reach; or the chat deleted. */
-export function ChatLinkPane({ link, retry, close }: { link: ChatShown["link"]; retry: () => void; close: () => void }) {
+export function ChatLinkPane(props: { link: ChatShown["link"]; retry: () => void; close: () => void }) {
+  return (
+    <UnlessDamaged>
+      <LinkPane {...props} />
+    </UnlessDamaged>
+  );
+}
+
+function LinkPane({ link, retry, close }: { link: ChatShown["link"]; retry: () => void; close: () => void }) {
   const t = useMessages(chatMessages).link;
   const action = { label: t.retry, onClick: retry };
   switch (link.state) {
