@@ -55,8 +55,10 @@ pub struct Waiting {
     pub ask: bool,
     /// The app could not read its own approvals: nothing but what was approved since it started counts.
     pub fault: bool,
-    /// Whether the subfolders' skills were looked for.
+    /// Whether the subfolders' skills were looked for, all of them.
     pub subfolders: bool,
+    /// They were not, as git did not say which there are (`Setup::unanswered`): there may be some nobody was asked about.
+    pub unanswered: bool,
 }
 
 /// What waits in `folder`, and the whole look it comes from.
@@ -90,6 +92,7 @@ fn compare(setup: &Setup, known: &Known, read: bool, program: Option<Program>) -
         waits,
         fault: !read,
         subfolders: setup.subfolders,
+        unanswered: setup.unanswered,
     }
 }
 

@@ -210,6 +210,8 @@ export interface SetupWaiting {
   fault: boolean;
   /** Whether the skills of subfolders were looked for; false outside a repository, or when git did not answer. */
   subfolders: boolean;
+  /** They were not, as git gave no answer: there may be some nobody was asked about. False outside a repository. */
+  unanswered?: boolean;
 }
 
 /** One file or setting of a thing that waits, as it was approved and as it is. */

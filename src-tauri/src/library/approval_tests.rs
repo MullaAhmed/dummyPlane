@@ -1270,7 +1270,7 @@ fn the_interface_gets_what_waits_as_it_expects_it() {
             "held": null, "change": "new", "declined": false,
             "files": [{ "path": ".claude/hooks/a.mjs", "change": "new" }],
         }],
-        "ask": true, "fault": false, "subfolders": true,
+        "ask": true, "fault": false, "subfolders": true, "unanswered": false,
     });
     assert_eq!(serde_json::to_value(&now).unwrap(), expected);
     let said = serde_json::to_value(pc.decide(&[], Decision::Approve)).unwrap();
