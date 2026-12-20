@@ -172,7 +172,7 @@ describe("openChat", () => {
   it("binds the chat to its thread before it subscribes to the thread", async () => {
     const connection = await opened();
 
-    expect(mocks.engineBindChat).toHaveBeenCalledExactlyOnceWith("n1", "t1");
+    expect(mocks.engineBindChat).toHaveBeenCalledExactlyOnceWith("n1", "t1", "C:/Work/App");
     expect(order).toEqual(["bind", "subscribe"]);
     expect(mocks.ensureProject).toHaveBeenCalledExactlyOnceWith(connection, "C:/Work/App");
     expect(connection.streams[0].tag).toBe("orchestration.subscribeThread");

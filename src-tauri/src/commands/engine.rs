@@ -37,9 +37,9 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         .path()
         .app_data_dir()
         .map_err(|err| format!("engine-failed: no data folder: {err}"))?;
-    let mcp_url = app
+    let (mcp_url, guard_url) = app
         .try_state::<AgentState>()
-        .and_then(|state| state.mcp_url())
+        .and_then(|state| Some((state.mcp_url()?, state.chat_guard_url()?)))
         .ok_or("engine-failed: dummyPlane's tool server is not running")?;
     let app_exe = std::env::current_exe()
         .map_err(|err| format!("engine-failed: the app's own program is unknown: {err}"))?;
@@ -57,6 +57,7 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         limits: Limits::default(),
         exe_override,
         mcp_url,
+        guard_url,
         bridge_exe: bridge_next_to(&app_exe),
     })
 }
@@ -105,10 +106,15 @@ pub async fn engine_get(app: AppHandle, told: Channel<Progress>) -> Result<(), S
     .map_err(|err| format!("engine-failed: {err}"))?
 }
 
-/// From now on, a tool call of the chat `thread_id` acts as `node_id`.
+/// From now on, a tool call of the chat `thread_id` acts as `node_id`, and its commands are judged against `folder`.
 #[tauri::command]
-pub fn engine_bind_chat(engine: State<'_, EngineState>, node_id: String, thread_id: String) {
-    engine.bind_chat(&node_id, &thread_id);
+pub fn engine_bind_chat(
+    engine: State<'_, EngineState>,
+    node_id: String,
+    thread_id: String,
+    folder: String,
+) {
+    engine.bind_chat(&node_id, &thread_id, &folder);
 }
 
 /// The node shows no chat any more.
