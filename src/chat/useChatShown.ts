@@ -6,11 +6,14 @@ import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
 import { answerChat, discardUnsent, retryChat, sendAgain, sendDraft, stopChat } from "@/engine/chatSession";
 import { chatStore, useChat, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
 import { feedInput, rewindable, stepFailed, waitingOn } from "@/engine/chatView";
+import { turnsOf } from "@/engine/code/changes";
 import { feedOf, type FeedRow } from "@/engine/feed";
 import { chatPhase, pendingApprovals, queuedMessages, type ChatState } from "@/engine/reducer";
 import type { TerminalPayload } from "@/nodes/types";
+import { openBeside } from "./beside/besideStore";
 import { closeCards } from "./closeCards";
 import type { ChatActions, ChatShown, RequestOutcome, ShownApproval } from "./shown";
+import { turnLines } from "./turnLines";
 
 /** How a request ended: one let go unanswered (its run stopped) is neither allowed nor denied. */
 export function requestOutcome(chat: ChatState, requestId: string): RequestOutcome {
@@ -44,6 +47,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   // The rows of the last reading: a row nothing changed in stays the same object, and is not drawn again.
   const before = useRef<readonly FeedRow[]>([]);
   const rows = useMemo(() => (before.current = feedOf(feedInput(chat), before.current)), [chat]);
+  const lines = useMemo(() => turnLines(rows, turnsOf(chat)), [rows, chat]);
   const threadId = payload.engine?.threadId ?? "";
   const writes = draft.trim() !== "" || files.length > 0;
   const read = useMemo(() => {
@@ -63,7 +67,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
       errors: chat.errors,
     };
   }, [chat, threadId, writes]);
-  return { name, link, folder: payload.cwd, rows, draft, files, model: payload.engine?.model ?? "", ...read };
+  return { name, link, folder: payload.cwd, rows, draft, files, model: payload.engine?.model ?? "", turnLines: lines, ...read };
 }
 
 /** What the chat's parts ask for, sent to the engine. The same object for as long as the chat's node and payload are. */
@@ -90,6 +94,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
         return done;
       },
       openStep: (stepId) => showStep(nodeId, stepId),
+      openTurn: (turn) => openBeside(nodeId, "changes", turn),
       retry: () => retryChat(nodeId, payload),
       close: () => closeCards([nodeId]),
       queue: {

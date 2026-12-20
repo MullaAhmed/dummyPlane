@@ -149,6 +149,8 @@ function Conversation({ shown, actions, scrollRef, roomy }: Required<Pick<ChatBo
                 stepFailed={shown.stepFailed}
                 canGoBack={shown.canGoBack}
                 openStep={actions.openStep}
+                turnLines={shown.turnLines}
+                openTurn={actions.openTurn}
                 sendAgain={actions.sendAgain}
                 discard={actions.discard}
                 goBack={actions.goBack}
