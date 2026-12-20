@@ -50,11 +50,79 @@ export interface ListChat {
   delegatedFrom: string | null;
 }
 
-export function readChat(_raw: Readonly<Record<string, unknown>>): ListChat | null {
-  throw new Error("readChat is not written yet");
+type Raw = Readonly<Record<string, unknown>>;
+const rec = (value: unknown): Raw | undefined => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Raw) : undefined);
+const str = (value: unknown): string | null => (typeof value === "string" ? value : null);
+const num = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+const records = (value: unknown): Raw[] => (Array.isArray(value) ? value.map(rec).filter((one): one is Raw => one !== undefined) : []);
+
+/** Work the agent waits for. A command or a monitor it left running (a dev server) holds nothing unless marked. */
+const holds = (task: Raw) => task.awaited === true || task.kind === "subagent" || task.kind === "background_task";
+
+function readOpens(value: unknown): ListChat["opens"] {
+  const opens = rec(value);
+  if (!opens) return null;
+  const picks = records(opens.picks).map((pick) => ({ query: str(pick.query) ?? "", at: num(pick.at) }));
+  return { openedAt: num(opens.openedAt), score: num(opens.score), picks };
 }
 
+export function readChat(raw: Raw): ListChat | null {
+  const id = str(raw.id);
+  if (!id) return null;
+  const status = str(raw.status) ?? "idle";
+  const lineage = rec(raw.lineage);
+  const request = rec(raw.pendingRuntimeRequest);
+  const group = rec(raw.group);
+  const tasks = records(raw.pendingBackgroundTasks);
+  const asked = tasks.filter((task) => task.needsUserAction === true).map((task) => str(task.needsUserActionAt) ?? "");
+  return {
+    id,
+    projectId: str(raw.projectId) ?? "",
+    title: str(raw.title) ?? "",
+    branch: str(raw.branch),
+    status: str(raw.activityRunStatus) ?? status,
+    createdAt: str(raw.createdAt) ?? "",
+    updatedAt: str(raw.updatedAt) ?? "",
+    latestRunId: str(raw.latestRunId),
+    runRequestedAt: str(raw.latestRunRequestedAt),
+    runStartedAt: str(raw.latestRunStartedAt),
+    runCompletedAt: str(raw.latestRunCompletedAt),
+    userWroteAt: str(raw.latestUserAuthoredMessageAt),
+    messagedAt: str(raw.latestUserMessageAt),
+    request: request ? { kind: str(request.kind) ?? "", createdAt: str(request.createdAt), blocking: request.blocking !== false } : null,
+    held: status !== "failed" && tasks.some(holds),
+    askedAt: asked.sort().pop() ?? null,
+    lastVisitedAt: str(raw.lastVisitedAt),
+    opens: readOpens(raw.opens),
+    pinnedAt: str(raw.pinnedAt),
+    pinOrderKey: str(raw.pinOrderKey),
+    activeOrderKey: str(raw.activeOrderKey),
+    activeOrderAt: str(raw.activeOrderAt),
+    settled: raw.settledOverride === "settled",
+    settledAt: str(raw.settledAt),
+    unsettledAt: str(raw.unsettledAt),
+    snoozedAt: str(raw.snoozedAt),
+    snoozedUntil: str(raw.snoozedUntil),
+    autoSettle: str(raw.autoSettleDisabledAt) === null,
+    archivedAt: str(raw.archivedAt),
+    deletedAt: str(raw.deletedAt),
+    tags: Array.isArray(raw.tags) ? raw.tags.filter((tag): tag is string => typeof tag === "string") : [],
+    group: group && str(group.id) ? { id: str(group.id) ?? "", name: str(group.name) ?? "" } : null,
+    parentId: str(lineage?.parentThreadId),
+    inside: lineage?.relationshipToParent === "subagent" || lineage?.sideChat === true || lineage?.workflowStep === true,
+    delegatedFrom: str(rec(raw.delegatedFrom)?.threadId),
+  };
+}
+
+const read = new WeakMap<Raw, ListChat | null>();
+
 /** A row that did not change keeps its object. */
-export function chatsOf(_records: Readonly<Record<string, Readonly<Record<string, unknown>>>>): Record<string, ListChat> {
-  throw new Error("chatsOf is not written yet");
+export function chatsOf(rows: Readonly<Record<string, Raw>>): Record<string, ListChat> {
+  const chats: Record<string, ListChat> = {};
+  for (const raw of Object.values(rows)) {
+    let chat = read.get(raw);
+    if (chat === undefined) read.set(raw, (chat = readChat(raw)));
+    if (chat) chats[chat.id] = chat;
+  }
+  return chats;
 }
