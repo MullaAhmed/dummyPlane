@@ -155,8 +155,11 @@ export async function moveTo(connection: EngineConnection, nodeId: string, insta
     // The engine moves no chat off an instance it does not have (tried): the old one stands in for the move.
     const gone = await standIn(connection, held, instance);
     const selection = modelSelection(engine.model, instance, engine.effort);
-    await connection.call("orchestration.dispatchCommand", { type: "provider.switch", commandId: crypto.randomUUID(), threadId: engine.threadId, modelSelection: selection });
-    await gone();
+    try {
+      await connection.call("orchestration.dispatchCommand", { type: "provider.switch", commandId: crypto.randomUUID(), threadId: engine.threadId, modelSelection: selection });
+    } finally {
+      await gone();
+    }
   }
   const now = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
   if (now && now.instance !== instance) nodesStore.getState().update(nodeId, { engine: { ...now, instance } });

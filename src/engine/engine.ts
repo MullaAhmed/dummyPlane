@@ -150,7 +150,10 @@ export function forgetKit(connection: EngineConnection, instanceId: string | und
  */
 export async function standIn(connection: EngineConnection, gone: string, like: string): Promise<() => Promise<void>> {
   const launchArgs = registered.get(connection)?.get(like);
-  if (!gone.startsWith("dp-") || registered.get(connection)?.has(gone) || launchArgs === undefined) return () => Promise.resolve();
+  if (!gone.startsWith("dp-") || launchArgs === undefined) return () => Promise.resolve();
+  // The engine's own list, not this connection's: an instance it has may have chats at work, which a change would close.
+  const held = await inTime(connection.call<{ providerInstances?: Record<string, unknown> }>("server.getSettings", {}));
+  if (held.providerInstances?.[gone]) return () => Promise.resolve();
   await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: claudeInstance(gone, launchArgs) }));
   return async () => {
     await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: { operation: "remove", instanceId: gone } }));
@@ -207,7 +210,6 @@ async function sweepKits(connection: EngineConnection, kits: readonly string[]) 
   for (const instanceId of unused) await connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: { operation: "remove", instanceId } });
   // A kit no thread is on goes with its files.
   if (kits.some((id) => !used.has(id))) await engineSweepKits([...used]);
-  await engineSweepKits([...used]);
 }
 
 /**
@@ -227,7 +229,8 @@ export function launchArg(value: string): string {
  * after each turn (nothing shows it, and it uses the subscription), no agent has the engine's browser until the person
  * turns it on for a project (its tools ask nobody: seen to read a local page, send a file of this PC and read a
  * signed-in page), no agent reports to the engine's makers, and the engine removes no worktree by itself (the app's own
- * page does, at the person's click). dummyPlane's tools reach every chat through the stdio bridge, and its chats start
+ * page does, at the person's click), and a chat begun past dummyPlane asks (the engine's own default is full access; ours
+ * name their mode themselves). dummyPlane's tools reach every chat through the stdio bridge, and its chats start
  * with the settings file that lets those tools run unasked. The bridge's key is marked sensitive: the engine keeps it
  * out of what it shows.
  */
@@ -240,6 +243,7 @@ export function engineSettings(info: EngineInfo) {
       enableAgentBrowserAccess: false,
       agentFeedback: { mode: "off" },
       worktreeCleanup: { mode: "off" },
+      defaultRuntimeMode: "approval-required",
       mcpServers: {
         dummyplane: {
           enabled: true,

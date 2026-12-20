@@ -110,6 +110,7 @@ describe("engineSettings", () => {
         enableAgentBrowserAccess: false,
         agentFeedback: { mode: "off" },
         worktreeCleanup: { mode: "off" },
+        defaultRuntimeMode: "approval-required",
         mcpServers: {
           dummyplane: {
             enabled: true,
@@ -263,6 +264,18 @@ describe("kits", () => {
     expect(mocks.engineWriteKit.mock.calls.map(([id]) => id)).toEqual(["dp-1", "dp-2"]);
     const mutations = connection.calls.flatMap(({ payload }) => (payload as { providerInstanceMutation?: { instanceId: string } }).providerInstanceMutation ?? []);
     expect(mutations.map((one) => one.instanceId)).toEqual(["claudeAgent", "dp-1", "dp-2"]);
+  });
+
+  it("stands in only for an instance the engine does not have, and takes the stand-in away", async () => {
+    const connection = new FakeConnection();
+    connection.answers.set("server.getSettings", () => Promise.resolve({ providerInstances: { "dp-held": {} } }));
+    mocks.engineWriteKit.mockImplementation(async (id: string) => kit(id));
+    await engine.ensureKit(connection, "dp-new");
+    const changes = () => connection.calls.flatMap(({ payload }) => (payload as { providerInstanceMutation?: { operation: string; instanceId: string } }).providerInstanceMutation ?? []).map((one) => `${one.operation} ${one.instanceId}`);
+    await (await engine.standIn(connection, "dp-held", "dp-new"))();
+    expect(changes()).toEqual(["upsert dp-new"]);
+    await (await engine.standIn(connection, "dp-lost", "dp-new"))();
+    expect(changes()).toEqual(["upsert dp-new", "upsert dp-lost", "remove dp-lost"]);
   });
 
   it("removes nothing on a list that is no snapshot", async () => {
