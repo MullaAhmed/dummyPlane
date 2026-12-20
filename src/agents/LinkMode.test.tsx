@@ -563,3 +563,17 @@ describe("anything else an agent takes along", () => {
     expect(linkAgentToItem).not.toHaveBeenCalled();
   });
 });
+
+it("lists the targets beside the Link button that started the mode, following no centre", async () => {
+  const button = document.querySelector<HTMLElement>("[data-link-toggle]")!;
+  button.getBoundingClientRect = () => new DOMRect(400, 300, 60, 24);
+  await act(async () => uiStore.setState({ linking: null }));
+  await act(async () => uiStore.setState({ linking: "chef" }));
+  const list = document.querySelector<HTMLElement>("[data-link-targets]")!;
+  expect([list.style.left, list.style.top]).toEqual(["468px", "300px"]);
+  // With no button on screen and none pressed: under the tabs, in the middle.
+  button.remove();
+  await act(async () => uiStore.setState({ linking: null }));
+  await act(async () => uiStore.setState({ linking: "chef" }));
+  expect(document.querySelector<HTMLElement>("[data-link-targets]")!.style.left).toBe("50%");
+});

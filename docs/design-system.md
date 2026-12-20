@@ -156,7 +156,7 @@ Rules:
 - Never animate keyboard-driven actions.
 - Never use `ease-in` on UI elements.
 - Never start scale animations from `scale(0)`. Use `0.9` or higher with opacity.
-- Popovers scale from their trigger. Dialogs stay centered.
+- Popovers scale from their trigger. A dialog stands beside the button that opened it, else in the middle.
 - Use transitions for interactive state. Keyframes only for one-shot effects.
 - What a go-ahead puts on the canvas (the mission's board, its Manager, its team) comes in once: `.dp-enter`, `--dp-dur` from opacity 0 and scale 0.98, each node `ENTRANCE_STAGGER_MS` (40ms) after the one before in the order they are made, at most six beats (`canvas/entranceSignal.ts`); under reduced motion the fade alone. A node shown again later plays nothing.
 - List transitioned properties. Never use `transition-all`.
@@ -196,7 +196,7 @@ Rules:
 - Dialogs: `--dp-surface`, a frosted pane, radius `xl`, veil from `--dp-scrim`, the same edge as the menus.
 - Raised bars and rails: `.dp-glass` or `.dp-glass-strong` (the same opaque look, see Token roles). Panels, work windows and nodes keep the hairline in every palette.
 - The shadcn parts set this once, through `data-slot` rules in `index.css`. Do not re-set the fill, border or radius on a dialog or menu.
-- Overlays stay inside the window and below `OVERLAY_TOP` (the title bar's 38px plus an 8px gap), 8px from its other edges (`src/shell/overlayBounds.ts`). A menu, popover or select flips, shifts and caps its height by `OVERLAY_COLLISION_PADDING`, which the primitives set: a call site passes no `collisionPadding` of its own. A dialog is never taller than the window less 46px above and below (centred); the radial ring's centre keeps under the title bar too. At 960×600 a tall one scrolls inside these bounds.
+- Overlays stay inside the window and below `OVERLAY_TOP` (the title bar's 38px plus an 8px gap), 8px from its other edges (`src/shell/overlayBounds.ts`). A menu, popover or select flips, shifts and caps its height by `OVERLAY_COLLISION_PADDING`, which the primitives set: a call site passes no `collisionPadding` of its own. A dialog is never taller than the window less 46px above and below, and stays inside the window wherever it stands; the radial ring's centre keeps under the title bar too. At 960×600 a tall one scrolls inside these bounds.
 - A tall dialog puts its middle in `DialogBody` (`src/components/ui/dialog.tsx`), which scrolls between a header and a footer that stay in view. A dialog without one scrolls whole.
 - Where a surface stands and the layer it takes: see Layer zones.
 - A list a UI request opens at a point of the window (the layouts of "Arrange as…", the agents of "Other agent…" and of a group's "Add an agent") is a `PointMenu` (`src/agents/PointMenu.tsx`) of the shared dropdown menu, its rows `POINT_MENU_ROW`: a line of the UI step, the ticked row under the keyboard first, and `data-instant`, like any menu a request opens.

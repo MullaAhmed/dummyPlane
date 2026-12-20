@@ -9,9 +9,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toastError } from "@/lib/errorToast";
 import { useMessages } from "@/i18n";
+import { missionWorks } from "@/agents/agentState";
 import { liveTally } from "@/home/liveAgents";
 import { StatusDot } from "@/nodes/terminal/StatusDot";
 import { useActivities, type AgentActivity } from "@/store/agentActivity";
+import { useNodes } from "@/store/nodes";
 import { projectsStore, useProjects, type Project } from "@/store/projects";
 import { GreyedItem } from "@/menus/GreyedItem";
 import { barMenuOffset } from "./layout";
@@ -32,7 +34,10 @@ function ProjectLines({ project, open }: { project: Project; open?: boolean }) {
 /** How many of a project's agents are at work, at its row's end; nothing while none is. */
 function WorkingAgents({ project, activities }: { project: Project; activities: Readonly<Record<string, AgentActivity | undefined>> }) {
   const t = useMessages(shellMessages).projectPicker;
-  const { working } = liveTally(project.liveAgents, project.liveAgentIds, activities);
+  const nodes = useNodes((s) => s.nodes);
+  // A Fleet at rest whose mission works is at work, as the panel reads it.
+  const fleets = (project.liveAgentIds ?? []).filter((id) => missionWorks(nodes[id]) && !["working", "waiting"].includes(activities[id]?.activity ?? "")).length;
+  const working = liveTally(project.liveAgents, project.liveAgentIds, activities).working + fleets;
   if (working === 0) return null;
   return (
     <span data-working className="ml-auto flex shrink-0 items-center gap-1.5 pl-2 font-mono text-xs text-dp-text-2 tabular-nums">

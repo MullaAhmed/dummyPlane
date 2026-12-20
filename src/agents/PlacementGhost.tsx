@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toastError } from "@/lib/errorToast";
 import { canvasStore, useCanvas, type CanvasView } from "@/canvas/canvasStore";
 import { groupAt } from "@/canvas/groups";
@@ -91,6 +91,15 @@ export function PlacementGhost() {
     };
   }, [placing]);
 
+  const hint = useRef<HTMLDivElement>(null);
+  // Never past the window's right edge, however long the group's name.
+  useLayoutEffect(() => {
+    const box = hint.current;
+    if (!box) return;
+    const over = box.getBoundingClientRect().right - (window.innerWidth - FLOAT_INSET);
+    if (over > 0) box.style.left = `${Math.max(FLOAT_INSET, parseFloat(box.style.left) - over)}px`;
+  });
+
   if (!placing) return null;
   // Over a group the ghost shows the cell the agent will take.
   const fleet = "fleet" in placing;
@@ -120,6 +129,7 @@ export function PlacementGhost() {
       )}
       {/* Said, not only shown: a launch from the keyboard lands here with nothing under the pointer to look at. */}
       <div
+        ref={hint}
         role="status"
         className="dp-glass-strong pointer-events-none fixed rounded-md px-3 py-1 text-xs whitespace-nowrap text-dp-text-2"
         // On the ghost it speaks of, over its top; under the tabs at the highest.
