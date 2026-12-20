@@ -75,14 +75,14 @@ export const chatMessages = defineMessages({
     sending: "Sending…",
   },
   question: {
-    title: "Asks you a question",
+    title: engineMessages.approval.question,
     own: "Something else",
     write: "Your answer",
     answer: "Answer",
     skip: "Skip",
   },
   secret: {
-    title: "Asks for a secret",
+    title: engineMessages.approval.secret,
     kept: "Kept by the engine, never shown in the chat or to the agent",
     readable: "The commands the agent runs can read it",
     save: "Save",
@@ -154,6 +154,10 @@ export const chatMessages = defineMessages({
     card: "Board card",
     report: "Last report",
     showOnCanvas: "Show on canvas",
+    openChat: "Open in the chat view",
+    switch: "View",
+    canvas: "Canvas",
+    chat: "Chat",
     stepStates: { a_venir: "to do", en_cours: "under way", fait: "done", echec: "failed" },
   },
 });

@@ -100,11 +100,20 @@ function Conversation({ shown, actions, scrollRef, roomy }: Required<Pick<ChatBo
   const stay = () => {
     if (box.current && atBottom.current) box.current.scrollTop = box.current.scrollHeight;
   };
+  const look = () => {
+    if (!box.current) return;
+    const { scrollHeight, scrollTop, clientHeight } = box.current;
+    atBottom.current = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM_PX;
+    setAway(!atBottom.current);
+  };
   useLayoutEffect(stay, [rows, errors, phase, box]);
   // Its height changes without a new row too: a font that came, a card that opened over the field, a field that grew.
   useEffect(() => {
     if (!box.current || !inner.current || typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(stay);
+    const watch = new ResizeObserver(() => {
+      stay();
+      look();
+    });
     watch.observe(box.current);
     watch.observe(inner.current);
     return () => watch.disconnect();
@@ -121,11 +130,9 @@ function Conversation({ shown, actions, scrollRef, roomy }: Required<Pick<ChatBo
         role="log"
         aria-label={t.conversation(shown.name)}
         tabIndex={0}
-        onScroll={(event) => {
-          const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-          atBottom.current = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM_PX;
-          setAway(!atBottom.current);
-        }}
+        onScroll={look}
+        // What a press opens grows under the pointer: the list stays where it is, not at its bottom.
+        onClickCapture={() => (atBottom.current = false)}
         className={cn("min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset", roomy ? "px-6 py-5" : "px-3 py-3")}
       >
         {rows.length === 0 && errors.length === 0 ? (

@@ -89,7 +89,7 @@ function Details({ details }: { details: ChatDetails }) {
         <Part title={t.card}>
           <p className="text-(length:--text-ui) leading-5 break-words text-dp-text">{details.card.title}</p>
           <p className="mt-0.5 text-xs text-dp-text-2">
-            {details.card.board} · {details.card.column}
+            {[details.card.board, details.card.column].filter(Boolean).join(" · ")}
           </p>
         </Part>
       )}
