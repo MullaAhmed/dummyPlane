@@ -523,9 +523,7 @@ pub fn write(
     let file = dir.join(SETTINGS_FILE);
     let held = settings(guard_url, spec.manager, composed.added.as_ref());
     if on_a_command_line(&held) > SETTINGS_LIMIT {
-        let refused = Refused::because(
-            "its choices and rules are too long to start a chat with: choose fewer",
-        );
+        let refused = Refused::because("its choices and rules are too long to start a chat with");
         let told = serde_json::to_string(&refused)?;
         return Err(io::Error::other(format!("engine-choices: {told}")));
     }
