@@ -1,0 +1,214 @@
+/*
+ * The browser of one chat, the same beside the chat and in its node on the canvas: whether agents may use it, its
+ * tabs, the way to a page and the picture of the one shown. What the person looks at stays theirs: a tab an agent
+ * opens or asks to have seen is marked, never put in front of them.
+ */
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { AGENTS } from "@/agents/catalog";
+import { EmptyState } from "@/components/EmptyState";
+import { InlineProblem } from "@/components/InlineProblem";
+import { Button } from "@/components/ui/button";
+import type { Size, ViewportSetting } from "@/engine/browser/devices";
+import { followBrowser, type Browser } from "@/engine/browser/live";
+import type { PreviewStreamInput } from "@/engine/browser/stream";
+import { noTabs, shownTabs, tabsToShow, tabToOpen, type BrowserTab, type ThreadTabs } from "@/engine/browser/tabs";
+import { engineLink } from "@/engine/link";
+import { useMessages } from "@/i18n";
+import { logError } from "@/lib/errorToast";
+import { terminalOf, useNodes } from "@/store/nodes";
+import { AgentAccessLine } from "./AgentAccess";
+import { TabStrip, Toolbar } from "./Bars";
+import { browserMessages } from "./messages";
+import { Picture, type Hand } from "./Picture";
+import { useEngineLink } from "./useEngine";
+
+/** The tab each chat was last looked at in: the pane closed and opened again shows it. */
+const lastPicked = new Map<string, string>();
+
+/** A chat's tabs, followed from the engine, and those an agent asked to have seen. */
+function useTabs(threadId: string | undefined) {
+  const [state, setState] = useState<ThreadTabs>(noTabs);
+  const [wanted, setWanted] = useState<ReadonlySet<string>>(new Set());
+  const browser = useRef<Browser | null>(null);
+  useEffect(() => {
+    if (!threadId) return;
+    let before = noTabs;
+    const followed = followBrowser(threadId, (next) => {
+      const asked = tabsToShow(before, next, true);
+      before = next;
+      if (asked.length > 0) setWanted((was) => new Set([...was, ...asked]));
+      setState(next);
+    });
+    browser.current = followed;
+    return () => {
+      followed.stop();
+      browser.current = null;
+      setState(noTabs);
+      setWanted(new Set());
+    };
+  }, [threadId]);
+  return { state, browser, wanted, seen: (tabId: string) => setWanted((was) => (was.has(tabId) ? new Set([...was].filter((id) => id !== tabId)) : was)) };
+}
+
+/** Whether an element is in sight: the window shown, and the element not scrolled or panned away. */
+function useOnScreen(ref: RefObject<HTMLElement | null>): boolean {
+  const [shown, setShown] = useState(() => document.visibilityState !== "hidden");
+  const [inView, setInView] = useState(true);
+  useEffect(() => {
+    const read = () => setShown(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", read);
+    const observer = new IntersectionObserver((entries) => setInView(entries[entries.length - 1].isIntersecting));
+    if (ref.current) observer.observe(ref.current);
+    return () => {
+      document.removeEventListener("visibilitychange", read);
+      observer.disconnect();
+    };
+  }, []);
+  return shown && inView;
+}
+
+export function ChatBrowser({
+  nodeId,
+  place,
+  inSight = true,
+  zoom = 1,
+  cover,
+  onTab,
+}: {
+  /** The chat's card. */
+  nodeId: string;
+  place: "pane" | "node";
+  /** What the caller knows of its own being seen: a node's canvas covered, or too far to read. */
+  inSight?: boolean;
+  zoom?: number;
+  /** Stands in the bars' place, over the last picture: a node too far to read names its page there. */
+  cover?: ReactNode;
+  /** The tab on screen, for a frame that names it. */
+  onTab?: (tab: BrowserTab | null) => void;
+}) {
+  const t = useMessages(browserMessages);
+  const payload = useNodes((s) => terminalOf(s.nodes[nodeId]));
+  const threadId = payload?.engine?.threadId;
+  const agent = payload ? payload.name || AGENTS[payload.agent].label : "";
+  const link = useEngineLink();
+  const root = useRef<HTMLDivElement>(null);
+  const onScreen = useOnScreen(root);
+  const { state, browser, wanted, seen } = useTabs(threadId);
+
+  const tabs = shownTabs(state);
+  const [picked, setPicked] = useState<string | null>(() => (threadId ? (lastPicked.get(threadId) ?? null) : null));
+  const current = tabs.find((tab) => tab.tabId === picked) ?? (state.listed ? tabToOpen(state, picked) : null);
+  /** A tab a page opened, to look at once the engine tells of it. */
+  const popup = useRef<string | null>(null);
+  const [hand, setHand] = useState<Hand | null>(null);
+  const [page, setPage] = useState<Size | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState<{ title: string; error: unknown } | null>(null);
+  /** An address typed before the tab was the person's to send: it goes as soon as it is. */
+  const pending = useRef<string | null>(null);
+
+  const pick = (tabId: string) => {
+    if (threadId) lastPicked.set(threadId, tabId);
+    setPicked(tabId);
+    setFailed(null);
+    setPage(null);
+    pending.current = null;
+    seen(tabId);
+  };
+  useEffect(() => {
+    if (popup.current && state.tabs[popup.current]) {
+      const tabId = popup.current;
+      popup.current = null;
+      pick(tabId);
+    } else if (current && current.tabId !== picked) pick(current.tabId);
+  }, [state, current?.tabId]);
+  useEffect(() => onTab?.(current), [current?.tabId, current?.navStatus.title, current?.navStatus.url]);
+
+  useEffect(() => {
+    if (hand?.controller !== "you" || !pending.current) return;
+    if (hand.send({ type: "navigate", url: pending.current })) pending.current = null;
+  }, [hand]);
+
+  const failing = (title: string, act: (browser: Browser) => Promise<unknown>) => {
+    const held = browser.current;
+    if (!held) return;
+    setFailed(null);
+    act(held).catch((error: unknown) => {
+      logError(title, error);
+      setFailed({ title, error });
+    });
+  };
+  const open = (url?: string) => failing(t.openFailed, async (held) => pick((await held.open(url ? { url } : {})).tabId));
+  const close = (tabId: string) => failing(t.closeFailed, (held) => held.close(tabId));
+  const resize = (viewport: ViewportSetting) => current && failing(t.sizeFailed, (held) => held.resize(current.tabId, viewport));
+  const send = (input: PreviewStreamInput) => hand?.send(input) ?? false;
+  const goTo = (url: string) => {
+    if (!current) return open(url);
+    if (!send({ type: "navigate", url })) pending.current = url;
+  };
+
+  // Locked only once the engine said who holds the tab: until then what is typed waits for it.
+  const locked = hand !== null && hand.controller !== null && (!hand.canOperate || hand.controller === "agent" || hand.controller === "another-viewer");
+  const offline = link.phase === "blocked" || (link.phase === "waiting" && link.error !== null);
+  const status = current?.navStatus;
+
+  const bars = cover ? "hidden" : "contents";
+
+  return (
+    <div ref={root} data-browser={place} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {cover}
+      <div className={bars}>{payload && <AgentAccessLine cwd={payload.cwd} />}</div>
+      {offline && <InlineProblem place="band" title={t.offline} error={link.phase === "waiting" || link.phase === "blocked" ? link.error : undefined} action={{ label: t.retry, onClick: () => engineLink.retryNow() }} />}
+      {!state.listed ? (
+        !offline && <EmptyState grace>{link.phase === "connected" ? t.opening : t.connecting}</EmptyState>
+      ) : (
+        <>
+          <div className={bars}>
+            {/* With no tab, the pane's own "New tab" is the one way: the strip would say it twice. */}
+            {tabs.length > 0 && <TabStrip tabs={tabs} current={current?.tabId ?? null} wanted={wanted} onPick={pick} onClose={close} onNew={() => open()} />}
+            <Toolbar
+              key={current?.tabId ?? ""}
+              tab={current}
+              locked={locked}
+              page={page}
+              onAddress={goTo}
+              onHistory={(delta) => void send({ type: "history", delta })}
+              onReload={() => void send({ type: "reload" })}
+              onViewport={resize}
+            />
+          </div>
+          {failed && <InlineProblem place="band" title={failed.title} error={failed.error} />}
+          {current && threadId ? (
+            <Picture
+              key={`${threadId}:${current.tabId}:${attempt}`}
+              threadId={threadId}
+              tabId={current.tabId}
+              url={status?.url}
+              failedToLoad={status?._tag === "LoadFailed" ? (status.description ?? "") : undefined}
+              blank={status?._tag === "Idle"}
+              viewport={current.viewport}
+              visible={inSight && onScreen}
+              zoom={zoom}
+              agent={agent}
+              place={place}
+              onHand={setHand}
+              onPageSize={setPage}
+              onPopup={(tabId) => {
+                popup.current = tabId;
+                if (state.tabs[tabId]) pick(tabId);
+              }}
+              onRetry={() => setAttempt((count) => count + 1)}
+            />
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6">
+              <p className="text-(length:--text-ui) text-dp-text-2">{t.noTab}</p>
+              <Button type="button" size="sm" onClick={() => open()}>
+                {t.newTab}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
