@@ -1,0 +1,110 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { userEvent } from "storybook/test";
+import { fails, withFixtures } from "@sb/fixtures";
+import { libraryIpc, libraryWorld, REFUSED, SHARE_PREVIEW } from "@sb/fixtures/library";
+import { inPane } from "@sb/fixtures/settings";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import LibrarySection from "./LibrarySection";
+
+/** Settings › Library: what the project shares, and sharing, taking out and exporting it. */
+const meta = {
+  title: "Library/LibrarySection",
+  component: LibrarySection,
+  decorators: [inPane(760)],
+  render: () => (
+    <>
+      <LibrarySection />
+      <ConfirmDialog />
+    </>
+  ),
+  parameters: { docs: { story: { height: "800px", autoplay: true } }, ...withFixtures(libraryWorld()) },
+} satisfies Meta<typeof LibrarySection>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const found = async (selector: string) => {
+  for (let i = 0; i < 60; i++) {
+    const element = document.querySelector<HTMLElement>(selector);
+    if (element) return element;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  return null;
+};
+
+/** Presses what each selector names, once it is drawn: in the page, or in a menu or dialog over it. */
+const press =
+  (...selectors: string[]): Story["play"] =>
+  async () => {
+    for (const selector of selectors) {
+      const element = await found(selector);
+      if (element) await userEvent.click(element);
+    }
+  };
+
+const row = (id: string) => `[data-library-row="shared:${id}"]`;
+const SHARE_DEFAULT = ["[data-library-share]", '[data-share-kind="preset"]', '[data-share-mine="own:preset:a1"]'];
+
+/** The list, each standing on its row; the first item, a plugin at another version here. */
+export const Default: Story = {};
+
+/** A preset with nothing missing: what it names, what it would read, its instructions. */
+export const Preset: Story = { play: press(row("preset:design-reviewer")) };
+
+/** Something is missing: a skill, a value, a plugin; a subagent nobody can check. */
+export const Incomplete: Story = { play: press(row("preset:release-helper")) };
+
+/** Made with a newer dummyPlane: it cannot be checked. */
+export const Held: Story = { play: press(row("preset:old-checker")) };
+
+/** A fleet type with the preset its roles run on. */
+export const FleetType: Story = { play: press(row("fleet:design-audit")) };
+
+/** A skill's text, and where its folder is. */
+export const Skill: Story = { play: press(row("skill:release-notes")) };
+
+/** One's own to share: the presets, what differs from its shared copy said. */
+export const ShareMenu: Story = {
+  play: async (context) => {
+    await press("[data-library-share]", '[data-share-kind="preset"]')!(context);
+    // On an item of it, so the submenu stays open.
+    const item = await found("[data-share-mine]");
+    if (item) await userEvent.hover(item);
+  },
+};
+
+/** What would be written: a value left out, a path to check, what each person needs. */
+export const Share: Story = { play: press(...SHARE_DEFAULT) };
+
+/** Rust refuses: a key in a server's arguments, a folder of this PC. No Share button. */
+export const ShareRefused: Story = { parameters: withFixtures(libraryWorld(libraryIpc({ share: REFUSED }))), play: press(...SHARE_DEFAULT) };
+
+/** The shared file changed since it was shown. */
+export const ShareConflict: Story = {
+  parameters: withFixtures(libraryWorld({ ...libraryIpc({ share: SHARE_PREVIEW }), library_share: { status: "conflict", item: null } })),
+  play: press(...SHARE_DEFAULT, "[data-confirm-share]"),
+};
+
+/** Taking one out names the file that goes. */
+export const TakeOut: Story = { play: press(row("preset:design-reviewer"), "[data-take-out]") };
+
+/** Export: nothing ticked yet. */
+export const Export: Story = { play: press("[data-library-export]") };
+
+/** Export: a fleet type ticked, what goes along with it and its size. */
+export const ExportTicked: Story = { play: press("[data-library-export]", '[data-tick="shared:fleet:design-audit"]') };
+
+/** Nothing shared yet. */
+export const Empty: Story = { parameters: withFixtures(libraryWorld(libraryIpc({ items: [] }))) };
+
+/** The files still being read. */
+export const Loading: Story = { parameters: withFixtures(libraryWorld({ ...libraryIpc(), library_list: () => new Promise(() => {}) })) };
+
+/** They could not be read. */
+export const ReadError: Story = { parameters: withFixtures(libraryWorld({ ...libraryIpc(), library_list: fails("io", "The project's folder could not be read.") })) };
+
+/** No project open: Settings from Home. */
+export const NoProject: Story = { parameters: withFixtures({ ipc: libraryIpc() }) };
+
+/** The narrowest it is drawn: a 600 px window. */
+export const Narrow: Story = { decorators: [inPane(560, 440)], play: press(row("preset:release-helper")) };
