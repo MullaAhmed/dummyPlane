@@ -53,6 +53,13 @@ describe("a chat's step the guard was never asked about", () => {
     expect(asked).toEqual(["a"]);
   });
 
+  it("counts a chat's command steps, which carry no words and no code", async () => {
+    show(step("a", { output: undefined, outputOmitted: true, outputIndicatesFailure: true, status: "failed" }), step("b", { output: undefined }));
+    await settled();
+    expect(asked).toEqual(["a", "b"]);
+    expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
+  });
+
   it("leaves a step the guard was asked about, one from before the server, another agent's and one that never ran", async () => {
     heard.add("a");
     show(

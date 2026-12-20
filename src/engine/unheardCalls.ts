@@ -21,7 +21,7 @@ interface Step {
   tool: string;
   /** When it began, in ms since 1970. */
   began: number;
-  /** It has an output or an exit code, a failed one's too: it ran. */
+  /** It ran: it ended well, or what it printed is there or was left out of the stream, a failed one's too. */
   ran: boolean;
 }
 
@@ -32,8 +32,9 @@ function stepOf(item: Raw): Step | null {
   const named = item.type === "dynamic_tool" && typeof item.toolName === "string" ? item.toolName : null;
   const tool = item.type === "command_execution" ? "Bash" : item.type === "file_change" ? "Edit" : named;
   if (tool === null) return null;
-  const printed = item.output !== undefined && item.output !== null && item.output !== "";
-  return { call: ref.nativeId, tool, began: Date.parse(String(item.startedAt)), ran: printed || typeof item.exitCode === "number" };
+  // A chat's command steps carry neither words nor code, only that they were left out (tried on the engine, 0.1.16).
+  const printed = (item.output !== undefined && item.output !== null && item.output !== "") || item.outputOmitted === true;
+  return { call: ref.nativeId, tool, began: Date.parse(String(item.startedAt)), ran: printed || typeof item.exitCode === "number" || item.status === "completed" };
 }
 
 const itemsOf = (nodeId: string): Raw[] => Object.values(chatStore.getState().chats[nodeId]?.records.items ?? {}) as Raw[];
