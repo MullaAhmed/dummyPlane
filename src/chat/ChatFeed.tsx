@@ -1,5 +1,5 @@
-import { memo } from "react";
-import { Check, ShieldQuestion } from "lucide-react";
+import { memo, useState } from "react";
+import { Check, ShieldQuestion, Undo2 } from "lucide-react";
 import { STEP_COLOR } from "@/canvas/overlay/timeline";
 import { Figures } from "@/components/Figures";
 import { STEP_LOOK } from "@/components/marks";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { StatusDot, type DotState } from "@/nodes/terminal/StatusDot";
 import type { StepState } from "@/nodes/steps";
 import { Markdown } from "@/openui/plainParts";
+import { HintedButton } from "@/shell/buttons";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown } from "./shown";
 import { WorkRow } from "./WorkRow";
@@ -17,8 +18,8 @@ import { WorkRow } from "./WorkRow";
 type Of<K extends FeedRow["kind"]> = Extract<FeedRow, { kind: K }>;
 
 /** The conversation's rows, in the engine's order. A row whose object did not change is not drawn again (`feedOf` keeps it). */
-export function ChatFeed(props: Pick<ChatShown, "rows" | "outcomeOf" | "stepFailed"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard">) {
-  const { rows, outcomeOf, stepFailed, openStep, sendAgain, discard } = props;
+export function ChatFeed(props: Pick<ChatShown, "rows" | "outcomeOf" | "stepFailed" | "canGoBack"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack">) {
+  const { rows, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack } = props;
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {rows.map((row) => {
@@ -26,28 +27,82 @@ export function ChatFeed(props: Pick<ChatShown, "rows" | "outcomeOf" | "stepFail
         if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} />;
         if (row.kind === "work") return <WorkRow key={row.id} row={row} stepFailed={stepFailed} openStep={openStep} />;
         if (row.kind === "message" && row.entry.unsent) return <UnsentRow key={row.id} row={row} sendAgain={sendAgain} discard={discard} />;
-        return <StillRow key={row.id} row={row} />;
+        return <StillRow key={row.id} row={row} goBack={row.kind === "message" && canGoBack(row.id) ? goBack : undefined} />;
       })}
     </div>
   );
 }
 
-const StillRow = memo(function StillRow({ row }: { row: Exclude<FeedRow, { kind: "request" | "work" }> }) {
-  if (row.kind === "message") return <MessageRow row={row} />;
+const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow, { kind: "request" | "work" }>; goBack?: ChatActions["goBack"] }) {
+  if (row.kind === "message") return <MessageRow row={row} goBack={goBack} />;
   if (row.kind === "agents") return <AgentsRow agents={row.agents} />;
   if (row.kind === "plan") return <PlanRow row={row} />;
   return <p className="text-xs break-words text-dp-text-3">{row.entry.text}</p>;
 });
 
 /** What the person wrote, to the right, in a card; what the agent says is the page itself. */
-const MINE = "ml-auto max-w-[85%] rounded-lg border bg-dp-card px-3 py-2 text-(length:--text-ui) leading-5 break-words whitespace-pre-wrap select-text";
+const MINE = "ml-auto max-w-[85%] min-w-0 rounded-lg border bg-dp-card px-3 py-2 text-(length:--text-ui) leading-5 break-words whitespace-pre-wrap select-text";
 
-function MessageRow({ row }: { row: Of<"message"> }) {
+function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions["goBack"] }) {
   const { role, text, pending } = row.entry;
+  const t = useMessages(chatMessages).back;
+  const [asking, setAsking] = useState(false);
   if (role === "assistant") return <Markdown text={text} reading className="leading-5 text-dp-text select-text" />;
-  return (
+  const mine = (
     <div data-chat-user="" className={cn(MINE, "border-dp-line", pending ? "text-dp-text-2" : "text-dp-text")}>
       {text}
+    </div>
+  );
+  if (!goBack) return mine;
+  return (
+    <div className="group/mine flex min-w-0 flex-col gap-1.5">
+      <div className="flex min-w-0 items-start gap-1">
+        {/* In sight under the pointer and on the keyboard: a button beside every message would be louder than the words. */}
+        <HintedButton
+          size="icon-xs"
+          variant="ghost"
+          aria-label={t.open}
+          aria-expanded={asking}
+          hint={t.open}
+          hintSide="top"
+          className="mt-1 ml-auto text-dp-text-2 opacity-0 group-hover/mine:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
+          onClick={() => setAsking(!asking)}
+        >
+          <Undo2 />
+        </HintedButton>
+        {mine}
+      </div>
+      {asking && <GoBack close={() => setAsking(false)} go={() => goBack(row.entry.id)} />}
+    </div>
+  );
+}
+
+/** Asked before the chat loses what came after a message: what goes, and what stays. */
+function GoBack({ go, close }: { go: () => Promise<boolean>; close: () => void }) {
+  const t = useMessages(chatMessages).back;
+  const [going, setGoing] = useState(false);
+  const confirm = () => {
+    setGoing(true);
+    // Done, the message itself is gone, and this with it.
+    void go().then(
+      (done) => {
+        if (!done) close();
+      },
+      () => close(),
+    );
+  };
+  return (
+    <div data-chat-back="" role="group" aria-label={t.title} className="ml-auto max-w-[85%] rounded-lg border border-dp-line p-3">
+      <p className="text-(length:--text-ui) font-medium text-dp-text">{t.title}</p>
+      <p className="mt-0.5 text-(length:--text-ui) leading-5 text-dp-text-2">{t.what}</p>
+      <div className="mt-2 flex gap-2">
+        <Button type="button" size="sm" disabled={going} onClick={confirm}>
+          {t.confirm}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" disabled={going} onClick={close}>
+          {t.cancel}
+        </Button>
+      </div>
     </div>
   );
 }

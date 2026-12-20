@@ -14,8 +14,8 @@ const FIELD_MAX_PX = 160;
 
 type Props = Pick<ChatShown, "name" | "phase" | "draft" | "model"> &
   Pick<ChatActions, "setDraft" | "send" | "stop" | "setModel" | "leave"> & {
-    /** An answer is asked for above: what is written is read after it. */
-    waits: boolean;
+    /** Leave is asked for above: sending a message denies it, as the agent cannot wait for both. */
+    denies: boolean;
     /** The engine can be reached: while it cannot, the words are kept and nothing is sent. */
     online: boolean;
     fieldRef?: RefObject<HTMLTextAreaElement | null>;
@@ -26,7 +26,7 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "model"> &
  * sends behind that work and Ctrl+Enter hands the words to it; both are buttons too once something is written.
  */
 export function ChatComposer(props: Props) {
-  const { name, phase, draft, model, waits, online, setDraft, send, stop, setModel, leave } = props;
+  const { name, phase, draft, model, denies, online, setDraft, send, stop, setModel, leave } = props;
   const t = useMessages(chatMessages).field;
   const own = useRef<HTMLTextAreaElement>(null);
   const fieldRef = props.fieldRef ?? own;
@@ -60,11 +60,16 @@ export function ChatComposer(props: Props) {
         rows={1}
         value={draft}
         aria-label={t.label(name)}
-        placeholder={waits ? t.afterAnswer(name) : t.placeholder(name)}
+        placeholder={t.placeholder(name)}
         spellCheck
         onChange={(event) => setDraft(event.target.value)}
         className="min-h-9 w-full resize-none bg-transparent px-3 pt-2 pb-1 text-(length:--text-ui) leading-5 text-dp-text outline-none placeholder:text-dp-text-3"
       />
+      {denies && ready && (
+        <p role="status" className="px-3 pb-1 text-xs text-dp-wait">
+          {t.denies}
+        </p>
+      )}
       <div className="flex min-w-0 items-center gap-1.5 px-1.5 pb-1.5">
         {online ? (
           <ModelChoice model={model} setModel={setModel} />
