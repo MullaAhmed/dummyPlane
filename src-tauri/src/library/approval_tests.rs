@@ -710,7 +710,9 @@ fn a_subfolders_skill_is_found_however_it_is_kept_from_gits_list() {
     pc.put(".gitignore", "f/\ng/\n");
     git(&pc.project, &["add", "-f", "f"]);
 
-    let setup = setup::look(&pc.project, &pc.project, false);
+    // What is found is tested, not how fast: the whole suite can use up the 5 seconds a start gives git.
+    let limit = std::time::Duration::from_secs(60);
+    let setup = setup::look_within(&pc.project, &pc.project, false, limit);
     let mut wanted = vec![
         "b/.claude/skills/top",
         "b/c/.claude/skills/within",

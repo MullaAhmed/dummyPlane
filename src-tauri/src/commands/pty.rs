@@ -336,7 +336,7 @@ pub async fn pty_spawn(
         && !crate::agents::codex_profile::codex_home()
             .is_some_and(|home| crate::agents::codex_profile::thread_saved_ever(&home, &id))
     {
-        log::info!("terminal {node_id}: Codex saved no conversation {id}, a new one");
+        log::info!("terminal {node_id}: Codex saved nothing of its conversation, a new one");
         codex.session_id = None;
     }
     let role = spec.role();
@@ -790,8 +790,11 @@ mod tests {
         claude_spec.claude = Some(claude(ClaudeMode::New));
         for spec in [&custom, &claude_spec] {
             let line = line(spec, false);
-            for secret in ["hunter2", "--token", "do the thing", "a secret title"] {
-                assert!(!line.contains(secret), "{secret} reached the log: {line}");
+            for private in ["hunter2", "--token", "do the thing", "a secret title"] {
+                assert!(
+                    !line.contains(private),
+                    "something private reached the log: {line}"
+                );
             }
             assert!(!line.contains("/usr/local/bin"), "the shell's path: {line}");
         }
