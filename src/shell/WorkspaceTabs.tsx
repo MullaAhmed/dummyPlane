@@ -114,7 +114,9 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
       }}
       className={cn(
         // The margin keeps a tab scrolled into view clear of the row's fade (`FADE_PX`).
-        "group relative flex h-7.5 shrink-0 scroll-mx-6 items-center rounded-full border pl-3 pr-1 text-(length:--text-ui) transition-[color,background-color,border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out)",
+        "group relative flex h-7.5 shrink-0 scroll-mx-6 items-center rounded-full border px-3 text-(length:--text-ui) transition-[color,background-color,border-color,padding] duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-[color,background-color,border-color]",
+        // The × keeps no room at rest: the tab opens by its width under the pointer, or with the keyboard in it.
+        canRemove && "hover:pr-1 has-[:focus-visible]:pr-1",
         active ? "border-dp-line bg-dp-pill-on text-dp-text" : "border-transparent text-dp-text-2 hover:bg-dp-hover hover:text-dp-text",
       )}
     >
@@ -171,7 +173,8 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
         <IconButton
           label={output ? t.closeOutput : t.deleteWorkspace}
           onClick={() => void removeWorkspace(workspace, running).catch(fail("deleteFailed"))}
-          className="ml-1 size-6 rounded-full opacity-0 transition-[color,background-color,opacity,scale] group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none [&_svg:not([class*='size-'])]:size-3.5"
+          data-tab-close
+          className="size-6 w-0 overflow-hidden rounded-full border-x-0 opacity-0 transition-[color,background-color,opacity,scale,width,margin] group-hover:ml-1 group-hover:w-6 group-hover:opacity-100 group-has-[:focus-visible]:ml-1 group-has-[:focus-visible]:w-6 group-has-[:focus-visible]:opacity-100 focus-visible:transition-none [&_svg:not([class*='size-'])]:size-3.5"
         >
           <X />
         </IconButton>
@@ -291,9 +294,14 @@ export function WorkspaceTabs() {
     const right = row.scrollLeft + row.clientWidth;
     const end = right < row.scrollWidth - 1;
     // Whether the tabs would fit without the menu, whose own room is counted back: else it would hold itself open.
-    const menu = row.scrollWidth > row.clientWidth + (menuButton.current?.offsetWidth ?? 0) + 1;
+    const fits = row.scrollWidth <= row.clientWidth + (menuButton.current?.offsetWidth ?? 0) + 1;
+    // A tab under the pointer is wider by its ×: that must not bring the menu in, or take it away.
+    const held = row.matches(":hover");
     const hidden = [...row.querySelectorAll<HTMLElement>("[data-tab]")].filter((tab) => tab.offsetLeft < row.scrollLeft - 1 || tab.offsetLeft + tab.offsetWidth > right + 1).length;
-    setCut((now) => (now.start === start && now.end === end && now.hidden === hidden && now.menu === menu ? now : { start, end, hidden, menu }));
+    setCut((now) => {
+      const menu = held ? now.menu : !fits;
+      return now.start === start && now.end === end && now.hidden === hidden && now.menu === menu ? now : { start, end, hidden, menu };
+    });
   }, []);
   const reveal = useCallback((id: string | null) => {
     const tab = [...(scroller.current?.querySelectorAll<HTMLElement>("[data-tab]") ?? [])].find((el) => el.dataset.tab === id);
@@ -312,7 +320,8 @@ export function WorkspaceTabs() {
     let width = row.clientWidth;
     const observer = new ResizeObserver(() => {
       // The bar narrowed or widened: the tab on screen stays in it. A tab that grew by a figure leaves the row where it is.
-      if (row.clientWidth !== width) reveal(activeId);
+      // Under the pointer it is a tab opening to show its ×: the row must not slide from under it.
+      if (row.clientWidth !== width && !row.matches(":hover")) reveal(activeId);
       width = row.clientWidth;
       measure();
     });
