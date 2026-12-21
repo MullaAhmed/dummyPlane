@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
-import { Check, ChevronRight, Download, FileText, Kanban, Network } from "lucide-react";
+import { Check, ChevronRight, Download, FileText, Kanban, MessageSquare, Network, UsersRound } from "lucide-react";
 import { toastError } from "@/lib/errorToast";
 import { useMenuEntries } from "@/menus/useMenuEntries";
 import { useUiRequest } from "@/commands/uiRequests";
@@ -8,6 +8,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useFleetTypeChoices } from "@/fleetTypes/choice";
 import { GreyedHint } from "@/shell/GreyedHint";
 import { placeKanban } from "@/kanban/place";
+import { engineMessages } from "@/engine/messages";
+import { placeChat } from "@/engine/placeChat";
 import { placeMarkdown } from "@/studio/placeMarkdown";
 import { messages, useMessages } from "@/i18n";
 import type { AgentId, ShellKind } from "@/ipc/pty";
@@ -28,6 +30,7 @@ import { folderSaveFailed, launchFolderStore, sameFolder, useLaunchFolder } from
 import { LaunchFolderBar } from "./LaunchFolderBar";
 import { agentsMessages } from "./messages";
 import { LaunchOptionsForm } from "./LaunchOptionsForm";
+import { managerAgent } from "./manager";
 import { brandTile, FOOT, NAME, NEUTRAL_TILE, NOTE, ROW, SUB, TILE } from "./menuRows";
 import { OllamaPicker } from "./OllamaPicker";
 import { placeFleet } from "./quickActions";
@@ -80,6 +83,7 @@ export function AgentMenu({
   const agents = useAgents((s) => s.agents);
   // No installed CLI runs a Fleet: its row is greyed and says what it needs, in words (not only in a hint).
   const noFleet = useAgents((s) => noFleetCli(s.agents, s.loaded));
+  const loaded = useAgents((s) => s.loaded);
   const shells = useAgents((s) => s.shells);
   const launchFolder = useLaunchFolder();
   // The repo's fleet types: with none, "Fleet" places a Generic fleet at once, as it always did.
@@ -268,6 +272,26 @@ export function AgentMenu({
     );
   };
 
+  /** "Manager": the Default agent, opened with its Manager switch on; greyed with why when that one can run no sub-agent. */
+  const managerRow = () => {
+    const agent = managerAgent(agents);
+    const blocked = !agent && loaded ? t.agentMenu.managerNeeds : null;
+    return (
+      <GreyedHint label={blocked ?? (agent && DELETES_NOT_BLOCKED.has(agent) ? t.agentMenu.deletesNotBlocked : null)} side="right" className={blocked ? "cursor-not-allowed" : undefined}>
+        <Button type="button" variant="ghost" data-manager-pick disabled={!agent} onClick={() => agent && place(agent, { ...current, manager: true })} className={cn(ROW, "disabled:opacity-100")}>
+          <span className={cn(NEUTRAL_TILE, "group-disabled/button:opacity-50")}>
+            <UsersRound />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-(length:--text-ui) leading-4 font-medium text-dp-text group-disabled/button:text-dp-text-3">{t.agentMenu.manager}</span>
+            {/* What it needs wraps rather than lose its words; the hint is one line. */}
+            <span className={cn("block text-xs leading-4 text-dp-text-2 group-disabled/button:text-dp-text-3", !blocked && "truncate")}>{agent ? t.agentMenu.managerHint(AGENTS[agent].label) : blocked}</span>
+          </span>
+        </Button>
+      </GreyedHint>
+    );
+  };
+
   /** The agents known not to be on this PC: behind "Install another agent…", never in the list of what launches. */
   const toInstall = launchOrder(agents).filter((id) => id !== "shell" && missing(id));
 
@@ -298,7 +322,7 @@ export function AgentMenu({
         <Button type="button" variant="ghost" data-agent-pick="shell" onClick={() => pick("shell")} className={ROW}>
           <ShellIcon shell="default" />
           <span className="min-w-0 flex-1">
-            <span className={NAME}>{AGENTS.shell.label}</span>
+            <span className={NAME}>{t.agentMenu.terminal}</span>
             <span className={SUB}>{shellChoices.length ? t.agentMenu.shellChoices(shellChoices.map((shell) => SHELL_LABELS[shell])) : t.agentMenu.plainShell}</span>
           </span>
           {shellChoices.length > 1 && <ChevronRight className={END} />}
@@ -352,6 +376,29 @@ export function AgentMenu({
         </Button>
     </>
   );
+  // An agent drawn as its conversation, run by the engine (src/engine): placed where the menu was opened, as the board is.
+  const chatRow = () => (
+    <>
+        <Button
+          type="button"
+          variant="ghost"
+          data-chat-pick
+          onClick={() => {
+            setOpen(false);
+            placeChat(placeAt ?? undefined);
+          }}
+          className={ROW}
+        >
+          <span className={NEUTRAL_TILE}>
+            <MessageSquare />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className={NAME}>{messages(engineMessages).menu.chat}</span>
+            <span className={SUB}>{messages(engineMessages).menu.chatHint}</span>
+          </span>
+        </Button>
+    </>
+  );
   const markdownRow = () => (
     <>
         {/* The system's file dialog asks which, from the project's folder; the file node shows it rendered. */}
@@ -375,12 +422,14 @@ export function AgentMenu({
         </Button>
     </>
   );
-  /** One key of the menu: an agent's row, or the Install row, the Shell, the Fleet, the board or the Markdown file. */
+  /** One key of the menu: an agent's row, or the Manager, the Install row, the Shell, the Fleet, the board, a chat or the Markdown file. */
   const row = (key: string): ReactNode => {
     if (key === "agent.install") return installRow();
+    if (key === "agent.manager") return managerRow();
     if (key === "agent.launch.shell") return shellRow();
     if (key === "agent.fleet") return fleetRow();
     if (key === "studio.kanban") return kanbanRow();
+    if (key === "studio.chat") return chatRow();
     if (key === "studio.markdown") return markdownRow();
     const id = agentOf(key);
     return id === null ? null : agentRow(id);

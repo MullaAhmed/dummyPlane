@@ -259,7 +259,7 @@ fn a_copy_takes_the_whole_folder_and_never_overwrites() {
 }
 
 #[test]
-fn a_session_plugin_holds_copies_of_the_skills_on_and_is_made_again_only_on_change() {
+fn a_session_plugin_holds_copies_of_the_skills_on_and_is_made_anew_at_each_start() {
     let project = TempDir::new().unwrap();
     let data = TempDir::new().unwrap();
     let p = project.path();
@@ -292,14 +292,14 @@ fn a_session_plugin_holds_copies_of_the_skills_on_and_is_made_again_only_on_chan
     assert!(dir.join("skills/deploy/SKILL.md").is_file());
     assert!(!dir.join("skills/review").exists());
 
-    // Unchanged: the copies stay as they are (a mark left in them survives).
-    std::fs::write(dir.join("skills/deploy/mark"), "m").unwrap();
+    // Made anew: what was added beside the copies does not stay, nothing having changed.
+    std::fs::create_dir_all(dir.join("hooks")).unwrap();
+    std::fs::write(dir.join("hooks/hooks.json"), "{}").unwrap();
     session_plugin(&base, "n1", p, |id| id != "dummyplane:review").unwrap();
-    assert!(dir.join("skills/deploy/mark").exists());
+    assert!(!dir.join("hooks").exists());
     // Another set on: made again.
     session_plugin(&base, "n1", p, |_| true).unwrap();
     assert!(dir.join("skills/review/SKILL.md").is_file());
-    assert!(!dir.join("skills/deploy/mark").exists());
     // Everything off: the node's plugin goes.
     assert_eq!(session_plugin(&base, "n1", p, |_| false).unwrap(), None);
     assert!(!dir.exists());
@@ -313,7 +313,7 @@ fn a_session_plugin_holds_copies_of_the_skills_on_and_is_made_again_only_on_chan
 fn the_standing_prompt_names_each_skill_and_how_to_read_it() {
     let project = TempDir::new().unwrap();
     let p = project.path();
-    assert_eq!(prompt_block(p), None);
+    assert_eq!(prompt_block(p, &BTreeSet::new()), None);
     skill_in(
         p,
         ".dummyplane/skills",
@@ -321,7 +321,7 @@ fn the_standing_prompt_names_each_skill_and_how_to_read_it() {
         "---\nname: deploy\ndescription: Ship it.\n---\nGo.",
     );
     skill_in(p, ".dummyplane/skills", "bare", "Go.");
-    let block = prompt_block(p).unwrap();
+    let block = prompt_block(p, &BTreeSet::new()).unwrap();
     assert!(
         block.contains("read the skill whole with the skill tool"),
         "{block}"
@@ -341,7 +341,7 @@ fn the_standing_prompt_names_each_skill_and_how_to_read_it() {
             &format!("---\ndescription: {}\n---\n", "word ".repeat(10)),
         );
     }
-    let block = prompt_block(p).unwrap();
+    let block = prompt_block(p, &BTreeSet::new()).unwrap();
     assert!(block.len() <= MAX_BLOCK_CHARS + 60, "{}", block.len());
     assert!(
         block.ends_with("more: call skills for the rest.]"),

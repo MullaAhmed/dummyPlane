@@ -1,19 +1,26 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Folder, PanelsTopLeft, Search } from "lucide-react";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
 import { canvasStore, useCanvas } from "@/canvas/canvasStore";
 import type { SceneFrame } from "@/canvas/groups";
+import { Input } from "@/components/ui/input";
 import { findTerminalAt } from "@/canvas/hitTest";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { messages, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { placeBeside, recentPress, type Box } from "@/lib/nearPress";
+import { wordInk } from "@/nodes/terminal/pill";
+import { DOT_OF_TONE, StatusDot } from "@/nodes/terminal/StatusDot";
 import { FLOAT_INSET, TOP_ROW_HEIGHT } from "@/shell/layout";
-import { nodesStore, terminalOf, useNodes } from "@/store/nodes";
+import { isManagerNode, nodesStore, terminalOf, useNodes } from "@/store/nodes";
 import { uiStore, useUi } from "@/store/ui";
 import { linkAgents, linkableAgent } from "./agentLinks";
+import { useRowPill } from "./AgentRow";
 import { boardLinkable, linkAgentToBoard } from "./boardLinks";
+import { useFarPlaces, type FarPlace } from "./elsewhere/farPlaces";
+import { linkElsewhere } from "./elsewhere/link";
 import { linkAgentToItem } from "./itemLinks";
 import { drawingAt, LINKABLE_NODES, linkableNodeAt } from "./linkTargets";
 import { noteLinkOf } from "@/nodes/note/link";
@@ -36,6 +43,25 @@ interface Candidate {
   linked: boolean;
   /** Where it is on the scene, to order the list as the canvas reads and to outline the one picked. */
   rect: { x: number; y: number; width: number; height: number };
+}
+
+/** A row of the list: a target of this canvas, or an agent of another (`./elsewhere`), linked by a card in place of a wire. */
+type Option = Pick<Candidate, "id" | "name" | "kind" | "linked"> & { far?: FarPlace };
+
+const folded = (text: string) => text.toLocaleLowerCase();
+
+/** The rows a search keeps: by the target's name, its CLI's, or its tab's or project's. */
+function optionsFor(here: readonly Candidate[], places: readonly FarPlace[], query: string): Option[] {
+  const wanted = folded(query.trim());
+  const has = (text: string | undefined) => wanted === "" || (text !== undefined && folded(text).includes(wanted));
+  const cliOf = (id: string) => {
+    const payload = terminalOf(nodesStore.getState().nodes[id]);
+    return payload && AGENTS[payload.agent].label;
+  };
+  return [
+    ...here.filter((c) => has(c.name) || has(cliOf(c.id))),
+    ...places.flatMap((far) => far.agents.filter((a) => has(a.name) || has(far.name) || has(AGENTS[a.agent].label)).map((a): Option => ({ id: a.id, name: a.name, kind: "agent", linked: a.linked, far }))),
+  ];
 }
 
 const live = (e: ExcalidrawElement) => !e.isDeleted;
@@ -186,6 +212,9 @@ function linkToggleOf(id: string): HTMLElement | null {
  *
  * The keyboard does the same through the list under the hint (WCAG 2.1.1): it takes the focus,
  * the arrows (and Tab) move through the targets, outlined on the canvas, Enter links, Escape ends.
+ *
+ * From an agent's foot the list goes past this canvas: Here, then Elsewhere, the agents of the project's other tabs and
+ * of the other projects that take a message now (./elsewhere). One search, which has the keyboard, narrows both.
  */
 export function LinkMode() {
   const t = useMessages(agentsMessages);
@@ -201,6 +230,8 @@ export function LinkMode() {
   // The target the keyboard is on (-1: none yet, the list itself has the focus).
   const [active, setActive] = useState(-1);
   const list = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const picker = useRef<HTMLDivElement>(null);
   // What had the keyboard before the list took it.
   const before = useRef<HTMLElement | null>(null);
   // Beside the button that started the mode (lib/nearPress.ts), following it as the view pans and zooms.
@@ -211,12 +242,17 @@ export function LinkMode() {
   const ids = useId();
 
   const elements = linking ? (canvasStore.getState().api?.getSceneElements() ?? []) : [];
-  const candidates = linking ? candidatesFor(linking, origin, elements, frames, links) : [];
-  const hasCandidates = candidates.length > 0;
+  const here = linking ? candidatesFor(linking, origin, elements, frames, links) : [];
+  // An agent alone reaches past its canvas: not a plain shell, a Decider nor a mission's Manager.
+  const reachesOut = linking !== null && origin === "agent" && linkableAgent(linking) && !isManagerNode(linking);
+  const places = useFarPlaces(reachesOut ? linking : null);
+  const [query, setQuery] = useState("");
+  const candidates: Option[] = reachesOut ? optionsFor(here, places, query) : here;
+  const hasCandidates = here.length > 0 || reachesOut;
 
   /** The keyboard goes back to the linker's own Link button, else to what had it, when the list had it. */
   const giveBackFocus = () => {
-    if (!linking || !list.current?.contains(document.activeElement)) return;
+    if (!linking || !picker.current?.contains(document.activeElement)) return;
     const back = linkToggleOf(linking) ?? (before.current?.isConnected ? before.current : null);
     back?.focus();
   };
@@ -246,9 +282,10 @@ export function LinkMode() {
 
   useEffect(() => {
     setActive(-1);
+    setQuery("");
     if (!linking || !hasCandidates) return;
     before.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    list.current?.focus();
+    (search.current ?? list.current)?.focus();
     // Only when the mode starts: a wire added from the list keeps the focus where it is.
   }, [linking]);
 
@@ -310,14 +347,18 @@ export function LinkMode() {
   };
 
   /** A target picked in the list: wired; from an agent the mode ends, and the keyboard goes back to its Link. */
-  const pick = (candidate: Candidate | undefined) => {
+  const pick = (candidate: Option | undefined) => {
     if (!candidate || candidate.linked) return;
     if (origin !== "fleet") giveBackFocus();
-    link(candidate.id);
+    if (!candidate.far) return link(candidate.id);
+    // On another canvas: no wire reaches it, a card stands for it beside this one.
+    if (!linkElsewhere(linking, candidate.id)) toastError(t.link.elsewhereFailed(candidate.name), { next: t.link.elsewhereFailedNext });
+    uiStore.getState().setLinking(null);
   };
 
   const move = (to: number) => {
     const count = candidates.length;
+    if (count === 0) return;
     const next = ((to % count) + count) % count;
     setActive(next);
     document.getElementById(`${ids}-${next}`)?.scrollIntoView?.({ block: "nearest" });
@@ -336,6 +377,8 @@ export function LinkMode() {
       " ": () => pick(picked),
     };
     const run = keys[e.key];
+    // In the search, the space and the ends of the line are the text's.
+    if (e.target === search.current && (e.key === " " || e.key === "Home" || e.key === "End")) return;
     if (!run || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
     run();
@@ -375,7 +418,7 @@ export function LinkMode() {
       <div
         ref={panel}
         data-link-targets
-        className="dp-glass-strong pointer-events-none fixed z-40 w-72 rounded-lg p-1 text-xs text-dp-text-2"
+        className={cn("dp-glass-strong pointer-events-none fixed z-40 rounded-lg p-1 text-xs text-dp-text-2", reachesOut ? "w-80" : "w-72")}
         // With nothing to stand beside, under the tabs, in the middle.
         style={place ?? { top: TOP_ROW_HEIGHT + FLOAT_INSET, left: "50%", translate: "-50%" }}
       >
@@ -383,36 +426,118 @@ export function LinkMode() {
           {origin === "agent" ? t.link.agentHint : origin === "board" ? t.link.boardHint : t.link.hint}
         </p>
         {hasCandidates && (
-          <div
-            ref={list}
-            role="listbox"
-            tabIndex={0}
-            aria-labelledby={hintId}
-            aria-activedescendant={picked ? `${ids}-${active}` : undefined}
-            onKeyDown={onListKey}
-            onPointerEnter={() => setPointer(null)}
-            className={cn("pointer-events-auto max-h-64 overflow-y-auto rounded-md outline-none", active < 0 && "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-dp-accent/70")}
-          >
-            {candidates.map((candidate, index) => (
-              // The fill and the ring snap: the arrows move them.
-              <div
-                key={candidate.id}
-                id={`${ids}-${index}`}
-                role="option"
-                aria-selected={index === active}
-                aria-disabled={candidate.linked || undefined}
-                data-active={index === active || undefined}
-                onPointerMove={() => index !== active && setActive(index)}
-                onClick={() => pick(candidate)}
-                className="flex min-h-8 cursor-default items-center gap-2 rounded-md px-2 text-(length:--text-ui) text-dp-text-2 data-active:bg-dp-hover data-active:text-dp-text data-active:ring-1 data-active:ring-dp-accent/70 data-active:ring-inset"
-              >
-                <span className="min-w-0 flex-1 truncate">{candidate.name}</span>
-                <span className="shrink-0 text-xs text-dp-text-3">{candidate.linked ? t.link.linked : t.link.kinds[candidate.kind]}</span>
+          <div ref={picker} onKeyDown={onListKey} onPointerEnter={() => setPointer(null)} className="pointer-events-auto">
+            {reachesOut && (
+              <div className="relative mt-1">
+                <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-dp-text-3" />
+                <Input
+                  ref={search}
+                  // Text, not "search": its own clear button, and an Escape that empties it, are not this list's.
+                  type="text"
+                  role="combobox"
+                  aria-expanded
+                  aria-controls={`${ids}-list`}
+                  aria-activedescendant={picked ? `${ids}-${active}` : undefined}
+                  value={query}
+                  aria-label={t.link.search}
+                  placeholder={t.link.search}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    // What the search found first is what Enter links.
+                    setActive(e.target.value.trim() === "" ? -1 : 0);
+                  }}
+                  className="h-8 pl-7 text-(length:--text-ui) md:text-(length:--text-ui)"
+                />
               </div>
-            ))}
+            )}
+            <div
+              ref={list}
+              id={`${ids}-list`}
+              role="listbox"
+              tabIndex={reachesOut ? -1 : 0}
+              aria-labelledby={hintId}
+              aria-activedescendant={picked ? `${ids}-${active}` : undefined}
+              className={cn("overflow-y-auto rounded-md outline-none", reachesOut ? "mt-1 max-h-96" : "max-h-64", active < 0 && "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-dp-accent/70")}
+            >
+              {candidates.map((candidate, index) => (
+                <Fragment key={candidate.id}>
+                  {reachesOut && headOf(candidate, candidates[index - 1])}
+                  <TargetRow
+                    id={`${ids}-${index}`}
+                    option={candidate}
+                    rich={reachesOut}
+                    active={index === active}
+                    onPoint={() => index !== active && setActive(index)}
+                    onPick={() => pick(candidate)}
+                  />
+                </Fragment>
+              ))}
+              {reachesOut && query.trim() !== "" && candidates.length === 0 && <p className="px-2 py-3">{t.link.noMatch}</p>}
+            </div>
+            {/* Nobody elsewhere: it says when there is. */}
+            {reachesOut && query.trim() === "" && places.length === 0 && (
+              <>
+                <ListHead rule={candidates.length > 0}>{t.link.elsewhere}</ListHead>
+                <p className="px-2 pb-1.5">{t.link.noneElsewhere}</p>
+              </>
+            )}
           </div>
         )}
       </div>
     </>
+  );
+}
+
+/** The heads above a row that starts a part of the list: Here or Elsewhere, and elsewhere its tab or project. */
+function headOf(option: Option, before: Option | undefined): ReactNode {
+  const t = messages(agentsMessages).link;
+  const { far } = option;
+  if (!far) return before ? null : <ListHead>{t.here}</ListHead>;
+  const PlaceIcon = far.kind === "tab" ? PanelsTopLeft : Folder;
+  return (
+    <>
+      {!before?.far && <ListHead rule={before !== undefined}>{t.elsewhere}</ListHead>}
+      {before?.far?.id !== far.id && (
+        <p data-link-place={far.id} className="flex h-7 items-center gap-2 px-2 font-medium text-dp-text">
+          <PlaceIcon aria-hidden className="size-3.5 shrink-0 text-dp-text-2" />
+          <span className="truncate">{far.name}</span>
+        </p>
+      )}
+    </>
+  );
+}
+
+function ListHead({ rule = false, children }: { rule?: boolean; children: ReactNode }) {
+  return <p className={cn("px-2 pt-2 pb-1 font-medium text-dp-text-2", rule && "mt-1 border-t border-dp-line")}>{children}</p>;
+}
+
+/** A target: its name and what it is. From an agent's foot (`rich`), another agent reads as in the Agents panel: its dot, its mark, its state's word. */
+function TargetRow({ id, option, rich, active, onPoint, onPick }: { id: string; option: Option; rich: boolean; active: boolean; onPoint: () => void; onPick: () => void }) {
+  const t = useMessages(agentsMessages).link;
+  const pill = useRowPill(option.id);
+  const payload = terminalOf(nodesStore.getState().nodes[option.id]);
+  const agent = rich && option.kind === "agent" && pill && payload ? { pill, Icon: AGENTS[payload.agent].Icon } : null;
+  return (
+    // The fill and the ring snap: the arrows move them.
+    <div
+      id={id}
+      role="option"
+      aria-selected={active}
+      aria-disabled={option.linked || undefined}
+      data-active={active || undefined}
+      onPointerMove={onPoint}
+      onClick={onPick}
+      className={cn(
+        "flex min-h-8 cursor-default items-center gap-2 rounded-md px-2 text-(length:--text-ui) text-dp-text-2 data-active:bg-dp-hover data-active:text-dp-text data-active:ring-1 data-active:ring-dp-accent/70 data-active:ring-inset",
+        option.far && "pl-7",
+      )}
+    >
+      {agent && <StatusDot state={DOT_OF_TONE[agent.pill.tone]} />}
+      <span className={cn("min-w-0 truncate", agent ? "text-dp-text" : "flex-1")}>{option.name}</span>
+      {agent && <agent.Icon aria-hidden className="size-3.5 shrink-0" />}
+      <span className={cn("ml-auto shrink-0 text-xs", agent && !option.linked ? cn("text-dp-text-2", wordInk(agent.pill.tone)) : "text-dp-text-3")}>
+        {option.linked ? t.linked : (agent?.pill.label ?? t.kinds[option.kind])}
+      </span>
+    </div>
   );
 }

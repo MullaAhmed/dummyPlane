@@ -33,6 +33,8 @@ concurrency:
 
 env:
   CHANNEL: ${{ github.ref_name == 'development' && 'beta' || 'stable' }}
+  # tsc needs about 2.5 GB over this code base; Node's own limit on the macOS runner is 2 GB.
+  NODE_OPTIONS: --max-old-space-size=4096
 
 jobs:
   decide:

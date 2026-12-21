@@ -1,0 +1,18 @@
+{
+  "version": "0.1.16",
+  "from": "https://github.com/pingdotgg/t3code/releases/download/v0.1.16/",
+  "builds": {
+    "windows": {
+      "archive": "t3-0.1.16-win32-x64.zip",
+      "size": 197975387,
+      "unpacked": 499122176,
+      "sha256": "44af39d648fccec3ae5a5c9163d527432052812bd8025c774202f0db70012219"
+    },
+    "macos": {
+      "archive": "t3-0.1.16-darwin-arm64.tar.gz",
+      "size": 176197461,
+      "unpacked": 499122176,
+      "sha256": "a9cb55a39c98e7d135e966edccc222a08c7ddba23c950e6730a3e045efd714b1"
+    }
+  }
+}

@@ -11,6 +11,7 @@ import { assignMissingNames } from "@/agents/naming";
 import { dismissResumeOffer, offerResumeAll } from "@/agents/ResumeAllToast";
 import { withSpawnedChildren } from "@/agents/spawnFamily";
 import { createGroupItemsWatch } from "@/agents/groupItemsWatch";
+import { createDeciderHomeWatch } from "@/autonomy/decider";
 import { createNestWatch } from "@/agents/nestWatch";
 import { createSpawnDragWatch, reflowSpawnTreesOf } from "@/agents/spawnTree";
 import { arrangeWorkspace } from "@/agents/arrangeCanvas";
@@ -19,11 +20,12 @@ import { isMinimized } from "@/nodes/terminal/minimize";
 import { adoptCopies } from "@/agents/terminals";
 import { scheduleWireUpkeep } from "@/agents/wireUpkeep";
 import { fleetLinks } from "@/agents/wires";
-import { saveFiles, saveScene } from "@/ipc/db";
+import { saveFiles } from "@/ipc/db";
 import { onFlushAll } from "@/lib/flush";
 import { NodeHost } from "@/nodes/NodeHost";
 import { noteHostsOf, stackedNoteIds } from "@/nodes/note/link";
 import { createNoteActivation, createNoteWatch, onNodesGone } from "@/nodes/note/notes";
+import { onChatsGone, watchBrowsers } from "@/nodes/browser/watch";
 import { releaseTeamPermission, setFleetClosed } from "@/mission/store";
 import { disposeTerminal, focusTerminal } from "@/nodes/terminal/registry";
 import { nodesStore } from "@/store/nodes";
@@ -37,6 +39,7 @@ import { installCtrlSelect } from "./ctrlSelect";
 import { installDoubleClickSelect } from "./doubleClickSelect";
 import { arrivedInPlace } from "./arrive";
 import { activatedByPress, installLiveControls } from "./liveControls";
+import { installPinchZoom } from "./pinchZoom";
 import { scheduleEraserGuard } from "./eraserGuard";
 import { framesFromScene } from "./groups";
 import { drawnSelectionOf } from "./drawnSelection";
@@ -48,12 +51,13 @@ import { createRemovalGuard, type RemovalVerdict } from "./removalGuard";
 import { pinCanvasScroll } from "./scrollPin";
 import { DotGrid } from "./overlay/DotGrid";
 import { GroupBackdrops } from "./overlay/GroupBackdrops";
+import { ElsewhereCards, ElsewhereWires } from "./overlay/ElsewhereCards";
 import { FinishedStrips } from "./overlay/FinishedStrips";
 import { GroupLabels } from "./overlay/GroupLabels";
 import { StepTimelines } from "./overlay/StepTimelines";
 import { WireActivity } from "./overlay/WireActivity";
 import { wirePaths } from "./overlay/wirePaths";
-import { loadScene, rememberScene, type LoadedScene } from "./sceneCache";
+import { keepScene, loadScene, rememberScene, type LoadedScene } from "./sceneCache";
 import { EXCALIDRAW_UI_OPTIONS, withSceneDefaults } from "./sceneDefaults";
 import { sceneGone, sceneReady } from "./sceneReady";
 import { createSceneDerivation } from "./sceneDerive";
@@ -62,8 +66,6 @@ import { messages, useMessages } from "@/i18n";
 import { canvasMessages } from "./messages";
 
 const reportSaveError = (error: unknown) => toastError(messages(canvasMessages).saveFailed, { error });
-/** The scene's own: a store that keeps failing says so at every change, in the one toast. */
-const reportSceneSaveError = (error: unknown) => toastError(messages(canvasMessages).saveFailed, { error, id: "scene-save-failed" });
 /** The images' own, in its own toast: they are tried again at every change, and one toast says so for as long as they fail. */
 const reportImagesNotSaved = (error: unknown) => toastError(messages(canvasMessages).imagesNotSaved, { error, id: "scene-images-not-saved" });
 
@@ -153,6 +155,8 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
   useEffect(() => (api ? installDoubleClickSelect() : undefined), [api]);
   // A press on a control of a node that is not the active one activates it and stays the control's.
   useEffect(() => (api ? installLiveControls() : undefined), [api]);
+  // Ctrl+wheel and a pinch inside the active board or file zoom the canvas too (pinchZoom.ts).
+  useEffect(() => (api ? installPinchZoom() : undefined), [api]);
   // With the selection tool, an inactive node's controls take the pointer (theme/excalidraw.css).
   const liveControls = useCanvas((s) => s.view.tool === "selection");
   // A node selected alone: Excalidraw's link bar has nothing of the user's to show there (theme/excalidraw.css hides it).
@@ -218,9 +222,8 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
       createSceneSync(
         { elements: scene.initialData.elements ?? [], savedFileIds: scene.savedFileIds },
         {
-          saveScene: (elementsJson, appStateJson, nodeIds) => saveScene(workspaceId, elementsJson, appStateJson, nodeIds),
+          saveScene: (elementsJson, appStateJson, nodeIds) => keepScene(workspaceId, elementsJson, appStateJson, nodeIds),
           saveFiles: (files) => saveFiles(workspaceId, files),
-          saveFailed: reportSceneSaveError,
           imagesNotSaved: reportImagesNotSaved,
           onSceneChanged: (elements, appState, files, savedFileIds) =>
             rememberScene(workspaceId, elements, appState, files, savedFileIds),
@@ -274,6 +277,8 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
   const watchNests = useMemo(() => createNestWatch(), []);
   // An output or a board the user takes out of its agent's group stays out; an agent dropped into a group brings in its own (src/agents/groupItemsWatch.ts).
   const watchGroupItems = useMemo(() => createGroupItemsWatch(), []);
+  // The Decider follows its agents' group, unless the user put it in or out of one by hand (src/autonomy/decider.ts).
+  const watchDeciderHome = useMemo(() => createDeciderHomeWatch(workspaceId), [workspaceId]);
   const activateNote = useMemo(() => createNoteActivation(), []);
   // Auto-arrange: a node opened or closed, a terminal minimized or expanded, and the canvas tidies itself.
   const watchLayout = useMemo(() => createAutoArrangeWatch({ isMinimized, arrange: () => arrangeWorkspace(workspaceId, { undoable: false }) }), [workspaceId]);
@@ -288,13 +293,17 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
       settleRemovals(verdict);
       // A note with text the user deleted is offered back; a closed terminal's or Fleet's notes all go with it, and come back with it (an undo).
       onNodesGone(workspaceId, verdict.dispose);
+      // A closed chat's browser goes with it, and comes back with it.
+      onChatsGone(verdict.dispose);
       // A closed spawned agent's tree closes up (flowchart layout).
       reflowSpawnTreesOf(workspaceId, verdict.dispose);
       watchSpawnDrags(elements, appState, version);
       watchLayout(elements, appState, version);
       watchNotes(elements, appState, version);
+      watchBrowsers(elements);
       watchNests(elements, appState, version);
       watchGroupItems(elements, appState, version);
+      watchDeciderHome(elements, appState, version);
       activateNote(appState.activeEmbeddable);
       canvasStore.getState().setView(viewFrom(appState));
       const active = appState.activeEmbeddable;
@@ -311,7 +320,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
       const keepView = activated !== null && (activatedByPress(activated) || arrivedInPlace(activated));
       if (activated && api && !keepView) requestAnimationFrame(() => showAtFullSize(api, activated));
     },
-    [sync, guardRemovals, trackActivation, watchSpawnDrags, watchLayout, watchNotes, watchNests, watchGroupItems, activateNote, derive, workspaceId, api],
+    [sync, guardRemovals, trackActivation, watchSpawnDrags, watchLayout, watchNotes, watchNests, watchGroupItems, watchDeciderHome, activateNote, derive, workspaceId, api],
   );
 
   return (
@@ -322,6 +331,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
       <GroupLabels />
       <FinishedStrips />
       <StepTimelines />
+      <ElsewhereCards />
       <EmptyCanvas show={empty} />
       <div className="absolute inset-0" data-live-controls={liveControls ? "" : undefined} data-node-alone={nodeAlone ? "" : undefined}>
         <Excalidraw
@@ -335,6 +345,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
           onLinkOpen={keepNodeLinks}
         />
       </div>
+      <ElsewhereWires />
       <WireActivity />
       <SelectionPanel />
     </div>

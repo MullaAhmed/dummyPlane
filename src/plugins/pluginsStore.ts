@@ -45,8 +45,8 @@ interface PluginsState {
   /** The section is on screen: it says a problem itself. */
   shown: boolean;
   load: (where: Where) => Promise<void>;
-  /** Runs a change, unless one is under way for the CLI; the lists are read again before it counts as over. */
-  run: (where: Where, action: PluginAction) => Promise<PluginResult | null>;
+  /** Runs a change, unless one is under way for the CLI; the lists are read again before it counts as over. `change`: what runs it. */
+  run: (where: Where, action: PluginAction, change?: typeof runPluginAction) => Promise<PluginResult | null>;
   clearProblem: (cli: PluginCli) => void;
 }
 
@@ -77,14 +77,14 @@ export const usePlugins = create<PluginsState>()((set, get) => ({
       if (reads.get(key) === ticket) put({ status: "error", error, list: previous });
     }
   },
-  run: async (where, action) => {
+  run: async (where, action, change = runPluginAction) => {
     const { cli } = where;
     if (get().busy[cli]) return null;
     set((s) => ({ busy: { ...s.busy, [cli]: action }, problem: { ...s.problem, [cli]: undefined } }));
     const name = nameOf(subjectOf(action), get().byPlace[placeKey(where)]?.list);
     let result: PluginResult;
     try {
-      result = await runPluginAction(where, action);
+      result = await change(where, action);
     } catch (error) {
       result = { status: "failed", reason: "other", message: error instanceof Error ? error.message : String(error) };
     }

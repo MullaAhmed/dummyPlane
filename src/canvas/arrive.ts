@@ -242,6 +242,27 @@ export function panToNode(nodeId: string): boolean {
   return panTo(api, element, api.getAppState(), currentWorkArea());
 }
 
+/**
+ * Pans as little as brings `rect` whole into the usable area, at the zoom the person has: for what the app just put on
+ * the canvas beside the node they are at, which stays in view. Nothing moves when it shows already.
+ */
+export function panToShow(rect: Rect): void {
+  const api = canvasStore.getState().api;
+  if (!api) return;
+  const app = api.getAppState();
+  const zoom = app.zoom.value;
+  const area = currentWorkArea();
+  if (!notWhole(rect, { scrollX: app.scrollX, scrollY: app.scrollY, zoom, width: app.width, height: app.height }, area)) return;
+  /** How far one axis goes, in the scene's units; the near edge wins for a box larger than the area. */
+  const shift = (start: number, size: number, from: number, to: number) => (start < from || size > to - from ? from - start : Math.min(0, to - (start + size))) / zoom;
+  const scrollX = app.scrollX + shift((rect.x + app.scrollX) * zoom, rect.width * zoom, area.left, app.width - area.right);
+  const scrollY = app.scrollY + shift((rect.y + app.scrollY) * zoom, rect.height * zoom, area.top, app.height - area.bottom);
+  // As in `revealTogether`: a point of the scene that lands in the area's centre under the scroll wanted.
+  const centre = { x: (area.left + app.width - area.right) / 2 / zoom - scrollX, y: (area.top + app.height - area.bottom) / 2 / zoom - scrollY };
+  const point = { type: "rectangle", x: centre.x - 0.5, y: centre.y - 0.5, width: 1, height: 1, angle: 0 } as ExcalidrawElement;
+  api.scrollToContent(point, { ...cameraMotion("app"), fitToContent: true, minZoom: zoom, maxZoom: zoom, canvasOffsets: area });
+}
+
 function panTo(api: NonNullable<ReturnType<typeof canvasStore.getState>["api"]>, element: Parameters<typeof api.scrollToContent>[0], app: { zoom: { value: number } }, area: Insets): true {
   const zoom = app.zoom.value;
   api.scrollToContent(element, { ...cameraMotion("app"), fitToContent: true, minZoom: zoom, maxZoom: zoom, canvasOffsets: area });

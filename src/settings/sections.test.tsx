@@ -13,6 +13,7 @@ import { modelRouterStore } from "@/app/modelRouterSetting";
 import { readLadders } from "@/mission/router";
 import { subagentSettingsStore } from "@/app/subagentSettings";
 import { DEFAULT_GROUND_SETTINGS, groundStore } from "@/app/ground";
+import { NO_TEXT_COLORS, textColorStore } from "@/app/textColor";
 import { themeStore } from "@/app/theme";
 import { updatesStore } from "@/app/updates";
 import { fleetAgentStore } from "@/fleet/fleetAgent";
@@ -85,8 +86,8 @@ it("holds every setting the gear menu offered, each in its section", async () =>
       "Open the logs folder",
     ],
     agents: ["Default agent", "Sub-agents as terminals", "Stop finished agents", "Model router"],
-    // Themes: the palettes, then the background and the glass every palette shares.
-    themes: ["Calm and Playful", "Dark and Expressive", "Background", "Glass"],
+    // Themes: the palettes, the text's colours, then the background and the glass every palette shares.
+    themes: ["Calm and Playful", "Dark and Expressive", "App text", "Terminal text", "Background", "Glass"],
   };
   for (const [section, wanted] of Object.entries(expected)) {
     const text = (await show(section as SettingsSectionId)).textContent ?? "";
@@ -110,6 +111,87 @@ describe("Themes", () => {
     }
     expect((await show("general")).querySelector("[data-palette-choice]")).toBeNull();
     themeStore.setState({ choice: "expressive" });
+  });
+
+  describe("Text", () => {
+    const row = (slot: "app" | "terminal") => document.querySelector<HTMLElement>(`[data-section-content="themes"] [data-setting="text-${slot}"]`)!;
+    const swatches = (slot: "app" | "terminal") => [...row(slot).querySelectorAll<HTMLElement>('[role="radio"]')];
+    const checked = (slot: "app" | "terminal") => swatches(slot).filter((swatch) => swatch.getAttribute("aria-checked") === "true").map((swatch) => swatch.getAttribute("aria-label"));
+    const reset = (slot: "app" | "terminal") => row(slot).querySelector<HTMLElement>("[data-text-reset]");
+    const said = (slot: "app" | "terminal") => row(slot).querySelector("[data-text-moved]")!.textContent;
+    const colours = () => saved.filter(({ key }) => key === "ui.textColor").map(({ value }) => value);
+
+    beforeEach(() => {
+      themeStore.setState({ choice: "calm" });
+      groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS, imageUrl: null });
+      textColorStore.setState(NO_TEXT_COLORS);
+    });
+    afterEach(() => {
+      textColorStore.setState(NO_TEXT_COLORS);
+      themeStore.setState({ choice: "expressive" });
+    });
+
+    it("starts on the theme's own colour, offers a few that suit the palette and any other, and no Reset", async () => {
+      await show("themes");
+      expect(swatches("app").map((swatch) => swatch.getAttribute("aria-label"))).toEqual(["The theme's own", "Charcoal", "Navy", "Teal", "Plum", "Walnut"]);
+      expect(swatches("terminal").map((swatch) => swatch.getAttribute("aria-label"))).toEqual(["The theme's own", "White", "Amber", "Mint", "Sky", "Rose"]);
+      for (const slot of ["app", "terminal"] as const) {
+        expect(checked(slot)).toEqual(["The theme's own"]);
+        expect(row(slot).querySelector('input[type="color"]')!.getAttribute("aria-label")).toBe("Custom color");
+        expect(reset(slot)).toBeNull();
+        expect(said(slot)).toBe("");
+      }
+      // The other palette has its own.
+      await act(async () => themeStore.setState({ choice: "expressive" }));
+      expect(swatches("app").map((swatch) => swatch.getAttribute("aria-label"))).toEqual(["The theme's own", "Cream", "Mint", "Sky", "Lavender", "Rose"]);
+    });
+
+    it("takes a swatch for this theme alone, saved, with a Reset that gives the theme's own back and goes", async () => {
+      await show("themes");
+      await act(async () => swatches("app")[2].click());
+      expect(textColorStore.getState()).toEqual({ app: { calm: "#1E3A5F" }, terminal: {} });
+      expect(checked("app")).toEqual(["Navy"]);
+      expect(reset("app")!.getAttribute("aria-label")).toBe("Reset App text");
+      expect(reset("terminal")).toBeNull();
+      // A press on the chosen one leaves it chosen.
+      await act(async () => swatches("app")[2].click());
+      expect(checked("app")).toEqual(["Navy"]);
+      await act(async () => reset("app")!.click());
+      expect(checked("app")).toEqual(["The theme's own"]);
+      expect(reset("app")).toBeNull();
+      expect(colours()).toEqual([{ app: { calm: "#1E3A5F" }, terminal: {} }, { app: {}, terminal: {} }]);
+    });
+
+    it("says when a colour was moved to stay readable, and shows the terminal's line in the one drawn", async () => {
+      await show("themes");
+      await act(async () => textColorStore.setState({ app: { calm: "#FFF3B0" }, terminal: { calm: "#0A1F66" } }));
+      expect([said("app"), said("terminal")]).toEqual(["Darkened to stay readable", "Lightened to stay readable"]);
+      // Neither is a swatch: the pipette's round wears it.
+      for (const slot of ["app", "terminal"] as const) {
+        expect(checked(slot)).toEqual([]);
+        expect(row(slot).querySelector('[data-custom-color="chosen"]')).not.toBeNull();
+      }
+      const sample = row("terminal").querySelector<HTMLElement>("[data-terminal-sample]")!;
+      expect(sample.style.color).not.toBe("");
+      expect(sample.style.color.toUpperCase()).not.toBe("#0A1F66");
+      await act(async () => textColorStore.setState({ app: { calm: "#1E3A5F" }, terminal: { calm: "#B5E3BE" } }));
+      expect([said("app"), said("terminal")]).toEqual(["", ""]);
+      expect(sample.style.color.toUpperCase()).toBe("#B5E3BE");
+    });
+
+    it("draws what the colour picker passes through as it is dragged", async () => {
+      await show("themes");
+      const input = row("app").querySelector<HTMLInputElement>('input[type="color"]')!;
+      expect(input.value).toBe("#173f32");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "#5a2a5a");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        await new Promise((frame) => requestAnimationFrame(frame));
+      });
+      expect(textColorStore.getState().app).toEqual({ calm: "#5A2A5A" });
+      expect(reset("app")).not.toBeNull();
+      await vi.waitFor(() => expect(colours()).toEqual([{ app: { calm: "#5A2A5A" }, terminal: {} }]));
+    });
   });
 
   it("shows the background in every palette: Plain first and chosen by default, the built-in pictures, Choose image…; Dim for a picture; the picture, Remove and Blur once one is kept", async () => {

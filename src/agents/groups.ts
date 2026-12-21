@@ -1,6 +1,8 @@
 import { can } from "@/agents/capabilities";
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import { projectOfWorkspace, withDefaultPreset } from "@/agentPresets/launch";
+import { withPutByHand } from "@/autonomy/deciderHome";
+import { isDeciderRecord } from "@/autonomy/roles";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { canvasStore } from "@/canvas/canvasStore";
 import { returnKeyboardToCanvas } from "@/canvas/keyboardFocus";
@@ -37,6 +39,7 @@ import { joinedGroup } from "./linkGroup";
 import { nextName } from "./names";
 import { nameForNewAgent, namesInWorkspace, pantheonForNewGroup } from "./naming";
 import { currentWorkArea } from "@/shell/lane";
+import { personMayStart } from "./personStart";
 import { placeBeside } from "./placeBeside";
 import { viewportCenter } from "./placement";
 import { ROLES, type RoleId } from "./roles";
@@ -101,6 +104,8 @@ export async function launchGroup(
   const workspaceId = staffing?.workspaceId ?? workspacesStore.getState().activeId;
   const first = workspaceId ? sceneAccess(workspaceId) : null;
   if (!first || !workspaceId || plan.agents.length === 0) return null;
+  // A mission's agents (`staffing`) never stop to ask.
+  if (!staffing && !(await personMayStart(workspaceId, plan.agents, options.cwd))) return null;
   const pantheon = staffing?.pantheon ?? plan.pantheon ?? pantheonForNewGroup(workspaceId);
   const grid = groupGrid(plan.agents.length);
   const center = at ?? viewportCenter(view, currentWorkArea());
@@ -185,7 +190,7 @@ export async function launchGroup(
 export async function addAgentToGroup(groupId: string, agent: AgentId, at?: Point) {
   const workspaceId = workspacesStore.getState().activeId;
   const group = canvasStore.getState().frames.find((f) => f.id === groupId);
-  if (!workspaceId || !group || !isGroup(group)) return;
+  if (!workspaceId || !group || !isGroup(group) || !(await personMayStart(workspaceId, [agent]))) return;
   const name = await nameForNewAgent(workspaceId, group.group.pantheon);
   // A group of groups takes no agent: one asked into it opens free, around this point.
   const center = at ?? { x: group.x + group.width / 2, y: group.y + group.height / 2 };
@@ -362,8 +367,10 @@ export function leftGroup(elements: readonly ExcalidrawElement[], nodeId: string
 /** "Remove from group" of a terminal or a Fleet: see `leftGroup`. One undoable step. */
 export function leaveGroup(nodeId: string) {
   const api = canvasStore.getState().api;
-  const next = api ? leftGroup(api.getSceneElementsIncludingDeleted(), nodeId) : null;
-  if (!api || !next) return;
+  const left = api ? leftGroup(api.getSceneElementsIncludingDeleted(), nodeId) : null;
+  if (!api || !left) return;
+  // A Decider taken out by hand stays out, wherever its agents' group goes (@/autonomy/deciderHome).
+  const next = isDeciderRecord(nodesStore.getState().nodes[nodeId]) ? left.map((e) => (e.id === nodeId ? newElementWith(e, { customData: withPutByHand(e) }) : e)) : left;
   // A group that went with its last agent leaves its nest fitted, or gone, in this step (./nests.ts).
   api.updateScene({ elements: [...withNestsKept(next)], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
   returnKeyboardToCanvas();

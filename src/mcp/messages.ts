@@ -1,4 +1,6 @@
 import { defineMessages, plural } from "@/i18n";
+import type { Permission } from "@/ipc/pty";
+import type { ChatMode } from "@/nodes/types";
 import type { MissionState, TitleHolder } from "@/mission/mission";
 
 /** Who is already on a task (`@/mission/duplicateTask`): `Thor is already working on "Banners" (working, 3 of 40 min).` */
@@ -88,6 +90,8 @@ const EXTRAS_HINT_PRESETS =
  * `[dummyPlane]` lines typed into terminals. Tool and argument names are English
  * in both languages (`./protocol.ts`).
  */
+const MODE_WORDS: Record<ChatMode, string> = { plan: "in plan mode", asks: "asking before it acts", edits: "writing files unasked", auto: "in auto mode" };
+
 export const agentMessages = defineMessages({
     tools: {
       declareSteps: "Declare your task's steps, in order (short titles). dummyPlane shows them as a timeline under your terminal. Replaces the steps already declared.",
@@ -180,12 +184,15 @@ export const agentMessages = defineMessages({
         "This repo has presets: with spawn_agent's preset you need none of this, the preset is the kit. Call it only when no preset fits and you pick the lists yourself, and pick for that sub-agent only what its task needs.",
       linkedAgents:
         "The agents linked to yours by a wire on the canvas (the user draws one with \"+ Link\" under a terminal; spawn_agent's wire to a sub-agent counts too), the other agents of your group (relation \"group\"), and, in a mission its Manager runs, your Manager and your teammates, and the Fleet the user linked you to (relation \"fleet\": message_agent reaches it, hand_off hands it a task, read_agent does not read it): name, id, state and relation. Only these can be messaged or read; the first message to one with no wire draws one. " +
+        "Relation \"elsewhere\": an agent of another tab or project, linked to you by a card (project or tab says which): messages only, read_agent does not read it. " +
         "State \"asleep\": dummyPlane stopped the agent's session to free memory, once it had finished or rested idle; message_agent wakes it. \"stopped\": stopped by the user, a message is refused. " +
         "When you are in a group, or a Kanban board is wired to you, a second part gives your group (name, id, speciality, and each member: kind, name or title, id, an agent's state) and the boards wired to you. An agent you talk with that is not listed: link_agent links you to it.",
       linkAgent:
         "Link yourself to another agent on your canvas that you talk with (through Claude Code's own SendMessage, or because the user told you about it), or to every agent of a group, so that message_agent and read_agent reach it, and it reaches you the same way. " +
         "One call, at once: no approval; dummyPlane only tells the agent, in one line, that you linked yourself to it. Name it by its name or title (the name linked_agents and its terminal show, and that Claude's other sessions see), by its dummyplane:// link, by its id, or by its session id; a group by its name or its id (list_nodes gives them). " +
-        "It must be an agent that takes instructions (not a plain shell), on your own canvas (workspace), and not a Fleet or a board. A wrong or ambiguous name is refused with the agents you can link to. " +
+        "It must be an agent that takes instructions (not a plain shell), and not a Fleet or a board. A wrong or ambiguous name is refused with the agents you can link to. " +
+        "An agent of another tab of your project can be linked to as well while it runs, by its dummyplane:// link or its id only, never by a name: the two of you then exchange messages only (read_agent, boards, notes and groups stay on each canvas), and a dashed card stands for it on your canvas, as for you on its. " +
+        "An agent of another project is never yours to link: only the user links you to it, with \"+ Link\" under your terminal; ask them. " +
         "The link is a dashed wire on the canvas, the same one a message between two agents draws; the user deletes it to unlink. Two agents of one parent's group reach each other as members of the group, linked or not.",
       linkAgentWhom:
         "The agent to link yourself to: its name or title, its dummyplane:// link (the user copies it from its terminal's menu), its id, or its Claude or Codex session id. Or a group, by its name or id: you are linked to each agent in it.",
@@ -218,7 +225,7 @@ export const agentMessages = defineMessages({
       answerDialog:
         "Answer a dialog a sub-agent of yours waits on (one you opened with spawn_agent; for a Manager, its team; for a Fleet, also its Manager), by picking one of its options, never by typing. " +
         "Without option: reads it (its lines, its options, which you may pick and why not, and its dialog id). With dialog (that id) and option (its number or its exact words): picks it, if the same dialog is still on its screen. " +
-        "Yours: a permission request's Yes for this once, or No, never one that approves for the session or for good (a mission's Fleet or Manager: Yes only in a mission run in Edit files and run commands, else No); a project's new MCP servers: only going on without them; a question: an option. " +
+        "Yours: a permission request's Yes for this once, or No, never one that approves for the session or for good (a mission's Fleet or Manager: Yes only in a mission run in Edit files and run commands, else No; a chat, or a terminal under one: Yes only while that chat is in auto mode); a project's new MCP servers: only going on without them; a question: an option. " +
         "The user's: a login, a project's MCP server to approve, a question its CLI asks before its session opens (but going on without new MCP servers), and Yes to a prompt dummyPlane's guard raised (a recursive delete outside its folder): only No is yours. The user is shown every answer.",
       subAgent: "Your sub-agent's name (or its id).",
       subAgentCommand: "The command, as typed: /compact [instructions] or /clear.",
@@ -515,6 +522,18 @@ export const agentMessages = defineMessages({
       stepUnknown: (title: string) => `No step of yours is titled "${title}" (declare_steps first, with that exact title): the sub-agent opened all the same, and no step follows its report.`,
       spawned: (name: string, model?: string, note: { why?: string; after?: string } = {}, cli = "Claude") =>
         `${name} opened beside you${model ? ` on ${model}${note.why ? ` (${note.why})` : ""}` : ""} and gets the task as soon as its ${cli} is ready.${note.after ? ` ${note.after}` : ""} Its report will be typed into your terminal: carry on, do not wait for it.`,
+      /** A chat's sub-agent is a chat too (`@/engine/together/spawnChat`). */
+      chatSpawned: (name: string, model: string, note: { why?: string; after?: string } = {}) =>
+        `${name} opened beside you, a chat on ${model}${note.why ? ` (${note.why})` : ""}, and gets the task at once.${note.after ? ` ${note.after}` : ""} Its report reaches you as a message: carry on, do not wait for it.`,
+      chatMode: (mode: ChatMode, lowered?: ChatMode) => `It works ${MODE_WORDS[mode]}, as you do${lowered ? `, not ${MODE_WORDS[lowered]} as its preset asks: a sub-agent is never looser than its parent` : ""}.`,
+      /** A choice of MCP servers holds back this PC's Claude servers only. */
+      chatServers: "A chat keeps dummyPlane's and the engine's own tool servers besides.",
+      chatElsewhere: (cli: string) => `It is a ${cli} terminal, not a chat: the user sends that level to ${cli}.`,
+      /** What a terminal opened under a chat may do: never full access (`holdUnderChat`). */
+      heldUnderChat: (permission: Permission, lowered: boolean) =>
+        `It ${permission === "ask" ? "asks before it edits or runs anything" : permission === "edits" ? "edits files in its folder unasked, and asks for what goes further" : "edits files and runs commands unasked, as the user lets its parent"}${lowered ? ", less than it would have had: a sub-agent under a chat is never looser than the chat, nor in full access" : ""}. It cannot run git push.`,
+      chatPlanElsewhere: (cli: string) =>
+        `Not opened: you are in plan mode, and the user sends that level to ${cli}, which has no plan mode to be held to. Nothing was started. Give a level that opens a chat, or go on once the user takes you out of plan mode.`,
       brief: (parent: string, task: string) =>
         `[dummyPlane · sub-agent of ${parent}] ${task}\n\nWhen you are done, commit if you changed files, then call report (summary, status): ${parent} reads it.`,
       notStarted: (name: string) => `${name} did not start: its task is not sent.`,
@@ -687,6 +706,9 @@ export const agentMessages = defineMessages({
       summarize: "Sum up your work (summary).",
       unknownStatus: (status: string) => `Unknown status: ${status} (done, blocked or failed).`,
       reported: (name: string, status: string, summary: string) => `${name} reported (${status}): ${summary}`,
+      /** Added to a report: what of the project's setup the agent started without (`library::hold`, Rust). */
+      wentWithout: (line: string, fault?: boolean) =>
+        `It worked without ${line}: ${fault ? "dummyPlane could not read what the user approved, so they may well be approved" : "the user has not approved them"}.`,
       /** Added to a report a manager hears while a board is wired to it: dummyPlane moves no card for it, it is the manager's to move. */
       boardNote: (status: string) => (status === "done" ? "its card on your board is yours to move: move_board_card to Done." : "its card on your board is yours to move: move_board_card to Blocked, not Done."),
       unheard: "Report saved, but the fleet is closed: nobody will read it for now.",
@@ -703,6 +725,11 @@ export const agentMessages = defineMessages({
       question: (question: string) => (question ? `a question in its terminal: "${question}"` : "a dialog is open in its terminal"),
       /** After the dialog: an unattended session's permission request, which Claude Code refuses by itself. */
       blocks: (left: string) => `; Claude Code refuses it by itself in ${left} if nobody answers`,
+    },
+    /** A chat run by the engine, read or answered by a tool (`@/engine/together`). */
+    chat: {
+      unread: "(this chat could not be read just now: try again in a moment)",
+      unreadable: (name: string) => `The words of what ${name} asks cannot all be read (none came, they were cut, or they hold characters a screen would not show): only the user answers it. Tell them ${name} waits on it.`,
     },
     /** A parent's run_command and answer_dialog in its own sub-agents (`./subAgentTools.ts`, `@/agents/parentControl`). */
     parent: {
@@ -727,6 +754,10 @@ export const agentMessages = defineMessages({
       notAtPrompt: (name: string) => `${name}'s prompt is not on its screen: nothing is sent. Look at its terminal first.`,
       userTyping: (name: string) => `The user is typing in ${name}'s terminal: nothing is sent. Try again in a moment.`,
       linesFirst: (name: string) => `dummyPlane is typing into ${name}'s terminal: try again in a moment.`,
+      noChatYet: (name: string) => `${name}'s chat has not started yet: there is nothing to compact or clear.`,
+      ranChat: (name: string, command: string, cleared: boolean) =>
+        `${command} sent to ${name}'s chat.` +
+        (cleared ? " It forgets the conversation, though the chat still shows it: send it its task again if it still has one." : " It is compacting: message it what comes next once it is idle."),
       ran: (name: string, command: string, cleared: boolean) =>
         `${command} typed in ${name}'s terminal.` +
         (cleared
@@ -750,6 +781,8 @@ export const agentMessages = defineMessages({
       modes: { ask: "Ask", edits: "Edit files", work: "Edit files and run commands" },
       notWork: (mode: string) =>
         `This mission runs in ${mode}: only the user approves a command there (a Fleet's or a Manager's Yes once is for missions in Edit files and run commands). Answer No, or tell the user.`,
+      chatNotAuto: (mode: ChatMode) =>
+        `Yes is not yours here: a chat that works ${MODE_WORDS[mode]} approves nothing for its helpers, nor do they for theirs. The user has to say it, and sees this one waiting. Answer No, or leave it to them and carry on.`,
       onceOnly: "That option approves more than this one request (for the session, for good) or changes the permission mode: the user's. Yours: Yes for this once, or No.",
       tickboxes: "A choice among ticked options is the user's.",
       freeText: "That option asks for text: a parent picks, it never types an answer. Pick another, or message it once the dialog is gone.",
@@ -805,19 +838,52 @@ export const agentMessages = defineMessages({
         `${name}'s session has not opened after a minute: a question may be waiting for the user in its terminal (answer_dialog reads it if it is your sub-agent; else only the user answers it). dummyPlane types your message as soon as it opens: do not send it again.`,
       emptyTerminal: "(empty terminal)",
     },
+    /** Two agents of two canvases, linked (`@/agents/elsewhere`): messages only (`./elsewhereLinks.ts`). */
+    elsewhere: {
+      /** Where the other stands, inside a sentence. */
+      project: (name: string) => (name ? `the project "${name}"` : "another project"),
+      tab: (name: string) => (name ? `the tab "${name}" of your project` : "another tab of your project"),
+      message: (from: string, where: string, text: string) =>
+        `Message from ${from}, an agent of ${where} linked to you (answer with message_agent only if it calls for an answer): ${text}`,
+      messagesOnly: (name: string, where: string) => `${name} is an agent of ${where}: you and it exchange messages only. Ask it with message_agent what you want to know; its terminal is read on its own canvas.`,
+      noCard: (name: string, where: string) => `Not sent: ${name} is an agent of ${where}, and a card goes only to an agent of the board's own canvas. Send the message without card.`,
+      /** Why a message does not reach it, and what would change that (`@/agents/elsewhere/standing`). */
+      starting: (name: string) => `${name} is still starting: try again in a moment.`,
+      reported: (name: string, where: string) => `Not sent: ${name} has reported and its work is finished. New work comes to it from its own canvas, in ${where}, not over this link.`,
+      resting: (name: string, where: string) => `Not sent: ${name} is a sub-agent dummyPlane stopped to free memory, and starting it again is for its own canvas, in ${where}. Tell the user if you need it.`,
+      stopped: (name: string, where: string) => `Not sent: ${name} is stopped, its session does not run. The user starts it again in ${where}: tell them, then send the message again.`,
+      tabClosed: (name: string, where: string) => `Not sent: ${name}'s session does not run, as its tab was not opened since dummyPlane started. The user opens ${where} once: tell them, then send the message again.`,
+      projectClosed: (name: string, project: string) => `Not sent: ${name}'s session does not run, as its project was not opened since dummyPlane started. The user opens ${project || "its project"} once: tell them, then send the message again.`,
+      closed: (name: string) => `Not sent: ${name} was closed, nobody is left to hear it. The user takes the link away with Unlink on its card.`,
+      projectGone: (name: string) => `Not sent: ${name}'s project was removed from dummyPlane. The user takes the link away with Unlink on its card.`,
+      /** Its state in linked_agents where it has no agent's state. */
+      states: { manager: "runs a mission", asleep: "asleep", resting: "asleep", starting: "starting", reported: "reported", stopped: "stopped", tabClosed: "tab not opened", projectClosed: "project not opened", closed: "closed", projectGone: "project removed" },
+      /** link_agent across two canvases (`./linkAgent.ts`). */
+      linked: (name: string, where: string, told: boolean) =>
+        `Linked to ${name}, an agent of ${where}: message_agent reaches it now, and it reaches you the same way. Messages only: neither of you reads the other's terminal, boards or notes. ${
+          told ? "dummyPlane told it so in one line; nothing else was sent." : "Nothing was sent to it: it does not take a line now, and linked_agents shows it the link."
+        } A dashed card stands for it on your canvas; the user takes the link away there.`,
+      already: (name: string, where: string) => `Already linked to ${name}, an agent of ${where}: message_agent reaches it. Nothing was changed.`,
+      /** Not one that takes a message now: not linked. */
+      notNow: (name: string, where: string) => `${name}, in ${where}, takes no message now (stopped, starting, finished or closed): not linked. Try again while it runs.`,
+      manager: (name: string) => `${name} runs a mission, and answers its team alone: not linked.`,
+      notRead: "The saved links could not be read: nothing was linked. Try again in a moment.",
+      /** link_agent to an agent of another project: that link is the user's alone ("+ Link"). */
+      otherProject: (name: string) =>
+        `${name} is in another project: only the user links agents of two projects, with "+ Link" under your terminal. Ask the user to link you if you need it. Nothing was linked.`,
+      managerNow: (name: string) => `Not sent: ${name} runs a mission now, and answers its team alone.`,
+    },
     /** link_agent: an agent links itself to another, with a talk wire (`./linkAgent.ts`). */
     linkAgent: {
       noCanvas: "Your workspace's canvas is not loaded: open it in dummyPlane, then try again.",
       whom: (list: string) => `Which agent (agent)? Its name or title, its dummyplane:// link, its id or its session id. Agents on your canvas you can link to: ${list}.`,
-      unknown: (name: string, list: string) => `No agent "${name}" on your canvas. Agents you can link to: ${list}. Name one by its name or title, its dummyplane:// link, its id or its session id.`,
+      unknown: (name: string, list: string) => `No agent "${name}" on your canvas. Agents you can link to: ${list}. Name one by its name or title, its dummyplane:// link, its id or its session id. One of another tab of your project is linked by its dummyplane:// link or its id only; one of another project only by the user, with "+ Link" under your terminal.`,
       nobody: "none: no other agent that takes instructions is on your canvas",
       linkedAlready: "linked",
       more: (left: number) => `, and ${left} more (give an id or a dummyplane:// link)`,
       ambiguous: (name: string, picks: string) => `Several agents are named "${name}": give one's id instead (${picks}).`,
       self: "That is you: link_agent links you to another agent.",
       notAnAgent: (name: string, what: string) => `${name} is ${what}, not an agent: link_agent links agents only.`,
-      otherCanvas: (name: string, workspace: string) =>
-        `${name} is on another canvas${workspace ? ` (the workspace "${workspace}")` : ""}: a wire joins two agents of the same canvas only, so you cannot link to it. Only the user can bring you onto one canvas.`,
       notInstructable: (name: string) => `${name} is a plain terminal, not an agent that takes instructions: it would run a message as a command. link_agent links agents only.`,
       already: (name: string) => `Already linked to ${name}: message_agent and read_agent reach it. Nothing was changed.`,
       linked: (name: string, told: boolean) =>
@@ -846,6 +912,10 @@ export const agentMessages = defineMessages({
         `The user linked you to ${peer} (${id})${group ? ` and put you both in the group "${group}"` : ""}: message_agent and read_agent reach it, and it reaches you. linked_agents lists your links and your group. Nothing to answer.`,
       byAgent: (peer: string, id: string) =>
         `${peer} (${id}) linked itself to you: message_agent and read_agent reach it, and it reaches you. linked_agents lists your links and your group. Nothing to answer.`,
+      byUserElsewhere: (peer: string, id: string, where: string) =>
+        `The user linked you to ${peer} (${id}), an agent of ${where}: message_agent reaches it, and it reaches you. Messages only: its terminal, its boards and its files stay its own. linked_agents lists your links. Nothing to answer.`,
+      byAgentElsewhere: (peer: string, id: string, where: string) =>
+        `${peer} (${id}), an agent of ${where}, linked itself to you: message_agent reaches it, and it reaches you. Messages only: your terminal, your boards and your files stay your own. linked_agents lists your links. Nothing to answer.`,
       boardWired: (board: string, id: string, group: string | null) =>
         `The user wired the Kanban board "${board}" (${id}) to you${group ? `; it is in your group "${group}"` : ""}: linked_boards reads its cards and the board tools change them. linked_agents shows your group. Nothing to answer.`,
       boardToFleet: (board: string, id: string) => `The user wired the Kanban board "${board}" (${id}) to you: linked_boards reads its cards. Nothing to answer.`,

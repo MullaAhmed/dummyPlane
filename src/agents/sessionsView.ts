@@ -1,6 +1,7 @@
 import type { SceneFrame } from "@/canvas/groups";
 import type { Project } from "@/ipc/db";
-import { readFleetPayload } from "@/nodes/types";
+import { pillActivity, pillOf } from "@/nodes/terminal/pill";
+import { isAsleep, readFleetPayload, type TerminalReportStatus } from "@/nodes/types";
 import type { AgentActivity } from "@/store/agentActivity";
 import { terminalOf, type NodeRecord } from "@/store/nodes";
 import type { TerminalStatus } from "@/store/terminalStatus";
@@ -29,6 +30,7 @@ export interface SceneFleet {
   id: string;
   name: string;
   state: PanelAgent["state"];
+  needsYou?: PanelAgent["needsYou"];
   subagents?: PanelAgent["subagents"];
 }
 
@@ -82,13 +84,21 @@ function readAgent(id: string, record: NodeRecord, input: Pick<SessionsInput, "s
   return { ...readNode(id, record, input), ...(own ? { subagents: own } : {}) };
 }
 
+/** Whether the agent's row asks for the person (`pillOf`): it waits, it reported blocked or failed, or its process did not start or broke off. */
+function asking(status: TerminalStatus, activity: AgentActivity | undefined, report?: TerminalReportStatus, asleep = false): { needsYou?: true } {
+  const { tone } = pillOf(status, pillActivity(status, activity), false, report, asleep);
+  return tone === "failed" || tone === "waiting" ? { needsYou: true } : {};
+}
+
 function readNode(id: string, record: NodeRecord, input: Pick<SessionsInput, "statuses" | "activities">): PanelAgent {
   const status = input.statuses[id] ?? { state: "stopped" as const };
   const activity = input.activities[id];
   if (record.kind === "fleet") {
     const own = panelStateOf(status, activity, record.payload.session?.lastReport?.status);
     const state = (own === "idle" || own === "active") && status.state === "running" && missionWorks(record) ? "working" : own;
-    return { id, name: readFleetPayload(record.payload).name, agent: "claude", state };
+    // A mission at work is the Fleet's word, whatever its own session last reported.
+    const needs = state === "working" ? {} : asking(status, activity, record.payload.session?.lastReport?.status);
+    return { id, name: readFleetPayload(record.payload).name, agent: "claude", state, ...needs };
   }
   const payload = terminalOf(record)!;
   // A plain shell is never at work nor waiting (`isAgentNode`).
@@ -98,14 +108,19 @@ function readNode(id: string, record: NodeRecord, input: Pick<SessionsInput, "st
     name: payload.name || AGENTS[payload.agent].label,
     agent: payload.agent,
     state,
+    ...(isAgentNode(record) ? asking(status, activity, payload.lastReport?.status, isAsleep(payload)) : {}),
     since: status.state === "running" ? activity?.since : undefined,
   };
 }
 
+/** Whether the agent `id` asks for the person, as its row says: what the Agents panel counts under Waiting, for any other count of the same agents. */
+export const asksForPerson = (id: string, nodes: Readonly<Record<string, NodeRecord>>, input: Pick<SessionsInput, "statuses" | "activities">): boolean =>
+  isAgentNode(nodes[id]) && readNode(id, nodes[id], input).needsYou === true;
+
 const folded = (text: string) => text.toLocaleLowerCase();
 
 /** Each row and those under it: what the filters' figures count. */
-const withSubagents = (agents: readonly PanelAgent[]): Pick<PanelAgent, "state">[] => agents.flatMap((a) => [a, ...(a.subagents ?? [])]);
+const withSubagents = (agents: readonly PanelAgent[]): Pick<PanelAgent, "state" | "needsYou">[] => agents.flatMap((a) => [a, ...(a.subagents ?? [])]);
 
 /** A tab that holds terminals and Fleets: not the project's code, notes or settings, nor an output's (`isCanvas`). */
 const holdsAgents = (kind: Workspace["kind"]) => kind !== "code" && kind !== "notes" && kind !== "settings" && kind !== "output";
@@ -125,7 +140,7 @@ export function sessionsTree(input: SessionsInput): SessionsTree {
     const record = nodes[id];
     if (!listed(record)) continue;
     const agent = readAgent(id, record, input);
-    if (record.kind === "fleet") sceneFleets.push({ id, name: agent.name, state: agent.state, ...(agent.subagents ? { subagents: agent.subagents } : {}) });
+    if (record.kind === "fleet") sceneFleets.push({ id, name: agent.name, state: agent.state, ...(agent.needsYou ? { needsYou: agent.needsYou } : {}), ...(agent.subagents ? { subagents: agent.subagents } : {}) });
     else sceneAgents.push(agent);
   }
 
@@ -189,6 +204,7 @@ export interface Elsewhere {
 }
 
 const RANK: Record<PanelAgent["state"], number> = { waiting: 0, working: 1, active: 2, idle: 3, stopped: 4 };
+const rank = (agent: PanelAgent) => (agent.needsYou ? RANK.waiting : RANK[agent.state]);
 
 /**
  * The other projects with an active agent, and their running agents. An agent's process starts only from its terminal on
@@ -226,7 +242,7 @@ export function elsewhereProjects(input: ElsewhereInput): Elsewhere {
     const rows = own.map((r): SessionRow => ({ ...r, workspaceName: project.name }));
     everyone.push(...rows);
     const shown = rows.flatMap((r) => narrowed(r, filter, (a) => has(project.name) || has(a.name) || has(AGENTS[a.agent]?.label)) ?? []);
-    if (shown.length > 0) projects.push({ id: project.id, name: project.name, rows: shown.sort((a, b) => RANK[a.state] - RANK[b.state] || a.name.localeCompare(b.name)) });
+    if (shown.length > 0) projects.push({ id: project.id, name: project.name, rows: shown.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)) });
   }
   return { projects, counts: filterCounts(withSubagents(everyone)), active, total: withSubagents(everyone).length, unplaced };
 }

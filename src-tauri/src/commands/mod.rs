@@ -1,10 +1,14 @@
 pub mod accounts;
 pub mod agents;
 pub mod app;
+pub mod approval;
 pub mod background;
+pub mod engine;
+pub mod engine_remove;
 pub mod fleet_types;
 pub mod git;
 pub mod github;
+pub mod library;
 pub mod memory;
 pub mod mission;
 pub mod notes;

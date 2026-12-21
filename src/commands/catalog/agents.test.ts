@@ -13,6 +13,7 @@ import { AGENT_COMMANDS } from "./agents";
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/agents/quickActions", () => ({ launchAt: vi.fn(), newConsole: vi.fn(), newTerminalInFolder: vi.fn(), placeFleet: vi.fn() }));
 vi.mock("@/kanban/place", () => ({ placeKanban: vi.fn() }));
+vi.mock("@/engine/placeChat", () => ({ placeChat: vi.fn() }));
 vi.mock("@/agents/broadcast", () => ({ pauseAll: vi.fn(() => Promise.resolve()), resumeAll: vi.fn(() => Promise.resolve()), workspaceTerminalIds: () => ["batman"] }));
 
 const busy: CommandContext = { project: true, workspaceId: "w1", terminalCount: 1, terminalId: "batman" };
@@ -43,7 +44,8 @@ describe("Agents", () => {
       "Install OpenCode…",
       "Install Aider…",
       "Install Ollama…",
-      "Launch Shell",
+      "Launch Terminal",
+      "Launch a Manager",
       "Launch a custom agent…",
       "Other agent…",
       "Claude accounts…",
@@ -51,6 +53,7 @@ describe("Agents", () => {
       "New terminal in folder…",
       "Fleet",
       "Kanban",
+      "Chat",
       "Pause all",
       "Resume all",
     ]);

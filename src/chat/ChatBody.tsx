@@ -1,0 +1,217 @@
+import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { ArrowDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useMessages } from "@/i18n";
+import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
+import { cn } from "@/lib/utils";
+import { WithoutLine } from "@/nodes/without/WithoutLine";
+import { ApprovalCard } from "./ApprovalCard";
+import { useBlocks, useUndrawn } from "./blocks";
+import { ChatComposer } from "./ChatComposer";
+import { ChatFeed } from "./ChatFeed";
+import { ChatLinkPane, talks } from "./ChatLinkPane";
+import { chatMessages } from "./messages";
+import { QuestionCard } from "./QuestionCard";
+import { RefusalCard } from "./RefusalCard";
+import { QueueList } from "./QueueList";
+import { SecretCard } from "./SecretCard";
+import type { ChatActions, ChatShown } from "./shown";
+import { ChatFolder } from "./stepWords";
+
+/** The bottom of the conversation is in sight: new words keep it there, while one reading higher up is left alone. */
+const NEAR_BOTTOM_PX = 48;
+
+/** The conversation's column where there is room: a line stays short enough to read. */
+const COLUMN = "mx-auto w-full max-w-[46rem]";
+
+export interface ChatBodyProps {
+  shown: ChatShown;
+  actions: ChatActions;
+  /** The canvas's card scrolls the conversation itself (`chatWheel`) and gives its field the keyboard. */
+  scrollRef?: RefObject<HTMLDivElement | null>;
+  fieldRef?: RefObject<HTMLTextAreaElement | null>;
+  /** The chat view: wider margins. */
+  roomy?: boolean;
+}
+
+/**
+ * A chat, whole: its conversation, then, under it and out of its scroll, what asks for an answer, what waits its turn
+ * and the message field. The canvas's card and the chat view both draw this. No key typed in it climbs past it: on the
+ * canvas Excalidraw would nudge, delete or undo with it (`useNativeKeyDown`).
+ */
+export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }: ChatBodyProps) {
+  const root = useRef<HTMLDivElement>(null);
+  useNativeKeyDown(root, (event) => {
+    if (event.key !== "Escape" || event.isComposing) return;
+    (document.activeElement as HTMLElement | null)?.blur();
+    actions.leave?.();
+  });
+  return (
+    <div ref={root} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      {talks(shown.link) ? (
+        <>
+          <Conversation
+            name={shown.name}
+            folder={shown.folder}
+            rows={shown.rows}
+            words={shown.words}
+            phase={shown.phase}
+            errors={shown.errors}
+            outcomeOf={shown.outcomeOf}
+            stepFailed={shown.stepFailed}
+            canGoBack={shown.canGoBack}
+            turnLines={shown.turnLines}
+            actions={actions}
+            scrollRef={scrollRef}
+            roomy={roomy}
+          />
+          <div className={cn("shrink-0", roomy ? "px-6 pb-4" : "px-2 pb-2")}>
+            <div className={cn(COLUMN, "flex flex-col gap-2")}>
+              {shown.without && <WithoutLine without={shown.without} className="px-1" />}
+              <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} actions={actions} />
+              <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />
+              <ChatComposer
+                name={shown.name}
+                phase={shown.phase}
+                draft={shown.draft}
+                files={shown.files}
+                model={shown.model}
+                mode={shown.mode}
+                nextMode={shown.nextMode}
+                threadMode={shown.threadMode}
+                setDraft={actions.setDraft}
+                send={actions.send}
+                attach={actions.attach}
+                pasted={actions.pasted}
+                retryFile={actions.retryFile}
+                removeFile={actions.removeFile}
+                stop={actions.stop}
+                setModel={actions.setModel}
+                setMode={actions.setMode}
+                leave={actions.leave}
+                denies={shown.approvals.length > 0}
+                online={shown.link.state === "ready"}
+                removed={shown.link.state === "removed"}
+                fieldRef={fieldRef}
+              />
+            </div>
+          </div>
+        </>
+      ) : (
+        <ChatLinkPane link={shown.link} retry={actions.retry} close={actions.close} />
+      )}
+    </div>
+  );
+}
+
+/** What waits on the person, one card at a time, the oldest of each kind first: leave to go on, then questions, then secrets. */
+const Asks = memo(function Asks({ refusal, approvals, questions, secrets, actions }: Pick<ChatShown, "refusal" | "approvals" | "questions" | "secrets"> & Pick<ChatBodyProps, "actions">) {
+  const more = approvals.length + questions.length + secrets.length - 1;
+  // First: nothing else can be asked of a chat that does not run.
+  if (refusal) return <RefusalCard refusal={refusal} goOnWithout={actions.goOnWithout} tryAgain={actions.tryPicksAgain} />;
+  if (approvals[0]) return <ApprovalCard key={approvals[0].id} approval={approvals[0]} more={more} answer={actions.answer} />;
+  if (questions[0]) return <QuestionCard key={questions[0].requestId} ask={questions[0]} more={more} answer={actions.answerQuestion} dismiss={actions.dismissQuestion} />;
+  if (secrets[0]) return <SecretCard key={secrets[0].id} request={secrets[0]} more={more} send={actions.sendSecret} />;
+  return null;
+});
+
+type ConversationProps = Pick<ChatShown, "name" | "folder" | "rows" | "words" | "phase" | "errors" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines"> & Required<Pick<ChatBodyProps, "actions" | "roomy">> & Pick<ChatBodyProps, "scrollRef">;
+
+/** The conversation in its scroll. It takes what it draws one by one, not the chat whole: a letter typed in the field draws none of it again. */
+const Conversation = memo(function Conversation({ name, folder, rows, words, phase, errors, outcomeOf, stepFailed, canGoBack, turnLines, actions, scrollRef, roomy }: ConversationProps) {
+  const t = useMessages(chatMessages);
+  const own = useRef<HTMLDivElement>(null);
+  const box = scrollRef ?? own;
+  const atBottom = useRef(true);
+  const [away, setAway] = useState(false);
+  const inner = useRef<HTMLDivElement>(null);
+  const blocks = useBlocks(rows);
+  const undrawn = useUndrawn(blocks.length);
+  // A card panned out of view has no size, and is not laid out: at 0 px it would read as at its bottom, and whoever was
+  // reading further up would find themselves there when it comes back. It is looked at again once it is seen.
+  const seen = () => box.current !== null && box.current.checkVisibility?.() !== false;
+  const stay = () => {
+    if (box.current && atBottom.current && seen()) box.current.scrollTop = box.current.scrollHeight;
+  };
+  const look = () => {
+    if (!box.current || !seen()) return;
+    const { scrollHeight, scrollTop, clientHeight } = box.current;
+    atBottom.current = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM_PX;
+    setAway(!atBottom.current);
+  };
+  useLayoutEffect(stay, [rows, undrawn, errors, phase, box]);
+  // Opened empty, the list itself comes with the first row: watched from then on.
+  const listed = rows.length > 0 || errors.length > 0;
+  // Its height changes without a new row too: words that stream in, a font that came, a card that opened over the field,
+  // a field that grew.
+  useEffect(() => {
+    if (!box.current || !inner.current || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => {
+      stay();
+      look();
+    });
+    watch.observe(box.current);
+    watch.observe(inner.current);
+    return () => watch.disconnect();
+  }, [box, listed]);
+  const toLatest = () => {
+    atBottom.current = true;
+    setAway(false);
+    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+  };
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={box}
+        role="log"
+        // What was said before and is still coming in is no news to read out.
+        aria-live={undrawn > 0 ? "off" : undefined}
+        aria-label={t.conversation(name)}
+        tabIndex={0}
+        onScroll={look}
+        // What a press opens grows under the pointer: the list stays where it is, not at its bottom.
+        onClickCapture={() => (atBottom.current = false)}
+        className={cn("min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset", roomy ? "px-6 py-5" : "px-3 py-3")}
+      >
+        {!listed ? (
+          <div className="flex h-full flex-col items-center justify-center gap-1 px-4 text-center">
+            <p className="text-(length:--text-ui) font-medium text-dp-text">{t.empty}</p>
+            <p className="max-w-72 text-(length:--text-ui) leading-5 text-dp-text-2">{t.emptyHint}</p>
+          </div>
+        ) : (
+          <div ref={inner} className={COLUMN}>
+            <ChatFolder value={folder ?? ""}>
+              <ChatFeed
+                blocks={blocks}
+                undrawn={undrawn}
+                words={words}
+                outcomeOf={outcomeOf}
+                stepFailed={stepFailed}
+                canGoBack={canGoBack}
+                turnLines={turnLines}
+                openTurn={actions.openTurn}
+                openStep={actions.openStep}
+                sendAgain={actions.sendAgain}
+                discard={actions.discard}
+                goBack={actions.goBack}
+              />
+            </ChatFolder>
+            {phase === "failed" && <p className="mt-3 text-xs text-dp-danger">{t.runFailed}</p>}
+            {errors.map((error, i) => (
+              <p key={i} role="alert" className="mt-2 text-xs break-words text-dp-danger">
+                {error}
+              </p>
+            ))}
+          </div>
+        )}
+      </div>
+      {away && (
+        // It lies over the words: the pane's solid ground, where a surface's tint would let them through.
+        <Button type="button" size="xs" variant="outline" className="absolute bottom-2 left-1/2 -translate-x-1/2 bg-(--dp-sticky-ground) hover:bg-(--dp-sticky-ground)" onClick={toLatest}>
+          <ArrowDown aria-hidden />
+          {t.latest}
+        </Button>
+      )}
+    </div>
+  );
+});

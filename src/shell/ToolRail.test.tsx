@@ -59,7 +59,7 @@ it("offers the canvas tools in their fixed order, each setting its Excalidraw to
   }
 });
 
-it("holds the catalog, Shell, Fleet, Kanban and Markdown in its ＋", async () => {
+it("holds the catalog, the terminal, Fleet, Kanban, Chat and Markdown in its ＋", async () => {
   const menuEntries = () =>
     [...document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] button')].map((b) => b.textContent ?? "");
   await act(async () => byLabel("Add to canvas").click());
@@ -68,11 +68,12 @@ it("holds the catalog, Shell, Fleet, Kanban and Markdown in its ＋", async () =
   expect(entries[0]).toBe("Change…");
   // Before the machine is looked at nothing is installed: no CLI leads, they come by name.
   expect(entries[1]).toContain("Aider");
-  // After the agents: the one terminal row, the Shell, then the Fleet and the board, then the Markdown file.
-  expect(entries.slice(-5, -1)).toEqual([
-    expect.stringMatching(/^Shell/),
+  // After the agents: the one terminal row, then the Fleet, the board and the engine chat, then the Markdown file.
+  expect(entries.slice(-6, -1)).toEqual([
+    expect.stringMatching(/^dummyPlane terminal/),
     expect.stringContaining("Fleet"),
     expect.stringContaining("Kanban"),
+    expect.stringMatching(/^Chat/),
     expect.stringMatching(/^Markdown/),
   ]);
   expect(entries).not.toContain("New console");

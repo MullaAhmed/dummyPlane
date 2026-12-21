@@ -5,7 +5,7 @@ import type { AgentPreset } from "@/agentPresets/types";
 import { readTerminalPayload, type TerminalPayload } from "@/nodes/types";
 import { MANAGER_ROLE, STORED_FLEET_ROLE } from "@/ipc/pty";
 import { noteModels } from "@/agents/modelEfforts";
-import { amendLaunch, buildSpawnSpec, canResume, defaultTitle, launchSettingsOf, newConversation, newTerminalPayload, fleetSession, relaunchMode, sameLaunch, shellsFor, switchedAgent, takesSetting } from "./launch";
+import { amendLaunch, buildSpawnSpec, canResume, defaultTitle, isDefaultTitle, launchSettingsOf, newConversation, newTerminalPayload, fleetSession, relaunchMode, sameLaunch, shellsFor, switchedAgent, takesSetting } from "./launch";
 
 const base = { title: "", cwd: "C:\\code\\dummyplane", agent: "shell" as const, command: "", shell: "default" as const };
 
@@ -16,8 +16,15 @@ afterEach(() => subagentSettingsStore.setState({ terminals: true }));
 describe("defaultTitle", () => {
   it("names the terminal after the agent and the folder", () => {
     expect(defaultTitle("claude", "C:\\code\\dummyplane\\")).toBe("Claude · dummyplane");
-    expect(defaultTitle("shell", "/home/me/api")).toBe("Shell · api");
+    expect(defaultTitle("shell", "/home/me/api")).toBe("Terminal · api");
     expect(defaultTitle("aider", "")).toBe("Aider");
+  });
+
+  it("still knows the title a plain terminal was given before, and no title the person wrote", () => {
+    expect(isDefaultTitle("Shell · api", "shell", "/home/me/api")).toBe(true);
+    expect(isDefaultTitle("Terminal · api", "shell", "/home/me/api")).toBe(true);
+    expect(isDefaultTitle("Shell · other", "shell", "/home/me/api")).toBe(false);
+    expect(isDefaultTitle("Shell · api", "claude", "/home/me/api")).toBe(false);
   });
 });
 
@@ -241,6 +248,13 @@ describe("the launch block of every CLI", () => {
     // A CLI that cannot resume has no conversation to take up, whatever the node holds.
     expect(canResume({ ...of("aider"), sessionId: SESSION })).toBe(false);
     expect(canResume({ ...of("shell"), sessionId: SESSION })).toBe(false);
+  });
+
+  it("takes up no conversation of a chat run by the engine: its thread is the engine's, whatever else the node holds", () => {
+    const chat = of("claude", { sessionId: SESSION, engine: { threadId: "t1", model: "m1" } });
+    expect(canResume(chat)).toBe(false);
+    expect(relaunchMode(chat)).toBe("new");
+    expect(canResume({ ...chat, engine: undefined })).toBe(true);
   });
 
   it("says a launch was an agent's (spawn_agent, a team, a Fleet or a Manager), never a person's", () => {

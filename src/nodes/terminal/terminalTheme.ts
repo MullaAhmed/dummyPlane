@@ -23,7 +23,8 @@
  * - Over a frosted body (./frost.ts) a bright picture shows through, and the colors above are for the opaque body:
  *   given the ground (the Terminal opacity, the Dim, plain or a picture), `terminalThemeFor` lifts each color that
  *   no longer reads 4.5:1 toward the light color, the least that holds, and leaves the others as they are
- *   (src/theme/terminalInk.ts). The palette's own theme, the one this file holds, is what the tests above read.
+ *   (src/theme/terminalInk.ts), and writes the text in the color the user chose for it, when they did (Settings > Themes >
+ *   Text). The palette's own theme, the one this file holds, is what the tests above read.
  *
  * terminalTheme.test.ts recomputes every ratio from these values.
  */
@@ -119,7 +120,7 @@ export function terminalThemeFor(palette: ThemeChoice, ground?: TerminalGround):
 
 /** What a look writes of a theme, to tell whether two grounds give a terminal the same colors: lifts differ, a floor's clamp does not. */
 function signatureOf(palette: ThemeChoice, look: TerminalInkLook<TerminalTheme>): string {
-  return `${palette}|${LIFTED_INKS.map((name) => look.theme[name]).join("")}`;
+  return `${palette}|${look.theme.foreground}${LIFTED_INKS.map((name) => look.theme[name]).join("")}`;
 }
 
 /** What xterm takes from the palette: its colours, and whether its ground may be translucent. */
@@ -152,8 +153,8 @@ export function xtermOptionsFor(palette: ThemeChoice, ground?: TerminalGround): 
  * option change. It goes first, so the theme's change builds the atlas with
  * both. Returns the unsubscribe function.
  *
- * With a `ground`, they follow it too: when the Terminal opacity, the Dim or the ground changes, each terminal gets
- * the colors lifted for it, without being made again. A theme goes only to terminals whose colors would differ (xterm
+ * With a `ground`, they follow it too: when the Terminal opacity, the Dim, the ground or the text's color changes, each
+ * terminal gets the colors lifted for it, without being made again. A theme goes only to terminals whose colors would differ (xterm
  * builds its glyph atlas again on every theme, and a slider drag fires at every step).
  */
 export function followPalette<S extends { choice: ThemeChoice }>(

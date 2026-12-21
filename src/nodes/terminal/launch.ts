@@ -12,6 +12,7 @@ import { profileNamed } from "@/accounts/store";
 import { messages } from "@/i18n";
 import { CLAUDE_MODEL_NAME } from "@/mission/router";
 import { nodesMessages } from "@/nodes/messages";
+import { withoutFields } from "@/nodes/wentWithout";
 
 /** How "Relancer" starts a Claude terminal; other agents ignore it. */
 export type LaunchMode = "new" | "resume" | "continue";
@@ -43,6 +44,12 @@ export function defaultTitle(agent: AgentId, cwd: string): string {
   const folder = cwd.split(/[\\/]/).filter(Boolean).pop();
   return folder ? `${AGENTS[agent].label} · ${folder}` : AGENTS[agent].label;
 }
+
+/** The app gave this title, not the person: it follows the folder and the agent. A plain terminal was titled "Shell" through v0.11. */
+export const isDefaultTitle = (title: string, agent: AgentId, cwd: string): boolean => {
+  const given = defaultTitle(agent, cwd);
+  return title === given || (agent === "shell" && title === given.replace(AGENTS.shell.label, "Shell"));
+};
 
 export interface LaunchInput {
   title: string;
@@ -129,6 +136,8 @@ export function newConversation(agent: AgentId): Partial<TerminalPayload> {
 
 /** A conversation it can take up again: its CLI resumes one, and the terminal holds its id (given at start, or learnt). */
 export function canResume(payload: TerminalPayload): boolean {
+  // A chat's conversation is the engine's thread: no process to resume, so it stays out of every offer that gates on this.
+  if (payload.engine) return false;
   return can(payload.agent, "resume") && Boolean(payload.sessionId);
 }
 
@@ -142,7 +151,7 @@ export const relaunchMode = (payload: TerminalPayload): LaunchMode => (canResume
  * the old one (another CLI's flag would carry a model name it does not know), and its preset, which is the old CLI's.
  */
 export function switchedAgent(payload: TerminalPayload, agent: AgentId): Partial<TerminalPayload> {
-  const left = { agent, steps: undefined, lastReport: undefined, oneShot: undefined, fromShell: undefined, extras: undefined, presetMissing: undefined, model: undefined, effort: undefined, outputStyle: undefined };
+  const left = { agent, steps: undefined, lastReport: undefined, oneShot: undefined, fromShell: undefined, extras: undefined, presetMissing: undefined, ...withoutFields({}), model: undefined, effort: undefined, outputStyle: undefined };
   if (agent === payload.agent) return left;
   // A preset runs on one CLI: the old one's is not the new one's.
   return { ...left, presetId: undefined, sessionId: startsWithOwnId(agent) ? crypto.randomUUID() : undefined };
@@ -214,6 +223,7 @@ function launchBlock(payload: TerminalPayload, mode: LaunchMode, preset: AgentPr
   if (payload.linear) launch.linear = true;
   // Nobody is at its terminal to answer a first-run question about the folder (a CLI that can skip it does).
   if (payload.spawnedBy || payload.role) launch.byAgent = true;
+  if (payload.underChat) launch.underChat = true;
   if (agent === "claude") {
     if (session) launch.sessionId = session;
     if (payload.remoteControl) launch.remoteControl = payload.name || payload.title;

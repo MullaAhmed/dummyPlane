@@ -36,6 +36,39 @@ export function onAgentBackground(handler: (event: BackgroundEvent) => void): Pr
   return listen<BackgroundEvent>("agent-background", (event) => handler(event.payload));
 }
 
+/** Mirrors Rust's `WithoutEvent`, at each launch: what of the project's setup it went without, not approved by the user. */
+export interface WithoutEvent {
+  nodeId: string;
+  /** Each thing by its kind and its name, in one sentence; null when it has everything. */
+  line: string | null;
+  /** One of them may refuse a call: nothing checks at this start what it checks. */
+  refuses: boolean;
+  /** The app could not read its own approvals: the user may well have approved them. */
+  fault: boolean;
+  /** git did not say which subfolders have skills, so that one nobody looked at may be in use; with or without a `line`. */
+  unsearched: boolean;
+}
+
+export function onAgentWithout(handler: (event: WithoutEvent) => void): Promise<UnlistenFn> {
+  return listen<WithoutEvent>("agent-without", (event) => handler(event.payload));
+}
+
+/** Mirrors Rust's `Why`: the person's hooks off, nothing heard from a Claude terminal, or the app's add-on not loaded. */
+export type GuardFault = "hooksOff" | "unheard" | "noAddon";
+
+/** Mirrors Rust's `UnheardEvent`: what is wrong with a Claude terminal's guard, or nothing any more (`why` null). */
+export interface UnheardEvent {
+  nodeId: string;
+  why: GuardFault | null;
+}
+
+export function onAgentUnheard(handler: (event: UnheardEvent) => void): Promise<UnlistenFn> {
+  return listen<UnheardEvent>("agent-unheard", (event) => handler(event.payload));
+}
+
+/** What was said of the terminals when the page loaded. */
+export const agentUnheardSnapshot = () => call<UnheardEvent[]>("agent_unheard_snapshot");
+
 /** The dialog a wait was on left the screen with no key typed (`@/agents/answeredDialogs`). */
 export const agentAnswered = (nodeId: string) => call<void>("agent_answered", { nodeId });
 
@@ -43,6 +76,19 @@ export const agentActivitySnapshot = () => call<ActivitySnapshot>("agent_activit
 
 export function onAgentActivity(handler: (event: ActivityEvent) => void): Promise<UnlistenFn> {
   return listen<ActivityEvent>("agent-activity", (event) => handler(event.payload));
+}
+
+/** Mirrors Rust's `WorkplaceEvent`: the checkout an agent works in now, as its tool calls say, told when it changes. */
+export interface WorkplaceEvent {
+  nodeId: string;
+  /** Its top folder, forward slashes. */
+  folder: string;
+  /** The conversation it says so in; null for a chat of the engine, which has only one. */
+  sessionId: string | null;
+}
+
+export function onAgentWorkplace(handler: (event: WorkplaceEvent) => void): Promise<UnlistenFn> {
+  return listen<WorkplaceEvent>("agent-workplace", (event) => handler(event.payload));
 }
 
 /** Mirrors Rust's `PromptEvent`: the user sent the agent a prompt, of which `prompt` is the start (empty when its hook gave none). */

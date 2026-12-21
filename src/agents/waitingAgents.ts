@@ -52,15 +52,31 @@ export function waitingAgents(
   return agents.sort((a, b) => a.since - b.since || a.id.localeCompare(b.id));
 }
 
-/** An agent of the open project, waiting or not: where a click on its notification arrives. */
+/** An agent, waiting or not: where a click on its notification arrives. */
 export type OpenAgent = Pick<WaitingAgent, "id" | "kind" | "name" | "workspaceId">;
+
+/** The terminal or fleet `nodeId`, of whatever project: a project left for another keeps its agents, running, in memory. */
+export function anyAgent(nodeId: string): OpenAgent | undefined {
+  const record = nodesStore.getState().nodes[nodeId];
+  if (record?.kind !== "terminal" && record?.kind !== "fleet") return undefined;
+  return { id: nodeId, kind: record.kind, name: nameOf(record), workspaceId: record.workspaceId };
+}
 
 /** The terminal or fleet `nodeId` if it is in the open project, waiting or not. */
 export function openAgent(nodeId: string): OpenAgent | undefined {
-  const record = nodesStore.getState().nodes[nodeId];
-  if (record?.kind !== "terminal" && record?.kind !== "fleet") return undefined;
-  if (!workspacesStore.getState().workspaces.some((w) => w.id === record.workspaceId)) return undefined;
-  return { id: nodeId, kind: record.kind, name: nameOf(record), workspaceId: record.workspaceId };
+  const agent = anyAgent(nodeId);
+  return agent && workspacesStore.getState().workspaces.some((w) => w.id === agent.workspaceId) ? agent : undefined;
+}
+
+/** The agents waiting in every project, at this moment: what speaks to the person outside the window's own project. */
+export function everyWaitingAgent(): WaitingAgent[] {
+  const { nodes } = nodesStore.getState();
+  return waitingAgents(
+    Object.values(nodes).map((record) => record.workspaceId),
+    nodes,
+    terminalStatusStore.getState().statuses,
+    personActivities(),
+  );
 }
 
 /** The agents waiting in the open project, at this moment, the Fleets that wait on a decision included (`personActivities`). */

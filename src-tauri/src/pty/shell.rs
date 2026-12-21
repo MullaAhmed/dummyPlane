@@ -2,8 +2,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::agents::claude_settings::HOOKLESS_MODES;
 use crate::agents::cli::{AgentLaunch, adapter};
 use crate::error::{AppError, AppResult};
+use crate::library::hold::{Hold, Way};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -166,10 +168,13 @@ pub struct ClaudeLaunch {
     /// interface (`src/fleetTypes`) and put after its role prompt (`prompts::with_fleet_type`). Generic sends none.
     #[serde(default)]
     pub fleet_type: Option<String>,
-    /// The Decider of autonomous mode (`src/autonomy`): it always asks, whatever mode the user's own
-    /// settings start Claude in, so an edit or a command of its own waits for a yes and never just runs.
+    /// The Decider of autonomous mode (`src/autonomy`): whatever mode the user's own settings start Claude in, what
+    /// would ask is refused at once, so an edit or a command of its own never runs and never waits on the user.
     #[serde(default)]
     pub decider: bool,
+    /// Opened under a chat, as `AgentLaunch::under_chat` says it.
+    #[serde(default)]
+    pub under_chat: bool,
 }
 
 impl ClaudeLaunch {
@@ -253,6 +258,9 @@ pub struct CodexLaunch {
     /// its profile: the model, effort and permission arrive in this block's own fields, the lists in `extras`.
     #[serde(default)]
     pub preset: Option<crate::agents::presets::PresetLaunch>,
+    /// Opened under a chat, as `AgentLaunch::under_chat` says it.
+    #[serde(default)]
+    pub under_chat: bool,
 }
 
 impl CodexLaunch {
@@ -407,6 +415,8 @@ pub struct AgentHooks {
     pub system_prompt: Option<PathBuf>,
     /// Claude: `--plugin-dir <folder>`, the project's own skills as a plugin of this session (`skills::session_plugin`).
     pub plugin_dir: Option<PathBuf>,
+    /// Claude: `--plugin-dir <folder>`, the app's own add-on, written at this start (`guard_addon`).
+    pub guard_dir: Option<PathBuf>,
     /// Codex: `-p <name>`, the profile with its role and dummyPlane's tools (`agents::codex_profile`).
     pub codex_profile: Option<String>,
     /// Codex: the MCP token, in the terminal's environment (`codex_profile::TOKEN_ENV`), never on its command line.
@@ -419,6 +429,13 @@ pub struct AgentHooks {
     pub chrome: Option<bool>,
     /// Why a sub-agent's pick could not be applied: it does not start, rather than with everything (`pick_applied`).
     pub refused: Option<String>,
+    /// What this start goes without, as the user has not approved it (`library::hold`).
+    pub went_without: Hold,
+    /// Claude: the project's folder when none of its files is to be loaded (`--setting-sources user`), but its `CLAUDE.md` and
+    /// rules (`--add-dir`).
+    pub alone_in: Option<PathBuf>,
+    /// Why what waits could not be left out: it does not start, rather than with it.
+    pub waits: Option<String>,
     /// Gemini: the `dummyplane` extension is linked and this launch has its values (`session_env`): `-e dummyplane`.
     pub gemini_extension: bool,
     /// Gemini: `--admin-policy <file>`, the read-only rail of a Fleet or a Manager (`agents::gemini_policy`).
@@ -737,6 +754,7 @@ fn claude_node_flags(
         ("--mcp-config", &hooks.mcp_config),
         ("--append-system-prompt-file", &hooks.system_prompt),
         ("--plugin-dir", &hooks.plugin_dir),
+        ("--plugin-dir", &hooks.guard_dir),
     ];
     for (flag, path) in files {
         if let Some(path) = path {
@@ -749,6 +767,10 @@ fn claude_node_flags(
                 push("--strict-mcp-config", None);
             }
         }
+    }
+    if let Some(folder) = &hooks.alone_in {
+        push("--setting-sources", Some("user".to_string()));
+        push("--add-dir", Some(quote(syntax, &folder.to_string_lossy())));
     }
     match hooks.chrome {
         Some(true) => push("--chrome", None),
@@ -776,9 +798,13 @@ fn claude_node_flags(
         // A fleet or a Manager at night has nobody to ask: what would prompt is refused instead, and its
         // deny list keeps it from editing and running commands whatever the team may do.
         (role, Some(_)) if role.reads_only() => Some("dontAsk"),
-        // `default`, which Claude takes under that name beside its newer `manual`. Ask alone passes no flag, so the mode
-        // of the user's settings would apply (auto, say) to the one agent that must never act by itself.
-        _ if launch.decider => Some("default"),
+        // The Decider must never act by itself, nor wait on the user for a tool of its own: a prompt in its terminal hands
+        // the question it was deciding back to them (`src/autonomy`). What would prompt is refused at once; what it
+        // reads its settings allow (`claude_settings::read_rules`). Never left to the user's settings, whose mode may
+        // be auto.
+        _ if launch.decider => Some("dontAsk"),
+        // Nor to a chat's helper, which may do no more than the chat.
+        (_, Some(Permission::Ask)) if launch.under_chat => Some("default"),
         (_, Some(Permission::Edits)) => Some("acceptEdits"),
         (_, Some(Permission::Work)) => Some("dontAsk"),
         (_, Some(Permission::Ask) | None) => None,
@@ -927,12 +953,26 @@ pub(crate) fn codex_command(
         }
         None => {}
     }
+    let (strict, tighter) = match &hooks.went_without.way {
+        Way::Codex(hold) => (hold.strict, hold.tighter),
+        _ => (false, false),
+    };
     codex.push_str(match (role, launch.and_then(|l| l.permission)) {
         // Day and night, nothing a fleet or a Manager runs can write, and it never waits for a yes.
         (role, _) if role.reads_only() => " -s read-only -a never",
+        // The project's own prohibitions are off at this start, and Codex takes them from nowhere else: it asks instead.
+        _ if strict => " -s read-only -a on-request",
+        // Nor can it take the project's mode, which is off too: where the app gives none, or one that the project narrows.
+        (_, Some(Permission::Edits | Permission::Ask) | None) if tighter => {
+            " -s read-only -a on-request"
+        }
         (_, Some(Permission::Work)) => " -s danger-full-access -a never",
         // Edits in its folder and sandboxed commands go ahead; a commit, or anything else out of the sandbox, asks or fails.
         (_, Some(Permission::Edits)) => " -s workspace-write -a on-request",
+        // Ask alone is the user's own config, which can be full access: a chat's helper reads, and asks for the rest.
+        (_, Some(Permission::Ask)) if launch.is_some_and(|l| l.under_chat) => {
+            " -s read-only -a on-request"
+        }
         (_, Some(Permission::Ask) | None) => "",
     });
     if let Some(model) = launch.and_then(|l| l.model.as_deref()) {
@@ -1103,7 +1143,7 @@ fn manual_claude(
 
 /// The program `name` runs, by its full path, so the wrapper never calls itself.
 /// On Windows, a file a Windows shell starts: npm puts a shell script beside its `.cmd`.
-fn real_program(locate: Locate, name: &str) -> Option<PathBuf> {
+pub fn real_program(locate: Locate, name: &str) -> Option<PathBuf> {
     let found = locate(name)?;
     if !cfg!(windows) {
         return Some(found);
@@ -1225,11 +1265,24 @@ pub fn build_plan(
         .chain(profile_dir)
         .chain(manual_env)
         .collect(),
-        env_remove: removed_env(std::env::var_os("CLAUDECODE").is_some()),
+        env_remove: removed_env(std::env::var_os("CLAUDECODE").is_some())
+            .into_iter()
+            // A Claude given dummyPlane's settings runs its hooks: not started in safe or simple mode.
+            .chain((hooks.claude_settings.iter()).flat_map(|_| HOOKLESS_MODES.map(String::from)))
+            .collect(),
         initial_input,
         interrupt: interrupt_sequence(spec.agent),
         watch_agents: spec.agent == Agent::Shell,
     })
+}
+
+/// A Claude starts with its settings file or not at all: its delete question is in it. The other CLIs guard their own
+/// way.
+pub fn guard_ready(agent: Agent, hooks: &AgentHooks, server_running: bool) -> Result<(), String> {
+    if agent != Agent::Claude {
+        return Ok(());
+    }
+    crate::agents::cli::fleet_when(server_running, hooks.claude_settings.is_some())
 }
 
 #[cfg(test)]
@@ -1275,6 +1328,7 @@ mod tests {
             add_dirs: Vec::new(),
             fleet_type: None,
             decider: false,
+            under_chat: false,
         })
     }
 
@@ -1431,6 +1485,7 @@ mod tests {
             add_dirs: Vec::new(),
             fleet_type: None,
             decider: false,
+            under_chat: false,
         });
         let err = agent_command(
             &spec(Agent::Claude, launch),
@@ -1470,6 +1525,7 @@ mod tests {
             add_dirs: Vec::new(),
             fleet_type: None,
             decider: false,
+            under_chat: false,
         })
     }
 
@@ -1924,6 +1980,64 @@ mod tests {
     }
 
     #[test]
+    fn a_claude_that_reads_none_of_the_projects_files_is_given_its_folder_for_its_texts() {
+        let hooks = AgentHooks {
+            alone_in: Some(PathBuf::from(r"C:\it's\a")),
+            ..Default::default()
+        };
+        assert_eq!(
+            agent_command(
+                &spec(Agent::Claude, claude(ClaudeMode::Resume, "")),
+                ShellSyntax::PowerShell,
+                &hooks
+            )
+            .unwrap(),
+            Some(format!(
+                r"claude --setting-sources user --add-dir 'C:\it''s\a' --resume {SESSION}"
+            ))
+        );
+    }
+
+    #[test]
+    fn a_codex_without_the_projects_prohibitions_asks_whatever_its_mission_lets_it_do() {
+        let hooks = |strict| AgentHooks {
+            went_without: Hold {
+                way: Way::Codex(crate::library::hold::CodexHold {
+                    strict,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..codex_tooled()
+        };
+        let line = |role, permission, strict| {
+            let launch = CodexLaunch {
+                role,
+                permission,
+                ..Default::default()
+            };
+            agent_command(&codex_spec(launch), ShellSyntax::Posix, &hooks(strict))
+                .unwrap()
+                .unwrap()
+        };
+        let asks = "codex -p dummyplane-n1 -s read-only -a on-request";
+        for permission in [
+            None,
+            Some(Permission::Ask),
+            Some(Permission::Edits),
+            Some(Permission::Work),
+        ] {
+            assert_eq!(line(Role::Agent, permission, true), asks);
+        }
+        assert_eq!(line(Role::Agent, None, false), "codex -p dummyplane-n1");
+        // Nothing a Fleet runs writes, and it waits for nobody.
+        assert_eq!(
+            line(Role::Fleet, None, true),
+            "codex -p dummyplane-n1 -s read-only -a never"
+        );
+    }
+
+    #[test]
     fn a_codex_sub_agent_s_pick_is_quoted_for_each_shell() {
         let hooks = AgentHooks {
             codex_args: vec![
@@ -2188,6 +2302,27 @@ mod tests {
         assert_eq!(codex_line(agent(None), &AgentHooks::default()), "codex");
     }
 
+    /// Ask passes no flag, and the user's own config may run everything unasked: not for a chat's helper.
+    #[test]
+    fn a_chats_helper_on_codex_asks_whatever_the_users_config_says() {
+        let helper = |permission| CodexLaunch {
+            permission,
+            under_chat: true,
+            ..Default::default()
+        };
+        let hooks = codex_tooled();
+        assert_eq!(
+            codex_line(helper(Some(Permission::Ask)), &hooks),
+            "codex -p dummyplane-n1 -s read-only -a on-request"
+        );
+        assert_eq!(
+            codex_line(helper(Some(Permission::Edits)), &hooks),
+            "codex -p dummyplane-n1 -s workspace-write -a on-request"
+        );
+        // The user's own choice in its Edit panel, "The agent's settings", stays theirs.
+        assert_eq!(codex_line(helper(None), &hooks), "codex -p dummyplane-n1");
+    }
+
     /// Codex's Work mode has no sandbox and nobody to ask (`-s danger-full-access -a never`: a commit needs it),
     /// and dummyPlane's delete guard is a hook of Claude Code: so only the agent's prompt keeps its recursive deletes
     /// in its folder, and the night dialog says so. Codex 0.167 has a `PreToolUse` hook, but it runs only once
@@ -2243,6 +2378,7 @@ mod tests {
                 prompt: &prompt,
                 role: Role::Agent,
                 linear: false,
+                hold: None,
             },
             &[],
         );
@@ -3162,7 +3298,26 @@ mod tests {
     }
 
     #[test]
-    fn the_decider_always_asks_whatever_mode_the_users_settings_start_in() {
+    fn a_claude_under_a_chat_asks_whatever_mode_the_users_settings_start_in() {
+        let flags = |permission| {
+            let launch = with_permission(permission).map(|launch| ClaudeLaunch {
+                under_chat: true,
+                ..launch
+            });
+            claude_command(
+                launch.as_ref(),
+                ShellSyntax::PowerShell,
+                &AgentHooks::default(),
+            )
+            .unwrap()
+        };
+        assert!(flags(Some(Permission::Ask)).contains(" --permission-mode default"));
+        assert!(flags(Some(Permission::Edits)).contains(" --permission-mode acceptEdits"));
+        assert!(!flags(None).contains("--permission-mode"));
+    }
+
+    #[test]
+    fn the_decider_is_refused_what_it_would_ask_whatever_mode_the_users_settings_start_in() {
         for permission in [None, Some(Permission::Ask), Some(Permission::Work)] {
             let launch = with_permission(permission).map(|launch| ClaudeLaunch {
                 decider: true,
@@ -3174,7 +3329,7 @@ mod tests {
                 &AgentHooks::default(),
             )
             .unwrap();
-            assert!(command.contains(" --permission-mode default"), "{command}");
+            assert!(command.contains(" --permission-mode dontAsk"), "{command}");
             assert_eq!(command.matches("--permission-mode").count(), 1, "{command}");
         }
     }
@@ -3759,6 +3914,66 @@ mod tests {
             );
         }
         std::fs::write(&out, serde_json::to_vec_pretty(&plans).unwrap()).unwrap();
+    }
+
+    /// Set in the PC's own environment too, they would start it without the hooks its settings name.
+    #[test]
+    fn a_claude_given_settings_is_not_started_in_safe_or_simple_mode() {
+        let removed = |agent: Agent, hooks: &AgentHooks| {
+            let launch = (agent == Agent::Claude)
+                .then(|| claude(ClaudeMode::Resume, ""))
+                .flatten();
+            build_plan("n1", &spec(agent, launch), &nothing_on_path, hooks)
+                .unwrap()
+                .env_remove
+        };
+        let hooks = AgentHooks {
+            claude_settings: Some(PathBuf::from("n1.json")),
+            ..AgentHooks::default()
+        };
+        for mode in HOOKLESS_MODES {
+            assert!(removed(Agent::Claude, &hooks).iter().any(|key| key == mode));
+            assert!(
+                !removed(Agent::Shell, &AgentHooks::default())
+                    .iter()
+                    .any(|key| key == mode)
+            );
+        }
+    }
+
+    #[test]
+    fn a_claude_without_its_settings_file_does_not_start() {
+        let written = AgentHooks {
+            claude_settings: Some(PathBuf::from("n1.json")),
+            ..AgentHooks::default()
+        };
+        assert_eq!(guard_ready(Agent::Claude, &written, true), Ok(()));
+        for (hooks, server) in [(AgentHooks::default(), true), (written, false)] {
+            assert!(guard_ready(Agent::Claude, &hooks, server).is_err());
+            assert_eq!(guard_ready(Agent::Shell, &hooks, server), Ok(()));
+            assert_eq!(guard_ready(Agent::Codex, &hooks, server), Ok(()));
+        }
+    }
+
+    #[test]
+    fn a_claude_launch_takes_the_app_s_add_on_beside_the_project_s_skills() {
+        let hooks = AgentHooks {
+            plugin_dir: Some(PathBuf::from(r"C:\data\skills-plugin\n1")),
+            guard_dir: Some(PathBuf::from(r"C:\data\hooks\n1.guard")),
+            ..tooled()
+        };
+        let line = agent_command(
+            &spec(Agent::Claude, claude(ClaudeMode::Resume, "")),
+            ShellSyntax::PowerShell,
+            &hooks,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(
+            line.contains("skills-plugin") && line.contains("n1.guard"),
+            "{line}"
+        );
+        assert_eq!(line.matches("--plugin-dir").count(), 2, "{line}");
     }
 
     #[test]

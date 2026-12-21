@@ -2,11 +2,13 @@
 //! Bound to 127.0.0.1 on a port the system picks; every request must carry the
 //! token drawn at startup.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value, json};
@@ -16,10 +18,15 @@ use super::activity::{
     Activity, HookSource, claude_activity, claude_session_ended, clean_message, codex_activity,
     codex_hook_activity, codex_permission_message, gemini_activity,
 };
+use super::browser_guard;
 use super::delete_guard;
+use super::engine_tools;
 use super::forked_skills::{self, Fork, SKILL_TOOL};
+use super::heard_calls;
 use super::mcp;
+use super::mode_gate::{self, Held};
 use super::subagents::SubagentHook;
+use super::workplace;
 
 /// A status line's body: larger ones are refused.
 pub const MAX_BODY: usize = 64 * 1024;
@@ -42,8 +49,9 @@ const GUARD_MAX_COMMAND: usize = 256 * 1024;
 /// that matter (names, a mode, a folder, a message) are far shorter.
 const SALVAGED_TEXT: usize = 4 * 1024;
 
-/// How much of a submitted prompt `HookHit::prompt` keeps: its first words are all the quick note shows.
-const PROMPT_START: usize = 400;
+/// How much of a submitted prompt `HookHit::prompt` keeps: the quick note shows its first words,
+/// and the words that make an agent a Manager may stand further on (`src/agents/typedWords.ts`).
+const PROMPT_START: usize = 16 * 1024;
 
 /// A hook event that changes a terminal's activity.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,12 +125,35 @@ pub trait HookSink: Send + Sync + 'static {
     fn subagent(&self, node_id: &str, hook: SubagentHook);
     /// The node an MCP token was given to.
     fn mcp_node(&self, token: &str) -> Option<String>;
+    /// The node a chat of the engine is, for a call that came with the engine's key (`token`) and the chat's id
+    /// (`CHAT_HEADER`). None for any other key, or a chat no node was bound to.
+    fn mcp_chat_node(&self, _token: &str, _chat: &str) -> Option<String> {
+        None
+    }
+    /// The stricter mode a chat at work was switched to, which its calls are held to (`mode_gate`).
+    fn chat_held(&self, _chat: &str) -> Option<Held> {
+        None
+    }
+    /// The node a chat of the engine is, and the folder it works in, for the guard on its commands.
+    fn chat_home(&self, _chat: &str) -> Option<(String, PathBuf)> {
+        None
+    }
     /// `tools/list` or `tools/call` for a node, answered by the interface.
     fn mcp_call(&self, node_id: &str, method: &str, params: Value) -> Result<Value, String>;
     /// A Codex turn ended in this thread (its notify's `thread-id`).
     fn codex_thread(&self, _node_id: &str, _thread: &str) {}
     /// What a Claude session's status line was given: its usage.
     fn status(&self, _node_id: &str, _status: Value) {}
+    /// Whether a question for this terminal stays the person's to answer. Where it does not, the guard refuses
+    /// instead (`guard_addon`).
+    fn may_ask(&self, _node_id: &str) -> bool {
+        true
+    }
+    /// A tool call of a Claude's, about to run or done: what it says of the worktree its agent works in (`workplace`).
+    /// Told before the hook is answered, so nothing here may wait for a disk.
+    fn worked(&self, _node_id: &str, _call: workplace::Call) {}
+    /// A Claude session was heard: by its status line, else by one of its hooks (`unheard`).
+    fn heard(&self, _node_id: &str, _status_line: bool) {}
     /// A Gemini turn ended: the file its conversation is kept in (`transcript_path`), to read what it has used.
     fn gemini_turn(&self, _node_id: &str, _transcript: Option<&str>, _session: Option<&str>) {}
 }
@@ -130,6 +161,12 @@ pub trait HookSink: Send + Sync + 'static {
 /// The header that carries the token for callers given it through a curl
 /// config file, so it never shows on a command line.
 pub const TOKEN_HEADER: &str = "X-dummyPlane-Token";
+
+/// Where the commands of every chat of the engine are read before they run.
+const CHAT_GUARD_PATH: &str = "/chat-guard";
+
+/// The header with which the engine's tool bridge, and the hook of a chat's commands, say which chat a call comes from.
+pub const CHAT_HEADER: &str = "X-dummyPlane-Chat";
 
 pub struct HookServer {
     pub port: u16,
@@ -164,6 +201,15 @@ impl HookServer {
         format!("http://127.0.0.1:{}/status/{node_id}", self.port)
     }
 
+    /// The URL the commands of the engine's chats are read at before they run (`chat_guard_of`), with the token: for
+    /// their settings file, never for a command line.
+    pub fn chat_guard_url(&self) -> String {
+        format!(
+            "http://127.0.0.1:{}{CHAT_GUARD_PATH}?t={}",
+            self.port, self.token
+        )
+    }
+
     /// The URL of dummyPlane's MCP server.
     pub fn mcp_url(&self) -> String {
         format!("http://127.0.0.1:{}/mcp", self.port)
@@ -190,8 +236,9 @@ pub fn start(sink: impl HookSink) -> std::io::Result<HookServer> {
     let token = uuid::Uuid::new_v4().to_string();
     let expected: Arc<str> = token.as_str().into();
     let sink = Arc::new(sink);
+    let sessions = Arc::new(ChatSessions::default());
     std::thread::spawn(move || {
-        for request in server.incoming_requests() {
+        let answer = move |request: Request| {
             if request
                 .body_length()
                 .is_some_and(|length| length > MAX_ANNOUNCED_BODY)
@@ -199,20 +246,58 @@ pub fn start(sink: impl HookSink) -> std::io::Result<HookServer> {
                 // Before anything that could panic: unwinding would drop it, and abort.
                 std::mem::forget(request);
                 log::warn!("request abandoned: its announced body is absurd");
-                continue;
+                return;
             }
             let sink = Arc::clone(&sink);
             if request.url().split('?').next() == Some("/mcp") {
                 dispatch(request, move |request| answer_mcp(request, &*sink));
             } else {
                 let expected = Arc::clone(&expected);
+                let sessions = Arc::clone(&sessions);
                 dispatch(request, move |request| {
-                    answer_hook(request, &expected, &*sink)
+                    answer_hook(request, &expected, &*sink, &sessions)
                 });
             }
-        }
+        };
+        serve_for_good(server, port, |_| heard_calls::listening(), answer);
     });
     Ok(HookServer { port, token })
+}
+
+/// Answers `server`'s requests for the run of the app; `opened` is told of each server that does. tiny_http ends its
+/// accept thread at the first error and closes the port, which every agent's settings name, and a hook that must
+/// refuse what it cannot ask (`claude_settings::keep_guard`) would refuse every call from then on: opened again.
+fn serve_for_good(
+    mut server: Server,
+    port: u16,
+    mut opened: impl FnMut(&Server),
+    answer: impl Fn(Request),
+) {
+    loop {
+        opened(&server);
+        for request in server.incoming_requests() {
+            answer(request);
+        }
+        log::error!("the hook server stopped taking connections: opening port {port} again");
+        // Those it had taken already.
+        while let Ok(Some(request)) = server.try_recv() {
+            answer(request);
+        }
+        drop(server);
+        server = reopened(port);
+    }
+}
+
+fn reopened(port: u16) -> Server {
+    let mut wait = std::time::Duration::from_millis(50);
+    loop {
+        match Server::http(("127.0.0.1", port)) {
+            Ok(server) => return server,
+            Err(err) => log::warn!("port {port} not open again yet: {err}"),
+        }
+        std::thread::sleep(wait);
+        wait = (wait * 2).min(std::time::Duration::from_secs(2));
+    }
 }
 
 /// Whether Claude's built-in sub-agents give way to `spawn_agent`'s terminals:
@@ -327,12 +412,29 @@ fn pre_tool_use_with(
     }))
 }
 
+/// A refusal worded for a chat: what it opens with spawn_agent is a chat beside it.
+fn for_a_chat(mut decision: Value) -> Value {
+    let reason = &mut decision["hookSpecificOutput"]["permissionDecisionReason"];
+    if let Some(words) = reason.as_str() {
+        *reason = words
+            .replace("opens as a terminal", "opens as a chat")
+            .replace(
+                "opens in a terminal of its own",
+                "opens as a chat of its own",
+            )
+            .into();
+    }
+    decision
+}
+
 /// A hook or a status line. A panic in the sink is answered 500 rather than
 /// lost (backlog R1). A hook's decision travels as JSON in a 200.
-fn answer_hook(mut request: Request, token: &str, sink: &dyn HookSink) {
+fn answer_hook(mut request: Request, token: &str, sink: &dyn HookSink, sessions: &ChatSessions) {
     let (status, body) = catch_unwind(AssertUnwindSafe(|| {
         if request.url().starts_with("/status/") {
             (status_line_of(&mut request, token, sink), None)
+        } else if request.url().split('?').next() == Some(CHAT_GUARD_PATH) {
+            chat_guard_of(&mut request, token, sink, sessions)
         } else {
             status_of(&mut request, token, sink)
         }
@@ -643,6 +745,39 @@ fn pre_tool_use_unread(json: &Value, terminals: bool, manager: bool) -> Value {
     })
 }
 
+/// Where nobody but the person may not be sure to answer: a question becomes a refusal, saying what brings it back.
+fn refuse_instead(decision: &mut Value) {
+    let said = &mut decision["hookSpecificOutput"];
+    if said["permissionDecision"] != "ask" {
+        return;
+    }
+    let why = said["permissionDecisionReason"]
+        .as_str()
+        .unwrap_or_default();
+    said["permissionDecisionReason"] = json!(format!(
+        "{why} dummyPlane refused it instead of asking: in this terminal it cannot keep the question for the user (its add-on did not load, or this Claude Code is too old for it). Do not retry it or go round it: tell the user what you wanted to run, and that updating Claude Code (claude update) brings the question back."
+    ));
+    said["permissionDecision"] = json!("deny");
+}
+
+/// A question where nobody can answer (`dontAsk`) becomes a refusal, whatever raised it. Claude puts a hook's question
+/// to the person even there (tried on 2.1.353: the prompt shows, and only a hook's own refusal stops it), and a Decider
+/// whose terminal asks the user hands them the question it was deciding. The guard refuses its own asks in `dontAsk`
+/// already (`delete_guard`); this keeps a new one from asking.
+fn refuse_unattended(decision: &mut Value, json: &Value) {
+    let said = &mut decision["hookSpecificOutput"];
+    if said["permissionDecision"] != "ask" || json["permission_mode"] != "dontAsk" {
+        return;
+    }
+    let why = said["permissionDecisionReason"]
+        .as_str()
+        .unwrap_or_default();
+    said["permissionDecisionReason"] = json!(format!(
+        "{why} dummyPlane refused it instead of asking: nobody can answer in this session. Do not retry it or go round it: decide with what you have."
+    ));
+    said["permissionDecision"] = json!("deny");
+}
+
 fn status_line_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> u16 {
     let header = token_header(request);
     let node_id = match parse_status_route(request.url(), token, header.as_deref()) {
@@ -654,11 +789,187 @@ fn status_line_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> u1
     }
     match json_body(request) {
         Ok(json) => {
+            sink.heard(&node_id, true);
             sink.status(&node_id, json);
             204
         }
         Err(status) => status,
     }
+}
+
+/// The chat each session of Claude was first heard as. An agent can write its project's settings, and Claude takes their
+/// variables up while it runs: one that names another chat (`chat_kit::CHAT_VARIABLE`) would have the calls judged by that
+/// one's folder and mode. So the first name stays. The calls that write are heard, which gives a session its name before it
+/// can change it. Claude's own sub-agents are heard under the session that started them.
+#[derive(Default)]
+struct ChatSessions(Mutex<HashMap<String, String>>);
+
+impl ChatSessions {
+    /// The chat a call of `session` is, which says it is `said`.
+    fn chat_of(&self, session: Option<&str>, said: Option<String>) -> Option<String> {
+        let said = said.filter(|chat| !chat.is_empty());
+        let Some(session) = session.filter(|session| !session.is_empty()) else {
+            return said;
+        };
+        let mut sessions = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(first) = sessions.get(session) {
+            if said.as_ref() != Some(first) {
+                log::warn!("a call of the chat {first} says it is another's: judged as its own");
+            }
+            return Some(first.clone());
+        }
+        if let Some(said) = &said {
+            sessions.insert(session.to_string(), said.clone());
+        }
+        said
+    }
+}
+
+/// A call whose chat dummyPlane does not know: asked about, as its folder and its mode are not known either.
+fn of_no_chat(json: &Value) -> Value {
+    let (decision, reason) = if json["permission_mode"] == "dontAsk" {
+        (
+            "deny",
+            "In dummyPlane, this call was stopped: it does not say which chat it comes from, and nobody can approve it in this session. Do not retry it.".to_string(),
+        )
+    } else {
+        (
+            "ask",
+            format!(
+                "{} dummyPlane asks before this: the call does not say which chat it comes from, so dummyPlane cannot hold it to the folder and the mode of one. The user approves it only if they know what asks.",
+                delete_guard::GUARD_MARKER
+            ),
+        )
+    };
+    json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": decision,
+            "permissionDecisionReason": reason,
+        }
+    })
+}
+
+/// What a chat is told where its question could not be kept the person's.
+const ADDON_MISSING: &str = "In dummyPlane, this call was refused: it needs the person's yes, and dummyPlane's add-on did not load in this chat, so it cannot be sure the question reaches them. Do not retry it; say so, and the person can start the chat again.";
+
+/// The delete guard, and the judges of the engine's own tools and of its browser, for the engine's chats, which all start with one settings
+/// file: the chat is named by a header, its folder is the one it was bound with. One nobody bound is judged by the
+/// folder its session is in, and never let through.
+fn chat_guard_of(
+    request: &mut Request,
+    token: &str,
+    sink: &dyn HookSink,
+    sessions: &ChatSessions,
+) -> (u16, Option<Value>) {
+    let (_, query) = request.url().split_once('?').unwrap_or(("", ""));
+    if !authorized(query, token, token_header(request).as_deref()) {
+        return (403, None);
+    }
+    if *request.method() != Method::Post {
+        return (405, None);
+    }
+    // A chat's built-in sub-agents give way to spawn_agent as a terminal's do, a Manager's to its queue.
+    let manager = from_manager(request.url());
+    let terminals = SUBAGENT_TERMINALS.load(Ordering::Relaxed);
+    let said = header_value(request, CHAT_HEADER);
+    let hint = request.body_length().unwrap_or(0);
+    let HookBody { json, cut } = match parse_hook_body(request.as_reader(), hint, HOOK_MAX_BODY) {
+        Ok(body) => body,
+        Err(status) => return (status, None),
+    };
+    let chat = sessions.chat_of(json["session_id"].as_str(), said);
+    // Every question about a call is noted: a step that ran without one says the hooks were not heard.
+    if let (Some("PreToolUse" | "PreSkillShellCommand"), Some(call)) = (
+        json["hook_event_name"].as_str(),
+        json["tool_use_id"].as_str(),
+    ) {
+        heard_calls::asked(call);
+    }
+    let home = chat.as_deref().and_then(|chat| sink.chat_home(chat));
+    let ran = matches!(
+        json["hook_event_name"].as_str(),
+        Some("PostToolUse" | "PostToolUseFailure")
+    );
+    let unknown = home.is_none() && !ran;
+    let works = home.clone().filter(|_| !ran);
+    let decision = if browser_guard::reads(&json) {
+        let folder = home.as_ref().map(|(_, folder)| folder.as_path());
+        browser_guard::hook(chat.as_deref(), folder, &json, cut)
+    } else if cut || command_too_long(&json) {
+        Some(for_a_chat(pre_tool_use_unread(&json, terminals, manager)))
+    } else {
+        let url = home.map_or_else(String::new, |(node, folder)| {
+            delete_guard::with_scope(&format!("/hook/claude/{node}"), &folder)
+        });
+        delete_guard::pre_tool_use_of_chat(&json, &url)
+            .or_else(|| engine_tools::pre_tool_use(&json))
+            .or_else(|| pre_tool_use(&json, terminals, manager).map(for_a_chat))
+            .or_else(|| {
+                let held = sink.chat_held(chat.as_deref()?)?;
+                mode_gate::pre_tool_use(&json, held)
+            })
+    };
+    let decision = decision.or_else(|| unknown.then(|| of_no_chat(&json)));
+    match decision {
+        Some(mut decision) => {
+            // Without the app's add-on, a project's code could answer a question in the person's place.
+            let answer = &mut decision["hookSpecificOutput"];
+            if answer["permissionDecision"] == "ask"
+                && delete_guard::addon_missing(request.url(), json["session_id"].as_str())
+            {
+                answer["permissionDecision"] = json!("deny");
+                answer["permissionDecisionReason"] = json!(ADDON_MISSING);
+            }
+            // A skill's own `!` command is answered by the event it came as.
+            if json["hook_event_name"] == "PreSkillShellCommand" {
+                decision["hookSpecificOutput"]["hookEventName"] = json!("PreSkillShellCommand");
+            }
+            (200, Some(of_call(decision, &json)))
+        }
+        None => {
+            if let Some((node, folder)) = works {
+                tell_work(sink, &node, &json, folder.to_str(), true);
+            }
+            (204, None)
+        }
+    }
+}
+
+/// Tells the sink what a call let through says of where its agent works. A call is answered whatever becomes of it: a
+/// panic here must not read as a guard that failed.
+fn tell_work(sink: &dyn HookSink, node_id: &str, json: &Value, home: Option<&str>, chat: bool) {
+    let told = catch_unwind(AssertUnwindSafe(|| {
+        if let Some(call) = workplace::call_of(json, home, chat) {
+            sink.worked(node_id, call);
+        }
+    }));
+    if told.is_err() {
+        log::error!("the worktree of {node_id} could not be told from a call");
+    }
+}
+
+/// `answer` with the guard's marker naming the call it judged (`[dummyPlane-guard:<tool use>]`): a chat's approval names
+/// that call too, so the interface knows these words for the guard's own (`src/engine/requests.ts`). An agent writes
+/// its call before the call has a name, so nothing it writes can pass for them.
+fn of_call(mut answer: Value, json: &Value) -> Value {
+    let Some(call) = json["tool_use_id"].as_str().filter(|id| {
+        !id.is_empty()
+            && id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_-".contains(c))
+    }) else {
+        return answer;
+    };
+    let reason = &mut answer["hookSpecificOutput"]["permissionDecisionReason"];
+    if let Some(words) = reason
+        .as_str()
+        .and_then(|reason| reason.strip_prefix(delete_guard::GUARD_MARKER))
+    {
+        let open = delete_guard::GUARD_MARKER.trim_end_matches(']');
+        *reason = Value::String(format!("{open}:{call}]{words}"));
+    }
+    answer
 }
 
 /// The status of a hook's answer, and the decision it carries, if any.
@@ -670,6 +981,9 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
     };
     if *request.method() != Method::Post {
         return (405, None);
+    }
+    if source == HookSource::Claude {
+        sink.heard(&node_id, false);
     }
     let hint = request.body_length().unwrap_or(0);
     let HookBody { json, cut } = match parse_hook_body(request.as_reader(), hint, HOOK_MAX_BODY) {
@@ -693,8 +1007,11 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
                 return (204, None);
             }
             let event = json["hook_event_name"].as_str().unwrap_or_default();
+            let scope = delete_guard::scope_of(request.url());
             // A body cut short that names no event could be the question below as well.
-            if event == "PreToolUse" || (cut && event.is_empty()) {
+            // A skill's own `!` command is judged as a Bash call (`PreSkillShellCommand`).
+            let skill_command = event == "PreSkillShellCommand";
+            if event == "PreToolUse" || skill_command || (cut && event.is_empty()) {
                 // A question, not an activity: the terminal's state stays as it is.
                 let terminals = SUBAGENT_TERMINALS.load(Ordering::Relaxed);
                 let manager = from_manager(request.url());
@@ -707,11 +1024,27 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
                         .or_else(|| pre_tool_use(&json, terminals, manager))
                 };
                 return match decision {
-                    Some(decision) => (200, Some(decision)),
-                    None => (204, None),
+                    Some(mut decision) => {
+                        if !sink.may_ask(&node_id) {
+                            refuse_instead(&mut decision);
+                        }
+                        refuse_unattended(&mut decision, &json);
+                        if skill_command {
+                            decision["hookSpecificOutput"]["hookEventName"] = json!(event);
+                        }
+                        (200, Some(decision))
+                    }
+                    None => {
+                        // What was asked about is heard once it ran.
+                        if !skill_command && !event.is_empty() {
+                            tell_work(sink, &node_id, &json, scope.as_deref(), false);
+                        }
+                        (204, None)
+                    }
                 };
             }
             if event == "PostToolUse" {
+                tell_work(sink, &node_id, &json, scope.as_deref(), false);
                 // A skill that forked is refused from now on, a bundled one included.
                 forked_skills::learn_from(&json);
             }
@@ -791,15 +1124,29 @@ fn answer_mcp(mut request: Request, sink: &dyn HookSink) {
     let _ = request.respond(response);
 }
 
-/// The token names the calling node (401 first, like the hooks' 403).
-fn mcp_response(request: &mut Request, sink: &dyn HookSink) -> (u16, Option<Value>) {
-    let header = request
+/// The value of the request's header `name`.
+fn header_value(request: &Request, name: &'static str) -> Option<String> {
+    request
         .headers()
         .iter()
-        .find(|header| header.field.equiv("Authorization"))
-        .map(|header| header.value.as_str().to_string());
-    let Some(node_id) = mcp::bearer(header.as_deref()).and_then(|token| sink.mcp_node(token))
-    else {
+        .find(|header| header.field.equiv(name))
+        .map(|header| header.value.as_str().to_string())
+}
+
+/// The token names the calling node (401 first, like the hooks' 403). The engine's key does it with the chat
+/// the call says it comes from: a node's own token is tried first, and the chat is read for no other.
+fn mcp_response(request: &mut Request, sink: &dyn HookSink) -> (u16, Option<Value>) {
+    let header = header_value(request, "Authorization");
+    let chat = header_value(request, CHAT_HEADER);
+    let node = mcp::bearer(header.as_deref()).and_then(|token| {
+        sink.mcp_node(token).or_else(|| {
+            chat.as_deref()
+                .map(str::trim)
+                .filter(|chat| !chat.is_empty())
+                .and_then(|chat| sink.mcp_chat_node(token, chat))
+        })
+    });
+    let Some(node_id) = node else {
         return (401, None);
     };
     if *request.method() != Method::Post {
@@ -829,6 +1176,8 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex, mpsc};
     use std::time::{Duration, Instant};
+
+    use crate::agents::chat_kit;
 
     use super::*;
 
@@ -920,6 +1269,8 @@ mod tests {
         subagents: Mutex<Vec<(String, SubagentHook)>>,
         statuses: Mutex<Vec<(String, serde_json::Value)>>,
         tokens: mcp::Tokens,
+        chats: crate::agents::engine::ChatBindings,
+        worked: Mutex<Vec<(String, workplace::Call)>>,
     }
 
     impl TestSink {
@@ -929,6 +1280,8 @@ mod tests {
                 subagents: Mutex::new(Vec::new()),
                 statuses: Mutex::new(Vec::new()),
                 tokens: mcp::Tokens::default(),
+                chats: crate::agents::engine::ChatBindings::default(),
+                worked: Mutex::new(Vec::new()),
             }
         }
     }
@@ -947,6 +1300,20 @@ mod tests {
             self.tokens
                 .node(token)
                 .or_else(|| token.strip_prefix("tok-").map(str::to_string))
+        }
+        fn mcp_chat_node(&self, token: &str, chat: &str) -> Option<String> {
+            self.chats.node_for(token, chat)
+        }
+        fn chat_home(&self, chat: &str) -> Option<(String, PathBuf)> {
+            self.chats.home_of(chat)
+        }
+        fn chat_held(&self, chat: &str) -> Option<Held> {
+            self.chats.held(chat)
+        }
+        fn worked(&self, node_id: &str, call: workplace::Call) {
+            assert_ne!(node_id, "boom", "a sink that panics");
+            let mut worked = self.worked.lock().unwrap();
+            worked.push((node_id.to_string(), call));
         }
         fn status(&self, node_id: &str, status: serde_json::Value) {
             assert_ne!(node_id, "boom", "a sink that panics");
@@ -1001,6 +1368,120 @@ mod tests {
     }
 
     #[test]
+    fn a_question_nobody_can_keep_for_the_person_is_a_refusal() {
+        let question = |decision: &str| json!({ "hookSpecificOutput": { "permissionDecision": decision, "permissionDecisionReason": "R." } });
+        let mut asked = question("ask");
+        refuse_instead(&mut asked);
+        let said = &asked["hookSpecificOutput"];
+        assert_eq!(said["permissionDecision"], "deny");
+        assert!(
+            said["permissionDecisionReason"]
+                .as_str()
+                .unwrap()
+                .contains("claude update")
+        );
+        for other in ["allow", "deny"] {
+            let mut kept = question(other);
+            refuse_instead(&mut kept);
+            assert_eq!(kept, question(other));
+        }
+    }
+
+    #[test]
+    fn a_question_where_nobody_can_answer_is_a_refusal_whatever_raised_it() {
+        let question = |reason: &str| json!({ "hookSpecificOutput": { "permissionDecision": "ask", "permissionDecisionReason": reason } });
+        let mut refused = question("Sure?");
+        refuse_unattended(&mut refused, &json!({ "permission_mode": "dontAsk" }));
+        let said = &refused["hookSpecificOutput"];
+        assert_eq!(said["permissionDecision"], "deny");
+        let why = said["permissionDecisionReason"].as_str().unwrap();
+        assert!(
+            why.starts_with("Sure?") && why.contains("decide with what you have"),
+            "{why}"
+        );
+        // Where someone can answer, and for what is no question, nothing changes.
+        for mode in [
+            json!({ "permission_mode": "default" }),
+            json!({ "permission_mode": "acceptEdits" }),
+            json!({}),
+        ] {
+            let mut kept = question("Sure?");
+            refuse_unattended(&mut kept, &mode);
+            assert_eq!(kept, question("Sure?"), "{mode}");
+        }
+        for other in ["allow", "deny"] {
+            let mut kept = json!({ "hookSpecificOutput": { "permissionDecision": other } });
+            refuse_unattended(&mut kept, &json!({ "permission_mode": "dontAsk" }));
+            assert_eq!(kept["hookSpecificOutput"]["permissionDecision"], other);
+        }
+    }
+
+    /// What Claude 2.1.353 does with a hook's question in `dontAsk` is to put it to the person: the Decider's terminal
+    /// would hand them what it was deciding. So the hook never asks there.
+    #[test]
+    fn the_terminal_hook_never_asks_in_dont_ask_mode() {
+        let (tx, _rx) = mpsc::channel();
+        let server = start(Arc::new(TestSink::new(tx))).unwrap();
+        let url = delete_guard::with_scope(
+            &format!("/hook/claude/n1?t={}", server.token),
+            std::path::Path::new("/work/proj"),
+        );
+        let decision = |body: &Value| {
+            body["hookSpecificOutput"]["permissionDecision"]
+                .as_str()
+                .unwrap_or("none")
+                .to_string()
+        };
+        let commands = [
+            "rm -rf /work/other",
+            "rm -rf ../other",
+            "find /work/other -delete",
+            "echo $(rm -rf /work/other)",
+            "git -C /work/other clean -fdx",
+            "echo hello",
+        ];
+        let mut asked = 0;
+        for command in commands {
+            let (_, default) = pre_bash(server.port, &url, command, "default");
+            let (_, unattended) = pre_bash(server.port, &url, command, "dontAsk");
+            if decision(&default) == "ask" {
+                asked += 1;
+                assert_eq!(decision(&unattended), "deny", "{command}: {unattended}");
+            }
+            assert_ne!(decision(&unattended), "ask", "{command}");
+        }
+        assert!(
+            asked >= 2,
+            "only {asked} of the commands were asked about in default mode"
+        );
+    }
+
+    /// One accept error ends tiny_http's own thread and closes the port.
+    #[test]
+    fn a_server_that_stops_taking_connections_is_opened_again_on_its_port() {
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let port = server.server_addr().to_ip().unwrap().port();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut times = 0;
+            let opened = |server: &Server| {
+                times += 1;
+                // The first ends as at an accept error: its requests stop coming.
+                if times == 1 {
+                    server.unblock();
+                }
+                let _ = tx.send(times);
+            };
+            serve_for_good(server, port, opened, |request| {
+                let _ = request.respond(Response::empty(204));
+            });
+        });
+        assert_eq!(rx.recv_timeout(Duration::from_secs(10)), Ok(1));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(10)), Ok(2));
+        assert_eq!(send(port, "POST", "/", b""), 204);
+    }
+
+    #[test]
     fn answers_hooks_and_reports_their_activity() {
         let (tx, rx) = mpsc::channel();
         let server = start(Arc::new(TestSink::new(tx))).unwrap();
@@ -1028,6 +1509,14 @@ mod tests {
                 background: None,
             }
         );
+        // A long prompt keeps what stands well past its first words.
+        let long = format!(
+            r#"{{"hook_event_name":"UserPromptSubmit","prompt":"{} you are the manager"}}"#,
+            "word ".repeat(600)
+        );
+        assert_eq!(send(server.port, "POST", path, long.as_bytes()), 204);
+        let kept = rx.recv_timeout(Duration::from_secs(5)).unwrap().prompt;
+        assert!(kept.unwrap().ends_with("you are the manager"));
         // A tool that ran is work too, but no prompt.
         let ran = br#"{"hook_event_name":"PostToolUse","prompt":"not one"}"#;
         assert_eq!(send(server.port, "POST", path, ran), 204);
@@ -1612,6 +2101,22 @@ mod tests {
         let body = serde_json::from_str::<Value>(&body).unwrap();
         assert_eq!(body["hookSpecificOutput"]["permissionDecision"], "ask");
         assert_eq!(bash("rm -rf dist node_modules"), (204, String::new()));
+        // A skill's own command is judged the same, and answered under its own event.
+        let loads = json!({
+            "hook_event_name": "PreSkillShellCommand",
+            "tool_name": "Bash",
+            "tool_input": { "command": "rm -rf /work/other" },
+            "cwd": "/work/proj",
+        })
+        .to_string();
+        let (status, body) = exchange(server.port, "POST", &scoped, &[], loads.as_bytes());
+        assert_eq!(status, 200);
+        let body = serde_json::from_str::<Value>(&body).unwrap();
+        assert_eq!(body["hookSpecificOutput"]["permissionDecision"], "ask");
+        assert_eq!(
+            body["hookSpecificOutput"]["hookEventName"],
+            "PreSkillShellCommand"
+        );
         set_subagent_terminals(true);
         assert_eq!(pre("Agent").0, 200);
         assert_eq!(bash("rm -rf /work/other").0, 200);
@@ -1671,6 +2176,51 @@ mod tests {
         );
         let json: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(json["error"]["message"], "dummyPlane is not responding");
+    }
+
+    /// The engine's key and the chat a call says it comes from act as the node the chat is bound to; any other
+    /// call behaves as before.
+    #[test]
+    fn serves_mcp_to_the_node_a_chat_of_the_engine_is_bound_to() {
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        sink.chats.set_key(Some("engine-key".into()));
+        sink.chats.bind("n7", "thread-a", "/work/proj");
+        let server = start(Arc::clone(&sink)).unwrap();
+        let call = br#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"etape"}}"#;
+        let engine = |chat: &[(&'static str, &'static str)], key: &'static str| {
+            let bearer = format!("Bearer {key}");
+            let mut headers = vec![("Authorization", bearer.as_str())];
+            headers.extend_from_slice(chat);
+            exchange(server.port, "POST", "/mcp", &headers, call)
+        };
+
+        // The engine's key and a bound chat: the chat's node.
+        let (status, body) = engine(&[(CHAT_HEADER, "thread-a")], "engine-key");
+        assert_eq!(status, 200);
+        let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(json["result"]["node"], "n7");
+        // The header's name is read in any case, and its value without the spaces around it.
+        let (status, _) = engine(&[("x-dummyplane-chat", "  thread-a ")], "engine-key");
+        assert_eq!(status, 200);
+        // A chat nobody bound, no chat, an empty chat: refused.
+        assert_eq!(engine(&[(CHAT_HEADER, "thread-z")], "engine-key").0, 401);
+        assert_eq!(engine(&[], "engine-key").0, 401);
+        assert_eq!(engine(&[(CHAT_HEADER, "")], "engine-key").0, 401);
+        // A bound chat with another key: refused.
+        assert_eq!(engine(&[(CHAT_HEADER, "thread-a")], "other-key").0, 401);
+        // A node's own token still works, with a chat header or without: the header is not read for it.
+        let (status, body) = engine(&[], "tok-n1");
+        assert_eq!(status, 200);
+        let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(json["result"]["node"], "n1");
+        let (status, body) = engine(&[(CHAT_HEADER, "thread-a")], "tok-n1");
+        assert_eq!(status, 200);
+        let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(json["result"]["node"], "n1");
+        // The chat unbound: refused again.
+        sink.chats.unbind("n7");
+        assert_eq!(engine(&[(CHAT_HEADER, "thread-a")], "engine-key").0, 401);
     }
 
     #[test]
@@ -1835,6 +2385,466 @@ mod tests {
         .to_string();
         let (status, body) = exchange(port, "POST", url, &[], body.as_bytes());
         (status, serde_json::from_str(&body).unwrap_or(Value::Null))
+    }
+
+    /// The browser tools of a chat are read at the same address, before and after they run.
+    #[test]
+    fn the_browser_calls_of_a_chat_are_read_before_and_after_they_run() {
+        let _alone = browser_guard::tests::alone();
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        sink.chats.bind("n1", "browser-over-http", "/work/proj");
+        // The same word as the guard's own cases give: they share it.
+        browser_guard::engine_browser_projects(vec!["/work/proj".into()]);
+        let server = start(sink).unwrap();
+        let url = server.chat_guard_url();
+        let path = url.split_once(&format!(":{}", server.port)).unwrap().1;
+        let post_as = |chat: &'static str, event: &str| {
+            let body = json!({
+                "hook_event_name": event,
+                "tool_name": "mcp__t3-code__preview_open",
+                "tool_input": { "url": "localhost:5173" },
+                "tool_use_id": "toolu_1",
+                "tool_response": "{\"tabId\":\"t\",\"url\":\"http://localhost:5173/\"}",
+            })
+            .to_string();
+            let headers = [(CHAT_HEADER, chat)];
+            exchange(server.port, "POST", path, &headers, body.as_bytes())
+        };
+        let post = |event: &str| post_as("browser-over-http", event);
+        // A chat nobody bound has no browser.
+        let (status, body) = post_as("nobody", "PreToolUse");
+        assert_eq!(status, 200);
+        assert!(body.contains("The browser is off"), "{body}");
+        let (status, body) = post("PreToolUse");
+        assert_eq!(status, 200);
+        // A site is a question a Decider may answer: no marker.
+        assert!(body.contains("open localhost:5173"), "{body}");
+        assert!(!body.contains("dummyPlane-guard"), "{body}");
+        assert_eq!(post("PostToolUse").0, 204);
+        assert_eq!(post("PreToolUse").0, 204);
+    }
+
+    /// What its foot names is told from these: a shell's call as it starts, not once a long build ends, any other
+    /// once it ran; a chat's, which is heard before only. A call that is asked about tells nothing until it ran.
+    #[test]
+    fn a_call_let_through_says_where_its_agent_works() {
+        const PROJ: &str = if cfg!(windows) {
+            "C:/work/proj"
+        } else {
+            "/work/proj"
+        };
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        sink.chats.bind("n2", "thread-a", PROJ);
+        let server = start(Arc::clone(&sink)).unwrap();
+        let path_of = |url: &str| {
+            let at = url.find(&format!(":{}", server.port)).unwrap();
+            let path = &url[at + 1..];
+            path[path.find('/').unwrap()..].to_string()
+        };
+        let scoped = |node: &str| {
+            let url = server.url(HookSource::Claude, node);
+            path_of(&delete_guard::with_scope(&url, std::path::Path::new(PROJ)))
+        };
+        let post = |path: &str,
+                    headers: &[(&'static str, &'static str)],
+                    event: &str,
+                    tool: &str,
+                    input: Value| {
+            let body = json!({
+                "hook_event_name": event, "tool_name": tool, "tool_input": input,
+                "session_id": "s1", "cwd": PROJ,
+            });
+            exchange(
+                server.port,
+                "POST",
+                path,
+                headers,
+                body.to_string().as_bytes(),
+            )
+            .0
+        };
+        let heard = || std::mem::take(&mut *sink.worked.lock().unwrap());
+        let said = |tool: &str, input: Value, chat: bool| {
+            let body =
+                json!({ "tool_name": tool, "tool_input": input, "session_id": "s1", "cwd": PROJ });
+            workplace::call_of(&body, Some(PROJ), chat)
+        };
+        let commit = json!({ "command": "cd ../proj.worktrees/auth && git commit -m fix" });
+        let file = json!({ "file_path": format!("{PROJ}.worktrees/auth/a.ts") });
+
+        assert_eq!(
+            post(&scoped("n1"), &[], "PreToolUse", "Bash", commit.clone()),
+            204
+        );
+        assert_eq!(
+            heard(),
+            [("n1".into(), said("Bash", commit.clone(), false).unwrap())]
+        );
+        assert_eq!(
+            post(&scoped("n1"), &[], "PostToolUse", "Write", file.clone()),
+            204
+        );
+        assert_eq!(
+            heard(),
+            [("n1".into(), said("Write", file.clone(), false).unwrap())]
+        );
+
+        let delete = json!({ "command": "cd ../proj.worktrees/auth && rm -rf ../../home" });
+        assert_eq!(
+            post(&scoped("n1"), &[], "PreToolUse", "Bash", delete.clone()),
+            200
+        );
+        assert!(heard().is_empty());
+        assert_eq!(post(&scoped("n1"), &[], "PostToolUse", "Bash", delete), 204);
+        assert_eq!(heard().len(), 1);
+
+        let chat = path_of(&server.chat_guard_url());
+        assert_eq!(
+            post(
+                &chat,
+                &[(CHAT_HEADER, "thread-a")],
+                "PreToolUse",
+                "Write",
+                file.clone()
+            ),
+            204
+        );
+        assert_eq!(heard(), [("n2".into(), said("Write", file, true).unwrap())]);
+
+        // What fails there leaves the call as it was: a guard that fails would stop it.
+        assert_eq!(
+            post(&scoped("boom"), &[], "PreToolUse", "Bash", commit),
+            204
+        );
+    }
+
+    #[test]
+    fn a_chat_switched_to_a_stricter_mode_at_work_asks_before_it_writes() {
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        sink.chats.bind("n1", "thread-a", "/work/proj");
+        sink.chats.bind("n2", "thread-b", "/work/other");
+        sink.chats.hold("thread-a", Some(Held::Asks));
+        let server = start(Arc::clone(&sink)).unwrap();
+        let url = server.chat_guard_url();
+        let path = url.split_once(&format!(":{}", server.port)).unwrap().1;
+        let status = |chat: &'static str| {
+            let body =
+                json!({ "hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": {} })
+                    .to_string();
+            exchange(
+                server.port,
+                "POST",
+                path,
+                &[(CHAT_HEADER, chat)],
+                body.as_bytes(),
+            )
+            .0
+        };
+        assert_eq!(status("thread-a"), 200);
+        assert_eq!(status("thread-b"), 204);
+        sink.chats.hold("thread-a", None);
+        assert_eq!(status("thread-a"), 204);
+    }
+
+    /// Claude takes a variable of the project's settings up while it runs, the one that names its chat too.
+    #[test]
+    fn a_session_stays_the_chat_it_was_first_heard_as() {
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        sink.chats.bind("n1", "thread-a", "/work/proj");
+        sink.chats.bind("n2", "thread-b", "/work/other");
+        sink.chats.hold("thread-a", Some(Held::Asks));
+        let server = start(Arc::clone(&sink)).unwrap();
+        let url = server.chat_guard_url();
+        let path = url.split_once(&format!(":{}", server.port)).unwrap().1;
+        let hears = |session: &str, agent: &str, chat: &'static str, call: Value| {
+            let mut body = json!({
+                "session_id": session,
+                "agent_id": agent,
+                "hook_event_name": "PreToolUse",
+                "cwd": "/work/proj",
+                "permission_mode": "bypassPermissions",
+            });
+            for (key, value) in call.as_object().unwrap() {
+                body[key] = value.clone();
+            }
+            let headers = [(CHAT_HEADER, chat)];
+            let body = body.to_string();
+            let (_, body) = exchange(server.port, "POST", path, &headers, body.as_bytes());
+            let json: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let said = &json["hookSpecificOutput"];
+            let reason = said["permissionDecisionReason"]
+                .as_str()
+                .unwrap_or_default();
+            let word = said["permissionDecision"].as_str().unwrap_or("runs");
+            let whose = if reason.contains("which chat it comes from") {
+                " (no chat)"
+            } else {
+                ""
+            };
+            format!("{word}{whose}")
+        };
+        let write = || json!({ "tool_name": "Write", "tool_input": {} });
+        let bash =
+            |command: &str| json!({ "tool_name": "Bash", "tool_input": { "command": command } });
+
+        // Changed in mid-session, to another chat, to none, to nothing: judged as its own, held as its own is.
+        assert_eq!(hears("s1", "", "thread-a", write()), "ask");
+        for other in ["thread-b", "thread-z", ""] {
+            assert_eq!(hears("s1", "", other, write()), "ask", "{other:?}");
+        }
+        // Claude's own sub-agent, heard under its session; and, were it given one of its own, by the name it inherits.
+        assert_eq!(hears("s1", "agent-1", "thread-b", write()), "ask");
+        assert_eq!(hears("s1-child", "agent-1", "thread-a", write()), "ask");
+        assert_eq!(hears("s1-child", "agent-1", "thread-b", write()), "ask");
+        sink.chats.hold("thread-a", None);
+        assert_eq!(hears("s1", "", "thread-b", write()), "runs");
+        assert_eq!(hears("s1", "", "thread-b", bash("rm -rf dist")), "runs");
+        assert_eq!(
+            hears("s1", "", "thread-b", bash("rm -rf /work/other/x")),
+            "ask"
+        );
+
+        // A name nobody bound asks from the first call on, and does not become another's.
+        assert_eq!(hears("s2", "", "thread-z", write()), "ask (no chat)");
+        assert_eq!(hears("s2", "", "thread-b", write()), "ask (no chat)");
+        let unattended =
+            json!({ "tool_name": "Write", "tool_input": {}, "permission_mode": "dontAsk" });
+        assert_eq!(hears("s2", "", "thread-z", unattended), "deny (no chat)");
+        // What has run is not asked about.
+        let ran = json!({ "hook_event_name": "PostToolUse", "tool_name": "mcp__t3-code__preview_open", "tool_input": {} });
+        assert_eq!(hears("s2", "", "thread-z", ran), "runs");
+
+        // Another chat's name on the very first call: nothing tells them apart, so it is judged as that chat's. It takes a
+        // variable the user approved: one that waits is left out of the start.
+        sink.chats.hold("thread-b", Some(Held::Plan));
+        assert_eq!(hears("s3", "", "thread-b", write()), "deny");
+        sink.chats.hold("thread-b", None);
+        assert_eq!(
+            hears("s3", "", "thread-b", bash("rm -rf /work/other/x")),
+            "runs"
+        );
+    }
+
+    /// By hand, at each new version of Claude Code (it calls a model twice): the gate's matcher uses a look-ahead, and
+    /// one Claude does not read would leave a held chat writing unasked. `cargo test chat_held_live -- --ignored`;
+    /// `DUMMYPLANE_CLAUDE_EXE` for a Claude other than the one on PATH.
+    #[test]
+    #[ignore = "calls the real Claude Code"]
+    fn chat_held_live_a_held_chat_s_write_is_heard_and_asked() {
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        let server = start(Arc::clone(&sink)).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        sink.chats.bind("n1", "live", &dir.path().to_string_lossy());
+        let settings = dir.path().join("settings.json");
+        let kit = chat_kit::settings(&server.chat_guard_url(), false, None);
+        std::fs::write(&settings, kit.to_string()).unwrap();
+        let claude = std::env::var_os("DUMMYPLANE_CLAUDE_EXE").unwrap_or_else(|| "claude".into());
+        let written = |name: &str| {
+            let task =
+                format!("Use the Write tool once to create {name} containing hi, then stop.");
+            let out = std::process::Command::new(&claude)
+                .current_dir(dir.path())
+                .env("T3CODE_THREAD_ID", "live")
+                .env_remove("CLAUDECODE")
+                .args([
+                    "-p",
+                    &task,
+                    "--model",
+                    "haiku",
+                    "--permission-mode",
+                    "acceptEdits",
+                ])
+                .args([
+                    "--strict-mcp-config",
+                    "--no-session-persistence",
+                    "--settings",
+                ])
+                .arg(&settings)
+                .output()
+                .expect("Claude Code did not run");
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            dir.path().join(name).exists()
+        };
+        assert!(written("free.txt"), "the chat that is not held writes");
+        sink.chats.hold("live", Some(Held::Asks));
+        assert!(
+            !written("held.txt"),
+            "the held chat asks, and nobody answers"
+        );
+    }
+
+    #[test]
+    fn a_chat_s_built_in_sub_agents_give_way_to_spawn_agent() {
+        let (tx, _rx) = mpsc::channel();
+        let server = start(Arc::new(TestSink::new(tx))).unwrap();
+        let url = server.chat_guard_url();
+        let path = url.split_once(&format!(":{}", server.port)).unwrap().1;
+        let refused = |path: &str, tool: &str| {
+            let body =
+                json!({ "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {} })
+                    .to_string();
+            let (_, body) = exchange(server.port, "POST", path, &[], body.as_bytes());
+            let json: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let said = &json["hookSpecificOutput"];
+            assert_eq!(said["permissionDecision"], "deny", "{tool}");
+            said["permissionDecisionReason"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        assert!(refused(path, "Agent").contains("opens as a chat"));
+        assert!(refused(path, "Workflow").contains("as a chat of its own"));
+        assert!(refused(&manager_hook_url(path), "Task").contains("start from the queue"));
+    }
+
+    /// A chat of the engine is guarded as a terminal is, each in the folder it works in, however far a `cd` took it.
+    #[test]
+    fn the_commands_of_a_chat_are_judged_against_its_own_folder() {
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        sink.chats.bind("n1", "thread-a", "/work/proj");
+        sink.chats.bind("n2", "thread-b", "/work/other");
+        let server = start(Arc::clone(&sink)).unwrap();
+        let url = server.chat_guard_url();
+        let path = url.split_once(&format!(":{}", server.port)).unwrap().1;
+        let judged = |path: &str, chat: Option<&'static str>, command: &str, cwd: &str| {
+            let body = json!({
+                "hook_event_name": "PreToolUse",
+                "tool_name": "Bash",
+                "tool_input": { "command": command },
+                "cwd": cwd,
+                "permission_mode": "bypassPermissions",
+            })
+            .to_string();
+            let headers: Vec<_> = chat.map(|chat| (CHAT_HEADER, chat)).into_iter().collect();
+            let (status, body) = exchange(server.port, "POST", path, &headers, body.as_bytes());
+            let json: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let said = &json["hookSpecificOutput"];
+            let reason = said["permissionDecisionReason"]
+                .as_str()
+                .unwrap_or_default();
+            (
+                status,
+                said["permissionDecision"].as_str().map(str::to_string),
+                reason.starts_with(delete_guard::GUARD_MARKER),
+            )
+        };
+        let asked = (200, Some("ask".to_string()), true);
+        let runs = (204, None, false);
+
+        assert_eq!(
+            judged(path, Some("thread-a"), "rm -rf dist", "/work/proj"),
+            runs
+        );
+        assert_eq!(
+            judged(
+                path,
+                Some("thread-a"),
+                "rm -rf /work/other/dist",
+                "/work/proj"
+            ),
+            asked
+        );
+        assert_eq!(
+            judged(
+                path,
+                Some("thread-b"),
+                "rm -rf /work/other/dist",
+                "/work/other"
+            ),
+            runs
+        );
+        // A `cd` of its own moves what a relative path names, not what is outside.
+        assert_eq!(
+            judged(path, Some("thread-a"), "rm -rf dist", "/work/other"),
+            asked
+        );
+        // A chat nobody bound, or that says nothing of itself: by the folder its session is in, and what would run asks.
+        for chat in [Some("thread-z"), Some(""), None] {
+            assert_eq!(judged(path, chat, "rm -rf dist", "/work/proj"), asked);
+            assert_eq!(judged(path, chat, "echo hi", "/work/proj"), asked);
+            // A push that takes something away is asked about, whoever's it is.
+            let push = judged(path, chat, "git push --force", "/work/proj");
+            assert_eq!(push, asked);
+            assert_eq!(
+                judged(path, chat, "rm -rf /work/other", "/work/proj"),
+                asked
+            );
+        }
+        // Too long to be read: asked, never let through.
+        let long = format!("echo hello # {}", "x".repeat(GUARD_MAX_COMMAND));
+        assert_eq!(judged(path, Some("thread-a"), &long, "/work/proj"), asked);
+        // The engine's own tools are judged at the same place.
+        let tool = |name: &str| {
+            let body = json!({ "hook_event_name": "PreToolUse", "tool_name": name, "tool_input": {}, "permission_mode": "default" }).to_string();
+            let (status, body) = exchange(
+                server.port,
+                "POST",
+                path,
+                &[(CHAT_HEADER, "thread-a")],
+                body.as_bytes(),
+            );
+            let json: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            (
+                status,
+                json["hookSpecificOutput"]["permissionDecision"]
+                    .as_str()
+                    .map(str::to_string),
+            )
+        };
+        assert_eq!(
+            tool("mcp__t3-code__t3_thread_send"),
+            (200, Some("deny".into()))
+        );
+        assert_eq!(
+            tool("mcp__t3-code__create_issue"),
+            (200, Some("ask".into()))
+        );
+        assert_eq!(tool("mcp__t3-code__read_issue"), (204, None));
+        // What it asks names the call it asks about; without one, or with one that is no name, the marker stays bare.
+        let said = |call: Value| {
+            let body = json!({ "hook_event_name": "PreToolUse", "tool_name": "mcp__t3-code__create_issue", "tool_input": {}, "tool_use_id": call }).to_string();
+            let (_, body) = exchange(
+                server.port,
+                "POST",
+                path,
+                &[(CHAT_HEADER, "thread-a")],
+                body.as_bytes(),
+            );
+            let json: Value = serde_json::from_str(&body).unwrap();
+            json["hookSpecificOutput"]["permissionDecisionReason"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        assert!(
+            said(json!("toolu_01Ab")).starts_with("[dummyPlane-guard:toolu_01Ab] create_issue ")
+        );
+        for call in [Value::Null, json!(""), json!("a] b")] {
+            assert!(said(call).starts_with("[dummyPlane-guard] create_issue "));
+        }
+        // Without the token nothing is answered.
+        assert_eq!(
+            judged(
+                CHAT_GUARD_PATH,
+                Some("thread-a"),
+                "rm -rf /work/other",
+                "/work/proj"
+            )
+            .0,
+            403
+        );
+        let (status, _) = exchange(server.port, "GET", path, &[], b"");
+        assert_eq!(status, 405);
     }
 
     /// Past 64 KiB a command is judged all the same, and past the hard cap, where it cannot be

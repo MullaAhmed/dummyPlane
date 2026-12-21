@@ -3,10 +3,10 @@ import { useStore } from "zustand";
 import { projectsOfNodes, type Project } from "@/ipc/db";
 import { useActivities } from "@/store/agentActivity";
 import { useNodes, type NodeRecord } from "@/store/nodes";
-import { useProjects } from "@/store/projects";
+import { projectsStore, useProjects } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { rememberWorkspaceProjects, workspaceProjectsStore } from "@/store/workspaceProjects";
-import { useWorkspaces } from "@/store/workspaces";
+import { useWorkspaces, workspacesStore } from "@/store/workspaces";
 import { waitingAgents, type WaitingAgent } from "./waitingAgents";
 
 /** An agent waiting for the user's answer in a project not on screen. */
@@ -49,6 +49,19 @@ export function waitingElsewhere({ nodes, statuses, activities, openProjectId, o
     const projectId = projectOf[agent.workspaceId] ?? null;
     return { ...agent, projectId, projectName: projects.find((p) => p.id === projectId)?.name ?? null };
   });
+}
+
+/**
+ * The name of `workspaceId`'s project when that is not the one on screen, for an alert to say; null for the open
+ * project's, and for one not known. On the home screen every project's is said.
+ */
+export function otherProjectName(workspaceId: string): string | null {
+  const { view, projects } = projectsStore.getState();
+  const { projectId: open, workspaces } = workspacesStore.getState();
+  if (view === "project" && workspaces.some((w) => w.id === workspaceId)) return null;
+  const projectId = workspaceProjectsStore.getState().projectOf[workspaceId];
+  if (!projectId || (view === "project" && projectId === open)) return null;
+  return projects.find((p) => p.id === projectId)?.name ?? null;
 }
 
 /** Agents already asked of Rust for their project: a row whose answer is pending is not asked again. */

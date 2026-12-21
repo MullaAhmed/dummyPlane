@@ -390,3 +390,18 @@ it("can drop a file that is gone", async () => {
   s().dropFile();
   expect(s()).toMatchObject({ file: null, disk: null, draft: "" });
 });
+
+describe("who writes a save", () => {
+  it("goes through what the save was given, with the version the buffer was filled from, and an overwrite never does", async () => {
+    const { io, s } = session({ "a.txt": "x" });
+    await s().open("a.txt");
+    s().edit("mine");
+    const asUser = vi.fn(async () => ({ status: "conflict" as const, disk: "theirs" }));
+    expect(await s().save(asUser)).toBe(false);
+    expect(asUser).toHaveBeenCalledExactlyOnceWith("a.txt", "mine", "v:x", "v:x");
+    expect(io.write).not.toHaveBeenCalled();
+    await s().overwrite();
+    expect(asUser).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(io.write).mock.calls[0].slice(2)).toEqual(["theirs", "v:x"]);
+  });
+});

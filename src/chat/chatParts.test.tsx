@@ -1,0 +1,378 @@
+// @vitest-environment happy-dom
+import { act, type ReactElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { FeedRow } from "@/engine/feed";
+import type { ChatTool, QueuedMessage } from "@/engine/reducer";
+import type { StepDetail } from "@/engine/toolResult";
+import { MODEL_CHOICES } from "@/mission/router";
+import { ChatBody } from "./ChatBody";
+import { chatWord } from "./chatWord";
+import type { ChatShown, ShownApproval } from "./shown";
+import { StepDetailView } from "./StepDetailView";
+import { actionsOf, shownOf } from "./testShape";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | undefined;
+let host: HTMLDivElement;
+
+async function draw(element: ReactElement) {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(element));
+}
+
+/** A chat's body with these things to show; `show` draws it again with others, as the engine's news would. */
+async function body(extra: Partial<ChatShown> = {}) {
+  const actions = actionsOf();
+  await draw(<ChatBody shown={shownOf(extra)} actions={actions} />);
+  const show = (next: Partial<ChatShown>) => act(async () => root!.render(<ChatBody shown={shownOf(next)} actions={actions} />));
+  return { actions, show };
+}
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = undefined;
+  document.body.replaceChildren();
+});
+
+const find = <T extends Element = HTMLElement>(selector: string) => host.querySelector<T>(selector);
+const all = (selector: string, within: ParentNode = host) => [...within.querySelectorAll<HTMLElement>(selector)];
+const button = (text: string, within: ParentNode = host) => all("button", within).find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
+const labelled = (label: string, within: ParentNode = host) => all(`button[aria-label="${label}"]`, within) as HTMLButtonElement[];
+const click = (target: HTMLElement) => act(async () => target.click());
+const field = () => find<HTMLTextAreaElement>(`textarea[aria-label="Message to Quill"]`)!;
+
+/** A key pressed the way the webview sends it: a native keydown that bubbles and can be cancelled. */
+const press = (target: Element, key: string, init: KeyboardEventInit = {}) => act(async () => void target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })));
+
+/** Types into a React-controlled field. */
+const type = (target: HTMLTextAreaElement, value: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(target, value);
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+const command = (id: string, input: string, status = "completed"): ChatTool => ({ kind: "tool", id, type: "command_execution", title: null, input, status, run: 1, at: 1 });
+const work = (steps: ChatTool[], live = false): FeedRow => ({ kind: "work", id: "work:s1", run: 1, steps, live, files: 0, ms: live ? null : 3000 });
+const six = Array.from({ length: 6 }, (_, i) => command(`s${i + 1}`, `echo ${i + 1}`));
+const lines = () => all("[data-chat-tool]").map((li) => li.textContent);
+const stepButton = () => find<HTMLButtonElement>("[data-chat-tool] > button")!;
+const printed: StepDetail = { kind: "command", command: "echo 1", output: "one\n" };
+
+describe("the agent's steps", () => {
+  it("folds a finished run into one line that opens on its steps and closes again", async () => {
+    await body({ rows: [work(six.slice(0, 2))] });
+    const fold = find<HTMLButtonElement>('[data-work="done"] > button')!;
+    expect(fold.textContent).toBe("Ran 2 commands3 s");
+    expect(lines()).toHaveLength(0);
+    await click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    expect(lines()).toEqual(["Ranecho 1", "Ranecho 2"]);
+    await click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(lines()).toHaveLength(0);
+  });
+
+  it("counts a failed step on the folded line", async () => {
+    await body({ rows: [work(six.slice(0, 2))], stepFailed: (id) => id === "s2" });
+    expect(find('[data-work="done"] > button')!.textContent).toContain("1 failed");
+  });
+
+  it("keeps the newest four steps of a live run in sight and shows the earlier ones on a click", async () => {
+    await body({ rows: [work(six, true)], phase: "running" });
+    expect(lines()).toEqual(["Ranecho 3", "Ranecho 4", "Ranecho 5", "Ranecho 6"]);
+    await click(button("Show 2 earlier steps")!);
+    expect(lines()).toHaveLength(6);
+    expect(button("Show 2 earlier steps")).toBeUndefined();
+  });
+
+  it("says Thinking for a live row with no step yet", async () => {
+    await body({ rows: [work([], true)], phase: "running" });
+    expect(find('[data-work="thinking"]')!.textContent).toBe("Thinking…");
+  });
+
+  it("asks for a step's detail when it is opened, and shows it", async () => {
+    const { actions } = await body({ rows: [work(six.slice(0, 1), true)] });
+    vi.mocked(actions.openStep).mockResolvedValue(printed);
+    await click(stepButton());
+    expect(actions.openStep).toHaveBeenCalledExactlyOnceWith("s1");
+    expect(find('[data-step-detail="command"]')!.textContent).toBe("echo 1one");
+  });
+
+  it("says there is nothing more to show when the step has no detail", async () => {
+    await body({ rows: [work(six.slice(0, 1), true)] });
+    await click(stepButton());
+    expect(find('[data-chat-tool] [role="status"]')!.textContent).toBe("Nothing more to show");
+    expect(find("[data-step-detail]")).toBeNull();
+  });
+
+  it("says a step could not be read when reading it fails", async () => {
+    const { actions } = await body({ rows: [work(six.slice(0, 1), true)] });
+    vi.mocked(actions.openStep).mockRejectedValue(new Error("gone"));
+    await click(stepButton());
+    expect(find('[data-chat-tool] [role="status"]')!.textContent).toBe("Could not read this step");
+  });
+
+  it("does not draw an answer that comes after the step was closed", async () => {
+    const answer = deferred<StepDetail | null>();
+    const { actions } = await body({ rows: [work(six.slice(0, 1), true)] });
+    vi.mocked(actions.openStep).mockReturnValue(answer.promise);
+    await click(stepButton());
+    expect(find('[data-chat-tool] [role="status"]')!.textContent).toBe("Reading…");
+    await click(stepButton());
+    await act(async () => answer.resolve(printed));
+    expect(find("[data-step-detail]")).toBeNull();
+    expect(find('[data-chat-tool] [role="status"]')).toBeNull();
+  });
+
+  it("keeps a step the reader opened in sight when its run ends", async () => {
+    const { actions, show } = await body({ rows: [work(six.slice(0, 1), true)], phase: "running" });
+    vi.mocked(actions.openStep).mockResolvedValue(printed);
+    await click(stepButton());
+    await show({ rows: [work(six.slice(0, 1))] });
+    expect(find("[data-step-detail]")).not.toBeNull();
+  });
+
+  it("shows the first 200 lines of a long detail, and the rest on a click", async () => {
+    await draw(<StepDetailView detail={{ kind: "file", path: "C:/Projects/example-project/src/long.ts", startLine: null, lines: Array.from({ length: 203 }, (_, i) => `line ${i + 1}`) }} />);
+    expect(all("pre > div")).toHaveLength(200);
+    await click(button("Show 3 more lines")!);
+    expect(all("pre > div")).toHaveLength(203);
+    expect(button("Show 3 more lines")).toBeUndefined();
+  });
+});
+
+describe("the pinned approval", () => {
+  const first: ShownApproval = { id: "a1", kind: "command", text: "rm notes.txt", cut: true, hidden: ["U+200B"] };
+  const second: ShownApproval = { id: "a2", kind: "file-change", text: "README.md", cut: false, hidden: [] };
+  const card = () => find("[data-pinned-approval]")!;
+
+  it("shows the oldest with its words, counts the others, and says what cannot be seen", async () => {
+    await body({ approvals: [first, second, { ...second, id: "a3" }] });
+    expect(all("[data-pinned-approval]")).toHaveLength(1);
+    expect(card().querySelector("code")!.textContent).toBe("rm notes.txt");
+    expect(card().textContent).toContain("Wants to run a command");
+    expect(card().textContent).toContain("2 more requests wait");
+    expect(card().textContent).toContain("It holds characters you cannot see: U+200B. Its middle is left out here: it is very long");
+  });
+
+  it("answers accept on Allow and shuts both buttons while the answer is on its way", async () => {
+    const answer = deferred<boolean>();
+    const { actions } = await body({ approvals: [first] });
+    vi.mocked(actions.answer).mockReturnValue(answer.promise);
+    await click(button("Allow")!);
+    expect(actions.answer).toHaveBeenCalledExactlyOnceWith("a1", "accept");
+    expect(button("Allow")!.disabled).toBe(true);
+    expect(button("Deny")!.disabled).toBe(true);
+    await act(async () => answer.resolve(true));
+    expect(button("Allow")!.disabled).toBe(true);
+  });
+
+  it("opens the buttons again when the answer did not reach the engine or failed", async () => {
+    const { actions } = await body({ approvals: [first] });
+    for (const settle of ["false", "rejected"]) {
+      const answer = deferred<boolean>();
+      vi.mocked(actions.answer).mockReturnValue(answer.promise);
+      await click(button("Allow")!);
+      expect(button("Allow")!.disabled).toBe(true);
+      await act(async () => (settle === "false" ? answer.resolve(false) : answer.reject(new Error("lost"))));
+      expect(button("Allow")!.disabled).toBe(false);
+      expect(button("Deny")!.disabled).toBe(false);
+    }
+  });
+
+  it("offers the next request with its buttons open once the first is settled", async () => {
+    const { show } = await body({ approvals: [first, second] });
+    await click(button("Allow")!);
+    await show({ approvals: [second] });
+    expect(card().querySelector("code")!.textContent).toBe("README.md");
+    expect(button("Allow")!.disabled).toBe(false);
+  });
+});
+
+describe("the messages that wait their turn", () => {
+  const queued = (held = false): QueuedMessage[] => [
+    { runId: "r1", messageId: "m1", text: "And the tests", held },
+    { runId: "r2", messageId: "m2", text: "Then the docs", held },
+  ];
+  const queue = () => find("[data-chat-queue]")!;
+  const rows = () => all("li", queue());
+  const editor = () => find<HTMLTextAreaElement>('textarea[aria-label="Change the waiting message"]');
+
+  it("lists them as Next then Then, and can remove one or move the second to the front", async () => {
+    const { actions } = await body({ queued: queued(), phase: "running" });
+    expect(rows().map((row) => row.textContent)).toEqual(["NextAnd the testsSend now", "ThenThen the docsSend now"]);
+    expect(labelled("Move it to the front", rows()[0])).toHaveLength(0);
+    await click(labelled("Move it to the front", rows()[1])[0]);
+    expect(actions.queue.move).toHaveBeenCalledExactlyOnceWith("r2", "r1");
+    await click(labelled("Remove", rows()[1])[0]);
+    expect(actions.queue.remove).toHaveBeenCalledExactlyOnceWith("r2");
+  });
+
+  it("offers Send now while the agent runs, and not otherwise", async () => {
+    const { actions, show } = await body({ queued: queued(), phase: "running" });
+    await click(button("Send now", rows()[1])!);
+    expect(actions.queue.steer).toHaveBeenCalledExactlyOnceWith("r2");
+    for (const phase of ["idle", "queued", "stopping"] as const) {
+      await show({ queued: queued(), phase });
+      expect(button("Send now", queue())).toBeUndefined();
+    }
+  });
+
+  it("opens the words in place on Edit, and saves them on Enter", async () => {
+    const { actions } = await body({ queued: queued() });
+    await click(labelled("Edit", rows()[0])[0]);
+    expect(editor()!.value).toBe("And the tests");
+    await type(editor()!, "And all the tests");
+    await press(editor()!, "Enter");
+    expect(actions.queue.edit).toHaveBeenCalledExactlyOnceWith("r1", "And all the tests");
+    expect(editor()).toBeNull();
+  });
+
+  it("drops the change on Escape and does not let the card go", async () => {
+    const { actions } = await body({ queued: queued() });
+    await click(labelled("Edit", rows()[0])[0]);
+    await type(editor()!, "Something else");
+    await press(editor()!, "Escape");
+    expect(editor()).toBeNull();
+    expect(actions.queue.edit).not.toHaveBeenCalled();
+    expect(actions.leave).not.toHaveBeenCalled();
+  });
+
+  it("keeps the field open with the words when the save was not taken", async () => {
+    const { actions } = await body({ queued: queued() });
+    vi.mocked(actions.queue.edit).mockResolvedValue(false);
+    await click(labelled("Edit", rows()[0])[0]);
+    await type(editor()!, "And all the tests");
+    await press(editor()!, "Enter");
+    expect(actions.queue.edit).toHaveBeenCalledTimes(1);
+    expect(editor()!.value).toBe("And all the tests");
+    expect(button("Save")!.disabled).toBe(false);
+  });
+
+  it("offers Resume and no Send now while they are on hold", async () => {
+    const { actions } = await body({ queued: queued(true), phase: "running" });
+    expect(queue().textContent).toContain("On hold since you stopped the agent");
+    expect(button("Send now", queue())).toBeUndefined();
+    await click(button("Resume")!);
+    expect(actions.queue.resume).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the message field", () => {
+  it("sends on Enter with no argument", async () => {
+    const { actions } = await body({ draft: "Fix the login" });
+    await press(field(), "Enter");
+    expect(actions.send).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(actions.send).mock.calls[0][0]).toBeUndefined();
+  });
+
+  it("hands the words to the work under way on Ctrl+Enter, only while the agent runs", async () => {
+    const { actions, show } = await body({ draft: "Fix the login", phase: "running" });
+    await press(field(), "Enter", { ctrlKey: true });
+    expect(actions.send).toHaveBeenCalledExactlyOnceWith({ steer: true });
+    for (const phase of ["idle", "queued", "stopping"] as const) {
+      await show({ draft: "Fix the login", phase });
+      await press(field(), "Enter", { ctrlKey: true });
+    }
+    expect(actions.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing while the engine is being reached again, and keeps the words", async () => {
+    const { actions } = await body({ draft: "half a thought", phase: "running", link: { state: "reconnecting" } });
+    await press(field(), "Enter");
+    await press(field(), "Enter", { ctrlKey: true });
+    expect(actions.send).not.toHaveBeenCalled();
+    expect(actions.setDraft).not.toHaveBeenCalled();
+    expect(field().value).toBe("half a thought");
+  });
+
+  it("opens its model menu from the keyboard and sets the chosen model", async () => {
+    const { actions } = await body();
+    await press(find('button[aria-label^="Model: "]')!, "ArrowDown");
+    const choices = all('[role="menuitemradio"]', document);
+    expect(choices.map((choice) => choice.textContent)).toEqual(MODEL_CHOICES.map((choice) => choice.modelLabel));
+    await click(choices[1]);
+    expect(actions.setModel).toHaveBeenCalledExactlyOnceWith(MODEL_CHOICES[1].model);
+  });
+});
+
+describe("the engine on its way", () => {
+  it("says a deleted chat is deleted, as nothing that failed, and offers to close its card alone", async () => {
+    const gone = { link: { state: "gone" as const } };
+    const { actions } = await body(gone);
+    expect(host.textContent).toBe("This chat was deletedClose the card");
+    expect(chatWord(shownOf(gone))).toEqual({ label: "Deleted", tone: "stopped" });
+    await click(button("Close the card")!);
+    expect(actions.close).toHaveBeenCalledOnce();
+  });
+
+  const bar = () => find('[role="progressbar"]')!;
+
+  it("shows how much of the download is here", async () => {
+    await body({ link: { state: "getting", step: "download", share: 0.25 } });
+    expect(bar().getAttribute("aria-valuenow")).toBe("25");
+    expect(host.textContent).toContain("25 %");
+  });
+
+  it("shows no percent while the size is not known", async () => {
+    await body({ link: { state: "getting", step: "download", share: null } });
+    expect(bar().hasAttribute("aria-valuenow")).toBe(false);
+    expect(host.textContent).not.toContain("%");
+  });
+
+  it("says it is checking the engine once it is here", async () => {
+    await body({ link: { state: "getting", step: "check", share: 1 } });
+    expect(find('[role="status"]')!.textContent).toBe("Checking the engine…");
+    expect(bar()).toBeNull();
+  });
+
+  it("shows why it did not come, and Try again asks again", async () => {
+    const { actions } = await body({ link: { state: "getFailed", reason: "the download stopped half way" } });
+    expect(find('[role="alert"]')!.textContent).toContain("Could not get the engine");
+    expect(find('[role="alert"]')!.textContent).toContain("the download stopped half way");
+    await click(button("Try again")!);
+    expect(actions.retry).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a message that did not reach the engine", () => {
+  it("can be sent again or removed, by its id", async () => {
+    const { actions } = await body({ rows: [{ kind: "message", id: "m9", entry: { kind: "message", id: "m9", role: "user", text: "Fix the login", streaming: false, pending: true, unsent: true, run: 1, at: 1 } }] });
+    await click(button("Send again")!);
+    expect(actions.sendAgain).toHaveBeenCalledExactlyOnceWith("m9");
+    await click(button("Remove")!);
+    expect(actions.discard).toHaveBeenCalledExactlyOnceWith("m9");
+  });
+});
+
+describe("the Latest button", () => {
+  it("shows once the reader scrolls up, and takes them back to the bottom", async () => {
+    await body({ rows: [work(six.slice(0, 1))] });
+    const log = find('[role="log"]')!;
+    let top = 100;
+    Object.defineProperties(log, {
+      scrollHeight: { configurable: true, get: () => 1000 },
+      clientHeight: { configurable: true, get: () => 100 },
+      scrollTop: { configurable: true, get: () => top, set: (value: number) => void (top = value) },
+    });
+    expect(button("Latest")).toBeUndefined();
+    await act(async () => void log.dispatchEvent(new Event("scroll")));
+    await click(button("Latest")!);
+    expect(top).toBe(1000);
+    expect(button("Latest")).toBeUndefined();
+  });
+});

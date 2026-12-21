@@ -126,6 +126,8 @@ describe("readTerminalPayload", () => {
     expect(read).toEqual({ ...robin, coordinator: true });
     expect(read?.role).toBeUndefined();
     expect(readTerminalPayload({ ...robin, coordinator: "yes" })).toEqual(robin);
+    // Switched off by hand or undone: words never turn it on again, after a restart too.
+    expect(readTerminalPayload({ ...robin, coordinatorOff: true })).toEqual({ ...robin, coordinatorOff: true });
   });
 
   it("keeps across a restart that dummyPlane stopped a finished sub-agent to free its memory", () => {
@@ -140,6 +142,14 @@ describe("readTerminalPayload", () => {
     expect(readTerminalPayload({ ...batman, fromShell: "yes" })).toEqual(batman);
     // A shell has no agent to have started in it.
     expect(readTerminalPayload({ ...batman, agent: "shell", fromShell: true })?.fromShell).toBeUndefined();
+  });
+
+  it("reads where its agent works, whole or not at all", () => {
+    const batman = { title: "Claude · api", name: "Batman", agent: "claude", cwd: "C:/api", shell: "default", command: "" };
+    const worksIn = { folder: "C:/api.worktrees/auth", sessionId: "s1" };
+    expect(readTerminalPayload({ ...batman, worksIn })?.worksIn).toEqual(worksIn);
+    expect(readTerminalPayload({ ...batman, worksIn: { folder: "C:/api", sessionId: 4 } })?.worksIn).toEqual({ folder: "C:/api" });
+    for (const broken of [null, "C:/api", {}, { folder: "" }, { sessionId: "s1" }]) expect(readTerminalPayload({ ...batman, worksIn: broken })).not.toHaveProperty("worksIn");
   });
 
   it("rejects what cannot be launched", () => {
@@ -298,5 +308,18 @@ describe("the folders a terminal is granted (--add-dir)", () => {
     const saved = readTerminalPayload(JSON.parse(JSON.stringify({ ...base, addDirs: ["C:/Temp/x/auth"] })));
     expect(saved?.addDirs).toEqual(["C:/Temp/x/auth"]);
     expect(readTerminalPayload(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+  });
+});
+
+describe("a chat run by the engine", () => {
+  const stored = { title: "t", name: "Batman", agent: "claude", cwd: "C:/api", shell: "default", command: "" };
+
+  it("keeps a valid engine block, and drops one without its thread or its model", () => {
+    expect(readTerminalPayload({ ...stored, engine: { threadId: "t1", model: "m1" } })?.engine).toEqual({ threadId: "t1", model: "m1" });
+    expect(readTerminalPayload({ ...stored, engine: { threadId: "t1", model: "m1", launched: true } })?.engine).toEqual({ threadId: "t1", model: "m1", launched: true });
+    expect(readTerminalPayload({ ...stored, engine: { model: "m1" } })).not.toHaveProperty("engine");
+    expect(readTerminalPayload({ ...stored, engine: { threadId: "t1" } })).not.toHaveProperty("engine");
+    expect(readTerminalPayload({ ...stored, engine: { threadId: "", model: "m1" } })).not.toHaveProperty("engine");
+    expect(readTerminalPayload({ ...stored, engine: "t1" })).not.toHaveProperty("engine");
   });
 });

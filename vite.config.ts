@@ -5,14 +5,15 @@ import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath, URL } from "node:url";
 import { excalidrawThinSelection } from "./scripts/excalidraw-thin-selection.mjs";
 import { excalidrawNodeLinkIcons } from "./scripts/excalidraw-link-icon.mjs";
+import { excalidrawIdleFrames } from "./scripts/excalidraw-idle-frames.mjs";
 
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [react(), tailwindcss(), excalidrawThinSelection(), excalidrawNodeLinkIcons()],
+  plugins: [react(), tailwindcss(), excalidrawThinSelection(), excalidrawNodeLinkIcons(), excalidrawIdleFrames()],
   // In dev, Excalidraw is pre-bundled apart from the app's plugins: the same rewrites run there.
-  optimizeDeps: { rolldownOptions: { plugins: [excalidrawThinSelection(), excalidrawNodeLinkIcons()] } },
+  optimizeDeps: { rolldownOptions: { plugins: [excalidrawThinSelection(), excalidrawNodeLinkIcons(), excalidrawIdleFrames()] } },
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

@@ -13,6 +13,7 @@ import { isAlive } from "@/store/terminalStatus";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
 import { fleetTypeIdFor } from "@/fleetTypes/choice";
+import { personMayStart } from "@/agents/personStart";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { agentInstalled } from "@/agents/agentsStore";
 import { AGENTS } from "@/agents/catalog";
@@ -56,12 +57,18 @@ export async function refusedWithoutItsCli(): Promise<boolean> {
   return true;
 }
 
+/** Whether a fleet the person makes in a workspace may start: its CLI is there, and they did not give up at the project's question. */
+export async function fleetMayStart(workspaceId: string): Promise<boolean> {
+  if (await refusedWithoutItsCli()) return false;
+  return personMayStart(workspaceId, [fleetAgent()]);
+}
+
 /** "Link a Fleet" of the group menu: a new fleet left of the group, wired to it, in one undo step. `fleetTypeId`: the type the user picked, none for Generic. */
 export async function addFleetToGroup(groupId: string, fleetTypeId?: string): Promise<string | null> {
   const api = canvasStore.getState().api;
   const workspaceId = workspacesStore.getState().activeId;
   const group = canvasStore.getState().frames.find((f) => f.id === groupId);
-  if (!api || !workspaceId || !group || !isGroup(group) || (await refusedWithoutItsCli())) return null;
+  if (!api || !workspaceId || !group || !isGroup(group) || !(await fleetMayStart(workspaceId))) return null;
   // A second fleet of the same group must not land on the first: moved past what it would cover.
   const { width, height } = NODE_SIZE.fleet;
   const spot = fleetSpot(group);
@@ -82,7 +89,7 @@ export async function addFleetToGroup(groupId: string, fleetTypeId?: string): Pr
 /** The menu's "Fleet", placed with a click like an agent. `fleetTypeId`: the type the user picked, none for Generic. Its id, null when none was made. */
 export async function addFleet(workspaceId: string, center: Point, fleetTypeId?: string): Promise<string | null> {
   const api = canvasStore.getState().api;
-  if (!api || (await refusedWithoutItsCli())) return null;
+  if (!api || !(await fleetMayStart(workspaceId))) return null;
   const element = createNodeElement("fleet", center);
   await createFleet(element.id, workspaceId, fleetTypeId);
   api.updateScene({

@@ -5,9 +5,15 @@ import { toastNews } from "@/agents/newsToast";
 import { answersDialogs, canRunCommand } from "@/agents/capabilities";
 import { AGENTS } from "@/agents/catalog";
 import { dialogOf, type ScreenDialog } from "@/agents/dialogScreen";
+import { ceilingOf } from "@/engine/chatMode";
+import { isEngineNode } from "@/engine/nodes";
+import { chatStore } from "@/engine/chatStore";
+import { asksNow } from "@/engine/together/asks";
+import { chatDialog } from "@/engine/together/dialog";
+import { chatLine, lineIds } from "@/engine/together/lines";
 import { heldByDialog, keepWaiting, pendingDialog } from "@/agents/dialogs";
 import { agentsMessages } from "@/agents/messages";
-import { optionIndex, parentCommand, parentMayPick, pickOption, readDialog, type DialogContext, type ReadDialog } from "@/agents/parentControl";
+import { optionIndex, optionWords, parentCommand, parentMayPick, pickOption, readDialog, type DialogContext, type ParentCommand, type ReadDialog } from "@/agents/parentControl";
 import { remoteBusy } from "@/agents/remoteControl";
 import { isLaunching } from "@/agents/spawnFamily";
 import { spelledFor } from "@/agents/slashCommands";
@@ -19,6 +25,7 @@ import { deliveryPending } from "@/mission/launch";
 import { sameName } from "@/mission/mission";
 import { promptUp } from "@/mission/ready";
 import { managedFleet, missionOf } from "@/mission/store";
+import type { ChatMode } from "@/nodes/types";
 import { hasUnsentInput } from "@/nodes/terminal/draft";
 import { freshText, touchedAgo, typedAgo } from "@/nodes/terminal/registry";
 import { agentActivityStore } from "@/store/agentActivity";
@@ -132,6 +139,29 @@ function missionRole(callerId: string): DialogContext["mission"] {
   return { mode: fleetId ? missionOf(nodes[fleetId])?.permission : undefined };
 }
 
+/**
+ * The chat whose word `callerId`'s Yes would be, by the mode it is held to: itself, or the one it was opened under, through
+ * the terminals between. One that is gone counts as asking. Undefined for a parent under no chat.
+ */
+function chatOver(callerId: string): ChatMode | undefined {
+  const nodes = nodesStore.getState().nodes;
+  const seen = new Set<string>();
+  let id: string | undefined = callerId;
+  while (id && !seen.has(id)) {
+    seen.add(id);
+    const payload = terminalOf(nodes[id]);
+    if (payload?.engine) return ceilingOf(id);
+    if (!payload?.underChat) return id === callerId ? undefined : "asks";
+    id = payload.spawnedBy;
+  }
+  return "asks";
+}
+
+/** What is known of a dialog of `callerId`'s sub-agent as it answers: read again at each use, as a chat's mode may change. */
+const contextOf = (callerId: string, read: ReadDialog, held: boolean, decider: DeciderPick | undefined): DialogContext =>
+  // A Decider answers for the user, whatever mode it runs in itself.
+  ({ guard: read.guard, held, mission: missionRole(callerId), ...(decider ? { decider: { lines: read.lines } } : { chat: chatOver(callerId) }) });
+
 /** The CLI in a sub-agent's terminal. */
 const cliOf = (nodeId: string): AgentId | undefined => sessionOf(nodesStore.getState().nodes[nodeId])?.agent;
 
@@ -146,6 +176,13 @@ export function notAtPrompt(agent: SubAgent, cli: AgentId): string | null {
   const activity = agentActivityStore.getState().activities[id];
   if (!isRunning(id) || activity?.left) return p.stopped(agent.name);
   if (isLaunching(id) || deliveryPending(id)) return p.starting(agent.name);
+  // A chat has no screen nor prompt: it is free when it neither waits nor works, and nothing is written or held for it.
+  if (isEngineNode(id)) {
+    if (activity?.activity === "waiting") return p.dialogFirst(agent.name);
+    if (activity?.activity === "working") return p.working(agent.name);
+    if (chatStore.getState().drafts[id]?.trim()) return p.userTyping(agent.name);
+    return pendingEvents(id).length > 0 ? p.linesFirst(agent.name) : null;
+  }
   const screen = freshText(id, 50);
   if (dialogOf(screen, cli) || (pendingDialog(id)?.options.length ?? 0) > 0) return p.dialogFirst(agent.name);
   if (activity?.activity === "working") return p.working(agent.name);
@@ -167,6 +204,7 @@ async function runCommand(callerId: string, args: Record<string, unknown>): Prom
   if (typeof agent === "string") return refused(agent);
   const command = parentCommand(args.command);
   if (typeof command === "string") return refused(command);
+  if (isEngineNode(agent.nodeId)) return runChatCommand(callerId, agent, command);
   // A CLI whose prompt dummyPlane cannot tell is up takes no command from here.
   const cli = cliOf(agent.nodeId);
   if (!cli || !canRunCommand(cli)) return refused(p.noCommands(agent.name, cli ? AGENTS[cli].label : ""));
@@ -183,10 +221,27 @@ async function runCommand(callerId: string, args: Record<string, unknown>): Prom
   return said(p.ran(agent.name, line, command.name === "clear"));
 }
 
+/**
+ * `run_command` on a chat: its Claude takes /compact and /clear as a message, which the engine keeps in the chat's
+ * history whatever the command forgets.
+ */
+async function runChatCommand(callerId: string, agent: SubAgent, command: ParentCommand): Promise<ToolResult> {
+  const p = t().parent;
+  if (command.name === "clear" && agent.linked) return refused(p.clearLinked(agent.name));
+  // Never launched, there is nothing to compact: as a first message it would be its task.
+  if (!terminalOf(nodesStore.getState().nodes[agent.nodeId])?.engine?.launched) return refused(p.noChatYet(agent.name));
+  const busy = notAtPrompt(agent, "claude");
+  if (busy) return refused(busy);
+  await chatLine(agent.nodeId, command.line, lineIds());
+  talk(callerId, agent.nodeId);
+  shown(callerId, messages(agentsMessages).parentControl.ran(nameOf(callerId), agent.name, command.line), command.changes);
+  return said(p.ranChat(agent.name, command.line, command.name === "clear"));
+}
+
 /** A dialog as the parent reads it: its lines, its options and which it may pick, and its id to answer it with. */
-function described(agent: SubAgent, read: ReadDialog, context: DialogContext): ToolResult {
+function described(agent: SubAgent, read: ReadDialog, context: DialogContext, refuses = (option: string) => parentMayPick(read.dialog, option, context)): ToolResult {
   const options = read.dialog.options.map((option) => {
-    const why = parentMayPick(read.dialog, option, context);
+    const why = refuses(option);
     return why ? { option, may_pick: false, why } : { option, may_pick: true };
   });
   const any = options.some((o) => o.may_pick);
@@ -233,6 +288,7 @@ export async function answerDialogOf(callerId: string, agent: SubAgent, args: Re
   // Only the dialogs of a CLI whose screen is read (`@/agents/dialogScreen`: the capability table's `dialogs`).
   if (!cli || !answersDialogs(cli)) return refused(p.unreadable(agent.name));
   if (!isRunning(id)) return refused(p.stopped(agent.name));
+  if (isEngineNode(id)) return answerChatDialog(callerId, agent, args, decider);
   // Two signs it waits: its CLI's (or a hold's, `@/agents/dialogs`), and a dialog drawn at the bottom of its screen.
   const pending = pendingDialog(id);
   const read = readDialog(freshText(id, 50), cli);
@@ -240,23 +296,67 @@ export async function answerDialogOf(callerId: string, agent: SubAgent, args: Re
   if (!read) return refused(p.unread(agent.name));
   const option = typeof args.option === "number" ? String(args.option) : typeof args.option === "string" ? args.option.trim() : "";
   // Held from opening, it asks about its CLI's own setup, no task's request (`parentMayPick`).
-  const context: DialogContext = { guard: read.guard, held: heldByDialog(id), mission: missionRole(callerId), ...(decider ? { decider: { lines: read.lines } } : {}) };
-  if (!option) return described(agent, read, context);
+  const context = () => contextOf(callerId, read, heldByDialog(id), decider);
+  if (!option) return described(agent, read, context());
   if (args.dialog !== read.id) return refused(typeof args.dialog === "string" && args.dialog ? p.changed : p.readFirst(agent.name));
   const index = optionIndex(read.dialog.options, option);
   if (index === null) return refused(p.noSuchOption(option, read.dialog.options));
   const choice = read.dialog.options[index];
-  const why = parentMayPick(read.dialog, choice, context);
+  const why = parentMayPick(read.dialog, choice, context());
   if (why) return refused(why);
   // The user may be answering it themselves: they pressed a key, pasted or clicked in it a moment ago.
   if (hasUnsentInput(id) || touchedAgo(id) < USER_AT_IT_MS) return refused(p.userAtIt(agent.name));
   if (remoteBusy(id)) return refused(p.linesFirst(agent.name));
-  // Read again right before each key: the same dialog, its cursor where it should be, or nothing is sent.
-  const failed = await pickOption({ read: () => readDialog(freshText(id, 50), cli), press: (keys) => ptyWrite(id, keys), wait: sleep }, read.id, index);
-  if (failed) return refused(failed);
+  // Read again right before each key: the same dialog, its cursor where it should be, still the caller's to pick, or nothing is sent.
+  const still = () => (parentMayPick(read.dialog, choice, context()) === null ? readDialog(freshText(id, 50), cli) : null);
+  const failed = await pickOption({ read: still, press: (keys) => ptyWrite(id, keys), wait: sleep }, read.id, index);
+  if (failed) return refused(parentMayPick(read.dialog, choice, context()) ?? failed);
   // A question of several parts goes on to its next part: its wait goes on with it, as it began.
   const more = await asksMore(id, cli, read.id);
   if (more) keepWaiting(id, pending.since, pending.title || undefined);
+  return answered(callerId, agent, read, choice, more, decider);
+}
+
+/**
+ * `answer_dialog` on a chat: what it waits on, read from the engine and shaped as a terminal's dialog, under the same
+ * policy (`parentMayPick`); a pick answers the engine. Its id is the request's, so a later request is never answered.
+ */
+async function answerChatDialog(callerId: string, agent: SubAgent, args: Record<string, unknown>, decider?: DeciderPick): Promise<ToolResult> {
+  const p = t().parent;
+  const id = agent.nodeId;
+  const now = await asksNow(id).catch(() => null);
+  if (!now) return refused(t().chat.unread);
+  const waiting = chatDialog(now.asked);
+  if (!waiting) return refused(p.noDialog(agent.name));
+  const { read, users } = waiting;
+  const context = contextOf(callerId, read, false, decider);
+  // Words not all there to read: nothing for a Decider, a No alone for a parent. A secret, typing, ticking: the user's.
+  const refuses = (option: string) => {
+    if (users === "unread" && (decider || !/^no\b/i.test(optionWords(option)))) return t().chat.unreadable(agent.name);
+    return users && users !== "unread" ? p.usersOnly(agent.name) : parentMayPick(read.dialog, option, context);
+  };
+  const option = typeof args.option === "number" ? String(args.option) : typeof args.option === "string" ? args.option.trim() : "";
+  if (!option) return described(agent, read, context, refuses);
+  if (args.dialog !== read.id) return refused(typeof args.dialog === "string" && args.dialog ? p.changed : p.readFirst(agent.name));
+  const index = optionIndex(read.dialog.options, option);
+  if (index === null) return refused(p.noSuchOption(option, read.dialog.options));
+  const choice = read.dialog.options[index];
+  const why = refuses(choice);
+  if (why) return refused(why);
+  if (chatStore.getState().drafts[id]?.trim()) return refused(p.userAtIt(agent.name));
+  const more = await waiting.pick(index).then(
+    (left) => left === "more",
+    () => null,
+  );
+  // Not taken: answered meanwhile, or gone with its run.
+  if (more === null) return refused(p.changed);
+  return answered(callerId, agent, read, choice, more, decider);
+}
+
+/** What follows a pick that went: told to the user, or to the Decider's watch, and said to the caller. */
+function answered(callerId: string, agent: SubAgent, read: ReadDialog, choice: string, more: boolean, decider?: DeciderPick): ToolResult {
+  const p = t().parent;
+  const id = agent.nodeId;
   const line = messages(agentsMessages).parentControl.answered(nameOf(callerId), agent.name, read.dialog.question ?? read.dialog.title, choice);
   if (decider) {
     decider.picked(choice, read.dialog);

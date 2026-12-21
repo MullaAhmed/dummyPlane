@@ -13,6 +13,13 @@ const claude: TerminalPayload = {
 };
 
 describe("cloneTerminalPayload", () => {
+  it("keeps a chat's mode and effort, and gives it its own thread, not the source's kit nor its launch", () => {
+    const chat: TerminalPayload = { ...claude, engine: { threadId: "t1", model: "m", mode: "plan", effort: "low", instance: "dp-1", launched: true } };
+    const { engine } = cloneTerminalPayload(chat, "Superman");
+    expect(engine).toEqual({ threadId: expect.not.stringMatching("^t1$"), model: "m", mode: "plan", effort: "low" });
+    expect(cloneTerminalPayload(chat, "Flash", "asks").engine?.mode).toBe("asks");
+  });
+
   it("keeps agent, folder and shell; gives a new name and a new conversation", () => {
     const copy = cloneTerminalPayload(claude, "Superman");
     expect(copy).toMatchObject({ title: "Claude · api", agent: "claude", cwd: "C:/api", shell: "cmd", name: "Superman" });
@@ -56,10 +63,11 @@ it("leaves a mission's permissions to its own agents: a copy asks as usual (revi
 });
 
 it("starts a minimized terminal's copy open, with no report of its own", () => {
-  const copy = cloneTerminalPayload({ ...claude, minimized: true, expandedHeight: 520, lastReport: { status: "done", summary: "Shipped" } }, "Superman");
+  const copy = cloneTerminalPayload({ ...claude, minimized: true, expandedHeight: 520, lastReport: { status: "done", summary: "Shipped" }, worksIn: { folder: "C:/code.worktrees/auth", sessionId: "s1" } }, "Superman");
   expect(copy.minimized).toBeUndefined();
   expect(copy.expandedHeight).toBeUndefined();
   expect(copy.lastReport).toBeUndefined();
+  expect(copy.worksIn).toBeUndefined();
 });
 
 it("leaves a sub-agent's spawner and task behind: a copy was asked nothing", () => {
@@ -77,4 +85,17 @@ it("starts the agent of a copy itself: nothing of the source's shell stands in f
   const copy = cloneTerminalPayload({ ...claude, fromShell: true }, "Superman");
   expect(copy.fromShell).toBeUndefined();
   expect("fromShell" in copy).toBe(false);
+});
+
+it("copies a chat as a new empty chat on the same model: a thread of its own and no CLI session", () => {
+  const chat: TerminalPayload = { ...claude, sessionId: undefined, engine: { threadId: "thread-1", model: "model-1", launched: true } };
+  const copy = cloneTerminalPayload(chat, "Superman");
+  expect(copy.engine?.model).toBe("model-1");
+  expect(copy.engine?.threadId).toMatch(/^[0-9a-f-]{36}$/);
+  expect(copy.engine?.threadId).not.toBe("thread-1");
+  // The engine does not have the copy's thread yet: a missing one is no deleted chat.
+  expect(copy.engine).not.toHaveProperty("launched");
+  expect(copy).not.toHaveProperty("sessionId");
+  // The source's own chat is left as it was.
+  expect(chat.engine).toEqual({ threadId: "thread-1", model: "model-1", launched: true });
 });

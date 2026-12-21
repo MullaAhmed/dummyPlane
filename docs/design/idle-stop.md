@@ -26,7 +26,7 @@ These never sleep:
 - Shells, and a Claude started by hand in a shell.
 - One-shot commands.
 - Remote Control sessions.
-- Managers and other role agents. A Manager is also an agent opened with `spawn_agent`'s role `manager`, or one the user switched to *Manager* in its Edit tab.
+- Managers and other role agents. A Manager is also an agent opened with `spawn_agent`'s role `manager`, or one the user added with *Manager* in the ＋ menu, switched to *Manager* in its Edit tab, or told in words that it is the manager (`src/agents/manager.ts`).
 - The Decider (since 2026-12-20: it manages).
 - Agents with no conversation to resume.
 

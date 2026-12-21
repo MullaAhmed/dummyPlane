@@ -26,14 +26,14 @@ const CHANGE_LIMIT: Duration = Duration::from_secs(300);
 const NO_PROMPT: [(&str, &str); 1] = [("GIT_TERMINAL_PROMPT", "0")];
 
 /// What a command of the page is run with.
-struct Target {
+pub(super) struct Target {
     context: Context,
     /// The active account's profile folder, for Claude Code.
     profile: Option<PathBuf>,
 }
 
 impl Target {
-    fn new(
+    pub(super) fn new(
         db: &Db,
         cli: Cli,
         project_id: Option<String>,
@@ -91,6 +91,18 @@ impl Target {
         })
     }
 
+    /// One change, on the calling thread.
+    pub(super) fn change(&self, action: &Action) -> AppResult<Outcome> {
+        let binary = self.binary()?;
+        let runner = |args: &[String]| self.call(&binary, args, CHANGE_LIMIT, &NO_PROMPT);
+        let outcome = plugins::run(&self.context, action, &runner);
+        // Done or not, Codex may have changed what its kept listings said.
+        if self.context.cli == Cli::Codex {
+            extras::forget_listings();
+        }
+        outcome
+    }
+
     /// A listing's command. Codex's are kept a while and shared with a sub-agent's launch: a cold one is slow.
     fn read(&self, binary: &Path, args: &[String]) -> io::Result<Ran> {
         if self.context.cli == Cli::Claude {
@@ -121,7 +133,7 @@ impl Target {
     }
 }
 
-async fn on_a_thread<T: Send + 'static>(
+pub(super) async fn on_a_thread<T: Send + 'static>(
     work: impl FnOnce() -> AppResult<T> + Send + 'static,
 ) -> AppResult<T> {
     tauri::async_runtime::spawn_blocking(work)
@@ -174,17 +186,7 @@ pub async fn plugins_run(
     action: Action,
 ) -> AppResult<Outcome> {
     let target = Target::new(&db, cli, project_id, config_dir)?;
-    on_a_thread(move || {
-        let binary = target.binary()?;
-        let runner = |args: &[String]| target.call(&binary, args, CHANGE_LIMIT, &NO_PROMPT);
-        let outcome = plugins::run(&target.context, &action, &runner);
-        // Done or not, Codex may have changed what its kept listings said.
-        if cli == Cli::Codex {
-            extras::forget_listings();
-        }
-        outcome
-    })
-    .await
+    on_a_thread(move || target.change(&action)).await
 }
 
 #[cfg(test)]

@@ -23,7 +23,7 @@ Claude Code is needed for the usage meter and, by default, for the Fleet and mis
 
 ## No Windows notification when an agent has a question
 
-The notice at the bottom left of the window always shows while an agent waits. The Windows notification is only sent when dummyPlane's window is not in focus, only for the open project, and only if **Windows notifications** is on in the settings menu. If it is on and nothing appears, check Windows' notification settings for dummyPlane and that *Focus assist* (Do not disturb) is not hiding them.
+The notice at the bottom left of the window always shows while an agent waits. The Windows notification is only sent when dummyPlane's window is not in focus, for the agents of every project whose agents run, and only if **Windows notifications** is on in the settings menu. If it is on and nothing appears, check Windows' notification settings for dummyPlane and that *Focus assist* (Do not disturb) is not hiding them.
 
 ## The usage meter stays empty
 
@@ -92,6 +92,15 @@ dummyPlane runs once, on purpose: two copies would fight over the database and t
 
 - Logs: `%LOCALAPPDATA%\dev.dummyplane.app\logs\dummyplane.log`. They never hold a token, a terminal's text or an instruction. **Open the logs folder** in the Troubleshooting dialog or in Settings, Help.
 - Data (projects, canvases, terminals' history): `%APPDATA%\dev.dummyplane.app\dummyplane.db`. Before upgrading its database, dummyPlane keeps a copy next to it (`dummyplane.v<N>-backup.db`). **Open the data folder** in the Troubleshooting dialog.
+
+## Going back to an older version
+
+A newer version upgrades the database, and an older one cannot open it after that: it says that the database comes from a newer version, and closes. Nothing is lost, and the newer version opens everything again. From the version after 0.11.0 on, that window also names the copy to go back to; 0.11.0 and older do not, and the steps are the same.
+
+1. Open `%APPDATA%\dev.dummyplane.app` (macOS: `~/Library/Application Support/dev.dummyplane.app`).
+2. Move `dummyplane.db` to another folder, with `dummyplane.db-wal` and `dummyplane.db-shm` if they are there. All three together: left behind, the last two would be read into the older database. Keep them: they hold what you made since the upgrade, which is not in the copy.
+3. Rename the copy your version can open to `dummyplane.db`: for 0.11.0, `dummyplane.v8-backup.db`.
+4. Start dummyPlane again.
 
 ## Report a bug
 

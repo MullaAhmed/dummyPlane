@@ -24,6 +24,7 @@ import { announceArrival, arriveLaunched, quietly } from "./arrivals";
 import { launchFolderStore } from "./launchFolder";
 import { defaultLaunchOptions, launchAgent } from "./launchAgent";
 import { addTerminal, removeFromStoredScene } from "./terminals";
+import { isPutByHand } from "@/autonomy/deciderHome";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "i" }, newElementWith: (e: object, patch: object) => ({ ...e, ...patch }) }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
@@ -568,6 +569,17 @@ describe("Leave the group, and Ungroup", () => {
     expect(byId(scene, "t2").frameId).toBeNull();
     leaveGroup("t2");
     expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a Decider it takes out where the user put it", () => {
+    nodesStore.setState({ nodes: { t2: { workspaceId: "w1", kind: "terminal", payload: { decider: true } } as never } });
+    try {
+      scene = [frame(), left(), right()] as never;
+      leaveGroup("t2");
+      expect(isPutByHand(byId(scene, "t2") as never)).toBe(true);
+    } finally {
+      nodesStore.setState({ nodes: {} });
+    }
   });
 
   it("unlocks the terminals of a folded group it ungroups", () => {

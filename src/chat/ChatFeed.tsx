@@ -1,0 +1,263 @@
+import { createContext, memo, useContext, useMemo, useState, useSyncExternalStore } from "react";
+import { Check, ShieldQuestion, Undo2 } from "lucide-react";
+import { STEP_COLOR } from "@/canvas/overlay/timeline";
+import { Figures } from "@/components/Figures";
+import { STEP_LOOK } from "@/components/marks";
+import { Button } from "@/components/ui/button";
+import type { FeedAgent, FeedRow } from "@/engine/feed";
+import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
+import { StatusDot, type DotState } from "@/nodes/terminal/StatusDot";
+import type { StepState } from "@/nodes/steps";
+import { Markdown } from "@/openui/plainParts";
+import { HintedButton } from "@/shell/buttons";
+import type { Block } from "./blocks";
+import { SentFiles } from "./FileChips";
+import { chatMessages } from "./messages";
+import type { ChatActions, ChatShown, LiveWords } from "./shown";
+import { underTurns } from "./TurnRow";
+import { LIVE_STEPS, WorkRow } from "./WorkRow";
+
+type Of<K extends FeedRow["kind"]> = Extract<FeedRow, { kind: K }>;
+
+/** What a conversation with nobody's words coming in follows: a story's, a test's. */
+const NO_WORDS: LiveWords = { subscribe: () => () => undefined, of: () => undefined };
+const Words = createContext(NO_WORDS);
+
+/** The ids of the steps that ended badly, in one string: the same one as long as none changes, so its row is not drawn again. */
+const failedIn = (steps: readonly { id: string }[], stepFailed: ChatShown["stepFailed"]) =>
+  steps
+    .filter((step) => stepFailed(step.id))
+    .map((step) => step.id)
+    .join("\n");
+
+/**
+ * Each block is laid out and painted by itself (`contain`): words that stream into the last one leave the thousands of
+ * rows above it alone. Never `content-visibility`, which skips more: Chrome then leaves what is out of sight out of the
+ * accessibility tree, and a screen reader finds the rows on screen alone. A block is cut at its box: the box reaches over
+ * the list's margins and half the gap on each side, so the focus ring of what it holds is drawn whole.
+ */
+const BLOCK_BOX = "-mx-3 -my-1.5 flex min-w-0 flex-col gap-3 px-3 py-1.5 [contain:layout_paint_style]";
+
+/** About how tall a row is (px): the room kept for those still to come. Measured in a card and in the chat view. */
+function heightOf(row: FeedRow): number {
+  switch (row.kind) {
+    case "message":
+      return row.entry.role === "user" ? 18 + 20 * Math.ceil(row.entry.text.length / 61) : 18 + Math.round(row.entry.text.length * 0.29);
+    case "work":
+      return 28 * (row.live ? Math.min(Math.max(row.steps.length, 1), LIVE_STEPS + 1) : 1);
+    case "agents":
+      return 36 * row.agents.length;
+    case "plan":
+      return 36 + 24 * row.steps.length;
+    case "request":
+      return 28;
+    default:
+      return 16;
+  }
+}
+
+/** With the gap between the rows, half of it above and under the block (`BLOCK_BOX`). */
+const sizeOf = (rows: readonly FeedRow[]) => rows.reduce((sum, row) => sum + heightOf(row) + 12, 0);
+
+/**
+ * The conversation's rows, in the engine's order, in blocks (`./blocks.ts`); the first `undrawn` of them are still to
+ * come, and only their room is kept. A row whose object did not change is not drawn again (`feedOf` keeps it): what it
+ * reads beside that object (a request's end, the steps that failed) is handed to it as plain words.
+ */
+export const ChatFeed = memo(function ChatFeed(
+  props: { blocks: readonly Block[]; undrawn: number } & Pick<ChatShown, "words" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack" | "openTurn">,
+) {
+  const { blocks, undrawn, words = NO_WORDS, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack, turnLines, openTurn } = props;
+  return (
+    <Words value={words}>
+      <div className="flex min-w-0 flex-col gap-3">
+        {undrawn > 0 && <div aria-hidden className="-my-1.5 shrink-0" style={{ height: blocks.slice(0, undrawn).reduce((sum, block) => sum + sizeOf(block.rows), 0) }} />}
+        {blocks.slice(undrawn).map((block) => (
+          <div key={block.id} className={BLOCK_BOX}>
+            {block.rows.map((row) => {
+              if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} />;
+              if (row.kind === "work") return <WorkRow key={row.id} row={row} failed={failedIn(row.steps, stepFailed)} openStep={openStep} />;
+              if (row.kind === "message" && row.entry.unsent) return <UnsentRow key={row.id} row={row} sendAgain={sendAgain} discard={discard} />;
+              return <StillRow key={row.id} row={row} goBack={row.kind === "message" && canGoBack(row.id) ? goBack : undefined} />;
+            }).map(underTurns(block.rows, turnLines, openTurn))}
+          </div>
+        ))}
+      </div>
+    </Words>
+  );
+});
+
+const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow, { kind: "request" | "work" }>; goBack?: ChatActions["goBack"] }) {
+  if (row.kind === "message") return row.entry.role === "assistant" ? <ReplyRow entry={row.entry} /> : <MessageRow row={row} goBack={goBack} />;
+  if (row.kind === "agents") return <AgentsRow agents={row.agents} />;
+  if (row.kind === "plan") return <PlanRow row={row} />;
+  return <p className="text-xs break-words text-dp-text-3">{row.entry.text}</p>;
+});
+
+/** What the person wrote, to the right, in a card; what the agent says is the page itself. */
+const MINE = "ml-auto max-w-[85%] min-w-0 rounded-lg border bg-dp-card px-3 py-2 text-(length:--text-ui) leading-5 break-words whitespace-pre-wrap select-text";
+
+/** What the agent says. While it writes, its words come to this row alone, the rest of the chat left as it is. */
+function ReplyRow({ entry }: { entry: Of<"message">["entry"] }) {
+  const words = useContext(Words);
+  const live = useMemo(() => (entry.streaming ? { subscribe: words.subscribe, text: () => words.of(entry.id) ?? entry.text } : { subscribe: NO_WORDS.subscribe, text: () => entry.text }), [words, entry]);
+  const text = useSyncExternalStore(live.subscribe, live.text);
+  return <Markdown text={text} reading className="leading-5 text-dp-text select-text" />;
+}
+
+function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions["goBack"] }) {
+  const { text, pending, files } = row.entry;
+  const t = useMessages(chatMessages).back;
+  const [asking, setAsking] = useState(false);
+  const mine = (
+    <div data-chat-user="" className={cn(MINE, "border-dp-line", pending ? "text-dp-text-2" : "text-dp-text")}>
+      {text}
+      {files && <SentFiles files={files} className={text ? "mt-2" : undefined} />}
+    </div>
+  );
+  if (!goBack) return mine;
+  return (
+    <div className="group/mine flex min-w-0 flex-col gap-1.5">
+      <div className="flex min-w-0 items-start gap-1">
+        {/* In sight under the pointer and on the keyboard: a button beside every message would be louder than the words. */}
+        <HintedButton
+          size="icon-xs"
+          variant="ghost"
+          aria-label={t.open}
+          aria-expanded={asking}
+          hint={t.open}
+          hintSide="top"
+          className="mt-1 ml-auto text-dp-text-2 opacity-0 group-hover/mine:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
+          onClick={() => setAsking(!asking)}
+        >
+          <Undo2 />
+        </HintedButton>
+        {mine}
+      </div>
+      {asking && <GoBack close={() => setAsking(false)} go={() => goBack(row.entry.id)} />}
+    </div>
+  );
+}
+
+/** Asked before the chat loses what came after a message: what goes, and what stays. */
+function GoBack({ go, close }: { go: () => Promise<boolean>; close: () => void }) {
+  const t = useMessages(chatMessages).back;
+  const [going, setGoing] = useState(false);
+  const confirm = () => {
+    setGoing(true);
+    // Done, the message itself is gone, and this with it.
+    void go().then(
+      (done) => {
+        if (!done) close();
+      },
+      () => close(),
+    );
+  };
+  return (
+    <div data-chat-back="" role="group" aria-label={t.title} className="ml-auto max-w-[85%] rounded-lg border border-dp-line p-3">
+      <p className="text-(length:--text-ui) font-medium text-dp-text">{t.title}</p>
+      <p className="mt-0.5 text-(length:--text-ui) leading-5 text-dp-text-2">{t.what}</p>
+      <div className="mt-2 flex gap-2">
+        <Button type="button" size="sm" disabled={going} onClick={confirm}>
+          {t.confirm}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" disabled={going} onClick={close}>
+          {t.cancel}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** A message of the person's that did not reach the engine: it stays where it was written until it is sent again or dropped. */
+function UnsentRow({ row, sendAgain, discard }: { row: Of<"message"> } & Pick<ChatActions, "sendAgain" | "discard">) {
+  const t = useMessages(chatMessages).unsent;
+  return (
+    <div data-chat-unsent="" className="flex min-w-0 flex-col">
+      <div data-chat-user="" className={cn(MINE, "border-dp-danger text-dp-text")}>
+        {row.entry.text}
+        {row.entry.files && <SentFiles files={row.entry.files} className={row.entry.text ? "mt-2" : undefined} />}
+      </div>
+      <div className="mt-1 ml-auto flex items-center gap-1 text-xs">
+        <span className="px-1 text-dp-danger">{t.label}</span>
+        <Button type="button" size="xs" variant="outline" onClick={() => sendAgain(row.entry.id)}>
+          {t.again}
+        </Button>
+        <Button type="button" size="xs" variant="ghost" onClick={() => discard(row.entry.id)}>
+          {t.drop}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const AGENT_DOT: Record<FeedAgent["status"], DotState> = { running: "working", done: "done", failed: "error" };
+
+function AgentsRow({ agents }: { agents: readonly FeedAgent[] }) {
+  const t = useMessages(chatMessages).agents;
+  return (
+    <ul aria-label={t.label} data-chat-agents="" className="flex flex-col divide-y divide-dp-line rounded-lg border border-dp-line">
+      {agents.map((agent) => (
+        <li key={agent.id} className="flex min-h-9 min-w-0 items-center gap-2 px-3 py-1.5 text-(length:--text-ui)">
+          <StatusDot state={AGENT_DOT[agent.status]} />
+          <span title={agent.title} className="min-w-0 truncate text-dp-text">
+            {agent.title || t.untitled}
+          </span>
+          <span className={cn("ml-auto shrink-0 text-xs", agent.status === "failed" ? "text-dp-danger" : "text-dp-text-2")}>{t[agent.status]}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const PLAN_STATE: Record<Of<"plan">["steps"][number]["state"], StepState> = { todo: "a_venir", doing: "en_cours", done: "fait" };
+
+/** The agent's plan, with the marks its steps have under its terminal. */
+function PlanRow({ row }: { row: Of<"plan"> }) {
+  const t = useMessages(chatMessages).plan;
+  const done = row.steps.filter((step) => step.state === "done").length;
+  return (
+    <section aria-label={t.label} data-chat-plan="" className="rounded-lg border border-dp-line px-3 py-2">
+      <p className="flex items-baseline gap-2 text-xs text-dp-text-2">
+        {t.label}
+        <span className="ml-auto">
+          <Figures text={t.progress(done, row.steps.length)} />
+        </span>
+      </p>
+      <ol className="mt-1 flex flex-col">
+        {row.steps.map((step, i) => (
+          <li key={i} className={cn("flex min-h-6 min-w-0 items-center gap-2 text-(length:--text-ui)", step.state === "doing" ? "text-dp-text" : "text-dp-text-2")}>
+            <StepMark state={PLAN_STATE[step.state]} />
+            <span className="min-w-0 break-words">{step.title}</span>
+            <span className="sr-only">{t[step.state]}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** A step's mark, as the frieze under an agent draws it; done reads as a check here, where each step has its own line. */
+export function StepMark({ state }: { state: StepState }) {
+  return (
+    <span aria-hidden className="grid w-3.5 shrink-0 place-items-center" style={{ color: STEP_COLOR[state] }}>
+      {state === "fait" ? <Check className="size-3.5" /> : <span className={STEP_LOOK[state]} />}
+    </span>
+  );
+}
+
+/** What the agent asked, where it asked, and how it ended; while it waits, its card stands over the message field. */
+const RequestRow = memo(function RequestRow({ row, outcome }: { row: Of<"request">; outcome: ReturnType<ChatShown["outcomeOf"]> }) {
+  const t = useMessages(chatMessages).request;
+  const { requestKind, prompt } = row.entry;
+  const what = requestKind === "command" ? t.command : requestKind === "file-change" ? t.fileChange : t.other;
+  return (
+    <div data-chat-request={outcome} title={prompt} className="flex min-h-7 min-w-0 items-center gap-2 text-xs text-dp-text-2">
+      <ShieldQuestion aria-hidden className="size-3.5 shrink-0 text-dp-text-3" />
+      <span className="shrink-0">{what}</span>
+      {prompt && <code className="min-w-0 truncate font-mono text-dp-text">{prompt.split(/\r?\n/, 1)[0]}</code>}
+      <span className={cn("ml-auto shrink-0", outcome === "waiting" ? "text-dp-wait" : "text-dp-text-3")}>{t[outcome]}</span>
+    </div>
+  );
+});

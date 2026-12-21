@@ -96,6 +96,7 @@ export const catalogMessages = defineMessages({
       "workspace.delete": e("Delete the workspace", "tab", "delete", "remove", "workspace"),
 
       "agent.ollama": e("Launch Ollama…"),
+      "agent.manager": e("Launch a Manager", "manager", "delegate", "orchestrate", "agent", "launch"),
       "agent.custom": e("Launch a custom agent…", "command", "custom", "agent"),
       "agent.other": e("Other agent…", "agent", "catalog", "launch"),
       "agent.accounts": e("Claude accounts…", "account", "profile", "login", "log in", "use", "claude"),
@@ -104,6 +105,7 @@ export const catalogMessages = defineMessages({
       // "group", "team", "compose": what "Compose a group" was found by, which a Fleet took over.
       "agent.fleet": e("Fleet", "fleet", "orchestrator", "lead", "team", "group", "compose"),
       "studio.kanban": e("Kanban", "kanban", "board", "tasks", "cards", "columns"),
+      "studio.chat": e("Chat", "chat", "conversation", "engine", "talk"),
       "agents.pauseAll": e("Pause all", "pause", "interrupt", "all"),
       "agents.resumeAll": e("Resume all", "resume", "continue", "all"),
 
@@ -122,6 +124,7 @@ export const catalogMessages = defineMessages({
       "terminal.modelDefault": e("Default model at next start", "model", "default", "router", "clear"),
       "terminal.close": e("Close", "close", "terminal"),
       "terminal.copy": e("Copy", "copy", "selection", "clipboard"),
+      "terminal.addToChat": e("Add to a chat…", "chat", "add", "selection", "attach", "message"),
       "terminal.paste": e("Paste", "paste", "clipboard"),
       "terminal.copyLink": e("Copy link", "copy", "link", "address", "path", "dummyplane", "read_node", "clipboard"),
       "terminal.note": e("Quick note", "note", "quick note", "sticky", "memo", "annotate", "comment"),

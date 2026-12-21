@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use super::hooks_server::valid_node_id;
 use super::mcp_files::{LINEAR, LINEAR_READONLY_URL};
+use crate::library::hold::CodexHold;
 use crate::pty::shell::Role;
 
 /// The variable that carries a Codex session's MCP token.
@@ -89,6 +90,8 @@ pub struct Profile<'a> {
     pub role: Role,
     /// A fleet whose night reads its tickets in Linear: Linear's read-only server.
     pub linear: bool,
+    /// What waits for the user in the project, and is off for this session (`library::hold`).
+    pub hold: Option<&'a CodexHold>,
 }
 
 /// The servers a session may keep: dummyPlane's, and Linear's read-only one for a fleet that reads its tickets there.
@@ -145,6 +148,43 @@ pub fn profile_toml(profile: &Profile, disabled: &[String]) -> String {
         out.push_str(&format!(
             "\n[mcp_servers.{}]\nenabled = false\n",
             toml_string(name)
+        ));
+    }
+    if let Some(hold) = profile.hold {
+        out.push_str(&held(hold));
+    }
+    out
+}
+
+/// What turns off what waits in the project, for this session: each skill by its file, and the project's own config, servers,
+/// hooks and rules with its trust. In the profile, not on the command line, which has no room for many (tried on Codex 0.175:
+/// the profile counts beside the user's own file, and the trust it names wins over the one the user gave).
+fn held(hold: &CodexHold) -> String {
+    let mut out = String::new();
+    for file in &hold.skills {
+        let path = toml_string(&file.to_string_lossy().replace('\\', "/"));
+        out.push_str(&format!(
+            "\n[[skills.config]]\npath = {path}\nenabled = false\n"
+        ));
+    }
+    let mut folders: Vec<String> = Vec::new();
+    for folder in &hold.untrusted {
+        let mut folder = folder.to_string_lossy().into_owned();
+        if cfg!(windows) {
+            folder = folder.replace('/', "\\");
+        }
+        // On Windows Codex looks a folder up in small letters before it looks for it as it is written: one in capitals alone
+        // loses to the user's own "trusted" (tried on 0.175.0).
+        for name in [folder.to_lowercase(), folder.to_ascii_lowercase(), folder] {
+            if !folders.contains(&name) {
+                folders.push(name);
+            }
+        }
+    }
+    for folder in folders {
+        out.push_str(&format!(
+            "\n[projects.{}]\ntrust_level = \"untrusted\"\n",
+            toml_string(&folder)
         ));
     }
     out
@@ -493,6 +533,7 @@ mod tests {
             prompt: "Tu es \"la\" flotte.\nC:\\dossier",
             role,
             linear,
+            hold: None,
         }
     }
 
@@ -506,6 +547,46 @@ mod tests {
     }
 
     #[test]
+    fn what_waits_is_turned_off_after_all_the_rest_of_the_profile() {
+        let hold = CodexHold {
+            skills: vec![PathBuf::from("C:/it's/.agents/skills/a/SKILL.md")],
+            untrusted: vec![PathBuf::from("C:/It's")],
+            ..CodexHold::default()
+        };
+        let text = profile_toml(
+            &Profile {
+                hold: Some(&hold),
+                ..profile(Role::Agent, false)
+            },
+            &[],
+        );
+        let read: toml::Table = text.parse().unwrap();
+        let own: toml::Table = profile_toml(&profile(Role::Agent, false), &[])
+            .parse()
+            .unwrap();
+        for (key, value) in &own {
+            assert_eq!(read.get(key), Some(value));
+        }
+        let skill = &read["skills"]["config"][0];
+        assert_eq!(
+            skill["path"].as_str(),
+            Some("C:/it's/.agents/skills/a/SKILL.md")
+        );
+        assert_eq!(skill["enabled"].as_bool(), Some(false));
+        for folder in ["C:/It's", "c:/it's"] {
+            let folder = if cfg!(windows) {
+                folder.replace('/', "\\")
+            } else {
+                folder.to_string()
+            };
+            assert_eq!(
+                read["projects"][&folder]["trust_level"].as_str(),
+                Some("untrusted")
+            );
+        }
+    }
+
+    #[test]
     fn a_fleet_type_s_block_with_quotes_backslashes_and_newlines_stays_one_string() {
         let block = "Scratch folder: \"C:\\tmp\\dummyplane\\p1\"\nRoster:\n- designer";
         let prompt =
@@ -516,6 +597,7 @@ mod tests {
                 prompt: &prompt,
                 role: Role::Fleet,
                 linear: false,
+                hold: None,
             },
             &[],
         );

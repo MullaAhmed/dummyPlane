@@ -2,8 +2,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { ptySendText } from "@/ipc/pty";
+import { sendChatLine } from "@/engine/chatSession";
 import { clearDraft, DRAFT_IDLE_MS, trackInput } from "@/nodes/terminal/draft";
 import { freshText, typedAgo } from "@/nodes/terminal/registry";
+import { CLAUDE, PERMISSION, QUESTION_SUBMIT, QUESTION_TABS, QUOTED, WORKING } from "@/agents/dialogFixtures";
 import { holdFor, pendingDialog, type ScreenDialog } from "@/agents/dialogs";
 import { remoteBusy } from "@/agents/remoteControl";
 import { markLaunching } from "@/agents/spawnFamily";
@@ -15,9 +17,14 @@ import { flagMissionCard, reassignMissionCard } from "@/kanban/fleetBoards";
 import { installMissionEvents, notify, pendingEvents, sendCommand } from "./events";
 import { whenReady } from "./ready";
 import type { Member, Mission } from "./mission";
+import { chatStore } from "@/engine/chatStore";
+import { emptyChat } from "@/engine/reducer";
+import { threadCommand } from "@/engine/threadCommand";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/ipc/pty", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/ipc/pty")>()), ptySendText: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/engine/threadCommand", () => ({ threadCommand: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/engine/chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatSession")>()), sendChatLine: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/nodes/terminal/registry", () => ({ freshText: vi.fn(() => ""), quietFor: vi.fn(() => 0), typedAgo: vi.fn(() => Infinity) }));
 vi.mock("@/agents/remoteControl", () => ({ remoteBusy: vi.fn(() => false) }));
 vi.mock("./ready", () => ({ whenReady: vi.fn(() => Promise.resolve(true)) }));
@@ -113,6 +120,51 @@ describe("events to the fleet", () => {
     activity("chef", "working");
     await tick();
     expect(sent()).toEqual(["chef: [dummyPlane] Message from Hulk: write the 007 tests", "chef: /rename 007 mint.py tests"]);
+  });
+
+  describe("a question or a permission request on its screen", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.mocked(freshText).mockReturnValue("");
+    });
+    const shows = (screen: string) => vi.mocked(freshText).mockReturnValue(screen);
+
+    // 2026-12-20: an agent asked four questions at once; the user answered the first, and the next message was typed
+    // into the second, as their answer. The first key of an answer reads as the end of the wait (Rust's `input`).
+    it("holds the lines to the last of its parts, though the first answer reads as work, then types them in order", async () => {
+      shows(QUESTION_TABS);
+      activity("chef", "waiting");
+      notify("chef", "un");
+      activity("chef", "working");
+      notify("chef", "deux");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sent()).toEqual([]);
+      shows(QUESTION_SUBMIT);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sent()).toEqual([]);
+      expect(pendingEvents("chef")).toEqual(["un", "deux"]);
+      shows(WORKING);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sent()).toEqual(["chef: [dummyPlane] un", "chef: [dummyPlane] deux"]);
+    });
+
+    it("holds a line from the moment it is drawn, before its CLI says it waits", async () => {
+      activity("chef", "working");
+      shows(PERMISSION);
+      notify("chef", "un");
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent()).toEqual([]);
+      shows(CLAUDE);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sent()).toEqual(["chef: [dummyPlane] un"]);
+    });
+
+    it("holds nothing for a dialog only quoted above its prompt", () => {
+      shows(QUOTED);
+      notify("chef", "un");
+      expect(sent()).toEqual(["chef: [dummyPlane] un"]);
+    });
   });
 
   it("types a line in a free fleet at once", () => {
@@ -435,7 +487,7 @@ describe("what a waiting agent waits on (issues #3, #14)", () => {
   });
 
   it("names a permission request read on the screen when Claude's hook says it waits, and when Claude Code refuses it by itself", async () => {
-    vi.mocked(freshText).mockReturnValue(PERMISSION);
+    vi.mocked(freshText).mockImplementation((nodeId) => (nodeId === "dick" ? PERMISSION : CLAUDE));
     try {
       activity("dick", "waiting");
       await vi.waitFor(() => expect(sent()).toHaveLength(1));
@@ -457,5 +509,144 @@ describe("what a waiting agent waits on (issues #3, #14)", () => {
     } finally {
       agentActivityStore.getState().remove("dick");
     }
+  });
+});
+
+describe("a chat run by the engine", () => {
+  it("is named to its manager with what it waits for, on one line", async () => {
+    await nodesStore.getState().create("aquaman", { workspaceId: "w1", kind: "terminal", payload: { title: "Aquaman", name: "Aquaman", agent: "claude", cwd: "C:/code", shell: "default", command: "", engine: { threadId: "t-aqua", model: "m" } } });
+    status("chef", "running");
+    activity("chef", "idle");
+    nodesStore.getState().update("chef", { mission: { state: "en_cours", maxAgents: 4, members: [member("batman", "Batman", 1), member("aquaman", "Aquaman", 1)] } } as never);
+    vi.mocked(ptySendText).mockClear();
+    agentActivityStore.getState().apply({ nodeId: "aquaman", activity: "waiting", since: 5, message: "Run a command: cargo\ntest" });
+    await tick();
+    expect(sent().join()).toContain("Run a command: cargo test");
+  });
+
+  const chatLines = () => vi.mocked(sendChatLine).mock.calls.map(([id, text]) => `${id}: ${text}`);
+
+  beforeAll(async () => {
+    await nodesStore.getState().create("jarvis", {
+      workspaceId: "w1",
+      kind: "terminal",
+      payload: { title: "Jarvis", name: "Jarvis", agent: "claude", cwd: "C:/code", shell: "default", command: "", engine: { threadId: "t-jarvis", model: "claude-sonnet-5-5" } },
+    });
+  });
+  beforeEach(() => {
+    vi.mocked(sendChatLine).mockReset();
+    vi.mocked(sendChatLine).mockResolvedValue(undefined);
+    status("jarvis", "running");
+    activity("jarvis", "idle");
+  });
+
+  it("gets a line as a message, tagged [dummyPlane], and none is typed into a PTY", () => {
+    notify("jarvis", "Message from Hulk: write the 007 tests");
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] Message from Hulk: write the 007 tests"]);
+    expect(sent()).toEqual([]);
+    expect(pendingEvents("jarvis")).toEqual([]);
+  });
+
+  it("runs the typed callback once the engine took the line", async () => {
+    const typed = vi.fn();
+    notify("jarvis", "Batman reported", typed);
+    expect(typed).not.toHaveBeenCalled();
+    await tick();
+    expect(typed).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the lines the engine did not take, in the order they were given", async () => {
+    vi.mocked(sendChatLine).mockRejectedValueOnce(new Error("gone"));
+    activity("jarvis", "waiting");
+    notify("jarvis", "un");
+    notify("jarvis", "deux");
+    activity("jarvis", "idle");
+    await tick();
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] un"]);
+    expect(pendingEvents("jarvis")).toEqual(["un", "deux"]);
+    vi.mocked(sendChatLine).mockClear();
+    activity("jarvis", "working");
+    activity("jarvis", "idle");
+    await tick();
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] un", "jarvis: [dummyPlane] deux"]);
+    expect(pendingEvents("jarvis")).toEqual([]);
+  });
+
+  it("sends a line the engine refused again as the same message, by a new command: it goes on refusing the first", async () => {
+    chatStore.setState({ links: { jarvis: { state: "ready" } } as never, chats: { jarvis: { ...emptyChat, launched: true } } });
+    vi.mocked(threadCommand).mockReset().mockRejectedValueOnce(new Error("gone")).mockResolvedValue(undefined as never);
+    notify("jarvis", "un");
+    await tick();
+    activity("jarvis", "working");
+    activity("jarvis", "idle");
+    await tick();
+    chatStore.setState({ links: {}, chats: {} });
+    const [first, second] = vi.mocked(threadCommand).mock.calls;
+    // The thread and the message, its id with it; then the command's own id.
+    expect(second.slice(0, 2)).toEqual(first.slice(0, 2));
+    expect(second[2]).not.toBe(first[2]);
+    expect(pendingEvents("jarvis")).toEqual([]);
+  });
+
+  it("sends nothing for a command of its CLI: /rename means nothing to a chat", async () => {
+    sendCommand("jarvis", "/rename x");
+    await tick();
+    expect(chatLines()).toEqual([]);
+    expect(sent()).toEqual([]);
+    // Dropped, not kept for later.
+    expect(pendingEvents("jarvis")).toEqual([]);
+    activity("jarvis", "working");
+    activity("jarvis", "idle");
+    await tick();
+    expect(chatLines()).toEqual([]);
+    expect(sent()).toEqual([]);
+  });
+
+  it("sends its lines and drops its commands, in line", async () => {
+    activity("jarvis", "waiting");
+    notify("jarvis", "un");
+    sendCommand("jarvis", "/rename x");
+    notify("jarvis", "deux");
+    expect(pendingEvents("jarvis")).toEqual(["un", "/rename x", "deux"]);
+    activity("jarvis", "idle");
+    await tick();
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] un", "jarvis: [dummyPlane] deux"]);
+    expect(sent()).toEqual([]);
+    expect(pendingEvents("jarvis")).toEqual([]);
+  });
+
+  it("holds a line while the chat waits for an approval, until it is idle again", async () => {
+    activity("jarvis", "waiting");
+    notify("jarvis", "Batman a rendu compte");
+    expect(chatLines()).toEqual([]);
+    expect(pendingEvents("jarvis")).toEqual(["Batman a rendu compte"]);
+    activity("jarvis", "working");
+    await tick();
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] Batman a rendu compte"]);
+    expect(pendingEvents("jarvis")).toEqual([]);
+    expect(sent()).toEqual([]);
+  });
+
+  it("holds a line while the chat's link is down, and sends it when the link is up", async () => {
+    status("jarvis", "stopped");
+    notify("jarvis", "perdu ?");
+    expect(chatLines()).toEqual([]);
+    expect(pendingEvents("jarvis")).toEqual(["perdu ?"]);
+    status("jarvis", "running");
+    await tick();
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] perdu ?"]);
+    expect(pendingEvents("jarvis")).toEqual([]);
+  });
+
+  it("puts back a line the engine did not take, and sends it again at the next change", async () => {
+    vi.mocked(sendChatLine).mockRejectedValueOnce(new Error("not sent"));
+    notify("jarvis", "perdu ?");
+    await tick();
+    expect(pendingEvents("jarvis")).toEqual(["perdu ?"]);
+    expect(sent()).toEqual([]);
+    activity("jarvis", "working");
+    await tick();
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] perdu ?", "jarvis: [dummyPlane] perdu ?"]);
+    expect(pendingEvents("jarvis")).toEqual([]);
   });
 });

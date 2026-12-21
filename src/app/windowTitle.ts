@@ -2,10 +2,13 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { Project } from "@/ipc/db";
 import { projectsStore, type ProjectsView } from "@/store/projects";
 
+/** A build made to be tried beside the app in use names itself so (`VITE_APP_NAME`): nothing else tells the two apart. */
+const appName = (): string => import.meta.env.VITE_APP_NAME || "dummyPlane";
+
 /** The window's title: the taskbar and Alt+Tab name the open project. */
 export function titleFor(view: ProjectsView, projects: readonly Project[], activeId: string | null): string {
   const project = view === "project" ? projects.find((p) => p.id === activeId) : undefined;
-  return project ? `dummyPlane — ${project.name}` : "dummyPlane";
+  return project ? `${appName()} — ${project.name}` : appName();
 }
 
 /** Keeps the window title on the project shown; returns the function that stops it. */

@@ -30,7 +30,7 @@ vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => win }));
 vi.mock("@tauri-apps/plugin-notification", () => ({ sendNotification: vi.fn() }));
 // The store saves what changes and says so with toast.error when it cannot: no database here.
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), dismiss: vi.fn() }) }));
-vi.mock("@/commands/goToRun", () => ({ goToAgent: vi.fn() }));
+vi.mock("@/commands/goToRun", () => ({ goToAgent: vi.fn(), goToNode: vi.fn(), nodeTarget: vi.fn(() => null) }));
 vi.mock("@/canvas/arrive", () => ({ nodeInSight: vi.fn(() => false) }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/autonomy/dispatch", () => ({ deciderTakesTurn: vi.fn(() => false) }));
@@ -400,12 +400,29 @@ describe("where it shows", () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
-  it("in the window without Show at home: no canvas to arrive on", async () => {
+  it("in the window at home, with its project's name and a Show that opens it", async () => {
+    const realOpen = projectsStore.getState().open;
+    const open = vi.fn(async () => undefined);
     win.isFocused.mockResolvedValue(true);
-    projectsStore.setState({ view: "home" });
+    projectsStore.setState({ view: "home", open, projects: [{ id: "p1", name: "Alpha", path: "C:/Alpha", position: 0, lastOpenedAt: 0, workspaceCount: 2, missing: false, liveAgents: 0 }] });
     signalFinish({ nodeId: "batman", state: "blocked", summary: "Needs a key" });
     await vi.advanceTimersByTimeAsync(0);
-    expect(toast).toHaveBeenCalledExactlyOnceWith("Batman · Blocked", expect.objectContaining({ description: "Needs a key", action: undefined, duration: Infinity, closeButton: true }));
+    expect(toast).toHaveBeenCalledExactlyOnceWith("Batman · Blocked", expect.objectContaining({ description: "Alpha · Needs a key", duration: Infinity, closeButton: true }));
+    const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
+    action.onClick();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(open).toHaveBeenCalledWith("p1");
+    projectsStore.setState({ open: realOpen, projects: [] });
+  });
+
+  it("of an agent in a project left for another, as of one here", async () => {
+    workspacesStore.setState({ activeId: "w9", workspaces: [{ id: "w9", projectId: "p2", name: "Main", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+    projectsStore.setState({ view: "project", projects: [{ id: "p1", name: "Alpha", path: "C:/Alpha", position: 0, lastOpenedAt: 0, workspaceCount: 2, missing: false, liveAgents: 0 }] });
+    signalFinish({ nodeId: "batman", state: "done", summary: "Tests pass" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(notified()).toEqual([expect.objectContaining({ title: "Batman · Done", body: "Alpha · Tests pass", extra: { nodeId: "batman", finished: true } })]);
+    expect(recorded.map((n) => [n.title, n.description])).toEqual([["Batman · Done", "Tests pass"]]);
+    projectsStore.setState({ projects: [] });
   });
 
   it("as no Windows notification when those are off", async () => {

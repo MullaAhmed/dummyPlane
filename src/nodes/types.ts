@@ -11,6 +11,12 @@ import { readZoom } from "./output/zoom";
 import { readSteps, settledSteps, type Step } from "./steps";
 
 /** Content of a terminal node. */
+/** Where an agent works: the top folder of a checkout, and the conversation that went there (none for a chat, which has one). */
+export interface Workplace {
+  folder: string;
+  sessionId?: string;
+}
+
 export interface TerminalPayload {
   /** Full title: tooltip of the header, and the session name given to Claude. */
   title: string;
@@ -90,6 +96,8 @@ export interface TerminalPayload {
    * Manager (`role`).
    */
   coordinator?: true;
+  /** The user switched "Manager" off, or undid it: their words no longer turn it on (`@/agents/manager`). */
+  coordinatorOff?: true;
   /**
    * Autonomous mode, switched in its Edit tab (`@/autonomy`): its waits go to its workspace's Decider, who answers what
    * the dialog policy lets an agent answer. The user's switch alone; absent, off.
@@ -97,6 +105,11 @@ export interface TerminalPayload {
   autonomous?: true;
   /** Its workspace's Decider (`@/autonomy/decider`): it answers for the autonomous agents, recognised by this mark, not its name. */
   decider?: true;
+  /**
+   * Opened by a chat of the engine on another CLI's terminal, or by such a one: its permission is at most what the chat may
+   * do (`@/engine/together/spawnChat` holdUnderChat), and its Ask really asks, whatever the user's own settings of its CLI say.
+   */
+  underChat?: true;
   /**
    * Its agent was started by hand in this Shell terminal (`./terminal/shellAgent`): the process it runs is the shell,
    * which dummyPlane started, and the agent in it is the user's own, with none of the terminal's settings, hooks or
@@ -146,6 +159,14 @@ export interface TerminalPayload {
   addDirs?: string[];
   /** What its preset names and its latest launch went without (a plugin not installed, a command not on the PATH). */
   presetMissing?: PresetMissing[];
+  /** What of the project's setup its latest launch went without, as the user had not approved it: said in its report. */
+  wentWithout?: string;
+  /** With `wentWithout`, set and cleared with it (`nodes/wentWithout.ts`): one of them may refuse a call, and what it checks is unchecked for this agent. */
+  withoutRefuses?: boolean;
+  /** With `wentWithout`: the app could not read its own approvals, and left out all it could not tell. The user may well have approved it. */
+  withoutFault?: boolean;
+  /** git did not say at its latest launch which subfolders have skills: one nobody looked at may be in use. Beside `wentWithout` or alone. */
+  skillsUnsearched?: boolean;
   /**
    * The launch settings its latest process started with, kept when it starts (`startSession`). Its process outlives
    * a webview reload, so this is stored with the node: while it runs, a setting changed since (its folder above all)
@@ -154,6 +175,52 @@ export interface TerminalPayload {
    * (`folderAdoption`), is written here too, so no restart is offered to take it there.
    */
   launched?: LaunchSettings;
+  /** The checkout its agent works in, as its tool calls say (`./terminal/worktree` keepWorkplace): what its foot names. */
+  worksIn?: Workplace;
+  /**
+   * A chat run by the engine (`@/engine`), drawn as a conversation instead of a terminal. It stays a terminal node so
+   * links, boards, groups and names work as for any agent, but no PTY ever starts for it: its process is the engine's.
+   */
+  engine?: EngineChat;
+}
+
+export type ChatMode = "asks" | "edits" | "auto" | "plan";
+
+/** The engine's side of a chat: the thread dummyPlane made for it, and the model it launches with. */
+export interface EngineChat {
+  threadId: string;
+  model: string;
+  /** How it asks before it acts; `asks` when absent. A person's choice, or a sub-agent's from its parent. */
+  mode?: ChatMode;
+  /** The mode picked while it worked, sent once it rests (`engine/chatModePicker.ts`). */
+  next?: ChatMode;
+  effort?: string;
+  /** The provider instance it was launched on: its kit (`engine/engine.ts`). */
+  instance?: string;
+  /** What of its choices the person said to start without, `kind:name`. */
+  skip?: string[];
+  /** The engine had the thread once: from then on, one it does not have was deleted, and is never launched anew. */
+  launched?: true;
+}
+
+/** A stored engine chat; undefined without its thread or its model, which a chat cannot run without. */
+export function readEngineChat(raw: unknown): EngineChat | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.threadId !== "string" || !r.threadId || typeof r.model !== "string" || !r.model) return undefined;
+  const known = (value: unknown) => (["asks", "edits", "auto", "plan"] as const).find((one) => one === value);
+  const mode = known(r.mode);
+  const next = known(r.next);
+  return {
+    threadId: r.threadId,
+    model: r.model,
+    ...(mode ? { mode } : {}),
+    ...(next ? { next } : {}),
+    ...(typeof r.effort === "string" && r.effort ? { effort: r.effort } : {}),
+    ...(typeof r.instance === "string" && r.instance ? { instance: r.instance } : {}),
+    ...(Array.isArray(r.skip) ? { skip: r.skip.filter((one): one is string => typeof one === "string") } : {}),
+    ...(r.launched === true ? { launched: true as const } : {}),
+  };
 }
 
 /**
@@ -299,7 +366,23 @@ export interface OutputPayload {
   zoom?: number;
 }
 
-export type NodePayload = TerminalPayload | FleetPayload | KanbanPayload | FilePayload | OutputPayload | NotePayload;
+/** Content of a browser node (src/nodes/browser): whose browser it is. Its tabs are the engine's. */
+export interface BrowserPayload {
+  /** The chat's card: its node id. */
+  chatId: string;
+  /** The tab it showed last, by its title or address: what the node is called before the engine is asked. */
+  title?: string;
+}
+
+export type NodePayload = TerminalPayload | FleetPayload | KanbanPayload | FilePayload | OutputPayload | NotePayload | BrowserPayload;
+
+/** Reads a stored browser payload; null without its chat. */
+export function readBrowserPayload(raw: unknown): BrowserPayload | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { chatId, title } = raw as Record<string, unknown>;
+  if (typeof chatId !== "string" || !chatId) return null;
+  return { chatId, ...(typeof title === "string" && title ? { title } : {}) };
+}
 
 /** Reads a stored output payload; null without content. */
 export function readOutputPayload(raw: unknown): OutputPayload | null {
@@ -515,6 +598,7 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (typeof r.task === "string" && r.task.trim()) payload.task = cutWhole(r.task, MAX_STORED_TASK);
   if (r.staleTitle === true) payload.staleTitle = true;
   if (r.coordinator === true) payload.coordinator = true;
+  if (r.coordinatorOff === true) payload.coordinatorOff = true;
   if (r.fromShell === true && payload.agent !== "shell") payload.fromShell = true;
   if (r.minimized === true) payload.minimized = true;
   if (r.inputOpen === true) payload.inputOpen = true;
@@ -525,6 +609,7 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (r.stoppedIdle === true) payload.stoppedIdle = true;
   if (r.autonomous === true) payload.autonomous = true;
   if (r.decider === true) payload.decider = true;
+  if (r.underChat === true) payload.underChat = true;
   const extensions = readExtensionChoice(r.extensions);
   if (extensions) payload.extensions = extensions;
   const extras = readSubagentExtras(r.extras);
@@ -534,8 +619,20 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (addDirs.length > 0) payload.addDirs = addDirs;
   const presetMissing = readPresetMissing(r.presetMissing);
   if (presetMissing) payload.presetMissing = presetMissing;
+  if (typeof r.wentWithout === "string" && r.wentWithout) {
+    payload.wentWithout = r.wentWithout;
+    if (r.withoutRefuses === true) payload.withoutRefuses = true;
+    if (r.withoutFault === true) payload.withoutFault = true;
+  }
+  if (r.skillsUnsearched === true) payload.skillsUnsearched = true;
+  const worksIn = r.worksIn as Record<string, unknown> | undefined;
+  if (typeof worksIn?.folder === "string" && worksIn.folder) {
+    payload.worksIn = { folder: worksIn.folder, ...(typeof worksIn.sessionId === "string" && worksIn.sessionId ? { sessionId: worksIn.sessionId } : {}) };
+  }
   const launched = readLaunchSettings(r.launched);
   if (launched) payload.launched = launched;
+  const engine = readEngineChat(r.engine);
+  if (engine) payload.engine = engine;
   return payload;
 }
 

@@ -169,12 +169,13 @@
     background: transparent;
   }
   /* Selected text: the palette's selection tint under the ink, not the system's highlight (a blue band that
-     can vanish on a palette's canvas). xterm, the code editor and Excalidraw draw their own selection. A terminal's body
+     can vanish on a palette's canvas). The palette's own ink, whatever colour the text takes: the tint is
+     made of it. xterm, the code editor and Excalidraw draw their own selection. A terminal's body
      (a subagent's transcript) is written in the terminal theme's inks: calm's ink would vanish on its green,
      so it keeps the browser's selection. */
   :not(.excalidraw *, .xterm *, .cm-editor *, .bg-dp-terminal *)::selection {
     background: var(--dp-selection);
-    color: var(--dp-text);
+    color: var(--dp-accent-ink);
   }
 }
 
@@ -521,6 +522,13 @@
   backdrop-filter: var(--dp-dial-glass);
 }
 
+/* Its words take its own text roles (tokens.css): a chosen text colour is fitted further for a dial than for a pane. */
+.dp-dial {
+  --dp-text: var(--dp-dial-text);
+  --dp-text-2: var(--dp-dial-text-2);
+  --dp-text-3: var(--dp-dial-text-3);
+}
+
 /* The glass chrome, in every palette (a theme is colours only: tokens.css gives each its glass, src/app/ground.ts its
    background), keyed on the palette the root always carries (theme.ts and public/first-paint.js write it).
 
@@ -576,6 +584,7 @@
     [data-sonner-toaster] [data-sonner-toast][data-styled="true"],
     [data-node-id] > :not([data-terminal], [data-subagent]),
     [data-terminal] > header,
+    [data-chat-body],
     [data-subagent] > header,
     [data-agent-foot],
     [data-minimized],
@@ -593,6 +602,16 @@
   backdrop-filter: var(--dp-glass-blur);
 }
 
+/* A node seen from afar is its card (src/nodes/far), drawn over it: what is under keeps its size and its process,
+   unseen; the ring of an arrival still shows. */
+[data-node-id]:has(> [data-far-card]) > :not([data-far-card]) {
+  visibility: hidden;
+}
+
+[data-node-id]:has(> [data-far-card]) [data-arrival] {
+  visibility: visible;
+}
+
 /* What floats over the rest (menus, popovers, lists, dialogs, toasts): one neutral shadow under the light along the top
    (Calm draws no line of light, its float shadow alone). */
 :root[data-palette]
@@ -607,11 +626,26 @@
   --dp-shadow: var(--dp-glass-light), var(--dp-glass-shadow);
 }
 
+/* What opens over the page (menus, popovers, lists, dialogs, the search, the Agents panel) stands on the palette's own choice
+   (--dp-glass-over, tokens.css): the pane in Expressive, its opaque reading in Calm. */
+:root[data-palette]
+  :where(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="dialog-content"],
+    [data-palette-backdrop] > .dp-glass-strong,
+    [data-agents-panel]
+  ) {
+  --dp-surface: var(--dp-glass-over);
+}
+
 /* The nodes move with the canvas, and their blur is drawn again on every frame of a pan: a narrower one. They read no
    shadow token: their light is written here, with a focus ring's own shadows, which it must not hide. A group's label
    tab moves with them, and is blurred as they are. */
 :root[data-palette]
-  :where([data-node-id] > :not([data-terminal], [data-subagent]), [data-terminal] > header, [data-subagent] > header, [data-agent-foot], [data-minimized], [data-group-label]) {
+  :where([data-node-id] > :not([data-terminal], [data-subagent]), [data-terminal] > header, [data-chat-body], [data-subagent] > header, [data-agent-foot], [data-minimized], [data-group-label]) {
   box-shadow: var(--dp-glass-light), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000);
   -webkit-backdrop-filter: var(--dp-glass-blur-node);
   backdrop-filter: var(--dp-glass-blur-node);
@@ -630,6 +664,7 @@
     [data-sonner-toaster] [data-sonner-toast][data-styled="true"],
     [data-node-id] > :not([data-terminal], [data-subagent]),
     [data-terminal] > header,
+    [data-chat-body],
     [data-subagent] > header,
     [data-agent-foot],
     [data-minimized],
@@ -649,8 +684,10 @@
 }
 
 /* What must hide what lies under it inside a pane takes the pane's opaque reading: a list's scroll arrows, a slider's
-   thumb and notches, the code editor's panels and tooltips, and a pane inside a pane (the command bar's suggestions),
-   whose blur would see only what its parent drew. */
+   thumb and notches, the code editor's panels and tooltips, what is laid over other words (.dp-solid-ground: a Fleet's
+   cards over its session, a fleet type's side panel, Code Studio's question over the file's bar), and a pane inside a
+   pane (the command bar's suggestions), whose blur would see only what its parent drew. A terminal is no pane: the card
+   over its session keeps the palette's own surface. */
 :root[data-palette]
   :where(
     [data-slot="select-scroll-up-button"],
@@ -659,6 +696,7 @@
     [data-slot="slider-notch"],
     .cm-tooltip,
     .cm-panels,
+    .dp-solid-ground:not([data-terminal] *),
     :is(.dp-glass, .dp-glass-strong) :is(.dp-glass, .dp-glass-strong)
   ) {
   --dp-surface: var(--dp-glass-solid);
@@ -667,6 +705,12 @@
 :root[data-palette] :where(.dp-glass, .dp-glass-strong) :where(.dp-glass, .dp-glass-strong) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+
+/* A colour to pick stands off its ring by a gap, drawn in the pane's opaque reading: in the pane's own veil the ring would
+   show through and fill it, and the chosen swatch would be a larger dot, not a ringed one. */
+:root[data-palette] :where([data-slot="toggle-group-item"][data-variant="swatch"], [data-custom-color]) {
+  --dp-surface: var(--dp-glass-solid);
 }
 
 /* A group's body (src/canvas/overlay/GroupBackdrops.tsx marks it, never a group of groups): a light frost, lighter

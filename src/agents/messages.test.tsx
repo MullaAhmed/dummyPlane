@@ -160,7 +160,7 @@ describe("components in English", () => {
     const text = document.body.textContent ?? "";
     for (const heading of ["Agents", "Terminals", "Fleet and boards", "Files"]) expect(text).toContain(heading);
     expect(text).not.toContain("New console");
-    expect(text).toContain("Shell");
+    expect(text).toContain("dummyPlane terminal");
     expect(text).toContain("Fleet");
     expect(text).toContain("commands groups and agents");
     expect(text).toContain("Click the canvas to place it");

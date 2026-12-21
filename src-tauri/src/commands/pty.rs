@@ -8,8 +8,8 @@ use crate::db::{Db, scrollback};
 use crate::error::{AppError, AppResult};
 use crate::pty::session::OutputSink;
 use crate::pty::shell::{
-    Agent, ClaudeMode, ShellKind, SpawnSpec, build_plan, fleet_tools, interrupt_sequence,
-    pick_applied, which_locate,
+    Agent, ClaudeMode, ShellKind, SpawnSpec, build_plan, fleet_tools, guard_ready,
+    interrupt_sequence, pick_applied, which_locate,
 };
 use crate::pty::watch::{self, Change, Sighting, SystemProbe};
 use crate::pty::{PtyManager, pty_size};
@@ -336,7 +336,7 @@ pub async fn pty_spawn(
         && !crate::agents::codex_profile::codex_home()
             .is_some_and(|home| crate::agents::codex_profile::thread_saved_ever(&home, &id))
     {
-        log::info!("terminal {node_id}: Codex saved no conversation {id}, a new one");
+        log::info!("terminal {node_id}: Codex saved nothing of its conversation, a new one");
         codex.session_id = None;
     }
     let role = spec.role();
@@ -360,6 +360,11 @@ pub async fn pty_spawn(
         })
         .await?
     };
+    if let Some(cause) = &hooks.waits {
+        agents::ended(&app, &node_id);
+        log::warn!("agent {node_id} not started: {cause}");
+        return Err(AppError::SetupWaits(format!("{cause}.")));
+    }
     // Every CLI is asked: one that cannot carry a Fleet or a Manager says so, by its name (`agents::cli`).
     if role.reads_only()
         && let Err(cause) = fleet_tools(spec.agent, &hooks, agents::server_running(&app))
@@ -382,6 +387,14 @@ pub async fn pty_spawn(
             "the skills, MCP servers and plugins {what} could not be set: {cause}."
         )));
     }
+    // A Claude without its settings file has no delete question, and nothing would say so.
+    if let Err(cause) = guard_ready(spec.agent, &hooks, agents::server_running(&app)) {
+        agents::ended(&app, &node_id);
+        log::warn!("agent {node_id} not started: {cause}");
+        return Err(AppError::ToolsUnavailable(format!(
+            "its delete question could not be set up: {cause}."
+        )));
+    }
     let plan = match build_plan(&node_id, &spec, &which_locate, &hooks) {
         Ok(plan) => plan,
         Err(err) => {
@@ -395,6 +408,7 @@ pub async fn pty_spawn(
     let output_id = node_id.clone();
     let exit_app = app.clone();
     agents::started(&app, &node_id);
+    agents::went_without(&app, &node_id, &hooks.went_without);
     // A relaunch keeps what the terminal's screen still shows: the buffer starts
     // from the saved output, so its first save does not replace it (backlog R1).
     let relaunch = match app
@@ -711,6 +725,7 @@ mod tests {
             add_dirs: Vec::new(),
             fleet_type: None,
             decider: false,
+            under_chat: false,
         }
     }
 
@@ -775,8 +790,11 @@ mod tests {
         claude_spec.claude = Some(claude(ClaudeMode::New));
         for spec in [&custom, &claude_spec] {
             let line = line(spec, false);
-            for secret in ["hunter2", "--token", "do the thing", "a secret title"] {
-                assert!(!line.contains(secret), "{secret} reached the log: {line}");
+            for private in ["hunter2", "--token", "do the thing", "a secret title"] {
+                assert!(
+                    !line.contains(private),
+                    "something private reached the log: {line}"
+                );
             }
             assert!(!line.contains("/usr/local/bin"), "the shell's path: {line}");
         }

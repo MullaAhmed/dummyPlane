@@ -14,14 +14,31 @@ import { frameStyle, NODE_FRAME, TERMINAL_BODY } from "./frame";
 import { MinimizedCard } from "./MinimizedCard";
 import { MissingNode } from "./MissingNode";
 import { ResumeCard } from "./ResumeCard";
+import { UnheardCard } from "./UnheardCard";
 import { TerminalHeader } from "./TerminalHeader";
+import { useIsDocked } from "./dockedTerminal";
 import { useTerminalHost } from "./useTerminalHost";
 import { layoutTerminal, xtermOf } from "./registry";
 import { keepTerminalWheel } from "./terminalWheel";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
+import { WithoutBand } from "@/nodes/without/WithoutLine";
+import { ChatNode } from "./ChatNode";
 
 export function TerminalNode({ nodeId }: { nodeId: string }) {
+  const chat = useNodes((s) => terminalOf(s.nodes[nodeId])?.engine !== undefined);
+  // A chat run by the engine is drawn as its conversation: no xterm is made for it, so no PTY ever starts (`useTerminalHost`).
+  return chat ? <ChatTerminal nodeId={nodeId} /> : <XtermNode nodeId={nodeId} />;
+}
+
+function ChatTerminal({ nodeId }: { nodeId: string }) {
+  const payload = useNodes((s) => terminalOf(s.nodes[nodeId]));
+  const t = useMessages(nodesMessages).terminal;
+  return payload ? <ChatNode nodeId={nodeId} payload={payload} /> : <MissingNode text={t.notFound} />;
+}
+
+/** A terminal with its process: the xterm, its header and foot, its cards. */
+function XtermNode({ nodeId }: { nodeId: string }) {
   const payload = useNodes((s) => terminalOf(s.nodes[nodeId]));
   const status = useTerminalStatus(nodeId);
   const activity = useActivity(nodeId);
@@ -37,7 +54,9 @@ export function TerminalNode({ nodeId }: { nodeId: string }) {
   const entering = useEntrance(nodeId);
 
   // Minimized, its xterm stays mounted under the card, hidden (a hidden host is never laid out): its process goes on.
-  useTerminalHost(nodeId, hostRef, hasPayload);
+  // Shown under a chat, its one screen is there: mounted here again once it is let go.
+  const docked = useIsDocked(nodeId);
+  useTerminalHost(nodeId, hostRef, hasPayload && !docked);
 
   // Expanded again: its grid takes the size back once, a frame later, when the host has it.
   const wasMinimized = useRef(minimized);
@@ -94,8 +113,10 @@ export function TerminalNode({ nodeId }: { nodeId: string }) {
         <div ref={hostRef} className="relative h-full w-full overflow-hidden" />
         <ResumeCard nodeId={nodeId} payload={payload} status={status} left={activity?.left} />
         <BootCard nodeId={nodeId} agent={payload.agent} />
+        <UnheardCard nodeId={nodeId} className="absolute inset-x-3 top-3 z-10" />
       </div>
-      {/* Under the body, which gives up its height to it: the host's ResizeObserver fits the grid again. */}
+      {/* Under the body, which gives up its height to them: the host's ResizeObserver fits the grid again. */}
+      {!minimized && <WithoutBand payload={payload} running={status.state === "running"} />}
       {foot && !minimized && <AgentFoot nodeId={nodeId} payload={payload} status={status} activity={activity} />}
       <ArrivalFlash nodeId={nodeId} />
     </div>

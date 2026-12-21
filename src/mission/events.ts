@@ -1,10 +1,12 @@
 import { onceAwake } from "@/agents/finishedStop";
-import { dialogText, heldByDialog, holdFor, pendingDialog } from "@/agents/dialogs";
+import { dialogOnScreen, dialogText, heldByDialog, holdFor, pendingDialog } from "@/agents/dialogs";
 import { isLaunching } from "@/agents/spawnFamily";
 import { spawnedBy } from "@/agents/spawnTree";
 import { talk } from "@/agents/talkWires";
 import { messages } from "@/i18n";
 import { ptySendText } from "@/ipc/pty";
+import { chatLine, lineIds, type LineIds } from "@/engine/together/lines";
+import { isEngineNode } from "@/engine/nodes";
 import { agentMessages } from "@/mcp/messages";
 import { hasUnsentInput } from "@/nodes/terminal/draft";
 import { freshText, quietFor, typedAgo } from "@/nodes/terminal/registry";
@@ -15,7 +17,7 @@ import { isRunning, terminalStatusStore } from "@/store/terminalStatus";
 import { remoteBusy } from "@/agents/remoteControl";
 import { whenReady } from "./ready";
 import { isRestoring } from "./restore";
-import type { Member } from "./mission";
+import { oneLine, type Member } from "./mission";
 import { managedFleet, memberOf, missionOf, missionRunner } from "./store";
 
 /**
@@ -34,16 +36,21 @@ function followCard(fleetId: string, member: Member, how: "stopped" | "restarted
 }
 
 /** Lines waiting for their fleet to be free; a command (`sendCommand`) is typed as is, with no `[dummyPlane]` tag. */
-const queues = new Map<string, { line: string; typed?: () => void; command?: true }[]>();
+const queues = new Map<string, { line: string; typed?: () => void; command?: true; at: number; ids?: LineIds }[]>();
+/** The order lines were queued in, which one that did not arrive takes again. */
+let queued = 0;
 /** Fleets just (re)started whose CLI's prompt is not up yet (final review H2). */
 const starting = new Set<string>();
 
 /** A line waits this long after the user's last keystroke, whether or not a draft is left: a key is still on its way. */
 export const TYPING_PAUSE_MS = 4000;
 
-/** How often a line held back by the user's unsent text looks at it again: the Enter that sends it ends the wait. */
+/**
+ * How often a line held back by the user's unsent text, or by a dialog on the screen, looks again: the Enter that sends
+ * the text, or the answer, ends the wait.
+ */
 export const DRAFT_RECHECK_MS = 1000;
-/** The terminals with a look at their draft programmed: one timer each, however many lines wait. */
+/** The terminals with that look programmed: one timer each, however many lines wait. */
 const rechecking = new Set<string>();
 
 /** A fleet takes a line while its Claude's prompt is up and no dialog waits for the user. */
@@ -65,7 +72,8 @@ function flush(fleetId: string) {
   }
   // Text the user has written and not sent: a line typed now would be spliced into it and sent with it. It waits for
   // the Enter (or Ctrl+C) that ends the draft, however long that takes, up to the time the user leaves it (./draft.ts).
-  if (hasUnsentInput(fleetId)) {
+  // A dialog on its screen: the line would be the user's answer to it. It waits for the last of its parts.
+  if (hasUnsentInput(fleetId) || dialogOnScreen(fleetId)) {
     if (!rechecking.has(fleetId)) {
       rechecking.add(fleetId);
       setTimeout(() => {
@@ -82,13 +90,21 @@ function flush(fleetId: string) {
     return;
   }
   queues.delete(fleetId);
+  // A chat run by the engine has no PTY: its lines go to it as messages, and its CLI's commands (`/rename`) mean nothing there.
+  const chat = isEngineNode(fleetId);
   // ptySendText keeps a node's writes in order; Claude queues what comes while it works.
   for (const entry of queue) {
-    void ptySendText(fleetId, entry.command ? entry.line : `[dummyPlane] ${entry.line}`).then(
+    if (chat && entry.command) {
+      entry.typed?.();
+      continue;
+    }
+    const line = entry.command ? entry.line : `[dummyPlane] ${entry.line}`;
+    // A chat takes its lines one after another, each under ids kept for a next try.
+    void (chat ? chatLine(fleetId, line, (entry.ids ??= lineIds())) : ptySendText(fleetId, line)).then(
       () => entry.typed?.(),
       () => {
-        // Not typed (its session ended meanwhile): back in line for its next start.
-        queues.set(fleetId, [...(queues.get(fleetId) ?? []), entry]);
+        // Not typed (its session ended meanwhile): back in line, where it stood, for its next start.
+        queues.set(fleetId, [...(queues.get(fleetId) ?? []), entry].sort((a, b) => a.at - b.at));
       },
     );
   }
@@ -118,7 +134,7 @@ function awaitPrompt(fleetId: string) {
 
 /** Types `line` in the fleet's terminal, now or as soon as it is free; `typed` runs once it has been. */
 export function notify(fleetId: string, line: string, typed?: () => void) {
-  queues.set(fleetId, [...(queues.get(fleetId) ?? []), { line, typed }]);
+  queues.set(fleetId, [...(queues.get(fleetId) ?? []), { line, typed, at: queued++ }]);
   flush(fleetId);
 }
 
@@ -127,7 +143,7 @@ export function notify(fleetId: string, line: string, typed?: () => void) {
  * lines: it waits as they do for a dialog, a Remote Control flow or the user's typing, which it must not land in.
  */
 export function sendCommand(nodeId: string, command: string) {
-  queues.set(nodeId, [...(queues.get(nodeId) ?? []), { line: command, command: true }]);
+  queues.set(nodeId, [...(queues.get(nodeId) ?? []), { line: command, command: true, at: queued++ }]);
   flush(nodeId);
 }
 
@@ -180,7 +196,8 @@ export function installMissionEvents(): () => void {
       if (now.activity !== "waiting" || previous.activities[nodeId]?.activity === "waiting") continue;
       // A wait kept after a pick of one part of its dialog (`@/agents/dialogs` keepWaiting): its runner heard it already.
       if (now.kept) continue;
-      const what = dialogText(pendingDialog(nodeId));
+      // A chat has no screen to read: its waiting line says what it asks, in the agent's own words, on one line.
+      const what = isEngineNode(nodeId) ? now.message && oneLine(now.message) : dialogText(pendingDialog(nodeId));
       tellFleetOfManager(nodeId, (name) => lines().waiting(name, what));
       const found = memberOf(nodeId) ?? memberOf(nodeId, { evenUnsent: true });
       if (!found) {

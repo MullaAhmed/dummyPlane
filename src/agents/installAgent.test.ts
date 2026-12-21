@@ -159,12 +159,15 @@ describe("installAgent", () => {
     expect(launch).not.toHaveBeenCalled();
   });
 
-  it("says the same when the canvas has no workspace to take the agent", async () => {
+  it("says nothing when the person gave the launch up at the question on the project's setup", async () => {
     onTab("canvas");
     const options = await installedToast("claude");
+    launch.mockClear();
     launch.mockResolvedValue(null);
     options!.action!.onClick();
-    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Open a canvas first", expect.anything()));
+    await vi.waitFor(() => expect(launch).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("offers no launch for Ollama, which picks a model first", async () => {

@@ -8,6 +8,12 @@ import { canvasStore, EMPTY_VIEW } from "@/canvas/canvasStore";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { nodesStore } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
+import { agentActivityStore } from "@/store/agentActivity";
+import { projectsStore } from "@/store/projects";
+import { terminalStatusStore } from "@/store/terminalStatus";
+import { workspaceProjectsStore } from "@/store/workspaceProjects";
+import { workspacesStore } from "@/store/workspaces";
+import { elsewhereLinksStore } from "./elsewhere/links";
 import { linkAgents } from "./agentLinks";
 import { linkAgentToBoard } from "./boardLinks";
 import { linkAgentToItem } from "./itemLinks";
@@ -70,7 +76,7 @@ it("runs the other way from an agent's foot: a click on a fleet wires the agent 
     canvasStore.setState({ api: { getSceneElements: () => [atlas, batman] } as never, view: EMPTY_VIEW, frames: [], links: { atlas: { nodeIds: [], groupIds: [] } } });
     uiStore.setState({ linking: "batman" });
   });
-  expect(document.body.textContent).toContain("Click an agent, fleet or anything, or pick below");
+  expect(document.body.textContent).toContain("Click one, or pick below");
   const layer = host.ownerDocument.querySelector<HTMLElement>(".cursor-crosshair")!;
   // A click on the agent itself designates nothing from its end: it ends the mode without a wire.
   await act(async () => layer.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: batman.x + 10, clientY: batman.y + 10 })));
@@ -236,6 +242,7 @@ async function press(target: Element, key: string, init: KeyboardEventInit = {})
   return event;
 }
 
+const searchField = () => document.querySelector<HTMLInputElement>('[role="combobox"]');
 const listbox = () => document.querySelector<HTMLElement>('[role="listbox"]');
 const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
 const activeName = () => document.getElementById(listbox()!.getAttribute("aria-activedescendant") ?? "")?.textContent ?? null;
@@ -252,7 +259,7 @@ it("takes no focus and shows no list when nothing on the canvas can be linked", 
   expect(document.body.textContent).toContain("Click a group, agent or board, or pick below");
 });
 
-it("links two agents from the keyboard: the list takes the focus, the arrows and Tab walk the targets outlined on the canvas, Enter links (P1-9)", async () => {
+it("links two agents from the keyboard: the search takes the focus, the arrows and Tab walk the targets outlined on the canvas, Enter links (P1-9)", async () => {
   mockIPC(() => undefined);
   vi.mocked(linkFleet).mockClear();
   vi.mocked(linkAgents).mockClear();
@@ -271,33 +278,34 @@ it("links two agents from the keyboard: the list takes the focus, the arrows and
   });
   await act(async () => uiStore.setState({ linking: "batman" }));
 
-  // The list has the keyboard; the hint names it.
-  expect(document.activeElement).toBe(listbox());
+  // The search has the keyboard, and the arrows walk the list under it; the hint names the list.
+  expect(document.activeElement).toBe(searchField());
+  expect(searchField()!.getAttribute("aria-controls")).toBe(listbox()!.id);
   expect(document.getElementById(listbox()!.getAttribute("aria-labelledby")!)?.textContent).toContain("or pick below");
   // In the canvas's reading order; not the agent itself, not a plain shell.
-  expect(options().map((o) => o.textContent)).toEqual(["AtlasFleet", "CyborgAgent"]);
+  expect(options().map((o) => o.textContent)).toEqual(["AtlasFleet", "CyborgStopped"]);
   expect(listbox()!.hasAttribute("aria-activedescendant")).toBe(false);
   expect(outline()).toBeNull();
 
-  const down = await press(listbox()!, "ArrowDown");
+  const down = await press(searchField()!, "ArrowDown");
   expect(down.defaultPrevented).toBe(true);
   expect(activeName()).toBe("AtlasFleet");
   expect(options()[0].getAttribute("aria-selected")).toBe("true");
   // The target the keyboard is on is outlined on the canvas, as the pointer's is.
   expect(outline()).not.toBeNull();
-  await press(listbox()!, "ArrowDown");
-  expect(activeName()).toBe("CyborgAgent");
-  await press(listbox()!, "ArrowDown");
+  await press(searchField()!, "ArrowDown");
+  expect(activeName()).toBe("CyborgStopped");
+  await press(searchField()!, "ArrowDown");
   expect(activeName()).toBe("AtlasFleet");
-  await press(listbox()!, "ArrowUp");
-  expect(activeName()).toBe("CyborgAgent");
-  const tab = await press(listbox()!, "Tab");
+  await press(searchField()!, "ArrowUp");
+  expect(activeName()).toBe("CyborgStopped");
+  const tab = await press(searchField()!, "Tab");
   expect(tab.defaultPrevented).toBe(true);
   expect(activeName()).toBe("AtlasFleet");
-  await press(listbox()!, "Tab", { shiftKey: true });
-  expect(activeName()).toBe("CyborgAgent");
+  await press(searchField()!, "Tab", { shiftKey: true });
+  expect(activeName()).toBe("CyborgStopped");
 
-  await press(listbox()!, "Enter");
+  await press(searchField()!, "Enter");
   expect(linkAgents).toHaveBeenCalledWith("batman", "cyborg");
   expect(linkFleet).not.toHaveBeenCalled();
   expect(uiStore.getState().linking).toBeNull();
@@ -406,7 +414,7 @@ describe("Kanban boards in the link mode", () => {
     const batman = at("terminal", "batman", 400, 400);
     const tasks = board("tasks", 2400, 400);
     await show([batman, tasks], "batman");
-    expect(hint()).toContain("fleet or anything, or pick below");
+    expect(hint()).toContain("Click one, or pick below");
     expect(options().map((o) => o.textContent)).toEqual(["Kanban board · 2 cardsBoard"]);
     await click(tasks);
     expect(linkAgentToBoard).toHaveBeenCalledWith("batman", "tasks");
@@ -576,4 +584,111 @@ it("lists the targets beside the Link button that started the mode, following no
   await act(async () => uiStore.setState({ linking: null }));
   await act(async () => uiStore.setState({ linking: "chef" }));
   expect(document.querySelector<HTMLElement>("[data-link-targets]")!.style.left).toBe("50%");
+});
+
+describe("an agent's list past this canvas", () => {
+  const start = async () => {
+    await act(async () => {
+      uiStore.setState({ linking: null });
+      canvasStore.setState({ api: { getSceneElements: () => [at("terminal", "storm", 400, 400), at("terminal", "thor", 1600, 400)] } as never, view: EMPTY_VIEW, frames: [], links: {} });
+    });
+    await act(async () => uiStore.setState({ linking: "storm" }));
+  };
+  const create = (id: string, workspaceId: string, name: string, more: object = {}) =>
+    nodesStore.getState().create(id, { workspaceId, kind: "terminal", payload: { title: "", name, agent: "claude", cwd: "C:/code", shell: "default", command: "", ...more } });
+  const type = async (value: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(searchField()!, value);
+      searchField()!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const places = () => [...document.querySelectorAll("[data-link-place]")].map((p) => p.textContent);
+  const names = () => options().map((o) => o.textContent);
+
+  beforeEach(async () => {
+    mockIPC(() => null);
+    vi.mocked(linkAgents).mockClear();
+    vi.mocked(toastError).mockClear();
+    projectsStore.setState({ projects: [{ id: "web", name: "example-web" }, { id: "api", name: "example-api" }, { id: "docs", name: "example-docs" }] as never });
+    workspacesStore.setState({ projectId: "web", workspaces: [{ id: "t1", projectId: "web", name: "Main", kind: "canvas" }, { id: "t2", projectId: "web", name: "Review", kind: "canvas" }] as never });
+    workspaceProjectsStore.setState({ projectOf: { t1: "web", t2: "web", t3: "api", t4: "docs" } });
+    elsewhereLinksStore.setState({ links: [], loaded: true, gone: new Set() });
+    await create("storm", "t1", "Storm");
+    await create("thor", "t1", "Thor");
+    await create("rogue", "t2", "Rogue");
+    await create("loki", "t3", "Loki");
+    await create("hulk", "t3", "Hulk", { engine: { threadId: "t-hulk", model: "m" } });
+    // None of these can be linked to from here: at rest for good, not started, a shell, a Decider.
+    await create("wong", "t3", "Wong", { spawnedBy: "loki", lastReport: { status: "done", summary: "Done." } });
+    await create("drax", "t4", "Drax");
+    await create("sh", "t3", "Console", { agent: "shell" });
+    await create("fury", "t3", "Fury", { decider: true });
+    for (const id of ["storm", "thor", "rogue", "loki", "hulk", "wong", "sh", "fury"]) terminalStatusStore.getState().set(id, { state: "running" });
+    agentActivityStore.setState({ activities: { loki: { activity: "waiting", since: 1 }, thor: { activity: "idle", since: 1 }, rogue: { activity: "working", since: 1 }, hulk: { activity: "idle", since: 1 } } });
+  });
+  afterEach(() => agentActivityStore.setState({ activities: {} }));
+
+  it("lists this canvas's agents, then those of the other tabs and projects that take a message now, each with its state", async () => {
+    await start();
+    expect(names()).toEqual(["ThorReady", "RogueWorking", "LokiWaiting", "HulkReady"]);
+    expect(places()).toEqual(["Review", "example-api"]);
+    expect(listbox()!.textContent!.replace(/\s+/g, " ")).toMatch(/^HereThorReadyElsewhereReview/);
+  });
+
+  it("searches both by an agent's name or a project's, the first found taken by Enter: linked at once, with no wire", async () => {
+    await start();
+    await type("example-api");
+    expect(names()).toEqual(["LokiWaiting", "HulkReady"]);
+    await type("ro");
+    expect(names()).toEqual(["RogueWorking"]);
+    await type("nobody");
+    expect(names()).toEqual([]);
+    expect(listbox()!.textContent).toBe("No agent or project matches");
+    await type("loki");
+    await press(searchField()!, "Enter");
+    expect(linkAgents).not.toHaveBeenCalled();
+    expect(elsewhereLinksStore.getState().links.map((l) => l.ends.map((e) => e.nodeId))).toEqual([["storm", "loki"]]);
+    expect(uiStore.getState().linking).toBeNull();
+    // Picked again, it is marked, and nothing more is made.
+    await start();
+    await type("loki");
+    expect(names()).toEqual(["LokiLinked"]);
+    await press(searchField()!, "Enter");
+    expect(elsewhereLinksStore.getState().links).toHaveLength(1);
+  });
+
+  it("starts from a chat of the engine as from a terminal", async () => {
+    // Its own project's canvas is on screen, the others are elsewhere.
+    await act(async () => {
+      uiStore.setState({ linking: null });
+      canvasStore.setState({ api: { getSceneElements: () => [at("terminal", "hulk", 400, 400)] } as never, view: EMPTY_VIEW, frames: [], links: {} });
+      workspacesStore.setState({ projectId: "api", workspaces: [{ id: "t3", projectId: "api", name: "Main", kind: "canvas" }] as never });
+    });
+    await act(async () => uiStore.setState({ linking: "hulk" }));
+    expect(places()).toEqual(["example-web"]);
+    await type("storm");
+    await press(searchField()!, "Enter");
+    expect(elsewhereLinksStore.getState().links.map((l) => l.ends.map((e) => e.nodeId))).toEqual([["hulk", "storm"]]);
+  });
+
+  it("says when an agent elsewhere shows, with none there", async () => {
+    for (const id of ["rogue", "loki", "hulk"]) terminalStatusStore.getState().set(id, { state: "stopped" });
+    await start();
+    expect(names()).toEqual(["ThorReady"]);
+    expect(document.querySelector("[data-link-targets]")!.textContent).toContain("No agent runs in another tab or project: open one once, and its agents show here");
+  });
+
+  it("says when the link could not be made", async () => {
+    await start();
+    elsewhereLinksStore.setState({ loaded: false });
+    await type("loki");
+    await press(searchField()!, "Enter");
+    expect(toastError).toHaveBeenCalledWith("Could not link to Loki", { next: "Try again while it runs" });
+  });
+
+  it("stays on its canvas from a plain shell, a board or a Fleet: no search, nobody elsewhere", async () => {
+    await start();
+    await act(async () => uiStore.setState({ linking: "sh" }));
+    expect(searchField()).toBeNull();
+    expect(places()).toEqual([]);
+  });
 });

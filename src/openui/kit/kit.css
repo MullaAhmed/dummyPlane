@@ -398,6 +398,20 @@
   .dp-table-container .openui-table-cell.dp-table-lead:not(.dp-table-fit, .dp-table-host) {
     min-width: 132px;
   }
+  /* Narrower than its figures and Tags leave room for: the words wrap down to their longest one, the cells stand closer. */
+  [data-tight] .dp-table-container :is(.openui-table-head, .openui-table-cell) {
+    padding-inline: 8px;
+  }
+  [data-tight] .dp-table-container :is(.openui-table-head, .openui-table-cell):first-child {
+    padding-left: 0;
+  }
+  [data-tight] .dp-table-container :is(.openui-table-head, .openui-table-cell):last-child {
+    padding-right: 0;
+  }
+  [data-tight] .dp-table-container :is(.openui-table-head, .openui-table-cell):is(.dp-table-host, .dp-table-lead) {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
   /* A column folded under the lead: a line of the row, its column's name before it. */
   .dp-table-sub {
     display: block;
@@ -468,6 +482,8 @@
     padding-top: 10px;
     padding-bottom: 10px;
     font: var(--openui-text-body-default-heavy);
+    /* A button centres its words: a title of several lines starts each at the left, as a one-line title does. */
+    text-align: left;
   }
   .openui-accordion-clear .openui-accordion-item:last-child {
     border-bottom: 0;

@@ -1,8 +1,12 @@
 import { startsWithOwnId } from "@/agents/capabilities";
-import type { TerminalPayload } from "@/nodes/types";
+import type { ChatMode, TerminalPayload } from "@/nodes/types";
+import { withoutFields } from "@/nodes/wentWithout";
 
-/** A new agent copying another: same agent, folder and shell; its own name and conversation. */
-export function cloneTerminalPayload(source: TerminalPayload, name: string): TerminalPayload {
+/**
+ * A new agent copying another: same agent, folder and shell; its own name and conversation. `mode`: the one the chat
+ * copied runs in (`@/engine/chatMode`).
+ */
+export function cloneTerminalPayload(source: TerminalPayload, name: string, mode?: ChatMode): TerminalPayload {
   const copy: TerminalPayload = { ...source, name };
   delete copy.sessionId;
   // Its steps belong to the source's conversation.
@@ -20,6 +24,7 @@ export function cloneTerminalPayload(source: TerminalPayload, name: string): Ter
   delete copy.forCards;
   delete copy.task;
   delete copy.coordinator;
+  delete copy.coordinatorOff;
   // Autonomy is the user's switch for one agent; a copy of the Decider is no second Decider.
   delete copy.autonomous;
   delete copy.decider;
@@ -31,14 +36,22 @@ export function cloneTerminalPayload(source: TerminalPayload, name: string): Ter
   delete copy.expandedHeight;
   delete copy.expandedWidth;
   delete copy.lastReport;
+  delete copy.worksIn;
   // What its preset lacked is read again at its own launch.
   delete copy.presetMissing;
+  Object.assign(copy, withoutFields({}));
   // An install runs once, when asked for, and a copy starts by itself: it is a plain shell in the same folder.
   if (copy.oneShot) {
     copy.agent = "shell";
     copy.command = "";
     delete copy.oneShot;
   }
-  if (startsWithOwnId(copy.agent)) copy.sessionId = crypto.randomUUID();
+  // A copy of a chat is a new empty chat with the same model, effort and mode: its own thread and kit, and no CLI session id.
+  if (source.engine) {
+    const kept = mode ?? source.engine.mode;
+    const { model, effort } = source.engine;
+    copy.engine = { threadId: crypto.randomUUID(), model, ...(kept ? { mode: kept } : {}), ...(effort ? { effort } : {}) };
+  }
+  if (startsWithOwnId(copy.agent) && !copy.engine) copy.sessionId = crypto.randomUUID();
   return copy;
 }

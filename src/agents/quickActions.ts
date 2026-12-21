@@ -8,6 +8,7 @@ import { arriveLaunched } from "./arrivals";
 import { defaultAgent } from "./catalog";
 import { defaultLaunchOptions, launchAgent, type LaunchOptions } from "./launchAgent";
 import { launchFolderStore, pickFolder } from "./launchFolder";
+import { managerAgent } from "./manager";
 import { agentsMessages } from "./messages";
 import { addFleet } from "@/fleet/fleets";
 import { currentWorkArea } from "@/shell/lane";
@@ -28,6 +29,12 @@ export function launchAt(agent: AgentId, at?: Point, options: LaunchOptions = de
 /** "New console": the default agent. */
 export async function newConsole(at?: Point) {
   launchAt(defaultAgent(await loadedAgents()), at);
+}
+
+/** "Launch a Manager": the Default agent with its Manager switch on (`./manager.ts`). */
+export async function newManager(at?: Point) {
+  const agent = managerAgent(await loadedAgents());
+  if (agent) launchAt(agent, at, { ...defaultLaunchOptions(), manager: true });
 }
 
 /**

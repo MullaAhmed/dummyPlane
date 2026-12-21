@@ -1,0 +1,182 @@
+import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { ArrowUp, ChevronDown, Loader2, Paperclip, Square } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { readyToSend } from "@/engine/attachments";
+import { useMessages } from "@/i18n";
+import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
+import { MODEL_CHOICES, modelLabel } from "@/mission/router";
+import { HintedButton } from "@/shell/buttons";
+import { FileChips } from "./FileChips";
+import { chatMessages } from "./messages";
+import { ModeChoice } from "./ModeChoice";
+import type { ChatActions, ChatShown } from "./shown";
+
+/** The most the field grows to before it scrolls: a few lines, the conversation keeps the room. */
+const FIELD_MAX_PX = 160;
+
+type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "mode" | "nextMode" | "threadMode"> &
+  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "stop" | "setModel" | "setMode" | "leave"> & {
+    /** Leave is asked for above: sending a message denies it, as the agent cannot wait for both. */
+    denies: boolean;
+    /** The engine can be reached: while it cannot, the words are kept and nothing is sent. */
+    online: boolean;
+    /** The person removed the engine: the words are sent all the same, and ask for it again. */
+    removed?: boolean;
+    fieldRef?: RefObject<HTMLTextAreaElement | null>;
+  };
+
+/**
+ * The message field and what goes with it: the model, Stop while something works, Send. While the agent works Enter
+ * sends behind that work and Ctrl+Enter hands the words to it; both are buttons too once something is written.
+ */
+export function ChatComposer(props: Props) {
+  const { name, phase, draft, files, model, mode, nextMode, threadMode, denies, online, removed = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setMode, leave } = props;
+  const { field: t, files: f } = useMessages(chatMessages);
+  const picker = useRef<HTMLInputElement>(null);
+  const own = useRef<HTMLTextAreaElement>(null);
+  const fieldRef = props.fieldRef ?? own;
+  const works = phase === "running" || phase === "stopping";
+  const sent = readyToSend(files);
+  const waitsFor = "waitsFor" in sent ? f[sent.waitsFor] : null;
+  const ready = (online || removed) && waitsFor === null && (draft.trim() !== "" || files.length > 0);
+
+  useNativeKeyDown(fieldRef, (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Escape") {
+      fieldRef.current?.blur();
+      leave?.();
+    } else if (event.key === "Enter" && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      // With Ctrl or Meta it hands the words to the work under way; with none, it is no send.
+      const steers = event.ctrlKey || event.metaKey;
+      if (ready && (!steers || phase === "running")) send(steers ? { steer: true } : undefined);
+    }
+  });
+
+  useLayoutEffect(() => {
+    const field = fieldRef.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${Math.min(field.scrollHeight, FIELD_MAX_PX)}px`;
+  }, [draft, fieldRef]);
+
+  return (
+    <div className="flex min-w-0 flex-col rounded-lg border border-dp-line-strong bg-dp-field has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-dp-accent/70">
+      <FileChips files={files} remove={removeFile} retry={retryFile} />
+      <textarea
+        ref={fieldRef}
+        data-chat-field=""
+        rows={1}
+        value={draft}
+        aria-label={t.label(name)}
+        placeholder={t.placeholder(name)}
+        spellCheck
+        onChange={(event) => setDraft(event.target.value)}
+        onPaste={(event) => {
+          // A picture or files: attached, and not the canvas's to paste. Words are pasted as everywhere, and a pasted
+          // block is noted as not typed (`@/agents/typedWords`).
+          const pasted = [...event.clipboardData.files];
+          if (pasted.length === 0) return onPasted(event.clipboardData.getData("text/plain"));
+          event.preventDefault();
+          event.stopPropagation();
+          attach(pasted);
+        }}
+        className="min-h-9 w-full resize-none bg-transparent px-3 pt-2 pb-1 text-(length:--text-ui) leading-5 text-dp-text outline-none placeholder:text-dp-text-3"
+      />
+      {denies && ready && (
+        <p role="status" className="px-3 pb-1 text-xs text-dp-wait">
+          {t.denies}
+        </p>
+      )}
+      <div className="flex min-w-0 items-center gap-1.5 px-1.5 pb-1.5">
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          onChange={(event) => {
+            attach([...(event.target.files ?? [])]);
+            // The same file picked again is news again.
+            event.target.value = "";
+          }}
+        />
+        <HintedButton size="icon-xs" variant="ghost" aria-label={f.add} hint={f.add} hintSide="top" disabled={!online} className="text-dp-text-2" onClick={() => picker.current?.click()}>
+          <Paperclip />
+        </HintedButton>
+        {removed ? (
+          // Whole, on as many lines as it takes: it says what sending will do.
+          <span role="status" className="min-w-0 px-1.5 text-xs leading-4 text-dp-text-2">
+            {t.removed}
+          </span>
+        ) : online ? (
+          <>
+            <ModelChoice model={model} setModel={setModel} />
+            <ModeChoice mode={mode} next={nextMode} threadMode={threadMode} works={works} setMode={setMode} />
+          </>
+        ) : (
+          <span role="status" className="flex min-w-0 items-center gap-1.5 px-1.5 text-xs text-dp-text-2">
+            <Loader2 aria-hidden className="size-3.5 shrink-0 motion-safe:animate-spin" />
+            <span className="truncate">{t.reconnecting}</span>
+          </span>
+        )}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {phase === "running" && ready && (
+            <HintedButton size="sm" variant="ghost" hint={t.steerHint} hintSide="top" onClick={() => send({ steer: true })}>
+              {t.steer}
+            </HintedButton>
+          )}
+          {works && (
+            <Button type="button" size="sm" variant="outline" disabled={phase === "stopping" || !online} onClick={stop}>
+              {phase === "stopping" ? (
+                t.stopping
+              ) : (
+                <>
+                  <Square aria-hidden />
+                  {t.stop}
+                </>
+              )}
+            </Button>
+          )}
+          <HintedButton size="icon-sm" aria-label={works ? t.queue : t.send} hint={waitsFor ?? (works ? t.queue : t.send)} hintSide="top" disabled={!ready} onClick={() => send()}>
+            <ArrowUp />
+          </HintedButton>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** The model of the chat's next turns. */
+const ModelChoice = memo(function ModelChoice({ model, setModel }: { model: string; setModel: (model: string) => void }) {
+  const t = useMessages(chatMessages).field;
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  // On the canvas no key of a chat climbs past it, the menu's own opening keys included: they are heard here.
+  useNativeKeyDown(trigger, (event) => {
+    if (event.key !== "Enter" && event.key !== " " && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    setOpen(true);
+  });
+  const label = modelLabel(model);
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button ref={trigger} type="button" size="xs" variant="ghost" aria-label={`${t.model}: ${label}`} className="min-w-0 shrink text-dp-text-2">
+          <span className="truncate">{label}</span>
+          <ChevronDown aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side="top" className="min-w-44">
+        <DropdownMenuLabel>{t.modelHint}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={model} onValueChange={setModel}>
+          {MODEL_CHOICES.map((choice) => (
+            <DropdownMenuRadioItem key={choice.model} value={choice.model}>
+              {choice.modelLabel}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+});

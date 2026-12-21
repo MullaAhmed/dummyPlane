@@ -35,8 +35,9 @@ export const menusMessages = defineMessages({
     "terminal.model": "Default model",
     "group.speciality": "Speciality",
     "group.pantheon": "Pantheon",
+    "agent.manager": "Manager",
     "agent.install": "Install another agent…",
-    "agent.launch.shell": "Shell",
+    "agent.launch.shell": "dummyPlane terminal",
     "studio.markdown": "Markdown",
     "gear.theme": "Theme",
     "gear.autoArrange": "Auto-arrange",
@@ -60,7 +61,7 @@ export const menusMessages = defineMessages({
     /** A chip whose command is the one of the moment: the rule it follows, under its name. */
     rules: {
       "launch.default": (agent: string) => `Default agent · ${agent}`,
-      "launch.second": () => "Shell, or another agent when Shell is the default",
+      "launch.second": () => "Terminal, or another agent when Terminal is the default",
       "terminal.pauseResume": () => "Pause, or Resume while it is paused",
       "selection.grouping": () => "Group, Ungroup or Paste, by what is selected",
       "terminal.arrange": () => "Arranges its group, else the canvas",

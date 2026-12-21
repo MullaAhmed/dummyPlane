@@ -49,6 +49,21 @@ export const nodesMessages = defineMessages(
       hide: "Hide",
     },
     // Over a terminal whose CLI starts and whose prompt is not up yet (`./terminal/boot.ts`): what is typed waits for it.
+    // What is wrong with a Claude terminal's guard (`agents/unheard.rs`), on its card.
+    guard: {
+      hooksOff: {
+        title: "Your hooks run in this terminal",
+        what: "Your own settings turn hooks off. Here they stay on, so that a delete is still asked about: your own hooks run too.",
+      },
+      unheard: {
+        title: "The delete question does not work in this terminal",
+        what: "A delete here runs without asking. Close this terminal or restart it. If it says so again, look for hooks turned off in its settings.",
+      },
+      noAddon: {
+        title: "dummyPlane cannot ask you in this terminal",
+        what: "dummyPlane's own add-on did not load: where it would ask you, it refuses instead. Restart this terminal; if it says so again, update the agent's program.",
+      },
+    },
     boot: {
       title: (cli: string) => `Starting ${cli}`,
       hint: "What you type goes in once it is ready",
@@ -66,6 +81,9 @@ export const nodesMessages = defineMessages(
       coordinator: "Manager",
       /** Under the Edit tab's "Manager" switch: what it does. */
       managerNote: "Runs work through other agents, and never sleeps",
+      /** The toast after the user's words marked an agent, with `undo` as its button. */
+      madeManager: (name: string) => `${name} is now a Manager`,
+      undo: "Undo",
       // The preset a terminal started from, as a quiet fact at the header's end; its hint, with what the launch went without.
       presetFrom: (name: string) => `Started from the preset ${name}`,
       presetMissing: (name: string, missing: readonly string[]) => `Started from the preset ${name}, without ${missing.join(", ")}`,
@@ -94,6 +112,11 @@ export const nodesMessages = defineMessages(
       stopped: "Stopped",
       exited: stateWords.exited,
       stopFailed: (name: string) => `Could not stop ${name}`,
+    },
+    /** A node's card from afar (nodes/far). */
+    far: {
+      large: "A lot for one agent",
+      decider: "Decider",
     },
     minimized: {
       expand: "Expand",

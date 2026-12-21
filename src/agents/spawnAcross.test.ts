@@ -6,14 +6,15 @@ import { agentPresetsStore, type AgentPreset } from "@/agentPresets";
 import { DEFAULT_CLI_LEVELS, modelRouterStore } from "@/app/modelRouterSetting";
 import { subagentSettingsStore } from "@/app/subagentSettings";
 import { createNodeElement } from "@/canvas/nodeElement";
-import type { AgentInfo } from "@/ipc/pty";
+import { shellStore } from "@/engine/roster";
+import type { AgentInfo, Permission } from "@/ipc/pty";
 import type { InstalledExtras } from "@/ipc/subagentExtras";
 import { answer } from "@/mcp/router";
 import { NEW_MISSION } from "@/mission/mission";
 import { readLadders } from "@/mission/router";
 import { teamModel, teamRoute } from "@/mission/teamModel";
-import { fleetSession } from "@/nodes/terminal/launch";
-import type { TerminalPayload } from "@/nodes/types";
+import { buildSpawnSpec, fleetSession } from "@/nodes/terminal/launch";
+import type { ChatMode, TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
@@ -135,6 +136,76 @@ afterEach(() => {
 
 /** The payload the first sub-agent was opened with. */
 const opened = () => vi.mocked(addTerminal).mock.calls[0][1];
+
+describe("a chat's sub-agent a level sends to Codex", () => {
+  /** A chat in `mode`, opened from a preset that lets it edit and run commands, or none. */
+  async function addChat(mode: ChatMode, permission?: Permission) {
+    useLadders(EXTREME_TO_CODEX);
+    if (permission) usePreset({ ...KIT, permission });
+    await addAgent("ada", { engine: { threadId: "t-ada", model: "m", mode }, ...(permission ? { presetId: KIT.id } : {}) });
+  }
+  const KIT: AgentPreset = { id: "id-kit", name: "Kit", agent: "claude", model: null, effort: null, permission: null, skills: [], plugins: [], mcpServers: [], subagents: [], carriedMcpServers: [], instructions: "" };
+  const usePreset = (preset: AgentPreset) => agentPresetsStore.setState({ byProject: { p1: { presets: [preset], defaultId: null, subagentDefaultId: null } }, status: { p1: "ready" } });
+
+  it.each([
+    ["asks", "work", "ask"],
+    ["edits", "work", "edits"],
+    ["auto", "work", "edits"],
+    ["auto", "ask", "ask"],
+    // With no preset it would open as the user's own Codex settings say: full access, perhaps.
+    ["asks", undefined, "ask"],
+    ["auto", undefined, "edits"],
+  ] as const)("of a chat that %s, its preset giving %s, may do no more than: %s", async (mode, given, permission) => {
+    await addChat(mode, given);
+    const result = await spawn({ level: "extreme" }, "ada");
+    expect(result.isError, textOf(result)).toBeFalsy();
+    expect(opened()).toMatchObject({ agent: "codex", permission, underChat: true });
+    expect(buildSpawnSpec(opened(), "new").launch).toMatchObject({ permission, underChat: true });
+    expect(textOf(result).includes("never looser than the chat")).toBe(given === "work");
+  });
+
+  it("is held to the stricter mode the chat takes next", async () => {
+    await addChat("auto", "work");
+    nodesStore.getState().update("ada", { engine: { threadId: "t-ada", model: "m", mode: "auto", launched: true, next: "asks" } });
+    shellStore.setState({ shell: { ...shellStore.getState().shell, records: { "t-ada": { runtimeMode: "auto", interactionMode: "default" } } } });
+    await spawn({ level: "extreme" }, "ada");
+    expect(opened()).toMatchObject({ permission: "ask" });
+  });
+
+  it("is refused while the chat only plans, with nothing opened, listed or checked", async () => {
+    await addChat("plan");
+    const result = await spawn({ level: "extreme", skills: ["review"] }, "ada");
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("you are in plan mode");
+    expect(textOf(result)).toContain("Codex");
+    expect([...listings, ...checks]).toEqual([]);
+    expect(addTerminal).not.toHaveBeenCalled();
+    // On Claude it is a chat, which plans too.
+    expect((await spawn({ level: "low" }, "ada")).isError).toBeFalsy();
+    expect(opened()).toMatchObject({ agent: "claude", engine: { mode: "plan" } });
+  });
+
+  it("holds what it opens itself to the same, whatever preset that names", async () => {
+    await addChat("asks");
+    usePreset({ ...KIT, permission: "work" });
+    useLadders({ ...EXTREME_TO_CODEX, codex: { extreme: { agent: "claude", model: "opus" } } });
+    await spawn({ level: "extreme" }, "ada");
+    await spawn({ level: "extreme", task: "Check it" }, "child1");
+    const result = await call("child2", "spawn_agent", { task: "Read it again", preset: KIT.name });
+    expect(result.isError, textOf(result)).toBeFalsy();
+    const [, claude, last] = vi.mocked(addTerminal).mock.calls.map(([, payload]) => payload);
+    expect(claude).toMatchObject({ agent: "claude", permission: "ask", underChat: true });
+    expect(last).toMatchObject({ permission: "ask", underChat: true, presetId: KIT.id });
+  });
+
+  it("leaves a terminal's own sub-agents as they were", async () => {
+    useLadders(EXTREME_TO_CODEX);
+    await addAgent("thor", { permission: "work" });
+    await spawn({ level: "extreme" }, "thor");
+    expect(opened()).toMatchObject({ agent: "codex", permission: "work" });
+    expect(opened()).not.toHaveProperty("underChat");
+  });
+});
 
 describe("a level that sends the sub-agent to Codex", () => {
   it("1. opens it on Codex gpt-x, none of Claude's account, switches or folders carried, and the answer says whose choice that was", async () => {

@@ -1,9 +1,10 @@
 import { formatDuration } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/useNow";
 import type { TerminalReportStatus } from "@/nodes/types";
 import type { AgentActivity } from "@/store/agentActivity";
 import type { TerminalStatus } from "@/store/terminalStatus";
-import { pillActivity, pillOf, type Pill, type PillTone } from "./pill";
+import { pillActivity, pillOf, wordInk, type Pill, type PillTone } from "./pill";
 import { DOT_OF_TONE, StatusDot } from "./StatusDot";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
@@ -12,7 +13,7 @@ import { nodesMessages } from "@/nodes/messages";
 export const STATUS_TEXT = "flex shrink-0 items-center gap-2 dp-chrome-text text-dp-text-2 tabular-nums";
 
 /**
- * Where an agent stands: its status dot and a quiet word,
+ * Where an agent stands: its status dot and a quiet word (a wait and a failure in their colour, `wordInk`),
  * no pill around them. The tooltip tells how long it has been so.
  * `labelClassName` lets a narrow header take the word back to the screen
  * readers and the tooltip, the dot alone staying. `report` is the agent's last
@@ -54,7 +55,7 @@ export function StatusPill(props: {
   return (
     <span title={title} data-report={pill.report} className={STATUS_TEXT}>
       {dot && <StatusDot state={DOT_OF_TONE[pill.tone]} />}
-      <span className={labelClassName}>{pill.label}</span>
+      <span className={cn(wordInk(pill.tone), labelClassName)}>{pill.label}</span>
     </span>
   );
 }

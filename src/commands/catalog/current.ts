@@ -54,10 +54,17 @@ function groupOfCurrent(ctx: CommandContext): SceneGroup | null {
 function factsOf(ctx: CommandContext): AgentFacts | null {
   const payload = payloadOf(ctx);
   if (!payload || !ctx.terminalId) return null;
-  return { agent: payload.agent, running: isRunning(ctx.terminalId), activity: agentActivityStore.getState().activities[ctx.terminalId]?.activity };
+  return {
+    agent: payload.agent,
+    running: isRunning(ctx.terminalId),
+    activity: agentActivityStore.getState().activities[ctx.terminalId]?.activity,
+    ...(payload.engine ? { chat: true } : {}),
+  };
 }
 
 const hasTerminal = (ctx: CommandContext) => payloadOf(ctx) !== undefined;
+/** A terminal with a process and a screen of its own: a chat run by the engine has neither to restart, shrink or copy from. */
+const hasProcess = (ctx: CommandContext) => hasTerminal(ctx) && payloadOf(ctx)?.engine === undefined;
 /** The terminal's CLI takes its conversation up again by choice (./nodes/terminal/resumes.ts, from the capability table). */
 const resumable = (ctx: CommandContext) => {
   const payload = payloadOf(ctx);
@@ -71,11 +78,9 @@ const continuable = (ctx: CommandContext) => {
 /** Not a second restart while one is under way: it would kill the session the first is opening. */
 const whileRestarting = (ctx: CommandContext) => (ctx.terminalId && isRestarting(ctx.terminalId) ? catalog().reasons.restarting : null);
 /** A restart of the terminal in the given way, by hand. */
-function restartBy(ctx: CommandContext, mode: "resume" | "continue") {
-  const payload = payloadOf(ctx);
-  if (!payload || !ctx.terminalId) return;
+async function restartBy(ctx: CommandContext, mode: "resume" | "continue") {
   const id = ctx.terminalId;
-  restartByHand(id, () => relaunchTerminal(id, payload, mode));
+  if (id) await restartByHand(id, (payload) => relaunchTerminal(id, payload, mode));
 }
 const hasGroup = (ctx: CommandContext) => groupOfCurrent(ctx) !== null;
 /**
@@ -152,13 +157,11 @@ export const CURRENT: readonly Command[] = [
   command("terminal.relaunch", {
     section: terminalSection,
     icon: "restart",
-    available: hasTerminal,
+    available: hasProcess,
     disabled: whileRestarting,
     // A CLI that holds a conversation it can resume takes it up again, the others start anew. Not a second time while one is under way.
-    run: (ctx) => {
-      const payload = payloadOf(ctx);
-      if (!payload) return;
-      restartByHand(terminalId(ctx), () => relaunchTerminal(terminalId(ctx), payload, relaunchMode(payload)));
+    run: async (ctx) => {
+      await restartByHand(terminalId(ctx), (payload) => relaunchTerminal(terminalId(ctx), payload, relaunchMode(payload)));
     },
   }),
   // A session whose CLI resumes takes its conversation up again by choice: the ⋯ menu's three ways, each a command of its own.
@@ -174,10 +177,8 @@ export const CURRENT: readonly Command[] = [
     icon: "newSession",
     available: resumable,
     disabled: whileRestarting,
-    run: (ctx) => {
-      const payload = payloadOf(ctx);
-      if (!payload) return;
-      restartByHand(terminalId(ctx), () => {
+    run: async (ctx) => {
+      await restartByHand(terminalId(ctx), (payload) => {
         const fresh = newConversation(payload.agent);
         nodesStore.getState().update(terminalId(ctx), fresh);
         return relaunchTerminal(terminalId(ctx), { ...payload, ...fresh }, "new");
@@ -202,7 +203,7 @@ export const CURRENT: readonly Command[] = [
     section: terminalSection,
     icon: "stop",
     tone: "danger",
-    available: (ctx) => hasTerminal(ctx) && isRunning(terminalId(ctx)),
+    available: (ctx) => hasProcess(ctx) && isRunning(terminalId(ctx)),
     unavailable: () => catalog().reasons.notRunning,
     run: (ctx) => stopTerminal(terminalId(ctx)),
   }),
@@ -231,7 +232,7 @@ export const CURRENT: readonly Command[] = [
   command("terminal.minimize", {
     section: terminalSection,
     icon: "minimize",
-    available: (ctx) => payloadOf(ctx)?.minimized !== true && hasTerminal(ctx),
+    available: (ctx) => payloadOf(ctx)?.minimized !== true && hasProcess(ctx),
     run: (ctx) => {
       minimizeTerminal(terminalId(ctx));
     },
@@ -270,15 +271,22 @@ export const CURRENT: readonly Command[] = [
   }),
   command("terminal.copy", {
     section: terminalSection,
-    available: hasTerminal,
+    available: hasProcess,
     disabled: (ctx) => (terminalSelection(terminalId(ctx)) ? null : catalog().reasons.noSelection),
     run: async (ctx) => {
       await navigator.clipboard.writeText(terminalSelection(terminalId(ctx)));
     },
   }),
+  // Into the message being written in the chat picked, as a file: nothing is sent.
+  command("terminal.addToChat", {
+    section: terminalSection,
+    available: hasProcess,
+    disabled: (ctx) => (terminalSelection(terminalId(ctx)) ? null : catalog().reasons.noSelection),
+    run: (ctx) => requestUi({ kind: "addToChat", text: terminalSelection(terminalId(ctx)), at: windowPointOf(ctx) }),
+  }),
   command("terminal.paste", {
     section: terminalSection,
-    available: hasTerminal,
+    available: hasProcess,
     run: async (ctx) => {
       const data = await readClipboard();
       // An image (and no text) goes in as Ctrl+V sends it: saved, its path pasted (imagePaste.ts).

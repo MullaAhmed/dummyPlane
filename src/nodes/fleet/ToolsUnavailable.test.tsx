@@ -6,6 +6,8 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { openLogDir } from "@/app/logs";
 import { liveControlAt } from "@/canvas/liveControls";
 import { relaunchTerminal } from "@/nodes/terminal/registry";
+import { answerStartsWith, type StartAnswer, type StartPlace } from "@/agents/startQuestion";
+import { workspacesStore } from "@/store/workspaces";
 import { nodesStore } from "@/store/nodes";
 import { blend, contrast } from "@/theme/colorMath";
 import { cssBlock, readSource } from "@/theme/cssBlocks";
@@ -34,6 +36,25 @@ it("says why the fleet did not start, and retries it", async () => {
   await act(async () => button("Open the logs folder").click());
   expect(openLogDir).toHaveBeenCalled();
   await act(async () => root.unmount());
+});
+
+it("asks first on 'Try again', and starts nothing when the person gives up", async () => {
+  mockIPC(() => undefined);
+  vi.mocked(relaunchTerminal).mockClear();
+  const session = { title: "Fleet", name: "Fleet", agent: "claude" as const, cwd: "C:/example-project", shell: "default" as const, command: "", role: "orchestrator" as const };
+  await nodesStore.getState().create("o2", { workspaceId: "w", kind: "fleet", payload: { name: "Fleet", session } });
+  workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w", projectId: "p1" }] as never });
+  const asked = vi.fn((_place: StartPlace) => Promise.resolve<StartAnswer>("cancelled"));
+  answerStartsWith(asked);
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => root.render(<ToolsUnavailable nodeId="o2" message="x" />));
+  await act(async () => [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Try again")!.click());
+  expect(asked).toHaveBeenCalledOnce();
+  expect(relaunchTerminal).not.toHaveBeenCalled();
+  answerStartsWith(null);
+  workspacesStore.setState({ projectId: null, workspaces: [] });
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
 });
 
 it("takes the first press on a Fleet that is not the active node: its buttons are the node's live controls", async () => {

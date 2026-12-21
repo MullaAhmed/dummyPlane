@@ -16,7 +16,7 @@ import { TerminalNode } from "./TerminalNode";
 import { tabTo } from "@/components/ui/tabTo";
 import { usageStore } from "@/usage/usageStore";
 import type { SessionUsage } from "@/usage/usage";
-import { forgetWorktrees } from "./worktree";
+import { forgetWorktrees, keepWorkplace } from "./worktree";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("./useTerminalHost", () => ({ useTerminalHost: () => undefined }));
@@ -320,6 +320,34 @@ describe("the worktree an agent works in", () => {
     await act(async () => undefined);
     expect(statusLine().querySelector("[data-worktree]")!.textContent).toBe("Worktree auth");
     expect(asked).toEqual(["C:/code", "C:/code/.claude/worktrees/auth"]);
+  });
+
+  // The user, 2026-11-29: "agents need to show what worktree they are working in". Regression: since worktrees stand
+  // outside the project's folder, Claude's status line names the project's after every command, and so did the foot.
+  it("names the worktree its calls say it works in, though its shell is back in the project, until its work is there again", async () => {
+    const auth = { root: "C:/code.worktrees/auth", branch: "fix/auth", linked: true };
+    answering({ "C:/code": { root: "C:/code", branch: "main", linked: false }, "C:/code.worktrees/auth": auth });
+    terminalStatusStore.setState({ statuses: { batman: { state: "running" } } });
+    usageStore.setState({ sessions: { s1: { ...reported, cwd: "C:/code" } } });
+    await show({ ...batman, sessionId: "s1" });
+    await act(async () => undefined);
+    const fact = () => statusLine().querySelector<HTMLElement>("[data-worktree]")!;
+    expect(fact().textContent).toBe("Worktree code (main)");
+    await act(async () => keepWorkplace({ nodeId: "batman", folder: "C:/code.worktrees/auth", sessionId: "s1" }));
+    expect(fact().textContent).toBe("Worktree auth (fix/auth)");
+    expect(fact().title).toBe("Worktree C:/code.worktrees/auth · branch fix/auth");
+    // Its next status line says the project again: the worktree stays.
+    await act(async () => usageStore.setState({ sessions: { s1: { ...reported, cwd: "C:/code", at: reported.at + 1 } } }));
+    expect(fact().textContent).toBe("Worktree auth (fix/auth)");
+    await act(async () => keepWorkplace({ nodeId: "batman", folder: "C:/code", sessionId: "s1" }));
+    expect(fact().textContent).toBe("Worktree code (main)");
+  });
+
+  it("goes back to its folder's once the worktree it worked in is removed", async () => {
+    answering({ "C:/code": { root: "C:/code", branch: "main", linked: false } });
+    await show({ ...batman, sessionId: "s1", worksIn: { folder: "C:/code.worktrees/auth", sessionId: "s1" } });
+    await act(async () => undefined);
+    expect(statusLine().querySelector("[data-worktree]")!.textContent).toBe("Worktree code (main)");
   });
 
   it("stays on screen while the agent moves within its worktree, no blink at each cd", async () => {

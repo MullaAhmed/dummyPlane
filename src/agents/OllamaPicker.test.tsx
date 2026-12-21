@@ -52,6 +52,18 @@ it("keeps listing the installed models and picks one", async () => {
   expect(onPull).not.toHaveBeenCalled();
 });
 
+it("cuts a long model's name in its row, whole in its title, and never widens for it", async () => {
+  const long = "registry.example.test/library/a-very-long-model-name:32b-instruct-q4_K_M";
+  models = [long];
+  await render();
+  const name = host.querySelector<HTMLElement>("[data-model] span")!;
+  expect(name.className).toContain("truncate");
+  expect(name.title).toBe(long);
+  // Radix's viewport lays its content as a table, as wide as its longest line: ours is a block.
+  expect(host.querySelector('[data-slot="scroll-area-viewport"]')!.className).toContain("[&>div]:block!");
+  expect(host.firstElementChild!.className).toContain("grid-cols-[minmax(0,1fr)]");
+});
+
 it("points to the download below when no model is installed", async () => {
   await render();
   expect(host.textContent).toContain("No model installed");

@@ -47,13 +47,14 @@ import { isRunning, useTerminalStatus } from "@/store/terminalStatus";
 import { formatTokens } from "@/usage/usage";
 import { useNodeSession } from "@/usage/usageStore";
 import { AutonomousRow, offersAutonomy } from "@/autonomy/AutonomousRow";
-import { ManagerRow, offersManager } from "@/agents/ManagerRow";
+import { offersManager } from "@/agents/manager";
+import { ManagerRow } from "@/agents/ManagerRow";
 import { Hint } from "@/shell/buttons";
 import { CommandIconButton } from "@/menus/CommandIconButton";
 import type { CommandContext } from "@/commands/command";
 import { CODEX_KINDS, CodexExtensionList, useInstalledExtras } from "./CodexExtras";
 import { ExtensionList, folderName, useClaudeExtensions, useClaudeFolder, type ExtensionKind } from "./ExtensionList";
-import { adoptLiveFolder, announceFolderMove, restartTerminal } from "./folderMove";
+import { adoptLiveFolder, announceFolderMove, restartTerminalByHand } from "./folderMove";
 import { accountChange, flushLaunchRestart, keepStartedLaunch, launchEdited, restartNow, useRestartLine } from "./launchRestart";
 import { canvasMessages } from "./messages";
 import { NotOnFold } from "./NotOnFold";
@@ -330,7 +331,7 @@ function General({
     terminalId: fleet ? null : nodeId,
     fleetId: fleet ? nodeId : null,
   };
-  const restart = () => restartTerminal(nodeId);
+  const restart = () => void restartTerminalByHand(nodeId);
   const restartLine = useRestartLine(nodeId, t.launchChanged);
   const account = session?.accountId && profiles.some((p) => p.id === session.accountId) ? session.accountId : NONE;
 

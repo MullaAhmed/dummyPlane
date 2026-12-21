@@ -96,7 +96,7 @@ const installOf = (id: string) => installButtons().find((b) => b.dataset.install
 const installRow = () => document.body.querySelector<HTMLButtonElement>("[data-install-list]");
 const openInstalls = () => act(async () => installRow()!.click());
 /** The agents' rows with Claude alone installed: the Default agent, Custom last, then the one row that leads to the rest. */
-const ROWS = ["claude", "custom", "install"];
+const ROWS = ["claude", "custom", "manager", "install"];
 
 it("lists the installed agents and one row, Install another agent…, that opens the others with their Install", async () => {
   await openMenu();
@@ -540,12 +540,38 @@ describe("the keyboard follows the menu's views (WCAG 2.4.3)", () => {
   });
 });
 
+const managerRow = () => document.body.querySelector<HTMLButtonElement>("[data-manager-pick]")!;
+
+it("adds a Manager: the Default agent, placed with its Manager switch on", async () => {
+  agents = only("claude", "codex");
+  defaultAgentStore.setState({ choice: "codex", last: null });
+  await openMenu();
+  expect(managerRow().textContent).toBe("ManagerCodex, runs other agents");
+  await act(async () => managerRow().click());
+  expect(placing()).toEqual({ agent: "codex", options: expect.objectContaining({ manager: true }) });
+  // The mark belongs to that one launch: the next agent is an ordinary one.
+  await act(async () => uiStore.getState().setPlacing(null));
+  await act(async () => host.querySelector("button")!.click());
+  await act(async () => document.body.querySelector<HTMLButtonElement>('[data-agent-pick="claude"]')!.click());
+  expect((placing() as { options: object }).options).not.toHaveProperty("manager");
+  defaultAgentStore.setState({ choice: "last", last: null });
+});
+
+it("greys the Manager, saying why, when the Default agent can run no sub-agent", async () => {
+  agents = only("aider");
+  await openMenu();
+  await act(async () => agentsStore.setState({ agents, loaded: true }));
+  expect(managerRow().disabled).toBe(true);
+  expect(managerRow().textContent).toContain("Needs a default agent that runs sub-agents");
+});
+
 /** The menu's sections and rows, in the order the keyboard and the eye meet them. */
 const menuOrder = () =>
   [...document.body.querySelectorAll<HTMLElement>('[data-slot="popover-content"] [data-section], [data-slot="popover-content"] button')].flatMap((el) => {
     if (el.dataset.section) return [`§${el.textContent}`];
     if (el.dataset.agentPick) return [el.dataset.agentPick];
     if (el.dataset.installList !== undefined) return ["install"];
+    if (el.dataset.managerPick !== undefined) return ["manager"];
     if (el.dataset.install || el.dataset.launchOptions !== undefined) return [];
     const text = el.textContent ?? "";
     return ["Fleet", "Kanban", "Markdown"].filter((name) => text.startsWith(name));
@@ -582,8 +608,8 @@ it("takes the keyboard on the first usable agent, and Tab follows the sections",
   const tabbable = [...content.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")].map((b) => b.textContent ?? "");
   const at = (text: string) => tabbable.findIndex((label) => label.startsWith(text));
   expect(at("Change…")).toBe(0);
-  expect([at("Claude"), at("Shell"), at("Fleet"), at("Kanban"), at("Markdown"), at("Options")]).toEqual(
-    [at("Claude"), at("Shell"), at("Fleet"), at("Kanban"), at("Markdown"), at("Options")].sort((a, b) => a - b),
+  expect([at("Claude"), at("dummyPlane terminal"), at("Fleet"), at("Kanban"), at("Markdown"), at("Options")]).toEqual(
+    [at("Claude"), at("dummyPlane terminal"), at("Fleet"), at("Kanban"), at("Markdown"), at("Options")].sort((a, b) => a - b),
   );
   expect(at("Claude")).toBeGreaterThan(at("Change…"));
   expect(at("Options")).toBe(tabbable.length - 1);
@@ -612,7 +638,7 @@ describe("Shell, the Terminals section's one row", () => {
     const section = document.body.querySelector('[data-section="terminals"]')!.parentElement!;
     expect([...section.querySelectorAll("button")]).toEqual([shellRow()]);
     expect(button("New console")).toBeUndefined();
-    expect(shellRow().textContent).toBe("ShellPowerShell, Command Prompt, Git Bash, WSL");
+    expect(shellRow().textContent).toBe("dummyPlane terminalPowerShell, Command Prompt, Git Bash, WSL");
   });
 
   it("asks which shell, and places a Shell terminal in the one picked", async () => {
@@ -768,8 +794,8 @@ it("lists the Default agent first, then the other installed CLIs by name, with t
   const picks = [...document.body.querySelectorAll<HTMLElement>("[data-agent-pick]")].map((el) => el.dataset.agentPick);
   expect(picks).toEqual(["claude", "codex", "gemini", "custom", "shell"]);
   expect(document.body.querySelector("[data-not-installed-heading]")).toBeNull();
-  // The row follows the last agent that launches, Custom, and names what it holds.
-  expect(installRow()!.previousElementSibling?.querySelector("[data-agent-pick]")?.getAttribute("data-agent-pick")).toBe("custom");
+  // The row follows the last agent that launches, Custom, and the Manager's; it names what it holds.
+  expect(menuOrder().slice(1, 7)).toEqual(["claude", "codex", "gemini", "custom", "manager", "install"]);
   expect(installRow()!.textContent).toContain("Aider, Cursor (legacy CLI), Grok Build, OpenCode, Qwen Code, Ollama");
   await openInstalls();
   expect(installButtons().map((b) => b.dataset.install)).toEqual(["aider", "cursor", "grok", "opencode", "qwen", "ollama"]);

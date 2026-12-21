@@ -14,6 +14,8 @@ import { checkSubagentExtras, EXTRA_KINDS, readSubagentExtras, subagentExtras, t
 import { agentMessages } from "@/mcp/messages";
 import { outLevel } from "@/mcp/protocol";
 import { duplicateWork } from "@/mission/activeWork";
+import { ceilingOf } from "@/engine/chatMode";
+import { chatChild, deliverChat, holdUnderChat, mostUnderChat } from "@/engine/together/spawnChat";
 import { notify } from "@/mission/events";
 import { oneLine } from "@/mission/mission";
 import { missionFolder } from "@/mission/folder";
@@ -551,6 +553,10 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   const routed: SpawnModel = presetModel ? { agent: child.agent } : spawnModel(parentId, child.agent, { model, level }, { fixed: Boolean(preset), canRun: canRunHere, listed: listedIn(parent.cwd) });
   if (routed.needsLevel) return refuse(t().levelNotModel(routed.needsLevel, ladderText("claude")));
   const across = routed.agent !== child.agent;
+  const boss = terminalOf(record)?.engine;
+  // Another CLI has no plan mode to be held to: a chat that only plans would act through it.
+  const plansOnly = () => Boolean(boss) && routed.agent !== "claude" && ceilingOf(parentId) === "plan";
+  if (plansOnly()) return refuse(t().chatPlanElsewhere(AGENTS[routed.agent].label));
   // Its skills, MCP servers and plugins, as picked: checked before the scene is read, nothing opens on a refusal. Picked for
   // its spawner's sub-agents' CLI: on another, what that one lacks is left out (`extrasAcross`).
   const crossed = across ? await extrasAcross(parent, routed.agent, extras, outLevel(routed.level ?? "moyen"), left()) : undefined;
@@ -575,6 +581,7 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   const name = await nameForNewAgent(workspaceId, group?.group.pantheon ?? familyPantheon);
   // The last moment to refuse: past it, its caller has been told it did not open.
   if (left() <= 0) return refuse(t().queuedTooLong);
+  if (plansOnly()) return refuse(t().chatPlanElsewhere(AGENTS[routed.agent].label));
   // Right of the parent, NODE_GAP apart; addTerminal then moves it clear of any neighbour.
   const center = { x: element.x + element.width * 1.5 + NODE_GAP, y: element.y + element.height / 2 };
   const payload = withExtras(childPayload(parent, parentId, name, titleOf(args.title, task), undefined, task, inherited, routed.agent), picked);
@@ -597,6 +604,11 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   // Named but declared by nobody: the call goes through and says the link was not made.
   const stepNote = !carried && typeof args.step === "string" && args.step.trim() ? t().stepUnknown(args.step.trim()) : "";
   if (routed.model) payload.model = routed.model;
+  // A chat's sub-agent is a chat too; one a level sent to another CLI opens that CLI's terminal, as for a terminal.
+  const chat = boss && routed.agent === "claude" ? chatChild(payload, ceilingOf(parentId), routed.model ?? presetModel, preset) : undefined;
+  // A terminal opened under a chat does no more unasked than the chat may, whatever its preset or its parent's gives it.
+  const most = chat ? undefined : mostUnderChat(parent, ceilingOf(parentId));
+  const held = most && holdUnderChat(payload, most, preset?.permission ?? inherited);
   // One write, one undo step: a Ctrl+Z takes the sub-agent, its spawn wire and the group made for its family back
   // together, its parent loose again. The family's group is made from the scene as it is once the sub-agent's node
   // exists (something may now stand in its way: the sub-agent then opens beside its parent). Nothing selected,
@@ -640,17 +652,19 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   // So does what a sub-agent the router put on a costly model is told of it (`costlyBrief`).
   const spawner = parent.name || "your parent agent";
   const lead = manager ? t().managerBrief(spawner, Boolean(chosen?.repo)) : costlyBrief(parentId, routed);
-  void deliver(parentId, childId, name, t().brief(spawner, `${lead}${task}`));
+  void (chat ? deliverChat : deliver)(parentId, childId, name, t().brief(spawner, `${lead}${task}`));
   const note = modelNote(parentId, child.agent, routed);
   const loweredNote = lowered && kind ? t().levelLowered(outLevel(lowered), outLevel(level!), kind) : undefined;
   // What its spawner gave that the preset's own model made moot: a level, a model named by hand.
   const unused = [rated ? `your level (${outLevel(rated)})` : "", model ? `the model you named (${model})` : ""].filter(Boolean).join(" and ");
   const presetNotes = preset ? [t().presetGets(preset.name, Boolean(chosen?.fromDefault)), presetModel && unused ? t().presetModelWins(unused) : ""] : [];
-  const after = [loweredNote, note.after, crossed?.note, extrasNote(payload.extras), ...presetNotes].filter(Boolean).join(" ") || undefined;
+  const gets = [chat ? t().chatMode(chat.mode, chat.lowered) : "", extrasNote(payload.extras), chat && picked.mcpServers !== undefined ? t().chatServers : "", ...presetNotes, boss && !chat ? t().chatElsewhere(AGENTS[payload.agent].label) : "", held ? t().heldUnderChat(held.permission, held.lowered) : ""];
+  const after = [loweredNote, note.after, crossed?.note, ...gets].filter(Boolean).join(" ") || undefined;
   // On another agent than its spawner's, the answer says which: "on Codex gpt-5.6-sol", or "on Codex's own default model".
   const runsOn = presetModel ? modelLabel(presetModel) : across ? runsAcross(routed) : routed.model && modelLabel(routed.model);
   const why = presetModel && preset ? t().presetModel(preset.name) : note.why;
-  return { text: [t().spawned(name, runsOn, { ...note, why, after }, AGENTS[payload.agent].label), stepNote, cardNote].filter(Boolean).join(" ") };
+  const told = chat ? t().chatSpawned(name, modelLabel(payload.engine!.model), { why: note.why, after }) : t().spawned(name, runsOn, { ...note, why, after }, AGENTS[payload.agent].label);
+  return { text: [told, stepNote, cardNote].filter(Boolean).join(" ") };
 }
 
 /**

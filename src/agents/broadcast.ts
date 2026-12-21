@@ -5,12 +5,15 @@ import { signalWire } from "@/canvas/wireActivity";
 import { messages } from "@/i18n";
 import type { Activity } from "@/ipc/activity";
 import { ptyInterrupt, ptySendText, type AgentId } from "@/ipc/pty";
+import { sendChatLine } from "@/engine/chatSession";
+import { isEngineNode } from "@/engine/nodes";
 import { afterBoot } from "@/nodes/terminal/boot";
 import { ATTACHES_PASTED_IMAGES } from "@/nodes/terminal/imagePaste";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { statusOf, terminalStatusStore } from "@/store/terminalStatus";
 import { AGENTS } from "./catalog";
+import { heardFromCommandBar } from "./manager";
 import { agentsMessages } from "./messages";
 import { isSlashCommand, spelledFor, takesCommands } from "./slashCommands";
 
@@ -57,16 +60,18 @@ export interface AgentFacts {
   agent: AgentId;
   running: boolean;
   activity: Activity | undefined;
+  /** A chat run by the engine (`@/engine`): it has no PTY to interrupt or type "continue" into, so it is never paused or resumed. */
+  chat?: boolean;
 }
 
-/** A running agent at work, other than a plain shell. */
+/** A running agent at work, other than a plain shell or a chat. */
 export function canPause(facts: AgentFacts): boolean {
-  return facts.running && facts.agent !== "shell" && facts.activity === "working";
+  return facts.running && !facts.chat && facts.agent !== "shell" && facts.activity === "working";
 }
 
 /** A running agent that is idle, other than a plain shell. */
 export function canResume(facts: AgentFacts): boolean {
-  return facts.running && facts.agent !== "shell" && (facts.activity ?? "idle") === "idle";
+  return facts.running && !facts.chat && facts.agent !== "shell" && (facts.activity ?? "idle") === "idle";
 }
 
 /** The session a command is typed into: a terminal's own, or a Fleet's (`@Fleet` in the command bar). */
@@ -77,6 +82,7 @@ function factsOf(id: string): AgentFacts | null {
     agent: payload.agent,
     running: statusOf(id).state === "running",
     activity: agentActivityStore.getState().activities[id]?.activity,
+    ...(payload.engine ? { chat: true } : {}),
   };
 }
 
@@ -97,12 +103,14 @@ function nameOf(id: string): string {
  * message carries, go with it (`typeInto`). One whose CLI still starts gets it
  * once its prompt is up (`afterBoot`): typed now, it would be lost in its shell;
  * one whose CLI asks a question first waits for the user, as an agent waiting does.
+ * `unattended`: nobody pressed, a loop's turn came, so that a chat asks nothing before it (`engine/undecided.ts`).
  */
 export async function sendToAgents(
   ids: readonly string[],
   text: string,
   onSent?: (id: string) => void,
   images: readonly string[] = [],
+  { unattended = false } = {},
 ): Promise<{ sent: number; skipped: string[]; waiting: string[]; unsuited: string[]; without: string[]; starting: string[] }> {
   const waiting: string[] = [];
   const unsuited: string[] = [];
@@ -127,7 +135,8 @@ export async function sendToAgents(
         return null;
       }
       if (!facts.running) return nameOf(id);
-      if (command && !takesCommands(facts.agent)) {
+      // A chat takes words, not its CLI's commands: the engine runs no command line for it.
+      if (command && (facts.chat || !takesCommands(facts.agent))) {
         unsuited.push(nameOf(id));
         return null;
       }
@@ -142,7 +151,7 @@ export async function sendToAgents(
         return null;
       }
       try {
-        await typeInto(id, facts.agent, line, images);
+        await typeInto(id, facts.agent, line, images, unattended);
         onSent?.(id);
         return true;
       } catch {
@@ -166,7 +175,12 @@ export async function sendToAgents(
  * before the text, as the field once sent them, for it to read. A plain shell gets the text alone: a path the
  * field never showed would run before the command, and open the image.
  */
-function typeInto(id: string, agent: AgentId, text: string, images: readonly string[]): Promise<void> {
+function typeInto(id: string, agent: AgentId, text: string, images: readonly string[], unattended: boolean): Promise<void> {
+  // A chat gets it as a message of the person's, the images' paths written before it for the agent to read.
+  if (isEngineNode(id)) {
+    const words = [...images, text].join(" ");
+    return unattended ? sendChatLine(id, words, { unattended }) : sendChatLine(id, words);
+  }
   if (images.length === 0 || agent === "shell") return ptySendText(id, text);
   if (ATTACHES_PASTED_IMAGES.has(agent)) return ptySendText(id, text, images);
   return ptySendText(id, [...images, text].join(" "));
@@ -269,7 +283,14 @@ export function resumedText(count: number): string {
  */
 export async function sendCommand(ids: readonly string[], text: string, images: readonly string[] = []): Promise<number> {
   // The wires reaching the agents show the command going down them.
-  const { sent, skipped, waiting, unsuited, without, starting } = await sendToAgents(ids, text, (id) => signalWire(id, "toAgent"), images);
+  const reached: string[] = [];
+  const onSent = (id: string) => {
+    reached.push(id);
+    signalWire(id, "toAgent");
+  };
+  const { sent, skipped, waiting, unsuited, without, starting } = await sendToAgents(ids, text, onSent, images);
+  // "You are the manager", sent from the bar, marks who got it (`./manager.ts`).
+  heardFromCommandBar(reached, text);
   const word = /^\s*(\/[\w-]+)/.exec(text)?.[1] ?? text;
   for (const warning of [skippedText(skipped), startingText(starting), waitingText(waiting), unsuitedText(unsuited), withoutText(word, without)]) {
     if (warning) toast.warning(warning.title, { description: warning.description });

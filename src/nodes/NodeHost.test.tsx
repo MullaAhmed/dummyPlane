@@ -7,14 +7,18 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { NodeHost } from "./NodeHost";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
+const drawn = vi.hoisted(() => vi.fn());
 // A terminal's header button and its xterm field: two stops of the Tab order.
 vi.mock("./terminal/TerminalNode", () => ({
-  TerminalNode: ({ nodeId }: { nodeId: string }) => (
-    <div data-shown={nodeId}>
-      <button type="button">Close</button>
-      <textarea />
-    </div>
-  ),
+  TerminalNode: ({ nodeId }: { nodeId: string }) => {
+    drawn(nodeId);
+    return (
+      <div data-shown={nodeId}>
+        <button type="button">Close</button>
+        <textarea />
+      </div>
+    );
+  },
 }));
 vi.mock("./fleet/FleetNode", () => ({ FleetNode: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,4 +52,19 @@ it("keeps a node out of the Tab order while it is not the active one, and puts i
   expect(stops()).toEqual([-1, -1]);
   await act(async () => root.unmount());
   canvasStore.setState({ activeNode: null });
+});
+
+it("draws a node no more while the canvas is zoomed: its chrome's text alone follows, by a property of the wrapper", async () => {
+  canvasStore.setState({ frames: [] });
+  const zoomTo = (zoom: number) => act(async () => canvasStore.getState().setView({ ...canvasStore.getState().view, zoom }));
+  await zoomTo(1);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => root.render(<NodeHost element={element} />));
+  drawn.mockClear();
+  for (const zoom of [0.95, 0.8, 0.6]) await zoomTo(zoom);
+  expect(host.querySelector<HTMLElement>("[data-node-id='a']")!.style.getPropertyValue("--dp-zoom")).toBe("0.6");
+  expect(drawn).not.toHaveBeenCalled();
+  await act(async () => root.unmount());
+  await zoomTo(1);
 });

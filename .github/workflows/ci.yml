@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # tsc needs about 2.5 GB over this code base; Node's own limit on the macOS runner is 2 GB.
+  NODE_OPTIONS: --max-old-space-size=4096
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

@@ -57,4 +57,12 @@ describe("which columns of a Table fold", () => {
     const apart = [col("Test", "login"), col("Why", PROSE), col("Fix", PROSE), col("ms", 412)];
     expect(planColumns(apart, [false, false, false, true], 1)).toMatchObject({ lead: 0, host: 1, folded: [2] });
   });
+
+  it("is tight only when what may not fold still asks for more than the width: the host then gives up its floor", () => {
+    const run = [col("Test", "keeps the query", "signs out"), col("Status", tag("Failed"), tag("Passed")), col("Time, ms", 412, 88)];
+    const at = (width: number) => planColumns(run, [false, false, true], width).tight;
+    expect([at(0), at(272), at(528)]).toEqual([false, true, false]);
+    // Folding its prose is enough: no need to press the host.
+    expect(plan(FIVE, 528).tight).toBe(false);
+  });
 });

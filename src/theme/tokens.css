@@ -29,6 +29,11 @@
   --dp-dur: 200ms;
   /* The radial dial's glass: what lies behind its wedges and hub, blurred and a little more saturated. */
   --dp-dial-glass: blur(16px) saturate(1.5);
+  /* The dial's words (index.css, .dp-dial): the app's text roles, unless a text colour is chosen (Settings › Themes ›
+     Text). The dial opens over anything, so src/theme/textInk.ts then fits the colour on the dial's own tints. */
+  --dp-dial-text: var(--dp-text);
+  --dp-dial-text-2: var(--dp-text-2);
+  --dp-dial-text-3: var(--dp-text-3);
   /* Node chrome at a distance (audit 3 F-40): a node scales with the canvas, so its state words fell to 6-8 px when a
      team was watched at 50-70 %. The chrome's own text (`dp-chrome-text`, index.css) is written larger by the zoom's
      inverse, so it renders at the floor down to zoom floor / cap = 0.5, and no larger than the cap, which its rows
@@ -48,8 +53,9 @@
   --dp-live: var(--dp-ok); /* @deprecated: use --dp-ok */
   /* Danger written on the selection's tint (--dp-accent-soft), the status of a selected row:
      a step toward the ink, which keeps it at 4.5:1 there (danger itself falls to 4.1:1 on the
-     tint in expressive). legibility.test.ts computes it in each palette. */
-  --dp-danger-on-soft: color-mix(in srgb, var(--dp-danger) 70%, var(--dp-text));
+     tint in expressive). The palette's own ink, whatever colour the text takes: a status keeps its
+     colour. legibility.test.ts computes it in each palette. */
+  --dp-danger-on-soft: color-mix(in srgb, var(--dp-danger) 70%, var(--dp-accent-ink));
   /* Retired effects, kept as no-ops until no component reads them: the ambient
      color washes. */
   --dp-glow-1: transparent; /* @deprecated: no glows */
@@ -167,6 +173,9 @@
   --dp-glass-tab-on: rgba(23,63,50,0.07);
   --dp-glass-field: rgba(23,63,50,0.04);
   --dp-glass-solid: #F3ECDD;
+  /* What opens over the page (menus, dialogs, the search, the Agents panel) is opaque here (the user, 2026-12-20): the light pane turned
+     grey over a terminal, and grey-green over the page a dialog dims. */
+  --dp-glass-over: var(--dp-glass-solid);
   --dp-glass-edge: rgba(23,63,50,0.12);
   --dp-glass-light: 0 0 #0000;
   --dp-glass-float: 0 8px 24px rgba(0,0,0,0.06);
@@ -249,6 +258,8 @@
   /* What must hide what scrolls under it inside a pane (a sticky head, a list's scroll arrows): the pane as it reads
      over the canvas, opaque. */
   --dp-glass-solid: #12141A;
+  /* What opens over the page keeps its glass: the dark pane hides what is under it. */
+  --dp-glass-over: var(--dp-glass-pane);
   --dp-glass-edge: rgba(255,255,255,0.12);
   --dp-glass-light: inset 0 1px 0 rgba(255,255,255,0.07);
   /* What lifts a rail or a bar: the line of light alone, as the dark palette has no shadow. */

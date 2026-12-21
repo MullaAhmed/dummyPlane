@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use super::{
-    Filling, On, add_worktree, branch_exists, git, native, no_commit, plain, worktrees_folder,
+    Filling, On, add_worktree, branch_exists, git, native, no_commit, plain, same_folder,
+    worktrees_folder,
 };
 
 /// A file of git's own folder of a worktree (`.git/worktrees/<name>`): the id of the node whose agent asked for it. The
@@ -47,6 +48,61 @@ fn main_checkout(folder: &Path) -> Result<PathBuf, String> {
     git(folder, &["rev-parse", "--show-toplevel"])
         .map(|root| native(&root))
         .map_err(outside)
+}
+
+/// A folder's real path, without the `\\?\` Windows puts before it.
+fn real(path: &Path) -> Option<PathBuf> {
+    let real = std::fs::canonicalize(path).ok()?;
+    let text = real.to_string_lossy();
+    Some(match text.strip_prefix(r"\\?\") {
+        Some(plain) if !plain.starts_with("UNC\\") => PathBuf::from(plain),
+        _ => real.clone(),
+    })
+}
+
+/// The main checkout of the project `folder` is in, only when files an agent cannot bend say so: the folder's own
+/// checkout when its `.git` is a folder; else (a linked worktree) the checkout whose `.git/worktrees/<id>` the folder's
+/// `.git` file names, and which names that file back. A submodule, and a folder whose `.git` points at a repository that
+/// does not know it: none. As a real path, no junction in it (what Claude judges a read by, tried on 2.1.353).
+fn verified_checkout(folder: &Path) -> Option<PathBuf> {
+    let top = git(folder, &["rev-parse", "--show-toplevel"]).ok()?;
+    let top = real(&native(&top))?;
+    let dotgit = top.join(".git");
+    if dotgit.is_dir() {
+        return Some(top);
+    }
+    let pointer = std::fs::read_to_string(&dotgit).ok()?;
+    let admin = real(&top.join(pointer.strip_prefix("gitdir:")?.trim()))?;
+    let worktrees = admin.parent()?;
+    let common = worktrees.parent()?;
+    if worktrees.file_name()? != "worktrees" || common.file_name()? != ".git" {
+        return None;
+    }
+    let back = std::fs::read_to_string(admin.join("gitdir")).ok()?;
+    let named = real(&native(back.trim()))?;
+    (named == real(&dotgit)?).then(|| common.parent().map(Path::to_path_buf))?
+}
+
+/// What reading the project of `folder` takes in, each as its real path: its main checkout (`verified_checkout`) and the
+/// folder of its worktrees beside it, `<project>.worktrees` (for those made later too), unless that is a junction
+/// to somewhere else. Never what git lists elsewhere: git names whatever folder a `.git/worktrees/<id>/gitdir` file says,
+/// and one planted there would hand the user's own folders (`.ssh`, say) to a reader that asks about nothing.
+/// None outside a repository.
+pub fn project_folders(folder: &Path) -> Vec<PathBuf> {
+    let Some(root) = verified_checkout(folder) else {
+        return Vec::new();
+    };
+    let mut folders = vec![root.clone()];
+    if let Ok(home) = worktrees_folder(&root) {
+        match (home.exists(), real(&home)) {
+            (true, Some(real)) if same_folder(&real.to_string_lossy(), &home) => folders.push(real),
+            // A junction to somewhere else, or one that cannot be read: nothing of it is read unasked.
+            (true, _) => {}
+            // None made yet: the rule waits for the first.
+            (false, _) => folders.push(home),
+        }
+    }
+    folders
 }
 
 /// Why git cannot take `branch` as the name of a branch an agent works on, if it cannot.
@@ -174,6 +230,79 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&mark).unwrap(), "n1");
         run(&proj, &["worktree", "remove", &made.path]);
         assert!(!mark.exists());
+    }
+
+    #[test]
+    fn reading_a_project_takes_in_its_checkout_and_its_worktrees_folder_and_nothing_git_lists_elsewhere()
+     {
+        let Some((parent, proj)) = project() else {
+            return;
+        };
+        let inside = make(&proj, "n1", "first", None, None).unwrap();
+        // A worktree git lists outside the folder, and an entry planted by hand that names the user's own folder.
+        let elsewhere = parent.path().join("elsewhere");
+        run(
+            &proj,
+            &["worktree", "add", "-b", "away", elsewhere.to_str().unwrap()],
+        );
+        let secrets = parent.path().join("secrets");
+        std::fs::create_dir_all(secrets.join(".git")).unwrap();
+        let planted = proj.join(".git/worktrees/planted");
+        std::fs::create_dir_all(&planted).unwrap();
+        std::fs::write(
+            planted.join("gitdir"),
+            format!("{}/.git\n", secrets.display()),
+        )
+        .unwrap();
+        std::fs::write(planted.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        std::fs::write(planted.join("commondir"), "../..\n").unwrap();
+        let listed = git(&proj, &["worktree", "list", "--porcelain"]).unwrap();
+        assert!(listed.contains("elsewhere"), "{listed}");
+        let home = parent.path().join("proj.worktrees");
+        // The same from the checkout and from a worktree of it.
+        for folder in [proj.as_path(), Path::new(&inside.path)] {
+            let folders = project_folders(folder);
+            assert_eq!(folders.len(), 2, "{folders:?}");
+            assert!(
+                same(&folders[0], &proj) && same(&folders[1], &home),
+                "{folders:?}"
+            );
+        }
+        assert_eq!(project_folders(parent.path()), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn a_folder_whose_git_file_names_a_repository_that_does_not_name_it_back_reads_nothing_of_it() {
+        let Some((parent, proj)) = project() else {
+            return;
+        };
+        let made = make(&proj, "n1", "first", None, None).unwrap();
+        let forged = parent.path().join("forged");
+        std::fs::create_dir(&forged).unwrap();
+        std::fs::copy(Path::new(&made.path).join(".git"), forged.join(".git")).unwrap();
+        assert_eq!(project_folders(&forged), Vec::<PathBuf>::new());
+        assert_eq!(project_folders(Path::new(&made.path)).len(), 2);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_worktrees_folder_that_is_a_junction_elsewhere_is_not_taken() {
+        let Some((parent, proj)) = project() else {
+            return;
+        };
+        let elsewhere = parent.path().join("elsewhere");
+        std::fs::create_dir(&elsewhere).unwrap();
+        let link = parent.path().join("proj.worktrees");
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&link)
+            .arg(&elsewhere)
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{made:?}");
+        let folders = project_folders(&proj);
+        assert_eq!(folders.len(), 1, "{folders:?}");
+        assert!(same(&folders[0], &proj));
     }
 
     #[test]

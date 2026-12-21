@@ -597,3 +597,56 @@ fn the_hook_asks_a_missions_agent_and_leaves_the_users_own_session_alone() {
         );
     }
 }
+
+/// The push of a chat, which starts in auto: nothing else would ask.
+#[test]
+fn a_chat_is_asked_before_a_push_that_takes_something_away() {
+    let judged = |shell, command: &str, unattended| {
+        let mut guard = guard(unattended, false);
+        guard.pushes = true;
+        guard.check(shell, command, &here)
+    };
+    for (shell, command) in [
+        (Shell::Bash, "git push --force origin main"),
+        (Shell::Bash, "cd sub && git add -A && git push -f"),
+        (Shell::Bash, "git -C ../other push origin +main"),
+        (Shell::Bash, "FLAGS=--force-with-lease; git push $FLAGS"),
+        (Shell::Bash, "bash -c 'git push origin :old'"),
+        (
+            Shell::Bash,
+            "GIT_SSH_COMMAND=x sudo git push --delete origin x",
+        ),
+        (Shell::PowerShell, "git status; git push --mirror"),
+        (Shell::PowerShell, "cmd /c \"git push -f\""),
+    ] {
+        let asked = judged(shell, command, false).unwrap_or_else(|| panic!("{command}: not asked"));
+        assert!(!asked.deny, "{command}");
+        assert!(
+            asked.reason.contains("takes something away"),
+            "{}",
+            asked.reason
+        );
+        let refused = judged(shell, command, true).unwrap();
+        assert!(
+            refused.deny && refused.reason.contains("a new branch"),
+            "{}",
+            refused.reason
+        );
+    }
+    for command in [
+        "git push",
+        "git push -u origin feat/x",
+        "git push --dry-run --force",
+        "git push origin $BRANCH",
+        "git commit -m 'do not push --force'",
+        "echo git push --force",
+        "git log --oneline",
+    ] {
+        assert_eq!(judged(Shell::Bash, command, false), None, "{command}");
+    }
+    // Only chats are asked: a terminal goes on as before, a mission's is denied every push (`claude_settings`).
+    assert_eq!(
+        guard(false, false).check(Shell::Bash, "git push --force", &here),
+        None
+    );
+}

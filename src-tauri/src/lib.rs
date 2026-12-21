@@ -5,6 +5,7 @@ mod db;
 mod error;
 mod git;
 mod github;
+mod library;
 mod logging;
 mod memory;
 mod mission;
@@ -20,6 +21,7 @@ mod sync;
 mod tickets;
 mod tokens;
 mod widget;
+mod worktrees;
 
 use std::time::Duration;
 
@@ -63,9 +65,14 @@ pub fn run() {
         .manage(PtyManager::default())
         .manage(power::KeepAwake::default())
         .manage(widget::WidgetState::default())
+        .manage(agents::engine::EngineState::default())
         // The corner widget follows the main window: shown while it is minimized.
         .on_window_event(widget::on_window_event)
         .setup(|app| {
+            // Which copy of the app this is: what its worktrees are marked with, to be told from another's.
+            worktrees::safe::we_are(app.path().app_data_dir()?.to_string_lossy().into_owned());
+            // Before the window, whose page asks for the engine as soon as it loads.
+            app.manage(commands::engine::depot(app.handle())?);
             // Built here, not from the config, for what the config cannot say: the
             // page reads the clipboard without WebView2's prompt, since the radial
             // menu's Coller has no Ctrl+V to carry it; and, on Windows only, the
@@ -102,7 +109,10 @@ pub fn run() {
                     log::error!("base not opened: {err}");
                     // A blocking dialog with the file path, then stop. The one native
                     // alert left: without its database the interface cannot run to show its own.
-                    let (title, message) = database_failure(&path, &err);
+                    let (title, message) = match db::newer_base_window(&path) {
+                        Some(message) => (COULD_NOT_START.to_string(), message),
+                        None => database_failure(&path, &err),
+                    };
                     app.dialog()
                         .message(message)
                         .kind(MessageDialogKind::Error)
@@ -112,6 +122,8 @@ pub fn run() {
                 }
             };
             app.manage(db);
+            app.manage(library::approvals::Approvals::default());
+            read_approvals(app.handle().clone());
             pty::env_path::refresh();
             spawn_scrollback_flusher(app.handle().clone());
             commands::agents::setup(app.handle())?;
@@ -132,6 +144,23 @@ pub fn run() {
             commands::background::import_background,
             commands::background::read_background,
             commands::background::remove_background,
+            commands::engine::engine_start,
+            agents::browser_guard::engine_browser_projects,
+            commands::engine::engine_get,
+            commands::engine::engine_restore_copy,
+            commands::engine::engine_begin_anew,
+            commands::engine::engine_missed_calls,
+            commands::engine::engine_copy_missed,
+            commands::engine::engine_bind_chat,
+            commands::engine::engine_unbind_chat,
+            commands::engine::engine_chat_kit,
+            commands::engine::engine_write_kit,
+            commands::engine::engine_turn_kit,
+            commands::engine::engine_sweep_kits,
+            commands::engine::engine_hold_chat,
+            commands::engine_remove::engine_running,
+            commands::engine_remove::engine_on_this_pc,
+            commands::engine_remove::engine_remove_downloads,
             commands::output_image::read_output_image,
             commands::paste::save_pasted_image,
             commands::pty::pty_spawn,
@@ -227,6 +256,27 @@ pub fn run() {
             commands::notes::notes_agent_write,
             commands::notes::notes_agent_delete,
             commands::notes::notes_remove,
+            commands::approval::library_waiting,
+            commands::approval::library_waiting_folders,
+            commands::approval::library_approved,
+            commands::approval::library_take_back,
+            commands::approval::library_texts,
+            commands::approval::library_origin,
+            commands::approval::library_approve,
+            commands::approval::library_start_without,
+            commands::approval::library_save_file,
+            commands::approval::library_save_skill,
+            commands::approval::library_copy_skill,
+            commands::approval::library_run_plugin,
+            commands::library::library_list,
+            commands::library::library_share_preview,
+            commands::library::library_share,
+            commands::library::library_unshare,
+            commands::library::library_export_preview,
+            commands::library::library_export,
+            commands::library::library_import_look,
+            commands::library::library_import,
+            commands::library::library_copy,
             commands::skills::skills_list,
             commands::skills::skills_read,
             commands::skills::skills_write,
@@ -245,6 +295,7 @@ pub fn run() {
             commands::memory::memory_remove_fact,
             commands::memory::memory_agent,
             commands::agents::agent_activity_snapshot,
+            commands::agents::agent_unheard_snapshot,
             commands::agents::agent_answered,
             commands::agents::subagent_snapshot,
             commands::agents::mcp_reply,
@@ -253,6 +304,7 @@ pub fn run() {
             commands::agents::claude_launch_defaults,
             commands::agents::agent_models,
             commands::agents::gemini_extension_linked,
+            commands::agents::claude_hooks_off_by,
             commands::agents::gemini_link_extension,
             commands::agents::subagent_extras,
             commands::agents::check_subagent_extras,
@@ -265,6 +317,14 @@ pub fn run() {
             widget::widget_go,
             widget::widget_dismiss,
             widget::widget_fit,
+            worktrees::commands::worktrees_offers,
+            worktrees::commands::worktrees_remove,
+            worktrees::commands::worktrees_rebuildable,
+            worktrees::commands::worktrees_branches,
+            worktrees::commands::worktrees_project_file,
+            worktrees::commands::worktrees_setup_commands,
+            worktrees::commands::worktrees_approve_setup,
+            worktrees::commands::worktrees_run_setup,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the dummyPlane application");
@@ -275,20 +335,45 @@ pub fn run() {
         if let tauri::RunEvent::Exit = event {
             commands::pty::flush_scrollbacks(handle, true);
             handle.state::<PtyManager>().kill_all();
+            handle.state::<agents::engine::EngineState>().stop();
         }
     });
 }
+
+const COULD_NOT_START: &str = "dummyPlane could not start";
 
 /// The dialog of a database that does not open, in the app's voice (docs/design-system.md,
 /// Alerts): what failed and what to do, then the file, the error's own text last.
 fn database_failure(path: &std::path::Path, err: &dyn std::fmt::Display) -> (String, String) {
     let shown = path.display();
     (
-        "dummyPlane could not start".to_string(),
+        COULD_NOT_START.to_string(),
         format!(
             "dummyPlane could not open its database, so it will close.\n\nCheck that this file can be read and written, then start dummyPlane again:\n{shown}\n\nDetails: {err}"
         ),
     )
+}
+
+/// The first day of the projects that still have it to come, then what the user approved in each project, so that a start
+/// finds it in memory. Off the window's thread: a start that comes before waits for its own project alone.
+fn read_approvals(app: AppHandle) {
+    std::thread::spawn(move || {
+        let (approvals, db) = (
+            app.state::<library::approvals::Approvals>(),
+            app.state::<Db>(),
+        );
+        library::before::settle_all(&approvals, &db);
+        match db.with(|conn| db::projects::list(conn)) {
+            Ok(projects) => {
+                for project in projects {
+                    approvals.of(&db, &project.id);
+                }
+            }
+            Err(error) => {
+                log::error!("the projects could not be read for their approvals: {error}")
+            }
+        }
+    });
 }
 
 fn spawn_scrollback_flusher(app: AppHandle) {

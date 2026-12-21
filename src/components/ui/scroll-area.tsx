@@ -15,7 +15,8 @@ function ScrollArea({
     >
       <ScrollAreaPrimitive.Viewport
         data-slot="scroll-area-viewport"
-        className="size-full rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-1"
+        // Radix lays its content as a table, as wide as its longest line: a block keeps the area's width, so that line is cut.
+        className="size-full rounded-[inherit] [&>div]:block! outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-1"
       >
         {children}
       </ScrollAreaPrimitive.Viewport>

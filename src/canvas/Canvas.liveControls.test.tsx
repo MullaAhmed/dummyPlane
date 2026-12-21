@@ -28,7 +28,7 @@ vi.mock("@excalidraw/excalidraw", () => ({
   newElementWith: (element: object) => element,
   CaptureUpdateAction: { NEVER: "never", IMMEDIATELY: "immediately" },
 }));
-vi.mock("./sceneCache", () => ({ loadScene, rememberScene: vi.fn() }));
+vi.mock("./sceneCache", () => ({ loadScene, rememberScene: vi.fn(), keepScene: () => Promise.resolve() }));
 vi.mock("@/nodes/terminal/registry", async (original) => ({ ...(await original<object>()), focusTerminal }));
 // A minimized card's Expand and its size, watched: what they do to the scene has its own tests (minimize.test.ts).
 const { expandTerminal } = vi.hoisted(() => ({ expandTerminal: vi.fn(() => true) }));
@@ -75,6 +75,7 @@ async function mountCanvas() {
     getSceneElementsIncludingDeleted: () => elements,
     getFiles: () => ({}),
     updateScene,
+    onPointerDown: () => () => {},
     refresh: vi.fn(),
   };
   const host = document.createElement("div");

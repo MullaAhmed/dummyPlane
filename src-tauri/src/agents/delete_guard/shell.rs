@@ -1,9 +1,53 @@
 //! The words of a shell command, as the guard reads them: a statement at a time, with the
 //! quotes and escapes taken off as the shell does (an unquoted `\t` is `t` in Bash), the
 //! redirections and comments left out, and what a `$( )`, a backtick pair or a PowerShell
-//! `( )` holds read as statements of its own, before the one that holds it.
+//! `( )` holds read as statements of its own, before the one that holds it. A PowerShell
+//! here-string and block comment are read whole, so a quote in one ends nothing.
 
 use super::Shell;
+
+/// A script as `agents::workplace` follows it: the commands in the order they run, without the words that run them
+/// (`sudo`, `timeout 5`, `VAR=x`).
+pub(in crate::agents) enum Step {
+    /// A Bash shell of its own starts, and ends: a `cd` in it ends with it.
+    Enter,
+    Leave,
+    Run {
+        /// No folder, no `.exe`, lower case; empty for a statement of redirections or assignments alone.
+        name: String,
+        args: Vec<String>,
+        /// The files its redirections name.
+        files: Vec<String>,
+    },
+}
+
+/// The steps of a command given to PowerShell, or to Bash.
+pub(in crate::agents) fn steps(powershell: bool, command: &str) -> Vec<Step> {
+    let shell = if powershell {
+        Shell::PowerShell
+    } else {
+        Shell::Bash
+    };
+    statements(shell, command)
+        .into_iter()
+        .filter_map(|statement| match statement.words.first() {
+            Some(word) if word == ENTER => Some(Step::Enter),
+            Some(word) if word == LEAVE => Some(Step::Leave),
+            Some(word) if word == OPEN || word == CLOSE => None,
+            _ => {
+                let at = command_at(shell, &statement.words).unwrap_or(statement.words.len());
+                let mut words = statement.words.into_iter().skip(at);
+                Some(Step::Run {
+                    name: words
+                        .next()
+                        .map_or_else(String::new, |word| command_name(&word)),
+                    args: words.collect(),
+                    files: statement.files,
+                })
+            }
+        })
+        .collect()
+}
 
 /// How deep `$( )` inside `$( )` is read; deeper, its parenthesis ends the statement.
 const MAX_NEST: u8 = 4;
@@ -14,6 +58,37 @@ pub(super) struct Statement {
     pub words: Vec<String>,
     /// The statement before it ended with a `|`: its output is this one's input.
     pub piped: bool,
+    /// A heredoc or a here-string is its input.
+    pub text_in: bool,
+    /// The files its redirections name.
+    pub files: Vec<String>,
+}
+
+/// The words of the marks that stand where a Bash shell of its own starts and ends.
+pub(super) const ENTER: &str = "\u{1}(";
+pub(super) const LEAVE: &str = "\u{1})";
+/// Those where a PowerShell block does: what is piped on after one comes from before it.
+pub(super) const OPEN: &str = "\u{1}{";
+pub(super) const CLOSE: &str = "\u{1}}";
+
+impl Statement {
+    fn mark(word: &str) -> Self {
+        Statement {
+            words: vec![word.to_string()],
+            piped: false,
+            text_in: false,
+            files: Vec::new(),
+        }
+    }
+}
+
+/// The closing marks a text was found not to have from some point on: none stands later either, so no other
+/// opener is searched to the end again, and a command of nothing but openers is still read in one pass.
+#[derive(Default)]
+struct NoEnd {
+    single: bool,
+    double: bool,
+    comment: bool,
 }
 
 /// The statements of `command`, in the order they run.
@@ -25,8 +100,9 @@ pub(super) fn statements(shell: Shell, command: &str) -> Vec<Statement> {
 #[allow(unused_assignments)]
 fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
     let stripped;
-    let command = if shell == Shell::Bash {
-        stripped = without_heredocs(command);
+    // Once, on the script as it was given: what stands in a `$( )` of it has had its bodies taken out already.
+    let command = if shell == Shell::Bash && nest == 0 {
+        stripped = without_heredocs(command, 0);
         stripped.as_str()
     } else {
         command
@@ -41,6 +117,9 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
     let mut inner: Vec<String> = Vec::new();
     // The statement being read was fed by a pipe.
     let mut piped = false;
+    let mut text_in = false;
+    let mut files: Vec<String> = Vec::new();
+    let mut no_end = NoEnd::default();
     let mut chars = command.chars().peekable();
     let (escape, backslash_escapes) = match shell {
         Shell::Bash => ('\\', true),
@@ -54,7 +133,7 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
             if in_word {
                 let done = std::mem::take(&mut word);
                 if std::mem::take(&mut skip) {
-                    // dropped
+                    files.push(done);
                 } else {
                     words.push(done);
                 }
@@ -65,13 +144,24 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
     macro_rules! end_statement {
         ($pipe:expr) => {
             end_word!();
+            // A redirection's file does not stand past the statement: `read x < <(rm …)`.
+            skip = false;
             for script in inner.drain(..) {
+                // Bash runs a substitution in a shell of its own: its `cd` ends with it.
+                if shell == Shell::Bash {
+                    statements.push(Statement::mark(ENTER));
+                }
                 statements.extend(statements_in(shell, &script, nest + 1));
+                if shell == Shell::Bash {
+                    statements.push(Statement::mark(LEAVE));
+                }
             }
-            if !words.is_empty() {
+            if !words.is_empty() || !files.is_empty() {
                 statements.push(Statement {
                     words: std::mem::take(&mut words),
                     piped,
+                    text_in: std::mem::take(&mut text_in),
+                    files: std::mem::take(&mut files),
                 });
                 piped = $pipe;
             } else if $pipe {
@@ -81,6 +171,41 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
     }
     while let Some(c) = chars.next() {
         match c {
+            '@' if shell == Shell::PowerShell => {
+                in_word = true;
+                match here_string(&mut chars, &mut no_end) {
+                    Some((quote, body)) => {
+                        // `@"` runs what its `$( )` hold.
+                        if quote == '"' && groups {
+                            inner.extend(substitutions(shell, &body));
+                        }
+                        word.push_str(&body);
+                    }
+                    None => word.push('@'),
+                }
+            }
+            '<' if shell == Shell::PowerShell && block_comment(&mut chars, &mut no_end) => {
+                end_word!();
+            }
+            // Bash's `$'it\'s'`: a quote a backslash escapes does not end it.
+            '$' if shell == Shell::Bash && chars.peek() == Some(&'\'') => {
+                chars.next();
+                in_word = true;
+                while let Some(q) = chars.next() {
+                    match q {
+                        '\'' => break,
+                        '\\' => match chars.next() {
+                            Some(next @ ('\'' | '\\')) => word.push(next),
+                            Some(next) => {
+                                word.push('\\');
+                                word.push(next);
+                            }
+                            None => break,
+                        },
+                        q => word.push(q),
+                    }
+                }
+            }
             '\'' if shell != Shell::Cmd => {
                 in_word = true;
                 while let Some(q) = chars.next() {
@@ -105,7 +230,7 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
                         '"' => break,
                         '$' if groups && shell != Shell::Cmd && chars.peek() == Some(&'(') => {
                             chars.next();
-                            let script = group(&mut chars);
+                            let script = group(shell, &mut chars, &mut no_end);
                             word.push_str("$(");
                             word.push_str(&script);
                             word.push(')');
@@ -138,7 +263,7 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
             '$' if groups && shell != Shell::Cmd && chars.peek() == Some(&'(') => {
                 chars.next();
                 in_word = true;
-                let script = group(&mut chars);
+                let script = group(shell, &mut chars, &mut no_end);
                 word.push_str("$(");
                 word.push_str(&script);
                 word.push(')');
@@ -147,7 +272,7 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
             // PowerShell's parentheses group an argument (`-Path (Join-Path $a b)`); they do not end a statement.
             '(' if groups && shell == Shell::PowerShell => {
                 in_word = true;
-                let script = group(&mut chars);
+                let script = group(shell, &mut chars, &mut no_end);
                 word.push('(');
                 word.push_str(&script);
                 word.push(')');
@@ -184,6 +309,8 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
                 } else {
                     end_word!();
                 }
+                // `<<` and `<<<` hand the command its input.
+                text_in |= c == '<' && shell == Shell::Bash && chars.peek() == Some(&'<');
                 while matches!(chars.peek(), Some('>' | '<')) {
                     chars.next();
                 }
@@ -211,11 +338,16 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
                 in_word = true;
                 word.push(';');
             }
+            '(' | ')' if shell == Shell::Bash => {
+                end_statement!(false);
+                statements.push(Statement::mark(if c == '(' { ENTER } else { LEAVE }));
+            }
             '\n' | ';' | '&' | '(' | ')' => {
                 end_statement!(false);
             }
             '{' | '}' if shell == Shell::PowerShell => {
                 end_statement!(false);
+                statements.push(Statement::mark(if c == '{' { OPEN } else { CLOSE }));
             }
             c if c.is_whitespace() => {
                 end_word!();
@@ -230,16 +362,151 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
     statements
 }
 
-/// What a `(` opened, up to its matching `)`, which is taken off: quotes hide a parenthesis.
-fn group(chars: &mut std::iter::Peekable<std::str::Chars>) -> String {
-    let mut out = String::new();
-    let mut depth = 1usize;
+/// The text of a PowerShell here-string whose `@` was just read, and its quote: `@'` or `@"` last on its
+/// line, up to a line that starts with `'@` or `"@`. `None`, nothing taken, when this is not one or it never ends.
+fn here_string(
+    chars: &mut std::iter::Peekable<std::str::Chars>,
+    no_end: &mut NoEnd,
+) -> Option<(char, String)> {
+    let mut look = chars.clone();
+    let quote = look.next().filter(|c| matches!(c, '\'' | '"'))?;
+    let endless = if quote == '"' {
+        &mut no_end.double
+    } else {
+        &mut no_end.single
+    };
+    if *endless {
+        return None;
+    }
+    loop {
+        match look.next()? {
+            '\n' => break,
+            c if c.is_whitespace() => {}
+            _ => return None,
+        }
+    }
+    let mut body = String::new();
+    loop {
+        let mut end = look.clone();
+        if end.next() == Some(quote) && end.next() == Some('@') {
+            *chars = end;
+            // The last line break belongs to the closing mark.
+            let kept = body.trim_end_matches(['\r', '\n']).len();
+            body.truncate(kept);
+            return Some((quote, body));
+        }
+        loop {
+            let Some(c) = look.next() else {
+                *endless = true;
+                return None;
+            };
+            body.push(c);
+            if c == '\n' {
+                break;
+            }
+        }
+    }
+}
+
+/// Takes PowerShell's `<# … #>` whose `<` was just read; false, nothing taken, when this is not one or it never ends.
+fn block_comment(chars: &mut std::iter::Peekable<std::str::Chars>, no_end: &mut NoEnd) -> bool {
+    let mut look = chars.clone();
+    if no_end.comment || look.next() != Some('#') {
+        return false;
+    }
+    let mut last = ' ';
+    let closed = look
+        .by_ref()
+        .any(|c| std::mem::replace(&mut last, c) == '#' && c == '>');
+    if closed {
+        *chars = look;
+    } else {
+        no_end.comment = true;
+    }
+    closed
+}
+
+/// The scripts of the `$( )` (in Bash, the backtick pairs too) a text that is expanded holds.
+fn substitutions(shell: Shell, text: &str) -> Vec<String> {
+    let escape = if shell == Shell::Bash { '\\' } else { '`' };
+    let mut chars = text.chars().peekable();
+    let mut found = Vec::new();
+    let mut no_end = NoEnd::default();
     while let Some(c) = chars.next() {
+        if c == escape {
+            chars.next();
+        } else if c == '$' && chars.peek() == Some(&'(') {
+            chars.next();
+            found.push(group(shell, &mut chars, &mut no_end));
+        } else if c == '`' && shell == Shell::Bash {
+            found.push(until_backtick(&mut chars));
+        }
+    }
+    found
+}
+
+/// What a statement does to the `case`s open where it stands (Bash): 1 opens one, -1 closes one. The `)` that ends a
+/// pattern of an open one closes no shell of its own.
+pub(super) fn case_turn(words: &[String]) -> isize {
+    let mut words = words.iter().map(String::as_str).skip_while(|word| {
+        matches!(
+            *word,
+            "if" | "then" | "else" | "elif" | "do" | "while" | "until" | "!" | "{" | "}" | "time"
+        )
+    });
+    match words.next() {
+        // `case x in esac` is closed where it opens.
+        Some("case") => isize::from(words.last() != Some("esac")),
+        Some("esac") => -1,
+        _ => 0,
+    }
+}
+
+/// What a `(` opened, up to its matching `)`, which is taken off: quotes hide a parenthesis, and in Bash the `)` that
+/// ends a `case`'s pattern closes nothing.
+fn group(
+    shell: Shell,
+    chars: &mut std::iter::Peekable<std::str::Chars>,
+    no_end: &mut NoEnd,
+) -> String {
+    let mut out = String::new();
+    // Per `(` still open, the `case`s in it that have no `esac` yet.
+    let mut open = vec![0isize];
+    // The statement being read, for those words: a quoted one is neither, nor what a comment holds.
+    let mut words: Vec<String> = Vec::new();
+    let mut word = String::new();
+    let mut comment = false;
+    while let Some(c) = chars.next() {
+        if shell == Shell::Bash {
+            comment = c != '\n' && (comment || (c == '#' && word.is_empty()));
+            let ends = !comment && matches!(c, '\n' | ';' | '&' | '|' | '(' | ')');
+            if ends || c.is_whitespace() {
+                if !word.is_empty() {
+                    words.push(std::mem::take(&mut word));
+                }
+            } else if !comment {
+                word.push(c);
+            }
+            if ends {
+                if let Some(cases) = open.last_mut() {
+                    *cases = (*cases + case_turn(&words)).max(0);
+                }
+                words.clear();
+            }
+        }
         match c {
-            '(' => depth += 1,
-            ')' => {
-                depth -= 1;
-                if depth == 0 {
+            // A here-string is copied whole: its quotes and parentheses close nothing.
+            '@' if shell == Shell::PowerShell => {
+                if let Some((quote, body)) = here_string(chars, no_end) {
+                    out.push_str(&format!("@{quote}\n{body}\n{quote}@"));
+                    continue;
+                }
+            }
+            '(' => open.push(0),
+            // With a `case` open it ends a pattern.
+            ')' if open.last() == Some(&0) => {
+                open.pop();
+                if open.is_empty() {
                     break;
                 }
             }
@@ -278,47 +545,170 @@ fn until_backtick(chars: &mut std::iter::Peekable<std::str::Chars>) -> String {
     out
 }
 
-/// A heredoc's body is text for its command (a script being written), not commands to run.
-fn without_heredocs(command: &str) -> String {
+/// A heredoc's body is text for its command (a script being written), not commands to run, and it is left out of
+/// the script: nothing in it can end a quote or a parenthesis of what follows. A shell that reads it is asked about
+/// (`reads_commands`). The `$( )` of a body whose delimiter is not quoted run all the same, each in a shell of its
+/// own. A body that never ends takes the rest, as Bash reads it.
+fn without_heredocs(command: &str, depth: u8) -> String {
+    // No `<<`, no heredoc: the text is not walked a second time, which the hook's budget does not count.
+    if !command.contains("<<") {
+        return command.replace("\r\n", "\n");
+    }
     let mut out = String::with_capacity(command.len());
-    let mut ending: Option<String> = None;
-    for line in command.lines() {
-        if let Some(delimiter) = &ending {
-            if line.trim() == delimiter {
-                ending = None;
-            }
-            continue;
-        }
-        ending = heredoc_delimiter(line);
+    let mut open = Vec::new();
+    let mut lines = command.lines();
+    while let Some(line) = lines.next() {
         out.push_str(line);
         out.push('\n');
+        for (delimiter, quoted) in heredocs(line, &mut open) {
+            let mut body = String::new();
+            for text in lines.by_ref() {
+                if text.trim() == delimiter {
+                    break;
+                }
+                if !quoted {
+                    body.push_str(text);
+                    body.push('\n');
+                }
+            }
+            for script in substitutions(Shell::Bash, &body) {
+                let script = if depth < MAX_NEST {
+                    without_heredocs(&script, depth + 1)
+                } else {
+                    script
+                };
+                out.push_str("(\n");
+                out.push_str(&script);
+                out.push_str("\n)\n");
+            }
+        }
     }
     out
 }
 
-/// The word `<<EOF`, `<<-EOF`, `<<'EOF'` or `<< "EOF"` of a line ends its body with; not `<<<`'s, nor `1<<2`'s.
-fn heredoc_delimiter(line: &str) -> Option<String> {
-    let mut rest = line;
-    while let Some(at) = rest.find("<<") {
-        let after = &rest[at + 2..];
-        if let Some(here_string) = after.strip_prefix('<') {
-            rest = here_string;
-            continue;
+/// What the reader of heredocs stands in, from one line to the next: only in code does `<<` open one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Within {
+    /// `( )`, `$( )`.
+    Parens,
+    Backticks,
+    /// `(( ))`, `$(( ))`: a `<<` there is a shift.
+    Sum,
+    /// A parenthesis inside a sum.
+    Term,
+    Single,
+    /// `$'…'`.
+    Ansi,
+    Double,
+}
+
+/// The heredocs a line opens, each with the word that ends it and whether that word is quoted. `open` carries the
+/// quotes and parentheses still open from the lines before. What this misreads is left in, to be read as commands.
+fn heredocs(line: &str, open: &mut Vec<Within>) -> Vec<(String, bool)> {
+    let mut found = Vec::new();
+    let mut chars = line.chars().peekable();
+    // A `#` starts a comment only where a word starts.
+    let mut word_starts = true;
+    while let Some(c) = chars.next() {
+        let starts = std::mem::replace(
+            &mut word_starts,
+            c.is_whitespace() || matches!(c, ';' | '|' | '&' | '(' | ')'),
+        );
+        let within = open.last().copied();
+        match within {
+            Some(Within::Single) => {
+                if c == '\'' {
+                    open.pop();
+                }
+            }
+            Some(Within::Ansi) => match c {
+                '\\' => {
+                    chars.next();
+                }
+                '\'' => {
+                    open.pop();
+                }
+                _ => {}
+            },
+            Some(Within::Double) => match c {
+                '\\' => {
+                    chars.next();
+                }
+                '"' => {
+                    open.pop();
+                }
+                '`' => open.push(Within::Backticks),
+                '$' if chars.next_if_eq(&'(').is_some() => {
+                    let sum = chars.next_if_eq(&'(').is_some();
+                    open.push(if sum { Within::Sum } else { Within::Parens });
+                    word_starts = true;
+                }
+                _ => {}
+            },
+            Some(Within::Sum | Within::Term) => match c {
+                '(' => open.push(Within::Term),
+                ')' if within == Some(Within::Term) => {
+                    open.pop();
+                }
+                ')' if chars.next_if_eq(&')').is_some() => {
+                    open.pop();
+                }
+                _ => {}
+            },
+            Some(Within::Parens | Within::Backticks) | None => match c {
+                '\\' => {
+                    chars.next();
+                    word_starts = false;
+                }
+                '\'' => open.push(Within::Single),
+                '"' => open.push(Within::Double),
+                '$' if chars.next_if_eq(&'\'').is_some() => open.push(Within::Ansi),
+                '#' if starts => break,
+                '(' if chars.next_if_eq(&'(').is_some() => open.push(Within::Sum),
+                '(' => open.push(Within::Parens),
+                ')' if within == Some(Within::Parens) => {
+                    open.pop();
+                }
+                '`' if within == Some(Within::Backticks) => {
+                    open.pop();
+                }
+                '`' => open.push(Within::Backticks),
+                '<' if chars.next_if_eq(&'<').is_some() => {
+                    // `<<<` is a here-string.
+                    if chars.next_if_eq(&'<').is_none()
+                        && let Some(heredoc) = heredoc_word(&mut chars)
+                    {
+                        found.push(heredoc);
+                    }
+                }
+                _ => {}
+            },
         }
-        let word = after
-            .trim_start_matches('-')
-            .trim_start()
-            .trim_start_matches(['\'', '"', '\\']);
-        let name: String = word
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-            .collect();
-        if name.chars().next().is_some_and(|c| !c.is_ascii_digit()) {
-            return Some(name);
-        }
-        rest = after;
     }
-    None
+    found
+}
+
+/// The word after `<<` or `<<-`, its quotes taken off; none for a number (`let x=1<<2`).
+fn heredoc_word(chars: &mut std::iter::Peekable<std::str::Chars>) -> Option<(String, bool)> {
+    chars.next_if_eq(&'-');
+    while chars.next_if(|c| *c == ' ' || *c == '\t').is_some() {}
+    let mut name = String::new();
+    let mut quoted = false;
+    while let Some(c) = chars.next_if(|c| !c.is_whitespace() && !";|&<>()".contains(*c)) {
+        match c {
+            '\'' | '"' => {
+                quoted = true;
+                name.extend(chars.by_ref().take_while(|q| *q != c));
+            }
+            '\\' => {
+                quoted = true;
+                name.extend(chars.next());
+            }
+            c => name.push(c),
+        }
+    }
+    let number = name.starts_with(|c: char| c.is_ascii_digit());
+    (!name.is_empty() && !number).then_some((name, quoted))
 }
 
 /// Whether `word` is `NAME=value` as Bash reads an assignment.
@@ -392,6 +782,7 @@ fn is_wrapper(name: &str) -> bool {
             | "setsid"
             | "stdbuf"
             | "busybox"
+            | "winpty"
             | "timeout"
     )
 }

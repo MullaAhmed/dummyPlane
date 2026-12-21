@@ -19,17 +19,21 @@ export const settingsMessages = defineMessages({
     fleets: "Fleets",
     skills: "Skills",
     plugins: "Plugins",
+    library: "Library",
+    worktrees: "Worktrees",
     menus: "Menus",
   },
   /** Under a section's name, in the page's header: what the section holds. */
   descriptions: {
     general: "Alerts, the canvas's layout, updates and help",
-    themes: "The palette, the background and the glass",
+    themes: "The palette, the text, the background and the glass",
     agents: "How agents launch, how sub-agents run and which model a task gets",
     agentPresets: "Model, skills, plugins, servers and instructions for one kind of agent",
     fleets: "Lanes of agents, their phases and gates, for one kind of mission, in this repo",
     skills: "Procedures for one kind of work, for the agents of this repo",
     plugins: "Skills, subagents, servers and hooks, packed together for an agent to load",
+    library: "Plugins, skills, presets and fleet types in this project's files, for everyone on it",
+    worktrees: "The folders agents and chats work in apart from yours, and which can be removed",
     /** `key`: the function palette's own shortcut, as the app registers it. */
     menus: (key: string) => `Pin, hide and move what each ring and menu shows; what you hide stays in the function palette (${key})`,
   },
@@ -45,9 +49,11 @@ export const settingsMessages = defineMessages({
     canvas: "Canvas",
     updates: "Updates",
     help: "Help",
-    /** Themes' second group: what shows behind the canvas, in every palette. */
+    /** Themes' second group: the colour words are written in, per palette. */
+    text: "Text",
+    /** Its third: what shows behind the canvas, in every palette. */
     background: "Background",
-    /** Its third: the panes themselves. */
+    /** Its fourth: the panes themselves. */
     glass: "Glass",
   },
   /** The app's name and version, over "Check now": what a person checking for updates has. Unknown, the name alone. */
@@ -85,12 +91,44 @@ export const settingsMessages = defineMessages({
     arrangeLayout: "The shape Arrange, a group's Arrange and Auto-arrange give the canvas",
     autoUpdates: "Looks at the start, then every 6 hours",
     help: "What dummyPlane sees here, and logs for a report",
+    textApp: "The quieter text follows it. Each theme keeps its own",
+    textTerminal: "What agents and shells write, in open terminals too",
     background: "Shown behind the canvas, under the frosted panes",
     blur: "Softens the picture",
     dim: "Veils the picture in the canvas colour, so the panes stay calm",
     frost: "How much the panes blur what is behind them",
     opacity: "How much of the picture shows through the panes",
     terminalOpacity: "How much of the picture shows through a terminal",
+  },
+  /** The colour of the text, per palette (src/app/textColor.ts). */
+  text: {
+    app: "App text",
+    terminal: "Terminal text",
+    /** The first swatch: no colour chosen. */
+    own: "The theme's own",
+    names: {
+      charcoal: "Charcoal",
+      navy: "Navy",
+      plum: "Plum",
+      teal: "Teal",
+      walnut: "Walnut",
+      white: "White",
+      cream: "Cream",
+      amber: "Amber",
+      mint: "Mint",
+      sky: "Sky",
+      lavender: "Lavender",
+      rose: "Rose",
+    },
+    custom: "Custom color",
+    reset: "Reset",
+    /** The same button, for a screen reader: there is one per text. */
+    resetOf: (text: string) => `Reset ${text}`,
+    /** Under the swatches, when the colour picked would not read as it is. */
+    moved: { darker: "Darkened to stay readable", lighter: "Lightened to stay readable" },
+    /** A line of a terminal, and its quiet end, in the colours a terminal takes. */
+    sample: "14 tests passed",
+    sampleQuiet: "in 2.1 s",
   },
   /** The background, in every palette (src/app/ground.ts). */
   ground: {
@@ -113,5 +151,30 @@ export const settingsMessages = defineMessages({
     /** The sliders' values, in words. */
     percent: (value: number) => `${Math.round(value * 100)}%`,
     pixels: (value: number) => `${Math.round(value)} px`,
+  },
+  /** General's last group: the engine that runs the chats, and removing it. Not `engine`: a chat's card keeps one under that name. */
+  chatEngine: {
+    group: "Chats",
+    label: "Chat engine",
+    hint: "The program that runs your chats. Downloaded once, about 200 MB.",
+    /** No engine on this PC. */
+    goneHint: "The program that runs your chats. Downloaded with the first chat.",
+    open: "Remove…",
+    title: "Remove the engine?",
+    goes: "Its programs and its browser are removed from this PC",
+    stays: "Your chats and boards, your settings and saved sign-ins stay",
+    next: "The next chat downloads it again, about 200 MB",
+    cancel: "Cancel",
+    close: "Close",
+    remove: "Remove",
+    removing: "Removing…",
+    nothing: "Nothing was removed",
+    chats: (count: number) => (count === 1 ? "1 chat works or waits for an answer" : `${count} chats work or wait for an answer`),
+    commands: "Removing the engine would end what still runs in the background:",
+    unnamed: "A chat with no name",
+    getting: "The engine is being downloaded",
+    failed: "Could not remove the engine",
+    removed: "The engine is removed",
+    stayed: (folders: readonly string[]) => `These stayed, as something uses them:\n${folders.join("\n")}`,
   },
 });

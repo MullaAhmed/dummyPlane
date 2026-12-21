@@ -28,7 +28,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::claude_settings::config_dir_for;
+use super::claude_settings::{HookLimits, config_dir_for};
+use crate::library::hold::ClaudeHold;
 use crate::skills;
 
 /// dummyPlane's MCP server (`mcp_files::config_json`): the fleet's tools.
@@ -119,7 +120,7 @@ pub struct ClaudeExtensions {
 }
 
 /// One terminal's changes to the user's setup; empty changes nothing.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ExtensionChoice {
     pub skills_off: Vec<String>,
@@ -138,6 +139,8 @@ pub struct Places {
     pub claude_json: PathBuf,
     /// Installed plugins: `$CLAUDE_CODE_PLUGIN_CACHE_DIR`, else `<config>/plugins`.
     pub plugins: PathBuf,
+    /// What waits for the user in the project, which no launch gets from here either (`library::hold`).
+    pub hold: ClaudeHold,
 }
 
 impl Places {
@@ -159,7 +162,36 @@ impl Places {
             config,
             claude_json,
             plugins,
+            hold: ClaudeHold::default(),
         })
+    }
+
+    /// What these files limit their hooks to.
+    pub fn hook_limits(&self) -> HookLimits {
+        HookLimits::of(&self.settings())
+    }
+
+    /// The plugins the person switched on in their own settings, by `<name>@<marketplace>`.
+    pub fn own_plugins(&self) -> Vec<String> {
+        let user = read_json(&self.config.join("settings.json")).unwrap_or_default();
+        let enabled = user["enabledPlugins"].as_object().into_iter().flatten();
+        enabled
+            .filter(|(_, on)| **on != Value::Bool(false))
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// Whether one of these files lists the addresses HTTP hooks may call (`claude_settings::Grants::hooks_listed`).
+    pub fn lists_hook_addresses(&self) -> bool {
+        self.settings()
+            .iter()
+            .any(|file| file["allowedHttpHookUrls"].is_array())
+    }
+
+    /// Whether the person turns hooks off, in their own settings file or environment.
+    pub fn person_turns_hooks_off(&self) -> bool {
+        let user = read_json(&self.config.join("settings.json")).unwrap_or_default();
+        super::claude_settings::turns_hooks_off(&user, |name| std::env::var(name).ok())
     }
 
     /// User, project, then local settings: a later file wins.
@@ -172,6 +204,14 @@ impl Places {
 
     /// The same files, each with the scope it sets things up for.
     pub(super) fn scoped_settings(&self) -> Vec<(Source, Value)> {
+        if let Some(carried) = &self.hold.carried {
+            let user = read_json(&self.config.join("settings.json"));
+            return user
+                .map(|file| (Source::User, file))
+                .into_iter()
+                .chain([(Source::Project, carried.clone())])
+                .collect();
+        }
         [
             (self.config.join("settings.json"), Source::User),
             (
@@ -923,6 +963,29 @@ fn installed_plugins(places: &Places, settings: &[(Source, Value)]) -> Vec<Plugi
     found
 }
 
+/// The version of the plugin `id` that Claude loads in these places, as its install record says it; none when it is not
+/// installed here (`installed_plugins` has the rule).
+pub fn installed_version(places: &Places, id: &str) -> Option<String> {
+    let installed = read_json(&places.plugins.join("installed_plugins.json"))?;
+    let record = installed.get("plugins")?.get(id)?;
+    let installs: Vec<&Value> = match record {
+        Value::Array(list) => list.iter().collect(),
+        other => vec![other],
+    };
+    let named = || {
+        places
+            .settings()
+            .iter()
+            .any(|file| file.get("enabledPlugins").and_then(|e| e.get(id)).is_some())
+    };
+    let install = installs
+        .iter()
+        .find(|install| applies(install, &places.cwd))
+        .or_else(|| installs.first().filter(|_| named()))?;
+    let version = install.get("version").and_then(Value::as_str);
+    Some(version.unwrap_or("unknown").to_string())
+}
+
 fn install_scope(install: &Value) -> Source {
     match install.get("scope").and_then(Value::as_str) {
         Some("project") => Source::Project,
@@ -1117,7 +1180,9 @@ fn mcp_entries<'a>(
         .find_map(|s| s.get("enableAllProjectMcpServers")?.as_bool())
         .unwrap_or(false);
 
-    let project_file = read_json(&places.cwd.join(".mcp.json"));
+    let project_file = (!places.hold.no_servers)
+        .then(|| read_json(&places.cwd.join(".mcp.json")))
+        .flatten();
     let scopes: [(Option<&Value>, Source); 3] = [
         (
             project_entry.and_then(|e| e.get("mcpServers")),
@@ -1137,7 +1202,8 @@ fn mcp_entries<'a>(
             continue;
         };
         for (name, server) in servers {
-            if name.eq_ignore_ascii_case(OWN_SERVER) || !seen.insert(name.clone()) {
+            let waits = source == Source::Project && places.hold.servers.contains(name);
+            if name.eq_ignore_ascii_case(OWN_SERVER) || waits || !seen.insert(name.clone()) {
                 continue;
             }
             let awaiting = source == Source::Project
@@ -1640,6 +1706,7 @@ mod tests {
             plugins: config.join("plugins"),
             cwd,
             config,
+            hold: ClaudeHold::default(),
         };
         Fixture {
             _root: root,

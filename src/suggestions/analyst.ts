@@ -8,6 +8,7 @@ import { resolveDefaultAgent } from "@/agents/defaultAgent";
 import { holdFor } from "@/agents/dialogs";
 import { watchFirstQuestion } from "@/agents/firstQuestion";
 import { nameForNewAgent } from "@/agents/naming";
+import { personMayStart } from "@/agents/personStart";
 import { viewportCenter } from "@/agents/placement";
 import { addTerminal, placeTerminal } from "@/agents/terminals";
 import { modelRouterStore } from "@/app/modelRouterSetting";
@@ -121,6 +122,7 @@ export async function startHarnessReview(projectId: string): Promise<void> {
   }
   try {
     const agent = resolveDefaultAgent(agentsStore.getState().agents);
+    if (!(await personMayStart(workspaceId, [agent]))) return;
     const name = await nameForNewAgent(workspaceId);
     const options = { agent, cwd: workspaceFolder(workspaceId), shell: agentsStore.getState().shells[0] ?? "default", title: t.agentTitle, command: "" };
     const payload = await withDefaultPreset(newTerminalPayload(options, name), projectId);

@@ -12,14 +12,17 @@ import { notify, sendCommand } from "@/mission/events";
 import { oneLine, sameName } from "@/mission/mission";
 import { fleetNameOf } from "@/mission/manager";
 import { agentState, canvasKnown, linkedTeamAgents, missionOf, missionPeers } from "@/mission/store";
-import { terminalText } from "@/nodes/terminal/registry";
+import { agentScreen, onScreen } from "@/engine/together/screen";
 import { MAX_STORED_TASK, type TerminalPayload } from "@/nodes/types";
 import { agentActivityStore } from "@/store/agentActivity";
+import { endName } from "@/agents/elsewhere/link";
+import type { SeenLink } from "@/agents/elsewhere/links";
 import { isManagerNode, nodesStore, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { refused, said, type ToolResult } from "./agentTools";
 import { cutWhole } from "@/lib/cut";
 import { fleetNamed, fleetPeers, messageFleet } from "./handOff";
+import { elsewhereOf, listedElsewhere, messageElsewhere, readElsewhere } from "./elsewhereLinks";
 import { editMessages } from "./editMessages";
 import { linkAgentTool } from "./linkAgent";
 import { agentMessages } from "./messages";
@@ -33,6 +36,8 @@ import { groupStateOf } from "./groupState";
  * (`fleetLinkTools`), never link_agent. A message goes
  * through the same line queue as a sub-agent's report (`notify`): it waits while
  * a dialog is open in the receiving terminal, so it never answers one.
+ *
+ * An agent linked to one of another canvas lists it and messages it too, and nothing more (`./elsewhereLinks.ts`).
  */
 
 const t = () => messages(agentMessages);
@@ -133,11 +138,22 @@ function wiredTo(fleetId: string): LinkedAgent[] | null {
     .map((a) => ({ nodeId: a.nodeId, name: a.name, outgoing: true }));
 }
 
+/** An agent of another canvas, linked: named by the link's id, and kept apart from every path that acts on one's own canvas. */
+interface FarAgent {
+  nodeId: string;
+  name: string;
+  far: SeenLink;
+}
+
+const farAgents = (nodeId: string): FarAgent[] => elsewhereOf(nodeId).map((far) => ({ nodeId: far.link.id, name: endName(far.peer), far }));
+
 /** The linked agent `raw` names, by id or by name; else why none. */
-function linkedNamed(nodeId: string, raw: unknown): LinkedAgent | string {
+function linkedNamed(nodeId: string, raw: unknown): LinkedAgent | FarAgent | string {
   const l = t().links;
-  const linked = reachable(nodeId);
-  if (linked === null) return l.noCanvas;
+  const here = reachable(nodeId);
+  const there = farAgents(nodeId);
+  if (here === null && there.length === 0) return l.noCanvas;
+  const linked: (LinkedAgent | FarAgent)[] = [...(here ?? []), ...there];
   const name = typeof raw === "string" ? raw.trim() : "";
   if (!name) return l.whom;
   const fleet = isFleet(nodeId);
@@ -158,14 +174,15 @@ const asleepFor = (peerId: string, callerId: string) =>
   !isRunning(peerId) && wakingUp(peerId) === undefined && wakeable(peerId, callerId) && !terminalOf(nodesStore.getState().nodes[peerId])?.lastReport;
 
 function listLinked(nodeId: string): ToolResult {
-  const linked = reachable(nodeId);
+  const there = elsewhereOf(nodeId);
+  const linked = reachable(nodeId) ?? (there.length > 0 ? [] : null);
   if (linked === null) return refused(t().links.noCanvas);
   // The Fleet the user wired it to is listed too, relation "fleet": message_agent reaches it, hand_off hands it a task.
   const fleets = fleetPeers(nodeId);
   // Its group and the boards wired to it, a part of their own: the first part stays the list it always was.
   const group = isFleet(nodeId) ? null : groupStateOf(nodeId);
   const withGroup = (answer: ToolResult): ToolResult => (group ? { ...answer, content: [...answer.content, { type: "text", text: group }] } : answer);
-  if (linked.length === 0 && fleets.length === 0) return withGroup(said(isFleet(nodeId) ? t().links.noneFleet : t().links.none));
+  if (linked.length === 0 && fleets.length === 0 && there.length === 0) return withGroup(said(isFleet(nodeId) ? t().links.noneFleet : t().links.none));
   return withGroup(
     said(
       JSON.stringify(
@@ -173,6 +190,7 @@ function listLinked(nodeId: string): ToolResult {
           // One dummyPlane put to sleep reads "asleep": a message wakes it, where "stopped" refuses one.
           ...linked.map((a) => ({ name: a.name, id: a.nodeId, state: asleepFor(a.nodeId, nodeId) ? "asleep" : outAgentState(agentState(a.nodeId)), relation: relationOf(nodeId, a) })),
           ...fleets.map(({ name, id, state, relation }) => ({ name, id, state, relation })),
+          ...there.map(listedElsewhere),
         ],
         null,
         2,
@@ -202,6 +220,7 @@ function messageLinked(nodeId: string, args: Record<string, unknown>): ToolResul
     const fleetId = fleetNamed(nodeId, args.agent);
     return fleetId ? messageFleet(nodeId, fleetId, args.text) : refused(peer);
   }
+  if ("far" in peer) return messageElsewhere(nodeId, peer.far, args);
   const text = typeof args.text === "string" ? oneLine(args.text) : "";
   if (!text) return refused(l.nothingToSend);
   // A finished agent dummyPlane stopped to free its memory, or starting again already: the message waits for its
@@ -270,17 +289,18 @@ function messageLinked(nodeId: string, args: Record<string, unknown>): ToolResul
   return answered(waiting ? l.held(peer.name) : l.sent(peer.name));
 }
 
-function readLinked(nodeId: string, args: Record<string, unknown>): ToolResult {
+function readLinked(nodeId: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult> {
   const peer = linkedNamed(nodeId, args.agent);
   // The Fleet that commands the caller is listed, but its screen is the user's: message_agent and hand_off reach it.
   if (typeof peer === "string") return refused(fleetNamed(nodeId, args.agent) ? t().handOff.fleetNotRead : peer);
+  if ("far" in peer) return readElsewhere(peer.far);
   // As the fleet's read_output reads a mission agent.
   const lines = typeof args.lines === "number" ? Math.min(200, Math.max(1, Math.floor(args.lines))) : 50;
-  return said(terminalText(peer.nodeId, lines) || t().links.emptyTerminal);
+  return onScreen(agentScreen(peer.nodeId, lines, t().chat.unread), (text) => said(text || t().links.emptyTerminal));
 }
 
 /** One call of a linked agent's tools, by name; null when `name` is none of them. */
-export function linkTool(nodeId: string, name: string, args: Record<string, unknown>): ToolResult | null {
+export function linkTool(nodeId: string, name: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult> | null {
   switch (name) {
     case "linked_agents":
       return listLinked(nodeId);

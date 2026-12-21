@@ -6,6 +6,7 @@ import { clearWirePulses, wireActivityStore } from "@/canvas/wireActivity";
 import type { Activity } from "@/ipc/activity";
 import type { AgentId } from "@/ipc/pty";
 import { beginBoot, endBoot } from "@/nodes/terminal/boot";
+import { sendChatLine } from "@/engine/chatSession";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
@@ -13,10 +14,12 @@ import {
   canPause,
   canResume,
   pauseAgents,
+  pausableAmong,
   pausedStore,
   pausedText,
   RESUME_WINDOW_MS,
   resumeAgent,
+  resumableAmong,
   resumeAgents,
   sendCommand,
   resumedText,
@@ -26,6 +29,8 @@ import {
   unsuitedText,
   waitingText,
 } from "./broadcast";
+
+vi.mock("@/engine/chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatSession")>()), sendChatLine: vi.fn(() => Promise.resolve()) }));
 
 let calls: { cmd: string; nodeId: string; text?: string; images?: string[] }[];
 let dead: Set<string>;
@@ -48,6 +53,17 @@ async function agent(id: string, agentId: AgentId, state: "running" | "stopped" 
     workspaceId: "w1",
     kind: "terminal",
     payload: { title: id, name: id[0].toUpperCase() + id.slice(1), agent: agentId, cwd: "C:/code", shell: "default", command: "" },
+  });
+  terminalStatusStore.getState().set(id, { state });
+  if (activity) agentActivityStore.getState().apply({ nodeId: id, activity, since: 0 });
+}
+
+/** A chat run by the engine: a terminal node whose payload carries `engine`, with no PTY behind it. */
+async function chat(id: string, state: "running" | "stopped", activity?: Activity) {
+  await nodesStore.getState().create(id, {
+    workspaceId: "w1",
+    kind: "terminal",
+    payload: { title: id, name: id[0].toUpperCase() + id.slice(1), agent: "claude", cwd: "C:/code", shell: "default", command: "", engine: { threadId: `t-${id}`, model: "claude-sonnet-5-5" } },
   });
   terminalStatusStore.getState().set(id, { state });
   if (activity) agentActivityStore.getState().apply({ nodeId: id, activity, since: 0 });
@@ -312,5 +328,89 @@ describe("sendCommand and agents still starting", () => {
     expect(wireActivityStore.getState().pulses).toEqual({ batman: { direction: "toAgent", at: expect.any(Number) } });
     warning.mockRestore();
     clearWirePulses();
+  });
+});
+
+describe("a chat run by the engine", () => {
+  beforeEach(() => {
+    vi.mocked(sendChatLine).mockReset();
+    vi.mocked(sendChatLine).mockResolvedValue(undefined);
+  });
+
+  it("is never paused or resumed: it has no PTY to interrupt or type continue into", () => {
+    expect(canPause({ agent: "claude", running: true, activity: "working", chat: true })).toBe(false);
+    expect(canResume({ agent: "claude", running: true, activity: "idle", chat: true })).toBe(false);
+    expect(canResume({ agent: "claude", running: true, activity: undefined, chat: true })).toBe(false);
+    // The same facts of a terminal agent, for contrast.
+    expect(canPause({ agent: "claude", running: true, activity: "working", chat: false })).toBe(true);
+    expect(canResume({ agent: "claude", running: true, activity: "idle", chat: false })).toBe(true);
+  });
+
+  it("leaves it alone when its group is paused or resumed", async () => {
+    await chat("jarvis", "running", "working");
+    await chat("friday", "running", "idle");
+    await agent("ironman2", "claude", "running", "working");
+    expect(pausableAmong(["jarvis", "friday", "ironman2"])).toEqual(["ironman2"]);
+    expect(await pauseAgents(["jarvis", "friday", "ironman2"], 1000)).toBe(1);
+    expect(calls).toEqual([{ cmd: "pty_interrupt", nodeId: "ironman2", text: undefined }]);
+    expect(pausedStore.getState().pausedAt.jarvis).toBeUndefined();
+
+    calls = [];
+    pausedStore.getState().mark(["friday"], 1000);
+    expect(resumableAmong(["friday"], 2000)).toEqual([]);
+    expect(await resumeAgents(["friday"], 2000)).toBe(0);
+    expect(await resumeAgent("friday")).toBe(false);
+    expect(calls).toEqual([]);
+    expect(sendChatLine).not.toHaveBeenCalled();
+    // Nothing resumed it: its mark stays.
+    expect(pausedStore.getState().pausedAt.friday).toBe(1000);
+  });
+
+  it("gets the text as a message through the engine, never typed into a PTY", async () => {
+    await chat("vision", "running", "idle");
+    const onSent = vi.fn();
+    expect(await sendToAgents(["vision"], "lance les tests", onSent)).toEqual({ sent: 1, skipped: [], waiting: [], unsuited: [], without: [], starting: [] });
+    expect(sendChatLine).toHaveBeenCalledExactlyOnceWith("vision", "lance les tests");
+    expect(calls).toEqual([]);
+    expect(onSent).toHaveBeenCalledExactlyOnceWith("vision");
+  });
+
+  it("is told when nobody pressed, so that it asks nothing before a loop's words", async () => {
+    await chat("vision", "running", "idle");
+    expect((await sendToAgents(["vision"], "check the queue", undefined, [], { unattended: true })).sent).toBe(1);
+    expect(sendChatLine).toHaveBeenCalledExactlyOnceWith("vision", "check the queue", { unattended: true });
+  });
+
+  it("gets a message's images as their paths, written before the text and joined by spaces", async () => {
+    await chat("wasp", "running", "idle");
+    const images = [String.raw`C:\cache\paste-1.png`, String.raw`"C:\Users\Jane Doe\paste-2.png"`];
+    expect((await sendToAgents(["wasp"], "what is wrong here?", undefined, images)).sent).toBe(1);
+    expect(sendChatLine).toHaveBeenCalledExactlyOnceWith("wasp", String.raw`C:\cache\paste-1.png "C:\Users\Jane Doe\paste-2.png" what is wrong here?`);
+    expect(calls).toEqual([]);
+  });
+
+  it("takes words, not its CLI's /commands: it is counted as unsuited and nothing is sent", async () => {
+    await chat("falcon", "running", "idle");
+    await agent("batman", "claude", "running", "idle");
+    expect(await sendToAgents(["falcon", "batman"], "/compact keep the plan")).toEqual({ sent: 1, skipped: [], waiting: [], unsuited: ["Falcon"], without: [], starting: [] });
+    expect(sendChatLine).not.toHaveBeenCalled();
+    expect(calls.map((c) => c.nodeId)).toEqual(["batman"]);
+  });
+
+  it("names a chat whose line did not reach the engine among the skipped, and does not tell onSent", async () => {
+    await chat("hawk", "running", "idle");
+    await chat("ant", "running", "idle");
+    vi.mocked(sendChatLine).mockImplementation((id) => (id === "hawk" ? Promise.reject(new Error("not sent")) : Promise.resolve()));
+    const onSent = vi.fn();
+    expect(await sendToAgents(["hawk", "ant"], "go", onSent)).toEqual({ sent: 1, skipped: ["Hawk"], waiting: [], unsuited: [], without: [], starting: [] });
+    expect(onSent.mock.calls).toEqual([["ant"]]);
+    expect(calls).toEqual([]);
+  });
+
+  it("is named when stopped and left alone while it waits for an approval, like any agent", async () => {
+    await chat("nova", "stopped");
+    await chat("rocket", "running", "waiting");
+    expect(await sendToAgents(["nova", "rocket"], "go")).toEqual({ sent: 0, skipped: ["Nova"], waiting: ["Rocket"], unsuited: [], without: [], starting: [] });
+    expect(sendChatLine).not.toHaveBeenCalled();
   });
 });

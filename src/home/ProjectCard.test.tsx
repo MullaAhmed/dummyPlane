@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
+import { open } from "@tauri-apps/plugin-dialog";
 import { confirmAction } from "@/components/confirm";
 import { getByRole, queryAllByRole } from "@/lib/a11y";
 import { agentActivityStore } from "@/store/agentActivity";
@@ -42,6 +43,7 @@ it("shows its running agents with an agent's own status dot, never a dot of its 
   // Live processes whose activity the app has none of (no ids from an older backend): at rest, the ring a terminal's header shows Ready.
   expect(dot.getAttribute("data-status")).toBe("idle");
   expect(dot.parentElement!.textContent).toBe("2 ready");
+  expect(dot.parentElement!.parentElement!.querySelectorAll("[data-status]")).toHaveLength(1);
   expect(host.querySelectorAll(".rounded-full:not([data-status])")).toHaveLength(0);
   await act(async () => root.unmount());
   document.body.replaceChildren();
@@ -60,9 +62,17 @@ it("says what its live agents do in the state words, the one that asks first lea
   document.body.append(host);
   const root = createRoot(host);
   await act(async () => root.render(<ProjectCard project={{ ...project(false), liveAgents: 4, liveAgentIds: ["a", "b", "c", "d"] }} />));
-  const dot = host.querySelector<HTMLElement>("[data-status]")!;
-  expect(dot.getAttribute("data-status")).toBe("waiting");
-  expect(dot.parentElement!.textContent).toBe("1 waiting · 2 working · 1 ready");
+  // One mark, count and word per state, the one that asks first leading.
+  const states = () => [...host.querySelectorAll("[data-live] [data-status]")].map((d) => [d.getAttribute("data-status"), d.parentElement!.textContent]);
+  expect(states()).toEqual([
+    ["waiting", "1 waiting"],
+    ["working", "2 working"],
+    ["idle", "1 ready"],
+  ]);
+  // No room for all on one line: they take a second one, and none is cut.
+  const facts = host.querySelector("[data-live]")!;
+  expect(facts.className).toContain("flex-wrap");
+  expect(facts.querySelector(".truncate")).toBeNull();
   // Only the work, only the rest, and never the word that said a process runs.
   await act(async () => root.render(<ProjectCard project={{ ...project(false), liveAgents: 1, liveAgentIds: ["a"] }} />));
   expect(host.querySelector<HTMLElement>("[data-status]")!.getAttribute("data-status")).toBe("working");
@@ -73,7 +83,7 @@ it("says what its live agents do in the state words, the one that asks first lea
   document.body.replaceChildren();
 });
 
-it("shows its facts in one line, in the text face, and the end of its path, with the project's own letter for a mark", async () => {
+it("shows its facts unbroken, in the text face, its path with the last folder kept, and the project's own letter for a mark", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -81,16 +91,41 @@ it("shows its facts in one line, in the text face, and the end of its path, with
   // A letter of its own, not the folder every card shared.
   expect(host.querySelector("[data-project-mark]")!.textContent).toBe("a");
   expect(host.querySelector("svg.lucide-folder")).toBeNull();
-  // The path is cut at its start (the right-to-left box), whole in its title and under the name.
-  const tail = host.querySelector<HTMLElement>("[data-path-tail]")!;
-  expect(tail.style.direction).toBe("rtl");
-  expect(tail.textContent).toBe("C:/Users/demo/src/acme-api");
-  // The facts: no code face on words, one line.
-  const facts = host.querySelector<HTMLElement>("[data-status]")!.closest("div.flex")!;
+  // The path starts where the name does and is cut before its last folder, which stays whole; all of it in its title.
+  const path = host.querySelector<HTMLElement>("[data-card-path]")!;
+  expect([...path.children].map((part) => part.textContent)).toEqual(["C:/Users/demo/src", "/acme-api"]);
+  expect(path.firstElementChild!.className).toContain("shrink-[9999]");
+  expect(path.textContent).toBe("C:/Users/demo/src/acme-api");
+  // The facts: the words in the text face, the figures alone in mono, nothing broken inside.
+  const facts = host.querySelector<HTMLElement>("[data-facts]")!;
   expect(facts.className).not.toContain("font-mono");
-  expect(facts.className).toContain("whitespace-nowrap");
+  expect([...facts.querySelectorAll(".font-mono")].every((mono) => /^\d+$/.test(mono.textContent!))).toBe(true);
+  expect(facts.lastElementChild!.className).toContain("whitespace-nowrap");
   expect(facts.textContent).toContain("2 workspaces");
   expect(facts.textContent).toContain("1 ready");
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+});
+
+it("says no agent is live, and offers a missing folder's way out where its workspaces stand", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<ProjectCard project={project(false)} />));
+  expect(host.querySelector("[data-live]")!.textContent).toBe("No live agent");
+  expect(host.querySelector("[data-change-folder]")).toBeNull();
+  await act(async () => root.render(<ProjectCard project={project(true)} />));
+  const change = host.querySelector<HTMLElement>("[data-change-folder]")!;
+  expect(change.textContent).toBe("Change folder");
+  // Above the card's own stretched button, never inside it.
+  expect(change.className).toContain("z-10");
+  expect(getByRole(host, "button", "api").contains(change)).toBe(false);
+  expect(host.textContent).not.toContain("1 workspace");
+  vi.mocked(open).mockResolvedValue("C:/moved/api");
+  const relocate = vi.spyOn(projectsStore.getState(), "relocate").mockResolvedValue();
+  await act(async () => change.click());
+  expect(relocate).toHaveBeenCalledWith("p", "C:/moved/api");
+  relocate.mockRestore();
   await act(async () => root.unmount());
   document.body.replaceChildren();
 });

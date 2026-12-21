@@ -4,7 +4,10 @@ import { paletteAgents } from "@/agents/capabilities";
 import { pauseAll, resumeAll, workspaceTerminalIds } from "@/agents/broadcast";
 import { AGENTS } from "@/agents/catalog";
 import { AGENT_INSTALLS } from "@/agents/installCommands";
-import { launchAt, newConsole, newTerminalInFolder, placeFleet } from "@/agents/quickActions";
+import { managerAgent } from "@/agents/manager";
+import { agentsMessages } from "@/agents/messages";
+import { launchAt, newConsole, newManager, newTerminalInFolder, placeFleet } from "@/agents/quickActions";
+import { placeChat } from "@/engine/placeChat";
 import { fleetBlockedReason } from "@/fleet/cliNames";
 import { fleetTypesMessages } from "@/fleetTypes/messages";
 import type { FleetType } from "@/fleetTypes/types";
@@ -73,6 +76,15 @@ export const AGENT_COMMANDS: readonly Command[] = [
         () => [AGENTS[agent].label, AGENTS[agent].vendor, ...catalog().launchKeywords, ...(installable(agent) ? catalog().installKeywords : [])],
       ),
   ),
+  command("agent.manager", {
+    section,
+    available: inProject,
+    disabled: () => {
+      const { agents, loaded } = agentsStore.getState();
+      return loaded && !managerAgent(agents) ? messages(agentsMessages).agentMenu.managerNeeds : null;
+    },
+    run: (ctx) => newManager(ctx.at),
+  }),
   command("agent.custom", {
     section,
     available: inProject,
@@ -92,6 +104,7 @@ export const AGENT_COMMANDS: readonly Command[] = [
   command("agent.inFolder", { section, available: inProject, run: (ctx) => newTerminalInFolder(ctx.at) }),
   command("agent.fleet", { section, available: inProject, disabled: fleetBlockedReason, run: (ctx) => placeFleet(ctx.at) }),
   command("studio.kanban", { section, available: inProject, run: (ctx) => placeKanban(ctx.at) }),
+  command("studio.chat", { section, available: inProject, run: (ctx) => placeChat(ctx.at) }),
   command("agents.pauseAll", {
     section,
     available: inProject,

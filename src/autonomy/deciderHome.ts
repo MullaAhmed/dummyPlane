@@ -14,10 +14,32 @@ import { isAutonomousRecord } from "./roles";
  * The rule: the group holding the most of its autonomous agents. A tie keeps it where it stands, else goes to the
  * group of the agent that needed it first, else to the first such group on the canvas. None of them in a group: it
  * stays where it is, beside them. Never a folded group (joining one would unfold the user's fold), a group of groups
- * (it takes no agent of its own) nor a mission's group (it closes with its mission). It is placed when it opens and
- * moved only when what it answers for changes (an agent switched to Autonomous or off, the Decider opened, an agent
- * closed), never on a drag of the user's: one who takes it out of its group finds it where they left it.
+ * (it takes no agent of its own) nor a mission's group (it closes with its mission). It is placed when it opens, and
+ * moved when what it answers for changes (an agent switched to Autonomous or off, the Decider opened, an agent closed)
+ * or those agents' groups do (`./decider` createDeciderHomeWatch). The user's hand wins: one they dragged into a group
+ * or out of one, or took out by "Remove from group", stays there (`withPutByHand`).
  */
+
+/**
+ * `customData` of a Decider whose group the user chose by hand: the frame it stood in then, null for none. It holds
+ * only while the Decider still stands in that frame: an undo of the drag, or a later change of its group, ends it.
+ */
+const PUT = "deciderPut";
+export const withPutByHand = (element: ExcalidrawElement): Record<string, unknown> => ({ ...element.customData, [PUT]: { in: element.frameId ?? null } });
+export const isPutByHand = (element: ExcalidrawElement): boolean => {
+  const put = element.customData?.[PUT] as { in?: string | null } | undefined;
+  return put !== undefined && put.in === (element.frameId ?? null);
+};
+
+/** The groups the autonomous agents stand in, and which are folded, as one line: what the Decider's place follows. */
+export function agentGroupsOf(elements: readonly ExcalidrawElement[], nodes: Readonly<Record<string, NodeRecord>>): string {
+  const folded = new Set(elements.filter((e) => !e.isDeleted && groupInfoOf(e)?.folded).map((e) => e.id));
+  return elements
+    .filter((e) => !e.isDeleted && nodeKindOf(e) === "terminal" && isAutonomousRecord(nodes[e.id]))
+    .map((e) => `${e.id}:${e.frameId ?? ""}${e.frameId && folded.has(e.frameId) ? "-" : ""}`)
+    .sort()
+    .join(" ");
+}
 
 export interface HomeOptions {
   /** The agent that needed the Decider first: the tie-breaker when no group holds it yet. */
@@ -67,7 +89,7 @@ export function withDeciderHomed(
   moves: { joined: (elements: readonly ExcalidrawElement[], groupId: string, nodeId: string) => readonly ExcalidrawElement[] | null; left: (elements: readonly ExcalidrawElement[], nodeId: string) => readonly ExcalidrawElement[] | null },
 ): readonly ExcalidrawElement[] {
   const decider = elements.find((e) => e.id === deciderId && !e.isDeleted);
-  if (!decider) return elements;
+  if (!decider || isPutByHand(decider)) return elements;
   const home = deciderHomeOf(elements, nodes, deciderId, options);
   if (!home || decider.frameId === home) return elements;
   const standsInFrame = decider.frameId ? elements.some((e) => e.id === decider.frameId && !e.isDeleted) : false;

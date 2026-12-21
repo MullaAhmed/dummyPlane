@@ -1,14 +1,17 @@
 import { useEffect, useRef } from "react";
 import { Maximize2, Scale } from "lucide-react";
+import { useStore } from "zustand";
 import { AGENTS, INDIGO } from "@/agents/catalog";
 import { spawnedTask } from "@/agents/taskSummary";
 import { memberOf } from "@/mission/store";
 import { isAsleep, type TerminalPayload } from "@/nodes/types";
+import { agentUnheardStore } from "@/store/agentUnheard";
 import type { AgentActivity } from "@/store/agentActivity";
 import { useNodes } from "@/store/nodes";
 import type { TerminalStatus } from "@/store/terminalStatus";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
+import { WithoutMark } from "@/nodes/without/WithoutLine";
 import { expandTerminal, settleMinimizedSize } from "./minimize";
 import { HeaderButton } from "./NodeHeader";
 import { StatusPill } from "./StatusPill";
@@ -39,7 +42,10 @@ export function cardLine(payload: TerminalPayload, task?: string): string {
  */
 export function MinimizedCard(props: { nodeId: string; payload: TerminalPayload; status: TerminalStatus; activity?: AgentActivity }) {
   const { nodeId, payload, status, activity } = props;
-  const t = useMessages(nodesMessages).minimized;
+  const all = useMessages(nodesMessages);
+  const t = all.minimized;
+  // What is wrong with its guard takes the line's place, as the card has room for one.
+  const why = useStore(agentUnheardStore, (s) => s.nodes[nodeId]);
   const task = useNodes(() => memberOf(nodeId, { evenClosed: true })?.member.task);
   const ref = useRef<HTMLDivElement>(null);
   const meta = AGENTS[payload.agent];
@@ -80,6 +86,7 @@ export function MinimizedCard(props: { nodeId: string; payload: TerminalPayload;
           {payload.name || meta.label}
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          <WithoutMark payload={payload} running={status.state === "running"} />
           {/* Its report while it rests; Working again as soon as it is. */}
           <StatusPill status={status} activity={activity} indigo={meta.tint === INDIGO} report={report?.status} asleep={isAsleep(payload)} shell={payload.agent === "shell"} />
           <HeaderButton label={t.expand} onClick={() => expandTerminal(nodeId)}>
@@ -88,10 +95,16 @@ export function MinimizedCard(props: { nodeId: string; payload: TerminalPayload;
         </div>
       </div>
       {/* Under the name: the 16px icon and its 8px gap. */}
-      {line && (
-        <p title={lineTitle} className="truncate pl-6 leading-5 text-dp-text-2">
-          {line}
+      {why ? (
+        <p role="status" data-unheard-card={nodeId} title={all.guard[why].what} className="truncate pl-6 leading-5 text-dp-danger">
+          {all.guard[why].title}
         </p>
+      ) : (
+        line && (
+          <p title={lineTitle} className="truncate pl-6 leading-5 text-dp-text-2">
+            {line}
+          </p>
+        )
       )}
     </div>
   );

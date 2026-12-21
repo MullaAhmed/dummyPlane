@@ -34,8 +34,9 @@ export const BAR_FIELD = "h-7 px-2 text-xs";
 /**
  * Where a tab's close question lies: under the tab strip, over the file's own bar (path, Save) and its disk question,
  * so the code under the pointer never moves down to make room for it. The parent holding the strip is `relative`.
+ * On a solid ground: the bar it covers must not be read through it.
  */
-export const OVER_THE_FILE = "absolute inset-x-0 top-full z-10";
+export const OVER_THE_FILE = "dp-solid-ground absolute inset-x-0 top-full z-10";
 
 /**
  * The one form of a decision about an open file: the disk moved under its changes, or a tab with unsaved changes is

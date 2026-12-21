@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { QUESTION_TABS } from "@/agents/dialogFixtures";
 import { STORED_FLEET_KIND } from "@/canvas/nodeElement";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi, beforeEach } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
@@ -12,7 +13,7 @@ import { pauseAgents } from "@/agents/broadcast";
 import { setRemoteControl } from "@/agents/remoteControl";
 import { ptySendText } from "@/ipc/pty";
 import { trackInput } from "@/nodes/terminal/draft";
-import { relaunchTerminal, terminalText } from "@/nodes/terminal/registry";
+import { freshText, relaunchTerminal, terminalText } from "@/nodes/terminal/registry";
 import { wakeFinished } from "@/agents/finishedStop";
 import { notify } from "@/mission/events";
 import { endMission, reassignTask } from "@/mission/launch";
@@ -26,7 +27,7 @@ import { messages } from "@/i18n";
 import { presetMessages } from "./presetMessages";
 
 vi.mock("@/ipc/pty", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/ipc/pty")>()), ptySendText: vi.fn(() => Promise.resolve()) }));
-vi.mock("@/nodes/terminal/registry", () => ({ terminalText: vi.fn(() => "ligne 1\nligne 2"), relaunchTerminal: vi.fn(() => Promise.resolve()), isLiveInRust: vi.fn(() => false) }));
+vi.mock("@/nodes/terminal/registry", () => ({ terminalText: vi.fn(() => "ligne 1\nligne 2"), relaunchTerminal: vi.fn(() => Promise.resolve()), isLiveInRust: vi.fn(() => false), freshText: vi.fn(() => "") }));
 // The start of a stopped finished agent (`@/agents/finishedStop`): its own tests cover it.
 vi.mock("@/agents/finishedStop", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/agents/finishedStop")>()), wakeFinished: vi.fn(() => Promise.resolve(true)) }));
 vi.mock("@/mission/launch", () => ({
@@ -611,6 +612,9 @@ describe("the fleet's tools", () => {
       agentActivityStore.getState().apply({ nodeId: "batman", activity: "waiting", since: 0 });
       expect(await call("chef", "write", { agent: "Batman", text: "Relance" })).toMatchObject({ isError: true });
       agentActivityStore.getState().apply({ nodeId: "batman", activity: "idle", since: 0 });
+      // Its first answer given, the rest of the question still on its screen.
+      vi.mocked(freshText).mockReturnValueOnce(QUESTION_TABS);
+      expect(await call("chef", "write", { agent: "Batman", text: "Relance" })).toMatchObject({ isError: true });
       expect(textOf(await call("chef", "write", { agent: "Batman", text: "Relance\nles tests" }))).toBe("Written to Batman.");
       expect(ptySendText).toHaveBeenCalledWith("batman", "Relance les tests");
     });
