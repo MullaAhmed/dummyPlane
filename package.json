@@ -10,6 +10,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "postinstall": "node scripts/copy-excalidraw-fonts.mjs",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build",
+    "storybook:thumbs": "node .storybook/scripts/thumbs.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
@@ -66,12 +69,15 @@
     "zustand": "5.0.16"
   },
   "devDependencies": {
+    "@storybook/addon-docs": "11.0.7",
+    "@storybook/react-vite": "11.0.7",
     "@tauri-apps/cli": "^2",
     "@types/node": "^26.6.5",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",
     "happy-dom": "21.0.4",
+    "storybook": "11.0.7",
     "typescript": "~6.0.3",
     "vite": "^8.0.16",
     "vitest": "5.0.5"
