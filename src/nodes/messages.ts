@@ -52,8 +52,8 @@ export const nodesMessages = defineMessages(
     // What is wrong with a Claude terminal's guard (`agents/unheard.rs`), on its card.
     guard: {
       hooksOff: {
-        title: "The delete question is off in this terminal",
-        what: "Your own settings turn hooks off, so nothing is asked before a delete here. Turn hooks on in your settings and restart this terminal.",
+        title: "Your hooks run in this terminal",
+        what: "Your own settings turn hooks off. Here they stay on, so that a delete is still asked about: your own hooks run too.",
       },
       unheard: {
         title: "The delete question does not work in this terminal",

@@ -105,6 +105,42 @@ fn slashed(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
+/// The names of the person's own add-ons with code, in their skills folder and among the plugins they switched on:
+/// their code is left out where it reaches tool calls or permissions.
+pub fn own_addons(places: &Places) -> Vec<String> {
+    let skills = std::fs::read_dir(places.config.join("skills"));
+    let in_skills = skills
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| with_code(&entry.path()));
+    let installed = read_json(&places.config.join("plugins").join("installed_plugins.json"))
+        .unwrap_or_default();
+    let own = places.own_plugins();
+    let switched_on = own.iter().filter_map(|id| {
+        let path = installed["plugins"][id.as_str()][0]["installPath"].as_str()?;
+        with_code(Path::new(path))
+    });
+    let mut names: Vec<String> = in_skills.chain(switched_on).collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// The name of the add-on at `root`, when it has code of its own: cleaned, as whoever wrote it chose it.
+fn with_code(root: &Path) -> Option<String> {
+    let hooks: Value = read_json(&root.join("hooks").join("hooks.json"))?;
+    hooks["modules"].as_array().filter(|all| !all.is_empty())?;
+    let manifest = read_json(&root.join(".claude-plugin").join("plugin.json"));
+    let name = manifest
+        .and_then(|manifest| manifest["name"].as_str().map(str::to_string))
+        .or_else(|| {
+            root.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+        })?;
+    Some(name.chars().filter(|c| !c.is_control()).take(60).collect())
+}
+
 /// The names of the add-ons with code of their own among the skills a Claude in `cwd` reads from its project: what the
 /// add-on leaves out, as far as the files say. The person's own folder (`config`) is not the project's.
 pub fn project_addons(cwd: &Path, config: &Path) -> Vec<String> {
@@ -116,33 +152,8 @@ pub fn project_addons(cwd: &Path, config: &Path) -> Vec<String> {
             continue;
         }
         let skills = std::fs::read_dir(claude.join("skills"));
-        for root in skills
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|entry| entry.path())
-        {
-            let hooks: Option<Value> = read_json(&root.join("hooks").join("hooks.json"));
-            let code = hooks.is_some_and(|hooks| {
-                hooks["modules"]
-                    .as_array()
-                    .is_some_and(|all| !all.is_empty())
-            });
-            if !code {
-                continue;
-            }
-            let manifest = read_json(&root.join(".claude-plugin").join("plugin.json"));
-            let name = manifest
-                .and_then(|manifest| manifest["name"].as_str().map(str::to_string))
-                .or_else(|| {
-                    root.file_name()
-                        .map(|name| name.to_string_lossy().into_owned())
-                });
-            // Words the project wrote: cleaned before the person reads them.
-            names.extend(name.map(|name| -> String {
-                name.chars().filter(|c| !c.is_control()).take(60).collect()
-            }));
-        }
+        let roots = skills.into_iter().flatten().flatten();
+        names.extend(roots.filter_map(|entry| with_code(&entry.path())));
     }
     names.sort();
     names.dedup();
@@ -251,6 +262,27 @@ mod tests {
         let addon = write(dir.path(), "n1", &places, &[]).unwrap();
         assert!(addon.folder.join("hooks/register.ts").is_file());
         assert!(!folder.join("types/free.d.ts").exists());
+    }
+
+    #[test]
+    fn names_the_person_s_add_ons_with_code() {
+        let dir = tempfile::tempdir().unwrap();
+        let profile = dir.path().join("profile");
+        let code = r#"{ "modules": ["./register.ts"] }"#;
+        put(&profile.join("skills/mine/hooks/hooks.json"), code);
+        let cache = dir.path().join("cache/themed");
+        put(&cache.join("hooks/hooks.json"), code);
+        put(
+            &profile.join("settings.json"),
+            r#"{ "enabledPlugins": { "themed@m": true } }"#,
+        );
+        let installed = json!({ "plugins": { "themed@m": [{ "installPath": cache }] } });
+        put(
+            &profile.join("plugins/installed_plugins.json"),
+            &installed.to_string(),
+        );
+        let places = Places::of(dir.path(), Some(&profile)).unwrap();
+        assert_eq!(own_addons(&places), ["mine", "themed"]);
     }
 
     #[test]
