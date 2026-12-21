@@ -128,6 +128,7 @@ const ACTIONS: ChatActions = {
   attach: log("attach"),
   retryFile: log("send the file again"),
   removeFile: log("remove the file"),
+  pasted: log("pasted"),
   setModel: log("model"),
   setMode: log("mode"),
   goOnWithout: () => (log("go on without it")(), Promise.resolve("missing" as const)),

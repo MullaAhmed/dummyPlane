@@ -40,6 +40,7 @@ const ACTIONS = {
   attach: fn(),
   retryFile: fn(),
   removeFile: fn(),
+  pasted: fn(),
   stop: fn(),
   setModel: fn(),
   setMode: fn(),

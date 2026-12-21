@@ -16,7 +16,7 @@ const SRC = resolve(__dirname, "..");
 /** Every source file but the tests, from `src`. */
 const files = new Set(
   readdirSync(SRC, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name))
+    .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name) && !/\.(test|stories)\.tsx?$/.test(entry.name))
     .map((entry) => relative(SRC, join(entry.parentPath, entry.name)).replace(/\\/g, "/")),
 );
 
