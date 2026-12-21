@@ -294,6 +294,28 @@ it("deletes a workspace from its × after the app's own confirmation, never the 
   expect(host.querySelector('[aria-label="Delete the workspace"]')).toBeNull();
 });
 
+it("keeps no room for a × at rest: the tab opens to it under the pointer or with the keyboard", () => {
+  const close = tabs()[0].querySelector<HTMLButtonElement>('[aria-label="Delete the workspace"]')!;
+  const classes = close.className.split(" ");
+  expect(classes).toContain("w-0");
+  expect(classes).not.toContain("ml-1");
+  expect(classes).toEqual(expect.arrayContaining(["group-hover:w-6", "group-hover:ml-1", "group-has-[:focus-visible]:w-6"]));
+  expect(tabs()[0].className.split(" ")).toEqual(expect.arrayContaining(["px-3", "hover:pr-1"]));
+});
+
+it("counts its menu without an open ×: a tab opening under the pointer decides nothing", async () => {
+  const el = scroller();
+  Object.defineProperty(el, "clientWidth", { configurable: true, value: 200 });
+  Object.defineProperty(el, "scrollWidth", { configurable: true, value: 220 });
+  const close = tabs()[0].querySelector<HTMLElement>("[data-tab-close]")!;
+  Object.defineProperty(close, "offsetWidth", { configurable: true, value: 24 });
+  await act(async () => el.dispatchEvent(new Event("scroll")));
+  expect(row().querySelector("[data-tabs-menu]")).toBeNull();
+  Object.defineProperty(close, "offsetWidth", { configurable: true, value: 0 });
+  await act(async () => el.dispatchEvent(new Event("scroll")));
+  expect(row().querySelector("[data-tabs-menu]")).not.toBeNull();
+});
+
 it("shows the Settings tab with an icon of its own, and closes it without the erase question even when only one canvas remains", async () => {
   await act(async () =>
     workspacesStore.setState({

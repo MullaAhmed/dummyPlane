@@ -114,7 +114,9 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
       }}
       className={cn(
         // The margin keeps a tab scrolled into view clear of the row's fade (`FADE_PX`).
-        "group relative flex h-7.5 shrink-0 scroll-mx-6 items-center rounded-full border pl-3 pr-1 text-(length:--text-ui) transition-[color,background-color,border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out)",
+        "group relative flex h-7.5 shrink-0 scroll-mx-6 items-center rounded-full border px-3 text-(length:--text-ui) transition-[color,background-color,border-color,padding] duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-[color,background-color,border-color]",
+        // The × keeps no room at rest: the tab opens by its width under the pointer, or with the keyboard in it.
+        canRemove && "hover:pr-1 has-[:focus-visible]:pr-1",
         active ? "border-dp-line bg-dp-pill-on text-dp-text" : "border-transparent text-dp-text-2 hover:bg-dp-hover hover:text-dp-text",
       )}
     >
@@ -171,7 +173,8 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
         <IconButton
           label={output ? t.closeOutput : t.deleteWorkspace}
           onClick={() => void removeWorkspace(workspace, running).catch(fail("deleteFailed"))}
-          className="ml-1 size-6 rounded-full opacity-0 transition-[color,background-color,opacity,scale] group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none [&_svg:not([class*='size-'])]:size-3.5"
+          data-tab-close
+          className="size-6 w-0 overflow-hidden rounded-full border-x-0 opacity-0 transition-[color,background-color,opacity,scale,width,margin] group-hover:ml-1 group-hover:w-6 group-hover:opacity-100 group-has-[:focus-visible]:ml-1 group-has-[:focus-visible]:w-6 group-has-[:focus-visible]:opacity-100 focus-visible:transition-none [&_svg:not([class*='size-'])]:size-3.5"
         >
           <X />
         </IconButton>
@@ -233,6 +236,9 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
   );
 }
 
+/** What an open × adds to its tab: `w-6` and `ml-1`, less the padding it takes back (`px-3` to `pr-1`). */
+const CLOSE_PX = 20;
+
 /** How far the row fades at an edge it is cut at: tabs go on past it. */
 const FADE_PX = 24;
 
@@ -291,7 +297,9 @@ export function WorkspaceTabs() {
     const right = row.scrollLeft + row.clientWidth;
     const end = right < row.scrollWidth - 1;
     // Whether the tabs would fit without the menu, whose own room is counted back: else it would hold itself open.
-    const menu = row.scrollWidth > row.clientWidth + (menuButton.current?.offsetWidth ?? 0) + 1;
+    // Counted without an open ×: a tab under the pointer must not bring the menu in, or take it away.
+    const opened = [...row.querySelectorAll<HTMLElement>("[data-tab-close]")].reduce((sum, x) => sum + (x.offsetWidth * CLOSE_PX) / 24, 0);
+    const menu = row.scrollWidth - opened > row.clientWidth + (menuButton.current?.offsetWidth ?? 0) + 1;
     const hidden = [...row.querySelectorAll<HTMLElement>("[data-tab]")].filter((tab) => tab.offsetLeft < row.scrollLeft - 1 || tab.offsetLeft + tab.offsetWidth > right + 1).length;
     setCut((now) => (now.start === start && now.end === end && now.hidden === hidden && now.menu === menu ? now : { start, end, hidden, menu }));
   }, []);
@@ -312,7 +320,13 @@ export function WorkspaceTabs() {
     let width = row.clientWidth;
     const observer = new ResizeObserver(() => {
       // The bar narrowed or widened: the tab on screen stays in it. A tab that grew by a figure leaves the row where it is.
-      if (row.clientWidth !== width) reveal(activeId);
+      // A tab opening for its ×, under the pointer or the keyboard: the row does not slide to the current one then.
+      const open = row.querySelector<HTMLElement>("[data-tab]:hover, [data-tab]:has(:focus-visible)");
+      if (open) {
+        // Its × stays in reach. Cut by more than the × adds, it was cut already: a hover does not scroll to it.
+        const over = open.offsetLeft + open.offsetWidth - (row.scrollLeft + row.clientWidth);
+        if (over > 0 && over <= CLOSE_PX + 1) row.scrollLeft += over;
+      } else if (row.clientWidth !== width) reveal(activeId);
       width = row.clientWidth;
       measure();
     });
