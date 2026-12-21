@@ -303,15 +303,15 @@ it("keeps no room for a × at rest: the tab opens to it under the pointer or wit
   expect(tabs()[0].className.split(" ")).toEqual(expect.arrayContaining(["px-3", "hover:pr-1"]));
 });
 
-it("keeps its menu as it was while the pointer is on the row: a tab opening for its × decides nothing", async () => {
+it("counts its menu without an open ×: a tab opening under the pointer decides nothing", async () => {
   const el = scroller();
   Object.defineProperty(el, "clientWidth", { configurable: true, value: 200 });
   Object.defineProperty(el, "scrollWidth", { configurable: true, value: 220 });
-  const matches = el.matches.bind(el);
-  el.matches = ((selector: string) => selector === ":hover" || matches(selector)) as typeof el.matches;
+  const close = tabs()[0].querySelector<HTMLElement>("[data-tab-close]")!;
+  Object.defineProperty(close, "offsetWidth", { configurable: true, value: 24 });
   await act(async () => el.dispatchEvent(new Event("scroll")));
   expect(row().querySelector("[data-tabs-menu]")).toBeNull();
-  el.matches = matches;
+  Object.defineProperty(close, "offsetWidth", { configurable: true, value: 0 });
   await act(async () => el.dispatchEvent(new Event("scroll")));
   expect(row().querySelector("[data-tabs-menu]")).not.toBeNull();
 });

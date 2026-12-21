@@ -236,6 +236,9 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
   );
 }
 
+/** What an open × adds to its tab: `w-6` and `ml-1`, less the padding it takes back (`px-3` to `pr-1`). */
+const CLOSE_PX = 20;
+
 /** How far the row fades at an edge it is cut at: tabs go on past it. */
 const FADE_PX = 24;
 
@@ -294,14 +297,11 @@ export function WorkspaceTabs() {
     const right = row.scrollLeft + row.clientWidth;
     const end = right < row.scrollWidth - 1;
     // Whether the tabs would fit without the menu, whose own room is counted back: else it would hold itself open.
-    const fits = row.scrollWidth <= row.clientWidth + (menuButton.current?.offsetWidth ?? 0) + 1;
-    // A tab under the pointer is wider by its ×: that must not bring the menu in, or take it away.
-    const held = row.matches(":hover");
+    // Counted without an open ×: a tab under the pointer must not bring the menu in, or take it away.
+    const opened = [...row.querySelectorAll<HTMLElement>("[data-tab-close]")].reduce((sum, x) => sum + (x.offsetWidth * CLOSE_PX) / 24, 0);
+    const menu = row.scrollWidth - opened > row.clientWidth + (menuButton.current?.offsetWidth ?? 0) + 1;
     const hidden = [...row.querySelectorAll<HTMLElement>("[data-tab]")].filter((tab) => tab.offsetLeft < row.scrollLeft - 1 || tab.offsetLeft + tab.offsetWidth > right + 1).length;
-    setCut((now) => {
-      const menu = held ? now.menu : !fits;
-      return now.start === start && now.end === end && now.hidden === hidden && now.menu === menu ? now : { start, end, hidden, menu };
-    });
+    setCut((now) => (now.start === start && now.end === end && now.hidden === hidden && now.menu === menu ? now : { start, end, hidden, menu }));
   }, []);
   const reveal = useCallback((id: string | null) => {
     const tab = [...(scroller.current?.querySelectorAll<HTMLElement>("[data-tab]") ?? [])].find((el) => el.dataset.tab === id);
@@ -320,8 +320,13 @@ export function WorkspaceTabs() {
     let width = row.clientWidth;
     const observer = new ResizeObserver(() => {
       // The bar narrowed or widened: the tab on screen stays in it. A tab that grew by a figure leaves the row where it is.
-      // Under the pointer it is a tab opening to show its ×: the row must not slide from under it.
-      if (row.clientWidth !== width && !row.matches(":hover")) reveal(activeId);
+      // A tab opening for its ×, under the pointer or the keyboard: the row does not slide to the current one then.
+      const open = row.querySelector<HTMLElement>("[data-tab]:hover, [data-tab]:has(:focus-visible)");
+      if (open) {
+        // Its × stays in reach. Cut by more than the × adds, it was cut already: a hover does not scroll to it.
+        const over = open.offsetLeft + open.offsetWidth - (row.scrollLeft + row.clientWidth);
+        if (over > 0 && over <= CLOSE_PX + 1) row.scrollLeft += over;
+      } else if (row.clientWidth !== width) reveal(activeId);
       width = row.clientWidth;
       measure();
     });
