@@ -32,6 +32,13 @@ export function listedTerminal(payload: TerminalPayload | undefined): payload is
   return payload !== undefined && isAgentCli(payload.agent) && !payload.engine && !payload.chatAside && !payload.oneShot;
 }
 
+/** The list row of node `nodeId`, by its card: its chat's thread, or its terminal row; none for another node. */
+export function rowOfNode(nodes: Readonly<Record<string, NodeRecord>>, nodeId: string | undefined): string | undefined {
+  const payload = nodeId ? terminalOf(nodes[nodeId]) : undefined;
+  if (!nodeId || !payload) return undefined;
+  return threadOfPayload(payload) ?? (listedTerminal(payload) ? terminalRowId(nodeId) : undefined);
+}
+
 type State = "working" | "waiting" | "idle";
 
 function stateOf(status: TerminalStatus | undefined, activity: AgentActivity | undefined): State {
@@ -80,8 +87,7 @@ export function terminalRowsOf(
     const state = stateOf(statuses[nodeId], activities[nodeId]);
     listed.push(rowOf(id, name, state, state === "idle" ? undefined : activities[nodeId]?.since, groupOfCard(nodeId)));
     // Under the agent that spawned it, a chat or a terminal, in their group (`./listView.ts` underParents).
-    const spawner = payload.spawnedBy ? terminalOf(nodes[payload.spawnedBy]) : undefined;
-    const parent = threadOfPayload(spawner) ?? (payload.spawnedBy && listedTerminal(spawner) ? terminalRowId(payload.spawnedBy) : undefined);
+    const parent = rowOfNode(nodes, payload.spawnedBy);
     cards[id] = { nodeId, name, agent: payload.agent, ...(parent ? { parent } : {}) };
   }
   return { rows: listed, cards };

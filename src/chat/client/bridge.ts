@@ -17,15 +17,20 @@ import { messages } from "@/i18n";
 import { heldBy } from "@/kanban/carriedCards";
 import { agentActivityStore } from "@/store/agentActivity";
 import { agentRamStore } from "@/store/agentRam";
-import { asideNodeOf, asideThreadOf } from "@/engine/chatAside";
-import { terminalOfImport } from "@/engine/terminalView";
+import { asideNodeOf } from "@/engine/chatAside";
+import { chatStore } from "@/engine/chatStore";
+import { waitingOn } from "@/engine/chatView";
+import { continueAsChat, whyNotConvertible } from "@/engine/continueAsChat";
+import { toastError } from "@/lib/errorToast";
+import { terminalOfImport } from "@/engine/terminalImports";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { chatViewStore, showOnCanvas } from "../chatViewStore";
+import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 
 /** What the page says. */
-type FromClient = { dpClient: true; route?: string; canvas?: string; ready?: true; terminal?: { threadId: string | null; open: boolean } };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; terminal?: { threadId: string | null; open: boolean } };
 
 /** The client's variables, from the app's tokens: read off the app's own root, so a theme change carries over. */
 const VARIABLES: Record<string, string> = {
@@ -55,6 +60,15 @@ export function themeMessage() {
   return { dp: "theme", scheme: currentTheme(), vars } as const;
 }
 
+/**
+ * The words a message another agent sent is shown with, as the app's own feed says them (`../SenderRow.tsx`): "sent a
+ * message", "reported: done". A report's words hold `{status}` for its status's word.
+ */
+export function wordsMessage() {
+  const t = messages(chatMessages).sender;
+  return { dp: "words", sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app } } as const;
+}
+
 /** Every chat of the open canvases, as the client's slot shows it. */
 export function agentsMessage() {
   const { nodes, isClosed } = nodesStore.getState();
@@ -67,9 +81,13 @@ export function agentsMessage() {
     const held = heldBy(nodeId)[0];
     const board = held && nodes[held.boardId];
     const activity = activities[nodeId]?.activity ?? "idle";
+    // The guard's questions: answered in dummyPlane alone, the client shows a way to its card instead (N6).
+    const chat = chatStore.getState().chats[nodeId];
+    const guarded = chat ? waitingOn(payload.engine.threadId, chat).approvals.flatMap((one) => (one.guarded ? [one.requestId] : [])) : [];
     return [
       {
         threadId: payload.engine.threadId,
+        ...(guarded.length > 0 ? { guarded } : {}),
         name: nodeNameOf(record) ?? payload.name ?? "",
         state: activity === "working" ? words.working : activity === "waiting" ? words.waiting : words.ready,
         // What waits on the person in dummyPlane (an approval, the Library's question, the Decider's ask), as the card says.
@@ -87,7 +105,7 @@ export function agentsMessage() {
   // Chats switched to terminal view: their own thread is read only here while the terminal goes on (`@/engine/chatAside`).
   const aside = Object.entries(nodes).flatMap(([nodeId, record]) => {
     const payload = terminalOf(record);
-    const threadId = asideThreadOf(payload);
+    const threadId = payload?.chatAside?.threadId;
     if (!payload || !threadId || isClosed(nodeId)) return [];
     const activity = activities[nodeId]?.activity ?? "idle";
     return [
@@ -95,13 +113,15 @@ export function agentsMessage() {
         threadId,
         name: nodeNameOf(record) ?? payload.name ?? "",
         state: activity === "working" ? words.working : activity === "waiting" ? words.waiting : words.ready,
-        readOnly: messages(engineMessages).clientGate.asideView,
+        readOnly: messages(engineMessages).terminal.why.inTerminal,
+        // The way back, as the own Chat view gives it (`../InTerminalView.tsx`): why not now, when it cannot.
+        back: { label: messages(engineMessages).terminal.backToChat, why: whyNotConvertible(nodeId) ?? null },
         ...(ram[nodeId] ? { memory: ram[nodeId].text } : {}),
         steps: (payload.steps ?? []).map((step) => ({ title: step.title, state: step.state })),
       },
     ];
   });
-  // Agents in terminal view: their imported threads are read only (`@/engine/terminalView`).
+  // Plain terminal agents: their imported threads are read only (`@/engine/terminalImports`).
   const terminals = Object.entries(nodes).flatMap(([nodeId, record]) => {
     const payload = sessionOf(record);
     if (!payload?.sessionId || isEnginePayload(payload) || isClosed(nodeId)) return [];
@@ -118,6 +138,15 @@ export function agentsMessage() {
     ];
   });
   return { dp: "agents", agents: [...agents, ...aside], terminals } as const;
+}
+
+/** A chat in terminal view goes back to chat view from the client's slot, as from the own Chat view's banner. */
+async function goBack(threadId: string) {
+  const nodeId = asideNodeOf(threadId);
+  if (!nodeId) return;
+  const name = nodeNameOf(nodesStore.getState().nodes[nodeId]) ?? "";
+  const done = await continueAsChat(nodeId).catch((error: unknown) => ({ ok: false as const, why: String(error) }));
+  if (!done.ok) toastError(messages(engineMessages).terminal.failedBack(name), { error: done.why });
 }
 
 /** The node of the chat on thread `threadId`, if it has a card. */
@@ -156,9 +185,13 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
   const onMessage = (event: MessageEvent<FromClient>) => {
     if (event.source !== iframe.contentWindow || event.origin !== origin || !event.data?.dpClient) return;
     const message = event.data;
+    // The page learns the app's origin from this answer: the browser stamps it, and the page checks it against the
+    // origins the proxy wrote into it (`t3/bridge.ts`). Sent to the proxy's origin alone.
+    if (message.hello) iframe.contentWindow?.postMessage({ dp: "hello" }, origin);
     if (message.ready) {
       frame = { window: iframe.contentWindow!, origin };
       tellClient(themeMessage());
+      tellClient(wordsMessage());
       tellClient(agentsMessage());
     }
     if (typeof message.route === "string") {
@@ -170,6 +203,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       if (nodeId && chatViewStore.getState().nodeId !== nodeId) chatViewStore.setState({ nodeId });
     }
     if (message.terminal && typeof message.terminal.open === "boolean") followDrawer(message.terminal);
+    if (typeof message.back === "string") void goBack(message.back);
     if (typeof message.canvas === "string") {
       const nodeId = nodeOfThread(message.canvas) ?? asideNodeOf(message.canvas) ?? terminalOfImport(message.canvas);
       if (nodeId) showOnCanvas(nodeId);

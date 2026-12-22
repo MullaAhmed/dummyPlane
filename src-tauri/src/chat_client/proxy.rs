@@ -504,6 +504,12 @@ fn serve_file(settings: &Settings, to: &mut TcpStream, head: &Head) -> io::Resul
         return refuse(to, "404 Not Found", "not found");
     };
     let document = file.extension().is_some_and(|e| e == "html");
+    // The page learns who may talk to it from what its own server wrote, never from its framer (`t3/bridge.ts`).
+    let body = if document {
+        with_app_origins(&body, &settings.frame_ancestors)
+    } else {
+        body
+    };
     let mut headers = vec![
         ("Content-Type", content_type(&file).to_string()),
         ("X-Content-Type-Options", "nosniff".to_string()),
@@ -528,6 +534,24 @@ fn serve_file(settings: &Settings, to: &mut TcpStream, head: &Head) -> io::Resul
         body
     };
     respond(to, "200 OK", &headers, &body)
+}
+
+/// The app's origins written into the page's head (`<meta name="dp-app-origins">`), which its bridge takes a word
+/// from and no other (`t3/bridge.ts`): the same list its frame-ancestors names. Only characters an origin has go in.
+pub fn with_app_origins(document: &[u8], origins: &str) -> Vec<u8> {
+    let safe: String = origins
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || ":/.-* ".contains(*c))
+        .collect();
+    let meta = format!("<meta name=\"dp-app-origins\" content=\"{safe}\">");
+    let html = String::from_utf8_lossy(document);
+    match html.find("<head>") {
+        Some(at) => {
+            let after = at + "<head>".len();
+            format!("{}{meta}{}", &html[..after], &html[after..]).into_bytes()
+        }
+        None => format!("{meta}{html}").into_bytes(),
+    }
 }
 
 /// The page's rules: its own scripts only (the inline ones by their hashes), its own server only (no image, font or
@@ -587,7 +611,8 @@ fn dropped_request_header(name: &str, upgrade: bool) -> bool {
         || (!upgrade && name == "upgrade")
 }
 
-/// The engine's headers that never reach the page: its cookies, its CORS and framing rules (the page is ours).
+/// The engine's headers that never reach the page: its cookies, its CORS and framing rules (the page is ours). Its
+/// content policy stays, but for `frame-ancestors` (`engine_policy`): it is what sandboxes an agent's HTML.
 fn dropped_response_header(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     matches!(
@@ -596,9 +621,25 @@ fn dropped_response_header(name: &str) -> bool {
             | "connection"
             | "keep-alive"
             | "x-frame-options"
-            | "content-security-policy"
+            | "x-content-type-options"
             | "sec-websocket-extensions"
     ) || name.starts_with("access-control-")
+}
+
+/// What every answer of the engine's carries on the page's origin. Files an agent wrote (an asset, an attachment, an
+/// HTML page, an SVG) are served from here: opened as a page they would run as ours, with the cookie and the API. In a
+/// sandbox their origin is opaque, so the API refuses them (`same_origin`). The engine's own sandbox (t3 0.1.16, HTML
+/// assets) stays beside it; the two are both enforced.
+const ENGINE_ANSWER_POLICY: &str = "sandbox allow-scripts allow-forms allow-popups allow-downloads";
+
+/// The engine's content policy without its `frame-ancestors`, or nothing when that was all of it.
+fn engine_policy(value: &str) -> Option<String> {
+    let kept: Vec<&str> = value
+        .split(';')
+        .map(str::trim)
+        .filter(|d| !d.is_empty() && !d.to_ascii_lowercase().starts_with("frame-ancestors"))
+        .collect();
+    (!kept.is_empty()).then(|| kept.join("; "))
 }
 
 fn engine_head(head: &Head, target: &str, engine_port: u16, token: &str, upgrade: bool) -> String {
@@ -635,11 +676,21 @@ fn filtered_answer(text: &str) -> String {
     let mut out = format!("{}\r\n", lines.next().unwrap_or("HTTP/1.1 502 Bad Gateway"));
     let upgrade = out.contains(" 101 ");
     for line in lines.filter(|l| !l.is_empty()) {
-        let name = line.split(':').next().unwrap_or("");
-        if !dropped_response_header(name) {
+        let (name, value) = line.split_once(':').unwrap_or((line, ""));
+        if name.trim().eq_ignore_ascii_case("content-security-policy") {
+            if let Some(policy) = engine_policy(value) {
+                out.push_str(&format!("Content-Security-Policy: {policy}\r\n"));
+            }
+        } else if !dropped_response_header(name) {
             out.push_str(line);
             out.push_str("\r\n");
         }
+    }
+    if !upgrade {
+        out.push_str(&format!(
+            "Content-Security-Policy: {ENGINE_ANSWER_POLICY}\r\n"
+        ));
+        out.push_str("X-Content-Type-Options: nosniff\r\n");
     }
     out.push_str(if upgrade {
         "Connection: Upgrade\r\n"

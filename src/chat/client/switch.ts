@@ -5,8 +5,7 @@
  * - "own": the Chat view dummyPlane drew itself (`../ChatWorkspace.tsx`).
  * "client" falls back to "own" by itself when no client was built (`chat_client_available`).
  *
- * Off by default until the client shows everything the own view does (see t3/README.md, "What the client still
- * lacks"): its turns are gated, but the Library's question and the setup approval still open over the canvas rather than
- * inside it, and its Agent tab is not built yet.
+ * What the client still lacks stands in t3/README.md: the Library's question and the setup approval open over it, in the
+ * app's own dialogs.
  */
-export const CHAT_VIEW: "client" | "own" = "own";
+export const CHAT_VIEW: "client" | "own" = "client";

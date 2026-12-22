@@ -21,7 +21,7 @@
     "device.shutdown": "refuse",
     "device.simlockIdentity": "refuse",
     "device.testHost": "refuse",
-    "filesystem.browse": "pass",
+    "filesystem.browse": "gate",
     "filesystem.getMetadata": "pass",
     "git.preparePullRequestThread": "refuse",
     "git.resolvePullRequest": "pass",
@@ -104,7 +104,7 @@
     "projects.readFile": "pass",
     "projects.searchContents": "pass",
     "projects.searchEntries": "pass",
-    "projects.writeFile": "gate",
+    "projects.writeFile": "refuse",
     "provider.auth.cancel": "refuse",
     "provider.auth.complete": "refuse",
     "provider.auth.logout": "refuse",
@@ -662,6 +662,10 @@
       "editor",
       "position",
       "projectRoot"
+    ],
+    "filesystem.browse": [
+      "partialPath",
+      "cwd"
     ]
   },
   "projectFields": {
@@ -685,6 +689,56 @@
       "defaultThreadEnvMode",
       "pinned",
       "archived"
+    ]
+  },
+  "nestedFields": {
+    "/modelSelection": [
+      "instanceId",
+      "model",
+      "options",
+      "provider"
+    ],
+    "/defaultModelSelection": [
+      "instanceId",
+      "model",
+      "options",
+      "provider"
+    ],
+    "/dispatchMode": [
+      "type",
+      "targetRunId",
+      "workspaceStrategy"
+    ],
+    "/dispatchMode/workspaceStrategy": [
+      "type",
+      "branch",
+      "worktreePath"
+    ],
+    "/workspaceStrategy": [
+      "type",
+      "branch",
+      "worktreePath"
+    ],
+    "/initialMessage": [
+      "messageId",
+      "text",
+      "attachments",
+      "context",
+      "titleSeed",
+      "workspaceStrategy"
+    ],
+    "/initialMessage/workspaceStrategy": [
+      "type",
+      "branch",
+      "worktreePath"
+    ],
+    "/initialMessage/context": [
+      "version",
+      "records"
+    ],
+    "/context": [
+      "version",
+      "records"
     ]
   }
 }

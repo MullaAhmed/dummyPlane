@@ -11,7 +11,7 @@
 //! asked of it, and what it answers is checked again.
 
 use std::collections::HashMap;
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 use std::sync::OnceLock;
 
 use serde::Deserialize;
@@ -38,6 +38,10 @@ struct Table {
     rpc_fields: HashMap<String, Vec<String>>,
     #[serde(default)]
     project_fields: HashMap<String, Vec<String>>,
+    /// The fields of an object nested in any payload, by where it is (a JSON pointer): a model selection, a dispatch
+    /// mode, a first message, its context, a workspace strategy.
+    #[serde(default)]
+    nested_fields: HashMap<String, Vec<String>>,
 }
 
 fn table() -> &'static Table {
@@ -88,6 +92,23 @@ pub trait Chats {
 
 pub const IMPORT_PREFIX: &str = "import:";
 
+/// Commands that act on a thread's session or name: on a thread with no chat card they go by the app's `aside`,
+/// which refuses them on a chat in terminal view (its CLI holds the session) and passes them on any other.
+const SESSION_COMMANDS: &[&str] = &[
+    "queue.resume",
+    "queued-message.promote-to-steer",
+    "queued-run.cancel",
+    "queued-run.edit",
+    "queued-run.reorder",
+    "queued-run.start",
+    "provider-session.detach",
+    "run.interrupt",
+    "subagent.stop",
+    "thread.stop",
+    "thread.metadata.update",
+    "thread.group.set",
+];
+
 const FULL_ACCESS: &str = "full-access";
 /// The instances of dummyPlane's kits (`chat_kit`): a chat never runs on the engine's plain ones.
 const KIT_PREFIX: &str = "dp-";
@@ -99,9 +120,6 @@ const SERVER_ONLY: [&str; 4] = [
     "workflowRun",
     "importedNativeThread",
 ];
-
-/// Folders no file is written under from the client: an agent's settings, hooks and skills, dummyPlane's own, git's.
-const SETTINGS_FOLDERS: [&str; 4] = [".claude", ".codex", ".dummyplane", ".git"];
 
 /// The fields that name a thread, in any method or command.
 const THREAD_FIELDS: [&str; 4] = [
@@ -130,11 +148,11 @@ pub fn words(about: &str) -> String {
         "import-first" => {
             "Open this conversation in dummyPlane first: it is set up there before it runs.".into()
         }
-        "settings-file" => {
-            "dummyPlane does not write an agent's settings from here: edit them in dummyPlane."
-                .into()
+        // N2: a file written here may run or instruct by itself (an editor's task, an agent's instructions, a hook).
+        "projects.writeFile" => {
+            "Files are not saved from here: edit them in dummyPlane's Code tab, which shows what it saves.".into()
         }
-        "outside" => "This file is outside the project.".into(),
+        "outside" => "This folder is not one of dummyPlane's.".into(),
         "busy" => "Too many requests wait for dummyPlane: try again in a moment.".into(),
         "unanswered" => "dummyPlane did not answer in time: try again.".into(),
         "no-app" => "dummyPlane cannot check this now: try again.".into(),
@@ -171,6 +189,19 @@ fn only_fields(payload: &Value, allowed: Option<&Vec<String>>) -> Result<(), Str
     }
 }
 
+/// Every object `nestedFields` names, where the payload has one, carries only the fields listed for it; one that is
+/// there and not an object is refused too.
+fn nested_ok(payload: &Value) -> Result<(), String> {
+    for (pointer, allowed) in &table().nested_fields {
+        match payload.pointer(pointer) {
+            None | Some(Value::Null) => {}
+            Some(found @ Value::Object(_)) => only_fields(found, Some(allowed))?,
+            Some(_) => return Err(words("fields")),
+        }
+    }
+    Ok(())
+}
+
 /// Every thread a payload names.
 fn threads_named(payload: &Value) -> Vec<&str> {
     let mut ids: Vec<&str> = THREAD_FIELDS
@@ -180,11 +211,11 @@ fn threads_named(payload: &Value) -> Vec<&str> {
     if let Some(Value::Array(list)) = payload.get("threadIds") {
         ids.extend(list.iter().filter_map(Value::as_str));
     }
-    if let Some(id) = payload
-        .pointer("/sourcePlanRef/threadId")
-        .and_then(Value::as_str)
-    {
-        ids.push(id);
+    // Nested: a plan a send starts from, an asset's thread (`assets.createUrl`).
+    for pointer in ["/sourcePlanRef/threadId", "/resource/threadId"] {
+        if let Some(id) = payload.pointer(pointer).and_then(Value::as_str) {
+            ids.push(id);
+        }
     }
     ids
 }
@@ -227,6 +258,15 @@ fn fixed_rules(tag: &str, payload: &Value, kit: bool) -> Result<(), String> {
         }
         if text(payload, "threadId").is_some_and(|id| id.starts_with(IMPORT_PREFIX)) {
             return Err(words("reuse"));
+        }
+        // From this page, as the person: "mcp" is how the app's own sends (an agent's message) are told apart.
+        let source_of = |at: &str| payload.pointer(at).and_then(Value::as_str);
+        if ["/creationSource", "/initialMessage/creationSource"]
+            .iter()
+            .any(|at| source_of(at).is_some_and(|from| from != "web"))
+            || source_of("/initialMessage/createdBy").is_some_and(|by| by != "user")
+        {
+            return Err(words("server-only"));
         }
         strategy_ok(
             payload.get("workspaceStrategy").unwrap_or(&Value::Null),
@@ -276,64 +316,40 @@ pub fn check_answered(tag: &str, payload: &Value) -> Result<(), String> {
         table().rpc_fields.get(tag)
     };
     only_fields(payload, fields)?;
+    nested_ok(payload)?;
     fixed_rules(tag, payload, true)
 }
 
-/// A file the client writes: under `root`, by a path with no way out of it (`..`, a drive, a stream, a short name),
-/// never under an agent's settings, checked again on the disk as it resolves (a link, a junction, another case).
-/// Returns the file as resolved.
-pub fn file_inside(root: &str, relative: &str) -> Result<PathBuf, String> {
-    let parts: Vec<&str> = relative
+/// A folder the client names (a project's root, an editor's target), as the disk resolves it. One not on disk yet (a
+/// root the engine would make) goes as written, but only with no way out: no `..`, no `.`, no empty part between two
+/// separators (N1: `R/../outside/new` read as under `R`). None when it has one.
+fn resolved(path: &str) -> Option<String> {
+    if let Ok(found) = std::fs::canonicalize(path) {
+        return Some(
+            found
+                .to_string_lossy()
+                .trim_start_matches(r"\\?\")
+                .to_string(),
+        );
+    }
+    let plain = path.trim_end_matches(['/', '\\']);
+    // A UNC share's `\\` and a root's `/` open a path; they are not empty parts.
+    let rest = plain.strip_prefix(r"\\").unwrap_or(plain);
+    let rest = rest.strip_prefix('/').unwrap_or(rest);
+    let dotted = rest
         .split(['/', '\\'])
-        .filter(|p| !p.is_empty())
-        .collect();
-    let settings = |name: &str| {
-        let name = name.trim_end_matches(['.', ' ']).to_ascii_lowercase();
-        SETTINGS_FOLDERS.contains(&name.as_str())
-    };
-    for part in &parts {
-        if *part == ".."
-            || *part == "."
-            || part.contains(':')
-            || part.contains('~')
-            || part.ends_with('.')
-            || part.ends_with(' ')
-        {
-            return Err(words("outside"));
-        }
-        if settings(part) {
-            return Err(words("settings-file"));
-        }
-    }
-    if parts.is_empty() || relative.starts_with(['/', '\\']) {
-        return Err(words("outside"));
-    }
-    let base = std::fs::canonicalize(root).map_err(|_| words("outside"))?;
-    let file = parts.iter().fold(base.clone(), |acc, p| acc.join(p));
-    // The deepest part that is on disk, as the disk names it: what a link or a junction leads to.
-    let mut existing = file.as_path();
-    while !existing.exists() {
-        existing = existing.parent().ok_or_else(|| words("outside"))?;
-    }
-    let resolved = std::fs::canonicalize(existing).map_err(|_| words("outside"))?;
-    let rest = file.strip_prefix(existing).unwrap_or(Path::new(""));
-    let resolved = resolved.join(rest);
-    let below = resolved.strip_prefix(&base).map_err(|_| words("outside"))?;
-    if below.components().any(|c| match c {
-        Component::Normal(name) => settings(&name.to_string_lossy()),
-        _ => true,
-    }) {
-        return Err(words("settings-file"));
-    }
-    Ok(resolved)
+        .any(|part| part.is_empty() || part == "." || part == "..");
+    (!dotted && !plain.is_empty()).then(|| plain.to_string())
 }
 
-/// A folder the client names (a project's root, an editor's target), as the disk resolves it; itself when it is not
-/// on disk (the app then finds it among none of its own).
-fn resolved(path: &str) -> String {
-    std::fs::canonicalize(path)
-        .map(|p| p.to_string_lossy().trim_start_matches(r"\\?\").to_string())
-        .unwrap_or_else(|_| path.to_string())
+/// A path named from a project's root with no way out of it: not absolute, no drive, no `..`, `.` or empty part, no
+/// stream (`:`), no short name (`~`).
+fn inside_relative(path: &str) -> bool {
+    !path.is_empty()
+        && !path.starts_with(['/', '\\'])
+        && path.split(['/', '\\']).all(|part| {
+            !part.is_empty() && part != "." && part != ".." && !part.contains([':', '~'])
+        })
 }
 
 /// What becomes of a request of method `tag` with `payload`.
@@ -356,7 +372,9 @@ pub fn decide(tag: &str, payload: &Value, chats: &dyn Chats) -> Decision {
     if class == Class::Refuse {
         return Decision::Refuse(words(tag));
     }
-    if let Err(why) = only_fields(payload, table().rpc_fields.get(tag)) {
+    if let Err(why) =
+        only_fields(payload, table().rpc_fields.get(tag)).and_then(|()| nested_ok(payload))
+    {
         return Decision::Refuse(why);
     }
     // A launch on an imported thread is refused below, as a launch on any thread that is.
@@ -398,10 +416,14 @@ pub fn decide(tag: &str, payload: &Value, chats: &dyn Chats) -> Decision {
                     Decision::Refuse(words("import-first"))
                 };
             }
+            let bound = thread.as_deref().is_some_and(|id| chats.bound(id));
+            // A thread with no chat card may be a chat in terminal view, whose CLI holds the session: the app says.
+            if !bound && SESSION_COMMANDS.contains(&kind) {
+                return ask("aside", Some(kind));
+            }
             if class_of_command(kind) == Class::Pass {
                 return Decision::Pass;
             }
-            let bound = thread.as_deref().is_some_and(|id| chats.bound(id));
             match kind {
                 "thread.create" => ask("launch", Some(kind)),
                 "message.dispatch" => ask("send", Some(kind)),
@@ -440,27 +462,18 @@ pub fn decide(tag: &str, payload: &Value, chats: &dyn Chats) -> Decision {
             if let Err(why) = only_fields(payload, Some(fields)) {
                 return Decision::Refuse(why);
             }
+            // A favicon is a file of the project's own, named from its root (N3): never a path elsewhere.
+            if let Some(favicon) = payload.get("faviconPath")
+                && !favicon.is_null()
+                && !favicon.as_str().is_some_and(inside_relative)
+            {
+                return Decision::Refuse(words("outside"));
+            }
             match text(payload, "workspaceRoot") {
                 // A project only at a folder the app knows (no project, no write, at any other).
                 Some(root) => root_ask(tag, resolved(root)),
                 None if kind == "project.update" => Decision::Pass,
                 None => Decision::Refuse(words("outside")),
-            }
-        }
-        "projects.writeFile" => {
-            let (Some(root), Some(relative)) =
-                (text(payload, "cwd"), text(payload, "relativePath"))
-            else {
-                return Decision::Refuse(words("outside"));
-            };
-            match file_inside(root, relative) {
-                Ok(file) => root_ask(
-                    tag,
-                    file.to_string_lossy()
-                        .trim_start_matches(r"\\?\")
-                        .to_string(),
-                ),
-                Err(why) => Decision::Refuse(why),
             }
         }
         "shell.openInEditor" => {
@@ -473,6 +486,20 @@ pub fn decide(tag: &str, payload: &Value, chats: &dyn Chats) -> Decision {
             }
             root_ask(tag, resolved(target))
         }
+        // The folder a path is in, listed only where dummyPlane has folders (a project's, a workspace's, a chat's).
+        "filesystem.browse" => {
+            let Some(partial) = text(payload, "partialPath") else {
+                return Decision::Refuse(words("outside"));
+            };
+            let folder = &partial[..partial.rfind(['/', '\\']).map_or(0, |at| at + 1)];
+            let absolute = folder.starts_with(['/', '\\']) || folder.get(1..2) == Some(":");
+            let target = match (absolute, text(payload, "cwd")) {
+                (true, _) => folder.to_string(),
+                (false, Some(cwd)) if !partial.starts_with('~') => format!("{cwd}/{folder}"),
+                _ => return Decision::Refuse(words("outside")),
+            };
+            root_ask(tag, resolved(&target))
+        }
         // Closing a page, or the server it shows, is never held back.
         "preview.close" | "preview.stopLocalServer" => Decision::Pass,
         _ if tag.starts_with("preview.") => ask("browser", None),
@@ -480,8 +507,12 @@ pub fn decide(tag: &str, payload: &Value, chats: &dyn Chats) -> Decision {
     }
 }
 
-/// The app is asked whether `path` is (or is inside) a folder of its own: a project's, a workspace's, a chat's.
-fn root_ask(tag: &str, path: String) -> Decision {
+/// The app is asked whether `path` is (or is inside) a folder of its own: a project's, a workspace's, a chat's. A path
+/// `resolved` would not send is refused here.
+fn root_ask(tag: &str, path: Option<String>) -> Decision {
+    let Some(path) = path else {
+        return Decision::Refuse(words("outside"));
+    };
     Decision::Ask(Ask {
         tag: tag.to_string(),
         command: None,
@@ -586,6 +617,30 @@ mod tests {
         // Nor through the app's answer.
         let answered = json!({ "threadId": "t", "runtimeMode": "full-access", "modelSelection": { "instanceId": "dp-1" } });
         assert!(check_answered("orchestration.launchThread", &answered).is_err());
+    }
+
+    #[test]
+    fn a_launch_is_the_persons_from_this_page() {
+        let launch = |extra: Value| {
+            let mut payload = json!({ "threadId": "t", "runtimeMode": "approval-required", "modelSelection": { "instanceId": "dp-1", "model": "m" }, "workspaceStrategy": { "type": "root" } });
+            payload
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            decide("orchestration.launchThread", &payload, &NONE)
+        };
+        assert!(matches!(
+            launch(json!({ "creationSource": "web", "initialMessage": { "text": "hi" } })),
+            Decision::Ask(_)
+        ));
+        // "mcp" is the app's own sends' mark: the client shows them as an agent's. A first message has no such field at all.
+        for spoof in [
+            json!({ "creationSource": "mcp" }),
+            json!({ "initialMessage": { "text": "hi", "creationSource": "mcp" } }),
+            json!({ "initialMessage": { "text": "hi", "createdBy": "agent" } }),
+        ] {
+            assert!(matches!(launch(spoof), Decision::Refuse(_)));
+        }
     }
 
     #[test]
@@ -722,6 +777,36 @@ mod tests {
     }
 
     #[test]
+    fn what_acts_on_an_unbound_thread_s_session_is_asked_of_the_app_too() {
+        // A chat in terminal view has no chat card here: its CLI holds the session (FINDINGS-2).
+        for command in [
+            json!({ "type": "queue.resume", "commandId": "c", "threadId": "a" }),
+            json!({ "type": "queued-run.edit", "commandId": "c", "threadId": "a", "runId": "r", "text": "x" }),
+            json!({ "type": "queued-run.start", "commandId": "c", "threadId": "a", "runId": "r" }),
+            json!({ "type": "queued-message.promote-to-steer", "commandId": "c", "threadId": "a", "queuedRunId": "q", "targetRunId": "r" }),
+            json!({ "type": "provider-session.detach", "commandId": "c", "threadId": "a", "providerSessionId": "p" }),
+            json!({ "type": "run.interrupt", "commandId": "c", "threadId": "a" }),
+            json!({ "type": "thread.stop", "commandId": "c", "threadId": "a" }),
+            json!({ "type": "thread.metadata.update", "commandId": "c", "threadId": "a", "title": "New" }),
+            json!({ "type": "thread.group.set", "commandId": "c", "threadId": "a", "group": "g" }),
+        ] {
+            assert!(
+                matches!(
+                    dispatch(command.clone()),
+                    Decision::Ask(Ask { about: "aside", .. })
+                ),
+                "{command}"
+            );
+        }
+        // A chat with a card in chat view still stops and queues at once.
+        let stop = json!({ "type": "thread.stop", "commandId": "c", "threadId": "a" });
+        assert_eq!(
+            decide("orchestration.dispatchCommand", &stop, &Bound(&["a"])),
+            Decision::Pass
+        );
+    }
+
+    #[test]
     fn a_rewind_is_asked_of_the_app() {
         // A chat in terminal view is read only in the client: its files are not rolled back from here.
         let rewind = json!({ "type": "checkpoint.rollback", "commandId": "c", "threadId": "a", "scopeId": "s", "checkpointId": "k" });
@@ -744,10 +829,10 @@ mod tests {
                 ..
             })
         ));
-        assert_eq!(
+        assert!(matches!(
             decide("orchestration.dispatchCommand", &rename, &NONE),
-            Decision::Pass
-        );
+            Decision::Ask(Ask { about: "aside", .. })
+        ));
     }
 
     #[test]
@@ -757,10 +842,10 @@ mod tests {
             decide("orchestration.dispatchCommand", &group, &Bound(&["a"])),
             Decision::Refuse(words("group-bound"))
         );
-        assert_eq!(
+        assert!(matches!(
             decide("orchestration.dispatchCommand", &group, &NONE),
-            Decision::Pass
-        );
+            Decision::Ask(Ask { about: "aside", .. })
+        ));
     }
 
     #[test]
@@ -853,7 +938,10 @@ mod tests {
             assert!(refused(&dispatch(update)), "{field}");
         }
         let title = json!({ "type": "thread.metadata.update", "commandId": "c", "threadId": "a", "title": "New" });
-        assert_eq!(dispatch(title), Decision::Pass);
+        assert!(matches!(
+            dispatch(title),
+            Decision::Ask(Ask { about: "aside", .. })
+        ));
     }
 
     #[test]
@@ -934,8 +1022,10 @@ mod tests {
     }
 
     #[test]
-    fn a_file_is_written_inside_the_project_and_never_under_an_agent_s_settings() {
-        // F5: `.claude/settings.json` hooks, a skill's add-on: a command at the next start.
+    fn no_file_is_written_from_the_client_dummyplane_s_code_tab_writes_them() {
+        // F5 and N2: an agent's settings, `.vscode/tasks.json` (runs at folder open), `.mcp.json`, an instructions file
+        // every agent reads, a git hook, a package manager's script: each runs or instructs by itself. The person edits
+        // files in dummyPlane's Code tab (`src/studio`), which shows what it saves; the client writes none.
         let root = tempfile::tempdir().unwrap();
         let root_path = root.path().to_string_lossy().to_string();
         std::fs::create_dir_all(root.path().join("src")).unwrap();
@@ -946,54 +1036,192 @@ mod tests {
                 &NONE,
             )
         };
-        assert!(matches!(
-            write("src/main.ts"),
-            Decision::Ask(Ask { about: "root", .. })
-        ));
-        assert!(matches!(
-            write("new/folder/file.md"),
-            Decision::Ask(Ask { about: "root", .. })
-        ));
-        for bad in [
+        for any in [
+            "src/main.ts",
+            "new/folder/file.md",
+            ".vscode/tasks.json",
+            ".idea/workspace.xml",
+            ".mcp.json",
+            "CLAUDE.md",
+            "AGENTS.md",
+            "GEMINI.md",
+            ".gemini/settings.json",
+            ".agents/skills/x/SKILL.md",
+            ".cursor/rules/a.mdc",
+            ".github/workflows/ci.yml",
+            ".husky/pre-commit",
+            ".envrc",
+            "package.json",
+            ".npmrc",
             ".claude/settings.json",
-            ".CLAUDE/settings.json",
-            "src/../.claude/settings.json",
-            ".claude./settings.json",
-            "x/.codex/config.toml",
-            ".dummyplane/memory/a.md",
             ".git/hooks/pre-commit",
-            "CLAUDE~1/settings.json",
-            "file.txt:stream",
             "../outside.txt",
-            "/abs.txt",
-            "C:/abs.txt",
         ] {
-            assert!(refused(&write(bad)), "{bad}");
+            assert_eq!(
+                write(any),
+                Decision::Refuse(words("projects.writeFile")),
+                "{any}"
+            );
         }
-        assert!(refused(&decide(
-            "projects.writeFile",
-            &json!({ "cwd": root_path, "relativePath": "a", "contents": "x", "mode": 7 }),
-            &NONE
+        assert!(words("projects.writeFile").contains("Code tab"));
+    }
+
+    #[test]
+    fn a_root_that_is_not_on_disk_yet_names_no_way_out() {
+        // N1: `R/../outside/new` with createWorkspaceRootIfMissing went to the app unresolved, which saw it under R.
+        let root = tempfile::tempdir().unwrap();
+        let known = root.path().to_string_lossy().replace('\\', "/");
+        let create = |path: String| {
+            decide(
+                "projects.mutate",
+                &json!({ "type": "project.create", "commandId": "c", "projectId": "p", "title": "x", "workspaceRoot": path, "createWorkspaceRootIfMissing": true }),
+                &NONE,
+            )
+        };
+        for bad in [
+            format!("{known}/../outside/new-by-dots"),
+            format!("{known}/./new"),
+            format!("{known}//new"),
+            format!("{known}\\..\\outside"),
+        ] {
+            assert_eq!(
+                create(bad.clone()),
+                Decision::Refuse(words("outside")),
+                "{bad}"
+            );
+        }
+        // A new folder inside, plainly named, is the app's to judge.
+        assert!(matches!(
+            create(format!("{known}/new-project")),
+            Decision::Ask(Ask { about: "root", .. })
+        ));
+        // A folder on disk goes resolved (the app judges where it really is); one that is not names no way out.
+        let editor = json!({ "cwd": format!("{known}/../dp-not-there-{}", std::process::id()), "editor": "vscode" });
+        assert_eq!(
+            decide("shell.openInEditor", &editor, &NONE),
+            Decision::Refuse(words("outside"))
+        );
+    }
+
+    #[test]
+    fn a_project_s_favicon_is_a_file_of_its_own() {
+        // N3: project.update names no root, so a favicon anywhere on the disk passed with nothing asked.
+        let update = |favicon: Value| {
+            decide(
+                "projects.mutate",
+                &json!({ "type": "project.update", "commandId": "c", "projectId": "p", "faviconPath": favicon }),
+                &NONE,
+            )
+        };
+        for bad in [
+            json!("C:/Users/x/secret.png"),
+            json!("/etc/passwd"),
+            json!("\\\\server\\share\\a.png"),
+            json!("../outside.png"),
+            json!("public/../../outside.png"),
+            json!("a.png:stream"),
+            json!("PROGRA~1/a.png"),
+            json!(7),
+        ] {
+            assert!(refused(&update(bad.clone())), "{bad}");
+        }
+        for good in [
+            json!(null),
+            json!("public/favicon.svg"),
+            json!("favicon.ico"),
+        ] {
+            assert_eq!(update(good.clone()), Decision::Pass, "{good}");
+        }
+        // An icon is no file: it passes as the engine's schema reads it.
+        let icon = json!({ "type": "project.update", "commandId": "c", "projectId": "p", "projectIcon": { "kind": "emoji", "emoji": "x" } });
+        assert_eq!(decide("projects.mutate", &icon, &NONE), Decision::Pass);
+    }
+
+    #[test]
+    fn a_folder_is_browsed_only_where_dummyplane_has_folders() {
+        // Browsing listed any folder's entries, the disk's root included.
+        let root = tempfile::tempdir().unwrap();
+        let known = root.path().to_string_lossy().replace('\\', "/");
+        std::fs::create_dir_all(root.path().join("src")).unwrap();
+        let browse = |payload: Value| decide("filesystem.browse", &payload, &NONE);
+        // The folder the path is in, as the disk resolves it, is the app's to judge.
+        let Decision::Ask(Ask {
+            about: "root",
+            path: Some(asked),
+            ..
+        }) = browse(json!({ "partialPath": format!("{known}/src/ma") }))
+        else {
+            panic!("an absolute path is asked");
+        };
+        assert!(asked.replace('\\', "/").ends_with("/src"), "{asked}");
+        let Decision::Ask(Ask {
+            path: Some(asked), ..
+        }) = browse(json!({ "partialPath": "src/", "cwd": known }))
+        else {
+            panic!("a path under cwd is asked");
+        };
+        assert!(asked.replace('\\', "/").ends_with("/src"), "{asked}");
+        // A path with no folder named, a home folder, a way out of one not on disk: refused.
+        for bad in [
+            json!({ "partialPath": "src" }),
+            json!({ "partialPath": "~/x" }),
+            json!({ "partialPath": format!("{known}/no-such/../../dp-not-there-{}/", std::process::id()) }),
+        ] {
+            assert!(refused(&browse(bad.clone())), "{bad}");
+        }
+        assert!(refused(&browse(
+            json!({ "partialPath": "x", "cwd": known, "more": 1 })
         )));
     }
 
-    #[cfg(windows)]
     #[test]
-    fn a_junction_into_an_agent_s_settings_is_refused() {
-        let root = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(root.path().join(".claude")).unwrap();
-        let link = root.path().join("innocent");
-        let made = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(&link)
-            .arg(root.path().join(".claude"))
-            .output()
-            .is_ok_and(|o| o.status.success());
-        assert!(made, "a junction needs no rights");
-        assert_eq!(
-            file_inside(&root.path().to_string_lossy(), "innocent/settings.json"),
-            Err(words("settings-file"))
-        );
+    fn nested_objects_carry_only_the_fields_weighed_too() {
+        // Only top-level keys were listed: a model selection, a dispatch mode, a first message or its context could
+        // carry anything the engine's schema took.
+        let send = |key: &str, value: Value| {
+            let mut send = json!({ "type": "message.dispatch", "commandId": "c", "threadId": "a", "messageId": "m", "text": "x", "attachments": [], "dispatchMode": { "type": "start_immediately" } });
+            send[key] = value;
+            dispatch(send)
+        };
+        assert!(refused(&send(
+            "dispatchMode",
+            json!({ "type": "start_immediately", "explicitQueue": true })
+        )));
+        assert!(refused(&send(
+            "context",
+            json!({ "version": 1, "guest": { "name": "x" }, "records": [] })
+        )));
+        assert!(matches!(
+            send("context", json!({ "version": 1, "records": [] })),
+            Decision::Ask(_)
+        ));
+        let switch = json!({ "type": "thread.model-selection.set", "commandId": "c", "threadId": "a", "modelSelection": { "instanceId": "dp-k", "model": "m", "launchArgs": "--x" } });
+        assert!(refused(&dispatch(switch)));
+        let launch = |message: Value| {
+            let launch = json!({ "commandId": "c", "threadId": "t", "projectId": "p", "title": "x", "runtimeMode": "approval-required", "interactionMode": "default", "modelSelection": { "instanceId": "dp-k", "model": "m" }, "workspaceStrategy": { "type": "root" }, "initialMessage": message });
+            decide("orchestration.launchThread", &launch, &NONE)
+        };
+        assert!(matches!(
+            launch(json!({ "messageId": "m", "text": "hi", "attachments": [] })),
+            Decision::Ask(_)
+        ));
+        for extra in ["senderThreadId", "outputSchema", "scheduledTaskId"] {
+            let mut message = json!({ "messageId": "m", "text": "hi", "attachments": [] });
+            message[extra] = json!("x");
+            assert!(refused(&launch(message)), "{extra}");
+        }
+        // And in what the app answers.
+        let answered = json!({ "threadId": "t", "modelSelection": { "instanceId": "dp-k", "model": "m", "extra": 1 }, "workspaceStrategy": { "type": "root" } });
+        assert!(check_answered("orchestration.launchThread", &answered).is_err());
+        // An asset of an imported thread with no card: held as any read of it (F10).
+        let asset = json!({ "resource": { "type": "media-file", "threadId": "import:claudeAgent:s", "path": "a.png" } });
+        assert!(matches!(
+            decide("assets.createUrl", &asset, &NONE),
+            Decision::Ask(Ask {
+                about: "imported",
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1002,7 +1230,10 @@ mod tests {
         let edit = json!({ "type": "queued-run.edit", "commandId": "c", "threadId": "a", "runId": "r", "text": "x", "modelSelection": { "instanceId": "claudeAgent" } });
         assert!(refused(&dispatch(edit)));
         let text = json!({ "type": "queued-run.edit", "commandId": "c", "threadId": "a", "runId": "r", "text": "x" });
-        assert_eq!(dispatch(text), Decision::Pass);
+        assert!(matches!(
+            dispatch(text),
+            Decision::Ask(Ask { about: "aside", .. })
+        ));
     }
 
     #[test]

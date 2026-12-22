@@ -91,6 +91,8 @@ function bridgePlugin(): Plugin {
     resolveId: (source) => {
       if (source === id) return path.join(root, "t3", "bridge.ts");
       if (source === "dp:sender") return fs.existsSync(sender) ? sender : stub;
+      // The browser's sleep rule, the app's own (src/engine/browser/sleepRule.ts): the client's tabs sleep by it too.
+      if (source === "dp:sleep") return path.join(root, "src", "engine", "browser", "sleepRule.ts");
       return null;
     },
     load: (loaded) => (loaded === stub ? "export const senderOf = () => null;" : null),

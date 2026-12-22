@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
-import { sessionOfImport, terminalOfImport } from "./terminalView";
+import { sessionOfImport, terminalOfImport } from "./terminalImports";
 
 const base: TerminalPayload = { title: "A", name: "A", cwd: "C:/code/example-project", agent: "claude", command: "", shell: "default" };
 

@@ -88,14 +88,16 @@ repository:
   binary frame as text, past the gate. Only the client's message kinds (Request, Ack, Interrupt, Ping, Eof) go on. At
   most 8 requests of a socket wait for the app at once, 64 connections in all.
 - Every RPC request is classed by `gate.json`; an unknown method or command is refused. A command, and a method that
-  writes, carries only the fields `gate.json` lists for it (`commandFields`, `rpcFields`, `projectFields`, from the
+  writes, carries only the fields `gate.json` lists for it (`commandFields`, `rpcFields`, `projectFields`, and inside
+  it `nestedFields`: a model selection, a dispatch mode, a first message, its context, a strategy; from the
   pinned schema, optional fields weighed one by one): any other is refused. `gate::decide` refuses what is never
   allowed: full access; server-only fields; a send as anyone but the person; a launch that goes on from a thread that
   is (`reuseExistingThread`, an `import:` id); a worktree the engine would make; every terminal; anything written to,
-  or read from, an imported thread with no card; a file written outside the project, or under `.claude`, `.codex`,
-  `.dummyplane` or `.git`, checked again on the path as the disk resolves it (links, junctions, case, short names).
+  or read from, an imported thread with no card; any file written (`projects.writeFile` is refused: a file may run or
+  instruct by itself, `.vscode/tasks.json`, `.mcp.json`, `CLAUDE.md`, a hook; the person edits files in dummyPlane's
+  Code tab, `src/studio`).
   What the app must judge is asked of `src/engine/clientGate.ts` (launch, send, mode, model, rename, imported threads,
-  browser, `root`: a project, a file or an editor only at a folder of dummyPlane's own, `src/engine/clientRoots.ts`)
+  browser, `root`: a project or an editor only at a folder of dummyPlane's own, `src/engine/clientRoots.ts`)
   and its answer is checked again (`gate::check_answered`: its fields, never full access, always a `dp-*` kit, no
   engine-made worktree).
 - T3's terminal drawer is replaced (`ChatTerminalDrawers.tsx` override): its toggle opens dummyPlane's own terminal
@@ -126,28 +128,34 @@ branch exists only caches change (`t3/.cache`); a failure there leaves everythin
 
 ## The Chat view: which one is on (`src/chat/client/switch.ts`)
 
-`CHAT_VIEW` is `"own"` (dummyPlane's own Chat view) until the client shows everything it does. Built and proven live
+`CHAT_VIEW` is `"client"`: this client is the Chat view. dummyPlane's own (`"own"`) stays as the fallback, shown by itself
+when no client was built (`chat_client_available`). Built and proven live
 (scratch engine, stand-in model): the client framed through the proxy, signed in with the proxy's scoped session; a
 launch from its composer gated onto a `dp-*` kit with a Claude model; refusals shown in its own error banner; dummyPlane's
 name, mark and icons (brand scan green); the bridge both ways (a card's thread opened, the thread on screen followed, the
 app's colours laid over, Show on canvas); a slot in each thread with the agent's name, state, steps, board card and
-report, memory and what it waits on; a rename in its sidebar renames the card. Built with unit tests, not yet seen
-live: a card's canvas group is its thread's group (`src/chat/chatGroups.ts`, ids `dp-<frame>`); a thread an agent in
-terminal view writes is read only (`src/engine/terminalView.ts`: the gate refuses its sends, modes and models, the slot
-says so).
+report, memory and what it waits on; a rename in its sidebar renames the card; a card's canvas group is its thread's
+group (`src/chat/chatGroups.ts`, ids `dp-<frame>`); a plain terminal agent's imported thread (`import:*:<session>`) is
+read only (`src/engine/terminalImports.ts`), and so is a chat in terminal view (`src/engine/chatAside.ts`): the gate
+refuses what either writes, the slot says so.
+
+Also in the client (patches, seen live): the picker offers the `dp-*` kits only and no Full access; no first-run
+onboarding, welcome page or telemetry notice; no PC name under a chat or in its details, no Continue on another machine, no Share with
+guest. An agent's message folds to one line under its sender and what it is ("Quill · reported: done", the app's words
+over the bridge): the engine keeps the app's sends as the person's, so `creationSource` "mcp" marks them, and the gate
+holds every send and launch of the page to "web". The delete guard asks in T3's own approval card (an engine request).
+
+Sleeping tabs: a server tab the person opened, left out of sight on a moving page for 30 s, sleeps by the app's own
+rule (`src/engine/browser/sleepRule.ts`, imported as `dp:sleep`): closed as T3 closes a tab, marked in the strip, and
+woken where it stood, at the same address, size and profile (T3's `reopenClosedView`). Never a still page, one typed
+into, nor one an agent drives. The code is in the `ChatBannerLane.tsx` override; the `ServerBrowserSurface.tsx` patch
+tells it what it sees. Measured on a scratch engine: 0.83 cores for a hidden moving tab before, 0 asleep.
 
 ### What the client still lacks
 
 - Library holds and the setup approval: the gate holds the turn and the app's own dialog asks (over the view); the
   slot says what the agent waits on as the card does, but has no button of its own to answer it.
 - Hidden characters named in approvals (`ApprovalText.tsx` override) and the Decider's marks.
-- The provider and model picker still lists the plain instances and Full access (the gate refuses or rewrites them; the
-  picker is not filtered yet).
-- Sleeping tabs: T3's preview panel runs on the engine's browser (the gate asks the project's switch first) with
-  dummyPlane's sharp frames (the `ServerBrowserSurface.tsx` patch: a cap of twice the pixels shown), but a tab left on
-  a moving page is not put to sleep as the canvas's browser does (`src/engine/browser/sleep.ts`): a tab closed in the
-  engine leaves T3's tab list, so the person could not wake it from there. It needs a slot in the tab strip first.
-- First run: the client's own onboarding and telemetry notice are not skipped yet.
 - Canvas groups in the client's sidebar: the engine's thread groups have a name and no colour, and are flat, so a
   sub-agent stands in its parent's group but not under it there (the present list draws it under its parent). Only the
   canvas on screen feeds them; a chat with a card is offered no group in any menu (patches on `ThreadGroupDialog.tsx` and

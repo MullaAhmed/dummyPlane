@@ -18,3 +18,16 @@ it("knows nothing beside or above them", () => {
   expect(isKnownFolder("/home/me/Example-Project", folders)).toBe(false);
   expect(folderKey("C:\\")).toBe("c:");
 });
+
+it("never reads a path that steps out with .. as under the folder it starts in (N1)", () => {
+  const known = [folderKey("C:/code/example-project")];
+  for (const out of [
+    "C:/code/example-project/../outside/new-by-dots",
+    "C:\\code\\example-project\\..\\outside",
+    "C:/code/example-project/./x/../../outside",
+    "C:/code/example-project//x",
+  ]) {
+    expect(isKnownFolder(out, known), out).toBe(false);
+  }
+  expect(isKnownFolder("C:/code/example-project/new-project", known)).toBe(true);
+});

@@ -4036,6 +4036,10 @@
     "apps/web/src/components/chat/ChatTerminalDrawers.tsx": {
       "upstreamBlob": "847db6feb763eaafce1d0f9cddb2a3ee690f4e47",
       "why": "no engine terminal (a shell as the person in any folder, review F4): the drawer opens dummyPlane's own terminal dock under the page"
+    },
+    "apps/web/src/components/chat/ComposerPendingApprovalActions.tsx": {
+      "upstreamBlob": "ee9be17ecc45b0dc7e1c01518c09aca9238bf8d4",
+      "why": "dummyPlane's guard's question is answered in dummyPlane alone: in place of Approve, a button that opens the chat's card (N6)"
     }
   },
   "patches": {
@@ -4055,11 +4059,27 @@
     },
     "apps/web/src/browser/ServerBrowserSurface.tsx": {
       "upstreamBlob": "fec21b2bb9001b35ca12c6aa619f42870c0d2a4e",
-      "why": "sharp frames: the engine sends a moving page at half the cap it is given, so the cap is twice the pixels shown (dummyPlane's frameCap, src/engine/browser/devices.ts); the engine clamps it and never upscales",
+      "why": "sharp frames: the engine sends a moving page at half the cap it is given, so the cap is twice the pixels shown (dummyPlane's frameCap, src/engine/browser/devices.ts); the engine clamps it and never upscales; a tab the person left out of sight on a moving page sleeps by the app's rule (src/t3-overrides ChatBannerLane.tsx, dp:sleep): its view, frames and typing are told from here",
       "edits": [
         [
           "const ratio = window.devicePixelRatio || 1;",
           "const ratio = (window.devicePixelRatio || 1) * 2;"
+        ],
+        [
+          "import { AgentCursorMark } from \"~/components/preview/AgentBrowserCursor\";",
+          "import { AgentCursorMark } from \"~/components/preview/AgentBrowserCursor\";\nimport { dpSleepFrame, dpSleepInput, useDpSleep } from \"~/components/chat/ChatBannerLane\";"
+        ],
+        [
+          "  const [control, setControl] = useState<PreviewStreamControl | null>(null);",
+          "  const [control, setControl] = useState<PreviewStreamControl | null>(null);\n  useDpSleep(environmentId, threadId, tabId, visible, control);"
+        ],
+        [
+          "          painter.paint(jpeg);",
+          "          painter.paint(jpeg);\n          dpSleepFrame(threadId, tabId);"
+        ],
+        [
+          "  const send = (input: PreviewStreamInput) => {",
+          "  const send = (input: PreviewStreamInput) => {\n    dpSleepInput(threadId, tabId, input);"
         ]
       ]
     },
@@ -4075,29 +4095,107 @@
     },
     "apps/web/src/components/Sidebar.tsx": {
       "upstreamBlob": "2ed4e087211d91566967532d9c0a6144a43e8256",
-      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus)",
+      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC)",
       "edits": [
         [
           "{ grouped: !!thread.group }",
           "((window as { __dpBridge?: { hasCard?: (id: string) => boolean } }).__dpBridge?.hasCard?.(thread.id) ? {} : { grouped: !!thread.group })"
+        ],
+        [
+          "  const environmentLabelById = new Map(",
+          "  // One PC: no machine name under a chat, in its tooltip or in search.\n  const environmentLabelById = new Map<string, string | null>();\n  const upstreamEnvironmentLabels = new Map("
         ]
       ]
     },
     "apps/web/src/components/chat/TimelineUserMessageRow.tsx": {
       "upstreamBlob": "271e84671c9a300975af65a7fb211d2d9f26c31d",
-      "why": "a message an agent sent shows which agent (or dummyPlane) by name, its words without dummyPlane's opening, as the app's own feed does (src/engine/together/sender.ts)",
+      "why": "a message an agent sent shows which agent (or dummyPlane) and what it is, in the app's words (\"Joker · reported: done\", as src/chat/SenderRow.tsx), its words without dummyPlane's opening (src/engine/together/sender.ts); folded to its first line as T3 folds an agent's message; the engine keeps createdBy \"user\" for the app's sends, so creationSource \"mcp\" (never the client's, the gate holds it to \"web\") marks them",
       "edits": [
         [
           "  const folded = userMessage.attribution === \"agent\";",
-          "  const folded = userMessage.attribution === \"agent\";\n  const dpSender = folded ? (window as { __dpBridge?: { senderOf?: (text: string) => { from: string; name?: string; text: string } | null } }).__dpBridge?.senderOf?.(row.message.text) : null;"
+          "  // The engine stores what dummyPlane sends as an agent as the person's (its session is the owner's), from \"mcp\": the client sends only from \"web\" (the gate).\n  const folded = userMessage.attribution === \"agent\" || (userMessage.attribution === null && row.message.creationSource === \"mcp\");\n  const dpSender = folded ? (window as { __dpBridge?: { senderOf?: (text: string) => { from: string; name?: string; label: string; text: string } | null } }).__dpBridge?.senderOf?.(row.message.text) : null;"
         ],
         [
-          "  const senderLabel =",
-          "  const senderLabel =\n    (dpSender ? (dpSender.from === \"agent\" ? dpSender.name : \"dummyPlane\") : \"\") ||"
+          "  const senderTitle = senderShell?.title.trim() || row.message.linkedSender?.title.trim();",
+          "  const senderTitle = dpSender?.label || senderShell?.title.trim() || row.message.linkedSender?.title.trim();"
         ],
         [
           "  const resolvedContext = resolveUserMessageContext({ ...row.message, text: userMessage.text });",
           "  const resolvedContext = resolveUserMessageContext({ ...row.message, text: dpSender?.text ?? userMessage.text });"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/ProviderModelPicker.tsx": {
+      "upstreamBlob": "e20199114d27d957a024cee5d98a1cc9bb389fda",
+      "why": "the picker offers dummyPlane's kits (dp-*) only, never a plain instance (the gate refuses them; the thread's own stays shown)",
+      "edits": [
+        [
+          "  const composerFloatingLayerProps = useComposerMenuProps();",
+          "  props = { ...props, instanceEntries: props.instanceEntries.filter((entry) => entry.instanceId.startsWith(\"dp-\") || entry.instanceId === props.activeInstanceId) };\n  const composerFloatingLayerProps = useComposerMenuProps();"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/runtimeModeConfig.ts": {
+      "upstreamBlob": "8a1d80a88539f50b321be6fed10849b813459f03",
+      "why": "no Full access among the modes offered (the gate refuses it)",
+      "edits": [
+        [
+          "export const runtimeModeOptions = Object.keys(runtimeModeConfig) as RuntimeMode[];",
+          "export const runtimeModeOptions = (Object.keys(runtimeModeConfig) as RuntimeMode[]).filter((mode) => mode !== \"full-access\");"
+        ]
+      ]
+    },
+    "apps/web/src/components/onboarding/FirstRunGate.tsx": {
+      "upstreamBlob": "9f7feb79049e2d15482837692af938f9c4bb8e71",
+      "why": "no first-run onboarding (nor its telemetry notice): dummyPlane set the engine up",
+      "edits": [
+        [
+          "  const navigate = useNavigate();",
+          "  const navigate = useNavigate();\n  enabled = false;\n  hostedStatic = false;"
+        ]
+      ]
+    },
+    "apps/web/src/routes/welcome.tsx": {
+      "upstreamBlob": "92206896f8a2f2f66c64ace8fa8fa77367142955",
+      "why": "the welcome page (setup, imports, the telemetry notice) never opens: the empty state stands in its place",
+      "edits": [
+        [
+          "  const [dismissed, setDismissed] = useState(false);",
+          "  const [dismissed, setDismissed] = useState(true);"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/guestShareAvailability.ts": {
+      "upstreamBlob": "0d6e75167f06f93a762de4ed47ebc39433917384",
+      "why": "no Share with guest (T3 Connect, its cloud)",
+      "edits": [
+        [
+          "    return (",
+          "    return false && ("
+        ]
+      ]
+    },
+    "apps/web/src/components/threadActionMenu.logic.ts": {
+      "upstreamBlob": "cf9d0cbce05fc7635ca0e8a6aa0289f3c68333c8",
+      "why": "no Continue on another machine (one PC) nor Share with guest (T3 Connect) in a chat's menus",
+      "edits": [
+        [
+          "  const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [",
+          "  // One PC, no T3 cloud: no Continue on another machine, no Share with guest.\n  state = { ...state, canContinueElsewhere: false, canShareWithGuest: false };\n  const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = ["
+        ],
+        [
+          "  const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [",
+          "  // One PC, no T3 cloud: no Continue on another machine, no Share with guest.\n  state = { ...state, canContinueElsewhere: false, canShareWithGuest: false };\n  const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = ["
+        ]
+      ]
+    },
+    "apps/web/src/components/BranchToolbar.logic.ts": {
+      "upstreamBlob": "92e3482a4714d2f90db443a3acba7a7c11a79458",
+      "why": "no PC name in the composer and the thread details (one PC): the run context shows the checkout only",
+      "edits": [
+        [
+          "  if (input.canPickEnvironment) return true;",
+          "  // dummyPlane runs on one PC: never its name.\n  if (input.canPickEnvironment || !input.canPickEnvironment) return false;"
         ]
       ]
     }

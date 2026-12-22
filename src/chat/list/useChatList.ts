@@ -30,7 +30,7 @@ import { closeCards, closeCardsOf } from "../closeCards";
 import { freshChat, namedChat, withFresh } from "./freshChats";
 import { chatSections, stateSince, type ChatCardFacts, type ListedRow } from "./listView";
 import { rowPulls } from "./rowPull";
-import { isTerminalRow, useTerminalRows } from "./terminalRows";
+import { isTerminalRow, rowOfNode, useTerminalRows } from "./terminalRows";
 import { chatListMessages } from "./messages";
 import type { ChatListActions, ChatListShown, FoundChats } from "./shown";
 import { threadOfPayload } from "@/engine/nodes";
@@ -57,8 +57,8 @@ function cardsOfChats(nodes: Readonly<Record<string, NodeRecord>>, isClosed: (id
     const held = heldBy(nodeId)[0];
     const board = held && nodes[held.boardId];
     const column = board?.kind === "kanban" ? board.payload.columns.find(({ cardIds }) => cardIds.includes(held.card.id))?.title : undefined;
-    // The chat of the agent that spawned this one: its row stands under its parent's in their group.
-    const parent = payload.spawnedBy ? threadOfPayload(terminalOf(nodes[payload.spawnedBy])) : undefined;
+    // The row of the agent that spawned this one (a chat or a terminal agent): its row stands under its parent's in their group.
+    const parent = rowOfNode(nodes, payload.spawnedBy);
     cards[threadId] = { nodeId, name: payload.name, ...(column ? { column } : {}), ...(payload.chatAside ? { terminal: true as const } : {}), ...(parent ? { parent } : {}) };
     if (payload.engine && !payload.engine.launched) unlaunched.add(threadId);
   }

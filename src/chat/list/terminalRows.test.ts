@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TerminalPayload } from "@/nodes/types";
 import type { NodeRecord } from "@/store/nodes";
 import { chatStatus } from "@/engine/manage/status";
-import { isTerminalRow, listedTerminal, terminalRowId, terminalRowsOf } from "./terminalRows";
+import { isTerminalRow, listedTerminal, rowOfNode, terminalRowId, terminalRowsOf } from "./terminalRows";
 
 const agent = (extra: Partial<TerminalPayload> = {}): TerminalPayload => ({ title: "Claude · api", name: "Bruce", agent: "claude", cwd: "C:/code/example-project", shell: "pwsh", command: "", sessionId: "s1", ...extra });
 const node = (payload: TerminalPayload, workspaceId = "w1") => ({ workspaceId, kind: "terminal", payload }) as unknown as NodeRecord;
@@ -56,6 +56,15 @@ describe("the agents that run in a terminal, in the Chat view's list", () => {
       ["terminal:robin", group],
     ]);
     expect([cards["terminal:bruce"].parent, cards["terminal:robin"].parent]).toEqual(["t-lead", "terminal:bruce"]);
+  });
+
+  it("name the row of a node by its card: a chat's thread, a terminal agent's row, none else", () => {
+    const nodes = {
+      chat: { workspaceId: "w1", kind: "terminal", payload: agent({ name: "Alfred", engine: { threadId: "t-alfred", model: "m" } }) } as unknown as NodeRecord,
+      bruce: node(agent()),
+      shell: node(agent({ agent: "shell" })),
+    };
+    expect([rowOfNode(nodes, "chat"), rowOfNode(nodes, "bruce"), rowOfNode(nodes, "shell"), rowOfNode(nodes, "gone"), rowOfNode(nodes, undefined)]).toEqual(["t-alfred", "terminal:bruce", undefined, undefined, undefined]);
   });
 
   it("have ids no engine thread has", () => {

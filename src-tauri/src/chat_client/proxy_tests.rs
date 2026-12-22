@@ -178,7 +178,15 @@ fn the_secret_is_traded_for_a_cookie_and_the_page_is_framed_by_the_app_only() {
     );
     let (head, body) = get(port, &request(port, "/threads/a", &cookie(port)));
     assert!(head.starts_with("HTTP/1.1 200"), "{head}");
-    assert_eq!(body, "<html>chat</html>", "a route of the app is its page");
+    assert!(
+        body.ends_with("<html>chat</html>"),
+        "a route of the app is its page: {body}"
+    );
+    // With the app's origins, which its bridge alone takes a word from (N5).
+    assert!(
+        body.starts_with("<meta name=\"dp-app-origins\" content=\"http://tauri.localhost\">"),
+        "{body}"
+    );
     // Framed by the app only, its own server only (F9 of the review of 4e251b29).
     for rule in [
         "frame-ancestors http://tauri.localhost",
@@ -636,4 +644,68 @@ fn requests_waiting_for_the_app_are_capped() {
         gate::words("busy")
     );
     assert!(*lock(&judge.0) <= HELD_LIMIT);
+}
+
+// ---- the review of f09e28b7 ----
+
+/// The CSP lines of an answer head, lower-cased.
+fn policies(head: &str) -> Vec<String> {
+    head.split("\r\n")
+        .filter(|line| {
+            line.to_ascii_lowercase()
+                .starts_with("content-security-policy:")
+        })
+        .map(|line| line.to_ascii_lowercase())
+        .collect()
+}
+
+#[test]
+fn what_an_agent_can_write_is_never_a_live_page_on_our_origin() {
+    // N4: the engine sandboxes an HTML asset; the proxy dropped that, and the file ran as the page, with the cookie.
+    let html = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Security-Policy: sandbox allow-scripts allow-forms; frame-ancestors 'none'\r\n\r\n";
+    let kept = policies(&filtered_answer(html));
+    assert!(
+        kept.iter()
+            .any(|p| p.contains("sandbox allow-scripts allow-forms")),
+        "{kept:?}"
+    );
+    // Its framing rule alone goes: the page frames its own documents.
+    assert!(
+        !kept.iter().any(|p| p.contains("frame-ancestors")),
+        "{kept:?}"
+    );
+    // An answer the engine left without one (an SVG, an attachment) is sandboxed by the proxy all the same.
+    let svg = "HTTP/1.1 200 OK\r\nContent-Type: image/svg+xml\r\n\r\n";
+    let given = filtered_answer(svg);
+    assert!(
+        policies(&given).iter().any(|p| p.contains("sandbox")),
+        "{given}"
+    );
+    assert!(
+        given
+            .to_ascii_lowercase()
+            .contains("x-content-type-options: nosniff"),
+        "{given}"
+    );
+    // A socket's upgrade is not a document: nothing added.
+    let upgrade = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n";
+    assert!(policies(&filtered_answer(upgrade)).is_empty());
+}
+
+#[test]
+fn the_page_is_told_the_app_s_origins_by_its_own_server() {
+    // N5: the page learns who may talk to it from what we wrote into it, never from its framer.
+    let page = with_app_origins(
+        b"<!doctype html><html><head><title>T3</title></head></html>",
+        "http://tauri.localhost tauri://localhost",
+    );
+    let page = String::from_utf8(page).unwrap();
+    assert!(page.contains("<head><meta name=\"dp-app-origins\" content=\"http://tauri.localhost tauri://localhost\">"), "{page}");
+    // Nothing but an origin's characters goes in.
+    let odd = String::from_utf8(with_app_origins(
+        b"<head></head>",
+        "http://a\"><script>x</script>",
+    ))
+    .unwrap();
+    assert!(!odd.contains("<script>"), "{odd}");
 }

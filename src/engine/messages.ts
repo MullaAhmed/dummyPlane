@@ -7,6 +7,8 @@ export const engineMessages = defineMessages({
   placeFailed: "Could not open the chat",
   /** The Chat view's gate refused what its client asked (`./clientGate.ts`): shown in the client, as its error. */
   clientGate: {
+    // N6: the guard's question is answered where the person sees whose it is.
+    inDummyPlane: "Answer this in dummyPlane: it is dummyPlane's own question. Open the chat's card to answer it",
     noFolder: "dummyPlane could not tell which folder this chat works in",
     noCard: "This chat has no card on the canvas: open it there first",
     noKit: "dummyPlane could not set this chat up: try again",
@@ -16,8 +18,6 @@ export const engineMessages = defineMessages({
     inTerminal: "This conversation runs in a terminal on the canvas: write to it there",
     reuse: "A chat goes on from its own thread: open it from its card",
     deleteBound: "This chat has a card on the canvas: close it there",
-    /** As the app says it (feat/terminal-view, `engineMessages.terminal.why.inTerminal`). */
-    asideView: "It is in terminal view: go back to chat view first",
     outside: "This folder is not one of this project's in dummyPlane",
     browserOff: "The browser is off for this project: turn it on in dummyPlane first",
     unknown: "dummyPlane could not check this: try again",
