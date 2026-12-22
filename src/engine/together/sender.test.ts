@@ -2,9 +2,26 @@ import { describe, expect, it } from "vitest";
 import { messages } from "@/i18n";
 import { agentMessages } from "@/mcp/messages";
 import { applyItem, emptyChat } from "../reducer";
-import { senderOf } from "./sender";
+import type { FeedRow } from "../feed";
+import { senderOf, withTask } from "./sender";
 
 const line = (text: string) => senderOf({ text: `[dummyPlane] ${text}`, by: "agent" });
+
+describe("the first task of a chat another agent opened", () => {
+  const said = (id: string, text: string): FeedRow => ({ kind: "message", id, entry: { kind: "message", id, role: "user", text, streaming: false, run: 1, at: 1 } });
+  const rows = [said("m1", "[dummyPlane · sub-agent of Batman] Fix the login"), said("m2", "[dummyPlane · sub-agent of Batman] And this")];
+  const by = (list: readonly FeedRow[]) => list.map((row) => (row.kind === "message" ? row.entry.by : null));
+
+  it("is that agent's, and no later message is", () => {
+    expect(by(withTask(rows, true))).toEqual(["agent", undefined]);
+    // The same row at each call: it is not drawn again.
+    expect(withTask(rows, true)[0]).toBe(withTask(rows, true)[0]);
+  });
+  it("stays the person's in a chat they opened, or without dummyPlane's opening", () => {
+    expect(by(withTask(rows, false))).toEqual([undefined, undefined]);
+    expect(by(withTask([said("m1", "Fix the login")], true))).toEqual([undefined]);
+  });
+});
 
 describe("who a message came from", () => {
   it("leaves the person's words theirs, whatever they typed", () => {

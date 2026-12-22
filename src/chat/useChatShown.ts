@@ -13,6 +13,7 @@ import { rewindable, stepFailed, waitingOn } from "@/engine/chatView";
 import { turnsOf } from "@/engine/code/changes";
 import { chatPhase, emptyChat, pendingApprovals, queuedMessages, type ChatState } from "@/engine/reducer";
 import { readStill, wordsOf } from "@/engine/stillChat";
+import { withTask } from "@/engine/together/sender";
 import { withVisits } from "@/engine/visits";
 import { shellStore } from "@/engine/roster";
 import { applyChoices, startWithout } from "@/engine/together/rechoose";
@@ -62,7 +63,8 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   const { chat, rows: engineRows } = useStore(chatStore, (s) => read(s.chats[nodeId] ?? emptyChat));
   // What it said in its terminal view, one row a visit (`@/engine/visits`).
   const visits = payload.engine?.visits;
-  const rows = useMemo(() => withVisits(engineRows, chat, visits), [engineRows, chat, visits]);
+  const spawned = payload.spawnedBy !== undefined;
+  const rows = useMemo(() => withTask(withVisits(engineRows, chat, visits), spawned), [engineRows, chat, visits, spawned]);
   const link = useChatLink(nodeId);
   const draft = useChatDraft(nodeId);
   const files = useChatFiles(nodeId);

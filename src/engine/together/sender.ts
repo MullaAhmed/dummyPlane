@@ -4,6 +4,7 @@
  * the person stay theirs. Its opening was written by dummyPlane too: what an agent says comes after it, and an opening
  * quoted further down is part of what it says.
  */
+import type { FeedRow } from "../feed";
 import type { ChatMessage } from "../reducer";
 
 export type Sender =
@@ -36,4 +37,21 @@ export function senderOf({ text, by }: Pick<ChatMessage, "text" | "by">): Sender
   const task = TASK.exec(text);
   if (task) return { from: "agent", what: "task", name: task[1], text: text.slice(task[0].length) };
   return { from: "app", text: text.replace(APP, "") };
+}
+
+/** The rows made here, by the engine's: the same object at each call, so its row is not drawn again. */
+const tasks = new WeakMap<FeedRow, FeedRow>();
+
+/**
+ * The rows of a chat another agent opened (`spawnedBy`), its first message marked that agent's: it goes with the launch
+ * of the thread, which the engine keeps with no word of who sent it. Only with dummyPlane's own opening, and only the first.
+ */
+export function withTask(rows: readonly FeedRow[], spawned: boolean): readonly FeedRow[] {
+  if (!spawned) return rows;
+  const at = rows.findIndex((row) => row.kind === "message" && row.entry.role === "user");
+  const row = rows[at];
+  if (row?.kind !== "message" || row.entry.by || !TASK.test(row.entry.text)) return rows;
+  let task = tasks.get(row);
+  if (!task) tasks.set(row, (task = { ...row, entry: { ...row.entry, by: "agent" } }));
+  return rows.with(at, task);
 }
