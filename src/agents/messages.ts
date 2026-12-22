@@ -29,6 +29,8 @@ export const inLine = (word: string) => word.toLowerCase();
 /** Every text of the agents panel and the agent menus the interface shows. */
 export const agentsMessages = defineMessages({
     launchFailed: "Could not launch the agent",
+    /** A Claude agent on another account than the default one: it opens as a terminal (`@/engine/launchChat`). */
+    chatsLaterOnAccounts: "Opened as a terminal: chats run on your default account for now. Other accounts come later.",
     launchNext: "Check it is installed and its folder exists",
     fleetFailed: "Could not create the fleet",
     foldWaiting: "The group is still starting",

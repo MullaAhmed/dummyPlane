@@ -10,7 +10,7 @@ import { useSetup } from "../setupStore";
 import type { SetupWaiting } from "../types";
 import { useSetupActs } from "./acts";
 import { ChangedNotice, useSeen } from "./Texts";
-import { canApprove, versionsOf, WaitsList } from "./WaitsList";
+import { canApprove, versionsOf, WaitsList, WaitsSummary } from "./WaitsList";
 
 /**
  * "Waiting for you" in the Library: all of the project's setup that is not approved, what the person started without
@@ -54,7 +54,10 @@ export function WaitingPage({ projectId, at, waiting, onDecided }: { projectId: 
             </div>
           )}
           {waiting.waits.length > 0 ? (
-            <p className={SETTING_HINT}>{t.waitingHint}</p>
+            <div className="flex flex-col gap-3">
+              <p className={SETTING_HINT}>{t.waitingHint}</p>
+              <WaitsSummary projectId={projectId} folder={at?.folder} waiting={waiting} />
+            </div>
           ) : (
             !waiting.fault && (
               <div data-nothing-waits="">

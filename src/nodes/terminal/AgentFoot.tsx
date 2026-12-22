@@ -22,7 +22,7 @@ import { uiStore, useUi } from "@/store/ui";
 import { useNodeCwd } from "@/usage/usageStore";
 import { StatusLine } from "../foot/StatusLine";
 import { nodesMessages } from "../messages";
-import { pillActivity, pillOf } from "./pill";
+import { pillActivity, pillOf, type PillTone } from "./pill";
 import { DOT_OF_TONE } from "./StatusDot";
 import { agentFolder, useWorktree, workplaceOf } from "./worktree";
 import { WorktreeFact } from "./WorktreeFact";
@@ -40,8 +40,8 @@ export function hasAgentFoot(agent: AgentId): boolean {
  * the bottom of the canvas (shell/CommandBar.tsx), where selecting it puts its
  * `@` chip, not from a field of its own.
  */
-export function AgentFoot(props: { nodeId: string; payload: TerminalPayload; status: TerminalStatus; activity?: AgentActivity }) {
-  const { nodeId, payload, status, activity } = props;
+export function AgentFoot(props: { nodeId: string; payload: TerminalPayload; status: TerminalStatus; activity?: AgentActivity; word?: FootWord }) {
+  const { nodeId, payload, status, activity, word } = props;
   const foot = useRef<HTMLElement>(null);
   // No key typed in the foot reaches the canvas: Backspace on Link would delete the node.
   useNativeKeyDown(foot, () => undefined);
@@ -51,7 +51,7 @@ export function AgentFoot(props: { nodeId: string; payload: TerminalPayload; sta
       {payload.decider ? (
         <DeciderStatus nodeId={nodeId} payload={payload} status={status} activity={activity} />
       ) : (
-        <AgentStatus nodeId={nodeId} payload={payload} status={status} activity={activity} />
+        <AgentStatus nodeId={nodeId} payload={payload} status={status} activity={activity} word={word} />
       )}
     </footer>
   );
@@ -93,9 +93,18 @@ function DeciderStatus(props: { nodeId: string; payload: TerminalPayload; status
   );
 }
 
+/**
+ * Where an agent stands in its own words, when its process status says less: a chat's (`@/chat/chatWord`), which also
+ * knows Starting, Reconnecting and a chat deleted or whose engine was removed.
+ */
+export interface FootWord {
+  label: string;
+  tone: PillTone;
+}
+
 /** "● Working · 4 min · from Atlas", in the words of its header pill and minimized card (pillOf). */
-function AgentStatus(props: { nodeId: string; payload: TerminalPayload; status: TerminalStatus; activity?: AgentActivity }) {
-  const { nodeId, payload, status, activity } = props;
+function AgentStatus(props: { nodeId: string; payload: TerminalPayload; status: TerminalStatus; activity?: AgentActivity; word?: FootWord }) {
+  const { nodeId, payload, status, activity, word } = props;
   const t = useMessages(nodesMessages).foot;
   const now = useNow(15_000);
   const links = useCanvas((s) => s.links);
@@ -114,7 +123,7 @@ function AgentStatus(props: { nodeId: string; payload: TerminalPayload; status: 
   const running = status.state === "running";
   // The worktree it works in now: where its calls say it works, else where its Claude says it is, else its process's folder.
   const worktree = useWorktree(agentFolder(payload, useNodeCwd(nodeId), running), workplaceOf(payload));
-  const pill = pillOf(status, pillActivity(status, activity, payload.agent === "shell"), AGENTS[payload.agent].tint === INDIGO, payload.lastReport?.status, isAsleep(payload));
+  const pill = word ?? pillOf(status, pillActivity(status, activity, payload.agent === "shell"), AGENTS[payload.agent].tint === INDIGO, payload.lastReport?.status, isAsleep(payload));
   // How long only when the activity store dates it: a process's start or stop is not dated.
   const since = running && activity ? formatDuration(now - activity.since) : null;
   return (

@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
-import { beforeEach, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { accountsStore } from "@/accounts/store";
+import { claudeLaunchDefaults } from "@/ipc/claudeExtensions";
 import { workspacesStore } from "@/store/workspaces";
+import { watchFirstQuestion } from "./firstQuestion";
 import { defaultLaunchOptions, launchAgent } from "./launchAgent";
 import { nameForNewAgent } from "./naming";
 import { personMayStart } from "./personStart";
@@ -12,10 +16,14 @@ vi.mock("./personStart", () => ({ personMayStart: vi.fn(async () => true) }));
 vi.mock("./naming", () => ({ nameForNewAgent: vi.fn(async () => "Batman") }));
 vi.mock("./firstQuestion", () => ({ watchFirstQuestion: vi.fn() }));
 vi.mock("@/agentPresets/launch", () => ({ projectOfWorkspace: () => null, withDefaultPreset: async (payload: unknown) => payload }));
+vi.mock("@/accounts/store", async (original) => ({ ...(await original<typeof import("@/accounts/store")>()), loadAccounts: vi.fn(async () => undefined) }));
+vi.mock("@/ipc/claudeExtensions", () => ({ claudeLaunchDefaults: vi.fn(async () => ({})) }));
+vi.mock("sonner", () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 
 beforeEach(() => {
   vi.clearAllMocks();
   workspacesStore.setState({ activeId: "w1" });
+  accountsStore.setState({ profiles: [], active: null, loaded: true, unread: false });
 });
 
 const created = () => vi.mocked(addTerminal).mock.calls[0][1];
@@ -43,4 +51,34 @@ it("places nothing when the person gives up at the question on the project's set
   expect(personMayStart).toHaveBeenCalledWith("w1", ["claude"], "C:/example-project");
   expect(nameForNewAgent).not.toHaveBeenCalled();
   expect(addTerminal).not.toHaveBeenCalled();
+});
+
+describe("every Claude agent the person starts is a chat", () => {
+  it("opens a chat of the engine, on the model of their Claude settings, and watches no CLI screen", async () => {
+    vi.mocked(claudeLaunchDefaults).mockResolvedValueOnce({ model: "opus" });
+    await launchAgent("claude", defaultLaunchOptions(), { x: 0, y: 0 });
+    expect(created()).toMatchObject({ agent: "claude", name: "Batman", engine: { model: "opus", mode: "auto" } });
+    expect(created()).not.toHaveProperty("sessionId");
+    expect(watchFirstQuestion).not.toHaveBeenCalled();
+  });
+
+  it("keeps a sign-in a terminal, which shows Claude's own first question", async () => {
+    await launchAgent("claude", { ...defaultLaunchOptions(), accountId: "work", asTerminal: true }, { x: 0, y: 0 });
+    expect(created()).not.toHaveProperty("engine");
+    expect(watchFirstQuestion).toHaveBeenCalledWith("n1", "claude");
+    expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  it("opens an agent on another account as a terminal, and says chats come with accounts later", async () => {
+    await launchAgent("claude", { ...defaultLaunchOptions(), accountId: "work" }, { x: 0, y: 0 });
+    expect(created()).not.toHaveProperty("engine");
+    expect(toast.info).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves another CLI a terminal of its own", async () => {
+    await launchAgent("codex", defaultLaunchOptions(), { x: 0, y: 0 });
+    expect(created()).toMatchObject({ agent: "codex" });
+    expect(created()).not.toHaveProperty("engine");
+    expect(watchFirstQuestion).toHaveBeenCalledWith("n1", "codex");
+  });
 });

@@ -8,7 +8,7 @@ import { holdAgentsPanel, releaseAgentsPanel } from "./agentsPanelState";
 
 const WINDOWS = ["review", "git", "code", "notes", "settings", "output", "chat"] as const;
 
-/** Which work windows are on screen: the review panel, the git window, the Code Studio and Notes workspaces, Settings (its tab or its floating page), an output shown large in its tab, and the chat view, whose list stands where the panel does. */
+/** Which work windows are on screen: the review panel, the git window, the Code Studio and Notes workspaces, Settings (its tab or its floating page), an output shown large in its tab, and the chat view (its list stands at its left: the panel can be opened again beside it). */
 export function openWorkWindows(): Record<(typeof WINDOWS)[number], boolean> {
   const { workspaces, activeId } = workspacesStore.getState();
   const active = workspaces.find((w) => w.id === activeId);

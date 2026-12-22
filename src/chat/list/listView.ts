@@ -66,11 +66,12 @@ function blocksOf(rows: readonly ListedRow[]): ListedBlock[] {
 /**
  * The engine's list (`buildList`) as the chat list draws it. What waits for the person, or failed unseen, leaves the
  * active ones for a section of its own, out of its group's frame; a pinned chat keeps its place, its state says it.
+ * `fresh`: the chats with a card and no thread in the engine yet (`./freshChats.ts`), first of the active ones.
  */
-export function chatSections(chats: readonly ListChat[], view: ListView, cards: Readonly<Record<string, ChatCardFacts>> = {}): ChatSections {
+export function chatSections(chats: readonly ListChat[], view: ListView, cards: Readonly<Record<string, ChatCardFacts>> = {}, fresh: readonly ListChat[] = []): ChatSections {
   const list = buildList(chats, view);
   const row = (chat: ListChat): ListedRow => ({ chat, card: cards[chat.id], status: chatStatus(chat), unread: list.unread.has(chat.id), at: stateSince(chat, view.now) });
-  const active = list.active.map(row);
+  const active = [...fresh, ...list.active].map(row);
   const asks = ({ status, unread }: ListedRow) => status === "approval" || status === "question" || (status === "failed" && unread);
   const drawn: [SectionId, ListedRow[]][] = [
     ["pinned", list.pinned.map(row)],

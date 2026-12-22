@@ -94,8 +94,10 @@ pub fn content(bytes: &[u8]) -> String {
     }
     let mut hasher = Sha256::new();
     let mut from = 0;
-    for (at, pair) in bytes.windows(2).enumerate() {
-        if pair == b"\r\n" {
+    // Each `\r` that a `\n` follows is left out, and nothing else. memchr finds them in optimized code even in a debug
+    // build, where a walk byte by byte here took seconds.
+    for at in memchr::memchr_iter(b'\r', bytes) {
+        if bytes.get(at + 1) == Some(&b'\n') {
             hasher.update(&bytes[from..at]);
             from = at + 1;
         }
@@ -263,5 +265,72 @@ impl What {
             What::Program => "program",
             What::Config => "config",
         }
+    }
+}
+
+#[cfg(test)]
+mod content_tests {
+    use super::*;
+
+    /// `content` as it walked byte by byte: approvals are kept by the digests it gave.
+    fn byte_by_byte(bytes: &[u8]) -> String {
+        if bytes.contains(&0) || !bytes.contains(&b'\r') {
+            return sha256(bytes);
+        }
+        let mut hasher = Sha256::new();
+        let mut from = 0;
+        for (at, pair) in bytes.windows(2).enumerate() {
+            if pair == b"\r\n" {
+                hasher.update(&bytes[from..at]);
+                from = at + 1;
+            }
+        }
+        hasher.update(&bytes[from..]);
+        hex(hasher)
+    }
+
+    #[test]
+    fn a_digest_of_content_is_the_one_it_was() {
+        let edges: [&[u8]; 16] = [
+            b"",
+            b"a",
+            b"\r",
+            b"\n",
+            b"\r\n",
+            b"\n\r",
+            b"a\r",
+            b"a\r\n",
+            b"\r\r\n",
+            b"a\r\r\nb",
+            b"\r\n\r\n\r\n",
+            b"a\nb\n",
+            b"a\rb\r",
+            b"\0",
+            b"\0a\r\nb",
+            b"a\r\nb\0",
+        ];
+        for bytes in edges {
+            assert_eq!(content(bytes), byte_by_byte(bytes), "{bytes:?}");
+        }
+        // Short and long, so that the search's steps of 16 and 32 bytes are reached; every other one without a NUL,
+        // which would leave the line ends as they are.
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let mut next = move |below: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % below as u64) as usize
+        };
+        for round in 0..5_000 {
+            let letters: &[u8] = if round % 2 == 0 { b"a\r\n" } else { b"a\r\n\0" };
+            let length = next(200);
+            let bytes: Vec<u8> = (0..length).map(|_| letters[next(letters.len())]).collect();
+            assert_eq!(content(&bytes), byte_by_byte(&bytes), "{bytes:?}");
+        }
+        // The SHA-256 of "a\nb\rc\n": the lone `\r` stays.
+        assert_eq!(
+            content(b"a\r\nb\rc\r\n"),
+            "6f52afe4d39e9cf2a7c126277dd775264d5d47ac6af9ed8c6d2040c1839c45aa"
+        );
     }
 }

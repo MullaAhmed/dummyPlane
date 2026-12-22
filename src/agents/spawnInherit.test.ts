@@ -22,6 +22,7 @@ import { modelRouterStore } from "@/app/modelRouterSetting";
  * The first hop's table is `./spawnRouter.test.ts`.
  */
 
+vi.mock("@/engine/chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatSession")>()), sendChatLine: vi.fn(() => Promise.resolve()) }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/ipc/pty", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/ipc/pty")>()),
@@ -68,7 +69,8 @@ const onTheTeam = (): Partial<Mission> => ({
 });
 
 const lastPayload = () => vi.mocked(addTerminal).mock.lastCall![1];
-const lastModel = () => lastPayload().model;
+/** A Claude sub-agent is a chat: its model is its chat's (`engine.model`); another CLI's terminal keeps `model`. */
+const lastModel = () => lastPayload().engine?.model ?? lastPayload().model;
 const payloadOf = (id: string) => terminalOf(nodesStore.getState().nodes[id])!;
 
 let created = 0;

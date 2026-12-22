@@ -1,0 +1,103 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { setChatEffort, setChatModel } from "@/engine/chatCommands";
+import { setChatMode } from "@/engine/chatModePicker";
+import { applyChoicesAtRest } from "@/engine/together/rechoose";
+import type { TerminalPayload } from "@/nodes/types";
+import { nodesStore } from "@/store/nodes";
+import { launchEdited } from "./launchRestart";
+import { TerminalEdit } from "./TerminalEdit";
+
+vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately" }, mutateElement: vi.fn() }));
+vi.mock("@/engine/chatCommands", () => ({ setChatModel: vi.fn(() => Promise.resolve(true)), setChatEffort: vi.fn(() => Promise.resolve(true)) }));
+vi.mock("@/engine/chatModePicker", () => ({ setChatMode: vi.fn(() => Promise.resolve(true)) }));
+vi.mock("@/engine/together/rechoose", () => ({ applyChoicesAtRest: vi.fn() }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+
+/** A chat run by the engine, at rest, on Opus, asking first. */
+const chat = (patch: Partial<TerminalPayload> = {}): TerminalPayload => ({
+  title: "Superman",
+  name: "Superman",
+  agent: "claude",
+  cwd: "D:/repo",
+  shell: "default",
+  command: "",
+  engine: { threadId: "thread-superman", model: "claude-opus-5-5", mode: "asks" },
+  ...patch,
+});
+
+async function open(payload: TerminalPayload) {
+  await nodesStore.getState().create("superman", { workspaceId: "w1", kind: "terminal", payload });
+  await act(async () => root.render(<TerminalEdit nodeId="superman" onFold={() => {}} />));
+}
+
+const text = () => host.textContent ?? "";
+const select = (label: string) => host.querySelector<HTMLButtonElement>(`button[role="combobox"][aria-label="${label}"]`);
+
+/** Picks `option` in the select named `label` (Radix: the trigger opens on a pointer press, the item takes a click). */
+async function choose(label: string, option: string) {
+  const trigger = select(label)!;
+  await act(async () => trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, ctrlKey: false, pointerType: "mouse" })));
+  const item = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((one) => one.textContent?.trim() === option);
+  expect(item, option).toBeDefined();
+  await act(async () => item!.click());
+}
+
+beforeEach(() => {
+  mockIPC(() => undefined);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  vi.clearAllMocks();
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  document.body.replaceChildren();
+  nodesStore.setState({ nodes: {} });
+  clearMocks();
+});
+
+describe("a chat's Edit panel: what it runs with is the engine's", () => {
+  it("shows its model, its effort and its permissions as the chat's, and nothing of a process", async () => {
+    await open(chat());
+    expect(select("Model")!.textContent).toContain("Opus 5.5");
+    expect(select("Permissions")!.textContent).toContain("Ask first");
+    expect(text()).toContain("Asks before each edit and command");
+    expect(text()).toContain("A chat stays in the folder it started in");
+    // Remote Control, the account, the shell and a move to another folder act on a process: a chat has none.
+    expect(text()).not.toContain("Remote Control");
+    expect(select("Shell")).toBeNull();
+    expect(host.querySelector('button[aria-label="Change the folder"]')).toBeNull();
+    expect(text()).toContain("Manager");
+  });
+
+  it("changes its model and its permissions in the engine, as its own pickers do", async () => {
+    await open(chat());
+    await choose("Model", "Sonnet 5.5");
+    expect(setChatModel).toHaveBeenCalledWith("superman", "claude-sonnet-5-5");
+    await choose("Permissions", "Auto");
+    expect(setChatMode).toHaveBeenCalledWith("superman", "auto");
+    expect(setChatEffort).not.toHaveBeenCalled();
+  });
+
+  it("says a looser mode picked while it works waits for its next turn", async () => {
+    await open(chat({ engine: { threadId: "thread-superman", model: "claude-opus-5-5", mode: "asks", next: "auto", launched: true } }));
+    expect(text()).toContain("then Auto from its next turn");
+  });
+
+  it("takes a changed preset, list or output style with a new kit once it rests, never a process's restart", async () => {
+    await open(chat());
+    launchEdited("superman");
+    launchEdited("superman", "list");
+    expect(applyChoicesAtRest).toHaveBeenCalledTimes(2);
+    expect(applyChoicesAtRest).toHaveBeenCalledWith("superman");
+  });
+});

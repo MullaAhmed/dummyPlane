@@ -14,7 +14,8 @@ import { notify } from "@/mission/events";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
-import { spawnAgent } from "./spawn";
+import { spawnAgent, underMission } from "./spawn";
+import { accountsStore } from "@/accounts/store";
 import { isLaunching } from "./spawnFamily";
 import { addTerminal, placeTerminal } from "./terminals";
 
@@ -97,5 +98,51 @@ describe("spawn_agent from a chat", () => {
     expect(made("auto", "edits")).toMatchObject({ mode: "edits" });
     expect(made("auto", "edits").lowered).toBeUndefined();
     expect(made("plan", "work")).toMatchObject({ mode: "plan", engine: { effort: "low" } });
+  });
+});
+
+describe("spawn_agent from a terminal", () => {
+  const terminalParent = (extra: Partial<TerminalPayload> = {}): TerminalPayload => ({ title: "Bruce", name: "Bruce", agent: "claude", cwd: "C:/code/wt", shell: "pwsh", command: "", sessionId: "s-bruce", ...extra });
+  const fromTerminal = async (extra: Partial<TerminalPayload> = {}) => {
+    await nodesStore.getState().create("bruce", { workspaceId: "w1", kind: "terminal", payload: terminalParent(extra) });
+    scene = [...scene, { ...createNodeElement("terminal", { x: 600, y: 0 }), id: "bruce" } as unknown as ExcalidrawElement];
+    terminalStatusStore.getState().set("bruce", { state: "running" });
+    return spawnAgent("bruce", { task: "Write the tests", title: "Tests", skills: [], mcp_servers: [], plugins: [] });
+  };
+
+  it("opens a chat too, in the mode of what its parent runs under, and sends it the task as its first message", async () => {
+    const result = await fromTerminal({ permission: "edits" });
+    expect(result.error).toBeUndefined();
+    expect(result.text).toContain("a chat on");
+    expect(child()).toMatchObject({ agent: "claude", spawnedBy: "bruce", engine: { mode: "edits" } });
+    expect(child()).not.toHaveProperty("permission");
+    expect(child()).not.toHaveProperty("sessionId");
+    await vi.waitFor(() => expect(sendChatLine).toHaveBeenCalledWith("child", expect.stringContaining("Write the tests"), { by: "agent" }));
+  });
+
+  it("works in auto under a parent with no permission of its own, as the person's chats start, and never above auto", async () => {
+    await fromTerminal();
+    expect(child().engine?.mode).toBe("auto");
+    nodesStore.getState().forgetWorkspace("w1");
+    nodesStore.setState({ nodes: {} });
+    await nodesStore.getState().create("ada", { workspaceId: "w1", kind: "terminal", payload: parent("auto") });
+    await fromTerminal({ permission: "work" });
+    expect(child().engine?.mode).toBe("auto");
+  });
+
+  it("stays a terminal on another account than the default one, and for a mission's team", async () => {
+    accountsStore.setState({ active: "work" });
+    try {
+      await fromTerminal();
+      expect(child().engine).toBeUndefined();
+    } finally {
+      accountsStore.setState({ active: null });
+    }
+    nodesStore.getState().forgetWorkspace("w1");
+    nodesStore.setState({ nodes: {} });
+    await nodesStore.getState().create("ada", { workspaceId: "w1", kind: "terminal", payload: parent("auto") });
+    await fromTerminal({ role: "manager", fleet: "f1" });
+    expect(child().engine).toBeUndefined();
+    expect(underMission("bruce")).toBe(true);
   });
 });

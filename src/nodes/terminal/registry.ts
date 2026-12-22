@@ -6,6 +6,7 @@ import "@xterm/xterm/css/xterm.css";
 import { ptyKill, ptyResize, ptyWrite } from "@/ipc/pty";
 import { closeChat } from "@/engine/chatSession";
 import { engineMessages } from "@/engine/messages";
+import { isCarrying } from "./carrying";
 import { isEngineNode } from "@/engine/nodes";
 import { messages } from "@/i18n";
 import type { TerminalPayload } from "@/nodes/types";
@@ -309,8 +310,8 @@ export function webglHolders(): string[] {
  */
 function runAutostart(nodeId: string, entryOf: () => Entry, payload: TerminalPayload, resync = false): boolean {
   return autostart.run(nodeId, () => {
-    // Started by hand meanwhile ("Relancer"): it must not be spawned twice.
-    if (statusOf(nodeId).state !== "starting") return;
+    // Started by hand meanwhile ("Relancer"): it must not be spawned twice. Being carried into a chat: not at all.
+    if (statusOf(nodeId).state !== "starting" || isCarrying(nodeId)) return;
     const { term } = entryOf();
     // The node may have been edited while it waited for its turn.
     const latest = sessionOf(nodesStore.getState().nodes[nodeId]) ?? payload;
@@ -377,7 +378,8 @@ function booted(nodeId: string, start: () => Promise<void>): Promise<void> {
  * that key to onData right after onKey); a lone Enter that woke it sends nothing (`heldWrites`).
  */
 async function startFromKeystroke(nodeId: string, entry: Entry) {
-  if (isRestarting(nodeId)) return;
+  // Being carried into a chat (`./carrying.ts`): its session is not its own to start again.
+  if (isRestarting(nodeId) || isCarrying(nodeId)) return;
   const payload = sessionOf(nodesStore.getState().nodes[nodeId]);
   if (!payload) return;
   autostart.cancel(nodeId);
@@ -442,7 +444,8 @@ function adoptLive(nodeId: string) {
  */
 export function resumeTerminal(nodeId: string) {
   const payload = sessionOf(nodesStore.getState().nodes[nodeId]);
-  if (!payload) return;
+  // Being carried into a chat: its session is the engine's to take (`./carrying.ts`).
+  if (!payload || isCarrying(nodeId)) return;
   // A chat has no process to resume (and no xterm to make for it).
   if (payload.engine) return;
   const entry = entries.get(nodeId) ?? create(nodeId);
@@ -455,6 +458,7 @@ export function resumeTerminal(nodeId: string) {
 export function relaunchTerminal(nodeId: string, payload: TerminalPayload, mode: LaunchMode): Promise<void> {
   // Refused before any xterm is made: a chat's process is the engine's, and the caller learns it from the rejection.
   if (payload.engine || isEngineNode(nodeId)) return Promise.reject(new Error(messages(engineMessages).noProcess));
+  if (isCarrying(nodeId)) return Promise.reject(new Error(messages(engineMessages).carry.why.busy));
   // A terminal not shown since the app started has no xterm yet: a mission still starts it.
   const entry = entries.get(nodeId) ?? create(nodeId);
   autostart.cancel(nodeId);
@@ -497,6 +501,19 @@ export function pasteImageIntoTerminal(nodeId: string, data: DataTransfer): bool
   const image = pastedImage(data);
   if (image) void pasteImage(image, (text) => pasteIntoTerminal(nodeId, text));
   return image !== null;
+}
+
+/**
+ * Frees the terminal of a node that goes on as a chat ("Continue as chat", `@/engine/continueAsChat`): its xterm, its
+ * start and its status, the node itself kept. Its process was stopped before.
+ */
+export function releaseTerminal(nodeId: string) {
+  webglPool.forget(nodeId);
+  entries.get(nodeId)?.term.dispose();
+  entries.delete(nodeId);
+  autostart.cancel(nodeId);
+  forgetBoot(nodeId);
+  terminalStatusStore.getState().remove(nodeId);
 }
 
 /** Stops the process and frees the terminal of a node removed from the canvas; its record waits, unsaved, for an undo. */

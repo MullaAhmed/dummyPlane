@@ -20,13 +20,14 @@ import { messages } from "@/i18n";
 import { heldBy } from "@/kanban/carriedCards";
 import { toastError } from "@/lib/errorToast";
 import { currentWorkArea } from "@/shell/lane";
-import { terminalOf, useNodes, type NodeRecord } from "@/store/nodes";
+import { nodesStore, terminalOf, useNodes, type NodeRecord } from "@/store/nodes";
 import { useProjects } from "@/store/projects";
 import { ownFolder } from "@/store/workspaceFolder";
 import { askFresh } from "@/worktrees/fresh/freshStore";
 import { isCanvas, useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
 import { openChatView } from "../chatViewStore";
-import { closeCardsOf } from "../closeCards";
+import { closeCards, closeCardsOf } from "../closeCards";
+import { freshChat, namedChat, withFresh } from "./freshChats";
 import { chatSections, stateSince, type ChatCardFacts, type ListedRow } from "./listView";
 import { rowPulls } from "./rowPull";
 import { chatListMessages } from "./messages";
@@ -39,9 +40,13 @@ const SEARCH_FROM = 2;
 /** The times on the rows are told again this often. */
 const TICK_MS = 30_000;
 
-/** The card of each chat that has one on a canvas of the open project, by the chat's id in the engine. */
-function cardsOfChats(nodes: Readonly<Record<string, NodeRecord>>, isClosed: (id: string) => boolean, workspaces: readonly Workspace[]): Record<string, ChatCardFacts> {
+/**
+ * The card of each chat that has one on a canvas of the open project, by the chat's id in the engine; and those whose
+ * thread was never launched, which the engine does not know yet.
+ */
+function cardsOfChats(nodes: Readonly<Record<string, NodeRecord>>, isClosed: (id: string) => boolean, workspaces: readonly Workspace[]): { cards: Record<string, ChatCardFacts>; unlaunched: ReadonlySet<string> } {
   const cards: Record<string, ChatCardFacts> = {};
+  const unlaunched = new Set<string>();
   for (const [nodeId, record] of Object.entries(nodes)) {
     const payload = terminalOf(record);
     if (!payload?.engine || isClosed(nodeId) || !workspaces.some(({ id }) => id === record.workspaceId)) continue;
@@ -49,8 +54,9 @@ function cardsOfChats(nodes: Readonly<Record<string, NodeRecord>>, isClosed: (id
     const board = held && nodes[held.boardId];
     const column = board?.kind === "kanban" ? board.payload.columns.find(({ cardIds }) => cardIds.includes(held.card.id))?.title : undefined;
     cards[payload.engine.threadId] = { nodeId, name: payload.name, ...(column ? { column } : {}) };
+    if (!payload.engine.launched) unlaunched.add(payload.engine.threadId);
   }
-  return cards;
+  return { cards, unlaunched };
 }
 
 /** The list's moment: it moves on by itself, and to the second a snoozed chat wakes. */
@@ -113,7 +119,7 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
     for (const workspace of workspaces.filter(isCanvas)) loadScene(workspace.id).catch((error: unknown) => console.warn("a canvas could not be read", error));
   }, [workspaces]);
 
-  const cards = useMemo(() => cardsOfChats(nodes, isClosed, workspaces), [nodes, isClosed, workspaces]);
+  const { cards, unlaunched } = useMemo(() => cardsOfChats(nodes, isClosed, workspaces), [nodes, isClosed, workspaces]);
   // The engine keeps a project for each folder, and a workspace may work in a folder of its own: each of them is this
   // project's. A chat with a card here is here whatever its folder. The others are another project's, in its own list.
   const isHere = useMemo(() => {
@@ -121,16 +127,25 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
     return (chat: ListChat) => ids.has(chat.projectId) || cards[chat.id] !== undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `projectOfFolder` reads the shell's projects
   }, [folder, workspaces, cards, projects]);
-  const here = useMemo(() => Object.values(byId).filter(isHere), [byId, isHere]);
+  // Where a chat has a card, its agent's name is its one name: the row shows it, a search finds it, Rename starts from it.
+  const here = useMemo(() => Object.values(byId).filter(isHere).map((chat) => namedChat(chat, cards[chat.id]?.name)), [byId, isHere, cards]);
+  // A chat is listed as soon as it has a card, before its first message launches its thread; one launched that the
+  // engine's list has not told of yet waits for it there.
+  const fresh = useMemo(
+    () => Object.entries(cards).flatMap(([id, card]) => (byId[id] || !(unlaunched.has(id) || !read) ? [] : [freshChat(id, card.name)])),
+    [cards, unlaunched, byId, read],
+  );
+  const freshIds = useMemo(() => new Set(fresh.filter(({ id }) => unlaunched.has(id)).map(({ id }) => id)), [fresh, unlaunched]);
   const now = useListNow(here);
-  const list = useMemo(() => chatSections(here, { now, openId, settledShown }, cards), [here, now, openId, settledShown, cards]);
+  const list = useMemo(() => chatSections(here, { now, openId, settledShown }, cards, fresh), [here, now, openId, settledShown, cards, fresh]);
   const { hits, state } = useMessageSearch(query);
   const pulls = useMemo(() => rowPulls({ ...archived, ...records }), [records, archived]);
 
+  const named = useMemo(() => Object.fromEntries(here.map((chat) => [chat.id, chat])), [here]);
   const shown = useMemo((): ChatListShown => {
     const row = (chat: ListChat): ListedRow => ({ chat, card: cards[chat.id], status: chatStatus(chat), unread: isUnread(chat, now), at: stateSince(chat, now) });
     const found = (): FoundChats => {
-      const chats = Object.fromEntries(here.map((chat) => [chat.id, chat]));
+      const chats = Object.fromEntries([...fresh, ...here].map((chat) => [chat.id, chat]));
       const all = searchAll({ query, chats, commands: [], messages: hits.filter(({ threadId }) => chats[threadId]), now: Date.parse(now) });
       return {
         chats: all.chats.map(({ chat, ranges }) => ({ row: row(chat), ranges })),
@@ -148,19 +163,22 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
       archive: archive === null ? null : { rows: archivedChats().filter(isHere).map(row), state: archive },
       tags: tagsOf(here),
       groups: groupsOf(here),
-      chatOf: (id) => byId[id],
-      menuOf: (ids) => menuFor(ids.flatMap((id) => byId[id] ?? []), { now, groupsOn: true }),
+      chatOf: (id) => named[id] ?? fresh.find((chat) => chat.id === id),
+      menuOf: (ids) => {
+        const engine = ids.filter((id) => !freshIds.has(id));
+        return withFresh(menuFor(engine.flatMap((id) => named[id] ?? []), { now, groupsOn: true }), ids.filter((id) => freshIds.has(id)), ids.length);
+      },
       cardsOf: (ids) => ids.filter((id) => cards[id]).length,
       pulls,
     };
-  }, [list, now, openId, read, query, hits, state, archive, isHere, here, byId, cards, pulls]);
+  }, [list, now, openId, read, query, hits, state, archive, isHere, here, named, fresh, freshIds, cards, pulls]);
 
-  const latest = useRef(cards);
-  latest.current = cards;
+  const latest = useRef({ cards, freshIds });
+  latest.current = { cards, freshIds };
   const actions = useMemo(
     (): ChatListActions => ({
-      open: (id) => void open(id, latest.current),
-      change: (ids, change) => void apply(ids, change),
+      open: (id) => void open(id, latest.current.cards),
+      change: (ids, change) => void changeChats(ids, change, latest.current),
       newChat: () => void startChat(),
       newWorktreeChat: askFresh,
       setQuery,
@@ -211,6 +229,23 @@ export async function startChat(): Promise<string | null> {
     toastError(messages(chatListMessages).openFailed, { error });
     return null;
   }
+}
+
+/**
+ * A change to chats of the list. A chat's card carries its name: Rename renames it. A chat with no thread yet is its
+ * card alone: Delete closes it; the engine makes the other changes, to the others.
+ */
+async function changeChats(ids: readonly string[], change: Change, { cards, freshIds }: { cards: Readonly<Record<string, ChatCardFacts>>; freshIds: ReadonlySet<string> }) {
+  const fresh = ids.filter((id) => freshIds.has(id));
+  // Renamed, a card's name reaches its thread in the engine by itself (`../chatNames`).
+  const engine = ids.filter((id) => !freshIds.has(id) && !(change.type === "rename" && cards[id]));
+  if (change.type === "rename") {
+    for (const id of ids) if (cards[id]) nodesStore.getState().update(cards[id].nodeId, { name: change.title });
+  } else if (change.type === "delete" && fresh.length > 0) {
+    closeCards(fresh.flatMap((id) => cards[id]?.nodeId ?? []));
+    if (engine.length === 0) toast.success(messages(chatListMessages).did.delete(fresh.length));
+  }
+  if (engine.length > 0) await apply(engine, change);
 }
 
 /** Makes the change, then says what it did, with Undo when the engine can take it back, and what it refused in its own words. */

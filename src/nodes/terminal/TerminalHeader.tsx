@@ -69,6 +69,8 @@ function switchAgent(nodeId: string, payload: TerminalPayload, agent: AgentId) {
 function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running: boolean; onDuplicate?: () => void }) {
   const { nodeId, payload, running, onDuplicate } = props;
   const t = useMessages(nodesMessages).header;
+  // A chat run by the engine (`@/engine`): its restart and stop are its own, its model its engine's (`chat.*` commands).
+  const chat = payload.engine !== undefined;
   // Each row is a command of the registry (src/commands/catalog/current.ts) for this terminal, not the one that has the keyboard.
   // While a restart is under way its rows are greyed (their commands say so): read again when it starts and ends.
   useRestarting(nodeId);
@@ -85,6 +87,14 @@ function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running
       case "terminal.note":
         return <CommandItem id={key} ctx={ctx} before={keepFocusAfterMenu} />;
       case "terminal.restart":
+        if (chat) {
+          return (
+            <>
+              <CommandItem id="chat.restart" ctx={ctx} />
+              <CommandItem id="chat.compact" ctx={ctx} />
+            </>
+          );
+        }
         return resumes(payload) ? (
           <>
             <DropdownMenuLabel>{t.relaunch}</DropdownMenuLabel>
@@ -106,17 +116,19 @@ function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running
             <CommandItem id="terminal.modelDefault" ctx={ctx} />
           </>
         );
+      case "terminal.stop":
+        return <CommandItem id={chat ? "chat.stop" : key} ctx={ctx} />;
       default:
         return <CommandItem id={key} ctx={ctx} />;
     }
   };
   const visible = (key: string) => {
     if (key === "terminal.duplicate") return onDuplicate !== undefined;
-    if (key === "terminal.restart") return true;
+    if (key === "terminal.restart") return chat ? commandVisible("chat.restart", ctx) : true;
     // A Decider runs on its fixed model (`@/autonomy/decider`): the router never picks one for it.
     if (key === "router.follow") return !payload.decider && !routerInertText(payload);
-    if (key === "terminal.model") return payload.model !== undefined;
-    if (key === "terminal.stop") return running && commandVisible(key, ctx);
+    if (key === "terminal.model") return !chat && payload.model !== undefined;
+    if (key === "terminal.stop") return chat ? commandVisible("chat.stop", ctx) : running && commandVisible(key, ctx);
     return commandVisible(key, ctx);
   };
   return (
@@ -188,6 +200,35 @@ function FixedModel({ model }: { model: string }) {
   );
 }
 
+/**
+ * A chat's agent, where a terminal's header has its switch to another CLI: a still mark, no menu. A chat stays on the
+ * agent it started with (`switchedAgent` relaunches a process, which a chat has none of), and its launch options are
+ * the engine's.
+ */
+function ChatAgentMark({ agent }: { agent: AgentId }) {
+  const t = useMessages(nodesMessages).header;
+  const meta = AGENTS[agent];
+  return (
+    <Hint label={t.chatAgent(meta.label)}>
+      <span data-chat-agent={agent} role="img" aria-label={meta.label} className="flex size-7 shrink-0 items-center justify-center">
+        <meta.Icon aria-hidden className="size-4" />
+      </span>
+    </Hint>
+  );
+}
+
+/** A chat's model (its engine's), as a terminal's chip says its own: chosen under its message field or in its Edit panel. */
+function ChatModel({ model }: { model: string }) {
+  const t = useMessages(nodesMessages).header;
+  return (
+    <Hint label={t.chatModel(modelLabel(model))}>
+      <span data-model={model} className="px-1 font-mono dp-chrome-text text-dp-text-2">
+        {modelLabel(model)}
+      </span>
+    </Hint>
+  );
+}
+
 /** The model a mission's router chose; it stays after the mission until cleared. */
 function ModelChip({ nodeId, model }: { nodeId: string; model: string }) {
   const t = useMessages(nodesMessages).header;
@@ -231,8 +272,10 @@ export function TerminalHeader(props: {
   onClose?: () => void;
   /** False when the node's foot tells where the agent stands (./AgentFoot.tsx): one status dot per agent. */
   showStatus?: boolean;
+  /** An action of this node's own, before Edit: a chat's way to its Chat view. */
+  extra?: ReactNode;
 }) {
-  const { nodeId, payload, status, activity, onDuplicate, onClose, showStatus = true } = props;
+  const { nodeId, payload, status, activity, onDuplicate, onClose, showStatus = true, extra } = props;
   const t = useMessages(nodesMessages).header;
   const close = useMessages(nodesMessages).terminal.close;
   const [editing, setEditing] = useState(false);
@@ -247,6 +290,8 @@ export function TerminalHeader(props: {
   // A Decider stands in its agents' group but is none of its workers (`@/canvas/groups`): no role of the group.
   const role = useCanvas((s) => groupOf(s.frames, nodeId)?.group.role);
   const decider = payload.decider === true;
+  // A chat run by the engine: no process of its own, so nothing that acts on one (Remote Control, its account, a switch of CLI).
+  const chat = payload.engine;
   const roleWord = useMessages(autonomyMessages).mark.decider;
   const running = status.state === "running";
   const shown = payload.name || meta.label;
@@ -278,6 +323,8 @@ export function TerminalHeader(props: {
     <NodeHeader>
       {decider ? (
         <DeciderGlyph />
+      ) : chat ? (
+        <ChatAgentMark agent={payload.agent} />
       ) : (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -337,10 +384,11 @@ export function TerminalHeader(props: {
         )}
         <div className={cn(WIDE_ONLY, "items-center gap-1")}>
           {presetApplies(payload) && <PresetChip nodeId={nodeId} payload={payload} />}
-          {payload.agent === "claude" && <AccountChip accountId={payload.accountId} />}
-          {payload.model && (decider ? <FixedModel model={payload.model} /> : <ModelChip nodeId={nodeId} model={payload.model} />)}
+          {payload.agent === "claude" && !chat && <AccountChip accountId={payload.accountId} />}
+          {chat ? <ChatModel model={chat.model} /> : payload.model && (decider ? <FixedModel model={payload.model} /> : <ModelChip nodeId={nodeId} model={payload.model} />)}
         </div>
-        {payload.agent === "claude" && <RemoteButton nodeId={nodeId} wanted={payload.remoteControl === true} running={running} />}
+        {payload.agent === "claude" && !chat && <RemoteButton nodeId={nodeId} wanted={payload.remoteControl === true} running={running} />}
+        {extra}
         <EditButton nodeId={nodeId} />
         <TerminalMenu nodeId={nodeId} payload={payload} running={running} onDuplicate={onDuplicate} />
         {onClose && (

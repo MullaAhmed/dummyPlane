@@ -1,11 +1,9 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
-import { PanelRight, Plus } from "lucide-react";
-import { setAgentsPanel, useAgentsPanel } from "@/agents/agentsPanelState";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PanelLeft, Plus } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
 import { stateWords } from "@/agents/messages";
 import { terminalOfElement } from "@/canvas/keyboardFocus";
 import { openChat } from "@/engine/chatSession";
-import { chatChanges } from "@/engine/manage/live";
 import { isEngineNode } from "@/engine/nodes";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
@@ -14,8 +12,8 @@ import { DOT_OF_TONE } from "@/nodes/terminal/StatusDot";
 import { useWorktree, workplaceOf } from "@/nodes/terminal/worktree";
 import type { TerminalPayload } from "@/nodes/types";
 import { IconButton } from "@/shell/buttons";
-import { useLaneOccupant, useLaneOccupied } from "@/shell/lane";
-import { FLOAT_INSET, LANE_RIGHT, LANE_TOP, workArea } from "@/shell/layout";
+import { useLaneOccupied, useWindowWidth } from "@/shell/lane";
+import { FLOAT_INSET, LANE_TOP, LANE_WIDTH, workArea } from "@/shell/layout";
 import { terminalOf, useNodes } from "@/store/nodes";
 import { BesideButtons, ChatBeside, useOpenPane } from "./beside/ChatBeside";
 import { ChatView, type ChatDetails } from "./ChatView";
@@ -33,19 +31,26 @@ import { useSeen } from "./useSeen";
 
 /**
  * The chat view of the workspace on screen (`useChatOnScreen`), in the work area: under the bar, beside the rail and the
- * Agents panel. The canvas stays mounted and unseen under it (ProjectView), so its terminals and its place are as they
- * were on the way back; what surrounds the view takes the pointer, so that nothing unseen is clicked.
+ * Agents panel. The list of the project's chats stands at its left, the chat beside it; the Agents panel keeps the right
+ * lane, so both can be open. The canvas stays mounted and unseen under it (ProjectView), so its terminals and its place
+ * are as they were on the way back; what surrounds the view takes the pointer, so that nothing unseen is clicked.
  */
 export function ChatWorkspace({ nodeId }: { nodeId: string | null }) {
   const payload = useNodes((s) => (nodeId === null ? undefined : terminalOf(s.nodes[nodeId])));
   const place = workArea(useLaneOccupied());
-  // The lane has one occupant: the list gives way to the Agents panel while that one is open.
   const wanted = useChatView((s) => s.list);
-  const panel = useAgentsPanel((s) => s.open);
-  const listed = wanted && !panel;
+  // With something open beside the conversation, the list steps aside where the chat would be left too narrow for both
+  // (`ChatView`'s @3xl): it shows again when there is room, or when it is asked for.
+  const width = useWindowWidth();
+  const squeezed = useOpenPane() !== null && width - place.right - FLOAT_INSET - LIST_ROOM < ROOM_FOR_BOTH;
+  const [forced, setForced] = useState(false);
+  useEffect(() => {
+    if (!squeezed) setForced(false);
+  }, [squeezed]);
+  const listed = wanted && (!squeezed || forced);
   const toggleList = () => {
     chatViewStore.setState({ list: !listed });
-    if (!listed && panel) setAgentsPanel(false);
+    setForced(!listed && squeezed);
   };
 
   // What gives the canvas the keyboard (Ctrl+Tab, Go to, a row of the Agents panel) goes to an agent: to its chat here
@@ -64,30 +69,34 @@ export function ChatWorkspace({ nodeId }: { nodeId: string | null }) {
 
   const toggle = <ListToggle listed={listed} toggle={toggleList} />;
   return (
-    <>
-      <div className="absolute inset-0 z-20" style={{ paddingTop: LANE_TOP, paddingBottom: FLOAT_INSET, paddingLeft: FLOAT_INSET, paddingRight: place.right }}>
+    <div className="absolute inset-0 z-20 flex" style={{ gap: FLOAT_INSET, paddingTop: LANE_TOP, paddingBottom: FLOAT_INSET, paddingLeft: FLOAT_INSET, paddingRight: place.right }}>
+      {listed && <ListColumn openId={payload?.engine?.threadId ?? null} />}
+      <div className="flex min-w-0 flex-1 flex-col">
         {nodeId !== null && payload ? <OpenChat key={nodeId} nodeId={nodeId} payload={payload} menu={toggle} /> : <NoChat menu={toggle} />}
       </div>
-      {listed && <ListLane openId={payload?.engine?.threadId ?? null} />}
-    </>
+    </div>
   );
 }
+
+/** The list's column and the gap after it. */
+const LIST_ROOM = LANE_WIDTH + FLOAT_INSET;
+/** The chat's width under which the conversation gives way to what stands beside it (`ChatView`, `@3xl/view`: 48rem). */
+const ROOM_FOR_BOTH = 768;
 
 function ListToggle({ listed, toggle }: { listed: boolean; toggle: () => void }) {
   const t = useMessages(chatListMessages);
   return (
     <IconButton label={listed ? t.hide : t.show} aria-expanded={listed} onClick={toggle}>
-      <PanelRight />
+      <PanelLeft />
     </IconButton>
   );
 }
 
-/** The list, in the right lane: it reserves it, as the Agents panel does (`@/shell/lane`). */
-function ListLane({ openId }: { openId: string | null }) {
-  useLaneOccupant("chats");
+/** The list, at the left of the chat: the right lane stays the Agents panel's (`@/shell/lane`). */
+function ListColumn({ openId }: { openId: string | null }) {
   const { shown, actions } = useChatList(openId);
   return (
-    <div className="absolute z-20 w-84" style={{ top: LANE_TOP, bottom: FLOAT_INSET, right: LANE_RIGHT }}>
+    <div className="flex w-84 shrink-0 flex-col">
       <ChatList shown={shown} actions={actions} />
     </div>
   );
@@ -127,8 +136,6 @@ function OpenChat({ nodeId, payload, menu }: { nodeId: string; payload: Terminal
   useEffect(() => field.current?.focus(), [asked]);
   const threadId = payload.engine?.threadId;
   useSeen(threadId, true);
-  // The title the list has, with what was asked of it and not yet confirmed (a rename).
-  const title = useSyncExternalStore(chatChanges.subscribe, () => (threadId ? chatChanges.view()[threadId]?.title : undefined));
   const word = chatWord(shown);
   const worktree = useWorktree(payload.cwd, workplaceOf(payload));
   const pane = useOpenPane();
@@ -136,7 +143,6 @@ function OpenChat({ nodeId, payload, menu }: { nodeId: string; payload: Terminal
   return (
     <ChatView
       agent={payload.agent}
-      title={title}
       state={{ dot: DOT_OF_TONE[word.tone], label: word.label }}
       folder={payload.cwd}
       worktree={worktree}

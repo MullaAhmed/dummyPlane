@@ -1,5 +1,5 @@
 import { messages } from "@/i18n";
-import { engineCopyMissed } from "@/ipc/engine";
+import { engineCopyMissed, engineStart } from "@/ipc/engine";
 import { toastError } from "@/lib/errorToast";
 import { messageOf } from "./connection";
 import { ensureEngine } from "./engine";
@@ -30,6 +30,17 @@ export const engineLink = superviseEngine({
   // stops it (which the person answers): trying again by itself would find the same. One that could not be got is a large download: it starts again when the person asks.
   isBlocked: (error) => /^engine-(missing|owned|version|fetch|damaged):/.test(messageOf(error)),
 });
+
+/**
+ * A chat is about to be placed: the engine is started now, beside the question asked before it, if this PC has it. Its
+ * start takes seconds (measured 2.5 to 36 s on a loaded PC), the question one to eight: the card's own start then finds it
+ * running. Nothing is downloaded here, for a start the person may still give up at the question, and nothing connects:
+ * the card does both once it is placed.
+ */
+export function warmEngine(): void {
+  if (engineLink.link.phase !== "off") return;
+  void engineStart().catch(() => undefined);
+}
 
 let beat: ReturnType<typeof setInterval> | undefined;
 engineLink.onChange((link) => {

@@ -30,6 +30,7 @@ import { addTerminal } from "./terminals";
  * the mission side (a team agent keeps its CLI). The engine is `@/mission/router` routeLevel, `./spawnModel` and `./spawn`.
  */
 
+vi.mock("@/engine/chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatSession")>()), sendChatLine: vi.fn(() => Promise.resolve()) }));
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately" } }));
 vi.mock("@/ipc/pty", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/ipc/pty")>()),
@@ -136,6 +137,8 @@ afterEach(() => {
 
 /** The payload the first sub-agent was opened with. */
 const opened = () => vi.mocked(addTerminal).mock.calls[0][1];
+/** A Claude sub-agent is a chat: its model is its chat's (`engine.model`); another CLI's terminal keeps `model`. */
+const modelOf = (payload: TerminalPayload) => payload.engine?.model ?? payload.model;
 
 describe("a chat's sub-agent a level sends to Codex", () => {
   /** A chat in `mode`, opened from a preset that lets it edit and run commands, or none. */
@@ -194,8 +197,10 @@ describe("a chat's sub-agent a level sends to Codex", () => {
     const result = await call("child2", "spawn_agent", { task: "Read it again", preset: KIT.name });
     expect(result.isError, textOf(result)).toBeFalsy();
     const [, claude, last] = vi.mocked(addTerminal).mock.calls.map(([, payload]) => payload);
-    expect(claude).toMatchObject({ agent: "claude", permission: "ask", underChat: true });
-    expect(last).toMatchObject({ permission: "ask", underChat: true, presetId: KIT.id });
+    // A Claude sub-agent of the Codex helper is a chat, held to what that helper runs under: it asks, as the chat above.
+    expect(claude).toMatchObject({ agent: "claude", engine: { mode: "asks" } });
+    // Its own sub-agent, a chat too, is never looser than it, whatever its preset asks.
+    expect(last).toMatchObject({ presetId: KIT.id, engine: { mode: "asks" } });
   });
 
   it("leaves a terminal's own sub-agents as they were", async () => {
@@ -259,8 +264,8 @@ describe("a level that sends the sub-agent to Codex", () => {
     const result = await spawn({ level: "extreme", model: "opus" });
     expect(result.isError).toBeUndefined();
     expect(opened().agent).toBe("codex");
-    expect(opened().model).toBe("gpt-x");
-    expect(opened().model).not.toMatch(/opus|claude|sonnet|haiku|fable/i);
+    expect(modelOf(opened())).toBe("gpt-x");
+    expect(modelOf(opened())).not.toMatch(/opus|claude|sonnet|haiku|fable/i);
     const text = textOf(result);
     expect(text).toContain("The model you named (opus) was set aside: with a model router on, level chooses.");
     expect(text).toContain("on Codex gpt-x");
@@ -275,12 +280,14 @@ describe("a level that sends the sub-agent to Codex", () => {
     const result = await spawn({ level: "extreme" });
     expect(result.isError).toBeUndefined();
     expect(opened().agent).toBe("claude");
-    expect(opened().model).toBe("claude-fable-5-2");
+    expect(modelOf(opened())).toBe("claude-fable-5-2");
     const text = textOf(result);
     expect(text).toContain("on Fable 5.2 (the model router's extreme level)");
     expect(text).toContain("Its level (extreme) sends work to Codex in Settings, which cannot take it here (not installed, or without dummyPlane's tools): it opened on Claude instead, Fable 5.2.");
     expect(text).not.toContain("which the user sends to Codex");
-    expect(text).toContain("as soon as its Claude is ready");
+    // On Claude, a chat: it has the task at once.
+    expect(text).toContain("a chat on Fable 5.2");
+    expect(text).toContain("gets the task at once");
     // Its picks are checked as for any Claude sub-agent, and Codex's list is never read for them.
     expect(listings).toEqual([]);
     expect(checks.map((check) => check.agent)).toEqual(["claude"]);
@@ -292,7 +299,7 @@ describe("a level that sends the sub-agent to Codex", () => {
     const result = await spawn({ level: "extreme" });
     expect(result.isError).toBeUndefined();
     expect(opened().agent).toBe("claude");
-    expect(opened().model).toBe("claude-fable-5-2");
+    expect(modelOf(opened())).toBe("claude-fable-5-2");
     expect(textOf(result)).toContain("Its level (extreme) picks gpt-x on Codex in Settings, which Codex no longer lists: it opened on Claude instead, Fable 5.2.");
   });
 
@@ -304,7 +311,7 @@ describe("a level that sends the sub-agent to Codex", () => {
     await addAgent("batman", { cwd: "C:/code/other-folder" });
     const result = await spawn({ level: "extreme" });
     expect(opened().agent).toBe("claude");
-    expect(opened().model).toBe("claude-fable-5-2");
+    expect(modelOf(opened())).toBe("claude-fable-5-2");
     expect(textOf(result)).toContain("no longer lists");
   });
 
@@ -320,7 +327,7 @@ describe("a level that sends the sub-agent to Codex", () => {
     await addAgent("batman", { cwd: "C:/code/cold-folder" });
     const result = await spawn({ level: "extreme" });
     expect(opened().agent).toBe("codex");
-    expect(opened().model).toBe("gpt-x");
+    expect(modelOf(opened())).toBe("gpt-x");
     expect(textOf(result)).toContain("on Codex gpt-x");
   });
 
@@ -329,7 +336,7 @@ describe("a level that sends the sub-agent to Codex", () => {
     const result = await spawn({ level: "extreme" });
     expect(result.isError).toBeUndefined();
     expect(opened().agent).toBe("codex");
-    expect(opened().model).toBeUndefined();
+    expect(modelOf(opened())).toBeUndefined();
     const text = textOf(result);
     expect(text).toContain("on Codex's own default model (the model router's extreme level, which the user sends to Codex)");
     expect(text).toContain("as soon as its Codex is ready");
@@ -380,7 +387,7 @@ describe("the picks of a sub-agent a level sent to another CLI", () => {
     const result = await spawn({ level: "extreme", skills: ["frontend-design"], mcp_servers: ["github"], plugins: [] });
     expect(result.isError).toBeUndefined();
     expect(opened().agent).toBe("gemini");
-    expect(opened().model).toBe("gemini-x");
+    expect(modelOf(opened())).toBe("gemini-x");
     expect(opened().extras).toBeUndefined();
     expect(opened().extensions).toBeUndefined();
     const text = textOf(result);
@@ -408,7 +415,7 @@ describe("the picks of a sub-agent a level sent to another CLI", () => {
     geminiExtensionStore.setState({ linked: false });
     const result = await spawn({ level: "extreme" });
     expect(opened().agent).toBe("claude");
-    expect(opened().model).toBe("claude-fable-5-2");
+    expect(modelOf(opened())).toBe("claude-fable-5-2");
     expect(textOf(result)).toContain("sends work to Gemini in Settings, which cannot take it here");
   });
 });
@@ -435,7 +442,7 @@ describe("a preset's sub-agent, and routine work", () => {
     const result = await call("batman", "spawn_agent", { task: "Review the page", preset: "Lean", level: "extreme" });
     expect(result.isError).toBeUndefined();
     expect(opened().agent).toBe("claude");
-    expect(opened().model).toBe("claude-fable-5-2");
+    expect(modelOf(opened())).toBe("claude-fable-5-2");
     expect(opened().presetId).toBe(LEAN.id);
     const text = textOf(result);
     expect(text).toContain("Its level (extreme) sends work to Codex in Settings, but a preset's sub-agent keeps Claude: it runs on Claude, Fable 5.2.");
@@ -448,7 +455,7 @@ describe("a preset's sub-agent, and routine work", () => {
     const result = await spawn({ level: "extreme", kind: "write" });
     expect(result.isError).toBeUndefined();
     expect(opened().agent).toBe("claude");
-    expect(opened().model).toBe("claude-sonnet-5-5");
+    expect(modelOf(opened())).toBe("claude-sonnet-5-5");
     const text = textOf(result);
     expect(text).toContain("Its level was lowered from extreme to medium: write work is routine");
     expect(text).toContain("on Sonnet 5.5 (the model router's medium level)");
@@ -463,7 +470,7 @@ describe("a preset's sub-agent, and routine work", () => {
     useLadders({ claude: { moyen: { agent: "codex", model: "gpt-x" } } });
     const result = await spawn({ level: "extreme", kind: "verify" });
     expect(opened().agent).toBe("codex");
-    expect(opened().model).toBe("gpt-x");
+    expect(modelOf(opened())).toBe("gpt-x");
     expect(textOf(result)).toContain("lowered from extreme to medium");
   });
 });
@@ -566,7 +573,8 @@ describe("ladders of the router that is off", () => {
     const result = await spawn({ level: "extreme" });
     expect(result.isError).toBeUndefined();
     expect(opened().agent).toBe("claude");
-    expect(opened().model).toBeUndefined();
+    // A chat: with no model routed it runs on the person's settings model, Sonnet 5.5 when they name none (here).
+    expect(modelOf(opened())).toBe("claude-sonnet-5-5");
     expect(textOf(result)).toContain("picked no model: the model router is off in dummyPlane's Settings");
     expect(textOf(result)).not.toContain("Codex");
   });
@@ -575,7 +583,7 @@ describe("ladders of the router that is off", () => {
     useLadders({ claude: { extreme: { agent: "notacli", model: "x" } } });
     const result = await spawn({ level: "extreme" });
     expect(opened().agent).toBe("claude");
-    expect(opened().model).toBe("claude-fable-5-2");
+    expect(modelOf(opened())).toBe("claude-fable-5-2");
     expect(textOf(result)).toContain("on Fable 5.2 (the model router's extreme level)");
   });
 });

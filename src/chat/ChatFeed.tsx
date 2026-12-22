@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useMemo, useState, useSyncExternalStore } from "react";
-import { Check, ShieldQuestion, Undo2 } from "lucide-react";
+import { Check, Info, ShieldQuestion, Undo2 } from "lucide-react";
 import { STEP_COLOR } from "@/canvas/overlay/timeline";
 import { Figures } from "@/components/Figures";
 import { STEP_LOOK } from "@/components/marks";
@@ -92,7 +92,13 @@ const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow,
   if (row.kind === "message") return row.entry.role === "assistant" ? <ReplyRow entry={row.entry} /> : <MessageRow row={row} goBack={goBack} />;
   if (row.kind === "agents") return <AgentsRow agents={row.agents} />;
   if (row.kind === "plan") return <PlanRow row={row} />;
-  return <p className="text-xs break-words text-dp-text-3">{row.entry.text}</p>;
+  // A line the engine wrote itself: marked and small, so it is not read as the agent's words.
+  return (
+    <p className="flex items-start gap-1.5 text-xs leading-4 text-dp-text-3">
+      <Info aria-hidden className="mt-0.5 size-3 shrink-0" />
+      <span className="min-w-0 break-words">{row.entry.text}</span>
+    </p>
+  );
 });
 
 /** What the person wrote, to the right, in a card; what the agent says is the page itself. */

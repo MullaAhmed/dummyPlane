@@ -3,13 +3,14 @@
  * tabs, the way to a page and the picture of the one shown. What the person looks at stays theirs: a tab an agent
  * opens or asks to have seen is marked, never put in front of them.
  */
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { AGENTS } from "@/agents/catalog";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
 import type { Size, ViewportSetting } from "@/engine/browser/devices";
 import { followBrowser, type Browser } from "@/engine/browser/live";
+import { tabSleep } from "@/engine/browser/sleep";
 import type { PreviewStreamInput } from "@/engine/browser/stream";
 import { noTabs, shownTabs, tabsToShow, tabToOpen, type BrowserTab, type ThreadTabs } from "@/engine/browser/tabs";
 import { engineLink } from "@/engine/link";
@@ -48,6 +49,18 @@ function useTabs(threadId: string | undefined) {
     };
   }, [threadId]);
   return { state, browser, wanted, seen: (tabId: string) => setWanted((was) => (was.has(tabId) ? new Set([...was].filter((id) => id !== tabId)) : was)) };
+}
+
+/** A chat's tabs put to sleep, as tabs of its strip: named and placed as they were. */
+function useAsleep(threadId: string | undefined, state: ThreadTabs): BrowserTab[] {
+  const all = useSyncExternalStore(tabSleep.subscribe, tabSleep.all);
+  return useMemo(
+    () =>
+      all
+        .filter((tab) => tab.threadId === threadId && !state.tabs[tab.tabId])
+        .map((tab) => ({ threadId: tab.threadId, tabId: tab.tabId, navStatus: { _tag: "Success", url: tab.url, title: tab.title }, canGoBack: false, canGoForward: false, viewport: tab.viewport, profileId: tab.profileId, runtime: "server", updatedAt: "" })),
+    [all, threadId, state.tabs],
+  );
 }
 
 /** Whether an element is in sight: the window shown, and the element not scrolled or panned away. */
@@ -95,7 +108,9 @@ export function ChatBrowser({
   const onScreen = useOnScreen(root);
   const { state, browser, wanted, seen } = useTabs(threadId);
 
-  const tabs = shownTabs(state);
+  const sleeping = useAsleep(threadId, state);
+  const asleep = new Set(sleeping.map((tab) => tab.tabId));
+  const tabs = [...shownTabs(state), ...sleeping];
   const [picked, setPicked] = useState<string | null>(() => (threadId ? (lastPicked.get(threadId) ?? null) : null));
   const current = tabs.find((tab) => tab.tabId === picked) ?? (state.listed ? tabToOpen(state, picked) : null);
   /** A tab a page opened, to look at once the engine tells of it. */
@@ -139,13 +154,34 @@ export function ChatBrowser({
     });
   };
   const open = (url?: string) => failing(t.openFailed, async (held) => pick((await held.open(url ? { url } : {})).tabId));
-  const close = (tabId: string) => failing(t.closeFailed, (held) => held.close(tabId));
+  const close = (tabId: string) => {
+    if (threadId) tabSleep.forget(threadId, tabId);
+    if (!asleep.has(tabId)) failing(t.closeFailed, (held) => held.close(tabId));
+  };
   const resize = (viewport: ViewportSetting) => current && failing(t.sizeFailed, (held) => held.resize(current.tabId, viewport));
   const send = (input: PreviewStreamInput) => hand?.send(input) ?? false;
   const goTo = (url: string) => {
     if (!current) return open(url);
     if (!send({ type: "navigate", url })) pending.current = url;
   };
+
+  // A tab asleep that is looked at wakes: opened again where it was, at its size.
+  const sees = inSight && onScreen;
+  const dozing = current !== null && asleep.has(current.tabId) ? current : null;
+  const waking = useRef<string | null>(null);
+  useEffect(() => {
+    if (!dozing || !sees || !threadId || waking.current === dozing.tabId) return;
+    waking.current = dozing.tabId;
+    failing(t.openFailed, async (held) => {
+      try {
+        const woke = await held.open({ url: dozing.navStatus.url, viewport: dozing.viewport, ...(dozing.profileId ? { profileId: dozing.profileId } : {}) });
+        tabSleep.forget(threadId, dozing.tabId);
+        pick(woke.tabId);
+      } finally {
+        waking.current = null;
+      }
+    });
+  }, [dozing?.tabId, sees, threadId]);
 
   // Locked only once the engine said who holds the tab: until then what is typed waits for it.
   const locked = hand !== null && hand.controller !== null && (!hand.canOperate || hand.controller === "agent" || hand.controller === "another-viewer");
@@ -165,7 +201,7 @@ export function ChatBrowser({
         <>
           <div className={bars}>
             {/* With no tab, the pane's own "New tab" is the one way: the strip would say it twice. */}
-            {tabs.length > 0 && <TabStrip tabs={tabs} current={current?.tabId ?? null} wanted={wanted} onPick={pick} onClose={close} onNew={() => open()} />}
+            {tabs.length > 0 && <TabStrip tabs={tabs} current={current?.tabId ?? null} wanted={wanted} asleep={asleep} onPick={pick} onClose={close} onNew={() => open()} />}
             <Toolbar
               key={current?.tabId ?? ""}
               tab={current}
@@ -178,12 +214,20 @@ export function ChatBrowser({
             />
           </div>
           {failed && <InlineProblem place="band" title={failed.title} error={failed.error} />}
-          {current && threadId ? (
+          {dozing ? (
+            <div role="status" data-tab-asleep="" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
+              <p className="text-(length:--text-ui) text-dp-text">{sees ? t.waking : t.asleep}</p>
+              {!sees && <p className="text-xs text-dp-text-2">{t.asleepWhy}</p>}
+            </div>
+          ) : current && threadId ? (
             <Picture
               key={`${threadId}:${current.tabId}:${attempt}`}
               threadId={threadId}
               tabId={current.tabId}
               url={status?.url}
+              title={status?.title}
+              sleepable={!current.automationOwner}
+              profileId={current.profileId}
               failedToLoad={status?._tag === "LoadFailed" ? (status.description ?? "") : undefined}
               blank={status?._tag === "Idle"}
               viewport={current.viewport}

@@ -8,6 +8,7 @@ import raw from "@/engine/fixtures/thread-stream.json";
 import { activeRun, applyItem, emptyChat, pendingApprovals, withSent, withStopAsked, withUnsent, type ChatState } from "@/engine/reducer";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
+import { liveControlAt } from "@/canvas/liveControls";
 import { TerminalNode } from "./TerminalNode";
 import { forgetWorktrees, keepWorkplace } from "./worktree";
 
@@ -81,8 +82,10 @@ const tell = (nodeId: string, change: (chat: ChatState) => ChatState) => act(asy
 const field = () => host!.querySelector<HTMLTextAreaElement>("textarea")!;
 const buttons = () => [...host!.querySelectorAll("button")];
 const button = (text: string) => buttons().find((b) => b.textContent?.trim() === text);
-/** The header's text: the agent's name, the word for where it stands (Working, Waiting…), its model. */
+/** The header's text: the agent's name, its model. */
 const header = () => host!.querySelector("header")!.textContent ?? "";
+/** Its foot's status line, as a terminal's: the word for where it stands (Working, Waiting…), for how long, its worktree. */
+const standing = () => host!.querySelector("[data-agent-foot] [data-status-line]")!.textContent ?? "";
 
 /** Opens every folded run of steps. */
 const openWork = () => act(async () => host!.querySelectorAll<HTMLButtonElement>('[data-work="done"] > button').forEach((each) => each.click()));
@@ -138,13 +141,43 @@ describe("a terminal node that is a chat", () => {
     expect(header()).toContain("Sonnet 5.5");
     expect(host!.querySelector("header button")).not.toBeNull();
   });
+
+  it("has a terminal's header and foot: Edit, More actions, Close, its router and Link, and nothing that acts on a process", async () => {
+    await mountChat({ link: { state: "ready" } });
+    const head = host!.querySelector("header")!;
+    const labels = [...head.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
+    expect(labels).toEqual(expect.arrayContaining(["Open in the chat view", "Edit Batman", "More actions", "Close"]));
+    // Remote Control and the switch to another CLI are a process's: a chat's agent mark is a still one.
+    expect(head.querySelector("[data-remote]")).toBeNull();
+    expect(labels).not.toContain("Agent");
+    expect(head.querySelector("[data-chat-agent]")).not.toBeNull();
+    const foot = host!.querySelector("[data-agent-foot]")!;
+    expect(foot.querySelector("[data-link-toggle]")).not.toBeNull();
+    expect(foot.textContent).toContain("Router");
+  });
+
+  it("takes a press on its header and foot whether or not it is the active node, as a terminal's (liveControls)", async () => {
+    const view = await mountChat({ link: { state: "ready" } });
+    // On the canvas: inside `.excalidraw`, under the node's own element (NodeHost).
+    const canvas = document.createElement("div");
+    canvas.className = "excalidraw";
+    const node = document.createElement("div");
+    node.setAttribute("data-node-id", view.nodeId);
+    canvas.append(node);
+    document.body.append(canvas);
+    node.append(host!);
+    const edit = host!.querySelector('header button[aria-label="Edit Batman"]')!;
+    const more = host!.querySelector('header button[aria-label="More actions"]')!;
+    const link = host!.querySelector("[data-agent-foot] [data-link-toggle]")!;
+    for (const control of [edit, more, link]) expect(liveControlAt(control)).toEqual({ nodeId: view.nodeId, control });
+  });
 });
 
 describe("before the chat can talk", () => {
   it("says the engine is starting while it connects, and has no field to write in", async () => {
     await mountChat({ link: { state: "connecting" } });
     expect(host!.textContent).toContain("Starting the engine…");
-    expect(header()).toContain("Starting");
+    expect(standing()).toContain("Starting");
     expect(field()).toBeNull();
   });
 
@@ -157,7 +190,7 @@ describe("before the chat can talk", () => {
     const view = await mountChat({ link: { state: "missing", path: "C:/dummyPlane/engine/engine.exe" } });
     expect(host!.querySelector('[role="alert"]')!.textContent).toContain("The engine is not installed");
     expect(host!.querySelector('[role="alert"]')!.textContent).toContain("C:/dummyPlane/engine/engine.exe");
-    expect(header()).toContain("Failed");
+    expect(standing()).toContain("Failed");
     await act(async () => button("Try again")!.click());
     expect(session.retryChat).toHaveBeenCalledTimes(1);
     expect(session.retryChat).toHaveBeenCalledWith(view.nodeId, expect.objectContaining({ engine: { threadId: "thread-1", model: MODEL } }));
@@ -194,15 +227,15 @@ describe("a message sent while the agent works", () => {
     const waiting = host!.querySelector('[aria-label="Waiting their turn"]')!;
     expect(waiting.textContent).toBe("NextAnd the testsSend now");
     expect(host!.textContent!.match(/And the tests/g)).toHaveLength(1);
-    expect(header()).toContain("Working");
+    expect(standing()).toContain("Working");
     expect(button("Stop")).toBeDefined();
   });
 });
 
 describe("a chat that reconnects", () => {
-  it("keeps the conversation and what is written, says so in its header, and sends nothing meanwhile", async () => {
+  it("keeps the conversation and what is written, says so in its foot, and sends nothing meanwhile", async () => {
     await mountChat({ link: { state: "reconnecting" }, chat: whole(), draft: "half a thought" });
-    expect(header()).toContain("Reconnecting");
+    expect(standing()).toContain("Reconnecting");
     expect(host!.textContent).toContain("hello.txt");
     expect(host!.querySelector('[role="alert"]')).toBeNull();
     expect(field()!.value).toBe("half a thought");
@@ -218,7 +251,7 @@ describe("a chat that can talk", () => {
     expect(host!.textContent).toContain("Ask for anything");
     expect(host!.querySelector("[data-chat-user]")).toBeNull();
     expect(field()).not.toBeNull();
-    expect(header()).toContain("Ready");
+    expect(standing()).toContain("Ready");
   });
 
   it("shows the whole of a finished chat: what was asked, what was answered, what the agent did, and no approval", async () => {
@@ -244,7 +277,7 @@ describe("a chat that can talk", () => {
     expect(host!.textContent).toContain("Interrupted");
     expect(host!.querySelector("[data-approval]")).toBeNull();
     expect(host!.textContent).not.toContain("Ask for anything");
-    expect(header()).toContain("Ready");
+    expect(standing()).toContain("Ready");
   });
 
   it("marks a tool that failed", async () => {
@@ -274,14 +307,14 @@ describe("an approval", () => {
     return { state, requestId: approval.id };
   };
 
-  it("shows what the agent asks leave for, named, with Allow and Deny, and the header says Waiting", async () => {
+  it("shows what the agent asks leave for, named, with Allow and Deny, and the foot says Waiting", async () => {
     const { state } = asking();
     await mountChat({ link: { state: "ready" }, chat: state });
     const card = host!.querySelector('[data-approval="file-change"]')!;
     expect(card).not.toBeNull();
     expect(card.textContent).toContain("Wants to change a file");
     expect(card.textContent).toContain("hello.txt");
-    expect(header()).toContain("Waiting");
+    expect(standing()).toContain("Waiting");
     expect(button("Allow")!.disabled).toBe(false);
     expect(button("Deny")!.disabled).toBe(false);
   });
@@ -291,7 +324,7 @@ describe("an approval", () => {
     const card = host!.querySelector('[data-approval="file-change"]')!;
     expect(card).not.toBeNull();
     expect(card.querySelector("code")).toBeNull();
-    expect(header()).toContain("Waiting");
+    expect(standing()).toContain("Waiting");
   });
 
   it("answers Allow with accept, naming the node and the request", async () => {
@@ -335,7 +368,7 @@ describe("an approval", () => {
     // The engine settles it: the card goes.
     await tell(view.nodeId, (chat) => applyItem(chat, { kind: "event", sequence: 42.5, event: { type: "runtime-request.updated", payload: { ...chat.records.requests[requestId], status: "resolved", decision: "accept" } } }));
     expect(host!.querySelector("[data-approval]")).toBeNull();
-    expect(header()).not.toContain("Waiting");
+    expect(standing()).not.toContain("Waiting");
   });
 
   it("names a command by what it would run", async () => {
@@ -346,40 +379,40 @@ describe("an approval", () => {
   });
 });
 
-describe("where the chat stands, in its header", () => {
+describe("where the chat stands, in its foot", () => {
   it("reads Working while a run runs", async () => {
     const running = upTo(139);
     expect(activeRun(running)).toBeDefined();
     expect(pendingApprovals(running)).toEqual([]);
     await mountChat({ link: { state: "ready" }, chat: running });
-    expect(header()).toContain("Working");
-    expect(header()).not.toContain("Waiting");
+    expect(standing()).toContain("Working");
+    expect(standing()).not.toContain("Waiting");
   });
 
   it("reads Waiting rather than Working while an approval is pending in a run", async () => {
     const state = upTo(42);
     expect(activeRun(state)).toBeDefined();
     await mountChat({ link: { state: "ready" }, chat: state });
-    expect(header()).toContain("Waiting");
-    expect(header()).not.toContain("Working");
+    expect(standing()).toContain("Waiting");
+    expect(standing()).not.toContain("Working");
   });
 
   it("goes from Working to Ready as the run settles, with the chat on screen", async () => {
     const view = await mountChat({ link: { state: "ready" }, chat: upTo(139) });
-    expect(header()).toContain("Working");
+    expect(standing()).toContain("Working");
     await tell(view.nodeId, () => whole());
-    expect(header()).toContain("Ready");
+    expect(standing()).toContain("Ready");
   });
 
   it("reads Stopping from the click of Stop", async () => {
     const running = upTo(139);
     await mountChat({ link: { state: "ready" }, chat: withStopAsked(running, activeRun(running)!.id) });
-    expect(header()).toContain("Stopping");
+    expect(standing()).toContain("Stopping");
   });
 
   it("reads Failed when the engine could not be reached", async () => {
     await mountChat({ link: { state: "error", message: "nope" } });
-    expect(header()).toContain("Failed");
+    expect(standing()).toContain("Failed");
   });
 
   it("shows no resume or restart card, as a stopped process would", async () => {
@@ -577,7 +610,7 @@ describe("the worktree a chat works in", () => {
     "C:/api": { root: "C:/api", branch: "main", linked: false },
     "C:/api.worktrees/auth": { root: "C:/api.worktrees/auth", branch: "fix/auth", linked: true },
   };
-  const shown = () => host!.querySelector<HTMLElement>("header [data-worktree]");
+  const shown = () => host!.querySelector<HTMLElement>("[data-agent-foot] [data-worktree]");
   const mounted = async (extra: Partial<TerminalPayload> = {}) => {
     forgetWorktrees();
     const view = await mountChat({ link: { state: "ready" } }, payloadOf(extra), (command, args) => (command === "git_worktree" ? (WORKTREES[(args as { path: string }).path] ?? null) : undefined));
@@ -585,13 +618,15 @@ describe("the worktree a chat works in", () => {
     return view;
   };
 
-  it("stands in its header once its calls say it works in one, and not for the project's own folder", async () => {
+  it("stands in its foot once its calls say it works in one; the project's own folder, as a terminal's foot says it", async () => {
     const { nodeId } = await mounted();
-    expect(shown()).toBeNull();
+    const own = shown()!.textContent;
+    expect(own).toContain("main");
+    expect(own).not.toContain("fix/auth");
     await act(async () => keepWorkplace({ nodeId, folder: "C:/api.worktrees/auth", sessionId: null }));
     expect(shown()!.textContent).toBe("Worktree auth (fix/auth)");
     await act(async () => keepWorkplace({ nodeId, folder: "C:/api", sessionId: null }));
-    expect(shown()).toBeNull();
+    expect(shown()!.textContent).toBe(own);
   });
 
   it("stands there from the start for a chat opened in one", async () => {

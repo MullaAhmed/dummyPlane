@@ -11,6 +11,7 @@ import { nodeNameOf, nodesStore, sessionOf, updateSession, useNodes } from "@/st
 import { isRestarting, isRunning, terminalStatusStore } from "@/store/terminalStatus";
 import { usageStore } from "@/usage/usageStore";
 import { restartByHand } from "@/nodes/terminal/restartByHand";
+import { applyChoicesAtRest } from "@/engine/together/rechoose";
 import { liveRun, restartTerminal } from "./folderMove";
 import { canvasMessages } from "./messages";
 import { startedChoiceDiffers } from "./startedChoice";
@@ -64,6 +65,8 @@ const sessionNow = (nodeId: string) => sessionOf(nodesStore.getState().nodes[nod
  * one: a process started by an older build): what is stored is what it runs, so that the change shows.
  */
 export function keepStartedLaunch(nodeId: string, before: TerminalPayload) {
+  // A chat has no launch of its own to keep: what it would set apart offers a process's restart it has none of.
+  if (before.engine) return;
   if (isRunning(nodeId) && !before.launched) updateSession(nodeId, { launched: launchSettingsOf(before) });
 }
 
@@ -236,6 +239,8 @@ function fire(nodeId: string, session: TerminalPayload) {
  * stopped) has nothing waiting any more.
  */
 export function launchEdited(nodeId: string, by: "row" | "list" = "row") {
+  // A chat has no process to restart: its agent takes the card's new choices with a new kit, once it rests.
+  if (sessionNow(nodeId)?.engine) return applyChoicesAtRest(nodeId);
   if (!isRestarting(nodeId) && !stillDue(nodeId)) return cancelLaunchRestart(nodeId);
   watch(nodeId);
   const state = restartsStore.getState()[nodeId];
@@ -277,6 +282,8 @@ export function canRestartNow(nodeId: string): boolean {
  * `ifIdle`: not one that went to work while the question stood. `asked`: that question was put already, for several.
  */
 export function restartNow(nodeId: string, { ifIdle = false, asked = false } = {}) {
+  // A chat is never relaunched as a process: its agent takes its card's choices with a new kit.
+  if (sessionNow(nodeId)?.engine) return applyChoicesAtRest(nodeId);
   const start = () => {
     if (ifIdle && !canRestartNow(nodeId)) return;
     cancelLaunchRestart(nodeId);

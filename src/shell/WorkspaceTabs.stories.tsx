@@ -62,6 +62,15 @@ export const AllTabsMenu: Story = {
   },
 };
 
+/** "+": every kind a tab can hold; Code, Memory and Settings say when their one tab is open already. */
+export const NewTabMenu: Story = {
+  parameters: { docs: { story: { height: "360px" } }, ...tabs(SHELL_WORKSPACES) },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Open a tab" }));
+    await screen.findByRole("menu");
+  },
+};
+
 /** A long name and a long folder: both cut. */
 export const LongNames: Story = {
   parameters: tabs([{ ...SHELL_WORKSPACES[0], name: LONG_TEXT }, { ...SHELL_WORKSPACES[1], name: LONG_TEXT, folder: `D:/Projects/example-project/${"a-very-long-folder-name-".repeat(3)}` }]),

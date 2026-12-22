@@ -1,10 +1,10 @@
 /* The browser's own bars over the picture: its tabs, then where the tab goes and at what size. */
 import { useRef, useState, type KeyboardEvent } from "react";
-import { ArrowLeft, ArrowRight, Eye, Plus, RotateCw, RotateCwSquare, Smartphone, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, Moon, Plus, RotateCw, RotateCwSquare, Smartphone, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PreviewUrlNormalizationError, resolveAddressBarInput } from "@/engine/browser/address";
-import { DEVICES, deviceViewport, type Size, type ViewportSetting } from "@/engine/browser/devices";
+import { DEVICE_KINDS, DEVICES, deviceOf, deviceViewport, type DeviceKind, type Size, type ViewportSetting } from "@/engine/browser/devices";
 import type { BrowserTab } from "@/engine/browser/tabs";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,7 @@ export function TabStrip({
   tabs,
   current,
   wanted,
+  asleep = new Set(),
   onPick,
   onClose,
   onNew,
@@ -26,6 +27,8 @@ export function TabStrip({
   current: string | null;
   /** The tabs an agent asked to have seen, not yet looked at. */
   wanted: ReadonlySet<string>;
+  /** Tabs put to sleep while unseen: they open again when picked. */
+  asleep?: ReadonlySet<string>;
   onPick: (tabId: string) => void;
   onClose: (tabId: string) => void;
   onNew: () => void;
@@ -69,6 +72,12 @@ export function TabStrip({
                   selected ? "text-dp-text" : "text-dp-text-2",
                 )}
               >
+                {asleep.has(tab.tabId) && (
+                  <>
+                    <Moon aria-hidden data-tab-sleeping="" className="size-3.5 shrink-0 text-dp-text-2" />
+                    <span className="sr-only">{t.asleep}.</span>
+                  </>
+                )}
                 {wanted.has(tab.tabId) && (
                   <>
                     <Eye aria-hidden data-tab-wanted="" className="size-3.5 shrink-0 text-dp-wait" />
@@ -93,6 +102,9 @@ export function TabStrip({
 
 const FIT = "fit";
 const CUSTOM = "custom";
+
+/** The size a picked entry of the picker sets: Fit, or a listed size. */
+export const viewportFor = (value: string): ViewportSetting | null => (value === FIT ? { _tag: "fill" } : deviceViewport(value));
 
 export function Toolbar({
   tab,
@@ -133,8 +145,9 @@ export function Toolbar({
   };
 
   const viewport = tab?.viewport;
-  const preset = viewport?._tag === "preset" ? DEVICES.find((device) => device.id === viewport.presetId) : undefined;
+  const preset = deviceOf(viewport);
   const size = !viewport || viewport._tag === "fill" ? FIT : (preset?.id ?? CUSTOM);
+  const groups: Record<DeviceKind, string> = { laptop: t.laptops, desktop: t.desktops, tablet: t.tablets, phone: t.phones };
   const figures = viewport && viewport._tag !== "fill" ? viewport : page;
   const off = locked || !tab;
 
@@ -182,10 +195,17 @@ export function Toolbar({
         </form>
         {tab && (
           <span className="ml-auto flex shrink-0 items-center gap-1">
-            <Select value={size} onValueChange={(next) => onViewport(next === FIT ? { _tag: "fill" } : deviceViewport(next)!)}>
+            <Select
+              value={size}
+              onValueChange={(next) => {
+                const picked = viewportFor(next);
+                if (picked) onViewport(picked);
+              }}
+            >
               <SelectTrigger size="sm" aria-label={t.size} className="w-auto max-w-40 gap-1.5">
                 <Smartphone aria-hidden className="size-3.5" />
-                <SelectValue />
+                {/* The name alone: the figures stand beside the picker. */}
+                <SelectValue>{size === FIT ? t.fit : (preset?.label ?? t.custom)}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={FIT}>{t.fit}</SelectItem>
@@ -194,12 +214,16 @@ export function Toolbar({
                     {t.custom}
                   </SelectItem>
                 )}
-                {(["phone", "tablet"] as const).map((kind) => (
-                  <SelectGroup key={kind}>
-                    <SelectLabel>{kind === "phone" ? t.phones : t.tablets}</SelectLabel>
+                {DEVICE_KINDS.map((kind) => (
+                  <SelectGroup key={kind} data-sizes={kind}>
+                    <SelectLabel>{groups[kind]}</SelectLabel>
                     {DEVICES.filter((device) => device.kind === kind).map((device) => (
                       <SelectItem key={device.id} value={device.id}>
-                        {device.label}
+                        {/* The figures in a column of their own, so the list reads down. */}
+                        <span className="flex w-56 items-baseline justify-between gap-3">
+                          <span className="truncate">{device.label}</span>
+                          <span className="shrink-0 font-mono text-xs text-dp-text-2 tabular-nums">{t.figures(device.width, device.height)}</span>
+                        </span>
                       </SelectItem>
                     ))}
                   </SelectGroup>

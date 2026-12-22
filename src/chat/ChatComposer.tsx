@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ArrowUp, ChevronDown, Loader2, Paperclip, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -14,6 +14,15 @@ import type { ChatActions, ChatShown } from "./shown";
 
 /** The most the field grows to before it scrolls: a few lines, the conversation keeps the room. */
 const FIELD_MAX_PX = 160;
+
+/** The field as tall as its words, up to its cap. */
+function fitField(field: HTMLTextAreaElement) {
+  field.style.height = "auto";
+  const needed = field.scrollHeight;
+  field.style.height = `${Math.min(needed, FIELD_MAX_PX)}px`;
+  // A scrollbar only past the cap: under the canvas's zoom a fraction of a pixel would draw one below it.
+  field.style.overflowY = needed > FIELD_MAX_PX ? "auto" : "hidden";
+}
 
 type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "mode" | "nextMode" | "threadMode"> &
   Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "stop" | "setModel" | "setMode" | "leave"> & {
@@ -55,11 +64,23 @@ export function ChatComposer(props: Props) {
   });
 
   useLayoutEffect(() => {
-    const field = fieldRef.current;
-    if (!field) return;
-    field.style.height = "auto";
-    field.style.height = `${Math.min(field.scrollHeight, FIELD_MAX_PX)}px`;
+    if (fieldRef.current) fitField(fieldRef.current);
   }, [draft, fieldRef]);
+
+  // And when its width changes (a card resized, a pane opened beside the chat view): its lines wrap anew, and a field
+  // that scrolls only past its cap would otherwise hide what no longer fits.
+  useEffect(() => {
+    const field = fieldRef.current;
+    if (!field || typeof ResizeObserver === "undefined") return;
+    let width = field.clientWidth;
+    const watch = new ResizeObserver(() => {
+      if (field.clientWidth === width) return;
+      width = field.clientWidth;
+      fitField(field);
+    });
+    watch.observe(field);
+    return () => watch.disconnect();
+  }, [fieldRef]);
 
   return (
     <div className="flex min-w-0 flex-col rounded-lg border border-dp-line-strong bg-dp-field has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-dp-accent/70">

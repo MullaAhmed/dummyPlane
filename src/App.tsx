@@ -4,6 +4,7 @@ import { boot } from "@/app/boot";
 import { ArrangeLayoutMenu } from "@/agents/ArrangeLayoutMenu";
 import { GroupAgentMenu } from "@/agents/GroupAgentMenu";
 import { OtherAgentMenu } from "@/agents/OtherAgentMenu";
+import { ConversationPicker } from "@/agents/ConversationPicker";
 import { GoToLine } from "@/studio/GoToLine";
 import { QuitPrompt } from "@/studio/QuitPrompt";
 import { Palette } from "@/commands/Palette";
@@ -124,6 +125,10 @@ export default function App() {
       {/* The agents of an "Other agent…" (the canvas ring's wedge, the palette's): its next opening tries it again. */}
       <QuietBoundary scope="other agents" useResetKey={usePaletteOpenings}>
         <OtherAgentMenu />
+      </QuietBoundary>
+      {/* "Open a conversation…" (the ＋ menu's, the palette's): its next opening tries it again. */}
+      <QuietBoundary scope="open a conversation" useResetKey={usePaletteOpenings}>
+        <ConversationPicker />
       </QuietBoundary>
       {/* The agents of a group's "Add an agent" (the group ring's wedge, the palette's): its next opening tries it again. */}
       <QuietBoundary scope="group agents" useResetKey={usePaletteOpenings}>

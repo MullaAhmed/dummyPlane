@@ -105,6 +105,8 @@ export const AGENT_COMMANDS: readonly Command[] = [
   command("agent.fleet", { section, available: inProject, disabled: fleetBlockedReason, run: (ctx) => placeFleet(ctx.at) }),
   command("studio.kanban", { section, available: inProject, run: (ctx) => placeKanban(ctx.at) }),
   command("studio.chat", { section, available: inProject, run: (ctx) => placeChat(ctx.at) }),
+  // A chat or a terminal's saved conversation, with its history (src/engine/conversations.ts): picked in a list first.
+  command("studio.openConversation", { section, available: inProject, run: (ctx) => requestUi({ kind: "openConversation", at: ctx.at }) }),
   command("agents.pauseAll", {
     section,
     available: inProject,

@@ -22,6 +22,7 @@ import { addTerminal } from "./terminals";
  * `./spawnRouter.test.ts` and `./spawnInherit.test.ts`.
  */
 
+vi.mock("@/engine/chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatSession")>()), sendChatLine: vi.fn(() => Promise.resolve()) }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/ipc/pty", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/ipc/pty")>()),
@@ -68,8 +69,11 @@ const onTheTeam = (): Partial<Mission> => ({
 });
 
 const lastPayload = () => vi.mocked(addTerminal).mock.lastCall![1];
-const lastModel = () => lastPayload().model;
+/** A Claude sub-agent is a chat: its model is its chat's (`engine.model`); another CLI's terminal keeps `model`. */
+const lastModel = () => lastPayload().engine?.model ?? lastPayload().model;
 const payloadOf = (id: string) => terminalOf(nodesStore.getState().nodes[id])!;
+/** No model routed: a Claude chat runs on the model of the person's Claude settings, Sonnet 5.5 when they name none (here). */
+const OWN_DEFAULT = "claude-sonnet-5-5";
 
 let created = 0;
 
@@ -96,7 +100,7 @@ describe("Settings' model router, on by default", () => {
     expect(payloadOf("batman").router).toBeUndefined();
     const low = await spawnAgent("batman", { task: "Rename a label", niveau: "faible" });
     expect(lastModel()).toBe("claude-haiku-5-5");
-    expect(low.text).toContain("Robin opened beside you on Haiku 5.5 (the model router's low level)");
+    expect(low.text).toContain("Robin opened beside you, a chat on Haiku 5.5 (the model router's low level)");
     const none = await spawnAgent("batman", { task: "Fix the bug" });
     expect(lastModel()).toBe("claude-sonnet-5-5");
     expect(none.text).toContain("on Sonnet 5.5 (the model router's medium level, as you gave no level");
@@ -108,7 +112,7 @@ describe("Settings' model router, on by default", () => {
     modelRouterStore.setState({ on: false });
     await addAgent();
     const result = await spawnAgent("batman", { task: "Fix the bug", niveau: "eleve" });
-    expect(lastModel()).toBeUndefined();
+    expect(lastModel()).toBe(OWN_DEFAULT);
     expect(result.text).toContain("Its level (high) picked no model: the model router is off in dummyPlane's Settings. It runs Claude's own default model.");
     setRouter("batman", true);
     expect(payloadOf("batman").router).toBe(true);
@@ -123,12 +127,12 @@ describe("a switch set off", () => {
     setRouter("batman", false);
     expect(payloadOf("batman").router).toBe(false);
     const own = await spawnAgent("batman", { task: "Fix the bug", niveau: "eleve" });
-    expect(lastModel()).toBeUndefined();
+    expect(lastModel()).toBe(OWN_DEFAULT);
     expect(own.text).toContain("Its level (high) picked no model: the user turned the model router off on your terminal, for you and every agent under you.");
     // Its sub-agent's own switch is unset: it inherits the veto, and says whose it is.
     expect(payloadOf("child1").router).toBeUndefined();
     const below = await spawnAgent("child1", { task: "Find the failing test", niveau: "faible" });
-    expect(lastModel()).toBeUndefined();
+    expect(lastModel()).toBe(OWN_DEFAULT);
     expect(below.text).toContain("the user turned the model router off at Batman, for it and every agent under it");
     // Follow Settings unsets it: Batman follows Settings again, and the tree below routes on its next spawn.
     followRouter("batman");

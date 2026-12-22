@@ -1,3 +1,4 @@
+import { accountsKnown, asLaunchedChat, launchesChat } from "@/engine/launchChat";
 import { can } from "@/agents/capabilities";
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import { projectOfWorkspace, withDefaultPreset } from "@/agentPresets/launch";
@@ -128,21 +129,22 @@ export async function launchGroup(
     const agentName = staffing?.names[i] ?? nextName(pantheon, taken);
     taken.push(agentName);
     names.push(agentName);
-    await nodesStore.getState().create(node.id, {
-      workspaceId,
-      kind: "terminal",
-      payload: await withDefaultPreset(
-        withAddDirs(
-          withPreset(
-            withExtensions(withPermission(withModel(newTerminalPayload({ ...options, cwd: staffing?.cwds[i] ?? options.cwd, agent }, agentName), staffing?.models?.[i]), staffing?.permission), staffing?.extensions),
-            staffing?.presetIds?.[i],
-          ),
-          staffing?.addDirs,
+    const terminal = await withDefaultPreset(
+      withAddDirs(
+        withPreset(
+          withExtensions(withPermission(withModel(newTerminalPayload({ ...options, cwd: staffing?.cwds[i] ?? options.cwd, agent }, agentName), staffing?.models?.[i]), staffing?.permission), staffing?.extensions),
+          staffing?.presetIds?.[i],
         ),
-        presetProject,
+        staffing?.addDirs,
       ),
-    });
-    markForAutostart(node.id, i * LAUNCH_STAGGER_MS);
+      presetProject,
+    );
+    // A group of the user's opens chats (`@/engine/launchChat`); a mission's team stays terminals until missions run chats.
+    if (!staffing && agent === "claude") await accountsKnown();
+    const chat = !staffing && launchesChat(agent, options);
+    await nodesStore.getState().create(node.id, { workspaceId, kind: "terminal", payload: chat ? await asLaunchedChat(terminal) : terminal });
+    // A chat has no process of its own to start: the engine runs it at its first message.
+    if (!chat) markForAutostart(node.id, i * LAUNCH_STAGGER_MS);
     terminals.push({ ...node, frameId: frame.id });
     nodeIds.push(node.id);
   }
@@ -195,12 +197,18 @@ export async function addAgentToGroup(groupId: string, agent: AgentId, at?: Poin
   // A group of groups takes no agent: one asked into it opens free, around this point.
   const center = at ?? { x: group.x + group.width / 2, y: group.y + group.height / 2 };
   // A new agent of the user's starts from its repo's Default preset, if it has one.
-  const payload = await withDefaultPreset(newTerminalPayload({ ...defaultLaunchOptions(), agent }, name), projectOfWorkspace(workspaceId));
+  const options = defaultLaunchOptions();
+  const terminal = await withDefaultPreset(newTerminalPayload({ ...options, agent }, name), projectOfWorkspace(workspaceId));
+  // Every Claude agent of the person's is a chat (`@/engine/launchChat`).
+  if (agent === "claude") await accountsKnown();
+  const chat = launchesChat(agent, options);
+  const payload = chat ? await asLaunchedChat(terminal) : terminal;
   const nodeId = await addTerminal(workspaceId, payload, center, groupId, IN_VIEW, (elements, element) =>
     placeTerminal(isFolded(elements, groupId) ? withFolded(elements, groupId, false) : elements, element, groupId, [], at),
   );
   arriveLaunched(nodeId);
-  watchLaunched([nodeId]);
+  // A chat runs no CLI whose first screen there is to watch.
+  if (!chat) watchLaunched([nodeId]);
 }
 
 /**

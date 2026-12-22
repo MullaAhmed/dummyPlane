@@ -1,10 +1,10 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { EngineConnection } from "./connection";
 
-const mocks = vi.hoisted(() => ({ ensureEngine: vi.fn(), engineCopyMissed: vi.fn(), toastError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ ensureEngine: vi.fn(), engineCopyMissed: vi.fn(), engineStart: vi.fn(), toastError: vi.fn() }));
 vi.mock("./engine", () => ({ ensureEngine: mocks.ensureEngine }));
-vi.mock("@/ipc/engine", () => ({ engineCopyMissed: mocks.engineCopyMissed }));
+vi.mock("@/ipc/engine", () => ({ engineCopyMissed: mocks.engineCopyMissed, engineStart: mocks.engineStart }));
 vi.mock("@/lib/errorToast", () => ({ toastError: mocks.toastError }));
 
 afterEach(() => vi.useRealTimers());
@@ -54,4 +54,43 @@ it("waits for the person on a database that stops the start, and says once that 
   await vi.advanceTimersByTimeAsync(0);
   expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith("No copy of your chats was made", { next: "There is not enough room on the disk", error: "3 MB free" });
   engineLink.release();
+});
+
+describe("warmEngine", () => {
+  it("starts the engine while nothing links to it yet, and connects nothing", async () => {
+    vi.resetModules();
+    mocks.ensureEngine.mockReset();
+    mocks.engineStart.mockReset().mockResolvedValue({});
+    const { engineLink, warmEngine } = await import("./link");
+    warmEngine();
+    expect(mocks.engineStart).toHaveBeenCalledTimes(1);
+    expect(mocks.ensureEngine).not.toHaveBeenCalled();
+    expect(engineLink.link).toEqual({ phase: "off" });
+  });
+
+  it("leaves an engine a chat wants already to the link", async () => {
+    vi.resetModules();
+    mocks.ensureEngine.mockReset().mockReturnValue(new Promise(() => {}));
+    mocks.engineStart.mockReset();
+    const { engineLink, warmEngine } = await import("./link");
+    engineLink.want();
+    warmEngine();
+    expect(mocks.engineStart).not.toHaveBeenCalled();
+    engineLink.release();
+  });
+
+  it("says nothing of an engine this PC does not have: the card gets it once placed", async () => {
+    vi.resetModules();
+    mocks.engineStart.mockReset().mockRejectedValue(new Error("engine-absent: 188"));
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const { warmEngine } = await import("./link");
+      warmEngine();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
 });

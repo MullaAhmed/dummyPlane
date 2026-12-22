@@ -4,6 +4,7 @@ import { messages } from "@/i18n";
 import { engineLink } from "../link";
 import { engineMessages } from "../messages";
 import { shellStore } from "../roster";
+import { gatingChanges, heldImport } from "../imports";
 import { threadCommand } from "../threadCommand";
 import type { Command } from "./change";
 import { createChanges, searchMessages } from "./changes";
@@ -20,20 +21,28 @@ type Rows = Readonly<Record<string, Raw>>;
  */
 const archive = createStore<{ rows: Rows }>()(() => ({ rows: {} }));
 
-let held: { records: Rows; archived: Rows; loaded: Rows; chats: Record<string, ListChat> } | null = null;
+let held: { records: Rows; archived: Rows; loaded: Rows; gating: number; chats: Record<string, ListChat> } | null = null;
+
+/** The rows without the imports not gated (`heldImport`): no list shows them, so nothing is done to them from one. */
+const shown = (rows: Rows): Rows => Object.fromEntries(Object.entries(rows).filter(([id, row]) => !heldImport(id, row)));
 
 function chats() {
   const { records, archived } = shellStore.getState().shell;
   const loaded = archive.getState().rows;
-  if (held?.records !== records || held.archived !== archived || held.loaded !== loaded) {
-    held = { records, archived, loaded, chats: chatsOf({ ...loaded, ...archived, ...records }) };
+  const gating = gatingChanges();
+  if (held?.records !== records || held.archived !== archived || held.loaded !== loaded || held.gating !== gating) {
+    held = { records, archived, loaded, gating, chats: chatsOf(shown({ ...loaded, ...archived, ...records })) };
   }
   return held.chats;
 }
 
+/** What may be done to an import not gated: put it away, or delete it. Never back out of the archive, nor anything that would run it. */
+const ON_HELD = new Set(["thread.archive", "thread.delete"]);
+
 async function send(threadId: string, command: Command) {
   // Read before the engine answers: by then the list may have dropped it.
-  const row = shellStore.getState().shell.records[threadId] ?? archive.getState().rows[threadId];
+  const row = shellStore.getState().shell.records[threadId] ?? archive.getState().rows[threadId] ?? shellStore.getState().shell.archived[threadId];
+  if (heldImport(threadId, row) && !ON_HELD.has(command.type)) throw new Error(messages(engineMessages).carry.why.held);
   await threadCommand(threadId, command);
   const rows = { ...archive.getState().rows };
   if (command.type === "thread.delete") delete rows[threadId];

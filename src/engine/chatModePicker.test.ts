@@ -37,8 +37,10 @@ describe("a chat's mode", () => {
     expect(reached).not.toContain(PICKER);
   });
 
+  // And the first mode of a Claude session the engine imports, before it is any node's chat (`./sessions.ts`): never
+  // above the terminal it was, nor above the agent that opens it; those the import brings besides are made to ask.
   it("is changed in one file only", () => {
-    expect([...files].filter((file) => /thread\.(runtime|interaction)-mode\.set/.test(textOf(file)))).toEqual([PICKER]);
+    expect([...files].filter((file) => /thread\.(runtime|interaction)-mode\.set/.test(textOf(file)))).toEqual([PICKER, "engine/sessions.ts"]);
   });
 
   it("takes no next mode from any other file: the watcher sends whatever a card keeps", () => {

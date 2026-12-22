@@ -68,4 +68,14 @@ describe("openThread", () => {
     await expect(openThread("w1", "t1", AT)).rejects.toThrow("locked");
     expect(mocks.placeChatOf).not.toHaveBeenCalled();
   });
+
+  it("never places a card on an import the gate did not set up: it may run in full access, or be a chat's own session", async () => {
+    const held = { ...thread, id: "import:claudeAgent:11111111-2222-4333-8444-555555555555" };
+    shellStore.setState(({ shell }) => ({ shell: { ...shell, records: {}, archived: { [held.id]: held } } }));
+    await expect(openThread("w1", held.id, AT)).rejects.toThrow(/Open a conversation/);
+    expect(mocks.placeChatOf).not.toHaveBeenCalled();
+    // Moved onto a kit of dummyPlane's (a terminal carried over, its card closed since): it opens as any chat.
+    shellStore.setState(({ shell }) => ({ shell: { ...shell, archived: { [held.id]: { ...held, modelSelection: { instanceId: "dp-kit", model: "m" } } } } }));
+    await expect(openThread("w1", held.id, AT)).resolves.toEqual({ workspaceId: "w1", nodeId: "new" });
+  });
 });

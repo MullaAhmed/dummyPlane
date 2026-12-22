@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
-import { Check, ChevronRight, Download, FileText, Kanban, MessageSquare, Network, UsersRound } from "lucide-react";
+import { Check, ChevronRight, Download, FileText, History, Kanban, MessageSquare, Network, UsersRound } from "lucide-react";
 import { toastError } from "@/lib/errorToast";
 import { useMenuEntries } from "@/menus/useMenuEntries";
-import { useUiRequest } from "@/commands/uiRequests";
+import { requestUi, useUiRequest } from "@/commands/uiRequests";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useFleetTypeChoices } from "@/fleetTypes/choice";
@@ -399,6 +399,29 @@ export function AgentMenu({
         </Button>
     </>
   );
+  // A conversation that exists: a chat of the engine or a terminal's saved one, picked in a list (./ConversationPicker.tsx).
+  const openConversationRow = () => (
+    <>
+        <Button
+          type="button"
+          variant="ghost"
+          data-open-conversation
+          onClick={() => {
+            setOpen(false);
+            requestUi({ kind: "openConversation", at: placeAt ?? undefined });
+          }}
+          className={ROW}
+        >
+          <span className={NEUTRAL_TILE}>
+            <History />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className={NAME}>{messages(engineMessages).menu.openConversation}</span>
+            <span className={SUB}>{messages(engineMessages).menu.openConversationHint}</span>
+          </span>
+        </Button>
+    </>
+  );
   const markdownRow = () => (
     <>
         {/* The system's file dialog asks which, from the project's folder; the file node shows it rendered. */}
@@ -430,6 +453,7 @@ export function AgentMenu({
     if (key === "agent.fleet") return fleetRow();
     if (key === "studio.kanban") return kanbanRow();
     if (key === "studio.chat") return chatRow();
+    if (key === "studio.openConversation") return openConversationRow();
     if (key === "studio.markdown") return markdownRow();
     const id = agentOf(key);
     return id === null ? null : agentRow(id);

@@ -1,3 +1,6 @@
+import { findLoadedPreset } from "@/agentPresets/store";
+import { sendChatLine } from "@/engine/chatSession";
+import { accountsKnown, asChat, launchesChat, launchModel } from "@/engine/launchChat";
 import { toast } from "sonner";
 import { projectOfWorkspace, withDefaultPreset } from "@/agentPresets/launch";
 import { showCanvas } from "@/agentPresets/launchPreset";
@@ -125,20 +128,26 @@ export async function startHarnessReview(projectId: string): Promise<void> {
     if (!(await personMayStart(workspaceId, [agent]))) return;
     const name = await nameForNewAgent(workspaceId);
     const options = { agent, cwd: workspaceFolder(workspaceId), shell: agentsStore.getState().shells[0] ?? "default", title: t.agentTitle, command: "" };
-    const payload = await withDefaultPreset(newTerminalPayload(options, name), projectId);
+    const terminal = await withDefaultPreset(newTerminalPayload(options, name), projectId);
     // Level high, on the agent it opens on: a preset that names a model keeps its own (it wins at launch).
     const model = routeLevel(agent, "eleve", modelRouterStore.getState().levels, { fixed: true }).model;
-    if (model && !payload.presetId) payload.model = model;
+    if (model && !terminal.presetId) terminal.model = model;
+    // On Claude it is a chat, as every agent the person starts (`@/engine/launchChat`): the routed model is its model.
+    if (agent === "claude") await accountsKnown();
+    const chat = launchesChat(agent, terminal);
+    const preset = terminal.presetId ? findLoadedPreset(terminal.presetId) : undefined;
+    const payload = chat ? asChat(terminal, preset?.model || terminal.model || (await launchModel(terminal.cwd)), preset) : terminal;
     const center = viewportCenter(canvasStore.getState().view, currentWorkArea());
     const nodeId = await addTerminal(workspaceId, payload, center, null, IN_VIEW, (elements, element) => placeTerminal(elements, element, null, [], center));
     if (!nodeId) {
       toastError(t.failed);
       return;
     }
-    watchFirstQuestion(nodeId, agent);
+    if (!chat) watchFirstQuestion(nodeId, agent);
     arrive(nodeId);
     toast.success(t.started(name));
-    void deliverBrief(nodeId, agent, analystBrief(project, sessions));
+    const brief = analystBrief(project, sessions);
+    void (chat ? sendChatLine(nodeId, brief).catch((error: unknown) => toastError(t.notReady, { error, next: t.notReadyNext })) : deliverBrief(nodeId, agent, brief));
   } catch (error) {
     toastError(t.failed, { error });
   }

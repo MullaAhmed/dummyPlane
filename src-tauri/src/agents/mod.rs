@@ -2,6 +2,7 @@ pub mod activity;
 pub mod browser_guard;
 pub mod chat_kit;
 pub mod claude_account;
+pub mod claude_sessions;
 pub mod claude_settings;
 pub mod claude_shape;
 pub mod claude_theme;

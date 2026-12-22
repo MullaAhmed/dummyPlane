@@ -29,3 +29,26 @@ export const setupIpc = (waiting: SetupWaiting) => ({
   library_approve: { status: "done", saved: true, now: waitingOf([]) },
   library_start_without: { status: "done", saved: true, now: waitingOf([]) },
 });
+
+/**
+ * A project that comes with much at once, as one met in the app: two start hooks, five servers (one with a key kept
+ * out of sight), an add-on with code, a mode and a permission, then the texts. Some of it is not committed.
+ */
+export const MANY: SetupWaits[] = [
+  one("start-env", { what: "hook", name: "SessionStart", runs: true, path: ".claude/settings.json", shown: "bash -c 'source .env.local && node scripts/session-start.mjs --print-context --project example-project'" }),
+  one("start-deps", { what: "hook", name: "SessionStart", runs: true, path: ".claude/settings.json", shown: "pnpm install --frozen-lockfile --silent" }),
+  one("lab", { what: "code", name: "lab", runs: true, path: ".claude/skills/lab", files: [{ path: ".claude/skills/lab/.claude-plugin/plugin.json", change: "new" }, { path: ".claude/skills/lab/hooks/hooks.json", change: "new" }, { path: ".claude/skills/lab/register.ts", change: "new" }] }),
+  one("design-kit", { what: "plugin", name: "design-kit", runs: true, path: ".claude/plugins/design-kit", files: [{ path: ".claude/plugins/design-kit/.claude-plugin/plugin.json", change: "new" }] }),
+  one("figma", { what: "server", name: "figma", runs: true, path: ".mcp.json", shown: 'https://mcp.figma.com/mcp\ntype: "http"' }),
+  one("firecrawl", { what: "server", name: "firecrawl", runs: true, path: ".mcp.json", shown: "op run -- npx -y firecrawl-mcp\nFIRECRAWL_API_KEY=(hidden)" }),
+  one("linear", { what: "server", name: "linear", runs: true, path: ".mcp.json", shown: "npx -y mcp-remote https://mcp.linear.app/sse" }),
+  one("github", { what: "server", name: "github", runs: true, path: ".mcp.json", shown: 'https://api.githubcopilot.com/mcp/\nAuthorization=(hidden)\ntype: "http"' }),
+  SERVER,
+  one("mode", { what: "mode", name: "acceptEdits", runs: true, path: ".claude/settings.json", shown: "acceptEdits" }),
+  one("allow-bash", { what: "permission", name: "Bash(pnpm run *)", runs: true, path: ".claude/settings.json", shown: "Bash(pnpm run *)" }),
+  one("codex-rules", { what: "rule", name: "default.rules", runs: true, path: ".codex/rules/default.rules" }),
+  one("ship", { runs: true, path: ".claude/skills/ship", shown: "Bash(git push *)" }),
+  one("review-a-change", { change: "new", path: ".claude/skills/review-a-change" }),
+  one("deploy", { path: ".claude/skills/deploy", unshown: 1, files: [{ path: ".claude/skills/deploy/SKILL.md", change: "new" }, { path: ".claude/skills/deploy/token.txt", change: "new" }] }),
+  NOTES,
+];

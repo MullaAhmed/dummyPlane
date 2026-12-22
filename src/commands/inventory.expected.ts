@@ -66,6 +66,11 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "canvas.release",
     "canvas.zoom100",
   ],
+  "commands chat.*": [
+    "chat.compact",
+    "chat.restart",
+    "chat.stop",
+  ],
   "commands commandBar.*": [
     "commandBar.focus",
   ],
@@ -156,10 +161,12 @@ export const EXPECTED: Record<string, readonly string[]> = {
   "commands studio.*": [
     "studio.chat",
     "studio.kanban",
+    "studio.openConversation",
   ],
   "commands terminal.*": [
     "terminal.addToChat",
     "terminal.close",
+    "terminal.continueAsChat",
     "terminal.continueLatest",
     "terminal.copy",
     "terminal.copyLink",
@@ -339,6 +346,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
   // The menus drawn in React
   "terminal ⋯ (agent claude: running, in a group, a model and a router switch set, Duplicate offered)": [
     "Follow Settings",
+    "terminal.continueAsChat",
     "terminal.continueLatest",
     "terminal.copyLink",
     "terminal.duplicate",
@@ -396,6 +404,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "agents › manager",
     "boards › Chat",
     "boards › Kanban",
+    "boards › Open a conversation…",
     "boards › fleet",
     "files › markdown",
     "footer › launch options",
@@ -408,6 +417,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "agents › manager",
     "boards › Chat",
     "boards › Kanban",
+    "boards › Open a conversation…",
     "boards › fleet",
     "files › markdown",
     "footer › launch options",

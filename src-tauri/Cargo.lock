@@ -933,6 +933,7 @@ dependencies = [
  "dunce",
  "flate2",
  "log",
+ "memchr",
  "portable-pty",
  "reqwest",
  "rusqlite",

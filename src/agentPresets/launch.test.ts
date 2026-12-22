@@ -436,7 +436,9 @@ describe("who creates a terminal with a preset: launchAgent (the menu's launch, 
     expect(await launchAgent("claude", options, centre)).toBe("n1");
     expect(created()).toMatchObject({ agent: "claude", name: "Batman", presetId: frontend.id });
     expect(vi.mocked(addTerminal).mock.lastCall?.[0]).toBe("w1");
-    expect(watchFirstQuestion).toHaveBeenCalledWith("n1", "claude");
+    // A chat of the engine (`@/engine/launchChat`): its kit applies the preset, and no CLI screen asks a first question.
+    expect(created().engine).toMatchObject({ mode: "auto" });
+    expect(watchFirstQuestion).not.toHaveBeenCalled();
   });
 
   it("starts it from the preset the user chose, over the Default", async () => {

@@ -103,6 +103,8 @@ export const canvasMessages = defineMessages(
       // Under the folder of a fleet or of a mission's agent, which cannot be moved.
       folderFleet: "Missions branch from this project",
       folderMission: "Fixed while its mission runs: this agent works in its own worktree",
+      // Under a chat's folder: its thread is the engine's, in the project and worktree it started in.
+      folderChat: "A chat stays in the folder it started in",
       // Claude keeps a conversation with the folder it started in (it cannot resume one from another folder): said when it moves.
       folderNewConversation: "New folder, new conversation",
       folderConversationKept: (cli: string) => `${cli} keeps each conversation with its folder`,
@@ -149,6 +151,8 @@ export const canvasMessages = defineMessages(
       efforts: { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra" },
       // Under Auto, when the level in force cannot be told (not running, and its settings name none).
       effortAutoHint: "Your settings, else the model's default",
+      /** A chat's model or effort the engine did not take: the chat keeps the one it had. */
+      chatModelFailed: "The chat could not change its model",
       // Under a level not chosen here: the one its running session reports, or the one its CLI's settings give its model.
       effortOwn: (cli: string) => `${cli}'s own level`,
       effortFromSettings: (cli: string) => `From your ${cli} settings`,

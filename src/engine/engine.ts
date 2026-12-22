@@ -1,3 +1,4 @@
+import { logInfo } from "@/app/log";
 import { engineChatKit, engineGet, engineStart, engineSweepKits, engineTurnKit, engineWriteKit, type EngineInfo, type KitChoices, type KitFiles } from "@/ipc/engine";
 import { keepWentWithout } from "@/nodes/wentWithout";
 import { nodesStore, terminalOf } from "@/store/nodes";
@@ -5,6 +6,7 @@ import { connectEngine } from "./client";
 import { messageOf, type EngineConnection, type EngineStream } from "./connection";
 import { engineGetting } from "./getting";
 import { applyShellItem, emptyShell } from "./shell";
+import { now } from "./timing";
 import { Undecided } from "./undecided";
 
 /**
@@ -19,6 +21,13 @@ const projects = new Map<string, Promise<string>>();
 
 /** The Claude of the chats that have no kit of their own (`engineSettings`). */
 export const DEFAULT_INSTANCE = "claudeAgent";
+
+/**
+ * The model the engine writes its own texts with: commit messages, pull requests, branch names, a chat's title when it
+ * has none. The engine's default is a Codex model, on whatever Codex login this PC has: on Claude, they stay on the
+ * person's Claude subscription.
+ */
+export const TEXT_MODEL = "claude-haiku-5-5";
 
 /** A chat's model as the engine takes it: on the Claude of its kit, with its effort when it has one. */
 export const modelSelection = (model: string, instanceId: string = DEFAULT_INSTANCE, effort?: string) => ({
@@ -59,7 +68,9 @@ async function startOrGet(): Promise<EngineInfo> {
 }
 
 async function start(onLost: () => void): Promise<EngineConnection> {
+  const began = now();
   const info = await startOrGet();
+  const started = now();
   const connection = await connectEngine(info.url, info.token);
   connection.onClose(onLost);
   try {
@@ -69,12 +80,23 @@ async function start(onLost: () => void): Promise<EngineConnection> {
     connection.close();
     throw error;
   }
+  // Not waited for: a chat works whatever it answers.
+  void connection.call("server.updateSettings", CODEX_OFF).catch((error: unknown) => console.warn("the engine's codex instance not switched off", error));
+  logInfo(`engine: started (or found running) in ${Math.round(started - began)} ms, connected and set up in ${Math.round(now() - started)} ms`);
   // Only the chats on a canvas now: each instance has the engine look at Claude once. The rest follow when opened.
   void registerInTurn(connection, canvasKits());
   // Nothing to sweep where no kit was ever written.
   if (info.kits.length > 0) void sweepKits(connection, info.kits).catch((error: unknown) => console.warn("unused kits not removed", error));
   return connection;
 }
+
+/**
+ * The engine's Codex, off: no chat of dummyPlane runs on Codex yet, and at each of its starts the engine would start this
+ * PC's Codex to look at it (2.9 to 8.6 s measured on 0.1.16, beside a chat's start). Kept by the engine from then on: its
+ * next start looks at no Codex. Codex chats (the providers part) must switch it back on. An instance mutation, never a
+ * `providerInstances` patch: a patch of it drops the instances of every chat's kit (tried on 0.1.16).
+ */
+export const CODEX_OFF = { patch: {}, providerInstanceMutation: { operation: "upsert", instanceId: "codex", instance: { driver: "codex", enabled: false } } };
 
 /** How long the engine has to take its settings: a frozen one would leave the chats connecting for good. */
 const SETTINGS_LIMIT = 20_000;
@@ -237,7 +259,8 @@ export function launchArg(value: string): string {
  * turns it on for a project (its tools ask nobody: seen to read a local page, send a file of this PC and read a
  * signed-in page), no agent reports to the engine's makers, and the engine removes no worktree by itself (the app's own
  * page does, at the person's click), and a chat begun past dummyPlane asks (the engine's own default is full access; ours
- * name their mode themselves). dummyPlane's tools reach every chat through the stdio bridge, and its chats start
+ * name their mode themselves), and the engine's own texts are written on Claude (`TEXT_MODEL`). dummyPlane's tools reach
+ * every chat through the stdio bridge, and its chats start
  * with the settings file that lets those tools run unasked. The bridge's key is marked sensitive: the engine keeps it
  * out of what it shows.
  */
@@ -251,6 +274,7 @@ export function engineSettings(info: EngineInfo) {
       agentFeedback: { mode: "off" },
       worktreeCleanup: { mode: "off" },
       defaultRuntimeMode: "approval-required",
+      textGenerationModelSelection: modelSelection(TEXT_MODEL),
       mcpServers: {
         dummyplane: {
           enabled: true,

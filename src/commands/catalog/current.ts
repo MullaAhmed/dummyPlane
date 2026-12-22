@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { showNode } from "@/canvas/arrive";
 import { focusGroup } from "@/canvas/canvasFocus";
 import { canvasStore } from "@/canvas/canvasStore";
@@ -21,6 +22,9 @@ import { newConversation, relaunchMode } from "@/nodes/terminal/launch";
 import { continuesLatest, resumes } from "@/nodes/terminal/resumes";
 import { pasteImageIntoTerminal, pasteIntoTerminal, relaunchTerminal, stopTerminal, terminalSelection } from "@/nodes/terminal/registry";
 import { restartByHand } from "@/nodes/terminal/restartByHand";
+import { restartable, restartChat, sendChat, stopChat } from "@/engine/chatSession";
+import { chatOf } from "@/engine/chatStore";
+import { activeRun } from "@/engine/reducer";
 import { clipboardTextOf, readClipboard } from "@/radial/bridges";
 import { quickNote } from "@/nodes/note/quickNote";
 import { copyNodeLink } from "@/nodes/copyLink";
@@ -34,7 +38,10 @@ import { requestUi } from "../uiRequests";
 import { askArrangeLayout } from "./arrangeMenu";
 import { command, derived } from "./define";
 import { windowPointOf } from "./menuPoint";
+import { toastError } from "@/lib/errorToast";
 import { catalog } from "./messages";
+import { continueAsChat, whyNotConvertible } from "@/engine/continueAsChat";
+import { engineMessages } from "@/engine/messages";
 
 /** The terminal of the moment: the one that had the keyboard when the palette opened. */
 function payloadOf(ctx: CommandContext): TerminalPayload | undefined {
@@ -65,18 +72,45 @@ function factsOf(ctx: CommandContext): AgentFacts | null {
 const hasTerminal = (ctx: CommandContext) => payloadOf(ctx) !== undefined;
 /** A terminal with a process and a screen of its own: a chat run by the engine has neither to restart, shrink or copy from. */
 const hasProcess = (ctx: CommandContext) => hasTerminal(ctx) && payloadOf(ctx)?.engine === undefined;
-/** The terminal's CLI takes its conversation up again by choice (./nodes/terminal/resumes.ts, from the capability table). */
+/**
+ * The terminal's CLI takes its conversation up again by choice (./nodes/terminal/resumes.ts, from the capability table).
+ * Not a chat's: its conversation is the engine's thread, and its Restart is its own (`chat.restart`).
+ */
 const resumable = (ctx: CommandContext) => {
   const payload = payloadOf(ctx);
-  return payload !== undefined && resumes(payload);
+  return payload !== undefined && hasProcess(ctx) && resumes(payload);
 };
 /** And takes up the latest conversation of its folder, where its own "continue" is built. */
 const continuable = (ctx: CommandContext) => {
   const payload = payloadOf(ctx);
-  return payload !== undefined && continuesLatest(payload);
+  return payload !== undefined && hasProcess(ctx) && continuesLatest(payload);
 };
+/** A chat run by the engine whose thread the engine has: what a terminal's process is asked, its agent is. */
+const launchedChat = (ctx: CommandContext) => {
+  const payload = payloadOf(ctx);
+  return payload?.engine !== undefined && (payload.engine.launched === true || chatOf(terminalId(ctx)).launched);
+};
+/** A chat's agent at work: it takes neither a restart nor a /compact until it rests, or is stopped. */
+const chatWorks = (ctx: CommandContext) => (ctx.terminalId && activeRun(chatOf(ctx.terminalId)) !== undefined ? catalog().reasons.chatWorks : null);
 /** Not a second restart while one is under way: it would kill the session the first is opening. */
 const whileRestarting = (ctx: CommandContext) => (ctx.terminalId && isRestarting(ctx.terminalId) ? catalog().reasons.restarting : null);
+/** An old Claude terminal, which "Continue as chat" carries into a chat (`@/engine/continueAsChat`). */
+const carriable = (ctx: CommandContext) => {
+  const payload = payloadOf(ctx);
+  return payload !== undefined && payload.agent === "claude" && !payload.engine && !payload.oneShot && Boolean(payload.sessionId);
+};
+
+/** "Continue as chat": the same conversation goes on as a chat, in the same place; its terminal closes. */
+async function carryOver(ctx: CommandContext) {
+  const id = ctx.terminalId;
+  if (!id) return;
+  const name = payloadOf(ctx)?.name || payloadOf(ctx)?.title || "";
+  const t = messages(engineMessages).carry;
+  const carried = await continueAsChat(id);
+  if (carried.ok) toast.success(t.done(name), { description: t.doneNote });
+  else toastError(t.failed(name), { error: carried.why, next: t.failedNext });
+}
+
 /** A restart of the terminal in the given way, by hand. */
 async function restartBy(ctx: CommandContext, mode: "resume" | "continue") {
   const id = ctx.terminalId;
@@ -148,6 +182,14 @@ export const CURRENT: readonly Command[] = [
       if (ctx.workspaceId) await duplicateTerminal(ctx.workspaceId, terminalId(ctx));
     },
   }),
+  command("terminal.continueAsChat", {
+    section: terminalSection,
+    icon: "write",
+    available: carriable,
+    // Why not now, greyed with its reason: at work, waiting, a mission's, another account's.
+    disabled: (ctx) => (ctx.terminalId ? whyNotConvertible(ctx.terminalId) : null),
+    run: carryOver,
+  }),
   command("terminal.review", {
     section: terminalSection,
     icon: "review",
@@ -192,11 +234,44 @@ export const CURRENT: readonly Command[] = [
     disabled: whileRestarting,
     run: (ctx) => restartBy(ctx, "continue"),
   }),
+  // A chat's own (`@/engine`): its agent's session ended, the next message starts one anew on the same conversation.
+  command("chat.restart", {
+    section: terminalSection,
+    icon: "restart",
+    available: launchedChat,
+    disabled: chatWorks,
+    run: async (ctx) => {
+      const id = terminalId(ctx);
+      // Said either way: nothing on the card shows it, until its next message.
+      if (restartable(id) && (await restartChat(id))) toast.success(catalog().chatRestarted);
+      else toastError(catalog().chatNotRestarted);
+    },
+  }),
+  // Its conversation summed up to free its agent's context: /compact, which its Claude takes as a message (as run_command sends it).
+  command("chat.compact", {
+    section: terminalSection,
+    icon: "compact",
+    available: launchedChat,
+    disabled: chatWorks,
+    run: async (ctx) => {
+      await sendChat(terminalId(ctx), "/compact");
+    },
+  }),
+  // The work under way stopped, as the field's Stop does: what waits its turn is held.
+  command("chat.stop", {
+    section: terminalSection,
+    icon: "stop",
+    tone: "danger",
+    available: (ctx) => payloadOf(ctx)?.engine !== undefined && chatWorks(ctx) !== null,
+    unavailable: () => catalog().reasons.notRunning,
+    run: (ctx) => stopChat(terminalId(ctx)),
+  }),
   // The router's pick, or the person's, cleared: the next start uses the default model.
   command("terminal.modelDefault", {
     section: terminalSection,
     icon: "modelDefault",
-    available: (ctx) => payloadOf(ctx)?.model !== undefined,
+    // A chat's model is its engine's, chosen under its field.
+    available: (ctx) => hasProcess(ctx) && payloadOf(ctx)?.model !== undefined,
     run: (ctx) => nodesStore.getState().update(terminalId(ctx), { model: undefined }),
   }),
   command("terminal.stop", {

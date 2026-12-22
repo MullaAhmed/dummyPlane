@@ -63,5 +63,6 @@ export function placeFleet(at?: Point, fleetTypeId?: string) {
 export async function launchLogin(accountId: string): Promise<boolean> {
   if (!workspacesStore.getState().activeId) return false;
   const center = viewportCenter(canvasStore.getState().view, currentWorkArea());
-  return (await launchAgent("claude", { ...defaultLaunchOptions(), accountId }, center)) !== null;
+  // A sign-in is typed into Claude's own screen: a terminal, never a chat.
+  return (await launchAgent("claude", { ...defaultLaunchOptions(), accountId, asTerminal: true }, center)) !== null;
 }

@@ -152,3 +152,37 @@ it("says each chat's pull request from the engine's list, and again when the lis
   await act(async () => shellStore.setState({ shell: { ...shell, records: { ...shell.records, carded: { ...shell.records.carded, pullRequests: [link] } } } }));
   expect(now.shown.pulls).toEqual({ carded: { number: 42, state: "draft", others: 0 } });
 });
+
+it("names a chat with a card by its card's name, in the row, the search and Rename", () => {
+  const rows = now.shown.list.sections.flatMap(({ blocks }) => blocks.flatMap((block) => block.rows));
+  expect(rows.find(({ chat }) => chat.id === "carded")?.chat.title).toBe("Quill");
+  expect(rows.find(({ chat }) => chat.id === "cardless")?.chat.title).toBe("Title of cardless");
+  expect(now.shown.chatOf("carded")?.title).toBe("Quill");
+});
+
+it("lists a new chat as soon as it has a card, before its first message, and deletes or renames it as its card", async () => {
+  await act(async () => void nodesStore.getState().create("n4", { workspaceId: "w1", kind: "terminal", payload: { ...payload("newone"), name: "Superman" } }));
+  const active = now.shown.list.sections.find(({ id }) => id === "active")!;
+  expect(active.blocks[0].rows[0]).toMatchObject({ chat: { id: "newone", title: "Superman" }, card: { nodeId: "n4", name: "Superman" }, status: "ready" });
+  expect(now.shown.menuOf(["newone"]).map(({ id, ids }) => [id, ids])).toEqual([
+    ["rename", ["newone"]],
+    ["delete", ["newone"]],
+  ]);
+  // Picked with a launched one, it goes with it where both can.
+  expect(now.shown.menuOf(["newone", "carded"]).find(({ id }) => id === "delete")?.ids).toEqual(["carded", "newone"]);
+  await act(async () => now.actions.change(["newone"], { type: "rename", title: "Batgirl" }));
+  expect(now.shown.chatOf("newone")?.title).toBe("Batgirl");
+  await act(async () => now.actions.change(["newone"], { type: "delete" }));
+  expect(calls.removeNodes).toHaveBeenCalledExactlyOnceWith(["n4"]);
+  expect(calls.change).not.toHaveBeenCalled();
+  expect(calls.success).toHaveBeenCalledExactlyOnceWith("Deleted 1 chat");
+});
+
+it("leaves a launched chat the engine's list does not tell of to that list, once it was read", async () => {
+  await act(async () => void nodesStore.getState().create("n5", { workspaceId: "w1", kind: "terminal", payload: { ...payload("gone"), engine: { threadId: "gone", model: "m", launched: true } } }));
+  expect(now.shown.list.order).not.toContain("gone");
+  await act(async () => shellStore.setState(({ shell }) => ({ shell: { ...shell, sequence: -1 } })));
+  expect(now.shown.list.order).toContain("gone");
+  // Not known to be new: no change of its own is offered.
+  expect(now.shown.menuOf(["gone"])).toEqual([]);
+});

@@ -46,6 +46,7 @@ const TOOLS: Record<string, string> = {
   spawn_agent: "spawn_agent",
   installed_extras: "installed_extras",
   make_worktree: "make_worktree",
+  open_conversation: "open_conversation",
   linked_agents: "linked_agents",
   message_agent: "message_agent",
   read_agent: "read_agent",

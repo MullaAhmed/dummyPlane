@@ -79,7 +79,8 @@ function sameRow(a: RowProps, b: RowProps): boolean {
 const QUICK: readonly MenuId[] = ["settle", "unsettle", "unsnooze", "unarchive"];
 
 /**
- * A chat of the list. One to act on takes two lines: its title and since when, then its agent, its state and its marks;
+ * A chat of the list. One to act on takes two lines: its name (its card's, where it has one) and since when, then its
+ * state and its marks;
  * one at rest (snoozed, settled, archived) takes one. The state is a shape and a word, never a colour alone; amber and red are
  * for what needs the person; a title in bold has news not seen yet.
  */
@@ -147,7 +148,6 @@ export const ChatListRow = memo(function ChatListRow({ row, now, open, picking, 
           <span className={cn("truncate text-(length:--text-ui) leading-5", Rest ? "text-dp-text-2" : "text-dp-text", unread && "font-semibold text-dp-text")}>
             <Marked text={title} ranges={ranges} />
           </span>
-          {Rest && card && <span className="shrink-0 text-xs text-dp-text-3">{card.name}</span>}
           {Rest && pull && <PullMark pull={pull} />}
           <span className={cn("ml-auto shrink-0 text-xs text-dp-text-2", aside)}>
             <Figures text={rowTime(row, now)} />
@@ -159,7 +159,7 @@ export const ChatListRow = memo(function ChatListRow({ row, now, open, picking, 
         ) : (
           <span className="flex w-full min-w-0 items-center gap-2 text-xs leading-4 text-dp-text-2">
             <span data-chat-state="" className={cn("truncate", status === "approval" || status === "question" ? "text-dp-wait" : status === "failed" && "text-dp-danger")}>
-              {card ? `${card.name} · ${word}` : word}
+              {word}
             </span>
             {(pull || card?.column || (namesGroup && chat.group)) && (
               <span className={cn("ml-auto flex shrink-0 items-center gap-2", aside)}>

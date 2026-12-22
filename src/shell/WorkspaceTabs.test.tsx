@@ -79,11 +79,11 @@ it("lays the workspaces as pills in the title bar, then +: no surface of its own
   expect(tabs()[1].className).toContain("border-dp-line");
   expect(tabs()[1].className).toContain("rounded-full");
   expect(tabs()[0].className).not.toContain("bg-dp-pill-on");
-  expect(row().querySelector('[aria-label="New workspace"]')).not.toBeNull();
+  expect(row().querySelector('[aria-label="Open a tab"]')).not.toBeNull();
   // The scrolling row never drags the window: a press on it would not scroll. The bar's empty space does (TitleBar).
   expect(scroller().hasAttribute("data-tauri-drag-region")).toBe(false);
   // + ends the bar: no empty space after it.
-  expect(row().lastElementChild).toBe(row().querySelector('[aria-label="New workspace"]'));
+  expect(row().lastElementChild).toBe(row().querySelector('[aria-label="Open a tab"]'));
 });
 
 it("tells which workspace is on screen: the row is a navigation, the active tab its current page", async () => {
@@ -150,7 +150,7 @@ it("scrolls the tabs sideways with the wheel, without a scrollbar eating their h
 });
 
 it("keeps + out of the scrolling tabs, so it never scrolls away with them", () => {
-  const plus = row().querySelector('[aria-label="New workspace"]')!;
+  const plus = row().querySelector('[aria-label="Open a tab"]')!;
   expect(scroller().contains(plus)).toBe(false);
   expect(plus.parentElement).toBe(row());
   expect(tabs().every((tab) => scroller().contains(tab))).toBe(true);
@@ -221,7 +221,7 @@ describe("tabs out of sight", () => {
     expect(menuButton()!.textContent).toBe("3");
     expect(menuButton()!.getAttribute("aria-label")).toBe("All workspaces, 3 out of sight");
     expect(menuButton()!.previousElementSibling).toBe(scroller());
-    expect(menuButton()!.nextElementSibling).toBe(row().querySelector('[aria-label="New workspace"]'));
+    expect(menuButton()!.nextElementSibling).toBe(row().querySelector('[aria-label="Open a tab"]'));
     // Scrolled between two tabs: one gone at the left, one cut at each edge, one gone at the right.
     await layOut(250, 180);
     expect(menuButton()!.textContent).toBe("4");
@@ -513,4 +513,60 @@ it("shows an output's tab under its title, with a way to close it and none to re
   await act(async () => items[2].click());
   expect(tabs().map((t) => t.dataset.tab)).toEqual(["w1", "w2"]);
   expect(calls).not.toContain("delete_workspace");
+});
+
+describe("+", () => {
+  const plus = () => row().querySelector<HTMLButtonElement>("[data-new-tab]")!;
+  const openPlus = () => act(async () => void plus().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" })));
+  const kinds = () => [...document.querySelectorAll<HTMLElement>("[data-new-tab-kind]")];
+  const kind = (name: string) => kinds().find((row) => row.dataset.newTabKind === name)!;
+  /** The store's own makers, replaced: the backend is not there. */
+  const made: string[] = [];
+  const fakeMakers = () =>
+    act(async () =>
+      workspacesStore.setState({
+        create: async () => {
+          made.push("canvas");
+          workspacesStore.setState((s) => ({
+            workspaces: [...s.workspaces, { id: "w3", projectId: "p1", name: "Workspace 2", position: 2, pantheon: null, kind: "canvas", folder: null }],
+            activeId: "w3",
+          }));
+        },
+        openCode: async () => (made.push("code"), "c1"),
+        openNotes: async () => (made.push("notes"), "n1"),
+        openSettings: async () => (made.push("settings"), "s1"),
+      } as never),
+    );
+  beforeEach(() => void made.splice(0));
+
+  it("offers every kind a tab can hold, and marks the one-per-project tabs already open", async () => {
+    await act(async () =>
+      workspacesStore.setState((s) => ({ workspaces: [...s.workspaces, { id: "s1", projectId: "p1", name: "Settings", position: 2, pantheon: null, kind: "settings", folder: null }] }) as never),
+    );
+    await openPlus();
+    expect(kinds().map((row) => row.dataset.newTabKind)).toEqual(["canvas", "canvas-folder", "code", "notes", "settings"]);
+    expect(kind("settings").textContent).toContain("Open");
+    expect(kind("code").textContent).not.toContain("Open");
+  });
+
+  it("makes a canvas, or goes to the code, memory or settings tab", async () => {
+    await fakeMakers();
+    for (const name of ["canvas", "code", "notes", "settings"]) {
+      await openPlus();
+      await act(async () => kind(name).click());
+    }
+    expect(made).toEqual(["canvas", "code", "notes", "settings"]);
+  });
+
+  it("asks for the folder first for a canvas in a folder, and makes no tab when the pick is cancelled", async () => {
+    await fakeMakers();
+    await openPlus();
+    await act(async () => kind("canvas-folder").click());
+    expect(made).toEqual([]);
+    picked = "D:/work/picked";
+    await openPlus();
+    await act(async () => kind("canvas-folder").click());
+    expect(made).toEqual(["canvas"]);
+    expect(folderWrites).toEqual([{ id: "w3", folder: "D:/work/picked" }]);
+  });
 });

@@ -6,6 +6,8 @@ import { ChatBody, type ChatBodyProps } from "./ChatBody";
 interface Props extends Omit<ChatBodyProps, "roomy"> {
   nodeId: string;
   header: ReactNode;
+  /** Under the chat: where its agent stands, its router and Link, as a terminal's foot (`AgentFoot`). */
+  foot?: ReactNode;
   selected?: boolean;
   rootRef?: RefObject<HTMLDivElement | null>;
   /** Its entrance on the canvas, after this many milliseconds; null for none. */
@@ -37,10 +39,11 @@ function holdSize(card: HTMLElement): () => void {
 }
 
 /**
- * A chat on the canvas: a node's frame and header, then the chat on a pane of its own. Not on a terminal's ground, which
- * is dark in every palette: a chat's words are the interface's, and Calm's dark green ones would be lost on it.
+ * A chat on the canvas: a node's frame, header and foot, a terminal's own, then the chat on a pane of its own between
+ * them. Not on a terminal's ground, which is dark in every palette: a chat's words are the interface's, and Calm's dark
+ * green ones would be lost on it.
  */
-export function ChatCard({ nodeId, header, selected = false, rootRef, enterDelay = null, children, ...body }: Props) {
+export function ChatCard({ nodeId, header, foot, selected = false, rootRef, enterDelay = null, children, ...body }: Props) {
   const { approvals, questions, secrets } = body.shown;
   const own = useRef<HTMLDivElement>(null);
   const root = rootRef ?? own;
@@ -58,6 +61,7 @@ export function ChatCard({ nodeId, header, selected = false, rootRef, enterDelay
       <div data-chat-body="" className="relative flex min-h-0 flex-1 flex-col bg-dp-surface" style={NO_ZOOM}>
         <ChatBody {...body} />
       </div>
+      {foot}
       {children}
     </div>
   );

@@ -41,7 +41,7 @@ export function currentWorkArea(): Insets {
 }
 
 /** The window's width, followed as it changes. */
-function useWindowWidth(): number {
+export function useWindowWidth(): number {
   const [width, setWidth] = useState(() => window.innerWidth);
   useEffect(() => {
     const read = () => setWidth(window.innerWidth);

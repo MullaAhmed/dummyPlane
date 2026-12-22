@@ -15,16 +15,18 @@ import { agentMessages } from "@/mcp/messages";
 import { outLevel } from "@/mcp/protocol";
 import { duplicateWork } from "@/mission/activeWork";
 import { ceilingOf } from "@/engine/chatMode";
+import { accountsKnown, launchesChat, launchModel, MODE_OF_PERMISSION } from "@/engine/launchChat";
 import { chatChild, deliverChat, holdUnderChat, mostUnderChat } from "@/engine/together/spawnChat";
 import { notify } from "@/mission/events";
 import { oneLine } from "@/mission/mission";
 import { missionFolder } from "@/mission/folder";
+import { memberOf } from "@/mission/store";
 import { whenReady } from "@/mission/ready";
 import { MODEL_ID, modelLabel, readLevel } from "@/mission/router";
 import { newTerminalPayload } from "@/nodes/terminal/launch";
 import { freshText, quietFor } from "@/nodes/terminal/registry";
 import { cutWhole } from "@/lib/cut";
-import { MAX_STORED_TASK, type TerminalPayload } from "@/nodes/types";
+import { MAX_STORED_TASK, type ChatMode, type TerminalPayload } from "@/nodes/types";
 import { isManagerNode, nodeNameOf, nodesStore, terminalOf, type NodeRecord } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { quietly } from "./arrivals";
@@ -359,6 +361,25 @@ async function extrasAcross(parent: TerminalPayload, agent: AgentId, asked: Suba
   return { picked: checked, note: left.length ? t().extrasLeft(AGENTS[agent].label, left) : undefined };
 }
 
+/**
+ * Whether a sub-agent of `parentId` works for a mission: its spawn chain reaches a Fleet, a mission's Manager or a team
+ * member. Such a one stays a terminal until missions run chats: its night's permission is taken back from terminals, and
+ * its scratch folder and its rules (no git push) reach a terminal's launch only (PLAN.md, steps 5 and 6).
+ */
+export function underMission(parentId: string): boolean {
+  const nodes = nodesStore.getState().nodes;
+  const seen = new Set<string>();
+  for (let id: string | undefined = parentId; id && !seen.has(id); id = terminalOf(nodes[id])?.spawnedBy) {
+    seen.add(id);
+    const record = nodes[id];
+    if (record?.kind === "fleet" || terminalOf(record)?.role || memberOf(id, { evenClosed: true, evenUnsent: true })) return true;
+  }
+  return false;
+}
+
+/** A terminal parent's permission as the mode of its chat sub-agents: what it runs under, never above auto; none is auto, as the person's chats start. */
+const modeUnder = (permission: Permission | undefined): ChatMode => (permission ? MODE_OF_PERMISSION[permission] : "auto");
+
 /** Whether a sub-agent a level sends to `agent` can run there: the CLI is installed and has dummyPlane's tools (`runsSubAgents`). */
 const canRunHere = (agent: AgentId) => isAvailable(agentsStore.getState().agents, agent) && runsSubAgents(agent, true);
 
@@ -564,6 +585,11 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   const picked = crossed ? crossed.picked : await checkedExtras(parent, extras, left());
   if (typeof picked === "string") return refuse(picked);
   const inherited = await effectivePermission(parentId, parent);
+  // Which account new agents start on decides whether a Claude sub-agent can be a chat: read once, before the deadline.
+  if (!boss && routed.agent === "claude") await accountsKnown();
+  // A chat sub-agent the router and its preset name no model for runs on the model of the person's Claude settings, as
+  // a terminal did with no --model (Batman, 2026-12-21); Sonnet 5.5 when they name none.
+  const ownModel = routed.agent === "claude" && !routed.model && !presetModel ? await launchModel(parent.cwd) : undefined;
   if (left() <= 0) return refuse(t().queuedTooLong);
   const workspaceId = record.workspaceId;
   const scene = sceneAccess(workspaceId);
@@ -604,8 +630,13 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   // Named but declared by nobody: the call goes through and says the link was not made.
   const stepNote = !carried && typeof args.step === "string" && args.step.trim() ? t().stepUnknown(args.step.trim()) : "";
   if (routed.model) payload.model = routed.model;
-  // A chat's sub-agent is a chat too; one a level sent to another CLI opens that CLI's terminal, as for a terminal.
-  const chat = boss && routed.agent === "claude" ? chatChild(payload, ceilingOf(parentId), routed.model ?? presetModel, preset) : undefined;
+  // Every Claude sub-agent is a chat (the user, 2026-12-21): a chat's, held to its mode; a terminal's, to what that one
+  // runs under. One a level sent to another CLI opens that CLI's terminal; one for a mission, or on another account than
+  // the default, stays a terminal for now (`underMission`, `@/engine/launchChat`).
+  const asChat = routed.agent === "claude" && (Boolean(boss) || (!underMission(parentId) && launchesChat("claude", payload)));
+  // Under a terminal, a preset's own permission wins over its parent's, as for a terminal child (the user's decision);
+  // under a chat, the child is never looser than the chat (`chatChild`).
+  const chat = asChat ? chatChild(payload, boss ? ceilingOf(parentId) : modeUnder(preset?.permission ?? inherited), routed.model ?? presetModel ?? ownModel, preset) : undefined;
   // A terminal opened under a chat does no more unasked than the chat may, whatever its preset or its parent's gives it.
   const most = chat ? undefined : mostUnderChat(parent, ceilingOf(parentId));
   const held = most && holdUnderChat(payload, most, preset?.permission ?? inherited);
@@ -663,7 +694,7 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   // On another agent than its spawner's, the answer says which: "on Codex gpt-5.6-sol", or "on Codex's own default model".
   const runsOn = presetModel ? modelLabel(presetModel) : across ? runsAcross(routed) : routed.model && modelLabel(routed.model);
   const why = presetModel && preset ? t().presetModel(preset.name) : note.why;
-  const told = chat ? t().chatSpawned(name, modelLabel(payload.engine!.model), { why: note.why, after }) : t().spawned(name, runsOn, { ...note, why, after }, AGENTS[payload.agent].label);
+  const told = chat ? t().chatSpawned(name, modelLabel(payload.engine!.model), { why, after }) : t().spawned(name, runsOn, { ...note, why, after }, AGENTS[payload.agent].label);
   return { text: [told, stepNote, cardNote].filter(Boolean).join(" ") };
 }
 

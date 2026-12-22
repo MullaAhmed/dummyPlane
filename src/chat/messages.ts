@@ -5,7 +5,13 @@ import { defineMessages, plural } from "@/i18n";
 export const chatMessages = defineMessages({
   conversation: (name: string) => `Conversation with ${name}`,
   empty: "Ask for anything",
-  emptyHint: "It works in this folder, and asks before it changes anything",
+  /** Under "Ask for anything", by the mode it works in (\`ModeChoice\`): what it does unasked. */
+  emptyHint: {
+    auto: "It works in this folder, and runs commands and changes files without asking",
+    edits: "It works in this folder: it changes files without asking, and asks before each command",
+    asks: "It works in this folder, and asks before it changes anything",
+    plan: "It reads this folder and writes a plan: it changes nothing",
+  },
   latest: "Latest",
   runFailed: "The run failed",
   /** Under a message of the person's that did not reach the engine. */

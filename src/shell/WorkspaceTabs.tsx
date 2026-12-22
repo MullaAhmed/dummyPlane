@@ -395,13 +395,58 @@ export function WorkspaceTabs() {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      <IconButton
-        label={t.newWorkspace}
-        className="size-7 shrink-0 rounded-full"
-        onClick={() => void workspacesStore.getState().create().catch(fail("createFailed"))}
-      >
-        <Plus />
-      </IconButton>
+      <NewTabMenu projectFolder={projectFolder} workspaces={workspaces} />
     </nav>
+  );
+}
+
+/** Opens a canvas in `path`: picked first, so that a cancelled pick makes no tab. */
+async function newCanvasIn(projectFolder: string) {
+  const picked = await pickFolder(projectFolder);
+  if (!picked) return;
+  const store = workspacesStore.getState();
+  await store.create();
+  const id = workspacesStore.getState().activeId;
+  if (id) await launchFolderStore.getState().choose(picked, id);
+}
+
+/**
+ * "+": every kind a tab can hold. A canvas is new each time; the project's code, memory and settings tabs are one each,
+ * so their rows go to the one open, and say so.
+ */
+function NewTabMenu({ projectFolder, workspaces }: { projectFolder: string; workspaces: readonly Workspace[] }) {
+  const t = useMessages(shellMessages).tabs;
+  const store = () => workspacesStore.getState();
+  const singles = [
+    { kind: "code", icon: Code2, label: t.newCode, open: () => store().openCode(), here: workspaces.some(isCode) },
+    { kind: "notes", icon: BookOpen, label: t.newMemory, open: () => store().openNotes(), here: workspaces.some(isNotes) },
+    { kind: "settings", icon: Settings, label: t.newSettings, open: () => store().openSettings(), here: workspaces.some(isSettings) },
+  ] as const;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton label={t.newTab} data-new-tab="" className="size-7 shrink-0 rounded-full">
+          <Plus />
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={barMenuOffset(28)} className="w-60">
+        <DropdownMenuItem data-new-tab-kind="canvas" onSelect={() => void store().create().catch(fail("createFailed"))}>
+          <Shapes aria-hidden className={ICON} />
+          {t.newCanvas}
+        </DropdownMenuItem>
+        <DropdownMenuItem data-new-tab-kind="canvas-folder" onSelect={() => void newCanvasIn(projectFolder).catch(fail("createFailed"))}>
+          <Folder aria-hidden className={ICON} />
+          {t.newCanvasIn}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {singles.map(({ kind, icon: Icon, label, open, here }) => (
+          <DropdownMenuItem key={kind} data-new-tab-kind={kind} onSelect={() => void open().catch(fail("createFailed"))}>
+            <Icon aria-hidden className={ICON} />
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+            {here && <span className="text-xs text-dp-text-3">{t.alreadyOpen}</span>}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

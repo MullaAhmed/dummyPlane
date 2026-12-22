@@ -101,6 +101,8 @@ describe("what a chat draws again", () => {
     expect(rowsOf(drawn)).toEqual({});
     expect(drawn.ChatComposer).toBe(1);
     expect(drawn.ChatHeader).toBeUndefined();
+    expect(drawn.TerminalHeader).toBeUndefined();
+    expect(drawn.AgentFoot).toBeUndefined();
     expect(drawn.ModelChoice).toBeUndefined();
     expect(drawn.ModeChoice).toBeUndefined();
   });

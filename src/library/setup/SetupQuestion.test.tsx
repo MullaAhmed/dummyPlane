@@ -103,6 +103,40 @@ describe("the question at a start", () => {
     expect(document.activeElement?.textContent).toBe("Cancel");
   });
 
+  it("sums up what waits by kind over the list, out of its scroll, and lists it by kind, what can do the most first", async () => {
+    const SERVER = waits("docs", { what: "server", runs: true, path: ".mcp.json", shown: "npx -y docs-mcp" });
+    const MODE = waits("mode", { what: "mode", name: "acceptEdits", runs: true, path: ".claude/settings.json", shown: "acceptEdits" });
+    // A skill that allows itself tools runs: it is counted with the other skill, and listed with what runs.
+    const SHIP = waits("ship", { runs: true, shown: "Bash(git push *)" });
+    there = waiting(SKILL, SERVER, HOOK, SHIP, MODE);
+    await start();
+    const counts = [...document.body.querySelectorAll<HTMLElement>("[data-waits-count]")].map((one) => one.textContent);
+    expect(counts).toEqual(["1 hook", "1 permission mode", "1 server", "2 skills"]);
+    expect($("[data-slot=dialog-header] [data-waits-summary]")).not.toBeNull();
+    expect($("[data-slot=dialog-body] [data-waits-summary]")).toBeNull();
+    const list = [...document.body.querySelectorAll<HTMLElement>("[data-waits]")].map((one) => one.dataset.waits);
+    expect(list).toEqual(["lint", "mode", "docs", "ship", "review"]);
+  });
+
+  it("keeps on each row what it can do: a looser mode, code that answers for you, a setting that silences the check", async () => {
+    there = waiting(
+      waits("mode", { what: "mode", name: "acceptEdits", runs: true, shown: "acceptEdits" }),
+      waits("lab", { what: "code", runs: true }),
+      waits("urls", { what: "setting", name: "allowedHttpHookUrls", runs: true, shown: "[]" }),
+    );
+    await start();
+    expect($('[data-waits="mode"]')!.textContent).toContain("Agents here would change files without asking");
+    expect($('[data-waits="lab"]')!.textContent).toContain("It is code of this project that can answer dummyPlane's questions for you");
+    expect($('[data-waits="urls"]')!.textContent).toContain("It can switch off dummyPlane's check before deletes");
+  });
+
+  it("lists a kind it does not know yet, last, rather than leave it unseen", async () => {
+    there = waiting(waits("odd", { what: "brandNew" as SetupWaits["what"], runs: true, shown: "run-it" }), HOOK);
+    await start();
+    expect([...document.body.querySelectorAll<HTMLElement>("[data-waits]")].map((one) => one.dataset.waits)).toEqual(["lint", "odd"]);
+    expect($('[data-waits="odd"] code')!.textContent).toBe("run-it");
+  });
+
   it("speaks of the message it holds, before a message to a chat", async () => {
     const answer = await start({ ...CLAUDE, message: true });
     expect(dialog()!.textContent).toContain("A check of this project is off until you approve it, so your message waits. Cancel sends nothing.");

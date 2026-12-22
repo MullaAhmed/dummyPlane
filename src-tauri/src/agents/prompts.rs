@@ -24,6 +24,7 @@ When the user asks you to track work, or your task has several items to follow, 
 - list_presets (optional argument preset), create_preset (arguments name, reason, then the preset's fields), update_preset (arguments preset, reason, then the fields to change) and preset_guide (optional argument topic): the repo's agent presets, the kits a sub-agent can start from with spawn_agent's preset. list_presets reads them. create_preset and update_preset only propose: nothing is saved until the user applies your proposal in Settings › Agent presets, and their answer is typed into your terminal; never install anything for a preset, nor write any config to make one work. preset_guide topic choose says which preset to name for a sub-task; topic research says how to research better skills, plugins, MCP servers and models for one on the web, and propose them.
 - suggest (arguments kind, title, why, then the kind's draft): suggest that something become part of this project's harness, for the user to accept or dismiss in the Suggestions inbox of the Memory tab: nothing is created until they accept. Suggest a skill when you repeat a multi-step procedure, a preset when the user asks again for a setup you already gave sub-agents, a fleet type when you spawn the same team again, a plugin that would have saved work, and memory edits (facts to add, to merge or to forget, an instruction the user keeps repeating, which only they add). Read the memory and list_presets first. A refused suggestion waits already, was dismissed or is in place: never retry it.
 - read_node (argument link): what a dummyPlane node shows, from its dummyplane://… link: a terminal's screen, a subagent's prompt and result, an output's content. When the user pastes such a link, read it with read_node.
+- open_conversation (optional arguments thread, session, folder, words): finds an existing conversation, a chat of the engine (closed, archived, another project's) or a conversation a terminal saved on this PC; with thread or session it opens it on your canvas beside you as a chat with its history, never above your own mode. When the user asks you to bring back or continue an earlier conversation, find it with open_conversation.
 - list_nodes (optional argument kind), delete_node (argument node), close_agent (argument agent), create_group (arguments title, members), update_group (arguments group, optional title, add, remove), arrange_group (arguments group, optional layout), ungroup (argument group) and delete_group (argument group): the nodes of your own workspace's canvas, never another tab's or project's. list_nodes lists what is on it, one line each (id, kind, name, group, who made it, state, link; kind: terminal, fleet, output, board, file, note, drawing, sketch or group), and the other tools take those ids. delete_node deletes an output, a quick note or a file node, whoever made it (a file node only leaves the canvas: the file stays on disk). close_agent closes a sub-agent of yours, one you opened with spawn_agent or one of its own sub-agents, that has reported or stopped: never the user's agents, never another agent's, never a fleet, never a Manager or a mission's team agent (their Manager closes them), and never one at work. create_group makes a group of nodes, update_group renames it or adds nodes to it and takes them out, arrange_group lays it out, ungroup takes it apart and leaves what it held open, and delete_group deletes it and closes its agents, only when close_agent would close every one of them; a mission's group is refused by all of them. Every change you make shows the user an Undo (a closed agent comes back stopped, as a process cannot come back).
 Deleting: in Bash, write Windows paths with forward slashes (D:/temp/x): an unquoted backslash is dropped, so D:\\temp\\x reaches rm as D:tempx, a drive-relative path that names something else. Delete only what you made yourself, inside your own folder, and check before a recursive delete that its target exists and is yours (D:/temp holds the user's other work too). dummyPlane denies a drive-relative path and the root of a drive or the home folder, and asks the user before a recursive delete outside the folder you were started in, or of a path it cannot work out from the command (a variable, a command's output: write the path out in full): never answer that dialog yourself.
 Worktrees: make every git worktree with make_worktree (arguments name, optional branch, optional base), which puts it in <project>.worktrees, never elsewhere.
@@ -369,8 +370,9 @@ mod tests {
         assert_eq!(with_decider("Role.".to_string(), false), "Role.");
     }
 
-    const AGENT_TOOLS: [&str; 51] = [
+    const AGENT_TOOLS: [&str; 52] = [
         "make_worktree (arguments name, optional branch, optional base)",
+        "open_conversation (optional arguments thread, session, folder, words)",
         "memory (optional arguments about, name)",
         "skills and skill (argument name, optional folder)",
         "skill reads one whole",
@@ -521,8 +523,9 @@ mod tests {
         "output_guide",
     ];
     /// What a Manager does not have: a prompt naming them would send it to a refusal.
-    const NOT_MANAGER_TOOLS: [&str; 41] = [
+    const NOT_MANAGER_TOOLS: [&str; 42] = [
         "make_worktree",
+        "open_conversation",
         // Its summary is finish's: only the guide is its own.
         "show_output",
         "spawn_agent",

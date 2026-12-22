@@ -36,13 +36,14 @@ pub(crate) fn rule_root(folder: &Path) -> String {
     }
 }
 
-/// What a settings file's `permissions.deny` holds so that Claude's file tools leave `folders` alone.
+/// What a settings file's `permissions.deny` holds so that Claude's file tools leave `folders` alone. `Edit` covers
+/// every tool that writes a file: Claude matches no `Write(path)` rule, and warns of one at its start.
 pub fn deny_rules(folders: &[PathBuf]) -> Vec<String> {
     folders
         .iter()
         .flat_map(|folder| {
             let root = rule_root(folder);
-            ["Read", "Edit", "Write"].map(|tool| format!("{tool}({root}/**)"))
+            ["Read", "Edit"].map(|tool| format!("{tool}({root}/**)"))
         })
         .collect()
 }
@@ -459,7 +460,6 @@ mod tests {
             [
                 "Read(//c/Users/a/AppData/Roaming/x/engine/**)",
                 "Edit(//c/Users/a/AppData/Roaming/x/engine/**)",
-                "Write(//c/Users/a/AppData/Roaming/x/engine/**)",
             ]
         );
     }

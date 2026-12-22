@@ -8,6 +8,7 @@ import { chatStore } from "@/engine/chatStore";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
+import { besideStore } from "./beside/besideStore";
 import { chatViewStore, openChatView, useChatOnScreen } from "./chatViewStore";
 import { ChatWorkspace } from "./ChatWorkspace";
 
@@ -120,15 +121,35 @@ describe("the chat view over the canvas", () => {
     expect(list()).not.toBeNull();
   });
 
-  it("gives the list's place to the Agents panel while that one is open, and takes it back", async () => {
+  it("keeps its list at the left beside the Agents panel, and puts it away and back alone", async () => {
     await act(async () => openChatView("quill"));
-    expect(list()).not.toBeNull();
     await act(async () => agentsPanelStore.setState({ open: true }));
-    expect(list()).toBeNull();
-    await act(async () => view()!.querySelector<HTMLElement>('[aria-label="Show the chats"]')!.click());
-    expect([list() !== null, agentsPanelStore.getState().open]).toEqual([true, false]);
+    expect(list()).not.toBeNull();
+    // The list comes first: at the left of the chat.
+    expect(list()!.compareDocumentPosition(view()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await act(async () => view()!.querySelector<HTMLElement>('[aria-label="Hide the chats"]')!.click());
-    expect(list()).toBeNull();
+    expect([list() === null, agentsPanelStore.getState().open]).toEqual([true, true]);
+    await act(async () => view()!.querySelector<HTMLElement>('[aria-label="Show the chats"]')!.click());
+    expect([list() !== null, agentsPanelStore.getState().open]).toEqual([true, true]);
+  });
+
+  it("puts its list aside while a pane beside the chat would leave no room for the conversation, unless it is asked for", async () => {
+    const width = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1100 });
+    try {
+      await act(async () => openChatView("quill"));
+      await act(async () => window.dispatchEvent(new Event("resize")));
+      expect(list()).not.toBeNull();
+      await act(async () => besideStore.setState({ pane: "changes", turn: null }));
+      expect(list()).toBeNull();
+      await act(async () => view()!.querySelector<HTMLElement>('[aria-label="Show the chats"]')!.click());
+      expect(list()).not.toBeNull();
+      await act(async () => besideStore.setState({ pane: null }));
+      expect(list()).not.toBeNull();
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+      await act(async () => besideStore.setState({ pane: null }));
+    }
   });
 
   it("marks the chat on screen as seen, until another one takes its place", async () => {

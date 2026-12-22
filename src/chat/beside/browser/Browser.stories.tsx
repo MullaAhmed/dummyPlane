@@ -15,7 +15,6 @@ function Beside({ width = 1320, height = 780 }: { width?: number; height?: numbe
     <div style={{ width, height }}>
       <ChatView
         agent="claude"
-        title="Release checklist"
         state={{ dot: "working", label: "Working" }}
         folder="example-project"
         shown={shown}

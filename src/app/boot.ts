@@ -41,6 +41,7 @@ import { installSuggestionWatch } from "@/suggestions/watch";
 import { installFinishAlerts } from "@/shell/finishAlert";
 import { installBoardDoneAlerts } from "@/shell/boardDoneAlert";
 import { installModeWatcher } from "@/engine/chatModePicker";
+import { installChatNames } from "@/chat/chatNames";
 import { installRoster } from "@/engine/roster";
 import { followBrowserSwitch } from "@/engine/browser/access";
 import { engineLink } from "@/engine/link";
@@ -190,6 +191,8 @@ export function boot(): Promise<void> {
     installHooksNotice();
     // The chats of the canvas say where they stand from the start, whether their node was shown or not.
     installRoster();
+    // A chat has one name, its card's: a card renamed renames its thread in the engine.
+    installChatNames();
     // A mode picked while a chat worked is sent once it rests, across restarts too.
     installModeWatcher();
     // The engine's browser is refused until its guard is told where the person turned it on.

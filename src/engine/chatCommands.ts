@@ -1,3 +1,4 @@
+import type { EngineChat } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { command, ready, turnReady } from "./chatSession";
 import { chatOf } from "./chatStore";
@@ -43,14 +44,31 @@ export function showStep(nodeId: string, id: string): Promise<StepDetail | null>
 export async function setChatModel(nodeId: string, model: string): Promise<boolean> {
   const engine = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
   if (!engine) return false;
-  const choose = (chosen: string) => nodesStore.getState().update(nodeId, { engine: { ...engine, model: chosen } });
-  choose(model);
+  return chooseSelection(nodeId, engine, { model });
+}
+
+/** How hard the chat's next turns think (the engine's `effort`; undefined: the model's own), the same way as its model. */
+export async function setChatEffort(nodeId: string, effort: string | undefined): Promise<boolean> {
+  const engine = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
+  if (!engine) return false;
+  return chooseSelection(nodeId, engine, { effort });
+}
+
+/** Its model and effort, on the node at once, and in the engine once it has the thread; put back when it refuses. */
+async function chooseSelection(nodeId: string, engine: EngineChat, change: Partial<Pick<EngineChat, "model" | "effort">>): Promise<boolean> {
+  const chosen = { ...engine, ...change };
+  const choose = (next: EngineChat) => nodesStore.getState().update(nodeId, { engine: next });
+  choose(chosen);
   // Not launched yet: its first message launches it with the node's model.
   if (!chatOf(nodeId).launched) return true;
   // On the instance it is on: another would move it off its kit.
   const held = (chatOf(nodeId).records.thread?.modelSelection as { instanceId?: unknown } | undefined)?.instanceId;
   const instance = typeof held === "string" ? held : engine.instance;
-  const taken = await command(nodeId, { type: "thread.model-selection.set", modelSelection: modelSelection(model, instance, engine.effort) });
-  if (!taken) choose(engine.model);
+  const taken = await command(nodeId, { type: "thread.model-selection.set", modelSelection: modelSelection(chosen.model, instance, chosen.effort) });
+  if (!taken) {
+    // What else changed meanwhile stays: only this change is put back.
+    const now = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
+    if (now) choose({ ...now, model: engine.model, effort: engine.effort });
+  }
   return taken;
 }

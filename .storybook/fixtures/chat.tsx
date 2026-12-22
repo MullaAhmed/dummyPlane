@@ -2,13 +2,14 @@
  * What the chat's stories stand on (src/chat): a conversation as the engine's list gives it, the steps' results, and the
  * actions, which say in the console what a click would have asked of the engine.
  */
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ChatCard } from "@/chat/ChatCard";
 import type { ChatActions, ChatShown } from "@/chat/shown";
 import type { FeedRow } from "@/engine/feed";
 import type { ChatTool } from "@/engine/reducer";
 import type { StepDetail } from "@/engine/toolResult";
-import { ChatHeader } from "@/nodes/terminal/ChatNode";
+import { chatWord } from "@/chat/chatWord";
+import { ChatFoot, ChatHeader } from "@/nodes/terminal/ChatNode";
 import { modesShown } from "@/chat/useChatShown";
 import type { TerminalPayload } from "@/nodes/types";
 import { NodeBox } from "./nodes";
@@ -162,9 +163,17 @@ export const chatPayload = (name: string, model: string): TerminalPayload => ({ 
 /** The canvas's card, at a node's size. */
 export function CardStory({ chat, width = 480, height = 560, children }: { chat?: Partial<ChatShown>; width?: number; height?: number; children?: ReactNode }) {
   const { shown, actions } = useStoryChat(shownOf(chat));
+  const payload = useMemo(() => chatPayload(shown.name, shown.model), [shown.name, shown.model]);
+  const word = chatWord(shown);
   return (
     <NodeBox width={width} height={height}>
-      <ChatCard nodeId="story-chat" header={<ChatHeader nodeId="story-chat" payload={chatPayload(shown.name, shown.model)} shown={shown} />} shown={shown} actions={actions}>
+      <ChatCard
+        nodeId="story-chat"
+        header={<ChatHeader nodeId="story-chat" payload={payload} />}
+        foot={<ChatFoot nodeId="story-chat" payload={payload} label={word.label} tone={word.tone} />}
+        shown={shown}
+        actions={actions}
+      >
         {children}
       </ChatCard>
     </NodeBox>

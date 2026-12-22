@@ -16,7 +16,7 @@ import { workspacesStore } from "@/store/workspaces";
 import { toast } from "sonner";
 import { cachedElements, forgetScene, rememberScene } from "@/canvas/sceneCache";
 import { linkFor, withNoteLink, withNotesRevived } from "@/nodes/note/link";
-import { startUnseen } from "@/nodes/terminal/registry";
+import { markForAutostart, startUnseen } from "@/nodes/terminal/registry";
 import { addAgentToGroup, closedGroup, closeGroup, closeStoredGroup, launchGroup, leaveGroup, leftGroup, renamedGroup, setGroupFolded, setGroupPantheon, setGroupSpeciality, showGroups, ungroup, ungrouped, withMemberJoined, withMemberLeft } from "./groups";
 import { cellAt, frameAround, PADDING, PADDING_BOTTOM, PADDING_TOP } from "./groupLayout";
 import { withNewNest } from "./nests";
@@ -890,4 +890,18 @@ describe("pure forms", () => {
       expect(get(closed.elements, "kid")).toMatchObject({ isDeleted: false, boundElements: [{ id: "w-other", type: "arrow" }] });
     });
   });
+});
+
+it("opens a group of the person's Claude agents as chats, which nothing starts; a mission's team stays terminals", async () => {
+  const options = { cwd: "C:/code", shell: "default" as const, title: "", command: "" };
+  vi.mocked(markForAutostart).mockClear();
+  const mine = await launchGroup({ name: "Team", role: "general", agents: ["claude", "codex"] }, options, { x: 0, y: 0 });
+  const [claude, codex] = mine!.nodeIds.map((id) => terminalOf(nodesStore.getState().nodes[id]));
+  expect(claude?.engine).toMatchObject({ mode: "auto" });
+  expect(codex?.engine).toBeUndefined();
+  // Only the terminal is marked to start: the engine runs a chat at its first message.
+  expect(vi.mocked(markForAutostart).mock.calls.map(([id]) => id)).toEqual([mine!.nodeIds[1]]);
+  const staffing = { pantheon: "egyptian", names: ["Batman", "Aquaman"], cwds: ["C:/a", "C:/b"] };
+  const team = await launchGroup({ name: "Mission Auth", role: "general", agents: ["claude", "claude"] }, options, { x: 0, y: 0 }, staffing, quietly("mission"));
+  expect(team!.nodeIds.map((id) => terminalOf(nodesStore.getState().nodes[id])?.engine)).toEqual([undefined, undefined]);
 });

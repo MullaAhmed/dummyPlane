@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { exampleProjects, withFixtures } from "@sb/fixtures";
-import { BIG, HOOK, MODE, NOTES, ODD, REVIEW, SERVER, setupIpc, waitingOf } from "@sb/fixtures/setup";
+import { BIG, HOOK, MANY, MODE, NOTES, ODD, REVIEW, SERVER, setupIpc, waitingOf } from "@sb/fixtures/setup";
 import type { StartPlace } from "@/agents/startQuestion";
 import type { SetupWaiting } from "../types";
 import { SetupActs } from "./acts";
@@ -40,6 +40,8 @@ const press =
 
 /** The first time: all of the setup, what runs first. */
 export const FirstTime: Story = {};
+/** A project that comes with much at once: hooks, servers, code, rights, then texts. */
+export const ManyThings: Story = { args: { waiting: waitingOf(MANY) } };
 /** A part changed since it was approved: that part alone. */
 export const Changed: Story = { args: { waiting: CHANGED } };
 /** What changed in a skill; a file that may hold a secret is not shown. */

@@ -111,6 +111,8 @@ describe("engineSettings", () => {
         agentFeedback: { mode: "off" },
         worktreeCleanup: { mode: "off" },
         defaultRuntimeMode: "approval-required",
+        // Commit, pull request and branch texts on the person's Claude, not the engine's default Codex model.
+        textGenerationModelSelection: { instanceId: "claudeAgent", model: "claude-haiku-5-5" },
         mcpServers: {
           dummyplane: {
             enabled: true,
@@ -246,7 +248,8 @@ describe("kits", () => {
     await engine.ensureEngine();
     await vi.waitFor(() => expect(mocks.engineSweepKits).toHaveBeenCalled());
     const mutations = connection.calls.flatMap(({ payload }) => (payload as { providerInstanceMutation?: { operation: string; instanceId: string } }).providerInstanceMutation ?? []);
-    expect(mutations.filter((one) => one.operation === "upsert").map((one) => one.instanceId)).toEqual(["claudeAgent"]);
+    // No kit: the default Claude, and the engine's Codex switched off.
+    expect(mutations.filter((one) => one.operation === "upsert").map((one) => one.instanceId)).toEqual(["claudeAgent", "codex"]);
     expect(mutations.filter((one) => one.operation === "remove").map((one) => one.instanceId)).toEqual(["dp-gone"]);
     expect(mocks.engineSweepKits).toHaveBeenCalledWith(["dp-open", "dp-archived"]);
   });
@@ -263,7 +266,7 @@ describe("kits", () => {
     await Promise.all([engine.ensureKit(connection, "dp-1"), engine.ensureKit(connection, "dp-2"), engine.ensureKit(connection, "dp-2"), engine.ensureKit(connection, "claudeAgent"), engine.ensureKit(connection, undefined)]);
     expect(mocks.engineWriteKit.mock.calls.map(([id]) => id)).toEqual(["dp-1", "dp-2"]);
     const mutations = connection.calls.flatMap(({ payload }) => (payload as { providerInstanceMutation?: { instanceId: string } }).providerInstanceMutation ?? []);
-    expect(mutations.map((one) => one.instanceId)).toEqual(["claudeAgent", "dp-1", "dp-2"]);
+    expect(mutations.map((one) => one.instanceId)).toEqual(["claudeAgent", "codex", "dp-1", "dp-2"]);
   });
 
   it("stands in only for an instance the engine does not have, and takes the stand-in away", async () => {
@@ -370,7 +373,27 @@ describe("ensureEngine", () => {
     await expect(engine.ensureEngine()).resolves.toBe(connection);
     expect(mocks.engineStart).toHaveBeenCalledTimes(1);
     expect(mocks.connectEngine).toHaveBeenCalledExactlyOnceWith("http://127.0.0.1:4100", "token-1");
-    expect(connection.calls).toEqual([{ tag: "server.updateSettings", payload: engine.engineSettings(INFO) }]);
+    // Then the engine's Codex goes off: no chat runs on it, and the engine would look at it at each of its starts.
+    expect(connection.calls).toEqual([
+      { tag: "server.updateSettings", payload: engine.engineSettings(INFO) },
+      { tag: "server.updateSettings", payload: { patch: {}, providerInstanceMutation: { operation: "upsert", instanceId: "codex", instance: { driver: "codex", enabled: false } } } },
+    ]);
+  });
+
+  it("connects all the same when the engine refuses to switch its Codex off", async () => {
+    const connection = new FakeConnection();
+    let codexAsked = false;
+    connection.answers.set("server.updateSettings", (payload: unknown) => {
+      if ((payload as { providerInstanceMutation?: { instanceId?: string } }).providerInstanceMutation?.instanceId !== "codex") return Promise.resolve({});
+      codexAsked = true;
+      return Promise.reject(new Error("refused"));
+    });
+    engineWith(connection);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await expect(engine.ensureEngine()).resolves.toBe(connection);
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith("the engine's codex instance not switched off", expect.any(Error)));
+    expect(codexAsked).toBe(true);
+    warn.mockRestore();
   });
 
   it("gives up on an engine that never answers its settings, and starts again", async () => {
@@ -396,7 +419,7 @@ describe("ensureEngine", () => {
     await expect(engine.ensureEngine()).resolves.toBe(connection);
     expect(mocks.engineStart).toHaveBeenCalledTimes(1);
     expect(mocks.connectEngine).toHaveBeenCalledTimes(1);
-    expect(connection.calls).toHaveLength(1);
+    expect(connection.calls).toHaveLength(2);
   });
 
   it("starts it again after the socket closed: a new address, a new key, the settings sent again", async () => {
@@ -411,7 +434,10 @@ describe("ensureEngine", () => {
 
     expect(mocks.engineStart).toHaveBeenCalledTimes(2);
     expect(mocks.connectEngine).toHaveBeenLastCalledWith("http://127.0.0.1:4200", "token-2");
-    expect(second.calls).toEqual([{ tag: "server.updateSettings", payload: engine.engineSettings(RESTARTED) }]);
+    expect(second.calls).toEqual([
+      { tag: "server.updateSettings", payload: engine.engineSettings(RESTARTED) },
+      { tag: "server.updateSettings", payload: engine.CODEX_OFF },
+    ]);
     const env = engine.engineSettings(RESTARTED).patch.mcpServers.dummyplane.transport.env;
     expect(env).toContainEqual({ name: "DUMMYPLANE_MCP_KEY", value: "key-2", sensitive: true });
   });

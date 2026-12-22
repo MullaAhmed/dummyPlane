@@ -174,6 +174,7 @@ describe("what each context lists", () => {
         "terminal.previous",
         "terminal.rename",
         "terminal.duplicate",
+        "terminal.continueAsChat",
         "terminal.review",
         "terminal.relaunch",
         "terminal.resumeSession",

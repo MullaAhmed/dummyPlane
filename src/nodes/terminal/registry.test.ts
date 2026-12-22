@@ -14,6 +14,8 @@ import {
   markForAutostart,
   mountTerminal,
   pasteIntoTerminal,
+  relaunchTerminal,
+  resumeTerminal,
   startUnseen,
   touchedAgo,
   unmountTerminal,
@@ -21,6 +23,7 @@ import {
   xtermOf,
 } from "./registry";
 import { reattachSession, relaunchSession, restoreSession, startSession } from "./session";
+import { markCarrying } from "./carrying";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { NEXT_GRANT_MS, WEBGL_CAP, WEBGL_OFFSCREEN_MS, WEBGL_SETTLE_MS } from "./webglPool";
 import { clearDefaultCellGrounds } from "./webglFrost";
@@ -193,6 +196,31 @@ it("starts a stopped terminal again on a keystroke, but not while it is being st
     press();
     await vi.waitFor(() => expect(relaunchSession).toHaveBeenCalledTimes(1));
   } finally {
+    clearMocks();
+  }
+});
+
+it("starts nothing of a terminal being carried into a chat: no key, no resume, no restart (never two processes on one session)", async () => {
+  mockIPC(() => undefined);
+  const node = "carried";
+  await nodesStore.getState().create(node, { workspaceId: "w1", kind: "terminal", payload: { title: "Bruce", name: "Bruce", agent: "claude", cwd: "C:/x", shell: "pwsh", command: "", sessionId: "s-old" } });
+  mountTerminal(node, host(), sessionOf(nodesStore.getState().nodes[node])!, 1);
+  terminalStatusStore.getState().set(node, { state: "exited", code: 0 });
+  const press = () => keyListeners.get(xtermOf(node)!)!({ key: "a", domEvent: new KeyboardEvent("keydown", { key: "a" }) });
+  markCarrying(node, true);
+  try {
+    press();
+    resumeTerminal(node);
+    await expect(relaunchTerminal(node, sessionOf(nodesStore.getState().nodes[node])!, "resume")).rejects.toThrow();
+    await Promise.resolve();
+    expect(relaunchSession).not.toHaveBeenCalled();
+    // Its carry-over ended (it failed): a key starts it again, as before.
+    markCarrying(node, false);
+    press();
+    await vi.waitFor(() => expect(relaunchSession).toHaveBeenCalledTimes(1));
+  } finally {
+    markCarrying(node, false);
+    disposeTerminal(node);
     clearMocks();
   }
 });

@@ -3,6 +3,7 @@ pub mod agents;
 pub mod app;
 pub mod approval;
 pub mod background;
+pub mod claude_sessions;
 pub mod engine;
 pub mod engine_remove;
 pub mod fleet_types;

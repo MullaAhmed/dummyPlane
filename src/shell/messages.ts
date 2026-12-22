@@ -309,7 +309,15 @@ export const shellMessages = defineMessages(
       useProjectFolder: "Use the project folder",
       folderOf: (path: string) => `Works in ${path}`,
       delete: "Delete",
-      newWorkspace: "New workspace",
+      /** "+" and its menu: every kind a tab can hold. */
+      newTab: "Open a tab",
+      newCanvas: "Canvas",
+      newCanvasIn: "Canvas in a folder…",
+      newCode: "Code",
+      newMemory: "Memory",
+      newSettings: "Settings",
+      /** After a row whose tab is one per project and open already: the row goes to it. */
+      alreadyOpen: "Open",
       /** The menu of every tab, there while some are out of sight: its figure is how many. */
       allTabs: (hidden: number) => `All workspaces, ${hidden} out of sight`,
       workingAgents: agentsWorking,

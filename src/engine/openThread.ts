@@ -2,7 +2,10 @@ import { loadScene } from "@/canvas/sceneCache";
 import type { Point } from "@/agents/terminals";
 import { nodesStore } from "@/store/nodes";
 import { isCanvas, workspacesStore } from "@/store/workspaces";
+import { messages } from "@/i18n";
+import { engineMessages } from "./messages";
 import { placeChatOf } from "./placeChat";
+import { heldImport } from "./imports";
 import type { Raw } from "./reducer";
 import { shellStore } from "./roster";
 
@@ -47,6 +50,9 @@ async function cardOrNew(workspaceId: string, threadId: string, center: Point): 
   if (card) return card;
   const { records, archived, projects } = shellStore.getState().shell;
   const thread = records[threadId] ?? archived[threadId];
+  // An import not gated runs in full access without the guard, and may be the copy of a chat's own session: only the
+  // gate opens it (`./sessions.ts`), never a card placed on it as it is.
+  if (heldImport(threadId, thread)) throw new Error(messages(engineMessages).carry.why.held);
   const cwd = text(thread?.worktreePath) ?? projects[text(thread?.projectId) ?? ""]?.workspaceRoot;
   if (!thread || !cwd) return null;
   const nodeId = await placeChatOf(workspaceId, center, { threadId, cwd, title: text(thread.title), model: text((thread.modelSelection as Raw | undefined)?.model) });

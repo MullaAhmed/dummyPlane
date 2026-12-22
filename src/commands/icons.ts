@@ -40,6 +40,7 @@ import {
   RotateCw,
   SearchX,
   SendToBack,
+  Shrink,
   Smartphone,
   SlidersHorizontal,
   Square,
@@ -95,6 +96,8 @@ export const ICONS = {
   pause: Pause,
   resume: Play,
   restart: RotateCw,
+  /** A chat's conversation summed up, to free its agent's context. */
+  compact: Shrink,
   minimize: Minimize2,
   copyLink: Link2,
   /** A Claude session taken up again, started anew, or the latest of the folder. */

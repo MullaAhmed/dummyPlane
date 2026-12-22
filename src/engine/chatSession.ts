@@ -17,10 +17,12 @@ import { followStream } from "./follow";
 import { engineGetting } from "./getting";
 import { engineLink } from "./link";
 import { engineMessages } from "./messages";
+import { logStage, now } from "./timing";
 import { watchUnheard } from "./unheardCalls";
 import { activeRun, applyItem, emptyChat, holdsMessage, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed, withUnsent, isSettled } from "./reducer";
 import { callCut, confirmed, discard, notArrived, send, sendAgain as again, snapshotCame, type MessageIds, type SentFile, type SentMessage } from "./sentMessages";
 import type { EngineLink } from "./supervisor";
+import { personSaid } from "./personSaid";
 import { personSendsOn, Undecided } from "./undecided";
 
 /**
@@ -51,6 +53,11 @@ interface Session {
   launching?: Promise<void>;
   /** Closed, or replaced by a retry: what is still under way for it changes nothing. */
   over: boolean;
+  /** Its folder's project and worktree, asked of git as it opens: beside the engine's start, not after it. */
+  workplace?: Promise<Workplace>;
+  /** When it was opened, and when its first message was sent: what the log says of a slow start (`./timing.ts`). */
+  openedAt?: number;
+  sentAt?: number;
 }
 
 const sessions = new Map<string, Session>();
@@ -171,6 +178,9 @@ export async function moveTo(connection: EngineConnection, nodeId: string, insta
   if (now && now.instance !== instance) nodesStore.getState().update(nodeId, { engine: { ...now, instance } });
 }
 
+/** A turn's kit slower than this is said in the log. */
+const SLOW_KIT = 500;
+
 /** The kits being made ready for a turn, by node: two messages at once ask once. */
 const settling = new Map<string, { asks: boolean; ready: Promise<void> }>();
 
@@ -192,11 +202,18 @@ async function readyForTurn(connection: EngineConnection, nodeId: string, asks =
     // It may be at work by now, or on another kit.
     return readyForTurn(connection, nodeId, asks);
   }
+  const began = now();
   const kit = instance.startsWith("dp-")
     ? turnKit(connection, nodeId, instance, payload.cwd, asks)
     : // Launched before chats had kits: it gets one.
       chatChoices(nodeId, payload).then((choices) => chatKit(connection, nodeId, payload.cwd, payload.role === "manager", choices, asks));
-  const ready = kit.then((next) => moveTo(connection, nodeId, next)).finally(() => settling.delete(nodeId));
+  // Each turn at rest looks at the folder again: said when that is slow.
+  const ready = kit
+    .then((next) => {
+      logStage(nodeId, "turn's kit", began, SLOW_KIT);
+      return moveTo(connection, nodeId, next);
+    })
+    .finally(() => settling.delete(nodeId));
   settling.set(nodeId, { asks, ready });
   return ready;
 }
@@ -274,8 +291,10 @@ export function forgetWritten(nodeId: string): void {
 export function openChat(nodeId: string, payload: TerminalPayload) {
   if (sessions.has(nodeId) || !payload.engine) return;
   watchAgents();
-  const session: Session = { nodeId, threadId: payload.engine.threadId, model: payload.engine.model, cwd: payload.cwd, over: false, met: false, cut: new Map(), readAt: 0, unhear: () => undefined };
+  const session: Session = { nodeId, threadId: payload.engine.threadId, model: payload.engine.model, cwd: payload.cwd, over: false, met: false, cut: new Map(), readAt: 0, unhear: () => undefined, openedAt: now() };
   sessions.set(nodeId, session);
+  // It needs no engine: it is asked while the engine starts.
+  session.workplace = workplaceOf(session.cwd);
   // Back on the canvas before the engine heard of its end: there is no end any more.
   toStop.delete(session.threadId);
   chatStore.getState().setLink(nodeId, { state: "connecting" });
@@ -413,14 +432,13 @@ async function setUp(session: Session) {
   /** Closed meanwhile, or lost: the next connection sets it up. */
   const gone = () => session.over || engineLink.connection !== connection;
   try {
-    const { project, worktree } = await workplaceOf(session.cwd);
+    const { project, worktree } = await (session.workplace ??= workplaceOf(session.cwd));
     if (gone()) return;
-    const projectId = await ensureProject(connection, project);
+    // Bound before the thread is launched, its first tool call already acting as this node: beside the project's lookup,
+    // as neither waits for the other.
+    const [projectId] = await Promise.all([ensureProject(connection, project), engineBindChat(session.nodeId, session.threadId, session.cwd)]);
     if (gone()) return;
     session.worktree = worktree;
-    // Bound before the thread is launched: its first tool call already acts as this node.
-    await engineBindChat(session.nodeId, session.threadId, session.cwd);
-    if (gone()) return;
     session.projectId = projectId;
     // Its kit, before a turn can start on it; one that cannot be is said, and the conversation still reads.
     await registerFor(session, ensureKit(connection, instanceOf(session.nodeId)));
@@ -442,6 +460,7 @@ function follow(session: Session) {
   const { nodeId } = session;
   const isReady = () => chatStore.getState().links[nodeId]?.state === "ready";
   const ready = () => {
+    if (!session.met && session.openedAt !== undefined) logStage(nodeId, "ready to type", session.openedAt);
     session.met = true;
     if (!isReady()) setLink(nodeId, { state: "ready" });
   };
@@ -454,8 +473,12 @@ function follow(session: Session) {
     tag: "orchestration.subscribeThread",
     payload: () => ({ threadId: session.threadId, acceptTextDeltas: true }),
     onValue: (item) => {
-      const { kind, event } = (item ?? {}) as { kind?: unknown; event?: { type?: unknown } };
+      const { kind, event } = (item ?? {}) as { kind?: unknown; event?: { type?: unknown; payload?: { role?: unknown } } };
       if (event?.type === "thread.deleted") return setGone(session);
+      if (session.sentAt !== undefined && (kind === "text-delta" || (event?.type === "message.updated" && event.payload?.role === "assistant"))) {
+        logStage(nodeId, "first reply", session.sentAt);
+        session.sentAt = undefined;
+      }
       const whole = !chatOf(nodeId).missed;
       update(nodeId, (chat) => applyItem(chat, item));
       settleSent(session, kind === "snapshot");
@@ -601,10 +624,13 @@ async function launch(live: Live, message: Outgoing, how: How, asks: boolean): P
   /** The engine had the thread: this launch was none, and its message goes as any other. */
   let had = false;
   const payload = terminalOf(nodesStore.getState().nodes[session.nodeId]);
+  const sent = now();
+  session.sentAt = sent;
   // Its kit first: no chat starts without the guard it brings.
   const launching = chatChoices(session.nodeId, payload)
     .then((choices) => chatKit(connection, session.nodeId, session.cwd, payload?.role === "manager", choices, asks))
     .then(async (instance) => {
+      logStage(session.nodeId, "first message's kit", sent);
       // As its card says now, not when the message was sent: writing the kit takes seconds, and a mode picked meanwhile is the
       // one it starts in. One picked from here on is its next (`./chatModePicker.ts`).
       const mode = terminalOf(nodesStore.getState().nodes[session.nodeId])?.engine?.mode ?? payload?.engine?.mode;
@@ -612,7 +638,8 @@ async function launch(live: Live, message: Outgoing, how: How, asks: boolean): P
         commandId: message.commandId,
         threadId: session.threadId,
         projectId,
-        title: payload?.title?.trim() || titleOf(message.text) || message.files?.[0]?.name || "",
+        // The chat's one name is its agent's, its card's (`@/chat/chatNames` follows a rename).
+        title: payload?.name?.trim() || payload?.title?.trim() || titleOf(message.text) || message.files?.[0]?.name || "",
         modelSelection: modelSelection(modelOf(session), instance, payload?.engine?.effort),
         ...modeSettings(mode),
         workspaceStrategy: session.worktree ? { type: "existing_worktree", worktreePath: session.worktree.path, branch: session.worktree.branch } : { type: "root" },
@@ -719,8 +746,10 @@ export async function sendDraft(nodeId: string, how: How = {}): Promise<boolean>
   if (!message) return false;
   chatStore.getState().setSending(nodeId, state);
   chatStore.getState().setFiles(nodeId, []);
-  // A chat has no hook to report what it was told: its field's words are read here.
+  // A chat has no hook to report what it was told: its field's words are read here, and its first one seeds its quick
+  // note as a terminal's first prompt does.
   heardFrom(nodeId, message.text);
+  personSaid(nodeId, message.text);
   return handOver(nodeId, message, how);
 }
 
@@ -844,4 +873,27 @@ export async function stopChat(nodeId: string) {
  */
 export async function answerChat(nodeId: string, requestId: string, decision: "accept" | "acceptForSession" | "decline", feedback?: string): Promise<boolean> {
   return command(nodeId, { type: "runtime-request.respond", requestId, decision, ...(feedback ? { feedback } : {}) });
+}
+
+/** Chat `nodeId` has an agent of its own to restart: the engine had its thread, and nothing of it works now. */
+export const restartable = (nodeId: string): boolean => chatOf(nodeId).launched && activeRun(chatOf(nodeId)) === undefined;
+
+/**
+ * Restarts chat `nodeId`'s agent, as a terminal's Restart does its CLI: the engine ends its agent's session (what a closed
+ * chat's agent is ended with, `tellToStop`), and the next message starts one anew on the same conversation. Only at rest:
+ * at work, Stop comes first. False when there was nothing to restart, or the engine refused.
+ */
+export async function restartChat(nodeId: string): Promise<boolean> {
+  const live = ready(nodeId);
+  if (!live || !restartable(nodeId)) return false;
+  const { connection, session } = live;
+  const { threadId } = session;
+  try {
+    const open = openSessions(await connection.call("orchestration.getThreadProjection", { threadId, fields: ["providerSessions"] }));
+    await Promise.all(open.map((providerSessionId) => connection.call("orchestration.dispatchCommand", { type: "provider-session.detach", commandId: crypto.randomUUID(), threadId, providerSessionId })));
+    return true;
+  } catch (error) {
+    chatStore.getState().update(nodeId, (chat) => withError(chat, messageOf(error)));
+    return false;
+  }
 }

@@ -1,0 +1,82 @@
+/**
+ * Every agent is a chat (the user, 2026-12-21): what turns the launch of a Claude agent into a chat of the engine, for
+ * every way the person starts one (the ＋ menu, the palette, a preset, a group, a copy). What stays a terminal: an
+ * install or any command, a sign-in, Claude on Ollama, and an agent on another account than the default one, since
+ * chats run on that one for now.
+ */
+import { accountsStore, loadAccounts } from "@/accounts/store";
+import type { AgentPreset } from "@/agentPresets/types";
+import { findLoadedPreset } from "@/agentPresets/store";
+import { claudeLaunchDefaults } from "@/ipc/claudeExtensions";
+import type { AgentId, Permission } from "@/ipc/pty";
+import type { ChatMode, TerminalPayload } from "@/nodes/types";
+
+/** The model a chat starts on when nothing names one: no preset's, none in the person's Claude settings. */
+export const CHAT_MODEL = "claude-sonnet-5-5";
+
+/** A terminal's permission as a chat's mode. Nothing a chat is given goes as far as full access: `work` is auto. */
+export const MODE_OF_PERMISSION = { ask: "asks", edits: "edits", work: "auto" } as const satisfies Record<Permission, ChatMode>;
+
+/** What decides whether a launch is a chat. */
+export interface ChatLaunchFacts {
+  oneShot?: boolean;
+  ollama?: unknown;
+  accountId?: string;
+  /** This launch must be a terminal: a sign-in, Remote Control asked for by name. */
+  asTerminal?: true;
+  /** Remote Control is on (a copy of a terminal that has it): it is a terminal's, chosen explicitly (the user's decision 5). */
+  remoteControl?: boolean;
+}
+
+/** Whether the person's launch of `agent` opens a chat: Claude, unless it is one of the terminals that stay (see above). */
+export function launchesChat(agent: AgentId, facts: ChatLaunchFacts): boolean {
+  return agent === "claude" && !facts.oneShot && !facts.ollama && !facts.asTerminal && !facts.remoteControl && !onOtherAccount(facts.accountId);
+}
+
+/**
+ * Whether a Claude agent of `accountId` runs on another account than the default one: its own, or the profile new
+ * agents start with (`accountsStore.active`). Read after `loadAccounts`; unread profiles count as the default.
+ */
+export function onOtherAccount(accountId?: string): boolean {
+  return Boolean(accountId || accountsStore.getState().active);
+}
+
+/** The profiles, read once, so `onOtherAccount` knows the one new agents start with. Never throws. */
+export const accountsKnown = (): Promise<void> => loadAccounts().catch(() => undefined);
+
+/**
+ * The model a chat the person starts in `cwd` runs on: the `model` of their Claude settings, as a terminal took it with
+ * no `--model`, else CHAT_MODEL.
+ */
+export async function launchModel(cwd: string): Promise<string> {
+  try {
+    return (await claudeLaunchDefaults(cwd)).model ?? CHAT_MODEL;
+  } catch {
+    return CHAT_MODEL;
+  }
+}
+
+/**
+ * `payload`, a Claude terminal's, made a new chat: its own thread, its preset's model, effort and permission (as a
+ * mode), else `model` and auto, as the person's terminals start. Its CLI's own session id and model go: the thread is
+ * the conversation, `engine.model` what it runs on. Its preset stays: its kit applies it (`engine/engine.ts`).
+ */
+export function asChat(payload: TerminalPayload, model: string, preset?: AgentPreset): TerminalPayload {
+  const chat: TerminalPayload = { ...payload, agent: "claude" };
+  delete chat.sessionId;
+  delete chat.model;
+  delete chat.permission;
+  delete chat.remoteControl;
+  delete chat.ollama;
+  const mode: ChatMode = preset?.permission ? MODE_OF_PERMISSION[preset.permission] : "auto";
+  const effort = preset?.effort ?? payload.effort;
+  delete chat.effort;
+  chat.engine = { threadId: crypto.randomUUID(), model: preset?.model || model, mode, ...(effort ? { effort } : {}) };
+  return chat;
+}
+
+/** `asChat` for a launch of the person's: the preset the payload names (`withDefaultPreset` set it), the model of their settings. */
+export async function asLaunchedChat(payload: TerminalPayload): Promise<TerminalPayload> {
+  const preset = payload.presetId ? findLoadedPreset(payload.presetId) : undefined;
+  return asChat(payload, preset?.model || (await launchModel(payload.cwd)), preset);
+}

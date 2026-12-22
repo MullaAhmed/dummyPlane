@@ -23,6 +23,8 @@ const world = vi.hoisted(() => {
     listeners: new Set<() => void>(),
     retry: vi.fn(),
     upload: vi.fn(async () => {}),
+    /** The engine connection the app's own calls go through (a tab put to sleep is closed there). */
+    calls: [] as [string, object][],
   };
 });
 
@@ -32,7 +34,7 @@ vi.mock("@/engine/link", () => ({
     get link() {
       return world.link;
     },
-    connection: null,
+    connection: { call: async (tag: string, payload: object) => void world.calls.push([tag, payload]) },
     onChange: (heard: () => void) => {
       world.listeners.add(heard);
       return () => world.listeners.delete(heard);
@@ -186,6 +188,7 @@ beforeEach(async () => {
   world.painted.length = 0;
   world.link = { phase: "connected", generation: 1 };
   world.retry.mockClear();
+  world.calls.length = 0;
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
   nodesStore.setState({ nodes: { quill: chat("Quill", "t-quill"), wren: chat("Wren", "t-wren") } });
@@ -357,6 +360,73 @@ describe("the person's hand", () => {
   });
 });
 
+describe("a moving page left unseen", () => {
+  const frames = (count: number) =>
+    act(async () => {
+      for (let i = 0; i < count; i += 1) picture().events.onFrame(new ArrayBuffer(1));
+    });
+
+  it("sleeps 30 s after it went out of sight, shows as asleep, and opens again where it was when looked at", async () => {
+    vi.useFakeTimers();
+    try {
+      await shown("you", [tab("a", "http://localhost:4291/moving", { viewport: { _tag: "freeform", width: 1470, height: 956 }, profileId: "work" })]);
+      await frames(5);
+      await draw("quill", false);
+      await act(async () => void vi.advanceTimersByTime(29_000));
+      expect(world.calls).toEqual([]);
+      await act(async () => void vi.advanceTimersByTime(1_000));
+      expect(world.calls).toEqual([["preview.close", { threadId: "t-quill", tabId: "a" }]]);
+      // The engine says it closed: the tab stays in the strip, asleep.
+      await tell([]);
+      expect($("[data-tab-sleeping]")).not.toBeNull();
+      expect($("[data-tab-asleep]").textContent).toContain("Asleep");
+      expect(text()).toContain("Title a");
+      await draw("quill", true);
+      expect(world.opened).toEqual([{ threadId: "t-quill", url: "http://localhost:4291/moving", viewport: { _tag: "freeform", width: 1470, height: 956 }, profileId: "work" }]);
+      expect($("[data-tab-sleeping]")).toBeNull();
+      expect(picture().target.tabId).toBe("new1");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves awake a page the person typed into, and one an agent drives", async () => {
+    vi.useFakeTimers();
+    try {
+      await shown();
+      await frames(5);
+      await press($("[data-page-keys]"), "keydown", { key: "a", code: "KeyA", keyCode: 65 });
+      await draw("quill", false);
+      await act(async () => void vi.advanceTimersByTime(120_000));
+      await draw("quill", true);
+      await control("agent");
+      await frames(5);
+      await draw("quill", false);
+      await act(async () => void vi.advanceTimersByTime(120_000));
+      expect(world.calls).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves a still page and an agent's tab awake", async () => {
+    vi.useFakeTimers();
+    try {
+      await shown("you", [tab("a"), tab("b", "https://example.com/agent", { automationOwner: "agent-1" })]);
+      await draw("quill", false);
+      await act(async () => void vi.advanceTimersByTime(120_000));
+      await act(async () => void button("Title b").click());
+      await draw("quill", true);
+      await frames(5);
+      await draw("quill", false);
+      await act(async () => void vi.advanceTimersByTime(120_000));
+      expect(world.calls).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("out of sight", () => {
   it("lets the tab go and takes no frames, then takes it up again", async () => {
     await shown();
@@ -389,14 +459,18 @@ describe("the size of picture asked for", () => {
       const changes = new Set<() => void>();
       vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: true, addEventListener: (_: string, heard: () => void) => changes.add(heard), removeEventListener: (_: string, heard: () => void) => changes.delete(heard) }) as unknown as MediaQueryList);
       await shown();
+      // A page larger than its place: drawn at 800 × 600, half the size it has.
+      await act(async () => picture().events.onViewport({ width: 1600, height: 1200 }));
       await act(async () => void vi.advanceTimersByTime(400));
+      // Twice what is drawn, so that the half the engine sends while the page moves is what is drawn.
+      expect(picture().caps.at(-1)).toEqual([1600, 1216]);
       const before = picture().caps.length;
       vi.stubGlobal("devicePixelRatio", 2);
       await act(async () => changes.forEach((heard) => heard()));
       await act(async () => void vi.advanceTimersByTime(400));
       expect(picture().caps).toHaveLength(before + 1);
-      // Twice the 400 × 300 it is drawn at, and no more than the engine renders that page at.
-      expect(picture().caps.at(-1)).toEqual([800, 600]);
+      // Drawn at all the engine renders (3200 × 2400): twice that, so that no frame is ever shrunk.
+      expect(picture().caps.at(-1)).toEqual([6400, 4800]);
     } finally {
       vi.unstubAllGlobals();
       vi.useRealTimers();

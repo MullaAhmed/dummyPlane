@@ -21,6 +21,9 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { labelOf, sectionOf, type CommandContext } from "../command";
 import { pendingUiRequest } from "../uiRequests";
 import { reviewStore } from "@/review/reviewStore";
+import { restartChat, sendChat, stopChat } from "@/engine/chatSession";
+import { chatStore } from "@/engine/chatStore";
+import { applyItem, emptyChat } from "@/engine/reducer";
 import { CURRENT } from "./current";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -46,6 +49,7 @@ vi.mock("@/nodes/terminal/registry", () => ({
   pasteImageIntoTerminal: vi.fn((_id: string, data: DataTransfer) => data.getData("text/plain") === "" && data.types.includes("Files")),
 }));
 vi.mock("@/nodes/terminal/minimize", () => ({ minimizeTerminal: vi.fn(() => true), expandTerminal: vi.fn(() => true) }));
+vi.mock("@/engine/chatSession", () => ({ restartable: vi.fn(() => true), restartChat: vi.fn(() => Promise.resolve(true)), sendChat: vi.fn(() => Promise.resolve(true)), stopChat: vi.fn(() => Promise.resolve()) }));
 /** What the clipboard holds in a test: "echo hi" unless a test puts an image there. */
 let clipboard: { text: string; image: boolean } = { text: "echo hi", image: false };
 vi.mock("@/radial/bridges", () => ({
@@ -89,11 +93,15 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
     expect(CURRENT.map((c) => labelOf(c, ctx("batman")))).toEqual([
       "Rename",
       "Duplicate",
+      "Continue as chat",
       "Review changes",
       "Restart",
       "Resume the session",
       "New session",
       "Latest in the folder",
+      "Restart the chat",
+      "Compact the conversation",
+      "Stop its work",
       "Default model at next start",
       "Stop the process",
       "Pause",
@@ -130,6 +138,7 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
     expect(ids(ctx("batman"))).toEqual([
       "terminal.rename",
       "terminal.duplicate",
+      "terminal.continueAsChat",
       "terminal.review",
       "terminal.relaunch",
       "terminal.resumeSession",
@@ -415,5 +424,50 @@ describe("Minimize / Expand", () => {
     await find("terminal.expand").run(ctx("cyborg"));
     expect(expandTerminal).toHaveBeenCalledWith("cyborg");
     expect(showNode).toHaveBeenCalledWith("cyborg");
+  });
+});
+
+describe("a chat run by the engine (its agent is the engine's, it has no process)", () => {
+  const chat = (launched: boolean): TerminalPayload => ({ title: "Flash", name: "Flash", agent: "claude", cwd: "C:/code", shell: "default", command: "", sessionId: "s2", engine: { threadId: "t-flash", model: "claude-opus-5-5", ...(launched ? { launched: true as const } : {}) } });
+  const at = (status: string) => ({ kind: "event", sequence: 1, event: { type: "run.updated", runId: "run-1", payload: { id: "run-1", ordinal: 1, status, begun: true } } });
+
+  beforeAll(async () => {
+    await nodesStore.getState().create("flash", { workspaceId: "w1", kind: "terminal", payload: chat(true) });
+    await nodesStore.getState().create("flash-new", { workspaceId: "w1", kind: "terminal", payload: chat(false) });
+  });
+
+  it("offers its own Restart and /compact, never a process's restart, resume, model reset, copy or paste", () => {
+    const offered = ids(ctx("flash"));
+    expect(offered).toEqual(expect.arrayContaining(["chat.restart", "chat.compact", "terminal.duplicate", "terminal.note", "terminal.copyLink", "terminal.close"]));
+    for (const id of ["terminal.relaunch", "terminal.resumeSession", "terminal.newSession", "terminal.continueLatest", "terminal.modelDefault", "terminal.stop", "terminal.minimize", "terminal.copy", "terminal.paste", "terminal.addToChat", "chat.stop"]) {
+      expect(offered, id).not.toContain(id);
+    }
+    // A terminal has none of a chat's.
+    expect(ids(ctx("batman")).filter((id) => id.startsWith("chat."))).toEqual([]);
+  });
+
+  it("has nothing to restart or compact before the engine had its thread", () => {
+    expect(ids(ctx("flash-new"))).not.toContain("chat.restart");
+    expect(ids(ctx("flash-new"))).not.toContain("chat.compact");
+  });
+
+  it("restarts its agent, and sends /compact as the person's message", async () => {
+    await find("chat.restart").run(ctx("flash"));
+    expect(restartChat).toHaveBeenCalledWith("flash");
+    await find("chat.compact").run(ctx("flash"));
+    expect(sendChat).toHaveBeenCalledWith("flash", "/compact");
+  });
+
+  it("while its agent works: Stop instead, and Restart and /compact say why they wait", async () => {
+    chatStore.getState().update("flash", () => [at("running")].reduce(applyItem, emptyChat));
+    try {
+      expect(ids(ctx("flash"))).toContain("chat.stop");
+      expect(find("chat.restart").disabled?.(ctx("flash"))).toBe("it is at work: stop it first");
+      expect(find("chat.compact").disabled?.(ctx("flash"))).toBe("it is at work: stop it first");
+      await find("chat.stop").run(ctx("flash"));
+      expect(stopChat).toHaveBeenCalledWith("flash");
+    } finally {
+      chatStore.getState().update("flash", () => emptyChat);
+    }
   });
 });

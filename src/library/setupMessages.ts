@@ -22,6 +22,9 @@ const KIND: Record<SetupWhat, [one: string, many: string]> = {
   workflow: ["workflow", "workflows"],
 };
 
+/** Its words; a kind the app does not know yet is still named. */
+const kindOf = (what: SetupWhat): [one: string, many: string] => KIND[what] ?? ["thing", "things"];
+
 /** What a looser mode lets through, as it is for the person. */
 const MODE: Record<string, string> = {
   acceptEdits: "Agents here would change files without asking",
@@ -34,6 +37,15 @@ const MODE: Record<string, string> = {
  */
 const MUTES = /^(allowedHttpHookUrls|httpHookAllowedEnvVars|sandbox\.network|T3CODE_.+)$/i;
 
+const named = ({ what, name }: Pick<SetupWaits, "what" | "name">): string => (what === "mode" ? (MODE[name] ?? "Agents here would no longer ask") : name);
+
+const note = ({ what, name }: Pick<SetupWaits, "what" | "name">): string =>
+  (what === "setting" || what === "variable") && MUTES.test(name)
+    ? "It can switch off dummyPlane's check before deletes"
+    : what === "code"
+      ? "It is code of this project that can answer dummyPlane's questions for you"
+      : "";
+
 /** The words of the question at a start, and of what waits in the Library (docs/design/library.md, "When you are asked"). */
 export const setupMessages = defineMessages({
   /** `known`: something of the project's setup was approved before. */
@@ -45,10 +57,23 @@ export const setupMessages = defineMessages({
   needsAnswer: (program: string) => `These files come with the project. ${program} cannot start without them, so read them, then approve or cancel.`,
   runs: "Runs programs or gives rights",
   texts: "Text agents follow",
-  kind: (what: SetupWhat, count = 1) => `${count} ${KIND[what][count === 1 ? 0 : 1]}`,
+  kind: (what: SetupWhat, count = 1) => `${count} ${kindOf(what)[count === 1 ? 0 : 1]}`,
+  /** Over the things of one kind, beside their count. */
+  group: (what: SetupWhat, count: number) => cap(kindOf(what)[count === 1 ? 0 : 1]),
+  /** The counts by kind, over the list: its name for a screen reader. */
+  summary: "What waits, by kind",
   /** One line: what it is, and whether it is new. */
-  line: ({ what, name, change }: Pick<SetupWaits, "what" | "name" | "change">): string =>
-    what === "mode" ? (MODE[name] ?? "Agents here would no longer ask") : `${cap(KIND[what][0])} ${name} ${change === "new" ? "is new" : "changed"}${(what === "setting" || what === "variable") && MUTES.test(name) ? ". It can switch off dummyPlane's check before deletes" : what === "code" ? ". It is code of this project that can answer dummyPlane's questions for you" : ""}`,
+  line: (one: Pick<SetupWaits, "what" | "name" | "change">): string => {
+    if (one.what === "mode") return named(one);
+    const said = note(one);
+    return `${cap(kindOf(one.what)[0])} ${one.name} ${one.change === "new" ? "is new" : "changed"}${said ? `. ${said}` : ""}`;
+  },
+  /** A row under its kind: its name, or what a mode lets through. */
+  named,
+  /** What a row must say of what it can do, beside its name; none for most. */
+  note,
+  /** Beside a name, when the list holds things that changed: whether this one is new or changed. */
+  tag: (change: SetupWaits["change"]) => (change === "new" ? "New" : "Changed"),
   origin: ({ commit, uncommitted }: SetupOrigin): string => {
     const from = commit ? `From commit ${commit.hash}, "${commit.subject}", by ${commit.author}. ` : "";
     return `${from}${uncommitted > 0 ? `${plural(uncommitted, "file is", "files are")} not committed.` : ""}`.trim();

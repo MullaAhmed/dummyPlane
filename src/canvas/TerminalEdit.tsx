@@ -62,6 +62,14 @@ import { keepCanvasFocus } from "./PanelAction";
 import { SwitchRow } from "./SwitchRow";
 import { useFolderMove, useLaunchRestartPending, useStartedLaunch, type FolderMove } from "./startedLaunch";
 import { useAgentModels, type ModelsRead } from "./useAgentModels";
+import { chatMessages } from "@/chat/messages";
+import { modesShown } from "@/chat/useChatShown";
+import { setChatEffort, setChatModel } from "@/engine/chatCommands";
+import { chatModeOf } from "@/engine/chatMode";
+import { setChatMode } from "@/engine/chatModePicker";
+import { shellStore } from "@/engine/roster";
+import type { ChatMode } from "@/nodes/types";
+import { useStore } from "zustand";
 
 /** The node alone on the selection, if the selection is exactly one terminal or one Fleet: the nodes that have an edit panel. */
 export function selectedEditId(selectedIds: readonly string[], nodes: Record<string, NodeRecord>): string | null {
@@ -247,8 +255,11 @@ function General({
   const claude = session?.agent === "claude";
   const agent = session?.agent;
   const cli = agent ? AGENTS[agent].label : "";
+  // A chat run by the engine (`@/engine`): its model, effort and permissions are its thread's, sent to the engine; nothing
+  // of a process (Remote Control, account, shell, a move to another folder) is its.
+  const chat = session?.engine !== undefined;
   /** A row shows where its CLI's cell is built (the capability table): never one it would ignore. */
-  const takes = (setting: "model" | "effort" | "permission") => agent !== undefined && takesSetting(agent, setting);
+  const takes = (setting: "model" | "effort" | "permission") => !chat && agent !== undefined && takesSetting(agent, setting);
   // The repo's presets, the choices of the Preset row: read for a Claude terminal a preset may apply to.
   const takesPresets = agent !== undefined && hasPresets(agent);
   const repo = useRepoPresets(nodeId, takesPresets && !fleet && !session?.role && !session?.extras);
@@ -265,7 +276,7 @@ function General({
   // Under the folder: why it is fixed, and while Claude runs in another one (started by hand after a `cd`), which:
   // the lists follow it, the next launch doesn't, unless that folder is made the terminal's (a folder that is fixed
   // stays). Not the folder it was moved from: the notice above says that one.
-  const fixedFolder = lock && (lock === "fleet" ? t.folderFleet : t.folderMission);
+  const fixedFolder = chat ? t.folderChat : lock && (lock === "fleet" ? t.folderFleet : t.folderMission);
   const otherFolder = liveFolder && !(folderMove && sameFolder(liveFolder, folderMove.from)) ? liveFolder : null;
   const folderNote = (fixedFolder || otherFolder) && (
     <>
@@ -356,7 +367,7 @@ function General({
             <CommandIconButton id={fleet ? "fleet.remove" : "terminal.close"} ctx={commandContext} onMouseDown={keepCanvasFocus} />
           </div>
         </Row>
-        {claude && <RemoteRow nodeId={nodeId} wanted={session.remoteControl === true} running={running} />}
+        {claude && !chat && <RemoteRow nodeId={nodeId} wanted={session.remoteControl === true} running={running} />}
         {!fleet && session && offersAutonomy(session) && <AutonomousRow nodeId={nodeId} on={session.autonomous === true} />}
         {!fleet && session && offersManager(session) && <ManagerRow nodeId={nodeId} on={session.coordinator === true} />}
         {/* The model router is not here: a Fleet's is its mission panel's labelled row, a terminal's is in its foot, beside Link. */}
@@ -385,6 +396,7 @@ function General({
                 )}
               </Row>
             )}
+            {chat && <ChatRuns nodeId={nodeId} session={session} />}
             {agent && takes("effort") && (
               <EffortRow nodeId={nodeId} session={session} running={running} pending={restartPending} preset={preset} defaults={defaults} models={listsModels ? models : null} onChange={(effort) => setLaunch({ effort })} />
             )}
@@ -411,7 +423,7 @@ function General({
                 />
               </Row>
             )}
-            {claude && !fleet && profiles.length > 0 && (
+            {claude && !fleet && !chat && profiles.length > 0 && (
               <Row label={t.account} htmlFor={ids.account}>
                 <AccountSelect id={ids.account} value={account} disabled={lock === "mission"} onChange={setAccount} />
               </Row>
@@ -420,11 +432,13 @@ function General({
             {session.extras && <PickedRow extras={session.extras} />}
             <Row label={t.folder} note={folderNote}>
               {folderMove && <FolderMoveNotice move={folderMove} onRestart={restart} />}
-              <FolderField nodeId={nodeId} session={session} lock={lock} />
+              {chat ? <FolderPath cwd={session.cwd} /> : <FolderField nodeId={nodeId} session={session} lock={lock} />}
             </Row>
-            <Row label={t.shell} htmlFor={ids.shell}>
-              <ShellSelect id={ids.shell} value={session.shell} shells={shellsFor(session.agent, shells)} onChange={(shell) => setLaunch({ shell })} />
-            </Row>
+            {!chat && (
+              <Row label={t.shell} htmlFor={ids.shell}>
+                <ShellSelect id={ids.shell} value={session.shell} shells={shellsFor(session.agent, shells)} onChange={(shell) => setLaunch({ shell })} />
+              </Row>
+            )}
             {session.agent === "custom" && (
               <Row label={t.command} htmlFor={ids.command}>
                 <Input
@@ -443,7 +457,7 @@ function General({
         </div>
       )}
       {/* The other launch settings' offer; a move's is the Folder row's, which restarts with them all. */}
-      {restartPending && !folderMove && (
+      {restartPending && !folderMove && !chat && (
         <div className="flex items-center justify-between gap-3 border-t border-dp-line pt-3">
           <p data-restart-line className="min-w-0 py-1.5 text-xs leading-4 break-words text-dp-text">{restartLine}</p>
           <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={() => restartNow(nodeId)} className={SIDE_BUTTON}>
@@ -453,10 +467,61 @@ function General({
         </div>
       )}
       {/* What its CLI does not do, one fold at the panel's end: a Fleet's panel is its mission's, not the CLI's. */}
-      {session && !fleet && <NotOnFold agent={session.agent} />}
+      {session && !fleet && !chat && <NotOnFold agent={session.agent} />}
     </div>
   );
 }
+
+/**
+ * What a chat runs with, its engine's: its model and effort, from its next turn on, and its permissions (the chat's mode,
+ * the composer's own: a stricter one counts at once, a looser one waits for its next turn). Each is sent to the engine as
+ * the chat's own pickers send it (`@/engine/chatCommands`, `@/engine/chatModePicker`).
+ */
+function ChatRuns({ nodeId, session }: { nodeId: string; session: TerminalPayload }) {
+  const t = useMessages(canvasMessages).selection;
+  const m = useMessages(chatMessages).mode;
+  const ids = { model: useId(), mode: useId() };
+  // The mode the engine has for it, read again with its thread (the chat's own card reads it so).
+  const threadMode = useStore(shellStore, () => chatModeOf(nodeId));
+  const engine = session.engine;
+  if (!engine) return null;
+  const { mode, nextMode } = modesShown(threadMode, engine.next);
+  const known = MODEL_CHOICES.some((choice) => choice.model === engine.model);
+  const models = known ? MODEL_CHOICES : [{ model: engine.model, modelLabel: modelLabel(engine.model) }, ...MODEL_CHOICES];
+  const levels = effortLevelsShown(null, engine.model, false);
+  const effort = levels.find((level) => level === engine.effort);
+  const failed = (text: string) => (done: boolean) => void (done || toastError(text));
+  return (
+    <>
+      <Row label={t.model} htmlFor={ids.model}>
+        <Choice
+          id={ids.model}
+          label={t.model}
+          value={engine.model}
+          options={models.map((choice) => ({ value: choice.model, label: choice.modelLabel }))}
+          onChange={(model) => void setChatModel(nodeId, model).then(failed(t.chatModelFailed))}
+        />
+      </Row>
+      <Row label={t.effort} note={!effort && <span data-effort-own="unknown">{t.effortAutoHint}</span>}>
+        <EffortSlider key={nodeId} levels={levels} value={effort} onChange={(level) => void setChatEffort(nodeId, level).then(failed(t.chatModelFailed))} />
+      </Row>
+      <Row label={t.permission} htmlFor={ids.mode} note={nextMode ? m.then(m.names[mode], m.names[nextMode]) : m.does[mode].join(". ")}>
+        <Choice
+          id={ids.mode}
+          label={t.permission}
+          value={nextMode ?? mode}
+          options={CHAT_MODES.map((one) => ({ value: one, label: m.names[one] }))}
+          onChange={(next) =>
+            void setChatMode(nodeId, next as ChatMode).then(failed(m.failed), (error: unknown) => toastError(m.failed, { error }))
+          }
+        />
+      </Row>
+    </>
+  );
+}
+
+/** A chat's modes, from the loosest, as its composer lists them. */
+const CHAT_MODES: readonly ChatMode[] = ["auto", "edits", "asks", "plan"];
 
 /**
  * The agent preset the terminal starts from (Settings, Agent presets): its name, or "Preset deleted" when its repo no

@@ -1,3 +1,4 @@
+import { accountsKnown, asLaunchedChat, launchesChat } from "@/engine/launchChat";
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { revealNode } from "@/canvas/arrive";
@@ -138,6 +139,18 @@ function joinGroup(elements: readonly ExcalidrawElement[], element: ExcalidrawEl
   ];
 }
 
+/**
+ * The copy of agent `sourceId`'s payload `source`, named `name`: a chat's in the mode it runs in; a Claude terminal's is
+ * a new chat too, as every agent the person starts (Batman, 2026-12-21; `@/engine/launchChat`), but those that stay
+ * terminals (another account, Ollama). Any other CLI's is that CLI's terminal.
+ */
+async function agentCopyOf(source: TerminalPayload, name: string, sourceId: string): Promise<TerminalPayload> {
+  const copy = cloneTerminalPayload(source, name, source.engine ? (nextChatModeOf(sourceId) ?? chatModeOf(sourceId)) : undefined);
+  if (copy.engine || copy.agent !== "claude") return copy;
+  await accountsKnown();
+  return launchesChat(copy.agent, copy) ? asLaunchedChat(copy) : copy;
+}
+
 /** "Duplicate" of the header: a copy of the agent to the right of the node, or in its group's grid. */
 export async function duplicateTerminal(workspaceId: string, nodeId: string) {
   const element = canvasStore.getState().api?.getSceneElements().find((e) => e.id === nodeId);
@@ -149,9 +162,10 @@ export async function duplicateTerminal(workspaceId: string, nodeId: string) {
   const center = { x: element.x + element.width * 1.5 + NODE_GAP, y: element.y + element.height / 2 };
   const name = await nameForNewAgent(workspaceId, group?.group.pantheon);
   // A copy the user asked for: its first question (trust this folder?) is theirs, and waits as any question does.
-  const added = await addTerminal(workspaceId, cloneTerminalPayload(source, name, source.engine ? (nextChatModeOf(nodeId) ?? chatModeOf(nodeId)) : undefined), center, group?.id ?? null);
+  const copy = await agentCopyOf(source, name, nodeId);
+  const added = await addTerminal(workspaceId, copy, center, group?.id ?? null);
   // A chat has no CLI screen whose first question there is to watch.
-  if (!source.engine) watchLaunched([added]);
+  if (!copy.engine) watchLaunched([added]);
 }
 
 /**
@@ -210,12 +224,13 @@ export async function adoptCopies(workspaceId: string, copies: readonly { id: st
       refused.add(id);
       continue;
     }
-    // Called before the copy's node row exists, so the registry's own chat guard cannot see it: read the source's payload here.
-    if (!source.payload.engine) markForAutostart(id);
     const frameId = api.getSceneElementsIncludingDeleted().find((e) => e.id === id)?.frameId;
     const group = canvasStore.getState().frames.find((f) => f.id === frameId);
     const name = await nameForNewAgent(workspaceId, (frameId ? pantheons.get(frameId) : undefined) ?? group?.group?.pantheon);
-    await nodesStore.getState().create(id, { workspaceId, kind: "terminal", payload: cloneTerminalPayload(source.payload, name, source.payload.engine ? (nextChatModeOf(sourceId) ?? chatModeOf(sourceId)) : undefined) });
+    const copy = await agentCopyOf(source.payload, name, sourceId);
+    // Called before the copy's node row exists, so the registry's own chat guard cannot see it: read the copy's payload here.
+    if (!copy.engine) markForAutostart(id);
+    await nodesStore.getState().create(id, { workspaceId, kind: "terminal", payload: copy });
   }
   if (refused.size) removeNodes([...refused]);
   const ids = new Set(copies.map((copy) => copy.id).filter((id) => !refused.has(id)));

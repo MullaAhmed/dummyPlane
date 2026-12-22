@@ -54,6 +54,7 @@ describe("Agents", () => {
       "Fleet",
       "Kanban",
       "Chat",
+      "Open a conversation…",
       "Pause all",
       "Resume all",
     ]);

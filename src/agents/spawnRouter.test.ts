@@ -11,11 +11,13 @@ import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { ptySendText } from "@/ipc/pty";
+import { sendChatLine } from "@/engine/chatSession";
 import { spawnAgent } from "./spawn";
 import { readWorkKind, routineLevel } from "./spawnModel";
 import { addTerminal } from "./terminals";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 
+vi.mock("@/engine/chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatSession")>()), sendChatLine: vi.fn(() => Promise.resolve()) }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/ipc/pty", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/ipc/pty")>()),
@@ -60,7 +62,8 @@ const NO_EXTRAS = { skills: [], mcp_servers: [], plugins: [] };
 
 /** The model the last sub-agent was opened with: what its `claude --model` gets. */
 const lastPayload = () => vi.mocked(addTerminal).mock.lastCall![1];
-const lastModel = () => lastPayload().model;
+/** A Claude sub-agent is a chat: its model is its chat's (`engine.model`); another CLI's terminal keeps `model`. */
+const lastModel = () => lastPayload().engine?.model ?? lastPayload().model;
 
 let created = 0;
 
@@ -124,7 +127,7 @@ describe("spawn_agent with the model router", () => {
     scene = [];
     await addAgent();
     await spawnAgent("batman", { task: "Write the tests" });
-    expect(lastModel()).toBeUndefined();
+    expect(lastModel()).toBe("claude-sonnet-5-5"); // A terminal's sub-agent is a chat: no model routed, it runs on the person's settings model, Sonnet 5.5 here.
   });
 
   it("never gives a Codex sub-agent a Claude model", async () => {
@@ -160,10 +163,10 @@ describe("spawn_agent with the model router", () => {
  * decide, and to hand that routine work down.
  */
 describe("routine work and the costly levels", () => {
-  /** The text typed into the last sub-agent opened. */
+  /** The text typed into the last sub-agent opened: a Fleet's terminal, or an agent's chat (its first message). */
   const typed = async () => {
-    await vi.waitFor(() => expect(ptySendText).toHaveBeenCalled());
-    return vi.mocked(ptySendText).mock.lastCall![1];
+    await vi.waitFor(() => expect(vi.mocked(ptySendText).mock.calls.length + vi.mocked(sendChatLine).mock.calls.length).toBeGreaterThan(0));
+    return (vi.mocked(sendChatLine).mock.lastCall ?? vi.mocked(ptySendText).mock.lastCall)![1];
   };
   const REPORT_LINE = "\n\nWhen you are done, commit if you changed files, then call report (summary, status): Batman reads it.";
 
@@ -253,6 +256,7 @@ describe("routine work and the costly levels", () => {
     expect(lastPayload().task).toBe(task);
 
     vi.mocked(ptySendText).mockClear();
+    vi.mocked(sendChatLine).mockClear();
     await spawnAgent("batman", { task: "Hardest", niveau: "extreme" });
     expect(await typed()).toContain("You run on Fable 5.2, the model router's extreme level");
   });
@@ -261,11 +265,13 @@ describe("routine work and the costly levels", () => {
     await addAgent(true);
     for (const [task, niveau] of [["Fix the typo", "faible"], ["Fix the bug", "moyen"], ["Write the parser", "eleve"]] as const) {
       vi.mocked(ptySendText).mockClear();
+    vi.mocked(sendChatLine).mockClear();
       await spawnAgent("batman", { task, niveau, kind: task === "Write the parser" ? "write" : undefined });
       expect(await typed()).toBe(`[dummyPlane · sub-agent of Batman] ${task}${REPORT_LINE}`);
     }
     // A manager's own brief already hands everything down.
     vi.mocked(ptySendText).mockClear();
+    vi.mocked(sendChatLine).mockClear();
     await spawnAgent("batman", { task: "Fix the five bugs", niveau: "eleve", role: "manager" });
     const manager = await typed();
     expect(manager).toContain("You are a manager");
@@ -276,6 +282,7 @@ describe("routine work and the costly levels", () => {
     scene = [];
     await addAgent();
     vi.mocked(ptySendText).mockClear();
+    vi.mocked(sendChatLine).mockClear();
     await spawnAgent("batman", { task: "Redesign it", niveau: "eleve" });
     expect(await typed()).toBe(`[dummyPlane · sub-agent of Batman] Redesign it${REPORT_LINE}`);
   });
@@ -285,6 +292,7 @@ describe("routine work and the costly levels", () => {
     // Batman is a top agent: its sub-agents go 3 levels below it, and only the third can open none.
     for (const [parent, level] of [["batman", 1], ["child1", 2], ["child2", 3]] as const) {
       vi.mocked(ptySendText).mockClear();
+    vi.mocked(sendChatLine).mockClear();
       expect((await spawnAgent(parent, { task: `Level ${level}`, niveau: "eleve" })).error).toBeUndefined();
       const text = await typed();
       if (level < 3) expect(text).toContain("You run on Opus 5.5");

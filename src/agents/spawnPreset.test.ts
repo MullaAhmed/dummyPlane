@@ -21,6 +21,7 @@ import { addTerminal } from "./terminals";
  * model rules, a manager's refusal, the description with and without presets, and what a preset sub-agent's payload holds.
  */
 
+vi.mock("@/engine/chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatSession")>()), sendChatLine: vi.fn(() => Promise.resolve()) }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/ipc/pty", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/ipc/pty")>()),
@@ -260,8 +261,8 @@ describe("a sub-agent opened with a preset", () => {
     scene = [];
     await addAgent("batman", { permission: "ask" });
     await spawn({ preset: "Lean" });
-    expect(opened().permission).toBe("ask");
-    expect(buildSpawnSpec(opened(), "new", LEAN).claude?.permission).toBe("ask");
+    // A Claude sub-agent is a chat: its parent's permission is its mode.
+    expect(opened().engine?.mode).toBe("asks");
   });
 
   it("is opened for a Fleet's ad-hoc work as for an agent's", async () => {
@@ -344,8 +345,14 @@ describe("what a sub-agent inherits is its parent's effective permission", () =>
   const REVIEWER = preset("Frontend reviewer", { permission: "work" });
   const EDITOR = preset("Editor", { permission: "edits" });
   const night = (permission: Mission["permission"]): Mission => ({ ...NEW_MISSION, state: "en_cours", overnight: true, budgetMin: 480, permission });
-  /** The permission a launch of this sub-agent's payload reads: none of a preset's, a plain sub-agent has no preset. */
-  const launched = (index: number) => buildSpawnSpec(vi.mocked(addTerminal).mock.calls[index][1], "new").claude?.permission;
+  /**
+   * The permission a launch of this sub-agent's payload reads: none of a preset's, a plain sub-agent has no preset. A
+   * Claude sub-agent of an agent is a chat: its mode, as the permission it stands for (asks, edits, auto as work).
+   */
+  const launched = (index: number) => {
+    const payload = vi.mocked(addTerminal).mock.calls[index][1];
+    return payload.engine ? ({ asks: "ask", edits: "edits", auto: "work", plan: "plan" } as const)[payload.engine.mode ?? "asks"] : buildSpawnSpec(payload, "new").claude?.permission;
+  };
   const plain = (nodeId: string) => spawn({ ...NONE }, nodeId);
 
   it("night Fleet (work) -> a preset child whose preset sets work -> a plain grandchild: work, and the night's push block with it", async () => {
@@ -365,7 +372,8 @@ describe("what a sub-agent inherits is its parent's effective permission", () =>
     scene = [];
     await addAgent("batman", { permission: "ask" });
     await spawn({ preset: "Frontend reviewer" });
-    expect(buildSpawnSpec(vi.mocked(addTerminal).mock.calls[0][1], "new", REVIEWER).claude?.permission).toBe("work");
+    // Its preset's work wins over its parent's ask, as for a terminal: it is a chat in auto.
+    expect(launched(0)).toBe("work");
     await plain("child1");
     expect(launched(1)).toBe("work");
   });
@@ -450,7 +458,8 @@ describe("the launch of a sub-agent opened with a preset", () => {
     await spawn({ preset: "Lean", level: "low" });
     const spec = buildSpawnSpec(opened(), "new", LEAN);
     expect(spec.claude?.preset).toBeDefined();
-    expect(spec.claude?.model).toBe("claude-haiku-5-5");
+    // A chat: the router's model is its chat's.
+    expect(opened().engine?.model ?? spec.claude?.model).toBe("claude-haiku-5-5");
     expect(spec.claude?.extras).toBeUndefined();
   });
 
@@ -490,7 +499,7 @@ describe("a preset's model and the model router", () => {
     repoHas([LEAN]);
     const result = await spawn({ preset: "Lean", level: "low" });
     expect(result.isError).toBeUndefined();
-    expect(opened().model).toBe("claude-haiku-5-5");
+    expect(opened().engine?.model ?? opened().model).toBe("claude-haiku-5-5");
     expect(opened().presetId).toBe(LEAN.id);
     expect(result.content[0].text).toContain("the model router's low level");
     expect(result.content[0].text).toContain("It starts from the preset Lean.");
@@ -501,7 +510,7 @@ describe("a preset's model and the model router", () => {
     repoHas([LEAN]);
     const result = await spawn({ preset: "Lean" });
     expect(result.isError).toBeUndefined();
-    expect(opened().model).toBe("claude-sonnet-5-5");
+    expect(opened().engine?.model ?? opened().model).toBe("claude-sonnet-5-5");
   });
 });
 
@@ -524,22 +533,23 @@ describe("a manager keeps its own setup", () => {
 
   it("opens with the lists, no preset on its payload, and its brief tells it its own sub-agents may take presets", async () => {
     repoHas([FRONTEND], FRONTEND);
-    const { ptySendText } = await import("@/ipc/pty");
+    // A manager sub-agent of an agent is a chat: its brief is its first message.
+    const { sendChatLine } = await import("@/engine/chatSession");
     const result = await spawn({ role: "manager", ...NONE });
     expect(result.isError).toBeUndefined();
     expect(opened().presetId).toBeUndefined();
     expect(opened().coordinator).toBe(true);
     expect(opened().extras).toEqual({ skills: [], mcpServers: [], plugins: [] });
-    await vi.waitFor(() => expect(ptySendText).toHaveBeenCalled());
-    const brief = vi.mocked(ptySendText).mock.calls[0][1];
+    await vi.waitFor(() => expect(sendChatLine).toHaveBeenCalled());
+    const brief = vi.mocked(sendChatLine).mock.calls[0][1];
     expect(brief).toContain("a preset from spawn_agent's description or, when none fits, skills, mcp_servers and plugins");
   });
 
   it("keeps its brief as before in a repo with no presets", async () => {
-    const { ptySendText } = await import("@/ipc/pty");
+    const { sendChatLine } = await import("@/engine/chatSession");
     await spawn({ role: "manager", ...NONE });
-    await vi.waitFor(() => expect(ptySendText).toHaveBeenCalled());
-    const brief = vi.mocked(ptySendText).mock.calls[0][1];
+    await vi.waitFor(() => expect(sendChatLine).toHaveBeenCalled());
+    const brief = vi.mocked(sendChatLine).mock.calls[0][1];
     expect(brief).toContain("and skills, mcp_servers and plugins: only what that card's work needs, [] for a kind it needs none of; installed_extras lists the names), as many at once");
     expect(brief).not.toContain("preset");
   });

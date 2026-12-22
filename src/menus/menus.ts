@@ -122,7 +122,7 @@ export function menuDef(id: MenuId): MenuDef {
         ...none,
         sections: [
           { id: "node", keys: ["terminal.review", "terminal.minimize", "terminal.duplicate", "terminal.note", "terminal.copyLink", "terminal.leaveGroup"] },
-          { id: "restart", keys: ["terminal.restart", "router.follow"] },
+          { id: "restart", keys: ["terminal.restart", "terminal.continueAsChat", "router.follow"] },
           { id: "model", keys: ["terminal.model"] },
           { id: "danger", keys: ["terminal.stop"] },
         ],
@@ -163,7 +163,7 @@ export function menuDef(id: MenuId): MenuDef {
         sections: [
           { id: "agents", keys: [...addAgentKeys(), "agent.manager", "agent.install"] },
           { id: "terminals", keys: ["agent.launch.shell"] },
-          { id: "boards", keys: ["agent.fleet", "studio.kanban", "studio.chat"] },
+          { id: "boards", keys: ["agent.fleet", "studio.kanban", "studio.chat", "studio.openConversation"] },
           { id: "files", keys: ["studio.markdown"] },
         ],
         locks: lock("agent.install"),

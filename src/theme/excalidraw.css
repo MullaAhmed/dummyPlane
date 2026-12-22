@@ -167,6 +167,18 @@
   initial-value: 0px;
 }
 
+/* A chat's fields on the canvas. Excalidraw's unlayered `.excalidraw textarea` and `input[type=text]` rules beat
+   every utility (a second box inside the composer's, no wrapping), so reverting to the layer below hands the fields
+   back to their own classes; the specificity is over its `:hover` and `:focus` rules too, in either sheet order. */
+:root .excalidraw.excalidraw [data-chat-body] :is(textarea, input[type="text"]) {
+  border: revert-layer;
+  border-radius: revert-layer;
+  padding: revert-layer;
+  background-color: revert-layer;
+  color: revert-layer;
+  white-space: revert-layer;
+}
+
 /* The keyboard's mark inside a node is the house ring (accent at /70, 2 px), as it is off the canvas.
    Excalidraw's own sheet draws `.excalidraw button:focus-visible, … input:focus-visible` as a 1 px shadow
    in `--color-brand-hover` over a transparent outline, unlayered, so it outranks every utility: 1,142 of

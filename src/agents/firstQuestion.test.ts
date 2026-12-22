@@ -40,10 +40,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// A Claude agent the person starts is a chat (`@/engine/launchChat`): these launches are the Claude terminals that stay
+// (a sign-in, an agent on another account), which show Claude's own first questions.
 describe("a launch the user made", () => {
   it("waits for the user while Claude asks whether to trust the folder, and answers nothing itself", async () => {
     shows(TRUST);
-    await launchAgent("claude", defaultLaunchOptions("w1"), { x: 0, y: 0 });
+    await launchAgent("claude", { ...defaultLaunchOptions("w1"), asTerminal: true }, { x: 0, y: 0 });
     await vi.advanceTimersByTimeAsync(1000);
     expect(activity()).toMatchObject({ activity: "waiting", dialog: { kind: "trust" } });
     expect(ptyWrite).not.toHaveBeenCalled();
@@ -61,7 +63,7 @@ describe("a launch the user made", () => {
 
   it("says what the trust question is for, and which choice is under the cursor, in the app's words", async () => {
     shows(TRUST);
-    await launchAgent("claude", defaultLaunchOptions("w1"), { x: 0, y: 0 });
+    await launchAgent("claude", { ...defaultLaunchOptions("w1"), asTerminal: true }, { x: 0, y: 0 });
     await vi.advanceTimersByTimeAsync(1000);
     // Claude's own words are a vendor's; the cursor is on "No, exit": Enter would end the session.
     expect(activity()?.message).toBe("Asks whether you trust this folder: choose “Yes, I trust this folder” (“No, exit” is preselected)");
@@ -79,7 +81,7 @@ describe("a launch the user made", () => {
 
   it("lets go of the question the moment its answer redraws the screen, not once the screen is quiet again", async () => {
     shows(TRUST);
-    await launchAgent("claude", defaultLaunchOptions("w1"), { x: 0, y: 0 });
+    await launchAgent("claude", { ...defaultLaunchOptions("w1"), asTerminal: true }, { x: 0, y: 0 });
     await vi.advanceTimersByTimeAsync(1000);
     expect(activity()).toMatchObject({ activity: "waiting" });
     // The user answered: the session starts drawing, never still for long, its prompt not up yet, no dialog on screen.
@@ -92,14 +94,14 @@ describe("a launch the user made", () => {
 
   it("waits for a question that stands past the minute, as long as the user takes", async () => {
     shows(TRUST);
-    await launchAgent("claude", defaultLaunchOptions("w1"), { x: 0, y: 0 });
+    await launchAgent("claude", { ...defaultLaunchOptions("w1"), asTerminal: true }, { x: 0, y: 0 });
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(activity()).toMatchObject({ activity: "waiting", dialog: { kind: "trust" } });
   });
 
   it("lets go when the user says No and the shell comes back, and stops reading the screen past the minute", async () => {
     shows(TRUST);
-    await launchAgent("claude", defaultLaunchOptions("w1"), { x: 0, y: 0 });
+    await launchAgent("claude", { ...defaultLaunchOptions("w1"), asTerminal: true }, { x: 0, y: 0 });
     await vi.advanceTimersByTimeAsync(1000);
     shows("PS C:\\code>");
     await vi.advanceTimersByTimeAsync(1000);
@@ -114,7 +116,7 @@ describe("a launch the user made", () => {
     // Its prompt is up but never still: the user types into it right away, then sends.
     vi.mocked(quietFor).mockReturnValue(0);
     shows(CLAUDE);
-    await launchAgent("claude", defaultLaunchOptions("w1"), { x: 0, y: 0 });
+    await launchAgent("claude", { ...defaultLaunchOptions("w1"), asTerminal: true }, { x: 0, y: 0 });
     await vi.advanceTimersByTimeAsync(1000);
     // The turn asks a permission, which stays on screen a while; once answered, the agent works.
     vi.mocked(quietFor).mockReturnValue(10_000);

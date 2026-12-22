@@ -376,3 +376,17 @@ describe("the Latest button", () => {
     expect(button("Latest")).toBeUndefined();
   });
 });
+
+describe("an empty chat", () => {
+  it("says what it does unasked as its mode does, never that it asks first in auto", async () => {
+    const { show } = await body({ mode: "auto", threadMode: "auto" });
+    expect(host.textContent).toContain("runs commands and changes files without asking");
+    expect(host.textContent).not.toContain("asks before it changes anything");
+    await show({ mode: "asks", threadMode: "asks" });
+    expect(host.textContent).toContain("asks before it changes anything");
+    await show({ mode: "edits", threadMode: "edits" });
+    expect(host.textContent).toContain("changes files without asking, and asks before each command");
+    await show({ mode: "plan", threadMode: "plan" });
+    expect(host.textContent).toContain("it changes nothing");
+  });
+});

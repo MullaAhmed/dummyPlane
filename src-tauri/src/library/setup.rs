@@ -1528,3 +1528,7 @@ pub fn pieces_of(path: &str, bytes: &[u8]) -> Option<Vec<(Thing, Piece, String)>
         Folders(what) | Files(what, _) | Rest(what, _) | One(what) => Some(whole(what)),
     }
 }
+
+#[cfg(test)]
+#[path = "timing_tests.rs"]
+mod timing_tests;

@@ -1,0 +1,71 @@
+//! The Claude Code conversations saved on this PC, for carrying one into a chat of the engine (`agents::claude_sessions`).
+//! On the default account's folder only: chats run on that one.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+
+use crate::agents::claude_sessions::{self, ClaudeSession};
+use crate::agents::claude_settings::claude_config_dir;
+use crate::pty::watch;
+
+/// How many sessions a list gives at most.
+const MOST: usize = 200;
+
+/// Makes session `session_id`'s transcript recent again, as Claude's own `--resume` does, before the engine imports
+/// the sessions of the last 30 days. False when no transcript of it is found.
+#[tauri::command]
+pub fn claude_session_touch(session_id: String) -> Result<bool, String> {
+    let Some(config) = claude_config_dir() else {
+        return Ok(false);
+    };
+    let Some(path) = claude_sessions::transcript_of(&config, &session_id) else {
+        return Ok(false);
+    };
+    claude_sessions::touch(&path).map_err(|error| {
+        format!("Claude's transcript of {session_id} could not be touched: {error}")
+    })?;
+    Ok(true)
+}
+
+/// Whether a running `claude` holds session `session_id`: then no chat may take it, never two processes on one session.
+#[tauri::command]
+pub fn claude_session_live(session_id: String) -> bool {
+    let Some(config) = claude_config_dir() else {
+        return false;
+    };
+    let alive: HashSet<u32> = watch::processes()
+        .iter()
+        .map(|process| process.pid)
+        .collect();
+    claude_sessions::held_by_live_cli(&config, &session_id, &alive)
+}
+
+/// Session `session_id` of the default account: its folder, its first message, whether an engine started it.
+#[tauri::command]
+pub fn claude_session_info(session_id: String) -> Option<ClaudeSession> {
+    claude_sessions::session_of(&claude_config_dir()?, &session_id)
+}
+
+/// The sessions saved on the default account: those started in `cwd` when given, those holding all `words` when given,
+/// newest first, `limit` at most (MOST).
+#[tauri::command]
+pub async fn claude_sessions_list(
+    cwd: Option<String>,
+    words: Option<String>,
+    limit: Option<usize>,
+) -> Vec<ClaudeSession> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(config) = claude_config_dir() else {
+            return Vec::new();
+        };
+        let cwd = cwd.filter(|cwd| !cwd.trim().is_empty()).map(PathBuf::from);
+        claude_sessions::sessions(
+            &config,
+            cwd.as_deref(),
+            words.as_deref().unwrap_or(""),
+            limit.unwrap_or(MOST).min(MOST),
+        )
+    })
+    .await
+    .unwrap_or_default()
+}

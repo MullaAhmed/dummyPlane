@@ -8,13 +8,14 @@ import { createNodeElement } from "@/canvas/nodeElement";
 import { agentNoteOf, takeSeed } from "@/nodes/note/agentNote";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
-import { forgetPrompted, seedFromPrompt } from "./quickNoteSeed";
+import { personSaid } from "@/engine/personSaid";
+import { forgetPrompted, installQuickNoteSeed, seedFromPrompt } from "./quickNoteSeed";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { NEVER: "NEVER", IMMEDIATELY: "IMMEDIATELY" } }));
 vi.mock("@/canvas/arrive", () => ({ revealNode: vi.fn() }));
 
 let elements: ExcalidrawElement[] = [];
-const IDS = ["batman", "robin", "boss", "judge"];
+const IDS = ["batman", "robin", "boss", "judge", "clark"];
 const terminal = (id: string, x: number) => ({ ...createNodeElement("terminal", { x: 0, y: 0 }), id, x, y: 0 }) as ExcalidrawElement;
 const payload = { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "" } as const;
 const noteOf = (id: string) => agentNoteOf(elements.filter((e) => !e.isDeleted), id);
@@ -42,6 +43,7 @@ beforeEach(async () => {
   await create("robin", { spawnedBy: "batman" });
   await create("boss", { role: "manager", fleet: "f1" });
   await create("judge", { decider: true });
+  await create("clark", { name: "Clark", engine: { threadId: "t-clark", model: "claude-opus-5-5" } });
 });
 
 afterEach(() => {
@@ -57,6 +59,16 @@ describe("the quick note seeded from the user's first prompt", () => {
   it("stands beside a top agent as soon as its first prompt lands", async () => {
     expect(await seedFromPrompt("batman", "fix the login redirect")).toBe(true);
     expect(textOf("batman")).toBe("Fix the login redirect");
+  });
+
+  it("stands beside a chat too, from the first message sent from its field (a chat has no hook to report it)", async () => {
+    const stop = await installQuickNoteSeed();
+    try {
+      personSaid("clark", "fix the login redirect");
+      await vi.waitFor(() => expect(textOf("clark")).toBe("Fix the login redirect"));
+    } finally {
+      stop();
+    }
   });
 
   it("is seeded once: a note the user deleted is not written again by the next prompt", async () => {

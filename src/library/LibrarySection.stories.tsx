@@ -4,7 +4,7 @@ import { fails, withFixtures } from "@sb/fixtures";
 import { LIBRARY_ITEMS, libraryIpc, libraryWorld, REFUSED, SHARE_PREVIEW } from "@sb/fixtures/library";
 import { inPane } from "@sb/fixtures/settings";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { HOOK, LEFT, NOTES, REVIEW, SERVER, setupIpc, TEXTS, waitingOf } from "@sb/fixtures/setup";
+import { HOOK, LEFT, MANY, NOTES, REVIEW, SERVER, setupIpc, TEXTS, waitingOf } from "@sb/fixtures/setup";
 import { approve, startWithout, takeBack } from "./approve";
 import LibrarySection from "./LibrarySection";
 import { SetupActs } from "./setup/acts";
@@ -115,6 +115,9 @@ export const Narrow: Story = { decorators: [inPane(560, 440)], play: press(row("
 
 /** What waits for you stands first: this project's setup, not approved. */
 export const Waiting: Story = { parameters: withFixtures(libraryWorld({ ...libraryIpc(), ...setupIpc(waitingOf([HOOK, SERVER, REVIEW, NOTES, LEFT])) })) };
+
+/** Much waits: the page that lists it all, opened. */
+export const WaitingMany: Story = { parameters: withFixtures(libraryWorld({ ...libraryIpc(), ...setupIpc(waitingOf([...MANY, LEFT])) })), play: press("[data-waiting-row]") };
 
 /** A shared skill that changed: what it was, what it is, then Approve. */
 export const ItemWaiting: Story = {

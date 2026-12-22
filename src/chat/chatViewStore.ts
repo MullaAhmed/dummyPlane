@@ -17,7 +17,7 @@ interface ChatViewState {
   nodeId: string | null;
   /** Counts the times a chat was asked for: its field takes the keyboard each time, the chat shown already included. */
   asked: number;
-  /** Whether the list stands beside the chat. The Agents panel, while open, stands in its place. */
+  /** Whether the list stands at the left of the chat. The Agents panel keeps the right lane: both can be open. */
   list: boolean;
 }
 

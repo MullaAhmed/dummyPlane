@@ -96,10 +96,11 @@ describe("a long conversation", () => {
     vi.stubGlobal(
       "ResizeObserver",
       class {
-        constructor(hear: () => void) {
-          resized = hear;
-        }
-        observe = () => undefined;
+        constructor(private readonly hear: () => void) {}
+        // The conversation's own watch, not the field's under it (which refits the field to a new width).
+        observe = (element: Element) => {
+          if (element.closest('[role="log"]')) resized = this.hear;
+        };
         unobserve = () => undefined;
         disconnect = () => undefined;
       },

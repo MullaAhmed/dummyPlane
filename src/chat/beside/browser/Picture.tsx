@@ -17,6 +17,7 @@ import { releaseToCanvas } from "@/canvas/canvasFocus";
 import type { Size, ViewportSetting } from "@/engine/browser/devices";
 import { keyInput, mouseInput, wheelInput } from "@/engine/browser/input";
 import { openPicture } from "@/engine/browser/live";
+import { tabSleep, type Watch } from "@/engine/browser/sleep";
 import {
   createPreviewFramePainter,
   type PreviewStreamClient,
@@ -52,6 +53,12 @@ interface Props {
   tabId: string;
   /** The tab's address, for the name a page's box is signed with. */
   url?: string;
+  /** The page's title, kept with a tab put to sleep. */
+  title?: string;
+  /** The person's own tab: left unseen on a moving page, it sleeps (`tabSleep`). */
+  sleepable?: boolean;
+  /** The browser profile the tab was opened with, kept with a tab put to sleep. */
+  profileId?: string;
   /** Why the page did not load, when it did not. */
   failedToLoad?: string;
   blank: boolean;
@@ -120,8 +127,18 @@ export function Picture(props: Props) {
   /** What the listeners read, as it stands now. */
   const now = useRef({ visible, control, page, zoom, onPopup: props.onPopup });
   now.current = { ...now.current, visible, page, zoom, onPopup: props.onPopup };
+  /** What a tab put to sleep is woken with, as it stands when the person looks away. */
+  const bed = useRef({ url: props.url, title: props.title, viewport: props.viewport, profileId: props.profileId, sleepable: props.sleepable === true });
+  bed.current = { url: props.url, title: props.title, viewport: props.viewport, profileId: props.profileId, sleepable: props.sleepable === true };
+  /** The person typed into the page: what they typed would be lost to a sleep. */
+  const wrote = useRef(false);
+  const watch = useRef<Watch | null>(null);
   const mine = () => now.current.control?.controller === "you";
-  const send = (input: PreviewStreamInput | null) => (input ? (client.current?.send(input) ?? false) : false);
+  const send = (input: PreviewStreamInput | null) => {
+    const sent = input ? (client.current?.send(input) ?? false) : false;
+    if (sent && (input?.type === "key" || input?.type === "text")) wrote.current = true;
+    return sent;
+  };
 
   /** Keys and the button the page was told are down, so that none is left held in it. */
   const keys = useRef(new Map<string, { key: string; code: string; keyCode: number }>());
@@ -139,7 +156,10 @@ export function Picture(props: Props) {
   };
 
   useEffect(() => {
-    const painter = createPreviewFramePainter(canvasRef.current!, () => setPainted(true));
+    const painter = createPreviewFramePainter(canvasRef.current!, () => {
+      setPainted(true);
+      watch.current?.frame();
+    });
     const box = areaRef.current!;
     const cap = capFor({ width: box.clientWidth, height: box.clientHeight }, null, now.current.zoom, window.devicePixelRatio || 1);
     asked.current = cap;
@@ -187,6 +207,20 @@ export function Picture(props: Props) {
       client.current = null;
     };
   }, [threadId, tabId]);
+
+  // In sight, the tab is seen: once no view sees it, a moving page of the person's sleeps a while later.
+  useEffect(() => {
+    if (!visible) return;
+    const seen = tabSleep.watch(threadId, tabId);
+    watch.current = seen;
+    return () => {
+      watch.current = null;
+      const { url, title, viewport, profileId, sleepable } = bed.current;
+      // Never a tab an agent drives, nor a page the person typed into.
+      const may = sleepable && !wrote.current && now.current.control?.controller !== "agent" && url && url !== "about:blank";
+      seen.leave(may ? { url, title, viewport, profileId } : null);
+    };
+  }, [visible, threadId, tabId]);
 
   // Out of sight: no frames, and the tab is let go so that another view, or the agent, holds it freely.
   useEffect(() => {

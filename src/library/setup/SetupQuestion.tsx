@@ -12,7 +12,7 @@ import { useSetup, type Decide } from "../setupStore";
 import type { SetupWaiting } from "../types";
 import { useSetupActs } from "./acts";
 import { ChangedNotice } from "./Texts";
-import { canApprove, WaitsList } from "./WaitsList";
+import { canApprove, WaitsList, WaitsSummary } from "./WaitsList";
 
 /** The programs that cannot start without a part of the project's setup: they wait for an approval. */
 const ALL_OR_NOTHING: readonly StartPlace["program"][] = ["gemini", "grok"];
@@ -65,11 +65,17 @@ export default function SetupQuestion({ project, place, waiting: first, onAnswer
           event.preventDefault();
           cancel.current?.focus();
         }}
-        className="sm:max-w-xl"
+        // Wide enough that a command reads on a line or two; never taller than a screenful, the list scrolling between
+        // what it is about and the answers.
+        className="max-h-[min(calc(100dvh-120px),50rem)] sm:max-w-[42rem]"
       >
-        <DialogHeader>
+        {/* What it is about, with how much waits, stays over the list as the footer stays under it: a line marks each edge of what scrolls. */}
+        <DialogHeader className="-mx-4 border-b border-dp-line px-4 pb-3">
           <DialogTitle className="text-balance">{t.title(project, known)}</DialogTitle>
           <DialogDescription>{place.message ? t.holdsMessage : wholeOnly ? t.needsAnswer(program) : t.asks(program)}</DialogDescription>
+          <div className="mt-1">
+            <WaitsSummary projectId={place.projectId} folder={place.folder} waiting={{ ...waiting, waits: shown }} />
+          </div>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-3">
           {changed && <ChangedNotice />}

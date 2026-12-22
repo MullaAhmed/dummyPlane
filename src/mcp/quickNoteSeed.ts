@@ -1,3 +1,4 @@
+import { onPersonSaid } from "@/engine/personSaid";
 import { onAgentPrompt } from "@/ipc/activity";
 import { messages } from "@/i18n";
 import { seedAgentNote, seedNoteText } from "@/nodes/note/agentNote";
@@ -31,6 +32,12 @@ export async function seedFromPrompt(nodeId: string, prompt: string): Promise<bo
 /** The terminal's process ended: the next one's first prompt seeds its note again, if it has none. */
 export const forgetPrompted = (nodeId: string) => prompted.delete(nodeId);
 
-export function installQuickNoteSeed() {
-  return onAgentPrompt(({ nodeId, prompt }) => void seedFromPrompt(nodeId, prompt));
+/** A terminal's prompt, from its hooks, and a chat's message, from its field (a chat has no hooks to tell it). */
+export async function installQuickNoteSeed(): Promise<() => void> {
+  const fromChats = onPersonSaid((nodeId, text) => void seedFromPrompt(nodeId, text));
+  const fromTerminals = await onAgentPrompt(({ nodeId, prompt }) => void seedFromPrompt(nodeId, prompt));
+  return () => {
+    fromChats();
+    fromTerminals();
+  };
 }

@@ -170,8 +170,9 @@ describe("what agents can reach", () => {
       for (const [call] of textOf(file).matchAll(/\bsendChatLine\([^;]*;/g)) expect(call, file).toContain('by: "agent"');
     }
     // Every other sender is the person's press, but a loop, which says that nobody is there.
-    expect(using(/\bsendChat\(/)).toEqual(["chat/beside/changes/useChanges.ts", "engine/chatSession.ts"]);
-    expect(using(/\bsendChatLine\(/)).toEqual(["agents/broadcast.ts", "engine/chatSession.ts", "engine/together/lines.ts", "engine/together/spawnChat.ts"]);
+    expect(using(/\bsendChat\(/)).toEqual(["chat/beside/changes/useChanges.ts", "commands/catalog/current.ts", "engine/chatSession.ts"]);
+    // The harness analyst's brief goes at the person's click ("Improve the harness"), after a confirm: their word.
+    expect(using(/\bsendChatLine\(/)).toEqual(["agents/broadcast.ts", "engine/chatSession.ts", "engine/together/lines.ts", "engine/together/spawnChat.ts", "suggestions/analyst.ts"]);
     expect(using(/\bsendToAgents\(/)).toEqual(["agents/broadcast.ts", "kanban/dropOnTerminal.ts", "loops/live.ts", "review/ReviewPanel.tsx"]);
     // `mission/events.ts` has another of this name: an agent's line.
     expect(using(/import \{[^}]*\bsendCommand\b[^}]*\} from "(@\/agents|\.)\/broadcast"/)).toEqual(["agents/CommandInput.tsx", "mission/goalStore.ts"]);

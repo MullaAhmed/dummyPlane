@@ -192,6 +192,27 @@ describe("openChat", () => {
     expect(connection.streams[0].payload).toEqual({ threadId: "t1", acceptTextDeltas: true });
   });
 
+  it("asks git for its folder while the engine starts, and binds the chat beside the project's lookup", async () => {
+    const engine = deferred<FakeConnection>();
+    const project = deferred<string>();
+    mocks.ensureEngine.mockReturnValue(engine.promise);
+    mocks.ensureProject.mockReturnValue(project.promise);
+    session.openChat("n1", PAYLOAD);
+    // No engine yet: the folder is being looked at all the same.
+    expect(mocks.workplaceOf).toHaveBeenCalledExactlyOnceWith("C:/Work/App");
+
+    const connection = new FakeConnection();
+    engine.resolve(connection);
+    // The project not found yet: the chat is bound already, and nothing is followed.
+    await vi.waitFor(() => expect(mocks.engineBindChat).toHaveBeenCalledExactlyOnceWith("n1", "t1", "C:/Work/App"));
+    expect(connection.streams).toHaveLength(0);
+
+    project.resolve("p1");
+    await vi.waitFor(() => expect(connection.streams).toHaveLength(1));
+    // Looked at once, not again once connected.
+    expect(mocks.workplaceOf).toHaveBeenCalledTimes(1);
+  });
+
   it("reads Starting until the engine said what it holds of the thread, then ready", async () => {
     const connection = await opened();
     expect(link()).toEqual({ state: "connecting" });
@@ -443,7 +464,11 @@ describe("openChat", () => {
     connection.fireClose();
     await vi.waitFor(() => expect(again.streams).toHaveLength(1));
     expect(link()?.state).not.toBe("error");
-    expect(mocks.engineBindChat).toHaveBeenCalledTimes(1);
+    // Bound beside the lookup on each connection, to the same thread.
+    expect(mocks.engineBindChat.mock.calls).toEqual([
+      ["n1", "t1", "C:/Work/App"],
+      ["n1", "t1", "C:/Work/App"],
+    ]);
   });
 
   it("says why the engine will not start, and is ready without a click once it does", async () => {
@@ -1002,6 +1027,31 @@ describe("stopChat", () => {
     const connection = await openedKnown();
     await session.stopChat("n1");
     expect(connection.calls).toEqual([]);
+  });
+});
+
+describe("restartChat", () => {
+  it("ends its agent's open sessions at rest, and stops no run: the next message starts one anew", async () => {
+    const connection = await openedKnown();
+    connection.respond = (tag) => Promise.resolve(tag === "orchestration.getThreadProjection" ? { providerSessions: [{ id: "s1", status: "ready" }, { id: "s2", status: "stopped" }] } : undefined);
+    await expect(session.restartChat("n1")).resolves.toBe(true);
+    expect(connection.dispatches().map((sent) => sent.type)).toEqual(["provider-session.detach"]);
+    expect(connection.dispatches("provider-session.detach")).toEqual([{ type: "provider-session.detach", commandId: expect.any(String), threadId: "t1", providerSessionId: "s1" }]);
+  });
+
+  it("restarts nothing while a run is under way: Stop comes first", async () => {
+    const connection = await openedKnown();
+    connection.streams[0].emit(RUN_CREATED);
+    expect(session.restartable("n1")).toBe(false);
+    await expect(session.restartChat("n1")).resolves.toBe(false);
+    expect(connection.dispatches()).toEqual([]);
+  });
+
+  it("says in the chat why, when the engine refuses", async () => {
+    const connection = await openedKnown();
+    connection.respond = () => Promise.reject(new Error("detach refused"));
+    await expect(session.restartChat("n1")).resolves.toBe(false);
+    expect(chat().errors).toEqual(["detach refused"]);
   });
 });
 

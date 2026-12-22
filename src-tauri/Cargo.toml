@@ -46,8 +46,17 @@ log = "0.4"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 sha2 = "0.10"
+# Finds a text's Windows line ends for its fingerprint (`library::fingerprint::content`).
+memchr = "2"
 # A project's settings for Codex and Grok Build, one by one (`library::settings`).
 toml = "1.1"
+
+# A debug build hashes every file of a project's setup at each start: unoptimized, these two take seconds over it.
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.memchr]
+opt-level = 3
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
