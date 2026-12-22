@@ -28,7 +28,7 @@ const NOTIFICATIONS: &str =
     "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|idle_prompt";
 
 /// What a fleet and a Manager are denied: they read the repository and run nothing in it.
-const READ_ONLY_DENIED: [&str; 6] = [
+pub const READ_ONLY_DENIED: [&str; 6] = [
     "Edit",
     "Write",
     "NotebookEdit",
@@ -149,7 +149,7 @@ const WORK_TOOLS: [&str; 8] = [
 /// PowerShell alike (the same commands, the same rules: every Bash rule has its twin).
 /// Text rules, not a sandbox: they read the command as written, and an agent that
 /// runs commands can word it otherwise (see `NO_PUSH_ENV`, also passed in review).
-const MISSION_DENIES: [&str; 14] = [
+pub const MISSION_DENIES: [&str; 14] = [
     "Bash(git push *)",
     "Bash(git push)",
     "Bash(gh pr create *)",

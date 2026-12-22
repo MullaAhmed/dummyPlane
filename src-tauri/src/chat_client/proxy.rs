@@ -1,0 +1,922 @@
+//! The Chat view's server: one loopback origin (`http://dp-<random>.localhost:<port>/`, a name of this run's) that
+//! serves the client's bundle and passes its calls on to the engine, through the gate.
+//!
+//! Loopback is reachable by any web page and any program of this PC, so nothing is served without the per-run secret:
+//! the app frames `/?dpk=<secret>`, which is traded for a cookie of this port. The Host must be this server's (no DNS
+//! rebinding), the engine's API answers same-origin calls only (another site's page sends its own Origin and
+//! `Sec-Fetch-Site`), and only the app may frame the page (`frame-ancestors`). The page never sees the engine's
+//! token: every call it makes is sent on with the proxy's own, scoped session (`Authorization: Bearer`), its cookies
+//! (a T3 Code of the person's own on another port shares them) taken off.
+
+use std::collections::HashSet;
+use std::io::{self, Read, Write};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use base64::Engine as _;
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+use super::gate::{self, Decision};
+use super::ws;
+use crate::sync::lock;
+
+/// The paths the engine answers (`DEV_PROXIED_PATH_PREFIXES` of the pinned client); the rest is the bundle.
+const API_PREFIXES: [&str; 5] = ["/api", "/oauth", "/.well-known", "/ws", "/mcp"];
+const HEAD_LIMIT: usize = 64 * 1024;
+const HEAD_TIMEOUT: Duration = Duration::from_secs(30);
+/// Requests of one socket waiting for the app at once; one more is refused (a page looping launches would fill the
+/// canvas with cards, each holding a thread).
+pub const HELD_LIMIT: usize = 8;
+/// Connections served at once.
+const CONNECTION_LIMIT: usize = 64;
+
+/// Where the engine answers and the session the proxy calls it with; none while it does not run.
+pub trait Engine: Send + Sync {
+    fn target(&self) -> Option<(u16, String)>;
+}
+
+/// The app's side of the gate.
+pub trait Judge: Send + Sync + gate::Chats {
+    /// Blocks until the app answers, or refuses once it took too long.
+    fn ask(&self, ask: gate::Ask, payload: Value) -> Verdict;
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Verdict {
+    Pass,
+    /// The request goes on with this payload instead (a launch put on its kit, a mode capped).
+    Payload(Value),
+    Refuse(String),
+}
+
+pub struct Settings {
+    /// The built client (its `index.html` and `assets/`).
+    pub bundle: PathBuf,
+    /// Who may frame the page: the app's own origins.
+    pub frame_ancestors: String,
+    pub secret: String,
+    /// The page's host name (`dp-<random>.localhost`): the Host every request must name, the cookie's host.
+    pub host: String,
+}
+
+pub struct Proxy {
+    pub port: u16,
+    host: String,
+    stopped: Arc<AtomicBool>,
+}
+
+impl Proxy {
+    pub fn url(&self, secret: &str) -> String {
+        format!("http://{}:{}/?dpk={secret}", self.host, self.port)
+    }
+
+    pub fn stop(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
+        // Wakes the accept loop.
+        let _ = TcpStream::connect_timeout(
+            &SocketAddr::from((Ipv4Addr::LOCALHOST, self.port)),
+            Duration::from_millis(200),
+        );
+    }
+}
+
+struct Shared {
+    settings: Settings,
+    port: u16,
+    engine: Arc<dyn Engine>,
+    judge: Arc<dyn Judge>,
+}
+
+pub fn start(
+    settings: Settings,
+    engine: Arc<dyn Engine>,
+    judge: Arc<dyn Judge>,
+) -> io::Result<Proxy> {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    let port = listener.local_addr()?.port();
+    let stopped = Arc::new(AtomicBool::new(false));
+    let host = settings.host.clone();
+    let shared = Arc::new(Shared {
+        settings,
+        port,
+        engine,
+        judge,
+    });
+    let stop = stopped.clone();
+    let open = Arc::new(AtomicUsize::new(0));
+    std::thread::Builder::new()
+        .name("chat-client-proxy".into())
+        .spawn(move || {
+            for conn in listener.incoming() {
+                if stop.load(Ordering::SeqCst) {
+                    break;
+                }
+                let Ok(conn) = conn else { continue };
+                if open.load(Ordering::SeqCst) >= CONNECTION_LIMIT {
+                    drop(conn);
+                    continue;
+                }
+                open.fetch_add(1, Ordering::SeqCst);
+                let (shared, count) = (shared.clone(), open.clone());
+                let spawned = std::thread::Builder::new()
+                    .name("chat-client-conn".into())
+                    .spawn(move || {
+                        if let Err(err) = serve(&shared, conn) {
+                            log::debug!("chat client: {err}");
+                        }
+                        count.fetch_sub(1, Ordering::SeqCst);
+                    });
+                if spawned.is_err() {
+                    open.fetch_sub(1, Ordering::SeqCst);
+                }
+            }
+        })?;
+    log::info!("chat client served on port {port}");
+    Ok(Proxy {
+        port,
+        host,
+        stopped,
+    })
+}
+
+/// A request's head, as read.
+#[derive(Debug, Clone)]
+pub struct Head {
+    pub method: String,
+    pub target: String,
+    pub headers: Vec<(String, String)>,
+}
+
+impl Head {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+
+    fn path(&self) -> &str {
+        self.target.split(['?', '#']).next().unwrap_or("/")
+    }
+
+    fn query(&self) -> &str {
+        self.target
+            .split_once('?')
+            .map_or("", |(_, q)| q.split('#').next().unwrap_or(""))
+    }
+
+    fn upgrade(&self) -> bool {
+        self.header("upgrade")
+            .is_some_and(|u| u.eq_ignore_ascii_case("websocket"))
+    }
+}
+
+/// Reads a head up to its blank line; what came after it is returned too (the start of a body).
+fn read_head(from: &mut impl Read) -> io::Result<(String, Vec<u8>)> {
+    let mut buf = Vec::with_capacity(2048);
+    let mut chunk = [0u8; 4096];
+    loop {
+        let n = from.read(&mut chunk)?;
+        if n == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "closed before its head",
+            ));
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            let rest = buf.split_off(end + 4);
+            return Ok((String::from_utf8_lossy(&buf).into_owned(), rest));
+        }
+        if buf.len() > HEAD_LIMIT {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "head too large"));
+        }
+    }
+}
+
+pub fn parse_head(text: &str) -> Option<Head> {
+    let mut lines = text.split("\r\n");
+    let mut first = lines.next()?.split(' ');
+    let method = first.next()?.to_string();
+    let target = first.next()?.to_string();
+    let headers = lines
+        .filter(|l| !l.is_empty())
+        .filter_map(|l| {
+            l.split_once(':')
+                .map(|(n, v)| (n.trim().to_string(), v.trim().to_string()))
+        })
+        .collect();
+    Some(Head {
+        method,
+        target,
+        headers,
+    })
+}
+
+fn cookie_name(port: u16) -> String {
+    format!("dp_chat_{port}")
+}
+
+fn has_secret(head: &Head, port: u16, secret: &str) -> bool {
+    let name = cookie_name(port);
+    head.headers
+        .iter()
+        .filter(|(n, _)| n.eq_ignore_ascii_case("cookie"))
+        .flat_map(|(_, v)| v.split(';'))
+        .filter_map(|c| c.trim().split_once('='))
+        .any(|(n, v)| n == name && constant_eq(v, secret))
+}
+
+fn constant_eq(a: &str, b: &str) -> bool {
+    a.len() == b.len()
+        && a.bytes()
+            .zip(b.bytes())
+            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+            == 0
+}
+
+fn query_value<'a>(query: &'a str, key: &str) -> Option<&'a str> {
+    query
+        .split('&')
+        .filter_map(|p| p.split_once('='))
+        .find(|(k, _)| *k == key)
+        .map(|(_, v)| v)
+}
+
+fn without_query_key(target: &str, key: &str) -> String {
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let kept: Vec<&str> = query
+        .split('&')
+        .filter(|p| !p.is_empty() && p.split('=').next() != Some(key))
+        .collect();
+    if kept.is_empty() {
+        path.to_string()
+    } else {
+        format!("{path}?{}", kept.join("&"))
+    }
+}
+
+pub fn is_api(path: &str) -> bool {
+    API_PREFIXES
+        .iter()
+        .any(|p| path == *p || path.starts_with(&format!("{p}/")))
+}
+
+/// What the page may reach of the engine's HTTP routes; any other is refused.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Route {
+    Forward,
+    /// The RPC socket, through the gate.
+    Rpc,
+    /// Answered here with no content: the client's telemetry.
+    Swallow,
+    Refuse,
+}
+
+pub fn route(method: &str, path: &str) -> Route {
+    // No dot segment and no encoded one: the engine does not undo them today, and is not left to.
+    let lower = path.to_ascii_lowercase();
+    if path.split('/').any(|part| part == ".." || part == ".")
+        || lower.contains("%2e")
+        || lower.contains("%2f")
+        || lower.contains("%5c")
+        || path.contains('\\')
+    {
+        return Route::Refuse;
+    }
+    let get = method == "GET" || method == "HEAD";
+    let under = |prefix: &str| path == prefix.trim_end_matches('/') || path.starts_with(prefix);
+    if path == "/ws" {
+        return Route::Rpc;
+    }
+    if path == "/api/observability/v1/traces" {
+        return Route::Swallow;
+    }
+    let forward = (get && path == "/api/auth/session")
+        || (get && path == "/.well-known/t3/environment")
+        || (get && under("/api/orchestration/"))
+        || (get && path == "/api/projects")
+        || (get && under("/api/assets/"))
+        || (method == "POST" && path == "/api/pull-requests/diff")
+        // Media sockets (the browser's picture, a preview's tunnel) are opened with a ticket of their own.
+        || (method == "POST" && path == "/api/auth/websocket-ticket/media")
+        || under("/api/attachments/upload/")
+        || under("/api/preview/tunnel")
+        || under("/api/preview-stream/")
+        || (under("/api/voice/") && !under("/api/voice/cloud/"));
+    if forward {
+        Route::Forward
+    } else {
+        Route::Refuse
+    }
+}
+
+/// A same-origin call of the page: another site's page sends its own Origin, or `Sec-Fetch-Site` other than ours.
+fn same_origin(head: &Head, host: &str, port: u16) -> bool {
+    let own = format!("http://{host}:{port}");
+    let site_ok = head
+        .header("sec-fetch-site")
+        .is_none_or(|s| s == "same-origin");
+    let origin_ok = head.header("origin").is_none_or(|o| o == own);
+    site_ok && origin_ok
+}
+
+fn respond(
+    to: &mut impl Write,
+    status: &str,
+    headers: &[(&str, String)],
+    body: &[u8],
+) -> io::Result<()> {
+    let mut out = format!(
+        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n",
+        body.len()
+    );
+    for (name, value) in headers {
+        out.push_str(&format!("{name}: {value}\r\n"));
+    }
+    out.push_str("\r\n");
+    to.write_all(out.as_bytes())?;
+    to.write_all(body)?;
+    to.flush()
+}
+
+fn refuse(to: &mut impl Write, status: &str, words: &str) -> io::Result<()> {
+    let body = serde_json::json!({ "error": words }).to_string();
+    respond(
+        to,
+        status,
+        &[
+            ("Content-Type", "application/json".into()),
+            ("Cache-Control", "no-store".into()),
+        ],
+        body.as_bytes(),
+    )
+}
+
+fn serve(shared: &Shared, mut conn: TcpStream) -> io::Result<()> {
+    conn.set_read_timeout(Some(HEAD_TIMEOUT))?;
+    let (text, rest) = read_head(&mut conn)?;
+    let Some(head) = parse_head(&text) else {
+        return refuse(&mut conn, "400 Bad Request", "bad request");
+    };
+    let port = shared.port;
+    let host = &shared.settings.host;
+    if !head
+        .header("host")
+        .is_some_and(|h| h.eq_ignore_ascii_case(&format!("{host}:{port}")))
+    {
+        return refuse(&mut conn, "421 Misdirected Request", "wrong host");
+    }
+    let secret = &shared.settings.secret;
+    if let Some(given) = query_value(head.query(), "dpk") {
+        if !constant_eq(given, secret) {
+            return refuse(&mut conn, "403 Forbidden", "not allowed");
+        }
+        let cookie = format!(
+            "{}={secret}; Path=/; HttpOnly; SameSite=None; Secure; Partitioned",
+            cookie_name(port)
+        );
+        return respond(
+            &mut conn,
+            "303 See Other",
+            &[
+                ("Location", without_query_key(&head.target, "dpk")),
+                ("Set-Cookie", cookie),
+                ("Cache-Control", "no-store".into()),
+            ],
+            b"",
+        );
+    }
+    let path = head.path().to_string();
+    // The bundle is the same for anyone (a manifest or a worker is fetched without cookies): only the engine's API
+    // needs the secret, and only the app may frame the page.
+    if !is_api(&path) {
+        return serve_file(&shared.settings, &mut conn, &head);
+    }
+    if !has_secret(&head, port, secret) {
+        return refuse(&mut conn, "403 Forbidden", "not allowed");
+    }
+    if !same_origin(&head, host, port) {
+        return refuse(&mut conn, "403 Forbidden", "not allowed");
+    }
+    conn.set_read_timeout(None)?;
+    match route(&head.method, &path) {
+        Route::Refuse => refuse(&mut conn, "403 Forbidden", &gate::words("route")),
+        Route::Swallow => respond(&mut conn, "204 No Content", &[], b""),
+        Route::Forward => {
+            let Some((engine_port, token)) = shared.engine.target() else {
+                return refuse(
+                    &mut conn,
+                    "503 Service Unavailable",
+                    "the engine is not running",
+                );
+            };
+            forward(conn, &head, &rest, engine_port, &token)
+        }
+        Route::Rpc if head.upgrade() => {
+            let Some((engine_port, token)) = shared.engine.target() else {
+                return refuse(
+                    &mut conn,
+                    "503 Service Unavailable",
+                    "the engine is not running",
+                );
+            };
+            rpc(shared, conn, &head, engine_port, &token)
+        }
+        Route::Rpc => refuse(&mut conn, "400 Bad Request", "not a WebSocket"),
+    }
+}
+
+// ---- the bundle ----
+
+fn content_type(path: &Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()).unwrap_or("") {
+        "html" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" | "map" => "application/json",
+        "webmanifest" => "application/manifest+json",
+        "wasm" => "application/wasm",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "ico" => "image/x-icon",
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "txt" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+fn percent_decode(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// The file a path names in the bundle: none outside it. A path with no file and no extension is the app's own
+/// route, answered with `index.html`.
+pub fn file_for(bundle: &Path, path: &str) -> Option<PathBuf> {
+    let decoded = percent_decode(path)?;
+    let parts: Vec<&str> = decoded.split('/').filter(|p| !p.is_empty()).collect();
+    if parts
+        .iter()
+        .any(|p| *p == ".." || *p == "." || p.contains('\\') || p.contains(':'))
+    {
+        return None;
+    }
+    let file = parts
+        .iter()
+        .fold(bundle.to_path_buf(), |acc, p| acc.join(p));
+    if file.is_file() {
+        return Some(file);
+    }
+    let last = parts.last().copied().unwrap_or("");
+    (!last.contains('.')).then(|| bundle.join("index.html"))
+}
+
+fn serve_file(settings: &Settings, to: &mut TcpStream, head: &Head) -> io::Result<()> {
+    if head.method != "GET" && head.method != "HEAD" {
+        return refuse(to, "405 Method Not Allowed", "not allowed");
+    }
+    let Some(file) = file_for(&settings.bundle, head.path()) else {
+        return refuse(to, "404 Not Found", "not found");
+    };
+    let Ok(body) = std::fs::read(&file) else {
+        return refuse(to, "404 Not Found", "not found");
+    };
+    let document = file.extension().is_some_and(|e| e == "html");
+    let mut headers = vec![
+        ("Content-Type", content_type(&file).to_string()),
+        ("X-Content-Type-Options", "nosniff".to_string()),
+        ("Referrer-Policy", "no-referrer".to_string()),
+        ("Cross-Origin-Resource-Policy", "same-origin".to_string()),
+    ];
+    if document {
+        headers.push((
+            "Content-Security-Policy",
+            page_policy(&body, &settings.frame_ancestors),
+        ));
+        headers.push(("Cache-Control", "no-store".into()));
+    } else if head.path().starts_with("/assets/") {
+        headers.push((
+            "Cache-Control",
+            "public, max-age=31536000, immutable".into(),
+        ));
+    }
+    let body = if head.method == "HEAD" {
+        Vec::new()
+    } else {
+        body
+    };
+    respond(to, "200 OK", &headers, &body)
+}
+
+/// The page's rules: its own scripts only (the inline ones by their hashes), its own server only (no image, font or
+/// call to anywhere else: a thread's text cannot send the page's data away nor load what attacks it), no plugin, no
+/// base, framed only by the app.
+pub fn page_policy(document: &[u8], frame_ancestors: &str) -> String {
+    let html = String::from_utf8_lossy(document);
+    let mut hashes = String::new();
+    let mut rest = html.as_ref();
+    while let Some(start) = rest.find("<script") {
+        let after = &rest[start..];
+        let Some(open_end) = after.find('>') else {
+            break;
+        };
+        let tag = &after[..open_end];
+        let body_start = open_end + 1;
+        let Some(close) = after[body_start..].find("</script>") else {
+            break;
+        };
+        if !tag.contains(" src=") {
+            let digest = Sha256::digest(&after.as_bytes()[body_start..body_start + close]);
+            hashes.push_str(&format!(
+                " 'sha256-{}'",
+                base64::engine::general_purpose::STANDARD.encode(digest)
+            ));
+        }
+        rest = &after[body_start + close..];
+    }
+    format!(
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'{hashes}; style-src 'self' 'unsafe-inline'; \
+         img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; \
+         worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; \
+         frame-ancestors {frame_ancestors}"
+    )
+}
+
+// ---- the engine's HTTP ----
+
+/// The client's headers that never reach the engine.
+fn dropped_request_header(name: &str, upgrade: bool) -> bool {
+    let name = name.to_ascii_lowercase();
+    matches!(
+        name.as_str(),
+        "host"
+            | "cookie"
+            | "origin"
+            | "authorization"
+            | "referer"
+            | "connection"
+            | "keep-alive"
+            | "dpop"
+            | "forwarded"
+            | "sec-websocket-extensions"
+    ) || name.starts_with("proxy-")
+        || name.starts_with("x-forwarded-")
+        || name.starts_with("sec-fetch-")
+        || (!upgrade && name == "upgrade")
+}
+
+/// The engine's headers that never reach the page: its cookies, its CORS and framing rules (the page is ours).
+fn dropped_response_header(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    matches!(
+        name.as_str(),
+        "set-cookie"
+            | "connection"
+            | "keep-alive"
+            | "x-frame-options"
+            | "content-security-policy"
+            | "sec-websocket-extensions"
+    ) || name.starts_with("access-control-")
+}
+
+fn engine_head(head: &Head, target: &str, engine_port: u16, token: &str, upgrade: bool) -> String {
+    let mut out = format!(
+        "{} {target} HTTP/1.1\r\nHost: 127.0.0.1:{engine_port}\r\nAuthorization: Bearer {token}\r\n",
+        head.method
+    );
+    out.push_str(if upgrade {
+        "Connection: Upgrade\r\n"
+    } else {
+        "Connection: close\r\n"
+    });
+    for (name, value) in &head.headers {
+        if !dropped_request_header(name, upgrade) {
+            out.push_str(&format!("{name}: {value}\r\n"));
+        }
+    }
+    out.push_str("\r\n");
+    out
+}
+
+fn connect_engine(port: u16) -> io::Result<TcpStream> {
+    let stream = TcpStream::connect_timeout(
+        &SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
+        Duration::from_secs(5),
+    )?;
+    stream.set_nodelay(true)?;
+    Ok(stream)
+}
+
+/// The engine's answer head, filtered for the page.
+fn filtered_answer(text: &str) -> String {
+    let mut lines = text.split("\r\n");
+    let mut out = format!("{}\r\n", lines.next().unwrap_or("HTTP/1.1 502 Bad Gateway"));
+    let upgrade = out.contains(" 101 ");
+    for line in lines.filter(|l| !l.is_empty()) {
+        let name = line.split(':').next().unwrap_or("");
+        if !dropped_response_header(name) {
+            out.push_str(line);
+            out.push_str("\r\n");
+        }
+    }
+    out.push_str(if upgrade {
+        "Connection: Upgrade\r\n"
+    } else {
+        "Connection: close\r\n"
+    });
+    out.push_str("\r\n");
+    out
+}
+
+fn forward(
+    mut client: TcpStream,
+    head: &Head,
+    rest: &[u8],
+    engine_port: u16,
+    token: &str,
+) -> io::Result<()> {
+    let upgrade = head.upgrade();
+    let mut engine = connect_engine(engine_port)?;
+    engine.write_all(engine_head(head, &head.target, engine_port, token, upgrade).as_bytes())?;
+    engine.write_all(rest)?;
+    // The rest of the body, and on an upgrade the socket's frames.
+    let mut from_client = client.try_clone()?;
+    let mut to_engine = engine.try_clone()?;
+    let pump = std::thread::spawn(move || {
+        let _ = io::copy(&mut from_client, &mut to_engine);
+        let _ = to_engine.shutdown(Shutdown::Write);
+    });
+    let (answer, body_start) = read_head(&mut engine)?;
+    client.write_all(filtered_answer(&answer).as_bytes())?;
+    client.write_all(&body_start)?;
+    let _ = io::copy(&mut engine, &mut client);
+    let _ = client.shutdown(Shutdown::Both);
+    let _ = engine.shutdown(Shutdown::Both);
+    let _ = pump.join();
+    Ok(())
+}
+
+// ---- the RPC socket, through the gate ----
+
+/// One side of a socket, written whole frames at a time.
+#[derive(Clone)]
+struct Writer {
+    stream: Arc<Mutex<TcpStream>>,
+    masked: bool,
+}
+
+impl Writer {
+    fn send(&self, opcode: u8, payload: &[u8]) -> io::Result<()> {
+        ws::write_frame(&mut *lock(&self.stream), opcode, payload, self.masked)
+    }
+
+    /// Several messages with nothing between them: a frame split in parts must reach the client whole.
+    fn send_all(&self, messages: &[Vec<u8>]) -> io::Result<()> {
+        let mut stream = lock(&self.stream);
+        for message in messages {
+            ws::write_frame(&mut *stream, ws::TEXT, message, self.masked)?;
+        }
+        Ok(())
+    }
+}
+
+fn rpc(
+    shared: &Shared,
+    mut client: TcpStream,
+    head: &Head,
+    engine_port: u16,
+    token: &str,
+) -> io::Result<()> {
+    let Some(key) = head.header("sec-websocket-key").map(str::to_string) else {
+        return refuse(&mut client, "400 Bad Request", "not a WebSocket");
+    };
+    // The engine's side first: what it refuses (a wrong protocol version) reaches the client as it said it.
+    let mut engine = connect_engine(engine_port)?;
+    let engine_key = ws::new_key();
+    let mut request = format!(
+        "GET {} HTTP/1.1\r\nHost: 127.0.0.1:{engine_port}\r\nAuthorization: Bearer {token}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {engine_key}\r\n",
+        head.target
+    );
+    if let Some(protocol) = head.header("sec-websocket-protocol") {
+        request.push_str(&format!("Sec-WebSocket-Protocol: {protocol}\r\n"));
+    }
+    request.push_str("\r\n");
+    engine.write_all(request.as_bytes())?;
+    let (answer, early) = read_head(&mut engine)?;
+    if !answer.starts_with("HTTP/1.1 101") {
+        client.write_all(filtered_answer(&answer).as_bytes())?;
+        client.write_all(&early)?;
+        let _ = io::copy(&mut engine, &mut client);
+        return Ok(());
+    }
+    let protocol = parse_head(&format!("X {answer}"))
+        .and_then(|h| h.header("sec-websocket-protocol").map(str::to_string));
+    let mut accept = format!(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n",
+        ws::accept_key(&key)
+    );
+    if let Some(protocol) = protocol {
+        accept.push_str(&format!("Sec-WebSocket-Protocol: {protocol}\r\n"));
+    }
+    accept.push_str("\r\n");
+    client.write_all(accept.as_bytes())?;
+
+    let to_client = Writer {
+        stream: Arc::new(Mutex::new(client.try_clone()?)),
+        masked: false,
+    };
+    let to_engine = Writer {
+        stream: Arc::new(Mutex::new(engine.try_clone()?)),
+        masked: true,
+    };
+    let closing = (client.try_clone()?, engine.try_clone()?);
+
+    // The engine's side: passed on as it comes; parts of one frame together.
+    let down = {
+        let to_client = to_client.clone();
+        let mut from_engine = io::Cursor::new(early).chain(engine);
+        std::thread::spawn(move || {
+            let mut parts: Vec<Vec<u8>> = Vec::new();
+            while let Ok(message) = ws::read_message(&mut from_engine) {
+                let sent = match message.opcode {
+                    ws::TEXT if message.payload.first() == Some(&0x1E) => {
+                        parts.push(message.payload);
+                        Ok(())
+                    }
+                    ws::TEXT if !parts.is_empty() => {
+                        parts.push(message.payload);
+                        let all = std::mem::take(&mut parts);
+                        to_client.send_all(&all)
+                    }
+                    ws::CLOSE => {
+                        let _ = to_client.send(ws::CLOSE, &message.payload);
+                        break;
+                    }
+                    opcode => to_client.send(opcode, &message.payload),
+                };
+                if sent.is_err() {
+                    break;
+                }
+            }
+        })
+    };
+
+    // The client's side: every request through the gate.
+    let held: Arc<Mutex<HashSet<String>>> = Arc::default();
+    let mut from_client = client;
+    while let Ok(message) = ws::read_message(&mut from_client) {
+        let sent = match message.opcode {
+            ws::TEXT => relay(shared, &message.payload, &to_client, &to_engine, &held),
+            ws::CLOSE => {
+                let _ = to_engine.send(ws::CLOSE, &message.payload);
+                break;
+            }
+            ws::PING | ws::PONG => to_engine.send(message.opcode, &message.payload),
+            // A binary frame (or any other) is read by the engine as text would be: it would pass the gate unread.
+            _ => {
+                log::info!("chat client: refused a frame of opcode {}", message.opcode);
+                let _ = to_client.send(ws::CLOSE, &1003u16.to_be_bytes());
+                let _ = to_engine.send(ws::CLOSE, &1000u16.to_be_bytes());
+                break;
+            }
+        };
+        if sent.is_err() {
+            break;
+        }
+    }
+    let _ = closing.0.shutdown(Shutdown::Both);
+    let _ = closing.1.shutdown(Shutdown::Both);
+    let _ = down.join();
+    Ok(())
+}
+
+fn id_key(id: &Value) -> String {
+    id.to_string()
+}
+
+/// One message of the client's: what passes goes on as one message, a refusal is answered, a gated request is held
+/// on a thread of its own until the app has judged it.
+fn relay(
+    shared: &Shared,
+    payload: &[u8],
+    to_client: &Writer,
+    to_engine: &Writer,
+    held: &Arc<Mutex<HashSet<String>>>,
+) -> io::Result<()> {
+    let Ok(parsed) = serde_json::from_slice::<Value>(payload) else {
+        // Not JSON: no request the gate could read, and none the engine takes.
+        return Ok(());
+    };
+    let batch = matches!(parsed, Value::Array(_));
+    let frames = match parsed {
+        Value::Array(frames) => frames,
+        one => vec![one],
+    };
+    let mut passing = Vec::with_capacity(frames.len());
+    for frame in frames {
+        match frame.get("_tag").and_then(Value::as_str) {
+            Some("Request") => {}
+            Some("Interrupt") => {
+                // A request still held is never sent once its caller gave up.
+                if let Some(id) = frame.get("requestId") {
+                    lock(held).remove(&id_key(id));
+                }
+                passing.push(frame);
+                continue;
+            }
+            // The client's other messages (Effect RPC): none names a method.
+            Some("Ack" | "Ping" | "Eof") => {
+                passing.push(frame);
+                continue;
+            }
+            // Anything else (a nested batch, no tag, a tag the engine might read another way) goes nowhere.
+            _ => continue,
+        }
+        let tag = frame
+            .get("tag")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let id = frame.get("id").cloned().unwrap_or(Value::Null);
+        let request = frame.get("payload").cloned().unwrap_or(Value::Null);
+        let decision = match gate::decide(&tag, &request, shared.judge.as_ref()) {
+            Decision::Ask(_) if lock(held).len() >= HELD_LIMIT => {
+                Decision::Refuse(gate::words("busy"))
+            }
+            decision => decision,
+        };
+        match decision {
+            Decision::Pass => passing.push(frame),
+            Decision::Refuse(words) => {
+                log::info!("chat client: refused {tag}");
+                to_client.send(ws::TEXT, gate::refusal_frame(&id, &words).as_bytes())?;
+            }
+            Decision::Ask(ask) => {
+                lock(held).insert(id_key(&id));
+                let (judge, held, to_client, to_engine) = (
+                    shared.judge.clone(),
+                    held.clone(),
+                    to_client.clone(),
+                    to_engine.clone(),
+                );
+                std::thread::spawn(move || {
+                    let verdict = judge.ask(ask, request.clone());
+                    if !lock(&held).remove(&id_key(&id)) {
+                        return;
+                    }
+                    let decided = match verdict {
+                        Verdict::Pass => gate::check_answered(&tag, &request).map(|()| frame),
+                        Verdict::Payload(new) => gate::check_answered(&tag, &new).map(|()| {
+                            let mut frame = frame;
+                            frame["payload"] = new;
+                            frame
+                        }),
+                        Verdict::Refuse(words) => Err(words),
+                    };
+                    let _ = match decided {
+                        Ok(frame) => to_engine.send(ws::TEXT, frame.to_string().as_bytes()),
+                        Err(words) => {
+                            log::info!("chat client: refused {tag} after asking");
+                            to_client.send(ws::TEXT, gate::refusal_frame(&id, &words).as_bytes())
+                        }
+                    };
+                });
+            }
+        }
+    }
+    if passing.is_empty() {
+        return Ok(());
+    }
+    let out = if batch || passing.len() > 1 {
+        Value::Array(passing)
+    } else {
+        passing.remove(0)
+    };
+    to_engine.send(ws::TEXT, out.to_string().as_bytes())
+}
+
+#[cfg(test)]
+#[path = "proxy_tests.rs"]
+mod tests;

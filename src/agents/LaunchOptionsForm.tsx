@@ -8,10 +8,13 @@ import type { ShellKind } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
 import { Hint } from "@/shell/buttons";
 import { SHELL_LABELS } from "@/nodes/terminal/launch";
+import { SwitchRow } from "@/canvas/SwitchRow";
 import type { LaunchOptions } from "./launchAgent";
 import { pickFolder } from "./launchFolder";
 import { agentsMessages } from "./messages";
 import { FIELD, MenuBack, NOTE } from "./menuRows";
+
+const withoutRemote = ({ remoteControl: _, ...rest }: LaunchOptions): LaunchOptions => rest;
 
 // A field's name: a native label in the section label's style (shadcn's Label would resize it, and .dp-label is never resized), as in the loops dialog.
 const LABEL = "dp-label";
@@ -23,6 +26,8 @@ export function LaunchOptionsForm(props: {
   onChange: (value: LaunchOptions) => void;
   /** Only a Custom terminal runs its command (pty `agent_command`): every other agent ignores it, so the field is not shown for them. */
   showCommand: boolean;
+  /** The agents' options: Remote Control can be asked for the next Claude, which then opens as a terminal. */
+  showRemote?: boolean;
   /** Why the folder cannot be changed (a mission's agent stays in its worktree): the folder is shown as it is, with this under it, and Browse is gone. */
   folderLocked?: string;
   onBack?: () => void;
@@ -31,7 +36,7 @@ export function LaunchOptionsForm(props: {
   footer?: ReactNode;
   className?: string;
 }) {
-  const { value, shells, onChange, showCommand, folderLocked, onBack, title, footer, className } = props;
+  const { value, shells, onChange, showCommand, showRemote, folderLocked, onBack, title, footer, className } = props;
   const t = useMessages(agentsMessages).options;
   const id = useId();
   const set = (patch: Partial<LaunchOptions>) => onChange({ ...value, ...patch });
@@ -122,6 +127,17 @@ export function LaunchOptionsForm(props: {
         </label>
         <Input id={`${id}-title`} value={value.title} onChange={(e) => set({ title: e.target.value })} placeholder={t.automatic} autoComplete="off" className={FIELD} />
       </div>
+      {showRemote && (
+        <div className={cn(onBack && "px-2")}>
+          <SwitchRow
+            label={t.remote}
+            note={t.remoteNote}
+            checked={value.remoteControl === true}
+            onCheckedChange={(on) => onChange(on ? { ...value, remoteControl: true } : withoutRemote(value))}
+            data-launch-remote=""
+          />
+        </div>
+      )}
       {footer}
     </div>
   );

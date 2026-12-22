@@ -1,0 +1,217 @@
+// dummyPlane's build of T3 Code's web client: T3's own config (vendor/t3code/apps/web/vite.config.ts, untouched), with
+// our settings laid over it. t3/build.mjs copies this file beside T3's config as dummyplane.vite.config.ts and runs
+// `vp build --config dummyplane.vite.config.ts` there, so its imports resolve in T3's own node_modules.
+//
+// What it changes, and only here:
+// - overrides: a T3 module listed in t3/manifest.json "overrides" is swapped for ours (src/t3-overrides/<same path>)
+//   when anything imports it. An override's own imports resolve as if it stood at the upstream path, so it reads like
+//   the file it replaces. `t3-upstream:<path>` imports the upstream file itself (an override that wraps it).
+// - the third-party licence manifest lists the web bundle's packages alone (T3's lists the server's and the desktop
+//   app's too, which are not installed here);
+// - cloud, login and telemetry settings are emptied, and the server is found at the page's own origin;
+// - the output goes to DP_CHAT_OUT (src-tauri/chat-client).
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { defineConfig, type Plugin, type UserConfig } from "vite-plus";
+import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
+import upstream from "./vite.config.ts";
+
+const root = process.env.DP_ROOT;
+const out = process.env.DP_CHAT_OUT;
+if (!root || !out) throw new Error("run through t3/build.mjs: DP_ROOT and DP_CHAT_OUT are unset");
+
+const vendor = path.join(root, "vendor", "t3code");
+const overridesDir = path.join(root, "src", "t3-overrides");
+const manifest = JSON.parse(fs.readFileSync(path.join(root, "t3", "manifest.json"), "utf8")) as {
+  overrides: Record<string, { upstreamBlob: string | null; why: string }>;
+  patches: Record<string, { upstreamBlob: string | null; why: string; edits: [find: string, replace: string][] }>;
+};
+const norm = (p: string) => path.resolve(p).replace(/\\/g, "/").toLowerCase();
+
+/** Upstream path (normalized, absolute) -> our file. */
+const swapped = new Map<string, string>();
+const plain = process.env.DP_NO_OVERRIDES === "1";
+for (const rel of plain ? [] : Object.keys(manifest.overrides)) {
+  const ours = path.join(overridesDir, rel);
+  if (!fs.existsSync(ours)) throw new Error(`t3/manifest.json lists an override with no file: src/t3-overrides/${rel}`);
+  swapped.set(norm(path.join(vendor, rel)), ours);
+}
+/** Our file (normalized) -> the upstream path it stands for. */
+const standsFor = new Map([...swapped].map(([up, ours]) => [norm(ours), path.join(vendor, path.relative(overridesDir, ours))]));
+
+function overridesPlugin(): Plugin {
+  return {
+    name: "dummyplane:t3-overrides",
+    enforce: "pre",
+    async resolveId(source, importer, options) {
+      // Its own resolve below comes back through here: answered by the others.
+      if ((options?.custom as { dpOverrides?: boolean } | undefined)?.dpOverrides || swapped.size === 0) return null;
+      const [bare, query = ""] = source.split("?");
+      if (bare.startsWith("t3-upstream:")) {
+        return path.join(vendor, bare.slice("t3-upstream:".length)) + (query ? `?${query}` : "");
+      }
+      // An override's imports resolve from where the upstream file stands.
+      const at = importer ? standsFor.get(norm(importer.split("?")[0])) : undefined;
+      const resolved = await this.resolve(source, at ?? importer, {
+        ...options,
+        skipSelf: true,
+        custom: { ...options?.custom, dpOverrides: true },
+      });
+      if (!resolved || resolved.external) return at ? resolved : null;
+      const [id, q = ""] = resolved.id.split("?");
+      const ours = swapped.get(norm(id));
+      if (ours) return ours + (q ? `?${q}` : "");
+      return at ? resolved : null;
+    },
+  };
+}
+
+/**
+ * T3's name in what the client says (TRADEMARK.md): its strings (192 "T3 Code" in 99 files, most of them gt source
+ * strings) say dummyPlane's. Done on the built chunks, after gt hashed its strings, so every translation is still found;
+ * the licence manifest (an asset, not a chunk) keeps its copyright lines as they are. t3/brand-check.mjs checks the
+ * result.
+ */
+export const BRAND_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/T3 Code/g, "dummyPlane"],
+  [/T3 Connect/g, "Connect"],
+];
+// Its sites' addresses stay: they are what its links are parsed and written as (a copied thread link is T3's format,
+// so links stay interchangeable). They are never contacted: the live check reads the page's network log.
+
+/** dummyPlane's bridge (t3/bridge.ts), loaded by the page before the app. */
+function bridgePlugin(): Plugin {
+  const id = "/@dp-bridge";
+  // Who sent a message, read as the app's own feed reads it (src/engine/together/sender.ts); none while that is not
+  // in the tree, and the client then shows agents' messages as T3 does.
+  const sender = path.join(root, "src", "engine", "together", "sender.ts");
+  const stub = "\0dp:sender-stub";
+  return {
+    name: "dummyplane:bridge",
+    resolveId: (source) => {
+      if (source === id) return path.join(root, "t3", "bridge.ts");
+      if (source === "dp:sender") return fs.existsSync(sender) ? sender : stub;
+      return null;
+    },
+    load: (loaded) => (loaded === stub ? "export const senderOf = () => null;" : null),
+    // Before Vite reads the page's scripts, so the bridge is bundled with them, ahead of the app.
+    transformIndexHtml: {
+      order: "pre",
+      handler: (html, ctx) => (ctx.filename.endsWith("index.html") ? html.replace("<head>", `<head><script type="module" src="${id}"></script>`) : html),
+    },
+  };
+}
+
+function brandPlugin(): Plugin {
+  const rename = (code: string) => BRAND_WORDS.reduce((text, [from, to]) => text.replace(from, to), code);
+  return {
+    name: "dummyplane:brand",
+    enforce: "post",
+    renderChunk(code) {
+      const renamed = rename(code);
+      return renamed === code ? null : { code: renamed, map: null };
+    },
+    transformIndexHtml(html) {
+      return rename(html);
+    },
+  };
+}
+
+/**
+ * What the Chat view does without (about 100 MB of the bundle, memory when loaded): the engines of the Office previews
+ * (Word, PowerPoint, Excel), the CJK fonts they lay out with, and the phone and tablet models of the device view, whose
+ * calls the proxy refuses anyway. Left out of the output: a preview that asks for one shows its own failure.
+ */
+export const LEFT_OUT = [/(?:^|\/)(?:docx|pptx|xlsx)_[\w]*_bg-[\w-]+\.wasm$/, /\.otf-[\w-]+\.zst$/, /\.glb$/];
+
+function leaveOutPlugin(): Plugin {
+  return {
+    name: "dummyplane:leave-out",
+    apply: "build",
+    enforce: "post",
+    generateBundle(_options, bundle) {
+      for (const name of Object.keys(bundle)) if (LEFT_OUT.some((re) => re.test(name))) delete bundle[name];
+    },
+  };
+}
+
+/**
+ * Patches: a few lines changed inside a module too large to own a copy of, applied as the build reads it (the vendored
+ * file stays as upstream). Each `find` must be in the file exactly once, or the build stops: an update that moved it is
+ * reviewed, never guessed.
+ */
+function patchesPlugin(): Plugin {
+  const patched = new Map(Object.entries(manifest.patches ?? {}).map(([rel, patch]) => [norm(path.join(vendor, rel)), { rel, patch }]));
+  return {
+    name: "dummyplane:t3-patches",
+    enforce: "pre",
+    transform(code, id) {
+      const entry = patched.get(norm(id.split("?")[0]));
+      if (!entry) return null;
+      let out = code;
+      for (const [find, replace] of entry.patch.edits) {
+        const at = out.indexOf(find);
+        if (at === -1 || out.indexOf(find, at + 1) !== -1) {
+          this.error(`t3 patch of ${entry.rel} no longer applies: ${JSON.stringify(find.slice(0, 80))}`);
+        }
+        out = out.slice(0, at) + replace + out.slice(at + find.length);
+      }
+      return { code: out, map: null };
+    },
+  };
+}
+
+const flat = (plugins: unknown[]): unknown[] => plugins.flatMap((p) => (Array.isArray(p) ? flat(p) : [p]));
+
+export default defineConfig(async (env) => {
+  const config = (await (typeof upstream === "function" ? upstream(env) : upstream)) as UserConfig;
+  const plugins = flat(config.plugins ?? []).flatMap((plugin) => {
+    const name = (plugin as Plugin | null)?.name;
+    if (name === "t3code:third-party-licenses") {
+      return [
+        thirdPartyLicensesPlugin({
+          bundleName: "web",
+          configFile: new URL("../../third-party-licenses.config.json", import.meta.url),
+          packageManifests: [{ bundle: "web", path: new URL("./package.json", import.meta.url) }],
+        }),
+      ];
+    }
+    return plugin ? [plugin] : [];
+  });
+  const define = { ...(config.define ?? {}) } as Record<string, string>;
+  for (const key of [
+    "VITE_WS_URL",
+    "VITE_HTTP_URL",
+    "VITE_T3CODE_RELAY_URL",
+    "VITE_CLERK_PUBLISHABLE_KEY",
+    "VITE_CLERK_JWT_TEMPLATE",
+    "VITE_CLERK_CLI_OAUTH_CLIENT_ID",
+    "VITE_RELAY_OTLP_TRACES_URL",
+    "VITE_RELAY_OTLP_TRACES_DATASET",
+    "VITE_RELAY_OTLP_TRACES_TOKEN",
+    "VITE_HOSTED_APP_URL",
+    "VITE_HOSTED_APP_CHANNEL",
+    "T3CODE_DESKTOP_UPDATE_REPOSITORY",
+  ]) {
+    define[`import.meta.env.${key}`] = JSON.stringify("");
+  }
+  return {
+    ...config,
+    plugins: [overridesPlugin(), ...(plain ? [] : [patchesPlugin()]), ...(plugins as Plugin[]), ...(plain ? [] : [brandPlugin(), leaveOutPlugin(), bridgePlugin()])],
+    // Workers and the second page are bundled apart: renamed the same.
+    worker: {
+      ...config.worker,
+      plugins: () => [...((config.worker?.plugins as (() => Plugin[]) | undefined)?.() ?? []), ...(plain ? [] : [brandPlugin(), leaveOutPlugin()])],
+    },
+    // dummyPlane's icons and manifest, never T3's.
+    publicDir: plain ? config.publicDir : path.join(root, "t3", "public"),
+    define,
+    build: {
+      ...config.build,
+      outDir: out,
+      emptyOutDir: true,
+      // Maps would double the bundle the app carries.
+      sourcemap: false,
+    },
+  };
+});

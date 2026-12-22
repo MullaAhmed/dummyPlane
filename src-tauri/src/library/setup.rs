@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::fingerprint::{self, content};
+/// For a look that is for a list on screen: it gives way to a start's.
+pub use super::looks::in_background;
+use super::looks::{self, Looks};
 use super::parts::roots;
 use super::settings::{self, Format, Thing};
 use super::{Held, HeldWhy, secrets};
@@ -329,19 +332,39 @@ const MAX_DEPTH: usize = 32;
 const MAX_TEXT: usize = 64 * 1024;
 /// git's time to say which subfolders have skills, the repositories inside included.
 const GIT_LIMIT: Duration = Duration::from_secs(5);
-/// How many repositories inside one another are asked at once, and at most.
-const REPOS_AT_ONCE: usize = 8;
+/// How many repositories inside one another are asked at once, and at most (each takes two git calls).
+const REPOS_AT_ONCE: usize = 4;
 const MAX_REPOS: usize = 256;
 /// What is read of a file for its front matter.
 const FRONT: usize = 64 * 1024;
 
 /// What a start in `folder` would load. `keep`: the texts too, for an approval.
 pub fn look(project: &Path, folder: &Path, keep: bool) -> Setup {
-    look_within(project, folder, keep, GIT_LIMIT)
+    look_within(project, folder, keep, git_limit(folder))
 }
 
-/// `look`, with the time git has to answer (a test's own).
+/// The looks at a folder's setup, shared by those who ask together and run a few at a time (`looks`).
+static LOOKS: LazyLock<Looks<(PathBuf, PathBuf, bool), Setup>> = LazyLock::new(Looks::new);
+
+/// A folder as the key of its look: written one way, and on Windows in any case.
+fn key_of(path: &Path) -> PathBuf {
+    let bare: PathBuf = path.components().collect();
+    if cfg!(windows) {
+        PathBuf::from(bare.to_string_lossy().to_lowercase())
+    } else {
+        bare
+    }
+}
+
+/// `look`, with the time git has to answer (a test's own), counted from the moment the look has its turn.
 pub(super) fn look_within(project: &Path, folder: &Path, keep: bool, limit: Duration) -> Setup {
+    let key = (key_of(project), key_of(folder), keep);
+    LOOKS.get(key, looks::for_a_start(), || {
+        look_now(project, folder, keep, limit)
+    })
+}
+
+fn look_now(project: &Path, folder: &Path, keep: bool, limit: Duration) -> Setup {
     let repo = Repo::of(folder);
     let mut scan = Scan::new(&repo);
     std::thread::scope(|scope| {
@@ -493,7 +516,15 @@ fn nested_skills(repo: &Repo, folder: &Path, limit: Duration) -> Nested {
             answer: Answer::Whole,
         };
     }
-    log::warn!("git did not say in time which subfolders have skills");
+    #[cfg(test)]
+    if let Some(fake) = fake_for(folder) {
+        fake.missed.fetch_add(1, Ordering::Relaxed);
+    }
+    log::warn!(
+        "git did not say in time which subfolders of {} have skills ({} git calls since the start)",
+        folder.display(),
+        GIT_CALLS.load(Ordering::Relaxed)
+    );
     dirs.extend(lock(&LAST).get(folder).into_iter().flatten().cloned());
     Nested {
         dirs,
@@ -539,6 +570,71 @@ fn skills_under(folder: &Path, until: Instant) -> (BTreeSet<PathBuf>, bool) {
     (found, whole)
 }
 
+/// How many times git was asked for the skills of subfolders since the app began: what a start costs in git, for the log.
+static GIT_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+/// What a test makes of git in the folders under `under`: how it answers a call that has `left` to do it (none: it did
+/// not in time), and the time a look gives it. Elsewhere git is the real one.
+#[cfg(test)]
+pub(super) type GitAnswer = Box<dyn Fn(&Path, Duration) -> Option<Vec<u8>> + Send + Sync>;
+
+#[cfg(test)]
+pub(super) struct FakeGit {
+    pub(super) under: PathBuf,
+    pub(super) answer: GitAnswer,
+    pub(super) limit: Duration,
+    /// The calls it was asked, and the looks it did not answer in time.
+    pub(super) calls: AtomicUsize,
+    pub(super) missed: AtomicUsize,
+}
+
+#[cfg(test)]
+pub(super) static FAKE_GIT: Mutex<Vec<std::sync::Arc<FakeGit>>> = Mutex::new(Vec::new());
+
+#[cfg(test)]
+fn fake_for(folder: &Path) -> Option<std::sync::Arc<FakeGit>> {
+    let fakes = lock(&FAKE_GIT);
+    fakes
+        .iter()
+        .find(|fake| folder.starts_with(&fake.under))
+        .cloned()
+}
+
+/// One `git ls-files` of `repo` that has until `until` to answer; none when it did not, or git could not run.
+fn ask_git(repo: &Path, of: &[&str], index: Option<&Path>, until: Instant) -> Option<Vec<u8>> {
+    #[cfg(test)]
+    if let Some(fake) = fake_for(repo) {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return None;
+        }
+        fake.calls.fetch_add(1, Ordering::Relaxed);
+        return (fake.answer)(repo, left);
+    }
+    let mut command = git::command(repo, Asked::Unasked).ok()?;
+    command.args(["ls-files", "-z"]).args(of);
+    if let Some(index) = index {
+        command.env("GIT_INDEX_FILE", index);
+    }
+    let left = until.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return None;
+    }
+    GIT_CALLS.fetch_add(1, Ordering::Relaxed);
+    let output = output_within(&mut command, left).ok()?;
+    output.status.success().then_some(output.stdout)
+}
+
+/// The time git has to say which subfolders have skills in `folder`.
+fn git_limit(folder: &Path) -> Duration {
+    #[cfg(test)]
+    if let Some(fake) = fake_for(folder) {
+        return fake.limit;
+    }
+    let _ = folder;
+    GIT_LIMIT
+}
+
 #[derive(Default)]
 struct InRepo {
     skills: BTreeSet<PathBuf>,
@@ -553,19 +649,7 @@ fn skills_in(repo: &Path, until: Instant) -> InRepo {
     // With an index that is not there, every file counts as new. So git says of a submodule that it is a repository, and goes
     // into a folder the index calls one and is none; with the index it says nothing of either.
     let no_index = std::env::temp_dir().join(format!("dummyplane-{}", uuid::Uuid::new_v4()));
-    let list = |of: &[&str], index: Option<&Path>| -> Option<Vec<u8>> {
-        let mut command = git::command(repo, Asked::Unasked).ok()?;
-        command.args(["ls-files", "-z"]).args(of);
-        if let Some(index) = index {
-            command.env("GIT_INDEX_FILE", index);
-        }
-        let left = until.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return None;
-        }
-        let output = output_within(&mut command, left).ok()?;
-        output.status.success().then_some(output.stdout)
-    };
+    let list = |of: &[&str], index: Option<&Path>| ask_git(repo, of, index, until);
     let (committed, there) = std::thread::scope(|scope| {
         // In any letters: Windows and macOS open `.Claude` as `.claude`, and git tells them apart.
         let committed = scope.spawn(|| {

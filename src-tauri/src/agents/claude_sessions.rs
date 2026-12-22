@@ -202,12 +202,14 @@ fn holds_words(path: &Path, words: &[String]) -> bool {
 
 /// The sessions saved under `config`: those started in `cwd` when given (as Claude names its folder), else all; those
 /// whose transcript holds all `words` when given. Newest first, `limit` at most. Never an engine's own (`engine`): those
-/// are its chats, and once every agent is a chat they would fill the list before any terminal's.
+/// are its chats, and once every agent is a chat they would fill the list before any terminal's. With `engines`, only
+/// those: for the person who continues a thread of their own T3 Code in dummyPlane (`src/links/homeThread.ts`).
 pub fn sessions(
     config: &Path,
     cwd: Option<&Path>,
     words: &str,
     limit: usize,
+    engines: bool,
 ) -> Vec<ClaudeSession> {
     let wanted = cwd.and_then(project_folder);
     if cwd.is_some() && wanted.is_none() {
@@ -239,9 +241,85 @@ pub fn sessions(
         .into_iter()
         .filter(|(path, ..)| words.is_empty() || holds_words(path, &words))
         .map(|(path, id, modified, size)| session_at(&path, id, modified, size))
-        .filter(|session| !session.engine)
+        .filter(|session| session.engine == engines)
         .take(limit)
         .collect()
+}
+
+/// What a session's terminal view added to it (`src/engine/continueAsChat.ts`): the turns written from `since` on, for the
+/// one marker row its chat shows.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionTurns {
+    /// The person's messages among them.
+    pub turns: usize,
+    /// When the first and the last of them were written (ISO, as the transcript says).
+    pub from: Option<String>,
+    pub to: Option<String>,
+    /// Their words, a line each (`> ` before the person's), cut to `TURNS_TEXT` characters.
+    pub text: String,
+}
+
+/// The most of a terminal view's words its chat's marker row keeps.
+const TURNS_TEXT: usize = 6_000;
+
+/// The words of the agent's text in a transcript line, or None for any other line.
+fn agent_text(line: &Value) -> Option<String> {
+    if line["type"] != "assistant" || line["isSidechain"] == true {
+        return None;
+    }
+    let text = line["message"]["content"]
+        .as_array()?
+        .iter()
+        .filter(|block| block["type"] == "text")
+        .filter_map(|block| block["text"].as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let text = text.trim().to_string();
+    (!text.is_empty()).then_some(text)
+}
+
+/// The turns of transcript `path` written at or after `since` (an ISO time, as its lines' `timestamp`).
+pub fn turns_since(path: &Path, since: &str) -> SessionTurns {
+    let mut turns = SessionTurns::default();
+    let Ok(file) = File::open(path) else {
+        return turns;
+    };
+    for line in BufReader::new(file).lines().map_while(Result::ok) {
+        let Ok(value) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        let Some(at) = value["timestamp"].as_str() else {
+            continue;
+        };
+        if at < since {
+            continue;
+        }
+        // What the CLI writes in the person's turn when a call is turned down is no message of theirs.
+        let said = match user_text(&value).filter(|text| !text.starts_with("[Request interrupted"))
+        {
+            Some(text) => {
+                turns.turns += 1;
+                format!("> {text}")
+            }
+            None => match agent_text(&value) {
+                Some(text) => text,
+                None => continue,
+            },
+        };
+        turns.from.get_or_insert_with(|| at.to_string());
+        turns.to = Some(at.to_string());
+        if turns.text.chars().count() < TURNS_TEXT {
+            if !turns.text.is_empty() {
+                turns.text.push('\n');
+            }
+            turns.text.push_str(&said);
+        }
+    }
+    if turns.text.chars().count() > TURNS_TEXT {
+        turns.text = turns.text.chars().take(TURNS_TEXT).collect::<String>() + "…";
+    }
+    turns
 }
 
 #[cfg(test)]
@@ -276,6 +354,55 @@ mod tests {
 
     fn user(text: &str, cwd: &str) -> Value {
         json!({ "type": "user", "cwd": cwd, "message": { "role": "user", "content": text } })
+    }
+
+    #[test]
+    fn reads_what_a_terminal_view_added_from_its_start_on() {
+        let config = tempfile::tempdir().unwrap();
+        let at = |time: &str, mut value: Value| {
+            value["timestamp"] = json!(time);
+            value
+        };
+        let agent = |text: &str| json!({ "type": "assistant", "message": { "role": "assistant", "content": [{ "type": "text", "text": text }, { "type": "tool_use", "name": "Bash" }] } });
+        let path = put(
+            config.path(),
+            "C--code-example-project",
+            A,
+            &[
+                at("2026-12-22T14:00:00.000Z", user("in the chat", "C:\\code")),
+                at("2026-12-22T14:01:00.000Z", agent("chat answer")),
+                at(
+                    "2026-12-22T14:02:00.000Z",
+                    user("first in the terminal", "C:\\code"),
+                ),
+                at(
+                    "2026-12-22T14:02:05.000Z",
+                    json!({ "type": "user", "message": { "content": [{ "type": "tool_result", "content": "hi" }] } }),
+                ),
+                at("2026-12-22T14:03:00.000Z", agent("terminal answer")),
+                at("2026-12-22T14:30:00.000Z", user("second", "C:\\code")),
+                at(
+                    "2026-12-22T14:30:01.000Z",
+                    user("[Request interrupted by user for tool use]", "C:\\code"),
+                ),
+            ],
+        );
+        let turns = turns_since(&path, "2026-12-22T14:02:00.000Z");
+        assert_eq!(turns.turns, 2);
+        assert_eq!(turns.from.as_deref(), Some("2026-12-22T14:02:00.000Z"));
+        assert_eq!(turns.to.as_deref(), Some("2026-12-22T14:30:00.000Z"));
+        assert_eq!(
+            turns.text,
+            "> first in the terminal\nterminal answer\n> second"
+        );
+        assert_eq!(
+            turns_since(&path, "2026-12-23T00:00:00.000Z"),
+            SessionTurns::default()
+        );
+        assert_eq!(
+            turns_since(&config.path().join("none.jsonl"), ""),
+            SessionTurns::default()
+        );
     }
 
     #[test]
@@ -350,6 +477,7 @@ mod tests {
             Some(Path::new("C:\\code\\example-project")),
             "",
             10,
+            false,
         );
         assert_eq!(
             listed.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
@@ -357,8 +485,8 @@ mod tests {
         );
         assert_eq!(listed[1].first.as_deref(), Some("Fix the login"));
         assert_eq!(listed[1].cwd.as_deref(), Some("C:\\code\\example-project"));
-        assert_eq!(sessions(config.path(), None, "", 10).len(), 3);
-        assert_eq!(sessions(config.path(), None, "", 1).len(), 1);
+        assert_eq!(sessions(config.path(), None, "", 10, false).len(), 3);
+        assert_eq!(sessions(config.path(), None, "", 1, false).len(), 1);
     }
 
     #[test]
@@ -371,7 +499,7 @@ mod tests {
             &[user("Fix the login page", "C:\\code")],
         );
         put(config.path(), "C--code", B, &[user("Exports", "C:\\code")]);
-        let found = sessions(config.path(), None, "LOGIN fix", 10);
+        let found = sessions(config.path(), None, "LOGIN fix", 10, false);
         assert_eq!(found.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), [A]);
     }
 
@@ -400,11 +528,14 @@ mod tests {
             None
         );
         // A list leaves the engine's own out, before its limit: a terminal's session older than many chats still shows.
-        let listed = sessions(config.path(), None, "", 1);
+        let listed = sessions(config.path(), None, "", 1, false);
         assert_eq!(
             listed.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
             [B]
         );
+        // And only the engines' own when asked for them.
+        let engines = sessions(config.path(), None, "", 10, true);
+        assert!(!engines.is_empty() && engines.iter().all(|s| s.engine));
     }
 
     #[test]

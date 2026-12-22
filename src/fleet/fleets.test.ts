@@ -39,11 +39,11 @@ beforeEach(() => {
   canvasStore.setState({ api: api as unknown as ExcalidrawImperativeAPI });
 });
 
-it("places a fleet with its Claude session, started when shown", async () => {
+it("places a fleet with its Claude session as a chat that asks, which the engine runs at its first message", async () => {
   await addFleet("w1", { x: 0, y: 0 });
   const id = scene[0].id;
-  expect(sessionOf(nodesStore.getState().nodes[id])).toMatchObject({ agent: "claude", role: "orchestrator", name: "Fleet" });
-  expect(markForAutostart).toHaveBeenCalledWith(id);
+  expect(sessionOf(nodesStore.getState().nodes[id])).toMatchObject({ agent: "claude", role: "orchestrator", name: "Fleet", engine: { mode: "asks" } });
+  expect(markForAutostart).not.toHaveBeenCalledWith(id);
 });
 
 it("starts the Fleet's session in the folder of its workspace, else in the project's", async () => {

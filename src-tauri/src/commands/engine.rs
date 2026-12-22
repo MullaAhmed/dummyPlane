@@ -10,10 +10,11 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
-use crate::agents::chat_kit::{self, Choices, Composed, HeldIn, KitFiles, KitSpec};
+use crate::agents::chat_kit::{self, Choices, Composed, HeldIn, KitFiles, KitRole, KitSpec};
 use crate::agents::claude_settings;
 use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits, Missed};
-use crate::agents::engine_fetch::{Depot, Pinned, Progress};
+use crate::agents::engine_fetch::{Depot, Fetched, Pinned, Progress};
+use crate::agents::engine_prefetch;
 use crate::agents::extensions::{self, Places};
 use crate::agents::guard_addon;
 use crate::agents::heard_calls::{self, Missed as MissedCalls, Step};
@@ -22,7 +23,7 @@ use crate::agents::{presets, prompts};
 use crate::commands::agents::{self, AgentState};
 use crate::db::Db;
 use crate::library::hold::Hold;
-use crate::pty::shell::{Agent, Role, which_locate};
+use crate::pty::shell::{Agent, which_locate};
 use crate::{memory, skills};
 
 /// The environment variable that points at an engine to run instead of the one in the data folder.
@@ -63,7 +64,7 @@ fn kits_dir(app: &AppHandle) -> Result<PathBuf, String> {
 /// What a chat is told: its role and its preset's instructions, then the memory as a new session reads it
 /// (`crate::memory`), then an answer style's rules.
 fn told(app: &AppHandle, spec: &KitSpec, rules: Option<&str>, hold: &Hold) -> String {
-    let role = role_of(spec.manager);
+    let role = spec.role.role();
     let global = app
         .try_state::<Db>()
         .and_then(|db| db.with(|conn| Ok(memory::global_instructions(conn))).ok())
@@ -76,22 +77,21 @@ fn told(app: &AppHandle, spec: &KitSpec, rules: Option<&str>, hold: &Hold) -> St
     let prompt = format!(
         "{}\n\n{CHAT_NOTE}",
         presets::prompt(
-            prompts::for_role(role),
-            preset.filter(|_| role == Role::Agent)
+            &prompts::with_decider(
+                prompts::with_fleet_type(prompts::for_role(role), role, spec.fleet_type.as_deref()),
+                spec.role == KitRole::Decider
+            ),
+            preset.filter(|_| spec.role == KitRole::Agent)
         )
     );
     let prompt = hold.after(&memory::with_block(&prompt, block.as_deref()));
     extensions::with_answer_style(&prompt, rules)
 }
 
-fn role_of(manager: bool) -> Role {
-    if manager { Role::Manager } else { Role::Agent }
-}
-
 /// Copies the project's own skills into the kit's plugin folder (`skills::session_plugin`), but those switched off and those
-/// that wait for the user. A Manager follows no skill. The folder itself is there either way (`chat_kit::write`).
+/// that wait for the user. A Manager and the Decider follow no skill. The folder itself is there either way (`chat_kit::write`).
 fn copy_skills(kits: &Path, spec: &KitSpec, added: Option<&Value>, hold: &Hold) {
-    let Some(project) = spec.project.as_deref().filter(|_| !spec.manager) else {
+    let Some(project) = spec.project.as_deref().filter(|_| spec.role.takes_skills()) else {
         return;
     };
     let mut overrides = Places::of(project, None)
@@ -122,9 +122,10 @@ fn copy_skills(kits: &Path, spec: &KitSpec, added: Option<&Value>, hold: &Hold) 
 }
 
 /// What a kit's files hold besides the guard: its choices applied, its skills copied on the way, what it is told. A
-/// Manager keeps its own setup, as in a terminal.
+/// Manager, a Fleet and the Decider keep their own setup, as in a terminal: the Decider is given no MCP server but the
+/// app's own, and reads its project and worktrees unasked.
 fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<Composed, String> {
-    let choices = spec.choices.as_ref().filter(|_| !spec.manager);
+    let choices = spec.choices.as_ref().filter(|_| !spec.role.own_setup());
     let added = choices
         .map(|choices| {
             let waits = hold.claude().cloned().unwrap_or_default();
@@ -161,10 +162,22 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
         Some(addon) => Some(addon.loaded.clone()),
         None => (!knows).then(|| kits.join("no-add-on")),
     };
+    let decider = spec.role == KitRole::Decider;
+    let reads = folder.filter(|_| decider).map(|folder| {
+        claude_settings::read_rules(
+            &crate::mission::project_folders(folder),
+            &agents::user_home(),
+        )
+    });
     Ok(Composed {
         prompt: told(app, spec, added.rules.as_deref(), &hold),
         added: added.settings,
-        servers: added.servers,
+        servers: if decider {
+            Some(serde_json::Map::new())
+        } else {
+            added.servers
+        },
+        reads,
         hold,
         limits,
         claude,
@@ -237,17 +250,7 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         exe_override,
         mcp_url,
         guard_url,
-        default_prompt: told(
-            app,
-            &KitSpec {
-                manager: false,
-                project: None,
-                choices: None,
-                held: None,
-            },
-            None,
-            &Hold::default(),
-        ),
+        default_prompt: told(app, &KitSpec::default(), None, &Hold::default()),
         bridge_exe: bridge_next_to(&app_exe),
     })
 }
@@ -260,6 +263,13 @@ fn bridge_next_to(app_exe: &std::path::Path) -> PathBuf {
         "dummyplane-mcp-bridge"
     };
     app_exe.with_file_name(name)
+}
+
+/// A session of the running engine's for the Chat view's proxy, with `scopes` alone (`agents::engine::issue_session`).
+pub fn issue_scoped_token(app: &AppHandle, scopes: &[&str]) -> Result<String, String> {
+    let launch = launch_of(app, &pinned())?;
+    crate::agents::engine::issue_session(&launch, scopes, "dummyPlane chat view")
+        .map_err(|err| format!("chat-client-failed: {err}"))
 }
 
 /// Runs the engine hidden, or answers the facts of the one that runs.
@@ -306,15 +316,32 @@ async fn on_database(
     .map_err(|err| format!("engine-failed: {err}"))?
 }
 
+/// What makes a chat's kit besides its choices, as the interface says it (`KitShape` there).
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Shape {
+    role: Option<KitRole>,
+    add_dirs: Vec<PathBuf>,
+    no_push: bool,
+    fleet_type: Option<String>,
+}
+
 /// The kit of node `node_id`'s chat, working in `cwd`: written now, for the interface to register before it launches.
+/// `shape` makes it as `KitSpec` says.
 #[tauri::command]
 pub async fn engine_chat_kit(
     app: AppHandle,
     node_id: String,
     cwd: String,
-    manager: bool,
+    shape: Option<Shape>,
     choices: Option<Choices>,
 ) -> Result<KitFiles, String> {
+    let Shape {
+        role,
+        mut add_dirs,
+        no_push,
+        fleet_type,
+    } = shape.unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || {
         let project = app.try_state::<Db>().and_then(|db| {
             db.with(|conn| Ok(memory::project_for_launch(conn, &node_id, Path::new(&cwd))))
@@ -328,11 +355,20 @@ pub async fn engine_chat_kit(
                 cwd: folder.clone(),
                 ..choices
             });
+        // In any order, the same kit.
+        add_dirs.sort();
+        add_dirs.dedup();
         let spec = KitSpec {
-            manager,
+            role: role.unwrap_or_default(),
             project,
             choices,
             held: None,
+            add_dirs,
+            no_push,
+            // A Fleet's or a Manager's own: told after their role, never an agent's.
+            fleet_type: fleet_type.filter(|block| {
+                !block.trim().is_empty() && matches!(role, Some(KitRole::Fleet | KitRole::Manager))
+            }),
         };
         kit_in(&app, &node_id, spec, &folder)
     })
@@ -390,12 +426,79 @@ pub fn engine_sweep_kits(app: AppHandle, used: Vec<String>) -> Result<Vec<String
 #[tauri::command]
 pub async fn engine_get(app: AppHandle, told: Channel<Progress>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
+        // A chat wants it: a removal in Settings is over, the next version may be fetched ahead again. One that is under
+        // way in the background is joined, and made to hurry.
+        if let Ok(local) = app.path().app_local_data_dir() {
+            engine_prefetch::note_wanted(&local);
+        }
         app.state::<Depot>()
             .get(&pinned(), |progress| {
                 // The window closed: the engine still comes, for the next time.
                 let _ = told.send(progress);
             })
             .map(drop)
+    })
+    .await
+    .map_err(|err| format!("engine-failed: {err}"))?
+}
+
+/// Why the engine is not fetched ahead, or what became of it; as the interface reads it (`src/engine/prefetch.ts`).
+#[derive(Debug, serde::Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Ahead {
+    /// Fetched by this call.
+    Got,
+    /// Already on this PC.
+    Here,
+    /// Another download of it is under way (a chat's, or one made ahead): not run twice.
+    Busy,
+    /// The person removed it in Settings, and no chat has asked for it since.
+    Removed,
+    /// The connection is metered.
+    Metered,
+    /// An engine pointed at by hand runs instead.
+    Pointed,
+}
+
+/// Fetches the engine in the background, at the lowest priority, when none is on this PC and the person did not remove it.
+/// Only the download: the engine is not started. Answers when it is over; an error is not for the person's eyes (the
+/// interface tries again later).
+#[tauri::command]
+pub async fn engine_prefetch(app: AppHandle) -> Result<Ahead, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let local = (app.path().app_local_data_dir())
+            .map_err(|err| format!("engine-failed: no data folder: {err}"))?;
+        if crate::agents::engine_fetch::pointed_at(
+            std::env::var_os(EXE_VARIABLE),
+            cfg!(debug_assertions),
+        )
+        .is_some()
+        {
+            return Ok(Ahead::Pointed);
+        }
+        if engine_prefetch::was_removed(&local) {
+            return Ok(Ahead::Removed);
+        }
+        let (pinned, depot) = (pinned(), app.state::<Depot>());
+        if depot.installed(&pinned).is_some() {
+            return Ok(Ahead::Here);
+        }
+        if engine_prefetch::metered() {
+            return Ok(Ahead::Metered);
+        }
+        log::info!("the engine is fetched ahead, in the background");
+        let began = std::time::Instant::now();
+        let fetched = depot.get_quietly(&pinned).inspect_err(|why| {
+            log::info!("the engine was not fetched ahead ({why}): tried again later");
+        })?;
+        if fetched == Fetched::Got {
+            log::info!("the engine was fetched ahead in {:?}", began.elapsed());
+        }
+        Ok(match fetched {
+            Fetched::Got => Ahead::Got,
+            Fetched::Here => Ahead::Here,
+            Fetched::Busy => Ahead::Busy,
+        })
     })
     .await
     .map_err(|err| format!("engine-failed: {err}"))?
@@ -449,4 +552,16 @@ mod tests {
 #[tauri::command]
 pub fn engine_missed_calls(steps: Vec<Step>) -> MissedCalls {
     heard_calls::missed(&steps)
+}
+
+/// Leaves another agent's line for a chat at work, for its hook to hand over after its next call (`mailbox`).
+#[tauri::command]
+pub fn engine_post_letter(node_id: String, id: String, text: String) {
+    crate::agents::mailbox::post(&node_id, crate::agents::mailbox::Letter { id, text });
+}
+
+/// Takes back the letters a chat's hook has not handed over: the chat rests, and they go to it as a message.
+#[tauri::command]
+pub fn engine_take_letters(node_id: String) -> Vec<crate::agents::mailbox::Letter> {
+    crate::agents::mailbox::take(&node_id)
 }

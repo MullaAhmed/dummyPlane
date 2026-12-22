@@ -4,6 +4,7 @@
  * opens or asks to have seen is marked, never put in front of them.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { routeThreadLink } from "@/links/route";
 import { AGENTS } from "@/agents/catalog";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
@@ -138,6 +139,14 @@ export function ChatBrowser({
     } else if (current && current.tabId !== picked) pick(current.tabId);
   }, [state, current?.tabId]);
   useEffect(() => onTab?.(current), [current?.tabId, current?.navStatus.title, current?.navStatus.url]);
+  // A T3 thread link the person follows in a page opens its thread in dummyPlane too, once per address; the agent's own
+  // browsing opens nothing.
+  const routed = useRef<string | null>(null);
+  const shownUrl = current?.navStatus.url;
+  useEffect(() => {
+    if (!shownUrl || shownUrl === routed.current || hand?.controller !== "you") return;
+    if (routeThreadLink(shownUrl)) routed.current = shownUrl;
+  }, [shownUrl]);
 
   useEffect(() => {
     if (hand?.controller !== "you" || !pending.current) return;
@@ -161,6 +170,8 @@ export function ChatBrowser({
   const resize = (viewport: ViewportSetting) => current && failing(t.sizeFailed, (held) => held.resize(current.tabId, viewport));
   const send = (input: PreviewStreamInput) => hand?.send(input) ?? false;
   const goTo = (url: string) => {
+    // A T3 thread link opens its thread in dummyPlane, not a page.
+    if (routeThreadLink(url)) return;
     if (!current) return open(url);
     if (!send({ type: "navigate", url })) pending.current = url;
   };

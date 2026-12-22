@@ -91,12 +91,26 @@ describe("the agent's steps", () => {
     expect(find('[data-work="done"] > button')!.textContent).toContain("1 failed");
   });
 
-  it("keeps the newest four steps of a live run in sight and shows the earlier ones on a click", async () => {
-    await body({ rows: [work(six, true)], phase: "running" });
-    expect(lines()).toEqual(["Ranecho 3", "Ranecho 4", "Ranecho 5", "Ranecho 6"]);
-    await click(button("Show 2 earlier steps")!);
-    expect(lines()).toHaveLength(6);
-    expect(button("Show 2 earlier steps")).toBeUndefined();
+  it("folds what a live run has done as soon as it is done, with the step under way alone in sight", async () => {
+    const running = command("s7", "echo 7", "running");
+    const { show } = await body({ rows: [work([...six, running], true)], phase: "running", stepFailed: (id) => id === "s2" });
+    const fold = () => find<HTMLButtonElement>('[data-work="live"] > button')!;
+    expect(fold().textContent).toBe("Ran 6 commands1 failed");
+    expect(lines()).toEqual(["Runningecho 7"]);
+    await show({ rows: [work([...six, command("s7", "echo 7")], true)] });
+    expect(fold().textContent).toContain("Ran 7 commands");
+    expect(lines()).toHaveLength(0);
+    expect(find('[data-work="live"]')!.textContent).toContain("Thinking…");
+  });
+
+  it("keeps the steps the reader opened in sight while the run goes on", async () => {
+    const { show } = await body({ rows: [work(six.slice(0, 2), true)], phase: "running" });
+    await click(find('[data-work="live"] > button')!);
+    expect(lines()).toHaveLength(2);
+    await show({ rows: [work(six.slice(0, 3), true)] });
+    expect(lines()).toHaveLength(3);
+    await show({ rows: [work(six.slice(0, 3))] });
+    expect(lines()).toHaveLength(3);
   });
 
   it("says Thinking for a live row with no step yet", async () => {
@@ -105,7 +119,7 @@ describe("the agent's steps", () => {
   });
 
   it("asks for a step's detail when it is opened, and shows it", async () => {
-    const { actions } = await body({ rows: [work(six.slice(0, 1), true)] });
+    const { actions } = await body({ rows: [work([command("s1", "echo 1", "running")], true)] });
     vi.mocked(actions.openStep).mockResolvedValue(printed);
     await click(stepButton());
     expect(actions.openStep).toHaveBeenCalledExactlyOnceWith("s1");
@@ -113,14 +127,14 @@ describe("the agent's steps", () => {
   });
 
   it("says there is nothing more to show when the step has no detail", async () => {
-    await body({ rows: [work(six.slice(0, 1), true)] });
+    await body({ rows: [work([command("s1", "echo 1", "running")], true)] });
     await click(stepButton());
     expect(find('[data-chat-tool] [role="status"]')!.textContent).toBe("Nothing more to show");
     expect(find("[data-step-detail]")).toBeNull();
   });
 
   it("says a step could not be read when reading it fails", async () => {
-    const { actions } = await body({ rows: [work(six.slice(0, 1), true)] });
+    const { actions } = await body({ rows: [work([command("s1", "echo 1", "running")], true)] });
     vi.mocked(actions.openStep).mockRejectedValue(new Error("gone"));
     await click(stepButton());
     expect(find('[data-chat-tool] [role="status"]')!.textContent).toBe("Could not read this step");
@@ -128,7 +142,7 @@ describe("the agent's steps", () => {
 
   it("does not draw an answer that comes after the step was closed", async () => {
     const answer = deferred<StepDetail | null>();
-    const { actions } = await body({ rows: [work(six.slice(0, 1), true)] });
+    const { actions } = await body({ rows: [work([command("s1", "echo 1", "running")], true)] });
     vi.mocked(actions.openStep).mockReturnValue(answer.promise);
     await click(stepButton());
     expect(find('[data-chat-tool] [role="status"]')!.textContent).toBe("Reading…");
@@ -139,7 +153,7 @@ describe("the agent's steps", () => {
   });
 
   it("keeps a step the reader opened in sight when its run ends", async () => {
-    const { actions, show } = await body({ rows: [work(six.slice(0, 1), true)], phase: "running" });
+    const { actions, show } = await body({ rows: [work([command("s1", "echo 1", "running")], true)], phase: "running" });
     vi.mocked(actions.openStep).mockResolvedValue(printed);
     await click(stepButton());
     await show({ rows: [work(six.slice(0, 1))] });

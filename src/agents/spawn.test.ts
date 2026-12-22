@@ -46,6 +46,9 @@ vi.mock("@/mission/store", async (importOriginal) => ({
 // The Fleet's workspace folder; its own session started elsewhere.
 vi.mock("@/mission/folder", () => ({ missionFolder: vi.fn(() => "C:/code/project") }));
 vi.mock("./agentChanges", () => ({ agentChanged: vi.fn() }));
+// These hold the path of a sub-agent that opens as a terminal (another CLI, a build of before): every Claude one is a
+// chat now (`./spawnChat.test.ts`), on any account.
+vi.mock("@/engine/launchChat", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/launchChat")>()), launchesChat: vi.fn(() => false) }));
 vi.mock("./naming", () => ({ nameForNewAgent: vi.fn(() => Promise.resolve("Robin")), pantheonForNewGroup: vi.fn(() => "norse") }));
 vi.mock("./terminals", async (importOriginal) => ({ ...(await importOriginal<typeof import("./terminals")>()), addTerminal: vi.fn() }));
 vi.mock("./spawnTree", async (importOriginal) => ({ ...(await importOriginal<typeof import("./spawnTree")>()), reflowSpawnTree: vi.fn(() => true) }));

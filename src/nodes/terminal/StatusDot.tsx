@@ -27,7 +27,7 @@ export type DotState = "working" | "waiting" | "idle" | "done" | "starting" | "s
 const LOOK: Record<DotState, string> = {
   working: "rounded-full bg-dp-accent",
   waiting:
-    "rounded-full bg-dp-wait-mark outline-[1.5px] outline-offset-1 outline-dp-wait-mark motion-safe:animate-pulse motion-reduce:animate-[dp-breath_3s_ease-in-out_infinite]",
+    "rounded-full bg-dp-wait-mark outline-[1.5px] outline-offset-1 outline-dp-wait-mark dp-pulsing",
   idle: "rounded-full border-[1.5px] border-dp-text-2",
   done: "rounded-full border-[1.5px] border-dp-ok-mark",
   // Not running yet: the quiet ring (text-3), as a stopped agent's was before it took the square; a process that ended is the square.

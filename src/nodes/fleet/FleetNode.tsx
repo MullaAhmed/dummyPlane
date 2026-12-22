@@ -4,8 +4,7 @@ import { useCanvas } from "@/canvas/canvasStore";
 import { useUiRequest } from "@/commands/uiRequests";
 import { AGENTS, INDIGO } from "@/agents/catalog";
 import { RemoteButton } from "@/agents/RemoteButton";
-import { defaultLaunchOptions } from "@/agents/launchAgent";
-import { renameFleet, requestCloseFleet } from "@/fleet/fleets";
+import { newFleetSession, renameFleet, requestCloseFleet } from "@/fleet/fleets";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/useNow";
 import { clockText } from "@/mission/mission";
@@ -14,8 +13,6 @@ import { useActivity, type AgentActivity } from "@/store/agentActivity";
 import { nodesStore, useNodes } from "@/store/nodes";
 import { useTerminalStatus, type TerminalStatus } from "@/store/terminalStatus";
 import { frameStyle, NODE_FRAME, TERMINAL_BODY } from "../terminal/frame";
-import { fleetAgent } from "@/fleet/fleetAgent";
-import { fleetSession } from "../terminal/launch";
 import { markForAutostart, xtermOf } from "../terminal/registry";
 import { keepTerminalWheel } from "../terminal/terminalWheel";
 import { MissingNode } from "../terminal/MissingNode";
@@ -23,6 +20,7 @@ import { EditButton } from "../terminal/EditButton";
 import { NameField } from "../terminal/NameField";
 import { HeaderButton, NodeHeader, NodeHeaderEnd, WIDE_ONLY } from "../terminal/NodeHeader";
 import { ResumeCard } from "../terminal/ResumeCard";
+import { FleetChatBody } from "./FleetChatBody";
 import { FleetMenu } from "./FleetMenu";
 import { FleetStatusPill } from "./FleetStatusPill";
 import { OvernightRun } from "@/mission/OvernightDialog";
@@ -49,12 +47,18 @@ export function FleetNode({ nodeId }: { nodeId: string }) {
 
   useEffect(() => {
     const current = nodesStore.getState().nodes[nodeId];
-    // A Fleet of before gets its session when first shown.
+    // A Fleet of before gets its session when first shown: on Claude a chat, as a new Fleet's.
     if (current?.kind !== "fleet" || current.payload.session) return;
-    nodesStore.getState().update(nodeId, { session: fleetSession(current.payload.name, defaultLaunchOptions(current.workspaceId), fleetAgent()) });
-    markForAutostart(nodeId);
+    void newFleetSession(current.payload.name, current.workspaceId).then((session) => {
+      const now = nodesStore.getState().nodes[nodeId];
+      if (now?.kind !== "fleet" || now.payload.session) return;
+      nodesStore.getState().update(nodeId, { session });
+      if (!session.engine) markForAutostart(nodeId);
+    });
   }, [nodeId]);
-  useTerminalHost(nodeId, hostRef, session !== undefined);
+  // A Fleet whose session the engine runs draws its chat: no terminal to host.
+  const chat = session?.engine !== undefined;
+  useTerminalHost(nodeId, hostRef, session !== undefined && !chat);
   const rootRef = useRef<HTMLDivElement>(null);
   const shown = record?.kind === "fleet";
   useEffect(() => (rootRef.current ? keepFieldWheel(rootRef.current) : undefined), [shown]);
@@ -89,11 +93,17 @@ export function FleetNode({ nodeId }: { nodeId: string }) {
         activity={activity}
         clock={clock}
       />
-      <div ref={sessionAreaRef} className={cn(TERMINAL_BODY, "min-h-30 bg-dp-terminal")}>
-        <div ref={hostRef} className="relative h-full w-full overflow-hidden" />
-        {session && <ResumeCard nodeId={nodeId} payload={session} status={status} left={activity?.left} />}
-        {status.state === "error" && status.kind === "toolsUnavailable" && <ToolsUnavailable nodeId={nodeId} message={status.message} />}
-      </div>
+      {session && chat ? (
+        <div className={cn(TERMINAL_BODY, "min-h-30")}>
+          <FleetChatBody nodeId={nodeId} session={session} />
+        </div>
+      ) : (
+        <div ref={sessionAreaRef} className={cn(TERMINAL_BODY, "min-h-30 bg-dp-terminal")}>
+          <div ref={hostRef} className="relative h-full w-full overflow-hidden" />
+          {session && <ResumeCard nodeId={nodeId} payload={session} status={status} left={activity?.left} />}
+          {status.state === "error" && status.kind === "toolsUnavailable" && <ToolsUnavailable nodeId={nodeId} message={status.message} />}
+        </div>
+      )}
       <WithoutBand payload={session} running={status.state === "running"} />
       <MissionPanel nodeId={nodeId} />
     </div>
@@ -126,7 +136,7 @@ function FleetHeader(props: {
 
   const running = status.state === "running";
   // Remote Control is Claude Code's alone (`hasRemote`): a Codex Fleet has none. The pill's tint is its own CLI's, as a terminal's.
-  const claude = session?.agent === "claude";
+  const claude = session?.agent === "claude" && !session.engine;
   return (
     <NodeHeader>
       <Network className="size-4 shrink-0 text-dp-accent" />

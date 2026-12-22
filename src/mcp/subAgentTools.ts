@@ -151,6 +151,8 @@ function chatOver(callerId: string): ChatMode | undefined {
     seen.add(id);
     const payload = terminalOf(nodes[id]);
     if (payload?.engine) return ceilingOf(id);
+    // A chat in terminal view is held to its chat's mode, as in chat view.
+    if (payload?.chatAside) return payload.chatAside.mode ?? "asks";
     if (!payload?.underChat) return id === callerId ? undefined : "asks";
     id = payload.spawnedBy;
   }

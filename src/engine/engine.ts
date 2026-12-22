@@ -1,7 +1,8 @@
 import { logInfo } from "@/app/log";
-import { engineChatKit, engineGet, engineStart, engineSweepKits, engineTurnKit, engineWriteKit, type EngineInfo, type KitChoices, type KitFiles } from "@/ipc/engine";
+import { engineChatKit, engineGet, engineStart, engineSweepKits, engineTurnKit, engineWriteKit, type EngineInfo, type KitChoices, type KitFiles, type KitShape } from "@/ipc/engine";
+import { typeBlockFor } from "@/mission/fleetGrants";
 import { keepWentWithout } from "@/nodes/wentWithout";
-import { nodesStore, terminalOf } from "@/store/nodes";
+import { nodesStore, sessionOf } from "@/store/nodes";
 import { connectEngine } from "./client";
 import { messageOf, type EngineConnection, type EngineStream } from "./connection";
 import { engineGetting } from "./getting";
@@ -109,8 +110,8 @@ async function inTime<T>(answer: Promise<T>): Promise<T> {
   return Promise.race([answer, late]).finally(() => clearTimeout(timer));
 }
 
-/** The arguments each kit was registered with, for each connection. */
-const registered = new WeakMap<EngineConnection, Map<string, string>>();
+/** How each kit was registered, for each connection. */
+const registered = new WeakMap<EngineConnection, Map<string, Registration>>();
 /** The kits of this run's launches: one under way has no thread yet. */
 const launching = new Set<string>();
 let swept = false;
@@ -122,7 +123,7 @@ let swept = false;
  * user that cannot be left out alone, so none of its files is loaded but its `CLAUDE.md` and rules). They do not change
  * during a run: the engine would close every chat of the instance.
  */
-export const kitArgs = ({ settings, prompt, plugins, mcp, aloneIn, guard }: KitFiles) =>
+export const kitArgs = ({ settings, prompt, plugins, mcp, aloneIn, guard, addDirs }: KitFiles) =>
   [
     `--settings ${launchArg(settings)} --append-system-prompt-file ${launchArg(prompt)}`,
     // The app's own add-on first: it decides what code the others may bring.
@@ -130,18 +131,35 @@ export const kitArgs = ({ settings, prompt, plugins, mcp, aloneIn, guard }: KitF
     `--plugin-dir ${launchArg(plugins)}`,
     ...(mcp ? [`--mcp-config ${launchArg(mcp)} --strict-mcp-config`] : []),
     ...(aloneIn ? [`--setting-sources user --add-dir ${launchArg(aloneIn)}`] : []),
+    // A mission's scratch, a fleet type's folder.
+    ...(addDirs ?? []).map((dir) => `--add-dir ${launchArg(dir)}`),
   ].join(" ");
 
-const claudeInstance = (instanceId: string, launchArgs: string) => ({ operation: "upsert", instanceId, instance: { driver: "claudeAgent", config: { launchArgs } } });
+/** How kit `instanceId` is registered: its launch arguments, and the Claude folder of another account than the default. */
+interface Registration {
+  launchArgs: string;
+  home?: string;
+}
+
+const registrationOf = (kit: KitFiles): Registration => ({ launchArgs: kitArgs(kit), ...(kit.home ? { home: kit.home } : {}) });
+
+const sameRegistration = (a: Registration | undefined, b: Registration) => a?.launchArgs === b.launchArgs && a.home === b.home;
+
+const claudeInstance = (instanceId: string, { launchArgs, home }: Registration) => ({
+  operation: "upsert",
+  instanceId,
+  // The engine runs the instance's Claude with `CLAUDE_CONFIG_DIR` there, and reads its sessions from there.
+  instance: { driver: "claudeAgent", config: { launchArgs, ...(home ? { homePath: home } : {}) } },
+});
 
 /** Each new instance has the engine start Claude once to look at it: one that did not change is left alone. */
 async function registerKit(connection: EngineConnection, kit: KitFiles) {
-  const known = registered.get(connection) ?? new Map<string, string>();
+  const known = registered.get(connection) ?? new Map<string, Registration>();
   registered.set(connection, known);
-  const launchArgs = kitArgs(kit);
-  if (known.get(kit.instanceId) === launchArgs) return;
-  await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: claudeInstance(kit.instanceId, launchArgs) }));
-  known.set(kit.instanceId, launchArgs);
+  const registration = registrationOf(kit);
+  if (sameRegistration(known.get(kit.instanceId), registration)) return;
+  await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: claudeInstance(kit.instanceId, registration) }));
+  known.set(kit.instanceId, registration);
 }
 
 /** One at a time: each one has the engine change its settings and start Claude. */
@@ -150,7 +168,7 @@ async function registerInTurn(connection: EngineConnection, instances: readonly 
 }
 
 /** The kits of the chats on the canvases now. */
-const canvasKits = () => [...new Set(Object.values(nodesStore.getState().nodes).flatMap((record) => terminalOf(record)?.engine?.instance ?? []))];
+const canvasKits = () => [...new Set(Object.values(nodesStore.getState().nodes).flatMap((record) => sessionOf(record)?.engine?.instance ?? []))];
 
 /** Kits being written, by connection and id: two chats of one kit ask once. */
 const writing = new Map<string, Promise<void>>();
@@ -177,20 +195,29 @@ export function forgetKit(connection: EngineConnection, instanceId: string | und
  * takes it away again. Nothing to do for one the engine has.
  */
 export async function standIn(connection: EngineConnection, gone: string, like: string): Promise<() => Promise<void>> {
-  const launchArgs = registered.get(connection)?.get(like);
-  if (!gone.startsWith("dp-") || launchArgs === undefined) return () => Promise.resolve();
+  const registration = registered.get(connection)?.get(like);
+  if (!gone.startsWith("dp-") || registration === undefined) return () => Promise.resolve();
   // The engine's own list, not this connection's: an instance it has may have chats at work, which a change would close.
   const held = await inTime(connection.call<{ providerInstances?: Record<string, unknown> }>("server.getSettings", {}));
   if (held.providerInstances?.[gone]) return () => Promise.resolve();
-  await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: claudeInstance(gone, launchArgs) }));
+  await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: claudeInstance(gone, registration) }));
   return async () => {
     await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: { operation: "remove", instanceId: gone } }));
   };
 }
 
 /** The instance node `nodeId`'s chat is to be launched on: its kit, written and registered. */
-export async function chatKit(connection: EngineConnection, nodeId: string, cwd: string, manager: boolean, choices: KitChoices = {}, asks = false): Promise<string> {
-  return takeKit(connection, nodeId, await engineChatKit(nodeId, cwd, manager, choices), asks);
+export async function chatKit(connection: EngineConnection, nodeId: string, cwd: string, shape: KitShape = {}, choices: KitChoices = {}, asks = false): Promise<string> {
+  // A typed fleet's Fleet and Manager read its type after their role, as their terminals do (`typeBlockFor`).
+  const typing = shape.fleetType === undefined && (shape.role === "fleet" || shape.role === "manager") ? fleetTypeOf(nodeId) : undefined;
+  const fleetType = shape.fleetType ?? (typing ? await typing : undefined);
+  return takeKit(connection, nodeId, await engineChatKit(nodeId, cwd, fleetType ? { ...shape, fleetType } : shape, choices), asks);
+}
+
+/** The block of node `nodeId`'s fleet type, read now; undefined for a Generic fleet or none. */
+function fleetTypeOf(nodeId: string): Promise<string | undefined> | undefined {
+  const payload = sessionOf(nodesStore.getState().nodes[nodeId]);
+  return payload ? typeBlockFor(nodeId, payload) : undefined;
 }
 
 /** The instance the next turn of node `nodeId`'s chat, on `instance` now, is to run on: for what its folder holds now. */
@@ -287,7 +314,7 @@ export function engineSettings(info: EngineInfo) {
         },
       },
     },
-    providerInstanceMutation: claudeInstance(DEFAULT_INSTANCE, `--settings ${launchArg(info.allowSettingsPath)} --append-system-prompt-file ${launchArg(info.defaultPromptPath)}`),
+    providerInstanceMutation: claudeInstance(DEFAULT_INSTANCE, { launchArgs: `--settings ${launchArg(info.allowSettingsPath)} --append-system-prompt-file ${launchArg(info.defaultPromptPath)}` }),
   };
 }
 

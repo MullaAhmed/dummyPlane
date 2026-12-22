@@ -30,6 +30,7 @@ use super::hooks_server::{ASKED_TOOLS, CHAT_HEADER, manager_hook_url};
 use super::mode_gate;
 use super::presets::{self, Locate, MissingKind, PresetLaunch};
 use crate::library::hold::{ClaudeHold, Hold};
+use crate::pty::shell::{NO_PUSH_ENV, Role, usable_add_dir};
 use crate::skills::PLUGIN_NAME;
 
 /// What the engine sets in the environment of each chat's Claude: the chat's id.
@@ -72,9 +73,10 @@ pub struct Choices {
 }
 
 impl Choices {
-    /// Nothing chosen: the chat takes the project's kit.
+    /// Nothing chosen: the chat takes the project's kit. Another account than the default is a choice.
     pub fn is_none(&self) -> bool {
-        self.extensions.is_none()
+        self.config_dir.is_none()
+            && self.extensions.is_none()
             && self.extras.as_ref().is_none_or(Pick::is_empty)
             && self.preset.is_none()
             && self.output_style.is_none()
@@ -227,6 +229,8 @@ pub struct Composed {
     pub mark: Option<PathBuf>,
     /// The project's add-ons whose code that one leaves out, by name.
     pub left_out: Vec<String>,
+    /// What the Decider reads without being asked (`claude_settings::read_rules`); none for every other role.
+    pub reads: Option<claude_settings::Reads>,
 }
 
 /// A chat's folder where something waits for the user: what it goes without is that folder's, so no other chat takes its kit.
@@ -255,19 +259,121 @@ fn alone(hold: &Hold) -> bool {
     hold.claude().is_some_and(|hold| hold.carried.is_some())
 }
 
+/// What a kit's chats are, as a terminal's `Role` and its Decider say.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KitRole {
+    /// An agent: the person's, a spawner's or a mission's team member.
+    #[default]
+    Agent,
+    /// A mission's Manager: it runs the board's cards with the team, on the fleet's rails.
+    Manager,
+    /// A Fleet's own session: it plans, reads the repository and edits nothing.
+    Fleet,
+    /// The Decider of autonomous mode: it reads, answers through its tools, writes nothing and is asked nothing.
+    Decider,
+}
+
+impl KitRole {
+    /// The terminal role whose instructions and rails it takes.
+    pub fn role(self) -> Role {
+        match self {
+            KitRole::Agent | KitRole::Decider => Role::Agent,
+            KitRole::Manager => Role::Manager,
+            KitRole::Fleet => Role::Fleet,
+        }
+    }
+
+    /// It reads the repository and runs nothing in it: every role but an agent's.
+    pub fn reads_only(self) -> bool {
+        self != KitRole::Agent
+    }
+
+    /// It keeps its own setup, as in a terminal: no person's or spawner's choices.
+    pub fn own_setup(self) -> bool {
+        self != KitRole::Agent
+    }
+
+    /// It follows the project's skills: an agent and a Fleet.
+    pub fn takes_skills(self) -> bool {
+        matches!(self, KitRole::Agent | KitRole::Fleet)
+    }
+}
+
 /// The choices that make a kit, and name it. The instructions and the memory are not among them: they are rewritten
-/// in place.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// in place. Its record is the shape kits had before roles (`Wire`): a kit's name is on its chats' threads, so the
+/// shapes of before keep their names.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "Wire", into = "Wire")]
 pub struct KitSpec {
-    /// Its chats run a mission's board (`Role::Manager`).
-    pub manager: bool,
+    pub role: KitRole,
     /// The project whose memory and skills its chats read; none outside any project.
     pub project: Option<PathBuf>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choices: Option<Choices>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<HeldIn>,
+    /// Folders its chats work in besides their own (`--add-dir`: a mission's scratch, a fleet type's).
+    pub add_dirs: Vec<PathBuf>,
+    /// A night's rule: nothing reaches the remote (`claude_settings::MISSION_DENIES`, `shell::NO_PUSH_ENV`).
+    pub no_push: bool,
+    /// A typed fleet's block, told a Fleet's session and its mission's Manager after their role
+    /// (`prompts::with_fleet_type`). Words, but each type's own: it names the kit.
+    pub fleet_type: Option<String>,
+}
+
+/// A kit's record. `manager` and the fields before it are the shape of the first kits, in their order; what came after
+/// is left out at its default, so that a kit of before is named as it was.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Wire {
+    manager: bool,
+    project: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    choices: Option<Choices>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    held: Option<HeldIn>,
+    /// A role the first kits did not have: a Fleet's or the Decider's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    role: Option<KitRole>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    add_dirs: Vec<PathBuf>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_push: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fleet_type: Option<String>,
+}
+
+impl From<Wire> for KitSpec {
+    fn from(wire: Wire) -> Self {
+        let role = match (wire.manager, wire.role) {
+            (true, _) => KitRole::Manager,
+            (false, Some(KitRole::Manager) | None) => KitRole::Agent,
+            (false, Some(role)) => role,
+        };
+        KitSpec {
+            role,
+            project: wire.project,
+            choices: wire.choices,
+            held: wire.held,
+            add_dirs: wire.add_dirs,
+            no_push: wire.no_push,
+            fleet_type: wire.fleet_type,
+        }
+    }
+}
+
+impl From<KitSpec> for Wire {
+    fn from(spec: KitSpec) -> Self {
+        Wire {
+            manager: spec.role == KitRole::Manager,
+            project: spec.project,
+            choices: spec.choices,
+            held: spec.held,
+            role: matches!(spec.role, KitRole::Fleet | KitRole::Decider).then_some(spec.role),
+            add_dirs: spec.add_dirs,
+            no_push: spec.no_push,
+            fleet_type: spec.fleet_type,
+        }
+    }
 }
 
 /// A written kit, for the interface to register: forward slashes, as the engine reads a line of launch arguments.
@@ -294,6 +400,12 @@ pub struct KitFiles {
     pub unsearched: bool,
     /// What may refuse a call, is off, and the user neither approved nor started without: to ask about before a turn.
     pub undecided: Vec<String>,
+    /// Folders its chats work in besides their own, each an `--add-dir`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub add_dirs: Vec<String>,
+    /// The Claude folder of another account than the default: the instance's `homePath` (`CLAUDE_CONFIG_DIR`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home: Option<String>,
 }
 
 impl KitSpec {
@@ -328,9 +440,13 @@ fn without_line(composed: &Composed) -> Option<String> {
     (!said.is_empty()).then(|| said.join("; "))
 }
 
-/// The settings a chat starts with. `added`: a kit's own, of which only denials and switches are taken.
-pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value {
-    let url = if manager {
+/// What the Decider is refused besides a Fleet's: what a terminal's Decider would be asked, and is refused unasked there
+/// (`--permission-mode dontAsk`), and the question it would put to the person, whom it answers for.
+const DECIDER_DENIED: [&str; 3] = ["WebFetch", "WebSearch", "AskUserQuestion"];
+
+/// The settings a chat of `role` starts with. `added`: a kit's own, of which only denials and switches are taken.
+pub fn settings(guard_url: &str, role: KitRole, added: Option<&Value>) -> Value {
+    let url = if role == KitRole::Manager {
         manager_hook_url(guard_url)
     } else {
         guard_url.to_string()
@@ -349,6 +465,13 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
     let hook = heard(10);
     let mut deny = engine_tools::denied();
     deny.extend(own::deny_rules(own::folders()));
+    // A Manager, a Fleet and the Decider do not code, nor run commands in the person's folder, as in a terminal.
+    if role.reads_only() {
+        deny.extend(claude_settings::READ_ONLY_DENIED.map(String::from));
+    }
+    if role == KitRole::Decider {
+        deny.extend(DECIDER_DENIED.map(String::from));
+    }
     let mut settings = Map::new();
     if let Some(added) = added {
         for key in ADDABLE {
@@ -381,8 +504,10 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
         "permissions".into(),
         json!({ "allow": ["mcp__dummyplane"], "deny": deny }),
     );
-    // The browser's calls are heard after they ran as well (`browser_guard`).
+    // The browser's calls are heard after they ran as well (`browser_guard`). After every call that ran, the hook hands
+    // the chat what other agents left for it (`mailbox`): it reads them at its next step, its work not stopped.
     let browser = json!({ "matcher": browser_guard::MATCHER, "hooks": [heard(2)] });
+    let after = json!({ "matcher": "*", "hooks": [heard(2)] });
     settings.insert(
         "hooks".into(),
         json!({
@@ -392,7 +517,7 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
                 { "matcher": mode_gate::MATCHER, "hooks": [hook] },
                 { "matcher": engine_tools::MATCHER, "hooks": [hook] },
             ],
-            "PostToolUse": [browser],
+            "PostToolUse": [after],
             "PostToolUseFailure": [browser],
         }),
     );
@@ -408,6 +533,37 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
         }
     }
     settings
+}
+
+/// Adds to `settings` what kit `spec` holds besides its role: a night's no-push rules, in its rules and in git itself, and
+/// what the Decider reads unasked.
+pub fn with_rules_of(settings: &mut Value, spec: &KitSpec, reads: Option<&claude_settings::Reads>) {
+    let mut add = |list: &str, rules: &mut dyn Iterator<Item = String>| {
+        let held = settings["permissions"][list].as_array_mut();
+        let Some(held) = held else { return };
+        for rule in rules {
+            if !held.iter().any(|there| there == rule.as_str()) {
+                held.push(json!(rule));
+            }
+        }
+    };
+    if spec.no_push {
+        add(
+            "deny",
+            &mut claude_settings::MISSION_DENIES
+                .iter()
+                .map(|rule| (*rule).to_string()),
+        );
+    }
+    if let Some(reads) = reads.filter(|_| spec.role == KitRole::Decider) {
+        add("allow", &mut reads.allow.iter().cloned());
+        add("deny", &mut reads.deny.iter().cloned());
+    }
+    if spec.no_push {
+        for (name, value) in NO_PUSH_ENV {
+            settings["env"][name] = json!(value);
+        }
+    }
 }
 
 /// What of a kit's guard depends on the Claude its chats start (`claude_settings`): one too old to block is not told
@@ -735,7 +891,8 @@ pub fn write(
     let id = spec.id();
     let dir = own_kit(kits, spec)?;
     let file = dir.join(SETTINGS_FILE);
-    let mut made = settings(guard_url, spec.manager, composed.added.as_ref());
+    let mut made = settings(guard_url, spec.role, composed.added.as_ref());
+    with_rules_of(&mut made, spec, composed.reads.as_ref());
     composed.limits.keep(&mut made, Some(CHAT_VARIABLE));
     hold_to(&mut made, composed.claude);
     if composed.addon.is_some() {
@@ -782,7 +939,23 @@ pub fn write(
     put_prompt(&told, &composed.prompt)?;
     let plugins = plugin_folder(kits, spec);
     ensure_plugin(&plugins)?;
+    // A folder the person or the system's temp cleanup removed is made again, as for a terminal: Claude does not start
+    // with one that is not there. One that cannot be made is left out, never a refusal.
+    let add_dirs = (spec.add_dirs.iter())
+        .map(|dir| slashes(dir))
+        .filter(|dir| usable_add_dir(dir))
+        .filter(|dir| {
+            fs::create_dir_all(dir)
+                .inspect_err(|err| log::warn!("folder {dir:?} of kit {id} not made: {err}"))
+                .is_ok()
+        })
+        .collect();
+    let home = (spec.choices.as_ref())
+        .and_then(|choices| choices.config_dir.as_deref())
+        .map(slashes);
     Ok(KitFiles {
+        add_dirs,
+        home,
         instance_id: id,
         settings: slashes(&file),
         prompt: slashes(&told),
@@ -923,7 +1096,7 @@ mod tests {
 
     #[test]
     fn every_kit_guards_deletes_denies_the_engine_s_tools_and_refuses_built_in_sub_agents() {
-        let settings = settings(URL, false, None);
+        let settings = settings(URL, KitRole::Agent, None);
         assert_eq!(
             matchers(&settings),
             [
@@ -942,10 +1115,19 @@ mod tests {
         for one in settings["hooks"]["PreToolUse"].as_array().unwrap() {
             assert_eq!(one["hooks"][0]["timeout"], 10);
         }
-        for event in ["PostToolUse", "PostToolUseFailure"] {
-            let browser = &settings["hooks"][event][0];
-            assert_eq!(browser["matcher"], browser_guard::MATCHER, "{event}");
-            assert_eq!(browser["hooks"][0]["url"], json!(URL), "{event}");
+        // Every call that ran is heard (the browser's judge and the mailbox), a failed one only the browser's.
+        for (event, matcher) in [
+            ("PostToolUse", "*"),
+            ("PostToolUseFailure", browser_guard::MATCHER),
+        ] {
+            let after = &settings["hooks"][event][0];
+            assert_eq!(after["matcher"], matcher, "{event}");
+            assert_eq!(after["hooks"][0]["url"], json!(URL), "{event}");
+            assert_eq!(
+                after["hooks"][0]["headers"][CHAT_HEADER],
+                json!(format!("${CHAT_VARIABLE}")),
+                "{event}"
+            );
         }
     }
 
@@ -960,8 +1142,8 @@ mod tests {
             "timeout": 1,
             "skillOverrides": { "review": "off" },
         });
-        let kit = settings(URL, false, Some(&added));
-        let floor = settings(URL, false, None);
+        let kit = settings(URL, KitRole::Agent, Some(&added));
+        let floor = settings(URL, KitRole::Agent, None);
         assert_eq!(kit["hooks"], floor["hooks"]);
         assert_eq!(kit["permissions"]["allow"], floor["permissions"]["allow"]);
         let deny = kit["permissions"]["deny"].as_array().unwrap();
@@ -993,15 +1175,20 @@ mod tests {
     #[test]
     fn a_kit_is_named_by_its_choices_and_a_manager_s_hooks_say_so() {
         let spec = |manager, project: &str| KitSpec {
-            manager,
+            role: if manager {
+                KitRole::Manager
+            } else {
+                KitRole::Agent
+            },
             project: Some(project.into()),
             choices: None,
             held: None,
+            ..KitSpec::default()
         };
         assert_eq!(spec(false, "/a").id(), spec(false, "/a").id());
         assert_ne!(spec(false, "/a").id(), spec(false, "/b").id());
         assert_ne!(spec(false, "/a").id(), spec(true, "/a").id());
-        let manager = settings(URL, true, None);
+        let manager = settings(URL, KitRole::Manager, None);
         assert_eq!(
             manager["hooks"]["PreToolUse"][0]["hooks"][0]["url"],
             json!(manager_hook_url(URL))
@@ -1013,10 +1200,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let kits = dir.path();
         let spec = |project: &str| KitSpec {
-            manager: false,
             project: Some(project.into()),
             choices: None,
             held: None,
+            ..KitSpec::default()
         };
         let old = "http://127.0.0.1:1/g?t=old";
         let one = write(kits, &spec("/one"), old, &told("before")).unwrap();
@@ -1063,10 +1250,10 @@ mod tests {
     fn choices_too_long_for_a_command_line_are_refused_not_cut() {
         let dir = tempfile::tempdir().unwrap();
         let spec = KitSpec {
-            manager: false,
             project: None,
             choices: None,
             held: None,
+            ..KitSpec::default()
         };
         let off: Map<String, Value> = (0..1_000)
             .map(|n| (format!("a-skill-of-some-name-{n}"), json!("off")))
@@ -1103,10 +1290,10 @@ mod tests {
         };
         let folder = dir.path().join("work");
         let spec = |hold: &Hold| KitSpec {
-            manager: false,
             project: None,
             choices: None,
             held: HeldIn::of(hold, &folder),
+            ..KitSpec::default()
         };
         let kit_of = |hold: Hold| {
             let composed = Composed {
@@ -1132,7 +1319,7 @@ mod tests {
         assert_eq!(written["allowedHttpHookUrls"], addresses);
         assert_ne!(kit.instance_id, spec(&Hold::default()).id());
         assert_eq!(kit.alone_in, Some(slashes(&folder)));
-        let ours = settings(URL, false, None);
+        let ours = settings(URL, KitRole::Agent, None);
         let asked = written["hooks"]["PreToolUse"].as_array().unwrap();
         for one in ours["hooks"]["PreToolUse"].as_array().unwrap() {
             assert!(asked.contains(one));
@@ -1222,7 +1409,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("settings.json");
         let failed = || Err(io::Error::other("the disk is full"));
-        put_settings(&file, &settings(URL, false, None), URL).unwrap();
+        put_settings(&file, &settings(URL, KitRole::Agent, None), URL).unwrap();
         assert!(settle(&file, URL, failed()).is_ok() && file.exists());
         // Another run's address, then a file cut short: both go.
         assert!(settle(&file, "http://127.0.0.1:2/g?t=new", failed()).is_err() && !file.exists());
@@ -1305,10 +1492,10 @@ mod tests {
         let (theirs, untouched) = their_folder(dir.path());
         let kits = dir.path().join("kits");
         let spec = KitSpec {
-            manager: false,
             project: None,
             choices: None,
             held: None,
+            ..KitSpec::default()
         };
         fs::create_dir_all(&kits).unwrap();
         link(&kits.join(spec.id()), &theirs);
@@ -1363,10 +1550,10 @@ mod tests {
     fn a_kit_s_plugin_folder_is_there_without_skills() {
         let dir = tempfile::tempdir().unwrap();
         let spec = KitSpec {
-            manager: false,
             project: None,
             choices: None,
             held: None,
+            ..KitSpec::default()
         };
         let kit = write(dir.path(), &spec, URL, &told("told")).unwrap();
         assert!(
@@ -1414,7 +1601,7 @@ mod tests {
             .unwrap()
             .settings
             .unwrap();
-        let kept = settings(URL, false, Some(&added));
+        let kept = settings(URL, KitRole::Agent, Some(&added));
         for (key, value) in added.as_object().unwrap() {
             if key == "permissions" {
                 assert_eq!(
@@ -1435,10 +1622,10 @@ mod tests {
     #[test]
     fn the_names_of_kits_written_before_stay() {
         let spec = |choices| KitSpec {
-            manager: false,
             project: None,
             choices,
             held: None,
+            ..KitSpec::default()
         };
         assert_eq!(spec(None).id(), "dp-195b423a4b086ba3");
         let picked = Choices {
@@ -1450,12 +1637,183 @@ mod tests {
             ..Choices::default()
         };
         assert_eq!(spec(Some(picked)).id(), "dp-d14af72c62c90925");
+        // A Manager's, as `manager: true` named it.
+        let manager = |project: Option<&str>| KitSpec {
+            role: KitRole::Manager,
+            project: project.map(PathBuf::from),
+            ..KitSpec::default()
+        };
+        assert_eq!(manager(None).id(), "dp-5ac1b32d5bc5bc70");
+        assert_eq!(manager(Some("/a")).id(), "dp-68f770bb0d7aa4f7");
+        // The records written before read back as the same kits, under the same names.
+        for (record, role, id) in [
+            (
+                r#"{"manager":false,"project":null}"#,
+                KitRole::Agent,
+                "dp-195b423a4b086ba3",
+            ),
+            (
+                r#"{"manager":true,"project":"/a"}"#,
+                KitRole::Manager,
+                "dp-68f770bb0d7aa4f7",
+            ),
+        ] {
+            let read: KitSpec = serde_json::from_str(record).unwrap();
+            assert_eq!((read.role, read.id().as_str()), (role, id), "{record}");
+            assert_eq!(serde_json::to_string(&read).unwrap(), record);
+        }
+    }
+
+    #[test]
+    fn a_role_extra_folders_and_a_night_each_make_another_kit_that_reads_back() {
+        let base = KitSpec {
+            project: Some("/a".into()),
+            ..KitSpec::default()
+        };
+        let shapes = [
+            KitSpec {
+                role: KitRole::Manager,
+                ..base.clone()
+            },
+            KitSpec {
+                role: KitRole::Fleet,
+                ..base.clone()
+            },
+            KitSpec {
+                role: KitRole::Decider,
+                ..base.clone()
+            },
+            KitSpec {
+                add_dirs: vec!["/scratch".into()],
+                ..base.clone()
+            },
+            KitSpec {
+                no_push: true,
+                ..base.clone()
+            },
+            KitSpec {
+                role: KitRole::Fleet,
+                fleet_type: Some("Reviews only.".into()),
+                ..base.clone()
+            },
+            KitSpec {
+                choices: Some(Choices {
+                    config_dir: Some("/profiles/work".into()),
+                    ..Choices::default()
+                }),
+                ..base.clone()
+            },
+        ];
+        let mut ids = vec![base.id()];
+        for shape in &shapes {
+            assert!(!ids.contains(&shape.id()), "{shape:?}");
+            ids.push(shape.id());
+            let record = serde_json::to_string(shape).unwrap();
+            assert_eq!(&serde_json::from_str::<KitSpec>(&record).unwrap(), shape);
+        }
+        // Another account is a choice on its own.
+        assert!(!shapes[6].choices.as_ref().unwrap().is_none());
+    }
+
+    #[test]
+    fn every_role_but_an_agent_s_reads_only_and_the_decider_is_also_refused_the_web() {
+        let deny = |role| settings(URL, role, None)["permissions"]["deny"].clone();
+        let has = |role, rule: &str| deny(role).as_array().unwrap().contains(&json!(rule));
+        for rule in claude_settings::READ_ONLY_DENIED {
+            assert!(!has(KitRole::Agent, rule), "{rule}");
+            for role in [KitRole::Manager, KitRole::Fleet, KitRole::Decider] {
+                assert!(has(role, rule), "{role:?} {rule}");
+            }
+        }
+        for rule in DECIDER_DENIED {
+            assert!(
+                has(KitRole::Decider, rule) && !has(KitRole::Fleet, rule),
+                "{rule}"
+            );
+        }
+        // Only a Manager asks at the Manager's address; every role keeps the whole guard.
+        for role in [KitRole::Agent, KitRole::Fleet, KitRole::Decider] {
+            assert_eq!(
+                settings(URL, role, None)["hooks"],
+                settings(URL, KitRole::Agent, None)["hooks"]
+            );
+        }
+        assert_eq!(KitRole::Decider.role(), Role::Agent);
+        assert!(
+            !KitRole::Decider.takes_skills()
+                && !KitRole::Manager.takes_skills()
+                && KitRole::Fleet.takes_skills()
+        );
+    }
+
+    #[test]
+    fn a_night_refuses_every_push_and_the_decider_reads_its_folders_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let scratch = dir.path().join("scratch").join("deep");
+        let reads = || claude_settings::Reads {
+            allow: vec!["Read(//d/a/**)".into()],
+            deny: vec!["Read(//d/a.worktrees/.kept/**)".into()],
+        };
+        let written = |spec: &KitSpec| {
+            let composed = Composed {
+                reads: Some(reads()),
+                ..Composed::default()
+            };
+            let kit = write(dir.path(), spec, URL, &composed).unwrap();
+            let settings: Value =
+                serde_json::from_slice(&fs::read(&kit.settings).unwrap()).unwrap();
+            (kit, settings)
+        };
+        let night = KitSpec {
+            no_push: true,
+            add_dirs: vec![scratch.clone(), "relative".into()],
+            ..KitSpec::default()
+        };
+        let (kit, settings) = written(&night);
+        let deny = settings["permissions"]["deny"].as_array().unwrap();
+        for rule in claude_settings::MISSION_DENIES {
+            assert!(deny.contains(&json!(rule)), "{rule}");
+        }
+        for (name, value) in NO_PUSH_ENV {
+            assert_eq!(settings["env"][name], json!(value), "{name}");
+        }
+        // Not the Decider: what it reads is not opened to an agent.
+        assert!(!deny.contains(&json!(reads().deny[0])));
+        assert_eq!(settings["permissions"]["allow"], json!(["mcp__dummyplane"]));
+        // The extra folder is made, and a relative one is left out.
+        assert_eq!(kit.add_dirs, [slashes(&scratch)]);
+        assert!(scratch.is_dir());
+        assert_eq!(kit.home, None);
+
+        let (kit, settings) = written(&KitSpec {
+            role: KitRole::Decider,
+            ..KitSpec::default()
+        });
+        let deny = settings["permissions"]["deny"].as_array().unwrap();
+        assert_eq!(
+            settings["permissions"]["allow"],
+            json!(["mcp__dummyplane", "Read(//d/a/**)"])
+        );
+        assert!(deny.contains(&json!(reads().deny[0])));
+        assert!(!deny.contains(&json!("Bash(git push)")));
+        assert!(kit.add_dirs.is_empty());
+
+        let account = KitSpec {
+            choices: Some(Choices {
+                config_dir: Some(dir.path().join("profile")),
+                ..Choices::default()
+            }),
+            ..KitSpec::default()
+        };
+        assert_eq!(
+            written(&account).0.home,
+            Some(slashes(&dir.path().join("profile")))
+        );
     }
 
     #[test]
     fn choices_name_the_kit_and_a_preset_s_words_do_not() {
         let spec = |skills: &[&str], words: &str| KitSpec {
-            manager: false,
             project: None,
             choices: Some(Choices {
                 preset: Some(PresetLaunch {
@@ -1467,6 +1825,7 @@ mod tests {
                 ..Choices::default()
             }),
             held: None,
+            ..KitSpec::default()
         };
         assert_eq!(spec(&["a"], "one").id(), spec(&["a"], "two").id());
         assert_ne!(spec(&["a"], "one").id(), spec(&["b"], "one").id());
@@ -1488,10 +1847,10 @@ mod tests {
         };
         let added = applied(&choices, &ClaudeHold::default(), &|_| None).unwrap();
         let spec = KitSpec {
-            manager: false,
             project: None,
             choices: Some(choices),
             held: None,
+            ..KitSpec::default()
         };
         let composed = Composed {
             added: added.settings,
@@ -1506,7 +1865,10 @@ mod tests {
         assert_eq!(written["skillOverrides"]["review"], "off");
         let deny = written["permissions"]["deny"].as_array().unwrap();
         assert!(deny.contains(&json!("mcp__tracker")), "{deny:?}");
-        assert_eq!(written["hooks"], settings(URL, false, None)["hooks"]);
+        assert_eq!(
+            written["hooks"],
+            settings(URL, KitRole::Agent, None)["hooks"]
+        );
         let servers: Value = serde_json::from_slice(&fs::read(kit.mcp.unwrap()).unwrap()).unwrap();
         assert_eq!(
             servers,
@@ -1522,5 +1884,39 @@ mod tests {
         }
         assert_eq!(sweep(dir.path(), &["dp-used".into()]), ["dp-unused"]);
         assert!(dir.path().join("dp-used").exists() && dir.path().join("other").exists());
+    }
+
+    /// Writes a Decider's kit, as the app composes its rules, for a probe against the engine: run by hand with
+    /// `DP_PROBE_KITS` (a new folder), `DP_PROBE_GUARD` (the probe's hook address) and `DP_PROBE_PROJECT` (a git checkout
+    /// it reads), `cargo test --lib write_a_decider_kit_for_a_probe -- --ignored`.
+    #[test]
+    #[ignore]
+    fn write_a_decider_kit_for_a_probe() {
+        let var = |name| std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"));
+        let (kits, guard, project) = (
+            PathBuf::from(var("DP_PROBE_KITS")),
+            var("DP_PROBE_GUARD"),
+            PathBuf::from(var("DP_PROBE_PROJECT")),
+        );
+        let spec = KitSpec {
+            role: KitRole::Decider,
+            project: Some(project.clone()),
+            ..KitSpec::default()
+        };
+        let home = std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let composed = Composed {
+            prompt: crate::agents::prompts::with_decider("PROBE-DECIDER".into(), true),
+            servers: Some(Map::new()),
+            reads: Some(claude_settings::read_rules(
+                &crate::mission::project_folders(&project),
+                &home,
+            )),
+            ..Composed::default()
+        };
+        let kit = write(&kits, &spec, &guard, &composed).unwrap();
+        println!("{}", serde_json::to_string(&kit).unwrap());
     }
 }

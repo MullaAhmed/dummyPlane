@@ -1,8 +1,8 @@
 /**
  * Every agent is a chat (the user, 2026-12-21): what turns the launch of a Claude agent into a chat of the engine, for
  * every way the person starts one (the ＋ menu, the palette, a preset, a group, a copy). What stays a terminal: an
- * install or any command, a sign-in, Claude on Ollama, and an agent on another account than the default one, since
- * chats run on that one for now.
+ * install or any command, a sign-in, Claude on Ollama and Remote Control. A chat on another account than the default
+ * runs in that account's Claude folder (its kit's `home`, the engine instance's `homePath`: probed 2026-12-22).
  */
 import { accountsStore, loadAccounts } from "@/accounts/store";
 import type { AgentPreset } from "@/agentPresets/types";
@@ -30,16 +30,20 @@ export interface ChatLaunchFacts {
 
 /** Whether the person's launch of `agent` opens a chat: Claude, unless it is one of the terminals that stay (see above). */
 export function launchesChat(agent: AgentId, facts: ChatLaunchFacts): boolean {
-  return agent === "claude" && !facts.oneShot && !facts.ollama && !facts.asTerminal && !facts.remoteControl && !onOtherAccount(facts.accountId);
+  return agent === "claude" && !facts.oneShot && !facts.ollama && !facts.asTerminal && !facts.remoteControl;
 }
 
 /**
  * Whether a Claude agent of `accountId` runs on another account than the default one: its own, or the profile new
- * agents start with (`accountsStore.active`). Read after `loadAccounts`; unread profiles count as the default.
+ * agents start with (`accountsStore.active`). Read after `loadAccounts`; unread profiles count as the default. The
+ * engine imports sessions of its default home only: a terminal on another account cannot go on as a chat.
  */
 export function onOtherAccount(accountId?: string): boolean {
   return Boolean(accountId || accountsStore.getState().active);
 }
+
+/** The account a new agent starts on: `accountId` when it names one, else the profile new agents start with. */
+export const launchAccount = (accountId?: string): string | undefined => accountId || accountsStore.getState().active || undefined;
 
 /** The profiles, read once, so `onOtherAccount` knows the one new agents start with. Never throws. */
 export const accountsKnown = (): Promise<void> => loadAccounts().catch(() => undefined);

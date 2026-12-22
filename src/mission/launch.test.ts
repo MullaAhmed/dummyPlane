@@ -78,6 +78,9 @@ vi.mock("@/agents/broadcast", () => ({ pauseAgents: vi.fn(() => Promise.resolve(
 vi.mock("@/canvas/arrive", () => ({ showNode: vi.fn() }));
 vi.mock("@/canvas/typing", () => ({ userIsTyping: vi.fn(() => false) }));
 vi.mock("./ready", () => ({ whenReady: vi.fn(() => Promise.resolve(true)) }));
+// This suite holds the terminal path, which a mission saved before missions ran chats keeps: its new agents are terminals
+// here. A team of chats, and a mixed one, are `./chats.test.ts`'s.
+vi.mock("./chats", async (importOriginal) => ({ ...(await importOriginal<typeof import("./chats")>()), opensChat: vi.fn(() => false) }));
 vi.mock("./events", () => ({ notify: vi.fn() }));
 vi.mock("./store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./store")>()),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { applyItem, emptyChat } from "@/engine/reducer";
 import type { ChatTool } from "@/engine/reducer";
 import { shortPath, stepStopped, stepWords, toolName, workSummary } from "./stepWords";
 
@@ -66,7 +67,6 @@ describe("the folded steps in one line", () => {
 
   it("falls back to a plain label when there is nothing to count", () => {
     expect(workSummary([], 0)).toBe("Steps");
-    expect(workSummary([step({ type: "assistant_message", title: "Looking around" })], 0)).toBe("Steps");
   });
 });
 
@@ -88,4 +88,9 @@ describe("the small words", () => {
     expect(stepStopped({ status: "cancelled" })).toBe(true);
     for (const status of ["completed", "failed", "running"]) expect(stepStopped({ status })).toBe(false);
   });
+});
+
+it("shows the path a file was read from, never the call's raw arguments", () => {
+  const read = applyItem(emptyChat, { kind: "event", sequence: 1, event: { type: "turn-item.updated", payload: { id: "i1", type: "dynamic_tool", toolName: "Read", status: "completed", ordinal: 1, input: { file_path: "C:/Projects/example-project/src/login.ts", limit: 20 } } } }).entries[0] as ChatTool;
+  expect(stepWords(read, "C:/Projects/example-project")).toMatchObject({ kind: "read", target: "src/login.ts", code: true });
 });

@@ -60,7 +60,7 @@ function Getting({ share }: { share: number | null }) {
     <Middle>
       <div className="flex w-full max-w-72 flex-col gap-2">
         <div className="flex items-center gap-2 text-(length:--text-ui)">
-          {percent === null && <Loader2 aria-hidden className="size-3.5 shrink-0 text-dp-text-2 motion-safe:animate-spin" />}
+          {percent === null && <Loader2 aria-hidden className="size-3.5 shrink-0 text-dp-text-2 dp-turning" />}
           <p className="font-medium text-dp-text">{t.getting}</p>
           {percent !== null && (
             <p className="ml-auto shrink-0 text-xs text-dp-text-2">

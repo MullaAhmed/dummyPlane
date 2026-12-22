@@ -186,3 +186,28 @@ it("leaves a launched chat the engine's list does not tell of to that list, once
   // Not known to be new: no change of its own is offered.
   expect(now.shown.menuOf(["gone"])).toEqual([]);
 });
+
+it("lists the agents that run in a terminal too, under their name; opened, they show in the view, and only their name changes from here", async () => {
+  const terminal = (name: string, agent: TerminalPayload["agent"], more: Partial<TerminalPayload> = {}): TerminalPayload => ({ title: "", name, agent, cwd: "C:/api", shell: "default", command: "", ...more });
+  await act(async () => {
+    await nodesStore.getState().create("t1", { workspaceId: "w1", kind: "terminal", payload: terminal("Robin", "codex") });
+    await nodesStore.getState().create("t2", { workspaceId: "w2", kind: "terminal", payload: terminal("Bruce", "claude", { sessionId: "s1" }) });
+    // No row: the plain terminal, an install.
+    await nodesStore.getState().create("t3", { workspaceId: "w1", kind: "terminal", payload: terminal("Shell", "shell") });
+    await nodesStore.getState().create("t4", { workspaceId: "w1", kind: "terminal", payload: terminal("Install", "claude", { oneShot: true }) });
+  });
+  expect(now.shown.list.order).toEqual(expect.arrayContaining(["terminal:t1", "terminal:t2"]));
+  expect(now.shown.list.order).not.toContain("terminal:t3");
+  expect(now.shown.list.order).not.toContain("terminal:t4");
+  const rows = now.shown.list.sections.flatMap(({ blocks }) => blocks.flatMap((block) => block.rows));
+  expect(rows.find(({ chat }) => chat.id === "terminal:t1")).toMatchObject({ chat: { title: "Robin" }, card: { nodeId: "t1", agent: "codex" } });
+  expect(now.shown.menuOf(["terminal:t1"]).map(({ id }) => id)).toEqual(["rename"]);
+  await act(async () => now.actions.open("terminal:t2"));
+  expect(chatViewStore.getState().nodeId).toBe("t2");
+  // Nothing of the engine's reaches it; a rename is its card's.
+  await act(async () => now.actions.change(["terminal:t1"], { type: "settle" }));
+  expect(calls.change).not.toHaveBeenCalled();
+  await act(async () => now.actions.change(["terminal:t1"], { type: "rename", title: "Nightwing" }));
+  expect(calls.change).not.toHaveBeenCalled();
+  expect((nodesStore.getState().nodes.t1 as { payload: TerminalPayload }).payload.name).toBe("Nightwing");
+});

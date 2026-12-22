@@ -47,3 +47,9 @@ BACKLOG.md
 signing-key-backup.txt
 # Release notes the workflow writes (scripts/release-decide.mjs)
 release-notes.md
+
+# T3 Code's client source, copied by t3/sync.mjs at the tag t3/lock.json pins (every file's hash is in t3/manifest.json)
+vendor/t3code/
+t3/.cache/
+# The Chat view's client, built by t3/build.mjs
+src-tauri/chat-client/

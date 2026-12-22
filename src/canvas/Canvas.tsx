@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode, type Ref } from "react";
 import { CaptureUpdateAction, Excalidraw, getSceneVersion, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, BinaryFiles, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
@@ -45,6 +45,7 @@ import { framesFromScene } from "./groups";
 import { drawnSelectionOf } from "./drawnSelection";
 import { EmptyCanvas, isEmptyScene } from "./EmptyCanvas";
 import { SelectionPanel } from "./SelectionPanel";
+import { openLinkText } from "@/links/openLink";
 import { isDummyPlaneLink, nodeKindOf } from "./nodeElement";
 import { classifyAddedNodes } from "./nodeCopies";
 import { createRemovalGuard, type RemovalVerdict } from "./removalGuard";
@@ -333,7 +334,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
       <StepTimelines />
       <ElsewhereCards />
       <EmptyCanvas show={empty} />
-      <div className="absolute inset-0" data-live-controls={liveControls ? "" : undefined} data-node-alone={nodeAlone ? "" : undefined}>
+      <div className="absolute inset-0" data-live-controls={liveControls ? "" : undefined} data-node-alone={nodeAlone ? "" : undefined} onDropCapture={openDroppedLink}>
         <Excalidraw
           theme={theme}
           excalidrawAPI={setApi}
@@ -343,6 +344,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
           validateEmbeddable={isDummyPlaneLink}
           renderEmbeddable={(element) => <NodeHost element={element} />}
           onLinkOpen={keepNodeLinks}
+          onPaste={openPastedLink}
         />
       </div>
       <ElsewhereWires />
@@ -359,6 +361,22 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
  */
 function keepNodeLinks(element: ExcalidrawElement, event: CustomEvent) {
   if (nodeKindOf(element)) event.preventDefault();
+  // A shape that links to a T3 thread opens it here, not in the browser.
+  else if (element.link && openLinkText(element.link, "person")) event.preventDefault();
+}
+
+/** A T3 thread link pasted on the canvas opens its thread instead of becoming a text shape (`@/links/openLink`). */
+function openPastedLink(data: { text?: string }): boolean {
+  const text = data.text?.trim();
+  return !(text && openLinkText(text, "person"));
+}
+
+/** The same for one dropped there: from a browser, a chat, a terminal. */
+function openDroppedLink(event: DragEvent) {
+  const text = (event.dataTransfer.getData("text/uri-list").split(/\r?\n/).find((line) => line && !line.startsWith("#")) ?? event.dataTransfer.getData("text/plain")).trim();
+  if (!text || !openLinkText(text, "person")) return;
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 /**

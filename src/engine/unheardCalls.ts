@@ -2,14 +2,22 @@
 // of a project's can keep it from being sent). The engine shows each tool step with Claude's id of the call, which the
 // hook is given too: a step that ran and the app's server was never asked about says the hook was not heard, so the turn
 // is stopped and the chat says why. It can only tell after the first such step has run, or once one has run for a while.
+//
+// A step reads "running" as soon as its block of the message is written, but Claude asks its hook about a call only once
+// the whole message is (in auto, tried on the engine 0.1.16: three calls of one message, the hooks heard 2 to 10 s after
+// their steps began, 0.1 s after the message ended). The engine marks that end itself: the provider turn's token usage is
+// written again on the message's last event. A step's clock starts there, not when it appears.
 
 import { messages } from "@/i18n";
 import { engineMissedCalls } from "@/ipc/engine";
 import { chatStore } from "./chatStore";
 import { engineMessages } from "./messages";
-import { withError } from "./reducer";
+import { activeRun, emptyChat, withError, type ChatState } from "./reducer";
 
-/** A step that has been running this long without our having been asked stops the turn too: a long delete must not finish. */
+/**
+ * A step that has been running this long, once the message that asked for it is whole, without our having been asked
+ * stops the turn too: a long delete must not finish.
+ */
 export const WAIT_MS = 5000;
 
 type Raw = Record<string, unknown>;
@@ -19,11 +27,21 @@ const object = (value: unknown): Raw | undefined => (typeof value === "object" &
 interface Step {
   call: string;
   tool: string;
-  /** When it began, in ms since 1970. */
+  /** When it began, in ms since 1970, by the engine's clock. */
   began: number;
   /** It ran: it ended well, or what it printed is there or was left out of the stream, a failed one's too. */
   ran: boolean;
+  /** The provider turn whose message asked for it. */
+  turn?: string;
+  /** It failed: perhaps a call of a tool the session does not have, which never ran (`heard_calls.rs`). */
+  failed: boolean;
 }
+
+/**
+ * How long a failed call that reads as unheard is looked up again before its turn is stopped: Claude may write its
+ * "No such tool available" to the transcript a moment after the engine shows the step.
+ */
+export const FAILED_AGAIN_MS = 1500;
 
 /** A tool step of Claude's, with the id its hook was given; null for any other item. */
 function stepOf(item: Raw): Step | null {
@@ -34,8 +52,28 @@ function stepOf(item: Raw): Step | null {
   if (tool === null) return null;
   // A chat's command steps carry neither words nor code, only that they were left out (tried on the engine, 0.1.16).
   const printed = (item.output !== undefined && item.output !== null && item.output !== "") || item.outputOmitted === true;
-  return { call: ref.nativeId, tool, began: Date.parse(String(item.startedAt)), ran: printed || typeof item.exitCode === "number" || item.status === "completed" };
+  const turn = typeof item.providerTurnId === "string" ? item.providerTurnId : undefined;
+  return { call: ref.nativeId, tool, began: Date.parse(String(item.startedAt)), ran: printed || typeof item.exitCode === "number" || item.status === "completed", turn, failed: item.status === "failed" };
 }
+
+/**
+ * The message that asked for the step is whole, so its hook should have been heard by now: its turn's token usage was
+ * written after the step began (the message's end, or the next one's start). A turn that says nothing of it, or no
+ * turn, counts as whole: the watch then waits from the step's start, as it always did, rather than not at all.
+ */
+export function messageWhole(chat: ChatState, step: Pick<Step, "began" | "turn">): boolean {
+  const turn = step.turn === undefined ? undefined : chat.records.turns[step.turn];
+  if (turn === undefined || turn.status !== "running") return true;
+  const written = Date.parse(String(object(turn.tokenUsage)?.updatedAt));
+  return !Number.isFinite(written) || !Number.isFinite(step.began) || written > step.began;
+}
+
+/** The chats stopped here whose agent was not told why yet: the stop reads to it as the user's. */
+const owed = new Set<string>();
+
+/** The note the next message to `nodeId` must start with, or null: `noteTold` once it arrived. */
+export const owedNote = (nodeId: string): string | null => (owed.has(nodeId) ? messages(engineMessages).unaskedNote : null);
+export const noteTold = (nodeId: string) => void owed.delete(nodeId);
 
 const itemsOf = (nodeId: string): Raw[] => Object.values(chatStore.getState().chats[nodeId]?.records.items ?? {}) as Raw[];
 
@@ -45,7 +83,10 @@ export function watchUnheard(stop: (nodeId: string) => void): () => void {
   const looked = new Set<string>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
-  const look = async (nodeId: string, steps: Step[]) => {
+  /** The run each chat was stopped in: its "ran unasked" line stands until another begins. */
+  const stoppedIn = new Map<string, string | undefined>();
+
+  const look = async (nodeId: string, steps: Step[], again = true) => {
     for (const step of steps) {
       looked.add(step.call);
       clearTimeout(timers.get(step.call));
@@ -53,21 +94,38 @@ export function watchUnheard(stop: (nodeId: string) => void): () => void {
     }
     const { since, calls } = await engineMissedCalls(steps.map(({ call, tool }) => ({ call, tool })));
     // One that began before the server did was not for this server to hear.
-    if (!steps.some((step) => calls.includes(step.call) && step.began >= since)) return;
+    const missed = steps.filter((step) => calls.includes(step.call) && step.began >= since);
+    if (missed.length === 0) return;
+    // Failed calls alone: one of a tool the session lacks is told by its transcript, perhaps a moment later.
+    if (again && missed.every((step) => step.failed)) {
+      await new Promise((resolve) => setTimeout(resolve, FAILED_AGAIN_MS));
+      return look(nodeId, missed, false);
+    }
+    stoppedIn.set(nodeId, activeRun(chatStore.getState().chats[nodeId] ?? emptyChat)?.id);
     stop(nodeId);
+    owed.add(nodeId);
     chatStore.getState().update(nodeId, (chat) => withError(chat, messages(engineMessages).unasked));
   };
   const ask = (nodeId: string, steps: Step[]) => void look(nodeId, steps).catch((error: unknown) => console.warn("steps not looked up", error));
 
   const unwatch = chatStore.subscribe((state, before) => {
+    // A new turn began: the stopped one's line has said what it had to.
+    for (const [nodeId, run] of [...stoppedIn]) {
+      const now = state.chats[nodeId] && activeRun(state.chats[nodeId]);
+      if (!now || now.id === run) continue;
+      stoppedIn.delete(nodeId);
+      const unasked = messages(engineMessages).unasked;
+      chatStore.getState().update(nodeId, (chat) => (chat.errors.includes(unasked) ? { ...chat, errors: chat.errors.filter((error) => error !== unasked) } : chat));
+    }
     for (const [nodeId, chat] of Object.entries(state.chats)) {
-      if (chat.records.items === before.chats[nodeId]?.records.items) continue;
+      const was = before.chats[nodeId]?.records;
+      if (chat.records.items === was?.items && chat.records.turns === was?.turns) continue;
       const ran: Step[] = [];
       for (const item of Object.values(chat.records.items) as Raw[]) {
         const step = stepOf(item);
         if (!step || looked.has(step.call)) continue;
         if (step.ran) ran.push(step);
-        else if (item.status === "running" && !timers.has(step.call)) {
+        else if (item.status === "running" && !timers.has(step.call) && messageWhole(chat, step)) {
           timers.set(
             step.call,
             setTimeout(() => {

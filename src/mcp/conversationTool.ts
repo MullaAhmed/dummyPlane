@@ -1,6 +1,11 @@
 import { effectivePermission } from "@/agents/spawn";
 import { ceilingOf } from "@/engine/chatMode";
 import { conversations, openConversation, type Conversation, type ConversationTarget } from "@/engine/conversations";
+import { connected } from "@/engine/sessions";
+import { t3HomeState } from "@/ipc/links";
+import { showHomeThread } from "@/links/homeThread";
+import { ownerOf } from "@/links/resolve";
+import { parseLink } from "@/links/t3Link";
 import { MODE_OF_PERMISSION } from "@/engine/launchChat";
 import { messages } from "@/i18n";
 import type { ChatMode } from "@/nodes/types";
@@ -29,6 +34,7 @@ export function openConversationSpec() {
         session: { type: "string", description: m.session },
         folder: { type: "string", description: m.folder },
         words: { type: "string", description: m.words },
+        link: { type: "string", description: m.link },
       },
     },
   };
@@ -61,14 +67,31 @@ function besideOf(workspaceId: string, nodeId: string) {
 
 export async function openConversationTool(nodeId: string, args: Record<string, unknown>): Promise<ToolResult> {
   const m = t();
-  const given: Partial<Record<"thread" | "session" | "folder" | "words", string>> = {};
-  for (const arg of ["thread", "session", "folder", "words"] as const) {
+  const given: Partial<Record<"thread" | "session" | "folder" | "words" | "link", string>> = {};
+  for (const arg of ["thread", "session", "folder", "words", "link"] as const) {
     const value = args[arg];
     if (value === undefined || value === null) continue;
     if (typeof value !== "string") return refused(m.notText(arg));
     if (value.trim()) given[arg] = value.trim();
   }
-  if (given.thread && given.session) return refused(m.both);
+  if ([given.thread, given.session, given.link].filter(Boolean).length > 1) return refused(m.both);
+  // A link names a thread: only one of this engine's is opened, by the same path as its id (never above the agent's mode).
+  if (given.link) {
+    const ref = parseLink(given.link);
+    if (!ref) return refused(m.notALink);
+    const connection = await connected(20_000).catch(() => null);
+    if (!connection) return refused(m.noEngine);
+    const owner = await ownerOf(ref, connection);
+    // The person's own T3 Code: shown to them read only, once they connected it; continuing it is theirs alone.
+    if (owner === "t3-home") {
+      const workspaceId = nodesStore.getState().nodes[nodeId]?.workspaceId;
+      if (!workspaceId || !(await t3HomeState().catch(() => null))?.connected) return refused(m.homeLink);
+      await showHomeThread(ref, workspaceId);
+      return said(m.homeShown);
+    }
+    if (owner === "unknown") return refused(m.unknownLink);
+    given.thread = ref.threadId;
+  }
   const record = nodesStore.getState().nodes[nodeId];
   const own = terminalOf(record);
   if (!own) return refused(messages(agentMessages).router.gone);

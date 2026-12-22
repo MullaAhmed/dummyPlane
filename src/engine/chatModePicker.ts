@@ -10,7 +10,7 @@
  */
 import { engineHoldChat } from "@/ipc/engine";
 import type { ChatMode } from "@/nodes/types";
-import { nodesStore, terminalOf } from "@/store/nodes";
+import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
 import { chatModeOf, modeSettings, stricter, threadModeOf } from "./chatMode";
 import { isLaunching } from "./chatSession";
 import { chatOf, chatStore, sendingOf } from "./chatStore";
@@ -20,7 +20,7 @@ import { threadCommand } from "./threadCommand";
 import { readThread } from "./together/asks";
 import { betweenLines, lineUnderWay } from "./together/lines";
 
-const engineOf = (nodeId: string) => terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
+const engineOf = (nodeId: string) => sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
 
 const atWork = (chat: ChatState) => Object.values(chat.runs).some((run) => !run.held && !isSettled(run.status));
 
@@ -62,7 +62,7 @@ async function send(nodeId: string): Promise<void> {
   const next = engine?.next;
   if (!engine || !next || sending.has(nodeId)) return;
   if (isInNext(nodeId)) {
-    nodesStore.getState().update(nodeId, { engine: { ...engine, mode: next, next: undefined } });
+    updateSession(nodeId, { engine: { ...engine, mode: next, next: undefined } });
     return hold(nodeId);
   }
   if (isBusy(nodeId, engine.threadId)) return;
@@ -86,7 +86,7 @@ async function send(nodeId: string): Promise<void> {
     refused.delete(nodeId);
     const now = engineOf(nodeId);
     // Picked again meanwhile: that choice stays next.
-    if (now) nodesStore.getState().update(nodeId, { engine: { ...now, mode: next, next: now.next === next ? undefined : now.next } });
+    if (now) updateSession(nodeId, { engine: { ...now, mode: next, next: now.next === next ? undefined : now.next } });
     await hold(nodeId);
   } catch (error) {
     // A background command of the chat still runs, or the engine is out of reach: kept.
@@ -107,7 +107,7 @@ export async function setChatMode(nodeId: string, mode: ChatMode): Promise<boole
   // is its next until the engine said which. The mode in force, picked again, has nothing to send.
   const next = isLaunching(nodeId) || (launched && mode !== chatModeOf(nodeId)) ? mode : undefined;
   refused.delete(nodeId);
-  nodesStore.getState().update(nodeId, { engine: { ...engine, mode: launched ? engine.mode : mode, next } });
+  updateSession(nodeId, { engine: { ...engine, mode: launched ? engine.mode : mode, next } });
   if (!launched && !next && !engine.next) return true;
   await hold(nodeId);
   await send(nodeId);
@@ -119,7 +119,7 @@ export function installModeWatcher(): () => void {
   const held = new Set<string>();
   const look = () => {
     for (const [nodeId, record] of Object.entries(nodesStore.getState().nodes)) {
-      const next = terminalOf(record)?.engine?.next;
+      const next = sessionOf(record)?.engine?.next;
       if (!next) continue;
       // The guard's memory is the app's run: told once of what the cards keep.
       if (!held.has(`${nodeId} ${next}`)) {

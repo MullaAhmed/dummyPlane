@@ -87,7 +87,7 @@ function checkHeld(now: number) {
     if (cards.length === 0) continue;
     for (const { boardId, card } of cards) markTold(boardId, card);
     const titles = cards.map(({ card }) => `"${card.title}"`);
-    notify(holder, messages(editMessages).carry.reminder(titles.join(titles.length > 2 ? ", " : " and "), titles.length, Math.floor(rested / 60_000)));
+    notify(holder, messages(editMessages).carry.reminder(titles.join(titles.length > 2 ? ", " : " and "), titles.length, Math.floor(rested / 60_000)), undefined, { atRest: true });
   }
 }
 
@@ -112,7 +112,7 @@ function checkStale(now: number) {
     // A mission's board is its Manager's to keep.
     if (!(wiredBoardsOf(nodeId) ?? []).some((board) => !missionFleetOn(board.nodeId))) continue;
     unwrittenWork.delete(nodeId);
-    notify(nodeId, messages(editMessages).carry.stale(Math.floor(worked / 60_000)));
+    notify(nodeId, messages(editMessages).carry.stale(Math.floor(worked / 60_000)), undefined, { atRest: true });
   }
 }
 

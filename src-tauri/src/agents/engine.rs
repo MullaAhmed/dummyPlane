@@ -146,6 +146,8 @@ pub struct EngineState {
     refused: AtomicBool,
     /// Why no copy of the database was made, until the interface has asked, and the folder of the copies.
     missed: Mutex<Option<(PathBuf, Missed)>>,
+    /// The setting "Run agents at low priority" taken off: the engine and its chats run beside the user's programs.
+    normal_priority: AtomicBool,
 }
 
 /// What the engine (0.1.16) writes as it ends over the chats' database: its own words for a file that is none, and
@@ -346,6 +348,8 @@ impl EngineState {
                 });
             }
             let tree = ProcessTree::of_child(&child);
+            // As agents' terminals: the engine, its chats' Claudes and its browser, below the user's own programs.
+            tree.set_low_priority(!self.normal_priority.load(Ordering::SeqCst));
             *slot = Some(Running {
                 child,
                 tree,
@@ -493,6 +497,27 @@ impl EngineState {
         }
     }
 
+    /// The setting "Run agents at low priority", for the engine that runs and the next one (`ProcessTree::set_low_priority`).
+    pub fn set_low_priority(&self, on: bool) {
+        let slot = lock(&self.process);
+        self.normal_priority.store(!on, Ordering::SeqCst);
+        if let Some(running) = slot.as_ref() {
+            running.tree.set_low_priority(on);
+        }
+    }
+
+    /// `look` at the engine's processes, while one runs (`engine_ram`).
+    pub fn with_tree<T>(&self, look: impl FnOnce(&ProcessTree) -> T) -> Option<T> {
+        lock(&self.process)
+            .as_ref()
+            .map(|running| look(&running.tree))
+    }
+
+    /// The node that shows chat `thread`, if one does.
+    pub fn node_of_chat(&self, thread: &str) -> Option<String> {
+        self.chats.home_of(thread).map(|(node, _)| node)
+    }
+
     /// `folder` is the one the chat works in.
     pub fn bind_chat(&self, node_id: &str, thread_id: &str, folder: &str) {
         self.chats.bind(node_id, thread_id, folder);
@@ -620,7 +645,7 @@ impl Files {
             log::warn!("the engine keeps its kits' instances: {err}");
         }
         let allow = home.join(ALLOW_FILE);
-        let mut settings = chat_kit::settings(&launch.guard_url, false, None);
+        let mut settings = chat_kit::settings(&launch.guard_url, chat_kit::KitRole::Agent, None);
         chat_kit::hold_to(&mut settings, claude_settings::chats_claude());
         chat_kit::put_settings(&allow, &settings, &launch.guard_url)
             .map_err(|err| wrong(format!("{}: {err}", allow.display())))?;
@@ -724,6 +749,33 @@ fn issue_token(exe: &Path, leading: &[String], home: &Path) -> Result<String, St
         .args(["auth", "session", "issue", "--base-dir"])
         .arg(home)
         .args(["--token-only", "--label", "dummyPlane"]);
+    clean_env(&mut command);
+    let output = output_within(hide_window(&mut command), TOKEN_TIMEOUT)
+        .map_err(|err| format!("no session token: {err}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "no session token: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    last_line(&String::from_utf8_lossy(&output.stdout))
+        .map(str::to_string)
+        .ok_or_else(|| "no session token: the engine printed none".to_string())
+}
+
+/// A session of the engine's for another of its clients (the Chat view's proxy, `chat_client`): `scopes` alone, so
+/// the engine itself refuses what lies beyond them.
+pub fn issue_session(launch: &Launch, scopes: &[&str], label: &str) -> Result<String, String> {
+    let home = launch.data_dir.join("engine").join("home");
+    let mut command = Command::new(engine_exe(launch));
+    command
+        .args(&launch.leading_args)
+        .args(["auth", "session", "issue", "--base-dir"])
+        .arg(&home)
+        .args(["--token-only", "--label", label]);
+    for scope in scopes {
+        command.args(["--scope", scope]);
+    }
     clean_env(&mut command);
     let output = output_within(hide_window(&mut command), TOKEN_TIMEOUT)
         .map_err(|err| format!("no session token: {err}"))?;
@@ -893,7 +945,10 @@ mod tests {
         let files = Files::ready(&launch).unwrap();
         let written: serde_json::Value =
             serde_json::from_slice(&fs::read(&files.allow).unwrap()).unwrap();
-        assert_eq!(written, chat_kit::settings(&launch.guard_url, false, None));
+        assert_eq!(
+            written,
+            chat_kit::settings(&launch.guard_url, chat_kit::KitRole::Agent, None)
+        );
         assert_eq!(fs::read_to_string(&files.prompt).unwrap(), "told");
     }
 
@@ -1047,8 +1102,12 @@ mod tests {
         let key = info.bridge.env[1].value.clone();
         assert_eq!(
             fs::read_to_string(&info.allow_settings_path).unwrap(),
-            serde_json::to_string_pretty(&chat_kit::settings(&launch.guard_url, false, None))
-                .unwrap()
+            serde_json::to_string_pretty(&chat_kit::settings(
+                &launch.guard_url,
+                chat_kit::KitRole::Agent,
+                None
+            ))
+            .unwrap()
         );
         // The same facts while it lives; the key and the chats work.
         assert_eq!(state.start(&launch).unwrap(), info);
@@ -1395,6 +1454,50 @@ mod tests {
         // The stop returns once the engine is gone: an update may replace its files right after.
         assert!(!listens(port_of(&info.url)));
         assert!(within(Duration::from_secs(5), || !listens(chatter)));
+    }
+
+    /// The engine runs below the user's programs as agents' terminals do, from its start, and follows the setting.
+    #[cfg(windows)]
+    #[test]
+    fn the_engine_runs_at_the_agents_low_priority_and_follows_the_setting() {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{
+            BELOW_NORMAL_PRIORITY_CLASS, GetPriorityClass, OpenProcess,
+            PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+        let class = |pid: u32| {
+            // SAFETY: the handle opened is closed at once.
+            unsafe {
+                let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+                assert!(!handle.is_null(), "process {pid} is not there");
+                let class = GetPriorityClass(handle);
+                CloseHandle(handle);
+                class
+            }
+        };
+        let _engines = beside_engines();
+        let dir = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        state.start(&stand_in(dir.path(), "")).unwrap();
+        let pid: u32 = fs::read_to_string(home_of(dir.path()).join("starts"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        let low = class(pid);
+        state.set_low_priority(false);
+        let off = class(pid);
+        state.set_low_priority(true);
+        let again = class(pid);
+        state.stop();
+        assert_eq!(low, BELOW_NORMAL_PRIORITY_CLASS);
+        // Back beside the user's programs: this test's own class, unless a job above it holds it lower.
+        assert!(
+            off != BELOW_NORMAL_PRIORITY_CLASS
+                || class(std::process::id()) == BELOW_NORMAL_PRIORITY_CLASS,
+            "{off}"
+        );
+        assert_eq!(again, BELOW_NORMAL_PRIORITY_CLASS);
     }
 
     #[test]

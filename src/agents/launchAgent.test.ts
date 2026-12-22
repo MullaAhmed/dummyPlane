@@ -69,10 +69,20 @@ describe("every Claude agent the person starts is a chat", () => {
     expect(toast.info).not.toHaveBeenCalled();
   });
 
-  it("opens an agent on another account as a terminal, and says chats come with accounts later", async () => {
+  it("opens an agent on another account as a chat of that account, and one with none on the profile new agents start with", async () => {
     await launchAgent("claude", { ...defaultLaunchOptions(), accountId: "work" }, { x: 0, y: 0 });
+    expect(created()).toMatchObject({ accountId: "work", engine: { mode: "auto" } });
+    expect(toast.info).not.toHaveBeenCalled();
+    accountsStore.setState({ active: "home" });
+    vi.mocked(addTerminal).mockClear();
+    await launchAgent("claude", defaultLaunchOptions(), { x: 0, y: 0 });
+    expect(created()).toMatchObject({ accountId: "home", engine: { mode: "auto" } });
+  });
+
+  it("opens Claude with Remote Control asked for as a terminal that starts with it on", async () => {
+    await launchAgent("claude", { ...defaultLaunchOptions(), remoteControl: true }, { x: 0, y: 0 });
     expect(created()).not.toHaveProperty("engine");
-    expect(toast.info).toHaveBeenCalledTimes(1);
+    expect(created()).toMatchObject({ agent: "claude", remoteControl: true });
   });
 
   it("leaves another CLI a terminal of its own", async () => {

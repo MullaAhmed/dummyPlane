@@ -9,6 +9,7 @@ import { onAgentRam } from "@/ipc/agentRam";
 import { onAgentSubagents } from "@/ipc/mcp";
 import { onPtyExit, ptyList } from "@/ipc/pty";
 import { installMcp } from "@/mcp/router";
+import { installOutsideLinks } from "@/links/outsideLinks";
 import { forgetPrompted, installQuickNoteSeed } from "@/mcp/quickNoteSeed";
 import { installSeenNotifications } from "@/notifications/seen";
 import { connectNotifications, loadNotifications } from "@/notifications/store";
@@ -41,10 +42,12 @@ import { installSuggestionWatch } from "@/suggestions/watch";
 import { installFinishAlerts } from "@/shell/finishAlert";
 import { installBoardDoneAlerts } from "@/shell/boardDoneAlert";
 import { installModeWatcher } from "@/engine/chatModePicker";
+import { installChatGroups } from "@/chat/chatGroups";
 import { installChatNames } from "@/chat/chatNames";
 import { installRoster } from "@/engine/roster";
 import { followBrowserSwitch } from "@/engine/browser/access";
 import { engineLink } from "@/engine/link";
+import { installEnginePrefetch } from "@/engine/prefetch";
 import { agentActivityStore } from "@/store/agentActivity";
 import { agentRamStore } from "@/store/agentRam";
 import { backgroundTasksStore } from "@/store/backgroundTasks";
@@ -193,6 +196,8 @@ export function boot(): Promise<void> {
     installRoster();
     // A chat has one name, its card's: a card renamed renames its thread in the engine.
     installChatNames();
+    // And its group, its card's: the canvas's groups show in the engine's list and the Chat view's sidebar.
+    installChatGroups();
     // A mode picked while a chat worked is sent once it rests, across restarts too.
     installModeWatcher();
     // The engine's browser is refused until its guard is told where the person turned it on.
@@ -203,7 +208,11 @@ export function boot(): Promise<void> {
     setForgetWorkspaces(forgetWorkspaces);
     syncWindowTitle();
     await projectsStore.getState().init();
+    // Links from outside (Windows, the browser extension): a project is open now, so a thread has a canvas to open on.
+    void installOutsideLinks().catch((error: unknown) => console.warn("links from outside not heard", error));
     startUpdateChecks();
+    // Once the app is up and at rest: this PC gets the engine in the background, so that the first chat finds it there.
+    installEnginePrefetch();
   })();
   return booting;
 }

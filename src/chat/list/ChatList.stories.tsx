@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, waitFor } from "storybook/test";
-import { archiveShown, foundShown, listActions, listShown } from "@sb/fixtures/chatList";
+import { archiveShown, canvasGroupsShown, foundShown, listActions, listShown } from "@sb/fixtures/chatList";
 import { chatSections } from "./listView";
 import { ChatList } from "./ChatList";
 
@@ -27,6 +27,9 @@ const find = (selector: string) =>
 
 /** Pinned, what needs you, the active ones with a group in its frame, snoozed, settled. */
 export const EverySection: Story = {};
+
+/** A canvas group in the list: its chats together, a sub-agent under its parent; their menu offers no group. */
+export const CanvasGroups: Story = { args: { shown: canvasGroupsShown() } };
 
 /** A row's button shows while the row is pointed at or holds the keyboard: reached as the keyboard does. */
 const pressOn = async (id: string, name: string) => {

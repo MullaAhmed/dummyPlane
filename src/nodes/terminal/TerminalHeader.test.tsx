@@ -252,9 +252,10 @@ it("keeps the essentials on its row and the rest behind « ⋯ »: Review, Resta
   const view = await mount(<TerminalHeader nodeId="batman" payload={claude} status={{ state: "running" }} onDuplicate={onDuplicate} onClose={onClose} />);
   const labels = [...view.host.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
   // The agent, Remote Control, Edit (its panel, beside the node), the menu, Close: no more. The model router is in the foot, beside Link.
-  expect(labels).toEqual(["Agent", expect.stringContaining("Remote Control"), expect.stringMatching(/^Edit /), "More actions", "Close"]);
+  // Chat | Terminal: a Claude agent with a conversation has both views (decision of 2026-12-22).
+  expect(labels).toEqual(["Agent", expect.stringContaining("Remote Control"), "Chat", "Terminal", expect.stringMatching(/^Edit /), "More actions", "Close"]);
   const items = await openMore(view.host);
-  expect(textOf(items())).toEqual(["Review changes", "Minimize", "Duplicate", "Quick note", "Copy link", "Resume the session", "New session", "Latest in the folder", "Continue as chat", "Stop the process"]);
+  expect(textOf(items())).toEqual(["Review changes", "Minimize", "Duplicate", "Quick note", "Copy link", "Resume the session", "New session", "Latest in the folder", "Chat view", "Stop the process"]);
   await act(async () => items()[2]!.click());
   expect(onDuplicate).toHaveBeenCalledOnce();
   await act(async () => view.host.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click());
@@ -662,7 +663,7 @@ it("follows the person's layout: a hidden row is gone, a pinned one comes first,
     const view = await mount(<TerminalHeader nodeId="batman" payload={claude} status={{ state: "running" }} />);
     const items = await openMore(view.host);
     // Copy link first (pinned, then a separator), Review and the note gone, Stop the process still there: it is locked.
-    expect(textOf(items())).toEqual(["Copy link", "Minimize", "Resume the session", "New session", "Latest in the folder", "Continue as chat", "Stop the process"]);
+    expect(textOf(items())).toEqual(["Copy link", "Minimize", "Resume the session", "New session", "Latest in the folder", "Chat view", "Stop the process"]);
     expect(document.querySelector('[role="menu"]')!.children[1]!.getAttribute("role")).toBe("separator");
     await view.unmount();
   } finally {

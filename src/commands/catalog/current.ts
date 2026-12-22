@@ -28,6 +28,7 @@ import { activeRun } from "@/engine/reducer";
 import { clipboardTextOf, readClipboard } from "@/radial/bridges";
 import { quickNote } from "@/nodes/note/quickNote";
 import { copyNodeLink } from "@/nodes/copyLink";
+import { copyChatLink } from "@/links/copyChatLink";
 import { openReview } from "@/review/reviewStore";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, terminalOf } from "@/store/nodes";
@@ -41,6 +42,7 @@ import { windowPointOf } from "./menuPoint";
 import { toastError } from "@/lib/errorToast";
 import { catalog } from "./messages";
 import { continueAsChat, whyNotConvertible } from "@/engine/continueAsChat";
+import { continueAsTerminal, whyNotTerminal } from "@/engine/continueAsTerminal";
 import { engineMessages } from "@/engine/messages";
 
 /** The terminal of the moment: the one that had the keyboard when the palette opened. */
@@ -99,6 +101,20 @@ const carriable = (ctx: CommandContext) => {
   const payload = payloadOf(ctx);
   return payload !== undefined && payload.agent === "claude" && !payload.engine && !payload.oneShot && Boolean(payload.sessionId);
 };
+/** A Claude chat, which has a terminal view (`@/engine/continueAsTerminal`). */
+const hasTerminalView = (ctx: CommandContext) => {
+  const payload = payloadOf(ctx);
+  return payload?.engine !== undefined && payload.agent === "claude";
+};
+
+/** Terminal view: the chat goes on in its CLI, in the same place, on the same conversation; with Remote Control if asked. */
+async function toTerminal(ctx: CommandContext, remote: boolean) {
+  const id = ctx.terminalId;
+  if (!id) return;
+  const name = payloadOf(ctx)?.name || payloadOf(ctx)?.title || "";
+  const switched = await continueAsTerminal(id, { remote });
+  if (!switched.ok) toastError(messages(engineMessages).terminal.failed(name), { error: switched.why });
+}
 
 /** "Continue as chat": the same conversation goes on as a chat, in the same place; its terminal closes. */
 async function carryOver(ctx: CommandContext) {
@@ -109,6 +125,15 @@ async function carryOver(ctx: CommandContext) {
   const carried = await continueAsChat(id);
   if (carried.ok) toast.success(t.done(name), { description: t.doneNote });
   else toastError(t.failed(name), { error: carried.why, next: t.failedNext });
+}
+
+/** Chat view of a chat in terminal view: back to its own thread, quietly when it goes. */
+async function backToChat(ctx: CommandContext) {
+  const id = ctx.terminalId;
+  if (!id) return;
+  const name = payloadOf(ctx)?.name || payloadOf(ctx)?.title || "";
+  const back = await continueAsChat(id);
+  if (!back.ok) toastError(messages(engineMessages).terminal.failedBack(name), { error: back.why });
 }
 
 /** A restart of the terminal in the given way, by hand. */
@@ -188,7 +213,23 @@ export const CURRENT: readonly Command[] = [
     available: carriable,
     // Why not now, greyed with its reason: at work, waiting, a mission's, another account's.
     disabled: (ctx) => (ctx.terminalId ? whyNotConvertible(ctx.terminalId) : null),
-    run: carryOver,
+    // A chat in terminal view goes back to its own chat; an old terminal is carried into a new one.
+    run: (ctx) => (payloadOf(ctx)?.chatAside ? backToChat(ctx) : carryOver(ctx)),
+  }),
+  command("terminal.terminalView", {
+    section: terminalSection,
+    icon: "console",
+    available: hasTerminalView,
+    // At rest only: greyed with why (it works, it waits for an answer, a mission's, the Decider).
+    disabled: (ctx) => (ctx.terminalId ? whyNotTerminal(ctx.terminalId) : null),
+    run: (ctx) => toTerminal(ctx, false),
+  }),
+  command("terminal.terminalViewRemote", {
+    section: terminalSection,
+    icon: "remote",
+    available: hasTerminalView,
+    disabled: (ctx) => (ctx.terminalId ? whyNotTerminal(ctx.terminalId) : null),
+    run: (ctx) => toTerminal(ctx, true),
   }),
   command("terminal.review", {
     section: terminalSection,
@@ -217,7 +258,8 @@ export const CURRENT: readonly Command[] = [
   command("terminal.newSession", {
     section: terminalSection,
     icon: "newSession",
-    available: resumable,
+    // A chat in terminal view: its session is its chat's, never another.
+    available: (ctx) => resumable(ctx) && !payloadOf(ctx)?.chatAside,
     disabled: whileRestarting,
     run: async (ctx) => {
       await restartByHand(terminalId(ctx), (payload) => {
@@ -230,7 +272,7 @@ export const CURRENT: readonly Command[] = [
   command("terminal.continueLatest", {
     section: terminalSection,
     icon: "continueLatest",
-    available: continuable,
+    available: (ctx) => continuable(ctx) && !payloadOf(ctx)?.chatAside,
     disabled: whileRestarting,
     run: (ctx) => restartBy(ctx, "continue"),
   }),
@@ -370,11 +412,19 @@ export const CURRENT: readonly Command[] = [
       if (text !== null) pasteIntoTerminal(terminalId(ctx), text);
     },
   }),
-  // Its dummyplane:// address, which an agent reads with read_node (the header's ⋯ has the same).
+  // Its dummyplane:// address, which an agent reads with read_node (the header's ⋯ has the same). A chat's is T3's own
+  // link to its thread (src/links): it opens it in dummyPlane and in T3 Code, and read_node takes it as well.
   command("terminal.copyLink", {
     icon: "copyLink",
     section: terminalSection,
     available: hasTerminal,
+    run: (ctx) => (payloadOf(ctx)?.engine ? copyChatLink(terminalId(ctx)) : copyNodeLink("terminal", terminalId(ctx))),
+  }),
+  // A chat's dummyplane:// address too, as every other node's.
+  command("terminal.copyDummyPlaneLink", {
+    icon: "copyLink",
+    section: terminalSection,
+    available: (ctx) => payloadOf(ctx)?.engine !== undefined,
     run: (ctx) => copyNodeLink("terminal", terminalId(ctx)),
   }),
   command("group.rename", {

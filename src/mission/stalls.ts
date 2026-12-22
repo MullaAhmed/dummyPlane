@@ -7,6 +7,9 @@ import { cardsLeft } from "@/kanban/carriedCards";
 import { messages } from "@/i18n";
 import { agentMessages } from "@/mcp/messages";
 import { freshText } from "@/nodes/terminal/registry";
+import { chatOf } from "@/engine/chatStore";
+import { chatPhase } from "@/engine/reducer";
+import { isChat } from "./chats";
 import { recordNotification } from "@/notifications/capture";
 import { formatClock } from "@/i18n/format";
 import { clearLifted, dropLimit, forgetLimits, holdLimit, liftedOf, limitedNodes, limitHeld, limitOf, markLifted, readLimitScreen, type LimitScreen } from "@/usage/limit";
@@ -105,9 +108,21 @@ export function trackChildReport(parentId: string, name: string, status: string,
 
 const minutes = (ms: number) => Math.floor(ms / MINUTE);
 
-/** Whether an idle agent's screen says its login expired. */
+/**
+ * What an agent shows of its state, read for an expired login or a usage limit: a terminal's last screen lines; a chat's
+ * errors while its last turn failed, the engine's words for it, the newest last. Its working, waiting and idle come from its activity,
+ * which a chat writes as a terminal's hooks do (`@/engine/agentState`): no screen is read for a chat.
+ */
+export function shownText(nodeId: string, lines: number): string {
+  if (!isChat(nodeId)) return freshText(nodeId, lines);
+  // Only while its last turn failed: an error a later turn got past says nothing of now.
+  const chat = chatOf(nodeId);
+  return chatPhase(chat) === "failed" ? chat.errors.join("\n") : "";
+}
+
+/** Whether an idle agent's screen (a chat's errors) says its login expired. */
 export function needsLogin(nodeId: string): boolean {
-  return LOGIN_EXPIRED.test(freshText(nodeId, SCREEN_LINES));
+  return LOGIN_EXPIRED.test(shownText(nodeId, SCREEN_LINES));
 }
 
 /** An agent of a mission that is idle, at rest, its terminal running: since when, or null. */
@@ -413,7 +428,7 @@ function checkLimits(now: number) {
   for (const id of Object.keys(nodesStore.getState().nodes)) {
     const idle = idleSince(id);
     if (idle === null) continue;
-    const found = readLimitScreen(freshText(id, LIMIT_LINES), idle);
+    const found = readLimitScreen(shownText(id, LIMIT_LINES), idle);
     if (!found) {
       dropLimit(id);
       clearLifted(id);
@@ -444,7 +459,7 @@ function checkLimits(now: number) {
     }
     if (now < limit.until + LIMIT_GRACE_MS) continue;
     // Still idle at it, its screen the same: to be resumed. At work again, or past it: Claude continued by itself.
-    if (idleSince(id) !== null && readLimitScreen(freshText(id, LIMIT_LINES), limit.since)?.line === limit.line) resume.push(id);
+    if (idleSince(id) !== null && readLimitScreen(shownText(id, LIMIT_LINES), limit.since)?.line === limit.line) resume.push(id);
     dropLimit(id);
     markLifted(id, limit.line, now);
   }

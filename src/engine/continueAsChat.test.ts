@@ -14,6 +14,7 @@ vi.mock("./sessions", () => ({
     }
   },
   connected: vi.fn(() => Promise.resolve(connection)),
+  setThreadRuntime: vi.fn((c: typeof connection, threadId: string, runtimeMode: string) => c.call("orchestration.dispatchCommand", { type: "thread.runtime-mode.set", threadId, runtimeMode })),
   importSession: vi.fn(() => Promise.resolve({ threadId: THREAD, archived: false, projectId: "p1", others: ["import:claudeAgent:side"] })),
   gateThread: vi.fn(() => Promise.resolve("dp-kit")),
   holdBack: vi.fn(() => Promise.resolve()),
@@ -21,10 +22,13 @@ vi.mock("./sessions", () => ({
   unarchive: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("@excalidraw/excalidraw", () => ({ newElementWith: (e: { version: number }, fields: object) => ({ ...e, ...fields, version: e.version + 1 }) }));
-vi.mock("@/ipc/claudeSessions", () => ({ claudeSessionLive: vi.fn(() => Promise.resolve(false)) }));
+vi.mock("@/ipc/claudeSessions", () => ({
+  claudeSessionLive: vi.fn(() => Promise.resolve(false)),
+  claudeSessionTurns: vi.fn(() => Promise.resolve({ turns: 2, from: "2026-12-22T14:02:00.000Z", to: "2026-12-22T14:30:00.000Z", text: "> fix it\ndone" })),
+}));
 vi.mock("@/nodes/terminal/registry", () => ({ releaseTerminal: vi.fn(), resumeTerminal: vi.fn(), stopTerminal: vi.fn() }));
 vi.mock("./chatSession", () => ({ openChat: vi.fn() }));
-vi.mock("./together/choices", () => ({ chatChoices: vi.fn(() => Promise.resolve({ extras: { skills: ["review"] } })) }));
+vi.mock("./together/choices", async (actual) => ({ ...(await actual<typeof import("./together/choices")>()), chatChoices: vi.fn(() => Promise.resolve({ extras: { skills: ["review"] } })) }));
 vi.mock("@/agents/spawn", () => ({
   effectivePermission: vi.fn(async (_id: string, payload: TerminalPayload) => payload.permission ?? (payload.presetId === "asks-first" ? "ask" : undefined)),
   underMission: vi.fn(() => false),
@@ -35,7 +39,7 @@ vi.mock("@/accounts/store", async (importOriginal) => ({ ...(await importOrigina
 import { accountsStore } from "@/accounts/store";
 import { underMission } from "@/agents/spawn";
 import { isLaunching } from "@/agents/spawnFamily";
-import { claudeSessionLive } from "@/ipc/claudeSessions";
+import { claudeSessionLive, claudeSessionTurns } from "@/ipc/claudeSessions";
 import { isCarrying } from "@/nodes/terminal/carrying";
 import { releaseTerminal, resumeTerminal, stopTerminal } from "@/nodes/terminal/registry";
 import { agentActivityStore } from "@/store/agentActivity";
@@ -81,7 +85,8 @@ describe("Continue as chat", () => {
     expect(importSession).toHaveBeenCalledWith(connection, "s-bruce", "C:/code/example-project", expect.any(Function));
     expect(gateThread).toHaveBeenCalledWith(connection, THREAD, {
       kitNode: "bruce",
-      manager: false,
+      // Its terminal ran under a permission: no push, as there.
+      shape: { noPush: true },
       cwd: "C:/code/example-project",
       mode: "edits",
       model: "claude-opus-5-5",
@@ -113,11 +118,11 @@ describe("Continue as chat", () => {
     expect(vi.mocked(gateThread).mock.lastCall![2]).toMatchObject({ mode: "auto" });
   });
 
-  it("carries a terminal that does not run without starting or stopping anything, and a Manager's kit is a Manager's", async () => {
+  it("carries a terminal that does not run without starting or stopping anything, and a Manager of the person's switch gets an agent's kit, which may spawn", async () => {
     await addBruce({ coordinator: true }, false);
     expect(await continueAsChat("bruce")).toEqual({ ok: true });
     expect(stopTerminal).not.toHaveBeenCalled();
-    expect(vi.mocked(gateThread).mock.lastCall![2]).toMatchObject({ manager: true });
+    expect(vi.mocked(gateThread).mock.lastCall![2]).toMatchObject({ shape: {} });
   });
 
   it("takes a thread held back earlier out of the archive once it is gated", async () => {
@@ -188,6 +193,35 @@ describe("Continue as chat", () => {
   });
 });
 
+describe("a mission's agent going on as a chat", () => {
+  it("keeps the mission's permission, so that its kit still refuses git push; the mission's end takes it back", async () => {
+    await addBruce({ permission: "work" });
+    vi.mocked(underMission).mockReturnValue(true);
+    try {
+      expect(await continueAsChat("bruce")).toEqual({ ok: true });
+    } finally {
+      vi.mocked(underMission).mockReturnValue(false);
+    }
+    expect(vi.mocked(gateThread).mock.calls[0][2]).toMatchObject({ shape: { noPush: true }, mode: "auto" });
+    expect(payload()).toMatchObject({ permission: "work", engine: { threadId: THREAD, mode: "auto" } });
+  });
+
+  it("carries a Decider over in mode asks, on a Decider's kit as a new Decider chat has it", async () => {
+    await addBruce({ decider: true, permission: "ask" } as Partial<TerminalPayload>);
+    expect(await continueAsChat("bruce")).toEqual({ ok: true });
+    expect(vi.mocked(gateThread).mock.calls[0][2]).toMatchObject({ shape: { role: "decider" }, mode: "asks" });
+    expect(vi.mocked(gateThread).mock.calls[0][2].shape).not.toHaveProperty("noPush");
+    expect(payload()).toMatchObject({ decider: true, engine: { threadId: THREAD, mode: "asks" } });
+    expect(payload().permission).toBeUndefined();
+  });
+
+  it("keeps a Manager's role, which gives it a Manager's kit", async () => {
+    await addBruce({ role: "manager", fleet: "f1" } as Partial<TerminalPayload>);
+    expect(await continueAsChat("bruce")).toEqual({ ok: true });
+    expect(payload()).toMatchObject({ role: "manager", fleet: "f1", engine: { threadId: THREAD } });
+  });
+});
+
 describe("what cannot go on as a chat, and why", () => {
   const refusals: [string, Partial<TerminalPayload>, string][] = [
     ["another CLI", { agent: "codex" }, why.notClaude],
@@ -195,8 +229,7 @@ describe("what cannot go on as a chat, and why", () => {
     ["a terminal with no conversation yet", { sessionId: undefined }, why.noSession],
     ["Claude on Ollama", { ollama: { model: "qwen" } as TerminalPayload["ollama"] }, why.ollama],
     ["another account", { accountId: "work" }, why.otherAccount],
-    ["the Decider", { decider: true } as Partial<TerminalPayload>, why.decider],
-    ["a mission's Manager", { role: "manager" } as Partial<TerminalPayload>, why.mission],
+    ["a Fleet's own session", { role: "orchestrator" } as Partial<TerminalPayload>, why.mission],
     ["Remote Control on", { remoteControl: true }, why.remote],
     ["a chat", { engine: { threadId: "t", model: "m" } }, why.already],
   ];
@@ -208,11 +241,14 @@ describe("what cannot go on as a chat, and why", () => {
     expect(importSession).not.toHaveBeenCalled();
   });
 
-  it("refuses a member of a mission's team, an agent at work, one waiting, one starting, and one gone", async () => {
+  it("refuses an agent at work, one waiting, one starting, and one gone; a member of a mission's team and its Manager go on", async () => {
     await addBruce();
     expect(convertible("bruce")).toBe(true);
     vi.mocked(underMission).mockReturnValueOnce(true);
-    expect(whyNotConvertible("bruce")).toBe(why.mission);
+    expect(whyNotConvertible("bruce")).toBeNull();
+    nodesStore.getState().update("bruce", { role: "manager", fleet: "f1" });
+    expect(whyNotConvertible("bruce")).toBeNull();
+    nodesStore.getState().update("bruce", { role: undefined, fleet: undefined });
     agentActivityStore.setState({ activities: { bruce: { activity: "working" } as never } });
     expect(whyNotConvertible("bruce")).toBe(why.working);
     agentActivityStore.setState({ activities: { bruce: { activity: "waiting" } as never } });
@@ -227,5 +263,76 @@ describe("what cannot go on as a chat, and why", () => {
     await addBruce();
     accountsStore.setState({ active: "work" });
     expect(whyNotConvertible("bruce")).toBe(why.otherAccount);
+  });
+});
+
+describe("Chat view, for a chat in terminal view", () => {
+  const aside = { threadId: "thread-bruce", model: "claude-opus-5-5", mode: "plan" as const, instance: "dp-kit", launched: true as const, sessionId: "s-bruce", asideAt: "2026-12-22T14:01:00.000Z" };
+  const inTerminal = (extra: Partial<TerminalPayload> = {}) => ({ permission: "ask" as const, underChat: true as const, chatAside: aside, ...extra });
+
+  it("stops its CLI, gives the thread its saved mode back, and turns the node into its chat again, with one row for its visit, no import", async () => {
+    await addBruce(inTerminal({ remoteControl: true }));
+    expect(whyNotConvertible("bruce")).toBeNull();
+    expect(await continueAsChat("bruce")).toEqual({ ok: true });
+    expect(stopTerminal).toHaveBeenCalledWith("bruce");
+    expect(importSession).not.toHaveBeenCalled();
+    expect(gateThread).not.toHaveBeenCalled();
+    expect(claudeSessionTurns).toHaveBeenCalledWith("s-bruce", "2026-12-22T14:01:00.000Z");
+    // Its saved mode, plan, asks: never what was picked in its terminal.
+    expect(connection.call).toHaveBeenCalledWith("orchestration.dispatchCommand", expect.objectContaining({ type: "thread.runtime-mode.set", threadId: "thread-bruce", runtimeMode: "approval-required" }));
+    expect(releaseTerminal).toHaveBeenCalledWith("bruce");
+    expect(payload().engine).toEqual({
+      threadId: "thread-bruce",
+      model: "claude-opus-5-5",
+      mode: "plan",
+      instance: "dp-kit",
+      launched: true,
+      sessionId: "s-bruce",
+      visits: [{ from: "2026-12-22T14:02:00.000Z", to: "2026-12-22T14:30:00.000Z", turns: 2, text: "> fix it\ndone" }],
+    });
+    for (const key of ["chatAside", "sessionId", "underChat", "permission", "remoteControl"]) expect(payload()[key as keyof TerminalPayload]).toBeUndefined();
+    expect(openChat).toHaveBeenCalledWith("bruce", payload());
+    expect(isCarrying("bruce")).toBe(false);
+  });
+
+  it("is refused while its CLI works or holds typed text, as an old terminal is, and lets Remote Control end", async () => {
+    await addBruce(inTerminal({ remoteControl: true }));
+    agentActivityStore.setState({ activities: { bruce: { activity: "working" } as never } });
+    expect(whyNotConvertible("bruce")).toBe(why.working);
+    expect(await continueAsChat("bruce")).toEqual({ ok: false, why: why.working });
+    expect(stopTerminal).not.toHaveBeenCalled();
+  });
+
+  it("never two processes: a session still held after the stop leaves the terminal view as it was, resumed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await addBruce(inTerminal());
+      vi.mocked(claudeSessionLive).mockResolvedValue(true);
+      const back = continueAsChat("bruce");
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(await back).toEqual({ ok: false, why: why.live });
+    } finally {
+      vi.useRealTimers();
+      vi.mocked(claudeSessionLive).mockResolvedValue(false);
+    }
+    expect(resumeTerminal).toHaveBeenCalledWith("bruce");
+    expect(payload().chatAside).toEqual(aside);
+    expect(payload().engine).toBeUndefined();
+    expect(openChat).not.toHaveBeenCalled();
+  });
+
+  it("an engine that cannot be reached leaves the terminal view untouched", async () => {
+    vi.mocked(connected).mockRejectedValueOnce(new Error("The engine could not be reached"));
+    await addBruce(inTerminal());
+    expect(await continueAsChat("bruce")).toEqual({ ok: false, why: "The engine could not be reached" });
+    expect(stopTerminal).not.toHaveBeenCalled();
+    expect(payload().chatAside).toEqual(aside);
+  });
+
+  it("a visit with no transcript still gets its row, from when it went to when it came back", async () => {
+    vi.mocked(claudeSessionTurns).mockResolvedValueOnce(null);
+    await addBruce(inTerminal());
+    await continueAsChat("bruce");
+    expect(payload().engine?.visits).toEqual([{ from: "2026-12-22T14:01:00.000Z", to: expect.any(String), turns: 0, text: "" }]);
   });
 });

@@ -15,6 +15,9 @@ import { messages } from "@/i18n";
 import { placeKanban } from "@/kanban/place";
 import type { AgentId } from "@/ipc/pty";
 import type { Command } from "../command";
+import { openLinkText } from "@/links/openLink";
+import { readClipboardText } from "@/radial/bridges";
+import type { Point } from "@/agents/terminals";
 import { requestUi } from "../uiRequests";
 import { command, derived, sectionNamed } from "./define";
 import { catalog } from "./messages";
@@ -107,6 +110,8 @@ export const AGENT_COMMANDS: readonly Command[] = [
   command("studio.chat", { section, available: inProject, run: (ctx) => placeChat(ctx.at) }),
   // A chat or a terminal's saved conversation, with its history (src/engine/conversations.ts): picked in a list first.
   command("studio.openConversation", { section, available: inProject, run: (ctx) => requestUi({ kind: "openConversation", at: ctx.at }) }),
+  // A T3 thread link (src/links): the one on the clipboard opens at once, else the same picker asks for it.
+  command("studio.openLink", { section, available: inProject, run: (ctx) => openClipboardLink(ctx.at) }),
   command("agents.pauseAll", {
     section,
     available: inProject,
@@ -122,3 +127,10 @@ export const AGENT_COMMANDS: readonly Command[] = [
     },
   }),
 ];
+
+/** "Open a link": the T3 thread link on the clipboard opens at once; else the picker asks for one. */
+async function openClipboardLink(at: Point | undefined) {
+  const text = (await readClipboardText().catch(() => null))?.trim();
+  if (text && openLinkText(text, "person")) return;
+  requestUi({ kind: "openConversation", at, link: true });
+}

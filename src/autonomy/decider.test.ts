@@ -14,6 +14,7 @@ import { createGroupFrame } from "@/canvas/groups";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { buildSpawnSpec } from "@/nodes/terminal/launch";
 import { ptySendText } from "@/ipc/pty";
+import { sendChatLine } from "@/engine/chatSession";
 import { whenReady } from "@/mission/ready";
 import { freshText } from "@/nodes/terminal/registry";
 import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
@@ -56,6 +57,7 @@ vi.mock("@/nodes/terminal/registry", () => ({
   relaunchTerminal: vi.fn(() => Promise.resolve()),
   isLiveInRust: vi.fn(() => false),
 }));
+vi.mock("@/engine/chatSession", () => ({ sendChatLine: vi.fn(() => Promise.resolve()) }));
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "i", NEVER: "n" }, newElementWith: (e: object, patch: object) => ({ ...e, ...patch }) }));
 
 const create = (id: string, extra: Record<string, unknown> = {}, workspaceId = "w1") =>
@@ -79,6 +81,8 @@ function open() {
 const flush = () => vi.advanceTimersByTimeAsync(0);
 const stands = () => true;
 const typed = () => vi.mocked(ptySendText).mock.calls;
+/** The lines sent to a Decider that is a chat. */
+const sent = () => vi.mocked(sendChatLine).mock.calls.map(([id, text, how]) => [id, text, how]);
 let made = 0;
 
 beforeAll(() => {
@@ -106,6 +110,7 @@ beforeEach(async () => {
   vi.mocked(freshText).mockReset().mockReturnValue(CLAUDE);
   vi.mocked(isClosedNode).mockReset().mockReturnValue(false);
   vi.mocked(ptySendText).mockClear();
+  vi.mocked(sendChatLine).mockClear();
   vi.mocked(toast.warning).mockClear();
   await create("thor", { autonomous: true, accountId: "work" });
   await create("odin", { autonomous: true });
@@ -133,29 +138,36 @@ describe("opening the Decider", () => {
     expect(addTerminal).toHaveBeenCalledTimes(1);
     const [workspaceId, payload] = vi.mocked(addTerminal).mock.calls[0];
     expect(workspaceId).toBe("w1");
-    expect(payload).toMatchObject({ decider: true, model: "claude-fable-5-2", effort: "max", permission: "ask", agent: "claude", cwd: "C:/w1", accountId: "work" });
-    expect(typed()).toEqual([
-      ["decider-1", expect.stringContaining("You are the Decider")],
-      ["decider-1", "[dummyPlane] Thor waits"],
-      ["decider-1", "[dummyPlane] Odin waits"],
+    expect(payload).toMatchObject({ decider: true, engine: { model: "claude-fable-5-2", effort: "max", mode: "asks" }, agent: "claude", cwd: "C:/w1", accountId: "work" });
+    expect(sent()).toEqual([
+      ["decider-1", expect.stringContaining("You are the Decider"), { by: "agent" }],
+      ["decider-1", "[dummyPlane] Thor waits", { by: "agent" }],
+      ["decider-1", "[dummyPlane] Odin waits", { by: "agent" }],
     ]);
     expect(heldLines("w1")).toEqual([]);
   });
 
-  it("is a terminal that asks nothing beside a terminal and beside a chat alike", async () => {
+  it("is a chat that asks, beside a terminal and a chat alike, on the account of the agent it answers for", async () => {
     await create("sif", { autonomous: true, engine: { threadId: "t-sif", model: "m" } }, "w3");
-    for (const beside of ["thor", "sif"]) {
+    for (const [beside, accountId] of [["thor", "work"], ["sif", undefined]] as const) {
       resetDeciders();
       vi.mocked(addTerminal).mockClear();
       handOver(beside, `${beside} waits`, stands);
       await flush();
       const payload = vi.mocked(addTerminal).mock.calls[0][1];
-      expect(payload.engine).toBeUndefined();
-      // Rust starts a Claude so marked with `--permission-mode dontAsk`, in both shapes of the launch.
-      const spec = buildSpawnSpec(payload, "new");
-      expect(spec.claude?.decider).toBe(true);
-      expect(spec.launch?.decider).toBe(true);
+      // Its kit is the Decider's (`kitShapeOf`): it reads, writes nothing, and what would still ask is refused at once.
+      expect(payload).toMatchObject({ decider: true, agent: "claude", engine: { model: "claude-fable-5-2", effort: "max", mode: "asks" } });
+      expect(payload.accountId).toBe(accountId);
+      expect(payload.permission).toBeUndefined();
+      expect(payload.model).toBeUndefined();
     }
+  });
+
+  it("goes on as a terminal that asks nothing when it was opened as one before", () => {
+    // Rust starts a Claude so marked with `--permission-mode dontAsk`, in both shapes of the launch.
+    const spec = buildSpawnSpec({ title: "d", agent: "claude", cwd: "C:/w1", shell: "default", command: "", decider: true, permission: "ask" } as never, "new");
+    expect(spec.claude?.decider).toBe(true);
+    expect(spec.launch?.decider).toBe(true);
   });
 
   it("opens a Decider of its own for each workspace", async () => {
@@ -167,9 +179,12 @@ describe("opening the Decider", () => {
       ["w1", "C:/w1"],
       ["w2", "C:/w2"],
     ]);
-    expect(typed()).toContainEqual(["decider-1", "[dummyPlane] Thor waits"]);
-    expect(typed()).toContainEqual(["decider-2", "[dummyPlane] Loki waits"]);
-    expect(typed()).toHaveLength(4);
+    // Each a chat: its brief and its line are sent as another agent's words, never typed.
+    expect(typed()).toEqual([]);
+    expect(sent()).toContainEqual(["decider-1", "[dummyPlane] Thor waits", { by: "agent" }]);
+    expect(sent()).toContainEqual(["decider-2", expect.stringContaining("You are the Decider"), { by: "agent" }]);
+    expect(sent()).toContainEqual(["decider-2", "[dummyPlane] Loki waits", { by: "agent" }]);
+    expect(sent()).toHaveLength(4);
   });
 
   it("types nothing into a question still on the Decider's screen, though its first answer reads as work", async () => {
@@ -199,7 +214,7 @@ describe("opening the Decider", () => {
     await flush();
 
     expect(addTerminal).toHaveBeenCalledTimes(1);
-    expect(typed()).toContainEqual(["decider-1", "[dummyPlane] Thor waits"]);
+    expect(sent()).toContainEqual(["decider-1", "[dummyPlane] Thor waits", { by: "agent" }]);
     expect(typed().map(([id]) => id)).not.toContain("old");
   });
 
@@ -248,26 +263,27 @@ describe("opening the Decider", () => {
 });
 
 describe("delivering lines", () => {
-  it("never types a line whose wait ended while the Decider was opening", async () => {
+  it("never sends a line whose wait ended while the Decider was opening", async () => {
     let ready = () => {};
-    vi.mocked(whenReady).mockImplementation(
+    vi.mocked(sendChatLine).mockImplementationOnce(
       () =>
-        new Promise<boolean>((resolve) => {
-          ready = () => resolve(open());
+        new Promise<void>((resolve) => {
+          ready = resolve;
         }),
     );
     let waiting = true;
     handOver("thor", "Thor waits", () => waiting);
     handOver("odin", "Odin waits", stands);
     await flush();
-    expect(typed()).toEqual([]);
+    // Its brief only, under way.
+    expect(sent()).toHaveLength(1);
 
     waiting = false;
     ready();
     await flush();
-    expect(typed()).toEqual([
-      ["decider-1", expect.stringContaining("You are the Decider")],
-      ["decider-1", "[dummyPlane] Odin waits"],
+    expect(sent()).toEqual([
+      ["decider-1", expect.stringContaining("You are the Decider"), { by: "agent" }],
+      ["decider-1", "[dummyPlane] Odin waits", { by: "agent" }],
     ]);
   });
 
@@ -497,6 +513,23 @@ describe("handing waits back to the user", () => {
     expect(typed()).toEqual([["old", "[dummyPlane] Thor waits"]]);
     return back;
   }
+
+  it("waits on a Decider chat's request, which is refused at once, and hands back only what it leaves when it rests", async () => {
+    nodesStore.getState().forgetWorkspace("w1");
+    nodesStore.setState({ nodes: {} });
+    await create("thor", { autonomous: true });
+    await create("chat", { decider: true, engine: { threadId: "t-d", model: "m", mode: "asks" } });
+    activity("chat", "idle");
+    const back = vi.fn();
+    handOver("thor", "Thor waits", stands, back);
+    await flush();
+    expect(sent()).toEqual([["chat", "[dummyPlane] Thor waits", { by: "agent" }]]);
+    agentActivityStore.setState((s) => ({ activities: { ...s.activities, chat: { activity: "waiting", since: 2 } } }));
+    expect(back).not.toHaveBeenCalled();
+    agentActivityStore.setState((s) => ({ activities: { ...s.activities, chat: { activity: "idle", since: 3 } } }));
+    await vi.advanceTimersByTimeAsync(DECLINE_SETTLE_MS);
+    expect(back).toHaveBeenCalledTimes(1);
+  });
 
   it("hands a wait back once the Decider rests DECLINE_SETTLE_MS with it standing: it ended its turn without answering", async () => {
     const back = await given();

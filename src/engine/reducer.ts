@@ -24,6 +24,13 @@ export interface ChatMessage {
   unsent?: true;
   /** The files that went with it. */
   files?: readonly SentFile[];
+  /** Made by an agent, or by dummyPlane, as the engine keeps it: not the person's (`./together/sender.ts` says whose). */
+  by?: "agent";
+  /**
+   * Handed to the agent at work by its hook (`./together/mailbox.ts`): not a message of the engine's, which never
+   * echoes it, so it is kept here as it is, where it was read.
+   */
+  handed?: true;
   run: number;
   at: number;
 }
@@ -102,6 +109,8 @@ export interface ChatRecords {
   checkpoints: Record<string, Raw>;
   plans: Record<string, Raw>;
   subagents: Record<string, Raw>;
+  /** The provider's turns (a model request and the tool calls it made): their token usage moves as each message ends. */
+  turns: Record<string, Raw>;
   /** The thread's own record: its worktree, its pull requests, who started it. Null until the engine has the thread. */
   thread: Raw | null;
 }
@@ -138,6 +147,8 @@ export interface QueuedMessage {
   runId: string;
   messageId: string;
   text: string;
+  /** As `ChatMessage.by`. */
+  by?: "agent";
   /** The queue does not move: the run before was stopped, and waits to be resumed. */
   held: boolean;
 }
@@ -146,7 +157,7 @@ export const emptyChat: ChatState = {
   entries: [],
   unbegun: [],
   places: {},
-  records: { items: {}, requests: {}, checkpoints: {}, plans: {}, subagents: {}, thread: null },
+  records: { items: {}, requests: {}, checkpoints: {}, plans: {}, subagents: {}, turns: {}, thread: null },
   approvals: {},
   prompts: {},
   requestRuns: {},
@@ -275,7 +286,7 @@ function messageOf(state: ChatState, payload: Rec): ChatMessage | null {
   if (!id || !role) return null;
   const place = state.places[id];
   const files = filesOf(payload.attachments);
-  return { kind: "message", id, role, text: str(payload.text) ?? "", ...(files.length > 0 ? { files } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
+  return { kind: "message", id, role, text: str(payload.text) ?? "", ...(role === "user" && payload.createdBy === "agent" ? { by: "agent" as const } : {}), ...(files.length > 0 ? { files } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
 }
 
 function withMessage(state: ChatState, payload: Rec): ChatState {
@@ -314,10 +325,16 @@ function withDelta(state: ChatState, item: Rec): ChatState {
   );
 }
 
-/** Text worth a line from a tool's input: a command's line, or its arguments, cut short. */
+/** The arguments that say what a tool was used on, the most telling first. */
+const TELLING = ["file_path", "notebook_path", "path", "command", "query", "pattern", "url", "description", "prompt", "title"];
+
+/** Text worth a line from a tool's input: a command's line, the argument that says what it was used on, or all of them, cut short. */
 function inputText(input: unknown): string | undefined {
   if (typeof input === "string") return input.slice(0, 200);
   if (input === undefined || input === null) return undefined;
+  const given = rec(input);
+  const telling = TELLING.map((key) => given?.[key]).find((value) => typeof value === "string" && value.trim() !== "");
+  if (typeof telling === "string") return telling.slice(0, 200);
   try {
     return JSON.stringify(input).slice(0, 200);
   } catch {
@@ -443,6 +460,8 @@ function withEvent(state: ChatState, event: Rec): ChatState {
       return withRecord(state, "plans", payload);
     case "subagent.updated":
       return withRecord(state, "subagents", payload);
+    case "provider-turn.updated":
+      return withRecord(state, "turns", payload);
     default:
       // Most news of the thread itself (renamed, pinned, settled, its pull requests read again) carry it whole.
       return str(event.type)?.startsWith("thread.") && str(payload.id) && str(payload.projectId) ? { ...state, records: { ...state.records, thread: payload } } : state;
@@ -494,6 +513,7 @@ export function fromSnapshot(previous: ChatState, projection: Rec, snapshotSeque
       checkpoints: byId(records(projection.checkpoints)),
       plans: byId(records(projection.plans)),
       subagents: byId(records(projection.subagents)),
+      turns: byId(records(projection.providerTurns)),
       thread: rec(projection.thread) ?? null,
     },
   };
@@ -512,7 +532,7 @@ export function fromSnapshot(previous: ChatState, projection: Rec, snapshotSeque
   unplaced.sort((a, b) => (str(a.createdAt) ?? "").localeCompare(str(b.createdAt) ?? ""));
   for (const message of unplaced) state = withMessage(state, message);
   const known = new Set([...state.entries, ...state.unbegun].map((entry) => entry.id));
-  const unechoed = previous.entries.filter((entry) => entry.kind === "message" && entry.pending && !known.has(entry.id));
+  const unechoed = previous.entries.filter((entry) => entry.kind === "message" && (entry.pending || entry.handed) && !known.has(entry.id));
   const stopping = previous.stopping.filter((id) => state.runs[id] && !isSettled(state.runs[id].status));
   return { ...state, entries: ordered([...state.entries, ...unechoed]), stopping, seen: state.seen + unechoed.length };
 }
@@ -538,8 +558,17 @@ export function applyItem(state: ChatState, raw: unknown): ChatState {
 }
 
 /** A message sent from here, drawn at once, last; the engine's echo of the same id takes its place. */
-export function withSent(state: ChatState, id: string, text: string, files?: readonly SentFile[]): ChatState {
-  return upsert(state, { kind: "message", id, role: "user", text, ...(files?.length ? { files } : {}), streaming: false, pending: true, run: Number.MAX_SAFE_INTEGER, at: 0 }, undefined);
+export function withSent(state: ChatState, id: string, text: string, files?: readonly SentFile[], by?: "agent"): ChatState {
+  return upsert(state, { kind: "message", id, role: "user", text, ...(by ? { by } : {}), ...(files?.length ? { files } : {}), streaming: false, pending: true, run: Number.MAX_SAFE_INTEGER, at: 0 }, undefined);
+}
+
+/**
+ * Another agent's line its hook handed to the agent at work: shown where it was read, in the run under way, as an
+ * agent's message (`./together/sender.ts` says whose).
+ */
+export function withHanded(state: ChatState, id: string, text: string): ChatState {
+  const run = activeRun(state)?.ordinal ?? Number.MAX_SAFE_INTEGER;
+  return upsert(state, { kind: "message", id, role: "user", text, by: "agent", handed: true, streaming: false, run, at: 0 }, undefined);
 }
 
 /** A Stop was asked for `runId`: it reads "Stopping…" until that run settles. */
@@ -597,7 +626,7 @@ const queuedRuns = (state: ChatState) =>
 export function queuedMessages(state: ChatState): QueuedMessage[] {
   return queuedRuns(state).flatMap((run) => {
     const message = state.unbegun.find((one) => one.run === run.ordinal);
-    return message ? [{ runId: run.id, messageId: message.id, text: message.text, held: run.held === true }] : [];
+    return message ? [{ runId: run.id, messageId: message.id, text: message.text, ...(message.by ? { by: message.by } : {}), held: run.held === true }] : [];
   });
 }
 

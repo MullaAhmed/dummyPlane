@@ -36,7 +36,6 @@ const shape = (rows: readonly FeedRow[]) =>
     if (row.kind === "agents") return `agents:${row.agents.map((agent) => agent.id).join("+")}`;
     return `${row.kind}:${row.id}`;
   });
-const messages = (rows: readonly FeedRow[]) => rows.flatMap((row) => (row.kind === "message" ? [row.id] : []));
 const work = (rows: readonly FeedRow[]) => rows.flatMap((row) => (row.kind === "work" ? [row] : []));
 const lives = (rows: readonly FeedRow[]) => work(rows).map((row) => row.live);
 
@@ -51,43 +50,24 @@ describe("what the chat view lists", () => {
     expect(shape(feedOf({ state: chat([ask("q"), say("answer")]) }))).toEqual(["q", "answer"]);
   });
 
-  it("folds progress messages and steps into one row once the run ends, the final answer staying in view", () => {
-    const state = chat([ask("q"), say("opening", "I will check the configuration."), step("check"), say("middle", "It is valid; building next."), step("build"), say("answer")]);
+  it("folds the steps of a finished run, with every word the agent said in view", () => {
+    const state = chat([ask("q"), say("opening"), step("check"), say("middle"), step("read"), step("build"), say("answer")]);
     const rows = feedOf({ state });
-    expect(shape(rows)).toEqual(["q", "work:opening+check+middle+build", "answer"]);
-    expect(lives(rows)).toEqual([false]);
-    // Folded, not lost: opening the row still shows what the agent said on the way.
-    expect(work(rows)[0].steps[0]).toMatchObject({ type: "assistant_message", title: "I will check the configuration." });
+    expect(shape(rows)).toEqual(["q", "opening", "work:check", "middle", "work:read+build", "answer"]);
+    expect(lives(rows)).toEqual([false, false]);
   });
 
-  it("shows every progress message and the steps live while the run still works", () => {
+  it("has only the steps still under way live while the run works: those a word followed are over", () => {
     const reply = { ...say("answer"), streaming: true };
     const state = chat([ask("q"), say("opening"), step("check"), say("middle"), step("read"), step("build", { status: "running" }), reply], { 1: "running" });
     const rows = feedOf({ state });
     expect(shape(rows)).toEqual(["q", "opening", "work:check", "middle", "work:read+build", "answer"]);
-    expect(lives(rows)).toEqual([true, true]);
-  });
-
-  it("folds progress notes even when the run used no tool", () => {
-    const state = chat([ask("q"), say("note", "The result is ready."), say("answer")]);
-    expect(shape(feedOf({ state }))).toEqual(["q", "work:note", "answer"]);
-  });
-
-  it("keeps a long answer in view when only a short sign-off follows it", () => {
-    const summary = say(
-      "summary",
-      "All three reports are fixed: the login redirect keeps the page you came from, the export now names its file by date, and the list no longer jumps when a row is renamed. Each has a test, and the suite passes on this branch.",
-    );
-    const signOff = say("sign-off", "Watching it. I'll continue when checks arrive.");
-    const watching = step("watch", { type: "dynamic_tool", toolName: "mcp__example-project__watch_pull_request" });
-    expect(messages(feedOf({ state: chat([ask("q"), step("cmd"), summary, watching, signOff]) }))).toEqual(["q", "summary", "sign-off"]);
-    // With real work after it, the same text was only a note on the way.
-    expect(messages(feedOf({ state: chat([ask("q"), step("cmd"), summary, step("more"), signOff]) }))).toEqual(["q", "sign-off"]);
+    expect(lives(rows)).toEqual([false, true]);
   });
 
   it("splits a run's work in two where the person steered it", () => {
     const state = chat([ask("q"), step("first"), ask("steer"), step("second"), say("note"), say("answer")]);
-    expect(shape(feedOf({ state }))).toEqual(["q", "work:first", "steer", "work:second+note", "answer"]);
+    expect(shape(feedOf({ state }))).toEqual(["q", "work:first", "steer", "work:second", "note", "answer"]);
   });
 
   it("keeps each turn's work between its own question and answer", () => {

@@ -22,6 +22,8 @@ import { defaultLaunchOptions } from "@/agents/launchAgent";
 import type { Point } from "@/agents/terminals";
 import { withWire } from "@/agents/wires";
 import { tellFleetLinked } from "@/agents/linkNotices";
+import { asChat, launchModel } from "@/engine/launchChat";
+import type { TerminalPayload } from "@/nodes/types";
 import { fleetCliNames } from "./cliNames";
 import { ensureFleetAgent, FLEET_CAPABLE, fleetAgent } from "./fleetAgent";
 import { fleetMessages } from "./messages";
@@ -34,10 +36,24 @@ import { fleetMessages } from "./messages";
 async function createFleet(id: string, workspaceId: string, fleetTypeId?: string) {
   // A new fleet is named in the interface's language.
   const name = messages(nodesMessages).fleet.defaultName;
-  const session = fleetSession(name, defaultLaunchOptions(workspaceId), fleetAgent());
+  const session = await newFleetSession(name, workspaceId);
   const typeId = fleetTypeId ? await fleetTypeIdFor(workspaceId, fleetTypeId) : undefined;
   await nodesStore.getState().create(id, { workspaceId, kind: "fleet", payload: { name, session, ...(typeId ? { fleetTypeId: typeId } : {}) } });
-  markForAutostart(id);
+  // A chat has no process of its own to start: the engine runs it at its first message.
+  if (!session.engine) markForAutostart(id);
+}
+
+/**
+ * A new Fleet's session, in the workspace's folder: on Claude a chat of the engine (its kit's role Fleet reads and edits
+ * nothing, as a terminal Fleet; it asks, as the person watches it), on Codex that CLI's terminal.
+ */
+export async function newFleetSession(name: string, workspaceId: string | null): Promise<TerminalPayload> {
+  const agent = fleetAgent();
+  const options = defaultLaunchOptions(workspaceId);
+  const terminal = fleetSession(name, options, agent);
+  if (agent !== "claude") return terminal;
+  const chat = asChat(terminal, await launchModel(options.cwd));
+  return { ...chat, engine: { ...chat.engine!, mode: "asks" } };
 }
 
 /**

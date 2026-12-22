@@ -130,11 +130,11 @@ describe("spawn_agent from a terminal", () => {
     expect(child().engine?.mode).toBe("auto");
   });
 
-  it("stays a terminal on another account than the default one, and for a mission's team", async () => {
+  it("is a chat on another account than the default one too, and for a mission's team", async () => {
     accountsStore.setState({ active: "work" });
     try {
       await fromTerminal();
-      expect(child().engine).toBeUndefined();
+      expect(child().engine).toBeDefined();
     } finally {
       accountsStore.setState({ active: null });
     }
@@ -142,7 +142,7 @@ describe("spawn_agent from a terminal", () => {
     nodesStore.setState({ nodes: {} });
     await nodesStore.getState().create("ada", { workspaceId: "w1", kind: "terminal", payload: parent("auto") });
     await fromTerminal({ role: "manager", fleet: "f1" });
-    expect(child().engine).toBeUndefined();
+    expect(child().engine).toBeDefined();
     expect(underMission("bruce")).toBe(true);
   });
 });

@@ -5,6 +5,7 @@ import { isEnginePayload } from "@/engine/nodes";
 import { goToPlane } from "@/notifications/go";
 import { nodeNameOf, nodesStore, terminalOf, useNodes, type NodeRecord } from "@/store/nodes";
 import { useWorkspaces, workspacesStore } from "@/store/workspaces";
+import { listedTerminal } from "./list/terminalRows";
 
 /**
  * The chat view: one agent's chat, full size, beside the list of the project's chats, over the canvas of the workspace on
@@ -46,7 +47,10 @@ interface Known {
  */
 export function shownChat(nodeId: string | null, { nodes, isClosed, workspaces, activeId }: Known): string | null {
   const record = nodeId === null ? undefined : nodes[nodeId];
-  if (nodeId !== null && record && isEnginePayload(terminalOf(record)) && !isClosed(nodeId) && workspaces.some(({ id }) => id === record.workspaceId)) return nodeId;
+  // A chat in terminal view, asked for (its list row): shown with its banner, never picked by itself.
+  // So is an agent that runs in a terminal, from its list row (`./list/terminalRows.ts`).
+  const chat = isEnginePayload(terminalOf(record)) || terminalOf(record)?.chatAside !== undefined || listedTerminal(terminalOf(record));
+  if (nodeId !== null && record && chat && !isClosed(nodeId) && workspaces.some(({ id }) => id === record.workspaceId)) return nodeId;
   return chatsOf(nodes, activeId).find((id) => !isClosed(id)) ?? null;
 }
 

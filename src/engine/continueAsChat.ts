@@ -11,21 +11,24 @@ import { launchPresetOf } from "@/agentPresets/launch";
 import { effectivePermission, underMission } from "@/agents/spawn";
 import { isLaunching, markLaunching } from "@/agents/spawnFamily";
 import { messages } from "@/i18n";
-import { claudeSessionLive } from "@/ipc/claudeSessions";
+import { claudeSessionLive, claudeSessionTurns } from "@/ipc/claudeSessions";
+import { MANAGER_ROLE } from "@/ipc/pty";
 import { isCarrying, markCarrying } from "@/nodes/terminal/carrying";
 import { hasUnsentInput } from "@/nodes/terminal/draft";
 import { releaseTerminal, resumeTerminal, stopTerminal } from "@/nodes/terminal/registry";
-import type { ChatMode, TerminalPayload } from "@/nodes/types";
+import type { ChatMode, TerminalPayload, TerminalVisit } from "@/nodes/types";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { isRestarting, isRunning, statusOf, waitForExit } from "@/store/terminalStatus";
 import { openChat } from "./chatSession";
+import { modeSettings } from "./chatMode";
 import { messageOf } from "./connection";
 import { accountsKnown, launchModel, MODE_OF_PERMISSION, onOtherAccount } from "./launchChat";
 import { markGating } from "./imports";
+import { nodeOfThread } from "./nodes";
 import { engineMessages } from "./messages";
-import { connected, forget, gateThread, holdBack, importSession, NotImported, unarchive } from "./sessions";
-import { chatChoices } from "./together/choices";
+import { connected, forget, gateThread, holdBack, importSession, NotImported, setThreadRuntime, unarchive } from "./sessions";
+import { chatChoices, kitShapeOf } from "./together/choices";
 
 const t = () => messages(engineMessages).carry;
 
@@ -35,8 +38,7 @@ const EXIT_MS = 10_000;
 const RECORD_MS = 5_000;
 
 /** The node a chat of thread `threadId` is, if any. */
-export const chatOfThread = (threadId: string): string | undefined =>
-  Object.entries(nodesStore.getState().nodes).find(([id, record]) => !nodesStore.getState().isClosed(id) && terminalOf(record)?.engine?.threadId === threadId)?.[0];
+export const chatOfThread = (threadId: string): string | undefined => nodeOfThread(threadId);
 
 /** Why node `nodeId` cannot go on as a chat now, in the person's words; null when it can. Read the accounts first (`accountsKnown`). */
 export function whyNotConvertible(nodeId: string): string | null {
@@ -49,9 +51,10 @@ export function whyNotConvertible(nodeId: string): string | null {
   if (!payload.sessionId) return why.noSession;
   if (payload.ollama) return why.ollama;
   if (onOtherAccount(payload.accountId)) return why.otherAccount;
-  if (payload.decider) return why.decider;
-  if (payload.role || underMission(nodeId)) return why.mission;
-  if (payload.remoteControl) return why.remote;
+  // A mission's Manager and its team go on as chats (step 6); a Fleet's own session waits for step 7.
+  if (payload.role && payload.role !== MANAGER_ROLE) return why.mission;
+  // A chat in terminal view leaves its Remote Control as it goes back (`backToChat`); an old terminal turns it off first.
+  if (payload.remoteControl && !payload.chatAside) return why.remote;
   if (isRestarting(nodeId) || statusOf(nodeId).state === "starting") return why.starting;
   if (isRunning(nodeId)) {
     const activity = agentActivityStore.getState().activities[nodeId]?.activity;
@@ -88,12 +91,88 @@ async function chatSettingsOf(nodeId: string, payload: TerminalPayload): Promise
   return { mode: permission ? MODE_OF_PERMISSION[permission] : "auto", model: payload.model || preset?.model || (await launchModel(payload.cwd)) };
 }
 
-/** Carries node `nodeId`, an old Claude terminal, over into a chat with the same conversation (see above). */
+/** What node `nodeId`'s terminal view added to its session from `since` on, as its chat's one marker row (`TerminalVisit`). */
+async function visitOf(sessionId: string, since: string | undefined): Promise<TerminalVisit> {
+  const back = new Date().toISOString();
+  const turns = since ? await claudeSessionTurns(sessionId, since).catch(() => null) : null;
+  return { from: turns?.from ?? since ?? back, to: turns?.to ?? back, turns: turns?.turns ?? 0, text: turns?.text ?? "" };
+}
+
+/**
+ * The way back of a chat in terminal view (`./continueAsTerminal.ts`): no import, its thread is its own. Its CLI is stopped
+ * and its process must end, nothing else may hold its session, its thread asks again as its chat's saved mode says
+ * (whatever was picked in the terminal), and the node is its chat again, with one marker row for what was said in the
+ * terminal (the engine's next turn reads it all from the session: the engine resumes at the transcript's end, probe P1).
+ * Remote Control ends with the terminal. Any failure before the change gives the terminal back as it was.
+ */
+async function backToChat(nodeId: string, payload: TerminalPayload): Promise<Carried> {
+  const aside = payload.chatAside!;
+  // Its chat's session: the one the engine resumes, whatever its terminal holds now (the same, as nothing changes it).
+  const sessionId = aside.sessionId ?? payload.sessionId;
+  if (!sessionId) return { ok: false, why: t().why.noSession };
+  const ran = isRunning(nodeId);
+  markCarrying(nodeId, true);
+  const held = isLaunching(nodeId);
+  markLaunching(nodeId, true);
+  let stopped = false;
+  let changed = false;
+  try {
+    // The engine first: one that cannot be reached leaves the terminal as it is, untouched.
+    const connection = await connected();
+    if (payload.stoppedIdle || payload.stoppedFinished) nodesStore.getState().update(nodeId, { stoppedIdle: undefined, stoppedFinished: undefined });
+    if (ran) {
+      stopped = true;
+      stopTerminal(nodeId);
+      await waitForExit(nodeId, EXIT_MS);
+      if (isRunning(nodeId)) throw new Refused(t().stillRunning);
+    }
+    // Never two processes on one session: its CLI still ending, or a `claude` of the person's.
+    if (await heldElsewhere(sessionId, stopped ? RECORD_MS : 0)) throw new Refused(t().why.live);
+    const visit = await visitOf(sessionId, aside.asideAt);
+    // Its saved mode, never one picked in the terminal: the switch set the thread to ask, and only its runtime mode.
+    await setThreadRuntime(connection, aside.threadId, modeSettings(aside.mode).runtimeMode);
+    // Once more before the change: nothing started this session meanwhile.
+    if (isRunning(nodeId) || (await heldElsewhere(sessionId, 0))) throw new Refused(t().why.live);
+    releaseTerminal(nodeId);
+    const { asideAt: _went, ...chat } = aside;
+    nodesStore.getState().update(nodeId, {
+      engine: { ...chat, sessionId, visits: [...(aside.visits ?? []), visit] },
+      chatAside: undefined,
+      sessionId: undefined,
+      underChat: undefined,
+      permission: undefined,
+      remoteControl: undefined,
+      stoppedIdle: undefined,
+      stoppedFinished: undefined,
+    });
+    changed = true;
+    const now = terminalOf(nodesStore.getState().nodes[nodeId]);
+    try {
+      if (now) openChat(nodeId, now);
+    } catch (error) {
+      console.warn("the chat did not open at once", messageOf(error));
+    }
+    return { ok: true };
+  } catch (error) {
+    markCarrying(nodeId, false);
+    if (!changed) {
+      if (stopped) resumeTerminal(nodeId);
+      else if (payload.stoppedIdle || payload.stoppedFinished) nodesStore.getState().update(nodeId, { stoppedIdle: payload.stoppedIdle, stoppedFinished: payload.stoppedFinished });
+    }
+    return { ok: false, why: messageOf(error) };
+  } finally {
+    markCarrying(nodeId, false);
+    if (!held) markLaunching(nodeId, false);
+  }
+}
+
+/** Carries node `nodeId`, an old Claude terminal, over into a chat with the same conversation (see above); a chat in terminal view back to its chat. */
 export async function continueAsChat(nodeId: string): Promise<Carried> {
   await accountsKnown();
   const refused = whyNotConvertible(nodeId);
   if (refused) return { ok: false, why: refused };
   const payload = terminalOf(nodesStore.getState().nodes[nodeId])!;
+  if (payload.chatAside) return backToChat(nodeId, payload);
   const sessionId = payload.sessionId!;
   const ran = isRunning(nodeId);
   markCarrying(nodeId, true);
@@ -132,7 +211,9 @@ export async function continueAsChat(nodeId: string): Promise<Carried> {
     const effort = payload.effort;
     const instance = await gateThread(connection, threadId, {
       kitNode: nodeId,
-      manager: payload.coordinator === true,
+      // A Manager of the person's switch is an agent that hands out work: an agent's kit, with what its terminal had.
+      // A Decider's kit is a new Decider chat's (`@/autonomy/decider`): its role's, its "ask" no push rule of its own.
+      shape: kitShapeOf(nodeId, payload.decider ? { ...payload, permission: undefined } : payload),
       cwd: payload.cwd,
       mode: settings.mode,
       model: settings.model,
@@ -148,9 +229,11 @@ export async function continueAsChat(nodeId: string): Promise<Carried> {
     if (isRunning(nodeId) || (await heldElsewhere(sessionId, 0))) throw new Refused(t().why.live);
     // Only now does the node become a chat: the thread is guarded, in its mode, and named as its agent.
     releaseTerminal(nodeId);
+    // Working for a mission, it keeps its permission: its kit refuses git push under it, and the mission's end takes it back.
+    const kept = underMission(nodeId) ? payload.permission : undefined;
     nodesStore.getState().update(nodeId, {
       sessionId: undefined,
-      permission: undefined,
+      permission: kept,
       remoteControl: undefined,
       model: undefined,
       effort: undefined,

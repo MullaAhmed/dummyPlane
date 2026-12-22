@@ -1,4 +1,5 @@
 import { Channel } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { PresetLaunch } from "@/agentPresets/ipc";
 import type { Getting } from "@/engine/getting";
 import type { ExtensionChoice } from "./claudeExtensions";
@@ -42,10 +43,16 @@ export interface KitFiles {
   unsearched?: boolean;
   /** What may refuse a call, is off, and the user neither approved nor started without: to ask about before the turn. */
   undecided?: string[];
+  /** Folders its chats work in besides their own, each an `--add-dir`. */
+  addDirs?: string[];
+  /** The Claude folder of another account than the default: the instance's `homePath`. */
+  home?: string;
 }
 
 /** What a chat's card chose for it (`agents::chat_kit::Choices`). */
 export interface KitChoices {
+  /** The Claude folder of another account than the default (a profile's `configDir`): the kit's `home`. */
+  configDir?: string;
   extensions?: ExtensionChoice;
   extras?: SubagentExtras;
   preset?: PresetLaunch;
@@ -63,6 +70,16 @@ export const engineStart = () => call<EngineInfo>("engine_start");
 
 /** The steps a chat ran that the guard was not asked about, and since when the app's server has taken its questions. */
 export const engineMissedCalls = (steps: { call: string; tool: string }[]) => call<{ since: number; calls: string[] }>("engine_missed_calls", { steps });
+
+/** Another agent's line, left for a chat at work: its hook hands it over after its next tool use, from the app's mailbox. */
+export const enginePostLetter = (nodeId: string, id: string, text: string) => call<void>("engine_post_letter", { nodeId, id, text });
+
+/** The letters a chat's hook has not handed over, taken back, oldest first. */
+export const engineTakeLetters = (nodeId: string) => call<{ id: string; text: string }[]>("engine_take_letters", { nodeId });
+
+/** A chat's hook handed it letters `ids`. */
+export const onLettersHanded = (handler: (handed: { nodeId: string; ids: string[] }) => void): Promise<UnlistenFn> =>
+  listen<{ nodeId: string; ids: string[] }>("engine-letters-handed", (event) => handler(event.payload));
 
 /** Why no copy of the chats' database was made: no `room`, a database that does not read through (`damaged`), or `failed`. */
 export interface CopyMissed {
@@ -88,13 +105,34 @@ export function engineGet(told: (progress: Getting) => void): Promise<void> {
 }
 
 /**
+ * Has this PC get the engine in the background, at the lowest priority, and answers when that is over (`got`), or why not:
+ * it is `here`, another download is `busy`, the person `removed` it in Settings, the connection is `metered`, or one is
+ * `pointed` at by hand. Starts nothing. Fails with `engine-fetch: <why>`, which is not for the person's eyes.
+ */
+export type Ahead = "got" | "here" | "busy" | "removed" | "metered" | "pointed";
+export const enginePrefetch = () => call<Ahead>("engine_prefetch");
+
+/**
  * From now on, a call of dummyPlane's tools from the engine's thread `threadId` acts as the node `nodeId`, and a delete
  * outside `folder`, the one it works in, is asked of the person, as in a terminal.
  */
 export const engineBindChat = (nodeId: string, threadId: string, folder: string) => call<void>("engine_bind_chat", { nodeId, threadId, folder });
 
 /** The kit of node `nodeId`'s chat, working in `cwd`, written now: the guard, what it is told, its project's skills. */
-export const engineChatKit = (nodeId: string, cwd: string, manager: boolean, choices: KitChoices) => call<KitFiles>("engine_chat_kit", { nodeId, cwd, manager, choices });
+/** What a kit's chats are, as a terminal's role and its Decider say. */
+export type KitRole = "agent" | "manager" | "fleet" | "decider";
+
+/** What makes a kit besides its choices: its role, its extra folders (`--add-dir`) and a night's no-push rule. */
+export interface KitShape {
+  role?: KitRole;
+  addDirs?: string[];
+  noPush?: boolean;
+  /** A typed fleet's block, told a Fleet's session and its mission's Manager after their role. */
+  fleetType?: string;
+}
+
+export const engineChatKit = (nodeId: string, cwd: string, shape: KitShape, choices: KitChoices) =>
+  call<KitFiles>("engine_chat_kit", { nodeId, cwd, shape: { role: shape.role ?? "agent", addDirs: shape.addDirs ?? [], noPush: shape.noPush ?? false, fleetType: shape.fleetType ?? null }, choices });
 
 /**
  * The kit the next turn of node `nodeId`'s chat runs on, which is on `instanceId` and works in `cwd`: the same choices, for

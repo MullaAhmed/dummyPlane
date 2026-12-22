@@ -2,7 +2,7 @@
  * Part 7 by node, which is what a screen holds: a chat's changes, its turns, its pull requests and what restoring its
  * files would touch. Reads only; `./calls.ts` sends them.
  */
-import { nodesStore, terminalOf } from "@/store/nodes";
+import { nodesStore, sessionOf } from "@/store/nodes";
 import { chatOf } from "../chatStore";
 import { rewindable } from "../chatView";
 import { engineLink } from "../link";
@@ -13,7 +13,7 @@ import { turnAt, turnsOf } from "./changes";
 import { chatPulls, type ChatPulls, type PullRef } from "./pulls";
 import type { RestoreList } from "./restore";
 
-const threadOf = (nodeId: string) => terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.threadId ?? "";
+const threadOf = (nodeId: string) => sessionOf(nodesStore.getState().nodes[nodeId])?.engine?.threadId ?? "";
 
 const latestTurn = (nodeId: string) => turnsOf(chatOf(nodeId)).slice(-1)[0]?.turn ?? 0;
 

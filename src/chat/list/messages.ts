@@ -70,6 +70,8 @@ export const chatListMessages = defineMessages({
     question: engineMessages.approval.question,
     /** It waits on something the person does elsewhere, a sign-in link. */
     elsewhere: "Waits for you",
+    /** An agent that runs in a terminal (`./terminalRows.ts`): said quietly before its state. */
+    terminal: (state: string) => `Terminal · ${state}`,
   },
   unread: "Unread",
   wakes: {

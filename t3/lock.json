@@ -1,0 +1,68 @@
+{
+  "comment": "One pin for the engine and the Chat view's client: both come from this T3 Code release, never one without the other (the wire protocol changes between versions). t3/update.mjs rewrites it; src-tauri/engine.json must match its engine block (t3/lock.test.ts).",
+  "version": "0.1.16",
+  "tag": "v0.1.16",
+  "commit": "64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff",
+  "repository": "https://github.com/pingdotgg/t3code.git",
+  "protocol": {
+    "orchestrationProtocolVersion": 2,
+    "databaseMigration": 135
+  },
+  "engine": {
+    "from": "https://github.com/pingdotgg/t3code/releases/download/v0.1.16/",
+    "builds": {
+      "windows": {
+        "archive": "t3-0.1.16-win32-x64.zip",
+        "sha256": "44af39d648fccec3ae5a5c9163d527432052812bd8025c774202f0db70012219"
+      },
+      "macos": {
+        "archive": "t3-0.1.16-darwin-arm64.tar.gz",
+        "sha256": "a9cb55a39c98e7d135e966edccc222a08c7ddba23c950e6730a3e045efd714b1"
+      }
+    }
+  },
+  "client": {
+    "roots": [
+      "apps/web"
+    ],
+    "workspaceGlobs": [
+      "apps/*",
+      "apps/mobile-nitro/Modules/*",
+      "evals",
+      "infra/*",
+      "oxlint-plugin-t3code",
+      "packages/*",
+      "scripts"
+    ],
+    "files": [
+      "LICENSE",
+      ".pnpmfile.cjs",
+      ".gitattributes",
+      ".gitignore",
+      "TRADEMARK.md",
+      "package.json",
+      "pnpm-workspace.yaml",
+      "pnpm-lock.yaml",
+      "tsconfig.base.json",
+      "tsconfig.effect.json",
+      "third-party-licenses.config.json",
+      "third-party-licenses/",
+      "patches/",
+      "scripts/lib/",
+      "assets/prod/t3-black-web-apple-touch-180.png",
+      "apps/server/src/device/deviceToolVersions.json"
+    ]
+  },
+  "pnpm": {
+    "version": "12.26.0",
+    "comment": "T3's pnpm (its packageManager), its native binary by sha256 per platform: from @pnpm/exe.<platform>@12.26.0 on the npm registry. build.mjs runs no other.",
+    "sha256": {
+      "win32-x64": "a121fbe80676cc0c336895792a7a5903c97ad5721bdef048821966552c3282b9",
+      "win32-arm64": "0097af61b70d88e2eef3c2f67268d132a0d8ece0e7ec23fa04bf786d01cf04c2",
+      "darwin-arm64": "2f270311bf8fe3ba29dc957fb2705198d444986f769017058e8f0f6d9a6630ee",
+      "darwin-x64": "b69e3b4c113a7a1853c5d2b55cca5b1aa253430726438d0a82ebfa39c24ba073",
+      "linux-x64": "95bf6454f13c4189fcfa4a6f58ec05a39cd916f909874d0669e34dca4f863044",
+      "linux-arm64": "ba8354a222b591be319967236ce4536496e219b7091c72216a13315452b481b0"
+    }
+  }
+}

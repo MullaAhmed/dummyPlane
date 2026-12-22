@@ -36,6 +36,70 @@ fn serve(status: &'static str, length: usize, body: Vec<u8>) -> Server {
     Server { url, asked }
 }
 
+/// A server that goes on from where it is asked to (`Range: bytes=N-`), says what it was asked, and may be slow or cut
+/// its first answer short.
+struct Ranged {
+    url: String,
+    asked: Arc<AtomicUsize>,
+    /// The `Range` of each request: where it asked to begin, or none.
+    ranges: Arc<std::sync::Mutex<Vec<Option<u64>>>>,
+}
+
+fn serve_ranged(body: Vec<u8>, first_cut_at: Option<usize>, pause: Duration) -> Ranged {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/engine", listener.local_addr().unwrap());
+    let asked = Arc::new(AtomicUsize::new(0));
+    let ranges = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (count, seen) = (asked.clone(), ranges.clone());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let first = count.fetch_add(1, Ordering::SeqCst) == 0;
+            let (body, seen) = (body.clone(), seen.clone());
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                let mut from = None;
+                while reader.read_line(&mut line).is_ok_and(|read| read > 2) {
+                    if let Some(range) = line.to_ascii_lowercase().strip_prefix("range: bytes=") {
+                        from = range.trim().trim_end_matches('-').parse::<u64>().ok();
+                    }
+                    line.clear();
+                }
+                seen.lock().unwrap().push(from);
+                let start = from.map_or(0, |from| from as usize).min(body.len());
+                let head = if from.is_some() {
+                    format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{}/{}\r\nConnection: close\r\n\r\n",
+                        body.len() - start,
+                        body.len() - 1,
+                        body.len()
+                    )
+                } else {
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    )
+                };
+                let _ = stream.write_all(head.as_bytes());
+                let mut sent = &body[start..];
+                if let Some(cut) = first_cut_at.filter(|_| first) {
+                    sent = &sent[..cut.min(sent.len())];
+                }
+                let step = (sent.len() / 20).max(1);
+                for piece in sent.chunks(step) {
+                    if stream.write_all(piece).is_err() {
+                        return;
+                    }
+                    std::thread::sleep(pause);
+                }
+                let _ = stream.flush();
+            });
+        }
+    });
+    Ranged { url, asked, ranges }
+}
+
 const PROGRAM: &str = if cfg!(windows) { "t3.exe" } else { "t3" };
 
 /// An archive as the engine's are: everything in one folder.
@@ -183,6 +247,11 @@ fn a_download_cut_or_refused_says_so_and_the_next_try_is_whole() {
         depot.get(&pinned("1.0.0", &bytes, &cut.url), |_| {}),
         Err("engine-fetch: cut".into())
     );
+    // What it got stays, for the next try to go on from.
+    assert_eq!(
+        names(&depot),
+        [format!("{}.download", pinned("1.0.0", &bytes, "").folder())]
+    );
     let refused = serve("404 Not Found", 4, b"none".to_vec());
     assert_eq!(
         depot.get(&pinned("1.0.0", &bytes, &refused.url), |_| {}),
@@ -308,6 +377,169 @@ fn two_calls_at_once_fetch_it_once() {
         }
     });
     assert_eq!(server.asked.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_download_cut_goes_on_from_what_it_got() {
+    let (_dir, depot) = depot();
+    let bytes = engine("one, in a download that is cut once");
+    let server = serve_ranged(bytes.clone(), Some(bytes.len() / 2), Duration::ZERO);
+    let pinned = pinned("1.0.0", &bytes, &server.url);
+    assert_eq!(depot.get(&pinned, |_| {}), Err("engine-fetch: cut".into()));
+    let part = depot.root.join(format!("{}.download", pinned.folder()));
+    let kept = fs::metadata(&part).unwrap().len();
+    assert!(kept > 0 && kept < bytes.len() as u64, "{kept}");
+
+    let folder = depot.get(&pinned, |_| {}).unwrap();
+    assert_eq!(
+        fs::read_to_string(folder.join(PROGRAM)).unwrap(),
+        "one, in a download that is cut once"
+    );
+    // The second try asked for the rest only.
+    assert_eq!(*server.ranges.lock().unwrap(), [None, Some(kept)]);
+    assert_eq!(names(&depot), [pinned.folder()]);
+}
+
+#[test]
+fn a_server_that_goes_on_from_nowhere_gives_the_whole_again() {
+    let (_dir, depot) = depot();
+    let bytes = engine("one");
+    // This one answers 200 with all of it, whatever it is asked.
+    let server = serve("200 OK", bytes.len(), bytes.clone());
+    let pinned = pinned("1.0.0", &bytes, &server.url);
+    fs::create_dir_all(&depot.root).unwrap();
+    fs::write(
+        depot.root.join(format!("{}.download", pinned.folder())),
+        &bytes[..bytes.len() / 3],
+    )
+    .unwrap();
+    let folder = depot.get(&pinned, |_| {}).unwrap();
+    assert_eq!(fs::read_to_string(folder.join(PROGRAM)).unwrap(), "one");
+    assert_eq!(server.asked.load(Ordering::SeqCst), 1);
+    assert_eq!(names(&depot), [pinned.folder()]);
+}
+
+#[test]
+fn what_was_kept_is_never_trusted_past_the_checksum() {
+    let (_dir, depot) = depot();
+    let bytes = engine("one");
+    let server = serve_ranged(bytes.clone(), None, Duration::ZERO);
+    let pinned = pinned("1.0.0", &bytes, &server.url);
+    fs::create_dir_all(&depot.root).unwrap();
+    // The right length of a start, with other bytes: it goes on, and is found wrong, and given up.
+    let part = depot.root.join(format!("{}.download", pinned.folder()));
+    fs::write(&part, vec![7u8; bytes.len() / 2]).unwrap();
+    assert_eq!(
+        depot.get(&pinned, |_| {}),
+        Err("engine-fetch: wrong".into())
+    );
+    assert_eq!(names(&depot), [""; 0]);
+    // The next try starts from nothing and is whole.
+    assert!(depot.get(&pinned, |_| {}).is_ok());
+}
+
+#[test]
+fn an_archive_whole_on_the_disk_is_checked_and_not_fetched_again() {
+    let (_dir, depot) = depot();
+    let bytes = engine("one");
+    let server = serve("200 OK", bytes.len(), bytes.clone());
+    let pinned = pinned("1.0.0", &bytes, &server.url);
+    fs::create_dir_all(&depot.root).unwrap();
+    fs::write(
+        depot.root.join(format!("{}.download", pinned.folder())),
+        &bytes,
+    )
+    .unwrap();
+    assert!(depot.get(&pinned, |_| {}).is_ok());
+    assert_eq!(server.asked.load(Ordering::SeqCst), 0);
+}
+
+/// Waits for `ready`, a second at most.
+fn until(mut ready: impl FnMut() -> bool) -> bool {
+    for _ in 0..200 {
+        if ready() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
+#[test]
+fn a_download_in_the_background_runs_once_and_a_chat_joins_it() {
+    let (_dir, depot) = depot();
+    let bytes = engine("one, fetched ahead");
+    let server = serve_ranged(bytes.clone(), None, Duration::from_millis(40));
+    let pinned = pinned("1.0.0", &bytes, &server.url);
+    std::thread::scope(|scope| {
+        let ahead = scope.spawn(|| depot.get_quietly(&pinned));
+        assert!(until(|| lock(&depot.now).is_some()));
+        // Another call, in the background too, finds it on: it does not run a second.
+        assert_eq!(depot.get_quietly(&pinned), Ok(Fetched::Busy));
+        // A chat joins it, is told how far it is, and has it when it is over.
+        let mut told = Vec::new();
+        let joined = depot.get(&pinned, |progress| told.push(progress));
+        assert!(joined.is_ok());
+        assert!(!told.is_empty(), "the chat was told nothing");
+        assert_eq!(ahead.join().unwrap(), Ok(Fetched::Got));
+    });
+    assert_eq!(server.asked.load(Ordering::SeqCst), 1);
+    assert_eq!(depot.get_quietly(&pinned), Ok(Fetched::Here));
+    assert_eq!(names(&depot), [pinned.folder()]);
+    // Nothing is left to say of it.
+    assert_eq!(*lock(&depot.now), None);
+}
+
+#[test]
+fn a_chat_that_waits_makes_the_download_in_the_background_hurry() {
+    let (_dir, depot) = depot();
+    let bytes = engine("one, waited for");
+    let server = serve_ranged(bytes.clone(), None, Duration::from_millis(30));
+    let pinned = pinned("1.0.0", &bytes, &server.url);
+    std::thread::scope(|scope| {
+        let ahead = scope.spawn(|| depot.get_quietly(&pinned));
+        assert!(until(|| lock(&depot.now).is_some()));
+        assert!(!depot.hurried.load(Ordering::SeqCst));
+        assert!(depot.get(&pinned, |_| {}).is_ok());
+        assert!(depot.hurried.load(Ordering::SeqCst));
+        assert!(ahead.join().unwrap().is_ok());
+    });
+}
+
+#[test]
+fn the_removal_of_the_engine_stops_a_download_in_the_background() {
+    let (_dir, depot) = depot();
+    let bytes = engine("one, removed while it comes");
+    let server = serve_ranged(bytes.clone(), None, Duration::from_millis(100));
+    let pinned = pinned("1.0.0", &bytes, &server.url);
+    std::thread::scope(|scope| {
+        let ahead = scope.spawn(|| depot.get_quietly(&pinned));
+        assert!(until(|| lock(&depot.now).is_some()));
+        let began = std::time::Instant::now();
+        // It does not wait the two seconds the download would take.
+        let found = depot.alone(|| depot.installed(&pinned));
+        assert_eq!(found, None);
+        assert!(
+            began.elapsed() < Duration::from_millis(1500),
+            "{:?}",
+            began.elapsed()
+        );
+        assert_eq!(ahead.join().unwrap(), Err("engine-fetch: cut".into()));
+    });
+    // A removal takes what was kept with the rest.
+    assert!(!depot.leaving.load(Ordering::SeqCst));
+}
+
+#[test]
+fn a_download_in_the_background_that_fails_says_why_and_leaves_no_engine() {
+    let (_dir, depot) = depot();
+    let bytes = engine("one");
+    let refused = serve("404 Not Found", 4, b"none".to_vec());
+    assert_eq!(
+        depot.get_quietly(&pinned("1.0.0", &bytes, &refused.url)),
+        Err("engine-fetch: refused 404".into())
+    );
+    assert_eq!(names(&depot), [""; 0]);
 }
 
 #[test]

@@ -17,6 +17,8 @@ import { useWorkspaces } from "@/store/workspaces";
 import { SettingsHost, SettingsWorkspace } from "@/settings/SettingsPage";
 import { useSettingsPage } from "@/settings/settingsStore";
 import { ChatWorkspace } from "@/chat/ChatWorkspace";
+import { ChatClientWorkspace } from "@/chat/client/ChatClientWorkspace";
+import { CHAT_VIEW } from "@/chat/client/switch";
 import { useChatOnScreen } from "@/chat/chatViewStore";
 import { AddToChatMenu } from "@/chat/terminal/AddToChatMenu";
 import { ViewSwitch } from "@/chat/ViewSwitch";
@@ -144,7 +146,7 @@ export function ProjectView() {
           {canvas && !covered && <ToolRail />}
           {chat.open && (
             <ErrorBoundary scope="chat view" fallback={panelCrash}>
-              <ChatWorkspace nodeId={chat.nodeId} />
+              {CHAT_VIEW === "client" ? <ChatClientWorkspace nodeId={chat.nodeId} /> : <ChatWorkspace nodeId={chat.nodeId} />}
             </ErrorBoundary>
           )}
           <ActivityRail />

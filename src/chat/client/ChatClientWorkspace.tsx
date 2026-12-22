@@ -1,0 +1,105 @@
+import { useEffect, useRef, useState } from "react";
+import { createStore, useStore } from "zustand";
+import { answerClientGate } from "@/engine/clientGate";
+import { connected } from "@/engine/sessions";
+import { chatClientOpen } from "@/ipc/chatClient";
+import { useMessages } from "@/i18n";
+import { useLaneOccupied } from "@/shell/lane";
+import { FLOAT_INSET, LANE_TOP, workArea } from "@/shell/layout";
+import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
+import { Busy } from "../Busy";
+import { ChatWorkspace } from "../ChatWorkspace";
+import { UnlessDamaged } from "../Damaged";
+import { chatMessages } from "../messages";
+import { ChatDock } from "../terminal/ChatDock";
+import { useDock } from "../terminal/dock";
+import { connectClient, pathOfThread, tellClient } from "./bridge";
+
+/** The page of the client and the engine's environment id, once known; "off" when no client was built. */
+interface ClientState {
+  page: { url: string; environmentId: string } | "off" | null;
+  error: string | null;
+}
+
+export const chatClientStore = createStore<ClientState>()(() => ({ page: null, error: null }));
+
+/** The engine's own id, which the client's routes name a thread by (`/<environmentId>/<threadId>`). */
+async function environmentId(): Promise<string> {
+  const { url } = await connected();
+  if (!url) throw new Error("The engine's address is unknown");
+  const answer = await fetch(`${url}/.well-known/t3/environment`);
+  const described = (await answer.json()) as { environmentId?: unknown };
+  if (typeof described.environmentId !== "string") throw new Error("The engine did not say its id");
+  return described.environmentId;
+}
+
+let opening: Promise<void> | undefined;
+
+/** Starts the proxy once, and answers its gate from then on. */
+export function openChatClient(): Promise<void> {
+  opening ??= (async () => {
+    try {
+      // The engine first: the proxy's session is issued on the one that runs.
+      const [envId] = await Promise.all([environmentId(), answerClientGate()]);
+      const info = await chatClientOpen();
+      chatClientStore.setState({ page: info.available ? { url: info.url, environmentId: envId } : "off", error: null });
+    } catch (error) {
+      opening = undefined;
+      chatClientStore.setState({ error: error instanceof Error ? error.message : String(error) });
+    }
+  })();
+  return opening;
+}
+
+/** The address of thread `threadId` on the page: the secret's query is traded for a cookie, the path kept. */
+export function pageOf(url: string, environmentId: string, threadId: string | undefined): string {
+  const page = new URL(url);
+  if (threadId) page.pathname = `/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`;
+  return page.toString();
+}
+
+/**
+ * The Chat view as T3 Code's own client, framed over the work area as the own view is: the canvas stays mounted and
+ * unseen under it. Its src is set once: a later chat is shown by its router (`./show.ts`), not by a reload.
+ */
+export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
+  const page = useStore(chatClientStore, (s) => s.page);
+  const error = useStore(chatClientStore, (s) => s.error);
+  const threadId = useNodes((s) => (nodeId === null ? undefined : terminalOf(s.nodes[nodeId])?.engine?.threadId));
+  const folder = useNodes((s) => (nodeId === null ? undefined : terminalOf(s.nodes[nodeId])?.cwd));
+  const name = useNodes((s) => (nodeId === null ? "" : (nodeNameOf(s.nodes[nodeId]) ?? "")));
+  // The client's terminal drawer opens dummyPlane's own terminals here, under the page (`./bridge.ts`).
+  const dock = useDock((s) => s.open);
+  const place = workArea(useLaneOccupied());
+  const t = useMessages(chatMessages).link;
+  useEffect(() => void openChatClient(), []);
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (src === null && page && page !== "off") setSrc(pageOf(page.url, page.environmentId, threadId));
+  }, [page, src, threadId]);
+  // The page and the app, tied: a later chat is shown by the client's router, not by a reload.
+  const iframe = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    if (!src || !iframe.current || !page || page === "off") return;
+    return connectClient(iframe.current, src, page.environmentId);
+  }, [src, page]);
+  useEffect(() => {
+    if (src && threadId && page && page !== "off") tellClient({ dp: "open", path: pathOfThread(page.environmentId, threadId) });
+  }, [src, threadId, page]);
+  // No client built: the own view, as if the switch were off.
+  if (page === "off") return <ChatWorkspace nodeId={nodeId} />;
+  return (
+    <div className="absolute inset-0 z-20 flex" style={{ paddingTop: LANE_TOP, paddingBottom: FLOAT_INSET, paddingLeft: FLOAT_INSET, paddingRight: place.right }}>
+      <section data-chat-view="" data-chat-client="" className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+        <UnlessDamaged>
+          {src ? (
+            <iframe ref={iframe} title="Chat" src={src} className="min-h-0 w-full flex-1 border-0" allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" />
+          ) : (
+            <Busy text={error ?? t.connecting} />
+          )}
+          {dock && nodeId && folder && <ChatDock chatId={nodeId} name={name} folder={folder} />}
+        </UnlessDamaged>
+      </section>
+    </div>
+  );
+}

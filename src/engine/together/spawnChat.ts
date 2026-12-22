@@ -42,6 +42,8 @@ const STRICTEST_FIRST: readonly Permission[] = ["ask", "edits", "work"];
 /** The most a terminal opened by `parent` may do unasked: by a chat in mode `own`, or by a terminal under one. None for any other. */
 export function mostUnderChat(parent: TerminalPayload, own: ChatMode): Permission | undefined {
   if (parent.engine) return MOST[own];
+  // A chat in terminal view: its chat's mode, whatever its edit panel says of its permission since.
+  if (parent.chatAside) return MOST[parent.chatAside.mode ?? "asks"];
   // As the chat held it, unless the user gave it more since.
   return parent.underChat ? (parent.permission ?? "ask") : undefined;
 }

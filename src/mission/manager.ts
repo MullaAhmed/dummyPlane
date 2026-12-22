@@ -22,10 +22,12 @@ import { linkedTo } from "@/kanban/missionLink";
 import { agentMessages } from "@/mcp/messages";
 import { nodesMessages } from "@/nodes/messages";
 import { newTerminalPayload, relaunchMode } from "@/nodes/terminal/launch";
-import { relaunchTerminal, stopTerminal } from "@/nodes/terminal/registry";
+import { relaunchTerminal } from "@/nodes/terminal/registry";
+import { openChat } from "@/engine/chatSession";
 import type { KanbanFleetLink, KanbanPayload, TerminalPayload } from "@/nodes/types";
 import { isManagerRecord, nodeNameOf, nodesStore, sessionOf } from "@/store/nodes";
 import { statusOf } from "@/store/terminalStatus";
+import { asMissionChat, chatModel, missionMode, opensChat, stopAgent } from "./chats";
 import { missionScratch } from "./fleetType";
 import { missionFolder } from "./folder";
 import type { Mission } from "./mission";
@@ -99,6 +101,18 @@ export function managerPayload(fleetId: string, mission: Mission, agent: AgentId
   const scratch = missionScratch(fleetId);
   if (scratch && can(agent, "addDirs")) payload.addDirs = [scratch];
   return payload;
+}
+
+/**
+ * The Manager of a new mission, as `managerPayload` makes it, a chat when it is Claude, on the Fleet's account (every
+ * agent is a chat): role manager, so its kit is a Manager's (read-only, spawn_agent answered with the queue, no push),
+ * on the Fleet's model else the person's own, in the mission's permission as a mode. Another CLI's stays its terminal.
+ */
+export async function managerChat(fleetId: string, mission: Mission, agent: AgentId, name: string): Promise<TerminalPayload | null> {
+  const payload = managerPayload(fleetId, mission, agent, name);
+  if (!payload) return null;
+  if (!opensChat(payload)) return payload;
+  return asMissionChat(payload, await chatModel(payload.model, payload.cwd), missionMode(mission.permission));
 }
 
 /**
@@ -291,7 +305,7 @@ export async function setUpBoard(
   const reused = mission.manager && known(mission.manager, "terminal") && isManagerRecord(nodesStore.getState().nodes[mission.manager]) ? mission.manager : undefined;
   let managerId = reused;
   if (!managerId) {
-    const payload = managerPayload(fleetId, mission, agent, managerName(workspaceId));
+    const payload = await managerChat(fleetId, mission, agent, managerName(workspaceId));
     const board = liveElement(workspaceId, boardId);
     if (!payload || !board) {
       if (boardMade) dropNodes(fleetId, workspaceId, [boardId]);
@@ -350,7 +364,7 @@ function dropNodes(fleetId: string, workspaceId: string, ids: readonly string[])
 /** A failed launch takes back what it made of the setup: the Manager, and the board if it was new. */
 export function undoSetup(fleetId: string, workspaceId: string, setup: MissionSetup) {
   const going = [...(setup.managerMade ? withEmptyFrame(workspaceId, setup.managerId) : []), ...(setup.boardMade ? [setup.boardId] : [])];
-  if (setup.managerMade) stopTerminal(setup.managerId);
+  if (setup.managerMade) stopAgent(setup.managerId);
   dropNodes(fleetId, workspaceId, going);
   unlinkBoard(setup.boardId, setup.linked);
   // A board the user handed over is no longer the mission's: a board a cut-short launch made earlier stays, for the next try.
@@ -411,7 +425,7 @@ export function removeManager(fleetId: string) {
   const record = nodesStore.getState().nodes[fleetId];
   const managerId = missionOf(record)?.manager;
   if (!record || !managerId || !isManagerRecord(nodesStore.getState().nodes[managerId])) return;
-  stopTerminal(managerId);
+  stopAgent(managerId);
   dropNodes(fleetId, record.workspaceId, withEmptyFrame(record.workspaceId, managerId));
 }
 
@@ -435,6 +449,8 @@ function reopenedPayload(fleetId: string, workspaceId: string, mission: Mission,
   const kept = mission.managerSession?.nodeId === managerId ? mission.managerSession : undefined;
   const payload = managerPayload(fleetId, mission, kept?.agent ?? teamAgent(fleetId), kept?.name ?? managerName(workspaceId));
   if (!payload) return null;
+  // A Manager that was a chat comes back as that chat, on its thread: never a terminal on another conversation.
+  if (kept?.chat) return { ...asMissionChat(payload, kept.chat.model, missionMode(mission.permission)), engine: kept.chat };
   if (kept?.sessionId) payload.sessionId = kept.sessionId;
   return payload;
 }
@@ -475,6 +491,11 @@ export async function reopenManager(fleetId: string): Promise<string | null> {
     reflowTeam(workspaceId, managerId);
   } else frameManager(fleetId, workspaceId, managerId, mission, pantheonForNewGroup(workspaceId));
   if (mission.board) wireUp(workspaceId, mission.board, managerId);
+  // A chat starts no process: the engine resumes its agent at its next line (its orders, the team's news).
+  if (payload.engine) {
+    openChat(managerId, payload);
+    return null;
+  }
   try {
     await relaunchTerminal(managerId, payload, relaunchMode(payload));
   } catch (error) {

@@ -169,9 +169,10 @@ pub fn watch_memory(app: &AppHandle) {
                     if !on_screen(&app) {
                         return told;
                     }
-                    let agents: Vec<AgentMemory> = app
-                        .state::<PtyManager>()
-                        .memory()
+                    let mut held = app.state::<PtyManager>().memory();
+                    // The engine's chats, those whose processes can be told apart (`engine_ram`).
+                    held.extend(crate::agents::engine_ram::memory(&app));
+                    let agents: Vec<AgentMemory> = held
                         .into_iter()
                         .map(|(node_id, bytes)| AgentMemory { node_id, bytes })
                         .collect();
@@ -215,7 +216,18 @@ pub struct AgentProcess {
 
 #[tauri::command]
 pub async fn agent_processes(app: AppHandle, node_id: String) -> AppResult<Vec<AgentProcess>> {
-    let listed = off_the_runtime(move || app.state::<PtyManager>().processes(&node_id)).await??;
+    let listed = off_the_runtime(move || {
+        let terminal = app.state::<PtyManager>().processes(&node_id);
+        // No terminal: a chat of the engine, whose processes are its Claude's.
+        #[cfg(windows)]
+        if terminal.is_err()
+            && let Some(chat) = crate::agents::engine_ram::processes(&app, &node_id)
+        {
+            return Ok(chat);
+        }
+        terminal
+    })
+    .await??;
     Ok(listed
         .into_iter()
         .map(|one| AgentProcess {
@@ -241,9 +253,17 @@ pub async fn agent_process_stop(
         .parse()
         .map_err(|_| AppError::InvalidInput("not a process's creation".into()))?;
     let id = node_id.clone();
-    let stopped =
-        off_the_runtime(move || app.state::<PtyManager>().stop_process(&id, pid, created))
-            .await??;
+    let stopped = off_the_runtime(move || {
+        let terminal = app.state::<PtyManager>().stop_process(&id, pid, created);
+        #[cfg(windows)]
+        if terminal.is_err()
+            && let Some(chat) = crate::agents::engine_ram::stop(&app, &id, pid, created)
+        {
+            return Ok(chat);
+        }
+        terminal
+    })
+    .await??;
     log::info!("terminal {node_id}: the user stopped process {pid}: {stopped}");
     Ok(stopped)
 }
@@ -544,7 +564,13 @@ pub async fn pty_kill(pty: State<'_, PtyManager>, node_id: String) -> AppResult<
 /// The setting "Run agents at low priority", at boot and on each change. Answers whether the agents that run follow it
 /// at once, or only those that start from now on (macOS, Linux): the setting's text says which.
 #[tauri::command]
-pub async fn set_agents_low_priority(pty: State<'_, PtyManager>, on: bool) -> AppResult<bool> {
+pub async fn set_agents_low_priority(
+    pty: State<'_, PtyManager>,
+    engine: State<'_, crate::agents::engine::EngineState>,
+    on: bool,
+) -> AppResult<bool> {
+    // The engine's chats are agents too: their Claudes, what those run, and the engine with them.
+    engine.set_low_priority(on);
     Ok(pty.set_low_priority(on))
 }
 

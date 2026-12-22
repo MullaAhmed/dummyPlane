@@ -49,6 +49,7 @@ import { autonomyMessages } from "@/autonomy/messages";
 import { TerminalOptionsDialog } from "./TerminalOptionsDialog";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
+import { AgentViewSwitch, hasTwoViews } from "./AgentViewSwitch";
 
 // Other parts of the app (the agents panel) draw their rows with the header's button.
 export { HeaderButton };
@@ -323,7 +324,8 @@ export function TerminalHeader(props: {
     <NodeHeader>
       {decider ? (
         <DeciderGlyph />
-      ) : chat ? (
+      ) : chat || payload.chatAside ? (
+        // A chat in terminal view stays its chat's agent: no switch to another CLI, which would drop its session.
         <ChatAgentMark agent={payload.agent} />
       ) : (
         <DropdownMenu>
@@ -388,6 +390,7 @@ export function TerminalHeader(props: {
           {chat ? <ChatModel model={chat.model} /> : payload.model && (decider ? <FixedModel model={payload.model} /> : <ModelChip nodeId={nodeId} model={payload.model} />)}
         </div>
         {payload.agent === "claude" && !chat && <RemoteButton nodeId={nodeId} wanted={payload.remoteControl === true} running={running} />}
+        {hasTwoViews(payload) && <AgentViewSwitch nodeId={nodeId} payload={payload} />}
         {extra}
         <EditButton nodeId={nodeId} />
         <TerminalMenu nodeId={nodeId} payload={payload} running={running} onDuplicate={onDuplicate} />

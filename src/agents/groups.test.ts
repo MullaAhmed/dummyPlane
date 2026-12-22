@@ -192,14 +192,15 @@ it("grants the agents of a staffed group a typed mission's scratch folder where 
   expect(payloadOf(plain!.nodeIds[0])).not.toHaveProperty("addDirs");
 });
 
-it("gives each agent of a staffed group the model the router chose, and none otherwise (backlog 27 oct)", async () => {
+it("gives each agent of a staffed group the model the router chose, else the person's Claude's (backlog 27 oct)", async () => {
   const made = await launchGroup(
     { name: "Mission Auth", role: "general", agents: ["claude", "claude"] },
     { cwd: "C:/code", shell: "default", title: "", command: "" },
     { x: 0, y: 0 },
     { pantheon: "egyptian", names: ["Batman", "Aquaman"], cwds: ["C:/a", "C:/b"], models: ["opus", undefined] },
   );
-  expect(made!.nodeIds.map((id) => terminalOf(nodesStore.getState().nodes[id])?.model)).toEqual(["opus", undefined]);
+  // Chats now: the model is the one the engine runs each on.
+  expect(made!.nodeIds.map((id) => terminalOf(nodesStore.getState().nodes[id])?.engine?.model)).toEqual(["opus", "claude-sonnet-5-5"]);
 });
 
 it("starts each agent of a staffed group without what its Fleet turned off, as a Claude agent only", async () => {
@@ -892,7 +893,7 @@ describe("pure forms", () => {
   });
 });
 
-it("opens a group of the person's Claude agents as chats, which nothing starts; a mission's team stays terminals", async () => {
+it("opens a group of the person's Claude agents as chats, which nothing starts; a mission's too, on the mission's mode", async () => {
   const options = { cwd: "C:/code", shell: "default" as const, title: "", command: "" };
   vi.mocked(markForAutostart).mockClear();
   const mine = await launchGroup({ name: "Team", role: "general", agents: ["claude", "codex"] }, options, { x: 0, y: 0 });
@@ -901,7 +902,14 @@ it("opens a group of the person's Claude agents as chats, which nothing starts; 
   expect(codex?.engine).toBeUndefined();
   // Only the terminal is marked to start: the engine runs a chat at its first message.
   expect(vi.mocked(markForAutostart).mock.calls.map(([id]) => id)).toEqual([mine!.nodeIds[1]]);
-  const staffing = { pantheon: "egyptian", names: ["Batman", "Aquaman"], cwds: ["C:/a", "C:/b"] };
-  const team = await launchGroup({ name: "Mission Auth", role: "general", agents: ["claude", "claude"] }, options, { x: 0, y: 0 }, staffing, quietly("mission"));
-  expect(team!.nodeIds.map((id) => terminalOf(nodesStore.getState().nodes[id])?.engine)).toEqual([undefined, undefined]);
+  // A mission saved before Managers staffs its groups here: its Claude agents are chats too, its Codex a terminal.
+  vi.mocked(markForAutostart).mockClear();
+  const staffing = { pantheon: "egyptian", names: ["Batman", "Aquaman"], cwds: ["C:/a", "C:/b"], permission: "edits" as const };
+  const team = await launchGroup({ name: "Mission Auth", role: "general", agents: ["claude", "codex"] }, options, { x: 0, y: 0 }, staffing, quietly("mission"));
+  const [chat, terminal] = team!.nodeIds.map((id) => terminalOf(nodesStore.getState().nodes[id]));
+  expect(chat?.engine).toMatchObject({ mode: "edits" });
+  // Its permission stays: its kit refuses git push under it.
+  expect(chat?.permission).toBe("edits");
+  expect(terminal?.engine).toBeUndefined();
+  expect(vi.mocked(markForAutostart).mock.calls.map(([id]) => id)).toEqual([team!.nodeIds[1]]);
 });

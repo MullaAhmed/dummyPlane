@@ -8,15 +8,13 @@
  * messages in one row, sub-agents and the plan on rows of their own. What `ChatState` does not hold comes beside it,
  * keyed by the id of the entry it belongs to, so that an entry keeps giving the row its place.
  */
-import { selectRetainedTurnFoldAssistantIds, turnItemFoldReplyEntry, type TurnFoldReplyEntry } from "./ported/turnFoldReplies";
-import { activeRun, isSettled, type ChatEntry, type ChatMessage, type ChatNotice, type ChatRequestLine, type ChatState, type ChatTool } from "./reducer";
+import { activeRun, isSettled, type ChatMessage, type ChatNotice, type ChatRequestLine, type ChatState, type ChatTool } from "./reducer";
 
 export type FeedRow =
   | { kind: "message"; id: string; entry: ChatMessage }
   /**
-   * The steps between two messages, folded into one row; live while its run works. A progress message folded away
-   * with them stays in `steps` under its own id: `type` "assistant_message", `title` its words. A live row with no
-   * step is the run's "Thinking": shown only while the run has nothing else to show.
+   * The steps between two messages, folded into one row; live while its run works and nothing came after it. A live row
+   * with no step is the run's "Thinking": shown only while the run has nothing else to show.
    */
   | { kind: "work"; id: string; run: number; steps: ChatTool[]; live: boolean; files: number; ms: number | null }
   /** Neighbouring sub-agents of one run. */
@@ -51,39 +49,15 @@ const AGENT_STANDS: Record<string, FeedAgent["status"]> = { completed: "done", i
 const PLAN_STATE = { pending: "todo", running: "doing", completed: "done" } as const;
 
 /** The steps made here rather than taken as they are, by their entry: the same object on each call, so its row is kept. */
-const made = new WeakMap<ChatMessage | ChatTool, ChatTool>();
+const made = new WeakMap<ChatTool, ChatTool>();
 
-function asStep(entry: ChatMessage | ChatTool): ChatTool {
-  let step = made.get(entry);
-  if (step) return step;
-  if (entry.kind === "message") {
-    step = { kind: "tool", id: entry.id, type: "assistant_message", title: entry.text, status: "completed", run: entry.run, at: entry.at };
-  } else if (entry.type === "command_execution" && !entry.input?.trim() && (entry.title === null || WORDLESS.has(entry.title))) {
-    step = { ...entry, title: COMMAND_STANDS[entry.status] ?? "Running command" };
-  } else return entry;
+function asStep(entry: ChatTool): ChatTool {
+  const known = made.get(entry);
+  if (known) return known;
+  if (entry.type !== "command_execution" || entry.input?.trim() || (entry.title !== null && !WORDLESS.has(entry.title))) return entry;
+  const step = { ...entry, title: COMMAND_STANDS[entry.status] ?? "Running command" };
   made.set(entry, step);
   return step;
-}
-
-/** The replies of a settled run that stay in view; the others were progress, and fold with the steps. */
-function repliesKept(run: readonly ChatEntry[]): ReadonlySet<string> {
-  const turn: TurnFoldReplyEntry[] = [];
-  let answer: string | undefined;
-  let replies = 0;
-  for (const entry of run) {
-    if (entry.kind === "message" && entry.role === "assistant") {
-      if (!entry.text.trim()) continue;
-      turn.push({ kind: "assistant", id: entry.id, text: entry.text });
-      answer = entry.id;
-      replies++;
-    } else if (entry.kind === "message") {
-      // The person's first message asks; a later one steers.
-      if (turn.length > 0) turn.push({ kind: "steer" });
-    } else if (entry.kind === "request") turn.push(turnItemFoldReplyEntry({ type: "approval_request" }));
-    else turn.push(turnItemFoldReplyEntry({ type: entry.type, toolName: entry.kind === "tool" ? entry.toolName : undefined }));
-  }
-  if (answer === undefined) return new Set();
-  return new Set(replies > 1 ? selectRetainedTurnFoldAssistantIds(turn) : []).add(answer);
 }
 
 /** From the first step's start to the last one's end, or to the end of the reply that closes them. */
@@ -155,15 +129,14 @@ export function feedOf(input: FeedInput, previous: readonly FeedRow[] = []): Fee
     const slice = entries.slice(from, to);
     const known = runs.get(run);
     const live = known !== undefined && known.begun && !isSettled(known.status);
-    // A stopped turn stays open to read until a newer one begins.
-    const stopped = run === newest && (known?.status === "interrupted" || known?.status === "cancelled");
-    const kept = known && isSettled(known.status) && !stopped ? repliesKept(slice) : undefined;
     let steps: ChatTool[] = [];
     let group: FeedAgent[] = [];
     /** Nothing has shown since the person last spoke. */
     let quiet = true;
-    const close = (closing?: ChatMessage) => {
-      if (steps.length > 0) push({ kind: "work", id: `work:${steps[0].id}`, run, steps, live, files: filesOf(steps, changes), ms: live ? null : elapsed(steps, closing, times) });
+    /** `last`: nothing came after it yet. Steps that something followed are over, unless one of them still runs. */
+    const close = (closing?: ChatMessage, last = false) => {
+      const going = live && (last || steps.some(({ status }) => !isSettled(status)));
+      if (steps.length > 0) push({ kind: "work", id: `work:${steps[0].id}`, run, steps, live: going, files: filesOf(steps, changes), ms: going ? null : elapsed(steps, closing, times) });
       if (group.length > 0) push({ kind: "agents", id: `agents:${group[0].id}`, run, agents: group });
       steps = [];
       group = [];
@@ -173,13 +146,9 @@ export function feedOf(input: FeedInput, previous: readonly FeedRow[] = []): Fee
       if (entry.kind === "message") {
         const reply = entry.role === "assistant";
         if (reply && !entry.text.trim()) continue;
-        if (reply && kept && !kept.has(entry.id)) {
-          if (group.length > 0) close();
-          steps.push(asStep(entry));
-        } else {
-          close(reply ? entry : undefined);
-          push({ kind: "message", id: entry.id, entry });
-        }
+        // Every word the agent said stays in view, a finished run's too: only its steps fold.
+        close(reply ? entry : undefined);
+        push({ kind: "message", id: entry.id, entry });
         quiet = !reply;
       } else if (entry.kind === "notice") {
         close();
@@ -205,7 +174,7 @@ export function feedOf(input: FeedInput, previous: readonly FeedRow[] = []): Fee
         quiet = false;
       }
     }
-    close();
+    close(undefined, true);
     if (run === unmet) {
       if (quiet) thinking(run);
       unmet = undefined;

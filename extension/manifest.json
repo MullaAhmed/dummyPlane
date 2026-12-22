@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Open T3 links in dummyPlane",
+  "version": "1.0.0",
+  "description": "Opens a T3 Code thread link in the dummyPlane app, when you click its button or menu entry. Unofficial: not affiliated with T3 Tools.",
+  "icons": { "32": "icons/32.png", "128": "icons/128.png" },
+  "action": { "default_title": "Open in dummyPlane", "default_icon": { "32": "icons/32.png" } },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": ["contextMenus"],
+  "host_permissions": ["https://app.t3.codes/*"]
+}

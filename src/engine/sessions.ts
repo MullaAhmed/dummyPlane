@@ -16,7 +16,7 @@ import { engineLink as link } from "./link";
 import { engineMessages } from "./messages";
 import { isImported } from "./imports";
 import { applyShellItem, emptyShell } from "./shell";
-import type { KitChoices } from "@/ipc/engine";
+import type { KitChoices, KitShape } from "@/ipc/engine";
 import { workplaceOf } from "./workplace";
 
 /** How long a carry-over waits for the engine to be reached. */
@@ -147,6 +147,14 @@ export async function forget(connection: EngineConnection, threadIds: readonly s
 /** Takes thread `threadId` out of the archive, once it is gated. */
 export const unarchive = (connection: EngineConnection, threadId: string) => command(connection, threadId, { type: "thread.unarchive" });
 
+/**
+ * The runtime mode of a chat's thread around its terminal view (`./continueAsTerminal.ts`, `./continueAsChat.ts`): set to
+ * ask while its CLI holds the session, the last hold should anything reach the thread; given back as the chat had it on
+ * the way back, or on a failure. Never full access: a mode the app does not give reads as asking.
+ */
+export const setThreadRuntime = (connection: EngineConnection, threadId: string, runtimeMode: unknown) =>
+  command(connection, threadId, { type: "thread.runtime-mode.set", runtimeMode: runtimeMode === "auto-accept-edits" || runtimeMode === "auto" ? runtimeMode : "approval-required" });
+
 /** A kit an instance was just registered for may not be the engine's yet ("No orchestration provider adapter is registered"). */
 const notYetRegistered = (error: unknown) => /provider adapter is registered/i.test(messageOf(error));
 
@@ -154,8 +162,8 @@ const notYetRegistered = (error: unknown) => /provider adapter is registered/i.t
 export interface Gate {
   /** The node whose choices make its kit, or one of its project's when it has no node yet. */
   kitNode: string;
-  /** Whether that node is a Manager: its kit is a Manager's. */
-  manager?: boolean;
+  /** What makes its kit besides its choices (`kitShapeOf`): an agent's when none is given. */
+  shape?: KitShape;
   cwd: string;
   mode: ChatMode;
   model: string;
@@ -174,7 +182,7 @@ export async function gateThread(connection: EngineConnection, threadId: string,
   const { runtimeMode, interactionMode } = modeSettings(gate.mode);
   await command(connection, threadId, { type: "thread.runtime-mode.set", runtimeMode });
   await command(connection, threadId, { type: "thread.interaction-mode.set", interactionMode });
-  const instance = await chatKit(connection, gate.kitNode, gate.cwd, gate.manager ?? false, gate.choices ?? {});
+  const instance = await chatKit(connection, gate.kitNode, gate.cwd, gate.shape ?? {}, gate.choices ?? {});
   const selection = modelSelection(gate.model, instance, gate.effort);
   for (let tries = 1; ; tries++) {
     try {

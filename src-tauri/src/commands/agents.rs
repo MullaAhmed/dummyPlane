@@ -94,6 +94,11 @@ impl AgentState {
         self.hooks.as_ref().map(HookServer::chat_guard_url)
     }
 
+    /// The chat of the engine whose calls came from Claude session `session` first (`ChatSessions::chat`).
+    pub fn chat_of_session(&self, session: &str) -> Option<String> {
+        self.hooks.as_ref()?.sessions.chat(session)
+    }
+
     /// The terminals whose agent exited back to their shell ("Agent exited"): no agent is there, so the
     /// home screen does not count them among the live agents, like the interface's live-agent counts.
     pub fn left_nodes(&self) -> HashSet<String> {
@@ -450,6 +455,13 @@ impl HookSink for AppSink {
         self.0.try_state::<EngineState>()?.chat_home(chat)
     }
 
+    fn handed(&self, node_id: &str, ids: Vec<String>) {
+        let _ = self.0.emit(
+            "engine-letters-handed",
+            serde_json::json!({ "nodeId": node_id, "ids": ids }),
+        );
+    }
+
     fn worked(&self, node_id: &str, call: Call) {
         // In a thread of its own: its folders are looked up on the disk, and the hook's answer is due.
         let (app, node_id) = (self.0.clone(), node_id.to_string());
@@ -756,7 +768,7 @@ fn skills_project(app: &AppHandle, node_id: &str, cwd: &std::path::Path) -> Opti
 }
 
 /// The person's home folder, empty when the environment names none.
-fn user_home() -> PathBuf {
+pub(crate) fn user_home() -> PathBuf {
     std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)
@@ -1957,6 +1969,7 @@ mod tests {
         let server = HookServer {
             port: 4242,
             token: "tok-secret".into(),
+            sessions: Default::default(),
         };
         let urls = hook_urls(&server, "n1");
         assert!(

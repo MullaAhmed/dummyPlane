@@ -699,3 +699,32 @@ describe("the launch settings a launch reads (the edit panel's restart offer)", 
     for (const agent of ["ollama", "shell", "custom"] as const) expect(takesSetting(agent, "model"), agent).toBe(false);
   });
 });
+
+describe("a chat in terminal view's launch", () => {
+  const inTerminal = (mode: "asks" | "edits" | "auto" | "plan"): TerminalPayload => ({
+    title: "Claude · api",
+    name: "Batman",
+    agent: "claude",
+    cwd: "C:/api",
+    shell: "default",
+    command: "",
+    sessionId: "s1",
+    permission: mode === "edits" || mode === "auto" ? "edits" : "ask",
+    underChat: true,
+    chatAside: { threadId: "t1", model: "m", mode, sessionId: "s1" },
+  });
+
+  it("resumes its session under a chat, in the chat's own mode, never full access", () => {
+    for (const [mode, flag] of [["asks", "ask"], ["edits", "edits"], ["auto", "auto"], ["plan", "plan"]] as const) {
+      const spec = buildSpawnSpec(inTerminal(mode), "resume");
+      expect(spec.launch).toMatchObject({ mode: "resume", sessionId: "s1", underChat: true, permission: flag });
+      expect(spec.claude).toMatchObject({ mode: "resume", sessionId: "s1", permission: flag });
+      expect(JSON.stringify(spec)).not.toContain('"work"');
+    }
+  });
+
+  it("notes the mode it started in, so a mode it did not start in offers a restart", () => {
+    expect(launchSettingsOf(inTerminal("auto")).permission).toBe("auto");
+    expect(launchSettingsOf(inTerminal("plan")).permission).toBe("plan");
+  });
+});

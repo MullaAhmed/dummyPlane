@@ -3,7 +3,7 @@ import { accountsStore } from "@/accounts/store";
 import type { AgentPreset } from "@/agentPresets/types";
 import { claudeLaunchDefaults } from "@/ipc/claudeExtensions";
 import type { TerminalPayload } from "@/nodes/types";
-import { asChat, CHAT_MODEL, launchesChat, launchModel, onOtherAccount } from "./launchChat";
+import { asChat, CHAT_MODEL, launchAccount, launchesChat, launchModel, onOtherAccount } from "./launchChat";
 
 vi.mock("@/ipc/claudeExtensions", () => ({ claudeLaunchDefaults: vi.fn() }));
 
@@ -35,20 +35,22 @@ describe("launchesChat", () => {
     expect(launchesChat("claude", { remoteControl: false })).toBe(true);
   });
 
-  it("keeps the terminals that stay: another CLI, an install, a sign-in, Ollama, another account", () => {
+  it("keeps the terminals that stay: another CLI, an install, a sign-in, Ollama; another account is a chat", () => {
     expect(launchesChat("codex", {})).toBe(false);
     expect(launchesChat("shell", {})).toBe(false);
     expect(launchesChat("claude", { oneShot: true })).toBe(false);
     expect(launchesChat("claude", { asTerminal: true })).toBe(false);
     expect(launchesChat("claude", { ollama: { model: "qwen" } })).toBe(false);
-    expect(launchesChat("claude", { accountId: "work" })).toBe(false);
+    expect(launchesChat("claude", { accountId: "work" })).toBe(true);
   });
 
-  it("reads the profile new agents start with as another account", () => {
+  it("reads the profile new agents start with as another account, which a new chat starts on", () => {
     expect(onOtherAccount()).toBe(false);
+    expect(launchAccount()).toBeUndefined();
     accountsStore.setState({ active: "work" });
     expect(onOtherAccount()).toBe(true);
-    expect(launchesChat("claude", {})).toBe(false);
+    expect(launchesChat("claude", {})).toBe(true);
+    expect([launchAccount(), launchAccount("home")]).toEqual(["work", "home"]);
   });
 });
 

@@ -19,6 +19,7 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { markForAutostart, mountTerminal } from "../terminal/registry";
 import { MISSING_GRACE_MS } from "../terminal/MissingNode";
 import { FleetNode } from "./FleetNode";
+import { fleetSession } from "../terminal/launch";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -78,22 +79,39 @@ it("opens its name editor on request (« Rename » of its radial menu)", async (
   host.remove();
 });
 
-it("gives a fleet of before its Claude session, and shows its terminal", async () => {
+it("gives a fleet of before its Claude session as a chat that asks, and draws the chat in its body", async () => {
   mockIPC(() => undefined);
   await nodesStore.getState().create("ancien", { workspaceId: "w1", kind: "fleet", payload: { name: "Chef" } });
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   await act(async () => root.render(<FleetNode nodeId="ancien" />));
+  await vi.waitFor(() => expect(sessionOf(nodesStore.getState().nodes.ancien)).toBeDefined());
   const session = sessionOf(nodesStore.getState().nodes.ancien)!;
-  expect(session).toMatchObject({ name: "Chef", agent: "claude", role: "orchestrator" });
-  expect(session.sessionId).toMatch(/^[0-9a-f-]{36}$/);
-  expect(markForAutostart).toHaveBeenCalledWith("ancien");
-  expect(mountTerminal).toHaveBeenCalledWith("ancien", expect.any(HTMLElement), session, 1);
+  expect(session).toMatchObject({ name: "Chef", agent: "claude", role: "orchestrator", engine: { mode: "asks" } });
+  expect(session.sessionId).toBeUndefined();
+  // The engine runs it at its first message: no process to start, no terminal to host.
+  expect(markForAutostart).not.toHaveBeenCalledWith("ancien");
+  expect(mountTerminal).not.toHaveBeenCalledWith("ancien", expect.anything(), expect.anything(), expect.anything());
+  await vi.waitFor(() => expect(host.querySelector('[data-fleet-chat="ancien"]')).not.toBeNull());
+  expect(host.querySelector('[data-mission="ancien"]')).not.toBeNull();
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+it("keeps a Fleet whose session is a terminal on its terminal", async () => {
+  mockIPC(() => undefined);
+  const session = fleetSession("Chef", { cwd: "C:/code", shell: "default" });
+  await nodesStore.getState().create("vieux", { workspaceId: "w1", kind: "fleet", payload: { name: "Chef", session } });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<FleetNode nodeId="vieux" />));
+  expect(mountTerminal).toHaveBeenCalledWith("vieux", expect.any(HTMLElement), session, 1);
+  expect(host.querySelector('[data-fleet-chat="vieux"]')).toBeNull();
   // No message field of its own: the session's terminal is where it is written to, and the command bar. The goal field
   // of a Fleet with no goal (mission panel) is the one text area, and sends to that same terminal.
-  expect([...host.querySelectorAll('[data-fleet="ancien"] textarea')].map((field) => field.getAttribute("aria-label"))).toEqual(["Goal"]);
-  expect(host.querySelector('[data-mission="ancien"]')).not.toBeNull();
+  expect([...host.querySelectorAll('[data-fleet="vieux"] textarea')].map((field) => field.getAttribute("aria-label"))).toEqual(["Goal"]);
   await act(async () => root.unmount());
   host.remove();
 });
@@ -146,7 +164,8 @@ describe("its header, the same chrome as a terminal's", () => {
 
   beforeEach(async () => {
     mockIPC(() => undefined);
-    await nodesStore.getState().create("chef", { workspaceId: "w1", kind: "fleet", payload: { name: "Chef" } });
+    // A Fleet whose session runs in a terminal (one made before Fleets were chats): Remote Control is its own.
+    await nodesStore.getState().create("chef", { workspaceId: "w1", kind: "fleet", payload: { name: "Chef", session: fleetSession("Chef", { cwd: "C:/code", shell: "default" }) } });
     canvasStore.setState({ nodeIds: ["chef"], frames: [], view: EMPTY_VIEW, links: {} });
     host = document.createElement("div");
     document.body.append(host);

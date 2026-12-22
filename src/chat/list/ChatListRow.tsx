@@ -101,7 +101,8 @@ export const ChatListRow = memo(function ChatListRow({ row, now, open, picking, 
   const Rest = chat.archivedAt ? Archive : snoozed ? Moon : chat.settled && chat.pinnedAt === null ? CircleCheck : null;
   const title = titleOf(chat);
   const where = namesGroup && chat.group ? chat.group.name : card?.column;
-  const word = stateWord(row, now);
+  // An agent in a terminal says so, quietly, before its state.
+  const word = card?.agent ? t.state.terminal(stateWord(row, now)) : stateWord(row, now);
   const aside = menu ? "hidden" : "group-focus-within/row:hidden group-hover/row:hidden";
   return (
     <li
@@ -123,8 +124,11 @@ export const ChatListRow = memo(function ChatListRow({ row, now, open, picking, 
       }}
       onFocus={() => setNear(true)}
       onBlur={(event: FocusEvent) => leave(event.relatedTarget)}
+      data-sub-agent={row.depth ? row.depth : undefined}
       className={cn(
-        "group/row flex min-w-0 items-start gap-2 rounded-md py-1.5 pr-1.5 pl-2 transition-[background-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover",
+        "group/row flex min-w-0 items-start gap-2 rounded-md py-1.5 pr-1.5 transition-[background-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover",
+        // A sub-agent stands under its parent, one step in for each parent above it.
+        !row.depth ? "pl-2" : row.depth === 1 ? "pl-6" : "pl-10",
         (picked || open) && "bg-dp-accent-soft hover:bg-dp-accent-soft",
       )}
     >

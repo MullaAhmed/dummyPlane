@@ -2,6 +2,10 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { LONG_TEXT, exampleProjects, withFixtures, type Fixtures } from "@sb/fixtures";
 import { NodeBox, exampleMission, holdStatus, nodeRecord, payloadOf, screenBytes, seedRecords } from "@sb/fixtures/nodes";
 import { canvasStore } from "@/canvas/canvasStore";
+import { chatAgentState, reflectChat } from "@/engine/agentState";
+import { chatStore } from "@/engine/chatStore";
+import stream from "@/engine/fixtures/thread-stream.json";
+import { applyItem, emptyChat } from "@/engine/reducer";
 import type { FleetPayload } from "@/nodes/types";
 import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
 import { terminalStatusStore, type TerminalStatus } from "@/store/terminalStatus";
@@ -52,6 +56,40 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+/** A Fleet whose session the engine runs (`session.engine`), seeded with a conversation: no engine answers in a story. */
+function chatFleet(id: string, talked: boolean) {
+  const items = stream as { sequence?: number; snapshotSequence?: number }[];
+  const chat = talked ? (items.reduce(applyItem, emptyChat) as typeof emptyChat) : emptyChat;
+  const engine = { threadId: `thread-${id}`, model: "claude-sonnet-5-5", mode: "asks" as const, ...(talked ? { launched: true as const } : {}) };
+  return {
+    render: () => (
+      <NodeBox width={640} height={760}>
+        <FleetNode nodeId={id} />
+      </NodeBox>
+    ),
+    parameters: withFixtures({
+      projects: exampleProjects(),
+      agents: [],
+      apply: () => {
+        const own = session();
+        delete own.sessionId;
+        seedRecords({ [id]: nodeRecord("fleet", { name: "Atlas", session: { ...own, engine } }) });
+        const keep = chatStore.getState().setLink;
+        chatStore.setState({ setLink: (node, link) => (node === id ? undefined : keep(node, link)) });
+        chatStore.getState().update(id, () => chat);
+        keep(id, { state: "ready" });
+        reflectChat(id, chatAgentState({ state: "ready" }, chat));
+      },
+    }),
+  };
+}
+
+/** A new Fleet on Claude: its session a chat, before its first message, and the mission panel asking for a task. */
+export const NewFleetChat: Story = chatFleet("fn-chat-new", false);
+
+/** A Fleet's chat after a conversation. */
+export const FleetChat: Story = chatFleet("fn-chat", true);
 
 /** A new Fleet: its session, and the mission panel asking for a task. */
 export const NewFleet: Story = fleet("fn-new");

@@ -503,6 +503,35 @@
   }
 }
 
+/* The marks that can move for minutes on end: a chat at work (its spinner) and an agent waiting (its dot). They step a
+   few times a second rather than at the screen's rate: with five chats at work, the window drew 60 frames a second
+   for their spinners alone, and 5 once they stepped. A loader seen for a second spins as before. Under reduced
+   motion the spinner stands still; the waiting dot keeps its slow breath, stepped too. */
+@keyframes dp-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes dp-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+.dp-turning {
+  animation: dp-turn 1.6s steps(8, end) infinite;
+}
+.dp-pulsing {
+  animation: dp-pulse 2s steps(6, end) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dp-turning {
+    animation: none;
+  }
+  .dp-pulsing {
+    animation: dp-breath 3s steps(6, end) infinite;
+  }
+}
+
 /* The editor's line reached by Go to line, fading back once its moment is over (CodeEditor.tsx,
    .cm-dp-flash-out): from the flash's tint to whatever the line's own background is. */
 @keyframes dp-flash-out {

@@ -4,16 +4,19 @@
  * it with what the person can do: choose again (`applyChoices`), or start without what is missing (`startWithout`).
  */
 import { createStore } from "zustand/vanilla";
+import { profileNamed } from "@/accounts/store";
 import { presetApplies, presetOfAgent } from "@/agentPresets/fingerprint";
 import { presetLaunchOf } from "@/agentPresets/ipc";
 import { launchPresetOf } from "@/agentPresets/launch";
 import { defineMessages, messages } from "@/i18n";
 import { readExtensionChoice } from "@/ipc/claudeExtensions";
-import type { KitChoices } from "@/ipc/engine";
+import type { KitChoices, KitShape } from "@/ipc/engine";
+import { MANAGER_ROLE, STORED_FLEET_ROLE } from "@/ipc/pty";
+import { grantedFolders } from "@/mission/fleetGrants";
 import { readSubagentExtras } from "@/ipc/subagentExtras";
 import { outputStyleOf } from "@/nodes/terminal/launch";
 import type { TerminalPayload } from "@/nodes/types";
-import { nodesStore, terminalOf } from "@/store/nodes";
+import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
 
 /** One thing a chat was given that is not there to give. */
 export interface Missing {
@@ -77,7 +80,10 @@ export async function chatChoices(nodeId: string, payload: TerminalPayload | und
   const extras = picked && Object.fromEntries(Object.entries(picked).map(([kind, names]) => [kind, [...new Set(names)].sort()]));
   const outputStyle = outputStyleOf(payload);
   const skip = payload.engine?.skip;
+  // Its account's folder if that profile still exists, else the default account, as for a terminal.
+  const configDir = profileNamed(payload.accountId)?.configDir;
   return {
+    ...(configDir ? { configDir } : {}),
     ...(extensions ? { extensions } : {}),
     ...(extras ? { extras } : {}),
     ...(applied ? { preset: presetLaunchOf(applied) } : {}),
@@ -86,13 +92,27 @@ export async function chatChoices(nodeId: string, payload: TerminalPayload | und
   };
 }
 
+/**
+ * What makes chat `nodeId`'s kit besides its choices, as a terminal's launch reads it: its role (a mission's Manager, a
+ * Fleet's own session, the Decider), the folders it works in besides its own (`grantedFolders`), and the no-push rule of
+ * a launch with a mission's permission, or of a role that reads only.
+ */
+export function kitShapeOf(nodeId: string, payload: TerminalPayload | undefined): KitShape {
+  if (!payload) return {};
+  const fleet = payload.role === STORED_FLEET_ROLE || nodesStore.getState().nodes[nodeId]?.kind === "fleet";
+  const role = payload.decider ? "decider" : payload.role === MANAGER_ROLE ? "manager" : fleet ? "fleet" : "agent";
+  const addDirs = grantedFolders(nodeId, payload);
+  const noPush = Boolean(payload.permission) || role === "manager" || role === "fleet";
+  return { ...(role !== "agent" ? { role } : {}), ...(addDirs.length ? { addDirs } : {}), ...(noPush ? { noPush } : {}) };
+}
+
 /** Leaves out what chat `nodeId` was refused for, from its next launch or opening on. False when nothing is missing. */
 export function leaveOut(nodeId: string): boolean {
-  const engine = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
+  const engine = sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
   const missing = refusals.getState().byNode[nodeId]?.missing ?? [];
   if (!engine || missing.length === 0) return false;
   const skip = [...new Set([...(engine.skip ?? []), ...missing.map(({ kind, name }) => `${kind}:${name}`)])].sort();
-  nodesStore.getState().update(nodeId, { engine: { ...engine, skip } });
+  updateSession(nodeId, { engine: { ...engine, skip } });
   setRefusal(nodeId, null);
   return true;
 }

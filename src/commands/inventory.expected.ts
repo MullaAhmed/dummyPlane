@@ -162,6 +162,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "studio.chat",
     "studio.kanban",
     "studio.openConversation",
+    "studio.openLink",
   ],
   "commands terminal.*": [
     "terminal.addToChat",
@@ -169,6 +170,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "terminal.continueAsChat",
     "terminal.continueLatest",
     "terminal.copy",
+    "terminal.copyDummyPlaneLink",
     "terminal.copyLink",
     "terminal.duplicate",
     "terminal.expand",
@@ -187,6 +189,8 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "terminal.resumeSession",
     "terminal.review",
     "terminal.stop",
+    "terminal.terminalView",
+    "terminal.terminalViewRemote",
   ],
   "commands tool.*": [
     "tool.arrow",

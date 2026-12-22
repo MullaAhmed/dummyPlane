@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatStore } from "./chatStore";
 import { emptyChat } from "./reducer";
-import { WAIT_MS, watchUnheard } from "./unheardCalls";
+import { FAILED_AGAIN_MS, noteTold, owedNote, WAIT_MS, watchUnheard } from "./unheardCalls";
 
 /** The calls the stand-in server was asked about, and the ones it was told of as asked about before. */
 const asked = vi.hoisted(() => [] as string[]);
@@ -43,14 +43,47 @@ describe("a chat's step the guard was never asked about", () => {
     vi.useRealTimers();
   });
 
-  it("stops the turn once and says why, a failed step's too", async () => {
+  it("stops the turn once and says why, a failed step's too, once it is looked up again", async () => {
     show(step("a", { output: undefined, exitCode: 3, status: "failed" }));
     await settled();
+    expect(stop).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(FAILED_AGAIN_MS);
+    expect(asked).toEqual(["a", "a"]);
     expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
     expect(chatStore.getState().chats.n1.errors).not.toEqual([]);
+    // The agent is told at its next message that dummyPlane stopped it, not the user, until that message arrives.
+    expect(owedNote("n1")).toMatch(/stopped by dummyPlane, not by the user/);
+    expect(owedNote("n2")).toBeNull();
+    noteTold("n1");
+    expect(owedNote("n1")).toBeNull();
     show(step("a", { output: undefined, exitCode: 3, status: "failed" }), step("b", { output: undefined, status: "pending" }));
     await settled();
-    expect(asked).toEqual(["a"]);
+    expect(asked).toEqual(["a", "a"]);
+  });
+
+  it("lets a call of a tool the session does not have be: it never ran, as its transcript says a moment later", async () => {
+    show(step("pony", { type: "dynamic_tool", toolName: "pony_Bash", status: "failed", output: undefined, outputOmitted: true }));
+    await settled();
+    expect(asked).toEqual(["pony"]);
+    // Its "No such tool available" is written: the server no longer counts it missed.
+    heard.add("pony");
+    await vi.advanceTimersByTimeAsync(FAILED_AGAIN_MS);
+    expect(asked).toEqual(["pony", "pony"]);
+    expect(stop).not.toHaveBeenCalled();
+    expect(chatStore.getState().chats.n1.errors).toEqual([]);
+  });
+
+  it("takes its line back once the next turn begins", async () => {
+    const run = (id: string, ordinal: number, status: string) => ({ id, ordinal, status, begun: true });
+    chatStore.getState().update("n1", (chat) => ({ ...chat, runs: { r1: run("r1", 1, "running") } }));
+    show(step("a"));
+    await settled();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(chatStore.getState().chats.n1.errors).toHaveLength(1);
+    chatStore.getState().update("n1", (chat) => ({ ...chat, errors: [...chat.errors, "another error"], runs: { r1: run("r1", 1, "interrupted") } }));
+    expect(chatStore.getState().chats.n1.errors).toHaveLength(2);
+    chatStore.getState().update("n1", (chat) => ({ ...chat, runs: { ...chat.runs, r2: run("r2", 2, "running") } }));
+    expect(chatStore.getState().chats.n1.errors).toEqual(["another error"]);
   });
 
   it("counts a chat's command steps, which carry no words and no code", async () => {
@@ -79,5 +112,75 @@ describe("a chat's step the guard was never asked about", () => {
     expect(stop).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
+  });
+
+  describe("in a message that asks for several calls", () => {
+    const TURN = "provider-turn:1";
+    /** The provider turn, its token usage last written at `usageAt` (none at all when null). */
+    const turn = (usageAt: string | null, status = "running") =>
+      chatStore.getState().update("n1", (chat) => ({
+        ...chat,
+        records: { ...chat.records, turns: { [TURN]: { id: TURN, status, ...(usageAt ? { tokenUsage: { usedTokens: 9, updatedAt: usageAt } } : {}) } } },
+      }));
+    const edit = (call: string, startedAt: string, more: object = {}) =>
+      step(call, { type: "file_change", status: "running", output: undefined, input: undefined, startedAt, providerTurnId: TURN, ...more });
+    const batch = (more: object = {}) => [edit("e1", "2026-12-20T11:00:00Z", more), edit("e2", "2026-12-20T11:00:04Z", more), edit("e3", "2026-12-20T11:00:08Z", more)];
+
+    it("does not stop slow edits while the message is still being written, and asks once it is whole", async () => {
+      // Its usage was written at the message's start, before the first block.
+      turn("2026-12-20T10:59:58Z");
+      show(...batch());
+      await vi.advanceTimersByTimeAsync(4 * WAIT_MS);
+      expect(asked).toEqual([]);
+      expect(stop).not.toHaveBeenCalled();
+      // The message ends; Claude asks the hook about each call.
+      ["e1", "e2", "e3"].forEach((call) => heard.add(call));
+      turn("2026-12-20T11:00:12Z");
+      await vi.advanceTimersByTimeAsync(WAIT_MS);
+      expect(asked.sort()).toEqual(["e1", "e2", "e3"]);
+      show(...batch({ status: "completed" }));
+      await settled();
+      expect(stop).not.toHaveBeenCalled();
+    });
+
+    it("does not stop a single long Write while Claude still writes it, however long, and stops it unheard once it is whole", async () => {
+      turn("2026-12-20T10:59:58Z");
+      // A 14 KB file: its one call reads running for long before the message ends.
+      show(edit("w1", "2026-12-20T11:00:00Z", { type: "file_change" }));
+      await vi.advanceTimersByTimeAsync(12 * WAIT_MS);
+      expect(asked).toEqual([]);
+      expect(stop).not.toHaveBeenCalled();
+      // The message ends and its hook is not heard: the watch still stops it.
+      turn("2026-12-20T11:01:00Z");
+      await vi.advanceTimersByTimeAsync(WAIT_MS);
+      expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
+    });
+
+    it("still stops a call of the batch its hook never heard, once the message is whole", async () => {
+      turn("2026-12-20T10:59:58Z");
+      heard.add("e1");
+      heard.add("e2");
+      show(...batch());
+      await vi.advanceTimersByTimeAsync(4 * WAIT_MS);
+      turn("2026-12-20T11:00:12Z");
+      await vi.advanceTimersByTimeAsync(WAIT_MS - 1);
+      expect(stop).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
+    });
+
+    it("still stops a long unasked Bash delete of a whole message", async () => {
+      turn("2026-12-20T11:00:01Z");
+      show(step("rm", { status: "running", output: undefined, input: "rm -rf build", providerTurnId: TURN }));
+      await vi.advanceTimersByTimeAsync(WAIT_MS);
+      expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
+    });
+
+    it("waits from the step's start, as before, when the turn says nothing of its usage", async () => {
+      turn(null);
+      show(edit("e1", "2026-12-20T11:00:00Z"));
+      await vi.advanceTimersByTimeAsync(WAIT_MS);
+      expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
+    });
   });
 });

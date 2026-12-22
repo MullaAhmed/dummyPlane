@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { routeThreadLink } from "@/links/route";
 
 /**
  * What generated output may do when the user acts on it. Its text comes from
@@ -34,8 +35,8 @@ export function httpUrl(raw: unknown): string | null {
   return text;
 }
 
-/** Opens an http(s) link in the user's browser; any other is ignored. */
+/** Opens an http(s) link in the user's browser (a T3 thread link in dummyPlane, `@/links/route`); any other is ignored. */
 export function openLink(raw: string) {
   const url = httpUrl(raw);
-  if (url) void openUrl(url).catch((error: unknown) => console.warn("link not opened", error));
+  if (url && !routeThreadLink(url)) void openUrl(url).catch((error: unknown) => console.warn("link not opened", error));
 }

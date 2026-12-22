@@ -152,7 +152,7 @@ pub trait Probe {
 }
 
 /// The words of a command line: spaces split, double quotes group, the program first.
-pub(super) fn words(command_line: &str) -> Vec<String> {
+pub(crate) fn words(command_line: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut word = String::new();
     let mut quoted = false;
@@ -1284,6 +1284,9 @@ mod tests {
     #[test]
     fn finds_a_program_named_like_an_agent_that_runs_on_this_machine() {
         use std::process::{Command, Stdio};
+        let _alone = crate::process::tests::CLAUDE_CHILD
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let dir = tempfile::tempdir().unwrap();
         let comspec =
             std::env::var_os("ComSpec").unwrap_or_else(|| r"C:\Windows\System32\cmd.exe".into());

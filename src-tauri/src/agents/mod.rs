@@ -13,6 +13,9 @@ pub mod delete_guard;
 pub mod engine;
 mod engine_backup;
 pub mod engine_fetch;
+pub mod engine_prefetch;
+#[cfg(windows)]
+pub mod engine_ram;
 pub mod engine_remove;
 mod engine_tools;
 pub mod extensions;
@@ -24,6 +27,7 @@ pub mod gemini_usage;
 pub mod guard_addon;
 pub mod heard_calls;
 pub mod hooks_server;
+pub mod mailbox;
 pub mod mcp;
 pub mod mcp_files;
 pub mod mode_gate;

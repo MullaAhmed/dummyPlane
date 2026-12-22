@@ -6,6 +6,7 @@ import { sceneAccess } from "@/agents/sceneAccess";
 import { createGroupFrame, groupInfoOf } from "@/canvas/groups";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { relaunchTerminal } from "@/nodes/terminal/registry";
+import { openChat } from "@/engine/chatSession";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
@@ -21,6 +22,7 @@ vi.mock("@/nodes/terminal/registry", () => ({ relaunchTerminal: vi.fn(), stopTer
 vi.mock("./events", () => ({ notify: vi.fn() }));
 vi.mock("@/agents/sceneAccess", () => ({ sceneAccess: vi.fn() }));
 vi.mock("@/agents/spawnTree", () => ({ reflowSpawnTree: vi.fn() }));
+vi.mock("@/engine/chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatSession")>()), openChat: vi.fn() }));
 
 const session = (name: string, extra: Partial<TerminalPayload> = {}): TerminalPayload => ({ title: name, name, agent: "claude", cwd: "C:/code/proj", shell: "default", command: "", ...extra });
 const member = (nodeId: string, name: string, extra: Partial<Member> = {}): Member => ({ nodeId, name, task: `t-${name}`, budgetMin: 30, linked: false, branch: `dummyplane/auth-${nodeId}`, worktree: `C:/w/${nodeId}`, sentAt: 1, ...extra });
@@ -87,6 +89,24 @@ describe("the Fleet's relaunch of a Manager closed while its mission runs", () =
     expect(manager.y).toBeGreaterThan(scene.find((e) => e.id === "board")!.y);
     const frame = scene.find((e) => e.id === manager.frameId)!;
     expect(groupInfoOf(frame)).toBeTruthy();
+  });
+
+  it("brings a Manager that was a chat back as that chat, on its thread, opened and never relaunched as a terminal", async () => {
+    const chat = { threadId: "t-kept", model: "claude-opus-5-5", mode: "asks" as const };
+    await mission({ permission: "edits", managerSession: { nodeId: "boss", agent: "claude", name: "Manager 2", chat } });
+    expect(await reopenManager("chef")).toBeNull();
+    const payload = terminalOf(nodesStore.getState().nodes.boss);
+    // Its own conversation and what it ran on, its role and Fleet kept, no CLI session of a terminal's.
+    expect(payload).toMatchObject({ name: "Manager 2", role: "manager", fleet: "chef", engine: chat });
+    expect(payload?.sessionId).toBeUndefined();
+    expect(openChat).toHaveBeenCalledExactlyOnceWith("boss", expect.objectContaining({ engine: chat }));
+    expect(relaunchTerminal).not.toHaveBeenCalled();
+    // On the canvas like a terminal Manager: under the board, in a group, wired to it.
+    const [manager] = live("boss");
+    expect(manager.y).toBeGreaterThan(scene.find((e) => e.id === "board")!.y);
+    expect(groupInfoOf(scene.find((e) => e.id === manager.frameId)!)).toBeTruthy();
+    const wires = scene.filter((e) => e.type === "arrow" && !e.isDeleted) as ExcalidrawArrowElement[];
+    expect(wires.some((w) => [w.startBinding?.elementId, w.endBinding?.elementId].sort().join() === "board,boss")).toBe(true);
   });
 
   it("never takes another Manager's kept conversation: a new one", async () => {

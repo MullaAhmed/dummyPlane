@@ -1,0 +1,639 @@
+//! The proxy against a stand-in engine on loopback: what reaches the engine, what the page gets back.
+
+use super::*;
+use serde_json::json;
+use std::io::BufReader;
+use std::sync::mpsc::{Receiver, channel};
+
+const SECRET: &str = "s3cr3t";
+
+/// What the stand-in engine heard: request heads, and the RPC socket's messages.
+enum Heard {
+    Head(Head),
+    Message(String),
+}
+
+/// A stand-in engine: answers HTTP with the headers it got, takes the RPC socket and records its messages. A message
+/// `"parts"` is answered with a frame in three parts.
+fn engine() -> (u16, Receiver<Heard>) {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        for conn in listener.incoming() {
+            let Ok(mut conn) = conn else { continue };
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                let Ok((text, _)) = read_head(&mut conn) else {
+                    return;
+                };
+                let head = parse_head(&text).unwrap();
+                let _ = tx.send(Heard::Head(head.clone()));
+                if head.upgrade() {
+                    let key = head.header("sec-websocket-key").unwrap().to_string();
+                    let answer = format!(
+                        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n",
+                        ws::accept_key(&key)
+                    );
+                    conn.write_all(answer.as_bytes()).unwrap();
+                    while let Ok(message) = ws::read_message(&mut conn) {
+                        if message.opcode != ws::TEXT {
+                            break;
+                        }
+                        let text = String::from_utf8(message.payload).unwrap();
+                        if text.contains("\"parts\"") {
+                            for part in [
+                                "\u{1e}{\"_tag\":",
+                                "\u{1e}\"Exit\",",
+                                "\"requestId\":\"9\"}",
+                            ] {
+                                ws::write_frame(&mut conn, ws::TEXT, part.as_bytes(), false)
+                                    .unwrap();
+                            }
+                        }
+                        let _ = tx.send(Heard::Message(text));
+                    }
+                } else {
+                    let seen: Vec<String> = head
+                        .headers
+                        .iter()
+                        .map(|(n, v)| format!("{}={v}", n.to_ascii_lowercase()))
+                        .collect();
+                    let body = seen.join("\n");
+                    let answer = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nSet-Cookie: t3_session=x\r\nAccess-Control-Allow-Origin: *\r\nX-Seen: 1\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = conn.write_all(answer.as_bytes());
+                }
+            });
+        }
+    });
+    (port, rx)
+}
+
+struct Fixed(u16);
+impl Engine for Fixed {
+    fn target(&self) -> Option<(u16, String)> {
+        Some((self.0, "engine-token".into()))
+    }
+}
+
+/// Answers every ask the same way, and counts them.
+struct Answers(Verdict, Mutex<Vec<gate::Ask>>);
+impl gate::Chats for Answers {
+    fn bound(&self, _: &str) -> bool {
+        false
+    }
+}
+impl Judge for Answers {
+    fn ask(&self, ask: gate::Ask, _: Value) -> Verdict {
+        lock(&self.1).push(ask);
+        self.0.clone()
+    }
+}
+
+/// The page's host name in these tests (a run's is random).
+const HOST: &str = "dp-test.localhost";
+
+fn serve_proxy(engine_port: u16, verdict: Verdict) -> (Proxy, Arc<Answers>, tempfile::TempDir) {
+    let bundle = tempfile::tempdir().unwrap();
+    std::fs::write(bundle.path().join("index.html"), "<html>chat</html>").unwrap();
+    std::fs::create_dir(bundle.path().join("assets")).unwrap();
+    std::fs::write(bundle.path().join("assets").join("app.js"), "x").unwrap();
+    let judge = Arc::new(Answers(verdict, Mutex::default()));
+    let settings = Settings {
+        bundle: bundle.path().to_path_buf(),
+        frame_ancestors: "http://tauri.localhost".into(),
+        secret: SECRET.into(),
+        host: HOST.into(),
+    };
+    let proxy = start(settings, Arc::new(Fixed(engine_port)), judge.clone()).unwrap();
+    (proxy, judge, bundle)
+}
+
+/// One HTTP exchange: the answer's head and body.
+fn get(port: u16, request: &str) -> (String, String) {
+    let mut conn = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+    conn.write_all(request.as_bytes()).unwrap();
+    let mut all = String::new();
+    BufReader::new(conn).read_to_string(&mut all).unwrap();
+    let (head, body) = all.split_once("\r\n\r\n").unwrap_or((&all, ""));
+    (head.to_string(), body.to_string())
+}
+
+fn request(port: u16, path: &str, extra: &str) -> String {
+    format!("GET {path} HTTP/1.1\r\nHost: {HOST}:{port}\r\n{extra}\r\n")
+}
+
+fn cookie(port: u16) -> String {
+    format!("Cookie: other=1; dp_chat_{port}={SECRET}\r\n")
+}
+
+#[test]
+fn the_api_needs_the_secret_and_nothing_answers_another_host() {
+    let (engine_port, _) = engine();
+    let (proxy, _, _bundle) = serve_proxy(engine_port, Verdict::Pass);
+    let port = proxy.port;
+    // The bundle is anyone's; the engine's API is not.
+    assert!(
+        get(port, &request(port, "/", ""))
+            .0
+            .starts_with("HTTP/1.1 200")
+    );
+    assert!(
+        get(port, &request(port, "/?dpk=wrong", ""))
+            .0
+            .starts_with("HTTP/1.1 403")
+    );
+    // A rebound name, the right cookie notwithstanding.
+    let rebound = format!(
+        "GET / HTTP/1.1\r\nHost: evil.example:{port}\r\n{}\r\n",
+        cookie(port)
+    );
+    assert!(get(port, &rebound).0.starts_with("HTTP/1.1 421"));
+    assert!(
+        get(port, &request(port, "/api/auth/session", ""))
+            .0
+            .starts_with("HTTP/1.1 403")
+    );
+}
+
+#[test]
+fn the_secret_is_traded_for_a_cookie_and_the_page_is_framed_by_the_app_only() {
+    let (engine_port, _) = engine();
+    let (proxy, _, _bundle) = serve_proxy(engine_port, Verdict::Pass);
+    let port = proxy.port;
+    let (head, _) = get(
+        port,
+        &request(port, &format!("/threads/a?x=1&dpk={SECRET}"), ""),
+    );
+    assert!(head.starts_with("HTTP/1.1 303"), "{head}");
+    assert!(head.contains("Location: /threads/a?x=1"), "{head}");
+    assert!(
+        head.contains(&format!(
+            "Set-Cookie: dp_chat_{port}={SECRET}; Path=/; HttpOnly"
+        )),
+        "{head}"
+    );
+    let (head, body) = get(port, &request(port, "/threads/a", &cookie(port)));
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert_eq!(body, "<html>chat</html>", "a route of the app is its page");
+    // Framed by the app only, its own server only (F9 of the review of 4e251b29).
+    for rule in [
+        "frame-ancestors http://tauri.localhost",
+        "default-src 'self'",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'none'",
+    ] {
+        assert!(head.contains(rule), "{rule}: {head}");
+    }
+    let (head, body) = get(port, &request(port, "/assets/app.js", &cookie(port)));
+    assert!(head.contains("immutable") && body == "x", "{head}");
+    assert!(
+        get(port, &request(port, "/assets/missing.js", &cookie(port)))
+            .0
+            .starts_with("HTTP/1.1 404")
+    );
+    assert!(
+        get(port, &request(port, "/../Cargo.toml", &cookie(port)))
+            .0
+            .starts_with("HTTP/1.1 404")
+    );
+    assert!(
+        get(port, &request(port, "/%2e%2e/x.txt", &cookie(port)))
+            .0
+            .starts_with("HTTP/1.1 404")
+    );
+}
+
+#[test]
+fn the_engine_gets_the_proxy_s_session_never_the_page_s_cookies() {
+    let (engine_port, heard) = engine();
+    let (proxy, _, _bundle) = serve_proxy(engine_port, Verdict::Pass);
+    let port = proxy.port;
+    let (head, body) = get(
+        port,
+        &request(
+            port,
+            "/api/auth/session",
+            &format!(
+                "{}Authorization: Bearer page\r\nSec-Fetch-Site: same-origin\r\n",
+                cookie(port)
+            ),
+        ),
+    );
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert!(body.contains("authorization=Bearer engine-token"), "{body}");
+    assert!(
+        !body.contains("cookie=") && !body.contains("Bearer page") && !body.contains("sec-fetch"),
+        "{body}"
+    );
+    assert!(
+        !head.to_ascii_lowercase().contains("set-cookie") && !head.contains("Access-Control"),
+        "{head}"
+    );
+    let Ok(Heard::Head(seen)) = heard.recv_timeout(Duration::from_secs(5)) else {
+        panic!("the engine heard nothing")
+    };
+    assert_eq!(
+        seen.header("host"),
+        Some(format!("127.0.0.1:{engine_port}").as_str())
+    );
+}
+
+#[test]
+fn another_site_and_routes_out_of_the_view_are_refused() {
+    let (engine_port, _) = engine();
+    let (proxy, _, _bundle) = serve_proxy(engine_port, Verdict::Pass);
+    let port = proxy.port;
+    let cross = format!("{}Origin: https://evil.example\r\n", cookie(port));
+    assert!(
+        get(port, &request(port, "/api/auth/session", &cross))
+            .0
+            .starts_with("HTTP/1.1 403")
+    );
+    let site = format!("{}Sec-Fetch-Site: cross-site\r\n", cookie(port));
+    assert!(
+        get(port, &request(port, "/api/auth/session", &site))
+            .0
+            .starts_with("HTTP/1.1 403")
+    );
+    for path in [
+        "/api/auth/pairing-token",
+        "/api/auth/websocket-ticket",
+        "/api/connect/link-state",
+        "/mcp",
+        "/oauth/token",
+        "/api/voice/cloud/x/key",
+        "/api/new-thing",
+    ] {
+        assert!(
+            get(port, &request(port, path, &cookie(port)))
+                .0
+                .starts_with("HTTP/1.1 403"),
+            "{path}"
+        );
+    }
+    assert!(
+        get(
+            port,
+            &request(port, "/api/observability/v1/traces", &cookie(port))
+        )
+        .0
+        .starts_with("HTTP/1.1 204")
+    );
+}
+
+/// The page's side of the RPC socket.
+struct Page {
+    conn: TcpStream,
+}
+
+impl Page {
+    fn open(port: u16) -> Page {
+        let mut conn = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        let key = ws::new_key();
+        let open = format!(
+            "GET /ws?orchestrationProtocol=2 HTTP/1.1\r\nHost: {HOST}:{port}\r\n{}Origin: http://{HOST}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Extensions: permessage-deflate\r\n\r\n",
+            cookie(port)
+        );
+        conn.write_all(open.as_bytes()).unwrap();
+        let (head, _) = read_head(&mut conn).unwrap();
+        assert!(head.starts_with("HTTP/1.1 101"), "{head}");
+        assert!(head.contains(&ws::accept_key(&key)));
+        assert!(
+            !head.to_ascii_lowercase().contains("extensions"),
+            "no compression is agreed"
+        );
+        conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        Page { conn }
+    }
+
+    fn send(&mut self, frame: Value) {
+        ws::write_frame(&mut self.conn, ws::TEXT, frame.to_string().as_bytes(), true).unwrap();
+    }
+
+    fn read(&mut self) -> String {
+        String::from_utf8(ws::read_message(&mut self.conn).unwrap().payload).unwrap()
+    }
+}
+
+fn request_frame(id: &str, tag: &str, payload: Value) -> Value {
+    json!({ "_tag": "Request", "id": id, "tag": tag, "payload": payload, "headers": [] })
+}
+
+/// The next message the engine heard on its socket.
+fn engine_heard(heard: &Receiver<Heard>) -> String {
+    loop {
+        match heard
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the engine heard nothing")
+        {
+            Heard::Message(text) => return text,
+            Heard::Head(head) => {
+                assert_eq!(head.header("authorization"), Some("Bearer engine-token"))
+            }
+        }
+    }
+}
+
+#[test]
+fn the_rpc_socket_passes_what_passes_and_answers_what_is_refused() {
+    let (engine_port, heard) = engine();
+    let (proxy, judge, _bundle) = serve_proxy(engine_port, Verdict::Pass);
+    let mut page = Page::open(proxy.port);
+    page.send(request_frame(
+        "1",
+        "orchestration.subscribeShell",
+        json!({}),
+    ));
+    assert!(engine_heard(&heard).contains("subscribeShell"));
+    // Refused at once, never on the engine.
+    page.send(request_frame(
+        "2",
+        "server.updateSettings",
+        json!({ "patch": {} }),
+    ));
+    let answer: Value = serde_json::from_str(&page.read()).unwrap();
+    assert_eq!(answer["requestId"], "2");
+    assert_eq!(answer["exit"]["_tag"], "Failure");
+    page.send(request_frame(
+        "3",
+        "orchestration.launchThread",
+        json!({ "threadId": "t", "runtimeMode": "full-access" }),
+    ));
+    let answer: Value = serde_json::from_str(&page.read()).unwrap();
+    assert_eq!(
+        answer["exit"]["cause"][0]["error"]["message"],
+        gate::words("full-access")
+    );
+    // A batch: the passing part goes on, the refused part is answered.
+    page.send(json!([
+        { "_tag": "Ack", "requestId": "1" },
+        request_frame("4", "peerLinks.link", json!({})),
+    ]));
+    let answer: Value = serde_json::from_str(&page.read()).unwrap();
+    assert_eq!(answer["requestId"], "4");
+    let passed = engine_heard(&heard);
+    assert!(
+        passed.contains("Ack") && !passed.contains("peerLinks"),
+        "{passed}"
+    );
+    assert!(lock(&judge.1).is_empty(), "nothing was asked of the app");
+}
+
+#[test]
+fn a_launch_goes_on_as_the_app_rewrote_it_and_a_plain_one_never() {
+    let (engine_port, heard) = engine();
+    let rewritten = json!({ "threadId": "t", "runtimeMode": "approval-required", "modelSelection": { "instanceId": "dp-kit", "model": "m" }, "workspaceStrategy": { "type": "root" } });
+    let (proxy, judge, _bundle) = serve_proxy(engine_port, Verdict::Payload(rewritten));
+    let mut page = Page::open(proxy.port);
+    page.send(request_frame("5", "orchestration.launchThread", json!({ "threadId": "t", "runtimeMode": "approval-required", "modelSelection": { "instanceId": "claudeAgent", "model": "m" }, "workspaceStrategy": { "type": "root" } })));
+    let sent: Value = serde_json::from_str(&engine_heard(&heard)).unwrap();
+    assert_eq!(sent["payload"]["modelSelection"]["instanceId"], "dp-kit");
+    assert_eq!(lock(&judge.1)[0].about, "launch");
+
+    // An app that lets a plain launch pass does not get it past the gate.
+    let (engine_port, heard) = engine();
+    let (proxy, _, _bundle) = serve_proxy(engine_port, Verdict::Pass);
+    let mut page = Page::open(proxy.port);
+    page.send(request_frame("6", "orchestration.launchThread", json!({ "threadId": "t", "runtimeMode": "approval-required", "modelSelection": { "instanceId": "claudeAgent" }, "workspaceStrategy": { "type": "root" } })));
+    let answer: Value = serde_json::from_str(&page.read()).unwrap();
+    assert_eq!(
+        answer["exit"]["cause"][0]["error"]["message"],
+        gate::words("kit")
+    );
+    assert!(matches!(
+        heard.recv_timeout(Duration::from_millis(300)),
+        Ok(Heard::Head(_)) | Err(_)
+    ));
+}
+
+#[test]
+fn what_the_app_refuses_is_answered_with_its_words() {
+    let (engine_port, _) = engine();
+    let (proxy, _, _bundle) = serve_proxy(
+        engine_port,
+        Verdict::Refuse("Answer the Library first.".into()),
+    );
+    let mut page = Page::open(proxy.port);
+    page.send(request_frame(
+        "7",
+        "orchestration.dispatchCommand",
+        json!({ "type": "message.dispatch", "threadId": "a", "text": "hi" }),
+    ));
+    let answer: Value = serde_json::from_str(&page.read()).unwrap();
+    assert_eq!(
+        answer["exit"]["cause"][0]["error"]["message"],
+        "Answer the Library first."
+    );
+}
+
+#[test]
+fn a_frame_in_parts_reaches_the_page_in_order() {
+    let (engine_port, _) = engine();
+    let (proxy, _, _bundle) = serve_proxy(engine_port, Verdict::Pass);
+    let mut page = Page::open(proxy.port);
+    page.send(request_frame(
+        "9",
+        "orchestration.subscribeShell",
+        json!({ "parts": true }),
+    ));
+    let parts: String = (0..3).map(|_| page.read()).collect();
+    assert_eq!(parts, "\u{1e}{\"_tag\":\u{1e}\"Exit\",\"requestId\":\"9\"}");
+}
+
+#[test]
+fn the_route_table_is_closed_by_default() {
+    assert_eq!(route("GET", "/api/orchestration/shell"), Route::Forward);
+    assert_eq!(route("POST", "/api/orchestration/shell"), Route::Refuse);
+    assert_eq!(
+        route("POST", "/api/auth/websocket-ticket/media"),
+        Route::Forward
+    );
+    assert_eq!(
+        route("POST", "/api/auth/websocket-ticket/rpc"),
+        Route::Refuse
+    );
+    assert_eq!(route("POST", "/api/projects/mutate"), Route::Refuse);
+    assert_eq!(route("GET", "/ws"), Route::Rpc);
+    assert_eq!(route("GET", "/api/hooks/a/b"), Route::Refuse);
+}
+
+/// Not a test: serves a built client against a running engine for a live check by hand.
+/// DP_LIVE_ENGINE_PORT, DP_LIVE_TOKEN, DP_LIVE_BUNDLE, DP_LIVE_KIT (the instance a launch is put on), DP_LIVE_SECONDS;
+/// the page's address is written to DP_LIVE_URL_FILE. `cargo test --lib chat_client::proxy::tests::live -- --ignored`.
+#[test]
+#[ignore]
+fn live() {
+    struct Live(String);
+    impl gate::Chats for Live {
+        fn bound(&self, _: &str) -> bool {
+            false
+        }
+    }
+    impl Judge for Live {
+        fn ask(&self, ask: gate::Ask, mut payload: Value) -> Verdict {
+            eprintln!("asked: {} {:?} {:?}", ask.tag, ask.command, ask.about);
+            if ask.about == "launch" {
+                payload["modelSelection"] =
+                    json!({ "instanceId": self.0, "model": "claude-sonnet-5-5" });
+                if payload["runtimeMode"] == "full-access" {
+                    payload["runtimeMode"] = json!("approval-required");
+                }
+                return Verdict::Payload(payload);
+            }
+            if ask.about == "model" {
+                payload["modelSelection"]["instanceId"] = json!(self.0);
+                return Verdict::Payload(payload);
+            }
+            Verdict::Pass
+        }
+    }
+    let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is unset"));
+    let port: u16 = var("DP_LIVE_ENGINE_PORT").parse().unwrap();
+    let settings = Settings {
+        bundle: PathBuf::from(var("DP_LIVE_BUNDLE")),
+        frame_ancestors: "http://127.0.0.1:* http://localhost:*".into(),
+        secret: SECRET.into(),
+        host: "dp-live.localhost".into(),
+    };
+    struct Env(u16, String);
+    impl Engine for Env {
+        fn target(&self) -> Option<(u16, String)> {
+            Some((self.0, self.1.clone()))
+        }
+    }
+    let proxy = start(
+        settings,
+        Arc::new(Env(port, var("DP_LIVE_TOKEN"))),
+        Arc::new(Live(var("DP_LIVE_KIT"))),
+    )
+    .unwrap();
+    std::fs::write(var("DP_LIVE_URL_FILE"), proxy.url(SECRET)).unwrap();
+    std::thread::sleep(Duration::from_secs(var("DP_LIVE_SECONDS").parse().unwrap()));
+}
+
+// ---- the review of 4e251b29 ----
+
+#[test]
+fn a_binary_frame_closes_the_socket_and_never_reaches_the_engine() {
+    // F1: the engine reads a binary frame as text would be, past the gate.
+    let (engine_port, heard) = engine();
+    let (proxy, judge, _bundle) = serve_proxy(engine_port, Verdict::Pass);
+    let mut page = Page::open(proxy.port);
+    let launch = request_frame(
+        "1",
+        "orchestration.launchThread",
+        json!({ "threadId": "t", "runtimeMode": "full-access", "modelSelection": { "instanceId": "claudeAgent" } }),
+    );
+    ws::write_frame(&mut page.conn, 0x2, launch.to_string().as_bytes(), true).unwrap();
+    let closed = ws::read_message(&mut page.conn).unwrap();
+    assert_eq!(closed.opcode, ws::CLOSE);
+    assert_eq!(closed.payload, 1003u16.to_be_bytes());
+    loop {
+        match heard.recv_timeout(Duration::from_millis(500)) {
+            Ok(Heard::Message(text)) => assert!(!text.contains("launchThread"), "{text}"),
+            Ok(Heard::Head(_)) => continue,
+            Err(_) => break,
+        }
+    }
+    assert!(lock(&judge.1).is_empty());
+}
+
+#[test]
+fn the_page_answers_to_its_own_name_only() {
+    // F6: on 127.0.0.1 the secret's cookie would go to every port of it.
+    let (engine_port, _) = engine();
+    let (proxy, _, _bundle) = serve_proxy(engine_port, Verdict::Pass);
+    let port = proxy.port;
+    let numeric = format!(
+        "GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{}\r\n",
+        cookie(port)
+    );
+    assert!(get(port, &numeric).0.starts_with("HTTP/1.1 421"));
+    assert_eq!(proxy.url("s"), format!("http://{HOST}:{port}/?dpk=s"));
+    let (head, _) = get(port, &request(port, &format!("/?dpk={SECRET}"), ""));
+    assert!(
+        head.contains("HttpOnly") && !head.to_ascii_lowercase().contains("domain="),
+        "{head}"
+    );
+}
+
+#[test]
+fn a_dot_segment_in_an_api_path_is_refused() {
+    for path in [
+        "/api/orchestration/../ws",
+        "/api/orchestration/%2e%2e/ws",
+        "/api/voice/..%2fws",
+        "/api/assets/%5c..%5cws",
+        "/api/orchestration/./x",
+    ] {
+        assert_eq!(route("GET", path), Route::Refuse, "{path}");
+    }
+    assert_eq!(route("GET", "/api/orchestration/x"), Route::Forward);
+}
+
+#[test]
+fn the_page_runs_its_own_scripts_only() {
+    // F9: inline scripts by their hashes; one with a source is the server's own.
+    let policy = page_policy(
+        b"<head><script>boot()</script><script type=\"module\" src=\"/assets/a.js\"></script></head>",
+        "http://tauri.localhost",
+    );
+    use base64::Engine as _;
+    use sha2::{Digest, Sha256};
+    let hash = base64::engine::general_purpose::STANDARD.encode(Sha256::digest(b"boot()"));
+    assert!(policy.contains(&format!("'sha256-{hash}'")), "{policy}");
+    assert_eq!(policy.matches("'sha256-").count(), 1, "{policy}");
+    assert!(policy.contains("img-src 'self' data: blob:"));
+    assert!(!policy.contains("unsafe-eval'") || policy.contains("'wasm-unsafe-eval'"));
+}
+
+/// A judge that takes its time, and refuses.
+struct Slow(Mutex<usize>);
+impl gate::Chats for Slow {
+    fn bound(&self, _: &str) -> bool {
+        false
+    }
+}
+impl Judge for Slow {
+    fn ask(&self, _: gate::Ask, _: Value) -> Verdict {
+        *lock(&self.0) += 1;
+        std::thread::sleep(Duration::from_secs(2));
+        Verdict::Refuse("no".into())
+    }
+}
+
+#[test]
+fn requests_waiting_for_the_app_are_capped() {
+    // F12: each held request is a thread and, for a launch, a card.
+    let (engine_port, _) = engine();
+    let bundle = tempfile::tempdir().unwrap();
+    std::fs::write(bundle.path().join("index.html"), "<html>chat</html>").unwrap();
+    let judge = Arc::new(Slow(Mutex::default()));
+    let settings = Settings {
+        bundle: bundle.path().to_path_buf(),
+        frame_ancestors: "http://tauri.localhost".into(),
+        secret: SECRET.into(),
+        host: HOST.into(),
+    };
+    let proxy = start(settings, Arc::new(Fixed(engine_port)), judge.clone()).unwrap();
+    let mut page = Page::open(proxy.port);
+    for i in 0..=HELD_LIMIT {
+        page.send(request_frame(
+            &i.to_string(),
+            "orchestration.launchThread",
+            json!({ "threadId": format!("t{i}"), "runtimeMode": "approval-required", "modelSelection": { "instanceId": "dp-k" }, "workspaceStrategy": { "type": "root" } }),
+        ));
+    }
+    let first: Value = serde_json::from_str(&page.read()).unwrap();
+    assert_eq!(first["requestId"], HELD_LIMIT.to_string());
+    assert_eq!(
+        first["exit"]["cause"][0]["error"]["message"],
+        gate::words("busy")
+    );
+    assert!(*lock(&judge.0) <= HELD_LIMIT);
+}

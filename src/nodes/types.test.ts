@@ -323,3 +323,36 @@ describe("a chat run by the engine", () => {
     expect(readTerminalPayload({ ...stored, engine: "t1" })).not.toHaveProperty("engine");
   });
 });
+
+describe("a chat in terminal view", () => {
+  const stored = { title: "t", name: "Batman", agent: "claude", cwd: "C:/api", shell: "default", command: "" };
+  const aside = { threadId: "t1", model: "m1", mode: "auto", sessionId: "s1", launched: true };
+
+  it("keeps the chat's session id once the engine named it", () => {
+    expect(readTerminalPayload({ ...stored, engine: { threadId: "t1", model: "m1", sessionId: "s1" } })?.engine?.sessionId).toBe("s1");
+    expect(readTerminalPayload({ ...stored, engine: { threadId: "t1", model: "m1", sessionId: "" } })?.engine).not.toHaveProperty("sessionId");
+  });
+
+  it("keeps its chat aside, and is always under a chat, whatever was stored", () => {
+    const payload = readTerminalPayload({ ...stored, sessionId: "s1", permission: "edits", chatAside: aside });
+    expect(payload?.chatAside).toEqual(aside);
+    expect(payload?.engine).toBeUndefined();
+    expect(payload?.underChat).toBe(true);
+  });
+
+  it("is never a chat and a terminal at once: a chat drops what was aside", () => {
+    const payload = readTerminalPayload({ ...stored, engine: { threadId: "t2", model: "m2" }, chatAside: aside });
+    expect(payload?.engine?.threadId).toBe("t2");
+    expect(payload).not.toHaveProperty("chatAside");
+  });
+
+  it("is a Claude agent's only, and drops a block it could not run", () => {
+    expect(readTerminalPayload({ ...stored, agent: "codex", chatAside: aside })).not.toHaveProperty("chatAside");
+    expect(readTerminalPayload({ ...stored, chatAside: { threadId: "t1" } })).not.toHaveProperty("chatAside");
+  });
+
+  it("round-trips through what is saved", () => {
+    const saved = readTerminalPayload(JSON.parse(JSON.stringify({ ...stored, sessionId: "s1", permission: "edits", underChat: true, chatAside: aside })));
+    expect(readTerminalPayload(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+  });
+});

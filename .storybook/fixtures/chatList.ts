@@ -101,6 +101,20 @@ export function listShown(extra: Partial<ChatListShown> = {}, chats: readonly Li
   };
 }
 
+/** The list as the canvas groups it: the "Sign-in team" group of the canvas, Wren a sub-agent of Quill, Quill's of Nova. */
+export function canvasGroupsShown(): ChatListShown {
+  const team = { id: "dp-frame-1", name: "Sign-in team" };
+  const chats = CHATS.map((one) => (["t4", "t5", "t6", "t8"].includes(one.id) ? { ...one, group: team } : one.group ? { ...one, group: null } : one));
+  const cards: Record<string, ChatCardFacts> = { ...CARDS, t8: card("Nova"), t5: { ...card("Quill", "In progress"), parent: "t8" }, t6: { ...card("Wren"), parent: "t5" } };
+  const byId = new Map(chats.map((one) => [one.id, one]));
+  return {
+    ...listShown({}, chats),
+    list: chatSections(chats, { now: LIST_NOW, openId: "t5", settledShown: 4 }, cards),
+    chatOf: (id) => byId.get(id),
+    menuOf: (ids) => menuFor(ids.flatMap((id) => byId.get(id) ?? []), { now: LIST_NOW, groupsOn: true, onCanvas: (one) => cards[one.id] !== undefined }),
+  };
+}
+
 const rowOf = (id: string): ListedRow => {
   const one = CHATS.find((each) => each.id === id)!;
   return { chat: one, card: CARDS[id], status: chatStatus(one), unread: false, at: stateSince(one, LIST_NOW) };

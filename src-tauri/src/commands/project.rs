@@ -9,6 +9,7 @@ use crate::db::Db;
 use crate::db::projects::{self, Project};
 use crate::error::{AppError, AppResult};
 use crate::library::approvals::Approvals;
+use crate::library::setup;
 use crate::library::waiting;
 use crate::pty::PtyManager;
 
@@ -159,7 +160,10 @@ fn look_ahead(app: AppHandle, id: String) {
             return;
         };
         let root = PathBuf::from(project.path);
-        waiting::look(&app.state::<Approvals>(), &db, &id, &root, &root, None);
+        // Nobody waits for it: a start's look goes before it.
+        setup::in_background(|| {
+            waiting::look(&app.state::<Approvals>(), &db, &id, &root, &root, None)
+        });
     });
 }
 

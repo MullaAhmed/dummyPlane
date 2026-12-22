@@ -1,12 +1,19 @@
 import type { ChatGroup, ListChat } from "@/engine/manage/chat";
 import { buildList, type ListView } from "@/engine/manage/list";
 import { chatStatus, isSnoozed, type ChatStatus } from "@/engine/manage/status";
+import type { AgentId } from "@/ipc/pty";
 
 /** What a chat's card says of it: the agent's name, and the board column of the work it holds. */
 export interface ChatCardFacts {
   nodeId: string;
   name: string;
   column?: string;
+  /** Its agent goes on in its terminal view: the chat shows read-only until it is back (`@/engine/continueAsTerminal`). */
+  terminal?: true;
+  /** An agent that runs in a terminal, not a chat (`./terminalRows.ts`): its CLI. */
+  agent?: AgentId;
+  /** The thread of the agent that spawned it (spawn_agent), when that one has a card too. */
+  parent?: string;
 }
 
 export interface ListedRow {
@@ -16,6 +23,8 @@ export interface ListedRow {
   unread: boolean;
   /** Since when it stands as it does (ISO); for a snoozed one, when it wakes. */
   at: string | null;
+  /** A sub-agent drawn under its parent's row, in their group: how many parents above it. */
+  depth?: number;
 }
 
 export type SectionId = "pinned" | "needs" | "active" | "snoozed" | "settled";
@@ -51,10 +60,48 @@ export function stateSince(chat: ListChat, now: string): string | null {
   return chat.runCompletedAt ?? chat.userWroteAt ?? chat.createdAt;
 }
 
+/**
+ * A group's rows together, where its first one stands (a chat's group is its card's canvas group,
+ * `@/chat/chatGroups`), and in it each sub-agent under its parent.
+ */
+export function gathered(rows: readonly ListedRow[]): ListedRow[] {
+  const members = new Map<string, ListedRow[]>();
+  for (const row of rows) if (row.chat.group) members.set(row.chat.group.id, [...(members.get(row.chat.group.id) ?? []), row]);
+  return rows.flatMap((row) => {
+    const group = row.chat.group && members.get(row.chat.group.id);
+    if (!group) return [row];
+    if (group[0] !== row) return [];
+    return underParents(group);
+  });
+}
+
+/** Rows in their order, each sub-agent (its card's `parent`) moved under its parent, when its parent is among them. */
+function underParents(rows: readonly ListedRow[]): ListedRow[] {
+  const ids = new Set(rows.map((row) => row.chat.id));
+  const parentOf = (row: ListedRow) => (row.card?.parent && row.card.parent !== row.chat.id && ids.has(row.card.parent) ? row.card.parent : undefined);
+  const children = new Map<string, ListedRow[]>();
+  for (const row of rows) {
+    const parent = parentOf(row);
+    if (parent) children.set(parent, [...(children.get(parent) ?? []), row]);
+  }
+  const out: ListedRow[] = [];
+  const seen = new Set<string>();
+  const place = (row: ListedRow, depth: number) => {
+    if (seen.has(row.chat.id)) return;
+    seen.add(row.chat.id);
+    out.push(depth > 0 ? { ...row, depth } : row);
+    for (const child of children.get(row.chat.id) ?? []) place(child, depth + 1);
+  };
+  for (const row of rows) if (!parentOf(row)) place(row, 0);
+  // A loop of parents (never made, but read from saved cards): its rows keep their places.
+  for (const row of rows) place(row, 0);
+  return out;
+}
+
 /** The rows side by side that are of one group, drawn as one block. */
 function blocksOf(rows: readonly ListedRow[]): ListedBlock[] {
   const blocks: ListedBlock[] = [];
-  for (const row of rows) {
+  for (const row of gathered(rows)) {
     const { group } = row.chat;
     const last = blocks.at(-1);
     if (last && last.group?.id === group?.id) last.rows.push(row);
@@ -85,5 +132,6 @@ export function chatSections(chats: readonly ListChat[], view: ListView, cards: 
     const count = id === "settled" ? rows.length + list.olderSettled : rows.length;
     return [{ id, count, blocks: id === "needs" ? [{ group: null, rows }] : blocksOf(rows) }];
   });
-  return { sections, order: drawn.flatMap(([, rows]) => rows.map(({ chat }) => chat.id)), olderSettled: list.olderSettled };
+  const order = sections.flatMap(({ blocks }) => blocks.flatMap(({ rows }) => rows.map(({ chat }) => chat.id)));
+  return { sections, order, olderSettled: list.olderSettled };
 }

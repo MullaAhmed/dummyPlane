@@ -96,7 +96,8 @@ vi.mock("@/engine/browser/live", async () => {
         send: (input: { type: string }) => {
           const held = picture.control;
           if (!held?.canOperate || (input.type !== "takeControl" && held.controller !== "you")) return false;
-          picture.sent.push(input);
+          // The pane tells its size 150 ms after it opens, in the middle of a test on a busy PC: no test is about it.
+          if (input.type !== "resize") picture.sent.push(input);
           return true;
         },
         setPaused: (paused: boolean) => picture.paused.push(paused),

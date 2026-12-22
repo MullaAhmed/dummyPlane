@@ -148,7 +148,8 @@ describe("the one reminder of the cards an agent put in progress", () => {
     rests("batman", HELD_REST_MS / MINUTE);
     checkBoards(NOW);
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(notify).mock.calls[0]).toEqual(["batman", expect.stringContaining('You have been at rest for 8 min and "Logout" and "Docs" still stand in In progress')]);
+    // A reminder of dummyPlane's own: a chat gets it only at rest (`notify`'s atRest).
+    expect(vi.mocked(notify).mock.calls[0]).toEqual(["batman", expect.stringContaining('You have been at rest for 8 min and "Logout" and "Docs" still stand in In progress'), undefined, { atRest: true }]);
     // It answered, rested again, and again: told once.
     rests("batman", 60);
     checkBoards(NOW);

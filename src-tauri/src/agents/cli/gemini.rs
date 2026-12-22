@@ -29,8 +29,9 @@ const RAIL_NOT_RUN: &str = "its read-only rail is built from Gemini's documentat
 /// Work is `yolo`: a push is stopped by git itself (`NO_PUSH_ENV`, which every launch with a permission gets).
 fn approval_mode(permission: Permission) -> &'static str {
     match permission {
-        Permission::Ask => "default",
-        Permission::Edits => "auto_edit",
+        // Plan and auto, a chat's modes in its terminal view, are Claude's alone: never more than Ask and Edits here.
+        Permission::Ask | Permission::Plan => "default",
+        Permission::Edits | Permission::Auto => "auto_edit",
         Permission::Work => "yolo",
     }
 }
@@ -195,7 +196,14 @@ mod tests {
 
     #[test]
     fn each_permission_is_written_in_full_and_ask_loosens_nothing() {
-        for (permission, mode) in [("ask", "default"), ("edits", "auto_edit"), ("work", "yolo")] {
+        for (permission, mode) in [
+            ("ask", "default"),
+            ("edits", "auto_edit"),
+            ("work", "yolo"),
+            // A chat's modes, never more than Ask and Edits.
+            ("plan", "default"),
+            ("auto", "auto_edit"),
+        ] {
             assert_eq!(
                 line(json!({ "permission": permission }), ShellSyntax::PowerShell),
                 format!("gemini --approval-mode {mode}")

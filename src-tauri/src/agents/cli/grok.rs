@@ -26,8 +26,9 @@ pub struct Grok;
 /// default mode, Edits lets file edits go ahead, Work is always-approve (`bypassPermissions`).
 fn permission_mode(permission: Permission) -> &'static str {
     match permission {
-        Permission::Ask => "default",
-        Permission::Edits => "acceptEdits",
+        // Plan and auto, a chat's modes in its terminal view, are Claude's alone: never more than Ask and Edits here.
+        Permission::Ask | Permission::Plan => "default",
+        Permission::Edits | Permission::Auto => "acceptEdits",
         Permission::Work => "bypassPermissions",
     }
 }
@@ -156,6 +157,9 @@ mod tests {
             ("ask", "default"),
             ("edits", "acceptEdits"),
             ("work", "bypassPermissions"),
+            // A chat's modes, never more than Ask and Edits.
+            ("plan", "default"),
+            ("auto", "acceptEdits"),
         ] {
             assert_eq!(
                 line(json!({ "permission": permission }))

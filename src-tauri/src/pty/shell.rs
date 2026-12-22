@@ -105,6 +105,12 @@ pub enum Permission {
     Edits,
     /// Files and commands without asking; the rest is refused, never asked.
     Work,
+    /// A chat's auto mode, carried into its terminal view (`src/engine/continueAsTerminal.ts`): Claude's `auto`, its
+    /// classifier deciding, under a chat only (else Claude's default). The other CLIs take it as Edits, never more.
+    Auto,
+    /// A chat's plan mode, carried into its terminal view: Claude's `plan`, nothing changed until a plan is accepted.
+    /// The other CLIs take it as Ask.
+    Plan,
 }
 
 /// Makes every push fail in git itself, whatever the command looks like: the
@@ -804,7 +810,12 @@ fn claude_node_flags(
         // be auto.
         _ if launch.decider => Some("dontAsk"),
         // Nor to a chat's helper, which may do no more than the chat.
-        (_, Some(Permission::Ask)) if launch.under_chat => Some("default"),
+        // Under a chat a flag is always written (its terminal view above all): none would leave the user's settings,
+        // whose mode may be bypass.
+        (_, Some(Permission::Ask) | None) if launch.under_chat => Some("default"),
+        (_, Some(Permission::Auto)) if launch.under_chat => Some("auto"),
+        (_, Some(Permission::Auto)) => Some("default"),
+        (_, Some(Permission::Plan)) => Some("plan"),
         (_, Some(Permission::Edits)) => Some("acceptEdits"),
         (_, Some(Permission::Work)) => Some("dontAsk"),
         (_, Some(Permission::Ask) | None) => None,
@@ -957,23 +968,25 @@ pub(crate) fn codex_command(
         Way::Codex(hold) => (hold.strict, hold.tighter),
         _ => (false, false),
     };
+    // Plan and auto, a chat's modes in its terminal view, are Claude's alone: never more than Ask and Edits here.
     codex.push_str(match (role, launch.and_then(|l| l.permission)) {
         // Day and night, nothing a fleet or a Manager runs can write, and it never waits for a yes.
         (role, _) if role.reads_only() => " -s read-only -a never",
         // The project's own prohibitions are off at this start, and Codex takes them from nowhere else: it asks instead.
         _ if strict => " -s read-only -a on-request",
         // Nor can it take the project's mode, which is off too: where the app gives none, or one that the project narrows.
-        (_, Some(Permission::Edits | Permission::Ask) | None) if tighter => {
-            " -s read-only -a on-request"
-        }
+        (
+            _,
+            Some(Permission::Edits | Permission::Auto | Permission::Ask | Permission::Plan) | None,
+        ) if tighter => " -s read-only -a on-request",
         (_, Some(Permission::Work)) => " -s danger-full-access -a never",
         // Edits in its folder and sandboxed commands go ahead; a commit, or anything else out of the sandbox, asks or fails.
-        (_, Some(Permission::Edits)) => " -s workspace-write -a on-request",
+        (_, Some(Permission::Edits | Permission::Auto)) => " -s workspace-write -a on-request",
         // Ask alone is the user's own config, which can be full access: a chat's helper reads, and asks for the rest.
-        (_, Some(Permission::Ask)) if launch.is_some_and(|l| l.under_chat) => {
+        (_, Some(Permission::Ask | Permission::Plan)) if launch.is_some_and(|l| l.under_chat) => {
             " -s read-only -a on-request"
         }
-        (_, Some(Permission::Ask) | None) => "",
+        (_, Some(Permission::Ask | Permission::Plan) | None) => "",
     });
     if let Some(model) = launch.and_then(|l| l.model.as_deref()) {
         codex.push_str(&format!(" -m {}", quote(syntax, checked_model(model)?)));
@@ -3313,7 +3326,51 @@ mod tests {
         };
         assert!(flags(Some(Permission::Ask)).contains(" --permission-mode default"));
         assert!(flags(Some(Permission::Edits)).contains(" --permission-mode acceptEdits"));
-        assert!(!flags(None).contains("--permission-mode"));
+        // None writes a flag too: the user's own mode may be bypass.
+        assert!(flags(None).contains(" --permission-mode default"));
+    }
+
+    /// A chat in terminal view (`src/engine/continueAsTerminal.ts`): each of its four modes as Claude's own, one flag,
+    /// never `dontAsk` (work), never none, never bypass.
+    #[test]
+    fn a_chat_in_terminal_view_runs_in_its_own_mode_and_never_in_full_access() {
+        let flags = |permission| {
+            let launch = with_permission(Some(permission)).map(|launch| ClaudeLaunch {
+                under_chat: true,
+                ..launch
+            });
+            claude_command(
+                launch.as_ref(),
+                ShellSyntax::PowerShell,
+                &AgentHooks::default(),
+            )
+            .unwrap()
+        };
+        for (permission, mode) in [
+            (Permission::Ask, "default"),
+            (Permission::Edits, "acceptEdits"),
+            (Permission::Plan, "plan"),
+            (Permission::Auto, "auto"),
+        ] {
+            let command = flags(permission);
+            assert!(
+                command.contains(&format!(" --permission-mode {mode} "))
+                    || command.ends_with(&format!(" --permission-mode {mode}")),
+                "{command}"
+            );
+            assert_eq!(command.matches("--permission-mode").count(), 1, "{command}");
+            assert!(
+                !command.contains("dontAsk") && !command.contains("bypass"),
+                "{command}"
+            );
+        }
+    }
+
+    #[test]
+    fn auto_out_of_a_chat_is_claudes_default_and_plan_is_plan() {
+        assert!(command_with(Some(Permission::Auto)).contains(" --permission-mode default"));
+        assert!(!command_with(Some(Permission::Auto)).contains("--permission-mode auto"));
+        assert!(command_with(Some(Permission::Plan)).contains(" --permission-mode plan"));
     }
 
     #[test]
@@ -3974,6 +4031,43 @@ mod tests {
             "{line}"
         );
         assert_eq!(line.matches("--plugin-dir").count(), 2, "{line}");
+    }
+
+    /// A chat in terminal view (`src/engine/continueAsTerminal.ts`) launches as every dummyPlane Claude terminal: its
+    /// hooks' settings, the guard add-on, its MCP config, its session resumed, its chat's mode as Claude's own.
+    #[test]
+    fn a_chat_in_terminal_view_launches_with_the_guard_and_its_own_mode() {
+        let hooks = AgentHooks {
+            guard_dir: Some(PathBuf::from(r"C:\data\hooks\n1.guard")),
+            ..tooled()
+        };
+        for (permission, mode) in [(Permission::Auto, "auto"), (Permission::Plan, "plan")] {
+            let launch = claude(ClaudeMode::Resume, "").map(|launch| ClaudeLaunch {
+                under_chat: true,
+                permission: Some(permission),
+                ..launch
+            });
+            let line = agent_command(
+                &spec(Agent::Claude, launch),
+                ShellSyntax::PowerShell,
+                &hooks,
+            )
+            .unwrap()
+            .unwrap();
+            for part in [
+                "--settings",
+                "n1.guard",
+                "--mcp-config",
+                &format!("--permission-mode {mode}"),
+                "--resume",
+            ] {
+                assert!(line.contains(part), "{part} missing: {line}");
+            }
+            assert!(
+                !line.contains("dontAsk") && !line.contains("bypass"),
+                "{line}"
+            );
+        }
     }
 
     #[test]

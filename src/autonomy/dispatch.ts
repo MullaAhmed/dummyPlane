@@ -17,6 +17,7 @@ import { deciderWaitsStore, forgetWaits, releaseTurn, releaseWait, setAutonomous
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { handOver, installDeciderWatch, installDeciderWires, isAutonomous } from "./decider";
+import { installDeciderRefusals } from "./deciderChat";
 import { askedAtTurnEnd, questionKey } from "./turnQuestion";
 
 /**
@@ -338,6 +339,7 @@ function syncAutonomous() {
 export function installAutonomy(): () => void {
   const offWires = installDeciderWires();
   const offWatch = installDeciderWatch();
+  const offRefusals = installDeciderRefusals();
   syncAutonomous();
   for (const [nodeId, now] of Object.entries(agentActivityStore.getState().activities)) {
     if (now.activity === "waiting" && isAutonomous(nodeId)) lookAtWait(nodeId, now.since);
@@ -370,6 +372,7 @@ export function installAutonomy(): () => void {
   return () => {
     offWires();
     offWatch();
+    offRefusals();
     offActivity();
     offNodes();
     for (const timer of timers.values()) clearTimeout(timer);

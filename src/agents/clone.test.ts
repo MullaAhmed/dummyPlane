@@ -99,3 +99,22 @@ it("copies a chat as a new empty chat on the same model: a thread of its own and
   // The source's own chat is left as it was.
   expect(chat.engine).toEqual({ threadId: "thread-1", model: "model-1", launched: true });
 });
+
+describe("a copy of a chat in terminal view", () => {
+  const inTerminal: TerminalPayload = {
+    ...claude,
+    sessionId: "s1",
+    permission: "edits",
+    underChat: true,
+    chatAside: { threadId: "t1", model: "m", mode: "auto", effort: "low", instance: "dp-1", launched: true, sessionId: "s1" },
+  };
+
+  it("is a new chat with the same model, effort and mode, and nothing of the terminal view", () => {
+    const copy = cloneTerminalPayload(inTerminal, "Superman");
+    expect(copy.engine).toEqual({ threadId: expect.not.stringMatching("^t1$"), model: "m", mode: "auto", effort: "low" });
+    expect(copy).not.toHaveProperty("chatAside");
+    expect(copy).not.toHaveProperty("underChat");
+    expect(copy).not.toHaveProperty("permission");
+    expect(copy.sessionId).toBeUndefined();
+  });
+});

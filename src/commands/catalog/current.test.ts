@@ -93,7 +93,9 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
     expect(CURRENT.map((c) => labelOf(c, ctx("batman")))).toEqual([
       "Rename",
       "Duplicate",
-      "Continue as chat",
+      "Chat view",
+      "Terminal view",
+      "Terminal view with Remote Control",
       "Review changes",
       "Restart",
       "Resume the session",
@@ -115,6 +117,7 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
       "Add to a chat…",
       "Paste",
       "Copy link",
+      "Copy dummyPlane link",
       "Rename the group",
       "Notes of the group…",
       "Remote Control",

@@ -2,6 +2,7 @@ import { AlertsSection } from "./AlertsSection";
 import { CanvasSection } from "./CanvasSection";
 import { EngineGroup } from "./EngineGroup";
 import { HelpSection } from "./HelpSection";
+import { LinksGroup } from "./LinksGroup";
 import { UpdatesSection } from "./UpdatesSection";
 
 /**
@@ -18,6 +19,7 @@ export function GeneralSection() {
       <UpdatesSection />
       <HelpSection />
       <EngineGroup />
+      <LinksGroup />
     </>
   );
 }

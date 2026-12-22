@@ -10,7 +10,8 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, TryLockError};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -108,7 +109,83 @@ pub fn pointed_at(set: Option<OsString>, debug: bool) -> Option<PathBuf> {
 /// Where the engines are kept, each version in its own folder.
 pub struct Depot {
     root: PathBuf,
+    /// Held by the one download (or removal) under way.
     one: Mutex<()>,
+    /// How far that download is, for the chat that joins it.
+    now: Mutex<Option<Progress>>,
+    /// A person waits for the engine now: a download made in the background stops being quiet.
+    hurried: AtomicBool,
+    /// The person removes the engine: a download made in the background lets go of it.
+    leaving: AtomicBool,
+}
+
+/// What a download made in the background did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fetched {
+    /// This version was there already.
+    Here,
+    /// Another download of it is under way: it is not run twice.
+    Busy,
+    /// This call fetched it.
+    Got,
+}
+
+/// How a download goes about its work: the one made in the background runs at the lowest priority until a person waits
+/// for it.
+struct Pace<'a> {
+    depot: &'a Depot,
+    quiet: Option<Quiet>,
+}
+
+impl Pace<'_> {
+    /// Called often. Ends the quiet when a person waits; stops a download in the background that the person's removal of
+    /// the engine waits for.
+    fn tick(&mut self) -> Result<(), String> {
+        if self.quiet.is_none() {
+            return Ok(());
+        }
+        if self.depot.hurried.load(Ordering::SeqCst) {
+            self.quiet = None;
+        } else if self.depot.leaving.load(Ordering::SeqCst) {
+            return Err("engine-fetch: cut".into());
+        }
+        Ok(())
+    }
+}
+
+/// The calling thread at the lowest priority, its disk reads and writes too, for as long as this lives (Windows: the
+/// thread's background mode, which must end on the thread that began it). Elsewhere the download only runs on a thread
+/// of its own.
+struct Quiet;
+
+#[cfg(windows)]
+impl Quiet {
+    fn begin() -> Option<Self> {
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN,
+        };
+        // SAFETY: the pseudo handle of this very thread.
+        let begun = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) };
+        (begun != 0).then_some(Self)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Quiet {
+    fn drop(&mut self) {
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_END,
+        };
+        // SAFETY: as in `begin`.
+        unsafe { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END) };
+    }
+}
+
+#[cfg(not(windows))]
+impl Quiet {
+    fn begin() -> Option<Self> {
+        Some(Self)
+    }
 }
 
 const fn wrong() -> &'static str {
@@ -124,12 +201,17 @@ impl Depot {
         Self {
             root,
             one: Mutex::new(()),
+            now: Mutex::new(None),
+            hurried: AtomicBool::new(false),
+            leaving: AtomicBool::new(false),
         }
     }
 
-    /// `work` done while no engine is being got.
+    /// `work` done while no engine is being got. A download made in the background lets go for it.
     pub fn alone<T>(&self, work: impl FnOnce() -> T) -> T {
+        self.leaving.store(true, Ordering::SeqCst);
         let _one = lock(&self.one);
+        self.leaving.store(false, Ordering::SeqCst);
         work()
     }
 
@@ -141,9 +223,58 @@ impl Depot {
             .then_some(folder)
     }
 
-    /// Gets this engine, unless it is here. Two calls at once get it once: the second waits for the first.
+    /// Gets this engine, unless it is here, for a person who waits for it. Two calls at once get it once: the second joins
+    /// the first, is told how far it is, and makes a download made in the background run at the speed of a person's.
     pub fn get(&self, pinned: &Pinned, mut told: impl FnMut(Progress)) -> Result<PathBuf, String> {
-        let _one = lock(&self.one);
+        self.hurried.store(true, Ordering::SeqCst);
+        let _one = self.join(&mut told);
+        self.fetch(pinned, &mut told, None)
+    }
+
+    /// Gets this engine in the background, unless it is here or another call is on it: at the lowest priority, and no
+    /// less quiet than a person lets it be. A cut download leaves what it got, which the next try goes on from.
+    pub fn get_quietly(&self, pinned: &Pinned) -> Result<Fetched, String> {
+        if self.installed(pinned).is_some() {
+            return Ok(Fetched::Here);
+        }
+        let _one = match self.one.try_lock() {
+            Ok(one) => one,
+            Err(TryLockError::Poisoned(one)) => one.into_inner(),
+            Err(TryLockError::WouldBlock) => return Ok(Fetched::Busy),
+        };
+        self.hurried.store(false, Ordering::SeqCst);
+        let quiet = Quiet::begin();
+        let pace = Pace { depot: self, quiet };
+        self.fetch(pinned, &mut |_| {}, Some(pace))
+            .map(|_| Fetched::Got)
+    }
+
+    /// The turn to get an engine, waited for while telling how far the one under way is.
+    fn join(&self, told: &mut impl FnMut(Progress)) -> MutexGuard<'_, ()> {
+        let mut said = None;
+        loop {
+            match self.one.try_lock() {
+                Ok(one) => return one,
+                Err(TryLockError::Poisoned(one)) => return one.into_inner(),
+                Err(TryLockError::WouldBlock) => {
+                    let now = lock(&self.now).clone();
+                    if now.is_some() && now != said {
+                        told(now.clone().expect("checked"));
+                        said = now;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+        }
+    }
+
+    /// With the turn held: gets it, or finds it.
+    fn fetch(
+        &self,
+        pinned: &Pinned,
+        told: &mut impl FnMut(Progress),
+        pace: Option<Pace<'_>>,
+    ) -> Result<PathBuf, String> {
         if let Some(folder) = self.installed(pinned) {
             return Ok(folder);
         }
@@ -153,9 +284,23 @@ impl Depot {
             return Err(format!("engine-fetch: room {}", needed / MB));
         }
         let archive = self.root.join(format!("{}.download", pinned.folder()));
-        let made = self.download_and_unpack(pinned, &archive, &mut told);
-        // Whatever became of it, the archive is not kept: whole, it is unpacked; anything else is not the engine.
-        if let Err(err) = fs::remove_file(&archive)
+        let mut pace = pace.unwrap_or(Pace {
+            depot: self,
+            quiet: None,
+        });
+        // Whoever joins is told what was said last.
+        let mut told = |progress: Progress| {
+            *lock(&self.now) = Some(progress.clone());
+            told(progress);
+        };
+        let made = self.download_and_unpack(pinned, &archive, &mut told, &mut pace);
+        *lock(&self.now) = None;
+        // A download cut off keeps what it got, for the next try to go on from; whole, it is unpacked, and anything
+        // else is not the engine.
+        let cut = matches!(&made, Err(why) if why == "engine-fetch: cut" || why == "engine-fetch: offline");
+        let got = fs::metadata(&archive).map_or(0, |found| found.len());
+        if !(cut && got > 0 && got < pinned.size)
+            && let Err(err) = fs::remove_file(&archive)
             && archive.exists()
         {
             log::warn!("{}: {err}", archive.display());
@@ -168,27 +313,34 @@ impl Depot {
         pinned: &Pinned,
         archive: &Path,
         told: &mut impl FnMut(Progress),
+        pace: &mut Pace<'_>,
     ) -> Result<PathBuf, String> {
         let mut file = File::options()
             .create(true)
-            .truncate(true)
+            .truncate(false)
             .read(true)
             .write(true)
             .open(archive)
             .map_err(|err| disk(archive, &err))?;
-        tauri::async_runtime::block_on(download(pinned, &mut file, archive, told))?;
+        let have = file.metadata().map_err(|err| disk(archive, &err))?.len();
+        // Longer than the engine is, or not the start of it: begun again. The checksum has the last word.
+        if have != pinned.size {
+            tauri::async_runtime::block_on(download(pinned, &mut file, have, archive, told, pace))?;
+        }
         told(Progress {
             step: Step::Check,
             share: None,
         });
         // What is on the disk is what is checked, and the same open file is what is unpacked.
-        check(&mut file, pinned)?;
+        check(&mut file, pinned, pace)?;
         let folder = self.root.join(pinned.folder());
         let part = self.root.join(format!("{}.part", pinned.folder()));
         clear(&part)?;
         // There, but not whole: something removed the program from it.
         clear(&folder)?;
         let unpacked = unpack(file, &part, &mut |share| {
+            // Too late to stop, but not to hurry.
+            let _ = pace.tick();
             told(Progress {
                 step: Step::Check,
                 share: Some(share),
@@ -253,11 +405,26 @@ fn rename(from: &Path, to: &Path) -> Result<(), String> {
     }
 }
 
+/// What `answer` of a request from byte `from` is: where its body goes on. A server that sends it all again, or what is
+/// not where it was asked to start, is not trusted to go on.
+fn goes_on_from(answer: &reqwest::Response, from: u64) -> bool {
+    answer.status() == reqwest::StatusCode::PARTIAL_CONTENT
+        && answer
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|range| range.starts_with(&format!("bytes {from}-")))
+}
+
+/// Fetches the archive into `file`, which holds its first `have` bytes: from there on when the server goes on from there,
+/// else from the start.
 async fn download(
     pinned: &Pinned,
     file: &mut File,
+    have: u64,
     path: &Path,
     told: &mut impl FnMut(Progress),
+    pace: &mut Pace<'_>,
 ) -> Result<(), String> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
@@ -278,16 +445,41 @@ async fn download(
         .https_only(pinned.url.starts_with("https:"))
         .build()
         .map_err(failed)?;
-    let mut answer = client.get(&pinned.url).send().await.map_err(failed)?;
+    let from = if have > 0 && have < pinned.size {
+        have
+    } else {
+        0
+    };
+    let mut asking = client.get(&pinned.url);
+    if from > 0 {
+        asking = asking.header(reqwest::header::RANGE, format!("bytes={from}-"));
+    }
+    let mut answer = asking.send().await.map_err(failed)?;
+    let mut got = 0u64;
+    if from > 0 && goes_on_from(&answer, from) {
+        file.seek(SeekFrom::End(0))
+            .map_err(|err| disk(path, &err))?;
+        got = from;
+    } else {
+        if from > 0 && answer.status() != reqwest::StatusCode::OK {
+            // Not what was asked for (or no longer the same file): the whole of it again.
+            answer = client.get(&pinned.url).send().await.map_err(failed)?;
+        }
+        if answer.status().is_success() {
+            file.set_len(0).map_err(|err| disk(path, &err))?;
+            file.seek(SeekFrom::Start(0))
+                .map_err(|err| disk(path, &err))?;
+        }
+    }
     if !answer.status().is_success() {
         return Err(format!(
             "engine-fetch: refused {}",
             answer.status().as_u16()
         ));
     }
-    let mut got = 0u64;
     let mut said = -1.0;
     while let Some(chunk) = answer.chunk().await.map_err(failed)? {
+        pace.tick()?;
         got += chunk.len() as u64;
         if got > pinned.size {
             return Err(wrong().into());
@@ -308,12 +500,13 @@ async fn download(
     file.flush().map_err(|err| disk(path, &err))
 }
 
-fn check(file: &mut File, pinned: &Pinned) -> Result<(), String> {
+fn check(file: &mut File, pinned: &Pinned, pace: &mut Pace<'_>) -> Result<(), String> {
     let read = |err: std::io::Error| format!("engine-fetch: disk {err}");
     file.seek(SeekFrom::Start(0)).map_err(read)?;
     let mut sum = Sha256::new();
     let mut buffer = vec![0u8; 1024 * 1024];
     loop {
+        pace.tick()?;
         let count = file.read(&mut buffer).map_err(read)?;
         if count == 0 {
             break;

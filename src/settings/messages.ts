@@ -49,6 +49,7 @@ export const settingsMessages = defineMessages({
     canvas: "Canvas",
     updates: "Updates",
     help: "Help",
+    licences: "Open-source licences",
     /** Themes' second group: the colour words are written in, per palette. */
     text: "Text",
     /** Its third: what shows behind the canvas, in every palette. */
@@ -91,6 +92,7 @@ export const settingsMessages = defineMessages({
     arrangeLayout: "The shape Arrange, a group's Arrange and Auto-arrange give the canvas",
     autoUpdates: "Looks at the start, then every 6 hours",
     help: "What dummyPlane sees here, and logs for a report",
+    licences: "From the T3 Code source, MIT. Unofficial: not affiliated with T3 Tools",
     textApp: "The quieter text follows it. Each theme keeps its own",
     textTerminal: "What agents and shells write, in open terminals too",
     background: "Shown behind the canvas, under the frosted panes",

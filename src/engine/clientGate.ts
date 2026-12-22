@@ -1,0 +1,226 @@
+/**
+ * The app's side of the Chat view's gate (src-tauri/src/chat_client/gate.rs). The proxy between the client and the
+ * engine refuses on its own whatever is never allowed (full access, a chat off a kit of dummyPlane's, what the engine
+ * alone makes); what only the app can judge comes here as a `chat-client-gate` event, and is answered with
+ * `chat_client_gate_answer`:
+ * - a launch from the client's sidebar gets a card on the canvas on screen, its kit (with the Library's holds: the
+ *   person is asked first, as for a start), a mode no looser than auto, and the agent's name;
+ * - a send goes on once its chat's kit is ready (the same question first);
+ * - a mode picked is capped at the chat's ceiling; a model picked stays on the chat's kit;
+ * - an imported thread opens through the gate of "Continue as chat", never as it came (full access, no guard), and a
+ *   copy of a chat's own session never; one a terminal on the canvas writes is read only (`./terminalView.ts`);
+ * - the browser answers only where the project's switch is on;
+ * - a project, a file written, an editor opened only at a folder of dummyPlane's own (`./clientRoots.ts`);
+ * - an imported thread with no card is read by nothing, and a launch never goes on from a thread that is;
+ * - a chat in terminal view (`./chatAside.ts`) is read only: no send, mode, model, rewind, unarchive, launch, delete.
+ * Whatever is answered is checked again by the proxy.
+ */
+import { listen } from "@tauri-apps/api/event";
+import { viewportCenter } from "@/agents/placement";
+import { canvasStore } from "@/canvas/canvasStore";
+import { call } from "@/ipc/invoke";
+import { messages } from "@/i18n";
+import { currentWorkArea } from "@/shell/lane";
+import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
+import { workspacesStore } from "@/store/workspaces";
+import { agentBrowserAllowed } from "./browser/access";
+import { ceilingOf } from "./chatMode";
+import { capped, modeAsked } from "./clientGateModes";
+
+export { capped, modeAsked };
+import { instanceOf, openChat, ready, turnReady } from "./chatSession";
+import { chatOfThread } from "./continueAsChat";
+import { openConversation } from "./conversations";
+import { chatKit, modelSelection } from "./engine";
+import { isImported } from "./imports";
+import { CHAT_MODEL, launchModel } from "./launchChat";
+import { engineMessages } from "./messages";
+import { placeChatOf } from "./placeChat";
+import type { Raw } from "./reducer";
+import { shellStore } from "./roster";
+import { connected } from "./sessions";
+import { terminalOfImport } from "./terminalView";
+import { Undecided, personSendsOn } from "./undecided";
+import { isKnownFolder } from "./clientRoots";
+import { asideNodeOf, refusedAside } from "./chatAside";
+
+/** What the proxy asks (`gate::Ask`, with the request's payload). */
+export interface GateAsk {
+  id: number;
+  tag: string;
+  command: string | null;
+  threadId: string | null;
+  about: "launch" | "send" | "mode" | "model" | "rename" | "unarchive" | "open-import" | "imported" | "browser" | "root" | "rewind" | "delete" | "aside";
+  /** For `root`: the folder or file, as the disk resolves it. */
+  path?: string | null;
+  payload: Raw;
+}
+
+export type GateAnswer = { kind: "pass" } | { kind: "payload"; payload: Raw } | { kind: "refuse"; words: string };
+
+const pass: GateAnswer = { kind: "pass" };
+const refuse = (words: string): GateAnswer => ({ kind: "refuse", words });
+const words = () => messages(engineMessages).clientGate;
+
+const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+/** The card of the chat on `threadId`, opened so its kit can be read. */
+async function liveCard(threadId: string): Promise<string | undefined> {
+  const nodeId = chatOfThread(threadId);
+  if (!nodeId) return undefined;
+  const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
+  if (payload && !ready(nodeId)) openChat(nodeId, payload);
+  for (let waited = 0; !ready(nodeId) && waited < 10_000; waited += 200) await new Promise((resolve) => setTimeout(resolve, 200));
+  return ready(nodeId) ? nodeId : undefined;
+}
+
+const center = () => viewportCenter(canvasStore.getState().view, currentWorkArea());
+
+/** A thread the client's sidebar starts: its card first, then its kit, its mode and its name. */
+async function launch(ask: GateAsk): Promise<GateAnswer> {
+  const { payload } = ask;
+  // A launch may leave its thread's id to the engine: it is given one here, which its card is placed on.
+  const threadId = text(payload.threadId) ?? crypto.randomUUID();
+  // A thread that is goes on from its own card, in its own mode (an import came in full access): only a new one here.
+  if (isImported(threadId) || chatOfThread(threadId) || shellStore.getState().shell.records[threadId]) return refuse(words().reuse);
+  const workspaceId = workspacesStore.getState().activeId;
+  const projectId = text(payload.projectId);
+  const project = projectId ? shellStore.getState().shell.projects[projectId] : undefined;
+  const strategy = (payload.workspaceStrategy as Raw | undefined) ?? {};
+  const cwd = text(strategy.worktreePath) ?? text(payload.worktreePath) ?? text(project?.workspaceRoot);
+  if (!workspaceId || !cwd) return refuse(words().noFolder);
+  // A worktree that is: one of dummyPlane's own (the gate refuses one the engine would make).
+  if (text(strategy.worktreePath) && !isKnownFolder(cwd)) return refuse(words().outside);
+  // A chat runs on a Claude kit: a model of another provider picked in the client gives way to the one the person's
+  // chats start on.
+  const picked = text((payload.modelSelection as Raw | undefined)?.model);
+  const model = picked?.startsWith("claude") ? picked : await launchModel(cwd).catch(() => CHAT_MODEL);
+  const nodeId = await placeChatOf(workspaceId, center(), { threadId, cwd, model });
+  if (!nodeId) return refuse(words().noCard);
+  const connection = await connected();
+  let instance: string;
+  try {
+    instance = await chatKit(connection, nodeId, cwd, {}, {}, true);
+  } catch (error) {
+    if (!(error instanceof Undecided)) return refuse(words().noKit);
+    // The Library's question, as a start puts it: answered in time, the launch goes on with the kit as it is then.
+    if (!(await personSendsOn(nodeId))) return refuse(words().held);
+    instance = await chatKit(connection, nodeId, cwd, {}, {});
+  }
+  const name = nodeNameOf(nodesStore.getState().nodes[nodeId]);
+  const out = capped({ ...payload, threadId, modelSelection: modelSelection(model, instance), ...(name ? { title: name } : {}) }, ceilingOf(nodeId));
+  const engine = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
+  if (engine) nodesStore.getState().update(nodeId, { engine: { ...engine, instance, mode: modeAsked(out) } });
+  return { kind: "payload", payload: out };
+}
+
+/** A message from the client's composer: on its chat's kit, once the person answered what holds it. */
+async function send(ask: GateAsk): Promise<GateAnswer> {
+  const threadId = ask.threadId ?? "";
+  if (terminalOfImport(threadId)) return refuse(words().inTerminal);
+  if (isImported(threadId) && !chatOfThread(threadId)) return refuse(words().importFirst);
+  const nodeId = await liveCard(threadId);
+  if (!nodeId) return refuse(words().noCard);
+  return (await turnReady(nodeId)) ? pass : refuse(words().held);
+}
+
+function mode(ask: GateAsk): GateAnswer {
+  if (terminalOfImport(ask.threadId ?? "")) return refuse(words().inTerminal);
+  const nodeId = chatOfThread(ask.threadId ?? "");
+  if (!nodeId) return refuse(words().noCard);
+  return { kind: "payload", payload: capped(ask.payload, ceilingOf(nodeId)) };
+}
+
+/** A model picked in the client: the same model, on the chat's own kit. */
+function model(ask: GateAsk): GateAnswer {
+  if (terminalOfImport(ask.threadId ?? "")) return refuse(words().inTerminal);
+  const nodeId = chatOfThread(ask.threadId ?? "");
+  const instance = nodeId ? instanceOf(nodeId) : undefined;
+  if (!instance) return refuse(words().noCard);
+  const selection = (ask.payload.modelSelection as Raw | undefined) ?? {};
+  return { kind: "payload", payload: { ...ask.payload, modelSelection: { ...selection, instanceId: instance, provider: undefined } } };
+}
+
+/** An imported thread: through "Continue as chat"'s gate; a copy of a chat's own session never opens. */
+async function imported(ask: GateAsk): Promise<GateAnswer> {
+  const threadId = ask.threadId ?? "";
+  // A chat's thread, or one a terminal writes (read only: its sends, modes and models are refused), is seen as it is.
+  if (chatOfThread(threadId) || asideNodeOf(threadId) || terminalOfImport(threadId)) return pass;
+  const session = threadId.split(":").slice(2).join(":");
+  const workspaceId = workspacesStore.getState().activeId;
+  if (!session || !workspaceId) return refuse(words().importFirst);
+  const opened = await openConversation({ session }, { workspaceId, center: center() });
+  if (!opened.ok) return refuse(opened.why);
+  // A chat's own session opens as that chat: this copy stays shut.
+  return terminalOf(nodesStore.getState().nodes[opened.nodeId])?.engine?.threadId === threadId ? pass : refuse(words().chatsOwn);
+}
+
+async function browser(ask: GateAsk): Promise<GateAnswer> {
+  const connection = await connected();
+  const settings = await connection.call("server.getSettings", {});
+  const threadId = text(ask.payload.threadId);
+  const record = threadId ? shellStore.getState().shell.records[threadId] : undefined;
+  const projectId = text(ask.payload.projectId) ?? text(record?.projectId);
+  return projectId && agentBrowserAllowed(settings, projectId) ? pass : refuse(words().browserOff);
+}
+
+/** One name: a chat renamed in the client is its card renamed, which renames its thread (`@/chat/chatNames`). */
+function rename(ask: GateAsk): GateAnswer {
+  const nodeId = chatOfThread(ask.threadId ?? "");
+  const title = text(ask.payload.title)?.trim();
+  if (nodeId && title) nodesStore.getState().update(nodeId, { name: title });
+  return pass;
+}
+
+/** What the gate answers `ask`. */
+export async function judge(ask: GateAsk): Promise<GateAnswer> {
+  // A chat in terminal view: its agent writes the conversation from a terminal; the client only reads it.
+  if (refusedAside(ask.about, ask.threadId ?? text(ask.payload.threadId) ?? "")) {
+    return refuse(words().asideView);
+  }
+  switch (ask.about) {
+    case "launch":
+      return launch(ask);
+    case "send":
+      return send(ask);
+    case "mode":
+      return mode(ask);
+    case "model":
+      return model(ask);
+    case "rename":
+      return rename(ask);
+    case "unarchive":
+      return isImported(ask.threadId ?? "") ? imported(ask) : pass;
+    case "open-import":
+      return imported(ask);
+    // A chat's thread is closed from its card; another the person deletes.
+    case "delete":
+      return chatOfThread(ask.threadId ?? "") ? refuse(words().deleteBound) : pass;
+    case "rewind":
+    case "aside":
+      return pass;
+    // A held import is read only once it has a card.
+    case "imported":
+      return chatOfThread(ask.threadId ?? "") || asideNodeOf(ask.threadId ?? "") ? pass : refuse(words().importFirst);
+    case "root":
+      return ask.path && isKnownFolder(ask.path) ? pass : refuse(words().outside);
+    case "browser":
+      return browser(ask);
+    default:
+      return refuse(words().unknown);
+  }
+}
+
+let listening: Promise<() => void> | undefined;
+
+/** Answers the proxy's questions while the Chat view's client is on. Once: later calls share the first. */
+export function answerClientGate(): Promise<() => void> {
+  listening ??= listen<GateAsk>("chat-client-gate", ({ payload: ask }) => {
+    void judge(ask)
+      .catch((error: unknown): GateAnswer => {
+        console.warn("the chat view's gate could not judge", ask.tag, error);
+        return refuse(words().unknown);
+      })
+      .then((answer) => call<void>("chat_client_gate_answer", { id: ask.id, answer }));
+  });
+  return listening;
+}

@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::approvals::Approvals;
+use super::looks;
 use super::waiting::{self, Waiting};
 use crate::db::Db;
 use crate::error::AppResult;
@@ -157,8 +158,9 @@ pub fn waiting_in(
         .collect();
     let places = places(project, &worktrees, runs);
     let own = std::fs::canonicalize(project).ok();
+    // A list on screen: its looks give way to those of a start (`looks`).
     let look = |folder: &Path| -> Waiting {
-        waiting::look(approvals, db, project_id, project, folder, None).0
+        looks::in_background(|| waiting::look(approvals, db, project_id, project, folder, None).0)
     };
     let mut found = Vec::new();
     for some in places.chunks(AT_ONCE) {

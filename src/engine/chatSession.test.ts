@@ -737,6 +737,20 @@ describe("sendChat", () => {
     expect(userTexts()).toEqual(["hello"]);
   });
 
+  it("keeps the account a chat starts on, the profile new agents start with when it names none", async () => {
+    const { accountsStore } = await import("@/accounts/store");
+    const { nodesStore, terminalOf } = await import("@/store/nodes");
+    accountsStore.setState({ active: "work" });
+    nodesStore.setState({ nodes: { n1: { workspaceId: "w1", kind: "terminal", payload: PAYLOAD } } });
+    try {
+      await openedNew();
+      await session.sendChat("n1", "Hello");
+      expect(terminalOf(nodesStore.getState().nodes.n1)?.accountId).toBe("work");
+    } finally {
+      accountsStore.setState({ active: null });
+    }
+  });
+
   it("launches nothing without its kit, and gives the message back with the reason", async () => {
     const connection = await openedNew();
     mocks.chatKit.mockRejectedValue(new Error("engine-failed: the chat's choices: its plugin is gone"));
@@ -794,6 +808,26 @@ describe("the kit of a turn", () => {
     expect(connection.dispatches("provider.switch")[0]).toMatchObject({ threadId: "t1", modelSelection: { instanceId: "dp-held" } });
     const { nodesStore, terminalOf } = await import("@/store/nodes");
     expect(terminalOf(nodesStore.getState().nodes.n1)?.engine?.instance).toBe("dp-held");
+  });
+
+  it("never moves a chat whose turn began while its kit was asked for: the move would cut that turn", async () => {
+    const connection = await openedOn("dp-1");
+    const kit = deferred();
+    mocks.turnKit.mockImplementationOnce(async () => {
+      await kit.promise;
+      return "dp-held";
+    });
+    const line = session.sendChatLine("n1", "Your board: nothing changed", { by: "agent" });
+    await flush();
+    // Another message began a turn meanwhile.
+    connection.streams[0].emit(RUN_CREATED);
+    kit.resolve();
+    await expect(line).resolves.toBeUndefined();
+    expect(connection.dispatches("provider.switch")).toEqual([]);
+    expect(connection.dispatches("message.dispatch")).toHaveLength(1);
+    const { nodesStore, terminalOf } = await import("@/store/nodes");
+    // It stays on its own kit, which the next turn at rest moves.
+    expect(terminalOf(nodesStore.getState().nodes.n1)?.engine?.instance).toBe("dp-1");
   });
 
   it("leaves a chat at work on what it started with", async () => {

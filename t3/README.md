@@ -1,0 +1,155 @@
+# T3 Code inside dummyPlane: the pin, the sync, the build, the gate
+
+dummyPlane's engine is the official T3 Code program (`t3`, MIT), run hidden. Its Chat view can be T3 Code's own web
+client, built from the source of the same release, rebranded, and served by dummyPlane's own proxy. This folder holds
+what ties them to one release. `node t3/update.mjs [<version>]` moves them all to another (see "On an update").
+
+**The one rule: T3's files stay as upstream.** Every vendored file is byte for byte the one at the pinned commit.
+Ours lives beside it: settings, build overrides, slots, and fewer than 15 patches.
+
+## Files
+
+| File | What | Who writes it |
+|---|---|---|
+| `lock.json` | The one pin: version, tag, commit, the engine's release archives (sha256) and the client's paths | `update.mjs`; by hand until then. `src-tauri/engine.json` must match its `engine` block |
+| `sync.mjs` | Copies the client's source from the pinned commit into `vendor/t3code/` (untracked) | ours |
+| `manifest.json` | `upstream`: every vendored file and its git blob hash. `overrides`, `patches`: ours, each with the upstream blob it was written against | `sync.mjs` writes `upstream`; the rest by hand |
+| `rpc-tags.json` | Every WebSocket RPC method and every `orchestration.dispatchCommand` type of the pinned contracts | `sync.mjs` |
+| `gate.json` | The class of each of them for the proxy: `pass`, `gate` or `refuse` | by hand, on every update |
+| `vite.config.ts` | Our build config laid over T3's own (`apps/web/vite.config.ts`, untouched): overrides, licences, cloud off, output | ours |
+| `build.mjs` | Sync if needed, install with T3's pnpm and lockfile, build into `src-tauri/chat-client/` (untracked) | ours |
+| `../src-tauri/tauri.chat-client.conf.json` | Ships `chat-client/` as a resource; merged by the release build only (`tauri build --config`), so `tauri dev` and `cargo test` need no bundle | ours |
+
+## Commands
+
+```sh
+node t3/build.mjs                          # sync if needed, then the bundle, into src-tauri/chat-client
+node t3/build.mjs --optional               # the release build: a failed build leaves no client and exits 0
+node t3/build.mjs --plain --out <dir>      # the same with no override: compare with the engine's own client/
+node t3/sync.mjs                           # the source alone (or --repo <a t3code clone>, or T3_REPO)
+node t3/sync.mjs --check                   # vendor/t3code equals the manifest? exit 1 if not
+node t3/sync.mjs --update                  # a new pin only: writes a new manifest (update.mjs)
+```
+
+How a build gets T3's source and tools, on a fresh clone, in CI (Windows and macOS) or here, with no path outside the
+repository:
+
+1. **The source: the pinned commit, by its full hash.** `sync.mjs` reads `lock.json` `commit` (40 hex characters,
+   refused otherwise), and unless `t3/.cache/t3code` already holds that commit, runs `git init` there and
+   `git fetch --depth 1 --no-tags <repository> <commit>`: never the tag, which could be moved. With the commit in the
+   cache, it touches no network.
+2. **Every file checked.** Files are read from git's objects (`git cat-file --batch`), each one's bytes hashed again,
+   and the set compared with `manifest.json` `upstream`: a blob that differs, a file added or a file gone stops the
+   sync before anything is written (exit 1). Only `--update` writes a new manifest.
+3. **T3's pnpm.** The version T3's `packageManager` names (12.26.0 at v0.1.16), from `--pnpm`, `T3_PNPM`, a `pnpm` of
+   that version on PATH, or else installed once by npm into `t3/.cache/pnpm-<version>`. Then
+   `pnpm install --frozen-lockfile --prefer-offline`: its store serves a later build without the network.
+4. **No network, no client, the app still starts.** With `--optional`, any failure (no network on a first build, a
+   blob that differs, the brand scan) removes `index.html` from the output, writes `NO-CLIENT.txt` there and exits 0.
+   The app looks for `chat-client/index.html` (`DUMMYPLANE_CHAT_CLIENT`, its resources, then the source tree in a
+   debug build) and, finding none, keeps its present Chat view.
+5. **The release** (`.github/workflows/release.yml`, each platform): `actions/cache` keeps `t3/.cache` by the hash of
+   `lock.json` and `manifest.json`; `node t3/build.mjs --optional`; then `tauri build --config
+   src-tauri/tauri.chat-client.conf.json`, which ships `chat-client/` as a resource.
+
+- On Windows, pnpm 12's native binary is `@pnpm/exe.win32-x64` (`bunx pnpm@12` cannot run it; npm can install it).
+- `vendor/t3code` is not tracked (94 MB at v0.1.16). The manifest pins every blob, so it is rebuilt the same anywhere.
+
+## Layers, cheapest first
+
+1. **Settings.** T3's build env left empty (`VITE_CLERK_*`, `VITE_RELAY_*`, `VITE_HOSTED_APP_*`, `VITE_WS_URL`,
+   `VITE_HTTP_URL`), so there is no sign-in, no relay, no telemetry, and the server is found at the page's own origin.
+2. **Overrides.** `src/t3-overrides/<same path as upstream>` replaces the upstream module at build time (the plugin
+   in `vite.config.ts` swaps it when anything imports it). Its own imports resolve as if it stood at the upstream path;
+   `t3-upstream:<path>` imports the upstream file itself. Each is listed in `manifest.json` `overrides` as
+   `{ "upstreamBlob": "<git blob of the upstream file it was written against>", "why": "..." }`; `sync.mjs` lists
+   those whose upstream file changed (exit 2).
+3. **Slots.** Our features inside T3's screens, mounted by overrides of small leaf modules.
+4. **Patches.** Only where no module can be swapped (a few words inside a module of hundreds of lines): listed in
+   `manifest.json` `patches` as `{ "upstreamBlob", "why", "edits": [[find, replace], ...] }` and applied as the build
+   reads the module (`patchesPlugin`), so the vendored file stays as upstream. A `find` that is not there exactly once
+   stops the build. Fewer than 15.
+
+## The proxy and the gate (`src-tauri/src/chat_client/`)
+
+- One loopback origin of its own name, `http://dp-<random>.localhost:<port>/` (`*.localhost` is loopback in WebView2 as
+  in Chromium), serves the bundle (anyone's, as a download would be) and passes the engine's API on. No API call
+  without the run's secret (`/?dpk=<secret>` traded for a host-only cookie: never sent to another port of 127.0.0.1,
+  where an image in a thread could point), the Host must be that name, the API answers same-origin calls only, and only
+  the app may frame the page (`frame-ancestors`; the dev server's origin in a debug build only).
+- The page's CSP (`proxy::page_policy`): its own scripts only (the inline ones by their sha256), its own server only for
+  calls, images, fonts and frames, no plugin, no `<base>`. A thread's text can neither load nor send anything away.
+- The page never holds the engine's token: the proxy calls the engine with its own session, issued with
+  `t3 auth session issue --scope ...` (`chat_client::SCOPES`: no terminal, no relay, no access writes, no provider
+  logins, no server upkeep, no settings or source-control writes).
+- HTTP routes the page may reach are listed in `proxy::route`; any other is refused, and so is any path with a dot
+  segment or an encoded `.`, `/` or `\`.
+- The RPC socket: only text frames (and close, ping, pong) from the page; any other closes it (1003): the engine reads a
+  binary frame as text, past the gate. Only the client's message kinds (Request, Ack, Interrupt, Ping, Eof) go on. At
+  most 8 requests of a socket wait for the app at once, 64 connections in all.
+- Every RPC request is classed by `gate.json`; an unknown method or command is refused. A command, and a method that
+  writes, carries only the fields `gate.json` lists for it (`commandFields`, `rpcFields`, `projectFields`, from the
+  pinned schema, optional fields weighed one by one): any other is refused. `gate::decide` refuses what is never
+  allowed: full access; server-only fields; a send as anyone but the person; a launch that goes on from a thread that
+  is (`reuseExistingThread`, an `import:` id); a worktree the engine would make; every terminal; anything written to,
+  or read from, an imported thread with no card; a file written outside the project, or under `.claude`, `.codex`,
+  `.dummyplane` or `.git`, checked again on the path as the disk resolves it (links, junctions, case, short names).
+  What the app must judge is asked of `src/engine/clientGate.ts` (launch, send, mode, model, rename, imported threads,
+  browser, `root`: a project, a file or an editor only at a folder of dummyPlane's own, `src/engine/clientRoots.ts`)
+  and its answer is checked again (`gate::check_answered`: its fields, never full access, always a `dp-*` kit, no
+  engine-made worktree).
+- T3's terminal drawer is replaced (`ChatTerminalDrawers.tsx` override): its toggle opens dummyPlane's own terminal
+  dock under the page.
+
+## On an update: `node t3/update.mjs [<version>]`
+
+No version: the newest stable release, said before anything is done (a nightly only when named). Until the new
+branch exists only caches change (`t3/.cache`); a failure there leaves everything as it was. Then, on a new branch
+`t3/update-<version>` in its own worktree (`<project>.worktrees/t3-update-<version>`), one commit per step:
+
+1. The tag's commit, checked against `git ls-remote`; the engine's archives, each sha256 checked against the release's
+   `SHA256SUMS` and GitHub's asset digest (no signature or attestation is published: trust on first use, said so in
+   the report); `lock.json` and `src-tauri/engine.json` written together (sizes and unpacked sizes measured).
+2. `sync.mjs`; each patch re-applied with a 3-way merge (`git merge-tree`, in the clone's objects), conflicts listed;
+   each override whose upstream file changed, with that file's upstream diff (`t3/update/merge.mjs`).
+3. The protocol from T3's contracts package, read as text (`t3/update/protocol.mjs`): new, changed and removed RPC
+   methods, commands, events, settings keys and scopes. New tags are listed with a suggested class and why; nothing is
+   classed: a person writes `gate.json`, with the fields of each that is not refused, optional ones weighed one by one (`cargo test chat_client` fails until then).
+4. The checks: install, `tsc`, vitest, `cargo test`, the contract tests (`t3/update/contract.mjs`: the new engine in a
+   scratch home with a stand-in model, and the ignored `engine_live` Rust tests), `build.mjs` with its brand scan.
+   A failing test is run again in the checkout the script runs from, to tell what failed before the update too.
+5. `t3/UPDATE-REPORT.md`: verdict ("ready" or "needs you" with the list), checks, protocol, changelog (quoted as
+   untrusted text), sizes, timings. Nothing is merged or pushed. Still by hand: the proxy's routes against
+   `packages/shared/src/devProxy.ts` (the report says when it changed) and pictures beside the engine's own client.
+
+`t3/SKILL.md` is the procedure for an agent (proposed as the project skill `t3-update`). Tests: `t3/update/update.test.ts`.
+
+## The Chat view: which one is on (`src/chat/client/switch.ts`)
+
+`CHAT_VIEW` is `"own"` (dummyPlane's own Chat view) until the client shows everything it does. Built and proven live
+(scratch engine, stand-in model): the client framed through the proxy, signed in with the proxy's scoped session; a
+launch from its composer gated onto a `dp-*` kit with a Claude model; refusals shown in its own error banner; dummyPlane's
+name, mark and icons (brand scan green); the bridge both ways (a card's thread opened, the thread on screen followed, the
+app's colours laid over, Show on canvas); a slot in each thread with the agent's name, state, steps, board card and
+report, memory and what it waits on; a rename in its sidebar renames the card. Built with unit tests, not yet seen
+live: a card's canvas group is its thread's group (`src/chat/chatGroups.ts`, ids `dp-<frame>`); a thread an agent in
+terminal view writes is read only (`src/engine/terminalView.ts`: the gate refuses its sends, modes and models, the slot
+says so).
+
+### What the client still lacks
+
+- Library holds and the setup approval: the gate holds the turn and the app's own dialog asks (over the view); the
+  slot says what the agent waits on as the card does, but has no button of its own to answer it.
+- Hidden characters named in approvals (`ApprovalText.tsx` override) and the Decider's marks.
+- The provider and model picker still lists the plain instances and Full access (the gate refuses or rewrites them; the
+  picker is not filtered yet).
+- Sleeping tabs: T3's preview panel runs on the engine's browser (the gate asks the project's switch first) with
+  dummyPlane's sharp frames (the `ServerBrowserSurface.tsx` patch: a cap of twice the pixels shown), but a tab left on
+  a moving page is not put to sleep as the canvas's browser does (`src/engine/browser/sleep.ts`): a tab closed in the
+  engine leaves T3's tab list, so the person could not wake it from there. It needs a slot in the tab strip first.
+- First run: the client's own onboarding and telemetry notice are not skipped yet.
+- Canvas groups in the client's sidebar: the engine's thread groups have a name and no colour, and are flat, so a
+  sub-agent stands in its parent's group but not under it there (the present list draws it under its parent). Only the
+  canvas on screen feeds them; a chat with a card is offered no group in any menu (patches on `ThreadGroupDialog.tsx` and
+  `Sidebar.tsx`) and the gate refuses `thread.group.set` for it, so a drag onto a group shows the gate's words.
+- Packaging is wired (release step, resource overlay) but has not run in CI yet.

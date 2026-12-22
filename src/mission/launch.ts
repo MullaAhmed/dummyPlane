@@ -20,8 +20,12 @@ import { cutWhole } from "@/lib/cut";
 import { missionAddAgent, missionCleanup, missionDiscard, missionMerge, missionPrepare, missionProbe, missionRemoveAgent, type Cleanup, type Probe, type Worktree } from "@/ipc/mission";
 import { readExtensionChoice, type ExtensionChoice } from "@/ipc/claudeExtensions";
 import { ptySendText, ptyWrite, type AgentId, type Permission } from "@/ipc/pty";
+import { openChat, stopChat } from "@/engine/chatSession";
+import { resumeQueue } from "@/engine/chatCommands";
+import { chatLine, lineIds } from "@/engine/together/lines";
+import type { ChatMode, TerminalPayload } from "@/nodes/types";
 import { newConversation, newTerminalPayload } from "@/nodes/terminal/launch";
-import { freshText, quietFor, relaunchTerminal, stopTerminal } from "@/nodes/terminal/registry";
+import { freshText, quietFor, relaunchTerminal } from "@/nodes/terminal/registry";
 import { addTaskCards, finishMissionCard, linkedBoards, parkMissionCards, reassignMissionCard, releaseBoards, startMissionCards } from "@/kanban/fleetBoards";
 import { agentMessages } from "@/mcp/messages";
 import { missionMessages } from "./messages";
@@ -29,7 +33,9 @@ import { isClosedNode } from "@/agents/closedNode";
 import { keptOpen, type OpenReason } from "./keptOpen";
 import { outReport, outStep } from "@/mcp/protocol";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
-import { isRestarting, isRunning, waitForExit } from "@/store/terminalStatus";
+import { isRestarting, isRunning } from "@/store/terminalStatus";
+import { agentActivityStore } from "@/store/agentActivity";
+import { asMissionChat, chatModel, endAgents, isChat, missionMode, opensChat, stopAgent } from "./chats";
 import { hasSpawnedAtWork, markLaunching } from "@/agents/spawnFamily";
 import { atWork, takenOver, wakeable, wakeFinished, wakingUp } from "@/agents/finishedStop";
 import { subagentSettingsStore } from "@/app/subagentSettings";
@@ -127,13 +133,29 @@ export function handoverText(from: Member, inPlace = false, shared = false): str
  * the one it kept, or none to go back to its CLI's own; likewise for what its
  * mission lets it do unasked.
  */
-export function restartIn(nodeId: string, cwd: string, model?: string, permission?: Permission, addDirs?: string[]): Promise<void> {
+export function restartIn(nodeId: string, cwd: string, model?: string, permission?: Permission, addDirs?: string[], mode?: ChatMode): Promise<void> {
   const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
   if (!payload) return Promise.resolve();
+  if (payload.engine) return moveChat(nodeId, payload, cwd, model, permission, addDirs, mode);
   // `addDirs`: a typed mission's scratch folder for its linked agent; none takes it away (the mission's end).
   const patch = { cwd, model, permission, addDirs, ...newConversation(payload.agent) };
   nodesStore.getState().update(nodeId, patch);
   return relaunchTerminal(nodeId, { ...payload, ...patch }, "new");
+}
+
+/**
+ * `restartIn` for a chat, never a second process: its thread lives in its folder, so in another it goes on in a new
+ * conversation, as a terminal does, its agent ended first (`closeChat`). Its model is `model`, else the one it has; its
+ * mode `mode`, else the mission's permission as a mode, else the one it has. Its permission stays on it: its kit refuses
+ * git push under it (`kitShapeOf`), as a terminal's environment did.
+ */
+async function moveChat(nodeId: string, payload: TerminalPayload, cwd: string, model?: string, permission?: Permission, addDirs?: string[], mode?: ChatMode): Promise<void> {
+  const own = payload.engine!;
+  const engine = { threadId: crypto.randomUUID(), model: model || own.model, mode: mode ?? (permission ? missionMode(permission) : (own.mode ?? "auto")), ...(own.effort ? { effort: own.effort } : {}) };
+  stopAgent(nodeId);
+  nodesStore.getState().update(nodeId, { cwd, permission, addDirs, engine });
+  const moved = terminalOf(nodesStore.getState().nodes[nodeId]);
+  if (moved) openChat(nodeId, moved);
 }
 
 /**
@@ -198,6 +220,17 @@ const agentPayload = (agent: AgentId, name: string, cwd: string, model?: string,
   // The scratch folder goes to every CLI that takes extra folders (`addDirs`): Claude, Codex and Gemini today.
   ...(kit.addDirs?.length && can(agent, "addDirs") ? { addDirs: [...kit.addDirs] } : {}),
 });
+
+/**
+ * A new agent of the team as `agentPayload` makes it, a chat when it is Claude (every agent is a chat): on `model`, the
+ * one chosen for it (its preset's, the router's), else the person's own; in the mission's permission as a mode, its
+ * permission kept for the kit. Another CLI's stays its terminal.
+ */
+async function teamPayload(agent: AgentId, name: string, cwd: string, preset: TeamPreset, model: string | undefined, permission?: Permission, kit: TeamKit = {}): Promise<TerminalPayload> {
+  const payload = agentPayload(agent, name, cwd, payloadModel(preset, model), permission, kit);
+  if (!opensChat(payload)) return payload;
+  return asMissionChat(payload, await chatModel(model, cwd), missionMode(permission));
+}
 
 /** Like a linked agent, a group chosen in the plan may be gone at the go-ahead. */
 function checkGroups(fleetId: string, plan: readonly SubTask[]) {
@@ -268,6 +301,8 @@ async function formTeam(fleetId: string, workspaceId: string, project: string, m
         worktree: tree.path,
         ...(model ? { model } : {}),
         ...(linkedPayload && !routesLinked(mission, linkedPayload) ? { keptModel: true as const } : {}),
+        // A linked chat goes back to its own model and mode at the mission's end.
+        ...(linkedPayload?.engine ? { ownChat: { model: linkedPayload.engine.model, mode: linkedPayload.engine.mode ?? "auto" } } : {}),
         ...(task.group ? { group: task.group.id } : {}),
         ...(key ? { shared: true as const } : {}),
         // git named the group's worktree after its first agent.
@@ -286,7 +321,7 @@ async function formTeam(fleetId: string, workspaceId: string, project: string, m
     setup = await setUpBoard(fleetId, workspaceId, mission, teamAgent(fleetId), teamArrival(), pantheon);
     for (const [i, member] of members.entries()) {
       if (member.linked || member.group) continue;
-      const payload = agentPayload(teamAgent(fleetId), member.name, member.worktree, payloadModel(presets[i], member.model), mission.permission, teamKit(fleetId, presets[i]));
+      const payload = await teamPayload(teamAgent(fleetId), member.name, member.worktree, presets[i], member.model, mission.permission, teamKit(fleetId, presets[i]));
       const nodeId = await addTeamMember(workspaceId, setup.managerId, payload, plan[i].title, quietly("mission"));
       if (!nodeId) throw new Error(t().launch.groupFailed);
       member.nodeId = nodeId;
@@ -299,7 +334,7 @@ async function formTeam(fleetId: string, workspaceId: string, project: string, m
       if (!group) continue;
       const frame = workspaceCanvas(workspaceId).frames.find((f) => f.id === group.id);
       if (!frame) throw new Error(t().launch.groupLost(group.name));
-      const payload = agentPayload(teamAgent(fleetId), member.name, member.worktree, payloadModel(presets[i], member.model), mission.permission, teamKit(fleetId, presets[i]));
+      const payload = await teamPayload(teamAgent(fleetId), member.name, member.worktree, presets[i], member.model, mission.permission, teamKit(fleetId, presets[i]));
       const nodeId = await addTerminal(workspaceId, payload, frameCenter(frame), frame.id, teamArrival());
       if (!nodeId) throw new Error(t().launch.groupFailed);
       member.nodeId = nodeId;
@@ -365,6 +400,8 @@ export async function assign(fleetId: string, member: Member, text: string, rest
       const now = mission?.members.find((m) => m.nodeId === id);
       return mission?.state === "en_cours" && now?.task === member.task && !now.handedTo && now.sentAt === undefined;
     };
+    // A chat waits for no prompt on a screen: its sub-task is its first message, which launches its thread, or one more line.
+    if (isChat(id)) return await assignChat(fleetId, member, text, awaited);
     let late = false;
     const ready = await whenReady({
       running: () => isRunning(id),
@@ -405,6 +442,25 @@ export async function assign(fleetId: string, member: Member, text: string, rest
     // Its sub-task typed or given up: teammates may message it now.
     markLaunching(id, false);
   }
+}
+
+/**
+ * `assign` for a chat: its sub-task goes as a line (`chatLine`, in turn with its other lines), never typed into a PTY.
+ * One that did not reach the engine keeps its text on the member (`brief`): `./redeliver.ts` sends it once the chat can
+ * talk again, and its runner hears why meanwhile.
+ */
+async function assignChat(fleetId: string, member: Member, text: string, awaited: () => boolean): Promise<void> {
+  const id = member.nodeId;
+  const runner = missionRunner(fleetId);
+  if (missionOf(nodesStore.getState().nodes[fleetId])?.state !== "en_cours" || !awaited()) return;
+  try {
+    await chatLine(id, text, lineIds());
+  } catch (error) {
+    notify(runner, t().spawn.notSent(member.name, errorText(error)));
+    return;
+  }
+  talk(runner, id);
+  updateMember(fleetId, id, { sentAt: Date.now(), brief: undefined });
 }
 
 /** "Launch the mission": the plan's go-ahead. A second click while it launches does nothing. */
@@ -519,7 +575,9 @@ export function endMission(fleetId: string, summary: string, ui?: string) {
   for (const member of mission.members) {
     if (!member.linked || !mission.project) continue;
     const own = terminalOf(nodesStore.getState().nodes[member.nodeId]);
-    void restartIn(member.nodeId, mission.project, member.keptModel ? own?.model : undefined);
+    // A linked chat goes back to the model and mode it had before the mission (`Member.ownChat`).
+    if (own?.engine) void restartIn(member.nodeId, mission.project, member.ownChat?.model, undefined, undefined, member.ownChat?.mode);
+    else void restartIn(member.nodeId, mission.project, member.keptModel ? own?.model : undefined);
   }
   // Its own sub-agents (spawn_agent) stay open, without the night's permission: a later restart asks. So do its Manager's.
   releaseSpawnedPermission(fleetId, mission.permission);
@@ -532,7 +590,7 @@ export function endMission(fleetId: string, summary: string, ui?: string) {
     return;
   }
   // Its scene was never read: the created agents stop, freeing their worktrees (final review H2).
-  for (const member of mission.members) if (!member.linked) stopTerminal(member.nodeId);
+  for (const member of mission.members) if (!member.linked) stopAgent(member.nodeId);
 }
 
 /** The merges under way, by mission worktree: git merges one branch at a time there. */
@@ -710,8 +768,8 @@ async function closeAfterMerge(fleetId: string, nodeId: string, head: string) {
   const family = [nodeId, ...spawnedUnder(nodeId)];
   // Its stop is no crash to tell its Manager of (`./events`), and its card reads its report.
   nodesStore.getState().update(nodeId, { stoppedFinished: true });
-  for (const id of family) stopTerminal(id);
-  await Promise.all(family.map((id) => waitForExit(id)));
+  // Terminals and chats alike: a chat's agent is ended in the engine, its folder free as a terminal's once it exited.
+  await endAgents(family);
   // Read again: the wait may have been long. A mission ended, cleaned up or another since (its slug and project, which
   // name the worktree and branch) leaves them to its own cleanup: this one's names may be another mission's by now.
   const now = missionOf(nodesStore.getState().nodes[fleetId]);
@@ -820,11 +878,9 @@ function teamTerminals(mission: Mission): string[] {
  */
 export async function closeTerminals(fleetId: string, ids: readonly string[]): Promise<void> {
   if (ids.length === 0) return;
-  for (const id of ids) {
-    nodesStore.getState().update(id, { stoppedFinished: true });
-    stopTerminal(id);
-  }
-  await Promise.all(ids.map((id) => waitForExit(id)));
+  for (const id of ids) nodesStore.getState().update(id, { stoppedFinished: true });
+  // A chat's agent is ended in the engine; its node's removal lets its thread go (`closeChat`).
+  await endAgents(ids);
   const workspaceId = nodesStore.getState().nodes[fleetId]?.workspaceId;
   if (workspaceId) removeTeam(fleetId, workspaceId, undefined, ids);
 }
@@ -900,7 +956,8 @@ async function cleanMissionNow(fleetId: string): Promise<MissionCleanup | string
  * it. What the discard leaves in place, or why it failed, goes to the log.
  */
 export function leftBehind(fleetId: string, mission: Mission, made: Member) {
-  stopTerminal(made.nodeId);
+  // A chat's agent ends before its node goes (`endAgents`), a terminal's process is killed: its worktree waits for either.
+  const stopped = endAgents([made.nodeId]);
   markLaunching(made.nodeId, false);
   const workspaceId = nodesStore.getState().nodes[fleetId]?.workspaceId;
   if (workspaceId) removeTeam(fleetId, workspaceId, undefined, [made.nodeId]);
@@ -912,7 +969,7 @@ export function leftBehind(fleetId: string, mission: Mission, made: Member) {
   const project = mission.project;
   // A worktree it took over holds the previous agent's work: it goes with the mission's cleanup, under that agent's name.
   if (!project || made.worktreeOf) return;
-  void waitForExit(made.nodeId)
+  void stopped
     .then(() => missionDiscard(project, [{ slug: made.name, branch: made.branch, path: made.worktree }]))
     .then(({ kept }) => {
       if (kept.length > 0) console.warn(`worktree of ${made.name}, left behind by the mission's end, not discarded`, kept);
@@ -964,13 +1021,14 @@ export async function newMember(fleetId: string, workspaceId: string, mission: M
   let nodeId: string | null = null;
   if (mission.manager && !chosen) {
     // Under its Manager: one more of its sub-agents, in its tree. It arrives on its own, never taking the view nor the keyboard.
-    const payload = agentPayload(teamAgent(fleetId), name, tree.path, payloadModel(preset, model), mission.permission, kit);
+    const payload = await teamPayload(teamAgent(fleetId), name, tree.path, preset, model, mission.permission, kit);
     nodeId = await addTeamMember(workspaceId, mission.manager, payload, task.title, quietly("mission"));
     if (nodeId) reflowTeam(workspaceId, mission.manager);
   } else if (frame) {
     // A queue's or a handover's agent arrives on its own, whenever a seat frees up: it never takes the view nor the keyboard.
-    nodeId = await addTerminal(workspaceId, agentPayload(teamAgent(fleetId), name, tree.path, payloadModel(preset, model), mission.permission, kit), frameCenter(frame), frame.id, quietly("mission"));
+    nodeId = await addTerminal(workspaceId, await teamPayload(teamAgent(fleetId), name, tree.path, preset, model, mission.permission, kit), frameCenter(frame), frame.id, quietly("mission"));
   } else {
+    // A mission run the old way, with no Manager (saved before Managers): its group's staffing opens terminals, as it did.
     const group = await launchGroup(
       { name: `Mission ${mission.name}`, role: "general", agents: [teamAgent(fleetId)] },
       defaultLaunchOptions(),
@@ -1032,8 +1090,10 @@ export function laneFields(task: SubTask): Pick<Member, "lane" | "level"> {
  * (`@/agents/finishedStop`); null when its terminal is stopped otherwise: it would only "not start" a minute later.
  */
 export function takeUp(found: Member, task: SubTask): { to: Member; asleep: boolean } | null {
-  const asleep = wakingUp(found.nodeId) !== undefined || wakeable(found.nodeId);
-  if (!isRunning(found.nodeId) && !asleep) return null;
+  // A chat never sleeps on dummyPlane's side: the engine resumes its agent at its next line. Only a closed one cannot take it.
+  const chat = isChat(found.nodeId);
+  const asleep = !chat && (wakingUp(found.nodeId) !== undefined || wakeable(found.nodeId));
+  if (chat ? isClosedNode(found.nodeId) : !isRunning(found.nodeId) && !asleep) return null;
   const finished = found.report?.status === "termine";
   return {
     asleep,
@@ -1062,7 +1122,7 @@ export function takeUp(found: Member, task: SubTask): { to: Member; asleep: bool
 }
 
 /** A member `takeUp` found asleep starts again on its conversation: once it holds its task, so its start finds it waiting to be typed. */
-export const wakeFor = (nodeId: string): Promise<void> => (wakingUp(nodeId) ?? wakeFinished(nodeId)).then(() => undefined);
+export const wakeFor = (nodeId: string): Promise<void> => (isChat(nodeId) ? Promise.resolve() : (wakingUp(nodeId) ?? wakeFinished(nodeId)).then(() => undefined));
 
 /**
  * `reassign`: to a member who reported, or to a new agent; it gets the previous one's report and branch. A member keeps
@@ -1160,12 +1220,17 @@ export async function reassignTask(fleetId: string, fromNodeId: string, target: 
   if (inPlace) {
     // Its folder is its successor's now: its shell goes, and "Resume all" leaves it stopped (`@/agents/resumable`).
     nodesStore.getState().update(from.nodeId, { stoppedFinished: true });
-    stopTerminal(from.nodeId);
+    stopAgent(from.nodeId);
   }
-  // The previous agent stops: its sub-task is another's now (final review H3).
-  await pauseAgents([from.nodeId]).catch(() => 0);
+  if (isChat(from.nodeId)) {
+    // A chat is stopped in the engine, then told: its line goes in turn with its others, and its queue goes on after it.
+    if (!inPlace) void handAwayChat(fleetId, from, to.name);
+  } else {
+    // The previous agent stops: its sub-task is another's now (final review H3).
+    await pauseAgents([from.nodeId]).catch(() => 0);
+  }
   // One taken over is at its shell at most, being stopped: a line would run there as a command.
-  if (!inPlace && isRunning(from.nodeId)) {
+  if (!isChat(from.nodeId) && !inPlace && isRunning(from.nodeId)) {
     const runner = missionRunner(fleetId);
     void ptySendText(from.nodeId, t().lines.handedAway(from.task, to.name)).then(
       () => talk(runner, from.nodeId),
@@ -1179,6 +1244,23 @@ export async function reassignTask(fleetId: string, fromNodeId: string, target: 
   const handover = handoverText(from, inPlace || (to.shared === true && to.branch === from.branch), sharesWorktree(task.role));
   void assign(fleetId, to, withTicketNote(fleetId, mission, withTeamNote(latest, subTaskText(mission.name ?? "", task, to.branch, handover, setup, note), to), task), restarted);
   return { name: to.name, ...(keptKit ? { keptKit } : {}) };
+}
+
+/**
+ * A chat whose sub-task went to `to` stops its run (`stopChat`, which holds its queue) and hears it, then its queue goes
+ * on with that line first: the terminal's interrupt and typed line, through the chat's line path.
+ */
+async function handAwayChat(fleetId: string, from: Member, to: string): Promise<void> {
+  // Only a run under way is stopped: a queue held with nothing to resume would read as an error in the chat.
+  const working = agentActivityStore.getState().activities[from.nodeId]?.activity === "working";
+  try {
+    if (working) await stopChat(from.nodeId);
+    await chatLine(from.nodeId, t().lines.handedAway(from.task, to), lineIds());
+    talk(missionRunner(fleetId), from.nodeId);
+    if (working) await resumeQueue(from.nodeId);
+  } catch (error) {
+    console.warn(`${from.name} not told its sub-task went to ${to}`, error);
+  }
 }
 
 /** Whether the shared member `member`'s group takes no more work: committed, or its commit under way (`./sharedGroups`). */

@@ -164,15 +164,16 @@ describe("what agents can reach", () => {
       "nodes/terminal/restartByHand.ts",
       "plugins/pluginRestart.ts",
     ]);
-    // A chat asks before the person's own message alone: what an agent hands it says so.
-    expect(using(/\bpersonSendsOn\(/)).toEqual(["engine/chatSession.ts", "engine/undecided.ts"]);
-    for (const file of ["engine/together/lines.ts", "engine/together/spawnChat.ts"]) {
+    // A chat asks before the person's own message alone: what an agent hands it says so. The gate of the Chat view's client
+    // is the person's too: only the page framed in the app reaches it.
+    expect(using(/\bpersonSendsOn\(/)).toEqual(["engine/chatSession.ts", "engine/clientGate.ts", "engine/undecided.ts"]);
+    for (const file of ["autonomy/decider.ts", "engine/together/lines.ts", "engine/together/spawnChat.ts"]) {
       for (const [call] of textOf(file).matchAll(/\bsendChatLine\([^;]*;/g)) expect(call, file).toContain('by: "agent"');
     }
     // Every other sender is the person's press, but a loop, which says that nobody is there.
     expect(using(/\bsendChat\(/)).toEqual(["chat/beside/changes/useChanges.ts", "commands/catalog/current.ts", "engine/chatSession.ts"]);
     // The harness analyst's brief goes at the person's click ("Improve the harness"), after a confirm: their word.
-    expect(using(/\bsendChatLine\(/)).toEqual(["agents/broadcast.ts", "engine/chatSession.ts", "engine/together/lines.ts", "engine/together/spawnChat.ts", "suggestions/analyst.ts"]);
+    expect(using(/\bsendChatLine\(/)).toEqual(["agents/broadcast.ts", "autonomy/decider.ts", "engine/chatSession.ts", "engine/together/lines.ts", "engine/together/spawnChat.ts", "suggestions/analyst.ts"]);
     expect(using(/\bsendToAgents\(/)).toEqual(["agents/broadcast.ts", "kanban/dropOnTerminal.ts", "loops/live.ts", "review/ReviewPanel.tsx"]);
     // `mission/events.ts` has another of this name: an agent's line.
     expect(using(/import \{[^}]*\bsendCommand\b[^}]*\} from "(@\/agents|\.)\/broadcast"/)).toEqual(["agents/CommandInput.tsx", "mission/goalStore.ts"]);

@@ -1101,10 +1101,10 @@ fn what_a_scratch_project_is_held_by() {
         std::fs::write(beside.join(name), serde_json::to_vec_pretty(&made).unwrap()).unwrap();
         // And the files a chat of the engine there would be given.
         let spec = KitSpec {
-            manager: false,
             project: Some(pc.project.clone()),
             choices: None,
             held: HeldIn::of(&whole, &folder),
+            ..KitSpec::default()
         };
         let composed = Composed {
             hold: whole,

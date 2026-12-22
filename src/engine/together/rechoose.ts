@@ -2,19 +2,19 @@
  * After a chat's choices could not be applied, or the person chose again: the chat takes the kit of what its card says
  * now. A chat not launched takes it at its first message; a launched one is moved, at rest, the lines behind.
  */
-import { nodesStore, terminalOf } from "@/store/nodes";
+import { nodesStore, sessionOf } from "@/store/nodes";
 import { moveTo } from "../chatSession";
 import { chatOf, chatStore } from "../chatStore";
 import { chatKit } from "../engine";
 import { engineLink } from "../link";
 import { activeRun, isSettled } from "../reducer";
 import { readThread } from "./asks";
-import { chatChoices, leaveOut, refusalIn, refusals, setRefusal } from "./choices";
+import { chatChoices, kitShapeOf, leaveOut, refusalIn, refusals, setRefusal } from "./choices";
 import { betweenLines, lineUnderWay } from "./lines";
 
 /** False when it could not be done: the chat at work, or its new choices refused too (kept for the chat to say). */
 export async function applyChoices(nodeId: string): Promise<boolean> {
-  const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
+  const payload = sessionOf(nodesStore.getState().nodes[nodeId]);
   const engine = payload?.engine;
   if (!payload || !engine) return false;
   setRefusal(nodeId, null);
@@ -27,7 +27,7 @@ export async function applyChoices(nodeId: string): Promise<boolean> {
       // The engine ends a run whose Claude it changes: asked of it that the chat rests.
       const fresh = await readThread(engine.threadId);
       if (Object.values(fresh.runs).some((run) => !run.held && !isSettled(run.status))) return;
-      const instance = await chatKit(connection, nodeId, payload.cwd, payload.role === "manager", await chatChoices(nodeId, payload));
+      const instance = await chatKit(connection, nodeId, payload.cwd, kitShapeOf(nodeId, payload), await chatChoices(nodeId, payload));
       await moveTo(connection, nodeId, instance);
       moved = true;
     });
@@ -60,7 +60,7 @@ export function applyChoicesAtRest(nodeId: string, apply: (nodeId: string) => Pr
   let trying = false;
   const tryNow = () => {
     if (trying) return;
-    if (!terminalOf(nodesStore.getState().nodes[nodeId])?.engine) return stop();
+    if (!sessionOf(nodesStore.getState().nodes[nodeId])?.engine) return stop();
     if (activeRun(chatOf(nodeId)) !== undefined || lineUnderWay(nodeId)) return;
     trying = true;
     void apply(nodeId)

@@ -3,7 +3,7 @@ import type { AgentBranch } from "@/ipc/mission";
 import type { AgentId, Permission } from "@/ipc/pty";
 import { cutWhole, HALF_CHARACTER } from "@/lib/cut";
 import { agentMessages } from "@/mcp/messages";
-import { storedSessionId } from "@/nodes/types";
+import { readEngineChat, storedSessionId, type ChatMode, type EngineChat } from "@/nodes/types";
 import { budgetTargets, readFlow, type MissionFlow } from "./flow";
 import { readLevel, type Level } from "./router";
 import type { TicketSource } from "./tickets";
@@ -237,6 +237,11 @@ export interface Member {
   model?: string;
   /** A linked agent the router did not route: it ran its own model, and keeps it after the mission (`endMission`). */
   keptModel?: true;
+  /**
+   * A linked chat's model and mode before the mission moved it (`restartIn`): what it goes back to at the mission's end,
+   * as a linked terminal goes back to its CLI's own.
+   */
+  ownChat?: { model: string; mode: ChatMode };
   /** The existing group it joined; it closes alone at the end. */
   group?: string;
   /**
@@ -445,6 +450,8 @@ export interface ManagerSession {
   name: string;
   /** The conversation of its CLI (`TerminalPayload.sessionId`); a mission saved before the one session id kept Claude's and Codex's apart. */
   sessionId?: string;
+  /** A Manager that is a chat: its thread and what it runs on (`TerminalPayload.engine`), to open it again on that conversation. */
+  chat?: EngineChat;
 }
 
 function readManagerSession(raw: unknown): ManagerSession | undefined {
@@ -452,11 +459,13 @@ function readManagerSession(raw: unknown): ManagerSession | undefined {
   const r = raw as Record<string, unknown>;
   if (typeof r.nodeId !== "string" || typeof r.agent !== "string" || typeof r.name !== "string") return undefined;
   const storedSession = storedSessionId(r, r.agent as AgentId);
+  const chat = readEngineChat(r.chat);
   return {
     nodeId: r.nodeId,
     agent: r.agent as AgentId,
     name: r.name,
     ...(storedSession ? { sessionId: storedSession } : {}),
+    ...(chat ? { chat } : {}),
   };
 }
 
@@ -555,6 +564,8 @@ function readMember(raw: unknown): Member | null {
   if (Array.isArray(r.done)) member.done = r.done.filter((title): title is string => typeof title === "string");
   if (typeof r.model === "string" && r.model) member.model = r.model;
   if (r.keptModel === true) member.keptModel = true;
+  const own = r.ownChat as { model?: unknown; mode?: unknown } | undefined;
+  if (own && typeof own.model === "string" && own.model && (own.mode === "asks" || own.mode === "edits" || own.mode === "auto" || own.mode === "plan")) member.ownChat = { model: own.model, mode: own.mode };
   if (typeof r.group === "string") member.group = r.group;
   if (r.shared === true) member.shared = true;
   if (Array.isArray(r.past)) member.past = r.past.map(readPast).filter((p): p is PastTask => p !== null);

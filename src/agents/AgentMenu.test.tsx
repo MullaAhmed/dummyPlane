@@ -310,7 +310,7 @@ it("keeps the command out of the footer's Options and out of the other agents' l
   await type(field("Command to run")!, "npm run dev");
   await act(async () => button("Custom command")!.click());
   await act(async () => button("Options")!.click());
-  expect([...document.body.querySelectorAll("label")].map((l) => l.textContent)).toEqual(["Folder", "Shell", "Title"]);
+  expect([...document.body.querySelectorAll("label")].map((l) => l.textContent)).toEqual(["Folder", "Shell", "Title", "Remote Control", "The next agent opens as a terminal you can reach from the web or your phone"]);
   expect(field("Command to run")).toBeNull();
   expect(button("Launch the custom command")).toBeUndefined();
   expect(document.body.textContent).toContain("For the next launches");
@@ -318,6 +318,20 @@ it("keeps the command out of the footer's Options and out of the other agents' l
   await act(async () => button("Launch options")!.click());
   await act(async () => button("Claude")!.click());
   expect(placing()).toMatchObject({ agent: "claude", options: { title: "API", command: "" } });
+});
+
+it("asks for Remote Control in the Options for one launch: that Claude is a terminal, the next a chat again", async () => {
+  await openMenu();
+  await act(async () => button("Options")!.click());
+  const remote = document.body.querySelector<HTMLButtonElement>("[data-launch-remote]")!;
+  await act(async () => remote.click());
+  await act(async () => button("Launch options")!.click());
+  await act(async () => button("Claude")!.click());
+  expect(placing()).toMatchObject({ agent: "claude", options: { remoteControl: true } });
+  await act(async () => uiStore.getState().setPlacing(null));
+  await openMenu();
+  await act(async () => button("Claude")!.click());
+  expect(placing()).not.toMatchObject({ options: { remoteControl: true } });
 });
 
 it("pulls an Ollama model from its picker, the menu closing on the terminal", async () => {

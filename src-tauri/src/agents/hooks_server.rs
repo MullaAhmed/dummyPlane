@@ -23,6 +23,7 @@ use super::delete_guard;
 use super::engine_tools;
 use super::forked_skills::{self, Fork, SKILL_TOOL};
 use super::heard_calls;
+use super::mailbox;
 use super::mcp;
 use super::mode_gate::{self, Held};
 use super::subagents::SubagentHook;
@@ -156,6 +157,8 @@ pub trait HookSink: Send + Sync + 'static {
     fn heard(&self, _node_id: &str, _status_line: bool) {}
     /// A Gemini turn ended: the file its conversation is kept in (`transcript_path`), to read what it has used.
     fn gemini_turn(&self, _node_id: &str, _transcript: Option<&str>, _session: Option<&str>) {}
+    /// A chat's hook handed it the letters `ids` other agents had left for it (`mailbox`).
+    fn handed(&self, _node_id: &str, _ids: Vec<String>) {}
 }
 
 /// The header that carries the token for callers given it through a curl
@@ -171,6 +174,8 @@ pub const CHAT_HEADER: &str = "X-dummyPlane-Chat";
 pub struct HookServer {
     pub port: u16,
     pub token: String,
+    /// The chat each Claude session's calls said they were, as the server learned it.
+    pub sessions: Arc<ChatSessions>,
 }
 
 impl HookServer {
@@ -237,6 +242,7 @@ pub fn start(sink: impl HookSink) -> std::io::Result<HookServer> {
     let expected: Arc<str> = token.as_str().into();
     let sink = Arc::new(sink);
     let sessions = Arc::new(ChatSessions::default());
+    let shared = Arc::clone(&sessions);
     std::thread::spawn(move || {
         let answer = move |request: Request| {
             if request
@@ -261,7 +267,11 @@ pub fn start(sink: impl HookSink) -> std::io::Result<HookServer> {
         };
         serve_for_good(server, port, |_| heard_calls::listening(), answer);
     });
-    Ok(HookServer { port, token })
+    Ok(HookServer {
+        port,
+        token,
+        sessions: shared,
+    })
 }
 
 /// Answers `server`'s requests for the run of the app; `opened` is told of each server that does. tiny_http ends its
@@ -802,9 +812,18 @@ fn status_line_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> u1
 /// one's folder and mode. So the first name stays. The calls that write are heard, which gives a session its name before it
 /// can change it. Claude's own sub-agents are heard under the session that started them.
 #[derive(Default)]
-struct ChatSessions(Mutex<HashMap<String, String>>);
+pub struct ChatSessions(Mutex<HashMap<String, String>>);
 
 impl ChatSessions {
+    /// The chat whose calls came from `session` first, if one did: what `chat_of` holds it to.
+    pub fn chat(&self, session: &str) -> Option<String> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(session)
+            .cloned()
+    }
+
     /// The chat a call of `session` is, which says it is `said`.
     fn chat_of(&self, session: Option<&str>, said: Option<String>) -> Option<String> {
         let said = said.filter(|chat| !chat.is_empty());
@@ -886,6 +905,8 @@ fn chat_guard_of(
     ) {
         heard_calls::asked(call);
     }
+    // Where its session writes: a call of a tool it does not have is answered there alone (`heard_calls`).
+    heard_calls::transcript(json["transcript_path"].as_str());
     let home = chat.as_deref().and_then(|chat| sink.chat_home(chat));
     let ran = matches!(
         json["hook_event_name"].as_str(),
@@ -893,6 +914,16 @@ fn chat_guard_of(
     );
     let unknown = home.is_none() && !ran;
     let works = home.clone().filter(|_| !ran);
+    // After any call but the browser's, which its judge reads, the hook only hands over what other agents left.
+    if ran && !browser_guard::reads(&json) {
+        return match home
+            .as_ref()
+            .and_then(|(node, _)| letters_for(sink, node, &json))
+        {
+            Some(answer) => (200, Some(answer)),
+            None => (204, None),
+        };
+    }
     let decision = if browser_guard::reads(&json) {
         let folder = home.as_ref().map(|(_, folder)| folder.as_path());
         browser_guard::hook(chat.as_deref(), folder, &json, cut)
@@ -934,6 +965,21 @@ fn chat_guard_of(
             (204, None)
         }
     }
+}
+
+/// What other agents left for chat `node`, handed over as context after a call of its own that ran (`mailbox`). None
+/// after a failed call, or one of a built-in sub-agent's, whose context is not the chat's: the letters wait for the next.
+fn letters_for(sink: &dyn HookSink, node: &str, json: &Value) -> Option<Value> {
+    let subagent = json["agent_id"].as_str().is_some_and(|id| !id.is_empty());
+    if json["hook_event_name"] != "PostToolUse" || subagent {
+        return None;
+    }
+    let letters = mailbox::take(node);
+    let context = mailbox::context_of(&letters)?;
+    sink.handed(node, letters.into_iter().map(|letter| letter.id).collect());
+    Some(
+        json!({ "hookSpecificOutput": { "hookEventName": "PostToolUse", "additionalContext": context } }),
+    )
 }
 
 /// Tells the sink what a call let through says of where its agent works. A call is answered whatever becomes of it: a
@@ -2549,6 +2595,52 @@ mod tests {
         assert_eq!(status("thread-a"), 204);
     }
 
+    #[test]
+    fn a_chat_is_handed_what_other_agents_left_after_a_call_of_its_own_that_ran() {
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        sink.chats.bind("mail-n1", "thread-mail", "/work/proj");
+        let server = start(Arc::clone(&sink)).unwrap();
+        let url = server.chat_guard_url();
+        let path = url.split_once(&format!(":{}", server.port)).unwrap().1;
+        let after = |event: &str, agent: &str| {
+            let body = json!({ "hook_event_name": event, "agent_id": agent, "tool_name": "Bash", "tool_input": { "command": "ls" }, "tool_response": {} }).to_string();
+            let (status, body) = exchange(
+                server.port,
+                "POST",
+                path,
+                &[(CHAT_HEADER, "thread-mail")],
+                body.as_bytes(),
+            );
+            (
+                status,
+                serde_json::from_str::<Value>(&body).unwrap_or(Value::Null),
+            )
+        };
+        let letter = |id: &str| mailbox::Letter {
+            id: id.into(),
+            text: format!("[dummyPlane] Message from Robin: {id}"),
+        };
+        // Nothing left: the call is let be.
+        assert_eq!(after("PostToolUse", "").0, 204);
+        mailbox::post("mail-n1", letter("one"));
+        // A failed call, or a built-in sub-agent's, leaves the letter where it is.
+        assert_eq!(after("PostToolUseFailure", "").0, 204);
+        assert_eq!(after("PostToolUse", "agent-7").0, 204);
+        let (status, json) = after("PostToolUse", "");
+        assert_eq!(status, 200);
+        assert_eq!(json["hookSpecificOutput"]["hookEventName"], "PostToolUse");
+        let context = json["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap();
+        assert!(
+            context.contains("not from the user") && context.ends_with("Message from Robin: one")
+        );
+        // Handed once.
+        assert_eq!(after("PostToolUse", "").0, 204);
+        assert!(mailbox::take("mail-n1").is_empty());
+    }
+
     /// Claude takes a variable of the project's settings up while it runs, the one that names its chat too.
     #[test]
     fn a_session_stays_the_chat_it_was_first_heard_as() {
@@ -2641,7 +2733,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         sink.chats.bind("n1", "live", &dir.path().to_string_lossy());
         let settings = dir.path().join("settings.json");
-        let kit = chat_kit::settings(&server.chat_guard_url(), false, None);
+        let kit = chat_kit::settings(&server.chat_guard_url(), chat_kit::KitRole::Agent, None);
         std::fs::write(&settings, kit.to_string()).unwrap();
         let claude = std::env::var_os("DUMMYPLANE_CLAUDE_EXE").unwrap_or_else(|| "claude".into());
         let written = |name: &str| {

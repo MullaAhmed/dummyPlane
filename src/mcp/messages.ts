@@ -830,6 +830,16 @@ export const agentMessages = defineMessages({
       fromFleet: (from: string, text: string) => `Message from ${from} (the Fleet you are wired to; answer with message_agent only if it calls for an answer): ${text}`,
       sent: (name: string) => `Sent to ${name}. An answer, if any, will be typed into your terminal: carry on, do not wait for it.`,
       held: (name: string) => `${name} is waiting for the user's answer to a dialog: your message is typed as soon as it is answered.`,
+      // A chat at work, or one whose turn was stopped (`@/engine/together/mailbox`).
+      handed: (name: string) =>
+        `${name} was at work: it got your message after its last step, its work not stopped. An answer, if any, will be typed into your terminal: carry on, do not wait for it.`,
+      onItsWay: (name: string) =>
+        `${name} is at work: dummyPlane hands it your message after its current step, without stopping it. Do not send it again. An answer, if any, will be typed into your terminal: carry on, do not wait for it.`,
+      stoppedHeld: (name: string) =>
+        `${name}'s turn was stopped (by the user, or by dummyPlane): your message is held, not delivered, until the user lets it go on. Do not send it again.`,
+      /** Told later to the sender of a message that waited for a chat's next step, when its turn was stopped first. */
+      heldLater: (name: string) =>
+        `${name}'s turn was stopped before it read your message: the message is held, not delivered, until the user lets ${name} go on. Do not send it again.`,
       // An agent asleep, stopped by dummyPlane to free memory (`@/agents/finishedStop`, `@/agents/idleStop`): woken for the message.
       waking: (name: string) =>
         `${name} was asleep (its session stopped to free memory): it starts again on its own conversation, and your message is typed once its session is ready. An answer, if any, will be typed into your terminal: carry on, do not wait for it.`,

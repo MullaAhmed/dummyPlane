@@ -4,6 +4,14 @@ import { defineMessages, plural } from "@/i18n";
 /** The texts of the chat's screens (src/chat): the conversation, the message field, what waits, the engine's states. */
 export const chatMessages = defineMessages({
   conversation: (name: string) => `Conversation with ${name}`,
+  /** An agent that runs in a terminal, opened from the list (`./TerminalAgentView.tsx`). */
+  terminalAgent: {
+    runs: "Runs in a terminal on the canvas",
+    asChat: "Open as a chat",
+    showOnCanvas: "Show on canvas",
+    busy: "It is being opened as a chat",
+    failed: (name: string) => `${name} stays a terminal`,
+  },
   empty: "Ask for anything",
   /** Under "Ask for anything", by the mode it works in (\`ModeChoice\`): what it does unasked. */
   emptyHint: {
@@ -49,7 +57,16 @@ export const chatMessages = defineMessages({
     opened: (count: number) => `opened ${plural(count, "page", "pages")}`,
     other: (count: number) => `used ${plural(count, "tool", "tools")}`,
     failed: (count: number) => `${count} failed`,
-    earlier: (count: number) => `Show ${plural(count, "earlier step", "earlier steps")}`,
+  },
+  /** Beside the name of the agent that sent a message; `app` is dummyPlane's own line, told to a screen reader. */
+  sender: {
+    message: "sent a message",
+    task: "gave this task",
+    report: (status: string) => `reported: ${status}`,
+    status: { done: "done", failed: "failed", blocked: "blocked" },
+    app: "From dummyPlane",
+    all: "Show all",
+    less: "Show less",
   },
   agents: { label: "Sub-agents", running: "Working", done: "Done", failed: "Failed", untitled: "Sub-agent" },
   changed: (files: number) => `${plural(files, "file", "files")} changed`,

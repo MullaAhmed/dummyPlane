@@ -33,8 +33,14 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The footer's "Options": folder, shell and title of the next launches. */
-export const LaunchOptions: Story = {};
+/** The footer's "Options": folder, shell and title of the next launches, and Remote Control for the next Claude. */
+export const LaunchOptions: Story = { args: { showRemote: true }, parameters: { docs: { story: { height: "480px" } } } };
+
+/** Remote Control asked for: the next Claude opens as a terminal, then the switch is off again. */
+export const RemoteControlOn: Story = {
+  args: { showRemote: true, value: { cwd: EXAMPLE_FOLDER, shell: "powershell", title: "", command: "", remoteControl: true } },
+  parameters: { docs: { story: { height: "480px" } } },
+};
 
 /** A Custom terminal: its command comes first. */
 export const CustomCommand: Story = {

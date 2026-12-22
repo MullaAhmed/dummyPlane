@@ -1,6 +1,6 @@
 import { createStore } from "zustand";
 import { engineStart } from "@/ipc/engine";
-import { nodesStore, terminalOf } from "@/store/nodes";
+import { nodesStore, sessionOf } from "@/store/nodes";
 import { approvalLine, forgetChat, reflectChat, type ChatAgentState } from "./agentState";
 import { chatStore } from "./chatStore";
 import { sameFolder } from "./engine";
@@ -60,7 +60,7 @@ function speaksForItself(nodeId: string): boolean {
 /** The chats of the canvas: each node's thread. */
 function chatsHere(): [nodeId: string, threadId: string][] {
   return Object.entries(nodesStore.getState().nodes).flatMap(([id, record]) => {
-    const threadId = terminalOf(record)?.engine?.threadId;
+    const threadId = sessionOf(record)?.engine?.threadId;
     return threadId ? [[id, threadId] as [string, string]] : [];
   });
 }

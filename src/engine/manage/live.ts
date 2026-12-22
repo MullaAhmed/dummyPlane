@@ -5,6 +5,7 @@ import { engineLink } from "../link";
 import { engineMessages } from "../messages";
 import { shellStore } from "../roster";
 import { gatingChanges, heldImport } from "../imports";
+import { inTerminalView } from "../nodes";
 import { threadCommand } from "../threadCommand";
 import type { Command } from "./change";
 import { createChanges, searchMessages } from "./changes";
@@ -43,6 +44,8 @@ async function send(threadId: string, command: Command) {
   // Read before the engine answers: by then the list may have dropped it.
   const row = shellStore.getState().shell.records[threadId] ?? archive.getState().rows[threadId] ?? shellStore.getState().shell.archived[threadId];
   if (heldImport(threadId, row) && !ON_HELD.has(command.type)) throw new Error(messages(engineMessages).carry.why.held);
+  // In terminal view its CLI holds the session: the list does nothing to the thread until it is back in chat view.
+  if (inTerminalView(threadId)) throw new Error(messages(engineMessages).terminal.why.inTerminal);
   await threadCommand(threadId, command);
   const rows = { ...archive.getState().rows };
   if (command.type === "thread.delete") delete rows[threadId];

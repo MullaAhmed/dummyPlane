@@ -363,8 +363,8 @@ async function extrasAcross(parent: TerminalPayload, agent: AgentId, asked: Suba
 
 /**
  * Whether a sub-agent of `parentId` works for a mission: its spawn chain reaches a Fleet, a mission's Manager or a team
- * member. Such a one stays a terminal until missions run chats: its night's permission is taken back from terminals, and
- * its scratch folder and its rules (no git push) reach a terminal's launch only (PLAN.md, steps 5 and 6).
+ * member. Such a one keeps its permission as a chat too: its kit refuses git push under it (`kitShapeOf`), and the
+ * mission's end takes it back (`releaseSpawnedPermission`), as from a terminal.
  */
 export function underMission(parentId: string): boolean {
   const nodes = nodesStore.getState().nodes;
@@ -574,7 +574,8 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   const routed: SpawnModel = presetModel ? { agent: child.agent } : spawnModel(parentId, child.agent, { model, level }, { fixed: Boolean(preset), canRun: canRunHere, listed: listedIn(parent.cwd) });
   if (routed.needsLevel) return refuse(t().levelNotModel(routed.needsLevel, ladderText("claude")));
   const across = routed.agent !== child.agent;
-  const boss = terminalOf(record)?.engine;
+  // A chat in terminal view is its chat's agent: its sub-agents are held to its chat's mode, as in chat view.
+  const boss = terminalOf(record)?.engine ?? terminalOf(record)?.chatAside;
   // Another CLI has no plan mode to be held to: a chat that only plans would act through it.
   const plansOnly = () => Boolean(boss) && routed.agent !== "claude" && ceilingOf(parentId) === "plan";
   if (plansOnly()) return refuse(t().chatPlanElsewhere(AGENTS[routed.agent].label));
@@ -630,13 +631,16 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   // Named but declared by nobody: the call goes through and says the link was not made.
   const stepNote = !carried && typeof args.step === "string" && args.step.trim() ? t().stepUnknown(args.step.trim()) : "";
   if (routed.model) payload.model = routed.model;
-  // Every Claude sub-agent is a chat (the user, 2026-12-21): a chat's, held to its mode; a terminal's, to what that one
-  // runs under. One a level sent to another CLI opens that CLI's terminal; one for a mission, or on another account than
-  // the default, stays a terminal for now (`underMission`, `@/engine/launchChat`).
-  const asChat = routed.agent === "claude" && (Boolean(boss) || (!underMission(parentId) && launchesChat("claude", payload)));
+  // Every Claude sub-agent is a chat (the user, 2026-12-21), a mission's too: a chat's, held to its mode; a terminal's, to
+  // what that one runs under. One a level sent to another CLI opens that CLI's terminal; one on another account than the
+  // default stays a terminal for now (`@/engine/launchChat`).
+  const asChat = routed.agent === "claude" && (Boolean(boss) || launchesChat("claude", payload));
   // Under a terminal, a preset's own permission wins over its parent's, as for a terminal child (the user's decision);
   // under a chat, the child is never looser than the chat (`chatChild`).
   const chat = asChat ? chatChild(payload, boss ? ceilingOf(parentId) : modeUnder(preset?.permission ?? inherited), routed.model ?? presetModel ?? ownModel, preset) : undefined;
+  // Working for a mission, a chat keeps the permission a terminal would have run under: its kit then refuses git push.
+  const missionPermission = chat ? (inherited ?? preset?.permission) : undefined;
+  if (missionPermission && underMission(parentId)) payload.permission = missionPermission;
   // A terminal opened under a chat does no more unasked than the chat may, whatever its preset or its parent's gives it.
   const most = chat ? undefined : mostUnderChat(parent, ceilingOf(parentId));
   const held = most && holdUnderChat(payload, most, preset?.permission ?? inherited);

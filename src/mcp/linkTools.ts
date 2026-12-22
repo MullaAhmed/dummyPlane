@@ -13,6 +13,8 @@ import { oneLine, sameName } from "@/mission/mission";
 import { fleetNameOf } from "@/mission/manager";
 import { agentState, canvasKnown, linkedTeamAgents, missionOf, missionPeers } from "@/mission/store";
 import { agentScreen, onScreen } from "@/engine/together/screen";
+import type { LineOutcome } from "@/engine/together/lines";
+import { isEngineNode } from "@/engine/nodes";
 import { MAX_STORED_TASK, type TerminalPayload } from "@/nodes/types";
 import { agentActivityStore } from "@/store/agentActivity";
 import { endName } from "@/agents/elsewhere/link";
@@ -212,7 +214,7 @@ function newWork(nodeId: string, peerId: string, text: string, rawTitle: unknown
   return { task: cutWhole(text, MAX_STORED_TASK), ...(title ? { title, staleTitle: undefined } : { staleTitle: true }) };
 }
 
-function messageLinked(nodeId: string, args: Record<string, unknown>): ToolResult {
+function messageLinked(nodeId: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult> {
   const l = t().links;
   const peer = linkedNamed(nodeId, args.agent);
   if (typeof peer === "string") {
@@ -260,10 +262,14 @@ function messageLinked(nodeId: string, args: Record<string, unknown>): ToolResul
       ? undefined
       : (carryNamed(nodeId, peer.nodeId) ?? (work && reported ? reopenCards(nodeId, peer.nodeId, reported.status, work.title !== undefined) : undefined));
   const answered = (answer: string) => said([answer, cards?.note].filter(Boolean).join(" "));
+  /** What became of the message in a chat, told by its line (`chatLine`). */
+  let became: Promise<LineOutcome | undefined> = Promise.resolve(undefined);
   const send = () => {
     // A Manager answers its team with write: it has no message_agent.
     const line = isManagerNode(peer.nodeId) ? l.toManager : isFleet(nodeId) ? l.fromFleet : l.message;
-    notify(peer.nodeId, line(nameOf(nodeId), card ? `${text}${messages(editMessages).carry.withMessage(card.title)}` : text));
+    const words = line(nameOf(nodeId), card ? `${text}${messages(editMessages).carry.withMessage(card.title)}` : text);
+    if (isEngineNode(peer.nodeId)) became = new Promise((resolve) => notify(peer.nodeId, words, resolve));
+    else notify(peer.nodeId, words);
     // Its Claude session, named after its title at its launch (`-n`), takes the new one: the name other sessions see.
     // After the message, in line with it: whatever the command leaves on screen can never swallow the work itself,
     // and `/rename` runs at once even while Claude works on it.
@@ -286,8 +292,22 @@ function messageLinked(nodeId: string, args: Record<string, unknown>): ToolResul
   // The message draws its wire when none joins them yet, and the light runs along it from the sender.
   talk(nodeId, peer.nodeId);
   const waiting = agentActivityStore.getState().activities[peer.nodeId]?.activity === "waiting";
-  return answered(waiting ? l.held(peer.name) : l.sent(peer.name));
+  if (waiting) return answered(l.held(peer.name));
+  if (!isEngineNode(peer.nodeId)) return answered(l.sent(peer.name));
+  // A chat's answer says truly what became of the message, as far as a few seconds tell.
+  const late = new Promise<undefined>((resolve) => setTimeout(resolve, TOLD_WITHIN_MS, undefined));
+  return Promise.race([became, late]).then((outcome) => {
+    if (outcome === "handed") return answered(l.handed(peer.name));
+    if (outcome === "held") return answered(l.stoppedHeld(peer.name));
+    if (outcome === "sent") return answered(l.sent(peer.name));
+    // Still waiting for its step: if its turn is stopped first, the sender hears it then.
+    void became.then((later) => later === "held" && notify(nodeId, l.heldLater(peer.name)));
+    return answered(l.onItsWay(peer.name));
+  });
 }
+
+/** How long message_agent waits to say what became of a message to a chat. */
+export const TOLD_WITHIN_MS = 5000;
 
 function readLinked(nodeId: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult> {
   const peer = linkedNamed(nodeId, args.agent);

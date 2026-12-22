@@ -90,8 +90,9 @@ describe("what a chat draws again", () => {
   it("is the steps' own row for a step that ends, the failed one counted", async () => {
     const [id] = await canvas();
     const drawn = await tell(id, step(11, 2, { output: "", exitCode: 1 }));
-    expect(rowsOf(drawn)).toEqual({ WorkRow: 1, StepRow: 1 });
-    expect(host.querySelector("[data-failed]")?.textContent).toContain("echo 2");
+    expect(rowsOf(drawn)).toEqual({ WorkRow: 1 });
+    // Over, it folds with the others: the line says one failed.
+    expect([...host.querySelectorAll("[data-work]")].map((row) => row.textContent).join("\n")).toContain("1 failed");
   });
 
   it("is none of the conversation for a letter typed in the field", async () => {

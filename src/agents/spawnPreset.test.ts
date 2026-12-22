@@ -311,8 +311,9 @@ describe("a preset's permission and its spawner's", () => {
     const result = await spawn({ preset: "Careful" }, "fleet");
     expect(result.isError).toBeUndefined();
     const payload = vi.mocked(addTerminal).mock.calls[1][1];
-    expect(payload).not.toHaveProperty("permission");
-    expect(buildSpawnSpec(payload, "new", preset("Careful", { permission: "ask", id: payload.presetId })).claude?.permission).toBe("ask");
+    // A chat: it asks as its preset says; it keeps the night's permission for its kit's no-push rule, which the night's end takes back.
+    expect(payload.engine?.mode).toBe("asks");
+    expect(payload.permission).toBe("work");
   });
 
   it("is the Sub-agent default's, the same as a preset named", async () => {
@@ -359,8 +360,8 @@ describe("what a sub-agent inherits is its parent's effective permission", () =>
     repoHas([REVIEWER]);
     await addFleet("claude", night("work"));
     await spawn({ preset: "Frontend reviewer" }, "fleet");
-    // The child holds no permission of its own: the launch reads the preset's.
-    expect(vi.mocked(addTerminal).mock.calls[0][1]).not.toHaveProperty("permission");
+    // A chat in its preset's mode, which keeps the night's permission: its kit refuses git push under it.
+    expect(vi.mocked(addTerminal).mock.calls[0][1]).toMatchObject({ permission: "work", engine: { mode: "auto" } });
     const result = await plain("child1");
     expect(result.isError).toBeUndefined();
     expect(launched(1)).toBe("work");

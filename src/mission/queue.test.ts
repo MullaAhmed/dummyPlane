@@ -62,6 +62,9 @@ vi.mock("@/agents/terminals", () => ({ addTerminal: vi.fn(), removeNodes: vi.fn(
 vi.mock("@/agents/broadcast", () => ({ pauseAgents: vi.fn(() => Promise.resolve(1)) }));
 vi.mock("@/canvas/arrive", () => ({ showNode: vi.fn() }));
 vi.mock("./ready", () => ({ whenReady: vi.fn(() => Promise.resolve(true)) }));
+// This suite holds the terminal path, which a mission saved before missions ran chats keeps: its new agents are terminals
+// here. A team of chats, and a mixed one, are `./chats.test.ts`'s.
+vi.mock("./chats", async (importOriginal) => ({ ...(await importOriginal<typeof import("./chats")>()), opensChat: vi.fn(() => false) }));
 vi.mock("./events", () => ({ notify: vi.fn() }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { warning: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() }) }));
 // The board and its Manager are scene work (`./manager.test.ts`): a go-ahead here gets board b1 and Manager m1.
@@ -1640,7 +1643,8 @@ describe("a queued task's agent preset", () => {
     expect(missionNow().queue).toEqual([expect.objectContaining({ title: "API", preset: planned(FRONTEND) }), expect.not.objectContaining({ preset: expect.anything() })]);
     await afterReport("chef", "batman");
     expect(opened()).toMatchObject({ presetId: FRONTEND.id });
-    expect(created()).toEqual([expect.objectContaining({ task: "API" })]);
+    // Its start may go on past the report's handling (a merge's own fill): the first agent made takes the preset's task.
+    await vi.waitFor(() => expect(created()[0]).toMatchObject({ task: "API" }));
   });
 });
 

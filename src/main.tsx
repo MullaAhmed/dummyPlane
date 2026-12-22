@@ -11,6 +11,7 @@ import { installPageZoomGuard } from "./app/pageZoom";
 import { trackTerminalFocus } from "./canvas/keyboardFocus";
 import { installShortcuts } from "./commands/dispatch";
 import { installRadial } from "./radial/install";
+import { installChatWork } from "./nodes/terminal/chatWork";
 import { installMinimizing } from "./nodes/terminal/minimize";
 import "./index.css";
 
@@ -24,6 +25,7 @@ installShortcuts(window);
 trackTerminalFocus(document);
 installRadial(window);
 installMinimizing();
+installChatWork();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

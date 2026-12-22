@@ -108,6 +108,25 @@ export const Queued: Story = {
 /** Stopped with a message waiting: nothing moves until it is resumed. */
 export const OnHold: Story = { args: { chat: { rows: FINISHED.slice(0, 3), phase: "interrupted", queued: [{ runId: "q1", messageId: "m1", text: "Keep the old ?redirect= links working too", held: true }] } } };
 /** A plan, sub-agents, a request that was answered, and a line of the engine's own. */
+const BATMAN = "[dummyPlane] Message from Batman (a linked agent; answer with message_agent only if it calls for an answer): ";
+/** Who wrote what: the person at the right, other agents under their names, dummyPlane's own lines quiet. */
+export const FromAgents: Story = {
+  args: {
+    chat: {
+      rows: [
+        ask("t1", "[dummyPlane · sub-agent of Batman] Make the sign-in page keep the page you came from.\n\n1. Read the guard.\n2. Encode the return path.\n3. Add a test for each case.\n4. Run the suite.\n5. Commit with the files named.\n6. Report.", { by: "agent" }),
+        ...WORKING.slice(1),
+        ask("t2", `${BATMAN}The mobile page has the same fault: fix it in the same commit.`, { by: "agent" }),
+        ask("t3", "[dummyPlane] Joker reported (failed): the tests of the export do not pass on Windows", { by: "agent" }),
+        ask("t4", "[dummyPlane] You have worked 28 min since you last changed your board.", { by: "agent" }),
+        ask("t5", "Keep the old links working too"),
+      ],
+      phase: "running",
+      queued: [{ runId: "q1", messageId: "m1", text: `${BATMAN}Stop after the tests`, by: "agent", held: false }, { runId: "q2", messageId: "m2", text: "And the footer", held: false }],
+    },
+  },
+};
+
 export const EveryRow: Story = { args: { chat: { rows: EVERYTHING, phase: "running" } } };
 /** Nothing said yet. */
 export const Empty: Story = { args: { chat: { rows: [] } } };

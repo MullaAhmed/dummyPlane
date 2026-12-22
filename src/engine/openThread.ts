@@ -6,6 +6,7 @@ import { messages } from "@/i18n";
 import { engineMessages } from "./messages";
 import { placeChatOf } from "./placeChat";
 import { heldImport } from "./imports";
+import { threadOfPayload } from "./nodes";
 import type { Raw } from "./reducer";
 import { shellStore } from "./roster";
 
@@ -23,7 +24,8 @@ export async function cardOfThread(threadId: string): Promise<ChatCard | null> {
   const canvases = workspacesStore.getState().workspaces.filter(isCanvas);
   await Promise.all(canvases.map((workspace) => loadScene(workspace.id)));
   const { nodes, isClosed } = nodesStore.getState();
-  const found = Object.entries(nodes).find(([id, node]) => node.kind === "terminal" && node.payload.engine?.threadId === threadId && !isClosed(id));
+  // A chat in terminal view too: its thread is its card's, never a second one's.
+  const found = Object.entries(nodes).find(([id, node]) => node.kind === "terminal" && threadOfPayload(node.payload) === threadId && !isClosed(id));
   return found ? { nodeId: found[0], workspaceId: found[1].workspaceId } : null;
 }
 

@@ -121,8 +121,8 @@ export function menuDef(id: MenuId): MenuDef {
         kind: "list",
         ...none,
         sections: [
-          { id: "node", keys: ["terminal.review", "terminal.minimize", "terminal.duplicate", "terminal.note", "terminal.copyLink", "terminal.leaveGroup"] },
-          { id: "restart", keys: ["terminal.restart", "terminal.continueAsChat", "router.follow"] },
+          { id: "node", keys: ["terminal.review", "terminal.minimize", "terminal.duplicate", "terminal.note", "terminal.copyLink", "terminal.copyDummyPlaneLink", "terminal.leaveGroup"] },
+          { id: "restart", keys: ["terminal.restart", "terminal.continueAsChat", "terminal.terminalView", "terminal.terminalViewRemote", "router.follow"] },
           { id: "model", keys: ["terminal.model"] },
           { id: "danger", keys: ["terminal.stop"] },
         ],

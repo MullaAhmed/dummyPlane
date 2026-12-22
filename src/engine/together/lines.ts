@@ -1,13 +1,17 @@
 /**
  * The lines dummyPlane hands a chat (a linked agent's message, a sub-agent's report): one after another, in the order
- * given. None of them answers or declines what the chat waits on: the engine queues a message behind the work under way. Each is
- * marked an agent's, not the person's word: what they held with Stop stays held.
+ * given. None of them answers or declines what the chat waits on, nor stops its work: a chat at work is handed them by
+ * its hook after its next tool call (`./mailbox.ts`), one at rest gets them as messages. Each is marked an agent's, not
+ * the person's word: what they held with Stop stays held.
  */
-import { nodesStore, terminalOf } from "@/store/nodes";
+import { nodesStore, sessionOf } from "@/store/nodes";
 import { dropKit, kitReady, sendChatLine } from "../chatSession";
 import { chatOf, chatStore } from "../chatStore";
 import { engineLink } from "../link";
 import { threadCommand } from "../threadCommand";
+import { atWork, hasLetters, leave, settleLetters, type LineOutcome } from "./mailbox";
+
+export type { LineOutcome } from "./mailbox";
 
 /**
  * A line's own ids, kept for its next try: the engine takes one message of one id once. It also goes on refusing a
@@ -26,7 +30,7 @@ const tails = new Map<string, Promise<void>>();
 async function hand(nodeId: string, text: string, ids: LineIds): Promise<void> {
   const { connection } = engineLink;
   try {
-    await give(nodeId, text, ids);
+    await dispatchLine(nodeId, text, ids);
   } catch (error) {
     // Cut with the connection, it may have arrived: the same command asks again, and is taken once.
     if (!connection?.closed) ids.commandId = crypto.randomUUID();
@@ -34,8 +38,8 @@ async function hand(nodeId: string, text: string, ids: LineIds): Promise<void> {
   }
 }
 
-async function give(nodeId: string, text: string, { messageId, commandId }: LineIds): Promise<void> {
-  const threadId = terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.threadId;
+async function dispatchLine(nodeId: string, text: string, { messageId, commandId }: LineIds): Promise<void> {
+  const threadId = sessionOf(nodesStore.getState().nodes[nodeId])?.engine?.threadId;
   // A chat that can talk and has its thread takes the line under these ids. Else it is opened first, or launched.
   if (threadId && chatStore.getState().links[nodeId]?.state === "ready" && chatOf(nodeId).launched) {
     await kitReady(nodeId);
@@ -48,6 +52,20 @@ async function give(nodeId: string, text: string, { messageId, commandId }: Line
     return;
   }
   await sendChatLine(nodeId, text, { by: "agent", ids: { messageId, commandId } });
+}
+
+/** What became of a line, wrapped: a promise in a promise would be waited for at once. */
+interface Given {
+  outcome: Promise<LineOutcome>;
+}
+
+async function give(nodeId: string, text: string, ids: LineIds): Promise<Given> {
+  // At work, it waits for the chat's next step; the engine's queue would hold it to the turn's end.
+  if (chatOf(nodeId).launched && atWork(chatStore.getState().chats[nodeId])) return leave(nodeId, ids.messageId, text, () => hand(nodeId, text, ids));
+  // What waited before it goes first.
+  if (hasLetters(nodeId)) await settleLetters(nodeId);
+  await hand(nodeId, text, ids);
+  return { outcome: Promise.resolve("sent") };
 }
 
 function last(nodeId: string, tail: Promise<void>) {
@@ -68,11 +86,17 @@ export function betweenLines(nodeId: string, task: () => Promise<void>): Promise
   return done;
 }
 
-/** Rejects when the line did not reach the engine, as do those waiting behind it: kept and sent again, in order. */
-export function chatLine(nodeId: string, text: string, ids: LineIds): Promise<void> {
-  // With none under way, it goes at once.
+/**
+ * Resolves with what became of the line: handed to the chat at work after its step, sent to it at rest, or held, its
+ * turn stopped. Rejects when it did not reach the engine, as do those waiting behind it: kept and sent again, in order.
+ */
+export function chatLine(nodeId: string, text: string, ids: LineIds): Promise<LineOutcome> {
+  // With none under way, it goes at once; one left in the mailbox does not hold the next back.
   const before = tails.get(nodeId);
-  const sent = before ? before.then(() => hand(nodeId, text, ids)) : hand(nodeId, text, ids);
-  last(nodeId, sent);
-  return sent;
+  const given = before ? before.then(() => give(nodeId, text, ids)) : give(nodeId, text, ids);
+  last(
+    nodeId,
+    given.then(() => undefined),
+  );
+  return given.then((one) => one.outcome);
 }

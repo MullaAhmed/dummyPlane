@@ -14,6 +14,12 @@ export type ClaudeMode = "new" | "resume" | "continue";
 export type Permission = "ask" | "edits" | "work";
 
 /**
+ * What a Claude launch may name: a permission, or a chat's own auto or plan mode, for a chat in terminal view only
+ * (`@/nodes/terminalView`). Mirrors Rust's `Permission`.
+ */
+export type LaunchPermission = Permission | "auto" | "plan";
+
+/**
  * Stored data and wire value: the `role` of a fleet's Claude session. It is saved in the node's JSON
  * (`TerminalPayload.role`) and sent in the launch spec (`ClaudeLaunch.role`), where the backend picks the
  * manager's tools and denies it Edit and Write. It dates from when the fleet was called the orchestrator:
@@ -41,8 +47,8 @@ export interface ClaudeLaunch {
   model?: string;
   /** `--effort`, chosen in the edit panel. */
   effort?: EffortLevel;
-  /** A mission's choice; on a fleet, its night: it waits for nobody, what would ask is refused. */
-  permission?: Permission;
+  /** A mission's choice; on a fleet, its night: it waits for nobody, what would ask is refused. A chat's mode in terminal view. */
+  permission?: LaunchPermission;
   /** A fleet whose night reads its tickets in Linear: Linear's read-only MCP server joins its tools. */
   linear?: boolean;
   /** The profile's folder: this terminal's `CLAUDE_CONFIG_DIR`. */
@@ -105,7 +111,8 @@ export interface AgentLaunch {
   remoteControl?: string;
   model?: string;
   effort?: EffortLevel;
-  permission?: Permission;
+  /** Auto and plan are a chat's modes in terminal view: Claude's alone, the other CLIs take them as Edits and Ask. */
+  permission?: LaunchPermission;
   linear?: boolean;
   /** The account's folder: the CLI's own config home for this terminal (`CLAUDE_CONFIG_DIR` for Claude). */
   configHome?: string;

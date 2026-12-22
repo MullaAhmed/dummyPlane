@@ -1,8 +1,6 @@
 import { projectOfWorkspace, withDefaultPreset } from "@/agentPresets/launch";
 import { canvasStore } from "@/canvas/canvasStore";
-import { accountsKnown, asLaunchedChat, launchesChat, onOtherAccount } from "@/engine/launchChat";
-import { messages } from "@/i18n";
-import { toast } from "sonner";
+import { accountsKnown, asLaunchedChat, launchAccount, launchesChat } from "@/engine/launchChat";
 import { groupAt } from "@/canvas/groups";
 import type { AgentId, OllamaLaunch, ShellKind } from "@/ipc/pty";
 import { newTerminalPayload } from "@/nodes/terminal/launch";
@@ -14,7 +12,6 @@ import { watchFirstQuestion } from "./firstQuestion";
 import { setManager } from "./manager";
 import { nameForNewAgent } from "./naming";
 import { IN_VIEW } from "./arrivals";
-import { agentsMessages } from "./messages";
 import { personMayStart } from "./personStart";
 import { addTerminal, placeTerminal, type Point } from "./terminals";
 
@@ -31,6 +28,8 @@ export interface LaunchOptions {
   manager?: true;
   /** A Claude agent that must be a terminal, not a chat (`@/engine/launchChat`): a sign-in, Remote Control asked for. */
   asTerminal?: true;
+  /** Claude with Remote Control on, chosen in the launch options: a terminal, since a chat has none (the user's decision 5). */
+  remoteControl?: true;
 }
 
 /**
@@ -57,10 +56,14 @@ export async function launchAgent(agent: AgentId, options: LaunchOptions, center
   // which the next agent keeps.
   const name = options.oneShot && options.title.trim() ? options.title.trim() : await nameForNewAgent(workspaceId, group?.group.pantheon);
   const terminal = await withDefaultPreset(newTerminalPayload({ ...options, agent }, name), projectOfWorkspace(workspaceId), presetId);
+  // It starts with Remote Control on (`@/agents/remoteControl`), in a terminal.
+  if (agent === "claude" && options.remoteControl) terminal.remoteControl = true;
   // Every Claude agent is a chat of the engine, but the terminals that stay (`@/engine/launchChat`).
   if (agent === "claude") await accountsKnown();
   const chat = launchesChat(agent, options);
-  const payload = chat ? await asLaunchedChat(terminal) : terminal;
+  // A chat keeps the account it starts on, as a terminal's first launch notes it: its kit runs in that account's folder.
+  const account = chat ? launchAccount(terminal.accountId) : undefined;
+  const payload = chat ? await asLaunchedChat(account ? { ...terminal, accountId: account } : terminal) : terminal;
   // In a group, the free cell nearest `center`: where the user right-clicked or placed it, else the middle of the view.
   const groupId = group?.id ?? null;
   const nodeId = await addTerminal(workspaceId, payload, center, groupId, IN_VIEW, (elements, element) => placeTerminal(elements, element, groupId, [], center));
@@ -69,9 +72,5 @@ export async function launchAgent(agent: AgentId, options: LaunchOptions, center
   if (nodeId && options.manager) setManager(nodeId, true);
   // Its first question (trust this folder?) is the user's, and waits as any question does. A chat runs no CLI screen.
   if (nodeId && !chat) watchFirstQuestion(nodeId, agent);
-  // Another account than the default one: still a terminal, and the person is told why, once per launch.
-  if (nodeId && agent === "claude" && !chat && !options.oneShot && !options.asTerminal && !options.ollama && onOtherAccount(options.accountId)) {
-    toast.info(messages(agentsMessages).chatsLaterOnAccounts);
-  }
   return nodeId;
 }

@@ -8,7 +8,7 @@ export const Middle = ({ children }: { children: ReactNode }) => <div className=
 export const Busy = ({ text }: { text: string }) => (
   <Middle>
     <p role="status" className="flex items-center gap-2 text-(length:--text-ui) text-dp-text-2">
-      <Loader2 aria-hidden className="size-3.5 motion-safe:animate-spin" />
+      <Loader2 aria-hidden className="size-3.5 dp-turning" />
       {text}
     </p>
   </Middle>

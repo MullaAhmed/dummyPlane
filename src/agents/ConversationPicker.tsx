@@ -11,6 +11,8 @@ import type { Conversation } from "@/engine/conversations";
 import { engineMessages } from "@/engine/messages";
 import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
+import { linkMessages } from "@/links/messages";
+import { parseLink } from "@/links/t3Link";
 import { currentWorkArea } from "@/shell/lane";
 import { workspacesStore } from "@/store/workspaces";
 
@@ -27,7 +29,10 @@ const QUIET_MS = 250;
  */
 export function ConversationPicker() {
   const t = useMessages(engineMessages).picker;
+  const forLink = useMessages(linkMessages).palette;
   const [at, setAt] = useState<Point | null | undefined>(undefined);
+  /** Opened by "Open a link": the same picker, asking for a link first. */
+  const [linkFirst, setLinkFirst] = useState(false);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Conversation[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -35,6 +40,7 @@ export function ConversationPicker() {
   useUiRequest("openConversation", (request) => {
     setAt(request.at ?? null);
     setQuery("");
+    setLinkFirst(request.link === true);
     return true;
   });
   useEffect(() => {
@@ -58,6 +64,13 @@ export function ConversationPicker() {
       clearTimeout(timer);
     };
   }, [open, query, t.readFailed]);
+
+  /** A T3 thread link typed or pasted in the search opens its thread (`@/links/openLink`), and the picker closes. */
+  const search = (text: string) => {
+    if (!parseLink(text)) return setQuery(text);
+    setAt(undefined);
+    void import("@/links/openLink").then(({ openLinkText }) => openLinkText(text, "person"));
+  };
 
   const pick = async (conversation: Conversation) => {
     const workspaceId = workspacesStore.getState().activeId;
@@ -104,11 +117,11 @@ export function ConversationPicker() {
       {/* Opened by a request (the ＋ menu's row, the palette): at once, as every overlay a request opens. */}
       <DialogContent instant className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t.title}</DialogTitle>
+          <DialogTitle>{linkFirst ? forLink.title : t.title}</DialogTitle>
           <DialogDescription>{t.description}</DialogDescription>
         </DialogHeader>
         <DialogBody className="flex max-h-[60vh] flex-col gap-2">
-          <Input autoFocus value={query} placeholder={t.search} aria-label={t.search} onChange={(event) => setQuery(event.target.value)} />
+          <Input autoFocus value={query} placeholder={linkFirst ? forLink.hint : t.search} aria-label={t.search} onChange={(event) => search(event.target.value)} />
           <div className="min-h-0 flex-1 overflow-y-auto">
             {found === null && <p className="px-2 py-1 text-sm text-dp-text-2">{t.reading}</p>}
             {found !== null && found.length === 0 && <p className="px-2 py-1 text-sm text-dp-text-2">{t.none}</p>}

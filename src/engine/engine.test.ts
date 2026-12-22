@@ -309,8 +309,8 @@ describe("kits", () => {
   it("reads a choice of MCP servers alone, and hands the card's choices to the kit writer", async () => {
     expect(engine.kitArgs({ ...kit("dp-1"), mcp: "C:/k/dp-1/mcp.json" })).toContain("--mcp-config C:/k/dp-1/mcp.json --strict-mcp-config");
     mocks.engineChatKit.mockResolvedValue(kit("dp-2"));
-    await engine.chatKit(new FakeConnection(), "node", "C:/code", false, { extensions: { skillsOff: ["review"] } as never });
-    expect(mocks.engineChatKit).toHaveBeenCalledWith("node", "C:/code", false, { extensions: { skillsOff: ["review"] } });
+    await engine.chatKit(new FakeConnection(), "node", "C:/code", {}, { extensions: { skillsOff: ["review"] } as never });
+    expect(mocks.engineChatKit).toHaveBeenCalledWith("node", "C:/code", {}, { extensions: { skillsOff: ["review"] } });
   });
 
   it("has a chat's next turn read none of the project's setup when its kit says so, and keeps what it goes without", async () => {
@@ -340,7 +340,7 @@ describe("kits", () => {
     mocks.engineTurnKit.mockResolvedValue(held);
     mocks.engineChatKit.mockResolvedValue(held);
     await expect(engine.turnKit(connection, "a", "dp-1", "C:/code", true)).rejects.toBeInstanceOf(Undecided);
-    await expect(engine.chatKit(connection, "a", "C:/code", false, {}, true)).rejects.toBeInstanceOf(Undecided);
+    await expect(engine.chatKit(connection, "a", "C:/code", {}, {}, true)).rejects.toBeInstanceOf(Undecided);
     expect(connection.calls).toEqual([]);
     expect(terminalOf(nodesStore.getState().nodes.a)?.wentWithout).toBeUndefined();
     // Nobody's turn, or one they decided on, goes on and says it.
@@ -353,10 +353,25 @@ describe("kits", () => {
   it("registers a launch's kit once, and again when its arguments change", async () => {
     const connection = new FakeConnection();
     mocks.engineChatKit.mockResolvedValueOnce(kit("dp-1")).mockResolvedValueOnce(kit("dp-1")).mockResolvedValueOnce({ ...kit("dp-1"), prompt: "C:/k/dp-1/other.md" });
-    for (let launch = 0; launch < 3; launch++) expect(await engine.chatKit(connection, "node", "C:/code", false)).toBe("dp-1");
+    for (let launch = 0; launch < 3; launch++) expect(await engine.chatKit(connection, "node", "C:/code")).toBe("dp-1");
     expect(connection.calls.map(({ payload }) => (payload as { providerInstanceMutation: { instance: { config: { launchArgs: string } } } }).providerInstanceMutation.instance.config.launchArgs)).toEqual([
       "--settings C:/k/dp-1/settings.json --append-system-prompt-file C:/k/dp-1/prompt.md --plugin-dir C:/k/dp-1/skills",
       "--settings C:/k/dp-1/settings.json --append-system-prompt-file C:/k/dp-1/other.md --plugin-dir C:/k/dp-1/skills",
+    ]);
+  });
+
+  it("hands the kit writer a role, extra folders and a night, and registers another account's kit with its Claude folder", async () => {
+    const connection = new FakeConnection();
+    const shape = { role: "manager" as const, addDirs: ["C:/scratch"], noPush: true };
+    mocks.engineChatKit.mockResolvedValueOnce({ ...kit("dp-m"), addDirs: ["C:/scratch", "C:/my scratch"] }).mockResolvedValueOnce({ ...kit("dp-m"), addDirs: ["C:/scratch", "C:/my scratch"], home: "C:/profiles/work" });
+    await engine.chatKit(connection, "node", "C:/code", shape, { configDir: "C:/profiles/work" });
+    expect(mocks.engineChatKit).toHaveBeenCalledWith("node", "C:/code", shape, { configDir: "C:/profiles/work" });
+    // The same arguments in another account's folder: registered again.
+    await engine.chatKit(connection, "node", "C:/code", shape);
+    const configs = connection.calls.map(({ payload }) => (payload as { providerInstanceMutation: { instance: { config: Record<string, string> } } }).providerInstanceMutation.instance.config);
+    expect(configs).toEqual([
+      { launchArgs: "--settings C:/k/dp-m/settings.json --append-system-prompt-file C:/k/dp-m/prompt.md --plugin-dir C:/k/dp-m/skills --add-dir C:/scratch --add-dir 'C:/my scratch'" },
+      { launchArgs: "--settings C:/k/dp-m/settings.json --append-system-prompt-file C:/k/dp-m/prompt.md --plugin-dir C:/k/dp-m/skills --add-dir C:/scratch --add-dir 'C:/my scratch'", homePath: "C:/profiles/work" },
     ]);
   });
 });

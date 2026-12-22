@@ -1,4 +1,5 @@
 import { accountsKnown, asLaunchedChat, launchesChat } from "@/engine/launchChat";
+import { asMissionChat, chatModel, missionMode, opensChat } from "@/mission/chats";
 import { can } from "@/agents/capabilities";
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import { projectOfWorkspace, withDefaultPreset } from "@/agentPresets/launch";
@@ -139,12 +140,19 @@ export async function launchGroup(
       ),
       presetProject,
     );
-    // A group of the user's opens chats (`@/engine/launchChat`); a mission's team stays terminals until missions run chats.
+    // A group of the user's opens chats (`@/engine/launchChat`); so does a mission's (`staffing`, a mission saved before
+    // Managers), on the mission's mode and model, as its team's members do (`@/mission/chats`).
     if (!staffing && agent === "claude") await accountsKnown();
     const chat = !staffing && launchesChat(agent, options);
-    await nodesStore.getState().create(node.id, { workspaceId, kind: "terminal", payload: chat ? await asLaunchedChat(terminal) : terminal });
+    const missionChat = staffing !== undefined && opensChat(terminal);
+    const payload = chat
+      ? await asLaunchedChat(terminal)
+      : missionChat
+        ? asMissionChat(terminal, await chatModel(staffing.models?.[i], terminal.cwd), missionMode(staffing.permission))
+        : terminal;
+    await nodesStore.getState().create(node.id, { workspaceId, kind: "terminal", payload });
     // A chat has no process of its own to start: the engine runs it at its first message.
-    if (!chat) markForAutostart(node.id, i * LAUNCH_STAGGER_MS);
+    if (!chat && !missionChat) markForAutostart(node.id, i * LAUNCH_STAGGER_MS);
     terminals.push({ ...node, frameId: frame.id });
     nodeIds.push(node.id);
   }

@@ -1,3 +1,4 @@
+import { parseLink } from "@/links/t3Link";
 import { linkedAgentsOf } from "@/agents/agentLinks";
 import { AGENTS } from "@/agents/catalog";
 import { fromStoredKind } from "@/canvas/nodeElement";
@@ -83,11 +84,20 @@ export async function outputGuideTool(): Promise<ToolResult> {
   return said(kitGuide());
 }
 
-/** A node's link (`dummyplane://<stored kind>/<id>`), or its bare id; null when it is neither. */
+/**
+ * A node's link (`dummyplane://<stored kind>/<id>`), or its bare id; null when it is neither. A chat's T3 link (what its
+ * "Copy link" gives, `@/links/t3Link`) names its card: none (an empty id) when no card shows that thread.
+ */
 export function parseNodeLink(raw: string): { kind: string | null; id: string } | null {
   const text = raw.trim().replace(/^<|>$/g, "");
   const link = /^dummyplane:\/\/([a-z]+)\/([\w-]+)\/?$/i.exec(text);
   if (link) return { kind: link[1].toLowerCase(), id: link[2] };
+  const thread = parseLink(text);
+  if (thread) {
+    const { nodes, isClosed } = nodesStore.getState();
+    const card = Object.entries(nodes).find(([id, record]) => !isClosed(id) && terminalOf(record)?.engine?.threadId === thread.threadId)?.[0];
+    return { kind: "terminal", id: card ?? "" };
+  }
   return /^[\w-]+$/.test(text) ? { kind: null, id: text } : null;
 }
 

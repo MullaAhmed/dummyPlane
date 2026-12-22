@@ -1,12 +1,15 @@
 import { memo, useRef, useState } from "react";
-import { ArrowUpToLine, Pencil, X } from "lucide-react";
+import { ArrowUpToLine, Bot, Info, Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { QueuedMessage } from "@/engine/reducer";
+import { senderOf } from "@/engine/together/sender";
 import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { HintedButton } from "@/shell/buttons";
 import { chatMessages } from "./messages";
+import { useSenderWords } from "./SenderRow";
 import type { ChatActions } from "./shown";
 
 /**
@@ -35,9 +38,7 @@ export const QueueList = memo(function QueueList({ queued, steers, queue }: { qu
           ) : (
             <li key={message.messageId} className="flex min-h-9 min-w-0 items-center gap-2 py-1 pr-1.5 pl-3 text-xs">
               <span className="w-7 shrink-0 text-dp-text-2">{i === 0 ? t.next : t.then}</span>
-              <span title={message.text} className="min-w-0 flex-1 truncate text-dp-text">
-                {message.text}
-              </span>
+              <QueuedWords message={message} />
               <span className="flex shrink-0 items-center">
                 {steers && !message.held && (
                   <HintedButton size="xs" variant="ghost" hint={t.steerHint} hintSide="top" onClick={() => void queue.steer(message.runId)}>
@@ -63,6 +64,25 @@ export const QueueList = memo(function QueueList({ queued, steers, queue }: { qu
     </div>
   );
 });
+
+/** What waits, under the name of the agent that sent it when it is not the person's. */
+function QueuedWords({ message }: { message: QueuedMessage }) {
+  const words = useSenderWords();
+  const sender = senderOf(message);
+  return (
+    <span title={message.text} className="flex min-w-0 flex-1 items-center gap-1.5">
+      {sender?.from === "agent" && (
+        <span className="flex max-w-[45%] shrink-0 items-center gap-1 text-dp-text-2">
+          <Bot aria-hidden className="size-3.5 shrink-0" />
+          <span className="truncate font-medium">{sender.name}</span>
+          <span className="sr-only">{words(sender)}</span>
+        </span>
+      )}
+      {sender?.from === "app" && <Info role="img" aria-label={words(sender)} className="size-3 shrink-0 text-dp-text-3" />}
+      <span className={cn("min-w-0 truncate", sender ? "text-dp-text-2" : "text-dp-text")}>{sender?.text ?? message.text}</span>
+    </span>
+  );
+}
 
 /** A waiting message being changed, in its place. Not taken by the engine, the words stay here to be saved again. */
 function EditLine({ message, save, done }: { message: QueuedMessage; save: (text: string) => Promise<boolean>; done: () => void }) {

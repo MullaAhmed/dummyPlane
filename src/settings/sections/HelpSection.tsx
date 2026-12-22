@@ -1,4 +1,6 @@
 import { FileText, LifeBuoy } from "lucide-react";
+// The notices of what dummyPlane is built from: the MIT text of T3 Code, whose source the engine and the Chat view come from.
+import NOTICES from "../../../THIRD-PARTY-NOTICES.md?raw";
 import { openLogDir } from "@/app/logs";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
@@ -23,6 +25,13 @@ export function HelpSection() {
           <FileText /> {t.openLogs}
         </Button>
       </ButtonRow>
+      </GroupBlock>
+      <GroupBlock>
+        <details data-licences="">
+          <summary className="cursor-pointer text-(length:--text-ui) text-dp-text">{groups.licences}</summary>
+          <p className={SETTING_HINT}>{hints.licences}</p>
+          <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-dp-surface p-3 text-xs whitespace-pre-wrap text-dp-text-2">{NOTICES}</pre>
+        </details>
       </GroupBlock>
     </SettingsGroup>
   );

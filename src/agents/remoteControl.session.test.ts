@@ -105,6 +105,20 @@ describe("setRemoteControl on a running session", () => {
   });
 });
 
+describe("a chat", () => {
+  it("has no Remote Control to switch: nothing is typed, nothing kept, alone or among others", async () => {
+    await nodesStore.getState().create("robin", {
+      workspaceId: "w1",
+      kind: "terminal",
+      payload: { title: "Robin", name: "Robin", agent: "claude", cwd: "C:/code", shell: "default", command: "", engine: { threadId: "t", model: "m" } },
+    });
+    expect(await setRemoteControl("robin", true)).toBeNull();
+    await setRemoteControlAll(["robin"], true);
+    expect(typed).toEqual([]);
+    expect(terminalOf(nodesStore.getState().nodes.robin)?.remoteControl).toBeUndefined();
+  });
+});
+
 describe("links and toasts (backlog 27 oct)", () => {
   it("shows an error, not an active session, when a started session shows no link in time", async () => {
     await setRemoteControl("batman", true);

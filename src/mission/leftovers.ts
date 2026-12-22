@@ -8,9 +8,9 @@ import { missionCleanLeftovers, missionLeftovers, type Cleanup, type HeldOpen, t
 import { toastError } from "@/lib/errorToast";
 import { outlasts } from "@/lib/outlasts";
 import { agentMessages } from "@/mcp/messages";
-import { stopTerminal } from "@/nodes/terminal/registry";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
-import { isRunning, waitForExit } from "@/store/terminalStatus";
+import { isRunning } from "@/store/terminalStatus";
+import { endAgents, isChat } from "./chats";
 import { workspacesStore } from "@/store/workspaces";
 import { reasonsOf, removedCounts } from "./cleanedCounts";
 import { CLEANUP_WAIT_MS } from "./cleanup";
@@ -141,13 +141,11 @@ export function finishedIn(found: Leftovers): Closing[] {
 async function closeFinished(listed: readonly Closing[]): Promise<Set<string>> {
   const closing = listed.filter(({ id }) => !isClosedNode(id) && finishedTerminal(id));
   if (closing.length === 0) return new Set();
-  for (const { id } of closing) {
-    nodesStore.getState().update(id, { stoppedFinished: true });
-    stopTerminal(id);
-  }
-  await Promise.all(closing.map(({ id }) => waitForExit(id)));
+  for (const { id } of closing) nodesStore.getState().update(id, { stoppedFinished: true });
+  // A chat's agent is ended in the engine, its node "running" while it is linked: it leaves once ended, as a terminal once exited.
+  await endAgents(closing.map(({ id }) => id));
   const leaving = new Map<string, string[]>();
-  for (const { id } of closing.filter(({ id }) => !isRunning(id))) {
+  for (const { id } of closing.filter(({ id }) => isChat(id) || !isRunning(id))) {
     const workspaceId = nodesStore.getState().nodes[id]?.workspaceId;
     if (workspaceId) leaving.set(workspaceId, [...(leaving.get(workspaceId) ?? []), id]);
   }

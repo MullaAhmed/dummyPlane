@@ -137,7 +137,7 @@ export function ChatComposer(props: Props) {
           </>
         ) : (
           <span role="status" className="flex min-w-0 items-center gap-1.5 px-1.5 text-xs text-dp-text-2">
-            <Loader2 aria-hidden className="size-3.5 shrink-0 motion-safe:animate-spin" />
+            <Loader2 aria-hidden className="size-3.5 shrink-0 dp-turning" />
             <span className="truncate">{t.reconnecting}</span>
           </span>
         )}

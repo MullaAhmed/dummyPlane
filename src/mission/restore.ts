@@ -4,6 +4,7 @@ import { messages } from "@/i18n";
 import { agentMessages } from "@/mcp/messages";
 import { relaunchMode } from "@/nodes/terminal/launch";
 import { relaunchTerminal } from "@/nodes/terminal/registry";
+import { openChat } from "@/engine/chatSession";
 import { nodesStore, terminalOf, type NodesState } from "@/store/nodes";
 import { isRestarting, isRunning, statusOf, terminalStatusStore } from "@/store/terminalStatus";
 import { activeCount, relaunchTakesSeat } from "./active";
@@ -63,6 +64,11 @@ function rewire(workspaceId: string, fleetId: string, mission: Mission) {
 async function resume(nodeId: string): Promise<string | null> {
   const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
   if (!payload) return null;
+  // A chat has no process to start: opened, the engine resumes its agent at its next line.
+  if (payload.engine) {
+    openChat(nodeId, payload);
+    return null;
+  }
   restoring.add(nodeId);
   try {
     await relaunchTerminal(nodeId, payload, relaunchMode(payload));
@@ -139,7 +145,7 @@ export function restoreReopened(fleetId: string, fleet: string): void {
 
 /** The Manager's node and conversation, as the mission keeps them for a re-open: what of them may change. */
 const sameSession = (a: ManagerSession | undefined, b: ManagerSession) =>
-  a?.nodeId === b.nodeId && a.agent === b.agent && a.name === b.name && a.sessionId === b.sessionId;
+  a?.nodeId === b.nodeId && a.agent === b.agent && a.name === b.name && a.sessionId === b.sessionId && JSON.stringify(a.chat) === JSON.stringify(b.chat);
 
 /**
  * Each running mission keeps its Manager's node and conversation (`Mission.managerSession`), as they are now: a
@@ -159,6 +165,8 @@ function keepManagerSessions(state: NodesState, previous: NodesState) {
       agent: payload.agent,
       name: payload.name,
       ...(payload.sessionId ? { sessionId: payload.sessionId } : {}),
+      // A chat Manager's thread and what it runs on; the mode it waits to change to is no conversation of its own.
+      ...(payload.engine ? { chat: (({ next: _next, ...chat }) => chat)(payload.engine) } : {}),
     };
     if (!sameSession(mission.managerSession, kept)) setMission(fleetId, { managerSession: kept });
   }

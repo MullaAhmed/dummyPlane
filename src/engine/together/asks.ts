@@ -5,7 +5,7 @@
  * of its own and asks there, so that thread is followed (`watchChildren`) and the answer goes to it.
  */
 import { createStore } from "zustand";
-import { nodesStore, terminalOf } from "@/store/nodes";
+import { nodesStore, sessionOf } from "@/store/nodes";
 import { isMissingThread } from "../chatSession";
 import { chatOf, chatStore } from "../chatStore";
 import { secretsAsked, waitingOn } from "../chatView";
@@ -72,7 +72,7 @@ export function asksOf(threadId: string, chat: ChatState, children: readonly Chi
 /** The threads of sub-agents followed now, by thread id. */
 export const childStore = createStore<{ chats: Record<string, ChatState> }>()(() => ({ chats: {} }));
 
-const threadOf = (nodeId: string) => terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.threadId ?? "";
+const threadOf = (nodeId: string) => sessionOf(nodesStore.getState().nodes[nodeId])?.engine?.threadId ?? "";
 
 /** The child threads of node `nodeId`'s chat that are followed, each under its sub-agent's name. */
 export function childrenOf(nodeId: string): ChildChat[] {

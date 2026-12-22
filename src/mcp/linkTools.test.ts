@@ -26,6 +26,7 @@ import { agentChanged } from "@/agents/agentChanges";
 import { elsewhereLinksStore } from "@/agents/elsewhere/links";
 import { workspaceProjectsStore } from "@/store/workspaceProjects";
 import { answer } from "./router";
+import { TOLD_WITHIN_MS } from "./linkTools";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" } }));
 vi.mock("@/nodes/terminal/registry", () => ({ terminalText: vi.fn(() => "line 1\nline 2"), isLiveInRust: vi.fn(() => false) }));
@@ -147,6 +148,45 @@ describe("linked agents' tools", () => {
     expect(notify).toHaveBeenLastCalledWith("batman", expect.stringContaining("Message from Cyborg"));
     // Back the other way along the same wire.
     expect(wireActivityStore.getState().pulses.cyborg).toMatchObject({ direction: "toFleet", fleetId: "batman" });
+  });
+
+  describe("message a linked chat, and say truly what became of the message", () => {
+    beforeEach(() => nodesStore.getState().update("cyborg", { engine: { threadId: "t-cyborg", model: "m" } } as never));
+    afterEach(() => {
+      nodesStore.getState().update("cyborg", { engine: undefined } as never);
+      vi.mocked(notify).mockReset();
+      vi.useRealTimers();
+    });
+    const told = async (outcome: "handed" | "sent" | "held") => {
+      vi.mocked(notify).mockImplementation((_id, _line, typed) => typed?.(outcome));
+      scene = withAgentLink(nodes, "batman", "cyborg");
+      return textOf(await call("batman", "message_agent", { agent: "cyborg", text: "Rebase, please." }));
+    };
+
+    it("handed over at its next step, its work not stopped", async () => {
+      expect(await told("handed")).toMatch(/^Cyborg was at work: it got your message after its last step, its work not stopped/);
+    });
+
+    it("sent, the chat at rest", async () => {
+      expect(await told("sent")).toMatch(/^Sent to Cyborg\./);
+    });
+
+    it("held, its turn stopped: not delivered", async () => {
+      expect(await told("held")).toMatch(/^Cyborg's turn was stopped .*held, not delivered/);
+    });
+
+    it("still waiting for its step after a few seconds: on its way, and the sender told later if it is held", async () => {
+      vi.useFakeTimers();
+      let later: ((outcome: "held") => void) | undefined;
+      vi.mocked(notify).mockImplementation((_id, _line, typed) => void (later = typed));
+      scene = withAgentLink(nodes, "batman", "cyborg");
+      const answer = call("batman", "message_agent", { agent: "cyborg", text: "Rebase, please." });
+      await vi.advanceTimersByTimeAsync(TOLD_WITHIN_MS);
+      expect(textOf(await answer)).toMatch(/^Cyborg is at work: dummyPlane hands it your message after its current step, without stopping it\. Do not send it again/);
+      later?.("held");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(notify).toHaveBeenLastCalledWith("batman", expect.stringMatching(/^Cyborg's turn was stopped before it read your message/));
+    });
   });
 
   it("refuse an agent that is not linked, naming those that are, and send nothing", async () => {

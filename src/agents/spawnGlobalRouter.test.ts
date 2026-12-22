@@ -163,7 +163,7 @@ describe("a switch set off", () => {
     await addFleet(false, "claude", onTheTeam());
     await addAgent();
     const result = await spawnAgent("batman", { task: "Write the tests", niveau: "eleve" });
-    expect(lastModel()).toBeUndefined();
+    expect(lastModel()).toBe(OWN_DEFAULT);
     expect(result.text).toContain("the user turned the model router off at Fleet");
     expect((await spawnAgent("fleet", { task: "Look it up", niveau: "faible" })).text).toContain("on your terminal");
     nodesStore.setState({ nodes: {} });
@@ -178,7 +178,7 @@ describe("a switch set off", () => {
     await addFleet(false, "claude", { state: "en_cours", manager: "manager" });
     await addAgent("manager", { role: "manager", fleet: "fleet" });
     await spawnAgent("manager", { task: "Check the merge", niveau: "faible" });
-    expect(lastModel()).toBeUndefined();
+    expect(lastModel()).toBe(OWN_DEFAULT);
     nodesStore.getState().update("fleet", { mission: { ...NEW_MISSION, state: "en_cours", manager: "manager" } });
     await spawnAgent("manager", { task: "Check it again", niveau: "faible" });
     expect(lastModel()).toBe("claude-haiku-5-5");

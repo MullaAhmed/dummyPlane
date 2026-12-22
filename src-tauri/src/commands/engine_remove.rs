@@ -13,6 +13,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::agents::engine::{EngineInfo, EngineState};
 use crate::agents::engine_fetch::Depot;
+use crate::agents::engine_prefetch;
 use crate::agents::engine_remove;
 
 /// An engine that does not say what it runs within this is left as it is.
@@ -131,6 +132,8 @@ pub async fn engine_remove_downloads(app: AppHandle) -> Result<Vec<String>, Stri
                 tauri::async_runtime::block_on(refuse_while_at_work(&running))?;
             }
             engine.stop();
+            // The person chose: none is fetched ahead again until a chat asks for it.
+            engine_prefetch::note_removed(&local);
             Ok::<_, String>(engine_remove::remove_downloads(&local, &data))
         })?;
         Ok(left.iter().map(|path| path.display().to_string()).collect())

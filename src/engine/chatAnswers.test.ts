@@ -237,7 +237,8 @@ describe("going back to a message", () => {
     expect(chatOf("n1").errors).toEqual(["Stop the agent first"]);
     news("run.updated", run(3, "interrupted"));
     await expect(rewindChat("n1", "nope")).resolves.toMatchObject({ done: false });
-    expect(call).not.toHaveBeenCalled();
+    // Only the read of its session id, kept at a turn's end for its terminal view (`./threadSession.ts`): no command.
+    expect((call.mock.calls as unknown[][]).filter(([tag]) => tag !== "orchestration.getThreadProjection")).toEqual([]);
   });
 
   it("ends when the chat is closed under it", async () => {

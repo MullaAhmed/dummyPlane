@@ -4,10 +4,12 @@ import { AGENTS } from "@/agents/catalog";
 import { stateWords } from "@/agents/messages";
 import { terminalOfElement } from "@/canvas/keyboardFocus";
 import { openChat } from "@/engine/chatSession";
-import { isEngineNode } from "@/engine/nodes";
+import { isEngineNode, threadOfPayload } from "@/engine/nodes";
+import { AgentViewSwitch, hasTwoViews } from "@/nodes/terminal/AgentViewSwitch";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { heldBy } from "@/kanban/carriedCards";
+import { RamChip } from "@/nodes/terminal/RamChip";
 import { DOT_OF_TONE } from "@/nodes/terminal/StatusDot";
 import { useWorktree, workplaceOf } from "@/nodes/terminal/worktree";
 import type { TerminalPayload } from "@/nodes/types";
@@ -20,6 +22,9 @@ import { ChatView, type ChatDetails } from "./ChatView";
 import { askFresh } from "@/worktrees/fresh/freshStore";
 import { chatViewStore, closeChatView, openChatView, showOnCanvas, useChatView } from "./chatViewStore";
 import { UnlessDamaged } from "./Damaged";
+import { InTerminalView } from "./InTerminalView";
+import { TerminalAgentView } from "./TerminalAgentView";
+import { listedTerminal, terminalRowId } from "./list/terminalRows";
 import { chatWord } from "./chatWord";
 import { ChatList } from "./list/ChatList";
 import { chatListMessages } from "./list/messages";
@@ -37,6 +42,9 @@ import { useSeen } from "./useSeen";
  */
 export function ChatWorkspace({ nodeId }: { nodeId: string | null }) {
   const payload = useNodes((s) => (nodeId === null ? undefined : terminalOf(s.nodes[nodeId])));
+  /** The agent on screen, for the keyboard's rule below, which is set once. */
+  const shownRef = useRef(nodeId);
+  shownRef.current = nodeId;
   const place = workArea(useLaneOccupied());
   const wanted = useChatView((s) => s.list);
   // With something open beside the conversation, the list steps aside where the chat would be left too narrow for both
@@ -61,7 +69,8 @@ export function ChatWorkspace({ nodeId }: { nodeId: string | null }) {
       if (!(target instanceof Element) || !target.closest("[data-canvas-view]") || target.matches(".excalidraw")) return;
       const agent = terminalOfElement(target);
       if (agent !== null && isEngineNode(agent)) openChatView(agent);
-      else closeChatView();
+      // The agent the view shows, a terminal's (its xterm took the keyboard under the view): the person stays here.
+      else if (agent === null || agent !== shownRef.current) closeChatView();
     };
     document.addEventListener("focusin", onFocusIn);
     return () => document.removeEventListener("focusin", onFocusIn);
@@ -70,9 +79,17 @@ export function ChatWorkspace({ nodeId }: { nodeId: string | null }) {
   const toggle = <ListToggle listed={listed} toggle={toggleList} />;
   return (
     <div className="absolute inset-0 z-20 flex" style={{ gap: FLOAT_INSET, paddingTop: LANE_TOP, paddingBottom: FLOAT_INSET, paddingLeft: FLOAT_INSET, paddingRight: place.right }}>
-      {listed && <ListColumn openId={payload?.engine?.threadId ?? null} />}
+      {listed && <ListColumn openId={threadOfPayload(payload) ?? (nodeId !== null && listedTerminal(payload) ? terminalRowId(nodeId) : null)} />}
       <div className="flex min-w-0 flex-1 flex-col">
-        {nodeId !== null && payload ? <OpenChat key={nodeId} nodeId={nodeId} payload={payload} menu={toggle} /> : <NoChat menu={toggle} />}
+        {nodeId !== null && payload?.chatAside ? (
+          <InTerminalView key={nodeId} nodeId={nodeId} payload={payload} menu={toggle} />
+        ) : nodeId !== null && payload && !payload.engine ? (
+          <TerminalAgentView key={nodeId} nodeId={nodeId} payload={payload} menu={toggle} />
+        ) : nodeId !== null && payload ? (
+          <OpenChat key={nodeId} nodeId={nodeId} payload={payload} menu={toggle} />
+        ) : (
+          <NoChat menu={toggle} />
+        )}
       </div>
     </div>
   );
@@ -153,6 +170,9 @@ function OpenChat({ nodeId, payload, menu }: { nodeId: string; payload: Terminal
       onShowOnCanvas={() => showOnCanvas(nodeId)}
       tools={
         <>
+          {/* Its memory, as its card's header says it: nothing while no process of its own runs. */}
+          <RamChip nodeId={nodeId} />
+          {hasTwoViews(payload) && <AgentViewSwitch nodeId={nodeId} payload={payload} />}
           <BesideButtons />
           <DockButton chatId={nodeId} folder={payload.cwd} />
         </>

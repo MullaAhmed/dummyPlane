@@ -30,8 +30,10 @@ import { closeCards, closeCardsOf } from "../closeCards";
 import { freshChat, namedChat, withFresh } from "./freshChats";
 import { chatSections, stateSince, type ChatCardFacts, type ListedRow } from "./listView";
 import { rowPulls } from "./rowPull";
+import { isTerminalRow, useTerminalRows } from "./terminalRows";
 import { chatListMessages } from "./messages";
 import type { ChatListActions, ChatListShown, FoundChats } from "./shown";
+import { threadOfPayload } from "@/engine/nodes";
 
 /** A message search waits for a pause in the typing: each one is a call to the engine. */
 const SEARCH_PAUSE_MS = 250;
@@ -49,12 +51,16 @@ function cardsOfChats(nodes: Readonly<Record<string, NodeRecord>>, isClosed: (id
   const unlaunched = new Set<string>();
   for (const [nodeId, record] of Object.entries(nodes)) {
     const payload = terminalOf(record);
-    if (!payload?.engine || isClosed(nodeId) || !workspaces.some(({ id }) => id === record.workspaceId)) continue;
+    // A chat in terminal view keeps its row, and its card.
+    const threadId = threadOfPayload(payload);
+    if (!payload || !threadId || isClosed(nodeId) || !workspaces.some(({ id }) => id === record.workspaceId)) continue;
     const held = heldBy(nodeId)[0];
     const board = held && nodes[held.boardId];
     const column = board?.kind === "kanban" ? board.payload.columns.find(({ cardIds }) => cardIds.includes(held.card.id))?.title : undefined;
-    cards[payload.engine.threadId] = { nodeId, name: payload.name, ...(column ? { column } : {}) };
-    if (!payload.engine.launched) unlaunched.add(payload.engine.threadId);
+    // The chat of the agent that spawned this one: its row stands under its parent's in their group.
+    const parent = payload.spawnedBy ? threadOfPayload(terminalOf(nodes[payload.spawnedBy])) : undefined;
+    cards[threadId] = { nodeId, name: payload.name, ...(column ? { column } : {}), ...(payload.chatAside ? { terminal: true as const } : {}), ...(parent ? { parent } : {}) };
+    if (payload.engine && !payload.engine.launched) unlaunched.add(threadId);
   }
   return { cards, unlaunched };
 }
@@ -119,7 +125,11 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
     for (const workspace of workspaces.filter(isCanvas)) loadScene(workspace.id).catch((error: unknown) => console.warn("a canvas could not be read", error));
   }, [workspaces]);
 
-  const { cards, unlaunched } = useMemo(() => cardsOfChats(nodes, isClosed, workspaces), [nodes, isClosed, workspaces]);
+  const chatCards = useMemo(() => cardsOfChats(nodes, isClosed, workspaces), [nodes, isClosed, workspaces]);
+  // The agents that run in a terminal have a row too, after the new chats (`./terminalRows.ts`).
+  const terminals = useTerminalRows(workspaces);
+  const { unlaunched } = chatCards;
+  const cards = useMemo(() => ({ ...chatCards.cards, ...terminals.cards }), [chatCards, terminals]);
   // The engine keeps a project for each folder, and a workspace may work in a folder of its own: each of them is this
   // project's. A chat with a card here is here whatever its folder. The others are another project's, in its own list.
   const isHere = useMemo(() => {
@@ -132,8 +142,8 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
   // A chat is listed as soon as it has a card, before its first message launches its thread; one launched that the
   // engine's list has not told of yet waits for it there.
   const fresh = useMemo(
-    () => Object.entries(cards).flatMap(([id, card]) => (byId[id] || !(unlaunched.has(id) || !read) ? [] : [freshChat(id, card.name)])),
-    [cards, unlaunched, byId, read],
+    () => [...Object.entries(chatCards.cards).flatMap(([id, card]) => (byId[id] || !(unlaunched.has(id) || !read) ? [] : [freshChat(id, card.name)])), ...terminals.rows],
+    [chatCards, unlaunched, byId, read, terminals],
   );
   const freshIds = useMemo(() => new Set(fresh.filter(({ id }) => unlaunched.has(id)).map(({ id }) => id)), [fresh, unlaunched]);
   const now = useListNow(here);
@@ -165,8 +175,10 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
       groups: groupsOf(here),
       chatOf: (id) => named[id] ?? fresh.find((chat) => chat.id === id),
       menuOf: (ids) => {
-        const engine = ids.filter((id) => !freshIds.has(id));
-        return withFresh(menuFor(engine.flatMap((id) => named[id] ?? []), { now, groupsOn: true }), ids.filter((id) => freshIds.has(id)), ids.length);
+        const engine = ids.filter((id) => !freshIds.has(id) && !isTerminalRow(id));
+        const items = withFresh(menuFor(engine.flatMap((id) => named[id] ?? []), { now, groupsOn: true, onCanvas: (chat) => cards[chat.id] !== undefined }), ids.filter((id) => freshIds.has(id)), ids.length);
+        // A terminal agent is its card alone: renamed from here, nothing else (its process is closed on the canvas).
+        return ids.length === 1 && isTerminalRow(ids[0]) ? [{ id: "rename", ids: [...ids], disabled: null }] : items;
       },
       cardsOf: (ids) => ids.filter((id) => cards[id]).length,
       pulls,
@@ -238,7 +250,7 @@ export async function startChat(): Promise<string | null> {
 async function changeChats(ids: readonly string[], change: Change, { cards, freshIds }: { cards: Readonly<Record<string, ChatCardFacts>>; freshIds: ReadonlySet<string> }) {
   const fresh = ids.filter((id) => freshIds.has(id));
   // Renamed, a card's name reaches its thread in the engine by itself (`../chatNames`).
-  const engine = ids.filter((id) => !freshIds.has(id) && !(change.type === "rename" && cards[id]));
+  const engine = ids.filter((id) => !freshIds.has(id) && !isTerminalRow(id) && !(change.type === "rename" && cards[id]));
   if (change.type === "rename") {
     for (const id of ids) if (cards[id]) nodesStore.getState().update(cards[id].nodeId, { name: change.title });
   } else if (change.type === "delete" && fresh.length > 0) {

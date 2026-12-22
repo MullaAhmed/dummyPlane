@@ -217,6 +217,33 @@ impl ProcessTree {
             .is_some_and(|job| job.stop(first, pid, created))
     }
 
+    /// The Claude sessions the tree runs (the engine's chats), each with what its Claude and all it started hold, in
+    /// bytes, as `memory` counts them. A Claude whose command line names no session is in none.
+    #[cfg(windows)]
+    pub fn sessions(&self, look: &Look) -> Vec<(String, u64)> {
+        self.job
+            .as_ref()
+            .map(|job| job.sessions(look))
+            .unwrap_or_default()
+    }
+
+    /// The processes `sessions` counts for `session`, the biggest first; its Claude is not stoppable.
+    #[cfg(windows)]
+    pub fn session_processes(&self, session: &str) -> Vec<ProcessUse> {
+        self.job
+            .as_ref()
+            .map(|job| job.session_uses(&Look::take(), session))
+            .unwrap_or_default()
+    }
+
+    /// `stop`, for a process of `session` alone.
+    #[cfg(windows)]
+    pub fn stop_in_session(&self, session: &str, pid: u32, created: u64) -> bool {
+        self.job
+            .as_ref()
+            .is_some_and(|job| job.stop_in_session(session, pid, created))
+    }
+
     /// Ends every process of the tree. Idempotent: a tree already ended has none, and its group is hung up once.
     pub fn end(&self) {
         #[cfg(windows)]
@@ -233,6 +260,33 @@ impl ProcessTree {
             unsafe { killpg(leader as i32, SIGHUP) };
         });
     }
+}
+
+/// The session a Claude runs, from its command line: `--session-id`, or the one `--resume` takes up. None when it does
+/// not say, or says it as no id, or forks the session it resumes (`--fork-session`: its own id is made inside).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn session_of(command_line: &str) -> Option<String> {
+    let words = crate::pty::watch::words(command_line);
+    if words.iter().any(|word| word == "--fork-session") {
+        return None;
+    }
+    let mut found = None;
+    for (at, word) in words.iter().enumerate().skip(1) {
+        let (flag, glued) = word
+            .split_once('=')
+            .map_or((word.as_str(), None), |(flag, value)| (flag, Some(value)));
+        if !matches!(flag, "--session-id" | "--resume" | "-r") {
+            continue;
+        }
+        let value = glued.or_else(|| words.get(at + 1).map(String::as_str))?;
+        let id = uuid::Uuid::parse_str(value).ok()?.hyphenated().to_string();
+        // Two that differ say nothing sure.
+        if found.as_ref().is_some_and(|before| before != &id) {
+            return None;
+        }
+        found = Some(id);
+    }
+    found
 }
 
 /// Gives `pid`, a process just spawned, the nice value the `nice` command gives: what it starts inherits it.
@@ -534,24 +588,110 @@ mod job {
 
         /// What `own` finds, each with its name; `first`, the terminal's process, and the agent's are not stoppable.
         pub fn uses(&self, look: &Look, first: u32) -> Vec<ProcessUse> {
-            let members = self.own(look);
-            let named: Vec<Named> = members.iter().map(|m| Named::of(m.info, look)).collect();
-            let kept = kept_from_stop(&named, first);
-            let mut uses: Vec<ProcessUse> = members
-                .iter()
-                .zip(named)
-                .map(|(member, named)| ProcessUse {
-                    pid: member.info.pid,
-                    created: member.info.created,
-                    stoppable: !kept.contains(&member.info.pid),
-                    name: named.name,
-                    bytes: member.in_use_bytes(),
-                })
-                .collect();
-            uses.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.pid.cmp(&b.pid)));
-            uses
+            uses_of(self.own(look), look, |named| kept_from_stop(named, first))
         }
 
+        /// The Claude sessions the job runs, each with what its Claude and all it started hold, in bytes: a session
+        /// is told by the Claude's own command line (`session_of`). A Claude another one started is its starter's.
+        pub fn sessions(&self, look: &Look) -> Vec<(String, u64)> {
+            let members = self.own(look);
+            sessions_in(&members, look)
+                .into_iter()
+                .map(|(session, family)| {
+                    let bytes = members
+                        .iter()
+                        .filter(|m| family.get(&m.info.pid) == Some(&m.info.created))
+                        .map(Member::in_use_bytes)
+                        .sum();
+                    (session, bytes)
+                })
+                .collect()
+        }
+
+        /// What `sessions` counts for `session`, each with its name; its Claude is not stoppable.
+        pub fn session_uses(&self, look: &Look, session: &str) -> Vec<ProcessUse> {
+            let members = self.own(look);
+            let Some((first, family)) = sessions_in(&members, look)
+                .into_iter()
+                .find(|(one, _)| one == session)
+                .and_then(|(_, family)| {
+                    // The Claude is the family's first: none of it was created before it.
+                    let first = family.iter().min_by_key(|(_, created)| **created)?.0;
+                    Some((*first, family))
+                })
+            else {
+                return Vec::new();
+            };
+            let members = members
+                .into_iter()
+                .filter(|m| family.get(&m.info.pid) == Some(&m.info.created))
+                .collect();
+            // The chat's Claude is its agent, and stands where a terminal's shell would: neither is offered a stop.
+            uses_of(members, look, |named| {
+                let mut kept: HashSet<u32> = named
+                    .iter()
+                    .filter(|member| CONSOLE_HOSTS.contains(&member.program.as_str()))
+                    .map(|member| member.info.pid)
+                    .collect();
+                kept.insert(first);
+                kept
+            })
+        }
+
+        /// `stop`, for a process of `session` alone.
+        pub fn stop_in_session(&self, session: &str, pid: u32, created: u64) -> bool {
+            let offered = self
+                .session_uses(&Look::take(), session)
+                .iter()
+                .any(|one| one.pid == pid && one.created == created && one.stoppable);
+            offered && self.end_family(pid, created)
+        }
+    }
+
+    /// `members` as the menu lists them, the biggest first; those `kept` picks are not stoppable.
+    fn uses_of(
+        members: Vec<Member>,
+        look: &Look,
+        kept: impl FnOnce(&[Named]) -> HashSet<u32>,
+    ) -> Vec<ProcessUse> {
+        let named: Vec<Named> = members.iter().map(|m| Named::of(m.info, look)).collect();
+        let kept = kept(&named);
+        let mut uses: Vec<ProcessUse> = members
+            .iter()
+            .zip(named)
+            .map(|(member, named)| ProcessUse {
+                pid: member.info.pid,
+                created: member.info.created,
+                stoppable: !kept.contains(&member.info.pid),
+                name: named.name,
+                bytes: member.in_use_bytes(),
+            })
+            .collect();
+        uses.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.pid.cmp(&b.pid)));
+        uses
+    }
+
+    /// The Claudes among `members` that run a session of their own, by session, each with the processes it started
+    /// (pid -> creation). A Claude whose parent is a Claude is left to its parent's family.
+    fn sessions_in(members: &[Member], look: &Look) -> Vec<(String, HashMap<u32, u64>)> {
+        let infos: Vec<Info> = members.iter().map(|member| member.info).collect();
+        let is_claude = |pid: u32| {
+            look.procs
+                .get(&pid)
+                .is_some_and(|proc| proc.name == "claude")
+        };
+        infos
+            .iter()
+            .filter(|info| is_claude(info.pid) && !is_claude(info.parent))
+            .filter_map(|info| {
+                let session = super::session_of(&SystemProbe.command_line(info.pid)?)?;
+                let family = with_started(&infos, HashMap::from([(info.pid, info.created)]));
+                Some((session, family))
+            })
+            .collect()
+    }
+
+    impl Job {
         /// Ends one process and those it started, looked for again after each round: one may have started another
         /// meanwhile. Each is told by its pid and its creation, and is this job's while it is held open.
         pub fn stop(&self, first: u32, pid: u32, created: u64) -> bool {
@@ -559,9 +699,11 @@ mod job {
                 .uses(&Look::take(), first)
                 .iter()
                 .any(|one| one.pid == pid && one.created == created && one.stoppable);
-            if !offered {
-                return false;
-            }
+            offered && self.end_family(pid, created)
+        }
+
+        /// Ends `pid` created at `created` and what it started; true.
+        fn end_family(&self, pid: u32, created: u64) -> bool {
             let mut doomed = HashMap::from([(pid, created)]);
             for _ in 0..ROUNDS {
                 let members = self.own(&Look::take());
@@ -993,8 +1135,171 @@ mod job {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    const SESSION: &str = "4751ef19-58c9-4d77-ab65-da0f761b32b3";
+
+    /// Held by a test while a Claude of its own runs: another that looks for a Claude among this program's children
+    /// would find it (`pty::watch`).
+    pub(crate) static CLAUDE_CHILD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn a_claude_s_session_is_the_one_its_command_line_names() {
+        let line = |args: &str| {
+            format!(
+                r#""C:\Program Files\claude\claude.exe" --output-format stream-json {args} --model x"#
+            )
+        };
+        for args in [
+            format!("--session-id={SESSION}"),
+            format!("--session-id {SESSION}"),
+            format!("--resume {SESSION}"),
+            format!("-r={SESSION}"),
+        ] {
+            assert_eq!(session_of(&line(&args)).as_deref(), Some(SESSION), "{args}");
+        }
+        // Written in capitals, it is the same id.
+        assert_eq!(
+            session_of(&line(&format!("--session-id {}", SESSION.to_uppercase()))).as_deref(),
+            Some(SESSION)
+        );
+        // None said, no id, two that differ, a fork whose id is made inside: no session is sure.
+        for args in [
+            String::new(),
+            "--session-id".into(),
+            "--session-id not-an-id".into(),
+            format!("--resume {SESSION} --fork-session"),
+            format!("--session-id {SESSION} --resume 387d4bfe-2cb3-4efa-8f29-9205e1ced113"),
+        ] {
+            assert_eq!(session_of(&line(&args)), None, "{args}");
+        }
+        // The program's own name is never read as a flag.
+        assert_eq!(session_of(&format!("--session-id {SESSION}")), None);
+    }
+
+    /// A stand-in Claude: this test program, copied as claude.exe, run as `stand_in_claude` with its session on its
+    /// command line. It starts a ping and waits half a minute. Its job's first process, as the engine is.
+    #[cfg(windows)]
+    fn stand_in_claude(dir: &std::path::Path, session: &str) -> (std::process::Child, job::Job) {
+        use std::os::windows::io::AsRawHandle;
+        let claude = dir.join("claude.exe");
+        std::fs::copy(std::env::current_exe().unwrap(), &claude).unwrap();
+        let mut command = Command::new(&claude);
+        hide_window(&mut command)
+            .args([
+                "--exact",
+                "process::tests::stand_in_claude_runs",
+                "--ignored",
+                "--nocapture",
+                "--",
+            ])
+            .arg(format!("--session-id={session}"))
+            .stdout(Stdio::null());
+        let child = command.spawn().unwrap();
+        let job = job::Job::holding(child.as_raw_handle()).unwrap();
+        (child, job)
+    }
+
+    /// The stand-in's body: run by `stand_in_claude` alone.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "a stand-in another test runs"]
+    fn stand_in_claude_runs() {
+        if !std::env::args().any(|arg| arg.starts_with("--session-id=")) {
+            return;
+        }
+        // Its own start goes first: the job holds it before the ping is made.
+        std::thread::sleep(Duration::from_millis(300));
+        let mut ping = Command::new("ping");
+        hide_window(&mut ping)
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(Stdio::null());
+        let mut ping = ping.spawn().unwrap();
+        let _ = ping.wait();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_session_counts_its_claude_and_what_it_started_and_offers_only_those_to_stop() {
+        let _alone = CLAUDE_CHILD
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let dir = tempfile::tempdir().unwrap();
+        let (mut claude, job) = stand_in_claude(dir.path(), SESSION);
+        // Its ping, once it runs.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let listed = loop {
+            let listed = job.session_uses(&Look::take(), SESSION);
+            if listed.iter().any(|one| one.stoppable) || Instant::now() >= deadline {
+                break listed;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        let sessions = job.sessions(&Look::take());
+        let _ = claude.kill();
+        job.end();
+        assert_eq!(sessions.len(), 1, "{sessions:?}");
+        assert_eq!(sessions[0].0, SESSION);
+        assert!(sessions[0].1 > 0);
+        let claude_row = listed
+            .iter()
+            .find(|one| one.pid == claude.id())
+            .expect("its Claude is listed");
+        assert!(!claude_row.stoppable, "its Claude is not offered a stop");
+        assert!(
+            listed
+                .iter()
+                .any(|one| one.pid != claude.id() && one.stoppable),
+            "{listed:?}"
+        );
+        assert!(
+            job.session_uses(&Look::take(), "387d4bfe-2cb3-4efa-8f29-9205e1ced113")
+                .is_empty()
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_process_is_stopped_for_its_own_session_only() {
+        let _alone = CLAUDE_CHILD
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let dir = tempfile::tempdir().unwrap();
+        let (mut claude, job) = stand_in_claude(dir.path(), SESSION);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let ping = loop {
+            let ping = job
+                .session_uses(&Look::take(), SESSION)
+                .into_iter()
+                .find(|one| one.stoppable);
+            if ping.is_some() || Instant::now() >= deadline {
+                break ping.expect("the stand-in's ping runs");
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        let other = job.stop_in_session(
+            "387d4bfe-2cb3-4efa-8f29-9205e1ced113",
+            ping.pid,
+            ping.created,
+        );
+        let own_claude = job.stop_in_session(
+            SESSION,
+            claude.id(),
+            job.session_uses(&Look::take(), SESSION)
+                .iter()
+                .find(|one| one.pid == claude.id())
+                .map_or(0, |one| one.created),
+        );
+        let stopped = job.stop_in_session(SESSION, ping.pid, ping.created);
+        let left = job.session_uses(&Look::take(), SESSION);
+        let _ = claude.kill();
+        job.end();
+        assert!(!other, "another session's stop reached it");
+        assert!(!own_claude, "the Claude itself was stopped");
+        assert!(stopped);
+        assert!(left.iter().all(|one| one.pid != ping.pid), "{left:?}");
+    }
 
     #[test]
     fn stops_a_command_past_its_limit() {

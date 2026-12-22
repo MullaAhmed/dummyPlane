@@ -19,7 +19,7 @@ export function FileChips({ files, remove, retry }: { files: readonly Attachment
       {files.map(({ id, name, state }) => (
         <li key={id} data-chat-file={state.status} className={cn(CHIP, state.status === "failed" && "border-dp-danger")}>
           {state.status === "uploading" ? (
-            <Loader2 aria-hidden className="size-3.5 shrink-0 text-dp-text-2 motion-safe:animate-spin" />
+            <Loader2 aria-hidden className="size-3.5 shrink-0 text-dp-text-2 dp-turning" />
           ) : state.status === "failed" ? (
             <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-dp-danger" />
           ) : (

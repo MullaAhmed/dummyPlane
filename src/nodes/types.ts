@@ -182,6 +182,13 @@ export interface TerminalPayload {
    * links, boards, groups and names work as for any agent, but no PTY ever starts for it: its process is the engine's.
    */
   engine?: EngineChat;
+  /**
+   * A chat in terminal view (`@/engine/continueAsTerminal`): its engine side moved aside while its conversation goes on in
+   * its CLI, in a terminal, so that every check of `engine` reads it as the terminal it is now. It has then its `sessionId`,
+   * `underChat` and the `permission` its mode allows (`TERMINAL_PERMISSION`), and its CLI runs in this mode as Claude's own.
+   * Back in chat view (`@/engine/continueAsChat`) it is the chat's `engine` again. Never beside `engine`.
+   */
+  chatAside?: EngineChat;
 }
 
 export type ChatMode = "asks" | "edits" | "auto" | "plan";
@@ -201,7 +208,32 @@ export interface EngineChat {
   skip?: string[];
   /** The engine had the thread once: from then on, one it does not have was deleted, and is never launched anew. */
   launched?: true;
+  /**
+   * Its agent's own Claude session, once the engine named it (after its first turn): what its terminal view resumes, with
+   * the engine gone too.
+   */
+  sessionId?: string;
+  /** In terminal view (`TerminalPayload.chatAside`): when it went there, ISO. What its CLI says from then on is its visit's. */
+  asideAt?: string;
+  /** Its visits to its terminal view, oldest first: each one marker row of its chat (`@/engine/continueAsChat`). */
+  visits?: TerminalVisit[];
 }
+
+/** A chat's stay in its terminal view, as its chat shows it once back: one row, the words its CLI's transcript holds. */
+export interface TerminalVisit {
+  /** When the first and the last of its turns were written, ISO; when it went and came back, for one with none. */
+  from: string;
+  to: string;
+  turns: number;
+  text: string;
+}
+
+const readVisit = (raw: unknown): TerminalVisit[] => {
+  if (typeof raw !== "object" || raw === null) return [];
+  const r = raw as Record<string, unknown>;
+  if (typeof r.from !== "string" || typeof r.to !== "string" || typeof r.text !== "string") return [];
+  return [{ from: r.from, to: r.to, turns: typeof r.turns === "number" && Number.isInteger(r.turns) && r.turns >= 0 ? r.turns : 0, text: r.text }];
+};
 
 /** A stored engine chat; undefined without its thread or its model, which a chat cannot run without. */
 export function readEngineChat(raw: unknown): EngineChat | undefined {
@@ -220,6 +252,9 @@ export function readEngineChat(raw: unknown): EngineChat | undefined {
     ...(typeof r.instance === "string" && r.instance ? { instance: r.instance } : {}),
     ...(Array.isArray(r.skip) ? { skip: r.skip.filter((one): one is string => typeof one === "string") } : {}),
     ...(r.launched === true ? { launched: true as const } : {}),
+    ...(typeof r.sessionId === "string" && r.sessionId ? { sessionId: r.sessionId } : {}),
+    ...(typeof r.asideAt === "string" && r.asideAt ? { asideAt: r.asideAt } : {}),
+    ...(Array.isArray(r.visits) && r.visits.flatMap(readVisit).length > 0 ? { visits: r.visits.flatMap(readVisit) } : {}),
   };
 }
 
@@ -633,6 +668,12 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (launched) payload.launched = launched;
   const engine = readEngineChat(r.engine);
   if (engine) payload.engine = engine;
+  const aside = engine ? undefined : readEngineChat(r.chatAside);
+  if (aside && payload.agent === "claude") {
+    payload.chatAside = aside;
+    // Whatever was stored: its Ask asks, and a flag is always written.
+    payload.underChat = true;
+  }
   return payload;
 }
 

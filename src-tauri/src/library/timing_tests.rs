@@ -231,10 +231,10 @@ fn timing_of_a_new_chats_start() {
         .map_or_else(std::env::temp_dir, PathBuf::from)
         .join(format!("timing-{}", uuid::Uuid::new_v4()));
     let spec = KitSpec {
-        manager: false,
         project: Some(folder.clone()),
         choices: None,
         held: None,
+        ..KitSpec::default()
     };
     let (mut aside, mut brought, mut whole) = (Vec::new(), Vec::new(), Vec::new());
     for run in 1..=RUNS {

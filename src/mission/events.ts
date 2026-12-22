@@ -5,7 +5,8 @@ import { spawnedBy } from "@/agents/spawnTree";
 import { talk } from "@/agents/talkWires";
 import { messages } from "@/i18n";
 import { ptySendText } from "@/ipc/pty";
-import { chatLine, lineIds, type LineIds } from "@/engine/together/lines";
+import { chatAtRest } from "@/engine/chatSession";
+import { chatLine, lineIds, type LineIds, type LineOutcome } from "@/engine/together/lines";
 import { isEngineNode } from "@/engine/nodes";
 import { agentMessages } from "@/mcp/messages";
 import { hasUnsentInput } from "@/nodes/terminal/draft";
@@ -36,7 +37,7 @@ function followCard(fleetId: string, member: Member, how: "stopped" | "restarted
 }
 
 /** Lines waiting for their fleet to be free; a command (`sendCommand`) is typed as is, with no `[dummyPlane]` tag. */
-const queues = new Map<string, { line: string; typed?: () => void; command?: true; at: number; ids?: LineIds }[]>();
+const queues = new Map<string, { line: string; typed?: (outcome?: LineOutcome) => void; command?: true; at: number; ids?: LineIds; atRest?: true }[]>();
 /** The order lines were queued in, which one that did not arrive takes again. */
 let queued = 0;
 /** Fleets just (re)started whose CLI's prompt is not up yet (final review H2). */
@@ -89,9 +90,18 @@ function flush(fleetId: string) {
     setTimeout(() => flush(fleetId), TYPING_PAUSE_MS - sinceKey + 50);
     return;
   }
-  queues.delete(fleetId);
   // A chat run by the engine has no PTY: its lines go to it as messages, and its CLI's commands (`/rename`) mean nothing there.
   const chat = isEngineNode(fleetId);
+  // dummyPlane's own reminders wait for a chat at rest: one at work goes on with its task undisturbed (flushed again as
+  // its activity changes). What an agent says, or a report, goes now: a chat at work reads it at its next step
+  // (`@/engine/together/mailbox`).
+  const held = chat && !chatAtRest(fleetId) ? queue.filter((entry) => entry.atRest) : [];
+  if (held.length > 0) {
+    const going = queue.filter((entry) => !entry.atRest);
+    queues.set(fleetId, held);
+    if (going.length === 0) return;
+    queue.splice(0, queue.length, ...going);
+  } else queues.delete(fleetId);
   // ptySendText keeps a node's writes in order; Claude queues what comes while it works.
   for (const entry of queue) {
     if (chat && entry.command) {
@@ -101,7 +111,7 @@ function flush(fleetId: string) {
     const line = entry.command ? entry.line : `[dummyPlane] ${entry.line}`;
     // A chat takes its lines one after another, each under ids kept for a next try.
     void (chat ? chatLine(fleetId, line, (entry.ids ??= lineIds())) : ptySendText(fleetId, line)).then(
-      () => entry.typed?.(),
+      (outcome) => entry.typed?.(outcome ?? undefined),
       () => {
         // Not typed (its session ended meanwhile): back in line, where it stood, for its next start.
         queues.set(fleetId, [...(queues.get(fleetId) ?? []), entry].sort((a, b) => a.at - b.at));
@@ -132,9 +142,12 @@ function awaitPrompt(fleetId: string) {
   })();
 }
 
-/** Types `line` in the fleet's terminal, now or as soon as it is free; `typed` runs once it has been. */
-export function notify(fleetId: string, line: string, typed?: () => void) {
-  queues.set(fleetId, [...(queues.get(fleetId) ?? []), { line, typed, at: queued++ }]);
+/**
+ * Types `line` in the fleet's terminal, now or as soon as it is free; `typed` runs once it has been. `atRest`: a reminder
+ * of dummyPlane's own, which a chat gets only once it rests.
+ */
+export function notify(fleetId: string, line: string, typed?: (outcome?: LineOutcome) => void, { atRest = false }: { atRest?: boolean } = {}) {
+  queues.set(fleetId, [...(queues.get(fleetId) ?? []), { line, typed, at: queued++, ...(atRest ? { atRest: true as const } : {}) }]);
   flush(fleetId);
 }
 

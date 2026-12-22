@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use crate::agents::claude_sessions::{self, ClaudeSession};
+use crate::agents::claude_sessions::{self, ClaudeSession, SessionTurns};
 use crate::agents::claude_settings::claude_config_dir;
 use crate::pty::watch;
 
@@ -46,6 +46,14 @@ pub fn claude_session_info(session_id: String) -> Option<ClaudeSession> {
     claude_sessions::session_of(&claude_config_dir()?, &session_id)
 }
 
+/// What session `session_id` of the default account says from `since` (ISO) on: its terminal view's turns, for the marker
+/// row of its chat. None when no transcript of it is found.
+#[tauri::command]
+pub fn claude_session_turns(session_id: String, since: String) -> Option<SessionTurns> {
+    let path = claude_sessions::transcript_of(&claude_config_dir()?, &session_id)?;
+    Some(claude_sessions::turns_since(&path, &since))
+}
+
 /// The sessions saved on the default account: those started in `cwd` when given, those holding all `words` when given,
 /// newest first, `limit` at most (MOST).
 #[tauri::command]
@@ -53,6 +61,7 @@ pub async fn claude_sessions_list(
     cwd: Option<String>,
     words: Option<String>,
     limit: Option<usize>,
+    engines: Option<bool>,
 ) -> Vec<ClaudeSession> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(config) = claude_config_dir() else {
@@ -64,6 +73,7 @@ pub async fn claude_sessions_list(
             cwd.as_deref(),
             words.as_deref().unwrap_or(""),
             limit.unwrap_or(MOST).min(MOST),
+            engines.unwrap_or(false),
         )
     })
     .await

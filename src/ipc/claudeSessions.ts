@@ -22,6 +22,15 @@ export const claudeSessionLive = (sessionId: string) => call<boolean>("claude_se
 /** Session `sessionId`: its folder, its first message, whether an engine started it; null when no transcript of it is found. */
 export const claudeSessionInfo = (sessionId: string) => call<ClaudeSession | null>("claude_session_info", { sessionId });
 
+/** What session `sessionId` says from `since` (ISO) on: a terminal view's turns, their times and words. Null: no transcript. */
+export interface SessionTurns {
+  turns: number;
+  from: string | null;
+  to: string | null;
+  text: string;
+}
+export const claudeSessionTurns = (sessionId: string, since: string) => call<SessionTurns | null>("claude_session_turns", { sessionId, since });
+
 /** The saved sessions: of `cwd` when given, holding all `words` when given, newest first. */
-export const claudeSessionsList = (query: { cwd?: string; words?: string; limit?: number } = {}) =>
-  call<ClaudeSession[]>("claude_sessions_list", { cwd: query.cwd ?? null, words: query.words ?? null, limit: query.limit ?? null });
+export const claudeSessionsList = (query: { cwd?: string; words?: string; limit?: number; engines?: boolean } = {}) =>
+  call<ClaudeSession[]>("claude_sessions_list", { cwd: query.cwd ?? null, words: query.words ?? null, limit: query.limit ?? null, engines: query.engines ?? null });

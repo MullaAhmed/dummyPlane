@@ -3,7 +3,7 @@ import type { ChatTool } from "@/engine/reducer";
 import { chatMessages } from "./messages";
 
 /** What kind of thing a step is: its icon, and what the folded line counts it as. */
-export type StepKind = "run" | "edit" | "read" | "search" | "web" | "say" | "tool";
+export type StepKind = "run" | "edit" | "read" | "search" | "web" | "tool";
 
 export interface StepWords {
   kind: StepKind;
@@ -49,7 +49,6 @@ export function kindOf(step: Pick<ChatTool, "type" | "toolName">): StepKind {
   if (step.type === "file_change") return "edit";
   if (step.type === "file_search") return "search";
   if (step.type === "web_search") return "web";
-  if (step.type === "assistant_message") return "say";
   return KINDS[step.toolName ?? ""] ?? "tool";
 }
 
@@ -68,7 +67,7 @@ export function stepWords(step: ChatTool, folder = ""): StepWords {
     web: [t.fetching, t.fetched],
   };
   const verb = verbs[kind]?.[runs ? 0 : 1];
-  const what = kind === "run" ? step.input : step.fileName ? shortPath(step.fileName, folder) : step.input;
+  const what = kind === "run" ? step.input : step.fileName ? shortPath(step.fileName, folder) : kind === "read" && step.input ? shortPath(step.input, folder) : step.input;
   // The engine's own steps ("Preparing workspace") say the same in their title and their input: no verb before them.
   if (!verb || !what || what === step.title) return { kind, verb: null, target: title || firstLine(step.input ?? "") || step.type, code: false };
   return { kind, verb, target: firstLine(what), code: true };
@@ -77,7 +76,7 @@ export function stepWords(step: ChatTool, folder = ""): StepWords {
 /** "Edited 2 files, ran 3 commands": the folded steps in one line, what changed the project first. */
 export function workSummary(steps: readonly ChatTool[], files: number): string {
   const t = chatMessages.work;
-  const count: Record<StepKind, number> = { run: 0, edit: 0, read: 0, search: 0, web: 0, say: 0, tool: 0 };
+  const count: Record<StepKind, number> = { run: 0, edit: 0, read: 0, search: 0, web: 0, tool: 0 };
   for (const step of steps) count[kindOf(step)] += 1;
   const parts = [
     files > 0 || count.edit > 0 ? t.edited(files || count.edit) : "",

@@ -28,8 +28,10 @@ export interface MenuItem {
   disabled: SettleBlocker | "working" | "noReply" | "groupsOff" | null;
 }
 
-export function menuFor(chats: readonly ListChat[], context: { now: string; groupsOn: boolean }): MenuItem[] {
+export function menuFor(chats: readonly ListChat[], context: { now: string; groupsOn: boolean; onCanvas?: (chat: ListChat) => boolean }): MenuItem[] {
   const { now, groupsOn } = context;
+  // A chat with a card is grouped on the canvas, never here (`@/chat/chatGroups`).
+  const loose = (chat: ListChat) => !context.onCanvas?.(chat);
   const items: MenuItem[] = [];
   /** An item for those it would change; greyed only when it can change none of them. */
   const add = (id: MenuId, wants: (chat: ListChat) => boolean, blocked: (chat: ListChat) => MenuItem["disabled"] = () => null) => {
@@ -55,8 +57,8 @@ export function menuFor(chats: readonly ListChat[], context: { now: string; grou
   add("markUnread", here, (chat) => (chat.runCompletedAt && chat.status !== "interrupted" && chat.status !== "cancelled" ? null : "noReply"));
   if (chats.length === 1) add("rename", here);
   add("tag", here);
-  add("group", here, groups);
-  add("ungroup", (chat) => here(chat) && chat.group !== null, groups);
+  add("group", (chat) => here(chat) && loose(chat), groups);
+  add("ungroup", (chat) => here(chat) && loose(chat) && chat.group !== null, groups);
   add("autoSettleOff", (chat) => here(chat) && chat.autoSettle);
   add("autoSettleOn", (chat) => here(chat) && !chat.autoSettle);
   add("archive", here, busy);

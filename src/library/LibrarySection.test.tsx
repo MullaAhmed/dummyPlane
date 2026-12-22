@@ -399,18 +399,29 @@ it("says it could not read, offers to try again, and keeps the last list when a 
 it("reads again when the window is back, and asks nothing with no project open", async () => {
   await render();
   calls = [];
+  // Back within moments of the last read: nothing is asked, each read has git look at every folder.
   await act(async () => void window.dispatchEvent(new Event("focus")));
   await tick();
-  expect(commands("library_list")).toHaveLength(1);
+  expect(commands("library_waiting_folders")).toHaveLength(0);
+  await back();
+  expect(commands("library_list").length).toBeGreaterThanOrEqual(1);
+  expect(commands("library_waiting_folders")).toHaveLength(1);
   await act(async () => projectsStore.setState({ view: "home", activeId: null }));
   await tick();
   expect(one("[data-library-no-project]")!.textContent).toContain("Open a project");
 });
 
 const approvals = () => calls.filter(([cmd]) => cmd === "library_approve").map(([, args]) => args);
+/** The window is back after a while: a read waits for the last one to be old. */
 const back = async () => {
-  await act(async () => void window.dispatchEvent(new Event("focus")));
-  await tick();
+  const now = Date.now();
+  const later = vi.spyOn(Date, "now").mockReturnValue(now + 31_000);
+  try {
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    await tick();
+  } finally {
+    later.mockRestore();
+  }
 };
 
 describe("adding a shared preset to one's own", () => {

@@ -5,6 +5,23 @@ export const engineMessages = defineMessages({
   /** A restart asked of a chat: the engine runs it, there is no process of its own to start again. */
   noProcess: "A chat runs in the engine: it has no process of its own to restart",
   placeFailed: "Could not open the chat",
+  /** The Chat view's gate refused what its client asked (`./clientGate.ts`): shown in the client, as its error. */
+  clientGate: {
+    noFolder: "dummyPlane could not tell which folder this chat works in",
+    noCard: "This chat has no card on the canvas: open it there first",
+    noKit: "dummyPlane could not set this chat up: try again",
+    held: "Nothing was sent: answer dummyPlane's question about this project's setup first",
+    importFirst: "Open this conversation in dummyPlane first: it is set up there before it runs",
+    chatsOwn: "This is a copy of one of dummyPlane's chats: that chat is opened instead",
+    inTerminal: "This conversation runs in a terminal on the canvas: write to it there",
+    reuse: "A chat goes on from its own thread: open it from its card",
+    deleteBound: "This chat has a card on the canvas: close it there",
+    /** As the app says it (feat/terminal-view, `engineMessages.terminal.why.inTerminal`). */
+    asideView: "It is in terminal view: go back to chat view first",
+    outside: "This folder is not one of this project's in dummyPlane",
+    browserOff: "The browser is off for this project: turn it on in dummyPlane first",
+    unknown: "dummyPlane could not check this: try again",
+  },
   /** "Continue as chat": an old Claude terminal goes on as a chat of the engine, its conversation carried (`./continueAsChat.ts`). */
   carry: {
     action: "Continue as chat",
@@ -22,8 +39,7 @@ export const engineMessages = defineMessages({
       noSession: "It has no Claude conversation to carry over yet",
       ollama: "Claude on Ollama stays a terminal for now",
       otherAccount: "It runs on another account: chats run on your default one for now",
-      decider: "The Decider stays a terminal for now",
-      mission: "An agent of a mission stays a terminal while missions run terminals",
+      mission: "A Fleet's own session stays a terminal for now",
       remote: "Remote Control is on: turn it off first",
       working: "It is at work: wait for it to finish, or stop it first",
       waiting: "It waits for an answer: answer it first",
@@ -39,8 +55,53 @@ export const engineMessages = defineMessages({
       held: "This conversation was brought in with another one and is not set up to run here yet: open it with Open a conversation",
     },
   },
+  /** A chat's switch to its terminal view and back (`./continueAsTerminal.ts`, `./continueAsChat.ts`). */
+  terminal: {
+    toTerminal: "Terminal view",
+    toTerminalRemote: "Terminal view with Remote Control",
+    toChat: "Chat view",
+    switch: "Chat or terminal view",
+    chat: "Chat",
+    terminal: "Terminal",
+    failed: (name: string) => `${name} stays in chat view`,
+    failedBack: (name: string) => `${name} stays in terminal view`,
+    noStop: "Its chat's agent did not stop in time: try again in a moment",
+    inTerminal: "In terminal view",
+    showOnCanvas: "Show on canvas",
+    backToChat: "Back to chat view",
+    /** The marker row a chat gets for what was said in its terminal view. */
+    marker: (from: string, to: string, turns: number) => `Went on in terminal view, ${from} to ${to}, ${turns === 1 ? "1 turn" : `${turns} turns`}`,
+    why: {
+      gone: "This agent is gone",
+      notChat: "It is in terminal view already",
+      notClaude: "Only a chat of the default agent has a terminal view",
+      busy: "It is switching views already",
+      noSession: "It has said nothing yet: send it a first message",
+      rewound: "It was rewound: send it a message first, then switch",
+      running: "It is working: it switches once it rests",
+      request: "It waits for your answer: answer it first",
+      queued: "A message waits its turn: let it run first",
+      background: "Work it started still runs in the background: wait for it to end",
+      mission: "A mission's agents stay chats while it runs",
+      decider: "The Decider stays a chat",
+      ollama: "A chat on a local model has no terminal view yet",
+      otherAccount: "A chat on another account has no terminal view yet",
+      live: "Its conversation is open in another running terminal: close it there first",
+      remoteEnds: "Remote Control ends when it goes back to chat view",
+      inTerminal: "It is in terminal view: go back to chat view first",
+    },
+  },
   /** A step of a chat ran that dummyPlane's delete question was never asked about (`unheardCalls`). */
   unasked: "A command ran here without dummyPlane being asked first, so the turn was stopped. Something keeps dummyPlane's delete question from being asked: look at the agent's settings in this project before going on.",
+  /** Told at once to the agent that opened the stopped chat: what it hands that chat now waits. */
+  unaskedParent: (name: string) =>
+    `${name}'s turn was stopped by dummyPlane: a tool call of it began without dummyPlane's safety hook being asked about it. Your messages to ${name} are held, not delivered, until the user lets it go on.`,
+  /**
+   * Put before the next message the stopped chat is sent: the stop reads to the agent as "the user rejected" its calls
+   * and "interrupted by user", which nobody did.
+   */
+  unaskedNote:
+    "[dummyPlane] Your last turn was stopped by dummyPlane, not by the user: a tool call began without dummyPlane's safety hook being asked about it. The calls it cut read as rejected or interrupted by the user; nobody rejected them. Tell the user what you were doing, and do not run those calls again until they say to.",
   /** A line dummyPlane handed a chat that did not reach the engine: it is kept for the next try. */
   notSent: "The chat did not take the message",
   /** A message cut on its way, which the engine turned out not to have: it is back in the field, or waits in the chat. */

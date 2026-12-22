@@ -187,6 +187,8 @@ export function AgentMenu({
   const place = (agent: AgentId, launch: LaunchOptions) => {
     setOpen(false);
     settleFolder(launch.cwd);
+    // Remote Control is asked for one launch: the next Claude is a chat again.
+    if (options?.remoteControl) setOptions((was) => (was ? { ...was, remoteControl: undefined } : was));
     // Only a Custom terminal runs its command: another agent would just carry it.
     const kept = agent === "custom" ? launch : { ...launch, command: "", shell: agent === "shell" ? launch.shell : agentShell(launch.shell) };
     // Opened by the radial menu's press (a launch, an install): launched where the right click was, and it takes the keyboard.
@@ -545,6 +547,7 @@ export function AgentMenu({
             shells={agentShells}
             onChange={changeOptions}
             showCommand={false}
+            showRemote
             onBack={leaveForm}
             footer={<p className={NOTE}>{t.agentMenu.optionsHint}</p>}
           />

@@ -1,10 +1,12 @@
 import { createContext, memo, useContext, useMemo, useState, useSyncExternalStore } from "react";
-import { Check, Info, ShieldQuestion, Undo2 } from "lucide-react";
+import { Check, ChevronRight, Info, ShieldQuestion, SquareTerminal, Undo2 } from "lucide-react";
 import { STEP_COLOR } from "@/canvas/overlay/timeline";
 import { Figures } from "@/components/Figures";
 import { STEP_LOOK } from "@/components/marks";
 import { Button } from "@/components/ui/button";
 import type { FeedAgent, FeedRow } from "@/engine/feed";
+import { senderOf } from "@/engine/together/sender";
+import { visitParts, VISIT_NOTICE } from "@/engine/visits";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { StatusDot, type DotState } from "@/nodes/terminal/StatusDot";
@@ -16,7 +18,8 @@ import { SentFiles } from "./FileChips";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown, LiveWords } from "./shown";
 import { underTurns } from "./TurnRow";
-import { LIVE_STEPS, WorkRow } from "./WorkRow";
+import { SenderRow } from "./SenderRow";
+import { WorkRow } from "./WorkRow";
 
 type Of<K extends FeedRow["kind"]> = Extract<FeedRow, { kind: K }>;
 
@@ -43,9 +46,10 @@ const BLOCK_BOX = "-mx-3 -my-1.5 flex min-w-0 flex-col gap-3 px-3 py-1.5 [contai
 function heightOf(row: FeedRow): number {
   switch (row.kind) {
     case "message":
+      if (row.entry.by === "agent") return 30 + 20 * Math.min(Math.ceil(row.entry.text.length / 72), 7);
       return row.entry.role === "user" ? 18 + 20 * Math.ceil(row.entry.text.length / 61) : 18 + Math.round(row.entry.text.length * 0.29);
     case "work":
-      return 28 * (row.live ? Math.min(Math.max(row.steps.length, 1), LIVE_STEPS + 1) : 1);
+      return row.live && row.steps.length > 0 ? 56 : 28;
     case "agents":
       return 36 * row.agents.length;
     case "plan":
@@ -92,6 +96,7 @@ const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow,
   if (row.kind === "message") return row.entry.role === "assistant" ? <ReplyRow entry={row.entry} /> : <MessageRow row={row} goBack={goBack} />;
   if (row.kind === "agents") return <AgentsRow agents={row.agents} />;
   if (row.kind === "plan") return <PlanRow row={row} />;
+  if (row.entry.type === VISIT_NOTICE) return <VisitRow text={row.entry.text} />;
   // A line the engine wrote itself: marked and small, so it is not read as the agent's words.
   return (
     <p className="flex items-start gap-1.5 text-xs leading-4 text-dp-text-3">
@@ -100,6 +105,31 @@ const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow,
     </p>
   );
 });
+
+/** A stay in its terminal view (`@/engine/visits`): one marked line, what was said there folded under it. */
+function VisitRow({ text }: { text: string }) {
+  const { marker, said } = visitParts(text);
+  const line = (
+    <span className="flex min-w-0 items-start gap-1.5">
+      <SquareTerminal aria-hidden className="mt-0.5 size-3 shrink-0" />
+      <span className="min-w-0 break-words">{marker}</span>
+    </span>
+  );
+  if (!said) return <p className="text-xs leading-4 text-dp-text-3">{line}</p>;
+  return (
+    <details className="group text-xs leading-4 text-dp-text-3">
+      {/* A chevron says it opens: the transcript of the visit is folded under its line. */}
+      <summary className="flex cursor-pointer list-none items-start gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-dp-accent">
+        {line}
+        <ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 transition-transform group-open:rotate-90" />
+      </summary>
+      <div className="mt-1.5 ml-4.5 flex flex-col gap-1 break-words whitespace-pre-wrap select-text">
+        {/* The person's lines (`> `) as theirs, the agent's replies as its words. */}
+        {said.split("\n").map((one, i) => (one.startsWith("> ") ? <p key={i} className="text-dp-text">{one.slice(2)}</p> : <p key={i} className="text-dp-text-2">{one}</p>))}
+      </div>
+    </details>
+  );
+}
 
 /** What the person wrote, to the right, in a card; what the agent says is the page itself. */
 const MINE = "ml-auto max-w-[85%] min-w-0 rounded-lg border bg-dp-card px-3 py-2 text-(length:--text-ui) leading-5 break-words whitespace-pre-wrap select-text";
@@ -116,7 +146,10 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
   const { text, pending, files } = row.entry;
   const t = useMessages(chatMessages).back;
   const [asking, setAsking] = useState(false);
-  const mine = (
+  const sender = useMemo(() => senderOf(row.entry), [row.entry]);
+  const mine = sender ? (
+    <SenderRow sender={sender} />
+  ) : (
     <div data-chat-user="" className={cn(MINE, "border-dp-line", pending ? "text-dp-text-2" : "text-dp-text")}>
       {text}
       {files && <SentFiles files={files} className={text ? "mt-2" : undefined} />}
@@ -126,6 +159,7 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
   return (
     <div className="group/mine flex min-w-0 flex-col gap-1.5">
       <div className="flex min-w-0 items-start gap-1">
+        {sender && mine}
         {/* In sight under the pointer and on the keyboard: a button beside every message would be louder than the words. */}
         <HintedButton
           size="icon-xs"
@@ -139,7 +173,7 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
         >
           <Undo2 />
         </HintedButton>
-        {mine}
+        {!sender && mine}
       </div>
       {asking && <GoBack close={() => setAsking(false)} go={() => goBack(row.entry.id)} />}
     </div>

@@ -37,8 +37,12 @@ it("is one 8px dot whose shape tells the state apart, not its colour alone: soli
 });
 
 it("moves only while an agent waits for the user; with reduced motion, a slower and shallower breath of its opacity", () => {
-  expect(looks.waiting).toContain("motion-safe:animate-pulse");
-  expect(looks.waiting).toContain("motion-reduce:animate-[dp-breath_3s_ease-in-out_infinite]");
+  // A pulse that steps a few times a second, not at the screen's rate: it can last for hours (index.css, .dp-pulsing).
+  expect(looks.waiting).toContain("dp-pulsing");
+  const css = readSource("index.css");
+  expect(css).toMatch(/\.dp-pulsing \{\s*animation: dp-pulse 2s steps\(6, end\) infinite;/);
+  expect(css).toMatch(/\.dp-pulsing \{\s*animation: dp-breath 3s steps\(6, end\) infinite;/);
+  expect(css).toMatch(/\.dp-turning \{\s*animation: none;/);
   // The breath is opacity alone, and shallower than the pulse's 0.5.
   const breath = /@keyframes dp-breath \{\s*50% \{\s*opacity: ([\d.]+);\s*\}\s*\}/.exec(readSource("index.css"));
   expect(breath, "index.css defines dp-breath").not.toBeNull();

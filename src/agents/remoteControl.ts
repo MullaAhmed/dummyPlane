@@ -212,9 +212,10 @@ function nameOf(nodeId: string): string {
   return session?.name || (session ? AGENTS[session.agent].label : messages(agentsMessages).agentFallback);
 }
 
-/** Only Claude sessions have Remote Control. */
+/** Only Claude terminals have Remote Control: a chat has no screen to type `/remote-control` into. */
 export function hasRemote(nodeId: string): boolean {
-  return sessionOf(nodesStore.getState().nodes[nodeId])?.agent === "claude";
+  const session = sessionOf(nodesStore.getState().nodes[nodeId]);
+  return session?.agent === "claude" && !session.engine;
 }
 
 const wanted = (nodeId: string) => sessionOf(nodesStore.getState().nodes[nodeId])?.remoteControl === true;

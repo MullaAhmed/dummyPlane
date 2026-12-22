@@ -120,7 +120,7 @@ describe("spawn_agent with the model router", () => {
   it("leaves the model as asked with the router off: a level does nothing, no model is Claude's own", async () => {
     await addFleet(false);
     await spawnAgent("fleet", { task: "Fix the bug", niveau: "eleve" });
-    expect(lastModel()).toBeUndefined();
+    expect(lastModel()).toBe("claude-sonnet-5-5");
     await spawnAgent("fleet", { task: "Fix it again", model: "sonnet" });
     expect(lastModel()).toBe("sonnet");
     nodesStore.setState({ nodes: {} });

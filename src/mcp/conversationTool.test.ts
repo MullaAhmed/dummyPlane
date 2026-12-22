@@ -15,7 +15,11 @@ vi.mock("@/engine/conversations", () => ({
   openConversation: vi.fn(async () => ({ ok: true, nodeId: "ada", workspaceId: "w1" })),
 }));
 
+vi.mock("@/engine/sessions", () => ({ connected: vi.fn(async () => ({})) }));
+vi.mock("@/links/resolve", () => ({ ownerOf: vi.fn(async () => "engine") }));
+
 import { conversations, openConversation } from "@/engine/conversations";
+import { ownerOf } from "@/links/resolve";
 
 const call = async (nodeId: string, args: Record<string, unknown>) => {
   const result = (await answer({ callId: 1, nodeId, method: "tools/call", params: { name: "open_conversation", arguments: args } })) as { content: { text: string }[]; isError?: boolean };
@@ -47,4 +51,21 @@ it("opens one beside the agent, never above the agent's own mode, and says which
   vi.mocked(openConversation).mockResolvedValueOnce({ ok: false, why: "Its terminal holds it" });
   expect(await call("batman", { thread: "t1" })).toEqual({ text: "Not opened: Its terminal holds it.", refused: true });
   expect((await call("batman", { thread: "t1", session: "x" })).refused).toBe(true);
+});
+
+const ENV = "42918a75-1b2c-4d3e-8f90-0123456789ab";
+const THREAD = "a146d979-0b1c-4d2e-9f30-abcdefabcdef";
+
+it("opens a T3 link of this engine as its thread, by the same gate, and refuses the rest plainly", async () => {
+  await call("batman", { link: `https://app.t3.codes/threads/${ENV}/${THREAD}` });
+  expect(openConversation).toHaveBeenCalledWith({ thread: THREAD }, expect.objectContaining({ by: "batman", ceiling: "edits" }));
+  vi.mocked(ownerOf).mockResolvedValueOnce("t3-home");
+  expect((await call("batman", { link: `https://app.t3.codes/threads/${ENV}/${THREAD}` })).text).toContain("person's own T3 Code");
+  vi.mocked(ownerOf).mockResolvedValueOnce("unknown");
+  expect((await call("batman", { link: `https://app.t3.codes/threads/${ENV}/${THREAD}` })).refused).toBe(true);
+  for (const hostile of ["https://evil.com/threads/x/y", `https://app.t3.codes/threads/${ENV}/..%2F..`, "dummyplane://terminal/batman", "C:/Windows"]) {
+    expect((await call("batman", { link: hostile })).refused).toBe(true);
+  }
+  expect((await call("batman", { link: `https://app.t3.codes/threads/${ENV}/${THREAD}`, thread: "t1" })).refused).toBe(true);
+  expect(openConversation).toHaveBeenCalledTimes(1);
 });

@@ -1,11 +1,13 @@
 mod accounts;
 mod agents;
+mod chat_client;
 mod commands;
 mod db;
 mod error;
 mod git;
 mod github;
 mod library;
+mod links;
 mod logging;
 mod memory;
 mod mission;
@@ -18,6 +20,7 @@ mod review;
 mod skills;
 mod studio;
 mod sync;
+mod t3_home;
 mod tickets;
 mod tokens;
 mod widget;
@@ -53,8 +56,10 @@ pub fn run() {
     let app = tauri::Builder::default()
         // Before everything: a second launch must exit before it touches the
         // log or the database, which two instances would corrupt.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            focus_main_window(app)
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            focus_main_window(app);
+            // A link Windows handed to a second launch (`dummyplane://open?url=…`) goes to this one.
+            links::hand_over(app, &args);
         }))
         // Next: the other plugins and the setup can already write to the log.
         .plugin(logging::plugin())
@@ -66,6 +71,8 @@ pub fn run() {
         .manage(power::KeepAwake::default())
         .manage(widget::WidgetState::default())
         .manage(agents::engine::EngineState::default())
+        .manage(chat_client::ChatClientState::default())
+        .manage(links::PendingLinks::default())
         // The corner widget follows the main window: shown while it is minimized.
         .on_window_event(widget::on_window_event)
         .setup(|app| {
@@ -129,10 +136,22 @@ pub fn run() {
             commands::agents::setup(app.handle())?;
             commands::pty::watch_shells(app.handle());
             commands::pty::watch_memory(app.handle());
+            // The links this launch was given: the page takes them once it loads.
+            links::hand_over(app.handle(), &std::env::args().collect::<Vec<_>>());
+            links::claim_scheme();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::ping,
+            links::links_take,
+            links::t3_home_environment_id,
+            links::link_scheme_state,
+            links::link_scheme_register,
+            links::link_scheme_unregister,
+            t3_home::t3_home_connect,
+            t3_home::t3_home_state,
+            t3_home::t3_home_disconnect,
+            t3_home::t3_home_ticket,
             commands::accounts::accounts_list,
             commands::accounts::account_add,
             commands::accounts::account_remove,
@@ -145,16 +164,23 @@ pub fn run() {
             commands::background::read_background,
             commands::background::remove_background,
             commands::engine::engine_start,
+            chat_client::chat_client_open,
+            chat_client::chat_client_gate_answer,
+            chat_client::chat_client_available,
             agents::browser_guard::engine_browser_projects,
             commands::engine::engine_get,
+            commands::engine::engine_prefetch,
             commands::engine::engine_restore_copy,
             commands::engine::engine_begin_anew,
             commands::engine::engine_missed_calls,
+            commands::engine::engine_post_letter,
+            commands::engine::engine_take_letters,
             commands::engine::engine_copy_missed,
             commands::engine::engine_bind_chat,
             commands::claude_sessions::claude_session_touch,
             commands::claude_sessions::claude_session_live,
             commands::claude_sessions::claude_session_info,
+            commands::claude_sessions::claude_session_turns,
             commands::claude_sessions::claude_sessions_list,
             commands::engine::engine_unbind_chat,
             commands::engine::engine_chat_kit,

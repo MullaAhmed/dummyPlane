@@ -47,10 +47,14 @@ export function cloneTerminalPayload(source: TerminalPayload, name: string, mode
     delete copy.oneShot;
   }
   // A copy of a chat is a new empty chat with the same model, effort and mode: its own thread and kit, and no CLI session id.
-  if (source.engine) {
-    const kept = mode ?? source.engine.mode;
-    const { model, effort } = source.engine;
+  // A chat in terminal view is a chat all the same: its copy is a new chat, not a terminal under it.
+  const chat = source.engine ?? source.chatAside;
+  if (chat) {
+    const kept = mode ?? chat.mode;
+    const { model, effort } = chat;
     copy.engine = { threadId: crypto.randomUUID(), model, ...(kept ? { mode: kept } : {}), ...(effort ? { effort } : {}) };
+    delete copy.chatAside;
+    if (source.chatAside) delete copy.underChat;
   }
   if (startsWithOwnId(copy.agent) && !copy.engine) copy.sessionId = crypto.randomUUID();
   return copy;

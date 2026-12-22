@@ -24,6 +24,18 @@ import { threadCommand } from "@/engine/threadCommand";
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/ipc/pty", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/ipc/pty")>()), ptySendText: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/engine/threadCommand", () => ({ threadCommand: vi.fn(() => Promise.resolve()) }));
+/** The app's mailbox (`mailbox.rs`): what is left for a chat at work, until its hook hands it over or it is taken back. */
+const letterBox = vi.hoisted(() => new Map<string, { id: string; text: string }[]>());
+vi.mock("@/ipc/engine", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/ipc/engine")>()),
+  enginePostLetter: vi.fn(async (nodeId: string, id: string, text: string) => void letterBox.set(nodeId, [...(letterBox.get(nodeId) ?? []), { id, text }])),
+  engineTakeLetters: vi.fn(async (nodeId: string) => {
+    const taken = letterBox.get(nodeId) ?? [];
+    letterBox.delete(nodeId);
+    return taken;
+  }),
+  onLettersHanded: vi.fn(async () => () => undefined),
+}));
 vi.mock("@/engine/chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatSession")>()), sendChatLine: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/nodes/terminal/registry", () => ({ freshText: vi.fn(() => ""), quietFor: vi.fn(() => 0), typedAgo: vi.fn(() => Infinity) }));
 vi.mock("@/agents/remoteControl", () => ({ remoteBusy: vi.fn(() => false) }));
@@ -636,6 +648,39 @@ describe("a chat run by the engine", () => {
     await tick();
     expect(chatLines()).toEqual(["jarvis: [dummyPlane] perdu ?"]);
     expect(pendingEvents("jarvis")).toEqual([]);
+  });
+
+  it("holds a reminder of dummyPlane's own while the chat works, and leaves an agent's message for its next step", async () => {
+    const run = (status: string) => ({ r1: { id: "r1", ordinal: 1, status, begun: true } });
+    chatStore.setState({ chats: { jarvis: { ...emptyChat, launched: true, runs: run("running") } } } as never);
+    letterBox.clear();
+    try {
+      activity("jarvis", "working");
+      notify("jarvis", "Your board: nothing changed in 9 min", undefined, { atRest: true });
+      notify("jarvis", "Message from Hulk: the tests pass");
+      await tick();
+      // The message waits in the mailbox for the chat's hook, its work not stopped; nothing goes to the engine's queue.
+      expect(letterBox.get("jarvis")?.map((one) => one.text)).toEqual(["[dummyPlane] Message from Hulk: the tests pass"]);
+      expect(chatLines()).toEqual([]);
+      expect(pendingEvents("jarvis")).toEqual(["Your board: nothing changed in 9 min"]);
+      // Its run ends before another step: the message is taken back and sent, then the reminder goes.
+      chatStore.setState({ chats: { jarvis: { ...emptyChat, launched: true, runs: run("completed") } } } as never);
+      activity("jarvis", "idle");
+      await vi.waitFor(() => expect(chatLines()).toHaveLength(2));
+      expect(chatLines()).toEqual(["jarvis: [dummyPlane] Message from Hulk: the tests pass", "jarvis: [dummyPlane] Your board: nothing changed in 9 min"]);
+      expect(letterBox.size).toBe(0);
+      expect(pendingEvents("jarvis")).toEqual([]);
+    } finally {
+      chatStore.setState({ chats: {} });
+    }
+  });
+
+  it("gives a terminal a reminder as any line: Claude queues what it is typed while it works", () => {
+    status("chef", "running");
+    activity("chef", "working");
+    vi.mocked(ptySendText).mockClear();
+    notify("chef", "Your board: nothing changed in 9 min", undefined, { atRest: true });
+    expect(sent()).toEqual(["chef: [dummyPlane] Your board: nothing changed in 9 min"]);
   });
 
   it("puts back a line the engine did not take, and sends it again at the next change", async () => {

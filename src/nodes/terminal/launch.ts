@@ -12,6 +12,7 @@ import { profileNamed } from "@/accounts/store";
 import { messages } from "@/i18n";
 import { CLAUDE_MODEL_NAME } from "@/mission/router";
 import { nodesMessages } from "@/nodes/messages";
+import { launchPermission } from "@/nodes/terminalView";
 import { withoutFields } from "@/nodes/wentWithout";
 
 /** How "Relancer" starts a Claude terminal; other agents ignore it. */
@@ -101,7 +102,7 @@ export const launchSettingsOf = (payload: TerminalPayload): LaunchSettings => {
     command: agent === "custom" ? payload.command : "",
     model: takesSetting(agent, "model") ? (payload.model ?? "") : "",
     effort: takesSetting(agent, "effort") ? (effortTaken(payload) ?? "") : "",
-    permission: takesSetting(agent, "permission") ? (payload.permission ?? "") : "",
+    permission: takesSetting(agent, "permission") ? (launchPermission(payload, payload.permission) ?? "") : "",
     accountId: agent === "claude" ? (payload.accountId ?? "") : "",
   };
   const preset = presetLaunchKey(payload);
@@ -175,7 +176,9 @@ export function buildSpawnSpec(payload: TerminalPayload, mode: LaunchMode, prese
     const { model, effort, permission } = effectiveLaunch(payload, applied);
     if (model) spec.claude.model = model;
     if (effort) spec.claude.effort = effort;
-    if (permission) spec.claude.permission = permission;
+    // In terminal view, its chat's mode as Claude's own (`@/nodes/terminalView`).
+    const named = launchPermission(payload, permission);
+    if (named) spec.claude.permission = named;
     if (payload.decider) spec.claude.decider = true;
     if (applied) spec.claude.preset = presetLaunchOf(applied);
     if (payload.linear) spec.claude.linear = true;
@@ -231,7 +234,8 @@ function launchBlock(payload: TerminalPayload, mode: LaunchMode, preset: AgentPr
     const { model, effort, permission } = effectiveLaunch(payload, applied);
     if (model) launch.model = model;
     if (effort) launch.effort = effort;
-    if (permission) launch.permission = permission;
+    const named = launchPermission(payload, permission);
+    if (named) launch.permission = named;
     if (payload.decider) launch.decider = true;
     if (applied) launch.preset = presetLaunchOf(applied);
     const extensions = readExtensionChoice(payload.extensions);

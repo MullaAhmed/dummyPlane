@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { routeThreadLink } from "@/links/route";
 import { messages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { studioMessages } from "./messages";
@@ -103,7 +104,7 @@ function opener(open: () => void) {
 
 /** What a link does: the web and mail through the system's opener, a relative path in the studio; null when it goes nowhere. */
 function linkAction(href: string, links: MarkdownLinks | undefined): (() => void) | null {
-  if (/^(https?|mailto):/i.test(href)) return () => void openUrl(href);
+  if (/^(https?|mailto):/i.test(href)) return () => void (routeThreadLink(href) || openUrl(href));
   const path = links ? resolveLink(links.from, href) : null;
   return path === null || !links ? null : () => links.openFile(path);
 }
