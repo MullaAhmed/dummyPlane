@@ -39,8 +39,10 @@ describe("who a message came from", () => {
     expect(senderOf({ text: `${note}[dummyPlane] Message from Batman (a linked agent; x): go on`, by: "agent" })).toMatchObject({ name: "Batman", text: expect.stringContaining("go on") });
   });
   it("keeps what the engine says of who made it", () => {
-    const told = (createdBy: string) => applyItem(emptyChat, { kind: "event", sequence: 1, event: { type: "message.updated", payload: { id: "m1", role: "user", text: "hi", createdBy } } }).entries[0];
-    expect(told("agent")).toMatchObject({ by: "agent" });
-    expect(told("user")).not.toHaveProperty("by");
+    const told = (createdBy: string, creationSource: string) => applyItem(emptyChat, { kind: "event", sequence: 1, event: { type: "message.updated", payload: { id: "m1", role: "user", text: "hi", createdBy, creationSource } } }).entries[0];
+    // As t3 0.1.16 stores a line dummyPlane sent as an agent's: under the owner of the session.
+    expect(told("user", "mcp")).toMatchObject({ by: "agent" });
+    expect(told("agent", "mcp")).toMatchObject({ by: "agent" });
+    expect(told("user", "web")).not.toHaveProperty("by");
   });
 });

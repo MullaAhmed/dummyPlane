@@ -24,7 +24,7 @@ export interface ChatMessage {
   unsent?: true;
   /** The files that went with it. */
   files?: readonly SentFile[];
-  /** Made by an agent, or by dummyPlane, as the engine keeps it: not the person's (`./together/sender.ts` says whose). */
+  /** Sent by an agent, or by dummyPlane, as the engine keeps it (`creationSource`): not the person's (`./together/sender.ts` says whose). */
   by?: "agent";
   /**
    * Handed to the agent at work by its hook (`./together/mailbox.ts`): not a message of the engine's, which never
@@ -279,6 +279,13 @@ function filesOf(value: unknown): SentFile[] {
   });
 }
 
+/**
+ * Whether an agent, or dummyPlane, sent a message. The engine (t3 0.1.16) writes the session's owner as `createdBy` over
+ * the "agent" it is sent with, and keeps `creationSource`: "mcp" for each line of ours (`./together/lines.ts`), "web" for
+ * what the person writes.
+ */
+const sentByAgent = (payload: Rec) => payload.creationSource === "mcp" || payload.createdBy === "agent";
+
 /** A message as the engine tells it, at the place it gave it, if any. */
 function messageOf(state: ChatState, payload: Rec): ChatMessage | null {
   const id = str(payload.id);
@@ -286,7 +293,7 @@ function messageOf(state: ChatState, payload: Rec): ChatMessage | null {
   if (!id || !role) return null;
   const place = state.places[id];
   const files = filesOf(payload.attachments);
-  return { kind: "message", id, role, text: str(payload.text) ?? "", ...(role === "user" && payload.createdBy === "agent" ? { by: "agent" as const } : {}), ...(files.length > 0 ? { files } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
+  return { kind: "message", id, role, text: str(payload.text) ?? "", ...(role === "user" && sentByAgent(payload) ? { by: "agent" as const } : {}), ...(files.length > 0 ? { files } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
 }
 
 function withMessage(state: ChatState, payload: Rec): ChatState {

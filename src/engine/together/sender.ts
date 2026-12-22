@@ -1,6 +1,6 @@
 /**
- * Who a message of a chat came from. The engine keeps with each message whether the person or an agent made it
- * (`createdBy`), and dummyPlane alone sends as an agent: only such a message is read here, so the same words typed by
+ * Who a message of a chat came from. The engine keeps with each message where it was sent from
+ * (`creationSource`, `../reducer.ts`), and dummyPlane alone sends as an agent: only such a message is read here, so the same words typed by
  * the person stay theirs. Its opening was written by dummyPlane too: what an agent says comes after it, and an opening
  * quoted further down is part of what it says.
  */
