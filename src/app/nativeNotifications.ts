@@ -12,16 +12,21 @@ export const useNativeNotifications = () => useStore(nativeNotificationsStore, (
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** At boot. An unreadable setting keeps them on. */
+/** At boot. An unreadable setting keeps them on. While on, the build's app id is registered for the user (`./osNotify`). */
 export async function loadNativeNotifications() {
   try {
     nativeNotificationsStore.setState({ enabled: (await getSetting<unknown>(KEY)) !== false });
   } catch (error) {
     console.warn(`notification settings: ${message(error)}`);
   }
+  const { registerToasts, readToastState } = await import("./osNotify");
+  await (nativeNotificationsStore.getState().enabled ? registerToasts() : readToastState());
 }
 
+/** On registers the app id with Windows; off takes it back, with what Windows recorded of it. */
 export async function setNativeNotifications(enabled: boolean) {
   nativeNotificationsStore.setState({ enabled });
+  const { registerToasts, unregisterToasts } = await import("./osNotify");
+  void (enabled ? registerToasts() : unregisterToasts());
   await setSetting(KEY, enabled).catch((error: unknown) => toastError(messages(appMessages).settingNotSaved, { error, next: messages(appMessages).settingForNow }));
 }
