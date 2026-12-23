@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { onAction, sendNotification, type ActionPerformed } from "@tauri-apps/plugin-notification";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { nativeNotificationsStore } from "@/app/nativeNotifications";
+import { notifyPerson, osNotifyStore, resetShown } from "@/app/osNotify";
 import { goToAgent, goToNode } from "@/commands/goToRun";
 import { reflectChat } from "@/engine/agentState";
 import { agentActivityStore } from "@/store/agentActivity";
@@ -14,40 +16,60 @@ import { readSource } from "@/theme/cssBlocks";
 import { messages } from "@/i18n";
 import { onRecord } from "@/notifications/capture";
 import { notificationsStore, type NotificationEntry } from "@/notifications/store";
+import type { Mission } from "@/mission/mission";
+import type { TerminalPayload } from "@/nodes/types";
 import { shellMessages } from "./messages";
-import { installWaitingAlerts } from "./waitingAlert";
+import { installWaitingAlerts, noticeLine, PARENT_ANSWERS_MS } from "./waitingAlert";
 
 const win = vi.hoisted(() => ({
   isFocused: vi.fn(() => Promise.resolve(false)),
   unminimize: vi.fn(() => Promise.resolve()),
   setFocus: vi.fn(() => Promise.resolve()),
+  requestUserAttention: vi.fn(() => Promise.resolve()),
 }));
-vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => win }));
-vi.mock("@tauri-apps/plugin-notification", () => ({ onAction: vi.fn(), sendNotification: vi.fn() }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => win, UserAttentionType: { Critical: 1, Informational: 2 } }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve()) }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => Promise.resolve(() => undefined)) }));
 vi.mock("@/commands/goToRun", () => ({ goToAgent: vi.fn(), goToNode: vi.fn(), nodeTarget: vi.fn(() => null) }));
 
 const apply = (nodeId: string, activity: "waiting" | "working") => agentActivityStore.getState().apply({ nodeId, activity, since: 1 });
-const settled = () => new Promise((resolve) => setTimeout(resolve));
+const settled = () => (vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(0) : new Promise((resolve) => setTimeout(resolve)));
 const unregister = vi.fn();
 const realOpen = projectsStore.getState().open;
 const project = (id: string, name: string) => ({ id, name, path: `C:/${name}`, position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 });
+const terminal = (name: string, extra: Partial<TerminalPayload> = {}): TerminalPayload => ({ title: name, name, agent: "claude", cwd: "C:/code", shell: "default", command: "", ...extra });
 let uninstall: () => void;
 // The notification panel, as boot connects it: a question is kept there, and read once its agent no longer waits.
 let stopRecording: () => void = () => undefined;
 const questions = () => notificationsStore.getState().entries.map(({ type, kind, title, description, read, plane }) => ({ type, kind, title, description, read, nodeId: plane.nodeId }));
 
-/** What the plugin reports for a click on the notification of `nodeId`: its question, or its finish. */
-async function click(nodeId: unknown, actionId = "tap", finished = false) {
-  const handler = vi.mocked(onAction).mock.calls[0][0];
-  handler({ actionId, inputValue: null, notification: { extra: finished ? { nodeId, finished } : { nodeId } } } as unknown as ActionPerformed);
+/** The Windows notifications shown (`toast_show`), as Rust got them. */
+const shown = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === "toast_show").map(([, args]) => args as { tag: string; title: string; body: string });
+/** The tags taken away (`toast_remove`). */
+const removed = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === "toast_remove").map(([, args]) => (args as { tag: string }).tag);
+/** The tag of the notification shown for `nodeId` ("wait:<nodeId>:<since>"). */
+const tagOf = (nodeId: string) => shown().find(({ tag }) => tag.split(":")[1] === nodeId)?.tag;
+
+/** What Rust sends for a click on the notification `tag`: its event, with the tag. */
+async function activate(tag: string) {
+  const handler = vi.mocked(listen).mock.calls.find(([name]) => name === "toast-activated")?.[1] as unknown as (event: { payload: string }) => void;
+  handler({ payload: tag });
   await settled();
 }
+/** A click on the notification shown for `nodeId`. */
+const click = (nodeId: string) => activate(tagOf(nodeId) ?? `none:${nodeId}`);
 
 beforeEach(() => {
   vi.clearAllMocks();
   win.isFocused.mockResolvedValue(false);
+  win.requestUserAttention.mockResolvedValue(undefined);
+  vi.mocked(invoke).mockReset();
+  vi.mocked(invoke).mockResolvedValue(undefined);
+  vi.mocked(listen).mockReset();
+  vi.mocked(listen).mockResolvedValue(unregister);
+  resetShown();
+  osNotifyStore.setState({ refused: null });
   nativeNotificationsStore.setState({ enabled: true });
-  vi.mocked(onAction).mockResolvedValue({ unregister } as never);
   projectsStore.setState({ view: "project" });
   workspacesStore.setState({ workspaces: [{ id: "w1", projectId: "p1", name: "Workspace 1", position: 0, pantheon: null, kind: "canvas", folder: null }] });
   nodesStore.setState({
@@ -77,28 +99,28 @@ describe("an autonomous agent's wait the Decider answers", () => {
     apply("batman", "waiting");
     await settled();
     expect(questions()).toEqual([]);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(shown()).toEqual([]);
 
     releaseWait("batman", 1);
     await settled();
     expect(questions()).toEqual([{ type: "question", kind: "info", title: "Batman · Waiting", description: "Has a question for you", read: false, nodeId: "batman" }]);
-    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(shown()).toHaveLength(1);
 
     // Told once: the same release again says nothing.
     releaseWait("batman", 1);
     await settled();
-    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(shown()).toHaveLength(1);
   });
 
   it("tells nobody again of a wait kept after a parent's pick of one part of its dialog", async () => {
     apply("batman", "waiting");
     await settled();
-    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(shown()).toHaveLength(1);
     // The pick's Enter reads as the answer to Claude's hooks, then dummyPlane keeps the wait (`keepWaiting`).
     agentActivityStore.getState().apply({ nodeId: "batman", activity: "working", since: 2 });
     agentActivityStore.getState().hold("batman", { activity: "waiting", since: 1, kept: true });
     await settled();
-    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(shown()).toHaveLength(1);
     agentActivityStore.getState().hold("batman", null);
   });
 
@@ -108,7 +130,59 @@ describe("an autonomous agent's wait the Decider answers", () => {
     await settled();
     deciderWaitsStore.setState({ autonomous: {} });
     await settled();
-    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(shown()).toHaveLength(1);
+  });
+});
+
+describe("what a notification says of the question", () => {
+  it("says the question's first words, the panel's line and the notification's the same", async () => {
+    agentActivityStore.getState().apply({ nodeId: "batman", activity: "waiting", since: 1, message: "Allow edits to src/cart/checkout.ts?" });
+    await settled();
+    expect(questions().map((q) => q.description)).toEqual(["Allow edits to src/cart/checkout.ts?"]);
+    expect(shown()).toEqual([{ tag: "wait:batman:1", title: "Batman · Waiting", body: "Allow edits to src/cart/checkout.ts?" }]);
+  });
+
+  // Changed on purpose: Windows used to say the fixed "Has a question for you" whatever was asked; now it says the words (cut, no code).
+  it("cuts a long question to 60 characters, on a word", async () => {
+    const message = "Should I rename the checkout module and every one of its callers across the whole repository now?";
+    agentActivityStore.getState().apply({ nodeId: "batman", activity: "waiting", since: 1, message });
+    await settled();
+    const [{ body }] = shown();
+    expect(body.length).toBeLessThanOrEqual(60);
+    expect(body).toBe("Should I rename the checkout module and every one of its…");
+    expect(questions()[0].description).toBe(body);
+  });
+
+  it("says only the kind of an engine chat's approval, never the command", async () => {
+    agentActivityStore.getState().apply({ nodeId: "batman", activity: "waiting", since: 1, message: "Wants to run a command: rm -rf x" });
+    await settled();
+    expect(shown().map((n) => n.body)).toEqual(["Wants to run a command"]);
+    expect(questions().map((q) => q.description)).toEqual(["Wants to run a command"]);
+    expect(JSON.stringify(vi.mocked(invoke).mock.calls)).not.toContain("rm -rf");
+  });
+
+  it("says the fixed line when the agent says nothing to show", async () => {
+    agentActivityStore.getState().apply({ nodeId: "batman", activity: "waiting", since: 1, message: "   " });
+    await settled();
+    expect(shown().map((n) => n.body)).toEqual(["Has a question for you"]);
+  });
+
+  it("noticeLine: kinds alone, a question's first words, code and long tokens left out, the fixed line for nothing", () => {
+    expect(noticeLine(undefined)).toBe("Has a question for you");
+    expect(noticeLine("")).toBe("Has a question for you");
+    expect(noticeLine("Wants to change a file: src/a.ts")).toBe("Wants to change a file");
+    expect(noticeLine("Wants your approval: something")).toBe("Wants your approval");
+    expect(noticeLine("Asks for a secret: API_KEY")).toBe("Asks for a secret");
+    expect(noticeLine("Has a question")).toBe("Has a question");
+    expect(noticeLine("Has a question: Which database should it use?")).toBe("Has a question: Which database should it use?");
+    expect(noticeLine("Claude needs your permission to use Bash")).toBe("Claude needs your permission to use Bash");
+    expect(noticeLine("Run `rm -rf /` now?")).toBe("Run … now?");
+    expect(noticeLine("Use sk_live_abcdefghijklmnopqrstuvwxyz for it?")).toBe("Use … for it?");
+    // An engine question keeps its "Has a question: " (16) and cuts the rest to 48: up to 64 characters, not 60.
+    const long = noticeLine(`Has a question: ${"word ".repeat(30)}`);
+    expect(long.length).toBeLessThanOrEqual(64);
+    expect(long.startsWith("Has a question: word")).toBe(true);
+    expect(long.endsWith("…")).toBe(true);
   });
 });
 
@@ -121,19 +195,12 @@ describe("the notification panel", () => {
     expect(questions()).toEqual([{ ...asked, read: false }]);
   });
 
-  it("keeps the question itself in the panel, which is in the window and no lock screen, while Windows shows the fixed line", async () => {
-    agentActivityStore.getState().apply({ nodeId: "batman", activity: "waiting", since: 1, message: "Allow edits to src/cart/checkout.ts?" });
-    await settled();
-    expect(questions()).toEqual([{ ...asked, description: "Allow edits to src/cart/checkout.ts?", read: false }]);
-    expect(sendNotification).toHaveBeenCalledExactlyOnceWith({ title: "Batman · Waiting", body: "Has a question for you", extra: { nodeId: "batman" } });
-  });
-
   it("keeps it whatever the window and the Windows notifications setting: focused, with the setting off", async () => {
     win.isFocused.mockResolvedValue(true);
     nativeNotificationsStore.setState({ enabled: false });
     apply("batman", "waiting");
     await settled();
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(shown()).toEqual([]);
     expect(questions()).toEqual([{ ...asked, read: false }]);
   });
 
@@ -185,40 +252,45 @@ describe("the Windows notification", () => {
   it("tells when an agent starts waiting and the window is not focused", async () => {
     apply("batman", "waiting");
     await settled();
-    expect(sendNotification).toHaveBeenCalledExactlyOnceWith({ title: "Batman · Waiting", body: "Has a question for you", extra: { nodeId: "batman" } });
+    expect(shown()).toEqual([{ tag: "wait:batman:1", title: "Batman · Waiting", body: "Has a question for you" }]);
+  });
+
+  it("calls the person back: the taskbar flashes for a wait", async () => {
+    apply("batman", "waiting");
+    await settled();
+    expect(win.requestUserAttention).toHaveBeenCalledExactlyOnceWith(1);
   });
 
   it("writes the finish's format: the agent and its state in the title, one line in the body, no app name (Windows shows it)", async () => {
     apply("batman", "waiting");
     await settled();
-    const { title, body } = vi.mocked(sendNotification).mock.calls[0][0] as { title: string; body: string };
+    const { title, body } = shown()[0];
     // The finish's notification (`./finishAlert`) builds its title with the same function: "Batman · Done".
     expect(title).toBe(messages(shellMessages).notification.title("Batman", messages(shellMessages).finishAlert.states.done).replace("Done", "Waiting"));
-    expect(readSource("shell/finishAlert.ts")).toContain("notification.title(agent.name, t.states[state])");
+    // Changed on purpose: the finish says "asks ? n.asks : t.states[state]" now (a question it ends on is "Asks you").
+    expect(readSource("shell/finishAlert.ts")).toContain("n.title(agent.name, asks ? n.asks : t.states[state])");
     expect(title).not.toContain("dummyPlane");
     expect(body).not.toContain("Batman");
-  });
-
-  it("keeps the preview in the window: a toast can show on the lock screen", async () => {
-    agentActivityStore.getState().apply({ nodeId: "batman", activity: "waiting", since: 1, message: "Run rm on C:/secret?" });
-    await settled();
-    expect(sendNotification).toHaveBeenCalledExactlyOnceWith({ title: "Batman · Waiting", body: "Has a question for you", extra: { nodeId: "batman" } });
   });
 
   it("stays silent when the window is focused: the notice is on screen", async () => {
     win.isFocused.mockResolvedValue(true);
     apply("batman", "waiting");
     await settled();
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(shown()).toEqual([]);
+    expect(win.requestUserAttention).not.toHaveBeenCalled();
   });
 
-  it("stays silent when the setting is off, and a click still comes back", async () => {
+  it("stays silent when the setting is off: nothing is shown, so no click comes, and the panel keeps the question", async () => {
     nativeNotificationsStore.setState({ enabled: false });
     apply("batman", "waiting");
     await settled();
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(shown()).toEqual([]);
+    expect(win.requestUserAttention).not.toHaveBeenCalled();
+    expect(questions()).toHaveLength(1);
+    // Changed on purpose: a click used to come through the plugin whatever; now only a notification Rust showed can be clicked.
     await click("batman");
-    expect(goToAgent).toHaveBeenCalledWith(expect.objectContaining({ id: "batman" }));
+    expect(goToAgent).not.toHaveBeenCalled();
   });
 
   it("tells once per wait, not for every change around it", async () => {
@@ -226,13 +298,13 @@ describe("the Windows notification", () => {
     apply("batman", "waiting");
     agentActivityStore.getState().apply({ nodeId: "batman", activity: "waiting", since: 2 });
     await settled();
-    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(shown()).toHaveLength(1);
   });
 
   it("ignores an agent that is not waiting in the open project", async () => {
     apply("closed", "waiting");
     await settled();
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(shown()).toEqual([]);
   });
 
   it("does not replay the agents already waiting when the interface reloads", async () => {
@@ -241,49 +313,120 @@ describe("the Windows notification", () => {
     uninstall = installWaitingAlerts();
     agentActivityStore.getState().apply({ nodeId: "batman", activity: "waiting", since: 1 });
     await settled();
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(shown()).toEqual([]);
     const boot = readSource("app/boot.ts");
     expect(boot.indexOf("installWaitingAlerts()")).toBeGreaterThan(boot.indexOf("agentActivityStore.getState().load"));
   });
 
-  it("never lets a failure reach the app: the notice still shows", async () => {
+  it("never lets a failure reach the app: a notification Windows refuses is logged, and the panel still keeps the question", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    win.isFocused.mockRejectedValue(new Error("no window"));
+    vi.mocked(invoke).mockRejectedValue("disabledForApplication");
     apply("batman", "waiting");
     await settled();
     expect(warn).toHaveBeenCalled();
+    expect(osNotifyStore.getState().refused).toBe("disabledForApplication");
+    expect(questions()).toHaveLength(1);
     warn.mockRestore();
+  });
+
+  // Changed on purpose: an unreadable window counts as in front (`windowInFront`), so nothing is sent and nothing is logged.
+  it("counts a window it cannot read as in front: nothing is sent, the panel keeps the question", async () => {
+    win.isFocused.mockRejectedValue(new Error("no window"));
+    apply("batman", "waiting");
+    await settled();
+    expect(shown()).toEqual([]);
+    expect(questions()).toHaveLength(1);
   });
 
   it("stops when uninstalled", async () => {
     uninstall();
     apply("batman", "waiting");
     await settled();
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(shown()).toEqual([]);
     expect(unregister).toHaveBeenCalled();
+  });
+});
+
+describe("taking a notification away", () => {
+  it("withdraws it with its tag when the wait ends, once", async () => {
+    apply("batman", "waiting");
+    await settled();
+    expect(removed()).toEqual([]);
+    apply("batman", "working");
+    await settled();
+    expect(removed()).toEqual(["wait:batman:1"]);
+    agentActivityStore.getState().apply({ nodeId: "batman", activity: "idle", since: 3 });
+    await settled();
+    expect(removed()).toEqual(["wait:batman:1"]);
+  });
+
+  it("withdraws it when the agent's process ends while it waits", async () => {
+    apply("batman", "waiting");
+    await settled();
+    agentActivityStore.getState().remove("batman");
+    await settled();
+    expect(removed()).toEqual(["wait:batman:1"]);
+  });
+
+  it("has nothing to take away for a wait that was never shown (window in front)", async () => {
+    win.isFocused.mockResolvedValue(true);
+    apply("batman", "waiting");
+    await settled();
+    apply("batman", "working");
+    await settled();
+    expect(removed()).toEqual([]);
+  });
+
+  it("takes away a stuck agent's notification too when it goes on", async () => {
+    apply("batman", "waiting");
+    await settled();
+    // `alertStuck` (`@/mission/stalls`) shows its own, tagged "stuck:".
+    await notifyPerson({ tag: "stuck:batman:9", nodeId: "batman", title: "Batman · Stuck", body: "Held long", calls: true });
+    apply("batman", "working");
+    await settled();
+    expect(removed().sort()).toEqual(["stuck:batman:9", "wait:batman:1"]);
+  });
+
+  it("a click on a notification taken away does nothing: it is no longer known", async () => {
+    apply("batman", "waiting");
+    await settled();
+    const tag = tagOf("batman")!;
+    apply("batman", "working");
+    await settled();
+    await activate(tag);
+    expect(win.setFocus).not.toHaveBeenCalled();
+    expect(goToAgent).not.toHaveBeenCalled();
   });
 });
 
 describe("a click on the Windows notification", () => {
   it("brings the window back and goes to the agent", async () => {
     apply("batman", "waiting");
+    await settled();
     await click("batman");
     expect(win.unminimize).toHaveBeenCalled();
     expect(win.setFocus).toHaveBeenCalled();
     expect(goToAgent).toHaveBeenCalledWith(expect.objectContaining({ id: "batman" }));
   });
 
-  it("only brings the window back when the agent no longer waits", async () => {
+  it("listens to the toast-activated event", async () => {
+    expect(vi.mocked(listen).mock.calls.map(([name]) => name)).toEqual(["toast-activated"]);
+  });
+
+  // Changed on purpose: a click used to bring only the window back when the agent no longer waited; now an agent still on a canvas is reached.
+  it("goes to the agent even if it no longer waits when the click comes", async () => {
+    await notifyPerson({ tag: "wait:batman:1", nodeId: "batman", title: "Batman · Waiting", body: "x", calls: true });
     apply("batman", "working");
-    await click("batman");
+    await activate("wait:batman:1");
     expect(win.setFocus).toHaveBeenCalled();
-    expect(goToAgent).not.toHaveBeenCalled();
+    expect(goToAgent).toHaveBeenCalledWith(expect.objectContaining({ id: "batman" }));
   });
 
   it("opens the agent's project from the home screen", async () => {
     const open = vi.fn(async () => projectsStore.setState({ view: "project" }));
     projectsStore.setState({ view: "home", open, projects: [project("p1", "Alpha")] });
     apply("batman", "waiting");
+    await settled();
     await click("batman");
     expect(open).toHaveBeenCalledWith("p1");
     expect(goToNode).toHaveBeenCalledWith("w1", "batman", "Batman", true);
@@ -291,33 +434,50 @@ describe("a click on the Windows notification", () => {
 
   it("arrives on an agent that finished, though it does not wait (./finishAlert)", async () => {
     apply("batman", "working");
-    await click("batman", "tap", true);
+    await notifyPerson({ tag: "finish:batman:5", nodeId: "batman", title: "Batman · Done", body: "Login fixed", finished: true });
+    await activate("finish:batman:5");
     expect(win.setFocus).toHaveBeenCalled();
     expect(goToAgent).toHaveBeenCalledWith(expect.objectContaining({ id: "batman", kind: "terminal", workspaceId: "w1" }));
   });
 
   it("only brings the window back when the agent that finished is gone", async () => {
-    await click("gone", "tap", true);
+    await notifyPerson({ tag: "finish:gone:5", nodeId: "gone", title: "Gone · Done", body: "x", finished: true });
+    await activate("finish:gone:5");
     expect(win.setFocus).toHaveBeenCalled();
     expect(goToAgent).not.toHaveBeenCalled();
   });
 
-  it("copes with a click that names no agent", async () => {
+  it("only brings the window back when its agent was closed meanwhile", async () => {
     apply("batman", "waiting");
-    await click(undefined);
+    await settled();
+    nodesStore.setState({ nodes: {} });
+    await click("batman");
     expect(win.setFocus).toHaveBeenCalled();
     expect(goToAgent).not.toHaveBeenCalled();
   });
 
-  it("ignores anything but a click on the notification itself", async () => {
+  it("ignores a click on a notification it did not show", async () => {
     apply("batman", "waiting");
-    await click("batman", "dismiss");
+    await settled();
+    await activate("wait:other:9");
     expect(win.setFocus).not.toHaveBeenCalled();
+    expect(goToAgent).not.toHaveBeenCalled();
+  });
+
+  it("goes only once for one notification: a second click on it is unknown", async () => {
+    apply("batman", "waiting");
+    await settled();
+    const tag = tagOf("batman")!;
+    await activate(tag);
+    await activate(tag);
+    expect(goToAgent).toHaveBeenCalledTimes(1);
   });
 
   it("logs a window that cannot come back", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     win.setFocus.mockRejectedValueOnce(new Error("no window"));
+    apply("batman", "waiting");
+    await settled();
     await click("batman");
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
@@ -326,7 +486,7 @@ describe("a click on the Windows notification", () => {
   it("keeps the app starting when the click cannot be listened to", async () => {
     uninstall();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    vi.mocked(onAction).mockRejectedValue(new Error("no plugin"));
+    vi.mocked(listen).mockRejectedValue(new Error("no event system"));
     uninstall = installWaitingAlerts();
     await settled();
     expect(warn).toHaveBeenCalled();
@@ -334,9 +494,9 @@ describe("a click on the Windows notification", () => {
   });
 });
 
-it("is allowed to bring the window back", () => {
+it("is allowed to bring the window back, and to flash the taskbar", () => {
   const capabilities = readSource("../src-tauri/capabilities/default.json");
-  for (const permission of ["notification:default", "core:window:allow-set-focus", "core:window:allow-unminimize"]) expect(capabilities).toContain(permission);
+  for (const permission of ["core:window:allow-set-focus", "core:window:allow-unminimize", "core:window:allow-request-user-attention"]) expect(capabilities).toContain(permission);
 });
 
 describe("a Fleet that waits on the user's decision", () => {
@@ -352,11 +512,12 @@ describe("a Fleet that waits on the user's decision", () => {
 
   afterEach(() => decide());
 
+  // Fleet decisions keep their fixed lines: the message under them is the panel's, never a notification's.
   it("is a question in the panel and a Windows notification, in fixed words, read once the decision is taken", async () => {
     decide(plan);
     await settled();
     expect(questions()).toEqual([{ type: "question", kind: "info", title: "Atlas · Waiting", description: "Has a plan for your go-ahead", read: false, nodeId: "atlas" }]);
-    expect(sendNotification).toHaveBeenCalledExactlyOnceWith({ title: "Atlas · Waiting", body: "Has a plan for your go-ahead", extra: { nodeId: "atlas" } });
+    expect(shown()).toEqual([{ tag: "wait:atlas:5", title: "Atlas · Waiting", body: "Has a plan for your go-ahead" }]);
     // Its terminal goes on meanwhile: no news, the same wait.
     agentActivityStore.getState().apply({ nodeId: "atlas", activity: "working", since: 6 });
     expect(questions()).toHaveLength(1);
@@ -368,11 +529,11 @@ describe("a Fleet that waits on the user's decision", () => {
     decide({ kind: "land", since: 7, message: "Land the mission on main?" });
     decide({ kind: "leftovers", since: 8, message: "Clean up the leftovers of past missions?" });
     await settled();
-    expect(vi.mocked(sendNotification).mock.calls.map(([n]) => (n as { body: string }).body)).toEqual(["Asks to land its mission"]);
+    expect(shown().map((n) => n.body)).toEqual(["Asks to land its mission"]);
     decide();
     decide({ kind: "leftovers", since: 9 });
     await settled();
-    expect(vi.mocked(sendNotification).mock.calls.map(([n]) => (n as { body: string }).body)).toEqual(["Asks to land its mission", "Asks to clean up leftovers"]);
+    expect(shown().map((n) => n.body)).toEqual(["Asks to land its mission", "Asks to clean up leftovers"]);
   });
 
   it("tells a team member's blocked report as Blocked, in a fixed line: its question is for the panel, never the lock screen", async () => {
@@ -382,7 +543,7 @@ describe("a Fleet that waits on the user's decision", () => {
     fleetDecisionsStore.setState({ decisions: { aqua: { kind: "blocked", since: 9, message: "Which codes should the tests use?" } } });
     await settled();
     expect(questions()).toEqual([{ type: "question", kind: "info", title: "Aquaman · Blocked", description: "Reported blocked and needs your answer", read: false, nodeId: "aqua" }]);
-    expect(sendNotification).toHaveBeenCalledExactlyOnceWith({ title: "Aquaman · Blocked", body: "Reported blocked and needs your answer", extra: { nodeId: "aqua" } });
+    expect(shown()).toEqual([{ tag: "wait:aqua:9", title: "Aquaman · Blocked", body: "Reported blocked and needs your answer" }]);
     // The person answers it (its report is cleared): the question is read.
     fleetDecisionsStore.setState({ decisions: {} });
     expect(questions().map((q) => q.read)).toEqual([true]);
@@ -392,7 +553,96 @@ describe("a Fleet that waits on the user's decision", () => {
     decide({ ...plan, standing: true });
     await settled();
     expect(questions()).toEqual([]);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(shown()).toEqual([]);
+  });
+});
+
+describe("a sub-agent's or a mission member's wait (its parent or Manager may answer it first)", () => {
+  const mission = { state: "en_cours", maxAgents: 2, members: [{ nodeId: "alfred", name: "Alfred", task: "Login", budgetMin: 20, linked: false, branch: "b", worktree: "w", sentAt: 1 }] } as Mission;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    nodesStore.setState((s) => ({
+      nodes: {
+        ...s.nodes,
+        robin: { workspaceId: "w1", kind: "terminal", payload: terminal("Robin", { spawnedBy: "batman" }) },
+        orphan: { workspaceId: "w1", kind: "terminal", payload: terminal("Orphan", { spawnedBy: "gone" }) },
+        chef: { workspaceId: "w1", kind: "fleet", payload: { name: "Chef", mission } },
+        alfred: { workspaceId: "w1", kind: "terminal", payload: terminal("Alfred") },
+      },
+    }));
+    terminalStatusStore.setState((s) => ({ statuses: { ...s.statuses, robin: { state: "running" }, orphan: { state: "running" }, chef: { state: "running" }, alfred: { state: "running" } } }));
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it("sends nothing at once, and sends after 45 s if it still waits; the panel has the question at once", async () => {
+    apply("robin", "waiting");
+    await settled();
+    expect(shown()).toEqual([]);
+    expect(questions().map((q) => [q.title, q.read])).toEqual([["Robin · Waiting", false]]);
+    await vi.advanceTimersByTimeAsync(PARENT_ANSWERS_MS - 1);
+    expect(shown()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(shown()).toEqual([{ tag: "wait:robin:1", title: "Robin · Waiting", body: "Has a question for you" }]);
+    expect(win.requestUserAttention).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing at all if it stopped waiting before the 45 s", async () => {
+    apply("robin", "waiting");
+    await vi.advanceTimersByTimeAsync(PARENT_ANSWERS_MS - 5_000);
+    apply("robin", "working");
+    await vi.advanceTimersByTimeAsync(PARENT_ANSWERS_MS * 2);
+    expect(shown()).toEqual([]);
+    expect(win.requestUserAttention).not.toHaveBeenCalled();
+    expect(questions().map((q) => q.read)).toEqual([true]);
+  });
+
+  it("sends nothing for a wait that ended and began again, until 45 s after the second one", async () => {
+    apply("robin", "waiting");
+    await vi.advanceTimersByTimeAsync(30_000);
+    apply("robin", "working");
+    agentActivityStore.getState().apply({ nodeId: "robin", activity: "waiting", since: 2 });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(shown()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(shown().map((n) => n.tag)).toEqual(["wait:robin:2"]);
+  });
+
+  it("sends nothing when the agent is uninstalled meanwhile", async () => {
+    apply("robin", "waiting");
+    await settled();
+    uninstall();
+    await vi.advanceTimersByTimeAsync(PARENT_ANSWERS_MS * 2);
+    expect(shown()).toEqual([]);
+  });
+
+  it("a mission member's wait waits for its Manager the same way", async () => {
+    apply("alfred", "waiting");
+    await settled();
+    expect(shown()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(PARENT_ANSWERS_MS);
+    expect(shown().map((n) => n.title)).toEqual(["Alfred · Waiting"]);
+  });
+
+  it("a sub-agent whose parent is gone is the person's at once", async () => {
+    apply("orphan", "waiting");
+    await settled();
+    expect(shown().map((n) => n.title)).toEqual(["Orphan · Waiting"]);
+  });
+
+  it("a top agent's wait is not delayed", async () => {
+    apply("batman", "waiting");
+    await settled();
+    expect(shown()).toHaveLength(1);
+  });
+
+  it("takes the notification away once the sub-agent's wait ends after it was shown", async () => {
+    apply("robin", "waiting");
+    await vi.advanceTimersByTimeAsync(PARENT_ANSWERS_MS);
+    apply("robin", "working");
+    await settled();
+    expect(removed()).toEqual(["wait:robin:1"]);
   });
 });
 
@@ -417,12 +667,13 @@ describe("an agent of a project left for another (the user, 2026-12-11: a persis
   it("is told on Windows, with its project's name, and kept in the panel under its project", async () => {
     apply("cyborg", "waiting");
     await settled();
-    expect(sendNotification).toHaveBeenCalledExactlyOnceWith({ title: "Cyborg · Waiting", body: "example-project · Has a question for you", extra: { nodeId: "cyborg" } });
+    expect(shown()).toEqual([{ tag: "wait:cyborg:1", title: "Cyborg · Waiting", body: "example-project · Has a question for you" }]);
     expect(notificationsStore.getState().entries.map((e) => [e.title, e.plane.projectId, e.plane.workspaceId])).toEqual([["Cyborg · Waiting", "p2", "w2"]]);
   });
 
   it("opens its project, its tab and the agent on a click", async () => {
     apply("cyborg", "waiting");
+    await settled();
     await click("cyborg");
     expect(open).toHaveBeenCalledWith("p2");
     expect(goToNode).toHaveBeenCalledWith("w2", "cyborg", "Cyborg", true);
@@ -433,7 +684,7 @@ describe("an agent of a project left for another (the user, 2026-12-11: a persis
     deciderWaitsStore.setState({ autonomous: { cyborg: true } });
     apply("cyborg", "waiting");
     await settled();
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(shown()).toEqual([]);
     expect(questions()).toEqual([]);
   });
 
@@ -445,7 +696,7 @@ describe("an agent of a project left for another (the user, 2026-12-11: a persis
     reflectChat("cyborg", { status: "running", activity: { activity: "waiting", message: "Command: git push" } });
     workspacesStore.setState({ projectId: "p1", workspaces: [tab("w1", "p1")] });
     await settled();
-    expect(vi.mocked(sendNotification).mock.calls.map(([sent]) => (sent as { extra?: Record<string, unknown> }).extra?.nodeId)).toEqual(["batman", "cyborg"]);
+    expect(shown().map(({ tag }) => tag.split(":")[1])).toEqual(["batman", "cyborg"]);
     expect(notificationsStore.getState().entries).toHaveLength(2);
   });
 });

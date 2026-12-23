@@ -23,6 +23,7 @@ mod studio;
 mod sync;
 mod t3_home;
 mod tickets;
+mod toasts;
 mod tokens;
 mod widget;
 mod worktrees;
@@ -154,6 +155,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::ping,
+            toasts::toast_register,
+            toasts::toast_unregister,
+            toasts::toast_state,
+            toasts::toast_show,
+            toasts::toast_remove,
             links::links_take,
             links::t3_home_environment_id,
             links::link_scheme_state,

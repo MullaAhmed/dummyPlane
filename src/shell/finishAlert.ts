@@ -1,9 +1,9 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { sendNotification } from "@tauri-apps/plugin-notification";
 import { createElement } from "react";
 import { toast } from "sonner";
 import { finishAlertsStore } from "@/app/finishAlertsSetting";
-import { nativeNotificationsStore } from "@/app/nativeNotifications";
+import { notifyPerson } from "@/app/osNotify";
+import { askedWords } from "@/agents/asksPerson";
 import { onFinish, type FinishSignal } from "@/agents/finishes";
 import { hasSpawnedAtWork } from "@/agents/spawnFamily";
 import { MAX_SUMMARY, summaryLine } from "@/agents/summaryLine";
@@ -21,6 +21,7 @@ import { fleetDecisionsStore } from "@/store/fleetDecisions";
 import { isManagerRecord, nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
+import { askAnswered, askIfAsked } from "./askedAlert";
 import { shellMessages } from "./messages";
 import { bodyIn } from "./waitingAlert";
 import { newsUnread, trackQuestionToast } from "@/mission/missionToasts";
@@ -124,20 +125,27 @@ const FINISH_KINDS: Record<State, ToastKind> = { done: "success", finished: "pla
  * keeps it, with the toast's words, read already when the user was looking at the agent. An agent of a project not
  * on screen is told too, its project named (the panel names it on its own).
  */
-async function alert(nodeId: string, state: State, summary: string) {
-  if (!finishAlertsStore.getState().enabled || !isMainAgent(nodeId)) return;
+async function alert(nodeId: string, state: State, summary: string, asks = false) {
+  // A question the Decider gave back is the person's however the finish switch stands: it calls them back.
+  if ((!asks && !finishAlertsStore.getState().enabled) || !isMainAgent(nodeId)) return;
   const agent = anyAgent(nodeId);
   if (!agent) return;
   const t = messages(shellMessages).finishAlert;
-  const title = messages(shellMessages).notification.title(agent.name, t.states[state]);
+  const n = messages(shellMessages).notification;
+  const title = n.title(agent.name, asks ? n.asks : t.states[state]);
   // What it said, or a mission's end: a turn over says nothing more than "Ready" in its title, which is not said twice.
-  const said = summaryLine(summary) || (agent.kind === "fleet" && state !== "finished" ? t.missionOver : "");
-  const focused = await getCurrentWindow().isFocused();
+  // A question, its first words only.
+  const said = asks ? askedWords(summary) || n.question : summaryLine(summary) || (agent.kind === "fleet" && state !== "finished" ? t.missionOver : "");
+  const focused = await getCurrentWindow()
+    .isFocused()
+    .catch(() => true);
   const looking = focused && lookingAt(agent);
-  recordNotification({ type: "finished", kind: FINISH_KINDS[state], title, description: said, context: { nodeId: agent.id, workspaceId: agent.workspaceId }, read: looking });
+  recordNotification({ type: asks ? "question" : "finished", kind: asks ? "info" : FINISH_KINDS[state], title, description: said, context: { nodeId: agent.id, workspaceId: agent.workspaceId }, read: looking });
   if (!focused) {
-    // Windows shows a title and a body: the fixed line stays there, where nothing else is under the title.
-    if (nativeNotificationsStore.getState().enabled) sendNotification({ title, body: bodyIn(agent.workspaceId, said || t.turnOver), extra: { nodeId, finished: true } });
+    // Windows shows a title and a body: the fixed line stays there, where nothing else is under the title. A blocked or
+    // failed report, or a question, calls the person back: the taskbar flashes too.
+    const calls = asks || state === "blocked" || state === "failed";
+    void notifyPerson({ tag: `${asks ? "ask" : "finish"}:${nodeId}:${Date.now()}`, nodeId, title, body: bodyIn(agent.workspaceId, said || t.turnOver), calls, finished: !asks });
     return;
   }
   if (looking) return;
@@ -145,7 +153,7 @@ async function alert(nodeId: string, state: State, summary: string) {
   const description = project === null ? said : said ? messages(shellMessages).notification.elsewhere(project, said) : project;
   // One toast for each agent, its latest word: six turns are not six toasts. Blocked or failed, it stays until the user came to the agent.
   const id = `finish:${nodeId}`;
-  const needsUser = state === "blocked" || state === "failed";
+  const needsUser = asks || state === "blocked" || state === "failed";
   if (needsUser) trackQuestionToast(id, newsUnread(nodeId));
   toast(title, {
     id,
@@ -163,6 +171,7 @@ async function alert(nodeId: string, state: State, summary: string) {
 function drop(nodeId: string) {
   clearTimeout(turns.get(nodeId)?.settling);
   turns.delete(nodeId);
+  askAnswered(nodeId);
 }
 
 /**
@@ -174,6 +183,12 @@ function settle(nodeId: string) {
   if (!turn) return;
   turn.settling = undefined;
   if (agentActivityStore.getState().activities[nodeId]?.activity !== "idle") return;
+  // A turn that ends on a question to the person calls them back, however short and even while its sub-agents work.
+  // An autonomous agent's is the Decider's first (`deciderTakesTurn` below), told only if it goes back to them.
+  if (turn.told === undefined && !deciderWaitsStore.getState().autonomous[nodeId] && askIfAsked(nodeId)) {
+    turns.delete(nodeId);
+    return;
+  }
   if (turn.told === undefined && stillAtWork(nodeId)) {
     turn.held = true;
     return;
@@ -195,6 +210,8 @@ function changed(nodeId: string, before: AgentActivity | undefined, now: AgentAc
   turns.set(nodeId, turn);
   if (before?.activity === "working") turn.worked += Math.max(0, now.since - before.since);
   if (now.activity === "idle") turn.settling = setTimeout(() => settle(nodeId), SETTLE_MS);
+  // Out of idle: the person answered its question, or it went on by itself.
+  else askAnswered(nodeId);
 }
 
 /** A report or a mission's end: it alerts now, and the turn it ends says nothing more. The same report again says nothing. */
@@ -235,7 +252,7 @@ export function installFinishAlerts(): () => void {
   const unsubscribeDecider = deciderWaitsStore.subscribe((state, previous) => {
     if (state.turnsBack === previous.turnsBack) return;
     for (const [nodeId, back] of Object.entries(state.turnsBack)) {
-      if (previous.turnsBack[nodeId]?.since !== back.since) void alert(nodeId, "finished", back.words).catch(warn);
+      if (previous.turnsBack[nodeId]?.since !== back.since) void alert(nodeId, "finished", back.words, true).catch(warn);
     }
   });
   return () => {
