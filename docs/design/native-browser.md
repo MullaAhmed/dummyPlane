@@ -68,6 +68,27 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   (`engine_tools.rs`) and the chat is told the `browser_*` names.
 - Known gap: a T3 pop-up opening over a live view can show under it for a frame or two, until the page's message arrives.
 
+## Rules the guard keeps (after the review of 2026-12-24)
+- A name keeps the verdict of its first answer for the proxy's life: local only when every address is on this PC or a
+  private network, else public. Only addresses of that verdict are connected to, the very ones judged; an answer with
+  none of them is refused. A page's own Origin or Referer is judged by what is already known of its host (an address or
+  `localhost` as written, or its name's kept verdict), never by a new lookup.
+- A request is the person's only as a top-level navigation they started (`Sec-Fetch-Site: none`, navigate, document).
+  Else its Origin, then its Referer, decides; with neither it is public. The guard's refusal page asks for nothing more.
+- TLS to a local or private address reaches only the host and port a tab was sent to by the person or a guarded agent
+  call (`browser_native_open`, `browser_native_navigate`), while the tab is there. One environment serves every
+  project's profile, and the proxy cannot tell which profile a connection is from: while a project's tab is on an https
+  address of this PC, a page in another project can reach that one host and port.
+- A tab the person opened, or took over (clicked into it, or sent it somewhere from the app's bar), is theirs: under
+  Full auto nothing on it passes, and without it the guard asks. Every site question carries the guard's marker, so only
+  the person answers it, and names the project's signed-in browser.
+- A tab id is read exactly as written, by the guard and by the tool alike; an id that is no tab is refused.
+- An agent's act is tied to the document the guard judged it on: the host marks each document before its scripts run,
+  the guard keeps the origin it judged (`browser_native_judged`), the host refuses a call on a tab now on another origin,
+  and the tool checks origin and mark in the page right before it acts; a script runs with the check in the same step.
+- The engine's own browser tools are refused in the hook too while the built-in browser is on.
+- A process that may use the proxy is known by its id and its start time.
+
 ## Guard proxy (`proxy.rs`)
 ```rust
 pub struct ProxyConfig { pub app_ports: Arc<RwLock<HashSet<u16>>>, pub tls_local_allowed: Arc<RwLock<HashSet<(String, u16)>>>, pub browser_pids: Arc<RwLock<HashSet<u32>>> }
