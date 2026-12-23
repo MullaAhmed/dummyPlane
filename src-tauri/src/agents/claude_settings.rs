@@ -438,6 +438,10 @@ fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
     // Every `PreToolUse` hook judges a call.
     let entries = settings["hooks"]["PreToolUse"].as_array_mut();
     for entry in entries.into_iter().flatten() {
+        // The agent's own question is heard for Full auto alone: a hook that fails leaves it as it was.
+        if entry["matcher"] == full_auto::QUESTION_TOOL {
+            continue;
+        }
         let hooks = entry["hooks"].as_array_mut();
         hooks.into_iter().flatten().for_each(&judged);
     }
@@ -788,6 +792,10 @@ mod tests {
         for role in [Role::Agent, Role::Fleet, Role::Manager] {
             let read = guarded(role, Some((2, 1, 353)), false);
             for entry in read["hooks"]["PreToolUse"].as_array().unwrap() {
+                // The agent's own question is heard for Full auto alone: a hook that fails leaves it as it was.
+                if entry["matcher"] == full_auto::QUESTION_TOOL {
+                    continue;
+                }
                 for hook in entry["hooks"].as_array().unwrap() {
                     assert_eq!(hook["onFailure"], "block", "{role:?}");
                     assert_eq!(hook["timeout"], 10, "{role:?}");

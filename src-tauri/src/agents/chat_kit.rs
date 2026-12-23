@@ -530,6 +530,10 @@ pub fn settings(guard_url: &str, role: KitRole, added: Option<&Value>) -> Value 
         .into_iter()
         .flatten()
     {
+        // The agent's own question is heard for Full auto alone: a hook that fails leaves it as it was.
+        if entry["matcher"] == full_auto::QUESTION_TOOL {
+            continue;
+        }
         for hook in entry["hooks"].as_array_mut().into_iter().flatten() {
             hook["onFailure"] = json!("block");
         }

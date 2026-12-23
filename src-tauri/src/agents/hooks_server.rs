@@ -182,8 +182,13 @@ pub struct HookServer {
 impl HookServer {
     /// The URL a terminal's hooks post to, with the token: for Claude's
     /// settings file, never for a command line.
+    /// A Claude terminal's carries a token of its own node (`node_token`): only a call with it can take Full auto.
     pub fn url(&self, source: HookSource, node_id: &str) -> String {
-        format!("{}?t={}", self.bare_url(source, node_id), self.token)
+        let token = match source {
+            HookSource::Claude => node_token(&self.token, node_id),
+            _ => self.token.clone(),
+        };
+        format!("{}?t={token}", self.bare_url(source, node_id))
     }
 
     /// The same URL without the token, which then travels in `TOKEN_HEADER`.
@@ -504,6 +509,28 @@ pub fn valid_node_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+/// A token of one node, made from the run's: it opens that node's hook route alone, and tells the server the call came
+/// with what dummyPlane wrote for that node (`full_auto` applies only then).
+pub fn node_token(token: &str, node_id: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(format!("dummyplane-node:{token}:{node_id}").as_bytes());
+    digest
+        .iter()
+        .take(16)
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// Whether the call came with `node_id`'s own token, from `TOKEN_HEADER` or from `?t=`.
+fn node_authorized(url: &str, token: &str, header: Option<&str>, node_id: &str) -> bool {
+    let own = node_token(token, node_id);
+    let query = url.split_once('?').map_or("", |(_, query)| query);
+    header == Some(own.as_str())
+        || query
+            .split('&')
+            .any(|pair| pair.strip_prefix("t=") == Some(own.as_str()))
+}
+
 /// The token, from `TOKEN_HEADER` or from `?t=`.
 fn authorized(query: &str, token: &str, header: Option<&str>) -> bool {
     header == Some(token)
@@ -530,10 +557,17 @@ pub fn parse_route(
     header: Option<&str>,
 ) -> Result<(HookSource, String), u16> {
     let (path, query) = url.split_once('?').unwrap_or((url, ""));
-    if !authorized(query, token, header) {
+    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    // A node's own token opens its own route alone.
+    let own = match parts.as_slice() {
+        ["hook", _, node_id] if valid_node_id(node_id) => {
+            node_authorized(url, token, header, node_id)
+        }
+        _ => false,
+    };
+    if !own && !authorized(query, token, header) {
         return Err(403);
     }
-    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     match parts.as_slice() {
         ["hook", "claude", node_id] if valid_node_id(node_id) => {
             Ok((HookSource::Claude, node_id.to_string()))
@@ -999,10 +1033,9 @@ fn chat_guard_of(
     // Full auto, where the person turned it on and the app saw this chat run in auto: nothing asks, and what goes on is
     // written down. A chat nobody bound, or one held to a stricter mode, gets today's answers.
     let held = chat.as_deref().and_then(|chat| sink.chat_held(chat));
-    if let Some((node, folder)) = home
-        .as_ref()
-        .filter(|_| !ran && full_auto::chat_applies(chat.as_deref(), held.is_some(), &json))
-    {
+    if let Some((node, folder)) = home.as_ref().filter(|(node, _)| {
+        !ran && full_auto::chat_applies(chat.as_deref(), node, held.is_some(), &json)
+    }) {
         let url = delete_guard::with_scope(&format!("/hook/claude/{node}"), folder);
         let judged = full_auto_of_chat(
             &json,
@@ -1170,7 +1203,8 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
                 let manager = from_manager(request.url());
                 // Full auto, where the person turned it on and this process launched the terminal in a mode that runs
                 // unasked: nothing asks, and what goes on is written down.
-                if full_auto::terminal_applies(&node_id, &json) {
+                let bound = node_authorized(request.url(), token, header.as_deref(), &node_id);
+                if full_auto::terminal_applies(&node_id, &json, bound) {
                     let tool = json["tool_name"].as_str().unwrap_or_default().to_string();
                     let judged =
                         full_auto_of_terminal(&json, request.url(), terminals, manager, cut);
@@ -3646,6 +3680,14 @@ mod tests {
         let outside = || json!({ "command": "rm -rf D:/work/example-project-old" });
         full_auto::launched_terminal("fa-work", Some("s-work"), true);
         full_auto::launched_terminal("fa-asks", Some("s-asks"), false);
+        full_auto::set_lines(
+            [
+                ("fa-work".to_string(), true),
+                ("fa-asks".to_string(), true),
+                ("fa-elsewhere".to_string(), true),
+            ]
+            .into(),
+        );
 
         // Off: today's answers. Work is `dontAsk`: refused, not asked.
         assert_eq!(
@@ -3733,6 +3775,31 @@ mod tests {
                 .as_deref(),
             Some("ask")
         );
+        // With the run's shared token, not the node's own: today's answer.
+        let shared = format!("/hook/claude/fa-work?t={}", server.token);
+        let body = json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": outside(), "session_id": "s-work", "cwd": FA_PROJ, "permission_mode": "dontAsk" });
+        let (status, said) = exchange(
+            server.port,
+            "POST",
+            &shared,
+            &[],
+            body.to_string().as_bytes(),
+        );
+        assert_eq!(decided(status, &said).1.as_deref(), Some("deny"));
+        assert_eq!(full_auto::passed().len(), 1);
+        // A node's own token opens no other node's route.
+        let other = path("fa-work").replace("/fa-work", "/fa-asks");
+        assert_eq!(
+            exchange(
+                server.port,
+                "POST",
+                &other,
+                &[],
+                body.to_string().as_bytes()
+            )
+            .0,
+            403
+        );
         // A mode that asks, in a terminal launched in Work: the stricter wins.
         assert_eq!(
             post("fa-work", "s-work", "default", "Bash", outside())
@@ -3780,7 +3847,8 @@ mod tests {
             decided(status, &body)
         };
         let outside = || json!({ "command": "rm -rf D:/work/example-project-old" });
-        full_auto::chat_mode("fa-thread", true);
+        full_auto::set_chats([("fa-thread".to_string(), true)].into());
+        full_auto::set_lines([("fa-chat-node".to_string(), true)].into());
         // Off: asked, and the agent's own question goes on as before.
         assert_eq!(post("fa-s1", "Bash", outside()).1.as_deref(), Some("ask"));
         assert_eq!(
@@ -3839,9 +3907,13 @@ mod tests {
         assert_eq!(post("fa-s1", "Bash", outside()).1.as_deref(), Some("ask"));
         sink.chats.hold("fa-thread", None);
         // Seen in asks by the app: today's answers, whatever the hook claims.
-        full_auto::chat_mode("fa-thread", false);
+        full_auto::set_chats([("fa-thread".to_string(), false)].into());
         assert_eq!(post("fa-s1", "Bash", outside()).1.as_deref(), Some("ask"));
-        full_auto::chat_mode("fa-thread", true);
+        full_auto::set_chats([("fa-thread".to_string(), true)].into());
+        // Its line has a parent that asks: today's answer.
+        full_auto::set_lines([("fa-chat-node".to_string(), false)].into());
+        assert_eq!(post("fa-s1", "Bash", outside()).1.as_deref(), Some("ask"));
+        full_auto::set_lines([("fa-chat-node".to_string(), true)].into());
         // A chat nobody bound is not one this app knows: today's answer.
         let body = json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": outside(), "session_id": "fa-s9", "cwd": FA_PROJ, "permission_mode": "auto" });
         let (status, body) = exchange(

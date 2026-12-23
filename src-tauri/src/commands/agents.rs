@@ -1996,10 +1996,13 @@ mod tests {
             sessions: Default::default(),
         };
         let urls = hook_urls(&server, "n1");
+        // Claude's hooks read their node's own token from a file (`hooks_server::node_token`), never the run's.
+        let own = hooks_server::node_token("tok-secret", "n1");
         assert!(
-            urls.settings.contains("tok-secret"),
+            urls.settings.contains(&own),
             "Claude's hooks read it from a file"
         );
+        assert!(!urls.settings.contains("tok-secret"));
         let config = PathBuf::from(r"C:\data\hooks\curl.cfg");
         let line = claude_settings::status_line_json(&claude_settings::StatusLine {
             script: PathBuf::from(r"C:\data\hooks\statusline.sh"),
