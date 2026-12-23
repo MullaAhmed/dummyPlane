@@ -2,6 +2,7 @@ import { createStore } from "zustand";
 import { engineStart } from "@/ipc/engine";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { approvalLine, forgetChat, reflectChat, type ChatAgentState } from "./agentState";
+import { closeTabsOf, removedThread } from "./browser/leftTabs";
 import { chatStore } from "./chatStore";
 import { sameFolder } from "./engine";
 import { keepFields } from "./keptFields";
@@ -86,6 +87,10 @@ export function installRoster(): () => void {
         const before = shell;
         shell = applyShellItem(shell, item);
         if (shell !== before) shellStore.setState({ shell });
+        // A chat archived or deleted: its browser tabs go with it (`./browser/leftTabs.ts`).
+        const gone = removedThread(item);
+        const on = engineLink.connection;
+        if (gone && on) void closeTabsOf(on, gone).catch((error: unknown) => console.warn("a gone chat's tabs were not read", gone, error));
         // Something was missed: the list is read again, whole.
         if (shell.missed && !before.missed) follow();
         else if (shell.rows !== before.rows || before.sequence < 0) tell();
