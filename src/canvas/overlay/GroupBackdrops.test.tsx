@@ -103,15 +103,17 @@ it("frosts only the part of a group in sight, and a pan moves that part along th
   const pane = () => outline.querySelector<HTMLElement>("[data-frost-pane]")!;
   const box = () => ({ left: parseFloat(pane().style.left), top: parseFloat(pane().style.top), width: parseFloat(pane().style.width), height: parseFloat(pane().style.height) });
   expect(parseFloat(outline.style.width)).toBe(5000);
-  // The window (100..1100, 100..900 of the canvas here) grown by a quarter of its size on each side, in the outline's pixels.
+  // The window (100..1100, 100..900 of the canvas here) grown by a 96 px step on each side, on that grid, in the outline's pixels.
   const first = box();
-  expect(first.width).toBeLessThan(2000);
-  expect(first.height).toBeLessThan(1800);
+  expect(first.width).toBeLessThanOrEqual(1000 + 4 * 96);
+  expect(first.height).toBeLessThanOrEqual(800 + 4 * 96);
+  // Over the whole window, and past its edges by more than the widest blur spreads (a blur of 20 px, felt some 60 px away).
+  const edge = 60;
   const inSight = (b: ReturnType<typeof box>, scrollX: number, scrollY: number) =>
-    b.left - 2000 + 1 <= -scrollX && b.left - 2000 + 1 + b.width >= -scrollX + 1000 && b.top - 1000 + 1 <= -scrollY && b.top - 1000 + 1 + b.height >= -scrollY + 800;
+    b.left - 2000 + 1 <= -scrollX - edge && b.left - 2000 + 1 + b.width >= -scrollX + 1000 + edge && b.top - 1000 + 1 <= -scrollY - edge && b.top - 1000 + 1 + b.height >= -scrollY + 800 + edge;
   expect(inSight(first, -100, -100)).toBe(true);
   // A small pan keeps it as it is; a long one moves it, still over the whole window.
-  await act(async () => canvasStore.setState((s) => ({ view: { ...s.view, scrollX: -140 } })));
+  await act(async () => canvasStore.setState((s) => ({ view: { ...s.view, scrollX: -110 } })));
   expect(box()).toEqual(first);
   await act(async () => canvasStore.setState((s) => ({ view: { ...s.view, scrollX: -1500, scrollY: -900 } })));
   expect(box()).not.toEqual(first);

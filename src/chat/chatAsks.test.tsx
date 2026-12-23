@@ -262,7 +262,12 @@ describe("files that go with a message", () => {
   it("shows dummyPlane's note as its own line, not in the agent's words", async () => {
     const text = "[dummyPlane] Your last turn was stopped by dummyPlane, not by the user: why.\n\n[dummyPlane] Scout reported (done): all green";
     await body({ rows: [{ kind: "message", id: "m1", entry: { kind: "message", id: "m1", role: "user", text, by: "agent", streaming: false, run: 1, at: 1 } }] });
-    expect(host.querySelector('[data-chat-sender="app"]')!.textContent).toContain("Your last turn was stopped");
+    const notice = host.querySelector('[data-chat-sender="app"]')!;
+    // A line written for the person; the words to the agent behind it, a press away.
+    expect(notice.textContent).toContain("dummyPlane stopped this turn");
+    expect(notice.textContent).not.toContain("Your last turn");
+    await click(notice.querySelector("button")!);
+    expect(notice.textContent).toContain("Your last turn was stopped");
     expect(host.querySelector('[data-chat-sender="agent"]')!.textContent).not.toContain("Your last turn");
   });
 });
