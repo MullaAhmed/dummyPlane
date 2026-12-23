@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { isListed, offCanvas, sameListed, type Listed } from "./listed";
+import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 
 const key = (threadId: string) => `env\u0000${threadId}`;
-const listed: Listed = { threads: new Set(["boss", "quill"]), sessions: new Set(["s-1"]) };
+const listed: Listed = { threads: new Set(["boss", "quill"]), sessions: new Set(["s-1"]), parents: new Map([["quill", "boss"]]) };
 
 describe("the client's lists show the canvas's agents alone", () => {
   it("hides every thread with no card, and keeps T3's own hidden tasks hidden", () => {
@@ -26,8 +26,16 @@ describe("the client's lists show the canvas's agents alone", () => {
   });
 
   it("tells a change only when the set changed", () => {
-    expect(sameListed(listed, { threads: new Set(["quill", "boss"]), sessions: new Set(["s-1"]) })).toBe(true);
-    expect(sameListed(listed, { threads: new Set(["boss"]), sessions: new Set(["s-1"]) })).toBe(false);
+    const parents = new Map([["quill", "boss"]]);
+    expect(sameListed(listed, { threads: new Set(["quill", "boss"]), sessions: new Set(["s-1"]), parents })).toBe(true);
+    expect(sameListed(listed, { threads: new Set(["boss"]), sessions: new Set(["s-1"]), parents })).toBe(false);
+    expect(sameListed(listed, { threads: new Set(["quill", "boss"]), sessions: new Set(["s-1"]), parents: new Map() })).toBe(false);
     expect(sameListed(null, listed)).toBe(false);
+  });
+
+  it("counts as 'N more' only the threads with a card the list has not loaded", () => {
+    // boss loaded, quill not: one more, whatever the engine counts.
+    expect(unloadedListed(listed, [{ id: "boss" }, { id: "old-sub-agent" }], 7)).toBe(1);
+    expect(unloadedListed(listed, [], 1)).toBe(1);
   });
 });

@@ -8,7 +8,8 @@
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own reader (src/engine/together/sender.ts), or a stub.
 import { senderOf as readSender } from "dp:sender";
 import { appOrigins, parentOriginOf } from "./handshake";
-import { offCanvas, sameListed, type Listed } from "./listed";
+import { inFamilyOrder } from "./families";
+import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 
 type Read =
   | { from: "agent"; what: "message" | "task"; name: string; text: string }
@@ -40,9 +41,9 @@ type Terminal = Omit<Agent, "threadId" | "card" | "report" | "waiting" | "readOn
 type FromApp =
   | { dp: "open"; path: string }
   | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string> }
-  | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[] }
+  | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string> }
   | { dp: "focus" }
-  | { dp: "words"; sender: Words };
+  | { dp: "words"; sender: Words; closed?: string };
 
 // Who frames the page: only the app may (the proxy's frame-ancestors). Its origin is learned from its answer to the
 // page's hello, checked against the origins the proxy wrote into the page (`./handshake.ts`), never from the referrer.
@@ -55,6 +56,7 @@ const terminals = new Map<string, Terminal>();
 const listeners = new Set<() => void>();
 let words: Words = { message: "sent a message", task: "gave this task", report: "reported: {status}", status: {}, app: "From dummyPlane" };
 let version = 0;
+let closedWord = "Closed";
 /** The threads the canvas has a card for (`./listed.ts`): null until the app said, and then T3's lists show those alone. */
 let listed: Listed | null = null;
 const listedListeners = new Set<() => void>();
@@ -99,7 +101,8 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
     version += 1;
     for (const listener of listeners) listener();
     if (Array.isArray(message.listed)) {
-      const next: Listed = { threads: new Set(message.listed), sessions: new Set(terminals.keys()) };
+      const parents = new Map(Object.entries(message.parents ?? {}).filter(([, parent]) => typeof parent === "string"));
+      const next: Listed = { threads: new Set(message.listed), sessions: new Set(terminals.keys()), parents };
       if (!sameListed(listed, next)) {
         listed = next;
         for (const listener of listedListeners) listener();
@@ -107,6 +110,7 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
     }
   }
   if (message.dp === "words" && message.sender && typeof message.sender.report === "string") words = message.sender;
+  if (message.dp === "words" && typeof message.closed === "string") closedWord = message.closed;
   if (message.dp === "focus") (document.querySelector<HTMLElement>("[contenteditable=true]") ?? undefined)?.focus();
 });
 
@@ -152,6 +156,16 @@ const bridge = {
     return () => listedListeners.delete(listener);
   },
   listed: () => listed,
+  /**
+   * What T3's search says beside a chat in place of the PC's name (one PC: never its name): "Closed" for a chat whose
+   * card the canvas closed (opening it brings the card back, src/chat/client/bridge.ts), else nothing.
+   */
+  searchNote: (threadId: string): string | null => (listed && !isListed(listed, threadId) ? closedWord : null),
+  /** T3's "N more" older settled threads, counting only those with a card (`./listed.ts`). */
+  unloadedCount: (loaded: readonly { id: string }[], theirs: number) => (listed ? unloadedListed(listed, loaded, theirs) : theirs),
+  /** The Active rows with each family of agents in the order of its tree (`./families.ts`). */
+  familyOrder: <T extends { id: string; group?: { id: string } | null; activeOrderKey?: string | null }>(rows: readonly T[]): readonly T[] =>
+    listed ? inFamilyOrder(rows, listed.parents) : rows,
   hiddenFrom(delegated: ReadonlySet<string>): ReadonlySet<string> {
     if (hidden?.delegated !== delegated || hidden.listed !== listed) hidden = { delegated, listed, set: offCanvas(delegated, listed) };
     return hidden.set;

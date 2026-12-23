@@ -26,7 +26,13 @@ import { terminalOfImport } from "@/engine/terminalImports";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { chatViewStore, showOnCanvas } from "../chatViewStore";
+import { viewportCenter } from "@/agents/placement";
+import { canvasStore } from "@/canvas/canvasStore";
+import { chatChanges } from "@/engine/manage/live";
+import { openThread } from "@/engine/openThread";
+import { currentWorkArea } from "@/shell/lane";
 import { cardsOfChats } from "../list/canvasChats";
+import { chatListMessages } from "../list/messages";
 import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 
@@ -67,7 +73,7 @@ export function themeMessage() {
  */
 export function wordsMessage() {
   const t = messages(chatMessages).sender;
-  return { dp: "words", sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app } } as const;
+  return { dp: "words", sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app }, closed: messages(chatMessages).client.closed } as const;
 }
 
 /** Every chat of the open canvases, as the client's slot shows it. */
@@ -139,8 +145,12 @@ export function agentsMessage() {
     ];
   });
   // What the client's list shows: the canvas's chats alone, read as the own list reads them (`../list/canvasChats.ts`).
-  const listed = Object.keys(cardsOfChats(nodes, isClosed, workspacesStore.getState().workspaces).cards);
-  return { dp: "agents", agents: [...agents, ...aside], terminals, listed } as const;
+  const { cards, unlaunched } = cardsOfChats(nodes, isClosed, workspacesStore.getState().workspaces);
+  // A card whose thread the engine does not have yet is not one the list could load.
+  const listed = Object.keys(cards).filter((threadId) => !unlaunched.has(threadId));
+  // Who spawned whom: each family lists as its tree in its group (t3/families.ts).
+  const parents = Object.fromEntries(Object.entries(cards).flatMap(([threadId, card]) => (card.parent ? [[threadId, card.parent]] : [])));
+  return { dp: "agents", agents: [...agents, ...aside], terminals, listed, parents } as const;
 }
 
 /** A chat in terminal view goes back to chat view from the client's slot, as from the own Chat view's banner. */
@@ -150,6 +160,23 @@ async function goBack(threadId: string) {
   const name = nodeNameOf(nodesStore.getState().nodes[nodeId]) ?? "";
   const done = await continueAsChat(nodeId).catch((error: unknown) => ({ ok: false as const, why: String(error) }));
   if (!done.ok) toastError(messages(engineMessages).terminal.failedBack(name), { error: done.why });
+}
+
+/**
+ * The card of a chat the canvas closed, placed again when the client opens it (its search still finds it, marked
+ * Closed): the canvas and the Chat view show the same agents. Only a chat of the engine's list: never a sub-agent of
+ * T3's own (seen inside its parent), nor a terminal's imported conversation.
+ */
+async function bringBack(threadId: string) {
+  const chat = chatChanges.view()[threadId];
+  const { activeId } = workspacesStore.getState();
+  if (!chat || chat.inside || threadId.startsWith("import:") || asideNodeOf(threadId) || activeId === null) return;
+  try {
+    const card = await openThread(activeId, threadId, viewportCenter(canvasStore.getState().view, currentWorkArea()));
+    if (card) chatViewStore.setState({ nodeId: card.nodeId });
+  } catch (error) {
+    toastError(messages(chatListMessages).openFailed, { error });
+  }
 }
 
 /** The node of the chat on thread `threadId`, if it has a card. */
@@ -204,6 +231,9 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       })();
       // The view's chat follows the client's, without a navigation back to it.
       if (nodeId && chatViewStore.getState().nodeId !== nodeId) chatViewStore.setState({ nodeId });
+      // A chat whose card was closed, opened from the client's search: its card comes back to the canvas.
+      const thread = threadOfPath(message.route, environmentId);
+      if (thread && !nodeId) void bringBack(thread);
     }
     if (message.terminal && typeof message.terminal.open === "boolean") followDrawer(message.terminal);
     if (typeof message.back === "string") void goBack(message.back);

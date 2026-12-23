@@ -13,6 +13,8 @@ const threadOfKey = (key: string) => key.slice(key.indexOf("\u0000") + 1);
 export interface Listed {
   threads: ReadonlySet<string>;
   sessions: ReadonlySet<string>;
+  /** Each sub-agent's thread → its parent's (`./families.ts`). */
+  parents: ReadonlyMap<string, string>;
 }
 
 export function isListed(listed: Listed, threadId: string): boolean {
@@ -44,4 +46,22 @@ export function offCanvas(delegated: ReadonlySet<string>, listed: Listed | null)
 }
 
 export const sameListed = (a: Listed | null, b: Listed) =>
-  a !== null && a.threads.size === b.threads.size && a.sessions.size === b.sessions.size && [...b.threads].every((id) => a.threads.has(id)) && [...b.sessions].every((id) => a.sessions.has(id));
+  a !== null &&
+  a.threads.size === b.threads.size &&
+  a.sessions.size === b.sessions.size &&
+  a.parents.size === b.parents.size &&
+  [...b.threads].every((id) => a.threads.has(id)) &&
+  [...b.sessions].every((id) => a.sessions.has(id)) &&
+  [...b.parents].every(([id, parent]) => a.parents.get(id) === parent);
+
+/**
+ * How many threads with a card the list has not loaded yet: what T3's "N more" under its older settled threads may
+ * count (it counts every thread of the engine). Never more than T3's own count.
+ */
+export function unloadedListed(listed: Listed, loaded: Iterable<{ readonly id: string }>, theirs: number): number {
+  const seen = new Set<string>();
+  for (const thread of loaded) seen.add(thread.id);
+  let count = 0;
+  for (const id of listed.threads) if (!seen.has(id)) count += 1;
+  return Math.min(count, theirs);
+}

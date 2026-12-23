@@ -69,6 +69,8 @@ export const chatMessages = defineMessages({
     less: "Show less",
   },
   agents: { label: "Sub-agents", running: "Working", done: "Done", failed: "Failed", untitled: "Sub-agent" },
+  /** T3's client: what its search says of a chat whose card was closed (opening it brings the card back). */
+  client: { closed: "Closed" },
   changed: (files: number) => `${plural(files, "file", "files")} changed`,
   plan: { label: "Plan", progress: (done: number, all: number) => `${done} of ${all}`, todo: "to do", doing: "under way", done: "done" },
   /** The record of a request, where it was asked. */
