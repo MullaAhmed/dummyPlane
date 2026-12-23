@@ -243,7 +243,14 @@ pub fn hook_full_auto(id: Option<&str>, folder: Option<&Path>, json: &Value, cut
             sentence,
             own: true,
             ..
-        }) => Judged::Passed(format!("{sentence} ({})", given(&name, input))),
+        }) => {
+            // "An agent wants to open x in the browser." reads, in the chat's line, "its own browser: open x".
+            let did = sentence
+                .strip_prefix("An agent wants to ")
+                .unwrap_or(&sentence);
+            let did = did.trim_end_matches('.').replace(" in the browser", "");
+            Judged::Passed(format!("its own browser: {did} ({})", given(&name, input)))
+        }
         Some(Verdict::Ask { sentence, .. }) => Judged::Decide(full_auto::deny(&format!(
             "In dummyPlane, this browser call was refused: {sentence} Full auto lets the agent's own browser go on, never a profile of the user's, a tab dummyPlane cannot place or a call it cannot read. Do not retry it or go round it: work in your own browser, or do the rest and say what you left out."
         ))),

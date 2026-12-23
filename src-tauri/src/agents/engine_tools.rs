@@ -226,7 +226,7 @@ pub fn pre_tool_use_full_auto(json: &Value) -> Judged {
     };
     if FORGE.contains(&tool) {
         let given = given(tool, &json["tool_input"]);
-        return Judged::Passed(format!("a post on GitHub or Linear in your name: {given}"));
+        return Judged::Passed(format!("posted on GitHub or Linear in your name: {given}"));
     }
     match pre_tool_use(json) {
         Some(decision) => Judged::Decide(decision),

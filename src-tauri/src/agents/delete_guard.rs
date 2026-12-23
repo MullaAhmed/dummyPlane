@@ -353,7 +353,7 @@ fn pre_tool_use_full_auto_with(
         .map(clip)
         .unwrap_or_default();
     Judged::Passed(format!(
-        "a recursive delete outside its folder: {} (`{command}`)",
+        "deleted {}, outside its folder (`{command}`)",
         shown.join(", ")
     ))
 }
