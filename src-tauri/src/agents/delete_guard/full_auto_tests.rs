@@ -38,6 +38,7 @@ fn full_with(
         true,
         check,
         |_| None,
+        |_, _| None,
     )
 }
 
@@ -50,6 +51,7 @@ fn full_in(tool: &str, command: &str, remote: impl Fn(&str) -> Option<String>) -
         true,
         |_| Ok(()),
         remote,
+        |_, _| None,
     )
 }
 
@@ -110,6 +112,7 @@ fn a_recursive_delete_outside_the_folder_goes_on_and_is_written_down_where_today
             true,
             |_| Ok(()),
             |_| None,
+            |_, _| None,
         );
         assert!(matches!(said, Judged::Passed(_)), "{command}: {said:?}");
     }
@@ -190,7 +193,7 @@ fn a_chats_force_push_and_remote_delete_stay_refused() {
         "git push origin",
         "git push origin feat/x",
         "git push -u origin feat/x",
-        "git status && git push",
+        "cd D:/work/example-project && git push",
     ] {
         assert_eq!(
             full_with(command, true, |_| Ok(())),
@@ -523,13 +526,16 @@ fn the_repository_s_own_config_is_read_before_a_push() {
     config(&mirror, "remote.origin.url", "https://example.com/r.git");
     config(&mirror, "remote.origin.mirror", "true");
     let text = |path: &Path| path.to_string_lossy().replace('\\', "/");
-    assert_eq!(full_auto_rules::repository_pushes(&text(&plain)), None);
+    assert_eq!(
+        full_auto_rules::repository_pushes(&text(&plain), true),
+        None
+    );
     assert!(
-        full_auto_rules::repository_pushes(&text(&mirror))
+        full_auto_rules::repository_pushes(&text(&mirror), true)
             .is_some_and(|why| why.contains("mirror"))
     );
     // A folder git cannot read: refused.
-    assert!(full_auto_rules::repository_pushes(&text(&base.join("none"))).is_some());
+    assert!(full_auto_rules::repository_pushes(&text(&base.join("none")), false).is_some());
     let _ = std::fs::remove_dir_all(&base);
 }
 
@@ -549,4 +555,145 @@ fn git_bash_s_tmp_with_dots_is_no_place_of_the_temp_folder() {
     for (path, _) in seen.borrow().iter() {
         assert_ne!(Some(path.clone()), above, "{path}");
     }
+}
+
+/// Under Full auto, each move a command makes is handed over with where it takes from and where it puts it.
+#[test]
+fn every_move_and_rename_is_judged_from_and_to() {
+    let seen = |tool: &str, command: &str| {
+        let moves = std::cell::RefCell::new(Vec::new());
+        let said = pre_tool_use_full_auto_with(
+            &body(tool, command, "auto"),
+            &url(),
+            false,
+            true,
+            |_| Ok(()),
+            |_| None,
+            |from, to| {
+                moves
+                    .borrow_mut()
+                    .push((from.map(str::to_string), to.map(str::to_string)));
+                None
+            },
+        );
+        (said, moves.into_inner())
+    };
+    let pair = |from: &str, to: &str| (Some(from.to_string()), Some(to.to_string()));
+    for (tool, command, expected) in [
+        (
+            "Bash",
+            "mv D:/work/example-project/src D:/temp/s",
+            vec![pair("D:/work/example-project/src", "D:/temp/s")],
+        ),
+        (
+            "Bash",
+            "mv -f src ../away",
+            vec![pair("D:/work/example-project/src", "D:/work/away")],
+        ),
+        (
+            "Bash",
+            "mv -t D:/temp/x a b",
+            vec![
+                pair("D:/work/example-project/a", "D:/temp/x"),
+                pair("D:/work/example-project/b", "D:/temp/x"),
+            ],
+        ),
+        (
+            "PowerShell",
+            "Move-Item -Path D:/work/example-project/src -Destination D:/temp/s",
+            vec![pair("D:/work/example-project/src", "D:/temp/s")],
+        ),
+        (
+            "PowerShell",
+            "mi D:/a D:/temp/b",
+            vec![pair("D:/a", "D:/temp/b")],
+        ),
+        (
+            "PowerShell",
+            "Rename-Item D:/a/old new",
+            vec![pair("D:/a/old", "D:/a")],
+        ),
+        (
+            "PowerShell",
+            "cmd /c move D:\\a D:\\temp\\b",
+            vec![pair("D:/a", "D:/temp/b")],
+        ),
+        (
+            "Bash",
+            "git worktree move D:/w/live D:/temp/wt",
+            vec![pair("D:/w/live", "D:/temp/wt")],
+        ),
+    ] {
+        let (said, moves) = seen(tool, command);
+        assert_eq!(said, Judged::Go, "{command}");
+        assert_eq!(moves, expected, "{command}");
+    }
+    // One the command does not write out is handed over as not known.
+    let (_, moves) = seen("Bash", "mv \"$X\" D:/temp/s");
+    assert_eq!(moves, vec![(None, Some("D:/temp/s".to_string()))]);
+    // Refused where the check says so, with its words.
+    let said = pre_tool_use_full_auto_with(
+        &body("Bash", "mv ~/.ssh D:/temp/ssh", "auto"),
+        &url(),
+        false,
+        true,
+        |_| Ok(()),
+        |_| None,
+        |_, _| Some("stopped".into()),
+    );
+    assert_eq!(refused(said), "stopped");
+    // Off, a move is not the guard's.
+    assert_eq!(
+        today("mv D:/work/example-project/src D:/temp/s", false),
+        None
+    );
+}
+
+/// Under Full auto, a push runs alone, with only cd before it: no variable set, nothing else run.
+#[test]
+fn a_push_runs_alone_with_only_cd_before_it() {
+    for (tool, command) in [
+        ("Bash", "HOME=D:/temp/h git push origin"),
+        ("Bash", "XDG_CONFIG_HOME=D:/temp/x git push origin"),
+        ("Bash", "export HOME=D:/temp/h; git push origin"),
+        ("PowerShell", "$env:HOME='D:/temp/h'; git push origin"),
+        (
+            "Bash",
+            "cp D:/temp/m/.git/config .git/config && git push origin",
+        ),
+        (
+            "Bash",
+            "git add . && git commit -m x && git push origin main",
+        ),
+    ] {
+        let reason = refused(full_in(tool, command, |_| None));
+        assert!(reason.contains("Instead"), "{command}: {reason}");
+    }
+    for (tool, command) in [
+        (
+            "Bash",
+            "cd D:/work/example-project && git push origin feat/x",
+        ),
+        (
+            "PowerShell",
+            "Set-Location D:/work/example-project; git push origin feat/x",
+        ),
+        ("Bash", "git commit -m x"),
+    ] {
+        assert_eq!(full_in(tool, command, |_| None), Judged::Go, "{command}");
+    }
+}
+
+/// Under Full auto a deleter runs by its bare name, with nothing set before it; gh's `-R` before its command is read.
+#[test]
+fn a_deleter_runs_by_its_bare_name_and_gh_s_repo_flag_is_read() {
+    for command in [
+        "./rm -rf D:/work/example-project-old",
+        "PATH=D:/temp/bin:$PATH rm -rf D:/work/example-project-old",
+    ] {
+        refused(full(command));
+    }
+    assert_eq!(full_in("Bash", "gh -R o/r pr view 2", |_| None), Judged::Go);
+    let reason = refused(full_in("Bash", "gh -R o/r repo delete o/r", |_| None));
+    assert!(reason.contains("Instead: read, comment"), "{reason}");
 }

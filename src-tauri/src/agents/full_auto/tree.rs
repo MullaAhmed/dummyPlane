@@ -203,6 +203,12 @@ impl Kept {
 
     /// Why `place` (a real place) must not go, if it must not.
     fn stops(&self, place: &str) -> Option<Stop> {
+        self.stops_to(place, None)
+    }
+
+    /// `stops`, for a move of `place` to `to` (`Some`: where it goes, `None` inside: not known): what is inside a place
+    /// kept whole may move within it, never out of it. `to` as `None` is a delete.
+    fn stops_to(&self, place: &str, to: Option<Option<&str>>) -> Option<Stop> {
         let holds = |folder: &String, kind: &Kind| Stop::Holds {
             folder: folder.clone(),
             kind: *kind,
@@ -224,11 +230,60 @@ impl Kept {
                         && key(except) != key(folder)
                         && within(except, folder)
                 });
-            if within(place, folder) && !scratch {
+            let stays = to.is_some_and(|to| to.is_some_and(|to| within(to, folder)));
+            if within(place, folder) && !scratch && !stays {
                 return Some(holds(folder, kind));
             }
         }
         None
+    }
+}
+
+/// Whether a move under Full auto of `from` to `to` (each as the command names it; `None`: it does not say) may go on:
+/// a move inside the agent's own folder goes; otherwise what is, holds or is inside a folder that must stay may not
+/// leave the place it is in, so that it is not deleted from elsewhere after.
+pub fn check_move(from: Option<&str>, to: Option<&str>, keep: &Keep) -> Result<(), Stop> {
+    let unresolved = |path: Option<&str>| Stop::Unresolved {
+        path: path
+            .unwrap_or("a path the command does not write out")
+            .to_string(),
+    };
+    let from_text = from.ok_or_else(|| unresolved(None))?;
+    let shown = plain(Path::new(from_text));
+    if !judged(&shown) {
+        return Err(Stop::Unresolved { path: shown });
+    }
+    let place = real_or_parent(Path::new(from_text)).ok_or_else(|| unresolved(from))?;
+    if !judged(&place) {
+        return Err(Stop::Unresolved { path: shown });
+    }
+    let to = to.and_then(|to| real_or_parent(Path::new(to)));
+    let kept = Kept::of(keep);
+    // Inside its own folder, and staying there: the agent's own business.
+    let own = |path: &str| {
+        kept.stay.iter().any(|(folder, kind)| {
+            *kind == Kind::Own && key(folder) != key(path) && within(path, folder)
+        })
+    };
+    if own(&place) && to.as_deref().is_some_and(own) {
+        return Ok(());
+    }
+    match kept.stops_to(&place, Some(to.as_deref())) {
+        Some(stop) => Err(stop),
+        None => Ok(()),
+    }
+}
+
+/// What the agent is told when a move is not let through.
+pub fn move_refusal(from: &str, stop: &Stop) -> String {
+    let start = format!("In dummyPlane, this move was stopped: under Full auto, {from}");
+    match stop {
+        Stop::Holds { folder, .. } => format!(
+            "{start} is, holds or is inside {folder}, which must stay whole, and a move would take it out of there, where it could be deleted unasked. Do not retry it, nor any other way round. Instead: copy what you need (cp -r) and leave the original, move it within the same folder, or ask the user."
+        ),
+        _ => format!(
+            "{start} cannot be told for sure on a lettered drive. Instead: write both paths out in full, with their drive letter (X:/...)."
+        ),
     }
 }
 

@@ -65,6 +65,7 @@ use super::hooks_server::{ASKED_TOOLS, valid_node_id};
 mod forms;
 mod git;
 mod links;
+mod moves;
 pub mod own;
 pub(super) mod shell;
 mod spellings;
@@ -298,13 +299,19 @@ pub fn pre_tool_use_of_chat(json: &Value, url: &str) -> Option<Value> {
 pub fn pre_tool_use_full_auto(json: &Value, url: &str, chat: bool) -> Judged {
     let scope = scope_of(url).or_else(|| json["cwd"].as_str().map(str::to_string));
     let keep = full_auto::keep_for(scope.as_deref());
+    let powershell = json["tool_name"].as_str() == Some("PowerShell");
     match pre_tool_use_full_auto_with(
         json,
         url,
         chat,
         cfg!(windows),
         |targets| tree::check_all(targets, &keep),
-        full_auto_rules::repository_pushes,
+        |folder| full_auto_rules::repository_pushes(folder, powershell),
+        |from, to| {
+            tree::check_move(from, to, &keep)
+                .err()
+                .map(|stop| tree::move_refusal(from.unwrap_or("a path"), &stop))
+        },
     ) {
         // Turned off while its targets were checked: no pass.
         Judged::Passed(_) if !full_auto::is_on() => Judged::Decide(full_auto::deny(TURNED_OFF)),
@@ -312,8 +319,9 @@ pub fn pre_tool_use_full_auto(json: &Value, url: &str, chat: bool) -> Judged {
     }
 }
 
-/// `pre_tool_use_full_auto`, told whether paths are Windows paths, how the targets are checked, and what the
-/// repository a push works in says of it (`remote`: why it may not pass).
+/// `pre_tool_use_full_auto`, told whether paths are Windows paths, how the targets are checked, what the repository a
+/// push works in says of it (`remote`: why it may not pass), and why a move may not (`moved`).
+#[allow(clippy::too_many_arguments)]
 fn pre_tool_use_full_auto_with(
     json: &Value,
     url: &str,
@@ -321,6 +329,7 @@ fn pre_tool_use_full_auto_with(
     windows: bool,
     check: impl FnOnce(&[(String, bool)]) -> Result<(), (String, tree::Stop)>,
     remote: impl Fn(&str) -> Option<String>,
+    moved: impl Fn(Option<&str>, Option<&str>) -> Option<String>,
 ) -> Judged {
     let read = catch_unwind(AssertUnwindSafe(|| {
         let (decision, passed, pushed) = decide_with(json, url, chat, windows, true);
@@ -345,7 +354,12 @@ fn pre_tool_use_full_auto_with(
         return Judged::Decide(full_auto::deny(&why));
     }
     // A plain push is plain only where the repository's own config makes it no force push and no mirror.
-    for folder in &pushed {
+    for (from, to) in &pushed.moved {
+        if let Some(why) = moved(from.as_deref(), to.as_deref()) {
+            return Judged::Decide(full_auto::deny(&why));
+        }
+    }
+    for folder in &pushed.pushed {
         let why = match folder {
             Some(folder) => remote(folder),
             None => Some(full_auto_rules::PUSH_FOLDER_UNKNOWN.to_string()),
@@ -416,13 +430,18 @@ fn decide_for(json: &Value, url: &str, chat: bool, windows: bool) -> Option<Valu
 /// a wildcard ends it), and the folder of each push (`None`: not known).
 type Decided = (Option<Value>, Vec<(String, bool)>, Pushed);
 
-/// The folder of each push under Full auto (`None`: not known).
-type Pushed = Vec<Option<String>>;
+/// What a command does under Full auto that is judged after its reading: the folder of each push (`None`: not known),
+/// and each move, from and to (`None`: not known).
+#[derive(Debug, Default)]
+struct Pushed {
+    pushed: Vec<Option<String>>,
+    moved: Vec<(Option<String>, Option<String>)>,
+}
 
 /// `decide_for`, with Full auto applying or not (`full_auto`): then the deletes outside the agent's folder it let
 /// through come back beside the decision, each with whether a wildcard ends it.
 fn decide_with(json: &Value, url: &str, chat: bool, windows: bool, full_auto: bool) -> Decided {
-    let mut seen = (Vec::new(), Vec::new());
+    let mut seen = (Vec::new(), Pushed::default());
     let decision = decide_inner(json, url, chat, windows, full_auto, &mut seen);
     (decision, seen.0, seen.1)
 }
@@ -433,7 +452,7 @@ fn decide_inner(
     chat: bool,
     windows: bool,
     full_auto: bool,
-    seen: &mut (Vec<(String, bool)>, Vec<Option<String>>),
+    seen: &mut (Vec<(String, bool)>, Pushed),
 ) -> Option<Value> {
     // Which shell runs another tool's command (`Monitor`, one of an MCP server) is not certain on Windows, nor
     // which runs a skill's own (`PreSkillShellCommand`, named `Bash` whatever the skill's `shell` says).
@@ -580,7 +599,10 @@ fn judge_command(
     let mut pushed = guard.pushed.take();
     pushed.sort();
     pushed.dedup();
-    (kept, passed, pushed)
+    let mut moved = guard.moved.take();
+    moved.sort();
+    moved.dedup();
+    (kept, passed, Pushed { pushed, moved })
 }
 
 /// The variables of Windows that name a folder, as this process has them.
@@ -1118,6 +1140,8 @@ struct Guard {
     passed: RefCell<Vec<(String, bool)>>,
     /// Under Full auto, the folder each push works in (`None`: not known), whose own config is read before it passes.
     pushed: RefCell<Vec<Option<String>>>,
+    /// Under Full auto, each move or rename (`moves`): from and to, `None` where it is not known.
+    moved: RefCell<Vec<(Option<String>, Option<String>)>>,
 }
 
 impl Guard {
@@ -1147,6 +1171,7 @@ impl Guard {
             full_auto: false,
             passed: RefCell::new(Vec::new()),
             pushed: RefCell::new(Vec::new()),
+            moved: RefCell::new(Vec::new()),
         };
         let absolute = |guard: &Guard, text: Option<&str>| match guard.resolve(text?, None) {
             Resolved::Path { path, glob: false } => Some(path),
@@ -2019,6 +2044,7 @@ impl Guard {
         }
         if self.full_auto {
             self.inline_code(shell, &name, &words[at..], cx, run);
+            self.moves(shell, &name, args, cx);
         }
         if shell == Shell::PowerShell && words[at].starts_with('[') {
             self.dotnet_delete(shell, &words[at], cx, run);

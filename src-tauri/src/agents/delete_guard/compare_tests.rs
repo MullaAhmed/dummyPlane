@@ -506,6 +506,7 @@ fn cells(row: &Row, scope: &str, url: &str) -> Vec<(String, bool, String, String
             true,
             |_| Ok(()),
             |_| None,
+            |_, _| None,
         ));
         let old = crate::agents::old_guard::old_full_auto(&json, url, chat, true);
         out.push(("Full auto".to_string(), chat, old, new));

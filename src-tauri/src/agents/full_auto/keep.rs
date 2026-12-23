@@ -88,25 +88,43 @@ pub fn keep_for(scope: Option<&str>) -> Keep {
 }
 
 /// The git worktrees of `project` that are still ones: those git lists (each `.git/worktrees/<name>/gitdir` names the
-/// worktree's `.git` file), and each folder of its worktrees folder with a `.git` of its own.
+/// worktree's `.git` file, absolute or relative to the folder it is in), and each folder of its worktrees folder that
+/// has a `.git` of its own or an entry of its name in `.git/worktrees`. A folder is a leftover only when none of these
+/// holds.
 pub fn worktrees_of(project: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(project.join(".git").join("worktrees")) {
-        for entry in entries.flatten() {
+    let admin = project.join(".git").join("worktrees");
+    let mut entries: Vec<String> = Vec::new();
+    if let Ok(listed) = std::fs::read_dir(&admin) {
+        for entry in listed.flatten() {
+            entries.push(entry.file_name().to_string_lossy().to_lowercase());
             let Ok(text) = std::fs::read_to_string(entry.path().join("gitdir")) else {
                 continue;
             };
             let gitfile = PathBuf::from(text.trim());
-            if let Some(folder) = gitfile.parent().filter(|folder| folder.is_absolute()) {
-                found.push(folder.to_path_buf());
+            let gitfile = if gitfile.is_absolute() {
+                gitfile
+            } else {
+                entry.path().join(gitfile)
+            };
+            if let Some(folder) = gitfile.parent() {
+                found.push(std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf()));
             }
         }
     }
     let mut worktrees = project.as_os_str().to_os_string();
     worktrees.push(".worktrees");
-    if let Ok(entries) = std::fs::read_dir(PathBuf::from(worktrees)) {
-        for entry in entries.flatten() {
-            if std::fs::symlink_metadata(entry.path().join(".git")).is_ok() {
+    if let Ok(listed) = std::fs::read_dir(PathBuf::from(worktrees)) {
+        for entry in listed.flatten() {
+            let name = entry.file_name().to_string_lossy().to_lowercase();
+            // git names its entry after the folder, with a number after it when that name is taken.
+            let named = entries.iter().any(|admin| {
+                admin == &name
+                    || admin.strip_prefix(&name).is_some_and(|rest| {
+                        !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit())
+                    })
+            });
+            if named || std::fs::symlink_metadata(entry.path().join(".git")).is_ok() {
                 found.push(entry.path());
             }
         }

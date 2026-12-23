@@ -166,6 +166,16 @@ fn readings(json: &serde_json::Value, windows: bool) -> Vec<(Shell, String)> {
 /// The words of each statement that runs something, from where its command starts; `None` where a statement does more
 /// than run a command with its words (a redirection, input fed to it, a substitution).
 fn commands(shell: Shell, command: &str) -> Option<Vec<Vec<String>>> {
+    Some(
+        statement_words(shell, command)?
+            .into_iter()
+            .filter_map(|(words, at)| Some(words[at?..].to_vec()))
+            .collect(),
+    )
+}
+
+/// The words of each statement, with where its command starts (`None`: only assignments); `None` as `commands`.
+fn statement_words(shell: Shell, command: &str) -> Option<Vec<(Vec<String>, Option<usize>)>> {
     let mut out = Vec::new();
     for statement in statements(shell, command) {
         let words = &statement.words;
@@ -180,10 +190,7 @@ fn commands(shell: Shell, command: &str) -> Option<Vec<Vec<String>>> {
         }) {
             return None;
         }
-        let Some(at) = command_at(shell, words) else {
-            continue;
-        };
-        out.push(words[at..].to_vec());
+        out.push((words.clone(), command_at(shell, words)));
     }
     Some(out)
 }
@@ -201,13 +208,22 @@ pub(super) fn not_alone(json: &serde_json::Value, windows: bool) -> Option<Strin
 
 /// `not_alone` for one reading (`depth`: how deep inside `cmd /c` it is).
 fn alone(shell: Shell, command: &str, depth: u8) -> Option<String> {
-    let Some(commands) = commands(shell, command) else {
+    let Some(statements) = statement_words(shell, command) else {
         return Some(NOT_ALONE.to_string());
     };
-    for words in commands {
+    for (all, at) in statements {
+        let Some(at) = at else { continue };
+        let words = &all[at..];
         let name = command_name(&words[0]);
         if BESIDE.contains(&name.as_str()) {
             continue;
+        }
+        // A program by its bare name, with nothing set before it: `./rm` or `PATH=... rm` is another program.
+        if at > 0 || words[0].contains(['/', '\\']) {
+            return Some(format!(
+                "{NOT_ALONE} Here it runs `{}` with something before it or by a path.",
+                super::clip(&words[0])
+            ));
         }
         let deletes = match (shell, name.as_str()) {
             (Shell::Bash, "rm" | "rmdir") | (Shell::Cmd, "rd" | "rmdir") => true,
@@ -269,9 +285,57 @@ fn mentions(text: &str, name: &str) -> bool {
     })
 }
 
+/// What may stand beside a push in its command: moving about.
+const PUSH_BESIDE: [&str; 6] = [
+    "cd",
+    "chdir",
+    "pushd",
+    "set-location",
+    "sl",
+    "push-location",
+];
+
+/// Why a push may not go on beside the rest of its command: under Full auto it runs alone, with only `cd` before it,
+/// with no variable set and nothing written, so that nothing changes what the repository's config says between
+/// dummyPlane's reading and the push.
+fn push_not_alone(shell: Shell, command: &str) -> Option<String> {
+    let statements = statement_words(shell, command)?;
+    let mut push = false;
+    let mut other: Option<String> = None;
+    for (words, at) in statements {
+        let Some(at) = at else {
+            other.get_or_insert_with(|| "a variable set".into());
+            continue;
+        };
+        if at > 0 {
+            other.get_or_insert_with(|| "something set before the command".into());
+        }
+        let name = command_name(&words[at]);
+        let pushes = name == "git"
+            && super::git::git_call(&words[at + 1..])
+                .is_some_and(|call| call.sub.eq_ignore_ascii_case("push"));
+        if pushes {
+            push = true;
+        } else if !PUSH_BESIDE.contains(&name.as_str()) {
+            let shown = match words.get(at + 1) {
+                Some(next) if name == "git" => format!("{name} {next}"),
+                _ => name.clone(),
+            };
+            other.get_or_insert_with(|| format!("`{}`", super::clip(&shown)));
+        }
+    }
+    let other = other.filter(|_| push)?;
+    refused(&format!(
+        "a push runs alone in its command, with only cd before it, and this one has {other} too"
+    ))
+}
+
 /// Why a command's `git` or `gh` may not go on under Full auto.
 pub(super) fn pushes(json: &serde_json::Value, windows: bool) -> Option<String> {
     for (shell, command) in readings(json, windows) {
+        if let Some(why) = push_not_alone(shell, &command) {
+            return Some(why);
+        }
         if names_git_variable(&command) {
             return refused(
                 "git's own variables (`GIT_...`) are not set: they change what git does and where it pushes",
@@ -316,6 +380,13 @@ const PUSH_UNREAD: &str = "In dummyPlane, this command was stopped: under Full a
 /// A push whose folder the command does not tell (`cd "$x"`, `git -C "$(...)"`).
 pub(super) const PUSH_FOLDER_UNKNOWN: &str = "In dummyPlane, this command was stopped: under Full auto, a push runs where dummyPlane can read the repository's own config, and this command does not say which folder that is. Instead: push plainly on a branch, from the repository's folder written out in full (`git -C D:/... push origin <branch>`).";
 
+/// A gh command refused under Full auto, with what to do instead.
+fn gh_refused(what: &str) -> Option<String> {
+    Some(format!(
+        "In dummyPlane, this command was stopped: under Full auto, {what}. Do not retry it or go round it. Instead: read, comment, review, or create or edit the pull request or issue with gh; anything else gh would do here is the user's to make: say in your report what you wanted done."
+    ))
+}
+
 fn refused(what: &str) -> Option<String> {
     Some(format!(
         "In dummyPlane, this command was stopped: under Full auto, {what}. Do not retry it or go round it. Instead: push plainly on a branch (`git push origin <branch>`); a push that replaces or deletes what is on the remote, or anything else git or gh would do for you here, is the user's to make: say in your report what you wanted done."
@@ -324,27 +395,57 @@ fn refused(what: &str) -> Option<String> {
 
 /// Why a plain push in `folder` may not pass, by the repository's own config (its files, includes and the user's
 /// config, as git reads them): a remote set to mirror, or a push rule that forces (`+`) or deletes (`:<ref>`).
-pub(super) fn repository_pushes(folder: &str) -> Option<String> {
-    let mut command = std::process::Command::new("git");
-    command.args([
-        "-C",
-        folder,
-        "config",
-        "--get-regexp",
-        r"^remote\..*\.(mirror|push)$",
-    ]);
-    crate::process::hide_window(&mut command);
-    let read = crate::process::output_within(&mut command, std::time::Duration::from_secs(3));
-    let output = match read {
-        Ok(output) if output.status.code() == Some(1) => return None,
-        Ok(output) if output.status.success() => output,
-        _ => {
-            return refused(&format!(
-                "a push passes only once the repository's own config is read, and that of {folder} could not be"
-            ));
+///
+/// It is read as the app has it, and as the agent's own shell has it, with what its start-up files set (Git Bash's
+/// login files; PowerShell's profile for a PowerShell call): both must say the push is plain.
+pub(super) fn repository_pushes(folder: &str, powershell: bool) -> Option<String> {
+    const KEYS: &str = r"^remote\..*\.(mirror|push)$";
+    let mut reads: Vec<std::process::Command> = Vec::new();
+    let mut plain = std::process::Command::new("git");
+    plain.args(["-C", folder, "config", "--get-regexp", KEYS]);
+    reads.push(plain);
+    if cfg!(windows) {
+        if let Some(bash) = crate::pty::shell::which_locate("git")
+            .and_then(|git| crate::pty::shell::find_git_bash(&git))
+        {
+            let mut shell = std::process::Command::new(bash);
+            shell.args([
+                "-lc",
+                r#"git -C "$DP_FULL_AUTO_FOLDER" config --get-regexp "$DP_FULL_AUTO_KEYS""#,
+            ]);
+            reads.push(shell);
         }
-    };
-    pushes_by_config(&String::from_utf8_lossy(&output.stdout))
+        if powershell {
+            let mut shell = std::process::Command::new("powershell.exe");
+            shell.args([
+                "-NoLogo",
+                "-NonInteractive",
+                "-Command",
+                "git -C $env:DP_FULL_AUTO_FOLDER config --get-regexp $env:DP_FULL_AUTO_KEYS; exit $LASTEXITCODE",
+            ]);
+            reads.push(shell);
+        }
+    }
+    for mut command in reads {
+        command
+            .env("DP_FULL_AUTO_FOLDER", folder)
+            .env("DP_FULL_AUTO_KEYS", KEYS);
+        crate::process::hide_window(&mut command);
+        let read = crate::process::output_within(&mut command, std::time::Duration::from_secs(5));
+        let output = match read {
+            Ok(output) if output.status.code() == Some(1) => continue,
+            Ok(output) if output.status.success() => output,
+            _ => {
+                return refused(&format!(
+                    "a push passes only once the repository's own config is read, and that of {folder} could not be"
+                ));
+            }
+        };
+        if let Some(why) = pushes_by_config(&String::from_utf8_lossy(&output.stdout)) {
+            return Some(why);
+        }
+    }
+    None
 }
 
 /// `repository_pushes`, from what `git config --get-regexp` printed.
@@ -527,6 +628,18 @@ fn push(args: &[String]) -> Option<String> {
 }
 
 fn gh(args: &[String]) -> Option<String> {
+    // `-R <owner/repo>` may stand before the command.
+    let mut rest = args;
+    while let Some(word) = rest.first() {
+        if word == "-R" || word == "--repo" {
+            rest = rest.get(2..).unwrap_or_default();
+        } else if word.starts_with("--repo=") || (word.starts_with("-R") && word.len() > 2) {
+            rest = &rest[1..];
+        } else {
+            break;
+        }
+    }
+    let args = rest;
     let first = args.first().map(String::as_str).unwrap_or_default();
     if first != "api" {
         if args.is_empty() || ["--version", "--help", "-h", "version", "help"].contains(&first) {
@@ -538,7 +651,7 @@ fn gh(args: &[String]) -> Option<String> {
             .any(|(command, subs)| *command == first && subs.contains(&sub));
         return (!allowed)
             .then(|| {
-                refused(&format!(
+                gh_refused(&format!(
                     "gh only reads and posts here (issues, comments, reviews, pull requests created or edited), and `gh {} {}` is not one of those",
                     super::clip(first),
                     super::clip(sub)
@@ -570,5 +683,5 @@ fn gh(args: &[String]) -> Option<String> {
             writes = true;
         }
     }
-    writes.then(|| refused("`gh api` only reads")).flatten()
+    writes.then(|| gh_refused("`gh api` only reads")).flatten()
 }

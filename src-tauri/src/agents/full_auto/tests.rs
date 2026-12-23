@@ -722,3 +722,109 @@ fn a_path_with_no_drive_is_not_judged() {
         );
     }
 }
+
+/// What is inside a place kept whole may move within it, never out of it; a move inside the agent's own folder goes.
+#[test]
+fn a_move_out_of_a_kept_place_is_refused_and_one_within_goes() {
+    let base = scratch("moves");
+    let home = base.join("Users/someone");
+    let project = base.join("example-project");
+    let scratch_place = base.join("scratch");
+    for folder in [
+        home.join(".ssh"),
+        project.join("src"),
+        base.join("example-project.worktrees/agent/src"),
+        scratch_place.join("old"),
+    ] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    let text = |path: &Path| path.to_string_lossy().replace('\\', "/");
+    let agent = text(&base.join("example-project.worktrees/agent"));
+    let keep = tree::Keep {
+        keep: vec![(agent.clone(), Kind::Own)],
+        inside: vec![(text(&home), Kind::Home), (text(&project), Kind::Project)],
+        except: Vec::new(),
+    };
+    let to_scratch = text(&scratch_place.join("x"));
+    for from in [
+        text(&home.join(".ssh")),
+        text(&project.join("src")),
+        text(&project),
+        text(&home),
+    ] {
+        let said = tree::check_move(Some(&from), Some(&to_scratch), &keep);
+        assert!(matches!(said, Err(Stop::Holds { .. })), "{from}: {said:?}");
+        let reason = tree::move_refusal(&from, &said.unwrap_err());
+        assert!(reason.contains("Instead"), "{reason}");
+    }
+    // Within the same kept place, a rename: it goes.
+    assert_eq!(
+        tree::check_move(
+            Some(&text(&project.join("src"))),
+            Some(&text(&project.join("lib"))),
+            &keep
+        ),
+        Ok(())
+    );
+    // Inside the agent's own folder, and a scratch place: they go.
+    assert_eq!(
+        tree::check_move(
+            Some(&format!("{agent}/src")),
+            Some(&format!("{agent}/lib")),
+            &keep
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        tree::check_move(
+            Some(&text(&scratch_place.join("old"))),
+            Some(&to_scratch),
+            &keep
+        ),
+        Ok(())
+    );
+    // Not written out: refused.
+    assert!(matches!(
+        tree::check_move(None, Some(&to_scratch), &keep),
+        Err(Stop::Unresolved { .. })
+    ));
+    clean(&base);
+}
+
+/// A worktree git lists by a relative path, or whose entry git still has after its `.git` is gone, is still one.
+#[test]
+fn a_worktree_listed_by_a_relative_path_or_by_its_entry_is_still_one() {
+    let base = scratch("relwt");
+    let project = base.join("example-project");
+    let rel = base.join("elsewhere/rel");
+    let entry = base.join("example-project.worktrees/entry");
+    for folder in [
+        project.join(".git/worktrees/rel"),
+        project.join(".git/worktrees/entry1"),
+        rel.join("src"),
+        entry.join("src"),
+        base.join("example-project.worktrees/gone"),
+    ] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    std::fs::write(rel.join(".git"), "gitdir: x").unwrap();
+    std::fs::write(
+        project.join(".git/worktrees/rel/gitdir"),
+        "../../../../elsewhere/rel/.git\n",
+    )
+    .unwrap();
+    let found = super::keep::worktrees_of(&project);
+    let has = |path: &Path| {
+        let want = std::fs::canonicalize(path).unwrap();
+        found
+            .iter()
+            .any(|one| std::fs::canonicalize(one).is_ok_and(|one| one == want))
+    };
+    assert!(has(&rel), "{found:?}");
+    assert!(has(&entry), "{found:?}");
+    assert!(
+        !has(&base.join("example-project.worktrees/gone")),
+        "{found:?}"
+    );
+    clean(&base);
+}
