@@ -171,6 +171,24 @@ describe("every chat of the canvas, shown or not", () => {
     expect(activity()).toMatchObject({ activity: "idle" });
   });
 
+  it("closes the browser tabs of a chat archived while the list was not heard: the list read again leaves it out", async () => {
+    await start({ n1: chatNode("t1") });
+    const calls: [string, unknown][] = [];
+    connections[0].call = (async (tag: string, payload: unknown) => {
+      calls.push([tag, payload]);
+      return tag === "preview.list" ? { sessions: [{ threadId: "t2", tabId: "a" }] } : undefined;
+    }) as never;
+    shellStreams()[0].give(list(row("t1"), row("t2")));
+    await settle();
+    expect(calls.filter(([tag]) => tag.startsWith("preview."))).toEqual([]);
+    shellStreams()[0].give(list(row("t1")));
+    await settle();
+    expect(calls.filter(([tag]) => tag.startsWith("preview."))).toEqual([
+      ["preview.list", { threadId: "t2" }],
+      ["preview.close", { threadId: "t2", tabId: "a" }],
+    ]);
+  });
+
   it("closes the browser tabs of a chat the list says is gone: the engine leaves an archived chat's open", async () => {
     await start({ n1: chatNode("t1") });
     const calls: [string, unknown][] = [];

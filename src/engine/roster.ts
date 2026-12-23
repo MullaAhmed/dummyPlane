@@ -2,7 +2,7 @@ import { createStore } from "zustand";
 import { engineStart } from "@/ipc/engine";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { approvalLine, forgetChat, reflectChat, type ChatAgentState } from "./agentState";
-import { closeTabsOf, removedThread } from "./browser/leftTabs";
+import { closeTabsOf, isWholeList, removedThread } from "./browser/leftTabs";
 import { chatStore } from "./chatStore";
 import { sameFolder } from "./engine";
 import { keepFields } from "./keptFields";
@@ -87,10 +87,12 @@ export function installRoster(): () => void {
         const before = shell;
         shell = applyShellItem(shell, item);
         if (shell !== before) shellStore.setState({ shell });
-        // A chat archived or deleted: its browser tabs go with it (`./browser/leftTabs.ts`).
-        const gone = removedThread(item);
+        // A chat archived or deleted: its browser tabs go with it (`./browser/leftTabs.ts`). The list read again whole
+        // (the link was down, or something was missed) says so by leaving out a chat it had.
+        const removed = removedThread(item);
+        const gone = removed ? [removed] : isWholeList(item) ? Object.keys(before.rows).filter((id) => !(id in shell.rows)) : [];
         const on = engineLink.connection;
-        if (gone && on) void closeTabsOf(on, gone).catch((error: unknown) => console.warn("a gone chat's tabs were not read", gone, error));
+        if (on) for (const id of gone) void closeTabsOf(on, id).catch((error: unknown) => console.warn("a gone chat's tabs were not read", id, error));
         // Something was missed: the list is read again, whole.
         if (shell.missed && !before.missed) follow();
         else if (shell.rows !== before.rows || before.sequence < 0) tell();
