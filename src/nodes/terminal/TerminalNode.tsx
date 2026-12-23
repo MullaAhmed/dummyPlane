@@ -11,6 +11,7 @@ import { AgentFoot, hasAgentFoot } from "./AgentFoot";
 import { ArrivalFlash } from "./ArrivalFlash";
 import { BootCard } from "./BootCard";
 import { SwitchCard } from "./SwitchCard";
+import { ChatVeil } from "./ChatVeil";
 import { frameStyle, NODE_FRAME, TERMINAL_BODY } from "./frame";
 import { MinimizedCard } from "./MinimizedCard";
 import { MissingNode } from "./MissingNode";
@@ -113,6 +114,8 @@ function XtermNode({ nodeId }: { nodeId: string }) {
       <div ref={bodyRef} data-terminal-body="" className={cn(TERMINAL_BODY, minimized && "hidden")}>
         <div ref={hostRef} className="relative h-full w-full overflow-hidden" />
         <ResumeCard nodeId={nodeId} payload={payload} status={status} left={activity?.left} />
+        {/* A chat just turned into its terminal view: its conversation over the terminal until the CLI's prompt is up. */}
+        <ChatVeil nodeId={nodeId} payload={payload} />
         <BootCard nodeId={nodeId} agent={payload.agent} />
         <SwitchCard nodeId={nodeId} />
         <UnheardCard nodeId={nodeId} className="absolute inset-x-3 top-3 z-10" />

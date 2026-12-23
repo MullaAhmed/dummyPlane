@@ -1080,6 +1080,16 @@ pub struct ManualClaude {
     pub env: Vec<(String, String)>,
     /// dummyPlane's launch line, typed into the shell as before.
     pub launch: String,
+    /// The shell runs the launch line itself, from its own arguments: nothing is typed (`ran_by_shell`).
+    pub run_by_shell: bool,
+}
+
+/// Whether a Claude launch runs from PowerShell's `-Command`, the line not typed: a chat's terminal view. Typed, the line
+/// waits for PowerShell's line editor to come up: the CLI drew its prompt 797 ms after the spawn (733 to 979) against 499
+/// (471 to 567) run from `-Command`, 5 runs each on a kit as heavy as a real one (2026-12-23, D:/temp/round-3/terminal-switch).
+/// The switch to the terminal view waits on it; other terminals type their line as before (it stays in the shell's history).
+fn ran_by_shell(launch: &ClaudeLaunch, syntax: ShellSyntax) -> bool {
+    launch.under_chat && syntax == ShellSyntax::PowerShell
 }
 
 /// Carries cmd's macro to its `/K` command, which removes it from the environment.
@@ -1126,12 +1136,18 @@ fn manual_claude(
     };
     let node: Vec<String> = flags.iter().map(NodeFlag::text).collect();
     let node = format!("{call} {}", node.join(" "));
+    let line = claude_line(&call, launch, syntax, hooks)?;
+    let run_by_shell = ran_by_shell(launch, syntax);
     let (args, env) = match syntax {
         ShellSyntax::PowerShell => (
             vec![
                 "-NoExit".into(),
                 "-Command".into(),
-                powershell_wrapper(&node),
+                if run_by_shell {
+                    format!("{}; {line}", powershell_wrapper(&node))
+                } else {
+                    powershell_wrapper(&node)
+                },
             ],
             Vec::new(),
         ),
@@ -1150,7 +1166,8 @@ fn manual_claude(
     Ok(Some(ManualClaude {
         args,
         env,
-        launch: claude_line(&call, launch, syntax, hooks)?,
+        launch: line,
+        run_by_shell,
     }))
 }
 
@@ -1231,6 +1248,7 @@ pub fn build_plan(
     let shell = resolve_shell(launch_shell(spec), locate)?;
     let manual = manual_claude(spec, &shell, hooks, locate)?;
     let command = match &manual {
+        Some(manual) if manual.run_by_shell => None,
         Some(manual) => Some(manual.launch.clone()),
         None => agent_command(spec, shell.syntax, hooks)?,
     };
@@ -3797,6 +3815,172 @@ mod tests {
         )
         .unwrap();
         assert_eq!(plain, None);
+    }
+
+    #[test]
+    fn a_chat_s_terminal_view_runs_its_line_from_powershell_s_command_with_nothing_typed() {
+        let mut launch = claude(ClaudeMode::Resume, "");
+        launch.as_mut().unwrap().under_chat = true;
+        let s = SpawnSpec {
+            shell: ShellKind::PowerShell,
+            ..spec(Agent::Claude, launch)
+        };
+        let plan = build_plan("n1", &s, &real_on_path, &tooled()).unwrap();
+        // Typed, the line waited for PowerShell's line editor: about 300 ms more before the CLI drew its prompt.
+        assert_eq!(plan.initial_input, None);
+        assert_eq!(&plan.args[..3], ["-NoLogo", "-NoExit", "-Command"]);
+        let command = &plan.args[3];
+        assert!(
+            command.starts_with(
+                "Remove-Item -ErrorAction Ignore Alias:claude; function global:claude"
+            ),
+            "{command}"
+        );
+        // The same line as typed before, the real program with the guard's settings, after the wrapper.
+        let line = manual_claude(
+            &s,
+            &shell_of(ShellSyntax::PowerShell),
+            &tooled(),
+            &real_on_path,
+        )
+        .unwrap()
+        .unwrap()
+        .launch;
+        assert!(
+            line.contains(r"--settings 'C:\data\hooks\n1.json'")
+                && line.contains(&format!("--resume {SESSION}")),
+            "{line}"
+        );
+        assert!(command.ends_with(&format!("; {line}")), "{command}");
+        assert!(!command.contains('"'), "{command}");
+        // Other shells, and a terminal of its own: typed as before.
+        let cmd = build_plan(
+            "n1",
+            &SpawnSpec {
+                shell: ShellKind::Cmd,
+                ..s.clone()
+            },
+            &real_on_path,
+            &tooled(),
+        )
+        .unwrap();
+        assert!(cmd.initial_input.is_some());
+        let own = build_plan(
+            "n1",
+            &SpawnSpec {
+                shell: ShellKind::PowerShell,
+                ..spec(Agent::Claude, claude(ClaudeMode::Resume, ""))
+            },
+            &real_on_path,
+            &tooled(),
+        )
+        .unwrap();
+        assert!(
+            own.initial_input
+                .as_deref()
+                .is_some_and(|typed| typed.ends_with(&format!("--resume {SESSION}\r")))
+        );
+        assert!(!own.args[3].contains("--resume"));
+    }
+
+    /// A chat's terminal view under each shell: PowerShell (and WSL, which a Claude terminal leaves for the default
+    /// shell, `launch_shell`) runs its line from `-Command`; cmd and Git Bash type it, as before.
+    #[test]
+    fn a_terminal_view_types_its_line_in_cmd_and_git_bash_as_before() {
+        let anywhere = |name: &str| {
+            Some(if name == "claude" {
+                PathBuf::from(REAL)
+            } else {
+                PathBuf::from(format!(r"C:\Program Files\Git\bin\{name}.exe"))
+            })
+        };
+        let mut launch = claude(ClaudeMode::Resume, "");
+        launch.as_mut().unwrap().under_chat = true;
+        let under = |shell| SpawnSpec {
+            shell,
+            ..spec(Agent::Claude, launch.clone())
+        };
+        for shell in [ShellKind::Cmd, ShellKind::GitBash] {
+            let plan = build_plan("n1", &under(shell), &anywhere, &tooled()).unwrap();
+            let typed = plan.initial_input.unwrap_or_default();
+            assert!(
+                typed.ends_with(&format!("--resume {SESSION}\r")),
+                "{shell:?}: {typed}"
+            );
+            assert!(
+                !plan.args.iter().any(|arg| arg.contains("--resume")),
+                "{shell:?}"
+            );
+        }
+        for shell in [ShellKind::PowerShell, ShellKind::Default, ShellKind::Wsl] {
+            let plan = build_plan("n1", &under(shell), &anywhere, &tooled()).unwrap();
+            if plan.program != Path::new("powershell.exe") {
+                continue;
+            }
+            assert_eq!(plan.initial_input, None, "{shell:?}");
+            assert_eq!(
+                &plan.args[..3],
+                ["-NoLogo", "-NoExit", "-Command"],
+                "{shell:?}"
+            );
+            assert!(
+                plan.args[3].ends_with(&format!("--resume {SESSION}")),
+                "{shell:?}"
+            );
+        }
+    }
+
+    /// What reaches PowerShell's `-Command` stays a value: a Remote Control name with a quote, `;`, `$(…)` and a double
+    /// quote runs nothing, and the shell is still open, reading its input, once its line is done (`-NoExit`).
+    #[cfg(windows)]
+    #[test]
+    fn a_terminal_view_s_command_runs_no_value_and_keeps_its_shell_open() {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let mut launch = claude(ClaudeMode::Resume, "");
+        {
+            let launch = launch.as_mut().unwrap();
+            launch.under_chat = true;
+            launch.remote_control =
+                Some("x'; Write-Output INJ$(1+1)ECTED; 'y\"z ; $(Write-Output INJ3ECTED)".into());
+        }
+        let s = SpawnSpec {
+            shell: ShellKind::PowerShell,
+            ..spec(Agent::Claude, launch)
+        };
+        let plan = build_plan("n1", &s, &real_on_path, &tooled()).unwrap();
+        // No double quote: the PTY's command line would escape it as `\"`.
+        assert!(
+            !plan.args.iter().any(|arg| arg.contains('"')),
+            "{:?}",
+            plan.args
+        );
+        // Its program is not there: PowerShell says so and goes on with the line, as it would with anything injected.
+        let mut shell = Command::new(&plan.program)
+            .args(&plan.args)
+            .current_dir(&plan.cwd)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        shell
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"Write-Output STILL-OPEN\r\nexit\r\n")
+            .unwrap();
+        let out = shell.wait_with_output().unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            !text.contains("INJ2ECTED") && !text.contains("INJ3ECTED"),
+            "{text}"
+        );
+        assert!(text.contains("STILL-OPEN"), "{text}");
     }
 
     #[test]

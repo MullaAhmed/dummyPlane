@@ -1076,6 +1076,44 @@ mod windows_tests {
         }
     }
 
+    /// A chat's terminal view starts its CLI from PowerShell's `-Command` (`shell::ran_by_shell`), not typed: killing
+    /// the terminal still ends it, here a ping in its place.
+    #[test]
+    fn killing_a_terminal_ends_what_powershell_s_command_started() {
+        let plan = SpawnPlan {
+            program: "powershell.exe".into(),
+            args: ["-NoLogo", "-NoExit", "-Command", "& ping -n 60 127.0.0.1"]
+                .map(String::from)
+                .to_vec(),
+            ..cmd_plan(&[], None)
+        };
+        let mgr = PtyManager::default();
+        let exited = spawn_answering(&mgr, "command", plan, VecSink::default());
+        let root = mgr.get("command").and_then(|session| session.pid).unwrap();
+        let mut pings = Vec::new();
+        wait_until("the ping", || {
+            pings = pings_under(root);
+            !pings.is_empty()
+        });
+        mgr.kill("command");
+        wait_exit(&exited);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while pings.iter().any(|&pid| alive(pid, "ping")) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let left: Vec<u32> = pings
+            .iter()
+            .copied()
+            .filter(|&pid| alive(pid, "ping"))
+            .collect();
+        for pid in &left {
+            let _ = std::process::Command::new("taskkill")
+                .args(["/F", "/PID", &pid.to_string()])
+                .output();
+        }
+        assert!(left.is_empty(), "left running: {left:?}");
+    }
+
     /// What a terminal starts in a hidden console of its own lives outside its pseudo console, which closing it
     /// ends: a process PowerShell starts hidden, and the grandchild of a Node program (an agent's Bash tool, its
     /// dev server, an MCP server) that it starts with `windowsHide`. They stop with the terminal all the same.
