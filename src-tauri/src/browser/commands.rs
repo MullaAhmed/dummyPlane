@@ -81,6 +81,20 @@ pub async fn browser_native_available(db: State<'_, Db>) -> AppResult<Availabili
     }
 }
 
+/// What the browser's guard did since the app started: counts only, never an address.
+#[tauri::command]
+pub async fn browser_native_counters() -> AppResult<Value> {
+    #[cfg(windows)]
+    {
+        let c = super::proxy::counters();
+        Ok(
+            serde_json::json!({ "allowed": c.allowed, "refused": c.refused, "tunnelsOpen": c.tunnels_open, "failures": c.failures }),
+        )
+    }
+    #[cfg(not(windows))]
+    Ok(Value::Null)
+}
+
 #[tauri::command]
 pub async fn browser_native_setting(db: State<'_, Db>) -> AppResult<bool> {
     Ok(read_setting(&db))

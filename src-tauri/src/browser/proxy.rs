@@ -91,6 +91,7 @@ pub enum UpstreamStatus {
 }
 
 /// How the PC reaches the internet (the IE / WinHTTP setting), read at most every 30 seconds.
+#[cfg(test)]
 pub fn upstream_status() -> UpstreamStatus {
     system_upstream().status
 }
@@ -120,6 +121,8 @@ struct Shared {
     port: u16,
     stop: AtomicBool,
     up: AtomicBool,
+    /// The supervisor still runs (false once it ended, a panic included): nothing listens again by itself then.
+    alive: AtomicBool,
     /// Test only: makes the accept loop fail once, as if its listener had been dropped.
     #[cfg(test)]
     fail_listener: AtomicBool,
@@ -215,6 +218,31 @@ impl Shared {
     }
 }
 
+/// Whether the guard proxy listens, for a thread that watches it (`host::watch_proxy`).
+#[derive(Clone)]
+pub struct ProxyHealth(Arc<Shared>);
+
+impl ProxyHealth {
+    pub fn is_up(&self) -> bool {
+        self.0.up.load(Ordering::Relaxed) && self.0.alive.load(Ordering::Relaxed)
+    }
+
+    /// Stopped for good (its handle dropped): nothing to watch any more.
+    pub fn stopped(&self) -> bool {
+        self.0.stopped()
+    }
+
+    /// Test only: the listener fails once, as if it had been taken away; the supervisor listens again.
+    #[cfg(test)]
+    pub(crate) fn break_listener(&self) {
+        self.0.fail_listener.store(true, Ordering::Relaxed);
+        let _ = TcpStream::connect_timeout(
+            &SocketAddr::from((Ipv4Addr::LOCALHOST, self.0.port)),
+            Duration::from_millis(500),
+        );
+    }
+}
+
 /// The running guard proxy. Dropping it stops it.
 pub struct ProxyHandle {
     pub port: u16,
@@ -225,8 +253,14 @@ pub struct ProxyHandle {
 impl ProxyHandle {
     /// Whether the proxy is listening. While it is not, nothing is forwarded (it fails closed) and the supervisor
     /// keeps trying to listen again on the same port.
+    #[cfg(test)]
     pub fn is_up(&self) -> bool {
-        self.shared.up.load(Ordering::Relaxed)
+        self.health().is_up()
+    }
+
+    /// What another thread watches: whether the proxy listens.
+    pub fn health(&self) -> ProxyHealth {
+        ProxyHealth(Arc::clone(&self.shared))
     }
 
     pub fn upstream_status(&self) -> UpstreamStatus {
@@ -277,6 +311,7 @@ fn start_with(config: ProxyConfig, options: Options) -> io::Result<ProxyHandle> 
         port,
         stop: AtomicBool::new(false),
         up: AtomicBool::new(true),
+        alive: AtomicBool::new(true),
         #[cfg(test)]
         fail_listener: AtomicBool::new(false),
         pids: Mutex::new(HashMap::new()),
@@ -298,6 +333,15 @@ fn start_with(config: ProxyConfig, options: Options) -> io::Result<ProxyHandle> 
 
 /// Owns the listener: when accepting fails it listens again on the same port, and until it does, nothing is forwarded.
 fn supervise(first: TcpListener, shared: Arc<Shared>) {
+    /// Says the supervisor ended, however it ends.
+    struct Ended<'a>(&'a Shared);
+    impl Drop for Ended<'_> {
+        fn drop(&mut self) {
+            self.0.up.store(false, Ordering::Relaxed);
+            self.0.alive.store(false, Ordering::Relaxed);
+        }
+    }
+    let _ended = Ended(&shared);
     let mut listener = Some(first);
     while !shared.stopped() {
         let l = match listener.take() {

@@ -846,3 +846,34 @@ fn the_process_snapshot_lists_this_process() {
     let map = parent_map();
     assert!(map.contains_key(&std::process::id()));
 }
+
+#[test]
+fn a_watcher_sees_the_guard_stop_and_listen_again() {
+    let f = fx();
+    let health = f.proxy.health();
+    assert!(health.is_up());
+    let until = Instant::now() + Duration::from_secs(10);
+    health.break_listener();
+    // Down for a moment (its accept loop ended), then up again on the same port.
+    let mut seen_down = false;
+    while Instant::now() < until {
+        if !health.is_up() {
+            seen_down = true;
+        } else if seen_down {
+            break;
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
+    assert!(health.is_up(), "listens again");
+    assert!(TcpStream::connect(("127.0.0.1", f.proxy.port)).is_ok());
+    assert!(!health.stopped());
+}
+
+#[test]
+fn a_stopped_guard_is_down_for_good() {
+    let f = fx();
+    let health = f.proxy.health();
+    drop(f);
+    assert!(health.stopped());
+    assert!(!health.is_up());
+}

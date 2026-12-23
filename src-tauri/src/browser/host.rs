@@ -361,8 +361,14 @@ fn ensure_proxy() -> Result<u16, String> {
     match super::proxy::start(config) {
         Ok(handle) => {
             let port = handle.port;
+            let health = handle.health();
+            let pac = matches!(
+                handle.upstream_status(),
+                super::proxy::UpstreamStatus::Unsupported
+            );
             ui(|ui| ui.proxy = Some(handle));
-            emit(json!({ "kind": "proxy", "up": true }));
+            emit(proxy_event(true, pac));
+            watch_proxy(health, pac);
             Ok(port)
         }
         Err(err) => {
@@ -370,6 +376,47 @@ fn ensure_proxy() -> Result<u16, String> {
             emit(json!({ "kind": "proxy", "up": false, "reason": err.to_string() }));
             Err(format!("the browser's guard did not start: {err}"))
         }
+    }
+}
+
+/// What the UI is told of the guard proxy. Down: every page is cut off (it fails closed) until it listens again.
+fn proxy_event(up: bool, pac: bool) -> Value {
+    if !up {
+        return json!({ "kind": "proxy", "up": false, "reason": "stopped" });
+    }
+    if pac {
+        // The PC's proxy is a PAC script or auto-detect, which the guard cannot follow: public traffic goes direct.
+        return json!({ "kind": "proxy", "up": true, "reason": "pac" });
+    }
+    json!({ "kind": "proxy", "up": true })
+}
+
+/// The proxy's state as it changes: the event on each change. `None`: no change.
+pub(super) fn proxy_change(was: bool, now: bool, pac: bool) -> Option<Value> {
+    (was != now).then(|| proxy_event(now, pac))
+}
+
+/// Watches the guard proxy from its own thread: the UI hears when it stops (pages cut off) and when it listens again
+/// (its supervisor listens again on the same port by itself).
+fn watch_proxy(health: super::proxy::ProxyHealth, pac: bool) {
+    let spawned = std::thread::Builder::new()
+        .name("browser-guard-watch".into())
+        .spawn(move || {
+            let mut was = true;
+            while !health.stopped() {
+                let now = health.is_up();
+                if let Some(event) = proxy_change(was, now, pac) {
+                    if !now {
+                        log::error!("the browser's guard stopped: pages are cut off");
+                    }
+                    emit(event);
+                }
+                was = now;
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+        });
+    if let Err(err) = spawned {
+        log::error!("the browser's guard is not watched: {err}");
     }
 }
 
@@ -1357,5 +1404,28 @@ pub fn picture(id: &str) -> Result<Vec<u8>, String> {
         let _ = DeleteDC(memory);
         ReleaseDC(None, screen);
         result
+    }
+}
+
+#[cfg(test)]
+mod watch_tests {
+    use super::*;
+
+    #[test]
+    fn the_ui_hears_each_change_of_the_guard_and_nothing_else() {
+        assert_eq!(proxy_change(true, true, false), None);
+        assert_eq!(proxy_change(false, false, false), None);
+        assert_eq!(
+            proxy_change(true, false, false),
+            Some(json!({ "kind": "proxy", "up": false, "reason": "stopped" }))
+        );
+        assert_eq!(
+            proxy_change(false, true, false),
+            Some(json!({ "kind": "proxy", "up": true }))
+        );
+        assert_eq!(
+            proxy_change(false, true, true),
+            Some(json!({ "kind": "proxy", "up": true, "reason": "pac" }))
+        );
     }
 }
