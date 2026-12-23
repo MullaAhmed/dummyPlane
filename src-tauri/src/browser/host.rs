@@ -205,6 +205,11 @@ struct Tab {
     /// The https address of this PC or a private network that the person, or a guarded agent call, sent this tab to
     /// (`open`, `navigate`): the only one its TLS may reach, while the tab is on it. A page's own navigation sets none.
     opened_tls: Option<(String, u16)>,
+    /// Whether the navigation now under way began at an address of this PC or a private network (so a redirect on it may
+    /// stay there): a redirect from a public address to one is cancelled.
+    chain_local: bool,
+    /// Sites being looked at before an agent's tab may go on to them: the tab is loading until they are noted.
+    pending_note: u32,
     opener: Option<String>,
     mode: Mode,
     size: (i32, i32),
@@ -340,6 +345,7 @@ fn announce(id: &str) {
                 thread_id: t.thread_id.clone(),
                 url: t.url.clone(),
                 opened_by_agent: t.opened_by_agent && !t.taken,
+                profile: t.profile.clone(),
             },
         )
     }) else {
@@ -373,7 +379,7 @@ fn refresh(id: &str, loading: Option<bool>) {
         t.can_back = back;
         t.can_forward = forward;
         if let Some(loading) = loading {
-            t.loading = loading;
+            t.loading = loading || t.pending_note > 0;
         }
     });
     announce(id);
@@ -692,6 +698,9 @@ type TabDone = Box<dyn FnOnce(Result<(String, ICoreWebView2), String>)>;
 /// Makes a tab (a container, a controller in the project's profile, the handlers) and parks it. `done` hears of it from
 /// the controller's completion handler. Used for a tab the interface asks for and for a window a page opens.
 fn make_tab(env: &ICoreWebView2Environment, spec: Spec, done: TabDone) {
+    if let Err(why) = rules::browser_off(super::native_on()) {
+        return done(Err(why.to_string()));
+    }
     if parent().0.is_null() {
         return done(Err("the main window is not known".to_string()));
     }
@@ -771,6 +780,14 @@ fn finish_tab(
             return done(Err("the view did not start".to_string()));
         }
     };
+    // Born after the switch went off (the controller was on its way when it did): closed at once, never listed.
+    if let Err(why) = rules::browser_off(super::native_on()) {
+        unsafe {
+            let _ = controller.Close();
+        }
+        destroy_container(container);
+        return done(Err(why.to_string()));
+    }
     let webview = match unsafe { controller.CoreWebView2() } {
         Ok(webview) => webview,
         Err(err) => {
@@ -796,6 +813,8 @@ fn finish_tab(
                 opened_by_agent: spec.opened_by_agent,
                 taken: false,
                 opened_tls: None,
+                chain_local: false,
+                pending_note: 0,
                 opener: spec.opener.clone(),
                 mode: Mode::Parked,
                 size: spec.size,
@@ -873,7 +892,10 @@ fn wire(
 
         let tab = id.to_string();
         webview.add_NavigationStarting(
-            &NavigationStartingEventHandler::create(Box::new(move |_, _| {
+            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+                if let Some(args) = args {
+                    on_navigation_starting(&tab, &args)?;
+                }
                 refresh(&tab, Some(true));
                 Ok(())
             })),
@@ -1138,6 +1160,192 @@ pub fn answer_dialog(
     Ok(())
 }
 
+/// A navigation of a tab is about to start (a first one, or a redirect of one under way). Two rules, before anything is
+/// asked of the address:
+/// - a chain that began at a public address is never taken, by a redirect, to this PC or a private network;
+/// - an agent's tab goes on to a site only once the host has noted what the profile held for it: until then the
+///   navigation is stopped, the profile looked at, and the very address sent again (`note_then`). A response cannot set
+///   anything before that: the request is not made.
+fn on_navigation_starting(
+    tab: &str,
+    args: &ICoreWebView2NavigationStartingEventArgs,
+) -> windows::core::Result<()> {
+    let (uri, redirected) = unsafe {
+        let mut uri = PWSTR::null();
+        args.Uri(&mut uri)?;
+        let mut redirected = BOOL(0);
+        args.IsRedirected(&mut redirected)?;
+        (text(uri), redirected.as_bool())
+    };
+    let local = rules::is_local_url(&uri);
+    if !redirected {
+        with_tab(tab, |t| t.chain_local = local);
+    } else {
+        let started_local = with_tab(tab, |t| t.chain_local).unwrap_or(false);
+        if !rules::redirect_allowed(started_local, local) {
+            log::debug!("browser host: a redirect to this PC from a public address was cancelled");
+            unsafe { args.SetCancel(true)? };
+            return Ok(());
+        }
+    }
+    // An address of this PC is named by the person or a guarded call (`open`, `navigate`), or refused by the guard.
+    if local {
+        return Ok(());
+    }
+    let (agent, profile) =
+        with_tab(tab, |t| (t.opened_by_agent && !t.taken, t.profile.clone())).unwrap_or_default();
+    if !agent || !super::native_on() {
+        return Ok(());
+    }
+    let Some(site) = rules::site_of(&uri) else {
+        return Ok(());
+    };
+    if super::site_noted(&profile, &site).is_some() {
+        return Ok(());
+    }
+    unsafe { args.SetCancel(true)? };
+    note_then(tab, uri, site, profile);
+    Ok(())
+}
+
+/// What an agent's tab did not have yet: the host looks at the profile for `site` (its cookies: any whose domain is the
+/// site's registrable domain; its storage: any at the exact origin), notes it, and sends the tab to `uri` again. Any
+/// doubt, or a read that fails, is noted as not clean.
+fn note_then(tab: &str, uri: String, site: String, profile: String) {
+    let Ok(h) = handles(tab) else { return };
+    with_tab(tab, |t| t.pending_note += 1);
+    let host = site
+        .rsplit_once(':')
+        .map(|(h, _)| h)
+        .unwrap_or(&site)
+        .trim_matches(['[', ']'])
+        .to_string();
+    let origin = reqwest::Url::parse(&uri)
+        .ok()
+        .map(|u| u.origin().ascii_serialization());
+    let tab_id = tab.to_string();
+    // The two reads end in `finish`, whichever order they come in.
+    struct Reads {
+        cookies: Option<Option<Vec<String>>>,
+        usage: Option<Option<u64>>,
+        done: bool,
+    }
+    let reads = Rc::new(RefCell::new(Reads {
+        cookies: None,
+        usage: None,
+        done: false,
+    }));
+    let finish = {
+        let (reads, tab_id, site, host, profile, uri) = (
+            reads.clone(),
+            tab_id.clone(),
+            site.clone(),
+            host.clone(),
+            profile.clone(),
+            uri.clone(),
+        );
+        Rc::new(move || {
+            let clean = {
+                let mut r = reads.borrow_mut();
+                if r.done {
+                    return;
+                }
+                let (Some(cookies), Some(usage)) = (r.cookies.clone(), r.usage) else {
+                    return;
+                };
+                r.done = true;
+                rules::is_clean(&host, cookies.as_deref(), usage)
+            };
+            super::note_site(&profile, &site, clean);
+            let still = with_tab(&tab_id, |t| {
+                t.pending_note = t.pending_note.saturating_sub(1);
+            })
+            .is_some();
+            if still && super::native_on() {
+                if let Ok(h) = handles(&tab_id) {
+                    unsafe {
+                        let _ = h.webview.Navigate(&HSTRING::from(uri.as_str()));
+                    }
+                }
+            } else if still {
+                refresh(&tab_id, Some(false));
+            }
+        })
+    };
+    // Cookies of the whole profile (no address: all of them), by domain.
+    {
+        let (reads_in, finish) = (reads.clone(), finish.clone());
+        let started = unsafe {
+            h.webview
+                .cast::<ICoreWebView2_2>()
+                .and_then(|w| w.CookieManager())
+                .and_then(|manager| {
+                    manager.GetCookies(
+                        PCWSTR::null(),
+                        &GetCookiesCompletedHandler::create(Box::new(move |error, list| {
+                            let domains = match (error, list) {
+                                (Ok(()), Some(list)) => {
+                                    let mut count = 0u32;
+                                    let mut domains = Vec::new();
+                                    let mut ok = list.Count(&mut count).is_ok();
+                                    for i in 0..count {
+                                        let mut domain = PWSTR::null();
+                                        match list
+                                            .GetValueAtIndex(i)
+                                            .and_then(|c| c.Domain(&mut domain))
+                                        {
+                                            Ok(()) => domains.push(text(domain)),
+                                            Err(_) => ok = false,
+                                        }
+                                    }
+                                    ok.then_some(domains)
+                                }
+                                _ => None,
+                            };
+                            reads_in.borrow_mut().cookies = Some(domains);
+                            finish();
+                            Ok(())
+                        })),
+                    )
+                })
+        };
+        if started.is_err() {
+            reads.borrow_mut().cookies = Some(None);
+        }
+    }
+    // Storage at the exact origin.
+    {
+        let (reads_in, finish) = (reads.clone(), finish.clone());
+        let started = match &origin {
+            Some(origin) => unsafe {
+                h.webview.CallDevToolsProtocolMethod(
+                    &HSTRING::from("Storage.getUsageAndQuota"),
+                    &HSTRING::from(json!({ "origin": origin }).to_string()),
+                    &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
+                        move |error, result: String| {
+                            let usage = match error {
+                                Ok(()) => serde_json::from_str::<Value>(&result)
+                                    .ok()
+                                    .and_then(|v| v["usage"].as_f64())
+                                    .map(|u| u as u64),
+                                Err(_) => None,
+                            };
+                            reads_in.borrow_mut().usage = Some(usage);
+                            finish();
+                            Ok(())
+                        },
+                    )),
+                )
+            },
+            None => Err(windows::core::Error::from(E_INVALIDARG)),
+        };
+        if started.is_err() {
+            reads.borrow_mut().usage = Some(None);
+        }
+    }
+    finish();
+}
+
 /// A window the page opens (window.open, target=_blank): a new tab of the same chat and profile. Made asynchronously
 /// under the event's deferral: waiting here would block the opener, which the new window needs to start.
 fn on_new_window(
@@ -1148,7 +1356,8 @@ fn on_new_window(
     let env = ui(|ui| match &ui.env {
         EnvState::Ready(env) => Some(env.clone()),
         _ => None,
-    });
+    })
+    .filter(|_| super::native_on());
     let spec = with_tab(opener, |t| Spec {
         thread_id: t.thread_id.clone(),
         profile: t.profile.clone(),
@@ -1406,6 +1615,7 @@ pub fn close_all() {
 
 /// `by_agent`: a guarded agent call; else the person, who takes the tab over.
 pub fn navigate(id: &str, url: &str, by_agent: bool) -> Result<(), String> {
+    rules::browser_off(super::native_on())?;
     if !rules::is_allowed_url(url) {
         return Err("only web addresses open in the browser".to_string());
     }
@@ -1421,6 +1631,7 @@ pub fn navigate(id: &str, url: &str, by_agent: bool) -> Result<(), String> {
 
 /// `by_agent`: a guarded agent call; else the person, who takes the tab over by going back or forward.
 pub fn history(id: &str, action: &str, by_agent: bool) -> Result<(), String> {
+    rules::browser_off(super::native_on())?;
     let h = handles(id)?;
     if !by_agent && matches!(action, "back" | "forward") {
         with_tab(id, |t| t.taken = true);

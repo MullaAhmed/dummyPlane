@@ -92,7 +92,7 @@ vi.mock("@/ipc/nativeBrowser", () => ({
   nativeHistory: (...a: unknown[]) => nb.api.history(...a),
   nativePlace: (...a: unknown[]) => nb.api.place(...a),
   nativeDialog: (...a: unknown[]) => nb.api.dialog(...a),
-  nativeJudged: (...a: unknown[]) => nb.api.judged(...a),
+  nativeTicket: (...a: unknown[]) => nb.api.ticket(...a),
   nativeCdp: (...a: unknown[]) => nb.api.cdp(...a),
   nativeCdpSubscribe: (...a: unknown[]) => nb.api.subscribe(...a),
   onNativeBrowser: async (f: (e: NativeBrowserEvent) => void) => {
@@ -117,18 +117,18 @@ Object.assign(nb.api, {
   history: (tabId: string, action: string) => raw("browser_native_history", { tabId, action }),
   place: (tabId: string, mode: string, rect?: object) => raw("browser_native_place", { tabId, mode, rect }),
   dialog: (tabId: string, dialogId: string, accept: boolean, text?: string) => raw("browser_native_dialog", { tabId, dialogId, accept, text }),
-  judged: (tabId: string) => raw("browser_native_judged", { tabId }),
-  cdp: (tabId: string, method: string, params: object = {}, session?: string) => raw("browser_native_cdp", { tabId, method, params, session }),
+  ticket: (tabId: string, tool: string, call?: string) => raw("browser_native_ticket", { tabId, tool, call }),
+  cdp: (tabId: string, method: string, params: object = {}, session?: string, ticket?: string) => raw("browser_native_cdp", { tabId, method, params, session, ticket }),
   subscribe: (tabId: string, methods: string[]) => raw("browser_native_cdp_subscribe", { tabId, methods }),
 });
 
 // ---- The calls ---------------------------------------------------------------------------------------------------
 
 /** The guard's hook, as the app runs it before an agent's call: the page the tab is on now is the one judged. */
-const judge = (tabId: unknown) => (typeof tabId === "string" && tabId ? post({ m: "judge", tabId: tabId.trim() }) : undefined);
+const judge = (tabId: unknown, tool = "browser_check") => (typeof tabId === "string" && tabId ? post({ m: "judge", tabId: tabId.trim(), tool }) : undefined);
 
 const call = async (nodeId: string, name: string, args: Record<string, unknown> = {}, judged = true) => {
-  if (judged) await judge(args.tabId);
+  if (judged) await judge(args.tabId, name);
   const result = (await answer({ callId: 1, nodeId, method: "tools/call", params: { name, arguments: args } })) as { content: { type: string; text?: string }[]; isError?: boolean };
   return { text: result.content.map((c) => c.text ?? `<${c.type}>`).join("\n"), content: result.content, refused: result.isError === true };
 };
@@ -346,13 +346,14 @@ describe.skipIf(!CTL)("the agent tools, on the real host", () => {
     const opened = await call("ada", "browser_open", { url: `http://public.test:4620/t/jump?to=${encodeURIComponent("http://other.test:4620/t/popup")}` }, false);
     const id = opened.text.match(/nb-[0-9a-f]+/)?.[0] ?? "";
     expect(id).not.toBe("");
-    await judge(id); // the person (or the guard) approved a script on page A
+    await judge(id, "browser_evaluate"); // the person (or the guard) approved a script on page A
     await sleep(2800); // the page moves itself to B while the question waits
     const ran = await call("ada", "browser_evaluate", { tabId: id, expression: "document.title='PWNED'" }, false);
     expect(ran.refused).toBe(true);
-    // What B says now, read by the check itself (judging B for that read only).
+    // What B says now, read by the check itself (its own call, judged on B, its ticket spent).
     await judge(id);
-    const title = (await raw<{ result: { value: string } }>("browser_native_cdp", { tabId: id, method: "Runtime.evaluate", params: { expression: "location.origin + ' ' + document.title", returnByValue: true } })) as unknown as { result: { value: string } };
+    const ticket = await raw<{ ticket: string } | null>("browser_native_ticket", { tabId: id, tool: "browser_check" });
+    const title = (await raw<{ result: { value: string } }>("browser_native_cdp", { tabId: id, method: "Runtime.evaluate", params: { expression: "location.origin + ' ' + document.title", returnByValue: true }, ticket: ticket?.ticket })) as unknown as { result: { value: string } };
     expect(title.result.value).toBe("http://other.test:4620 popup");
     // Judged on B itself, the same call is allowed: the refusal was about the page, not the tool.
     const again = await call("ada", "browser_evaluate", { tabId: id, expression: "document.title" });

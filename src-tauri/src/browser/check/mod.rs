@@ -510,7 +510,7 @@ pub fn dispatch(c: Value) -> Value {
             };
             let method = c["method"].as_str().unwrap_or("").to_string();
             let session = c["session"].as_str().map(String::from);
-            judge(&tab);
+            let ticket = own_ticket(&tab);
             let t0 = qpc100();
             let r = block(commands::browser_native_cdp(
                 app,
@@ -518,6 +518,7 @@ pub fn dispatch(c: Value) -> Value {
                 method,
                 c.get("params").cloned(),
                 session,
+                ticket,
             ));
             let ms = (qpc100() - t0) as f64 / 10_000.0;
             match r {
@@ -691,8 +692,31 @@ pub fn dispatch(c: Value) -> Value {
         }
         // The guard's hook, as the app runs it before an agent's call: the page the tab is on now is the one judged.
         "judge" => {
-            judge(c["tabId"].as_str().unwrap_or(""));
+            judge(
+                c["tabId"].as_str().unwrap_or(""),
+                c["tool"].as_str().unwrap_or("browser_check"),
+            );
             json!({ "ok": true })
+        }
+        // The Settings switch, as the interface turns it.
+        "setting" => {
+            let app = app.clone();
+            answer(block(commands::browser_native_set_setting(
+                app.clone(),
+                app.state::<Db>(),
+                c["on"].as_bool().unwrap_or(true),
+            )))
+        }
+        // What the host noted of a site for a project's profile (`profile` as `open` names it).
+        "noted" => {
+            let folder = format!(
+                "{}/projects/{}",
+                root(),
+                c["profile"].as_str().unwrap_or("default")
+            );
+            let profile = super::rules::profile_name(&folder);
+            let site = c["site"].as_str().unwrap_or("");
+            json!({ "ok": true, "noted": super::site_noted(&profile, site) })
         }
         "tlsset" => json!({ "ok": true, "set": host::tls_set() }),
         "quit" => {
@@ -703,11 +727,18 @@ pub fn dispatch(c: Value) -> Value {
     }
 }
 
-/// Stands in for the guard: the page a tab is on now is the page it judged (`browser_native_cdp` refuses a call on a
-/// page nobody judged). The check drives its own pages, and judges each call as the page stands.
-fn judge(tab: &str) {
-    let origin = super::tab_state(tab).and_then(|state| super::origin_of(&state.url));
-    super::set_judged(tab, origin);
+/// Stands in for the guard: it judges a call of `tool` on the page the tab is on now, and issues the ticket the tool
+/// spends (`browser_native_ticket`). A CDP call with no ticket on a page is refused.
+fn judge(tab: &str, tool: &str) {
+    if let Some(origin) = super::tab_state(tab).and_then(|state| super::origin_of(&state.url)) {
+        super::issue_ticket(None, tab, tool, &origin);
+    }
+}
+
+/// The check's own call on a tab: judged on the page it is on, its ticket spent at once.
+fn own_ticket(tab: &str) -> Option<String> {
+    judge(tab, "browser_check");
+    super::spend_ticket(tab, "browser_check", None).map(|(ticket, _)| ticket)
 }
 
 fn text_arg(a: &Value, k: &str) -> String {
@@ -802,9 +833,14 @@ fn raw(cmd: &str, a: Value) -> Value {
             text_arg(&a, "method"),
             a.get("params").cloned(),
             a["session"].as_str().map(String::from),
+            a["ticket"].as_str().map(String::from),
         ))),
-        "browser_native_judged" => answer(Ok::<_, crate::error::AppError>(
-            commands::browser_native_judged(text_arg(&a, "tabId")),
+        "browser_native_ticket" => answer(Ok::<_, crate::error::AppError>(
+            commands::browser_native_ticket(
+                text_arg(&a, "tabId"),
+                text_arg(&a, "tool"),
+                a["call"].as_str().map(String::from),
+            ),
         )),
         "browser_native_cdp_subscribe" => {
             let methods = a["methods"]

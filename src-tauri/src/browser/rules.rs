@@ -194,6 +194,133 @@ pub fn https_key(url: &str) -> Option<(String, u16)> {
     Some((host.to_ascii_lowercase(), port))
 }
 
+/// Is this address on this PC or a private network, as the address itself says (an IP literal in any form the URL
+/// parser knows, `localhost`, `*.localhost`)? A name that only resolves there is the guard proxy's to judge.
+pub fn is_local_url(url: &str) -> bool {
+    use reqwest::Url;
+    use std::net::{Ipv4Addr, Ipv6Addr};
+    fn v4(a: Ipv4Addr) -> bool {
+        let [x, y, ..] = a.octets();
+        a.is_loopback()
+            || a.is_unspecified()
+            || x == 10
+            || (x == 172 && (16..=31).contains(&y))
+            || (x == 192 && y == 168)
+            || (x == 169 && y == 254)
+            || (x == 100 && (64..=127).contains(&y))
+    }
+    fn v6(a: Ipv6Addr) -> bool {
+        let first = a.segments()[0];
+        a.is_loopback()
+            || a.is_unspecified()
+            || (first & 0xfe00) == 0xfc00
+            || (first & 0xffc0) == 0xfe80
+            || a.to_ipv4_mapped().is_some_and(v4)
+    }
+    let Ok(url) = Url::parse(url.trim()) else {
+        return false;
+    };
+    // The parser has written any numeric form of an address as dotted decimal (or bracketed IPv6) by now.
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let host = host
+        .trim_matches(['[', ']'])
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if let Ok(a) = host.parse::<Ipv4Addr>() {
+        v4(a)
+    } else if let Ok(a) = host.parse::<Ipv6Addr>() {
+        v6(a)
+    } else {
+        host == "localhost" || host.ends_with(".localhost")
+    }
+}
+
+/// The site of an http(s) address as the guard names it: `host:port`.
+pub fn site_of(url: &str) -> Option<String> {
+    let url = reqwest::Url::parse(url.trim()).ok()?;
+    matches!(url.scheme(), "http" | "https").then_some(())?;
+    Some(format!(
+        "{}:{}",
+        url.host_str()?,
+        url.port_or_known_default()?
+    ))
+}
+
+/// The registrable domain of a host, by its last two labels (no public-suffix list): never narrower than the real one,
+/// so a cookie of the person's is never missed; a suffix like `co.uk` makes it broad, and broad means not clean.
+pub fn registrable(host: &str) -> String {
+    let host = host
+        .trim_matches(['[', ']'])
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return host;
+    }
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.len() <= 2 {
+        host
+    } else {
+        labels[labels.len() - 2..].join(".")
+    }
+}
+
+/// Whether a cookie of this domain would belong to a site on `host` (or a sibling under its registrable domain).
+pub fn cookie_of_site(cookie_domain: &str, host: &str) -> bool {
+    let cookie = cookie_domain
+        .trim()
+        .trim_start_matches('.')
+        .to_ascii_lowercase();
+    if cookie.is_empty() {
+        return true;
+    }
+    let reg = registrable(host);
+    cookie == reg || cookie.ends_with(&format!(".{reg}")) || reg.ends_with(&format!(".{cookie}"))
+}
+
+/// Whether the profile held nothing for a site when an agent first opened it: no cookie of its registrable domain, and
+/// no storage at its exact origin. A read that failed (`None`) is not clean.
+pub fn is_clean(host: &str, cookie_domains: Option<&[String]>, usage: Option<u64>) -> bool {
+    let (Some(cookies), Some(usage)) = (cookie_domains, usage) else {
+        return false;
+    };
+    usage == 0 && !cookies.iter().any(|d| cookie_of_site(d, host))
+}
+
+/// A CDP method name: `Domain.method`, one dot, letters and digits, the domain starting upper case.
+pub fn valid_cdp_method(method: &str) -> bool {
+    let Some((domain, name)) = method.split_once('.') else {
+        return false;
+    };
+    method.len() <= 120
+        && domain
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_uppercase())
+        && !name.is_empty()
+        && !name.contains('.')
+        && domain
+            .chars()
+            .chain(name.chars())
+            .all(|c| c.is_ascii_alphanumeric())
+}
+
+/// Why a command that starts or drives a tab is refused while the built-in browser is off.
+pub fn browser_off(on: bool) -> Result<(), &'static str> {
+    if on {
+        Ok(())
+    } else {
+        Err("the built-in browser is off in Settings")
+    }
+}
+
+/// Whether a navigation that is redirected may go on: one that began at a public address is never taken to a local or
+/// private one; only the very address named (by the person or a guarded call, a non-redirected start) may be local.
+pub fn redirect_allowed(chain_started_local: bool, target_local: bool) -> bool {
+    !target_local || chain_started_local
+}
+
 /// A file name a download may be written under: the last part of what the site suggested, without what Windows does
 /// not allow in a name, and never a device's name.
 pub fn safe_file_name(suggested: &str) -> String {
@@ -296,6 +423,157 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn an_address_is_local_as_it_is_written() {
+        for url in [
+            "http://127.0.0.1:1/",
+            "http://localhost/",
+            "http://a.localhost:3000/",
+            "http://LOCALHOST./",
+            "http://[::1]/",
+            "http://2130706433/",
+            "http://0x7f000001/",
+            "http://127.1/",
+            "http://0.0.0.0/",
+            "http://10.1.2.3/",
+            "http://172.16.0.1/",
+            "http://172.31.255.255/",
+            "http://192.168.1.1/",
+            "http://169.254.1.1/",
+            "http://100.64.0.1/",
+            "http://[::ffff:127.0.0.1]/",
+            "http://[fc00::1]/",
+            "http://[fe80::1]/",
+            "https://127.0.0.1:47814/x",
+        ] {
+            assert!(is_local_url(url), "{url}");
+        }
+        for url in [
+            "http://example.com/",
+            "https://8.8.8.8/",
+            "http://172.32.0.1/",
+            "http://100.128.0.1/",
+            "http://[2001:db8::1]/",
+            "http://rebind.test/",
+            "nonsense",
+            "",
+        ] {
+            assert!(!is_local_url(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_site_is_named_host_and_port() {
+        assert_eq!(
+            site_of("https://Mail.Example.com/inbox?x=1").as_deref(),
+            Some("mail.example.com:443")
+        );
+        assert_eq!(
+            site_of("http://localhost:3000/").as_deref(),
+            Some("localhost:3000")
+        );
+        assert_eq!(site_of("about:blank"), None);
+        assert_eq!(site_of("file:///c:/x"), None);
+    }
+
+    #[test]
+    fn a_site_is_clean_only_when_the_profile_held_nothing_for_it() {
+        let cookies = |d: &[&str]| Some(d.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        // Nothing at all.
+        assert!(is_clean(
+            "mail.example.com",
+            cookies(&[]).as_deref(),
+            Some(0)
+        ));
+        // A cookie of another site: still clean.
+        assert!(is_clean(
+            "mail.example.com",
+            cookies(&[".other.org", "news.site.net"]).as_deref(),
+            Some(0)
+        ));
+        // A cookie of the site, of its registrable domain (set from a sibling), or of a parent.
+        for d in [
+            "mail.example.com",
+            ".example.com",
+            "accounts.example.com",
+            "example.com",
+        ] {
+            assert!(
+                !is_clean("mail.example.com", cookies(&[d]).as_deref(), Some(0)),
+                "{d}"
+            );
+        }
+        // Storage at the origin, or a read that failed: not clean.
+        assert!(!is_clean(
+            "mail.example.com",
+            cookies(&[]).as_deref(),
+            Some(1)
+        ));
+        assert!(!is_clean("mail.example.com", cookies(&[]).as_deref(), None));
+        assert!(!is_clean("mail.example.com", None, Some(0)));
+        // The last two labels are broad for a public suffix: any co.uk cookie counts, which fails toward not clean.
+        assert!(!is_clean(
+            "shop.example.co.uk",
+            cookies(&["other.co.uk"]).as_deref(),
+            Some(0)
+        ));
+        // An address or a dev name matches by itself.
+        assert!(is_clean(
+            "127.0.0.1",
+            cookies(&["localhost"]).as_deref(),
+            Some(0)
+        ));
+        assert!(!is_clean(
+            "localhost",
+            cookies(&["localhost"]).as_deref(),
+            Some(0)
+        ));
+        assert_eq!(registrable("a.b.example.com"), "example.com");
+        assert_eq!(registrable("[::1]"), "::1");
+    }
+
+    #[test]
+    fn a_cdp_method_is_a_domain_dot_a_name() {
+        for ok in [
+            "Page.enable",
+            "Target.attachedToTarget",
+            "DOM.getBoxModel",
+            "Input.dispatchMouseEvent",
+        ] {
+            assert!(valid_cdp_method(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            ".",
+            "Page.",
+            ".enable",
+            "page.enable",
+            "Page",
+            "Page.a.b",
+            "Page.en able",
+            "Page.enable\u{0}",
+            "Pa-ge.enable",
+            &"A".repeat(200),
+        ] {
+            assert!(!valid_cdp_method(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn nothing_starts_or_drives_a_tab_while_the_browser_is_off() {
+        assert_eq!(browser_off(true), Ok(()));
+        assert!(browser_off(false).is_err());
+    }
+
+    #[test]
+    fn a_redirect_from_a_public_address_never_goes_local() {
+        assert!(!redirect_allowed(false, true));
+        assert!(redirect_allowed(false, false));
+        // A local address the person named may send you on to another local one, or out.
+        assert!(redirect_allowed(true, true));
+        assert!(redirect_allowed(true, false));
+    }
 
     #[test]
     fn a_downloads_name_is_safe() {

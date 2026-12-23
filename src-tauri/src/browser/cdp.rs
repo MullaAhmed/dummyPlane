@@ -25,6 +25,12 @@ pub fn call(
     session: Option<String>,
     reply: Reply<Value>,
 ) {
+    if !super::rules::valid_cdp_method(&method) {
+        let _ = reply.send(Err(format!(
+            "not a protocol method (Domain.name): {method:?}"
+        )));
+        return;
+    }
     let h = match host::handles(tab) {
         Ok(h) => h,
         Err(err) => {
@@ -68,6 +74,10 @@ pub fn call(
 /// From now on, the tab's events of these methods go to the interface on "browser-native-cdp", with the session they
 /// came from. A method already listened to is not listened to twice.
 pub fn subscribe(tab: &str, methods: Vec<String>) -> Result<(), String> {
+    // Every name is checked before any is listened to: an empty or malformed one refuses the whole call.
+    if let Some(bad) = methods.iter().find(|m| !super::rules::valid_cdp_method(m)) {
+        return Err(format!("not a protocol event (Domain.name): {bad:?}"));
+    }
     let h = host::handles(tab)?;
     let thread_gone = || format!("no tab {tab}");
     for method in methods {
