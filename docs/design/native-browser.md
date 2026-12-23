@@ -1,0 +1,83 @@
+# The built-in browser (Windows)
+
+Decided 2026-12-23 after the trial in `D:/temp/round-3/native-browser` (RESULTS.md, out/proxyrun.log). Each chat's
+browser tabs are native WebView2 views the app makes itself (webview2-com, not Tauri's unstable `add_child`), on child
+windows of the main window. Agents drive them over CDP through `CallDevToolsProtocolMethod`: no debugging port.
+Windows only, on by default there; macOS and Linux, and the switch off, keep the engine's streamed browser.
+
+## Pieces and owners
+| piece | files | contract |
+|---|---|---|
+| host | `src-tauri/src/browser/{mod,host,cdp,commands}.rs`, registration in `lib.rs` | `src/ipc/nativeBrowser.ts` |
+| guard proxy | `src-tauri/src/browser/proxy.rs` | `proxy::start(ProxyConfig) -> ProxyHandle` (below) |
+| UI | `src/engine/browser/native*.ts`, `src/chat/beside/browser/*`, the setting | `src/ipc/nativeBrowser.ts` |
+| agent tools | `src/mcp/browserTools.ts`, `src/mcp/protocol.ts`, `src/mcp/router.ts` | `src/ipc/nativeBrowser.ts` |
+| guard rules, T3's tools denied | `src-tauri/src/agents/browser_guard.rs`, `engine_tools.rs` (agreed with feat/full-auto first) | |
+
+## Host rules (found in the trial; each one cost a failure there)
+- One WebView2 environment for the browser, its own user-data folder (`<app local data>/browser`), never the app's.
+  One **named profile per project** (`ControllerOptions.ProfileName` = `p` + 16 hex of a hash of the project folder): sign-ins kept per project.
+- Environment arguments: `--proxy-server=http://127.0.0.1:<proxy port> --proxy-bypass-list=<-loopback>` (without
+  `<-loopback>` Chromium sends loopback straight, past the proxy; a PAC cannot remove that bypass).
+- Settings on every view: `IsWebMessageEnabled=false`, `AreHostObjectsAllowed=false`, `AreDevToolsEnabled=false`,
+  `AreDefaultScriptDialogsEnabled=false`, `IsStatusBarEnabled=false`. Every `PermissionRequested` is denied. The
+  scrollbar style is Fluent overlay.
+- Init script (`AddScriptToExecuteOnDocumentCreated`): on a page whose host is not local, `RTCPeerConnection`,
+  `webkitRTCPeerConnection`, `RTCDataChannel`, `RTCIceCandidate` and `RTCSessionDescription` are made undefined
+  (WebRTC sends UDP past any proxy; `--force-webrtc-ip-handling-policy` is ignored by WebView2). Limit: calls and screen
+  sharing on websites do not work.
+- A controller made in a hidden window stays not visible: call `SetIsVisible(true)` whenever it is shown.
+- **Never wait (`wait_with_pump`) inside a WebView2 event handler.** New windows: in `NewWindowRequested`, take the
+  deferral, create the controller asynchronously, `SetNewWindow` + `Complete` in its completion handler (a nested wait
+  deadlocked the UI thread in the trial).
+- Modes: `live` (container shown at the rect, `SetIsVisible(true)`), `parked` (shown and visible, but moved outside
+  the window's client area: it renders and takes CDP input), `hidden` (container hidden, `SetIsVisible(false)`: ~0 CPU,
+  but input and screenshots stall). A tab an agent works in is parked, never hidden.
+- Pictures: `PrintWindow(container, PW_RENDERFULLCONTENT)` into a 32-bit DIB: 7-9 ms, pixel-exact. Not
+  `CapturePreview` / `Page.captureScreenshot` (500-900 ms on a still page).
+- Rounded corners of a live view: `SetWindowRgn` on the container.
+- The rect is in device pixels of the main webview; the host adds the webview's offset in the window.
+- Closing: `Close()` on the controller and destroy the container. Drop the environment once the last view is gone:
+  its processes end within 1.5 s.
+
+## Canvas rules (UI)
+- On the canvas a tab is live only when the person clicked into it, the zoom is 100 %, and nothing is drawn over it
+  (menus, dialogs, drags). Otherwise the node shows its picture. Pan, zoom, a menu or a drag swaps to the picture at once:
+  take the picture (PrintWindow), draw it under the view, wait until the host has painted it (≥ 50 ms of frames,
+  not a frame count: the screen may run at 240 Hz), then hide the view. Back to live: place and show the view, then
+  hide the picture.
+- Positions are snapped to whole device pixels before placing (at 175 % a node fell on half a pixel).
+- In the full Chat view the active tab is always live.
+- A view nobody looks at and no agent works in is hidden.
+
+## Guard proxy (`proxy.rs`)
+```rust
+pub struct ProxyConfig { pub app_ports: Arc<RwLock<HashSet<u16>>>, pub tls_local_allowed: Arc<RwLock<HashSet<(String, u16)>>>, pub browser_pids: Arc<RwLock<HashSet<u32>>> }
+pub struct ProxyHandle { pub port: u16, /* restarts its listener on failure; drop stops it */ }
+pub fn start(config: ProxyConfig) -> std::io::Result<ProxyHandle>;
+```
+- Only the browser's own processes may use it: each accepted connection's peer port is looked up in the TCP table
+  (`GetExtendedTcpTable`), and its process must be one of the browser environment's (`browser_pids`: its browser
+  process and its children). Anything else is refused.
+- Public destinations go straight through: CONNECT tunnels as they are (HTTP/2 inside, speed kept); plain HTTP
+  forwarded with `Connection: close`. If the PC has a manual proxy (WinHTTP / IE setting), public traffic is chained
+  through it. If it has a PAC or auto-detect, the proxy says it cannot chain, and the UI tells the person.
+- Local destinations: loopback, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, 0.0.0.0, ::1, fc00::/7 and
+  fe80::/10, by literal **or by the name resolved by the proxy itself** (pinned: the checked address is the one connected to).
+  - The app's own ports (hooks server, chat-client proxy, engine) are always refused.
+  - Plain HTTP and ws:// (read inside the CONNECT tunnel) pass only when the page asking is local. That means Origin
+    local; else `Sec-Fetch-Site: none` (opened by the person or the app); else a top-level navigation; else Referer
+    local; else `Sec-Fetch-Site` same-origin or same-site. Anything else is refused.
+  - TLS to a local address cannot be read. It passes only when that host:port is the top-level page of one of the
+    profile's views (`tls_local_allowed`, kept by the host from each view's source). This is a written limit: an internet
+    page can reach such a server while the person has it open.
+- Fails closed: if it cannot listen, pages fail and the UI shows a plain line ("The browser's guard stopped; pages are
+  cut off until it restarts"). It keeps counters only: never a log of addresses.
+
+## Agent tools (dummyplane MCP server)
+`browser_open`, `browser_navigate`, `browser_snapshot` (accessibility tree with refs), `browser_act`
+(click / type / press / scroll / select / hover by ref or point), `browser_evaluate`, `browser_wait_for`,
+`browser_screenshot`, `browser_dialog`, `browser_tabs`, `browser_close`, `browser_resize`. They have the same shapes
+as T3's `preview_*`, which are denied to engine chats while the built-in browser is on.
+Sites are allowed per site and per project. Scripts (`browser_evaluate`) are always asked (Full auto may answer).
+Files and profiles are the person's.

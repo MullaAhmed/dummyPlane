@@ -1,0 +1,132 @@
+/*
+ * The built-in browser (Windows): each chat's tabs are native WebView2 views the app makes itself, on child windows of
+ * the main window, in a profile of the chat's project. The page never reaches the app: no Tauri IPC, no host objects,
+ * and all its traffic runs through the app's guard proxy (src-tauri/src/browser/proxy.rs). Design: docs/design/native-browser.md.
+ *
+ * This file is the contract between the Rust side (src-tauri/src/browser/commands.rs) and the UI and agent tools.
+ */
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { call } from "./invoke";
+
+/** A rectangle in device pixels of the main webview (CSS px × devicePixelRatio, rounded: callers snap first). */
+export interface DeviceRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** live: shown at `rect`, takes input. parked: rendering and drivable, outside the window (an agent works in it).
+ * hidden: not rendering (IsVisible false): input and screenshots wait until it is parked or live again. */
+export type ViewMode = "live" | "parked" | "hidden";
+
+export interface NativeTab {
+  tabId: string;
+  threadId: string;
+  url: string;
+  title: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  /** Set for a tab an agent opened (its chat's id); a tab the person opened has none. */
+  openedByAgent: boolean;
+  /** The tab whose window.open made it. */
+  openerTabId?: string;
+  mode: ViewMode;
+}
+
+export interface NativeDialog {
+  dialogId: string;
+  kind: "alert" | "confirm" | "prompt" | "beforeunload";
+  message: string;
+  defaultText: string;
+}
+
+export interface NativeDownload {
+  downloadId: string;
+  url: string;
+  /** Where it is written, once the person (or a rule) said yes. */
+  path?: string;
+  state: "asked" | "inProgress" | "completed" | "interrupted" | "refused";
+}
+
+/** What the Rust side tells, on the event "browser-native". */
+export type NativeBrowserEvent =
+  | { kind: "tab"; tab: NativeTab }
+  | { kind: "closed"; tabId: string; threadId: string }
+  | { kind: "dialog"; tabId: string; threadId: string; dialog: NativeDialog }
+  | { kind: "dialogClosed"; tabId: string; threadId: string; dialogId: string }
+  | { kind: "download"; tabId: string; threadId: string; download: NativeDownload }
+  | { kind: "focus"; tabId: string; threadId: string; focused: boolean }
+  /** A key the app keeps for itself, pressed while the page had the keyboard (the page never sees it). */
+  | { kind: "shortcut"; tabId: string; threadId: string; key: string; ctrl: boolean; shift: boolean; alt: boolean }
+  /** The guard proxy stopped: every page is cut off (fail closed) until it is up again. */
+  | { kind: "proxy"; up: boolean; reason?: string };
+
+/** Is the built-in browser there: Windows, the WebView2 runtime, and the setting on. */
+export const nativeBrowserAvailable = () => call<{ available: boolean; reason?: string }>("browser_native_available");
+
+/** A new tab for a chat, in its project's profile; blank without a url. */
+export const nativeOpen = (threadId: string, projectFolder: string, url?: string, openedByAgent = false) =>
+  call<NativeTab>("browser_native_open", { threadId, projectFolder, url, openedByAgent });
+
+export const nativeTabs = (threadId: string) => call<NativeTab[]>("browser_native_tabs", { threadId });
+export const nativeClose = (tabId: string) => call<void>("browser_native_close", { tabId });
+/** All of a chat's tabs, when the chat goes. */
+export const nativeCloseChat = (threadId: string) => call<void>("browser_native_close_chat", { threadId });
+
+export const nativeNavigate = (tabId: string, url: string) => call<void>("browser_native_navigate", { tabId, url });
+export const nativeHistory = (tabId: string, action: "back" | "forward" | "reload" | "stop") => call<void>("browser_native_history", { tabId, action });
+
+/** Where the view is and how: `rect` is needed for live. */
+export const nativePlace = (tabId: string, mode: ViewMode, rect?: DeviceRect) => call<void>("browser_native_place", { tabId, mode, rect });
+
+/** Give the page the keyboard (after a click into a live view). */
+export const nativeFocus = (tabId: string) => call<void>("browser_native_focus", { tabId });
+
+/** The view's pixels as the screen has them (PrintWindow): 7-9 ms, exact. Raw bytes: width (u32 LE), height (u32 LE),
+ * then BGRA rows, top first. Only for a live or parked view; a hidden one keeps its last picture on the UI side. */
+export async function nativePicture(tabId: string): Promise<ImageData> {
+  const raw = await call<ArrayBuffer>("browser_native_picture", { tabId });
+  const view = new DataView(raw);
+  const w = view.getUint32(0, true);
+  const h = view.getUint32(4, true);
+  const src = new Uint8Array(raw, 8);
+  const px = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < px.length; i += 4) {
+    px[i] = src[i + 2];
+    px[i + 1] = src[i + 1];
+    px[i + 2] = src[i];
+    px[i + 3] = 255;
+  }
+  return new ImageData(px, w, h);
+}
+
+/** Answer a page's alert / confirm / prompt. */
+export const nativeDialog = (tabId: string, dialogId: string, accept: boolean, text?: string) =>
+  call<void>("browser_native_dialog", { tabId, dialogId, accept, text });
+
+/** Answer a download's question. */
+export const nativeDownload = (tabId: string, downloadId: string, allow: boolean) => call<void>("browser_native_download", { tabId, downloadId, allow });
+
+/** One Chrome DevTools Protocol call on a tab (through CallDevToolsProtocolMethod: no debugging port). `session` for a
+ * frame or worker attached with Target.setAutoAttach (flatten). For agent tools only, after their guard said yes. */
+export const nativeCdp = (tabId: string, method: string, params: object = {}, session?: string) =>
+  call<unknown>("browser_native_cdp", { tabId, method, params, session });
+
+/** CDP events of a tab, from now on, on the event "browser-native-cdp": { tabId, method, params, session }. */
+export const nativeCdpSubscribe = (tabId: string, methods: string[]) => call<void>("browser_native_cdp_subscribe", { tabId, methods });
+
+export interface NativeCdpEvent {
+  tabId: string;
+  method: string;
+  params: unknown;
+  session?: string;
+}
+
+export const onNativeBrowser = (f: (e: NativeBrowserEvent) => void): Promise<UnlistenFn> => listen<NativeBrowserEvent>("browser-native", (e) => f(e.payload));
+export const onNativeCdp = (f: (e: NativeCdpEvent) => void): Promise<UnlistenFn> => listen<NativeCdpEvent>("browser-native-cdp", (e) => f(e.payload));
+
+/** The setting: built-in (default on Windows) or the engine's streamed browser. */
+export const nativeBrowserSetting = () => call<boolean>("browser_native_setting");
+export const setNativeBrowserSetting = (on: boolean) => call<void>("browser_native_set_setting", { on });
