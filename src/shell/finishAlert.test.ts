@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sendNotification, type Options } from "@tauri-apps/plugin-notification";
+import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import { finishAlertsStore } from "@/app/finishAlertsSetting";
 import { nativeNotificationsStore } from "@/app/nativeNotifications";
+import { osNotifyStore, resetShown } from "@/app/osNotify";
 import { signalFinish } from "@/agents/finishes";
 import { activeTerminalStore } from "@/canvas/activeTerminal";
 import { nodeInSight } from "@/canvas/arrive";
@@ -25,9 +26,10 @@ import { onRecord, type Recorded } from "@/notifications/capture";
 import { notificationsStore } from "@/notifications/store";
 import { installFinishAlerts, MAX_SUMMARY, MIN_WORK_MS, SETTLE_MS, summaryLine } from "./finishAlert";
 
-const win = vi.hoisted(() => ({ isFocused: vi.fn(() => Promise.resolve(false)) }));
-vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => win }));
-vi.mock("@tauri-apps/plugin-notification", () => ({ sendNotification: vi.fn() }));
+const win = vi.hoisted(() => ({ isFocused: vi.fn(() => Promise.resolve(false)), requestUserAttention: vi.fn(() => Promise.resolve()) }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => win, UserAttentionType: { Critical: 1, Informational: 2 } }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve()) }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => Promise.resolve(() => undefined)) }));
 // The store saves what changes and says so with toast.error when it cannot: no database here.
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), dismiss: vi.fn() }) }));
 vi.mock("@/commands/goToRun", () => ({ goToAgent: vi.fn(), goToNode: vi.fn(), nodeTarget: vi.fn(() => null) }));
@@ -47,7 +49,11 @@ async function turn(nodeId: string, ms: number, start = 1_000) {
   await vi.advanceTimersByTimeAsync(SETTLE_MS);
 }
 
-const notified = () => vi.mocked(sendNotification).mock.calls.map(([options]) => options as Options);
+/** The Windows notifications shown (`toast_show`), as Rust got them. */
+const shown = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === "toast_show").map(([, args]) => args as { tag: string; title: string; body: string });
+/** Their title and body. */
+const notified = () => shown().map(({ title, body }) => ({ title, body }));
+const removed = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === "toast_remove").map(([, args]) => (args as { tag: string }).tag);
 const LONG = MIN_WORK_MS + 5_000;
 const SHORT = MIN_WORK_MS - 5_000;
 let uninstall: () => void;
@@ -59,6 +65,11 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
   win.isFocused.mockResolvedValue(false);
+  win.requestUserAttention.mockResolvedValue(undefined);
+  vi.mocked(invoke).mockReset();
+  vi.mocked(invoke).mockResolvedValue(undefined);
+  resetShown();
+  osNotifyStore.setState({ refused: null });
   vi.mocked(nodeInSight).mockReturnValue(false);
   finishAlertsStore.setState({ enabled: true });
   nativeNotificationsStore.setState({ enabled: true });
@@ -101,7 +112,7 @@ describe("a report", () => {
     at("batman", "working", 1_000);
     signalFinish({ nodeId: "batman", state, summary: "\n## Login **fixed**\nTests green" });
     await vi.advanceTimersByTimeAsync(0);
-    expect(notified()).toEqual([{ title, body: "Login fixed", extra: { nodeId: "batman", finished: true } }]);
+    expect(notified()).toEqual([{ title, body: "Login fixed" }]);
   });
 
   it("is one alert with the end of its turn, however long it worked", async () => {
@@ -111,7 +122,7 @@ describe("a report", () => {
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
     at("batman", "idle", 2_000 + LONG);
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(notified()).toHaveLength(1);
     expect(notified()[0].title).toBe("Batman · Done");
   });
 
@@ -143,7 +154,11 @@ describe("an autonomous agent's turn that ends on a question", () => {
 
     releaseTurn("batman", 1_000 + LONG, "Should I run the migration now?");
     await vi.advanceTimersByTimeAsync(0);
-    expect(notified()).toEqual([{ title: "Batman · Ready", body: "Should I run the migration now?", extra: { nodeId: "batman", finished: true } }]);
+    // Changed on purpose: a turn given back is a question to the person: "Batman · Asks you", recorded as a question, calling them back (tag "ask:").
+    expect(notified()).toEqual([{ title: "Batman · Asks you", body: "Should I run the migration now?" }]);
+    expect(shown()[0].tag).toMatch(/^ask:batman:/);
+    expect(win.requestUserAttention).toHaveBeenCalledExactlyOnceWith(1);
+    expect(recorded).toMatchObject([{ type: "question", kind: "info", title: "Batman · Asks you", description: "Should I run the migration now?" }]);
     vi.mocked(deciderTakesTurn).mockReset().mockReturnValue(false);
     deciderWaitsStore.setState({ autonomous: {}, released: {}, turnsBack: {} });
   });
@@ -154,14 +169,14 @@ describe("the end of a turn", () => {
     at("batman", "working", 1_000);
     at("batman", "idle", 1_000 + LONG);
     await vi.advanceTimersByTimeAsync(SETTLE_MS - 1);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
-    expect(notified()).toEqual([{ title: "Batman · Ready", body: "Ready for your next message", extra: { nodeId: "batman", finished: true } }]);
+    expect(notified()).toEqual([{ title: "Batman · Ready", body: "Ready for your next message" }]);
   });
 
   it("stays silent after a quick answer", async () => {
     await turn("batman", SHORT);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
   });
 
   it("counts only the time worked: a wait for the user is not work", async () => {
@@ -170,7 +185,7 @@ describe("the end of a turn", () => {
     at("batman", "working", 600_000);
     at("batman", "idle", 605_000);
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
   });
 
   it("adds the work before and after a question", async () => {
@@ -179,7 +194,7 @@ describe("the end of a turn", () => {
     at("batman", "working", 100_000);
     at("batman", "idle", 100_000 + SHORT);
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(notified()).toHaveLength(1);
   });
 
   it("goes on through a short pause: one turn, one alert", async () => {
@@ -189,7 +204,7 @@ describe("the end of a turn", () => {
     at("batman", "working", 2_000 + SHORT);
     at("batman", "idle", 2_000 + 2 * SHORT);
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(notified()).toHaveLength(1);
   });
 
   it("leaves a question right after to the question alert", async () => {
@@ -197,7 +212,7 @@ describe("the end of a turn", () => {
     at("batman", "idle", 1_000 + LONG);
     at("batman", "waiting", 2_000 + LONG);
     await vi.advanceTimersByTimeAsync(SETTLE_MS * 2);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
   });
 
   it("is no finish when the agent exits back to its shell, nor is the shell's work after", async () => {
@@ -207,7 +222,7 @@ describe("the end of a turn", () => {
     agentActivityStore.getState().apply({ nodeId: "batman", activity: "working", since: 100_000, left: true });
     agentActivityStore.getState().apply({ nodeId: "batman", activity: "idle", since: 100_000 + LONG, left: true });
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
   });
 
   it("is no finish when the agent exits during the idle that would end it", async () => {
@@ -215,7 +230,7 @@ describe("the end of a turn", () => {
     at("batman", "idle", 1_000 + LONG);
     agentActivityStore.getState().apply({ nodeId: "batman", activity: "idle", since: 2_000 + LONG, left: true });
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
   });
 
   it("is forgotten when the agent's process ends", async () => {
@@ -223,26 +238,26 @@ describe("the end of a turn", () => {
     at("batman", "idle", 1_000 + LONG);
     agentActivityStore.getState().remove("batman");
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
   });
 
   it("waits for an agent's sub-agents: the short wrap-up their report wakes it for ends the turn, once", async () => {
     terminalStatusStore.getState().set("robin", { state: "running" });
     at("robin", "working", 500);
     await turn("batman", LONG);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
     terminalStatusStore.getState().set("robin", { state: "exited", code: 0 });
     await turn("batman", SHORT, 100_000);
     expect(notified().map((n) => n.title)).toEqual(["Batman · Ready"]);
     await turn("batman", SHORT, 200_000);
-    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(notified()).toHaveLength(1);
   });
 
   it("is not held by a sub-agent gone idle without reporting: nothing would wake its parent", async () => {
     terminalStatusStore.getState().set("robin", { state: "running" });
     at("robin", "idle", 500);
     await turn("batman", LONG);
-    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(notified()).toHaveLength(1);
   });
 
   it("does not replay the turns already over when the interface reloads", async () => {
@@ -251,7 +266,7 @@ describe("the end of a turn", () => {
     uninstall = installFinishAlerts();
     at("batman", "idle", 60_000);
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
     const boot = readSource("app/boot.ts");
     expect(boot).toContain("await loadFinishAlerts()");
     expect(boot.indexOf("installFinishAlerts()")).toBeGreaterThan(boot.indexOf("agentActivityStore.getState().load"));
@@ -263,7 +278,7 @@ describe("the end of a turn", () => {
     uninstall = installFinishAlerts();
     at("batman", "idle", 1_000 + LONG);
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(notified()).toHaveLength(1);
   });
 });
 
@@ -271,12 +286,12 @@ describe("who alerts", () => {
   it("never a sub-agent opened with spawn_agent: its parent hears its report", async () => {
     signalFinish({ nodeId: "robin", state: "done", summary: "Done" });
     await turn("robin", LONG);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
   });
 
   it("never a plain shell: its output is no agent's work", async () => {
     await turn("shell", LONG);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
   });
 
   it("never a running mission's team agent: the Fleet hears it, and the mission's end alerts once", async () => {
@@ -286,7 +301,7 @@ describe("who alerts", () => {
     }));
     signalFinish({ nodeId: "alfred", state: "done", summary: "Login fixed" });
     await vi.advanceTimersByTimeAsync(0);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
     // Once the mission is over, the same terminal is a main agent again.
     nodesStore.getState().update("chef", { mission: { ...mission, state: "terminee" } });
     signalFinish({ nodeId: "alfred", state: "done", summary: "Docs fixed" });
@@ -307,7 +322,7 @@ describe("who alerts", () => {
     await turn("boss", LONG);
     signalFinish({ nodeId: "boss", state: "done", summary: "Merged" });
     await vi.advanceTimersByTimeAsync(0);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
     // The Manager's finish ends the mission: the Fleet alerts, once.
     nodesStore.getState().update("chef", { mission: { ...mission, state: "terminee", summary: "Board done" } });
     signalFinish({ nodeId: "chef", state: "done", summary: "Board done" });
@@ -331,13 +346,13 @@ describe("who alerts", () => {
   it("the Fleet: its mission's end with its summary, not each turn while the mission runs", async () => {
     nodesStore.getState().update("chef", { mission: { state: "en_cours", maxAgents: 2, members: [] } });
     await turn("chef", LONG);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
     at("chef", "working", 100_000);
     nodesStore.getState().update("chef", { mission: { state: "terminee", maxAgents: 2, members: [], summary: "All merged" } });
     signalFinish({ nodeId: "chef", state: "done", summary: "All merged\nDetails" });
     at("chef", "idle", 100_000 + LONG);
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    expect(notified()).toEqual([{ title: "Chef · Done", body: "All merged", extra: { nodeId: "chef", finished: true } }]);
+    expect(notified()).toEqual([{ title: "Chef · Done", body: "All merged" }]);
   });
 
   it("the Fleet: a turn of work outside a mission", async () => {
@@ -364,14 +379,14 @@ describe("who alerts", () => {
   it("never an agent outside the open project", async () => {
     signalFinish({ nodeId: "elsewhere", state: "done", summary: "Done" });
     await turn("elsewhere", LONG);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
   });
 
   it("never replays a report a workspace loads from disk", async () => {
     const payload = terminal("Alfred", { lastReport: { status: "done", summary: "Old news" } });
     nodesStore.getState().hydrate("w1", [{ id: "alfred", kind: "terminal", payloadJson: JSON.stringify(payload) }]);
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
   });
 });
 
@@ -380,7 +395,7 @@ describe("where it shows", () => {
     win.isFocused.mockResolvedValue(true);
     workspacesStore.setState({ activeId: "w2" });
     await turn("batman", LONG);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
     // "Ready" is in the title: the toast does not say it again under it.
     expect(toast).toHaveBeenCalledExactlyOnceWith("Batman · Ready", expect.objectContaining({ description: undefined, duration: undefined, closeButton: false, action: { label: "Show", onClick: expect.any(Function) } }));
     const action = vi.mocked(toast).mock.calls[0][1]!.action as unknown as { onClick: () => void };
@@ -396,7 +411,7 @@ describe("where it shows", () => {
     activeTerminalStore.setState({ id: "batman" });
     signalFinish({ nodeId: "batman", state: "done", summary: "Done" });
     await vi.advanceTimersByTimeAsync(0);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
     expect(toast).not.toHaveBeenCalled();
   });
 
@@ -420,7 +435,7 @@ describe("where it shows", () => {
     projectsStore.setState({ view: "project", projects: [{ id: "p1", name: "Alpha", path: "C:/Alpha", position: 0, lastOpenedAt: 0, workspaceCount: 2, missing: false, liveAgents: 0 }] });
     signalFinish({ nodeId: "batman", state: "done", summary: "Tests pass" });
     await vi.advanceTimersByTimeAsync(0);
-    expect(notified()).toEqual([expect.objectContaining({ title: "Batman · Done", body: "Alpha · Tests pass", extra: { nodeId: "batman", finished: true } })]);
+    expect(notified()).toEqual([expect.objectContaining({ title: "Batman · Done", body: "Alpha · Tests pass" })]);
     expect(recorded.map((n) => [n.title, n.description])).toEqual([["Batman · Done", "Tests pass"]]);
     projectsStore.setState({ projects: [] });
   });
@@ -428,8 +443,38 @@ describe("where it shows", () => {
   it("as no Windows notification when those are off", async () => {
     nativeNotificationsStore.setState({ enabled: false });
     await turn("batman", LONG);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
   });
+});
+
+describe("the taskbar and the tags", () => {
+  it.each([
+    ["blocked", 1],
+    ["failed", 1],
+    ["done", 0],
+  ] as const)("a report of %s flashes the taskbar %i time(s)", async (state, flashes) => {
+    signalFinish({ nodeId: "batman", state, summary: "Needs a key" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown()).toHaveLength(1);
+    expect(win.requestUserAttention).toHaveBeenCalledTimes(flashes);
+    if (flashes) expect(win.requestUserAttention).toHaveBeenCalledWith(1);
+  });
+
+  it("a plain finish of a long turn does not flash, and its tag is finish:<node>:<time>", async () => {
+    await turn("batman", LONG);
+    expect(win.requestUserAttention).not.toHaveBeenCalled();
+    expect(shown()[0].tag).toMatch(/^finish:batman:\d+$/);
+  });
+
+  it("a finish is not taken away when the agent works again: it only tells", async () => {
+    signalFinish({ nodeId: "batman", state: "done", summary: "Login fixed" });
+    await vi.advanceTimersByTimeAsync(0);
+    at("batman", "working", 1_000);
+    at("batman", "idle", 1_000 + LONG);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(removed()).toEqual([]);
+  });
+
 });
 
 describe("the notification panel", () => {
@@ -438,14 +483,14 @@ describe("the notification panel", () => {
   it("keeps a finish the window was not focused for, unread, with the Windows notification's words and the agent as its plane", async () => {
     signalFinish({ nodeId: "batman", state: "done", summary: "Login fixed" });
     await vi.advanceTimersByTimeAsync(0);
-    expect(notified()).toEqual([{ title: "Batman · Done", body: "Login fixed", extra: { nodeId: "batman", finished: true } }]);
+    expect(notified()).toEqual([{ title: "Batman · Done", body: "Login fixed" }]);
     expect(panel()).toEqual([{ type: "finished", kind: "success", title: "Batman · Done", description: "Login fixed", context: { nodeId: "batman", workspaceId: "w1" }, read: false }]);
   });
 
   it("keeps it with Windows notifications off too: the panel is not the Windows notification", async () => {
     nativeNotificationsStore.setState({ enabled: false });
     await turn("batman", LONG);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
     // A turn that ended with nothing to report: Ready once, neutral (no success check), no filler line.
     expect(panel()).toMatchObject([{ type: "finished", kind: "plain", title: "Batman · Ready", description: undefined, read: false }]);
   });
@@ -515,25 +560,38 @@ describe("the setting", () => {
     win.isFocused.mockResolvedValue(true);
     workspacesStore.setState({ activeId: "w2" });
     await turn("batman", LONG, 100_000);
-    expect(sendNotification).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
     expect(toast).not.toHaveBeenCalled();
   });
 });
 
-it("never lets a failure reach the app", async () => {
+it("never lets a failure reach the app: a notification Windows refuses is logged, and the panel keeps the finish", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-  win.isFocused.mockRejectedValue(new Error("no window"));
+  vi.mocked(invoke).mockRejectedValue("disabledForApplication");
   signalFinish({ nodeId: "batman", state: "done", summary: "Done" });
   await vi.advanceTimersByTimeAsync(0);
   expect(warn).toHaveBeenCalled();
+  expect(osNotifyStore.getState().refused).toBe("disabledForApplication");
+  expect(recorded).toHaveLength(1);
   warn.mockRestore();
+});
+
+// Changed on purpose: an unreadable window counts as in front, so no Windows notification goes (the in-window toast does).
+it("counts a window it cannot read as in front: no Windows notification, the notice in the window instead", async () => {
+  workspacesStore.setState({ activeId: "w2" });
+  win.isFocused.mockRejectedValue(new Error("no window"));
+  signalFinish({ nodeId: "batman", state: "done", summary: "Done" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(notified()).toEqual([]);
+  expect(toast).toHaveBeenCalledTimes(1);
+  expect(recorded).toHaveLength(1);
 });
 
 it("stops when uninstalled", async () => {
   uninstall();
   signalFinish({ nodeId: "batman", state: "done", summary: "Done" });
   await turn("batman", LONG);
-  expect(sendNotification).not.toHaveBeenCalled();
+  expect(notified()).toEqual([]);
 });
 
 describe("the summary's line", () => {

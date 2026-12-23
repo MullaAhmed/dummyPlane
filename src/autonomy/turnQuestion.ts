@@ -52,6 +52,11 @@ function lastMessage(lines: string[]): string[] {
   return kept.slice(-MAX_MESSAGE_LINES);
 }
 
+/** The agent's last message on its screen, as its lines read there: what its turn ended on (`@/shell/askedAlert`). */
+export function lastMessageOnScreen(screen: string, cli: AgentId): string {
+  return lastMessage(aboveThePrompt(screen.split(/\r?\n/), cli)).join("\n");
+}
+
 /** The question marks of a text that end a sentence, each with its sentence. */
 function questions(text: string): string[] {
   return text.match(/[^.!?\n]*\?/g)?.map((q) => q.trim()) ?? [];

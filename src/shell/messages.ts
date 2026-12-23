@@ -58,7 +58,12 @@ export const shellMessages = defineMessages(
       waiting: stateWords.waiting,
       /** A blocked member's wait says what its report says, not Waiting: "Aquaman · Blocked". */
       blocked: stateWords.blocked,
-      /** A fixed line, never the question: a notification can show on the lock screen. */
+      /** A turn that ended on a question to the person (`./askedAlert`): "Robin · Asks you", its first words under it. */
+      asks: "Asks you",
+      /**
+       * The line when the agent's words say nothing to show. Otherwise a notification says the question's first words,
+       * never a command, a secret or a whole message (`./waitingAlert` noticeLine, `@/agents/asksPerson` askedWords).
+       */
       question: "Has a question for you",
       /** A Fleet's decision, in fixed lines too: no mission's name, branch or folder on the lock screen. */
       decision: {
