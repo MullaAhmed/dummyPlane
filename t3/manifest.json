@@ -4095,7 +4095,7 @@
     },
     "apps/web/src/components/Sidebar.tsx": {
       "upstreamBlob": "2ed4e087211d91566967532d9c0a6144a43e8256",
-      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC)",
+      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); with no PC name the rows' second line held the agent's icon alone: the default row layout puts the icons on the title's line (a layout the person saves in Settings still wins)",
       "edits": [
         [
           "{ grouped: !!thread.group }",
@@ -4104,6 +4104,10 @@
         [
           "  const environmentLabelById = new Map(",
           "  // One PC: no machine name under a chat, in its tooltip or in search.\n  const environmentLabelById = new Map<string, string | null>();\n  const upstreamEnvironmentLabels = new Map("
+        ],
+        [
+          "const rowLayout = resolveSidebarRowLayout(storedRowLayout);",
+          "// dummyPlane: no PC name under a chat, so its icons stand on the title's line, not on a line of their own.\n  const rowLayout = resolveSidebarRowLayout(storedRowLayout, {\n    top: [\"projectIcon\", \"projectName\", \"spacer\", \"time\"],\n    middle: [\"title\", \"spacer\", \"terminals\", \"subagents\", \"pullRequest\", \"issues\", \"agents\"],\n    bottom: [\"environment:wide\"],\n    hidden: [\"branch:wide\"],\n  });"
         ]
       ]
     },
@@ -4210,6 +4214,16 @@
         [
           "export function useDelegatedUnderParent(): ReadonlySet<string> {\n  return useAtomValue(environmentThreadShells.delegatedUnderParentAtom);\n}",
           "type DpListed = { subscribeListed: (listener: () => void) => () => void; listed: () => unknown; hiddenFrom: (delegated: ReadonlySet<string>) => ReadonlySet<string> };\nconst dpBridge = () => (window as { __dpBridge?: DpListed }).__dpBridge;\nconst dpNever = () => () => {};\nexport function useDelegatedUnderParent(): ReadonlySet<string> {\n  const delegated = useAtomValue(environmentThreadShells.delegatedUnderParentAtom);\n  // dummyPlane: and every thread the canvas has no card for (t3/listed.ts).\n  useSyncExternalStore(dpBridge()?.subscribeListed ?? dpNever, () => dpBridge()?.listed() ?? null);\n  return dpBridge()?.hiddenFrom(delegated) ?? delegated;\n}"
+        ]
+      ]
+    },
+    "apps/web/src/components/BranchToolbar.tsx": {
+      "upstreamBlob": "bb326051109e4814bdfa389758b4b79b0177f2f9",
+      "why": "no PC name in the thread's right panel either (one PC): its run context row follows the composer's rule (BranchToolbar.logic.ts patch) and shows the checkout",
+      "edits": [
+        [
+          "showEnvironmentIndicator={activeEnvironmentOption !== null}",
+          "// dummyPlane: one PC, never its name (the same rule as the composer, BranchToolbar.logic.ts).\n            showEnvironmentIndicator={showEnvironmentIndicator}"
         ]
       ]
     }
