@@ -9,7 +9,7 @@ import { onAgentReported } from "./minimize";
 
 vi.mock("@/canvas/sceneCache", () => ({ cachedElements: vi.fn(), editStoredScene: vi.fn() }));
 
-const chat: TerminalPayload = { title: "", name: "Quill", agent: "claude", cwd: "C:/p", shell: "default", command: "", engine: { threadId: "t1", model: "claude-sonnet-5-5", launched: true } };
+const chat: TerminalPayload = { title: "", name: "Quill", agent: "claude", cwd: "C:/p", shell: "default", command: "", engine: { threadId: "t1", model: "claude-sonnet-5-6", launched: true } };
 /** The chat's runs, by ordinal: whether each still works. */
 const runs = (...working: boolean[]) => {
   const all = Object.fromEntries(working.map((works, i) => [`r${i + 1}`, { id: `r${i + 1}`, ordinal: i + 1, begun: true, status: works ? "running" : "completed" }]));

@@ -15,9 +15,9 @@ vi.mock("@/engine/continueAsChat", () => ({ continueAsChat: vi.fn(async () => ({
 
 const base = { title: "Quill", name: "Quill", agent: "claude", cwd: "C:/example-project", shell: "default", command: "" } as const;
 /** A chat: its thread is the engine's. */
-const chat: TerminalPayload = { ...base, engine: { threadId: "thread-quill", model: "claude-sonnet-5-5" } };
+const chat: TerminalPayload = { ...base, engine: { threadId: "thread-quill", model: "claude-sonnet-5-6" } };
 /** A chat in terminal view: its engine side aside, its session the terminal's. */
-const aside: TerminalPayload = { ...base, sessionId: "s-quill", underChat: true, chatAside: { threadId: "thread-quill", model: "claude-sonnet-5-5", sessionId: "s-quill", asideAt: "2026-12-22T14:00:00.000Z" } };
+const aside: TerminalPayload = { ...base, sessionId: "s-quill", underChat: true, chatAside: { threadId: "thread-quill", model: "claude-sonnet-5-6", sessionId: "s-quill", asideAt: "2026-12-22T14:00:00.000Z" } };
 
 beforeEach(() => {
   vi.mocked(whyNotTerminal).mockReturnValue(null);

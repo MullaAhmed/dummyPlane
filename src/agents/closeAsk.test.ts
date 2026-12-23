@@ -44,7 +44,7 @@ it("asks about a running agent, quiet or not", () => {
 });
 
 it("asks about a chat the engine cannot be reached for, and not about one that is gone", () => {
-  nodesStore.setState({ nodes: { chat: terminal({ agent: "claude", engine: { threadId: "t1", model: "claude-sonnet-5-5" } }) } });
+  nodesStore.setState({ nodes: { chat: terminal({ agent: "claude", engine: { threadId: "t1", model: "claude-sonnet-5-6" } }) } });
   // The engine is away: the card reads stopped.
   terminalStatusStore.getState().set("chat", { state: "exited", code: 0 });
   chatStore.getState().setLink("chat", { state: "error", message: "no engine" });

@@ -21,7 +21,7 @@ vi.mock("./link", () => ({
 vi.mock("./engine", async (original) => ({ sameFolder: (await original<typeof import("./engine")>()).sameFolder, ensureProject: () => Promise.resolve("project-1"), ensureKit: () => Promise.resolve(), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
 vi.mock("@/ipc/engine", () => ({ engineBindChat: () => Promise.resolve(), engineUnbindChat: () => Promise.resolve(), engineStart: mocks.engineStart }));
 
-const payloadOf = (threadId: string) => ({ agent: "claude", cwd: "C:/Work/example-project", engine: { threadId, model: "claude-sonnet-5-5" } }) as unknown as TerminalPayload;
+const payloadOf = (threadId: string) => ({ agent: "claude", cwd: "C:/Work/example-project", engine: { threadId, model: "claude-sonnet-5-6" } }) as unknown as TerminalPayload;
 const chatNode = (threadId: string): NodeRecord => ({ workspaceId: "w1", kind: "terminal", payload: payloadOf(threadId) });
 const row = (id: string, more: Record<string, unknown> = {}) => ({ id, projectId: "project-1", title: id, status: "idle", activeRunId: null, pendingRuntimeRequest: null, lastError: null, updatedAt: "", ...more });
 const list = (...threads: unknown[]) => ({ kind: "snapshot", snapshot: { snapshotSequence: 1, threads, projects: [] } });

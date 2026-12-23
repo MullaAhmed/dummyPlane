@@ -301,10 +301,10 @@ describe("hand_off with Settings' model router on", () => {
 
   it("says the model its agent starts on: the level's, or medium for want of one", async () => {
     const rated = await call("batgirl", "hand_off", { title: "Fix the login", brief: "b", level: "high" });
-    expect(textOf(rated)).toContain("Its agent starts on Opus 5.5 (the model router's high level).");
+    expect(textOf(rated)).toContain("Its agent starts on Opus 5.6 (the model router's high level).");
     const unrated = await call("batgirl", "hand_off", { title: "Fix the logout", brief: "b" });
     expect(queueOf()[1].level).toBe("moyen");
-    expect(textOf(unrated)).toContain("Its agent starts on Sonnet 5.5 (the model router's medium level, as you gave no level");
+    expect(textOf(unrated)).toContain("Its agent starts on Sonnet 5.6 (the model router's medium level, as you gave no level");
   });
 
   it("says why a level picks nothing once the Fleet's switch is set off", async () => {

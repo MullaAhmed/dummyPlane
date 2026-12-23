@@ -29,7 +29,7 @@ export const Defaults: Story = {};
 export const Overrides: Story = {
   parameters: base(() =>
     modelRouterStore.setState({
-      levels: { claude: { faible: { agent: "claude", model: "claude-sonnet-5-5" }, extreme: { agent: "codex", model: "gpt-6-sol" } } },
+      levels: { claude: { faible: { agent: "claude", model: "claude-sonnet-5-6" }, extreme: { agent: "codex", model: "gpt-6-sol" } } },
     }),
   ),
 };

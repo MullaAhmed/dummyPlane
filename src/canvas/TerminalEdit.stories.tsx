@@ -6,7 +6,7 @@ import { claudeAnswers } from "@sb/fixtures/canvasPanel";
 import { TerminalEdit } from "./TerminalEdit";
 
 const ipc = claudeAnswers();
-const claude: AgentSeed = { id: "t-hulk", name: "Hulk", state: "ready", payload: { model: "claude-opus-5-5" } };
+const claude: AgentSeed = { id: "t-hulk", name: "Hulk", state: "ready", payload: { model: "claude-opus-5-6" } };
 
 const world = (agents: AgentSeed[], presets = false, more?: () => void) =>
   withFixtures({ agents, projects: exampleProjects(), ...(presets ? { presets: examplePresets() } : {}), ipc, apply: more });

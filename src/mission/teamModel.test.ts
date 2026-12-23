@@ -30,13 +30,13 @@ describe("a mission's team under the model router", () => {
     expect(teamModel("fleet", mission(false), { level: "faible" })).toBeUndefined();
     modelRouterStore.setState({ on: false });
     expect(teamModel("fleet", mission(), { level: "faible" })).toBeUndefined();
-    expect(teamModel("fleet", mission(true), { level: "eleve" })).toBe("claude-opus-5-5");
+    expect(teamModel("fleet", mission(true), { level: "eleve" })).toBe("claude-opus-5-6");
     // No level, no model for a new agent.
     expect(teamModel("fleet", mission(true), {})).toBeUndefined();
   });
 
   it("lets a linked agent's own switch, when set, decide for it, and keeps its model where no level picks one", () => {
-    expect(teamModel("fleet", mission(false), { level: "eleve" }, linked({ router: true }))).toBe("claude-opus-5-5");
+    expect(teamModel("fleet", mission(false), { level: "eleve" }, linked({ router: true }))).toBe("claude-opus-5-6");
     // Off for it: it keeps the model it has, whatever the mission's router says.
     expect(teamModel("fleet", mission(true), { level: "eleve" }, linked({ router: false, model: "opus" }))).toBe("opus");
     expect(teamModel("fleet", mission(true), { level: "eleve" }, linked({ router: false }))).toBeUndefined();
@@ -46,7 +46,7 @@ describe("a mission's team under the model router", () => {
     expect(teamModel("fleet", mission(), { level: "eleve" }, linked({ model: "opus" }))).toBe("opus");
     expect(teamModel("fleet", mission(), { level: "eleve" })).toBeUndefined();
     modelRouterStore.setState({ on: true });
-    expect(teamModel("fleet", mission(), { level: "eleve" }, linked())).toBe("claude-opus-5-5");
+    expect(teamModel("fleet", mission(), { level: "eleve" }, linked())).toBe("claude-opus-5-6");
     expect(teamModel("fleet", mission(), {}, linked({ model: "claude-haiku-5-5" }))).toBe("claude-haiku-5-5");
   });
 
@@ -57,7 +57,7 @@ describe("a mission's team under the model router", () => {
     expect(teamModel("fleet", mission(), { level: "faible" })).toBe("gpt-mini");
     expect(teamModel("fleet", mission(), { level: "moyen" })).toBeUndefined();
     // A linked agent is routed on its own CLI: a Claude one on a Codex Fleet takes Claude's level.
-    expect(teamModel("fleet", mission(), { level: "moyen" }, linked())).toBe("claude-sonnet-5-5");
+    expect(teamModel("fleet", mission(), { level: "moyen" }, linked())).toBe("claude-sonnet-5-6");
   });
 
   it("needs a level for each task only where the router is on and a level picks the team's model", () => {

@@ -265,10 +265,10 @@ describe("a terminal's preset in its edit panel", () => {
   });
 
   it("names the preset's model, effort and permission where the terminal sets none of its own", async () => {
-    savedPresets = storedWith({ ...preset("p1", "Frontend"), model: "claude-opus-5-5", effort: "high", permission: "edits" });
+    savedPresets = storedWith({ ...preset("p1", "Frontend"), model: "claude-opus-5-6", effort: "high", permission: "edits" });
     await show(terminal({ presetId: "p1" }));
     await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Frontend"));
-    await vi.waitFor(() => expect(host.textContent).toContain(`${modelLabel("claude-opus-5-5")} · preset`));
+    await vi.waitFor(() => expect(host.textContent).toContain(`${modelLabel("claude-opus-5-6")} · preset`));
     // Its effort is the preset's: the thumb rests on it, and the line under it says where it comes from.
     expect(host.querySelector("[role='slider'][aria-label='Effort']")?.getAttribute("aria-valuetext")).toBe("High");
     expect(host.querySelector("[data-effort-own]")?.textContent).toBe("From its preset");

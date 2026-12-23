@@ -20,7 +20,7 @@ vi.mock("./link", () => ({
 vi.mock("./engine", () => ({ ensureKit: () => Promise.resolve(), ensureProject: () => Promise.resolve("project-1"), chatKit: () => Promise.resolve("claudeAgent"), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
 vi.mock("@/ipc/engine", () => ({ engineBindChat: () => Promise.resolve(), engineUnbindChat: () => Promise.resolve(), engineStart: vi.fn() }));
 
-const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: "claude-sonnet-5-5" } } as unknown as TerminalPayload;
+const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: "claude-sonnet-5-6" } } as unknown as TerminalPayload;
 const run = (ordinal: number, status: string, more = {}) => ({ id: `run-${ordinal}`, ordinal, status, ...more });
 const snapshot = (...runs: unknown[]) => ({ kind: "snapshot", snapshotSequence: 1, projection: { thread: { id: "t1" }, runs } });
 
@@ -141,9 +141,9 @@ describe("the model of a chat", () => {
 
   it("changes for the next turns, on the node and in the engine", async () => {
     await open(run(1, "completed"));
-    await expect(setChatModel("n1", "claude-opus-5-5")).resolves.toBe(true);
-    expect(last()).toEqual({ type: "thread.model-selection.set", threadId: "t1", modelSelection: { instanceId: "claudeAgent", model: "claude-opus-5-5" } });
-    expect(model()).toBe("claude-opus-5-5");
+    await expect(setChatModel("n1", "claude-opus-5-6")).resolves.toBe(true);
+    expect(last()).toEqual({ type: "thread.model-selection.set", threadId: "t1", modelSelection: { instanceId: "claudeAgent", model: "claude-opus-5-6" } });
+    expect(model()).toBe("claude-opus-5-6");
   });
 
   it("is the one a new chat starts with, when it changes before the first message", async () => {
@@ -160,7 +160,7 @@ describe("the model of a chat", () => {
     await open(run(1, "completed"));
     call.mockRejectedValueOnce(new EngineCallError("No such model"));
     await expect(setChatModel("n1", "claude-nope")).resolves.toBe(false);
-    expect(model()).toBe("claude-sonnet-5-5");
+    expect(model()).toBe("claude-sonnet-5-6");
     expect(chatOf("n1").errors).toEqual(["No such model"]);
   });
 });

@@ -91,9 +91,9 @@ describe("spawn_agent with the model router", () => {
     const result = await spawnAgent("fleet", { task: "Fix the bug" });
     expect(result.error).toBeUndefined();
     // No model named, no level: medium, not the user's own default (Opus for this user).
-    expect(lastModel()).toBe("claude-sonnet-5-5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
     // The Fleet hears which model its sub-agent got.
-    expect(result.text).toContain("Sonnet 5.5");
+    expect(result.text).toContain("Sonnet 5.6");
 
     await spawnAgent("fleet", { task: "Rename a label", niveau: "faible" });
     expect(lastModel()).toBe("claude-haiku-5-5");
@@ -104,7 +104,7 @@ describe("spawn_agent with the model router", () => {
   it("lets a level win over a model named, and refuses a model named with no level (`./spawnInherit.test.ts`)", async () => {
     await addFleet(true);
     await spawnAgent("fleet", { task: "Review the diff", niveau: "eleve", model: "haiku" });
-    expect(lastModel()).toBe("claude-opus-5-5");
+    expect(lastModel()).toBe("claude-opus-5-6");
     expect((await spawnAgent("fleet", { task: "Check the logs", model: "haiku" })).error).toBe(true);
     expect(addTerminal).toHaveBeenCalledTimes(1);
   });
@@ -112,7 +112,7 @@ describe("spawn_agent with the model router", () => {
   it("routes a terminal's sub-agent by the terminal's own router", async () => {
     await addAgent(true);
     await spawnAgent("batman", { task: "Write the tests" });
-    expect(lastModel()).toBe("claude-sonnet-5-5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
     await spawnAgent("batman", { task: "Write the docs", niveau: "faible" });
     expect(lastModel()).toBe("claude-haiku-5-5");
   });
@@ -120,14 +120,14 @@ describe("spawn_agent with the model router", () => {
   it("leaves the model as asked with the router off: a level does nothing, no model is Claude's own", async () => {
     await addFleet(false);
     await spawnAgent("fleet", { task: "Fix the bug", niveau: "eleve" });
-    expect(lastModel()).toBe("claude-sonnet-5-5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
     await spawnAgent("fleet", { task: "Fix it again", model: "sonnet" });
     expect(lastModel()).toBe("sonnet");
     nodesStore.setState({ nodes: {} });
     scene = [];
     await addAgent();
     await spawnAgent("batman", { task: "Write the tests" });
-    expect(lastModel()).toBe("claude-sonnet-5-5"); // A terminal's sub-agent is a chat: no model routed, it runs on the person's settings model, Sonnet 5.5 here.
+    expect(lastModel()).toBe("claude-sonnet-5-6"); // A terminal's sub-agent is a chat: no model routed, it runs on the person's settings model, Sonnet 5.6 here.
   });
 
   it("never gives a Codex sub-agent a Claude model", async () => {
@@ -145,7 +145,7 @@ describe("spawn_agent with the model router", () => {
     expect(lastModel()).toBe("claude-haiku-5-5");
     await addAgent(true);
     await answer({ callId: 2, nodeId: "batman", method: "tools/call", params: { name: "spawn_agent", arguments: { task: "Review the diff", level: "high", ...NO_EXTRAS } } });
-    expect(lastModel()).toBe("claude-opus-5-5");
+    expect(lastModel()).toBe("claude-opus-5-6");
   });
 
   it("refuses a level it does not know", async () => {
@@ -199,11 +199,11 @@ describe("routine work and the costly levels", () => {
     await addAgent(true);
     const write = await spawnAgent("batman", { task: "Write the parser from the plan", niveau: "eleve", kind: "write" });
     expect(write.error).toBeUndefined();
-    expect(lastModel()).toBe("claude-sonnet-5-5");
-    expect(write.text).toContain("on Sonnet 5.5 (the model router's medium level)");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
+    expect(write.text).toContain("on Sonnet 5.6 (the model router's medium level)");
     expect(write.text).toContain("Its level was lowered from high to medium: write work is routine and opens at medium at most");
     await spawnAgent("batman", { task: "Run the suite and read it", niveau: "extreme", kind: "verify" });
-    expect(lastModel()).toBe("claude-sonnet-5-5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
   });
 
   it("keeps a lower level for routine work, the level of plan or of no kind, and medium for want of a level", async () => {
@@ -214,13 +214,13 @@ describe("routine work and the costly levels", () => {
     await spawnAgent("batman", { task: "Design the cache", niveau: "extreme", kind: "plan" });
     expect(lastModel()).toBe("claude-fable-5-2");
     await spawnAgent("batman", { task: "Debug the deadlock", niveau: "eleve" });
-    expect(lastModel()).toBe("claude-opus-5-5");
+    expect(lastModel()).toBe("claude-opus-5-6");
     const none = await spawnAgent("batman", { task: "Write the docs", kind: "write" });
-    expect(lastModel()).toBe("claude-sonnet-5-5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
     expect(none.text).not.toContain("lowered");
     // An empty kind is none, as for the level and the role.
     await spawnAgent("batman", { task: "Hard review", niveau: "eleve", kind: "" });
-    expect(lastModel()).toBe("claude-opus-5-5");
+    expect(lastModel()).toBe("claude-opus-5-6");
   });
 
   it("refuses a kind it does not know, and opens nothing", async () => {
@@ -240,7 +240,7 @@ describe("routine work and the costly levels", () => {
     mockIPC((cmd, args) => (cmd === "check_subagent_extras" ? (args as { pick: unknown }).pick : undefined));
     await addAgent(true);
     await answer({ callId: 1, nodeId: "batman", method: "tools/call", params: { name: "spawn_agent", arguments: { task: "Write it", level: "high", kind: "write", ...NO_EXTRAS } } });
-    expect(lastModel()).toBe("claude-sonnet-5-5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
   });
 
   it("tells a sub-agent the router put on a costly model to plan and decide, and to hand its routine work down", async () => {
@@ -248,7 +248,7 @@ describe("routine work and the costly levels", () => {
     const task = "Redesign the session store";
     await spawnAgent("batman", { task, niveau: "eleve" });
     const text = await typed();
-    expect(text.startsWith("[dummyPlane · sub-agent of Batman] You run on Opus 5.5, the model router's high level: a costly model, kept for planning and the hard decisions.")).toBe(true);
+    expect(text.startsWith("[dummyPlane · sub-agent of Batman] You run on Opus 5.6, the model router's high level: a costly model, kept for planning and the hard decisions.")).toBe(true);
     expect(text).toContain("at level low or medium, with kind write or verify");
     expect(text).toContain("do the work yourself when spawn_agent refuses for want of a seat");
     expect(text.endsWith(`Your task: ${task}${REPORT_LINE}`)).toBe(true);
@@ -295,7 +295,7 @@ describe("routine work and the costly levels", () => {
     vi.mocked(sendChatLine).mockClear();
       expect((await spawnAgent(parent, { task: `Level ${level}`, niveau: "eleve" })).error).toBeUndefined();
       const text = await typed();
-      if (level < 3) expect(text).toContain("You run on Opus 5.5");
+      if (level < 3) expect(text).toContain("You run on Opus 5.6");
       else expect(text).not.toContain("You run on");
     }
   });

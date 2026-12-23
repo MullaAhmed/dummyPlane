@@ -5,8 +5,8 @@ describe("the model router", () => {
   it("gives each level of difficulty its model", () => {
     expect(Object.fromEntries(Object.entries(LEVELS).map(([level, { model }]) => [level, model]))).toEqual({
       faible: "claude-haiku-5-5",
-      moyen: "claude-sonnet-5-5",
-      eleve: "claude-opus-5-5",
+      moyen: "claude-sonnet-5-6",
+      eleve: "claude-opus-5-6",
       extreme: "claude-fable-5-2",
     });
   });
@@ -16,7 +16,7 @@ describe("the model router", () => {
   });
 
   it("names a Claude model of another version by its family and version, any other model as it is", () => {
-    expect(modelLabel("claude-sonnet-5-5")).toBe("Sonnet 5.5");
+    expect(modelLabel("claude-sonnet-5-6")).toBe("Sonnet 5.6");
     expect(modelLabel("claude-fable-5-1")).toBe("Fable 5.1");
     expect(modelLabel("sonnet")).toBe("sonnet");
     expect(modelLabel("claude-sonnet-4-20250514")).toBe("claude-sonnet-4-20250514");
@@ -38,11 +38,11 @@ describe("the model router", () => {
   });
 
   it("takes a Claude name for Claude, any other model for another CLI, never the one for the other", () => {
-    expect(readModelFor("claude", " claude-sonnet-5-5 ")).toBe("claude-sonnet-5-5");
+    expect(readModelFor("claude", " claude-sonnet-5-6 ")).toBe("claude-sonnet-5-6");
     expect(readModelFor("claude", "opus")).toBe("opus");
     expect(readModelFor("claude", "gpt-mini")).toBeUndefined();
     expect(readModelFor("codex", "gpt-mini")).toBe("gpt-mini");
-    expect(readModelFor("gemini", "claude-opus-5-5")).toBeUndefined();
+    expect(readModelFor("gemini", "claude-opus-5-6")).toBeUndefined();
     for (const bad of ["", "gpt 5", "-m", 5, null]) {
       expect(readModelFor("claude", bad)).toBeUndefined();
       expect(readModelFor("codex", bad)).toBeUndefined();
@@ -60,7 +60,7 @@ describe("the model router", () => {
 describe("the ladders the user sets", () => {
   const V070 = { codex: { faible: "gpt-mini", eleve: "gpt-big" }, gemini: { moyen: "gemini-x" } };
   const MIXED = {
-    claude: { extreme: { agent: "codex", model: "gpt-x" }, faible: "claude-sonnet-5-5" },
+    claude: { extreme: { agent: "codex", model: "gpt-x" }, faible: "claude-sonnet-5-6" },
     codex: { eleve: { agent: "claude", model: "claude-fable-5-2" }, moyen: { agent: "gemini" } },
   };
 
@@ -74,12 +74,12 @@ describe("the ladders the user sets", () => {
 
   it("reads a rung on another agent whole, and writes a rung on its own CLI as a text, the others as objects", () => {
     expect(readLadders(MIXED)).toEqual({
-      claude: { extreme: { agent: "codex", model: "gpt-x" }, faible: { agent: "claude", model: "claude-sonnet-5-5" } },
+      claude: { extreme: { agent: "codex", model: "gpt-x" }, faible: { agent: "claude", model: "claude-sonnet-5-6" } },
       codex: { eleve: { agent: "claude", model: "claude-fable-5-2" }, moyen: { agent: "gemini" } },
     });
     const written = writtenLadders(readLadders(MIXED));
     expect(written).toEqual(MIXED);
-    expect(written.claude.faible).toBe("claude-sonnet-5-5");
+    expect(written.claude.faible).toBe("claude-sonnet-5-6");
     expect(written.claude.extreme).toEqual({ agent: "codex", model: "gpt-x" });
   });
 
@@ -96,12 +96,12 @@ describe("the ladders the user sets", () => {
     ["an unknown agent", { claude: { extreme: { agent: "aider", model: "x" } } }],
     ["a CLI with no ladder", { aider: { faible: "g" } }],
     ["a bad model id", { codex: { faible: "gpt 5", moyen: { agent: "codex", model: "gpt;rm" } } }],
-    ["a Claude name sent to another agent", { claude: { extreme: { agent: "codex", model: "claude-opus-5-5" } } }],
+    ["a Claude name sent to another agent", { claude: { extreme: { agent: "codex", model: "claude-opus-5-6" } } }],
     ["an unknown level", { codex: { huge: "gpt-x" }, claude: { autre: { agent: "codex", model: "gpt-x" } } }],
     ["the bare agent on its own ladder (only the default)", { codex: { faible: { agent: "codex" } } }],
-    ["Claude's own default model for its level", { claude: { eleve: "claude-opus-5-5" } }],
+    ["Claude's own default model for its level", { claude: { eleve: "claude-opus-5-6" } }],
     ["Claude's own default model, as an object", { claude: { extreme: { agent: "claude", model: "claude-fable-5-2" }, faible: { agent: "claude" } } }],
-    ["a ladder that is no map", { codex: "gpt", claude: ["claude-sonnet-5-5"] }],
+    ["a ladder that is no map", { codex: "gpt", claude: ["claude-sonnet-5-6"] }],
     ["no map at all", null],
     ["a list", [V070]],
     ["a text", "gpt-mini"],
@@ -110,7 +110,7 @@ describe("the ladders the user sets", () => {
   });
 
   it("keeps what is readable beside what is dropped", () => {
-    expect(readLadders({ codex: { faible: "gpt-mini", moyen: "bad model", eleve: "claude-opus-5-5" }, claude: { eleve: "claude-opus-5-5", extreme: { agent: "codex" } } })).toEqual({
+    expect(readLadders({ codex: { faible: "gpt-mini", moyen: "bad model", eleve: "claude-opus-5-6" }, claude: { eleve: "claude-opus-5-6", extreme: { agent: "codex" } } })).toEqual({
       codex: { faible: { agent: "codex", model: "gpt-mini" } },
       claude: { extreme: { agent: "codex" } },
     });
@@ -152,13 +152,13 @@ describe("routing a level", () => {
 
   it("sends the work to another agent a rung names, on the model the rung names", () => {
     expect(routeLevel("claude", "extreme", SEND_EXTREME)).toEqual({ agent: "codex", model: "gpt-x" });
-    expect(routeLevel("claude", "eleve", SEND_EXTREME)).toEqual({ agent: "claude", model: "claude-opus-5-5" });
+    expect(routeLevel("claude", "eleve", SEND_EXTREME)).toEqual({ agent: "claude", model: "claude-opus-5-6" });
     expect(routeLevel("claude", "extreme", SEND_EXTREME, { canRun: (agent) => agent === "codex" })).toEqual({ agent: "codex", model: "gpt-x" });
     // The rung names no model: the agent's default; a rung to Claude with none: Claude's model for that level.
     expect(routeLevel("claude", "extreme", { claude: { extreme: { agent: "codex" } } })).toEqual({ agent: "codex", model: undefined });
-    expect(routeLevel("codex", "eleve", { codex: { eleve: { agent: "claude" } } })).toEqual({ agent: "claude", model: "claude-opus-5-5" });
+    expect(routeLevel("codex", "eleve", { codex: { eleve: { agent: "claude" } } })).toEqual({ agent: "claude", model: "claude-opus-5-6" });
     expect(routeLevel("codex", "faible", { codex: { faible: { agent: "claude" } } })).toEqual({ agent: "claude", model: "claude-haiku-5-5" });
-    expect(routeLevel("codex", "extreme", { codex: { extreme: { agent: "claude", model: "claude-opus-5-5" } } })).toEqual({ agent: "claude", model: "claude-opus-5-5" });
+    expect(routeLevel("codex", "extreme", { codex: { extreme: { agent: "claude", model: "claude-opus-5-6" } } })).toEqual({ agent: "claude", model: "claude-opus-5-6" });
   });
 
   it("keeps work that cannot change CLI on its own default for the level, and says the rung it set aside", () => {
@@ -176,10 +176,10 @@ describe("routing a level", () => {
     // A fixed work is told so first, not that the agent is missing.
     expect(routeLevel("claude", "extreme", SEND_EXTREME, { fixed: true, canRun }).fell?.why).toBe("fixed");
     // Another CLI's work falls back to that CLI's own default.
-    const codex = routeLevel("codex", "eleve", { codex: { eleve: { agent: "claude", model: "claude-opus-5-5" } } }, { canRun });
+    const codex = routeLevel("codex", "eleve", { codex: { eleve: { agent: "claude", model: "claude-opus-5-6" } } }, { canRun });
     expect(codex.agent).toBe("codex");
     expect(codex.model).toBeUndefined();
-    expect(codex.fell).toEqual({ rung: { agent: "claude", model: "claude-opus-5-5" }, why: "missing" });
+    expect(codex.fell).toEqual({ rung: { agent: "claude", model: "claude-opus-5-6" }, why: "missing" });
   });
 
   it("falls back, as unlisted, when the CLI no longer lists the model: on its own ladder and across", () => {

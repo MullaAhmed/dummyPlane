@@ -332,8 +332,8 @@ describe("an agent that reports « done »", () => {
     await setup({ router: true, queue: [{ ...next, level: "eleve" }] });
     await afterReport("chef", "batman");
     expect(relaunchTerminal).not.toHaveBeenCalled();
-    expect(addTerminal).toHaveBeenCalledWith("w1", expect.objectContaining({ model: "claude-opus-5-5" }), expect.anything(), "f1", { reveal: false, source: "mission" });
-    expect(created()[0].model).toBe("claude-opus-5-5");
+    expect(addTerminal).toHaveBeenCalledWith("w1", expect.objectContaining({ model: "claude-opus-5-6" }), expect.anything(), "f1", { reveal: false, source: "mission" });
+    expect(created()[0].model).toBe("claude-opus-5-6");
     expect(missionNow().members[0].model).toBeUndefined();
   });
 
@@ -764,7 +764,7 @@ describe("the go-ahead with the router on", () => {
     await launchMission("chef");
     await vi.waitFor(() => expect(missionNow().state).toBe("en_cours"));
     expect(missionNow().queue?.find((task) => task.title === "API")?.level).toBe("moyen");
-    expect(vi.mocked(notify).mock.calls).toContainEqual(["chef", `Queued with no level, "API" takes the model router's medium level (Sonnet 5.5). Give add_tasks a level per task, its difficulty.`]);
+    expect(vi.mocked(notify).mock.calls).toContainEqual(["chef", `Queued with no level, "API" takes the model router's medium level (Sonnet 5.6). Give add_tasks a level per task, its difficulty.`]);
   });
 
   it("still needs a level on each sub-task of the plan, and names those without one", async () => {
@@ -798,8 +798,8 @@ it("starts an overnight mission by itself with the router on by default: the pla
   expect((await fleetTool("chef", "proposer_plan", { nom: "Night", tache: "T", sous_taches: [sub()] })).isError).toBe(true);
   expect((await fleetTool("chef", "proposer_plan", { nom: "Night", tache: "T", sous_taches: [sub("eleve")] })).isError).toBeUndefined();
   await vi.waitFor(() => expect(missionNow().state).toBe("en_cours"));
-  expect(missionNow().members.map((m) => [m.task, m.model])).toEqual([["Night work", "claude-opus-5-5"]]);
-  expect(vi.mocked(addTerminal).mock.calls[0][1]).toMatchObject({ model: "claude-opus-5-5", spawnedBy: "m1" });
+  expect(missionNow().members.map((m) => [m.task, m.model])).toEqual([["Night work", "claude-opus-5-6"]]);
+  expect(vi.mocked(addTerminal).mock.calls[0][1]).toMatchObject({ model: "claude-opus-5-6", spawnedBy: "m1" });
 });
 
 it("starts a queue's new agent on its level's model with the router on by default, no switch turned on", async () => {
@@ -807,8 +807,8 @@ it("starts a queue's new agent on its level's model with the router on by defaul
   await setup({ queue: [{ ...next, level: "eleve" }] });
   expect(missionNow().router).toBeUndefined();
   await pumpQueue("chef");
-  expect(created().map((m) => [m.task, m.model])).toEqual([["API", "claude-opus-5-5"]]);
-  expect(addTerminal).toHaveBeenCalledWith("w1", expect.objectContaining({ model: "claude-opus-5-5" }), expect.anything(), "f1", { reveal: false, source: "mission" });
+  expect(created().map((m) => [m.task, m.model])).toEqual([["API", "claude-opus-5-6"]]);
+  expect(addTerminal).toHaveBeenCalledWith("w1", expect.objectContaining({ model: "claude-opus-5-6" }), expect.anything(), "f1", { reveal: false, source: "mission" });
 });
 
 it("starts a queue's new agent on its CLI's own model once the Fleet's switch is set off, Settings' router on", async () => {
@@ -1009,7 +1009,7 @@ describe("Max agents caps the agents at work, not the team", () => {
   it("gives the router's model to a new agent", async () => {
     await setup({ frameId: "f1", router: true, queue: [{ ...next, level: "eleve" }], members: [member("batman", "Batman", { report: stuck })] });
     await afterReport("chef", "batman");
-    expect(created()[0].model).toBe("claude-opus-5-5");
+    expect(created()[0].model).toBe("claude-opus-5-6");
   });
 
   it("fills the seats a short plan leaves at the go-ahead: Max agents 2, one sub-task, three queued", async () => {
@@ -1588,7 +1588,7 @@ describe("a queued task's agent preset", () => {
   const preset = (name: string, extra: Partial<AgentPreset> = {}): AgentPreset => ({
     id: `id-${name.toLowerCase()}`, name, agent: "claude", model: null, effort: null, permission: null, skills: [], plugins: [], mcpServers: [], subagents: [], carriedMcpServers: [], instructions: "", ...extra,
   });
-  const FRONTEND = preset("Frontend", { model: "claude-sonnet-5-5", permission: "work" });
+  const FRONTEND = preset("Frontend", { model: "claude-sonnet-5-6", permission: "work" });
   const LEAN = preset("Lean");
   const planned = (p: AgentPreset) => ({ id: p.id, name: p.name });
   const extensions = { skillsOff: ["commit"], plugins: { "caveman@caveman": false } };
@@ -1614,8 +1614,8 @@ describe("a queued task's agent preset", () => {
     await setup({ router: true, queue: [{ ...next, level: "faible", preset: planned(FRONTEND) }] });
     await afterReport("chef", "batman");
     expect(opened().model).toBeUndefined();
-    expect(effectiveLaunch(opened(), FRONTEND)).toMatchObject({ model: "claude-sonnet-5-5", permission: "work" });
-    expect(created()[0].model).toBe("claude-sonnet-5-5");
+    expect(effectiveLaunch(opened(), FRONTEND)).toMatchObject({ model: "claude-sonnet-5-6", permission: "work" });
+    expect(created()[0].model).toBe("claude-sonnet-5-6");
   });
 
   it("runs the agent on its level's model when the preset sets none, under the mission's permission", async () => {

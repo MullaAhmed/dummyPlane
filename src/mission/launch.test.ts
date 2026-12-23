@@ -225,9 +225,9 @@ describe("the model router", () => {
     await setup({ router: true, plan: [{ ...plan[0], level: "eleve" }, { ...plan[1], level: "faible" }] });
     await launchMission("chef");
     expect(addTerminal).toHaveBeenCalledWith("w1", expect.objectContaining({ model: "claude-haiku-5-5", spawnedBy: "m1" }), expect.anything(), null, quiet);
-    expect(terminalOf(nodesStore.getState().nodes.batman)?.model).toBe("claude-opus-5-5");
-    expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ model: "claude-opus-5-5" }), "new");
-    expect(missionNow().members.map((m) => m.model)).toEqual(["claude-opus-5-5", "claude-haiku-5-5"]);
+    expect(terminalOf(nodesStore.getState().nodes.batman)?.model).toBe("claude-opus-5-6");
+    expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ model: "claude-opus-5-6" }), "new");
+    expect(missionNow().members.map((m) => m.model)).toEqual(["claude-opus-5-6", "claude-haiku-5-5"]);
     endMission("chef", "Fini.");
     expect(terminalOf(nodesStore.getState().nodes.batman)?.model).toBeUndefined();
     expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ cwd: "C:/code/proj", model: undefined }), "new");
@@ -245,10 +245,10 @@ describe("the model router", () => {
     await setup({ plan: [{ ...plan[0], level: "eleve" }, { ...plan[1], level: "faible" }] });
     nodesStore.getState().update("batman", { router: true });
     await launchMission("chef");
-    expect(terminalOf(nodesStore.getState().nodes.batman)?.model).toBe("claude-opus-5-5");
-    expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ model: "claude-opus-5-5" }), "new");
+    expect(terminalOf(nodesStore.getState().nodes.batman)?.model).toBe("claude-opus-5-6");
+    expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ model: "claude-opus-5-6" }), "new");
     expect(vi.mocked(addTerminal).mock.calls[0][1].model).toBeUndefined();
-    expect(missionNow().members.map((m) => m.model)).toEqual(["claude-opus-5-5", undefined]);
+    expect(missionNow().members.map((m) => m.model)).toEqual(["claude-opus-5-6", undefined]);
     // The switch is the agent's own: the mission leaves it on, and only the router's model goes back.
     endMission("chef", "Fini.");
     expect(terminalOf(nodesStore.getState().nodes.batman)).toMatchObject({ model: undefined, router: true });
@@ -256,37 +256,37 @@ describe("the model router", () => {
 
   it("keeps the model of a linked agent whose router is on when its sub-task names no level, and of one the router does not route", async () => {
     await setup();
-    nodesStore.getState().update("batman", { router: true, model: "claude-sonnet-5-5" });
+    nodesStore.getState().update("batman", { router: true, model: "claude-sonnet-5-6" });
     await launchMission("chef");
-    expect(terminalOf(nodesStore.getState().nodes.batman)?.model).toBe("claude-sonnet-5-5");
-    expect(missionNow().members[0].model).toBe("claude-sonnet-5-5");
+    expect(terminalOf(nodesStore.getState().nodes.batman)?.model).toBe("claude-sonnet-5-6");
+    expect(missionNow().members[0].model).toBe("claude-sonnet-5-6");
     expect(missionNow().members[0].keptModel).toBeUndefined();
     vi.mocked(relaunchTerminal).mockClear();
     nodesStore.getState().update("chef", { mission: { ...missionNow(), state: "plan", members: [] } });
     // Its switch unset, with Settings and the Fleet's off: not routed, so dummyPlane wipes nothing either.
     nodesStore.getState().update("batman", { router: undefined });
     await launchMission("chef");
-    expect(terminalOf(nodesStore.getState().nodes.batman)?.model).toBe("claude-sonnet-5-5");
-    expect(missionNow().members[0]).toMatchObject({ model: "claude-sonnet-5-5", keptModel: true });
+    expect(terminalOf(nodesStore.getState().nodes.batman)?.model).toBe("claude-sonnet-5-6");
+    expect(missionNow().members[0]).toMatchObject({ model: "claude-sonnet-5-6", keptModel: true });
   });
 
   it("gives a linked agent the router does not route its own model back after the mission, a new agent none", async () => {
     // Settings' router off, the switches unset: nobody is routed.
     await setup({ plan: [{ ...plan[0], level: "eleve" }, { ...plan[1], level: "faible" }] });
-    nodesStore.getState().update("batman", { model: "claude-opus-5-5" });
+    nodesStore.getState().update("batman", { model: "claude-opus-5-6" });
     await launchMission("chef");
-    expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ model: "claude-opus-5-5" }), "new");
+    expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ model: "claude-opus-5-6" }), "new");
     expect(vi.mocked(addTerminal).mock.calls[0][1].model).toBeUndefined();
     endMission("chef", "Fini.");
-    expect(terminalOf(nodesStore.getState().nodes.batman)?.model).toBe("claude-opus-5-5");
-    expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ cwd: "C:/code/proj", model: "claude-opus-5-5" }), "new");
+    expect(terminalOf(nodesStore.getState().nodes.batman)?.model).toBe("claude-opus-5-6");
+    expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ cwd: "C:/code/proj", model: "claude-opus-5-6" }), "new");
   });
 
   it("never lets an agent whose own router is off veto the Fleet's: the mission's router still starts it on its level", async () => {
     await setup({ router: true, plan: [{ ...plan[0], level: "moyen" }, { ...plan[1], level: "faible" }] });
-    nodesStore.getState().update("batman", { router: undefined, model: "claude-opus-5-5" });
+    nodesStore.getState().update("batman", { router: undefined, model: "claude-opus-5-6" });
     await launchMission("chef");
-    expect(terminalOf(nodesStore.getState().nodes.batman)?.model).toBe("claude-sonnet-5-5");
+    expect(terminalOf(nodesStore.getState().nodes.batman)?.model).toBe("claude-sonnet-5-6");
   });
 
   it("leaves the models alone without the router", async () => {
@@ -299,13 +299,13 @@ describe("the model router", () => {
 
   it("keeps a linked agent's own model through its sub-task and after it when its own switch is off, the mission's on", async () => {
     await setup({ router: true, plan: [{ ...plan[0], level: "faible" }, { ...plan[1], level: "faible" }] });
-    nodesStore.getState().update("batman", { router: false, model: "claude-opus-5-5" });
+    nodesStore.getState().update("batman", { router: false, model: "claude-opus-5-6" });
     await launchMission("chef");
-    expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ model: "claude-opus-5-5" }), "new");
-    expect(missionNow().members.map((m) => m.model)).toEqual(["claude-opus-5-5", "claude-haiku-5-5"]);
+    expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ model: "claude-opus-5-6" }), "new");
+    expect(missionNow().members.map((m) => m.model)).toEqual(["claude-opus-5-6", "claude-haiku-5-5"]);
     endMission("chef", "Fini.");
-    expect(terminalOf(nodesStore.getState().nodes.batman)).toMatchObject({ model: "claude-opus-5-5", router: false });
-    expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ cwd: "C:/code/proj", model: "claude-opus-5-5" }), "new");
+    expect(terminalOf(nodesStore.getState().nodes.batman)).toMatchObject({ model: "claude-opus-5-6", router: false });
+    expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ cwd: "C:/code/proj", model: "claude-opus-5-6" }), "new");
   });
 
   it("follows Settings' router while the Fleet's switch is unset: levels are needed, and the team takes their models", async () => {
@@ -316,7 +316,7 @@ describe("the model router", () => {
     expect(missionNow()).toMatchObject({ state: "plan", error: expect.stringContaining("level") });
     await setup({ plan: [{ ...plan[0], level: "eleve" }, { ...plan[1], level: "faible" }] });
     await launchMission("chef");
-    expect(missionNow().members.map((m) => m.model)).toEqual(["claude-opus-5-5", "claude-haiku-5-5"]);
+    expect(missionNow().members.map((m) => m.model)).toEqual(["claude-opus-5-6", "claude-haiku-5-5"]);
   });
 
   it("starts no agent on a level's model once the Fleet's switch is set off, Settings' router on", async () => {
@@ -1923,8 +1923,8 @@ it("gives a reassigned new agent the model of the sub-task's level when the rout
   canvasStore.setState({ frames: [{ id: "f1", x: 0, y: 0, width: 800, height: 500, name: "Mission Auth", group: { role: "general", pantheon: "egyptian" }, memberIds: ["batman"] }] });
   const result = await reassignTask("chef", "batman", "nouveau");
   expect(typeof result).toBe("object");
-  expect(addTerminal).toHaveBeenCalledWith("w1", expect.objectContaining({ model: "claude-opus-5-5" }), expect.anything(), "f1", quiet);
-  expect(missionNow().members[missionNow().members.length - 1]?.model).toBe("claude-opus-5-5");
+  expect(addTerminal).toHaveBeenCalledWith("w1", expect.objectContaining({ model: "claude-opus-5-6" }), expect.anything(), "f1", quiet);
+  expect(missionNow().members[missionNow().members.length - 1]?.model).toBe("claude-opus-5-6");
 });
 
 describe("the repository a mission branches from", () => {
@@ -2317,7 +2317,7 @@ describe("a sub-task's agent preset", () => {
     instructions: "",
     ...extra,
   });
-  const FRONTEND = preset("Frontend", { model: "claude-sonnet-5-5", permission: "work", skills: ["impeccable"] });
+  const FRONTEND = preset("Frontend", { model: "claude-sonnet-5-6", permission: "work", skills: ["impeccable"] });
   const LEAN = preset("Lean", { permission: "work" });
   const planned = (p: AgentPreset) => ({ id: p.id, name: p.name });
   const extensions = { skillsOff: ["commit"], plugins: { "caveman@caveman": false } };
@@ -2423,8 +2423,8 @@ describe("a sub-task's agent preset", () => {
       await launchMission("chef");
       expect(opened().model).toBeUndefined();
       expect(presetApplies(opened())).toBe(true);
-      expect(effectiveLaunch(opened(), FRONTEND).model).toBe("claude-sonnet-5-5");
-      expect(missionNow().members.map((m) => m.model)).toEqual(["claude-opus-5-5", "claude-sonnet-5-5"]);
+      expect(effectiveLaunch(opened(), FRONTEND).model).toBe("claude-sonnet-5-6");
+      expect(missionNow().members.map((m) => m.model)).toEqual(["claude-opus-5-6", "claude-sonnet-5-6"]);
     });
 
     it("over its level's with Settings' router on, the Fleet's own switch unset", async () => {
@@ -2432,8 +2432,8 @@ describe("a sub-task's agent preset", () => {
       await setup({ plan: levels(FRONTEND) });
       await launchMission("chef");
       expect(opened().model).toBeUndefined();
-      expect(effectiveLaunch(opened(), FRONTEND).model).toBe("claude-sonnet-5-5");
-      expect(missionNow().members[1].model).toBe("claude-sonnet-5-5");
+      expect(effectiveLaunch(opened(), FRONTEND).model).toBe("claude-sonnet-5-6");
+      expect(missionNow().members[1].model).toBe("claude-sonnet-5-6");
     });
 
     it("by its level when the preset sets none", async () => {
@@ -2449,8 +2449,8 @@ describe("a sub-task's agent preset", () => {
       await setup({ plan: named(FRONTEND) });
       await launchMission("chef");
       expect(opened().model).toBeUndefined();
-      expect(effectiveLaunch(opened(), FRONTEND).model).toBe("claude-sonnet-5-5");
-      expect(missionNow().members[1].model).toBe("claude-sonnet-5-5");
+      expect(effectiveLaunch(opened(), FRONTEND).model).toBe("claude-sonnet-5-6");
+      expect(missionNow().members[1].model).toBe("claude-sonnet-5-6");
     });
   });
 
@@ -2516,7 +2516,7 @@ describe("a sub-task's agent preset", () => {
       expect(opened()).toMatchObject({ presetId: FRONTEND.id, spawnedBy: "m1", task: "Login" });
       expect(opened()).not.toHaveProperty("extensions");
       expect(opened().model).toBeUndefined();
-      expect(missionNow().members.find((m) => m.nodeId === "n9")?.model).toBe("claude-sonnet-5-5");
+      expect(missionNow().members.find((m) => m.nodeId === "n9")?.model).toBe("claude-sonnet-5-6");
     });
 
     it("tells the mission's runner when the preset was deleted since the plan, and starts the agent without it", async () => {

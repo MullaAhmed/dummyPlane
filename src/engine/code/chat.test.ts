@@ -21,7 +21,7 @@ vi.mock("../link", () => ({
   },
 }));
 
-const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: "claude-sonnet-5-5" } } as unknown as TerminalPayload;
+const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: "claude-sonnet-5-6" } } as unknown as TerminalPayload;
 const link = (number: number) => ({ host: "github.com", repository: "example-org/example-project", number, url: `https://github.com/example-org/example-project/pull/${number}`, source: "manual", linkedAt: "", snapshot: null, stack: null });
 const checkpoint = (id: string, appRunOrdinal: number | null, ordinalWithinScope: number) => ({ id, scopeId: "scope:name:root", runId: appRunOrdinal ? `run-${appRunOrdinal}` : null, appRunOrdinal, ordinalWithinScope, status: "ready", files: [] });
 const asked = (run: number) => ({ type: "user_message", runId: `run-${run}`, messageId: `ask-${run}`, inputIntent: "turn_start" });

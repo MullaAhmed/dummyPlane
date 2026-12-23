@@ -275,7 +275,7 @@ describe("the list", () => {
     it("names the model when the preset names one, then each kind it loads, a fact never broken inside", async () => {
       seed([
         preset("a", "Alpha", {
-          model: "claude-opus-5-5",
+          model: "claude-opus-5-6",
           skills: Array.from({ length: 11 }, (_, i) => `skill${i}`),
           plugins: ["a@m", "b@m", "c@m", "d@m"],
           mcpServers: ["one"],
@@ -284,7 +284,7 @@ describe("the list", () => {
         }),
       ]);
       await show();
-      const facts = [modelLabel("claude-opus-5-5"), "11 skills", "4 plugins", "2 MCP servers", "1 subagent"].map(NBSP).join(" · ");
+      const facts = [modelLabel("claude-opus-5-6"), "11 skills", "4 plugins", "2 MCP servers", "1 subagent"].map(NBSP).join(" · ");
       expect(summaryOf("Alpha")).toBe(facts);
       // The words of a fact are held by no-break spaces: a narrow row wraps between facts.
       expect(summaryOf("Alpha")).toContain("11\u00a0skills");
@@ -1447,7 +1447,7 @@ describe("how it launches", () => {
   const kitBlocks = () => [...host.querySelectorAll<HTMLElement>("[data-preset-kit] [data-kit]")].map((block) => block.dataset.kit);
 
   it("offers every CLI that takes a part of one, and Claude's page stays as it was", async () => {
-    seed([preset("a", "Alpha", { model: "claude-opus-5-5", effort: "high" })]);
+    seed([preset("a", "Alpha", { model: "claude-opus-5-6", effort: "high" })]);
     await show();
     expect(await optionsOf("Runs on")).toEqual(["Claude", "Codex", "Gemini", "Grok Build"]);
     expect(host.querySelector('[data-preset-agent="claude"]')).not.toBeNull();
@@ -1474,7 +1474,7 @@ describe("how it launches", () => {
   });
 
   it("changes the CLI of a preset, clearing the model and the effort that were the old one's", async () => {
-    seed([preset("a", "Alpha", { model: "claude-opus-5-5", effort: "high", permission: "edits", skills: ["pdf"], instructions: "Be brief." })]);
+    seed([preset("a", "Alpha", { model: "claude-opus-5-6", effort: "high", permission: "edits", skills: ["pdf"], instructions: "Be brief." })]);
     await show();
     await pick("Runs on", "Codex");
     await vi.waitFor(() => expect(stored("a")).toMatchObject({ agent: "codex", model: null, effort: null, permission: "edits", skills: ["pdf"], instructions: "Be brief." }));
@@ -1568,8 +1568,8 @@ describe("how it launches", () => {
   it("saves the model chosen, the effort and the permission, each as it is picked", async () => {
     seed([preset("a", "Alpha")]);
     await show();
-    await pick("Model", modelLabel("claude-opus-5-5"));
-    await vi.waitFor(() => expect(stored("a").model).toBe("claude-opus-5-5"));
+    await pick("Model", modelLabel("claude-opus-5-6"));
+    await vi.waitFor(() => expect(stored("a").model).toBe("claude-opus-5-6"));
     await pick("Permissions", "Edit and run");
     await vi.waitFor(() => expect(stored("a").permission).toBe("work"));
     await pick("Permissions", "The agent's settings");
@@ -1636,7 +1636,7 @@ describe("the New preset dialog", () => {
   const fixer: AgentPresetTemplate = {
     id: "fixer",
     description: () => "Fixes one bug, test first",
-    preset: { name: "Fixer", model: "claude-opus-5-5", effort: "high", skills: ["tdd"], plugins: ["linear@market"], subagents: ["checker"], instructions: "Write the failing test first" },
+    preset: { name: "Fixer", model: "claude-opus-5-6", effort: "high", skills: ["tdd"], plugins: ["linear@market"], subagents: ["checker"], instructions: "Write the failing test first" },
   };
   const npxMissing: PresetMissing[] = [{ kind: "mcpServer", name: "playwright", reason: "commandNotFound", detail: "npx" }];
 
@@ -1865,7 +1865,7 @@ describe("the New preset dialog", () => {
       expect(preview().dataset.templatePreview).toBe("fixer");
       expect(text).toContain("Fixer");
       expect(text).toContain("Fixes one bug, test first");
-      expect(text).toContain(`Model: ${modelLabel("claude-opus-5-5")}`);
+      expect(text).toContain(`Model: ${modelLabel("claude-opus-5-6")}`);
       expect(text).toContain("Effort: High");
       // The kit by name, kind by kind, a plugin without its marketplace.
       const chip = (name: string) => [...preview().querySelectorAll("li")].some((li) => li.textContent === name);
@@ -2015,7 +2015,7 @@ describe("the New preset dialog", () => {
       await choose("fixer");
       await act(async () => void option("fixer").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true })));
       await vi.waitFor(() => expect(names()).toEqual(["Alpha", "Fixer"]));
-      expect(saved().presets[1]).toMatchObject({ model: "claude-opus-5-5", effort: "high", skills: ["tdd"], plugins: ["linear@market"], subagents: ["checker"] });
+      expect(saved().presets[1]).toMatchObject({ model: "claude-opus-5-6", effort: "high", skills: ["tdd"], plugins: ["linear@market"], subagents: ["checker"] });
     });
 
     it("adds nothing on Cancel, and nothing on Escape", async () => {

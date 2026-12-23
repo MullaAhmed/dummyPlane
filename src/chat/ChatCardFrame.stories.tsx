@@ -26,8 +26,8 @@ const ENTRIES: ChatEntry[] = [
   { kind: "notice", id: "n2", type: "system_notice", text: "MCP server plugin:example-docs:docs needs a sign-in", status: "completed", ...at(1, 3) },
 ];
 
-const terminal: AgentSeed = { id: TERMINAL, name: "Hulk", state: "ready", minutes: 0, ramGb: 0.17, payload: { title: "Sign-in rework", model: "claude-opus-5-5", sessionId: "00000000-0000-4000-8000-000000000001" } };
-const chat: AgentSeed = { id: CHAT, name: "Superman", state: "ready", minutes: 0, payload: { title: "Superman", engine: { threadId: "thread-superman", model: "claude-opus-5-5" } } };
+const terminal: AgentSeed = { id: TERMINAL, name: "Hulk", state: "ready", minutes: 0, ramGb: 0.17, payload: { title: "Sign-in rework", model: "claude-opus-5-6", sessionId: "00000000-0000-4000-8000-000000000001" } };
+const chat: AgentSeed = { id: CHAT, name: "Superman", state: "ready", minutes: 0, payload: { title: "Superman", engine: { threadId: "thread-superman", model: "claude-opus-5-6" } } };
 
 const fixtures = () =>
   withFixtures({

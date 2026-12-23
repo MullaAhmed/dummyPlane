@@ -511,7 +511,7 @@ describe("a preset's model and the model router", () => {
     repoHas([LEAN]);
     const result = await spawn({ preset: "Lean" });
     expect(result.isError).toBeUndefined();
-    expect(opened().engine?.model ?? opened().model).toBe("claude-sonnet-5-5");
+    expect(opened().engine?.model ?? opened().model).toBe("claude-sonnet-5-6");
   });
 });
 

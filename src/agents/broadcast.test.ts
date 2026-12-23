@@ -63,7 +63,7 @@ async function chat(id: string, state: "running" | "stopped", activity?: Activit
   await nodesStore.getState().create(id, {
     workspaceId: "w1",
     kind: "terminal",
-    payload: { title: id, name: id[0].toUpperCase() + id.slice(1), agent: "claude", cwd: "C:/code", shell: "default", command: "", engine: { threadId: `t-${id}`, model: "claude-sonnet-5-5" } },
+    payload: { title: id, name: id[0].toUpperCase() + id.slice(1), agent: "claude", cwd: "C:/code", shell: "default", command: "", engine: { threadId: `t-${id}`, model: "claude-sonnet-5-6" } },
   });
   terminalStatusStore.getState().set(id, { state });
   if (activity) agentActivityStore.getState().apply({ nodeId: id, activity, since: 0 });

@@ -12,7 +12,7 @@ describe("what Claude's settings give a launch that names none", () => {
         ? {
             model: " opus ",
             effort: "high",
-            modelEfforts: { "claude-opus-5-5": "xhigh", "claude-haiku-5-5": 3, "claude-fable-5-2": " " },
+            modelEfforts: { "claude-opus-5-6": "xhigh", "claude-haiku-5-5": 3, "claude-fable-5-2": " " },
             outputStyle: "Concise",
             outputStyles: [
               { name: "Pirate Talk", description: "Answers like a pirate", source: "project" },
@@ -31,7 +31,7 @@ describe("what Claude's settings give a launch that names none", () => {
     expect(await claudeLaunchDefaults("D:/work/api")).toEqual({
       model: "opus",
       effort: "high",
-      modelEfforts: { "claude-opus-5-5": "xhigh" },
+      modelEfforts: { "claude-opus-5-6": "xhigh" },
       outputStyle: "Concise",
       outputStyles: [
         { name: "Pirate Talk", description: "Answers like a pirate", source: "project" },

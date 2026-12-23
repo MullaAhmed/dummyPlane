@@ -29,7 +29,7 @@ const chat = (patch: Partial<TerminalPayload> = {}): TerminalPayload => ({
   cwd: "D:/repo",
   shell: "default",
   command: "",
-  engine: { threadId: "thread-superman", model: "claude-opus-5-5", mode: "asks" },
+  engine: { threadId: "thread-superman", model: "claude-opus-5-6", mode: "asks" },
   ...patch,
 });
 
@@ -68,7 +68,7 @@ afterEach(async () => {
 describe("a chat's Edit panel: what it runs with is the engine's", () => {
   it("shows its model, its effort and its permissions as the chat's, and nothing of a process", async () => {
     await open(chat());
-    expect(select("Model")!.textContent).toContain("Opus 5.5");
+    expect(select("Model")!.textContent).toContain("Opus 5.6");
     expect(select("Permissions")!.textContent).toContain("Ask first");
     expect(text()).toContain("Asks before each edit and command");
     expect(text()).toContain("A chat stays in the folder it started in");
@@ -81,15 +81,15 @@ describe("a chat's Edit panel: what it runs with is the engine's", () => {
 
   it("changes its model and its permissions in the engine, as its own pickers do", async () => {
     await open(chat());
-    await choose("Model", "Sonnet 5.5");
-    expect(setChatModel).toHaveBeenCalledWith("superman", "claude-sonnet-5-5");
+    await choose("Model", "Sonnet 5.6");
+    expect(setChatModel).toHaveBeenCalledWith("superman", "claude-sonnet-5-6");
     await choose("Permissions", "Auto");
     expect(setChatMode).toHaveBeenCalledWith("superman", "auto");
     expect(setChatEffort).not.toHaveBeenCalled();
   });
 
   it("says a looser mode picked while it works waits for its next turn", async () => {
-    await open(chat({ engine: { threadId: "thread-superman", model: "claude-opus-5-5", mode: "asks", next: "auto", launched: true } }));
+    await open(chat({ engine: { threadId: "thread-superman", model: "claude-opus-5-6", mode: "asks", next: "auto", launched: true } }));
     expect(text()).toContain("then Auto from its next turn");
   });
 

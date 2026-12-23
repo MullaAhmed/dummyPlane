@@ -466,7 +466,7 @@ it("turns a shell that reattaches with an agent running in it into that agent's 
 });
 
 describe("a Claude terminal with an agent preset", () => {
-  const SAVED = { id: "a1", name: "Frontend", agent: "claude", model: "claude-opus-5-5", effort: "high", skills: ["pdf"], mcpServers: ["github"], instructions: "Be brief." };
+  const SAVED = { id: "a1", name: "Frontend", agent: "claude", model: "claude-opus-5-6", effort: "high", skills: ["pdf"], mcpServers: ["github"], instructions: "Be brief." };
   const claudeWithPreset = (presetId = "a1"): TerminalPayload => ({ ...payload, agent: "claude", sessionId: "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10", presetId });
   let answers: { saved: unknown; missing: unknown; readFails: boolean; missingFails: boolean };
 
@@ -500,7 +500,7 @@ describe("a Claude terminal with an agent preset", () => {
   it("sends its project's preset to the spawn, its model under the terminal's own, and keeps the launch's key with the node", async () => {
     await start(claudeWithPreset());
     expect(spawned().claude).toMatchObject({
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       effort: "high",
       preset: { id: "a1", skills: ["pdf"], plugins: [], mcpServers: ["github"], subagents: [], carriedMcpServers: [], instructions: "Be brief." },
     });
@@ -576,7 +576,7 @@ describe("a Claude terminal with an agent preset", () => {
 
   it("reads the preset as it stands at each launch: an edit between two restarts reaches the second", async () => {
     await start(claudeWithPreset());
-    expect(spawned().claude).toMatchObject({ model: "claude-opus-5-5" });
+    expect(spawned().claude).toMatchObject({ model: "claude-opus-5-6" });
     const before = sessionOf(nodesStore.getState().nodes.pc)?.launched?.preset;
     await agentPresetsStore.getState().update("p1", "a1", { model: "claude-haiku-5-5" });
     calls.length = 0;

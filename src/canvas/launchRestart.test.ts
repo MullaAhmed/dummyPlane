@@ -70,7 +70,7 @@ const edit = (patch: Partial<TerminalPayload>, by: "row" | "list" = "row", id = 
 const reported = (patch: Partial<SessionUsage> = {}): SessionUsage => ({
   sessionId: "s1",
   nodeId: "t1",
-  model: { id: "claude-sonnet-5-5", name: "Sonnet 5.5" },
+  model: { id: "claude-sonnet-5-6", name: "Sonnet 5.6" },
   effort: null,
   folder: null,
   costUsd: 0,
@@ -195,7 +195,7 @@ it("does not stop the session its own restart just started: the next change wait
   expect(restartTerminal).toHaveBeenCalledTimes(1);
   restarted();
   vi.advanceTimersByTime(8000);
-  edit({ model: "claude-opus-5-5" });
+  edit({ model: "claude-opus-5-6" });
   vi.advanceTimersByTime(QUIET_MS);
   expect(restartTerminal).toHaveBeenCalledTimes(1);
   // Back to the model it runs on before it has started: nothing left to restart for.
@@ -648,7 +648,7 @@ it("leaves a stopped terminal's start, and one that has a record, as they are", 
   keepStartedLaunch("t1", payload);
   expect(payloadOf().launched).toBeUndefined();
   terminalStatusStore.getState().set("t1", { state: "running" });
-  const earlier = { ...launchSettingsOf(payload), model: "claude-opus-5-5" };
+  const earlier = { ...launchSettingsOf(payload), model: "claude-opus-5-6" };
   updateSession("t1", { launched: earlier });
   keepStartedLaunch("t1", payloadOf());
   expect(payloadOf().launched).toBe(earlier);

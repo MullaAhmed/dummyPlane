@@ -29,7 +29,7 @@ const SHOWN: ChatShown = {
   errors: [],
   draft: "Now add a test for it",
   files: [],
-  model: "claude-sonnet-5-5",
+  model: "claude-sonnet-5-6",
   mode: "auto",
   threadMode: "auto",
 };

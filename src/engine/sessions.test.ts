@@ -156,7 +156,7 @@ describe("the gate of an imported thread", () => {
     failSwitchTimes(1);
     vi.useFakeTimers();
     try {
-      const gated = gateThread(connection, THREAD, { kitNode: "n1", shape: { role: "manager" }, cwd: "C:/code/example-project", mode: "edits", model: "claude-opus-5-5", effort: "high", choices: { extras: { skills: ["review"] } }, title: "Bruce" });
+      const gated = gateThread(connection, THREAD, { kitNode: "n1", shape: { role: "manager" }, cwd: "C:/code/example-project", mode: "edits", model: "claude-opus-5-6", effort: "high", choices: { extras: { skills: ["review"] } }, title: "Bruce" });
       await vi.runAllTimersAsync();
       expect(await gated).toBe("dp-kit");
     } finally {
@@ -165,7 +165,7 @@ describe("the gate of an imported thread", () => {
     expect(chatKit).toHaveBeenCalledWith(connection, "n1", "C:/code/example-project", { role: "manager" }, { extras: { skills: ["review"] } });
     expect(commands.map((c) => c.type)).toEqual(["thread.runtime-mode.set", "thread.interaction-mode.set", "provider.switch", "provider.switch", "thread.metadata.update"]);
     expect(commands[0]).toMatchObject({ threadId: THREAD, runtimeMode: "auto-accept-edits" });
-    expect(commands[2]).toMatchObject({ modelSelection: { instanceId: "dp-kit", model: "claude-opus-5-5", options: [{ id: "effort", value: "high" }] } });
+    expect(commands[2]).toMatchObject({ modelSelection: { instanceId: "dp-kit", model: "claude-opus-5-6", options: [{ id: "effort", value: "high" }] } });
     expect(commands[4]).toMatchObject({ title: "Bruce" });
   });
 

@@ -12,13 +12,13 @@ import { AgentViewSwitch } from "./AgentViewSwitch";
 import { TerminalHeader } from "./TerminalHeader";
 
 /** A chat: the engine holds its conversation. */
-const CHAT: Partial<TerminalPayload> = { title: "Sign-in rework", engine: { threadId: "thread-quill", model: "claude-sonnet-5-5", launched: true } };
+const CHAT: Partial<TerminalPayload> = { title: "Sign-in rework", engine: { threadId: "thread-quill", model: "claude-sonnet-5-6", launched: true } };
 /** A chat in terminal view: its engine side aside, its CLI on the same session. */
 const ASIDE: Partial<TerminalPayload> = {
   title: "Sign-in rework",
   sessionId: "s-quill",
   underChat: true,
-  chatAside: { threadId: "thread-quill", model: "claude-sonnet-5-5", launched: true, sessionId: "s-quill", asideAt: "2026-12-22T14:00:00.000Z" },
+  chatAside: { threadId: "thread-quill", model: "claude-sonnet-5-6", launched: true, sessionId: "s-quill", asideAt: "2026-12-22T14:00:00.000Z" },
 };
 
 const seed = (id: string, state: AgentSeed["state"], payload: Partial<TerminalPayload>): AgentSeed => ({ id, name: "Quill", state, ramGb: 1.2, payload });

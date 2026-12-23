@@ -74,7 +74,7 @@ beforeEach(() => {
 
 describe("Continue as chat", () => {
   it("stops the terminal, imports its session, gates the thread, then turns the same node into its chat", async () => {
-    await addBruce({ permission: "edits", model: "claude-opus-5-5", effort: "high", remoteControl: false });
+    await addBruce({ permission: "edits", model: "claude-opus-5-6", effort: "high", remoteControl: false });
     vi.mocked(importSession).mockImplementationOnce(async () => {
       // Nothing may start it again meanwhile, nor hand it a line.
       expect(isCarrying("bruce")).toBe(true);
@@ -90,13 +90,13 @@ describe("Continue as chat", () => {
       shape: { noPush: true },
       cwd: "C:/code/example-project",
       mode: "edits",
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       effort: "high",
       choices: { extras: { skills: ["review"] } },
       title: "Bruce",
     });
     expect(releaseTerminal).toHaveBeenCalledWith("bruce");
-    expect(payload()).toMatchObject({ name: "Bruce", engine: { threadId: THREAD, model: "claude-opus-5-5", mode: "edits", effort: "high", instance: "dp-kit", launched: true } });
+    expect(payload()).toMatchObject({ name: "Bruce", engine: { threadId: THREAD, model: "claude-opus-5-6", mode: "edits", effort: "high", instance: "dp-kit", launched: true } });
     for (const key of ["sessionId", "permission", "model", "effort", "remoteControl"]) expect(payload()[key as keyof TerminalPayload]).toBeUndefined();
     expect(openChat).toHaveBeenCalledWith("bruce", payload());
     // What the import brought besides is held back; the chat's own thread never.
@@ -268,7 +268,7 @@ describe("what cannot go on as a chat, and why", () => {
 });
 
 describe("Chat view, for a chat in terminal view", () => {
-  const aside = { threadId: "thread-bruce", model: "claude-opus-5-5", mode: "plan" as const, instance: "dp-kit", launched: true as const, sessionId: "s-bruce", asideAt: "2026-12-22T14:01:00.000Z" };
+  const aside = { threadId: "thread-bruce", model: "claude-opus-5-6", mode: "plan" as const, instance: "dp-kit", launched: true as const, sessionId: "s-bruce", asideAt: "2026-12-22T14:01:00.000Z" };
   const inTerminal = (extra: Partial<TerminalPayload> = {}) => ({ permission: "ask" as const, underChat: true as const, chatAside: aside, ...extra });
 
   it("stops its CLI, gives the thread its saved mode back, and turns the node into its chat again, with one row for its visit, no import", async () => {
@@ -284,7 +284,7 @@ describe("Chat view, for a chat in terminal view", () => {
     expect(releaseTerminal).toHaveBeenCalledWith("bruce");
     expect(payload().engine).toEqual({
       threadId: "thread-bruce",
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       mode: "plan",
       instance: "dp-kit",
       launched: true,

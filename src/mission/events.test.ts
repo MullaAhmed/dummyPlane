@@ -542,7 +542,7 @@ describe("a chat run by the engine", () => {
     await nodesStore.getState().create("jarvis", {
       workspaceId: "w1",
       kind: "terminal",
-      payload: { title: "Jarvis", name: "Jarvis", agent: "claude", cwd: "C:/code", shell: "default", command: "", engine: { threadId: "t-jarvis", model: "claude-sonnet-5-5" } },
+      payload: { title: "Jarvis", name: "Jarvis", agent: "claude", cwd: "C:/code", shell: "default", command: "", engine: { threadId: "t-jarvis", model: "claude-sonnet-5-6" } },
     });
   });
   beforeEach(() => {

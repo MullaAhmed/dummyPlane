@@ -75,7 +75,7 @@ vi.mock("@/engine/together/lines", () => ({ chatLine: vi.fn(() => Promise.resolv
 vi.mock("@/engine/launchChat", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/engine/launchChat")>()),
   accountsKnown: vi.fn(() => Promise.resolve()),
-  launchModel: vi.fn(() => Promise.resolve("claude-sonnet-5-5")),
+  launchModel: vi.fn(() => Promise.resolve("claude-sonnet-5-6")),
 }));
 vi.mock("@/agents/groups", () => ({ launchGroup: vi.fn(), closeGroup: vi.fn(), closeStoredGroup: vi.fn(), showGroups: vi.fn() }));
 vi.mock("@/fleet/fleets", () => ({ linkFleet: vi.fn() }));
@@ -111,7 +111,7 @@ vi.mock("./manager", async (importOriginal) => {
 const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code/example-project", shell: "default", command: "", sessionId: "s0", role: "orchestrator" };
 const terminal = (name: string, extra: Partial<TerminalPayload> = {}): TerminalPayload => ({ ...session, role: undefined, name, sessionId: `s-${name}`, ...extra });
 const chat = (name: string, engine: Partial<EngineChat> = {}, extra: Partial<TerminalPayload> = {}): TerminalPayload =>
-  asMissionChat(terminal(name, extra), engine.model ?? "claude-opus-5-5", engine.mode ?? "auto");
+  asMissionChat(terminal(name, extra), engine.model ?? "claude-opus-5-6", engine.mode ?? "auto");
 const tree = (slug: string): Worktree => ({ slug, branch: `dummyplane/${slug}`, path: `C:/code/example-project.worktrees/${slug}` });
 const member = (nodeId: string, name: string, extra: Partial<Member> = {}): Member => ({
   nodeId, name, task: "Login", budgetMin: 20, linked: false, branch: `dummyplane/auth-${nodeId}`, worktree: `C:/w/${nodeId}`, sentAt: 1, ...extra,
@@ -167,7 +167,7 @@ describe("a mission's new Claude agent", () => {
     await fleet({ state: "plan", plan, ...(permission ? { permission } : {}) });
     await launchMission("chef");
     const p = vi.mocked(addTerminal).mock.calls[0][1];
-    expect(p.engine).toMatchObject({ model: "claude-sonnet-5-5", mode });
+    expect(p.engine).toMatchObject({ model: "claude-sonnet-5-6", mode });
     expect(p.permission).toBe(permission);
     expect(p).not.toHaveProperty("sessionId");
     expect(p).not.toHaveProperty("model");
@@ -310,7 +310,7 @@ describe("a linked chat", () => {
     expect(closeChat).toHaveBeenCalledWith("new");
     expect(relaunchTerminal).not.toHaveBeenCalled();
     const after = payload("new");
-    expect(after).toMatchObject({ cwd: "C:/w/aquaman", permission: "work", addDirs: ["D:/scratch"], engine: { model: "claude-opus-5-5", mode: "auto" } });
+    expect(after).toMatchObject({ cwd: "C:/w/aquaman", permission: "work", addDirs: ["D:/scratch"], engine: { model: "claude-opus-5-6", mode: "auto" } });
     expect(after.engine!.threadId).not.toBe(before);
     expect(after.engine!.launched).toBeUndefined();
     expect(openChat).toHaveBeenCalledWith("new", after);
@@ -323,11 +323,11 @@ describe("a linked chat", () => {
   });
 
   it("goes back to its own model and mode at the mission's end", async () => {
-    await fleet({ permission: "work", members: [member("new", "Aquaman", { linked: true, ownChat: { model: "claude-opus-5-5", mode: "asks" } })] });
+    await fleet({ permission: "work", members: [member("new", "Aquaman", { linked: true, ownChat: { model: "claude-opus-5-6", mode: "asks" } })] });
     await node("new", { ...chat("Aquaman", { model: "claude-haiku-5-5", mode: "auto" }), permission: "work" });
     endMission("chef", "Done.");
     await vi.waitFor(() => expect(openChat).toHaveBeenCalled());
-    expect(payload("new")).toMatchObject({ cwd: "C:/code/example-project", engine: { model: "claude-opus-5-5", mode: "asks" } });
+    expect(payload("new")).toMatchObject({ cwd: "C:/code/example-project", engine: { model: "claude-opus-5-6", mode: "asks" } });
     expect(payload("new").permission).toBeUndefined();
   });
 
@@ -361,20 +361,20 @@ describe("the Manager", () => {
   const mission = { state: "plan", members: [], maxAgents: 2, name: "Auth", permission: "work" } as unknown as Mission;
 
   it("is a chat with a Manager's role, its Fleet and the night's permission, on the Fleet's model", async () => {
-    await fleet({ state: "plan" }, { model: "claude-opus-5-5", effort: "high" });
+    await fleet({ state: "plan" }, { model: "claude-opus-5-6", effort: "high" });
     const p = (await managerChat("chef", mission, "claude", "Manager"))!;
-    expect(p).toMatchObject({ role: "manager", fleet: "chef", permission: "work", engine: { model: "claude-opus-5-5", mode: "auto", effort: "high" } });
+    expect(p).toMatchObject({ role: "manager", fleet: "chef", permission: "work", engine: { model: "claude-opus-5-6", mode: "auto", effort: "high" } });
     expect(p).not.toHaveProperty("sessionId");
     expect(p).not.toHaveProperty("model");
   });
 
   it("takes the person's model when the Fleet runs another CLI's, stays a terminal on another CLI, and is a chat of the Fleet's account", async () => {
     await fleet({ state: "plan" }, { agent: "codex", model: "gpt-x" });
-    expect((await managerChat("chef", mission, "claude", "Manager"))!.engine).toMatchObject({ model: "claude-sonnet-5-5" });
+    expect((await managerChat("chef", mission, "claude", "Manager"))!.engine).toMatchObject({ model: "claude-sonnet-5-6" });
     expect((await managerChat("chef", mission, "codex", "Manager"))!.engine).toBeUndefined();
     nodesStore.setState({ nodes: {} });
     await fleet({ state: "plan" }, { accountId: "work" });
-    expect(await managerChat("chef", mission, "claude", "Manager")).toMatchObject({ accountId: "work", engine: { model: "claude-sonnet-5-5" } });
+    expect(await managerChat("chef", mission, "claude", "Manager")).toMatchObject({ accountId: "work", engine: { model: "claude-sonnet-5-6" } });
   });
 
   it("modes follow the mission's permission", () => {
@@ -385,10 +385,10 @@ describe("the Manager", () => {
 describe("a chat Manager kept with its mission", () => {
   it("keeps its thread, not the mode it waits to change to, for a re-open on that conversation; a terminal Manager its session", async () => {
     await fleet({ manager: "m1" });
-    await node("m1", { ...chat("Manager"), role: "manager", fleet: "chef", engine: { threadId: "t-m", model: "claude-opus-5-5", mode: "auto", next: "asks", launched: true } });
+    await node("m1", { ...chat("Manager"), role: "manager", fleet: "chef", engine: { threadId: "t-m", model: "claude-opus-5-6", mode: "auto", next: "asks", launched: true } });
     const stop = installMissionRestore([]);
     try {
-      expect(missionNow().managerSession).toEqual({ nodeId: "m1", agent: "claude", name: "Manager", chat: { threadId: "t-m", model: "claude-opus-5-5", mode: "auto", launched: true } });
+      expect(missionNow().managerSession).toEqual({ nodeId: "m1", agent: "claude", name: "Manager", chat: { threadId: "t-m", model: "claude-opus-5-6", mode: "auto", launched: true } });
       nodesStore.getState().update("m1", { engine: undefined, sessionId: "s-m" });
       expect(missionNow().managerSession).toEqual({ nodeId: "m1", agent: "claude", name: "Manager", sessionId: "s-m" });
     } finally {

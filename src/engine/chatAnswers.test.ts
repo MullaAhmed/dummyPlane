@@ -23,7 +23,7 @@ vi.mock("./link", () => ({
 vi.mock("./engine", () => ({ ensureKit: () => Promise.resolve(), ensureProject: () => Promise.resolve("project-1"), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
 vi.mock("@/ipc/engine", () => ({ engineBindChat: () => Promise.resolve(), engineUnbindChat: () => Promise.resolve(), engineStart: vi.fn() }));
 
-const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: "claude-sonnet-5-5" } } as unknown as TerminalPayload;
+const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: "claude-sonnet-5-6" } } as unknown as TerminalPayload;
 const thread = (more = {}) => ({ id: "t1", projectId: "project-1", worktreePath: "C:/w", ...more });
 const run = (ordinal: number, status = "completed") => ({ id: `run-${ordinal}`, ordinal, status, startedAt: "2026-06-20T00:00:00.000Z" });
 const said = (ordinal: number) => ({ id: `item-${ordinal}`, type: "user_message", messageId: `m-${ordinal}`, runId: `run-${ordinal}`, ordinal: ordinal * 1_000_000 + 1, inputIntent: ordinal === 1 ? "turn_start" : "queued_turn", status: "completed" });

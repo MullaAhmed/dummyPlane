@@ -72,8 +72,8 @@ const lastPayload = () => vi.mocked(addTerminal).mock.lastCall![1];
 /** A Claude sub-agent is a chat: its model is its chat's (`engine.model`); another CLI's terminal keeps `model`. */
 const lastModel = () => lastPayload().engine?.model ?? lastPayload().model;
 const payloadOf = (id: string) => terminalOf(nodesStore.getState().nodes[id])!;
-/** No model routed: a Claude chat runs on the model of the person's Claude settings, Sonnet 5.5 when they name none (here). */
-const OWN_DEFAULT = "claude-sonnet-5-5";
+/** No model routed: a Claude chat runs on the model of the person's Claude settings, Sonnet 5.6 when they name none (here). */
+const OWN_DEFAULT = "claude-sonnet-5-6";
 
 let created = 0;
 
@@ -102,8 +102,8 @@ describe("Settings' model router, on by default", () => {
     expect(lastModel()).toBe("claude-haiku-5-5");
     expect(low.text).toContain("Robin opened beside you, a chat on Haiku 5.5 (the model router's low level)");
     const none = await spawnAgent("batman", { task: "Fix the bug" });
-    expect(lastModel()).toBe("claude-sonnet-5-5");
-    expect(none.text).toContain("on Sonnet 5.5 (the model router's medium level, as you gave no level");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
+    expect(none.text).toContain("on Sonnet 5.6 (the model router's medium level, as you gave no level");
     // The rule for Claude stands: a model named with no level is refused while the router is on.
     expect((await spawnAgent("batman", { task: "Check the logs", model: "opus" })).error).toBe(true);
   });
@@ -117,7 +117,7 @@ describe("Settings' model router, on by default", () => {
     setRouter("batman", true);
     expect(payloadOf("batman").router).toBe(true);
     await spawnAgent("batman", { task: "Fix it again", niveau: "eleve" });
-    expect(lastModel()).toBe("claude-opus-5-5");
+    expect(lastModel()).toBe("claude-opus-5-6");
   });
 });
 
@@ -144,7 +144,7 @@ describe("a switch set off", () => {
     expect(payloadOf("batman").router).toBe(true);
     modelRouterStore.setState({ on: false });
     await spawnAgent("child1", { task: "Read it again", niveau: "eleve" });
-    expect(lastModel()).toBe("claude-opus-5-5");
+    expect(lastModel()).toBe("claude-opus-5-6");
   });
 
   it("gives way to a switch set on nearer the spawner: the nearest switch set wins", async () => {
@@ -156,7 +156,7 @@ describe("a switch set off", () => {
     setRouter("child1", true);
     expect(payloadOf("child1").router).toBe(true);
     await spawnAgent("child1", { task: "Write the docs", niveau: "eleve" });
-    expect(lastModel()).toBe("claude-opus-5-5");
+    expect(lastModel()).toBe("claude-opus-5-6");
   });
 
   it("on a Fleet, vetoes its mission's team and their sub-agents; unset, the team follows Settings", async () => {
@@ -171,7 +171,7 @@ describe("a switch set off", () => {
     await addFleet(undefined, "claude", onTheTeam());
     await addAgent();
     await spawnAgent("batman", { task: "Write the tests", niveau: "eleve" });
-    expect(lastModel()).toBe("claude-opus-5-5");
+    expect(lastModel()).toBe("claude-opus-5-6");
   });
 
   it("on a Fleet, vetoes what its Manager spawns too", async () => {

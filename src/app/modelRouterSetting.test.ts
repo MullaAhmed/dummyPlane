@@ -88,7 +88,7 @@ describe("changing it", () => {
   it("keeps nothing a command line would refuse, nor a Claude model for Codex", async () => {
     backend();
     await setCliLevel("codex", "moyen", "gpt-mid");
-    for (const bad of ["gpt 5", "-m", "x;rm -rf", "sonnet", "claude-opus-5-5"]) {
+    for (const bad of ["gpt 5", "-m", "x;rm -rf", "sonnet", "claude-opus-5-6"]) {
       expect(await setCliLevel("codex", "moyen", bad)).toBe(false);
     }
     expect(modelRouterStore.getState().levels).toEqual({ codex: { moyen: { agent: "codex", model: "gpt-mid" } } });
@@ -176,18 +176,18 @@ describe("the ladders: a rung on another agent", () => {
 
   it("saves a rung on its own ladder's CLI as the model's name, and a rung with no model as an object", async () => {
     backend();
-    await setRung("claude", "faible", { agent: "claude", model: "claude-sonnet-5-5" });
+    await setRung("claude", "faible", { agent: "claude", model: "claude-sonnet-5-6" });
     await setRung("codex", "moyen", { agent: "gemini" });
-    expect(lastSaved()).toEqual({ key: KEY, value: { claude: { faible: "claude-sonnet-5-5" }, codex: { moyen: { agent: "gemini" } } } });
+    expect(lastSaved()).toEqual({ key: KEY, value: { claude: { faible: "claude-sonnet-5-6" }, codex: { moyen: { agent: "gemini" } } } });
   });
 
   it("clears a rung that says only the default, or none", async () => {
     backend();
     await setRung("claude", "extreme", { agent: "codex", model: "gpt-x" });
-    await setRung("claude", "faible", { agent: "claude", model: "claude-sonnet-5-5" });
+    await setRung("claude", "faible", { agent: "claude", model: "claude-sonnet-5-6" });
     // Fable 5.2 is extreme's own model: nothing to keep.
     expect(await setRung("claude", "extreme", { agent: "claude", model: "claude-fable-5-2" })).toBe(true);
-    expect(modelRouterStore.getState().levels).toEqual({ claude: { faible: { agent: "claude", model: "claude-sonnet-5-5" } } });
+    expect(modelRouterStore.getState().levels).toEqual({ claude: { faible: { agent: "claude", model: "claude-sonnet-5-6" } } });
     expect(await setRung("claude", "faible", undefined)).toBe(true);
     expect(modelRouterStore.getState().levels).toEqual({});
     expect(lastSaved()).toEqual({ key: KEY, value: {} });
@@ -199,7 +199,7 @@ describe("the ladders: a rung on another agent", () => {
 
   it("refuses a Claude model on Codex, and a Codex model on Claude, and saves nothing", async () => {
     backend();
-    expect(await setRung("claude", "extreme", { agent: "codex", model: "claude-opus-5-5" })).toBe(false);
+    expect(await setRung("claude", "extreme", { agent: "codex", model: "claude-opus-5-6" })).toBe(false);
     expect(await setRung("claude", "extreme", { agent: "codex", model: "sonnet" })).toBe(false);
     expect(await setRung("codex", "faible", { agent: "claude", model: "gpt-mini" })).toBe(false);
     expect(await setRung("codex", "faible", { agent: "codex", model: "gpt 5" })).toBe(false);
@@ -209,7 +209,7 @@ describe("the ladders: a rung on another agent", () => {
 
   it("reads a map mixing both shapes whole", () => {
     const mixed = {
-      claude: { extreme: { agent: "codex", model: "gpt-x" }, faible: "claude-sonnet-5-5" },
+      claude: { extreme: { agent: "codex", model: "gpt-x" }, faible: "claude-sonnet-5-6" },
       codex: { eleve: { agent: "claude", model: "claude-fable-5-2" }, moyen: { agent: "gemini" }, faible: "gpt-mini" },
     };
     expect(levelsLeftOut(mixed)).toBe("none");

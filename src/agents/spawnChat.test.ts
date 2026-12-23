@@ -31,7 +31,7 @@ vi.mock("./spawnTree", async (importOriginal) => ({ ...(await importOriginal<typ
 let scene: ExcalidrawElement[] = [];
 vi.mock("./sceneAccess", () => ({ sceneAccess: vi.fn(() => ({ shown: true, elements: () => scene, write: (elements: ExcalidrawElement[]) => (scene = [...elements]) })) }));
 
-const parent = (mode?: ChatMode): TerminalPayload => ({ title: "Ada", name: "Ada", agent: "claude", cwd: "C:/code/wt", shell: "pwsh", command: "", engine: { threadId: "t-ada", model: "claude-sonnet-5-5", ...(mode ? { mode } : {}) } });
+const parent = (mode?: ChatMode): TerminalPayload => ({ title: "Ada", name: "Ada", agent: "claude", cwd: "C:/code/wt", shell: "pwsh", command: "", engine: { threadId: "t-ada", model: "claude-sonnet-5-6", ...(mode ? { mode } : {}) } });
 
 beforeEach(async () => {
   modelRouterStore.setState({ on: false, levels: {} });

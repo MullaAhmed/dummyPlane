@@ -45,7 +45,7 @@ const seqOf = (item: Item) => item.sequence ?? item.snapshotSequence ?? 0;
 const upTo = (sequence: number): ChatState => STREAM.filter((item) => seqOf(item) <= sequence).reduce(applyItem, emptyChat);
 const whole = (): ChatState => STREAM.reduce(applyItem, emptyChat);
 
-const MODEL = "claude-sonnet-5-5";
+const MODEL = "claude-sonnet-5-6";
 const payloadOf = (extra: Partial<TerminalPayload> = {}): TerminalPayload => ({
   title: "Claude · api",
   name: "Batman",
@@ -138,7 +138,7 @@ describe("a terminal node that is a chat", () => {
   it("names the agent and its model in its header, with a way to close it", async () => {
     await mountChat({ link: { state: "ready" } });
     expect(header()).toContain("Batman");
-    expect(header()).toContain("Sonnet 5.5");
+    expect(header()).toContain("Sonnet 5.6");
     expect(host!.querySelector("header button")).not.toBeNull();
   });
 

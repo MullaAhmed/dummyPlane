@@ -334,7 +334,7 @@ const started = (payload: TerminalPayload): TerminalPayload => ({ ...payload, la
 const reported = (patch: Partial<SessionUsage> = {}): SessionUsage => ({
   sessionId: "s1",
   nodeId: "t1",
-  model: { id: "claude-sonnet-5-5", name: "Sonnet 5.5" },
+  model: { id: "claude-sonnet-5-6", name: "Sonnet 5.6" },
   effort: null,
   folder: null,
   costUsd: 0,
@@ -622,9 +622,9 @@ it("edits the command of a custom agent only", async () => {
 it("picks the model of the next launch, Claude's own pick included, and keeps a model a mission chose on offer", async () => {
   await mountTerminal(terminal({ model: "claude-fable-5-1" }));
   expect(select("Model")!.textContent).toBe("Fable 5.1");
-  expect(await optionsOf("Model")).toEqual(["Your plan's default model", "Fable 5.1", "Haiku 5.5", "Sonnet 5.5", "Opus 5.5", "Fable 5.2"]);
-  await pick("Model", "Opus 5.5");
-  expect(payloadOf().model).toBe("claude-opus-5-5");
+  expect(await optionsOf("Model")).toEqual(["Your plan's default model", "Fable 5.1", "Haiku 5.5", "Sonnet 5.6", "Opus 5.6", "Fable 5.2"]);
+  await pick("Model", "Opus 5.6");
+  expect(payloadOf().model).toBe("claude-opus-5-6");
   await pick("Model", "Your plan's default model");
   expect(payloadOf().model).toBeUndefined();
   // Never a bare "Default": no model given, Claude picks, and the choice says which.
@@ -657,8 +657,8 @@ it("names the model Claude picks itself from the terminal's settings, an alias a
   await answered();
   expect(defaultsCalls).toEqual([{ cwd: "D:/work/api", configDir: null }]);
   expect(select("Model")!.textContent).toBe("Opus · your settings");
-  // Distinct from choosing Opus 5.5 outright, which the same list offers.
-  expect(await optionsOf("Model")).toContain("Opus 5.5");
+  // Distinct from choosing Opus 5.6 outright, which the same list offers.
+  expect(await optionsOf("Model")).toContain("Opus 5.6");
   // A full name its settings give reads as dummyPlane names it.
   serveLaunchDefaults({ model: "claude-haiku-5-5" });
   await mountTerminal(terminal({ cwd: "D:/work/web" }));
@@ -669,14 +669,14 @@ it("names the model Claude picks itself from the terminal's settings, an alias a
 it("names the model a session running on Claude's own pick reports, not the one it was started with otherwise", async () => {
   serveLaunchDefaults({});
   terminalStatusStore.getState().set("t1", { state: "running" });
-  usageStore.setState({ sessions: { s1: reported({ model: { id: "claude-opus-5-5", name: "Opus 5.5" }, effort: "xhigh" }) } });
+  usageStore.setState({ sessions: { s1: reported({ model: { id: "claude-opus-5-6", name: "Opus 5.6" }, effort: "xhigh" }) } });
   await mountTerminal(terminal());
   await answered();
-  expect(select("Model")!.textContent).toBe("Opus 5.5 · plan default");
+  expect(select("Model")!.textContent).toBe("Opus 5.6 · plan default");
   serveLaunchDefaults({ model: "opus" });
   await mountTerminal(terminal({ cwd: "D:/work/web" }));
   await answered();
-  expect(select("Model")!.textContent).toBe("Opus 5.5 · your settings");
+  expect(select("Model")!.textContent).toBe("Opus 5.6 · your settings");
   // Started with `--model`: what it reports is that model's, not what Claude would pick.
   await mountTerminal(terminal({ cwd: "D:/work/web", model: "claude-haiku-5-5" }));
   await answered();
@@ -690,8 +690,8 @@ it("says which model and effort the running session really uses, from its status
   expect(host.querySelector("[data-running-model]")).toBeNull();
   expect(host.querySelector("[data-running-effort]")).toBeNull();
   // Its status line names the conversation it was started on: a restart takes it up.
-  await act(async () => usageStore.setState({ sessions: { s1: reported({ sessionId: CONVERSATION, model: { id: "claude-opus-5-5", name: "Opus 5.5" }, effort: "high" }) } }));
-  expect(host.querySelector("[data-running-model]")?.textContent).toBe("Running Opus 5.5");
+  await act(async () => usageStore.setState({ sessions: { s1: reported({ sessionId: CONVERSATION, model: { id: "claude-opus-5-6", name: "Opus 5.6" }, effort: "high" }) } }));
+  expect(host.querySelector("[data-running-model]")?.textContent).toBe("Running Opus 5.6");
   // No level chosen here: the thumb rests on the one it runs at, said to be Claude's own, and nothing is stored.
   expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("High");
   expect(host.querySelector("[data-effort-own]")?.textContent).toBe("Claude's own level");
@@ -721,7 +721,7 @@ async function pressOnEffort(key: string) {
 
 it("rests the effort thumb on the level in force when none is chosen here, and never stores it", async () => {
   // Claude's settings: a level for every model, and Opus's own, as /effort keeps them.
-  serveLaunchDefaults({ model: "opus", effort: "medium", modelEfforts: { "claude-opus-5-5": "xhigh" } });
+  serveLaunchDefaults({ model: "opus", effort: "medium", modelEfforts: { "claude-opus-5-6": "xhigh" } });
   await mountTerminal(terminal());
   await answered();
   // No model chosen: the settings' model, an alias, is its family's current one.
@@ -764,7 +764,7 @@ it("reads an alias in Claude's settings as its family's newest model", async () 
 });
 
 it("lets the effort thumb go when a drag ends on the stop it left: the level in force still moves it", async () => {
-  serveLaunchDefaults({ model: "opus", modelEfforts: { "claude-opus-5-5": "xhigh", "claude-haiku-5-5": "low" } });
+  serveLaunchDefaults({ model: "opus", modelEfforts: { "claude-opus-5-6": "xhigh", "claude-haiku-5-5": "low" } });
   await mountTerminal(terminal());
   await answered();
   expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Extra high");
@@ -2021,7 +2021,7 @@ it("keeps the account and the permissions of an agent whose mission is running: 
 });
 
 it("says nothing of what an earlier run reported once the terminal starts Claude again", async () => {
-  usageStore.setState({ sessions: { s1: reported({ model: { id: "claude-opus-5-5", name: "Opus 5.5" }, at: 10 }) } });
+  usageStore.setState({ sessions: { s1: reported({ model: { id: "claude-opus-5-6", name: "Opus 5.6" }, at: 10 }) } });
   terminalStatusStore.getState().set("t1", { state: "running" });
   await act(async () => markLaunch("t1", 20));
   await mountTerminal(terminal());
@@ -2029,7 +2029,7 @@ it("says nothing of what an earlier run reported once the terminal starts Claude
   expect(statusGroup().textContent).not.toContain("tokens");
   // Its own first status line.
   await act(async () => usageStore.setState({ sessions: { ...usageStore.getState().sessions, s2: reported({ sessionId: "s2", at: 30 }) } }));
-  expect(host.querySelector("[data-running-model]")?.textContent).toBe("Running Sonnet 5.5");
+  expect(host.querySelector("[data-running-model]")?.textContent).toBe("Running Sonnet 5.6");
   expect(statusGroup().textContent).toContain("67.8 k tokens");
 });
 

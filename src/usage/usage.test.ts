@@ -92,10 +92,10 @@ describe("totals", () => {
   });
 
   it("adds the sessions up, by model too, with their CO₂ estimate", () => {
-    const sum = totals([session("a", "claude-opus-5-5", "Opus 5.5", 1, 1_000_000, 10_000), session("b", "claude-opus-5-5", "Opus 5.5", 0.5, 0, 0), session("c", "claude-haiku-5-5", "Haiku 5.5", 0.25, 2_000_000, 0)]);
+    const sum = totals([session("a", "claude-opus-5-6", "Opus 5.6", 1, 1_000_000, 10_000), session("b", "claude-opus-5-6", "Opus 5.6", 0.5, 0, 0), session("c", "claude-haiku-5-5", "Haiku 5.5", 0.25, 2_000_000, 0)]);
     expect(sum).toMatchObject({ costUsd: 1.75, apiMs: 3000, wallMs: 180_000, linesAdded: 30, linesRemoved: 6, sessions: 3 });
     expect(sum.byModel).toEqual([
-      { name: "Opus 5.5", costUsd: 1.5, inputTokens: 1_000_000, outputTokens: 10_000, sessions: 2, co2Grams: 78 + 16.52 },
+      { name: "Opus 5.6", costUsd: 1.5, inputTokens: 1_000_000, outputTokens: 10_000, sessions: 2, co2Grams: 78 + 16.52 },
       { name: "Haiku 5.5", costUsd: 0.25, inputTokens: 2_000_000, outputTokens: 0, sessions: 1, co2Grams: 20 },
     ]);
     expect(sum.co2Grams).toBeCloseTo(114.52);
@@ -105,7 +105,7 @@ describe("totals", () => {
 describe("co2Grams", () => {
   it("uses claude-carbon's factors per model family, Sonnet's by default", () => {
     expect(co2Grams("claude-fable-5-1", 1_000_000, 1_000_000)).toBe(156 + 3304);
-    expect(co2Grams("claude-sonnet-5-5", 1_000_000, 0)).toBe(39);
+    expect(co2Grams("claude-sonnet-5-6", 1_000_000, 0)).toBe(39);
     expect(co2Grams("mystery", 0, 1_000_000)).toBe(826);
   });
 });

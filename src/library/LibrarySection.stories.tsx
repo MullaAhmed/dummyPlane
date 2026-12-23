@@ -158,7 +158,7 @@ const COPY = {
     {
       key: "design-reviewer",
       content: {
-        id: "shared:preset:design-reviewer", name: "Design reviewer", agent: "claude", model: "claude-opus-5-5", effort: "high", permission: "work",
+        id: "shared:preset:design-reviewer", name: "Design reviewer", agent: "claude", model: "claude-opus-5-6", effort: "high", permission: "work",
         skills: ["ux-audit", "release-notes"], plugins: ["design-kit@example-plugins"], mcpServers: ["search", "claude-in-chrome"], subagents: [],
         carriedMcpServers: [{ name: "example-docs", command: "npx", args: ["-y", "@example/docs-mcp@2.4.0", "--root", "./docs"], env: { DOCS_TOKEN: "", MODE: "read" } }],
         instructions: "Review the change against the design rules.\nName each finding with its file and what to do instead.",

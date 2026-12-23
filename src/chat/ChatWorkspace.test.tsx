@@ -25,7 +25,7 @@ vi.mock("@/engine/chatSession", async (original) => ({ ...(await original<object
 vi.mock("@excalidraw/excalidraw", () => ({}));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const payload = (name: string, chat: boolean): TerminalPayload => ({ title: "", name, agent: "claude", cwd: "C:/api", shell: "default", command: "", ...(chat ? { engine: { threadId: name, model: "claude-sonnet-5-5" } } : {}) });
+const payload = (name: string, chat: boolean): TerminalPayload => ({ title: "", name, agent: "claude", cwd: "C:/api", shell: "default", command: "", ...(chat ? { engine: { threadId: name, model: "claude-sonnet-5-6" } } : {}) });
 const add = (id: string, chat = true) => nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload: payload(id, chat) });
 
 /** The window as ProjectView lays it: the canvas's cards under the chat view. */

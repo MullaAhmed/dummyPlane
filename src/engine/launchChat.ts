@@ -9,10 +9,11 @@ import type { AgentPreset } from "@/agentPresets/types";
 import { findLoadedPreset } from "@/agentPresets/store";
 import { claudeLaunchDefaults } from "@/ipc/claudeExtensions";
 import type { AgentId, Permission } from "@/ipc/pty";
+import { LEVELS } from "@/mission/router";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
 
 /** The model a chat starts on when nothing names one: no preset's, none in the person's Claude settings. */
-export const CHAT_MODEL = "claude-sonnet-5-5";
+export const CHAT_MODEL: string = LEVELS.moyen.model;
 
 /** A terminal's permission as a chat's mode. Nothing a chat is given goes as far as full access: `work` is auto. */
 export const MODE_OF_PERMISSION = { ask: "asks", edits: "edits", work: "auto" } as const satisfies Record<Permission, ChatMode>;

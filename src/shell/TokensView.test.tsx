@@ -17,10 +17,10 @@ const report = {
     { date: "2026-10-31", counts: counts(500, 500) },
   ],
   sessions: [
-    { sessionId: "s-batman", model: "claude-opus-5-5", counts: counts(400, 400) },
+    { sessionId: "s-batman", model: "claude-opus-5-6", counts: counts(400, 400) },
     { sessionId: "s-ext", model: "claude-haiku-5-5", counts: counts(100, 100) },
   ],
-  models: [{ model: "claude-opus-5-5", counts: counts(400, 400) }],
+  models: [{ model: "claude-opus-5-6", counts: counts(400, 400) }],
   filesScanned: 3,
   truncated: true,
 };

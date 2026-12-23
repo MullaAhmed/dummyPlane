@@ -102,12 +102,12 @@ describe("a model named with no level, while a model router is on", () => {
     expect(addTerminal).not.toHaveBeenCalled();
     expect(result.text).toContain('"opus"');
     expect(result.text).toContain("level");
-    expect(result.text).toContain("low Haiku 5.5, medium Sonnet 5.5, high Opus 5.5, extreme Fable 5.2");
+    expect(result.text).toContain("low Haiku 5.5, medium Sonnet 5.6, high Opus 5.6, extreme Fable 5.2");
     // It steers to the task's difficulty, not to the level that spells the model it wanted.
     expect(result.text).toContain("medium suits most");
     // The same call with a level goes through.
     expect((await spawnAgent("fleet", { task: "Fix the bug", model: "opus", niveau: "moyen" })).error).toBeUndefined();
-    expect(lastModel()).toBe("claude-sonnet-5-5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
   });
 
   it("is refused for a terminal whose own router is on, through its MCP call", async () => {
@@ -143,7 +143,7 @@ describe("what spawn_agent answers about the model", () => {
   it("says medium was taken for want of a level, and asks for one", async () => {
     await addFleet(true);
     const result = await spawnAgent("fleet", { task: "Fix the bug" });
-    expect(result.text).toContain("Sonnet 5.5");
+    expect(result.text).toContain("Sonnet 5.6");
     expect(result.text).toContain("no level");
     const rated = await spawnAgent("fleet", { task: "Design the board", niveau: "eleve" });
     expect(rated.text).not.toContain("no level");
@@ -153,7 +153,7 @@ describe("what spawn_agent answers about the model", () => {
   it("says a level picked nothing when no router is on, why, and what the sub-agent runs instead", async () => {
     await addFleet(false);
     const result = await spawnAgent("fleet", { task: "Fix the bug", niveau: "eleve" });
-    expect(lastModel()).toBe("claude-sonnet-5-5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
     expect(result.text).toContain("Its level (high) picked no model: the model router is off in dummyPlane's Settings. It runs Claude's own default model.");
     expect((await spawnAgent("fleet", { task: "Fix it twice" })).text).not.toContain("model router");
     expect((await spawnAgent("fleet", { task: "Fix it thrice", niveau: "faible", model: "opus" })).text).toContain("It runs the model you named.");
@@ -162,9 +162,9 @@ describe("what spawn_agent answers about the model", () => {
   it("takes an empty or null level as none, as it does a model", async () => {
     await addFleet(true);
     expect((await spawnAgent("fleet", { task: "Fix the bug", niveau: "" })).error).toBeUndefined();
-    expect(lastModel()).toBe("claude-sonnet-5-5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
     expect((await spawnAgent("fleet", { task: "Fix the other bug", niveau: null })).error).toBeUndefined();
-    expect(lastModel()).toBe("claude-sonnet-5-5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
   });
 });
 
@@ -175,8 +175,8 @@ describe("a model router down the spawn tree", () => {
     // The child's own switch is not turned on: the Fleet's router reaches it through who spawned it.
     expect(payloadOf("child1").router).toBeUndefined();
     const result = await spawnAgent("child1", { task: "Find the failing test" });
-    expect(lastModel()).toBe("claude-sonnet-5-5");
-    expect(result.text).toContain("Sonnet 5.5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
+    expect(result.text).toContain("Sonnet 5.6");
     await spawnAgent("child2", { task: "Read the log", niveau: "faible" });
     expect(lastModel()).toBe("claude-haiku-5-5");
     expect(payloadOf("child3").spawnedBy).toBe("child2");
@@ -189,10 +189,10 @@ describe("a model router down the spawn tree", () => {
     await spawnAgent("fleet", { task: "Fix the bug" });
     setMission("fleet", { router: undefined });
     await spawnAgent("child1", { task: "Find the failing test" });
-    expect(lastModel()).toBe("claude-sonnet-5-5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
     setMission("fleet", { router: true });
     await spawnAgent("child1", { task: "Find the other failing test" });
-    expect(lastModel()).toBe("claude-sonnet-5-5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
   });
 
   it("routes the sub-agents of a terminal's sub-agent by that terminal's own router", async () => {
@@ -213,7 +213,7 @@ describe("a model router down the spawn tree", () => {
     await addFleet(true, "claude", onTheTeam());
     await addAgent();
     await spawnAgent("batman", { task: "Write the tests" });
-    expect(lastModel()).toBe("claude-sonnet-5-5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
     await spawnAgent("child1", { task: "Write the fixtures", niveau: "extreme" });
     expect(lastModel()).toBe("claude-fable-5-2");
     expect(payloadOf("batman").router).toBeUndefined();
@@ -223,7 +223,7 @@ describe("a model router down the spawn tree", () => {
     await addFleet(false, "claude", onTheTeam());
     await addAgent();
     await spawnAgent("batman", { task: "Write the tests" });
-    expect(lastModel()).toBe("claude-sonnet-5-5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
     nodesStore.setState({ nodes: {} });
     scene = [];
     // The router's state is the Fleet's, whatever its CLI; the model is the one the level names on the sub-agent's.
@@ -231,7 +231,7 @@ describe("a model router down the spawn tree", () => {
     await addAgent();
     await spawnAgent("batman", { task: "Write the docs" });
     expect(lastPayload().agent).toBe("claude");
-    expect(lastModel()).toBe("claude-sonnet-5-5");
+    expect(lastModel()).toBe("claude-sonnet-5-6");
   });
 });
 

@@ -22,7 +22,7 @@ const aside: TerminalPayload = {
   command: "",
   sessionId: "s-quill",
   underChat: true,
-  chatAside: { threadId: "thread-quill", model: "claude-sonnet-5-5", sessionId: "s-quill", asideAt: "2026-12-22T14:00:00.000Z" },
+  chatAside: { threadId: "thread-quill", model: "claude-sonnet-5-6", sessionId: "s-quill", asideAt: "2026-12-22T14:00:00.000Z" },
 };
 
 beforeEach(() => {

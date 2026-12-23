@@ -10,8 +10,8 @@ export type Level = "faible" | "moyen" | "eleve" | "extreme";
  */
 const MODELS = {
   haiku: { model: "claude-haiku-5-5", modelLabel: "Haiku 5.5" },
-  sonnet: { model: "claude-sonnet-5-5", modelLabel: "Sonnet 5.5" },
-  opus: { model: "claude-opus-5-5", modelLabel: "Opus 5.5" },
+  sonnet: { model: "claude-sonnet-5-6", modelLabel: "Sonnet 5.6" },
+  opus: { model: "claude-opus-5-6", modelLabel: "Opus 5.6" },
   fable: { model: "claude-fable-5-2", modelLabel: "Fable 5.2" },
 } as const;
 
@@ -67,7 +67,7 @@ export type Ladders = Partial<Record<LadderCli, Partial<Record<Level, Rung>>>>;
  * named with it, so one the launch would refuse is refused up front.
  */
 export const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._[\]-]{0,63}$/;
-/** A Claude model or alias (opus, claude-sonnet-5-5…): never passed to another CLI. */
+/** A Claude model or alias (opus, claude-sonnet-5-6…): never passed to another CLI. */
 export const CLAUDE_MODEL_NAME = /^(claude|haiku|sonnet|opus|fable)/i;
 
 /**
@@ -234,7 +234,7 @@ export function modelLabel(model: string): string {
 }
 
 /**
- * A model as a settings file names it: "Opus 5.5" for a model dummyPlane knows, an alias as written with its
+ * A model as a settings file names it: "Opus 5.6" for a model dummyPlane knows, an alias as written with its
  * first letter up ("opus" → "Opus", "sonnet[1m]" → "Sonnet[1m]"). Never a version an alias doesn't name.
  */
 export function settingsModelLabel(model: string): string {

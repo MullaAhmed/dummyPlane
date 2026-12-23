@@ -56,7 +56,7 @@ const chat = (engine: Partial<NonNullable<TerminalPayload["engine"]>> = {}, extr
   cwd: "C:/code/example-project",
   shell: "pwsh",
   command: "",
-  engine: { threadId: THREAD, model: "claude-opus-5-5", mode: "auto", instance: "dp-kit", launched: true, ...engine },
+  engine: { threadId: THREAD, model: "claude-opus-5-6", mode: "auto", instance: "dp-kit", launched: true, ...engine },
   ...extra,
 });
 const payload = () => terminalOf(nodesStore.getState().nodes.bruce)!;
@@ -108,7 +108,7 @@ describe("Terminal view", () => {
       underChat: true,
       // Auto lets it edit unasked, for the app; never full access.
       permission: "edits",
-      chatAside: { threadId: THREAD, model: "claude-opus-5-5", mode: "auto", instance: "dp-kit", launched: true, sessionId: "s-bruce" },
+      chatAside: { threadId: THREAD, model: "claude-opus-5-6", mode: "auto", instance: "dp-kit", launched: true, sessionId: "s-bruce" },
     });
     expect(payload().engine).toBeUndefined();
     expect(payload().remoteControl).toBeUndefined();

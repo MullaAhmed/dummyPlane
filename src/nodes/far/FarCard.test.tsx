@@ -110,7 +110,7 @@ it("says its report's line at rest, over 4 GB with a triangle and the words", as
 });
 
 it("has no memory figure for a chat the engine runs, and none for a process that does not run", async () => {
-  await card({ engine: { threadId: "th-1", model: "claude-opus-5-5" } }, { state: "running" }, { activity: "working", since: Date.now() }, 2 * GB);
+  await card({ engine: { threadId: "th-1", model: "claude-opus-5-6" } }, { state: "running" }, { activity: "working", since: Date.now() }, 2 * GB);
   expect(far()!.querySelector("[data-far-ram]")).toBeNull();
   await act(async () => terminalStatusStore.setState({ statuses: { a: { state: "stopped" } } }));
   expect(foot()).toContain("Stopped");

@@ -30,7 +30,7 @@ function canvasOf(ids: string[], gap = 760) {
 const QUIET = { "plugin:window|is_maximized": false, save_scene: null, git_worktree: null, pty_resize: null };
 const view = (patch: Fixtures = {}) => withFixtures({ ...exampleWorld(), agents: [], groups: [], ...patch, ipc: { ...QUIET, git_status: { branch: "main", changed: 2 }, ...patch.ipc } });
 
-const MODEL = "claude-sonnet-5-5";
+const MODEL = "claude-sonnet-5-6";
 /** A chat the person just made: its card's name, the title the app gives it, and no thread in the engine yet. */
 const superman = (): TerminalPayload => ({ ...chatPayload("Superman", MODEL), title: "Claude · example-project", engine: { threadId: "thread-superman", model: MODEL, mode: "auto" } });
 

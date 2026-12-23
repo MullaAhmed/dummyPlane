@@ -970,14 +970,14 @@ describe("spawn_agent from a Fleet", () => {
 
     it("does not let a model named by hand (the router off) read around it: Opus and Fable are refused, Sonnet and Haiku opened", async () => {
       await addFleet({ ...NEW_MISSION, state: "en_cours" });
-      for (const model of ["opus", "Opus", "claude-opus-5-5", "fable", "claude-fable-5-2"]) {
+      for (const model of ["opus", "Opus", "claude-opus-5-6", "fable", "claude-fable-5-2"]) {
         const refused = await spawnAgent("fleet", { task: `By model ${model}`, model });
         expect(refused.error).toBe(true);
         expect(refused.text).toContain(`${model} is a high or extreme one`);
         expect(refused.text).toContain("add_tasks");
       }
       expect(addTerminal).not.toHaveBeenCalled();
-      for (const model of ["sonnet", "haiku", "claude-sonnet-5-5"]) expect((await spawnAgent("fleet", { task: `By model ${model}`, model })).error).toBeUndefined();
+      for (const model of ["sonnet", "haiku", "claude-sonnet-5-6"]) expect((await spawnAgent("fleet", { task: `By model ${model}`, model })).error).toBeUndefined();
       // No mission under way: the model is the user's business, as before.
       nodesStore.getState().update("fleet", { mission: { ...NEW_MISSION, state: "terminee" } });
       expect((await spawnAgent("fleet", { task: "After the mission", model: "opus" })).error).toBeUndefined();
