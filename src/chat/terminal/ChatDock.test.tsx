@@ -51,6 +51,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { dockedStore } from "@/nodes/terminal/dockedTerminal";
 import { useTerminalHost } from "@/nodes/terminal/useTerminalHost";
 import type { TerminalPayload } from "@/nodes/types";
+import { splitStore } from "@/lib/split";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { ChatDock, DockButton } from "./ChatDock";
@@ -200,4 +201,36 @@ it("leaves the keyboard on the tabs while the arrows move over them", async () =
   screens.focus.mockClear();
   await act(async () => dockStore.setState({ nodeId: "gale" }));
   expect(screens.focus).not.toHaveBeenCalled();
+});
+
+it("has a top edge to drag, and is as tall as the person made it, for the next chat and the next start", async () => {
+  localStorage.clear();
+  splitStore.setState({ sizes: {}, dragging: null });
+  await draw({ quill, storm: node("Storm") });
+  await press("[data-dock-button]");
+  const dock = host.querySelector<HTMLElement>("[data-chat-dock]")!;
+  const edge = dock.querySelector<HTMLElement>("[role=separator]")!;
+  // Its own height until it is given one; the edge is a horizontal separator, 8 px to grab, with the row pointer.
+  expect(dock.style.height).toBe("");
+  expect(dock.className).toContain("h-[40%]");
+  expect(edge.getAttribute("aria-orientation")).toBe("horizontal");
+  expect(edge.getAttribute("aria-label")).toBe("Resize the terminals");
+  expect(edge.className).toContain("cursor-row-resize");
+  // Up makes it taller (the arrow toward its top edge).
+  dock.getBoundingClientRect = () => ({ height: 300, width: 800 }) as DOMRect;
+  Object.defineProperty(dock.parentElement!, "clientHeight", { value: 900, configurable: true });
+  await act(async () => void edge.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })));
+  expect(dock.style.height).toBe("316px");
+  expect(dock.className).not.toContain("h-[40%]");
+  // The chat above keeps room: never taller than the room less what the chat keeps.
+  await act(async () => void edge.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true })));
+  expect(dock.style.height).toBe("660px");
+  await act(async () => void edge.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true })));
+  expect(dock.style.height).toBe("160px");
+  // Shown again (another chat, a restart: the size is in the store and the storage), it is the same height.
+  await press("[data-dock-button]");
+  await press("[data-dock-button]");
+  expect(host.querySelector<HTMLElement>("[data-chat-dock]")!.style.height).toBe("160px");
+  expect(JSON.parse(localStorage.getItem("dp.split")!)).toEqual({ "chat-dock": 160 });
+  splitStore.setState({ sizes: {}, dragging: null });
 });

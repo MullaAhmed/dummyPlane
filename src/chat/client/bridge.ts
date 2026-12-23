@@ -10,6 +10,8 @@
  * - the app's colours (Calm, Expressive) are laid over the client's own variables, live.
  */
 import { stateWords } from "@/agents/messages";
+import { setSplit, splitStore } from "@/lib/split";
+import { isWidthKey, panelWidthsToDrop, readWidth, splitKeyOf } from "./layout";
 import { currentTheme, themeStore } from "@/app/theme";
 import { engineMessages } from "@/engine/messages";
 import { isEnginePayload } from "@/engine/nodes";
@@ -37,7 +39,7 @@ import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; terminal?: { threadId: string | null; open: boolean } };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; terminal?: { threadId: string | null; open: boolean } };
 
 /** The client's variables, from the app's tokens: read off the app's own root, so a theme change carries over. */
 const VARIABLES: Record<string, string> = {
@@ -212,9 +214,25 @@ function followDrawer({ threadId, open }: { threadId: string | null; open: boole
 /** Ties the frame to the app; returns the unhooking. */
 export function connectClient(iframe: HTMLIFrameElement, url: string, environmentId: string): () => void {
   const origin = new URL(url).origin;
+  // A press that began in the page (its sidebar's edge) and was let go over the app, outside the frame, is heard here
+  // and never by the page, which would follow the pointer for ever: the page is told where, and ends its drag.
+  let pressed = false;
+  const onRelease = ({ clientX, clientY }: PointerEvent) => {
+    if (!pressed) return;
+    pressed = false;
+    const frameAt = iframe.getBoundingClientRect();
+    tellClient({ dp: "release", x: clientX - frameAt.left, y: clientY - frameAt.top });
+  };
+  window.addEventListener("pointerup", onRelease, true);
   const onMessage = (event: MessageEvent<FromClient>) => {
     if (event.source !== iframe.contentWindow || event.origin !== origin || !event.data?.dpClient) return;
     const message = event.data;
+    if (typeof message.pressed === "boolean") pressed = message.pressed;
+    // A column of T3's the person resized: its width is kept here, for the next page (`./layout.ts`).
+    if (message.layout && isWidthKey(message.layout.key) && readWidth(message.layout.width) !== null) {
+      setSplit(splitKeyOf(message.layout.key), readWidth(message.layout.width));
+      for (const old of panelWidthsToDrop(splitStore.getState().sizes)) setSplit(old, null);
+    }
     // The page learns the app's origin from this answer: the browser stamps it, and the page checks it against the
     // origins the proxy wrote into it (`t3/bridge.ts`). Sent to the proxy's origin alone.
     if (message.hello) iframe.contentWindow?.postMessage({ dp: "hello" }, origin);
@@ -263,6 +281,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
   ];
   return () => {
     window.removeEventListener("message", onMessage);
+    window.removeEventListener("pointerup", onRelease, true);
     for (const off of unsubscribe) off();
     frame = null;
   };

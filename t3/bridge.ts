@@ -3,13 +3,19 @@
 // - the app opens a thread (`open`), gives its look (`theme`: CSS variables over T3's own) and its words (`words`), and says what each chat's
 //   agent is doing (`agents`: its name, state, steps, board card, report, memory), which the slot in the thread shows;
 // - the page tells the app the thread on screen (`route`), asks for a chat's card (`canvas`) and for dummyPlane's
-//   terminal dock (`terminal`: T3's own terminal is not served).
+//   terminal dock (`terminal`: T3's own terminal is not served);
+// - a drag that began in the page (its sidebar's edge) and is let go over the app, outside the frame, is ended by the
+//   page when the app says where it saw the release (`pressed` to the app, `release` back: `./pressRelease.ts`);
+// - the widths of T3's columns are kept by the app, not by this page's storage (new at every start): the page is
+//   opened with them (`#dp-layout=…`) and says each it saves (`layout`: `./columns.ts`).
 
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own reader (src/engine/together/sender.ts), or a stub.
 import { senderOf as readSender } from "dp:sender";
 import { appOrigins, parentOriginOf } from "./handshake";
 import { inFamilyOrder } from "./families";
 import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
+import { keepColumns } from "./columns";
+import { holdPress } from "./pressRelease";
 
 type Read =
   | { from: "agent"; what: "message" | "task"; name: string; text: string }
@@ -43,6 +49,7 @@ type FromApp =
   | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string> }
   | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string> }
   | { dp: "focus" }
+  | { dp: "release"; x: number; y: number }
   | { dp: "words"; sender: Words; closed?: string };
 
 // Who frames the page: only the app may (the proxy's frame-ancestors). Its origin is learned from its answer to the
@@ -65,6 +72,12 @@ let hidden: { delegated: ReadonlySet<string>; listed: Listed | null; set: Readon
 function tell(message: Record<string, unknown>) {
   if (window.parent !== window && parentOrigin) window.parent.postMessage({ dpClient: true, ...message }, parentOrigin);
 }
+
+/** A press that began in the page: the app is told, to end it when it is let go over the app (`./pressRelease.ts`). */
+const press = holdPress(window, tell);
+
+/** T3's column widths, seeded from the address and told to the app as they are saved (`./columns.ts`): the page's storage is new at every start. */
+keepColumns(window, tell);
 
 function navigate(path: string) {
   if (location.pathname === path) return;
@@ -112,6 +125,8 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
   if (message.dp === "words" && message.sender && typeof message.sender.report === "string") words = message.sender;
   if (message.dp === "words" && typeof message.closed === "string") closedWord = message.closed;
   if (message.dp === "focus") (document.querySelector<HTMLElement>("[contenteditable=true]") ?? undefined)?.focus();
+  // A drag of the page's (its sidebar's edge) let go over the app, outside the frame: the page ends it here.
+  if (message.dp === "release" && Number.isFinite(message.x) && Number.isFinite(message.y)) press.release(message.x, message.y);
 });
 
 // The thread on screen, as the router moves.

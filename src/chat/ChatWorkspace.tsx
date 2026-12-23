@@ -6,8 +6,10 @@ import { terminalOfElement } from "@/canvas/keyboardFocus";
 import { openChat } from "@/engine/chatSession";
 import { isEngineNode, threadOfPayload } from "@/engine/nodes";
 import { AgentViewSwitch, hasTwoViews } from "@/nodes/terminal/AgentViewSwitch";
+import { SplitHandle } from "@/components/SplitHandle";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
+import { useSplitSize } from "@/lib/split";
 import { heldBy } from "@/kanban/carriedCards";
 import { RamChip } from "@/nodes/terminal/RamChip";
 import { DOT_OF_TONE } from "@/nodes/terminal/StatusDot";
@@ -26,6 +28,7 @@ import { InTerminalView } from "./InTerminalView";
 import { TerminalAgentView } from "./TerminalAgentView";
 import { listedTerminal, terminalRowId } from "./list/terminalRows";
 import { chatWord } from "./chatWord";
+import { chatMessages } from "./messages";
 import { ChatList } from "./list/ChatList";
 import { chatListMessages } from "./list/messages";
 import { startChat, useChatList } from "./list/useChatList";
@@ -50,7 +53,8 @@ export function ChatWorkspace({ nodeId }: { nodeId: string | null }) {
   // With something open beside the conversation, the list steps aside where the chat would be left too narrow for both
   // (`ChatView`'s @3xl): it shows again when there is room, or when it is asked for.
   const width = useWindowWidth();
-  const squeezed = useOpenPane() !== null && width - place.right - FLOAT_INSET - LIST_ROOM < ROOM_FOR_BOTH;
+  const listRoom = (useSplitSize(LIST_SPLIT) ?? LANE_WIDTH) + FLOAT_INSET;
+  const squeezed = useOpenPane() !== null && width - place.right - FLOAT_INSET - listRoom < ROOM_FOR_BOTH;
   const [forced, setForced] = useState(false);
   useEffect(() => {
     if (!squeezed) setForced(false);
@@ -95,8 +99,21 @@ export function ChatWorkspace({ nodeId }: { nodeId: string | null }) {
   );
 }
 
-/** The list's column and the gap after it. */
-const LIST_ROOM = LANE_WIDTH + FLOAT_INSET;
+/** The list's width is the person's to set, kept under this name; it starts at the lane's. */
+const LIST_SPLIT = "chat-list";
+/** The least a list keeps. */
+const LIST_MIN = 224;
+
+/**
+ * The most it may take: what is left, less the gap, still holds the chat beside a pane (`ROOM_FOR_BOTH`). Wider, the
+ * list would step aside by itself (`squeezed`) and its edge would be gone from under the pointer.
+ */
+function listMost(row: HTMLElement | null | undefined): number {
+  if (!row) return LIST_MIN;
+  const style = getComputedStyle(row);
+  const inner = row.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+  return Math.max(LIST_MIN, Math.floor(inner - FLOAT_INSET - ROOM_FOR_BOTH));
+}
 /** The chat's width under which the conversation gives way to what stands beside it (`ChatView`, `@3xl/view`: 48rem). */
 const ROOM_FOR_BOTH = 768;
 
@@ -111,10 +128,22 @@ function ListToggle({ listed, toggle }: { listed: boolean; toggle: () => void })
 
 /** The list, at the left of the chat: the right lane stays the Agents panel's (`@/shell/lane`). */
 function ListColumn({ openId }: { openId: string | null }) {
+  const t = useMessages(chatMessages).view;
   const { shown, actions } = useChatList(openId);
+  const column = useRef<HTMLDivElement>(null);
+  const width = useSplitSize(LIST_SPLIT);
+  // Its right edge, in the gap between it and the chat, is dragged to widen or narrow it.
   return (
-    <div className="flex w-84 shrink-0 flex-col">
+    <div ref={column} style={width === null ? undefined : { width }} className={`relative flex max-w-[50%] shrink-0 flex-col ${width === null ? "w-84" : ""}`}>
       <ChatList shown={shown} actions={actions} />
+      <SplitHandle
+        splitKey={LIST_SPLIT}
+        axis="x"
+        grow={1}
+        label={t.resizeList}
+        measure={() => ({ size: column.current?.getBoundingClientRect().width ?? LANE_WIDTH, min: LIST_MIN, max: listMost(column.current?.parentElement) })}
+        className="-right-3"
+      />
     </div>
   );
 }
