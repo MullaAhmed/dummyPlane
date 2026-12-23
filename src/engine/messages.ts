@@ -69,8 +69,8 @@ export const engineMessages = defineMessages({
     going: {
       terminal: "Going to terminal view",
       chat: "Going back to chat view",
-      terminalHint: "Its chat's agent stops first, then its terminal opens on the same conversation",
-      chatHint: "Its terminal ends first, then its chat opens with what was said there",
+      terminalHint: "The chat's agent stops, then its terminal opens on the same conversation",
+      chatHint: "The terminal ends, then the chat opens with all that was said",
     },
     noStop: "Its chat's agent did not stop in time: try again in a moment",
     inTerminal: "In terminal view",

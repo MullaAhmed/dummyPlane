@@ -295,8 +295,10 @@ describe("a chat that can talk", () => {
     const asked = [...host!.querySelectorAll("[data-chat-user]")];
     expect(asked).toHaveLength(5);
     expect(asked[4].textContent).toBe("And one more thing");
-    expect(asked[4].classList.contains("text-dp-text-2")).toBe(true);
-    expect(asked[3].classList.contains("text-dp-text-2")).toBe(false);
+    // The words themselves are the quieter ones: the bubble, in its row.
+    const quiet = (row: Element) => [...row.children].some((one) => one.textContent !== "" && one.classList.contains("text-dp-text-2"));
+    expect(quiet(asked[4])).toBe(true);
+    expect(quiet(asked[3])).toBe(false);
   });
 });
 

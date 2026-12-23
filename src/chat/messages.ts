@@ -67,7 +67,7 @@ export const chatMessages = defineMessages({
     app: "From dummyPlane",
     /** A message read back from a saved session that opens as dummyPlane's lines do, with no mark that it is: nobody checked. */
     claimed: (name: string | null) => (name ? `says it is from ${name}` : "says it is from dummyPlane"),
-    unchecked: "Read back from a saved conversation: nothing shows who wrote it, only its words.",
+    unchecked: "Read back from a saved conversation: only its words say who wrote it",
     all: "Show all",
     less: "Show less",
     /** A long message folded to one line: what opens it, what folds it. */
