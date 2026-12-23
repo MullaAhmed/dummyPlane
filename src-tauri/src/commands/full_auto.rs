@@ -1,0 +1,123 @@
+//! The commands of Full auto (`agents::full_auto`). Turning it on takes the person's click in the app's main window and
+//! then their yes in a native dialog of Rust's own, which no page can answer: a script that reached this command would
+//! only put the question before them. Turning it off takes nothing. No MCP tool, hook or page of T3's client leads here.
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Runtime, WebviewWindow};
+
+use crate::agents::full_auto::{self, Passed};
+
+/// The only window whose click may turn it on.
+const MAIN: &str = "main";
+/// The event the window hears when it turns on or off.
+pub const CHANGED: &str = "full-auto";
+/// The event the window hears for each call let through.
+pub const PASSED: &str = "full-auto-passed";
+
+pub const TITLE: &str = "Turn on Full auto?";
+/// What the native dialog says, plainly.
+pub const QUESTION: &str = "Agents in auto will no longer ask you before they act.\n\n\
+They can delete folders outside their own folder without asking, and post to GitHub and Linear in your name.\n\n\
+Still refused: a drive's root, your home folder, dummyPlane's own files, force pushes and remote branch deletes, your own browser profiles. Questions already waiting still need your answer.\n\n\
+Full auto turns off when you close dummyPlane.\n\n\
+Choose OK to turn on Full auto.";
+
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FullAutoState {
+    pub on: bool,
+    pub since: Option<u64>,
+    pub passed: Vec<Passed>,
+}
+
+fn current() -> FullAutoState {
+    FullAutoState {
+        on: full_auto::is_on(),
+        since: full_auto::since(),
+        // Kept to be read after it is turned off, until it is turned on again.
+        passed: full_auto::passed(),
+    }
+}
+
+fn told<R: Runtime>(app: &AppHandle<R>) -> FullAutoState {
+    let state = current();
+    let _ = app.emit(CHANGED, &state);
+    state
+}
+
+/// Hands each call let through to the window, at the start.
+pub fn listen<R: Runtime>(app: AppHandle<R>) {
+    full_auto::listen(move |passed| {
+        let _ = app.emit(PASSED, passed);
+    });
+}
+
+#[tauri::command]
+pub fn full_auto_state() -> FullAutoState {
+    current()
+}
+
+/// The person's click on the setting: the native dialog, then on if they said yes. Refused from any other window.
+#[tauri::command]
+pub async fn full_auto_turn_on(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<FullAutoState, String> {
+    if window.label() != MAIN {
+        return Err("Full auto is turned on only from dummyPlane's own window".into());
+    }
+    if full_auto::is_on() {
+        return Ok(current());
+    }
+    let yes = tauri::async_runtime::spawn_blocking(move || confirmed(&window))
+        .await
+        .unwrap_or(false);
+    if yes {
+        full_auto::set(true);
+    }
+    Ok(told(&app))
+}
+
+#[tauri::command]
+pub fn full_auto_turn_off(app: AppHandle) -> FullAutoState {
+    full_auto::set(false);
+    told(&app)
+}
+
+/// The native question, Cancel by default. Anything but OK is a no.
+#[cfg(windows)]
+fn confirmed(window: &WebviewWindow) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        IDOK, MB_DEFBUTTON2, MB_ICONWARNING, MB_OKCANCEL, MB_SETFOREGROUND, MessageBoxW,
+    };
+    let wide = |text: &str| text.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let (title, text) = (wide(TITLE), wide(QUESTION));
+    let owner = window
+        .hwnd()
+        .map_or(std::ptr::null_mut(), |hwnd| hwnd.0 as _);
+    // SAFETY: both texts end with a 0 and outlive the call; a null owner is allowed.
+    let answer = unsafe {
+        MessageBoxW(
+            owner,
+            text.as_ptr(),
+            title.as_ptr(),
+            MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND,
+        )
+    };
+    answer == IDOK
+}
+
+#[cfg(not(windows))]
+fn confirmed(window: &WebviewWindow) -> bool {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    window
+        .dialog()
+        .message(QUESTION)
+        .title(TITLE)
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Turn on Full auto".into(),
+            "Cancel".into(),
+        ))
+        .blocking_show()
+}

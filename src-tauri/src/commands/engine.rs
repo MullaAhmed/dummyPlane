@@ -522,6 +522,12 @@ pub fn engine_hold_chat(engine: State<'_, EngineState>, thread_id: String, mode:
 }
 
 /// The node shows no chat any more.
+/// The mode the app saw a chat's thread run in, as the engine reports it: whether Full auto may apply to it.
+#[tauri::command]
+pub fn engine_chat_mode(thread_id: String, mode: String) {
+    crate::agents::full_auto::chat_mode(&thread_id, mode == "auto");
+}
+
 #[tauri::command]
 pub fn engine_unbind_chat(engine: State<'_, EngineState>, node_id: String) {
     engine.unbind_chat(&node_id);
