@@ -1,6 +1,6 @@
-import { useId, useState } from "react";
+import { createContext, useContext, useId, useState } from "react";
 import { ChevronDown, Info } from "lucide-react";
-import { agentMark, type Sender } from "@/engine/together/sender";
+import { agentMark, type AgentMark as Mark, type Sender } from "@/engine/together/sender";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/openui/plainParts";
@@ -26,9 +26,19 @@ export function useSenderWords() {
   };
 }
 
+/** The marks of a chat's agents (`agentMarks`): two agents of one chat differ. Outside one, each agent's own. */
+export const ChatMarks = createContext<Readonly<Record<string, Mark>>>({});
+
+/** A message's time, as the feed writes it under the words ("10:42"); none when the engine gave none. */
+export function timeOf(at: string | undefined): string | null {
+  const date = at ? new Date(at) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
+}
+
 /** An agent's mark: its initial on its tint (`agentMark`), the same in the T3 client. "?" for one only said to be. */
 export function AgentMark({ name }: { name: string | null }) {
-  const mark = name ? agentMark(name) : null;
+  const marks = useContext(ChatMarks);
+  const mark = name ? (marks[name] ?? agentMark(name)) : null;
   return (
     <span
       aria-hidden
@@ -86,7 +96,7 @@ export function NoticeRow({ text, short }: { text: string; short?: string }) {
  * A message the person did not write. Another agent's stands at the left, its mark and name above an outlined bubble,
  * folded to one line when long; dummyPlane's own is a quiet line across. Neither stands where the person's words do.
  */
-export function SenderRow({ sender }: { sender: Sender }) {
+export function SenderRow({ sender, at }: { sender: Sender; at?: string }) {
   const t = useMessages(chatMessages).sender;
   const words = useSenderWords();
   const [open, setOpen] = useState(false);
@@ -107,6 +117,7 @@ export function SenderRow({ sender }: { sender: Sender }) {
             </span>
           )}
           <span className={cn("shrink-0", failed ? "text-dp-danger" : "text-dp-text-3")}>{words(sender)}</span>
+          {timeOf(at) && <span className="shrink-0 text-dp-text-3 tabular-nums">· {timeOf(at)}</span>}
         </header>
         <div className={cn("mt-1 w-fit max-w-full rounded-2xl rounded-tl-md border bg-dp-surface text-(length:--text-ui) leading-5 text-dp-text", claimed ? "border-dashed border-dp-line-strong" : "border-dp-line", open && "w-full")}>
           {!long ? (

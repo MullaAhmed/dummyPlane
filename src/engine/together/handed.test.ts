@@ -70,7 +70,7 @@ describe("who reads the marks", () => {
   it("is only who shows a message: never the guard, the gate, held messages or the board", () => {
     // What dummyPlane handed, read: the sender's reading, and the answer to the T3 page's question.
     expect(using(/\bhandedAs\b/)).toEqual(["src/chat/client/bridge.ts", "src/engine/together/handed.ts", "src/engine/together/sender.ts"]);
-    // Who sent a message, read: the feed, the queue list and the T3 page's bridge, which only draw it.
-    expect(using(/\b(?:whoSent|senderOf)\b/)).toEqual(["src/chat/ChatFeed.tsx", "src/chat/QueueList.tsx", "src/engine/together/sender.ts", "t3/bridge.ts", "t3/vite.config.ts"]);
+    // Who sent a message, read: the feed, the queue list, the marks the app sends the T3 page, and that page's bridge: all only draw it.
+    expect(using(/\b(?:whoSent|senderOf)\b/)).toEqual(["src/chat/ChatFeed.tsx", "src/chat/QueueList.tsx", "src/chat/client/bridge.ts", "src/engine/together/sender.ts", "t3/bridge.ts", "t3/vite.config.ts"]);
   });
 });

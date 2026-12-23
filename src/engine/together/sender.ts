@@ -94,11 +94,32 @@ export function senderOf(message: Pick<ChatMessage, "text" | "by" | "origin">, h
  * agent runs on one CLI, so the tint is picked by the name. The initial and the name say who it is; the tint only helps.
  */
 const TINTS = ["#e8603a", "#707de3", "#86a174", "#a57be0", "#77b7c0", "#5c86e0"] as const;
-export function agentMark(name: string): { initial: string; tint: string } {
+export type AgentMark = { initial: string; tint: string };
+const tintIndex = (name: string) => {
   let hash = 0;
   for (const ch of name) hash = (Math.imul(hash, 31) + ch.codePointAt(0)!) | 0;
-  const initial = [...name.trim()].find((ch) => /[\p{L}\p{N}]/u.test(ch))?.toLocaleUpperCase() ?? "?";
-  return { initial, tint: TINTS[Math.abs(hash) % TINTS.length]! };
+  return Math.abs(hash) % TINTS.length;
+};
+const initialOf = (name: string) => [...name.trim()].find((ch) => /[\p{L}\p{N}]/u.test(ch))?.toLocaleUpperCase() ?? "?";
+export function agentMark(name: string): AgentMark {
+  return { initial: initialOf(name), tint: TINTS[tintIndex(name)]! };
+}
+
+/**
+ * The marks of the agents of one chat, in the order they first spoke: each keeps its own tint unless an agent before it
+ * holds it, then takes the next one free, so two agents of one chat differ while there are tints enough.
+ */
+export function agentMarks(names: Iterable<string>): Record<string, AgentMark> {
+  const marks: Record<string, AgentMark> = {};
+  const used = new Set<number>();
+  for (const name of names) {
+    if (marks[name]) continue;
+    let at = tintIndex(name);
+    for (let step = 0; step < TINTS.length && used.has(at); step++) at = (at + 1) % TINTS.length;
+    used.add(at);
+    marks[name] = { initial: initialOf(name), tint: TINTS[at]! };
+  }
+  return marks;
 }
 
 /** The rows made here, by the engine's: the same object at each call, so its row is not drawn again. */
