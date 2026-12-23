@@ -519,6 +519,8 @@ pub fn settings(guard_url: &str, role: KitRole, added: Option<&Value>) -> Value 
                 { "matcher": engine_tools::MATCHER, "hooks": [hook] },
                 { "matcher": full_auto::QUESTION_TOOL, "hooks": [hook] },
             ],
+            // Only names the session's transcript, before its first call (`heard_calls`): it asks and answers nothing.
+            "UserPromptSubmit": [{ "hooks": [heard(2)] }],
             "PostToolUse": [after],
             "PostToolUseFailure": [browser],
         }),
@@ -1122,6 +1124,11 @@ mod tests {
         for one in settings["hooks"]["PreToolUse"].as_array().unwrap() {
             assert_eq!(one["hooks"][0]["timeout"], 10);
         }
+        // Its transcript is named before its first call.
+        assert_eq!(
+            settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["url"],
+            json!(URL)
+        );
         // Every call that ran is heard (the browser's judge and the mailbox), a failed one only the browser's.
         for (event, matcher) in [
             ("PostToolUse", "*"),

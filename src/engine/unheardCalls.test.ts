@@ -193,6 +193,19 @@ describe("a chat's step the guard was never asked about", () => {
       expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
     });
 
+    it("tells which of two waits when both began in the same millisecond, by their place", async () => {
+      turn("2026-12-20T11:00:02Z");
+      heard.add("slow");
+      show(bash("last", FIRST, { ordinal: 1_000_003 }), bash("slow", FIRST, { ordinal: 1_000_002 }));
+      await vi.advanceTimersByTimeAsync(4 * WAIT_MS);
+      expect(stop).not.toHaveBeenCalled();
+      expect(asked).toEqual(["slow"]);
+      // Its turn comes, unheard: stopped as any.
+      show(bash("last", FIRST, { ordinal: 1_000_003 }), bash("slow", FIRST, { ordinal: 1_000_002, status: "completed" }));
+      await vi.advanceTimersByTimeAsync(WAIT_MS);
+      expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
+    });
+
     it("does not count one that began to wait before the first was seen", async () => {
       turn("2026-12-20T11:00:02Z");
       heard.add("install");
