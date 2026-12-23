@@ -154,6 +154,27 @@ export const settingsMessages = defineMessages({
     percent: (value: number) => `${Math.round(value * 100)}%`,
     pixels: (value: number) => `${Math.round(value)} px`,
   },
+  /** Under "Windows notifications" (`./sections/NotificationHealth`): whether Windows lets them through, and a test. */
+  windowsNotifications: {
+    /** Windows shows them. */
+    ok: "Windows shows them as dummyPlane. Do not disturb holds the banners back; they wait in the notification centre.",
+    /** Not read yet, or off another system than Windows. */
+    unknown: "Windows did not say whether it shows them",
+    disabledForApplication: "Windows has dummyPlane's notifications turned off. Turn them on in Windows Settings, System, Notifications.",
+    disabledForUser: "Windows has every app's notifications turned off. Turn them on in Windows Settings, System, Notifications.",
+    disabledByGroupPolicy: "Your organisation turned notifications off on this PC",
+    disabledByManifest: "This build of dummyPlane cannot send notifications",
+    /** Its app id is not registered: Windows takes the notifications and drops them, saying nothing. */
+    unregistered: "dummyPlane is not registered with Windows, so Windows drops its notifications. Turn the switch off and on again.",
+    /** The last one was refused, in Windows' words. */
+    refused: (why: string) => `The last one did not go out: ${why}`,
+    /** The switch is off: nothing is registered with Windows. */
+    off: "Off: dummyPlane is not registered with Windows for notifications",
+    test: "Send a test",
+    testTitle: "dummyPlane · Test",
+    testBody: "An agent that needs you shows like this",
+    sent: "Sent. Nothing showed? Do not disturb may be on.",
+  },
   /** General's last group: the engine that runs the chats, and removing it. Not `engine`: a chat's card keeps one under that name. */
   chatEngine: {
     group: "Chats",
