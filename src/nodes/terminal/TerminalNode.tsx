@@ -10,6 +10,7 @@ import { useTerminalStatus } from "@/store/terminalStatus";
 import { AgentFoot, hasAgentFoot } from "./AgentFoot";
 import { ArrivalFlash } from "./ArrivalFlash";
 import { BootCard } from "./BootCard";
+import { SwitchCard } from "./SwitchCard";
 import { frameStyle, NODE_FRAME, TERMINAL_BODY } from "./frame";
 import { MinimizedCard } from "./MinimizedCard";
 import { MissingNode } from "./MissingNode";
@@ -113,6 +114,7 @@ function XtermNode({ nodeId }: { nodeId: string }) {
         <div ref={hostRef} className="relative h-full w-full overflow-hidden" />
         <ResumeCard nodeId={nodeId} payload={payload} status={status} left={activity?.left} />
         <BootCard nodeId={nodeId} agent={payload.agent} />
+        <SwitchCard nodeId={nodeId} />
         <UnheardCard nodeId={nodeId} className="absolute inset-x-3 top-3 z-10" />
       </div>
       {/* Under the body, which gives up its height to them: the host's ResizeObserver fits the grid again. */}

@@ -29,6 +29,7 @@ import { nodeOfThread } from "./nodes";
 import { engineMessages } from "./messages";
 import { connected, forget, gateThread, holdBack, importSession, NotImported, setThreadRuntime, unarchive } from "./sessions";
 import { chatChoices, kitShapeOf } from "./together/choices";
+import { markSwitching, RECORD_POLL_MS } from "./viewSwitch";
 
 const t = () => messages(engineMessages).carry;
 
@@ -80,7 +81,7 @@ async function heldElsewhere(sessionId: string, ms: number): Promise<boolean> {
   for (;;) {
     if (!(await claudeSessionLive(sessionId).catch(() => false))) return false;
     if (Date.now() >= until) return true;
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise((resolve) => setTimeout(resolve, RECORD_POLL_MS));
   }
 }
 
@@ -112,6 +113,8 @@ async function backToChat(nodeId: string, payload: TerminalPayload): Promise<Car
   if (!sessionId) return { ok: false, why: t().why.noSession };
   const ran = isRunning(nodeId);
   markCarrying(nodeId, true);
+  // Its card and its switch say so from the press on: what follows waits for its terminal to end.
+  markSwitching(nodeId, "chat");
   const held = isLaunching(nodeId);
   markLaunching(nodeId, true);
   let stopped = false;
@@ -128,9 +131,9 @@ async function backToChat(nodeId: string, payload: TerminalPayload): Promise<Car
     }
     // Never two processes on one session: its CLI still ending, or a `claude` of the person's.
     if (await heldElsewhere(sessionId, stopped ? RECORD_MS : 0)) throw new Refused(t().why.live);
-    const visit = await visitOf(sessionId, aside.asideAt);
-    // Its saved mode, never one picked in the terminal: the switch set the thread to ask, and only its runtime mode.
-    await setThreadRuntime(connection, aside.threadId, modeSettings(aside.mode).runtimeMode);
+    // Its saved mode, never one picked in the terminal: the switch set the thread to ask, and only its runtime mode. Set
+    // while its transcript is read: neither waits for the other (a long chat's is tens of MB).
+    const [visit] = await Promise.all([visitOf(sessionId, aside.asideAt), setThreadRuntime(connection, aside.threadId, modeSettings(aside.mode).runtimeMode)]);
     // Once more before the change: nothing started this session meanwhile.
     if (isRunning(nodeId) || (await heldElsewhere(sessionId, 0))) throw new Refused(t().why.live);
     releaseTerminal(nodeId);
@@ -162,6 +165,7 @@ async function backToChat(nodeId: string, payload: TerminalPayload): Promise<Car
     return { ok: false, why: messageOf(error) };
   } finally {
     markCarrying(nodeId, false);
+    markSwitching(nodeId, undefined);
     if (!held) markLaunching(nodeId, false);
   }
 }
@@ -176,6 +180,7 @@ export async function continueAsChat(nodeId: string): Promise<Carried> {
   const sessionId = payload.sessionId!;
   const ran = isRunning(nodeId);
   markCarrying(nodeId, true);
+  markSwitching(nodeId, "chat");
   // Nothing is handed to it meanwhile: a line typed now would wake its CLI or land in its shell.
   const held = isLaunching(nodeId);
   markLaunching(nodeId, true);
@@ -265,6 +270,7 @@ export async function continueAsChat(nodeId: string): Promise<Carried> {
     if (connection && onKit && !carried) await forget(connection, [onKit]);
     if (gated) markGating(gated, false);
     markCarrying(nodeId, false);
+    markSwitching(nodeId, undefined);
     if (!held) markLaunching(nodeId, false);
   }
 }
