@@ -4095,7 +4095,7 @@
     },
     "apps/web/src/components/Sidebar.tsx": {
       "upstreamBlob": "2ed4e087211d91566967532d9c0a6144a43e8256",
-      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); with no PC name the rows' second line held the agent's icon alone: the default row layout puts the icons on the title's line (a layout the person saves in Settings still wins); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging",
+      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); with no PC name the rows' second line held the agent's icon alone: the default row layout puts the icons on the title's line (a layout the person saves in Settings still wins); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts)",
       "edits": [
         [
           "{ grouped: !!thread.group }",
@@ -4116,6 +4116,10 @@
         [
           "partition.activeThreads :",
           "// dummyPlane: each family of agents in the order of its tree (t3/families.ts).\n    ((window as { __dpBridge?: { familyOrder?: <T>(rows: readonly T[]) => readonly T[] } }).__dpBridge?.familyOrder?.(partition.activeThreads) ?? partition.activeThreads) as typeof partition.activeThreads :"
+        ],
+        [
+          "unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads)",
+          "// dummyPlane: only those with a card on the canvas can be shown (t3/listed.ts).\n    unloadedSettledCount: ((window as { __dpBridge?: { unloadedCount?: (loaded: readonly { id: string }[], theirs: number) => number } }).__dpBridge?.unloadedCount ?? ((_: unknown, theirs: number) => theirs))(partition.visibleThreads, olderSettledShelf.unloadedCount(partition.visibleThreads))"
         ]
       ]
     },
@@ -4232,6 +4236,16 @@
         [
           "showEnvironmentIndicator={activeEnvironmentOption !== null}",
           "// dummyPlane: one PC, never its name (the same rule as the composer, BranchToolbar.logic.ts).\n            showEnvironmentIndicator={showEnvironmentIndicator}"
+        ]
+      ]
+    },
+    "apps/web/src/components/CommandPaletteThreadItems.tsx": {
+      "upstreamBlob": "18835625a3f4e646de05133972b04154d2c778ea",
+      "why": "search names no PC (one PC); in its place, a chat whose card the canvas closed reads 'Closed' (the app's word over the bridge), and opening it brings the card back (src/chat/client/bridge.ts)",
+      "edits": [
+        [
+          "environmentLabel={",
+          "environmentLabel={\n            // dummyPlane: no PC name; \"Closed\" for a chat whose card was closed (t3/listed.ts).\n            (window as { __dpBridge?: { searchNote?: (id: string) => string | null } }).__dpBridge ?\n            ((window as { __dpBridge?: { searchNote?: (id: string) => string | null } }).__dpBridge?.searchNote?.(thread.id) ?? null) :\n"
         ]
       ]
     }

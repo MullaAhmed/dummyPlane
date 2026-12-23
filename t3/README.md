@@ -5,7 +5,7 @@ client, built from the source of the same release, rebranded, and served by dumm
 what ties them to one release. `node t3/update.mjs [<version>]` moves them all to another (see "On an update").
 
 **The one rule: T3's files stay as upstream.** Every vendored file is byte for byte the one at the pinned commit.
-Ours lives beside it: settings, build overrides, slots, and fewer than 15 patches.
+Ours lives beside it: settings, build overrides, slots, and 15 patches at most.
 
 ## Files
 
@@ -68,7 +68,7 @@ repository:
 4. **Patches.** Only where no module can be swapped (a few words inside a module of hundreds of lines): listed in
    `manifest.json` `patches` as `{ "upstreamBlob", "why", "edits": [[find, replace], ...] }` and applied as the build
    reads the module (`patchesPlugin`), so the vendored file stays as upstream. A `find` that is not there exactly once
-   stops the build. Fewer than 15.
+   stops the build. 15 at most.
 
 ## The proxy and the gate (`src-tauri/src/chat_client/`)
 
@@ -145,6 +145,15 @@ guest. An agent's message folds to one line under its sender and what it is ("Qu
 over the bridge): the engine keeps the app's sends as the person's, so `creationSource` "mcp" marks them, and the gate
 holds every send and launch of the page to "web". The delete guard asks in T3's own approval card (an engine request).
 
+The list is the canvas's agents (the user's rule: the canvas and the Chat view are two views of the same agents). The
+app tells the page which threads have a card (`src/chat/list/canvasChats.ts`, the one source the own list reads too) and
+who spawned whom; the `useDelegatedUnderParent` patch hides every other thread as T3 hides a task under its parent
+(`t3/listed.ts`), nothing more while the page is not framed by the app. A sub-agent stands in its parent's canvas group,
+which is a thread group here: T3's own group heading folds the family, a family lists as its tree (`t3/families.ts`, the
+`Sidebar.tsx` patch) unless the person dragged the group's order, and a folded group still lists its members at work or
+waiting. The older settled threads' "N more" counts only those with a card. Search still finds a closed chat, marked
+Closed where T3 names the PC (`CommandPaletteThreadItems.tsx` patch), and opening it brings its card back.
+
 Sleeping tabs: a server tab the person opened, left out of sight on a moving page for 30 s, sleeps by the app's own
 rule (`src/engine/browser/sleepRule.ts`, imported as `dp:sleep`): closed as T3 closes a tab, marked in the strip, and
 woken where it stood, at the same address, size and profile (T3's `reopenClosedView`). Never a still page, one typed
@@ -156,8 +165,8 @@ tells it what it sees. Measured on a scratch engine: 0.83 cores for a hidden mov
 - Library holds and the setup approval: the gate holds the turn and the app's own dialog asks (over the view); the
   slot says what the agent waits on as the card does, but has no button of its own to answer it.
 - Hidden characters named in approvals (`ApprovalText.tsx` override) and the Decider's marks.
-- Canvas groups in the client's sidebar: the engine's thread groups have a name and no colour, and are flat, so a
-  sub-agent stands in its parent's group but not under it there (the present list draws it under its parent). Only the
+- Canvas groups in the client's sidebar: the engine's thread groups have a name and no colour, and are flat: a
+  sub-agent lists after its parent in their group, not indented under its row (that would be a new look). Only the
   canvas on screen feeds them; a chat with a card is offered no group in any menu (patches on `ThreadGroupDialog.tsx` and
   `Sidebar.tsx`) and the gate refuses `thread.group.set` for it, so a drag onto a group shows the gate's words.
 - Packaging is wired (release step, resource overlay) but has not run in CI yet.
