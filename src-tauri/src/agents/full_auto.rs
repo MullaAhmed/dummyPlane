@@ -16,7 +16,10 @@
 //! dummyPlane's becomes the refusal it already gives where nobody can answer; the agent's own question is refused with
 //! "decide yourself". What went on is written down here, and in the app's log.
 
+mod keep;
 pub mod tree;
+
+pub use keep::keep_for;
 
 #[cfg(test)]
 mod tests;
@@ -34,10 +37,9 @@ static STATE: LazyLock<Mutex<State>> = LazyLock::new(Default::default);
 type Listener = Box<dyn Fn(&Passed) + Send + Sync>;
 static LISTENER: OnceLock<Listener> = OnceLock::new();
 
-/// The most calls let through that are kept for the person to read.
+/// The most calls let through that are kept for the person to read, for each agent: one agent's calls never push
+/// another's out.
 pub const MOST_PASSED: usize = 500;
-/// The longest text kept of one call let through.
-const MOST_WHAT: usize = 600;
 
 /// The tool by which an agent asks the person a question of its own.
 pub const QUESTION_TOOL: &str = "AskUserQuestion";
@@ -55,7 +57,15 @@ struct State {
     terminals: HashMap<String, String>,
     /// A chat's thread, and whether the app saw it run in auto.
     chats: HashMap<String, bool>,
-    passed: VecDeque<Passed>,
+    /// The nodes whose whole line of parents runs in auto, as the app sees them (`set_lines`): a child never gets more than
+    /// its parent. A node it does not name gets none.
+    lines: HashMap<String, bool>,
+    /// The projects dummyPlane knows, as their folders: a delete that holds one is refused.
+    projects: Vec<String>,
+    /// dummyPlane's own data folders of this run (its data, its programs).
+    app_dirs: Vec<String>,
+    /// What went through, by agent.
+    passed: HashMap<String, VecDeque<Passed>>,
 }
 
 /// One call Full auto let through.
@@ -142,41 +152,75 @@ pub fn ended_terminal(node: &str) {
     state().terminals.remove(node);
 }
 
-/// The mode the app saw a chat's thread run in, as the engine reports it.
-pub fn chat_mode(thread: &str, auto: bool) {
-    if !thread.is_empty() {
-        state().chats.insert(thread.to_string(), auto);
-    }
+/// The mode the app saw each chat's thread run in, as the engine reports it: the whole list, which replaces the last.
+pub fn set_chats(chats: HashMap<String, bool>) {
+    state().chats = chats;
+}
+
+/// Which nodes have their whole line of parents in auto, and are no Decider, Fleet nor Manager: the whole list.
+pub fn set_lines(lines: HashMap<String, bool>) {
+    state().lines = lines;
+}
+
+/// The projects dummyPlane knows, by their folders.
+pub fn set_projects(projects: Vec<String>) {
+    state().projects = projects;
+}
+
+/// dummyPlane's own data folders of this run.
+pub fn set_app_dirs(dirs: Vec<String>) {
+    state().app_dirs = dirs;
+}
+
+/// The projects and the app's data folders this run was told of (`keep::keep_for` reads them).
+pub(super) fn known_folders() -> (Vec<String>, Vec<String>) {
+    let state = state();
+    (state.projects.clone(), state.app_dirs.clone())
 }
 
 /// Whether Full auto applies to a terminal's call, `json` the hook's body.
-pub fn terminal_applies(node: &str, json: &Value) -> bool {
-    if !is_on() || !matches!(json["permission_mode"].as_str(), Some("auto" | "dontAsk")) {
+/// `bound`: the call came with the node's own token, not the run's shared one.
+pub fn terminal_applies(node: &str, json: &Value, bound: bool) -> bool {
+    if !bound || !is_on() || !matches!(json["permission_mode"].as_str(), Some("auto" | "dontAsk")) {
         return false;
     }
     let session = json["session_id"].as_str().unwrap_or_default();
-    state()
-        .terminals
-        .get(node)
-        .is_some_and(|launched| !session.is_empty() && launched == session)
+    let state = state();
+    state.lines.get(node) == Some(&true)
+        && state
+            .terminals
+            .get(node)
+            .is_some_and(|launched| !session.is_empty() && launched == session)
 }
 
-/// Whether Full auto applies to a chat's call: `chat` the thread the call was pinned to, `held` a stricter mode holds it.
-pub fn chat_applies(chat: Option<&str>, held: bool, json: &Value) -> bool {
-    is_on()
-        && !held
-        && json["permission_mode"].as_str() == Some("auto")
-        && chat.is_some_and(|chat| state().chats.get(chat) == Some(&true))
+/// Whether Full auto applies to a chat's call: `chat` the thread the call was pinned to, `node` the node it is bound to,
+/// `held` a stricter mode holds it.
+pub fn chat_applies(chat: Option<&str>, node: &str, held: bool, json: &Value) -> bool {
+    if !is_on() || held || json["permission_mode"].as_str() != Some("auto") {
+        return false;
+    }
+    let state = state();
+    state.lines.get(node) == Some(&true)
+        && chat.is_some_and(|chat| state.chats.get(chat) == Some(&true))
+}
+
+/// An agent's words as a line can show them: no control character, nothing that turns the text's direction.
+pub fn shown(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            let bidi = matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{061c}');
+            if c.is_control() || bidi { ' ' } else { c }
+        })
+        .collect()
 }
 
 /// Writes down a call let through, and tells the app.
 pub fn note(node: &str, tool: &str, what: &str) -> Passed {
-    let what: String = what.chars().take(MOST_WHAT).collect();
     let passed = Passed {
         at: now_ms(),
         node: node.to_string(),
-        tool: tool.to_string(),
-        what,
+        tool: shown(tool),
+        what: shown(what),
     };
     log::info!(
         "Full auto let a call of {node} through ({tool}): {}",
@@ -184,10 +228,11 @@ pub fn note(node: &str, tool: &str, what: &str) -> Passed {
     );
     {
         let mut state = state();
-        if state.passed.len() >= MOST_PASSED {
-            state.passed.pop_front();
+        let ring = state.passed.entry(node.to_string()).or_default();
+        if ring.len() >= MOST_PASSED {
+            ring.pop_front();
         }
-        state.passed.push_back(passed.clone());
+        ring.push_back(passed.clone());
     }
     if let Some(listener) = LISTENER.get() {
         listener(&passed);
@@ -197,7 +242,9 @@ pub fn note(node: &str, tool: &str, what: &str) -> Passed {
 
 /// The calls let through since it was turned on, the oldest first.
 pub fn passed() -> Vec<Passed> {
-    state().passed.iter().cloned().collect()
+    let mut all: Vec<Passed> = state().passed.values().flatten().cloned().collect();
+    all.sort_by_key(|passed| passed.at);
+    all
 }
 
 /// A refusal for the hook to give.

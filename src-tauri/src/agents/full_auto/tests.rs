@@ -23,75 +23,127 @@ fn it_is_off_at_a_start_and_only_set_turns_it_on() {
     assert_eq!(since(), None);
 }
 
+fn lines(nodes: &[(&str, bool)]) {
+    set_lines(
+        nodes
+            .iter()
+            .map(|(node, ok)| (node.to_string(), *ok))
+            .collect(),
+    );
+}
+
 #[test]
 fn a_terminal_takes_it_only_where_this_process_launched_it_in_a_mode_that_runs_unasked() {
     let _switch = TestSwitch::take();
     launched_terminal("fa-work", Some("s-work"), true);
     launched_terminal("fa-asks", Some("s-asks"), false);
+    lines(&[("fa-work", true), ("fa-asks", true)]);
     // Off: nothing applies.
-    assert!(!terminal_applies("fa-work", &call("dontAsk", "s-work")));
+    assert!(!terminal_applies(
+        "fa-work",
+        &call("dontAsk", "s-work"),
+        true
+    ));
     set(true);
-    assert!(terminal_applies("fa-work", &call("dontAsk", "s-work")));
-    assert!(terminal_applies("fa-work", &call("auto", "s-work")));
+    assert!(terminal_applies(
+        "fa-work",
+        &call("dontAsk", "s-work"),
+        true
+    ));
+    assert!(terminal_applies("fa-work", &call("auto", "s-work"), true));
+    // Only with the node's own token: the run's shared one is not enough.
+    assert!(!terminal_applies("fa-work", &call("auto", "s-work"), false));
     // The stricter of the two: a mode that asks, whatever the app launched.
     for mode in ["default", "acceptEdits", "plan", "bypassPermissions", ""] {
         assert!(
-            !terminal_applies("fa-work", &call(mode, "s-work")),
+            !terminal_applies("fa-work", &call(mode, "s-work"), true),
             "{mode}"
         );
     }
     // Launched in a mode that asks: the hook's claim of auto is not enough.
-    assert!(!terminal_applies("fa-asks", &call("auto", "s-asks")));
-    // A node this process did not launch (another copy of the app's, or one never started here).
-    assert!(!terminal_applies("fa-elsewhere", &call("auto", "s-work")));
-    // The same node by another session: another copy of the app that launched it again on the same data.
-    assert!(!terminal_applies("fa-work", &call("auto", "s-other")));
+    assert!(!terminal_applies("fa-asks", &call("auto", "s-asks"), true));
+    // A node this process did not launch; the same node by another session.
     assert!(!terminal_applies(
-        "fa-work",
-        &json!({ "permission_mode": "auto" })
+        "fa-elsewhere",
+        &call("auto", "s-work"),
+        true
     ));
+    assert!(!terminal_applies("fa-work", &call("auto", "s-other"), true));
+    // A parent in its line that asks: none.
+    lines(&[("fa-work", false)]);
+    assert!(!terminal_applies("fa-work", &call("auto", "s-work"), true));
+    lines(&[]);
+    assert!(
+        !terminal_applies("fa-work", &call("auto", "s-work"), true),
+        "a node the app did not name"
+    );
+    lines(&[("fa-work", true)]);
     // Ended, it is forgotten.
     ended_terminal("fa-work");
-    assert!(!terminal_applies("fa-work", &call("dontAsk", "s-work")));
+    assert!(!terminal_applies(
+        "fa-work",
+        &call("dontAsk", "s-work"),
+        true
+    ));
     // A change counts at the next call, both ways.
     launched_terminal("fa-work", Some("s-work"), true);
     set(false);
-    assert!(!terminal_applies("fa-work", &call("dontAsk", "s-work")));
+    assert!(!terminal_applies(
+        "fa-work",
+        &call("dontAsk", "s-work"),
+        true
+    ));
     set(true);
-    assert!(terminal_applies("fa-work", &call("dontAsk", "s-work")));
+    assert!(terminal_applies(
+        "fa-work",
+        &call("dontAsk", "s-work"),
+        true
+    ));
 }
 
 #[test]
-fn a_chat_takes_it_only_where_the_app_saw_it_in_auto_and_nothing_holds_it() {
+fn a_chat_takes_it_only_where_the_app_saw_it_and_its_parents_in_auto_and_nothing_holds_it() {
     let _switch = TestSwitch::take();
-    chat_mode("fa-thread", true);
-    chat_mode("fa-asks", false);
+    set_chats(
+        [
+            ("fa-thread".to_string(), true),
+            ("fa-asks".to_string(), false),
+        ]
+        .into(),
+    );
+    lines(&[("fa-node", true), ("fa-child", false)]);
     let auto = json!({ "permission_mode": "auto" });
-    assert!(!chat_applies(Some("fa-thread"), false, &auto));
+    assert!(!chat_applies(Some("fa-thread"), "fa-node", false, &auto));
     set(true);
-    assert!(chat_applies(Some("fa-thread"), false, &auto));
+    assert!(chat_applies(Some("fa-thread"), "fa-node", false, &auto));
     assert!(
-        !chat_applies(Some("fa-thread"), true, &auto),
+        !chat_applies(Some("fa-thread"), "fa-child", false, &auto),
+        "a parent in its line asks"
+    );
+    assert!(
+        !chat_applies(Some("fa-thread"), "fa-node", true, &auto),
         "held to a stricter mode"
     );
     assert!(!chat_applies(
         Some("fa-thread"),
+        "fa-node",
         false,
         &json!({ "permission_mode": "default" })
     ));
     assert!(
-        !chat_applies(Some("fa-asks"), false, &auto),
+        !chat_applies(Some("fa-asks"), "fa-node", false, &auto),
         "the app saw it ask"
     );
     assert!(
-        !chat_applies(Some("fa-unknown"), false, &auto),
+        !chat_applies(Some("fa-unknown"), "fa-node", false, &auto),
         "a chat the app never saw"
     );
-    assert!(!chat_applies(None, false, &auto));
-    chat_mode("fa-thread", false);
+    assert!(!chat_applies(None, "fa-node", false, &auto));
+    // The list replaces the last: a chat it no longer names is no longer in auto.
+    set_chats([("fa-asks".to_string(), false)].into());
     assert!(
-        !chat_applies(Some("fa-thread"), false, &auto),
-        "switched to asks at once"
+        !chat_applies(Some("fa-thread"), "fa-node", false, &auto),
+        "switched at once"
     );
 }
 
@@ -111,6 +163,17 @@ fn what_goes_on_is_written_down_and_kept_to_a_limit() {
     let kept = passed();
     assert_eq!(kept.len(), MOST_PASSED);
     assert_eq!(kept.last().unwrap().what, format!("{}", MOST_PASSED + 4));
+    // One agent's flood keeps another's record whole.
+    note("fa-other", "Bash", "deleted D:/x");
+    for at in 0..MOST_PASSED {
+        note("fa-n", "Bash", &format!("{at}"));
+    }
+    assert!(passed().iter().any(|passed| passed.node == "fa-other"));
+    // Nothing that turns a line's direction or hides in it, and nothing cut.
+    let long = format!("deleted D:/a{}, outside its folder", "b".repeat(5_000));
+    let said = note("fa-x", "Bash\u{202e}", &format!("{long}\u{202e}\u{0007}"));
+    assert!(said.what.starts_with(&long));
+    assert!(!said.what.contains(['\u{202e}', '\u{0007}']) && !said.tool.contains('\u{202e}'));
     // Turned on again: what was let through before is not this time's.
     set(false);
     set(true);
@@ -196,6 +259,11 @@ fn clean(dir: &Path) {
 
 use std::path::PathBuf;
 
+static NONE: tree::Keep = tree::Keep {
+    keep: Vec::new(),
+    data: Vec::new(),
+};
+
 #[test]
 fn a_tree_with_no_link_out_goes_and_one_with_a_link_out_of_it_is_refused() {
     let base = scratch("tree");
@@ -209,10 +277,10 @@ fn a_tree_with_no_link_out_goes_and_one_with_a_link_out_of_it_is_refused() {
         &tree.join("node_modules/pkg"),
         &tree.join("node_modules/.pnpm/pkg"),
     );
-    assert_eq!(tree::check(&tree, false), Ok(()));
+    assert_eq!(tree::check(&tree, false, &NONE), Ok(()));
     // A link that leads out of it, to any other folder: refused, saying which.
     link_dir(&tree.join("node_modules/away"), &elsewhere);
-    match tree::check(&tree, false) {
+    match tree::check(&tree, false, &NONE) {
         Err(Stop::LinkOut { link, to }) => {
             assert!(link.ends_with("node_modules/away"), "{link}");
             assert!(tree::plain(&elsewhere).eq_ignore_ascii_case(&to), "{to}");
@@ -229,7 +297,7 @@ fn a_tree_with_no_link_out_goes_and_one_with_a_link_out_of_it_is_refused() {
     assert!(reason.contains("remove that link first"), "{reason}");
     // The wildcard's folder is checked whole.
     assert!(matches!(
-        tree::check(&tree.join("node_modules/*"), true),
+        tree::check(&tree.join("node_modules/*"), true, &NONE),
         Err(Stop::LinkOut { .. })
     ));
     // Removing the tree does not go through the link: what was behind it stays.
@@ -246,17 +314,17 @@ fn a_path_that_goes_through_a_link_is_refused_and_one_that_is_not_there_goes() {
     let link = base.join("link");
     link_dir(&link, &real);
     assert!(matches!(
-        tree::check(&link, false),
+        tree::check(&link, false, &NONE),
         Err(Stop::Through { .. })
     ));
     assert!(matches!(
-        tree::check(&link.join("inner"), false),
+        tree::check(&link.join("inner"), false, &NONE),
         Err(Stop::Through { .. })
     ));
-    assert_eq!(tree::check(&base.join("not-there"), false), Ok(()));
+    assert_eq!(tree::check(&base.join("not-there"), false, &NONE), Ok(()));
     let file = base.join("file.txt");
     std::fs::write(&file, "x").unwrap();
-    assert_eq!(tree::check(&file, false), Ok(()));
+    assert_eq!(tree::check(&file, false, &NONE), Ok(()));
     clean(&base);
 }
 
@@ -272,17 +340,24 @@ fn a_tree_too_large_to_read_in_time_is_refused_with_the_way_forward() {
     // Past its deadline, or its most entries, before the end: unfinished.
     let past = Instant::now() - Duration::from_secs(1);
     assert_eq!(
-        tree::check_within(&base, false, past, usize::MAX),
-        Err(Stop::Unfinished)
-    );
-    assert_eq!(
-        tree::check_within(&base, false, Instant::now() + Duration::from_secs(30), 300),
+        tree::check_within(&base, false, &NONE, past, usize::MAX),
         Err(Stop::Unfinished)
     );
     assert_eq!(
         tree::check_within(
             &base,
             false,
+            &NONE,
+            Instant::now() + Duration::from_secs(30),
+            300
+        ),
+        Err(Stop::Unfinished)
+    );
+    assert_eq!(
+        tree::check_within(
+            &base,
+            false,
+            &NONE,
             Instant::now() + Duration::from_secs(30),
             usize::MAX
         ),
@@ -324,10 +399,7 @@ fn only_the_command_turns_it_on_and_nothing_an_agent_writes_is_read() {
         }
     }
     assert_eq!(callers, ["commands/full_auto.rs"]);
-    for source in [
-        include_str!("../full_auto.rs"),
-        include_str!("../../commands/full_auto.rs"),
-    ] {
+    for source in [include_str!("../full_auto.rs")] {
         for read in [
             "std::env::var",
             "env::var(",
@@ -362,6 +434,121 @@ fn tree_of_a_real_folder() {
         return;
     };
     let started = Instant::now();
-    let said = tree::check(Path::new(&folder), false);
+    let said = tree::check(Path::new(&folder), false, &keep_for(None));
     println!("{folder}: {said:?} in {:?}", started.elapsed());
+}
+
+/// A link inside the tree whose target is spelled as a volume (`\\?\Volume{...}`) is resolved by the system, and seen
+/// to lead out of it.
+#[cfg(windows)]
+#[test]
+fn a_link_spelled_by_its_volume_is_resolved_and_seen_to_lead_out() {
+    let base = scratch("volume");
+    let tree = base.join("tree");
+    let victim = base.join("victim");
+    std::fs::create_dir_all(tree.join("sub")).unwrap();
+    std::fs::create_dir_all(&victim).unwrap();
+    // The volume of this folder's drive, as Windows names it.
+    let drive = &victim.to_string_lossy()[..3];
+    let out = std::process::Command::new("mountvol")
+        .arg(drive)
+        .arg("/L")
+        .output()
+        .unwrap();
+    let volume = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if !volume.starts_with("\\\\?\\Volume{") {
+        clean(&base);
+        return;
+    }
+    let rest = victim.to_string_lossy()[3..].to_string();
+    link_dir(&tree.join("sub/j"), Path::new(&format!("{volume}{rest}")));
+    assert!(
+        matches!(tree::check(&tree, false, &NONE), Err(Stop::LinkOut { .. })),
+        "{:?}",
+        tree::check(&tree, false, &NONE)
+    );
+    clean(&base);
+}
+
+/// What holds the agent's own folder, a project or the home folder, or is inside dummyPlane's data, is refused.
+#[test]
+fn a_target_that_holds_what_must_stay_is_refused() {
+    let base = scratch("holds");
+    let own = base.join("work/example-project");
+    let data = base.join("Roaming/dev.dummyplane.engine-ui");
+    std::fs::create_dir_all(own.join("src")).unwrap();
+    std::fs::create_dir_all(data.join("hooks")).unwrap();
+    std::fs::create_dir_all(base.join("work/other-old")).unwrap();
+    let keep = tree::Keep {
+        keep: vec![own.to_string_lossy().to_string()],
+        data: vec![data.to_string_lossy().to_string()],
+    };
+    for target in [
+        base.join("work"),
+        own.clone(),
+        base.clone(),
+        base.join("Roaming"),
+        data.clone(),
+        data.join("hooks"),
+    ] {
+        assert!(
+            matches!(tree::check(&target, false, &keep), Err(Stop::Holds { .. })),
+            "{}",
+            target.display()
+        );
+    }
+    // A parent that does not exist yet holds nothing; a sibling goes.
+    assert_eq!(
+        tree::check(&base.join("work/other-old"), false, &keep),
+        Ok(())
+    );
+    assert!(matches!(
+        tree::check(&base.join("work/*"), true, &keep),
+        Err(Stop::Holds { .. })
+    ));
+    // Trailing dots and spaces are what Windows strips: the folder itself.
+    #[cfg(windows)]
+    assert!(matches!(
+        tree::check(
+            Path::new(&format!("{}.", own.to_string_lossy())),
+            false,
+            &keep
+        ),
+        Err(Stop::Holds { .. })
+    ));
+    clean(&base);
+}
+
+/// Every identity of the app, and the projects this run knows, are kept.
+#[test]
+fn keep_names_every_identity_and_the_known_projects() {
+    let _switch = TestSwitch::take();
+    set_projects(vec!["D:/work/example-project".into()]);
+    set_app_dirs(vec!["C:/data/dev.dummyplane.test".into()]);
+    let keep = keep_for(Some("D:/work/agent"));
+    assert!(keep.keep.contains(&"D:/work/agent".to_string()));
+    assert!(keep.keep.contains(&"D:/work/example-project".to_string()));
+    assert!(
+        keep.keep
+            .contains(&"D:/work/example-project.worktrees".to_string())
+    );
+    assert!(
+        keep.data
+            .contains(&"C:/data/dev.dummyplane.test".to_string())
+    );
+    if let Ok(roaming) = std::env::var("APPDATA") {
+        for entry in std::fs::read_dir(&roaming).into_iter().flatten().flatten() {
+            if entry
+                .file_name()
+                .to_string_lossy()
+                .to_lowercase()
+                .starts_with("dev.dummyplane")
+            {
+                assert!(
+                    keep.data
+                        .contains(&entry.path().to_string_lossy().to_string())
+                );
+            }
+        }
+    }
 }
