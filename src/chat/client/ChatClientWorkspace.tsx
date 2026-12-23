@@ -17,7 +17,7 @@ import { chatMessages } from "../messages";
 import { ChatDock } from "../terminal/ChatDock";
 import { useDock } from "../terminal/dock";
 import { connectClient, pathOfThread, tellClient } from "./bridge";
-import { layoutHash, widthsOf } from "./layout";
+import { keptFolds, layoutHash, widthsOf } from "./layout";
 
 /** The page of the client and the engine's environment id, once known; "off" when no client was built. */
 interface ClientState {
@@ -62,7 +62,7 @@ export function pageOf(url: string, environmentId: string, threadId: string | un
   if (threadId) page.pathname = `/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`;
   // The widths the person gave T3's columns, for the page to write into its storage before T3 reads it (`./layout.ts`).
   const sizes = splitStore.getState().sizes;
-  page.hash = layoutHash(widthsOf(sizes));
+  page.hash = layoutHash(widthsOf(sizes), keptFolds());
   return page.toString();
 }
 

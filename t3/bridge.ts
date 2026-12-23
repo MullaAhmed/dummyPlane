@@ -6,7 +6,7 @@
 //   terminal dock (`terminal`: T3's own terminal is not served);
 // - a drag that began in the page (its sidebar's edge) and is let go over the app, outside the frame, is ended by the
 //   page when the app says where it saw the release (`pressed` to the app, `release` back: `./pressRelease.ts`);
-// - the widths of T3's columns are kept by the app, not by this page's storage (new at every start): the page is
+// - the widths of T3's columns, and the groups folded in its list, are kept by the app, not by this page's storage (new at every start): the page is
 //   opened with them (`#dp-layout=…`) and says each it saves (`layout`: `./columns.ts`).
 
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own reader (src/engine/together/sender.ts), or a stub.
@@ -201,8 +201,12 @@ const NO_LINES: FullAutoLine[] = [];
 const linesKept = new Map<string, { sent: unknown; lines: FullAutoLine[] }>();
 
 const bridge = {
-  /** Full auto's quiet lines among T3's timeline rows, for the thread on screen (the patch of MessagesTimeline.tsx). */
-  withFullAuto<T extends object>(rows: T[]): T[] {
+  /**
+   * Full auto's quiet lines among T3's timeline rows, for the thread on screen (the patch of MessagesTimeline.tsx).
+   * `_key`: the lines' key as the page last read it. T3's React compiler keeps an answer until an argument changes, so
+   * whatever an answer hangs on is handed in (`hiddenFrom` too).
+   */
+  withFullAuto<T extends object>(rows: T[], _key?: string): T[] {
     const threadId = threadOfPath(location.pathname);
     const sent = threadId ? agents.get(threadId)?.fullAuto : undefined;
     if (!threadId || !sent) return rows;
@@ -249,7 +253,7 @@ const bridge = {
   /** The Active rows with each family of agents in the order of its tree (`./families.ts`). */
   familyOrder: <T extends { id: string; group?: { id: string } | null; activeOrderKey?: string | null }>(rows: readonly T[]): readonly T[] =>
     listed ? inFamilyOrder(rows, listed.parents) : rows,
-  hiddenFrom(delegated: ReadonlySet<string>): ReadonlySet<string> {
+  hiddenFrom(delegated: ReadonlySet<string>, _listed?: unknown): ReadonlySet<string> {
     if (hidden?.delegated !== delegated || hidden.listed !== listed) hidden = { delegated, listed, set: offCanvas(delegated, listed) };
     return hidden.set;
   },

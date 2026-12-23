@@ -1,5 +1,5 @@
 import { beforeEach, expect, it } from "vitest";
-import { layoutHash } from "../src/chat/client/layout";
+import { layoutHash, T3_FOLDS_KEY } from "../src/chat/client/layout";
 import { keepColumns } from "./columns";
 
 /** A page's window as far as `keepColumns` reads it: an address, a history, and a Storage class with two instances. */
@@ -51,6 +51,19 @@ it("writes the widths of the last run into the storage before T3 reads it, and t
   expect(win.location.pathname + win.location.search).toBe("/env/thread?x=1");
   // What seeds the page is not said back to the app as if it were a choice.
   expect(told).toEqual([]);
+});
+
+it("carries the folded groups over a start, and tells the app each change", () => {
+  const folds = ["active:group-1", "settled:group-2"];
+  const win = page(`/env/thread${layoutHash({}, folds)}`);
+  keep(win);
+  expect(win.localStorage.getItem(T3_FOLDS_KEY)).toBe(JSON.stringify(folds));
+  expect(told).toEqual([]);
+  win.localStorage.setItem(T3_FOLDS_KEY, JSON.stringify(["active:group-1"]));
+  win.localStorage.setItem(T3_FOLDS_KEY, "[]");
+  win.sessionStorage.setItem(T3_FOLDS_KEY, JSON.stringify(["elsewhere"]));
+  win.localStorage.setItem(T3_FOLDS_KEY, '["<b>"]');
+  expect(told).toEqual([{ folds: ["active:group-1"] }, { folds: [] }]);
 });
 
 it("seeds nothing it should not: a width of no column of T3's, or no width", () => {
