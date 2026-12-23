@@ -193,6 +193,21 @@ describe("a chat's step the guard was never asked about", () => {
       expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
     });
 
+    it("does not stop a command waiting behind a call of an MCP server, and stops it unheard once that ended", async () => {
+      turn("2026-12-20T11:00:02Z");
+      // The server is told of it, and answers that it is no call of its guard's (`heard_calls.rs` heard_in_chats).
+      heard.add("msg");
+      const message = (status: string) => step("msg", { type: "dynamic_tool", toolName: "mcp__dummyplane__message_agent", status, startedAt: FIRST, providerTurnId: TURN, output: undefined, input: undefined });
+      show(message("running"), bash("du", SECOND));
+      await vi.advanceTimersByTimeAsync(4 * WAIT_MS);
+      expect(stop).not.toHaveBeenCalled();
+      expect(asked).toEqual(["msg"]);
+      show(message("completed"), bash("du", SECOND));
+      await vi.advanceTimersByTimeAsync(WAIT_MS);
+      expect(asked).toEqual(["msg", "du"]);
+      expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
+    });
+
     it("tells which of two waits when both began in the same millisecond, by their place", async () => {
       turn("2026-12-20T11:00:02Z");
       heard.add("slow");
