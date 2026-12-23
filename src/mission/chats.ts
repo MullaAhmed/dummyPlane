@@ -9,7 +9,8 @@ import { isEngineNode } from "@/engine/nodes";
 import type { Permission } from "@/ipc/pty";
 import { stopTerminal } from "@/nodes/terminal/registry";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
-import { waitForExit } from "@/store/terminalStatus";
+import { nodesStore } from "@/store/nodes";
+import { isRunning, waitForExit } from "@/store/terminalStatus";
 
 /** Whether node `nodeId` is a chat run by the engine, not a terminal. */
 export const isChat = (nodeId: string): boolean => isEngineNode(nodeId);
@@ -62,4 +63,15 @@ export async function endAgents(ids: readonly string[], timeoutMs?: number): Pro
   const terminals = ids.filter((id) => !chats.includes(id));
   for (const id of terminals) stopTerminal(id);
   await Promise.all([...terminals.map((id) => waitForExit(id, timeoutMs)), ...chats.map(endChat)]);
+}
+
+/**
+ * Ends agents `ids` that a parent closes, and answers those that did not end: a terminal whose process still runs. A chat
+ * reads "running" while its link is up and has no process of its own: waiting for one's exit refused every close.
+ */
+export async function endToClose(ids: readonly string[]): Promise<string[]> {
+  // Their stop is no crash to tell of.
+  for (const id of ids) if (!isChat(id) && isRunning(id)) nodesStore.getState().update(id, { stoppedFinished: true });
+  await endAgents(ids);
+  return ids.filter((id) => !isChat(id) && isRunning(id));
 }

@@ -8,6 +8,7 @@ import { removeFromStoredScene, removeNodes } from "@/agents/terminals";
 import { canvasStore } from "@/canvas/canvasStore";
 import { createNodeElement, type NodeKind } from "@/canvas/nodeElement";
 import { cachedElements, forgetScene, rememberScene } from "@/canvas/sceneCache";
+import { stopChat } from "@/engine/chatSession";
 import { NEW_MISSION, type Member } from "@/mission/mission";
 import { missionOf } from "@/mission/store";
 import { disposeTerminal, stopTerminal } from "@/nodes/terminal/registry";
@@ -43,6 +44,9 @@ vi.mock("@/agents/terminals", async (importOriginal) => {
   return { ...real, removeNodes: vi.fn(), removeFromStoredScene: vi.fn(real.removeFromStoredScene) };
 });
 vi.mock("@/agents/finishedStop", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/agents/finishedStop")>()), takenOver: vi.fn(() => false) }));
+
+// What ends a chat's agent in the engine: it answers, and the chat's status stays what its link says.
+vi.mock("@/engine/chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatSession")>()), stopChat: vi.fn(() => Promise.resolve()), restartChat: vi.fn(() => Promise.resolve(true)) }));
 
 const textOf = (result: { content: { text: string }[] }) => result.content[0].text;
 const terminal = (name: string, extra: Record<string, unknown> = {}) => ({ title: name, name, agent: "claude" as const, cwd: `C:/w/${name.toLowerCase()}`, shell: "default" as const, command: "", ...extra });
@@ -306,6 +310,18 @@ describe("close_agent, a parent's own sub-agents (A10.5)", () => {
     expect(textOf(await call("pa", "close_agent", { agent: "Kid" }))).toBe("You are no longer on the canvas: nothing to reach.");
     expect(stopped()).toEqual([]);
     expect(agentChanged).not.toHaveBeenCalled();
+  });
+
+  it("closes a chat at once: the engine ends its agent, there is no process of its own to wait for", async () => {
+    nodesStore.getState().update("ka", { engine: { threadId: "thread-ka", model: "claude-sonnet-5-6" } });
+    // As a linked chat reads, and still does once its agent ended.
+    terminalStatusStore.getState().set("ka", { state: "running" });
+    const result = await call("pa", "close_agent", { agent: "Kid" });
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toContain("Kid's terminal is closed");
+    expect(stopChat).toHaveBeenCalledWith("ka");
+    expect(stopped()).not.toContain("ka");
+    expect(live("ka")).toBe(false);
   });
 
   it("keeps a sub-agent open that its process does not stop in time, and closes nothing", async () => {

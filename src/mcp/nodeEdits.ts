@@ -26,12 +26,11 @@ import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { missionMessages } from "@/mission/messages";
 import { closedByParent } from "@/mission/stalls";
-import { stopTerminal } from "@/nodes/terminal/registry";
+import { endToClose } from "@/mission/chats";
 import { oneLine } from "@/mission/mission";
 import { agentsMayBrowse } from "@/nodes/browser/allowed";
 import { isNote, noteHostsOf, noteLinkOf } from "@/nodes/note/link";
 import { isManagerNode, nodeNameOf, nodesStore } from "@/store/nodes";
-import { isRunning, waitForExit } from "@/store/terminalStatus";
 import { refused, said, type ToolResult } from "./agentTools";
 import { closeBlock, closeOwnAgent, closeOwnAgentSpec, type CloseBlock } from "./closeOwnAgent";
 import { fitted, lined, shortened, shortenedKeepingLines } from "./compact";
@@ -675,14 +674,10 @@ async function deleteGroup(callerId: string, args: Record<string, unknown>): Pro
   ];
   if (blocks.length > 0) return refused(g.deleteBlocked(name, blocks.join("\n")));
 
-  // Stopped, and waited for, as close_agent does: their stop is no crash to tell of.
+  // Stopped, and waited for, as close_agent does.
   const ids = terminals.map((terminal) => terminal.id);
-  for (const id of ids) {
-    if (isRunning(id)) nodesStore.getState().update(id, { stoppedFinished: true });
-    stopTerminal(id);
-  }
-  await Promise.all(ids.map((id) => waitForExit(id)));
-  const running = terminals.filter((terminal) => isRunning(terminal.id));
+  const still = await endToClose(ids);
+  const running = terminals.filter((terminal) => still.includes(terminal.id));
   if (running.length > 0) return refused(g.notStopped(name, running.map(memberName).join(", ")));
 
   // The scene as it is now: the group must still be the one checked, with no agent or Fleet more.

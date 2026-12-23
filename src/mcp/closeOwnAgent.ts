@@ -7,13 +7,12 @@ import { removeFromStoredScene } from "@/agents/terminals";
 import { messages } from "@/i18n";
 import { cardsLeft } from "@/kanban/carriedCards";
 import { finishedTerminal, keptOpen, type OpenReason } from "@/mission/keptOpen";
+import { endToClose } from "@/mission/chats";
 import { missionMessages } from "@/mission/messages";
 import { sameName } from "@/mission/mission";
 import { closedByParent } from "@/mission/stalls";
 import { missionOf, spawnedUnder } from "@/mission/store";
-import { stopTerminal } from "@/nodes/terminal/registry";
 import { isManagerNode, nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
-import { isRunning, waitForExit } from "@/store/terminalStatus";
 import { refused, said, type ToolResult } from "./agentTools";
 import { editMessages } from "./editMessages";
 import { isRefusal, reachable, reachOf, workspaceOf } from "./reach";
@@ -148,15 +147,11 @@ export async function closeOwnAgent(callerId: string, args: Record<string, unkno
   const reach = reachOf(callerId);
   if (isRefusal(reach)) return reach;
   if (!reachable(callerId, id)) return refused(m.gone(name));
-  // Stopped, and waited for: a process tree holds its folder. Their stop is no crash to tell of.
-  for (const closing of ids) {
-    if (isRunning(closing)) nodesStore.getState().update(closing, { stoppedFinished: true });
-    stopTerminal(closing);
-  }
-  await Promise.all(ids.map((closing) => waitForExit(closing)));
+  // Stopped, and waited for: a process tree holds its folder.
+  const still = await endToClose(ids);
   // One that did not stop in time stays; its parent staying means nothing is closed.
-  if (isRunning(id)) return refused(m.notStopped(name));
-  const removing = ids.filter((closing) => !isRunning(closing) && !isClosedNode(closing));
+  if (still.includes(id)) return refused(m.notStopped(name));
+  const removing = ids.filter((closing) => !still.includes(closing) && !isClosedNode(closing));
   // Read before they go: a stopped one that never reported leaves its card in progress.
   const left = removing.map(cardsLeft).join("");
   // Its parent asked for this close: it needs no line that a sub-agent "was closed with no report".
