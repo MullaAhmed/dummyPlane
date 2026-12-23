@@ -51,6 +51,13 @@ fn focus_main_window(app: &AppHandle) {
     }
 }
 
+/// The built-in browser's check: its own window and control port, driving the real host, guard proxy and commands.
+/// A dev tool (`cargo run -j 4 --features browser-check --bin browser-check`), off by default and never in a release.
+#[cfg(all(windows, feature = "browser-check"))]
+pub fn browser_check() {
+    browser::check::main();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     logging::install_panic_hook();

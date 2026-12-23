@@ -7,6 +7,8 @@
 
 #[cfg(windows)]
 mod cdp;
+#[cfg(all(windows, feature = "browser-check"))]
+pub(crate) mod check;
 pub mod commands;
 #[cfg(windows)]
 mod host;

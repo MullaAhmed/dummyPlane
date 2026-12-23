@@ -1044,6 +1044,11 @@ fn on_download(
 }
 
 fn downloads_folder() -> PathBuf {
+    // The browser check writes into a folder of its own, never the person's Downloads.
+    #[cfg(feature = "browser-check")]
+    if let Some(dir) = std::env::var_os("BROWSER_CHECK_DOWNLOADS") {
+        return PathBuf::from(dir);
+    }
     let app = APP.get();
     app.and_then(|app| app.path().download_dir().ok())
         .or_else(|| {

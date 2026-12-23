@@ -1,0 +1,523 @@
+//! The built-in browser's check (feature `browser-check`, Windows; a dev tool, never in a release).
+//!
+//! One window of its own (label "main", off screen, never focused) with a host page that plays the canvas, and a control
+//! port on 127.0.0.1 (token in `<root>/run/ctl.json`) that speaks the trial's commands (`D:/temp/round-3/native-browser`)
+//! on top of the REAL modules: the `browser_native_*` commands, the host's views, the guard proxy and the CDP bridge.
+//! Nothing of the trial's program is used. The trial's scripts, adapted, drive it from node.
+
+mod capture;
+
+use std::{
+    collections::HashMap,
+    net::{IpAddr, Ipv4Addr},
+    path::PathBuf,
+    sync::{Arc, Mutex, OnceLock},
+    time::Instant,
+};
+
+use base64::Engine as _;
+use serde_json::{Value, json};
+use tauri::{AppHandle, Listener, Manager, WebviewUrl, WebviewWindowBuilder};
+
+use super::{AppPort, commands, host, set_app_port};
+use crate::db::Db;
+
+static APP: OnceLock<AppHandle> = OnceLock::new();
+static ROOT: OnceLock<String> = OnceLock::new();
+static LOG: Mutex<Vec<Value>> = Mutex::new(Vec::new());
+static START: OnceLock<Instant> = OnceLock::new();
+
+/// The trial's ids ("a", "b") and the host's tab ids, both ways, and the dialogs and downloads waiting for an answer.
+#[derive(Default)]
+struct Names {
+    tab_of: HashMap<String, String>,
+    id_of: HashMap<String, String>,
+    dialog_tab: HashMap<String, String>,
+    download_tab: HashMap<String, String>,
+    /// The last rectangle a view was placed live at (device pixels), for `show`.
+    rect: HashMap<String, (i32, i32, i32, i32)>,
+    popups: u32,
+}
+static NAMES: Mutex<Option<Names>> = Mutex::new(None);
+
+fn names<R>(f: impl FnOnce(&mut Names) -> R) -> R {
+    let mut guard = NAMES.lock().unwrap_or_else(|e| e.into_inner());
+    f(guard.get_or_insert_with(Names::default))
+}
+
+/// 100 ns ticks since the start (the trial counted these from the performance counter; the frames' own times are
+/// `SystemRelativeTime`, so `record` reports its start in the counter's own ticks).
+pub fn qpc100() -> i64 {
+    use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+    let (mut count, mut frequency) = (0i64, 0i64);
+    unsafe {
+        let _ = QueryPerformanceCounter(&mut count);
+        let _ = QueryPerformanceFrequency(&mut frequency);
+    }
+    ((count as i128) * 10_000_000 / (frequency as i128)) as i64
+}
+
+fn log(kind: &str, v: Value) {
+    LOG.lock().unwrap_or_else(|e| e.into_inner()).push(json!({ "t": qpc100(), "k": kind, "v": v }));
+}
+
+fn root() -> &'static str {
+    ROOT.get().map(String::as_str).unwrap_or("D:/temp/round-3/native-browser/real")
+}
+
+fn app() -> &'static AppHandle {
+    APP.get().expect("the check's app")
+}
+
+fn err(e: impl ToString) -> Value {
+    json!({ "error": e.to_string() })
+}
+
+fn block<F: std::future::Future>(f: F) -> F::Output {
+    tauri::async_runtime::block_on(f)
+}
+
+pub fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let num = |i: usize, default: f64| args.get(i).and_then(|a| a.parse().ok()).unwrap_or(default);
+    let (x, y, w, h) = (num(1, 3000.0), num(2, 100.0), num(3, 1200.0), num(4, 900.0));
+    let root = args.get(5).cloned().unwrap_or_else(|| "D:/temp/round-3/native-browser/real".to_string());
+    let _ = ROOT.set(root.clone());
+    let _ = START.set(Instant::now());
+    let _ = std::fs::create_dir_all(format!("{root}/run"));
+
+    // The check's own names, in place of DNS (the proxy resolves them itself, as it does any name): rebind.test is
+    // a name that rebinds to this PC; public.test stands for a public site, served by the check's page server.
+    let resolver: Arc<dyn Fn(&str) -> Option<(IpAddr, bool)> + Send + Sync> = Arc::new(|host| match host {
+        "rebind.test" => Some((IpAddr::V4(Ipv4Addr::LOCALHOST), true)),
+        "public.test" => Some((IpAddr::V4(Ipv4Addr::LOCALHOST), false)),
+        _ => None,
+    });
+    let _ = super::proxy::CHECK_RESOLVER.set(resolver);
+    // The stand-in that plays one of the app's own servers (the check's 4632): the guard must never let a page reach it.
+    set_app_port(AppPort::Engine, 4632);
+
+    let db = Db::open(&PathBuf::from(format!("{root}/run/check.db"))).expect("the check's database");
+    tauri::Builder::default()
+        .manage(db)
+        .invoke_handler(tauri::generate_handler![nat, report])
+        .setup(move |app| {
+            let _ = APP.set(app.handle().clone());
+            super::init(app.handle());
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                .title("browser-check")
+                .inner_size(w, h)
+                .position(x, y)
+                .decorations(false)
+                .focused(false)
+                .skip_taskbar(true)
+                .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion")
+                .build()?;
+            let _ = window.hwnd();
+            app.listen_any("browser-native", |event| {
+                if let Ok(payload) = serde_json::from_str::<Value>(event.payload()) {
+                    on_browser_event(&payload);
+                }
+            });
+            app.listen_any("browser-native-cdp", |event| {
+                if let Ok(payload) = serde_json::from_str::<Value>(event.payload()) {
+                    let id = names(|n| n.id_of.get(payload["tabId"].as_str().unwrap_or("")).cloned()).unwrap_or_default();
+                    log("cdp-event", json!({ "id": id, "event": payload["method"], "session": payload["session"], "params": payload["params"] }));
+                }
+            });
+            std::thread::spawn(serve);
+            Ok(())
+        })
+        .run(tauri::generate_context!("browser-check/tauri.conf.json"))
+        .expect("tauri");
+}
+
+#[tauri::command]
+async fn nat(cmd: Value) -> Value {
+    tauri::async_runtime::spawn_blocking(move || dispatch(cmd)).await.unwrap_or_else(|_| err("join"))
+}
+
+#[tauri::command]
+fn report(v: Value) {
+    log("host", v);
+}
+
+fn serve() {
+    let server = tiny_http::Server::http("127.0.0.1:0").expect("control port");
+    let port = server.server_addr().to_ip().map(|a| a.port()).unwrap_or(0);
+    let token = format!("{:x}{:x}", qpc100(), std::process::id());
+    std::fs::write(format!("{}/run/ctl.json", root()), json!({ "port": port, "token": token, "pid": std::process::id() }).to_string()).expect("ctl.json");
+    for mut request in server.incoming_requests() {
+        let token = token.clone();
+        std::thread::spawn(move || {
+            let ok = request.headers().iter().any(|h| h.field.equiv("x-token") && h.value.as_str() == token);
+            if !ok {
+                let _ = request.respond(tiny_http::Response::from_string("no").with_status_code(403));
+                return;
+            }
+            let mut body = String::new();
+            let _ = std::io::Read::read_to_string(request.as_reader(), &mut body);
+            let command: Value = serde_json::from_str(&body).unwrap_or_else(|_| json!({}));
+            let answer = dispatch(command);
+            let _ = request.respond(tiny_http::Response::from_string(answer.to_string()));
+        });
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// What the host tells
+
+fn on_browser_event(e: &Value) {
+    let tab_id = e["tabId"].as_str().unwrap_or("");
+    match e["kind"].as_str().unwrap_or("") {
+        "tab" => {
+            let tab = &e["tab"];
+            let tab_id = tab["tabId"].as_str().unwrap_or("").to_string();
+            let known = names(|n| n.id_of.get(&tab_id).cloned());
+            let id = match known {
+                Some(id) => id,
+                None => {
+                    // A tab the check did not open: a window a page opened.
+                    let id = names(|n| {
+                        n.popups += 1;
+                        let opener = tab["openerTabId"].as_str().and_then(|o| n.id_of.get(o).cloned()).unwrap_or_else(|| tab_id.clone());
+                        let id = format!("{opener}-popup{}", n.popups);
+                        n.id_of.insert(tab_id.clone(), id.clone());
+                        n.tab_of.insert(id.clone(), tab_id.clone());
+                        id
+                    });
+                    log("new-window-opened", json!({ "id": id, "tabId": tab_id, "opener": tab["openerTabId"] }));
+                    id
+                }
+            };
+            if !tab["loading"].as_bool().unwrap_or(true) && !tab["url"].as_str().unwrap_or("").is_empty() {
+                log("nav", json!({ "id": id, "url": tab["url"], "ok": true, "mode": tab["mode"] }));
+            }
+        }
+        "dialog" => {
+            let d = &e["dialog"];
+            let key = d["dialogId"].as_str().unwrap_or("").to_string();
+            let id = names(|n| {
+                n.dialog_tab.insert(key.clone(), tab_id.to_string());
+                n.id_of.get(tab_id).cloned()
+            });
+            log("dialog", json!({ "id": id, "key": key, "kind": d["kind"], "message": d["message"] }));
+        }
+        "download" => {
+            let d = &e["download"];
+            let key = d["downloadId"].as_str().unwrap_or("").to_string();
+            let id = names(|n| {
+                n.download_tab.insert(key.clone(), tab_id.to_string());
+                n.id_of.get(tab_id).cloned()
+            });
+            match d["state"].as_str().unwrap_or("") {
+                "asked" => log("download-asked", json!({ "id": id, "key": key, "url": d["url"] })),
+                "completed" => log("download-state", json!({ "id": id, "key": key, "state": 2, "path": d["path"] })),
+                other => log("download-other", json!({ "id": id, "key": key, "state": other, "path": d["path"] })),
+            }
+        }
+        "focus" => {
+            let id = names(|n| n.id_of.get(tab_id).cloned());
+            log(if e["focused"].as_bool().unwrap_or(false) { "got-focus" } else { "lost-focus" }, json!({ "id": id }));
+        }
+        "shortcut" => log("shortcut", e.clone()),
+        "closed" => log("closed", e.clone()),
+        other => log(other, e.clone()),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The trial's commands, on the real modules
+
+fn tab_of(id: &str) -> Result<String, Value> {
+    names(|n| n.tab_of.get(id).cloned()).ok_or_else(|| err(format!("no view {id}")))
+}
+
+fn dialog_tab(key: &str) -> Option<String> {
+    names(|n| n.dialog_tab.get(key).cloned())
+}
+
+fn place_live(id: &str, rect: (i32, i32, i32, i32), radius: i32) -> Value {
+    let tab = match tab_of(id) {
+        Ok(tab) => tab,
+        Err(e) => return e,
+    };
+    names(|n| n.rect.insert(id.to_string(), rect));
+    let (x, y, w, h) = rect;
+    log("place", json!({ "id": id, "x": x, "y": y, "w": w, "h": h, "show": true }));
+    let result = block(commands::browser_native_place(
+        app().clone(),
+        tab,
+        "live".into(),
+        Some(commands::DeviceRect::new(x as f64, y as f64, w as f64, h as f64)),
+        Some(radius),
+    ));
+    match result {
+        Ok(()) => json!({ "ok": true }),
+        Err(e) => err(e),
+    }
+}
+
+fn set_mode(id: &str, mode: &str) -> Value {
+    let tab = match tab_of(id) {
+        Ok(tab) => tab,
+        Err(e) => return e,
+    };
+    log("mode", json!({ "id": id, "mode": mode }));
+    match block(commands::browser_native_place(app().clone(), tab, mode.into(), None, None)) {
+        Ok(()) => json!({ "ok": true }),
+        Err(e) => err(e),
+    }
+}
+
+pub fn dispatch(c: Value) -> Value {
+    let m = c["m"].as_str().unwrap_or("").to_string();
+    let id = c["id"].as_str().unwrap_or("a").to_string();
+    let app = app().clone();
+    match m.as_str() {
+        "ping" => json!({ "ok": true, "t": qpc100() }),
+        "log" => {
+            let since = c["since"].as_u64().unwrap_or(0) as usize;
+            let l = LOG.lock().unwrap_or_else(|e| e.into_inner());
+            json!({ "n": l.len(), "items": l[since.min(l.len())..].to_vec() })
+        }
+        "mark" => {
+            log("mark", c["v"].clone());
+            json!({ "ok": true })
+        }
+        // The environment is the host's own, made at the first view: nothing to make here.
+        "env" | "dropenv" => json!({ "ok": true }),
+        "appports" => {
+            if let Some(port) = c["engine"].as_u64() {
+                set_app_port(AppPort::Engine, port as u16);
+            }
+            json!({ "ok": true })
+        }
+        "open" => {
+            let profile = c["profile"].as_str().unwrap_or("default");
+            let url = c["url"].as_str().unwrap_or("about:blank").to_string();
+            let folder = format!("{}/projects/{profile}", root());
+            let by_agent = c["agent"].as_bool().unwrap_or(false);
+            match block(commands::browser_native_open(app.clone(), app.state::<Db>(), "check".into(), folder, Some(url), Some(by_agent))) {
+                Ok(tab) => {
+                    let tab_id = tab["tabId"].as_str().unwrap_or("").to_string();
+                    names(|n| {
+                        n.tab_of.insert(id.clone(), tab_id.clone());
+                        n.id_of.insert(tab_id.clone(), id.clone());
+                    });
+                    json!({ "ok": true, "tabId": tab_id, "tab": tab })
+                }
+                Err(e) => err(e),
+            }
+        }
+        "navigate" => {
+            let url = c["url"].as_str().unwrap_or("about:blank").to_string();
+            let tab = match tab_of(&id) {
+                Ok(tab) => tab,
+                Err(e) => return e,
+            };
+            match block(commands::browser_native_navigate(app, tab, url)) {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => err(e),
+            }
+        }
+        // Live at x, y, w, h (device pixels of the host page) with `show`; hidden otherwise. No corner unless "r".
+        "place" => {
+            let g = |k: &str| c[k].as_i64().unwrap_or(0) as i32;
+            let radius = c["r"].as_i64().unwrap_or(0) as i32;
+            if c["show"].as_bool() == Some(false) {
+                return set_mode(&id, "hidden");
+            }
+            place_live(&id, (g("x"), g("y"), g("w"), g("h")), radius)
+        }
+        "show" => {
+            if c["v"].as_bool().unwrap_or(true) {
+                match names(|n| n.rect.get(&id).copied()) {
+                    Some(rect) => place_live(&id, rect, 0),
+                    None => err("never placed"),
+                }
+            } else {
+                set_mode(&id, "hidden")
+            }
+        }
+        "park" => set_mode(&id, "parked"),
+        "hide" => set_mode(&id, "hidden"),
+        "round" => match names(|n| n.rect.get(&id).copied()) {
+            Some(rect) => place_live(&id, rect, c["r"].as_i64().unwrap_or(18) as i32),
+            None => err("never placed"),
+        },
+        "scale" => {
+            let scale = c["s"].as_f64().unwrap_or(1.0);
+            let tab = match tab_of(&id) {
+                Ok(tab) => tab,
+                Err(e) => return e,
+            };
+            // Emulates a screen of another scale: the real host follows the monitor's own.
+            let r = block(host::on_ui_sync(&app, move || {
+                use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller3;
+                use windows::core::Interface;
+                let h = host::handles(&tab)?;
+                let c3: ICoreWebView2Controller3 = h.controller.cast().map_err(|e| e.to_string())?;
+                unsafe {
+                    c3.SetShouldDetectMonitorScaleChanges(false).map_err(|e| e.to_string())?;
+                    c3.SetRasterizationScale(scale).map_err(|e| e.to_string())
+                }
+            }));
+            match r {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => err(e),
+            }
+        }
+        "focus" => {
+            let tab = match tab_of(&id) {
+                Ok(tab) => tab,
+                Err(e) => return e,
+            };
+            match block(commands::browser_native_focus(app, tab)) {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => err(e),
+            }
+        }
+        "history" => {
+            let tab = match tab_of(&id) {
+                Ok(tab) => tab,
+                Err(e) => return e,
+            };
+            match block(commands::browser_native_history(app, tab, c["action"].as_str().unwrap_or("reload").into())) {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => err(e),
+            }
+        }
+        "cdp" => {
+            let tab = match tab_of(&id) {
+                Ok(tab) => tab,
+                Err(e) => return e,
+            };
+            let method = c["method"].as_str().unwrap_or("").to_string();
+            let session = c["session"].as_str().map(String::from);
+            let t0 = qpc100();
+            let r = block(commands::browser_native_cdp(app, tab, method, c.get("params").cloned(), session));
+            let ms = (qpc100() - t0) as f64 / 10_000.0;
+            match r {
+                Ok(result) => json!({ "ok": true, "ms": ms, "result": result }),
+                Err(e) => json!({ "error": e.to_string(), "ms": ms }),
+            }
+        }
+        "sub" => {
+            let tab = match tab_of(&id) {
+                Ok(tab) => tab,
+                Err(e) => return e,
+            };
+            let event = c["event"].as_str().unwrap_or("").to_string();
+            match block(commands::browser_native_cdp_subscribe(app, tab, vec![event])) {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => err(e),
+            }
+        }
+        "dialog" => {
+            let key = c["key"].as_str().unwrap_or("").to_string();
+            let Some(tab) = dialog_tab(&key) else { return err("no dialog") };
+            let text = c["text"].as_str().map(String::from);
+            match block(commands::browser_native_dialog(app, tab, key, c["accept"].as_bool().unwrap_or(true), text)) {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => err(e),
+            }
+        }
+        "download" => {
+            let key = c["key"].as_str().unwrap_or("").to_string();
+            let Some(tab) = names(|n| n.download_tab.get(&key).cloned()) else { return err("no download") };
+            match block(commands::browser_native_download(app, tab, key, c["allow"].as_bool().unwrap_or(true))) {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => err(e),
+            }
+        }
+        "close" => {
+            let tab = match tab_of(&id) {
+                Ok(tab) => tab,
+                Err(e) => return e,
+            };
+            match block(commands::browser_native_close(app, tab.clone())) {
+                Ok(()) => {
+                    names(|n| {
+                        n.tab_of.remove(&id);
+                        n.id_of.remove(&tab);
+                    });
+                    json!({ "ok": true })
+                }
+                Err(e) => err(e),
+            }
+        }
+        "tabs" => match block(commands::browser_native_tabs(app, "check".into())) {
+            Ok(tabs) => json!({ "ok": true, "tabs": tabs }),
+            Err(e) => err(e),
+        },
+        // The picture, as the app asks for it (`PrintWindow`): width, height and BGRA rows; base64, or a file.
+        "pw" => {
+            let tab = match tab_of(&id) {
+                Ok(tab) => tab,
+                Err(e) => return e,
+            };
+            let t0 = qpc100();
+            let bytes = match block(host::on_ui_sync(&app, move || host::picture(&tab))) {
+                Ok(bytes) => bytes,
+                Err(e) => return err(e),
+            };
+            let ms = (qpc100() - t0) as f64 / 10_000.0;
+            let (w, h) = (u32::from_le_bytes(bytes[0..4].try_into().unwrap()), u32::from_le_bytes(bytes[4..8].try_into().unwrap()));
+            match c["path"].as_str() {
+                Some(path) => {
+                    let _ = std::fs::write(path, &bytes[8..]);
+                    json!({ "ok": true, "w": w, "h": h, "ms": ms })
+                }
+                None => json!({ "ok": true, "w": w, "h": h, "ms": ms, "bgra": base64::engine::general_purpose::STANDARD.encode(&bytes[8..]) }),
+            }
+        }
+        "procinfo" => {
+            let tab = match tab_of(&id) {
+                Ok(tab) => tab,
+                Err(e) => return e,
+            };
+            let pid = block(host::on_ui_sync(&app, move || {
+                let h = host::handles(&tab)?;
+                let mut pid = 0u32;
+                unsafe { h.webview.BrowserProcessId(&mut pid) }.map_err(|e| e.to_string())?;
+                Ok(pid)
+            }));
+            match pid {
+                Ok(pid) => json!({ "browserPid": pid }),
+                Err(e) => err(e),
+            }
+        }
+        "hosteval" => {
+            let js = c["js"].as_str().unwrap_or("").to_string();
+            match app.get_webview_window("main") {
+                Some(window) => json!({ "ok": window.eval(js).is_ok() }),
+                None => err("no window"),
+            }
+        }
+        "record" => {
+            let ms = c["ms"].as_u64().unwrap_or(1000);
+            let crop = (c["x"].as_i64().unwrap_or(0) as i32, c["y"].as_i64().unwrap_or(0) as i32, c["w"].as_i64().unwrap_or(0) as i32, c["h"].as_i64().unwrap_or(0) as i32);
+            let out = c["out"].as_str().unwrap_or("D:/temp/round-3/native-browser/real/run/rec").to_string();
+            let Some(hwnd) = app.get_webview_window("main").and_then(|w| w.hwnd().ok()) else { return err("no window") };
+            match capture::record(hwnd, ms, crop, &out) {
+                Ok(v) => v,
+                Err(e) => err(e),
+            }
+        }
+        "hostinfo" => {
+            use windows::Win32::{Foundation::RECT, UI::{HiDpi::GetDpiForWindow, WindowsAndMessaging::GetClientRect}};
+            let Some(hwnd) = app.get_webview_window("main").and_then(|w| w.hwnd().ok()) else { return err("no window") };
+            let mut r = RECT::default();
+            unsafe {
+                let _ = GetClientRect(hwnd, &mut r);
+                json!({ "client": [r.right, r.bottom], "dpi": GetDpiForWindow(hwnd), "hwnd": hwnd.0 as isize })
+            }
+        }
+        "quit" => {
+            app.exit(0);
+            json!({ "ok": true })
+        }
+        _ => err("unknown"),
+    }
+}

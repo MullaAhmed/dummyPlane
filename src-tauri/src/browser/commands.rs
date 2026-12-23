@@ -286,6 +286,13 @@ pub struct DeviceRect {
     h: f64,
 }
 
+#[cfg(feature = "browser-check")]
+impl DeviceRect {
+    pub fn new(x: f64, y: f64, w: f64, h: f64) -> Self {
+        Self { x, y, w, h }
+    }
+}
+
 /// Where the view is and how: `rect` is needed for live. `radius` (optional, device pixels) rounds a live view's bottom
 /// corners; without it they have the app's usual corner at the screen's scale.
 #[tauri::command]

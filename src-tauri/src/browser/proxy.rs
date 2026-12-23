@@ -106,13 +106,13 @@ const PID_NO_TTL: Duration = Duration::from_secs(1);
 const UPSTREAM_TTL: Duration = Duration::from_secs(30);
 const REFUSED_TEXT: &str = "Refused by dummyPlane's browser guard";
 
-#[cfg(test)]
+#[cfg(any(test, feature = "browser-check"))]
 type TestResolver = Arc<dyn Fn(&str) -> Option<(IpAddr, bool)> + Send + Sync>;
 
 #[derive(Default)]
 struct Options {
     /// Test only: maps a name to `(address, is it local)` in place of DNS.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "browser-check"))]
     resolver: Option<TestResolver>,
 }
 
@@ -127,7 +127,7 @@ struct Shared {
     #[cfg(test)]
     fail_listener: AtomicBool,
     pids: Mutex<HashMap<u32, (bool, Instant)>>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "browser-check"))]
     resolver: Option<TestResolver>,
     #[cfg(test)]
     upstream_fixed: Mutex<Option<Arc<Upstream>>>,
@@ -156,7 +156,7 @@ impl Shared {
     /// Where a name really goes. A name with any local address is local, and only its local addresses are used.
     fn resolve(&self, host: &str, port: u16) -> io::Result<Dest> {
         let host = normalize_host(host);
-        #[cfg(test)]
+        #[cfg(any(test, feature = "browser-check"))]
         if let Some(r) = &self.resolver
             && let Some((ip, local)) = r(&host)
         {
@@ -289,8 +289,22 @@ impl Drop for ProxyHandle {
 
 /// Starts the proxy on 127.0.0.1 with a port the system chooses.
 pub fn start(config: ProxyConfig) -> io::Result<ProxyHandle> {
+    #[cfg(feature = "browser-check")]
+    if let Some(resolver) = CHECK_RESOLVER.get() {
+        return start_with(
+            config,
+            Options {
+                resolver: Some(resolver.clone()),
+            },
+        );
+    }
     start_with(config, Options::default())
 }
+
+/// The browser check's own names (`browser-check` feature, never in a release): a name it maps goes where it says, local
+/// or public, in place of DNS. Set before the first view opens.
+#[cfg(feature = "browser-check")]
+pub static CHECK_RESOLVER: std::sync::OnceLock<TestResolver> = std::sync::OnceLock::new();
 
 #[cfg(test)]
 fn start_with_resolver(config: ProxyConfig, resolver: TestResolver) -> io::Result<ProxyHandle> {
@@ -315,7 +329,7 @@ fn start_with(config: ProxyConfig, options: Options) -> io::Result<ProxyHandle> 
         #[cfg(test)]
         fail_listener: AtomicBool::new(false),
         pids: Mutex::new(HashMap::new()),
-        #[cfg(test)]
+        #[cfg(any(test, feature = "browser-check"))]
         resolver: options.resolver,
         #[cfg(test)]
         upstream_fixed: Mutex::new(None),
