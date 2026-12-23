@@ -88,6 +88,32 @@ pub(crate) fn mirror_tab(tab_id: &str, state: Option<TabState>) {
     }
 }
 
+static JUDGED: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+/// The origin the guard judged a tab's call on (its page's `location.origin` then): the act is tied to it, and refused
+/// on a page that changed since (`browser_native_judged`, the tools' own check).
+pub(crate) fn set_judged(tab_id: &str, origin: Option<String>) {
+    let mut judged = JUDGED.lock().unwrap_or_else(|e| e.into_inner());
+    let judged = judged.get_or_insert_with(HashMap::new);
+    match origin {
+        Some(origin) => judged.insert(tab_id.to_string(), origin),
+        None => judged.remove(tab_id),
+    };
+}
+
+/// A page's `location.origin`; none for one that has none (`about:blank`, `data:`).
+pub(crate) fn origin_of(url: &str) -> Option<String> {
+    reqwest::Url::parse(url)
+        .ok()
+        .map(|url| url.origin().ascii_serialization())
+        .filter(|origin| origin != "null")
+}
+
+/// What `set_judged` keeps of a tab.
+pub fn judged(tab_id: &str) -> Option<String> {
+    JUDGED.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(tab_id).cloned()
+}
+
 static NATIVE_ON: AtomicBool = AtomicBool::new(false);
 
 /// Is the built-in browser there and on: Windows, and the setting (kept current by `init` and the setting's command).
@@ -139,5 +165,24 @@ mod tests {
         let ports = ports.read().unwrap();
         assert!(ports.contains(&41003) && ports.contains(&41002));
         assert!(!ports.contains(&41001));
+    }
+    #[test]
+    fn a_call_on_a_page_runs_only_on_the_origin_its_guard_judged() {
+        let state = |url: &str| TabState { thread_id: "t".into(), url: url.into(), opened_by_agent: true };
+        mirror_tab("t-tied", Some(state("https://example.com/a")));
+        // Never judged: refused.
+        assert!(commands::tied("t-tied", "Runtime.evaluate").is_err());
+        // Setting a tab up needs no judging.
+        assert!(commands::tied("t-tied", "Page.enable").is_ok());
+        set_judged("t-tied", Some("https://example.com".into()));
+        for method in ["Runtime.evaluate", "Input.dispatchMouseEvent", "Accessibility.getFullAXTree", "Page.captureScreenshot"] {
+            assert!(commands::tied("t-tied", method).is_ok(), "{method}");
+        }
+        // The page moved to another site since: refused.
+        mirror_tab("t-tied", Some(state("https://mail.example/inbox")));
+        assert!(commands::tied("t-tied", "Runtime.evaluate").is_err());
+        assert!(commands::tied("t-tied", "Input.insertText").is_err());
+        mirror_tab("t-tied", None);
+        set_judged("t-tied", None);
     }
 }

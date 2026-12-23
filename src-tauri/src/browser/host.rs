@@ -185,6 +185,11 @@ struct Tab {
     controller: ICoreWebView2Controller,
     webview: ICoreWebView2,
     opened_by_agent: bool,
+    /// The person took it over (clicked into it, or sent it somewhere from the app's bar): no longer the agent's own.
+    taken: bool,
+    /// The https address of this PC or a private network that the person, or a guarded agent call, sent this tab to
+    /// (`open`, `navigate`): the only one its TLS may reach, while the tab is on it. A page's own navigation sets none.
+    opened_tls: Option<(String, u16)>,
     opener: Option<String>,
     mode: Mode,
     size: (i32, i32),
@@ -286,12 +291,15 @@ fn tab_json(id: &str, t: &Tab) -> Value {
     tab
 }
 
-/// What the proxy lets TLS reach on a local address: the host and port of every view's top-level https page.
+/// What the proxy lets TLS reach on a local address: the host and port each tab was sent to by the person or a guarded
+/// agent call, while it is still there. One environment serves every project's profile, so the proxy cannot tell which
+/// profile a connection is from: while a tab is on such an address, a page of another profile reaches that one host and
+/// port too.
 fn rebuild_tls() {
     let keys: HashSet<(String, u16)> = ui(|ui| {
         let mut keys = HashSet::new();
         for tab in ui.tabs.values() {
-            if let Some((host, port)) = rules::https_key(&tab.url) {
+            if let Some((host, port)) = rules::https_key(&tab.url).filter(|key| tab.opened_tls.as_ref() == Some(key)) {
                 if host.contains(':') {
                     keys.insert((format!("[{host}]"), port));
                 }
@@ -311,7 +319,7 @@ fn announce(id: &str) {
             TabState {
                 thread_id: t.thread_id.clone(),
                 url: t.url.clone(),
-                opened_by_agent: t.opened_by_agent,
+                opened_by_agent: t.opened_by_agent && !t.taken,
             },
         )
     }) else {
@@ -335,6 +343,10 @@ fn refresh(id: &str, loading: Option<bool>) {
         (text(url), text(title), back.as_bool(), forward.as_bool())
     };
     with_tab(id, |t| {
+        // Committed somewhere else than the address it was sent to: that address is no longer reachable by TLS.
+        if loading.is_none() && t.opened_tls.is_some() && rules::https_key(&url) != t.opened_tls {
+            t.opened_tls = None;
+        }
         t.url = url;
         t.title = title;
         t.can_back = back;
@@ -679,6 +691,8 @@ fn finish_tab(
                 controller: controller.clone(),
                 webview: webview.clone(),
                 opened_by_agent: spec.opened_by_agent,
+                taken: false,
+                opened_tls: None,
                 opener: spec.opener.clone(),
                 mode: Mode::Parked,
                 size: spec.size,
@@ -743,6 +757,10 @@ fn wire(
         // WebRTC sends UDP straight to any address, past the proxy: off on every page that is not itself local.
         webview.AddScriptToExecuteOnDocumentCreated(
             &HSTRING::from(NO_RTC),
+            &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))),
+        )?;
+        webview.AddScriptToExecuteOnDocumentCreated(
+            &HSTRING::from(DOC_MARK),
             &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))),
         )?;
 
@@ -899,6 +917,10 @@ fn wire(
 }
 
 /// On a page whose host is not local: WebRTC is made undefined.
+/// Each document's own mark, set before any of its scripts: an agent's act checks it in the same step as it acts, so a
+/// page that changed since it was judged makes the act fail (src/mcp/browserTools.ts).
+const DOC_MARK: &str = r#"(()=>{try{const b=new Uint8Array(16);crypto.getRandomValues(b);Object.defineProperty(window,'__dpDoc',{value:Array.from(b,x=>x.toString(16).padStart(2,'0')).join(''),configurable:false,writable:false,enumerable:false})}catch(e){}})()"#;
+
 const NO_RTC: &str = r#"(()=>{const h=location.hostname;const local=h==='localhost'||h.endsWith('.localhost')||/^127\./.test(h)||h==='[::1]';if(!local){for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceCandidate','RTCSessionDescription']){try{Object.defineProperty(window,k,{value:undefined,configurable:false,writable:false})}catch(e){}}}})()"#;
 
 fn on_dialog(
@@ -979,7 +1001,7 @@ fn on_new_window(
     let spec = with_tab(opener, |t| Spec {
         thread_id: t.thread_id.clone(),
         profile: t.profile.clone(),
-        opened_by_agent: t.opened_by_agent,
+        opened_by_agent: t.opened_by_agent && !t.taken,
         opener: Some(opener.to_string()),
         size: t.size,
     });
@@ -1166,6 +1188,8 @@ pub fn open(
             Box::new(move |made| {
                 let _ = reply.send(made.map(|(id, webview)| {
                     if let Some(url) = url.filter(|url| !url.is_empty()) {
+                        with_tab(&id, |t| t.opened_tls = rules::https_key(&url));
+                        rebuild_tls();
                         unsafe {
                             let _ = webview.Navigate(&HSTRING::from(url));
                         }
@@ -1226,16 +1250,27 @@ pub fn close_all() {
     }
 }
 
-pub fn navigate(id: &str, url: &str) -> Result<(), String> {
+/// `by_agent`: a guarded agent call; else the person, who takes the tab over.
+pub fn navigate(id: &str, url: &str, by_agent: bool) -> Result<(), String> {
     if !rules::is_allowed_url(url) {
         return Err("only web addresses open in the browser".to_string());
     }
     let h = handles(id)?;
+    with_tab(id, |t| {
+        t.opened_tls = rules::https_key(url.trim());
+        t.taken |= !by_agent;
+    });
+    announce(id);
     unsafe { h.webview.Navigate(&HSTRING::from(url.trim())) }.map_err(|err| err.to_string())
 }
 
-pub fn history(id: &str, action: &str) -> Result<(), String> {
+/// `by_agent`: a guarded agent call; else the person, who takes the tab over by going back or forward.
+pub fn history(id: &str, action: &str, by_agent: bool) -> Result<(), String> {
     let h = handles(id)?;
+    if !by_agent && matches!(action, "back" | "forward") {
+        with_tab(id, |t| t.taken = true);
+        announce(id);
+    }
     unsafe {
         match action {
             "back" => h.webview.GoBack(),
@@ -1248,8 +1283,11 @@ pub fn history(id: &str, action: &str) -> Result<(), String> {
     .map_err(|err| err.to_string())
 }
 
+/// The person clicked into the page: it is theirs from now on.
 pub fn focus(id: &str) -> Result<(), String> {
     let h = handles(id)?;
+    with_tab(id, |t| t.taken = true);
+    announce(id);
     unsafe {
         h.controller
             .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)

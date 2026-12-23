@@ -75,8 +75,9 @@ export const nativeClose = (tabId: string) => call<void>("browser_native_close",
 /** All of a chat's tabs, when the chat goes. */
 export const nativeCloseChat = (threadId: string) => call<void>("browser_native_close_chat", { threadId });
 
-export const nativeNavigate = (tabId: string, url: string) => call<void>("browser_native_navigate", { tabId, url });
-export const nativeHistory = (tabId: string, action: "back" | "forward" | "reload" | "stop") => call<void>("browser_native_history", { tabId, action });
+/** `byAgent`: an agent's guarded call. Else the person's, who takes the tab over (it is no longer the agent's own). */
+export const nativeNavigate = (tabId: string, url: string, byAgent = false) => call<void>("browser_native_navigate", { tabId, url, byAgent });
+export const nativeHistory = (tabId: string, action: "back" | "forward" | "reload" | "stop", byAgent = false) => call<void>("browser_native_history", { tabId, action, byAgent });
 
 /** Where the view is and how: `rect` is needed for live. */
 export const nativePlace = (tabId: string, mode: ViewMode, rect?: DeviceRect) => call<void>("browser_native_place", { tabId, mode, rect });

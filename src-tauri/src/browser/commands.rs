@@ -244,14 +244,20 @@ pub async fn browser_native_close_chat(app: AppHandle, thread_id: String) -> App
 
 #[tauri::command]
 #[allow(unused_variables)]
-pub async fn browser_native_navigate(app: AppHandle, tab_id: String, url: String) -> AppResult<()> {
+pub async fn browser_native_navigate(
+    app: AppHandle,
+    tab_id: String,
+    url: String,
+    by_agent: Option<bool>,
+) -> AppResult<()> {
     #[cfg(not(windows))]
     {
         Err(not_here())
     }
     #[cfg(windows)]
     {
-        super::host::on_ui_sync(&app, move || super::host::navigate(&tab_id, &url))
+        let by_agent = by_agent.unwrap_or(false);
+        super::host::on_ui_sync(&app, move || super::host::navigate(&tab_id, &url, by_agent))
             .await
             .map_err(failed)
     }
@@ -264,6 +270,7 @@ pub async fn browser_native_history(
     app: AppHandle,
     tab_id: String,
     action: String,
+    by_agent: Option<bool>,
 ) -> AppResult<()> {
     #[cfg(not(windows))]
     {
@@ -271,7 +278,8 @@ pub async fn browser_native_history(
     }
     #[cfg(windows)]
     {
-        super::host::on_ui_sync(&app, move || super::host::history(&tab_id, &action))
+        let by_agent = by_agent.unwrap_or(false);
+        super::host::on_ui_sync(&app, move || super::host::history(&tab_id, &action, by_agent))
             .await
             .map_err(failed)
     }
@@ -422,6 +430,7 @@ pub async fn browser_native_cdp(
     }
     #[cfg(windows)]
     {
+        tied(&tab_id, &method)?;
         let params = params
             .unwrap_or_else(|| Value::Object(Default::default()))
             .to_string();
@@ -431,6 +440,40 @@ pub async fn browser_native_cdp(
         .await
         .map_err(failed)
     }
+}
+
+/// The CDP methods that only set a tab up: they read and do nothing on its page.
+const SETUP: [&str; 7] = [
+    "Target.setAutoAttach",
+    "Page.enable",
+    "Page.setInterceptFileChooserDialog",
+    "Runtime.enable",
+    "Runtime.runIfWaitingForDebugger",
+    "Emulation.setDeviceMetricsOverride",
+    "Emulation.clearDeviceMetricsOverride",
+];
+
+/// A call that reads or acts on a tab's page is tied to the page the guard judged it on: refused when the tab is now on
+/// another origin, or was never judged.
+pub(crate) fn tied(tab_id: &str, method: &str) -> AppResult<()> {
+    if SETUP.contains(&method) {
+        return Ok(());
+    }
+    let now = super::tab_state(tab_id).and_then(|state| super::origin_of(&state.url));
+    match (super::judged(tab_id), now) {
+        (Some(judged), Some(now)) if judged == now => Ok(()),
+        _ => Err(failed(CHANGED)),
+    }
+}
+
+/// Why `tied` refuses.
+pub const CHANGED: &str = "dummyPlane did not run this: the page is not the one its guard judged (it moved to another site, or was never judged). Call the tool again.";
+
+/// The origin the guard judged the tab's last call on (`browser::set_judged`): the tools check it in the page, in the
+/// same step as the act.
+#[tauri::command]
+pub fn browser_native_judged(tab_id: String) -> Option<String> {
+    super::judged(&tab_id)
 }
 
 /// The tab's CDP events of these methods, from now on, on the event "browser-native-cdp".

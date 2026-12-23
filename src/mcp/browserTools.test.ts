@@ -431,10 +431,10 @@ describe("the other tools", () => {
 
   it("navigates to an address or in the history, and wants one of the two", async () => {
     const to = await call("ada", "browser_navigate", { tabId: "tab1", url: "https://example.org/a" });
-    expect(nb.nativeNavigate).toHaveBeenCalledWith("tab1", "https://example.org/a");
+    expect(nb.nativeNavigate).toHaveBeenCalledWith("tab1", "https://example.org/a", true);
     expect(to.text).toMatch(/^At https:\/\/example.com\//);
     await call("ada", "browser_navigate", { tabId: "tab1", action: "back" });
-    expect(nb.nativeHistory).toHaveBeenCalledWith("tab1", "back");
+    expect(nb.nativeHistory).toHaveBeenCalledWith("tab1", "back", true);
     expect((await call("ada", "browser_navigate", { tabId: "tab1" })).text).toMatch(/Give url, or action/);
     expect((await call("ada", "browser_navigate", { tabId: "tab1", action: "sideways" })).text).toMatch(/Unknown action/);
   });

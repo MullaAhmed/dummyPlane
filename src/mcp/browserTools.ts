@@ -268,7 +268,8 @@ const numberArg = (value: unknown): number | undefined => {
 async function ownTab(nodeId: string, args: Record<string, unknown>): Promise<{ tab: NativeTab; threadId: string } | ToolResult> {
   const threadId = chatOf(nodeId);
   if (typeof threadId !== "string") return threadId;
-  const tabId = textArg(args.tabId)?.trim();
+  // As given, never trimmed: the guard judges this very id, and an id it does not know is refused there too.
+  const tabId = textArg(args.tabId);
   if (!tabId) return refused(t().tabMissing);
   const tab = ((await nativeTabs(threadId)) ?? []).find((candidate) => candidate.tabId === tabId && candidate.threadId === threadId);
   return tab ? { tab, threadId } : refused(t().foreignTab(tabId));
@@ -491,12 +492,12 @@ async function navigate(nodeId: string, args: Record<string, unknown>): Promise<
   if ((url === undefined || url === "") === (action === undefined || action === "")) return refused(m.needUrlOrAction);
   if (action !== undefined && action !== "") {
     if (action !== "back" && action !== "forward" && action !== "reload") return refused(m.badAction(String(action)));
-    await nativeHistory(tab.tabId, action);
+    await nativeHistory(tab.tabId, action, true);
   } else {
     if (typeof url !== "string") return refused(m.notText("url"));
     const address = withScheme(url);
     if (!address) return refused(m.badUrl(url.trim()));
-    await nativeNavigate(tab.tabId, address);
+    await nativeNavigate(tab.tabId, address, true);
   }
   stateOf(tab.tabId).refs.clear();
   const now = (await settled(threadId, tab.tabId)) ?? tab;

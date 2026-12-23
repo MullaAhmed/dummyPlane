@@ -77,7 +77,7 @@ fn a_site_is_asked_once_for_each_chat_then_its_pages_are_read_and_acted_on() {
     assert_eq!(decision, "ask");
     assert_eq!(
         sentence,
-        "An agent wants to open a.test:443 in the browser."
+        "An agent wants to open a.test:443 in the project's browser, which holds the person's sign-ins."
     );
     // The call ran: the site is allowed for this chat.
     hook(
@@ -120,7 +120,7 @@ fn a_site_is_asked_once_for_each_chat_then_its_pages_are_read_and_acted_on() {
         said(hook(chat, folder, &act, false)),
         Some((
             "ask".into(),
-            "An agent wants to read or act on b.test:443 in the browser.".into()
+            "An agent wants to read or act on b.test:443 in the project's browser, which holds the person's sign-ins.".into()
         ))
     );
     // Another chat is asked for itself.
@@ -263,4 +263,82 @@ fn full_auto_lets_a_site_and_a_script_on_the_chats_own_tab_go_on_and_refuses_ano
     }
     mirror_tab("fa-own", None);
     mirror_tab("fa-other", None);
+}
+
+/// A tab id is read exactly as written, by the guard as by the tool: a spaced, unknown or odd id is refused.
+#[test]
+fn a_tab_id_is_read_exactly_as_written_and_an_unknown_one_is_refused() {
+    let folder = on();
+    tab("ex-t", "ex-chat", "https://not-allowed.test/inbox", true);
+    for tool in ["browser_snapshot", "browser_act", "browser_evaluate", "browser_screenshot", "browser_wait_for", "browser_dialog"] {
+        let plain = said(hook(Some("ex-chat"), folder, &body("PreToolUse", tool, json!({ "tabId": "ex-t", "action": "click", "expression": "1" }), "ex1"), false));
+        assert_eq!(plain.map(|x| x.0).as_deref(), Some("ask"), "{tool}");
+        for odd in [json!(" ex-t "), json!("ex-t\n"), json!("nope"), json!(7), json!(["ex-t"])] {
+            let (decision, _) = said(hook(Some("ex-chat"), folder, &body("PreToolUse", tool, json!({ "tabId": odd, "action": "click", "expression": "1" }), "ex2"), false)).expect("refused");
+            assert_eq!(decision, "deny", "{tool} {odd}");
+        }
+    }
+    mirror_tab("ex-t", None);
+}
+
+/// A tab the person opened, or took over, is theirs: under Full auto nothing on it passes; without it, it asks, with
+/// the guard's marker so that only the person answers.
+#[test]
+fn a_tab_the_person_opened_or_took_over_is_never_the_agents_own() {
+    use super::full_auto::Judged;
+    let folder = on();
+    // `opened_by_agent` is false for a tab the person opened and for one the agent opened that the person took over.
+    tab("p-tab", "p-chat", "https://mail.example/inbox", false);
+    for (tool, input) in [
+        ("browser_evaluate", json!({ "tabId": "p-tab", "expression": "document.cookie" })),
+        ("browser_act", json!({ "tabId": "p-tab", "action": "click", "ref": "e1" })),
+        ("browser_snapshot", json!({ "tabId": "p-tab" })),
+    ] {
+        let pre = body("PreToolUse", tool, input, "p1");
+        match hook_full_auto(Some("p-chat"), folder, &pre, false) {
+            Judged::Decide(said) => assert_eq!(said["hookSpecificOutput"]["permissionDecision"], "deny", "{tool}"),
+            judged => panic!("{tool}: {judged:?}"),
+        }
+        let answer = hook(Some("p-chat"), folder, &pre, false).expect("asked");
+        let reason = answer["hookSpecificOutput"]["permissionDecisionReason"].as_str().unwrap();
+        assert_eq!(answer["hookSpecificOutput"]["permissionDecision"], "ask", "{tool}");
+        assert!(reason.starts_with(GUARD_MARKER), "{tool}: {reason}");
+        assert!(reason.contains("the person uses"), "{tool}: {reason}");
+    }
+    mirror_tab("p-tab", None);
+}
+
+/// Every site question of the built-in browser carries the guard's marker (the Decider never answers it), and names the
+/// project's signed-in browser.
+#[test]
+fn a_site_question_of_the_built_in_browser_is_the_persons_alone() {
+    let folder = on();
+    let answer = hook(Some("m-chat"), folder, &body("PreToolUse", "browser_open", json!({ "url": "https://example.net/" }), "m1"), false).expect("asked");
+    let reason = answer["hookSpecificOutput"]["permissionDecisionReason"].as_str().unwrap();
+    assert!(reason.starts_with(GUARD_MARKER), "{reason}");
+    assert!(reason.contains("the person's sign-ins"), "{reason}");
+}
+
+/// The engine's own browser tools are refused in the hook while dummyPlane's is on, even in an engine started before.
+#[test]
+fn the_engines_browser_tools_are_refused_while_the_built_in_one_is_on() {
+    let engine = json!({ "hook_event_name": "PreToolUse", "tool_name": "mcp__t3-code__preview_open", "tool_input": { "url": "https://example.com" }, "tool_use_id": "l1" });
+    let native = body("PreToolUse", "browser_open", json!({ "url": "https://example.com" }), "l2");
+    assert!(refuses_engine(&engine, true));
+    assert!(!refuses_engine(&engine, false));
+    assert!(!refuses_engine(&native, true));
+    let (decision, reason) = said(answer(&Verdict::Refuse(ENGINE_BROWSER_OFF), "preview_open", &engine["tool_input"])).unwrap();
+    assert_eq!(decision, "deny");
+    assert!(reason.contains("browser_open"), "{reason}");
+}
+
+/// The page a call is tied to: the origin of its tab when it was judged, for the tool to check before it acts.
+#[test]
+fn a_call_on_a_page_is_tied_to_the_origin_it_was_judged_on() {
+    let folder = on();
+    tab("j-tab", "j-chat", "https://example.com/a?b=1", true);
+    let _ = hook(Some("j-chat"), folder, &body("PreToolUse", "browser_evaluate", json!({ "tabId": "j-tab", "expression": "1" }), "j1"), false);
+    assert_eq!(crate::browser::judged("j-tab").as_deref(), Some("https://example.com"));
+    mirror_tab("j-tab", None);
+    crate::browser::set_judged("j-tab", None);
 }

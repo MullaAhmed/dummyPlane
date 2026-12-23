@@ -181,6 +181,7 @@ pub fn run() {
             browser::commands::browser_native_available,
             browser::commands::browser_native_setting,
             browser::commands::browser_native_counters,
+            browser::commands::browser_native_judged,
             browser::commands::browser_native_set_setting,
             browser::commands::browser_native_open,
             browser::commands::browser_native_tabs,
