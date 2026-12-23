@@ -700,6 +700,56 @@ pub fn dispatch(c: Value) -> Value {
             );
             json!({ "ok": true })
         }
+        // The real path of an agent's `browser_open` under Full auto: the guard's hook on the PreToolUse (it marks the call
+        // for the agents' profile), then the command as the tool calls it. `mark: false` is Full auto off (no hook run);
+        // `markThread` runs the hook as another chat.
+        "fa_open" => {
+            let profile = c["profile"].as_str().unwrap_or("default");
+            let url = c["url"].as_str().unwrap_or("about:blank").to_string();
+            let folder = format!("{}/projects/{profile}", root());
+            let thread = c["thread"].as_str().unwrap_or("check").to_string();
+            let mark_thread = c["markThread"].as_str().unwrap_or(&thread).to_string();
+            let call = c["call"].as_str().unwrap_or("fa-call").to_string();
+            let mut judged = "not run";
+            if c["mark"].as_bool().unwrap_or(true) {
+                crate::agents::browser_guard::engine_browser_projects(vec![folder.clone()]);
+                let hook = json!({
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": "mcp__dummyplane__browser_open",
+                    "tool_input": { "url": url },
+                    "tool_use_id": call,
+                });
+                judged = match crate::agents::browser_guard::hook_full_auto(
+                    Some(&mark_thread),
+                    Some(std::path::Path::new(&folder)),
+                    &hook,
+                    false,
+                ) {
+                    crate::agents::full_auto::Judged::Go => "go",
+                    crate::agents::full_auto::Judged::Passed(_) => "passed",
+                    crate::agents::full_auto::Judged::Decide(_) => "decided",
+                };
+            }
+            match block(commands::browser_native_open(
+                app.clone(),
+                app.state::<Db>(),
+                thread,
+                folder,
+                Some(url),
+                Some(true),
+                Some(call),
+            )) {
+                Ok(tab) => {
+                    let tab_id = tab["tabId"].as_str().unwrap_or("").to_string();
+                    names(|n| {
+                        n.tab_of.insert(id.clone(), tab_id.clone());
+                        n.id_of.insert(tab_id.clone(), id.clone());
+                    });
+                    json!({ "ok": true, "tabId": tab_id, "tab": tab, "judged": judged })
+                }
+                Err(e) => err(e),
+            }
+        }
         // The Settings switch, as the interface turns it.
         "setting" => {
             let app = app.clone();
