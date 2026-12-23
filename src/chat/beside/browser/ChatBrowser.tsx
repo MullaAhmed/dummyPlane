@@ -96,6 +96,7 @@ export function ChatBrowser({
   inSight = true,
   zoom = 1,
   cover,
+  covered = false,
   onTab,
 }: {
   /** The chat's card. */
@@ -106,6 +107,8 @@ export function ChatBrowser({
   zoom?: number;
   /** Stands in the bars' place, over the last picture: a node too far to read names its page there. */
   cover?: ReactNode;
+  /** Something the app cannot see lies over the page (T3's menus, in the framed client): its picture shows. */
+  covered?: boolean;
   /** The tab on screen, for a frame that names it. */
   onTab?: (tab: BrowserTab | null) => void;
 }) {
@@ -265,7 +268,7 @@ export function ChatBrowser({
               <p className="text-(length:--text-ui) text-dp-text-2">{t.native.guardRestarting}</p>
             </div>
           ) : current && threadId && native ? (
-            <NativeView key={`${threadId}:${current.tabId}`} tab={current} place={place} visible={inSight && onScreen} />
+            <NativeView key={`${threadId}:${current.tabId}`} tab={current} place={place} visible={inSight && onScreen} covered={covered} />
           ) : current && threadId ? (
             <Picture
               key={`${threadId}:${current.tabId}:${attempt}`}

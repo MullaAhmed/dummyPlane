@@ -38,9 +38,11 @@ interface Props {
   place: "pane" | "node";
   /** The pane or node is in sight and the window shown. */
   visible: boolean;
+  /** Something the app cannot see lies over the view (T3's menus in the framed client): the picture shows. */
+  covered?: boolean;
 }
 
-export function NativeView({ tab, place, visible }: Props) {
+export function NativeView({ tab, place, visible, covered = false }: Props) {
   const t = useMessages(browserMessages);
   const n = t.native;
   const { tabId, threadId } = tab;
@@ -53,7 +55,7 @@ export function NativeView({ tab, place, visible }: Props) {
   /** An agent drives the tab (it opened it) or it is loading: it keeps rendering while its picture shows. */
   const rest: "parked" | "hidden" = tab.automationOwner || tab.navStatus._tag === "Loading" ? "parked" : "hidden";
   const now = useRef({ visible, zoom, rest, asks: false, url: tab.navStatus.url });
-  now.current = { visible, zoom, rest, asks: dialog !== null || (download !== null && download.state !== "inProgress"), url: tab.navStatus.url };
+  now.current = { visible, zoom, rest, asks: covered || dialog !== null || (download !== null && download.state !== "inProgress"), url: tab.navStatus.url };
   /** Looks again at once: set by the effect that owns the view. */
   const look = useRef<() => void>(() => {});
   const refresh = useRef<() => void>(() => {});
@@ -167,7 +169,7 @@ export function NativeView({ tab, place, visible }: Props) {
   }, [tabId, place]);
 
   // What the pane knows changes what the view does: in sight or not, the zoom, an ask over it, where it waits.
-  useEffect(() => look.current(), [visible, zoom, rest, dialog, download]);
+  useEffect(() => look.current(), [visible, zoom, rest, dialog, download, covered]);
 
   // A picture of a tab that loads, taken at a loading page's pace and once it has loaded; none for a page just shown.
   const loading = tab.navStatus._tag === "Loading";

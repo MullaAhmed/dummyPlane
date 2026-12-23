@@ -18,6 +18,7 @@ import { ChatDock } from "../terminal/ChatDock";
 import { useDock } from "../terminal/dock";
 import { connectClient, pathOfThread, tellClient } from "./bridge";
 import { layoutHash, widthsOf } from "./layout";
+import { FramedBrowser } from "./FramedBrowser";
 
 /** The page of the client and the engine's environment id, once known; "off" when no client was built. */
 interface ClientState {
@@ -108,13 +109,16 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   if (page === "off") return <ChatWorkspace nodeId={nodeId} />;
   return (
     <div className="absolute inset-0 z-20 flex" style={{ paddingTop: LANE_TOP, paddingBottom: FLOAT_INSET, paddingLeft: FLOAT_INSET, paddingRight: place.right }}>
-      <section data-chat-view="" data-chat-client="" data-page-shown={src && pageShown ? "" : undefined} className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+      <section data-chat-view="" data-chat-client="" data-page-shown={src && pageShown ? "" : undefined} className="dp-glass-strong relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         <UnlessDamaged>
           {src ? (
             <iframe ref={iframe} title="Chat" src={src} className={`min-h-0 w-full flex-1 border-0 ${dragging ? "pointer-events-none" : ""}`} allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" onLoad={() => setPageShown(true)} />
           ) : (
             <Busy text={error ?? t.connecting} />
           )}
+          {/* The app's own browser over T3's right panel. The frame is the section's first child, at its top left, so the
+              frame's coordinates are the section's (`./FramedBrowser.tsx`). */}
+          {src && <FramedBrowser />}
           {dock && nodeId && folder && <ChatDock chatId={nodeId} name={name} folder={folder} />}
         </UnlessDamaged>
       </section>

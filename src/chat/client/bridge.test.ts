@@ -71,3 +71,34 @@ describe("a closed chat opened from the client's search", () => {
     expect(engine.openThread).toHaveBeenCalledWith("w", "closed", expect.anything());
   });
 });
+
+describe("the built-in browser's slot, as the page wishes it", () => {
+  let off = () => {};
+  afterEach(() => off());
+
+  it("is taken from the frame alone, for the thread it shows, clipped to the frame; a hostile page gets nothing more", async () => {
+    const { framedBrowserStore } = await import("./framedBrowserStore");
+    const { iframe } = frame();
+    Object.assign(iframe, { getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }) });
+    off = connectClient(iframe, PAGE, "env");
+    const wish = (threadId: string, rect: object) => ({ dpClient: true, browser: { threadId, rect, visible: true, covered: false } });
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, route: "/env/quill" });
+    // Another window, another origin, a thread that is not on screen: nothing.
+    from({ postMessage: vi.fn() }, ORIGIN, wish("quill", { x: 0, y: 0, width: 100, height: 100 }));
+    from(iframe.contentWindow, "http://evil.localhost", wish("quill", { x: 0, y: 0, width: 100, height: 100 }));
+    from(iframe.contentWindow, ORIGIN, wish("boss", { x: 0, y: 0, width: 100, height: 100 }));
+    expect(framedBrowserStore.getState().wish).toBeNull();
+    // A rectangle past the frame's edges is cut to the frame; one wholly outside shows nothing.
+    from(iframe.contentWindow, ORIGIN, wish("quill", { x: 500, y: -50, width: 900, height: 2000 }));
+    expect(framedBrowserStore.getState().wish).toEqual({ threadId: "quill", rect: { x: 500, y: 0, width: 300, height: 600 }, visible: true, covered: false });
+    from(iframe.contentWindow, ORIGIN, wish("quill", { x: -5000, y: 0, width: 100, height: 100 }));
+    expect(framedBrowserStore.getState().wish?.visible).toBe(false);
+    // Another thread on screen: the slot is gone until the page says where it is for that one.
+    from(iframe.contentWindow, ORIGIN, wish("quill", { x: 500, y: 0, width: 300, height: 600 }));
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, route: "/env/boss" });
+    expect(framedBrowserStore.getState().wish).toBeNull();
+    // A flood: nothing shows.
+    for (let i = 0; i < 500; i += 1) from(iframe.contentWindow, ORIGIN, wish("boss", { x: i % 7, y: 0, width: 300, height: 600 }));
+    expect(framedBrowserStore.getState().wish).toBeNull();
+  });
+});

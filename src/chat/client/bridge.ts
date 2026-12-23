@@ -41,9 +41,11 @@ import { cardsOfChats } from "../list/canvasChats";
 import { chatListMessages } from "../list/messages";
 import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
+import { backendStore } from "@/engine/browser/backend";
+import { createWishGate, framedBrowserStore, takeWish } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; terminal?: { threadId: string | null; open: boolean }; who?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -203,6 +205,9 @@ async function bringBack(threadId: string) {
 const nodeOfThread = (threadId: string) =>
   Object.entries(nodesStore.getState().nodes).find(([id, record]) => !nodesStore.getState().isClosed(id) && terminalOf(record)?.engine?.threadId === threadId)?.[0];
 
+/** Whether the page's right panel shows the app's own browser (Windows, its switch on) in place of T3's. */
+export const browserMessage = () => ({ dp: "browser", native: backendStore.getState().native === true });
+
 /** The thread a path of the client names (`/<environmentId>/<threadId>`). */
 export function threadOfPath(path: string, environmentId: string): string | undefined {
   const [env, thread, ...rest] = path.split("/").filter(Boolean).map(decodeURIComponent);
@@ -242,6 +247,9 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     tellClient({ dp: "release", x: clientX - frameAt.left, y: clientY - frameAt.top });
   };
   window.addEventListener("pointerup", onRelease, true);
+  // The built-in browser over T3's right panel (`./framedBrowserStore.ts`): the thread the frame shows, and the page's wishes.
+  let onScreen: string | undefined;
+  const wishes = createWishGate();
   const onMessage = (event: MessageEvent<FromClient>) => {
     if (event.source !== iframe.contentWindow || event.origin !== origin || !event.data?.dpClient) return;
     const message = event.data;
@@ -259,8 +267,15 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       tellClient(themeMessage());
       tellClient(wordsMessage());
       tellClient(agentsMessage());
+      tellClient(browserMessage());
+    }
+    if (message.browser !== undefined) {
+      const at = iframe.getBoundingClientRect();
+      takeWish(wishes, message.browser, { width: at.width, height: at.height }, onScreen);
     }
     if (typeof message.route === "string") {
+      onScreen = threadOfPath(message.route, environmentId);
+      if (framedBrowserStore.getState().wish?.threadId !== onScreen) framedBrowserStore.setState({ wish: null });
       const nodeId = (() => {
         const thread = threadOfPath(message.route, environmentId);
         return thread ? nodeOfThread(thread) : undefined;
@@ -297,11 +312,13 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     // Each sample changes its count; only a changed figure is told.
     agentRamStore.subscribe((state, before) => state.shown !== before.shown && sendAgents()),
     themeStore.subscribe(() => requestAnimationFrame(() => tellClient(themeMessage()))),
+    backendStore.subscribe((state, before) => state.native !== before.native && tellClient(browserMessage())),
   ];
   return () => {
     window.removeEventListener("message", onMessage);
     window.removeEventListener("pointerup", onRelease, true);
     for (const off of unsubscribe) off();
     frame = null;
+    framedBrowserStore.setState({ wish: null });
   };
 }
