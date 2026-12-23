@@ -1,0 +1,876 @@
+import { projectOfNode } from "@/agentPresets/launch";
+import { messages } from "@/i18n";
+import {
+  nativeBrowserAvailable,
+  nativeCdp,
+  nativeCdpSubscribe,
+  nativeClose,
+  nativeDialog,
+  nativeHistory,
+  nativeNavigate,
+  nativeOpen,
+  nativePlace,
+  nativeTabs,
+  onNativeBrowser,
+  onNativeCdp,
+  type NativeBrowserEvent,
+  type NativeCdpEvent,
+  type NativeDialog,
+  type NativeTab,
+} from "@/ipc/nativeBrowser";
+import { nodesStore, terminalOf } from "@/store/nodes";
+import { projectsStore } from "@/store/projects";
+import { refused, said, type ToolResult } from "./agentTools";
+import { browserMessages } from "./browserMessages";
+import { renderSnapshot, type AxNode, type FrameTree, type RefTarget } from "./browserSnapshot";
+
+/*
+ * The agent tools of the built-in browser (docs/design/native-browser.md, "Agent tools"): an engine chat drives its own
+ * chat's native tabs over CDP (`@/ipc/nativeBrowser`: no debugging port). The guard hook asks the person before the
+ * calls that need it (`src-tauri/src/agents/browser_guard`); these only run them. A tab must be the calling chat's.
+ *
+ * Frames: Target.setAutoAttach (flatten) once per tab, and the cross-origin iframes' sessions kept from
+ * Target.attachedToTarget. A snapshot reads each frame's tree in its session; a ref remembers its session; a click is
+ * always dispatched at the top level (Chrome routes it by position), at the element's box plus its iframes' offsets.
+ */
+
+const t = () => messages(browserMessages);
+
+/** The tools' names, as the agent calls them. */
+export const BROWSER_TOOLS: ReadonlySet<string> = new Set([
+  "browser_open",
+  "browser_tabs",
+  "browser_navigate",
+  "browser_snapshot",
+  "browser_act",
+  "browser_evaluate",
+  "browser_wait_for",
+  "browser_screenshot",
+  "browser_dialog",
+  "browser_close",
+  "browser_resize",
+]);
+
+/** Waits and limits, in ms; mutable for the tests. Rust gives up on a tool call after 30 s: nothing here waits longer than 25. */
+export const pace = {
+  /** After a navigation starts, before looking whether the tab still loads. */
+  afterNavigate: 150,
+  /** Longest wait for a page to load after browser_open / browser_navigate. */
+  loadWait: 8_000,
+  poll: 250,
+  /** After Target.setAutoAttach, for the frames already there to be told. */
+  frames: 100,
+  /** A mouse or key event: they come back at once, unless a page dialog holds them. */
+  input: 3_000,
+  call: 10_000,
+  evaluate: 25_000,
+};
+
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+// ---- What a tool answers --------------------------------------------------------------------------------------
+
+export interface PictureResult {
+  content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
+  isError?: boolean;
+}
+export type BrowserResult = ToolResult | PictureResult;
+
+const isResult = (value: object): value is BrowserResult => "content" in value;
+
+// ---- Tabs' state: frames, refs, the page dialog ----------------------------------------------------------------
+
+interface Frame {
+  session: string;
+  targetId: string;
+  /** The session it hangs from (none: the top page). */
+  parent?: string;
+  url: string;
+}
+
+interface TabState {
+  frames: Map<string, Frame>;
+  refs: Map<string, RefTarget>;
+  dialog?: NativeDialog;
+  /** Calls waiting on the page, told when a dialog opens. */
+  waiters: Set<() => void>;
+  ready?: Promise<void>;
+}
+
+const tabs = new Map<string, TabState>();
+
+function stateOf(tabId: string): TabState {
+  let state = tabs.get(tabId);
+  if (!state) {
+    state = { frames: new Map(), refs: new Map(), waiters: new Set() };
+    tabs.set(tabId, state);
+  }
+  return state;
+}
+
+const AUTO_ATTACH = { autoAttach: true, waitForDebuggerOnStart: false, flatten: true };
+
+function onCdp(event: NativeCdpEvent) {
+  const params = (event.params ?? {}) as { sessionId?: string; targetInfo?: { targetId?: string; type?: string; url?: string } };
+  if (event.method === "Target.attachedToTarget") {
+    const info = params.targetInfo;
+    if (!params.sessionId || info?.type !== "iframe" || !info.targetId) return;
+    stateOf(event.tabId).frames.set(params.sessionId, { session: params.sessionId, targetId: info.targetId, parent: event.session, url: info.url ?? "" });
+    // Its own iframes are told by the same events, under its session.
+    void Promise.resolve(nativeCdp(event.tabId, "Target.setAutoAttach", AUTO_ATTACH, params.sessionId)).catch(() => undefined);
+  } else if (event.method === "Target.detachedFromTarget" && params.sessionId) {
+    const { frames } = stateOf(event.tabId);
+    frames.delete(params.sessionId);
+    for (const frame of [...frames.values()]) if (frame.parent === params.sessionId) frames.delete(frame.session);
+  }
+}
+
+function onBrowser(event: NativeBrowserEvent) {
+  if (event.kind === "closed") tabs.delete(event.tabId);
+  else if (event.kind === "dialog") {
+    const state = stateOf(event.tabId);
+    state.dialog = event.dialog;
+    for (const waiter of [...state.waiters]) waiter();
+  } else if (event.kind === "dialogClosed") {
+    const state = tabs.get(event.tabId);
+    if (state?.dialog?.dialogId === event.dialogId) state.dialog = undefined;
+  }
+}
+
+let listening: Promise<void> | undefined;
+/** The events of the browser, listened to from the app's start (a dialog is known only from its event). Once. */
+export function installBrowserEvents(): Promise<void> {
+  listening ??= (async () => {
+    await onNativeCdp(onCdp);
+    await onNativeBrowser(onBrowser);
+  })().catch((error: unknown) => {
+    listening = undefined;
+    throw error;
+  });
+  return listening;
+}
+
+/** For the tests: everything forgotten, the events listened to again. */
+export function resetBrowserTools() {
+  tabs.clear();
+  listening = undefined;
+}
+
+/** A call that did not come back: a page dialog holds it, or it is slow. */
+class Blocked extends Error {
+  constructor(
+    readonly why: "dialog" | "timeout",
+    readonly ms: number,
+  ) {
+    super(why);
+  }
+}
+
+/** A ref whose element is gone, or has no place on the page. */
+class Problem extends Error {
+  constructor(readonly kind: "gone" | "hidden") {
+    super(kind);
+  }
+}
+
+const errorText = (error: unknown): string =>
+  error instanceof Error ? error.message : typeof error === "object" && error !== null && "message" in error ? String((error as { message: unknown }).message) : String(error);
+
+/**
+ * One CDP call that cannot hold the tool for good: a page's alert, confirm or prompt stops its JavaScript thread, and the
+ * input event or script that opened it does not return until it is answered. Ends as `Blocked` when a dialog opens
+ * meanwhile, or after `ms`.
+ */
+function cdp<T = unknown>(tabId: string, method: string, params: object = {}, session?: string, ms = pace.call): Promise<T> {
+  const state = stateOf(tabId);
+  return new Promise<T>((resolve, reject) => {
+    let over = false;
+    const end = () => {
+      over = true;
+      clearTimeout(timer);
+      state.waiters.delete(onDialog);
+    };
+    const onDialog = () => {
+      if (over) return;
+      end();
+      reject(new Blocked("dialog", ms));
+    };
+    const timer = setTimeout(() => {
+      if (over) return;
+      end();
+      reject(new Blocked(state.dialog ? "dialog" : "timeout", ms));
+    }, ms);
+    state.waiters.add(onDialog);
+    Promise.resolve(nativeCdp(tabId, method, params, session)).then(
+      (value) => {
+        if (over) return;
+        end();
+        resolve(value as T);
+      },
+      (error: unknown) => {
+        if (over) return;
+        end();
+        reject(error);
+      },
+    );
+  });
+}
+
+/** `.catch(soft)`: a call that may fail (an element already in view, a frame that went) fails quietly, a dialog does not. */
+const soft = (error: unknown) => {
+  if (error instanceof Blocked) throw error;
+};
+
+// ---- The caller's chat and tabs --------------------------------------------------------------------------------
+
+const threadOf = (nodeId: string): string | undefined => terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.threadId;
+
+/** The browser's tools are listed to a chat of the engine, when the built-in browser is there (Windows, WebView2, the setting). */
+export async function browserToolSpecs(nodeId: string) {
+  if (!threadOf(nodeId)) return [];
+  const on = await Promise.resolve(nativeBrowserAvailable()).then(
+    (answer) => answer?.available === true,
+    () => false,
+  );
+  return on ? specs() : [];
+}
+
+const chatOf = (nodeId: string): string | ToolResult => {
+  const record = nodesStore.getState().nodes[nodeId];
+  if (!terminalOf(record)) return refused(t().gone);
+  return threadOf(nodeId) ?? refused(t().notAChat);
+};
+
+async function projectFolderOf(nodeId: string): Promise<string> {
+  const cwd = terminalOf(nodesStore.getState().nodes[nodeId])?.cwd ?? "";
+  const projectId = await projectOfNode(nodeId).catch(() => null);
+  const path = projectId ? projectsStore.getState().projects.find((p) => p.id === projectId)?.path : undefined;
+  return path || cwd;
+}
+
+const textArg = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
+const numberArg = (value: unknown): number | undefined => {
+  const n = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  return typeof n === "number" && Number.isFinite(n) ? n : undefined;
+};
+
+/** The calling chat's tab `tabId`: any other tab, another chat's included, is refused. */
+async function ownTab(nodeId: string, args: Record<string, unknown>): Promise<{ tab: NativeTab; threadId: string } | ToolResult> {
+  const threadId = chatOf(nodeId);
+  if (typeof threadId !== "string") return threadId;
+  const tabId = textArg(args.tabId)?.trim();
+  if (!tabId) return refused(t().tabMissing);
+  const tab = ((await nativeTabs(threadId)) ?? []).find((candidate) => candidate.tabId === tabId && candidate.threadId === threadId);
+  return tab ? { tab, threadId } : refused(t().foreignTab(tabId));
+}
+
+/** Frames of the tab are watched once, and a tab nobody looks at is parked: it renders and takes input, hidden it does not. */
+async function drive(tab: NativeTab): Promise<TabState> {
+  await installBrowserEvents();
+  const state = stateOf(tab.tabId);
+  if (tab.mode === "hidden") await nativePlace(tab.tabId, "parked");
+  state.ready ??= (async () => {
+    await nativeCdpSubscribe(tab.tabId, ["Target.attachedToTarget", "Target.detachedFromTarget"]);
+    await nativeCdp(tab.tabId, "Target.setAutoAttach", AUTO_ATTACH);
+    // The frames already there are told by events, just after.
+    await sleep(pace.frames);
+  })().catch((error: unknown) => {
+    state.ready = undefined;
+    throw error;
+  });
+  await state.ready;
+  return state;
+}
+
+const dialogOpen = (state: TabState): ToolResult | undefined =>
+  state.dialog ? refused(t().dialogOpen(state.dialog.kind, state.dialog.message)) : undefined;
+
+/** What the agent hears when a call did not come back. */
+function blockedAnswer(tabId: string, error: Blocked): ToolResult {
+  const dialog = tabs.get(tabId)?.dialog;
+  if (error.why === "dialog" && dialog) return said(t().dialogOpened(dialog.kind, dialog.message));
+  return refused(t().dialogMaybe(error.ms));
+}
+
+/** A dialog opened by the thing just done is said at its end. */
+const withDialog = (tabId: string, text: string): ToolResult => {
+  const dialog = tabs.get(tabId)?.dialog;
+  return said(dialog ? `${text}\n${t().dialogOpened(dialog.kind, dialog.message)}` : text);
+};
+
+// ---- Specs -----------------------------------------------------------------------------------------------------
+
+function specs() {
+  const d = t().tools;
+  const tabId = { type: "string", description: d.tabId };
+  return [
+    {
+      name: "browser_open",
+      description: d.open,
+      inputSchema: { type: "object", properties: { url: { type: "string", description: d.openUrl }, background: { type: "boolean", description: d.openBackground } } },
+    },
+    { name: "browser_tabs", description: d.tabs, inputSchema: { type: "object", properties: {} } },
+    {
+      name: "browser_navigate",
+      description: d.navigate,
+      inputSchema: {
+        type: "object",
+        properties: { tabId, url: { type: "string", description: d.navigateUrl }, action: { type: "string", enum: ["back", "forward", "reload"], description: d.navigateAction } },
+        required: ["tabId"],
+      },
+    },
+    { name: "browser_snapshot", description: d.snapshot, inputSchema: { type: "object", properties: { tabId }, required: ["tabId"] } },
+    {
+      name: "browser_act",
+      description: d.act,
+      inputSchema: {
+        type: "object",
+        properties: {
+          tabId,
+          action: { type: "string", enum: ["click", "type", "press", "scroll", "select", "hover"], description: d.actAction },
+          ref: { type: "string", description: d.actRef },
+          x: { type: "number", description: d.actX },
+          y: { type: "number", description: d.actY },
+          text: { type: "string", description: d.actText },
+          key: { type: "string", description: d.actKey },
+          deltaY: { type: "number", description: d.actDeltaY },
+        },
+        required: ["tabId", "action"],
+      },
+    },
+    {
+      name: "browser_evaluate",
+      description: d.evaluate,
+      inputSchema: { type: "object", properties: { tabId, expression: { type: "string", description: d.evaluateExpression } }, required: ["tabId", "expression"] },
+    },
+    {
+      name: "browser_wait_for",
+      description: d.waitFor,
+      inputSchema: {
+        type: "object",
+        properties: { tabId, text: { type: "string", description: d.waitForText }, selector: { type: "string", description: d.waitForSelector }, timeoutMs: { type: "number", description: d.waitForTimeout } },
+        required: ["tabId"],
+      },
+    },
+    { name: "browser_screenshot", description: d.screenshot, inputSchema: { type: "object", properties: { tabId }, required: ["tabId"] } },
+    {
+      name: "browser_dialog",
+      description: d.dialog,
+      inputSchema: { type: "object", properties: { tabId, accept: { type: "boolean", description: d.dialogAccept }, text: { type: "string", description: d.dialogText } }, required: ["tabId", "accept"] },
+    },
+    { name: "browser_close", description: d.close, inputSchema: { type: "object", properties: { tabId }, required: ["tabId"] } },
+    {
+      name: "browser_resize",
+      description: d.resize,
+      inputSchema: {
+        type: "object",
+        properties: { tabId, width: { type: "number", minimum: 100, maximum: 4000, description: d.resizeWidth }, height: { type: "number", minimum: 100, maximum: 4000, description: d.resizeHeight } },
+        required: ["tabId", "width", "height"],
+      },
+    },
+  ];
+}
+
+// ---- Dispatch --------------------------------------------------------------------------------------------------
+
+/** One call of a browser tool by the chat of `nodeId`; every failure is an answer the agent can read. */
+export async function browserTool(nodeId: string, name: string, args: Record<string, unknown>): Promise<BrowserResult | undefined> {
+  if (!BROWSER_TOOLS.has(name)) return undefined;
+  try {
+    switch (name) {
+      case "browser_open":
+        return await open(nodeId, args);
+      case "browser_tabs":
+        return await list(nodeId);
+      case "browser_navigate":
+        return await navigate(nodeId, args);
+      case "browser_snapshot":
+        return await snapshot(nodeId, args);
+      case "browser_act":
+        return await act(nodeId, args);
+      case "browser_evaluate":
+        return await evaluate(nodeId, args);
+      case "browser_wait_for":
+        return await waitFor(nodeId, args);
+      case "browser_screenshot":
+        return await screenshot(nodeId, args);
+      case "browser_dialog":
+        return await dialog(nodeId, args);
+      case "browser_close":
+        return await close(nodeId, args);
+      default:
+        return await resize(nodeId, args);
+    }
+  } catch (error) {
+    if (error instanceof Blocked) return blockedAnswer(textArg(args.tabId)?.trim() ?? "", error);
+    return refused(t().failed(errorText(error)));
+  }
+}
+
+// ---- Tabs ------------------------------------------------------------------------------------------------------
+
+/** A bare host is an address: https, or http for the local machine. */
+function withScheme(raw: string): string | undefined {
+  const url = raw.trim();
+  if (!url) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) || /^(about|data|blob|file):/i.test(url)) return url;
+  if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?([/?#]|$)/i.test(url)) return `http://${url}`;
+  if (/^[^\s/?#:]+\.[^\s/?#]+/.test(url) || /^[^\s/?#]+:\d+/.test(url)) return `https://${url}`;
+  return undefined;
+}
+
+/** The tab, once it has stopped loading (or after `pace.loadWait`). */
+async function settled(threadId: string, tabId: string): Promise<NativeTab | undefined> {
+  await sleep(pace.afterNavigate);
+  const end = Date.now() + pace.loadWait;
+  for (;;) {
+    const tab = ((await nativeTabs(threadId)) ?? []).find((candidate) => candidate.tabId === tabId);
+    if (!tab || !tab.loading || Date.now() >= end) return tab;
+    await sleep(pace.poll);
+  }
+}
+
+async function open(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+  const m = t();
+  const threadId = chatOf(nodeId);
+  if (typeof threadId !== "string") return threadId;
+  const raw = args.url;
+  if (raw !== undefined && raw !== null && typeof raw !== "string") return refused(m.notText("url"));
+  const url = typeof raw === "string" && raw.trim() ? withScheme(raw) : undefined;
+  if (typeof raw === "string" && raw.trim() && !url) return refused(m.badUrl(raw.trim()));
+  const made = await nativeOpen(threadId, await projectFolderOf(nodeId), url, true);
+  // An agent's tab renders and takes input: parked, unless the person has it live.
+  if (made.mode === "hidden" || args.background === true) await nativePlace(made.tabId, "parked").catch(() => undefined);
+  const now = url ? ((await settled(threadId, made.tabId)) ?? made) : made;
+  return said(`${m.opened(made.tabId, now.url || url || "")}${now.title ? ` "${now.title}"` : ""}`);
+}
+
+async function list(nodeId: string): Promise<BrowserResult> {
+  const threadId = chatOf(nodeId);
+  if (typeof threadId !== "string") return threadId;
+  const own = ((await nativeTabs(threadId)) ?? []).filter((tab) => tab.threadId === threadId);
+  return said(own.length > 0 ? own.map((tab) => t().tabLine(tab)).join("\n") : t().noTabs);
+}
+
+async function navigate(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+  const m = t();
+  const own = await ownTab(nodeId, args);
+  if (isResult(own)) return own;
+  const { tab, threadId } = own;
+  const { url, action } = args;
+  if ((url === undefined || url === "") === (action === undefined || action === "")) return refused(m.needUrlOrAction);
+  if (action !== undefined && action !== "") {
+    if (action !== "back" && action !== "forward" && action !== "reload") return refused(m.badAction(String(action)));
+    await nativeHistory(tab.tabId, action);
+  } else {
+    if (typeof url !== "string") return refused(m.notText("url"));
+    const address = withScheme(url);
+    if (!address) return refused(m.badUrl(url.trim()));
+    await nativeNavigate(tab.tabId, address);
+  }
+  stateOf(tab.tabId).refs.clear();
+  const now = (await settled(threadId, tab.tabId)) ?? tab;
+  return said(m.navigated(m.where(now.url, now.title, now.loading)));
+}
+
+async function close(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+  const own = await ownTab(nodeId, args);
+  if (isResult(own)) return own;
+  await nativeClose(own.tab.tabId);
+  tabs.delete(own.tab.tabId);
+  return said(t().closed(own.tab.tabId));
+}
+
+async function resize(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+  const m = t();
+  const own = await ownTab(nodeId, args);
+  if (isResult(own)) return own;
+  const width = numberArg(args.width);
+  const height = numberArg(args.height);
+  if (width === undefined) return refused(m.notNumber("width"));
+  if (height === undefined) return refused(m.notNumber("height"));
+  const w = Math.min(4000, Math.max(100, Math.round(width)));
+  const h = Math.min(4000, Math.max(100, Math.round(height)));
+  const state = await drive(own.tab);
+  const blocked = dialogOpen(state);
+  if (blocked) return blocked;
+  await cdp(own.tab.tabId, "Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 0, mobile: false });
+  return said(m.resized(w, h));
+}
+
+// ---- Reading ---------------------------------------------------------------------------------------------------
+
+async function snapshot(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+  const m = t();
+  const own = await ownTab(nodeId, args);
+  if (isResult(own)) return own;
+  const { tab } = own;
+  const state = await drive(tab);
+  const blocked = dialogOpen(state);
+  if (blocked) return blocked;
+  const top = await cdp<{ nodes?: AxNode[] }>(tab.tabId, "Accessibility.getFullAXTree");
+  if (!top?.nodes?.length) return said(`${m.snapshotHead(tab.url, tab.title)}\n${m.snapshotEmpty}`);
+  const frames: FrameTree[] = [];
+  for (const frame of [...state.frames.values()]) {
+    try {
+      const tree = await cdp<{ nodes?: AxNode[] }>(tab.tabId, "Accessibility.getFullAXTree", {}, frame.session);
+      const owner = await cdp<{ backendNodeId?: number }>(tab.tabId, "DOM.getFrameOwner", { frameId: frame.targetId }, frame.parent).catch((error: unknown) => {
+        soft(error);
+        return undefined;
+      });
+      frames.push({ session: frame.session, parent: frame.parent, owner: owner?.backendNodeId, url: frame.url, nodes: tree?.nodes ?? [] });
+    } catch (error) {
+      // A frame that went between the event and now.
+      soft(error);
+    }
+  }
+  const out = renderSnapshot(top.nodes, frames);
+  state.refs = out.refs;
+  return said(`${m.snapshotHead(tab.url, tab.title)}\n${out.text}`);
+}
+
+const MAX_VALUE_CHARS = 20_000;
+
+async function evaluate(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+  const m = t();
+  const own = await ownTab(nodeId, args);
+  if (isResult(own)) return own;
+  const expression = textArg(args.expression);
+  if (expression === undefined || !expression.trim()) return refused(m.notText("expression"));
+  const state = await drive(own.tab);
+  const blocked = dialogOpen(state);
+  if (blocked) return blocked;
+  const result = await cdp<RuntimeResult>(own.tab.tabId, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, undefined, pace.evaluate);
+  if (result?.exceptionDetails) return refused(m.evalFailed(exceptionText(result.exceptionDetails)));
+  return withDialog(own.tab.tabId, valueText(result?.result));
+}
+
+interface RuntimeResult {
+  result?: { type?: string; subtype?: string; value?: unknown; description?: string };
+  exceptionDetails?: { text?: string; exception?: { description?: string; value?: unknown } };
+}
+
+const exceptionText = (details: NonNullable<RuntimeResult["exceptionDetails"]>) => details.exception?.description ?? (details.exception?.value !== undefined ? String(details.exception.value) : (details.text ?? "error"));
+
+function valueText(result: RuntimeResult["result"]): string {
+  if (!result || result.type === "undefined") return "undefined";
+  let text: string;
+  if (result.value !== undefined) text = typeof result.value === "string" ? result.value : (JSON.stringify(result.value) ?? String(result.value));
+  else text = result.description ?? result.type ?? "";
+  return text.length > MAX_VALUE_CHARS ? `${text.slice(0, MAX_VALUE_CHARS)}\n… ${text.length - MAX_VALUE_CHARS} more characters cut.` : text;
+}
+
+async function waitFor(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+  const m = t();
+  const own = await ownTab(nodeId, args);
+  if (isResult(own)) return own;
+  const text = textArg(args.text);
+  const selector = textArg(args.selector);
+  const asked = numberArg(args.timeoutMs);
+  const timeout = Math.min(pace.evaluate, Math.max(0, asked ?? 10_000));
+  const state = await drive(own.tab);
+  const blocked = dialogOpen(state);
+  if (blocked) return blocked;
+  const checks = [
+    text ? `(document.body && document.body.innerText.includes(${JSON.stringify(text)}))` : "",
+    selector ? `!!document.querySelector(${JSON.stringify(selector)})` : "",
+  ].filter(Boolean);
+  const expression = checks.length > 0 ? checks.join(" && ") : `document.readyState === "complete"`;
+  const what = [text ? `text "${text}"` : "", selector ? `selector ${selector}` : ""].filter(Boolean).join(" and ");
+  const started = Date.now();
+  for (;;) {
+    const result = await cdp<RuntimeResult>(own.tab.tabId, "Runtime.evaluate", { expression, returnByValue: true });
+    if (result?.exceptionDetails) return refused(m.evalSelector(exceptionText(result.exceptionDetails)));
+    const took = Date.now() - started;
+    if (result?.result?.value === true) return said(checks.length > 0 ? m.waitedFor(what, took) : m.waitedLoad(took));
+    if (took >= timeout) return refused(m.waitTimeout(what || "the page to load", took));
+    await sleep(Math.min(pace.poll, Math.max(1, timeout - took)));
+  }
+}
+
+async function screenshot(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+  const own = await ownTab(nodeId, args);
+  if (isResult(own)) return own;
+  const { tab } = own;
+  // A hidden tab does not paint: parked for the picture, then back as it was.
+  const state = await drive(tab);
+  try {
+    const blocked = dialogOpen(state);
+    if (blocked) return blocked;
+    const shot = await cdp<{ data?: string }>(tab.tabId, "Page.captureScreenshot", { format: "png" });
+    if (!shot?.data) return refused(t().failed("no picture"));
+    return {
+      content: [
+        { type: "text", text: t().shot(tab.url, tab.title) },
+        { type: "image", data: shot.data, mimeType: "image/png" },
+      ],
+    };
+  } finally {
+    if (tab.mode === "hidden") await nativePlace(tab.tabId, "hidden").catch(() => undefined);
+  }
+}
+
+async function dialog(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+  const m = t();
+  const own = await ownTab(nodeId, args);
+  if (isResult(own)) return own;
+  await installBrowserEvents();
+  const state = tabs.get(own.tab.tabId);
+  const open = state?.dialog;
+  if (!state || !open) return refused(m.noDialog);
+  if (typeof args.accept !== "boolean") return refused(m.notText("accept (true or false)"));
+  const text = args.text === undefined || args.text === null ? undefined : textArg(args.text);
+  await nativeDialog(own.tab.tabId, open.dialogId, args.accept, text);
+  state.dialog = undefined;
+  return said(m.dialogAnswered(open.kind, args.accept));
+}
+
+// ---- Acting ----------------------------------------------------------------------------------------------------
+
+const ACTIONS = new Set(["click", "type", "press", "scroll", "select", "hover"]);
+
+/** The box a ref's element has on the page: the middle of its content, in its own frame's viewport. */
+async function boxOf(tabId: string, target: RefTarget): Promise<{ x: number; y: number }> {
+  const { session, backendNodeId } = target;
+  await cdp(tabId, "DOM.scrollIntoViewIfNeeded", { backendNodeId }, session).catch(soft);
+  const model = await cdp<{ model?: { content?: number[] } }>(tabId, "DOM.getBoxModel", { backendNodeId }, session).catch((error: unknown) => {
+    soft(error);
+    throw new Problem(/find node|No node|not found/i.test(errorText(error)) ? "gone" : "hidden");
+  });
+  const quad = model?.model?.content;
+  if (!quad || quad.length < 8) throw new Problem("hidden");
+  return { x: (quad[0] + quad[2] + quad[4] + quad[6]) / 4, y: (quad[1] + quad[3] + quad[5] + quad[7]) / 4 };
+}
+
+/** Where a frame's viewport starts on the top page: its <iframe> element's content box in its parent, and the parent's own offset. */
+async function offsetOf(tabId: string, state: TabState, session: string | undefined): Promise<{ x: number; y: number }> {
+  if (!session) return { x: 0, y: 0 };
+  const frame = state.frames.get(session);
+  if (!frame) throw new Problem("gone");
+  const owner = await cdp<{ backendNodeId?: number }>(tabId, "DOM.getFrameOwner", { frameId: frame.targetId }, frame.parent).catch((error: unknown) => {
+    soft(error);
+    throw new Problem("gone");
+  });
+  if (owner?.backendNodeId === undefined) throw new Problem("gone");
+  await cdp(tabId, "DOM.scrollIntoViewIfNeeded", { backendNodeId: owner.backendNodeId }, frame.parent).catch(soft);
+  const above = await offsetOf(tabId, state, frame.parent);
+  const model = await cdp<{ model?: { content?: number[] } }>(tabId, "DOM.getBoxModel", { backendNodeId: owner.backendNodeId }, frame.parent).catch((error: unknown) => {
+    soft(error);
+    throw new Problem("hidden");
+  });
+  const quad = model?.model?.content;
+  if (!quad || quad.length < 2) throw new Problem("hidden");
+  return { x: above.x + quad[0], y: above.y + quad[1] };
+}
+
+/** A ref's middle, on the top page: a click is dispatched there, at the top level. */
+async function pointOf(tabId: string, state: TabState, target: RefTarget): Promise<{ x: number; y: number }> {
+  const inFrame = await boxOf(tabId, target);
+  const offset = await offsetOf(tabId, state, target.session);
+  return { x: Math.round((inFrame.x + offset.x) * 10) / 10, y: Math.round((inFrame.y + offset.y) * 10) / 10 };
+}
+
+const mouse = (tabId: string, params: object) => cdp(tabId, "Input.dispatchMouseEvent", params, undefined, pace.input);
+
+// Windows virtual-key codes of the keys with a name.
+const NAMED_KEYS: Record<string, { key: string; code: string; vk: number; text?: string }> = {
+  Enter: { key: "Enter", code: "Enter", vk: 13, text: "\r" },
+  Tab: { key: "Tab", code: "Tab", vk: 9 },
+  Escape: { key: "Escape", code: "Escape", vk: 27 },
+  Backspace: { key: "Backspace", code: "Backspace", vk: 8 },
+  Delete: { key: "Delete", code: "Delete", vk: 46 },
+  Insert: { key: "Insert", code: "Insert", vk: 45 },
+  ArrowUp: { key: "ArrowUp", code: "ArrowUp", vk: 38 },
+  ArrowDown: { key: "ArrowDown", code: "ArrowDown", vk: 40 },
+  ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", vk: 37 },
+  ArrowRight: { key: "ArrowRight", code: "ArrowRight", vk: 39 },
+  Home: { key: "Home", code: "Home", vk: 36 },
+  End: { key: "End", code: "End", vk: 35 },
+  PageUp: { key: "PageUp", code: "PageUp", vk: 33 },
+  PageDown: { key: "PageDown", code: "PageDown", vk: 34 },
+  Space: { key: " ", code: "Space", vk: 32, text: " " },
+};
+const KEY_ALIASES: Record<string, string> = { esc: "Escape", return: "Enter", del: "Delete", up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", pgup: "PageUp", pgdn: "PageDown", " ": "Space", spacebar: "Space" };
+const MODIFIERS: Record<string, number> = { alt: 1, option: 1, control: 2, ctrl: 2, meta: 4, cmd: 4, command: 4, win: 4, shift: 8 };
+/** What Control+<letter> does in an editable field: CDP key events do not run the browser's own shortcuts, these commands do. */
+const EDIT_COMMANDS: Record<string, string> = { a: "selectAll", c: "copy", x: "cut", v: "paste", z: "undo", y: "redo" };
+
+export interface KeyPress {
+  key: string;
+  code: string;
+  vk: number;
+  text?: string;
+  modifiers: number;
+  commands?: string[];
+}
+
+/** "Enter", "a", "Control+a", "Shift+Tab", "F5": the events of one press, or undefined for a key it does not know. */
+export function parseKey(spec: string): KeyPress | undefined {
+  const raw = spec.trim();
+  if (!raw) return undefined;
+  const plus = raw.length > 1 && raw.endsWith("+");
+  const parts = plus ? [...raw.slice(0, -2).split("+").filter(Boolean), "+"] : raw.split("+").map((part) => part.trim());
+  const last = parts.pop() ?? "";
+  let modifiers = 0;
+  for (const part of parts) {
+    const bit = MODIFIERS[part.toLowerCase()];
+    if (bit === undefined) return undefined;
+    modifiers |= bit;
+  }
+  const word = KEY_ALIASES[last.toLowerCase()] ?? last;
+  const named = Object.keys(NAMED_KEYS).find((name) => name.toLowerCase() === word.toLowerCase());
+  const shortcut = (modifiers & 7) !== 0;
+  let press: KeyPress | undefined;
+  if (named) {
+    const key = NAMED_KEYS[named];
+    press = { key: key.key, code: key.code, vk: key.vk, text: shortcut ? undefined : key.text, modifiers };
+  } else if (/^f([1-9]|1[0-2])$/i.test(word)) {
+    const n = Number(word.slice(1));
+    press = { key: `F${n}`, code: `F${n}`, vk: 111 + n, modifiers };
+  } else if ([...word].length === 1) {
+    const upper = word.toUpperCase();
+    const shifted = (modifiers & 8) !== 0;
+    const letter = /^[a-z]$/i.test(word);
+    const digit = /^[0-9]$/.test(word);
+    press = {
+      key: letter && shifted ? upper : word,
+      code: letter ? `Key${upper}` : digit ? `Digit${word}` : "",
+      vk: letter || digit ? upper.charCodeAt(0) : word.charCodeAt(0),
+      text: shortcut ? undefined : letter && shifted ? upper : word,
+      modifiers,
+    };
+    const command = EDIT_COMMANDS[word.toLowerCase()];
+    if (command && (modifiers & 6) !== 0) press.commands = [command];
+  }
+  return press;
+}
+
+async function pressKey(tabId: string, press: KeyPress, session: string | undefined) {
+  const base = { key: press.key, code: press.code, windowsVirtualKeyCode: press.vk, nativeVirtualKeyCode: press.vk, modifiers: press.modifiers };
+  await cdp(tabId, "Input.dispatchKeyEvent", { ...base, type: press.text ? "keyDown" : "rawKeyDown", ...(press.text ? { text: press.text, unmodifiedText: press.text } : {}), ...(press.commands ? { commands: press.commands } : {}) }, session, pace.input);
+  await cdp(tabId, "Input.dispatchKeyEvent", { ...base, type: "keyUp" }, session, pace.input);
+}
+
+/** In the element's own page: the option of a <select> whose label or value is `wanted`. */
+const SELECT_IN_PAGE = `function (wanted) {
+  var el = this;
+  while (el && el.tagName !== "SELECT") el = el.parentElement;
+  if (!el) return { notSelect: true };
+  var norm = function (s) { return String(s == null ? "" : s).replace(/\\s+/g, " ").trim().toLowerCase(); };
+  var want = norm(wanted), options = Array.prototype.slice.call(el.options), found = -1, i;
+  for (i = 0; i < options.length && found < 0; i++) if (norm(options[i].label) === want || norm(options[i].text) === want || norm(options[i].value) === want) found = i;
+  for (i = 0; i < options.length && found < 0; i++) if (norm(options[i].label).indexOf(want) >= 0) found = i;
+  if (found < 0) return { options: options.map(function (o) { return o.label || o.text; }) };
+  if (el.multiple) options[found].selected = true; else el.selectedIndex = found;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+  return { ok: true, chosen: options[found].label || options[found].text };
+}`;
+
+async function act(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+  const m = t();
+  const own = await ownTab(nodeId, args);
+  if (isResult(own)) return own;
+  const { tab } = own;
+  const action = textArg(args.action)?.trim().toLowerCase();
+  if (!action || !ACTIONS.has(action)) return refused(m.badAct(String(args.action ?? "")));
+  const state = await drive(tab);
+  const blocked = dialogOpen(state);
+  if (blocked) return blocked;
+  const tabId = tab.tabId;
+
+  const refName = textArg(args.ref)?.trim().toLowerCase();
+  const x = numberArg(args.x);
+  const y = numberArg(args.y);
+  let target: RefTarget | undefined;
+  if (refName) {
+    target = state.refs.get(refName);
+    if (!target) return refused(m.refMissing(refName));
+  } else if ((x === undefined) !== (y === undefined)) return refused(m.needTarget(action));
+  const label = target?.label ?? (x !== undefined && y !== undefined ? `${x},${y}` : "");
+  const named = target ? `${refName} ${target.label}` : label;
+
+  try {
+    // Where the pointer goes: the ref's middle on the top page, or the spot given.
+    const pointer = async (): Promise<{ x: number; y: number } | undefined> => {
+      if (target) return pointOf(tabId, state, target);
+      return x !== undefined && y !== undefined ? { x, y } : undefined;
+    };
+    switch (action) {
+      case "click":
+      case "hover": {
+        const at = await pointer();
+        if (!at) return refused(m.needTarget(action));
+        await mouse(tabId, { type: "mouseMoved", x: at.x, y: at.y });
+        if (action === "hover") return withDialog(tabId, m.did.hover(named, at.x, at.y));
+        await mouse(tabId, { type: "mousePressed", x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
+        await mouse(tabId, { type: "mouseReleased", x: at.x, y: at.y, button: "left", buttons: 0, clickCount: 1 });
+        return withDialog(tabId, m.did.click(named, at.x, at.y));
+      }
+      case "type": {
+        const text = textArg(args.text);
+        if (text === undefined || text === "") return refused(m.needText("type"));
+        if (target) await focus(tabId, state, target);
+        await cdp(tabId, "Input.insertText", { text }, target?.session, pace.input);
+        return withDialog(tabId, m.did.type(named, [...text].length));
+      }
+      case "press": {
+        const spec = textArg(args.key);
+        if (!spec?.trim()) return refused(m.needKey);
+        const press = parseKey(spec);
+        if (!press) return refused(m.badKey(spec));
+        if (target) await focus(tabId, state, target);
+        await pressKey(tabId, press, target?.session);
+        return withDialog(tabId, m.did.press(spec.trim(), named));
+      }
+      case "scroll": {
+        const deltaY = numberArg(args.deltaY) ?? 400;
+        let at = await pointer();
+        if (!at) {
+          const metrics = await cdp<{ cssVisualViewport?: { clientWidth?: number; clientHeight?: number } }>(tabId, "Page.getLayoutMetrics");
+          at = { x: Math.round((metrics?.cssVisualViewport?.clientWidth ?? 200) / 2), y: Math.round((metrics?.cssVisualViewport?.clientHeight ?? 200) / 2) };
+        }
+        await mouse(tabId, { type: "mouseWheel", x: at.x, y: at.y, deltaX: 0, deltaY });
+        return withDialog(tabId, m.did.scroll(deltaY, named));
+      }
+      default: {
+        // select
+        const text = textArg(args.text);
+        if (!target) return refused(m.needTarget("select"));
+        if (text === undefined || text === "") return refused(m.needText("select"));
+        const node = await cdp<{ object?: { objectId?: string } }>(tabId, "DOM.resolveNode", { backendNodeId: target.backendNodeId }, target.session).catch((error: unknown) => {
+          soft(error);
+          throw new Problem("gone");
+        });
+        const objectId = node?.object?.objectId;
+        if (!objectId) throw new Problem("gone");
+        const done = await cdp<{ result?: { value?: { ok?: boolean; chosen?: string; notSelect?: boolean; options?: string[] } } }>(
+          tabId,
+          "Runtime.callFunctionOn",
+          { objectId, functionDeclaration: SELECT_IN_PAGE, arguments: [{ value: text }], returnByValue: true },
+          target.session,
+        );
+        const value = done?.result?.value;
+        if (value?.ok) return withDialog(tabId, m.did.select(named, value.chosen ?? text));
+        if (value?.notSelect) return refused(m.notASelect(named));
+        return refused(m.noOption(named, (value?.options ?? []).map((option) => `"${option}"`).join(", ") || "none"));
+      }
+    }
+  } catch (error) {
+    if (error instanceof Problem) return refused(error.kind === "gone" ? m.refGone(refName ?? "") : m.refHidden(refName ?? ""));
+    throw error;
+  }
+}
+
+/** Keyboard focus on a ref's element: by DOM.focus, else a click on it. */
+async function focus(tabId: string, state: TabState, target: RefTarget) {
+  try {
+    await cdp(tabId, "DOM.focus", { backendNodeId: target.backendNodeId }, target.session);
+  } catch (error) {
+    if (error instanceof Blocked) throw error;
+    const at = await pointOf(tabId, state, target);
+    await mouse(tabId, { type: "mouseMoved", x: at.x, y: at.y });
+    await mouse(tabId, { type: "mousePressed", x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
+    await mouse(tabId, { type: "mouseReleased", x: at.x, y: at.y, button: "left", buttons: 0, clickCount: 1 });
+  }
+}

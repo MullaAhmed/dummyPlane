@@ -96,6 +96,17 @@ const TOOLS: Record<string, string> = {
   hand_off: "hand_off",
   run_command: "run_command",
   answer_dialog: "answer_dialog",
+  browser_open: "browser_open",
+  browser_tabs: "browser_tabs",
+  browser_navigate: "browser_navigate",
+  browser_snapshot: "browser_snapshot",
+  browser_act: "browser_act",
+  browser_evaluate: "browser_evaluate",
+  browser_wait_for: "browser_wait_for",
+  browser_screenshot: "browser_screenshot",
+  browser_dialog: "browser_dialog",
+  browser_close: "browser_close",
+  browser_resize: "browser_resize",
 };
 
 /** The former names, for the agent that still calls one: what it is called now. */

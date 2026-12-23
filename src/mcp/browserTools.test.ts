@@ -1,0 +1,502 @@
+// @vitest-environment happy-dom
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { canvasStore } from "@/canvas/canvasStore";
+import type { NativeBrowserEvent, NativeCdpEvent, NativeTab } from "@/ipc/nativeBrowser";
+import { nodesStore } from "@/store/nodes";
+import { projectsStore } from "@/store/projects";
+import { workspacesStore } from "@/store/workspaces";
+import { pace, parseKey, resetBrowserTools } from "./browserTools";
+import { renderSnapshot, type AxNode } from "./browserSnapshot";
+import { answer } from "./router";
+
+vi.mock("@excalidraw/excalidraw", () => ({}));
+vi.mock("@/agentPresets/launch", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/agentPresets/launch")>()), projectOfNode: vi.fn(() => Promise.resolve("p1")) }));
+
+// ---- The browser, mocked ---------------------------------------------------------------------------------------
+
+type CdpCall = { tabId: string; method: string; params: Record<string, unknown>; session?: string };
+const cdpCalls: CdpCall[] = [];
+let cdpImpl: (call: CdpCall) => unknown = () => ({});
+let cdpHandler: ((e: NativeCdpEvent) => void) | undefined;
+let browserHandler: ((e: NativeBrowserEvent) => void) | undefined;
+let available = true;
+let tabsOf: NativeTab[] = [];
+
+const nb = vi.hoisted(() => ({
+  nativeOpen: vi.fn(),
+  nativeTabs: vi.fn(),
+  nativeCdp: vi.fn(),
+  nativeCdpSubscribe: vi.fn(),
+  nativePlace: vi.fn(),
+  nativeDialog: vi.fn(),
+  nativeNavigate: vi.fn(),
+  nativeHistory: vi.fn(),
+  nativeClose: vi.fn(),
+  nativeBrowserAvailable: vi.fn(),
+}));
+vi.mock("@/ipc/nativeBrowser", () => ({
+  ...nb,
+  onNativeCdp: vi.fn(async (f: (e: NativeCdpEvent) => void) => {
+    cdpHandler = f;
+    return () => undefined;
+  }),
+  onNativeBrowser: vi.fn(async (f: (e: NativeBrowserEvent) => void) => {
+    browserHandler = f;
+    return () => undefined;
+  }),
+}));
+
+const tab = (patch: Partial<NativeTab> = {}): NativeTab => ({
+  tabId: "tab1",
+  threadId: "t-ada",
+  url: "https://example.com/",
+  title: "Example",
+  loading: false,
+  canGoBack: false,
+  canGoForward: false,
+  openedByAgent: true,
+  mode: "parked",
+  ...patch,
+});
+
+const call = async (nodeId: string, name: string, args: Record<string, unknown> = {}) => {
+  const result = (await answer({ callId: 1, nodeId, method: "tools/call", params: { name, arguments: args } })) as { content: ({ type: string; text?: string; data?: string; mimeType?: string })[]; isError?: boolean };
+  return { text: result.content.map((c) => c.text ?? `<${c.type}>`).join("\n"), content: result.content, refused: result.isError === true };
+};
+const calls = (method: string) => cdpCalls.filter((c) => c.method === method);
+const sends = (event: NativeCdpEvent) => cdpHandler?.(event);
+
+/** A page of the top frame with a button, and an iframe (session "fr1") that holds a link. */
+const TOP: AxNode[] = [
+  { nodeId: "1", role: { value: "RootWebArea" }, name: { value: "Example" }, childIds: ["2", "3", "5"], backendDOMNodeId: 1 },
+  { nodeId: "2", role: { value: "heading" }, name: { value: "Welcome" }, properties: [{ name: "level", value: { value: 1 } }], childIds: ["9"], backendDOMNodeId: 20 },
+  { nodeId: "9", role: { value: "StaticText" }, name: { value: "Welcome" }, parentId: "2", backendDOMNodeId: 29 },
+  { nodeId: "3", role: { value: "button" }, name: { value: "Go" }, backendDOMNodeId: 30 },
+  { nodeId: "5", role: { value: "Iframe" }, name: { value: "" }, childIds: [], backendDOMNodeId: 50 },
+];
+const FRAME: AxNode[] = [
+  { nodeId: "1", role: { value: "RootWebArea" }, name: { value: "Inner" }, childIds: ["2"], backendDOMNodeId: 100 },
+  { nodeId: "2", role: { value: "link" }, name: { value: "Pay" }, properties: [{ name: "url", value: { value: "https://pay.example/x" } }], backendDOMNodeId: 120, parentId: "1" },
+];
+const quad = (x: number, y: number, w: number, h: number) => [x, y, x + w, y, x + w, y + h, x, y + h];
+
+const page = (call: CdpCall): unknown => {
+  const { method, session, params } = call;
+  if (method === "Accessibility.getFullAXTree") return { nodes: session === "fr1" ? FRAME : TOP };
+  if (method === "DOM.getFrameOwner") return { backendNodeId: 50 };
+  if (method === "DOM.getBoxModel") {
+    const id = params.backendNodeId as number;
+    if (id === 30 && !session) return { model: { content: quad(100, 200, 40, 20) } };
+    if (id === 50 && !session) return { model: { content: quad(300, 400, 500, 300) } };
+    if (id === 120 && session === "fr1") return { model: { content: quad(10, 20, 30, 10) } };
+    throw { message: "Could not find node with given id" };
+  }
+  return {};
+};
+
+const attachFrame = () =>
+  sends({ tabId: "tab1", method: "Target.attachedToTarget", params: { sessionId: "fr1", targetInfo: { targetId: "FRAME1", type: "iframe", url: "https://pay.example/" } } });
+
+const snapshotText = async () => (await call("ada", "browser_snapshot", { tabId: "tab1" })).text;
+
+beforeAll(async () => {
+  mockIPC(() => undefined);
+  workspacesStore.setState({ activeId: "w1" });
+  canvasStore.setState({ api: { getSceneElements: () => [], getSceneElementsIncludingDeleted: () => [] } as never });
+  projectsStore.setState({ projects: [{ id: "p1", path: "C:/proj", name: "proj", lastOpenedAt: 1, missing: false }] as never });
+  const make = (id: string, engine?: { threadId: string; model: string }) =>
+    nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload: { title: "", name: id, agent: "claude", cwd: "C:/proj/sub", shell: "default", command: "", ...(engine ? { engine } : {}) } });
+  await make("ada", { threadId: "t-ada", model: "m" });
+  await make("bea", { threadId: "t-bea", model: "m" });
+  await make("plain");
+});
+
+beforeEach(() => {
+  cdpCalls.length = 0;
+  cdpImpl = page;
+  available = true;
+  tabsOf = [tab(), tab({ tabId: "tab2", threadId: "t-bea", url: "https://other.example/" })];
+  for (const fn of Object.values(nb)) fn.mockReset();
+  nb.nativeBrowserAvailable.mockImplementation(async () => ({ available }));
+  nb.nativeTabs.mockImplementation(async (threadId: string) => tabsOf.filter((x) => x.threadId === threadId));
+  nb.nativeCdp.mockImplementation(async (tabId: string, method: string, params: object = {}, session?: string) => {
+    const c = { tabId, method, params: params as Record<string, unknown>, session };
+    cdpCalls.push(c);
+    return cdpImpl(c);
+  });
+  nb.nativeCdpSubscribe.mockResolvedValue(undefined);
+  nb.nativePlace.mockResolvedValue(undefined);
+  nb.nativeDialog.mockResolvedValue(undefined);
+  nb.nativeOpen.mockImplementation(async (threadId: string, _folder: string, url?: string) => tab({ threadId, tabId: "tab9", url: url ?? "", mode: "hidden" }));
+  resetBrowserTools();
+  Object.assign(pace, { afterNavigate: 1, loadWait: 50, poll: 5, frames: 1, input: 60, call: 200, evaluate: 300 });
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+// ---- The outline -----------------------------------------------------------------------------------------------
+
+describe("renderSnapshot", () => {
+  it("is an outline with refs on the elements that have a DOM node, text said once, and a map to reach them", () => {
+    const out = renderSnapshot(TOP, []);
+    expect(out.text).toBe(['e1 heading "Welcome" level=1', 'e2 button "Go"', "e3 iframe"].join("\n"));
+    expect(out.refs.get("e2")).toEqual({ session: undefined, backendNodeId: 30, label: 'button "Go"' });
+    expect([...out.refs.keys()]).toEqual(["e1", "e2", "e3"]);
+  });
+
+  it("keeps ignored and grouping nodes out but their children in, states and urls shown", () => {
+    const nodes: AxNode[] = [
+      { nodeId: "1", role: { value: "RootWebArea" }, childIds: ["2"] },
+      { nodeId: "2", role: { value: "generic" }, childIds: ["3", "4"], parentId: "1" },
+      { nodeId: "3", role: { value: "textbox" }, name: { value: "Email" }, value: { value: "a@b.c" }, properties: [{ name: "required", value: { value: true } }, { name: "focused", value: { value: true } }], backendDOMNodeId: 7, parentId: "2" },
+      { nodeId: "4", role: { value: "checkbox" }, name: { value: "Remember" }, ignored: true, childIds: ["5"], parentId: "2" },
+      { nodeId: "5", role: { value: "checkbox" }, name: { value: "Remember me" }, properties: [{ name: "checked", value: { value: "mixed" } }], backendDOMNodeId: 8, parentId: "4" },
+    ];
+    expect(renderSnapshot(nodes, []).text).toBe(['e1 textbox "Email" value="a@b.c" required focused', 'e2 checkbox "Remember me" checked=mixed'].join("\n"));
+  });
+
+  it("hangs an iframe's tree under its <iframe> element, its refs carrying the frame's session", () => {
+    const out = renderSnapshot(TOP, [{ session: "fr1", parent: undefined, owner: 50, url: "https://pay.example/", nodes: FRAME }]);
+    expect(out.text.split("\n")).toEqual(['e1 heading "Welcome" level=1', 'e2 button "Go"', "e3 iframe", '  frame "Inner"', '    e4 link "Pay" url=https://pay.example/x']);
+    expect(out.refs.get("e4")).toEqual({ session: "fr1", backendNodeId: 120, label: 'link "Pay"' });
+  });
+
+  it("puts a frame whose owner it could not find after the page, and counts what a long page cuts", () => {
+    const orphan = renderSnapshot(TOP, [{ session: "fr1", url: "https://pay.example/", nodes: FRAME }]);
+    expect(orphan.text.split("\n").slice(-2)).toEqual(['frame "Inner"', '  e4 link "Pay" url=https://pay.example/x']);
+    const cut = renderSnapshot(TOP, [], { lines: 2, chars: 10_000 });
+    expect(cut.cut).toBeGreaterThan(0);
+    expect(cut.text.split("\n").at(-1)).toMatch(/more elements not shown/);
+    expect(cut.refs.size).toBe(2);
+  });
+});
+
+describe("parseKey", () => {
+  it("knows names, aliases, letters, chords and function keys", () => {
+    expect(parseKey("Enter")).toMatchObject({ key: "Enter", vk: 13, text: "\r", modifiers: 0 });
+    expect(parseKey("esc")).toMatchObject({ key: "Escape", vk: 27 });
+    expect(parseKey("a")).toMatchObject({ key: "a", code: "KeyA", vk: 65, text: "a" });
+    expect(parseKey("Control+a")).toMatchObject({ key: "a", modifiers: 2, text: undefined, commands: ["selectAll"] });
+    expect(parseKey("Shift+Tab")).toMatchObject({ key: "Tab", modifiers: 8 });
+    expect(parseKey("F5")).toMatchObject({ key: "F5", vk: 116 });
+    expect(parseKey("Control++")).toMatchObject({ key: "+", modifiers: 2 });
+    expect(parseKey("Banana+a")).toBeUndefined();
+    expect(parseKey("Nope")).toBeUndefined();
+  });
+});
+
+// ---- The tools -------------------------------------------------------------------------------------------------
+
+describe("browser_snapshot", () => {
+  it("reads the tree, watches frames once (setAutoAttach flatten), and keeps iframe sessions from attach events", async () => {
+    const first = await call("ada", "browser_snapshot", { tabId: "tab1" });
+    expect(first.refused).toBe(false);
+    expect(first.text).toBe(['Page: https://example.com/ "Example"', 'e1 heading "Welcome" level=1', 'e2 button "Go"', "e3 iframe"].join("\n"));
+    expect(calls("Target.setAutoAttach")).toEqual([{ tabId: "tab1", method: "Target.setAutoAttach", params: { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, session: undefined }]);
+    expect(nb.nativeCdpSubscribe).toHaveBeenCalledWith("tab1", ["Target.attachedToTarget", "Target.detachedFromTarget"]);
+
+    attachFrame();
+    const second = await snapshotText();
+    expect(second).toContain('    e4 link "Pay" url=https://pay.example/x');
+    // Once per tab: not again; the frame's own children are watched under its session.
+    expect(calls("Target.setAutoAttach").filter((c) => !c.session)).toHaveLength(1);
+    expect(calls("Target.setAutoAttach").filter((c) => c.session === "fr1")).toHaveLength(1);
+    expect(calls("Accessibility.getFullAXTree").map((c) => c.session)).toEqual([undefined, undefined, "fr1"]);
+  });
+
+  it("forgets a frame that detached", async () => {
+    await snapshotText();
+    attachFrame();
+    expect(await snapshotText()).toContain("Pay");
+    sends({ tabId: "tab1", method: "Target.detachedFromTarget", params: { sessionId: "fr1" } });
+    expect(await snapshotText()).not.toContain("Pay");
+  });
+
+  it("parks a hidden tab so it renders", async () => {
+    tabsOf = [tab({ mode: "hidden" })];
+    await snapshotText();
+    expect(nb.nativePlace).toHaveBeenCalledWith("tab1", "parked");
+  });
+});
+
+describe("browser_act", () => {
+  it("clicks the middle of a ref's box on the top page: moved, pressed, released", async () => {
+    await snapshotText();
+    const done = await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
+    expect(done.refused).toBe(false);
+    expect(done.text).toBe('Clicked e2 button "Go" at 120,210.');
+    expect(calls("Input.dispatchMouseEvent").map((c) => [c.params.type, c.params.x, c.params.y, c.session])).toEqual([
+      ["mouseMoved", 120, 210, undefined],
+      ["mousePressed", 120, 210, undefined],
+      ["mouseReleased", 120, 210, undefined],
+    ]);
+    expect(calls("Input.dispatchMouseEvent")[1].params).toMatchObject({ button: "left", clickCount: 1 });
+    expect(calls("DOM.getBoxModel")[0].params).toEqual({ backendNodeId: 30 });
+  });
+
+  it("adds the <iframe> element's content box to a click in a frame, and dispatches it at the top level", async () => {
+    await snapshotText();
+    attachFrame();
+    await snapshotText();
+    cdpCalls.length = 0;
+    const done = await call("ada", "browser_act", { tabId: "tab1", ref: "e4", action: "click" });
+    // Link's middle in the frame 25,25 + the iframe's content origin 300,400.
+    expect(done.text).toBe('Clicked e4 link "Pay" at 325,425.');
+    const box = calls("DOM.getBoxModel");
+    expect(box.map((c) => [c.params.backendNodeId, c.session])).toEqual([[120, "fr1"], [50, undefined]]);
+    expect(calls("DOM.getFrameOwner")[0]).toMatchObject({ params: { frameId: "FRAME1" }, session: undefined });
+    for (const c of calls("Input.dispatchMouseEvent")) expect(c.session).toBeUndefined();
+    expect(calls("Input.dispatchMouseEvent").at(-1)?.params).toMatchObject({ type: "mouseReleased", x: 325, y: 425 });
+  });
+
+  it("clicks, hovers and scrolls at a point without a ref; scrolls the page's middle by default", async () => {
+    await call("ada", "browser_act", { tabId: "tab1", x: 5, y: 6, action: "click" });
+    expect(calls("Input.dispatchMouseEvent").map((c) => [c.params.type, c.params.x, c.params.y])).toEqual([["mouseMoved", 5, 6], ["mousePressed", 5, 6], ["mouseReleased", 5, 6]]);
+    cdpCalls.length = 0;
+    await call("ada", "browser_act", { tabId: "tab1", x: 9, y: 9, action: "hover" });
+    expect(calls("Input.dispatchMouseEvent").map((c) => c.params.type)).toEqual(["mouseMoved"]);
+    cdpCalls.length = 0;
+    cdpImpl = (c) => (c.method === "Page.getLayoutMetrics" ? { cssVisualViewport: { clientWidth: 800, clientHeight: 600 } } : {});
+    await call("ada", "browser_act", { tabId: "tab1", action: "scroll", deltaY: -250 });
+    expect(calls("Input.dispatchMouseEvent")[0].params).toEqual({ type: "mouseWheel", x: 400, y: 300, deltaX: 0, deltaY: -250 });
+  });
+
+  it("types into a ref's focused element (Input.insertText, in its session) and presses keys", async () => {
+    await snapshotText();
+    attachFrame();
+    await snapshotText();
+    cdpCalls.length = 0;
+    const typed = await call("ada", "browser_act", { tabId: "tab1", ref: "e4", action: "type", text: "héllo" });
+    expect(typed.text).toBe('Typed 5 characters into e4 link "Pay".');
+    expect(calls("DOM.focus")[0]).toMatchObject({ params: { backendNodeId: 120 }, session: "fr1" });
+    expect(calls("Input.insertText")[0]).toMatchObject({ params: { text: "héllo" }, session: "fr1" });
+    cdpCalls.length = 0;
+    await call("ada", "browser_act", { tabId: "tab1", action: "press", key: "Enter" });
+    expect(calls("Input.dispatchKeyEvent").map((c) => [c.params.type, c.params.key])).toEqual([["keyDown", "Enter"], ["keyUp", "Enter"]]);
+  });
+
+  it("chooses a select's option inside the page", async () => {
+    await snapshotText();
+    cdpImpl = (c) => {
+      if (c.method === "DOM.resolveNode") return { object: { objectId: "obj1" } };
+      if (c.method === "Runtime.callFunctionOn") return { result: { value: { ok: true, chosen: "Blue" } } };
+      return page(c);
+    };
+    const done = await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "select", text: "blue" });
+    expect(done.text).toBe('Chose "Blue" in e2 button "Go".');
+    expect(calls("Runtime.callFunctionOn")[0].params).toMatchObject({ objectId: "obj1", arguments: [{ value: "blue" }] });
+  });
+
+  it("refuses an unknown ref, a gone element, and bad arguments, without touching the page", async () => {
+    await snapshotText();
+    expect((await call("ada", "browser_act", { tabId: "tab1", ref: "e99", action: "click" })).text).toMatch(/Unknown ref e99/);
+    cdpImpl = (c) => {
+      if (c.method === "DOM.getBoxModel") throw { message: "Could not find node with given id" };
+      return page(c);
+    };
+    const gone = await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
+    expect(gone.refused).toBe(true);
+    expect(gone.text).toMatch(/e2 is no longer on the page/);
+    expect((await call("ada", "browser_act", { tabId: "tab1", action: "dance" })).text).toMatch(/Unknown action/);
+    expect((await call("ada", "browser_act", { tabId: "tab1", action: "click", x: 4 })).text).toMatch(/ref .* or x and y/);
+    expect((await call("ada", "browser_act", { tabId: "tab1", action: "press", key: "Banana+Q" })).text).toMatch(/Unknown key/);
+    expect(calls("Input.dispatchMouseEvent")).toHaveLength(0);
+  });
+});
+
+describe("a page dialog", () => {
+  const dialogEvent = (): NativeBrowserEvent => ({ kind: "dialog", tabId: "tab1", threadId: "t-ada", dialog: { dialogId: "d1", kind: "confirm", message: "Sure?", defaultText: "" } });
+
+  it("does not hold a click whose release never comes back: it ends with 'a dialog may be open' after the input time-out", async () => {
+    await snapshotText();
+    cdpImpl = (c) => (c.method === "Input.dispatchMouseEvent" && c.params.type === "mouseReleased" ? new Promise(() => undefined) : page(c));
+    const started = Date.now();
+    const done = await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(done.refused).toBe(true);
+    expect(done.text).toMatch(/a dialog may be open/);
+    expect(done.text).toContain("browser_dialog");
+  });
+
+  it("answers at once, naming the dialog, when its event arrives while the click waits; browser_dialog then answers it", async () => {
+    await snapshotText();
+    browserHandler?.(dialogEvent()); // a dialog opened by an earlier call is known too
+    browserHandler?.({ kind: "dialogClosed", tabId: "tab1", threadId: "t-ada", dialogId: "d1" });
+    cdpImpl = (c) => (c.method === "Input.dispatchMouseEvent" && c.params.type === "mouseReleased" ? new Promise(() => undefined) : page(c));
+    pace.input = 5_000;
+    const pending = call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
+    await vi.waitFor(() => expect(calls("Input.dispatchMouseEvent")).toHaveLength(3));
+    browserHandler?.(dialogEvent());
+    const done = await pending;
+    expect(done.refused).toBe(false);
+    expect(done.text).toBe('A page dialog opened (confirm: "Sure?"). The page waits until you answer it with browser_dialog.');
+
+    // Meanwhile the page is held: other calls say so instead of piling up behind the dialog.
+    const held = await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
+    expect(held.refused).toBe(true);
+    expect(held.text).toMatch(/A page dialog is open \(confirm: "Sure\?"\)/);
+
+    const answered = await call("ada", "browser_dialog", { tabId: "tab1", accept: true });
+    expect(answered.text).toBe("Answered the confirm dialog: accepted.");
+    expect(nb.nativeDialog).toHaveBeenCalledWith("tab1", "d1", true, undefined);
+    expect((await call("ada", "browser_dialog", { tabId: "tab1", accept: true })).text).toMatch(/No dialog is open/);
+  });
+
+  it("passes a prompt's text", async () => {
+    await call("ada", "browser_tabs");
+    browserHandler?.({ kind: "dialog", tabId: "tab1", threadId: "t-ada", dialog: { dialogId: "d2", kind: "prompt", message: "Name?", defaultText: "" } });
+    await call("ada", "browser_dialog", { tabId: "tab1", accept: true, text: "Ada" });
+    expect(nb.nativeDialog).toHaveBeenCalledWith("tab1", "d2", true, "Ada");
+  });
+});
+
+describe("the chat's own tabs", () => {
+  it("refuses another chat's tab on every tool that takes one, and touches nothing", async () => {
+    const args: Record<string, Record<string, unknown>> = {
+      browser_navigate: { url: "https://x.example" },
+      browser_snapshot: {},
+      browser_act: { action: "click", x: 1, y: 1 },
+      browser_evaluate: { expression: "1" },
+      browser_wait_for: { text: "a" },
+      browser_screenshot: {},
+      browser_dialog: { accept: true },
+      browser_close: {},
+      browser_resize: { width: 500, height: 500 },
+    };
+    for (const [name, rest] of Object.entries(args)) {
+      const result = await call("ada", name, { tabId: "tab2", ...rest });
+      expect(result.refused, name).toBe(true);
+      expect(result.text, name).toBe("No tab tab2 in this chat. browser_tabs lists yours.");
+    }
+    expect(cdpCalls).toHaveLength(0);
+    expect(nb.nativeClose).not.toHaveBeenCalled();
+    expect(nb.nativeNavigate).not.toHaveBeenCalled();
+    expect((await call("ada", "browser_snapshot", {})).text).toMatch(/Give tabId/);
+  });
+
+  it("lists only the chat's tabs", async () => {
+    const text = (await call("ada", "browser_tabs")).text;
+    expect(text).toContain("tab1");
+    expect(text).not.toContain("tab2");
+    tabsOf = [];
+    expect((await call("ada", "browser_tabs")).text).toMatch(/No tab is open/);
+  });
+
+  it("refuses an agent that is not a chat of the engine", async () => {
+    expect((await call("plain", "browser_tabs")).text).toMatch(/belongs to a chat/);
+  });
+});
+
+describe("the other tools", () => {
+  it("opens a tab of the chat in its project's folder, as an agent's, and parks it", async () => {
+    const done = await call("ada", "browser_open", { url: "example.com/docs" });
+    expect(nb.nativeOpen).toHaveBeenCalledWith("t-ada", "C:/proj", "https://example.com/docs", true);
+    expect(nb.nativePlace).toHaveBeenCalledWith("tab9", "parked");
+    expect(done.refused).toBe(false);
+    expect(done.text).toContain("Tab tab9 opened");
+    expect((await call("ada", "browser_open", { url: "javascript:alert(1)" })).refused).toBe(true);
+    await call("ada", "browser_open", {});
+    expect(nb.nativeOpen).toHaveBeenLastCalledWith("t-ada", "C:/proj", undefined, true);
+    expect((await call("ada", "browser_open", { url: "localhost:5173/x" })).text).toContain("tab9");
+    expect(nb.nativeOpen).toHaveBeenLastCalledWith("t-ada", "C:/proj", "http://localhost:5173/x", true);
+  });
+
+  it("navigates to an address or in the history, and wants one of the two", async () => {
+    const to = await call("ada", "browser_navigate", { tabId: "tab1", url: "https://example.org/a" });
+    expect(nb.nativeNavigate).toHaveBeenCalledWith("tab1", "https://example.org/a");
+    expect(to.text).toMatch(/^At https:\/\/example.com\//);
+    await call("ada", "browser_navigate", { tabId: "tab1", action: "back" });
+    expect(nb.nativeHistory).toHaveBeenCalledWith("tab1", "back");
+    expect((await call("ada", "browser_navigate", { tabId: "tab1" })).text).toMatch(/Give url, or action/);
+    expect((await call("ada", "browser_navigate", { tabId: "tab1", action: "sideways" })).text).toMatch(/Unknown action/);
+  });
+
+  it("evaluates by value, awaiting promises, and tells a script's error", async () => {
+    cdpImpl = () => ({ result: { type: "string", value: "Example" } });
+    expect((await call("ada", "browser_evaluate", { tabId: "tab1", expression: "document.title" })).text).toBe("Example");
+    expect(calls("Runtime.evaluate")[0].params).toEqual({ expression: "document.title", returnByValue: true, awaitPromise: true });
+    cdpImpl = () => ({ result: { type: "object" }, exceptionDetails: { exception: { description: "ReferenceError: x is not defined" } } });
+    const bad = await call("ada", "browser_evaluate", { tabId: "tab1", expression: "x" });
+    expect(bad.refused).toBe(true);
+    expect(bad.text).toBe("The script threw: ReferenceError: x is not defined");
+  });
+
+  it("waits for text or a selector until it is there, or the time is up", async () => {
+    let seen = 0;
+    cdpImpl = () => ({ result: { value: ++seen >= 3 } });
+    const found = await call("ada", "browser_wait_for", { tabId: "tab1", text: "Done", selector: "#ok", timeoutMs: 2_000 });
+    expect(found.refused).toBe(false);
+    expect(found.text).toMatch(/^Found text "Done" and selector #ok after \d+ ms\.$/);
+    expect(calls("Runtime.evaluate")[0].params.expression).toBe('(document.body && document.body.innerText.includes("Done")) && !!document.querySelector("#ok")');
+    cdpImpl = () => ({ result: { value: false } });
+    const late = await call("ada", "browser_wait_for", { tabId: "tab1", text: "Never", timeoutMs: 40 });
+    expect(late.refused).toBe(true);
+    expect(late.text).toMatch(/^Not found after \d+ ms: text "Never"\.$/);
+  });
+
+  it("answers a screenshot as a PNG image item, parking a hidden tab for it and back", async () => {
+    tabsOf = [tab({ mode: "hidden" })];
+    cdpImpl = () => ({ data: "iVBORw0KGgo=" });
+    const shot = await call("ada", "browser_screenshot", { tabId: "tab1" });
+    expect(shot.content[1]).toEqual({ type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" });
+    expect(calls("Page.captureScreenshot")[0].params).toEqual({ format: "png" });
+    expect(nb.nativePlace.mock.calls).toEqual([["tab1", "parked"], ["tab1", "hidden"]]);
+  });
+
+  it("resizes with the device-metrics override, closes, and forgets a closed tab", async () => {
+    await call("ada", "browser_resize", { tabId: "tab1", width: 390, height: 844 });
+    expect(calls("Emulation.setDeviceMetricsOverride")[0].params).toEqual({ width: 390, height: 844, deviceScaleFactor: 0, mobile: false });
+    expect((await call("ada", "browser_close", { tabId: "tab1" })).text).toBe("Tab tab1 closed.");
+    expect(nb.nativeClose).toHaveBeenCalledWith("tab1");
+  });
+
+  it("turns a failure of the page into an answer", async () => {
+    cdpImpl = () => {
+      throw { message: "Target closed" };
+    };
+    const result = await call("ada", "browser_evaluate", { tabId: "tab1", expression: "1" });
+    expect(result.refused).toBe(true);
+    expect(result.text).toBe("The browser failed: Target closed");
+  });
+});
+
+describe("the router", () => {
+  const listed = async (nodeId: string) => ((await answer({ callId: 1, nodeId, method: "tools/list", params: {} })) as { tools: { name: string; description: string; inputSchema: { required?: string[]; properties: Record<string, unknown> } }[] }).tools;
+
+  it("lists the eleven tools to a chat of the engine while the built-in browser is there", async () => {
+    const tools = await listed("ada");
+    const browser = tools.filter((x) => x.name.startsWith("browser_"));
+    expect(browser.map((x) => x.name)).toEqual([
+      "browser_open",
+      "browser_tabs",
+      "browser_navigate",
+      "browser_snapshot",
+      "browser_act",
+      "browser_evaluate",
+      "browser_wait_for",
+      "browser_screenshot",
+      "browser_dialog",
+      "browser_close",
+      "browser_resize",
+    ]);
+    for (const spec of browser) expect(spec.description.length).toBeGreaterThan(10);
+    expect(browser.find((x) => x.name === "browser_act")?.inputSchema.required).toEqual(["tabId", "action"]);
+    expect(Object.keys(browser.find((x) => x.name === "browser_act")!.inputSchema.properties)).toEqual(["tabId", "action", "ref", "x", "y", "text", "key", "deltaY"]);
+  });
+
+  it("lists none when the browser is off or missing, or the agent is no chat", async () => {
+    available = false;
+    expect((await listed("ada")).some((x) => x.name.startsWith("browser_"))).toBe(false);
+    available = true;
+    nb.nativeBrowserAvailable.mockRejectedValueOnce(new Error("no such command"));
+    expect((await listed("ada")).some((x) => x.name.startsWith("browser_"))).toBe(false);
+    expect((await listed("plain")).some((x) => x.name.startsWith("browser_"))).toBe(false);
+  });
+
+  it("routes a call to the browser tool, and refuses a fleet's", async () => {
+    await nodesStore.getState().create("chef", { workspaceId: "w1", kind: "fleet", payload: { name: "chef" } });
+    expect((await call("ada", "browser_tabs")).text).toContain("tab1");
+    expect((await call("chef", "browser_tabs")).refused).toBe(true);
+  });
+});
