@@ -88,6 +88,31 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   and the tool checks origin and mark in the page right before it acts; a script runs with the check in the same step.
 - The engine's own browser tools are refused in the hook too while the built-in browser is on.
 - A process that may use the proxy is known by its id and its start time.
+- A navigation that began at a public address and is redirected to this PC or a private network is cancelled by the
+  host (`NavigationStarting`, `IsRedirected`). Only the address the person or a guarded call named may be there, and a
+  redirect on it may stay there. The host judges an address as it is written (an IP in any form, `localhost`); a name that
+  only resolves to this PC is the proxy's to judge.
+- Under Full auto an agent's tab goes on by itself to a site only if the person allowed it for the project before, or the
+  project's profile held nothing for it when an agent first went there. The host looks at that at the moment: before an
+  agent's tab (not taken over) is allowed to a new site, by an address, a link or a redirect, the navigation is stopped,
+  the host reads the profile (its cookies whose domain is the site's registrable domain, taken as its last two labels,
+  and the storage at the exact origin), notes the site clean or not, and sends the tab on to the same address. A read that
+  fails is noted as not clean, and the first note stays. The note is kept with the project.
+- While the built-in browser is off, nothing starts or drives a tab: a tab that was being made when the switch went off is
+  closed as soon as it exists, and `navigate` and `history` refuse.
+- The table of names is bounded: one registrable domain keeps at most 1,024 names, the table 65,536 in all (the oldest go
+  when it is full). A name beyond its domain's share is not kept: it is used only if it answers publicly.
+- A CDP method is `Domain.name`; anything else is refused before it is sent or listened to.
+
+## Known limits
+- **The guard's port during a restart.** When the proxy's listener fails, it listens again on the same port. In the
+  moment between, another program of the same user can take that port; browser requests then reach it instead of the
+  proxy (pages fail meanwhile, and the interface is told the guard went down and came up). Not closed.
+- **Programs of the same user.** The check of who may use the proxy (the process and its start time, among the browser's
+  own processes and their children) is not a boundary against programs the person runs: a program started as a child of
+  the browser's own processes counts as one. It gains nothing a local program does not already have.
+- **TLS to this PC.** While a tab is on an https address of this PC or a private network that the person or a guarded
+  call sent it to, any page in any tab of the environment reaches that one host and port by TLS.
 
 ## Guard proxy (`proxy.rs`)
 ```rust
