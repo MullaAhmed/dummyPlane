@@ -77,6 +77,8 @@ export const chatMessages = defineMessages({
     stopped: "dummyPlane stopped this turn",
     /** A notice's full words: what opens them. */
     more: "Show what it says",
+    /** Who wrote the person's own message, beside its time. */
+    you: "You",
   },
   agents: { label: "Sub-agents", running: "Working", done: "Done", failed: "Failed", untitled: "Sub-agent" },
   /** T3's client: what its search says of a chat whose card was closed (opening it brings the card back). */
@@ -209,6 +211,8 @@ export const chatMessages = defineMessages({
     retry: (name: string) => `Send ${name} again`,
     uploading: "Wait for the files to be sent",
     failed: "Remove or send again the file that failed",
+    /** A sent picture's button: it opens large. */
+    open: (name: string) => `Open ${name}`,
   },
   link: {
     connecting: "Starting the engine…",

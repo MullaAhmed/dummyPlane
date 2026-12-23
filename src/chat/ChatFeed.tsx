@@ -5,7 +5,7 @@ import { Figures } from "@/components/Figures";
 import { STEP_LOOK } from "@/components/marks";
 import { Button } from "@/components/ui/button";
 import type { FeedAgent, FeedRow } from "@/engine/feed";
-import { whoSent } from "@/engine/together/sender";
+import { agentMarks, whoSent } from "@/engine/together/sender";
 import { visitParts, VISIT_NOTICE } from "@/engine/visits";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -18,7 +18,8 @@ import { SentFiles } from "./FileChips";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown, LiveWords } from "./shown";
 import { underTurns } from "./TurnRow";
-import { NoticeRow, SenderRow } from "./SenderRow";
+import { ChatMarks, NoticeRow, SenderRow, timeOf } from "./SenderRow";
+import { SentImages } from "./SentImages";
 import { WorkRow } from "./WorkRow";
 
 type Of<K extends FeedRow["kind"]> = Extract<FeedRow, { kind: K }>;
@@ -73,7 +74,22 @@ export const ChatFeed = memo(function ChatFeed(
   props: { blocks: readonly Block[]; undrawn: number } & Pick<ChatShown, "words" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack" | "openTurn">,
 ) {
   const { blocks, undrawn, words = NO_WORDS, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack, turnLines, openTurn } = props;
+  // The chat's agents in the order they first spoke: each its own mark (`agentMarks`).
+  const marks = useMemo(
+    () =>
+      agentMarks(
+        blocks.flatMap((block) =>
+          block.rows.flatMap((row) => {
+            if (row.kind !== "message" || row.entry.role !== "user" || (!row.entry.by && !row.entry.origin)) return [];
+            const { sender } = whoSent(row.entry);
+            return sender?.from === "agent" ? [sender.name] : [];
+          }),
+        ),
+      ),
+    [blocks],
+  );
   return (
+    <ChatMarks value={marks}>
     <Words value={words}>
       <div className="flex min-w-0 flex-col gap-3">
         {undrawn > 0 && <div aria-hidden className="-my-1.5 shrink-0" style={{ height: blocks.slice(0, undrawn).reduce((sum, block) => sum + sizeOf(block.rows), 0) }} />}
@@ -89,6 +105,7 @@ export const ChatFeed = memo(function ChatFeed(
         ))}
       </div>
     </Words>
+    </ChatMarks>
   );
 });
 
@@ -97,6 +114,8 @@ const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow,
   if (row.kind === "agents") return <AgentsRow agents={row.agents} />;
   if (row.kind === "plan") return <PlanRow row={row} />;
   if (row.entry.type === VISIT_NOTICE) return <VisitRow text={row.entry.text} />;
+  // dummyPlane's own line about a step (Full auto let it through): its quiet line, never the agent's words.
+  if (row.entry.type === "full-auto") return <NoticeRow text={row.entry.text} />;
   // A line the engine wrote itself: marked and small, so it is not read as the agent's words.
   return (
     <p className="flex items-start gap-1.5 text-xs leading-4 text-dp-text-3">
@@ -146,15 +165,24 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
   const { pending, files } = row.entry;
   const t = useMessages(chatMessages).back;
   const [asking, setAsking] = useState(false);
-  const stopped = useMessages(chatMessages).sender.stopped;
+  const { stopped, you } = useMessages(chatMessages).sender;
+  const time = timeOf(row.entry.createdAt);
+  const pictures = files?.filter((file) => file.type === "image") ?? [];
+  const others = files?.filter((file) => file.type !== "image") ?? [];
   const { sender, note, text } = useMemo(() => whoSent(row.entry), [row.entry]);
   const said = sender ? (
-    <SenderRow sender={sender} />
+    <SenderRow sender={sender} at={row.entry.createdAt} />
   ) : (
     <div data-chat-user="" className="flex min-w-0 flex-1 flex-col items-end gap-1">
-      {/* What was sent with the words stands above them, as in the field it was written in. */}
-      {files && <SentFiles files={files} className="justify-end" />}
+      {/* What was sent with the words stands above them, as in the field it was written in: pictures as themselves. */}
+      <SentImages files={pictures} />
+      {others.length > 0 && <SentFiles files={others} className="justify-end" />}
       {text && <div className={cn(MINE, files && "rounded-tr-md", pending ? "text-dp-text-2" : "text-dp-text")}>{text}</div>}
+      {time && (
+        <span className="pe-1 text-xs text-dp-text-3 tabular-nums">
+          {you} · {time}
+        </span>
+      )}
     </div>
   );
   // dummyPlane's note goes before the message as its own line, written for the person, never inside the sender's words.

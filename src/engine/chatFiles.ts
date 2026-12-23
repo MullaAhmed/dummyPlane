@@ -64,6 +64,9 @@ async function transfer(nodeId: string, id: string): Promise<void> {
   }
 }
 
+/** The file itself the engine holds under `id`, while this run of the app still has it: a sent picture shows from it at once. */
+export const heldFile = (id: string): File | undefined => held.get(id)?.file ?? undefined;
+
 /** What the engine was told of the file it holds under `id`, to keep it across a restart. */
 export const fileSent = (id: string) => held.get(id)?.sent;
 
