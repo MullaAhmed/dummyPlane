@@ -293,3 +293,61 @@ fn a_tree_too_large_to_read_in_time_is_refused_with_the_way_forward() {
     assert!(reason.contains("delete it in parts"), "{reason}");
     clean(&base);
 }
+
+/// Only the app's own command turns it on: no other file calls `set`, and the switch reads no file, setting, variable or
+/// database (what an agent can write is never read as on).
+#[test]
+fn only_the_command_turns_it_on_and_nothing_an_agent_writes_is_read() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut callers = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                // A file's tests may turn it on: they hold the switch's lock, in a process of their own.
+                let text = text.split("mod tests {").next().unwrap_or_default();
+                let name = path.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+                if name.starts_with("agents/full_auto") {
+                    continue;
+                }
+                if text.contains("full_auto::set(") {
+                    callers.push(name);
+                }
+            }
+        }
+    }
+    assert_eq!(callers, ["commands/full_auto.rs"]);
+    for source in [include_str!("../full_auto.rs"), include_str!("../../commands/full_auto.rs")] {
+        for read in ["std::env::var", "env::var(", "std::fs::read", "fs::read_to_string", "db::", "settings::", "get_setting"] {
+            assert!(!source.contains(read), "{read}");
+        }
+    }
+    // A variable that names it changes nothing.
+    let _switch = TestSwitch::take();
+    // SAFETY: tests of this module hold the switch's lock; no other reads these names.
+    unsafe {
+        std::env::set_var("DUMMYPLANE_FULL_AUTO", "1");
+        std::env::set_var("FULL_AUTO", "on");
+    }
+    assert!(!is_on());
+    unsafe {
+        std::env::remove_var("DUMMYPLANE_FULL_AUTO");
+        std::env::remove_var("FULL_AUTO");
+    }
+}
+
+/// How long a real tree takes to check: `DP_TREE=<folder> cargo test --lib tree_of_a_real_folder -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn tree_of_a_real_folder() {
+    let Ok(folder) = std::env::var("DP_TREE") else {
+        return;
+    };
+    let started = Instant::now();
+    let said = tree::check(Path::new(&folder), false);
+    println!("{folder}: {said:?} in {:?}", started.elapsed());
+}
