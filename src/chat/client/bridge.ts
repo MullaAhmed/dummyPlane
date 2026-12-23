@@ -12,7 +12,7 @@
 import { fullAutoLinesOf, fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { stateWords } from "@/agents/messages";
 import { setSplit, splitStore } from "@/lib/split";
-import { isWidthKey, panelWidthsToDrop, readWidth, splitKeyOf } from "./layout";
+import { isWidthKey, keepFolds, panelWidthsToDrop, readFolds, readWidth, splitKeyOf } from "./layout";
 import { currentTheme, themeStore } from "@/app/theme";
 import { engineMessages } from "@/engine/messages";
 import { isEnginePayload } from "@/engine/nodes";
@@ -46,7 +46,7 @@ import { backendStore } from "@/engine/browser/backend";
 import { createWishGate, framedBrowserStore, takeWish } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -257,6 +257,9 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (event.source !== iframe.contentWindow || event.origin !== origin || !event.data?.dpClient) return;
     const message = event.data;
     if (typeof message.pressed === "boolean") pressed = message.pressed;
+    // The groups folded in T3's list now: kept as its widths are.
+    const folds = message.folds === undefined ? null : readFolds(message.folds);
+    if (folds) keepFolds(folds);
     // A column of T3's the person resized: its width is kept here, for the next page (`./layout.ts`).
     if (message.layout && isWidthKey(message.layout.key) && readWidth(message.layout.width) !== null) {
       setSplit(splitKeyOf(message.layout.key), readWidth(message.layout.width));

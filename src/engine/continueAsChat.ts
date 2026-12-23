@@ -29,7 +29,7 @@ import { nodeOfThread } from "./nodes";
 import { engineMessages } from "./messages";
 import { connected, forget, gateThread, holdBack, importSession, NotImported, setThreadRuntime, unarchive } from "./sessions";
 import { chatChoices, kitShapeOf } from "./together/choices";
-import { markSwitching, RECORD_POLL_MS } from "./viewSwitch";
+import { markSwitching, RECORD_POLL_MS, switchingOf } from "./viewSwitch";
 
 const t = () => messages(engineMessages).carry;
 
@@ -56,7 +56,8 @@ export function whyNotConvertible(nodeId: string): string | null {
   if (payload.role && payload.role !== MANAGER_ROLE) return why.mission;
   // A chat in terminal view leaves its Remote Control as it goes back (`backToChat`); an old terminal turns it off first.
   if (payload.remoteControl && !payload.chatAside) return why.remote;
-  if (isRestarting(nodeId) || statusOf(nodeId).state === "starting") return why.starting;
+  // Nor while its CLI's prompt is not up yet after a switch: its chat is still drawn over it, and every way back waits.
+  if (isRestarting(nodeId) || statusOf(nodeId).state === "starting" || switchingOf(nodeId)?.starting) return why.starting;
   if (isRunning(nodeId)) {
     const activity = agentActivityStore.getState().activities[nodeId]?.activity;
     if (activity === "working") return why.working;

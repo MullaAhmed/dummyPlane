@@ -49,7 +49,7 @@ import { openChat } from "./chatSession";
 import { continueAsChat, convertible, whyNotConvertible } from "./continueAsChat";
 import { engineMessages } from "./messages";
 import { connected, forget, gateThread, holdBack, importSession, unarchive } from "./sessions";
-import { switchingOf } from "./viewSwitch";
+import { markSwitching, switchingOf } from "./viewSwitch";
 
 const why = engineMessages.carry.why;
 const bruce = (extra: Partial<TerminalPayload> = {}): TerminalPayload => ({ title: "Bruce", name: "Bruce", agent: "claude", cwd: "C:/code/example-project", shell: "pwsh", command: "", sessionId: "s-bruce", ...extra });
@@ -257,6 +257,12 @@ describe("what cannot go on as a chat, and why", () => {
     agentActivityStore.setState({ activities: {} });
     terminalStatusStore.getState().set("bruce", { state: "starting" });
     expect(whyNotConvertible("bruce")).toBe(why.starting);
+    // Its process runs, its prompt is not up: its chat is still drawn over it.
+    terminalStatusStore.getState().set("bruce", { state: "running" });
+    markSwitching("bruce", "terminal", true);
+    expect(whyNotConvertible("bruce")).toBe(why.starting);
+    markSwitching("bruce", undefined);
+    expect(whyNotConvertible("bruce")).toBeNull();
     expect(whyNotConvertible("nobody")).toBe(why.gone);
   });
 

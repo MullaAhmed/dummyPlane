@@ -23,7 +23,7 @@ import { relaunchTerminal, releaseTerminal, stopTerminal } from "@/nodes/termina
 import { TERMINAL_PERMISSION } from "@/nodes/terminalView";
 import type { EngineChat, TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
-import { isRunning, waitForExit } from "@/store/terminalStatus";
+import { isRunning, terminalStatusStore, waitForExit } from "@/store/terminalStatus";
 import { chatOf, sendingOf } from "./chatStore";
 import { leaveChat, openChat } from "./chatSession";
 import { modeSettings } from "./chatMode";
@@ -213,6 +213,9 @@ export async function continueAsTerminal(nodeId: string, { remote = false }: { r
     const blocker = chatBlocker(threadId, chatOf(nodeId), sendingOf(nodeId));
     if (blocker) throw new Refused(t().why[blocker]);
     leaveChat(nodeId);
+    // A linked chat reads "running" (`./agentState.ts`), and it has no process of its own: left so, its terminal's start
+    // would wait 5 s for the exit of a process that never was (`relaunchSession`).
+    terminalStatusStore.getState().set(nodeId, { state: "starting" });
     nodesStore.getState().update(nodeId, asTerminal(engine, sessionId, remote));
     turned = true;
     // The guard of every dummyPlane Claude terminal comes with its launch (`buildSpawnSpec`).

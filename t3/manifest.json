@@ -4239,7 +4239,7 @@
         ],
         [
           "export function useDelegatedUnderParent(): ReadonlySet<string> {\n  return useAtomValue(environmentThreadShells.delegatedUnderParentAtom);\n}",
-          "type DpListed = { subscribeListed: (listener: () => void) => () => void; listed: () => unknown; hiddenFrom: (delegated: ReadonlySet<string>) => ReadonlySet<string> };\nconst dpBridge = () => (window as { __dpBridge?: DpListed }).__dpBridge;\nconst dpNever = () => () => {};\nexport function useDelegatedUnderParent(): ReadonlySet<string> {\n  const delegated = useAtomValue(environmentThreadShells.delegatedUnderParentAtom);\n  // dummyPlane: and every thread the canvas has no card for (t3/listed.ts).\n  useSyncExternalStore(dpBridge()?.subscribeListed ?? dpNever, () => dpBridge()?.listed() ?? null);\n  return dpBridge()?.hiddenFrom(delegated) ?? delegated;\n}"
+          "type DpListed = { subscribeListed: (listener: () => void) => () => void; listed: () => unknown; hiddenFrom: (delegated: ReadonlySet<string>, listed: unknown) => ReadonlySet<string> };\nconst dpBridge = () => (window as { __dpBridge?: DpListed }).__dpBridge;\nconst dpNever = () => () => {};\nexport function useDelegatedUnderParent(): ReadonlySet<string> {\n  const delegated = useAtomValue(environmentThreadShells.delegatedUnderParentAtom);\n  // dummyPlane: and every thread the canvas has no card for (t3/listed.ts). What was read is handed on: the compiler\n  // keeps the set until a value it sees change does.\n  const listed = useSyncExternalStore(dpBridge()?.subscribeListed ?? dpNever, () => dpBridge()?.listed() ?? null);\n  return dpBridge()?.hiddenFrom(delegated, listed) ?? delegated;\n}"
         ]
       ]
     },
@@ -4259,7 +4259,7 @@
       "edits": [
         [
           "  const rows = useStableRows(rawRows, listIdentityKey);",
-          "  const dpRows = useStableRows(rawRows, listIdentityKey);\n  // dummyPlane: Full auto's quiet lines, from the app alone, where the step happened (t3/fullAuto.ts); redrawn when they change.\n  const dpBridge = (window as { __dpBridge?: { withFullAuto?: <T extends object>(rows: T[]) => T[]; fullAutoKey?: () => string; subscribe?: (listener: () => void) => () => void } }).__dpBridge;\n  const [, dpLinesChanged] = useState(\"\");\n  useEffect(() => dpBridge?.subscribe?.(() => dpLinesChanged(dpBridge.fullAutoKey?.() ?? \"\")), [dpBridge]);\n  const rows = (dpBridge?.withFullAuto?.(dpRows) ?? dpRows) as typeof dpRows;"
+          "  const dpRows = useStableRows(rawRows, listIdentityKey);\n  // dummyPlane: Full auto's quiet lines, from the app alone, where the step happened (t3/fullAuto.ts); redrawn when they change.\n  const dpBridge = (window as { __dpBridge?: { withFullAuto?: <T extends object>(rows: T[], key: string) => T[]; fullAutoKey?: () => string; subscribe?: (listener: () => void) => () => void } }).__dpBridge;\n  const [dpLines, dpLinesChanged] = useState(\"\");\n  useEffect(() => dpBridge?.subscribe?.(() => dpLinesChanged(dpBridge.fullAutoKey?.() ?? \"\")), [dpBridge]);\n  const rows = (dpBridge?.withFullAuto?.(dpRows, dpLines) ?? dpRows) as typeof dpRows;"
         ],
         [
           "      {row.kind === \"turn-fold\" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}",

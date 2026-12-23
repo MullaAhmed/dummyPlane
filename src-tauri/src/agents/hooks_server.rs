@@ -1040,6 +1040,10 @@ fn chat_guard_of(
     }
     // Where its session writes: a call of a tool it does not have is answered there alone (`heard_calls`).
     heard_calls::transcript(json["transcript_path"].as_str());
+    // A message handed to the chat: heard for its transcript alone, there is nothing to judge.
+    if json["hook_event_name"] == "UserPromptSubmit" {
+        return (204, None);
+    }
     let home = chat.as_deref().and_then(|chat| sink.chat_home(chat));
     let ran = matches!(
         json["hook_event_name"].as_str(),
@@ -2790,6 +2794,16 @@ mod tests {
         };
         assert_eq!(status("thread-a"), 200);
         assert_eq!(status("thread-b"), 204);
+        // A message handed to it is no call: nothing is judged, whatever its mode, nor for a chat nobody bound.
+        for chat in ["thread-a", "nobody"] {
+            let said = json!({ "hook_event_name": "UserPromptSubmit", "prompt": "rm -rf /" });
+            let said = said.to_string();
+            let headers = [(CHAT_HEADER, chat)];
+            assert_eq!(
+                exchange(server.port, "POST", path, &headers, said.as_bytes()).0,
+                204
+            );
+        }
         sink.chats.hold("thread-a", None);
         assert_eq!(status("thread-a"), 204);
     }

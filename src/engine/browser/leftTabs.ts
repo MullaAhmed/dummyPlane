@@ -14,6 +14,9 @@ export function removedThread(item: unknown): string | null {
   return kind === "thread.removed" && typeof threadId === "string" && threadId !== "" ? threadId : null;
 }
 
+/** Whether an item of the list's stream is the list read whole: a chat it leaves out is archived or deleted. */
+export const isWholeList = (item: unknown): boolean => typeof item === "object" && item !== null && (item as { kind?: unknown }).kind === "snapshot";
+
 /** Closes every tab of a chat that is gone, and forgets those of its tabs that sleep. Answers the tabs it closed. */
 export async function closeTabsOf(connection: Pick<EngineConnection, "call">, threadId: string): Promise<string[]> {
   for (const tab of tabSleep.all()) if (tab.threadId === threadId) tabSleep.forget(threadId, tab.tabId);

@@ -20,6 +20,40 @@ export const PANEL_WIDTHS_KEPT = 30;
 export const T3_WIDTH_MIN = 100;
 export const T3_WIDTH_MAX = 4000;
 
+/** The groups folded in T3's list, as T3 keeps them (a list of its own keys): carried over a start as the widths are. */
+export const T3_FOLDS_KEY = "t3code:sidebar:collapsed-groups";
+/** Where the app keeps them, and how many: the latest folded. */
+const FOLDS_STORAGE_KEY = "dp.t3.folds";
+const FOLDS_KEPT = 100;
+
+/** The folds a page said, or a storage holds: a list of short names, or null for anything else. */
+export function readFolds(raw: unknown): string[] | null {
+  try {
+    const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!Array.isArray(parsed) || !parsed.every((id) => typeof id === "string" && /^[A-Za-z0-9:_.-]{1,200}$/.test(id))) return null;
+    return (parsed as string[]).slice(-FOLDS_KEPT);
+  } catch {
+    return null;
+  }
+}
+
+/** The folds the app kept. */
+export function keptFolds(): string[] {
+  try {
+    return readFolds(localStorage.getItem(FOLDS_STORAGE_KEY)) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export function keepFolds(folds: string[]) {
+  try {
+    localStorage.setItem(FOLDS_STORAGE_KEY, JSON.stringify(folds));
+  } catch {
+    // No storage: they hold in the page until the app ends.
+  }
+}
+
 /** The name of a column's width in the app's own sizes. */
 export const splitKeyOf = (key: string) => `t3:${key}`;
 
@@ -44,9 +78,10 @@ export function readWidth(raw: unknown): number | null {
 
 const PREFIX = "#dp-layout=";
 
-/** The address fragment that carries `widths` to a page that opens: empty when there is none to carry. */
-export function layoutHash(widths: Record<string, unknown>): string {
-  const kept = Object.fromEntries(Object.entries(widths).flatMap(([key, raw]) => (isWidthKey(key) && readWidth(raw) !== null ? [[key, readWidth(raw)]] : [])));
+/** The address fragment that carries `widths` and `folds` to a page that opens: empty when there is none to carry. */
+export function layoutHash(widths: Record<string, unknown>, folds: string[] = []): string {
+  const kept: Record<string, unknown> = Object.fromEntries(Object.entries(widths).flatMap(([key, raw]) => (isWidthKey(key) && readWidth(raw) !== null ? [[key, readWidth(raw)]] : [])));
+  if (folds.length > 0) kept[T3_FOLDS_KEY] = folds;
   return Object.keys(kept).length === 0 ? "" : PREFIX + encodeURIComponent(JSON.stringify(kept));
 }
 
@@ -59,6 +94,17 @@ export function layoutOf(hash: string): Record<string, number> {
     return Object.fromEntries(Object.entries(parsed).flatMap(([key, raw]) => (isWidthKey(key) && readWidth(raw) !== null ? [[key, readWidth(raw) as number]] : [])));
   } catch {
     return {};
+  }
+}
+
+/** The folds an address fragment carries. */
+export function foldsOf(hash: string): string[] {
+  if (!hash.startsWith(PREFIX)) return [];
+  try {
+    const parsed = JSON.parse(decodeURIComponent(hash.slice(PREFIX.length))) as Record<string, unknown> | null;
+    return readFolds(parsed?.[T3_FOLDS_KEY]) ?? [];
+  } catch {
+    return [];
   }
 }
 

@@ -34,6 +34,8 @@ interface Step {
   tool: string;
   /** When it began, in ms since 1970, by the engine's clock. */
   began: number;
+  /** Its place in the conversation, the engine's own number: which of two that began in one millisecond came first. */
+  place?: number;
   /** It ran: it ended well, or what it printed is there or was left out of the stream, a failed one's too. */
   ran: boolean;
   /** The provider turn whose message asked for it. */
@@ -61,11 +63,15 @@ function stepOf(item: Raw): Step | null {
   const printed = (item.output !== undefined && item.output !== null && item.output !== "") || item.outputOmitted === true;
   const turn = typeof item.providerTurnId === "string" ? item.providerTurnId : undefined;
   const parent = typeof item.parentItemId === "string" ? item.parentItemId : undefined;
-  return { call: ref.nativeId, tool, began: Date.parse(String(item.startedAt)), ran: printed || typeof item.exitCode === "number" || item.status === "completed", turn, parent, failed: item.status === "failed" };
+  return { call: ref.nativeId, tool, began: Date.parse(String(item.startedAt)), place: typeof item.ordinal === "number" ? item.ordinal : undefined, ran: printed || typeof item.exitCode === "number" || item.status === "completed", turn, parent, failed: item.status === "failed" };
 }
 
 /** The tools that run others' calls inside their own: a step beside one that runs may be its sub-agent's, at work now. */
 const RUNS_OTHERS = new Set(["Agent", "Task", "Workflow"]);
+
+/** Whether `other` was asked for before `step`: blocks written at once can bear the same millisecond. */
+const before = (other: Step, step: Step) =>
+  other.began < step.began || (other.began === step.began && other.place !== undefined && step.place !== undefined && other.place < step.place);
 
 /** Whether `step` waits behind an earlier call of its turn that still runs: it has not begun, whatever the engine shows. */
 function waitsItsTurn(items: readonly Raw[], step: Step): boolean {
@@ -73,7 +79,7 @@ function waitsItsTurn(items: readonly Raw[], step: Step): boolean {
   return items.some((item) => {
     if (item.status !== "running") return false;
     const other = stepOf(item);
-    return other !== null && other.call !== step.call && other.turn === step.turn && other.parent === step.parent && other.began < step.began && !RUNS_OTHERS.has(other.tool);
+    return other !== null && other.call !== step.call && other.turn === step.turn && other.parent === step.parent && before(other, step) && !RUNS_OTHERS.has(other.tool);
   });
 }
 
