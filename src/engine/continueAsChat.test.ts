@@ -49,6 +49,7 @@ import { openChat } from "./chatSession";
 import { continueAsChat, convertible, whyNotConvertible } from "./continueAsChat";
 import { engineMessages } from "./messages";
 import { connected, forget, gateThread, holdBack, importSession, unarchive } from "./sessions";
+import { switchingOf } from "./viewSwitch";
 
 const why = engineMessages.carry.why;
 const bruce = (extra: Partial<TerminalPayload> = {}): TerminalPayload => ({ title: "Bruce", name: "Bruce", agent: "claude", cwd: "C:/code/example-project", shell: "pwsh", command: "", sessionId: "s-bruce", ...extra });
@@ -293,6 +294,23 @@ describe("Chat view, for a chat in terminal view", () => {
     for (const key of ["chatAside", "sessionId", "underChat", "permission", "remoteControl"]) expect(payload()[key as keyof TerminalPayload]).toBeUndefined();
     expect(openChat).toHaveBeenCalledWith("bruce", payload());
     expect(isCarrying("bruce")).toBe(false);
+  });
+
+  it("reads what was said in the terminal while it gives the thread its mode back, not after, and says it switches meanwhile", async () => {
+    await addBruce(inTerminal());
+    let read: () => void = () => undefined;
+    vi.mocked(claudeSessionTurns).mockImplementationOnce(() => {
+      expect(switchingOf("bruce")).toEqual({ to: "chat" });
+      return new Promise((resolve) => (read = () => resolve({ turns: 1, from: "2026-12-22T14:02:00.000Z", to: "2026-12-22T14:03:00.000Z", text: "> hi" })));
+    });
+    const back = continueAsChat("bruce");
+    await vi.waitFor(() => expect(claudeSessionTurns).toHaveBeenCalled());
+    // The transcript is still being read: the thread's mode is set all the same.
+    await vi.waitFor(() => expect(connection.call).toHaveBeenCalledWith("orchestration.dispatchCommand", expect.objectContaining({ type: "thread.runtime-mode.set" })));
+    read();
+    expect(await back).toEqual({ ok: true });
+    expect(payload().engine?.visits).toEqual([{ from: "2026-12-22T14:02:00.000Z", to: "2026-12-22T14:03:00.000Z", turns: 1, text: "> hi" }]);
+    expect(switchingOf("bruce")).toBeUndefined();
   });
 
   it("is refused while its CLI works or holds typed text, as an old terminal is, and lets Remote Control end", async () => {

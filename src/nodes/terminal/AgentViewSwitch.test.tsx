@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { continueAsChat, whyNotConvertible } from "@/engine/continueAsChat";
 import { continueAsTerminal, whyNotTerminal } from "@/engine/continueAsTerminal";
 import type { TerminalPayload } from "@/nodes/types";
+import { markSwitching } from "@/engine/viewSwitch";
 import { AgentViewSwitch, hasTwoViews } from "./AgentViewSwitch";
 
 vi.mock("@/engine/continueAsTerminal", () => ({ continueAsTerminal: vi.fn(async () => ({ ok: true })), whyNotTerminal: vi.fn(() => null) }));
@@ -120,16 +121,35 @@ describe("the Chat | Terminal switch", () => {
     await view.unmount();
   });
 
-  it("greys the part while the switch is under way, so a second press does not start another", async () => {
+  it("shows the view it goes to at once, pressed and busy, so a second press does not start another", async () => {
     let finish!: (done: { ok: true }) => void;
     vi.mocked(continueAsTerminal).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
     const view = await mount(chat);
     await view.click("Terminal");
-    expect(view.part("Terminal").getAttribute("aria-disabled")).toBe("true");
+    // From the press on, not once its chat's agent has ended (seconds later at worst).
+    expect(view.part("Terminal").getAttribute("aria-pressed")).toBe("true");
+    expect(view.part("Terminal").getAttribute("aria-busy")).toBe("true");
+    expect(view.part("Chat").getAttribute("aria-pressed")).toBe("false");
+    expect(view.part("Chat").getAttribute("aria-disabled")).toBe("true");
     await view.click("Terminal");
+    await view.click("Chat");
     expect(continueAsTerminal).toHaveBeenCalledTimes(1);
+    expect(continueAsChat).not.toHaveBeenCalled();
     await act(async () => finish({ ok: true }));
+    expect(view.part("Terminal").hasAttribute("aria-busy")).toBe(false);
     expect(view.part("Terminal").hasAttribute("aria-disabled")).toBe(false);
+    await view.unmount();
+  });
+
+  it("shows a switch started elsewhere (the palette, the Chat view) the same way, and the way back too", async () => {
+    const view = await mount(aside);
+    await act(async () => markSwitching("quill", "chat"));
+    expect(view.part("Chat").getAttribute("aria-pressed")).toBe("true");
+    expect(view.part("Chat").getAttribute("aria-busy")).toBe("true");
+    expect(view.part("Terminal").getAttribute("aria-pressed")).toBe("false");
+    await act(async () => markSwitching("quill", undefined));
+    expect(view.part("Terminal").getAttribute("aria-pressed")).toBe("true");
+    expect(view.part("Chat").hasAttribute("aria-busy")).toBe(false);
     await view.unmount();
   });
 });

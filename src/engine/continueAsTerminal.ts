@@ -34,6 +34,7 @@ import type { Sending } from "./sentMessages";
 import { connected, setThreadRuntime } from "./sessions";
 import { isLive } from "./together/subagents";
 import { readThreadSession } from "./threadSession";
+import { markSwitching, RECORD_POLL_MS } from "./viewSwitch";
 
 const t = () => messages(engineMessages).terminal;
 
@@ -87,7 +88,7 @@ async function heldElsewhere(sessionId: string, ms: number): Promise<boolean> {
     // A record that cannot be read is taken as held: never two processes.
     if (!(await claudeSessionLive(sessionId).catch(() => true))) return false;
     if (Date.now() >= until) return true;
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise((resolve) => setTimeout(resolve, RECORD_POLL_MS));
   }
 }
 
@@ -137,6 +138,8 @@ export async function continueAsTerminal(nodeId: string, { remote = false }: { r
   const engine = before.engine!;
   const { threadId } = engine;
   markCarrying(nodeId, true);
+  // Its card and its switch say so from the press on: what follows waits for a process to end.
+  markSwitching(nodeId, "terminal");
   // Nothing is handed to it meanwhile: a line now would start its chat's agent again.
   const held = isLaunching(nodeId);
   markLaunching(nodeId, true);
@@ -177,6 +180,8 @@ export async function continueAsTerminal(nodeId: string, { remote = false }: { r
     // The guard of every dummyPlane Claude terminal comes with its launch (`buildSpawnSpec`).
     const payload = terminalOf(nodesStore.getState().nodes[nodeId])!;
     markCarrying(nodeId, false);
+    // Turned: its terminal's own start card says the rest (`@/nodes/terminal/BootCard`).
+    markSwitching(nodeId, undefined);
     await relaunchTerminal(nodeId, payload, "resume");
     return { ok: true };
   } catch (error) {
@@ -198,6 +203,7 @@ export async function continueAsTerminal(nodeId: string, { remote = false }: { r
     return { ok: false, why: messageOf(error) };
   } finally {
     markCarrying(nodeId, false);
+    markSwitching(nodeId, undefined);
     if (!held) markLaunching(nodeId, false);
   }
 }

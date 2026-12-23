@@ -28,16 +28,22 @@ pub fn claude_session_touch(session_id: String) -> Result<bool, String> {
 }
 
 /// Whether a running `claude` holds session `session_id`: then no chat may take it, never two processes on one session.
+/// Off the main thread: it reads every process of the PC, and a switch of views asks it again and again while it waits.
 #[tauri::command]
-pub fn claude_session_live(session_id: String) -> bool {
-    let Some(config) = claude_config_dir() else {
-        return false;
-    };
-    let alive: HashSet<u32> = watch::processes()
-        .iter()
-        .map(|process| process.pid)
-        .collect();
-    claude_sessions::held_by_live_cli(&config, &session_id, &alive)
+pub async fn claude_session_live(session_id: String) -> bool {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(config) = claude_config_dir() else {
+            return false;
+        };
+        let alive: HashSet<u32> = watch::processes()
+            .iter()
+            .map(|process| process.pid)
+            .collect();
+        claude_sessions::held_by_live_cli(&config, &session_id, &alive)
+    })
+    .await
+    // A check that could not run says held: never two processes.
+    .unwrap_or(true)
 }
 
 /// Session `session_id` of the default account: its folder, its first message, whether an engine started it.
@@ -47,11 +53,17 @@ pub fn claude_session_info(session_id: String) -> Option<ClaudeSession> {
 }
 
 /// What session `session_id` of the default account says from `since` (ISO) on: its terminal view's turns, for the marker
-/// row of its chat. None when no transcript of it is found.
+/// row of its chat. None when no transcript of it is found. Off the main thread: a long chat's transcript is tens of MB,
+/// and the window froze while it was read.
 #[tauri::command]
-pub fn claude_session_turns(session_id: String, since: String) -> Option<SessionTurns> {
-    let path = claude_sessions::transcript_of(&claude_config_dir()?, &session_id)?;
-    Some(claude_sessions::turns_since(&path, &since))
+pub async fn claude_session_turns(session_id: String, since: String) -> Option<SessionTurns> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = claude_sessions::transcript_of(&claude_config_dir()?, &session_id)?;
+        Some(claude_sessions::turns_since(&path, &since))
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// The sessions saved on the default account: those started in `cwd` when given, those holding all `words` when given,

@@ -65,6 +65,13 @@ export const engineMessages = defineMessages({
     terminal: "Terminal",
     failed: (name: string) => `${name} stays in chat view`,
     failedBack: (name: string) => `${name} stays in terminal view`,
+    /** From the press on, while the hand-over waits for a process to end (`./viewSwitch.ts`): on its switch and its card. */
+    going: {
+      terminal: "Going to terminal view",
+      chat: "Going back to chat view",
+      terminalHint: "Its chat's agent stops first, then its terminal opens on the same conversation",
+      chatHint: "Its terminal ends first, then its chat opens with what was said there",
+    },
     noStop: "Its chat's agent did not stop in time: try again in a moment",
     inTerminal: "In terminal view",
     showOnCanvas: "Show on canvas",

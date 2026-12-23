@@ -21,6 +21,7 @@ import { useTerminalStatus } from "@/store/terminalStatus";
 import { AgentFoot, type FootWord } from "./AgentFoot";
 import { ArrivalFlash } from "./ArrivalFlash";
 import { keepChatWheel } from "./chatWheel";
+import { SwitchCard } from "./SwitchCard";
 import { HeaderButton } from "./NodeHeader";
 import type { PillTone } from "./pill";
 import { TerminalHeader } from "./TerminalHeader";
@@ -60,6 +61,8 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
   return (
     <ChatCard nodeId={nodeId} header={header} foot={foot} shown={shown} actions={actions} selected={selected} enterDelay={entering} rootRef={rootRef} scrollRef={scrollRef}>
       <ArrivalFlash nodeId={nodeId} />
+      {/* Going to its terminal view: under its header, over its conversation, which stays as it is meanwhile. */}
+      <SwitchCard nodeId={nodeId} place="top-12" />
     </ChatCard>
   );
 }

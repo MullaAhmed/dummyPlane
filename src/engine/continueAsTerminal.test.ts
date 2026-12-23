@@ -43,6 +43,7 @@ import { engineMessages } from "./messages";
 import { emptyChat, type ChatState } from "./reducer";
 import { connected } from "./sessions";
 import { readThreadSession } from "./threadSession";
+import { switchingOf } from "./viewSwitch";
 
 const t = engineMessages.terminal;
 const why = t.why;
@@ -112,6 +113,36 @@ describe("Terminal view", () => {
     expect(payload().remoteControl).toBeUndefined();
     expect(isCarrying("bruce")).toBe(false);
     expect(isLaunching("bruce")).toBe(false);
+  });
+
+  it("goes on as soon as its agent's record clears, not at the next quarter second, and says it switches meanwhile", async () => {
+    await addBruce();
+    let freed = 0;
+    let checks = 0;
+    vi.mocked(claudeSessionLive).mockImplementation(async () => {
+      expect(switchingOf("bruce")).toEqual({ to: "terminal" });
+      // Its own agent ends right after the first read.
+      if (++checks === 1) return true;
+      freed ||= Date.now();
+      return false;
+    });
+    let started = 0;
+    vi.mocked(relaunchTerminal).mockImplementationOnce(async () => {
+      started = Date.now();
+    });
+    const since = Date.now();
+    expect(await continueAsTerminal("bruce")).toEqual({ ok: true });
+    // Measured 2026-12-23: the first read after the record cleared came 250 ms after the one before it.
+    expect(started - since).toBeLessThan(150);
+    expect(started).toBeGreaterThanOrEqual(freed);
+    expect(switchingOf("bruce")).toBeUndefined();
+  });
+
+  it("says it no longer switches once it stays a chat", async () => {
+    await addBruce();
+    vi.mocked(readThreadSession).mockResolvedValueOnce({ sessionId: "s-bruce", rewound: true, background: 0 });
+    expect(await continueAsTerminal("bruce")).toEqual({ ok: false, why: why.rewound });
+    expect(switchingOf("bruce")).toBeUndefined();
   });
 
   it("starts with Remote Control when asked, and keeps each mode, never above edits for the app", async () => {

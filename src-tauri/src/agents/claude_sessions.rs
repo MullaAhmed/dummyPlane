@@ -279,6 +279,28 @@ fn agent_text(line: &Value) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
+/// Whether transcript line `line` was surely written before `since`, read without parsing it: every `"timestamp":"`
+/// it holds says a time before `since`, its own among them. A line that names none is parsed (`turns_since`). A long
+/// chat's transcript is tens of MB, nearly all of it from before its terminal view: parsing every line of it took a
+/// second for 100 MB (2026-12-23, debug build), skipping them this way a fraction of that.
+fn surely_before(line: &str, since: &str) -> bool {
+    const KEY: &str = "\"timestamp\":\"";
+    let mut any = false;
+    let mut rest = line;
+    while let Some(at) = rest.find(KEY) {
+        rest = &rest[at + KEY.len()..];
+        let Some(end) = rest.find('"') else {
+            return false;
+        };
+        if &rest[..end] >= since {
+            return false;
+        }
+        any = true;
+        rest = &rest[end..];
+    }
+    any
+}
+
 /// The turns of transcript `path` written at or after `since` (an ISO time, as its lines' `timestamp`).
 pub fn turns_since(path: &Path, since: &str) -> SessionTurns {
     let mut turns = SessionTurns::default();
@@ -286,6 +308,9 @@ pub fn turns_since(path: &Path, since: &str) -> SessionTurns {
         return turns;
     };
     for line in BufReader::new(file).lines().map_while(Result::ok) {
+        if surely_before(&line, since) {
+            continue;
+        }
         let Ok(value) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
@@ -403,6 +428,33 @@ mod tests {
             turns_since(&config.path().join("none.jsonl"), ""),
             SessionTurns::default()
         );
+    }
+
+    #[test]
+    fn skips_unparsed_only_the_lines_surely_written_before() {
+        let since = "2026-12-22T14:02:00.000Z";
+        assert!(surely_before(
+            r#"{"type":"user","timestamp":"2026-12-22T14:01:59.000Z"}"#,
+            since
+        ));
+        // Its own time is the start or later: parsed.
+        assert!(!surely_before(
+            r#"{"type":"user","timestamp":"2026-12-22T14:02:00.000Z"}"#,
+            since
+        ));
+        // A time of its content's that is later: parsed, whichever of the two is its own.
+        assert!(!surely_before(
+            r#"{"toolUseResult":{"timestamp":"2026-12-22T15:00:00.000Z"},"timestamp":"2026-12-22T14:00:00.000Z"}"#,
+            since
+        ));
+        // No time read: parsed (it is skipped there if it has none).
+        assert!(!surely_before(r#"{"type":"user"}"#, since));
+        assert!(!surely_before(r#"{"timestamp":"2026-12-22T14:0"#, since));
+        // A time inside a text is escaped, never taken for one.
+        assert!(!surely_before(
+            r#"{"text":"\"timestamp\":\"2020-01-01\"","timestamp":"2026-12-22T14:03:00.000Z"}"#,
+            since
+        ));
     }
 
     #[test]
