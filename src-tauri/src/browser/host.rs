@@ -56,6 +56,8 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 static PARENT: AtomicIsize = AtomicIsize::new(0);
 static OFFSET: Mutex<(i32, i32)> = Mutex::new((0, 0));
 static COUNTER: AtomicU64 = AtomicU64::new(1);
+/// The environment's user-data folder (`<app local data>/browser`), where each profile keeps its own folder.
+static USER_DATA: OnceLock<PathBuf> = OnceLock::new();
 
 /// What the commands know of the window, said at each call: the app, the main window and where its webview stands.
 pub fn context(app: &AppHandle, parent: isize, webview_offset: (i32, i32)) {
@@ -89,6 +91,19 @@ type TlsAllowed = Arc<RwLock<HashSet<(String, u16)>>>;
 fn tls_allowed() -> TlsAllowed {
     static CELL: OnceLock<TlsAllowed> = OnceLock::new();
     shared(&CELL)
+}
+
+/// What the proxy lets TLS reach on a local address right now (the check reads it).
+#[cfg(feature = "browser-check")]
+pub(super) fn tls_set() -> Vec<(String, u16)> {
+    let mut keys: Vec<_> = tls_allowed()
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .cloned()
+        .collect();
+    keys.sort();
+    keys
 }
 
 fn browser_pids() -> Arc<RwLock<HashSet<u32>>> {
@@ -299,7 +314,12 @@ fn rebuild_tls() {
     let keys: HashSet<(String, u16)> = ui(|ui| {
         let mut keys = HashSet::new();
         for tab in ui.tabs.values() {
-            if let Some((host, port)) = rules::tls_reachable(&tab.url, tab.opened_tls.as_ref()) {
+            // While the address is being loaded the tab is still on the page it came from, and the connection that
+            // loads it comes first: the key counts from the moment it was sent, and from then on only once the page
+            // is committed there (`tls_kept` drops it the moment the tab is elsewhere).
+            let reachable =
+                rules::tls_reachable_now(&tab.url, tab.opened_tls.as_ref(), tab.loading);
+            if let Some((host, port)) = reachable {
                 if host.contains(':') {
                     keys.insert((format!("[{host}]"), port));
                 }
@@ -344,7 +364,8 @@ fn refresh(id: &str, loading: Option<bool>) {
     };
     with_tab(id, |t| {
         // Committed somewhere else than the address it was sent to: that address is no longer reachable by TLS.
-        if loading.is_none() {
+        // (a title or a history change of the page it came from says nothing of where the tab is going.)
+        if loading == Some(false) || (loading.is_none() && url != t.url) {
             t.opened_tls = rules::tls_kept(t.opened_tls.take(), &url);
         }
         t.url = url;
@@ -480,6 +501,30 @@ fn finish_env(result: Result<ICoreWebView2Environment, String>) {
     }
 }
 
+/// The browser's own command line: every request goes through the guard proxy (loopback included: without
+/// `<-loopback>` Chromium sends it straight), and the two Edge surfaces of the app's own pages stay off. SmartScreen
+/// stays on: a page or a download the person accepts is checked as it is in Edge (the trial found no reason against it).
+fn browser_arguments(proxy_port: u16) -> String {
+    #[allow(unused_mut)]
+    let mut features = String::from("msWebOOUI,msPdfOOUI");
+    #[allow(unused_mut)]
+    let mut args =
+        format!("--proxy-server=http://127.0.0.1:{proxy_port} --proxy-bypass-list=<-loopback>");
+    #[cfg(feature = "browser-check")]
+    {
+        // The check measures one layer at a time: extra words for the command line.
+        if let Ok(extra) = std::env::var("BROWSER_CHECK_FEATURES") {
+            features.push(',');
+            features.push_str(&extra);
+        }
+        if let Ok(extra) = std::env::var("BROWSER_CHECK_ARGS") {
+            args.push(' ');
+            args.push_str(&extra);
+        }
+    }
+    format!("{args} --disable-features={features}")
+}
+
 fn create_env() -> Result<(), String> {
     let app = APP.get().ok_or("the browser has no app")?;
     let folder = app
@@ -488,12 +533,11 @@ fn create_env() -> Result<(), String> {
         .map_err(|err| err.to_string())?
         .join("browser");
     std::fs::create_dir_all(&folder).map_err(|err| format!("the browser's folder: {err}"))?;
+    let _ = USER_DATA.set(folder.clone());
     let port = ensure_proxy()?;
     let options = CoreWebView2EnvironmentOptions::default();
     unsafe {
-        options.set_additional_browser_arguments(format!(
-            "--proxy-server=http://127.0.0.1:{port} --proxy-bypass-list=<-loopback> --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
-        ));
+        options.set_additional_browser_arguments(browser_arguments(port));
         options.set_scroll_bar_style(COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY);
     }
     let user_data = HSTRING::from(folder.to_string_lossy().as_ref());
@@ -535,6 +579,61 @@ fn drop_env_if_unused() {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // A tab
+
+/// The profile's WebRTC policy, in its own `Preferences` file (`<user data>/EBWebView/WV2Profile_<name>/`): UDP only
+/// by the proxy, which has none, so no candidate leaves the PC. Written before the profile starts, merged into what is
+/// there. Without the file's folder yet, it is made.
+fn write_profile_prefs(profile: &str) {
+    let Some(user_data) = USER_DATA.get() else {
+        return;
+    };
+    let dir = user_data
+        .join("EBWebView")
+        .join(format!("WV2Profile_{profile}"));
+    let path = dir.join("Preferences");
+    let existing = std::fs::read_to_string(&path).ok();
+    let Some(wanted) = webrtc_prefs() else { return };
+    let merged = merge_prefs(existing.as_deref(), &wanted);
+    if existing.as_deref() == Some(merged.as_str()) {
+        return;
+    }
+    if let Err(err) = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, merged)) {
+        log::warn!("the browser's profile settings were not written: {err}");
+    }
+}
+
+/// `wanted` laid over a Preferences file's text (a file that is missing or does not parse starts from nothing): only the
+/// keys of `wanted` change, deeply.
+fn merge_prefs(existing: Option<&str>, wanted: &Value) -> String {
+    fn lay(into: &mut Value, over: &Value) {
+        match (into, over) {
+            (Value::Object(into), Value::Object(over)) => {
+                for (key, value) in over {
+                    lay(into.entry(key.clone()).or_insert(Value::Null), value);
+                }
+            }
+            (into, over) => *into = over.clone(),
+        }
+    }
+    let mut prefs = existing
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| json!({}));
+    lay(&mut prefs, wanted);
+    serde_json::to_string(&prefs).unwrap_or_default()
+}
+
+fn webrtc_prefs() -> Option<Value> {
+    #[cfg(feature = "browser-check")]
+    if let Ok(over) = std::env::var("BROWSER_CHECK_PREFS") {
+        return if over == "none" {
+            None
+        } else {
+            serde_json::from_str(&over).ok()
+        };
+    }
+    Some(json!({ "webrtc": { "ip_handling_policy": "disable_non_proxied_udp" } }))
+}
 
 unsafe extern "system" fn view_proc(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe { DefWindowProcW(window, message, w, l) }
@@ -611,6 +710,10 @@ fn make_tab(env: &ICoreWebView2Environment, spec: Spec, done: TabDone) {
         Ok(container) => container,
         Err(err) => return done(Err(err)),
     };
+    // The profile's own settings are written before its first view starts (a profile already running keeps them).
+    if !ui(|ui| ui.tabs.values().any(|t| t.profile == spec.profile)) {
+        write_profile_prefs(&spec.profile);
+    }
     let slot = Rc::new(RefCell::new(Some((spec, done))));
     let in_handler = slot.clone();
     let started = unsafe {
@@ -755,10 +858,14 @@ fn wire(
         settings.SetIsStatusBarEnabled(false)?;
 
         // WebRTC sends UDP straight to any address, past the proxy: off on every page that is not itself local.
-        webview.AddScriptToExecuteOnDocumentCreated(
-            &HSTRING::from(NO_RTC),
-            &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))),
-        )?;
+        if let Some(script) = webrtc_script() {
+            webview.AddScriptToExecuteOnDocumentCreated(
+                &HSTRING::from(script),
+                &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| {
+                    Ok(())
+                })),
+            )?;
+        }
         webview.AddScriptToExecuteOnDocumentCreated(
             &HSTRING::from(DOC_MARK),
             &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))),
@@ -849,6 +956,27 @@ fn wire(
             &mut token,
         )?;
 
+        // A page cannot start another program: a link to `mailto:`, `ms-settings:`, `steam:`... is cancelled, and
+        // nothing is asked.
+        if let Ok(webview18) = webview.cast::<ICoreWebView2_18>() {
+            let mut external = Default::default();
+            webview18.add_LaunchingExternalUriScheme(
+                &LaunchingExternalUriSchemeEventHandler::create(Box::new(|_, args| {
+                    if let Some(args) = args {
+                        args.SetCancel(true)?;
+                        #[cfg(feature = "browser-check")]
+                        {
+                            let mut uri = PWSTR::null();
+                            args.Uri(&mut uri)?;
+                            eprintln!("[external] cancelled {}", text(uri));
+                        }
+                    }
+                    Ok(())
+                })),
+                &mut external,
+            )?;
+        }
+
         if let Ok(webview4) = webview.cast::<ICoreWebView2_4>() {
             let tab = id.to_string();
             webview4.add_DownloadStarting(
@@ -916,12 +1044,35 @@ fn wire(
     Ok(())
 }
 
-/// On a page whose host is not local: WebRTC is made undefined.
 /// Each document's own mark, set before any of its scripts: an agent's act checks it in the same step as it acts, so a
 /// page that changed since it was judged makes the act fail (src/mcp/browserTools.ts).
 const DOC_MARK: &str = r#"(()=>{try{const b=new Uint8Array(16);crypto.getRandomValues(b);Object.defineProperty(window,'__dpDoc',{value:Array.from(b,x=>x.toString(16).padStart(2,'0')).join(''),configurable:false,writable:false,enumerable:false})}catch(e){}})()"#;
 
-const NO_RTC: &str = r#"(()=>{const h=location.hostname;const local=h==='localhost'||h.endsWith('.localhost')||/^127\./.test(h)||h==='[::1]';if(!local){for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceCandidate','RTCSessionDescription']){try{Object.defineProperty(window,k,{value:undefined,configurable:false,writable:false})}catch(e){}}}})()"#;
+/// Second layer after the profile's own WebRTC policy (`write_profile_prefs`): WebRTC sends UDP straight to any
+/// address, past the proxy, so it is stripped from every document except a top page (no opener) whose host is exactly
+/// `localhost`, `127.0.0.1` or `[::1]`. A window the page opens is handed back stripped (`window.open` is wrapped,
+/// non-configurable and non-writable), whatever its document is until it loads.
+const NO_RTC: &str = r#"(()=>{
+const names=['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceCandidate','RTCSessionDescription','RTCRtpSender','RTCRtpReceiver','RTCRtpTransceiver','RTCDtlsTransport','RTCIceTransport','RTCSctpTransport','RTCSessionDescription','RTCPeerConnectionIceEvent','RTCDataChannelEvent'];
+const strip=(w)=>{try{for(const k of names){try{Object.defineProperty(w,k,{value:undefined,configurable:false,writable:false})}catch(e){}}}catch(e){}};
+let top=false;try{top=(window.top===window&&!window.opener)}catch(e){}
+const h=location.hostname;
+const here=top&&(location.protocol==='http:'||location.protocol==='https:')&&(h==='localhost'||h==='127.0.0.1'||h==='[::1]');
+if(here)return;
+strip(window);
+const open=window.open;
+const wrapped={open(){const w=open.apply(this,arguments);if(w)strip(w);return w}}.open;
+try{Object.defineProperty(window,'open',{value:wrapped,configurable:false,writable:false})}catch(e){}
+})()"#;
+
+/// The script that strips WebRTC, or nothing (the check measures the profile's policy alone).
+fn webrtc_script() -> Option<&'static str> {
+    #[cfg(feature = "browser-check")]
+    if std::env::var("BROWSER_CHECK_NO_SCRIPT").is_ok_and(|v| v == "1") {
+        return None;
+    }
+    Some(NO_RTC)
+}
 
 fn on_dialog(
     tab: &str,
@@ -1188,7 +1339,10 @@ pub fn open(
             Box::new(move |made| {
                 let _ = reply.send(made.map(|(id, webview)| {
                     if let Some(url) = url.filter(|url| !url.is_empty()) {
-                        with_tab(&id, |t| t.opened_tls = rules::https_key(&url));
+                        with_tab(&id, |t| {
+                            t.opened_tls = rules::https_key(&url);
+                            t.loading = true;
+                        });
                         rebuild_tls();
                         unsafe {
                             let _ = webview.Navigate(&HSTRING::from(url));
@@ -1258,6 +1412,7 @@ pub fn navigate(id: &str, url: &str, by_agent: bool) -> Result<(), String> {
     let h = handles(id)?;
     with_tab(id, |t| {
         t.opened_tls = rules::https_key(url.trim());
+        t.loading = true;
         t.taken |= !by_agent;
     });
     announce(id);
@@ -1453,6 +1608,35 @@ pub fn picture(id: &str) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod watch_tests {
     use super::*;
+
+    #[test]
+    fn the_profiles_webrtc_policy_is_laid_over_what_its_file_holds() {
+        let wanted = json!({ "webrtc": { "ip_handling_policy": "disable_non_proxied_udp" } });
+        let fresh: Value = serde_json::from_str(&merge_prefs(None, &wanted)).unwrap();
+        assert_eq!(fresh, wanted);
+        let had = r#"{"profile":{"name":"x"},"webrtc":{"udp_port_range":"1-2","ip_handling_policy":"default"}}"#;
+        let merged: Value = serde_json::from_str(&merge_prefs(Some(had), &wanted)).unwrap();
+        assert_eq!(merged["profile"]["name"], "x");
+        assert_eq!(merged["webrtc"]["udp_port_range"], "1-2");
+        assert_eq!(
+            merged["webrtc"]["ip_handling_policy"],
+            "disable_non_proxied_udp"
+        );
+        // A file that does not parse, or is not an object, starts again.
+        for bad in ["{not json", "[1]", ""] {
+            let again: Value = serde_json::from_str(&merge_prefs(Some(bad), &wanted)).unwrap();
+            assert_eq!(again, wanted);
+        }
+    }
+
+    #[test]
+    fn the_command_line_sends_everything_through_the_guard_and_keeps_smartscreen_on() {
+        let args = browser_arguments(4321);
+        assert!(args.contains("--proxy-server=http://127.0.0.1:4321"));
+        assert!(args.contains("--proxy-bypass-list=<-loopback>"));
+        assert!(args.contains("--disable-features=msWebOOUI,msPdfOOUI"));
+        assert!(!args.contains("SmartScreen"));
+    }
 
     #[test]
     fn the_ui_hears_each_change_of_the_guard_and_nothing_else() {

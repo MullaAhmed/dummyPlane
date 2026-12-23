@@ -147,6 +147,21 @@ pub fn tls_reachable(url: &str, opened: Option<&(String, u16)>) -> Option<(Strin
     https_key(url).filter(|key| opened == Some(key))
 }
 
+/// The address a tab's TLS may reach now: while the address it was sent to is still loading the tab is on the page it came
+/// from and the connection that loads the address comes first, so the key counts at once; once loaded, the committed page
+/// must be there (`tls_reachable`).
+pub fn tls_reachable_now(
+    url: &str,
+    opened: Option<&(String, u16)>,
+    loading: bool,
+) -> Option<(String, u16)> {
+    if loading {
+        opened.cloned()
+    } else {
+        tls_reachable(url, opened)
+    }
+}
+
 /// What a tab keeps of the address it was sent to, once a page is committed at `url`: nothing once it is elsewhere.
 pub fn tls_kept(opened: Option<(String, u16)>, url: &str) -> Option<(String, u16)> {
     opened.filter(|key| https_key(url).as_ref() == Some(key))
@@ -237,17 +252,47 @@ mod tests {
     fn tls_to_a_local_address_follows_what_the_person_or_a_guarded_call_opened() {
         let opened = https_key("https://127.0.0.1:47814/selfallow");
         // A pop-up or a navigation the page started: nothing was opened for it.
-        assert_eq!(tls_reachable("https://127.0.0.1:47814/selfallow", None), None);
+        assert_eq!(
+            tls_reachable("https://127.0.0.1:47814/selfallow", None),
+            None
+        );
         assert_eq!(tls_reachable("https://192.168.1.1/", None), None);
         // Opened by the person: reachable while the tab is on it.
-        assert_eq!(tls_reachable("https://127.0.0.1:47814/x", opened.as_ref()), opened);
-        assert_eq!(tls_reachable("https://127.0.0.1:47815/x", opened.as_ref()), None);
+        assert_eq!(
+            tls_reachable("https://127.0.0.1:47814/x", opened.as_ref()),
+            opened
+        );
+        assert_eq!(
+            tls_reachable("https://127.0.0.1:47815/x", opened.as_ref()),
+            None
+        );
         // The tab commits elsewhere: the address is dropped, and coming back by the page's doing does not bring it back.
         let kept = tls_kept(opened.clone(), "https://127.0.0.1:47814/next");
         assert_eq!(kept, opened);
         let gone = tls_kept(kept, "https://public.example/");
         assert_eq!(gone, None);
-        assert_eq!(tls_reachable("https://127.0.0.1:47814/x", gone.as_ref()), None);
+        assert_eq!(
+            tls_reachable("https://127.0.0.1:47814/x", gone.as_ref()),
+            None
+        );
+        // The address is loading: the tab is still on the page it came from, and its own connection must pass.
+        let key = Some(("127.0.0.1".to_string(), 47814));
+        assert_eq!(
+            tls_reachable_now("https://public.example/", key.as_ref(), true),
+            key
+        );
+        assert_eq!(
+            tls_reachable_now("https://public.example/", key.as_ref(), false),
+            None
+        );
+        assert_eq!(
+            tls_reachable_now("https://127.0.0.1:47814/x", key.as_ref(), false),
+            key
+        );
+        assert_eq!(
+            tls_reachable_now("https://public.example/", None, true),
+            None
+        );
     }
 
     use super::*;
