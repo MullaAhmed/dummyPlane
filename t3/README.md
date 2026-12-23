@@ -143,8 +143,10 @@ read only (`src/engine/terminalImports.ts`), and so is a chat in terminal view (
 refuses what either writes, the slot says so.
 
 Also in the client (patches, seen live): the picker offers the `dp-*` kits only and no Full access; no first-run
-onboarding, welcome page or telemetry notice; no PC name under a chat or in its details, no Continue on another machine, no Share with
-guest. An agent's message folds to one line under its sender and what it is ("Quill · reported: done", the app's words
+onboarding, welcome page or telemetry notice; no Continue on another machine, no Share with guest. The engine is named
+dummyPlane (`T3CODE_ENVIRONMENT_LABEL`, set by `src-tauri/src/agents/engine.rs`), so wherever T3 names the machine (a
+thread's run context, the reconnect banner) it says dummyPlane, never the PC; the sidebar's rows and the search name no
+machine at all. An agent's message folds to one line under its sender and what it is ("Quill · reported: done", the app's words
 over the bridge): the engine keeps the app's sends as the person's, so `creationSource` "mcp" marks them, and the gate
 holds every send and launch of the page to "web". The delete guard asks in T3's own approval card (an engine request).
 

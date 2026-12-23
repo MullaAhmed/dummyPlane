@@ -730,7 +730,13 @@ fn is_session_var(name: &OsStr) -> bool {
     name == "CLAUDECODE" || name.starts_with("CLAUDE_CODE_") || name.starts_with("DUMMYPLANE_")
 }
 
-/// The environment the engine and its commands run in: dummyPlane's, without the session's, and no telemetry.
+/// The engine's name for itself (`T3CODE_ENVIRONMENT_LABEL`, t3 0.1.16): T3's client says it where it would name the
+/// machine (its reconnect banner, a thread's run context), so it never shows the PC's name. A label only: the
+/// environment's id, which links and routes use, is its own.
+pub const ENVIRONMENT_LABEL: &str = "dummyPlane";
+
+/// The environment the engine and its commands run in: dummyPlane's, without the session's, no telemetry, and the
+/// engine named dummyPlane rather than after the PC.
 fn clean_env(command: &mut Command) {
     for (name, _) in std::env::vars_os() {
         if is_session_var(&name) {
@@ -739,7 +745,8 @@ fn clean_env(command: &mut Command) {
     }
     command
         .env("T3CODE_TELEMETRY_ENABLED", "false")
-        .env("DO_NOT_TRACK", "1");
+        .env("DO_NOT_TRACK", "1")
+        .env("T3CODE_ENVIRONMENT_LABEL", ENVIRONMENT_LABEL);
 }
 
 fn issue_token(exe: &Path, leading: &[String], home: &Path) -> Result<String, String> {
@@ -985,6 +992,17 @@ mod tests {
         for name in ["PATH", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "HOME"] {
             assert!(!is_session_var(OsStr::new(name)), "{name}");
         }
+    }
+
+    #[test]
+    fn the_engine_is_named_dummyplane_never_after_the_pc() {
+        let mut command = Command::new("t3");
+        clean_env(&mut command);
+        let label = command
+            .get_envs()
+            .find(|(name, _)| *name == OsStr::new("T3CODE_ENVIRONMENT_LABEL"))
+            .and_then(|(_, value)| value);
+        assert_eq!(label, Some(OsStr::new("dummyPlane")));
     }
 
     #[test]
