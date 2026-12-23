@@ -901,6 +901,46 @@ fn wire(
             })),
             &mut token,
         )?;
+        // The documents a tab asks for, each hop of a redirect included, are looked at before the request is made: one for
+        // this PC or a private network, from a chain that began at a public address, is answered here and never sent.
+        // (Cancelling the navigation alone stops the page from committing, not the request.)
+        match webview.cast::<ICoreWebView2_22>() {
+            Ok(w22) => w22.AddWebResourceRequestedFilterWithRequestSourceKinds(
+                &HSTRING::from("*"),
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
+            )?,
+            Err(_) => webview.AddWebResourceRequestedFilter(
+                &HSTRING::from("*"),
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
+            )?,
+        }
+        let tab = id.to_string();
+        webview.add_WebResourceRequested(
+            &WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {
+                let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
+                let mut uri = PWSTR::null();
+                args.Request()?.Uri(&mut uri)?;
+                let uri = text(uri);
+                let started_local = with_tab(&tab, |t| t.chain_local).unwrap_or(true);
+                if rules::redirect_allowed(started_local, rules::is_local_url(&uri)) {
+                    return Ok(());
+                }
+                log::debug!("browser host: a document request to this PC from a public chain was answered here");
+                #[cfg(feature = "browser-check")]
+                eprintln!("[refused-here] {uri}");
+                let environment = sender.cast::<ICoreWebView2_2>()?.Environment()?;
+                let response = environment.CreateWebResourceResponse(
+                    None,
+                    403,
+                    &HSTRING::from("Refused"),
+                    &HSTRING::from("Content-Type: text/html\r\nCache-Control: no-store"),
+                )?;
+                args.SetResponse(&response)?;
+                Ok(())
+            })),
+            &mut token,
+        )?;
         let tab = id.to_string();
         webview.add_NavigationCompleted(
             &NavigationCompletedEventHandler::create(Box::new(move |_, _| {
@@ -1178,6 +1218,8 @@ fn on_navigation_starting(
         (text(uri), redirected.as_bool())
     };
     let local = rules::is_local_url(&uri);
+    #[cfg(feature = "browser-check")]
+    eprintln!("[nav] {uri} redirected={redirected} local={local}");
     if !redirected {
         with_tab(tab, |t| t.chain_local = local);
     } else {
