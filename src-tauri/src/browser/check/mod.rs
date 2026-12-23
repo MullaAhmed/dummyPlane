@@ -394,14 +394,15 @@ pub fn dispatch(c: Value) -> Value {
             let url = c["url"].as_str().unwrap_or("about:blank").to_string();
             let folder = format!("{}/projects/{profile}", root());
             let by_agent = c["agent"].as_bool().unwrap_or(false);
-            match block(commands::browser_native_open(
-                app.clone(),
-                app.state::<Db>(),
-                "check".into(),
-                folder,
-                Some(url),
-                Some(by_agent),
-            )) {
+            // The host's own `open`, with the project's profile or its agents' (`"agents": true`): the check stands in for
+            // the guard, which decides that under Full auto.
+            let agents = c["agents"].as_bool().unwrap_or(false);
+            if let Err(e) = ensure_context(&app) {
+                return err(e);
+            }
+            match block(host::on_ui(&app, move |reply| {
+                host::open("check".into(), folder, Some(url), by_agent, agents, reply)
+            })) {
                 Ok(tab) => {
                     let tab_id = tab["tabId"].as_str().unwrap_or("").to_string();
                     names(|n| {
@@ -695,6 +696,7 @@ pub fn dispatch(c: Value) -> Value {
             judge(
                 c["tabId"].as_str().unwrap_or(""),
                 c["tool"].as_str().unwrap_or("browser_check"),
+                c["call"].as_str().unwrap_or("check-call"),
             );
             json!({ "ok": true })
         }
@@ -713,17 +715,6 @@ pub fn dispatch(c: Value) -> Value {
             super::person_allows(&profile, c["site"].as_str().unwrap_or(""));
             json!({ "ok": true })
         }
-        // What the host noted of a site for a project's profile (`profile` as `open` names it).
-        "noted" => {
-            let folder = format!(
-                "{}/projects/{}",
-                root(),
-                c["profile"].as_str().unwrap_or("default")
-            );
-            let profile = super::rules::profile_name(&folder);
-            let site = c["site"].as_str().unwrap_or("");
-            json!({ "ok": true, "noted": super::site_noted(&profile, site) })
-        }
         "tlsset" => json!({ "ok": true, "set": host::tls_set() }),
         "quit" => {
             app.exit(0);
@@ -735,16 +726,44 @@ pub fn dispatch(c: Value) -> Value {
 
 /// Stands in for the guard: it judges a call of `tool` on the page the tab is on now, and issues the ticket the tool
 /// spends (`browser_native_ticket`). A CDP call with no ticket on a page is refused.
-fn judge(tab: &str, tool: &str) {
+fn judge(tab: &str, tool: &str, call: &str) {
     if let Some(origin) = super::tab_state(tab).and_then(|state| super::origin_of(&state.url)) {
-        super::issue_ticket(None, tab, tool, &origin);
+        super::issue_ticket(call, tab, tool, &origin);
     }
 }
 
 /// The check's own call on a tab: judged on the page it is on, its ticket spent at once.
 fn own_ticket(tab: &str) -> Option<String> {
-    judge(tab, "browser_check");
-    super::spend_ticket(tab, "browser_check", None).map(|(ticket, _)| ticket)
+    let call = format!("check-{}", uuid::Uuid::new_v4());
+    judge(tab, "browser_check", &call);
+    super::spend_ticket(tab, "browser_check", Some(&call)).map(|(ticket, _)| ticket)
+}
+
+/// What `browser_native_open` does first (the main window's handle and where its webview stands in it), for the check's
+/// own opens.
+fn ensure_context(app: &AppHandle) -> Result<(), String> {
+    if host::has_context() {
+        return Ok(());
+    }
+    let window = app.get_webview_window("main").ok_or("no main window")?;
+    let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    let (tx, rx) = std::sync::mpsc::channel();
+    window
+        .with_webview(move |webview| {
+            let mut bounds = windows::Win32::Foundation::RECT::default();
+            let known = unsafe { webview.controller().Bounds(&mut bounds) }.is_ok();
+            let _ = tx.send(if known {
+                (bounds.left, bounds.top)
+            } else {
+                (0, 0)
+            });
+        })
+        .map_err(|e| e.to_string())?;
+    let offset = rx
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .map_err(|_| "the window did not answer")?;
+    host::context(app, hwnd, offset);
+    Ok(())
 }
 
 fn text_arg(a: &Value, k: &str) -> String {
@@ -774,6 +793,7 @@ fn raw(cmd: &str, a: Value) -> Value {
             text_arg(&a, "projectFolder"),
             a["url"].as_str().map(String::from),
             a["openedByAgent"].as_bool(),
+            a["call"].as_str().map(String::from),
         ))),
         "browser_native_tabs" => answer(block(commands::browser_native_tabs(
             app,

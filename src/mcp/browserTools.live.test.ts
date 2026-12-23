@@ -112,7 +112,7 @@ vi.mock("@/ipc/nativeBrowser", () => ({
 // The same calls and argument names as `src/ipc/nativeBrowser.ts`.
 Object.assign(nb.api, {
   available: () => raw("browser_native_available"),
-  open: (threadId: string, projectFolder: string, url?: string, openedByAgent = false) => raw("browser_native_open", { threadId, projectFolder, url, openedByAgent }),
+  open: (threadId: string, projectFolder: string, url?: string, openedByAgent = false, call?: string) => raw("browser_native_open", { threadId, projectFolder, url, openedByAgent, call }),
   tabs: (threadId: string) => raw("browser_native_tabs", { threadId }),
   close: (tabId: string) => raw("browser_native_close", { tabId }),
   navigate: (tabId: string, url: string) => raw("browser_native_navigate", { tabId, url }),
@@ -128,11 +128,14 @@ Object.assign(nb.api, {
 // ---- The calls ---------------------------------------------------------------------------------------------------
 
 /** The guard's hook, as the app runs it before an agent's call: the page the tab is on now is the one judged. */
-const judge = (tabId: unknown, tool = "browser_check") => (typeof tabId === "string" && tabId ? post({ m: "judge", tabId: tabId.trim(), tool }) : undefined);
+const judge = (tabId: unknown, tool = "browser_check", callId = "check-call") =>
+  typeof tabId === "string" && tabId ? post({ m: "judge", tabId: tabId.trim(), tool, call: callId }) : undefined;
+let calls = 0;
 
-const call = async (nodeId: string, name: string, args: Record<string, unknown> = {}, judged = true) => {
-  if (judged) await judge(args.tabId, name);
-  const result = (await answer({ callId: 1, nodeId, method: "tools/call", params: { name, arguments: args } })) as { content: { type: string; text?: string }[]; isError?: boolean };
+/** `callId`: the call's id (Claude Code's toolUseId), which the guard's ticket and the tool's spend share. */
+const call = async (nodeId: string, name: string, args: Record<string, unknown> = {}, judged = true, callId = `tu-${++calls}`) => {
+  if (judged) await judge(args.tabId, name, callId);
+  const result = (await answer({ callId: 1, nodeId, method: "tools/call", params: { name, arguments: args, _meta: { "claudecode/toolUseId": callId } } })) as { content: { type: string; text?: string }[]; isError?: boolean };
   return { text: result.content.map((c) => c.text ?? `<${c.type}>`).join("\n"), content: result.content, refused: result.isError === true };
 };
 
@@ -237,7 +240,7 @@ describe.skipIf(!CTL)("the agent tools, on the real host", () => {
   });
 
   step("browser_act scroll", async () => {
-    const r = await call("ada", "browser_act", { tabId, action: "scroll", deltaY: 1200, x: 300, y: 300 });
+    const r = await call("ada", "browser_act", { tabId, action: "scroll", deltaY: 1200, x: 900, y: 500 });
     expect(r.refused).toBe(false);
     await sleep(500);
     const y = Number(await evaluate("scrollY"));
@@ -351,13 +354,13 @@ describe.skipIf(!CTL)("the agent tools, on the real host", () => {
     const opened = await call("ada", "browser_open", { url: `http://public.test:4620/t/jump?to=${encodeURIComponent("http://other.test:4620/t/popup")}` }, false);
     const id = opened.text.match(/nb-[0-9a-f]+/)?.[0] ?? "";
     expect(id).not.toBe("");
-    await judge(id, "browser_evaluate"); // the person (or the guard) approved a script on page A
+    await judge(id, "browser_evaluate", "m2-eval"); // the person (or the guard) approved a script on page A
     await sleep(2800); // the page moves itself to B while the question waits
-    const ran = await call("ada", "browser_evaluate", { tabId: id, expression: "document.title='PWNED'" }, false);
+    const ran = await call("ada", "browser_evaluate", { tabId: id, expression: "document.title='PWNED'" }, false, "m2-eval");
     expect(ran.refused).toBe(true);
     // What B says now, read by the check itself (its own call, judged on B, its ticket spent).
-    await judge(id);
-    const ticket = await raw<{ ticket: string } | null>("browser_native_ticket", { tabId: id, tool: "browser_check" });
+    await judge(id, "browser_check", "m2-read");
+    const ticket = await raw<{ ticket: string } | null>("browser_native_ticket", { tabId: id, tool: "browser_check", call: "m2-read" });
     const title = (await raw<{ result: { value: string } }>("browser_native_cdp", { tabId: id, method: "Runtime.evaluate", params: { expression: "location.origin + ' ' + document.title", returnByValue: true }, ticket: ticket?.ticket })) as unknown as { result: { value: string } };
     expect(title.result.value).toBe("http://other.test:4620 popup");
     // Judged on B itself, the same call is allowed: the refusal was about the page, not the tool.

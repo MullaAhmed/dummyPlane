@@ -92,16 +92,17 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   host (`NavigationStarting`, `IsRedirected`). Only the address the person or a guarded call named may be there, and a
   redirect on it may stay there. The host judges an address as it is written (an IP in any form, `localhost`); a name that
   only resolves to this PC is the proxy's to judge.
-- Under Full auto an agent's tab goes on by itself to a site only if the person allowed it for the project before, or the
-  project's profile held nothing for it when an agent first went there. The host looks at that at the moment: before an
-  agent's tab (not taken over) is allowed to a new site, by an address, a link or a redirect, the navigation is stopped,
-  the host reads the profile (its cookies whose domain is the site's registrable domain, taken as its last two labels,
-  and the storage at the exact origin), notes the site clean or not, and sends the tab on to the same address. A read that
-  fails is noted as not clean, and the first note stays. The note is kept with the project.
+- Under Full auto an agent's own tabs run in a WebView2 profile of their own, one per project (`rules::agents_profile_name`:
+  `a` and the project's hash), made by the host when the guard says so (`browser_native_open`). It never holds the
+  person's sign-ins, and nothing is copied between the two profiles. A pop-up or new window keeps its opener's profile.
+  The person's profile is refused to agents under Full auto outright. Both profiles are in the one environment: the same
+  proxy, and the same WebRTC policy, written into each profile's own preferences before its first view starts.
 - While the built-in browser is off, nothing starts or drives a tab: a tab that was being made when the switch went off is
   closed as soon as it exists, and `navigate` and `history` refuse.
-- The table of names is bounded: one registrable domain keeps at most 1,024 names, the table 65,536 in all (the oldest go
-  when it is full). A name beyond its domain's share is not kept: it is used only if it answers publicly.
+- The table of names is bounded: one registrable domain keeps at most 1,024 names, the table 65,536 in all. A public
+  verdict is never pushed out (so no flood can give a public name a new first answer, which could be local); only local
+  verdicts are evicted, the oldest first. When the table holds only public verdicts and is full, a name it does not know
+  is refused, never let through. A name beyond its domain's share is not kept: it is used only if it answers publicly.
 - A CDP method is `Domain.name`; anything else is refused before it is sent or listened to.
 
 ## Known limits
