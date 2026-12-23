@@ -25,6 +25,7 @@ use super::delete_guard::{self, guard_matcher, own};
 use super::engine_tools;
 use super::extensions::{self, ExtensionChoice, Places};
 use super::extras::{self, ClaudeExtras, Pick};
+use super::full_auto;
 use super::guard_addon;
 use super::hooks_server::{ASKED_TOOLS, CHAT_HEADER, manager_hook_url};
 use super::mode_gate;
@@ -516,6 +517,7 @@ pub fn settings(guard_url: &str, role: KitRole, added: Option<&Value>) -> Value 
                 { "matcher": guard_matcher(), "hooks": [hook] },
                 { "matcher": mode_gate::MATCHER, "hooks": [hook] },
                 { "matcher": engine_tools::MATCHER, "hooks": [hook] },
+                { "matcher": full_auto::QUESTION_TOOL, "hooks": [hook] },
             ],
             "PostToolUse": [after],
             "PostToolUseFailure": [browser],
@@ -1103,7 +1105,8 @@ mod tests {
                 "Task|Agent|Workflow|Skill",
                 &guard_matcher(),
                 mode_gate::MATCHER,
-                "mcp__t3-code__.*"
+                "mcp__t3-code__.*",
+                "AskUserQuestion"
             ]
         );
         assert_eq!(

@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use super::claude_shape;
 use super::delete_guard::{guard_matcher, own};
+use super::full_auto;
 use super::guard_addon;
 use super::hooks_server::{ASKED_TOOLS, manager_hook_url, valid_node_id};
 use crate::library::carry::laid_over;
@@ -126,6 +127,8 @@ pub fn settings_json(url: &str, role: Role) -> Value {
                 // The commands of an agent, read for deletes (`delete_guard`): the folder it was
                 // started in travels in the URL.
                 { "matcher": guard_matcher(), "hooks": [hook] },
+                // The agent's own question: refused with "decide yourself" while Full auto applies, else left alone.
+                { "matcher": full_auto::QUESTION_TOOL, "hooks": [hook] },
             ],
         },
         "permissions": permissions,
@@ -1200,6 +1203,7 @@ mod tests {
             json!([
                 { "matcher": "Task|Agent|Workflow|Skill", "hooks": [hook] },
                 { "matcher": guard_matcher(), "hooks": [hook] },
+                { "matcher": "AskUserQuestion", "hooks": [hook] },
             ])
         );
         // A fleet has spawn_agent too: its built-in sub-agents are asked about the same way,
@@ -1767,6 +1771,7 @@ until [ -e release ] || [ ! -e statusline.sh ]; do sleep 0.05; done\n\
                 },
                 // The deletes are read for a Manager's team alike: its own tag only words a refusal.
                 agent["hooks"]["PreToolUse"][1],
+                agent["hooks"]["PreToolUse"][2],
             ])
         );
     }
