@@ -11,6 +11,7 @@
  * every dummyPlane Claude terminal does: the hooks, the guard add-on, the MCP config. Any failure gives the chat back as it
  * was, its thread's mode with it.
  */
+import { logInfo } from "@/app/log";
 import { underMission } from "@/agents/spawn";
 import { isLaunching, markLaunching } from "@/agents/spawnFamily";
 import { messages } from "@/i18n";
@@ -82,18 +83,34 @@ export type Switched = { ok: true } | { ok: false; why: string };
 /** A refusal raised on the way, its words the person's already. */
 class Refused extends Error {}
 
+/** When each stage of a switch to the terminal view ended, in ms from the press: written to the app's log once done. */
+type Stages = { stopped?: number; free?: number; spawned?: number };
+
+/** One line in the app's log for a switch: the person's own switch says where its time went (2026-12-23). */
+const logStages = (nodeId: string, stages: Stages, prompt: number | undefined, outcome: string) =>
+  logInfo(
+    `terminal view ${nodeId.slice(0, 8)}: its chat's agent stopped at ${stages.stopped ?? "-"} ms, its session free at ${stages.free ?? "-"} ms, its terminal spawned at ${stages.spawned ?? "-"} ms, its prompt up at ${prompt ?? "-"} ms (${outcome})`,
+  );
+
 /** Its chat, drawn over its terminal since the node turned, goes once the CLI's prompt is up, or past VEIL_MS. */
-function unveilAfterBoot(nodeId: string) {
-  const lift = () => {
+function unveilAfterBoot(nodeId: string, since: number, stages: Stages) {
+  const lift = (outcome: string) => {
+    logStages(nodeId, stages, outcome === "ready" ? Date.now() - since : undefined, outcome);
     if (switchingOf(nodeId)?.starting) markSwitching(nodeId, undefined);
   };
   const booting = afterBoot(nodeId);
-  if (!booting) return lift();
-  const timer = setTimeout(lift, VEIL_MS);
-  void booting.finally(() => {
-    clearTimeout(timer);
-    lift();
-  });
+  if (!booting) return lift("no boot");
+  const timer = setTimeout(() => lift("timeout"), VEIL_MS);
+  void booting.then(
+    (outcome) => {
+      clearTimeout(timer);
+      lift(outcome);
+    },
+    () => {
+      clearTimeout(timer);
+      lift("gone");
+    },
+  );
 }
 
 /** Whether a process holds session `sessionId`, waiting `ms` at most for its record to clear. */
@@ -155,6 +172,8 @@ export async function continueAsTerminal(nodeId: string, { remote = false }: { r
   markCarrying(nodeId, true);
   // Its card and its switch say so from the press on: what follows waits for a process to end.
   markSwitching(nodeId, "terminal");
+  const since = Date.now();
+  const stages: Stages = {};
   // Nothing is handed to it meanwhile: a line now would start its chat's agent again.
   const held = isLaunching(nodeId);
   markLaunching(nodeId, true);
@@ -181,9 +200,11 @@ export async function continueAsTerminal(nodeId: string, { remote = false }: { r
     if (connection) {
       asked = true;
       await stopAgent(connection, threadId);
+      stages.stopped = Date.now() - since;
     }
     // Never two processes on one session: its own agent still ending, or a `claude` of the person's.
     if (await heldElsewhere(sessionId, connection ? RECORD_MS : 0)) throw new Refused(connection ? t().noStop : t().why.live);
+    stages.free = Date.now() - since;
     // Behind every other hold: should anything reach the thread, it asks before it acts.
     if (connection) await setThreadRuntime(connection, threadId, "approval-required");
     // Once more before the change: nothing started this session meanwhile.
@@ -200,8 +221,9 @@ export async function continueAsTerminal(nodeId: string, { remote = false }: { r
     // Turned: its chat stays drawn over its terminal, read only, until the CLI's prompt is up (`./viewSwitch.ts`).
     markSwitching(nodeId, "terminal", true);
     await relaunchTerminal(nodeId, payload, "resume");
+    stages.spawned = Date.now() - since;
     veiled = true;
-    unveilAfterBoot(nodeId);
+    unveilAfterBoot(nodeId, since, stages);
     return { ok: true };
   } catch (error) {
     if (turned) {
