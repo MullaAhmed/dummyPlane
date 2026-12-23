@@ -85,6 +85,8 @@ mod git_tests;
 #[cfg(test)]
 mod links_tests;
 #[cfg(test)]
+mod review_probe_tests;
+#[cfg(test)]
 mod spellings_tests;
 #[cfg(test)]
 mod tail_tests;
