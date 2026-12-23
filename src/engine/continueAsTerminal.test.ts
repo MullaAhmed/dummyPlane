@@ -35,7 +35,7 @@ import { MANAGER_ROLE } from "@/ipc/pty";
 import { isCarrying } from "@/nodes/terminal/carrying";
 import { relaunchTerminal, releaseTerminal, stopTerminal } from "@/nodes/terminal/registry";
 import { nodesStore, terminalOf } from "@/store/nodes";
-import { terminalStatusStore } from "@/store/terminalStatus";
+import { isRunning, terminalStatusStore } from "@/store/terminalStatus";
 import { chatStore } from "./chatStore";
 import { leaveChat, openChat } from "./chatSession";
 import { chatBlocker, continueAsTerminal, whyNotTerminal } from "./continueAsTerminal";
@@ -114,6 +114,17 @@ describe("Terminal view", () => {
     expect(payload().remoteControl).toBeUndefined();
     expect(isCarrying("bruce")).toBe(false);
     expect(isLaunching("bruce")).toBe(false);
+  });
+
+  it("does not wait for the exit of a process the chat never had: its terminal starts at once", async () => {
+    await addBruce();
+    // As a linked chat reads (`agentState.ts`).
+    terminalStatusStore.getState().set("bruce", { state: "running" });
+    vi.mocked(relaunchTerminal).mockImplementationOnce(async () => {
+      expect(isRunning("bruce")).toBe(false);
+    });
+    expect(await continueAsTerminal("bruce")).toEqual({ ok: true });
+    expect(relaunchTerminal).toHaveBeenCalledOnce();
   });
 
   it("goes on as soon as its agent's record clears, not at the next quarter second, and says it switches meanwhile", async () => {
