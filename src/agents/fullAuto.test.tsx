@@ -147,11 +147,15 @@ describe("no way in", () => {
     expect(where(/full_auto_turn_on|full_auto_turn_off|engine_chat_mode/)).toEqual(["src/ipc/fullAuto.ts"]);
   });
 
+  it("makes its quiet lines from Rust's event alone, never from words", () => {
+    expect(where(/addFullAutoLine\(/)).toEqual(["src/agents/fullAutoLines.ts", "src/agents/fullAutoStore.ts"]);
+  });
+
   it("is reached by no agent tool, no page of T3's client and nothing of its bridge", () => {
     const reaching = where(/ipc\/fullAuto|fullAutoStore|askToTurnOn/);
     const reached = reaching.filter((path) => path.startsWith("src/mcp/") || path.startsWith("src/chat/client/") || path.startsWith("t3/") || path.startsWith("src/links/"));
     expect(reached).toEqual([]);
-    // Only the setting's row, the mark, the store and the boot reach it.
-    expect(reaching.sort()).toEqual(["src/agents/fullAutoStore.ts", "src/app/boot.ts", "src/engine/fullAutoModes.ts", "src/settings/sections/FullAutoGroup.tsx", "src/shell/FullAutoMark.tsx"]);
+    // Only the setting's row, the mark, the store, its lines (a type) and the boot reach it.
+    expect(reaching.sort()).toEqual(["src/agents/fullAutoLines.ts", "src/agents/fullAutoStore.ts", "src/app/boot.ts", "src/engine/fullAutoModes.ts", "src/settings/sections/FullAutoGroup.tsx", "src/shell/FullAutoMark.tsx"]);
   });
 });

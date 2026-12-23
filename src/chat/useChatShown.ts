@@ -1,3 +1,4 @@
+import { useFullAutoLines, withFullAutoLines } from "@/agents/fullAutoLines";
 import { useDeferredValue, useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import { notePastedBlock } from "@/agents/typedWords";
@@ -64,7 +65,9 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   // What it said in its terminal view, one row a visit (`@/engine/visits`).
   const visits = payload.engine?.visits;
   const spawned = payload.spawnedBy !== undefined;
-  const rows = useMemo(() => withTask(withVisits(engineRows, chat, visits), spawned), [engineRows, chat, visits, spawned]);
+  // Full auto's quiet lines, where the step they let through happened (`@/agents/fullAutoLines`).
+  const fullAuto = useFullAutoLines(nodeId);
+  const rows = useMemo(() => withFullAutoLines(withTask(withVisits(engineRows, chat, visits), spawned), fullAuto), [engineRows, chat, visits, spawned, fullAuto]);
   const link = useChatLink(nodeId);
   const draft = useChatDraft(nodeId);
   const files = useChatFiles(nodeId);

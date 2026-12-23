@@ -7,6 +7,7 @@ import { createStore, useStore } from "zustand";
 import { FULL_AUTO_CHANGED, FULL_AUTO_PASSED, fullAutoState, fullAutoTurnOff, fullAutoTurnOn, type FullAutoPassed, type FullAutoState } from "@/ipc/fullAuto";
 import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
+import { addFullAutoLine } from "./fullAutoLines";
 import { fullAutoMessages } from "./fullAutoMessages";
 
 /** The most calls let through kept here, as Rust keeps them. */
@@ -26,7 +27,10 @@ export function addPassed(passed: FullAutoPassed): void {
 /** Reads the state, then follows Rust's word on it. */
 export async function installFullAuto(): Promise<void> {
   await listen<FullAutoState>(FULL_AUTO_CHANGED, (event) => take(event.payload));
-  await listen<FullAutoPassed>(FULL_AUTO_PASSED, (event) => addPassed(event.payload));
+  await listen<FullAutoPassed>(FULL_AUTO_PASSED, (event) => {
+    addPassed(event.payload);
+    addFullAutoLine(event.payload);
+  });
   try {
     take(await fullAutoState());
   } catch {

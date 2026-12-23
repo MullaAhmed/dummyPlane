@@ -12,4 +12,7 @@ export const fullAutoMessages = defineMessages({
   mark: "Full auto",
   markTip: "Full auto is on: agents do not ask. Click × to turn it off.",
   turnOff: "Turn off Full auto",
+  /** The quiet line in a chat. `what`: what went through, as dummyPlane would have asked it. */
+  line: (what: string) => `Full auto let this through: ${what}`,
+  linesGone: "The quiet lines Full auto left in chats last only while dummyPlane runs: this list keeps them.",
 });

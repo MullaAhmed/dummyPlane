@@ -43,6 +43,7 @@ export function FullAutoGroup() {
               );
             })}
           </ul>
+          <p className="pt-1 text-(length:--text-ui) text-dp-text-2">{t.linesGone}</p>
         </div>
       )}
     </SettingsGroup>
