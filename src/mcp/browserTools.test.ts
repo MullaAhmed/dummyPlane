@@ -15,7 +15,7 @@ vi.mock("@/agentPresets/launch", async (importOriginal) => ({ ...(await importOr
 
 // ---- The browser, mocked ---------------------------------------------------------------------------------------
 
-type CdpCall = { tabId: string; method: string; params: Record<string, unknown>; session?: string };
+type CdpCall = { tabId: string; method: string; params: Record<string, unknown>; session?: string; ticket?: string };
 const cdpCalls: CdpCall[] = [];
 let cdpImpl: (call: CdpCall) => unknown = () => ({});
 let cdpHandler: ((e: NativeCdpEvent) => void) | undefined;
@@ -32,7 +32,8 @@ const nb = vi.hoisted(() => ({
   nativeDialog: vi.fn(),
   nativeNavigate: vi.fn(),
   nativeHistory: vi.fn(),
-  nativeJudged: vi.fn(),
+  nativeTicket: vi.fn(),
+  nativeFrameAllowed: vi.fn(),
   nativeClose: vi.fn(),
   nativeBrowserAvailable: vi.fn(),
 }));
@@ -83,12 +84,14 @@ const FRAME: AxNode[] = [
 const quad = (x: number, y: number, w: number, h: number) => [x, y, x + w, y, x + w, y + h, x, y + h];
 
 /** The page's document as the host marks it, and the origin the guard judged the call on. */
-const doc = { origin: "https://example.com", mark: "m1", judged: "https://example.com" as string | null };
+const doc = { origin: "https://example.com", mark: "m1", judged: "https://example.com" as string | null, allowedFrames: [] as string[], frameOrigin: "https://pay.example", frameMark: "f1" };
 /** The tool's reads of the document's mark: answered from `doc`, and not counted among the page's calls. */
-const markRead = ({ method, params }: CdpCall): { result: { value: unknown } } | undefined => {
+const markRead = (call: CdpCall): { result: { value: unknown } } | undefined => {
+  const { method, params } = call;
   if (method !== "Runtime.evaluate") return undefined;
-  if (params.expression === "({o:location.origin,d:window.__dpDoc})") return { result: { value: { o: doc.origin, d: doc.mark } } };
-  if (String(params.expression).startsWith("window.__dpDoc===")) return { result: { value: params.expression === `window.__dpDoc===${JSON.stringify(doc.mark)}` } };
+  const inFrame = call.session !== undefined;
+  if (params.expression === "({o:location.origin,d:window.__dpDoc})") return { result: { value: inFrame ? { o: doc.frameOrigin, d: doc.frameMark } : { o: doc.origin, d: doc.mark } } };
+  if (String(params.expression).startsWith("window.__dpDoc===")) return { result: { value: params.expression === `window.__dpDoc===${JSON.stringify(inFrame ? doc.frameMark : doc.mark)}` } };
   return undefined;
 };
 const page = (call: CdpCall): unknown => {
@@ -130,10 +133,11 @@ beforeEach(() => {
   for (const fn of Object.values(nb)) fn.mockReset();
   nb.nativeBrowserAvailable.mockImplementation(async () => ({ available }));
   nb.nativeTabs.mockImplementation(async (threadId: string) => tabsOf.filter((x) => x.threadId === threadId));
-  Object.assign(doc, { origin: "https://example.com", mark: "m1", judged: "https://example.com" });
-  nb.nativeJudged.mockImplementation(async () => doc.judged);
-  nb.nativeCdp.mockImplementation(async (tabId: string, method: string, params: object = {}, session?: string) => {
-    const c = { tabId, method, params: params as Record<string, unknown>, session };
+  Object.assign(doc, { origin: "https://example.com", mark: "m1", judged: "https://example.com", allowedFrames: ["https://pay.example"], frameOrigin: "https://pay.example", frameMark: "f1" });
+  nb.nativeTicket.mockImplementation(async () => (doc.judged ? { ticket: "k1", origin: doc.judged } : null));
+  nb.nativeFrameAllowed.mockImplementation(async (_tab: string, origin: string) => doc.allowedFrames.includes(origin));
+  nb.nativeCdp.mockImplementation(async (tabId: string, method: string, params: object = {}, session?: string, ticket?: string) => {
+    const c = { tabId, method, params: params as Record<string, unknown>, session, ticket };
     const mark = markRead(c);
     if (mark) return mark;
     cdpCalls.push(c);
@@ -408,10 +412,39 @@ describe("an act is tied to the page its guard judged", () => {
     expect(script).toContain('(0,eval)("document.title")');
   });
 
+  it("spends the ticket of its very call when the client names it", async () => {
+    await answer({ callId: 1, nodeId: "ada", method: "tools/call", params: { name: "browser_evaluate", arguments: { tabId: "tab1", expression: "1" }, _meta: { "claudecode/toolUseId": "toolu_42" } } });
+    expect(nb.nativeTicket).toHaveBeenCalledWith("tab1", "browser_evaluate", "toolu_42");
+    expect(calls("Runtime.evaluate").every((c) => c.ticket === "k1")).toBe(true);
+  });
+
   it("reads a tab id exactly as written: a spaced one is no tab", async () => {
     const done = await call("ada", "browser_snapshot", { tabId: " tab1 " });
     expect(done.refused).toBe(true);
     expect(calls("Accessibility.getFullAXTree")).toHaveLength(0);
+  });
+});
+
+describe("a frame of another site", () => {
+  it("is left out of a snapshot, and said so, unless the person allowed its site", async () => {
+    doc.allowedFrames = [];
+    await call("ada", "browser_snapshot", { tabId: "tab1" });
+    attachFrame();
+    const text = (await call("ada", "browser_snapshot", { tabId: "tab1" })).text;
+    expect(text).not.toContain("Pay");
+    expect(text).toContain("1 frame of other sites left out");
+    expect(calls("Accessibility.getFullAXTree").filter((c) => c.session === "fr1")).toHaveLength(0);
+  });
+
+  it("is acted on only while its document is the one the snapshot read", async () => {
+    await call("ada", "browser_snapshot", { tabId: "tab1" });
+    attachFrame();
+    expect((await call("ada", "browser_snapshot", { tabId: "tab1" })).text).toContain("Pay");
+    cdpCalls.length = 0;
+    doc.frameMark = "f2";
+    const done = await call("ada", "browser_act", { tabId: "tab1", ref: "e4", action: "type", text: "hello" });
+    expect(done.refused).toBe(true);
+    expect(calls("Input.insertText")).toHaveLength(0);
   });
 });
 

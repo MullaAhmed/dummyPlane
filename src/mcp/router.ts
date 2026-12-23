@@ -114,7 +114,12 @@ export async function answer(call: McpCall): Promise<unknown> {
   if (MANAGER_ONLY.has(name)) return refused(t().managerOnly);
   if (FLEET_ONLY.has(name)) return refused(t().fleetOnly);
   // The tabs of its own chat in the built-in browser: an agent of the engine drives them over CDP.
-  if (BROWSER_TOOLS.has(name)) return (await browserTool(call.nodeId, name, args)) ?? refused(t().unknown(asked));
+  if (BROWSER_TOOLS.has(name)) {
+    // The agent's call id, when its client sends it: the guard's ticket for this very call is the one spent.
+    const meta = (call.params as { _meta?: Record<string, unknown> })._meta;
+    const callId = typeof meta?.["claudecode/toolUseId"] === "string" ? (meta["claudecode/toolUseId"] as string) : undefined;
+    return (await browserTool(call.nodeId, name, args, callId)) ?? refused(t().unknown(asked));
+  }
   switch (name) {
     case "declarer_etapes":
       return declareSteps(call.nodeId, args);

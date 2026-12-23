@@ -423,6 +423,7 @@ pub async fn browser_native_cdp(
     method: String,
     params: Option<Value>,
     session: Option<String>,
+    ticket: Option<String>,
 ) -> AppResult<Value> {
     #[cfg(not(windows))]
     {
@@ -430,7 +431,7 @@ pub async fn browser_native_cdp(
     }
     #[cfg(windows)]
     {
-        tied(&tab_id, &method)?;
+        tied(&tab_id, &method, ticket.as_deref())?;
         let params = params
             .unwrap_or_else(|| Value::Object(Default::default()))
             .to_string();
@@ -453,27 +454,50 @@ const SETUP: [&str; 7] = [
     "Emulation.clearDeviceMetricsOverride",
 ];
 
-/// A call that reads or acts on a tab's page is tied to the page the guard judged it on: refused when the tab is now on
-/// another origin, or was never judged.
-pub(crate) fn tied(tab_id: &str, method: &str) -> AppResult<()> {
+/// A call that reads or acts on a tab's page is tied to its own call's ticket (`browser::spend_ticket`): refused with no
+/// ticket, a ticket of another tab, or a tab now on another origin than the one judged. A method with no domain and
+/// name is refused.
+pub(crate) fn tied(tab_id: &str, method: &str, ticket: Option<&str>) -> AppResult<()> {
+    if !well_formed(method) {
+        return Err(failed("no such CDP method"));
+    }
     if SETUP.contains(&method) {
         return Ok(());
     }
     let now = super::tab_state(tab_id).and_then(|state| super::origin_of(&state.url));
-    match (super::judged(tab_id), now) {
-        (Some(judged), Some(now)) if judged == now => Ok(()),
+    match (ticket.and_then(super::spent), now) {
+        (Some(spent), Some(now)) if spent.tab == tab_id && spent.origin == now => Ok(()),
         _ => Err(failed(CHANGED)),
     }
+}
+
+/// `Domain.name`, letters and digits.
+fn well_formed(method: &str) -> bool {
+    method.split_once('.').is_some_and(|(domain, name)| {
+        !domain.is_empty()
+            && !name.is_empty()
+            && method.chars().filter(|c| *c == '.').count() == 1
+            && method.chars().all(|c| c.is_ascii_alphanumeric() || c == '.')
+    })
 }
 
 /// Why `tied` refuses.
 pub const CHANGED: &str = "dummyPlane did not run this: the page is not the one its guard judged (it moved to another site, or was never judged). Call the tool again.";
 
-/// The origin the guard judged the tab's last call on (`browser::set_judged`): the tools check it in the page, in the
-/// same step as the act.
+/// The tool spends its call's ticket (`browser::spend_ticket`): the ticket's id, for its CDP calls, and the origin the
+/// guard judged the call on, which the tool checks in the page in the same step as it acts. Null with no ticket.
 #[tauri::command]
-pub fn browser_native_judged(tab_id: String) -> Option<String> {
-    super::judged(&tab_id)
+pub fn browser_native_ticket(tab_id: String, tool: String, call: Option<String>) -> Option<Value> {
+    super::spend_ticket(&tab_id, &tool, call.as_deref())
+        .map(|(ticket, origin)| serde_json::json!({ "ticket": ticket, "origin": origin }))
+}
+
+/// Whether a frame at `url` in the tab may be read or acted on by the tab's chat (`browser_guard::frame_allowed`).
+#[tauri::command]
+pub fn browser_native_frame_allowed(tab_id: String, url: String) -> bool {
+    super::tab_state(&tab_id).is_some_and(|state| {
+        crate::agents::browser_guard::frame_allowed(&state.thread_id, &state.profile, &url)
+    })
 }
 
 /// The tab's CDP events of these methods, from now on, on the event "browser-native-cdp".

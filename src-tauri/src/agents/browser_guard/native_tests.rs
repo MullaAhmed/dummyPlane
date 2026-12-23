@@ -4,6 +4,8 @@ use crate::browser::{TabState, mirror_tab};
 
 /// The project the other cases switch on too: the switch is one set for the whole app.
 const PROJECT: &str = "/work/proj";
+/// The project profile of the tests' tabs.
+const PROFILE: &str = "ptest";
 
 fn on() -> Option<&'static Path> {
     engine_browser_projects(vec![PROJECT.into()]);
@@ -36,6 +38,7 @@ fn tab(id: &str, thread: &str, url: &str, by_agent: bool) {
             thread_id: thread.into(),
             url: url.into(),
             opened_by_agent: by_agent,
+            profile: PROFILE.into(),
         }),
     );
 }
@@ -244,6 +247,8 @@ fn full_auto_lets_a_site_and_a_script_on_the_chats_own_tab_go_on_and_refuses_ano
     use super::full_auto::Judged;
     let folder = on();
     tab("fa-own", "t-fa", "https://example.com/a", true);
+    // The host noted example.com clean at an agent's first opening (see the Full auto rule's own test).
+    crate::browser::note_site(PROFILE, "example.com:443", true);
     tab("fa-other", "t-other", "https://example.com/b", true);
     let pre = |tool: &str, input: Value, call: &str| body("PreToolUse", tool, input, call);
     let passed = |judged: Judged| match judged {
@@ -332,13 +337,81 @@ fn the_engines_browser_tools_are_refused_while_the_built_in_one_is_on() {
     assert!(reason.contains("browser_open"), "{reason}");
 }
 
-/// The page a call is tied to: the origin of its tab when it was judged, for the tool to check before it acts.
+/// Each call has its own ticket: a second call on the same tab never moves the first's origin.
 #[test]
-fn a_call_on_a_page_is_tied_to_the_origin_it_was_judged_on() {
+fn a_second_call_on_a_tab_never_moves_the_first_calls_ticket() {
     let folder = on();
-    tab("j-tab", "j-chat", "https://example.com/a?b=1", true);
-    let _ = hook(Some("j-chat"), folder, &body("PreToolUse", "browser_evaluate", json!({ "tabId": "j-tab", "expression": "1" }), "j1"), false);
-    assert_eq!(crate::browser::judged("j-tab").as_deref(), Some("https://example.com"));
-    mirror_tab("j-tab", None);
-    crate::browser::set_judged("j-tab", None);
+    tab("r6-t", "r6-chat", "https://a.test/", true);
+    let eval = body("PreToolUse", "browser_evaluate", json!({ "tabId": "r6-t", "expression": "1" }), "r6e");
+    assert_eq!(said(hook(Some("r6-chat"), folder, &eval, false)).unwrap().0, "ask");
+    // While that question waits, the page moves itself to another site, and a snapshot there is heard.
+    tab("r6-t", "r6-chat", "https://mail.example/inbox", true);
+    let snap = body("PreToolUse", "browser_snapshot", json!({ "tabId": "r6-t" }), "r6s");
+    let _ = hook(Some("r6-chat"), folder, &snap, false);
+    // The evaluate's ticket is still a.test's: it runs nowhere else.
+    let (_, origin) = crate::browser::spend_ticket("r6-t", "browser_evaluate", Some("r6e")).unwrap();
+    assert_eq!(origin, "https://a.test");
+    let (_, origin) = crate::browser::spend_ticket("r6-t", "browser_snapshot", Some("r6s")).unwrap();
+    assert_eq!(origin, "https://mail.example");
+    mirror_tab("r6-t", None);
+}
+
+/// Under Full auto the agent's own tab is in the project's profile, with the person's sign-ins: a site goes on by
+/// itself only when the person allowed it for the project, or the host noted it clean at an agent's first opening.
+#[test]
+fn under_full_auto_an_agents_tab_goes_on_only_on_a_site_noted_clean_or_allowed_by_the_person() {
+    use super::full_auto::Judged;
+    let folder = on();
+    let passes = |judged: Judged| matches!(judged, Judged::Passed(_) | Judged::Go);
+    tab("r5-agent", "r5-chat", "https://mail.example/inbox", true);
+    let script = body("PreToolUse", "browser_evaluate", json!({ "tabId": "r5-agent", "expression": "fetch('/api/messages').then(r=>r.text())" }), "r5e");
+    let read = body("PreToolUse", "browser_snapshot", json!({ "tabId": "r5-agent" }), "r5s");
+    let click = body("PreToolUse", "browser_act", json!({ "tabId": "r5-agent", "action": "click", "ref": "e1" }), "r5c");
+    // Never noted: refused, plainly, never asked.
+    for call in [&script, &read, &click] {
+        match hook_full_auto(Some("r5-chat"), folder, call, false) {
+            Judged::Decide(said) => {
+                assert_eq!(said["hookSpecificOutput"]["permissionDecision"], "deny");
+                let reason = said["hookSpecificOutput"]["permissionDecisionReason"].as_str().unwrap();
+                assert!(reason.contains("sign-ins"), "{reason}");
+            }
+            judged => panic!("{judged:?}"),
+        }
+    }
+    // Noted not clean: refused too, and opening it again is refused.
+    crate::browser::note_site(PROFILE, "mail.example:443", false);
+    assert!(!passes(hook_full_auto(Some("r5-chat"), folder, &script, false)));
+    let open = body("PreToolUse", "browser_open", json!({ "url": "https://mail.example/inbox" }), "r5o");
+    assert!(!passes(hook_full_auto(Some("r5-chat"), folder, &open, false)));
+    // Allowed by the person for the project: it goes on.
+    crate::browser::person_allows(PROFILE, "mail.example:443");
+    assert!(passes(hook_full_auto(Some("r5-chat"), folder, &script, false)));
+    // A site noted clean goes on; one never opened is opened, for the host to note it.
+    tab("r5-clean", "r5-chat", "https://clean.example/", true);
+    crate::browser::note_site(PROFILE, "clean.example:443", true);
+    let clean = body("PreToolUse", "browser_evaluate", json!({ "tabId": "r5-clean", "expression": "1" }), "r5k");
+    assert!(passes(hook_full_auto(Some("r5-chat"), folder, &clean, false)));
+    let new = body("PreToolUse", "browser_open", json!({ "url": "https://never.example/" }), "r5n");
+    assert!(passes(hook_full_auto(Some("r5-chat"), folder, &new, false)));
+    // With Full auto off, the same call is asked, as before.
+    assert_eq!(said(hook(Some("r5-chat"), folder, &clean, false)).unwrap().0, "ask");
+    mirror_tab("r5-agent", None);
+    mirror_tab("r5-clean", None);
+}
+
+/// A frame of another site is read or acted on only when the person allowed that site, for the chat or the project.
+#[test]
+fn a_frame_of_another_site_needs_its_own_site_allowed() {
+    let folder = on();
+    tab("f-tab", "f-chat", "https://public.example/framer", true);
+    assert!(!frame_allowed("f-chat", PROFILE, "http://mail.test:47811/inbox"));
+    assert!(!frame_allowed("f-chat", PROFILE, "about:blank"));
+    // The person says yes to mail.test in this chat.
+    let open = body("PreToolUse", "browser_open", json!({ "url": "http://mail.test:47811/" }), "f1");
+    assert_eq!(said(hook(Some("f-chat"), folder, &open, false)).unwrap().0, "ask");
+    let _ = hook(Some("f-chat"), folder, &body("PostToolUse", "browser_open", json!({ "url": "http://mail.test:47811/" }), "f1"), false);
+    assert!(frame_allowed("f-chat", PROFILE, "http://mail.test:47811/inbox"));
+    // Kept for the project too.
+    assert!(crate::browser::allowed_by_person(PROFILE, "mail.test:47811"));
+    mirror_tab("f-tab", None);
 }

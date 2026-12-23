@@ -83,8 +83,10 @@ export const nativeHistory = (tabId: string, action: "back" | "forward" | "reloa
 export const nativePlace = (tabId: string, mode: ViewMode, rect?: DeviceRect) => call<void>("browser_native_place", { tabId, mode, rect });
 
 /** Give the page the keyboard (after a click into a live view). */
-/** The origin the guard judged the tab's last call on: an agent's act is tied to it. */
-export const nativeJudged = (tabId: string) => call<string | null>("browser_native_judged", { tabId });
+/** The call's own ticket from the guard (spent once): its id for the call's CDP calls, and the origin it was judged on. */
+export const nativeTicket = (tabId: string, tool: string, callId?: string) => call<{ ticket: string; origin: string } | null>("browser_native_ticket", { tabId, tool, call: callId ?? null });
+/** Whether a frame at `url` may be read or acted on by the tab's chat: its site allowed by the person. */
+export const nativeFrameAllowed = (tabId: string, url: string) => call<boolean>("browser_native_frame_allowed", { tabId, url });
 export const nativeFocus = (tabId: string) => call<void>("browser_native_focus", { tabId });
 
 /** The view's pixels as the screen has them (PrintWindow): 7-9 ms, exact. Raw bytes: width (u32 LE), height (u32 LE),
@@ -114,8 +116,9 @@ export const nativeDownload = (tabId: string, downloadId: string, allow: boolean
 
 /** One Chrome DevTools Protocol call on a tab (through CallDevToolsProtocolMethod: no debugging port). `session` for a
  * frame or worker attached with Target.setAutoAttach (flatten). For agent tools only, after their guard said yes. */
-export const nativeCdp = (tabId: string, method: string, params: object = {}, session?: string) =>
-  call<unknown>("browser_native_cdp", { tabId, method, params, session });
+/** `ticket`: the call's spent ticket (`nativeTicket`); a call that reads or acts on the page is refused without it. */
+export const nativeCdp = (tabId: string, method: string, params: object = {}, session?: string, ticket?: string) =>
+  call<unknown>("browser_native_cdp", { tabId, method, params, session, ticket });
 
 /** CDP events of a tab, from now on, on the event "browser-native-cdp": { tabId, method, params, session }. */
 export const nativeCdpSubscribe = (tabId: string, methods: string[]) => call<void>("browser_native_cdp_subscribe", { tabId, methods });

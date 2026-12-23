@@ -19,6 +19,8 @@ mod rules;
 
 use std::{
     collections::{HashMap, HashSet},
+    path::PathBuf,
+    time::{Duration, Instant},
     sync::{
         Arc, Mutex, OnceLock, RwLock,
         atomic::{AtomicBool, Ordering},
@@ -61,6 +63,8 @@ pub struct TabState {
     pub thread_id: String,
     pub url: String,
     pub opened_by_agent: bool,
+    /// The project's profile the tab is in (`rules::profile_name`): its sites' notes are kept by it.
+    pub profile: String,
 }
 
 static TABS: Mutex<Option<HashMap<String, TabState>>> = Mutex::new(None);
@@ -88,17 +92,167 @@ pub(crate) fn mirror_tab(tab_id: &str, state: Option<TabState>) {
     }
 }
 
-static JUDGED: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+/// A call's own ticket: the guard issues it when it judges a call on a tab's page (its origin then), the tool spends
+/// it once, and each act of that call is tied to it. Another call never moves it.
+#[derive(Clone, Debug)]
+struct Ticket {
+    /// The agent's call (`tool_use_id`), when the hook had it.
+    call: Option<String>,
+    tab: String,
+    tool: String,
+    origin: String,
+    at: Instant,
+}
 
-/// The origin the guard judged a tab's call on (its page's `location.origin` then): the act is tied to it, and refused
-/// on a page that changed since (`browser_native_judged`, the tools' own check).
-pub(crate) fn set_judged(tab_id: &str, origin: Option<String>) {
-    let mut judged = JUDGED.lock().unwrap_or_else(|e| e.into_inner());
-    let judged = judged.get_or_insert_with(HashMap::new);
-    match origin {
-        Some(origin) => judged.insert(tab_id.to_string(), origin),
-        None => judged.remove(tab_id),
-    };
+/// What a ticket is good for once the tool spent it: the tab and the origin of its acts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Spent {
+    pub tab: String,
+    pub origin: String,
+}
+
+/// How long an issued ticket waits for its tool (a question to the person included), and a spent one for its acts.
+const TICKET_LIFE: Duration = Duration::from_secs(30 * 60);
+const SPENT_LIFE: Duration = Duration::from_secs(10 * 60);
+const MOST_TICKETS: usize = 512;
+
+#[derive(Default)]
+struct Tickets {
+    issued: Vec<Ticket>,
+    spent: HashMap<String, (Spent, Instant)>,
+    next: u64,
+}
+
+static TICKETS: Mutex<Option<Tickets>> = Mutex::new(None);
+
+fn tickets<R>(f: impl FnOnce(&mut Tickets) -> R) -> R {
+    let mut all = TICKETS.lock().unwrap_or_else(|e| e.into_inner());
+    let all = all.get_or_insert_with(Tickets::default);
+    all.issued.retain(|t| t.at.elapsed() < TICKET_LIFE);
+    all.spent.retain(|_, (_, at)| at.elapsed() < SPENT_LIFE);
+    f(all)
+}
+
+/// The guard judged `call` (`tool` on `tab`, whose page was at `origin`): its ticket.
+pub(crate) fn issue_ticket(call: Option<&str>, tab: &str, tool: &str, origin: &str) {
+    tickets(|all| {
+        if all.issued.len() >= MOST_TICKETS {
+            all.issued.remove(0);
+        }
+        all.issued.push(Ticket {
+            call: call.map(str::to_string),
+            tab: tab.to_string(),
+            tool: tool.to_string(),
+            origin: origin.to_string(),
+            at: Instant::now(),
+        });
+    });
+}
+
+/// A call that ended, or was refused, has no ticket left.
+pub(crate) fn drop_ticket(call: &str) {
+    tickets(|all| all.issued.retain(|t| t.call.as_deref() != Some(call)));
+}
+
+/// The tool spends its call's ticket: by the call's id when the tool has it, else the oldest of that tool on that tab.
+/// Answers the spent ticket's id and its origin; none when no ticket is left for it.
+pub fn spend_ticket(tab: &str, tool: &str, call: Option<&str>) -> Option<(String, String)> {
+    tickets(|all| {
+        let at = match call {
+            Some(call) => all.issued.iter().position(|t| t.call.as_deref() == Some(call) && t.tab == tab && t.tool == tool),
+            None => all.issued.iter().position(|t| t.tab == tab && t.tool == tool),
+        }?;
+        let ticket = all.issued.remove(at);
+        all.next += 1;
+        let id = format!("k{}", all.next);
+        all.spent.insert(
+            id.clone(),
+            (
+                Spent {
+                    tab: ticket.tab,
+                    origin: ticket.origin.clone(),
+                },
+                Instant::now(),
+            ),
+        );
+        Some((id, ticket.origin))
+    })
+}
+
+/// What a spent ticket is good for.
+pub fn spent(id: &str) -> Option<Spent> {
+    tickets(|all| all.spent.get(id).map(|(spent, _)| spent.clone()))
+}
+
+/// What is known of each site of a project's profile, kept with the project across starts: whether its profile held no
+/// cookies or stored data for it when an agent first opened it (`clean`), and the sites the person allowed for it.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct ProfileSites {
+    #[serde(default)]
+    clean: HashMap<String, bool>,
+    #[serde(default)]
+    person: HashSet<String>,
+}
+
+static SITES: Mutex<Option<(Option<PathBuf>, HashMap<String, ProfileSites>)>> = Mutex::new(None);
+
+fn sites<R>(f: impl FnOnce(&mut HashMap<String, ProfileSites>) -> (R, bool)) -> R {
+    let mut all = SITES.lock().unwrap_or_else(|e| e.into_inner());
+    let (file, map) = all.get_or_insert_with(|| (None, HashMap::new()));
+    let (answer, changed) = f(map);
+    if changed && let Some(file) = file {
+        if let Ok(text) = serde_json::to_string(map) {
+            let _ = std::fs::create_dir_all(file.parent().unwrap_or(file));
+            if let Err(err) = std::fs::write(file, text) {
+                log::warn!("the browser's site notes could not be kept: {err}");
+            }
+        }
+    }
+    answer
+}
+
+/// Where the site notes are kept, read once at start.
+pub(crate) fn keep_sites_in(file: PathBuf) {
+    let read: HashMap<String, ProfileSites> = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    *SITES.lock().unwrap_or_else(|e| e.into_inner()) = Some((Some(file), read));
+}
+
+/// The host's note, at an agent's first opening of `site` in `profile`: whether the profile held nothing for it then.
+/// The first note stays.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn note_site(profile: &str, site: &str, clean: bool) {
+    sites(|map| {
+        let notes = map.entry(profile.to_string()).or_default();
+        if notes.clean.contains_key(site) {
+            return ((), false);
+        }
+        notes.clean.insert(site.to_string(), clean);
+        ((), true)
+    });
+}
+
+/// Whether a site was noted clean in a profile; none when never noted.
+pub fn site_noted(profile: &str, site: &str) -> Option<bool> {
+    sites(|map| (map.get(profile).and_then(|notes| notes.clean.get(site).copied()), false))
+}
+
+/// The person said yes to a site in a project: kept with the project.
+pub(crate) fn person_allows(profile: &str, site: &str) {
+    sites(|map| (map.entry(profile.to_string()).or_default().person.insert(site.to_string()), true));
+}
+
+/// Whether the person allowed a site in a project before.
+pub fn allowed_by_person(profile: &str, site: &str) -> bool {
+    sites(|map| (map.get(profile).is_some_and(|notes| notes.person.contains(site)), false))
+}
+
+/// The project profile of a chat's tabs, from one of them.
+pub fn profile_of_thread(thread: &str) -> Option<String> {
+    let tabs = TABS.lock().unwrap_or_else(|e| e.into_inner());
+    tabs.as_ref()?.values().find(|tab| tab.thread_id == thread).map(|tab| tab.profile.clone())
 }
 
 /// A page's `location.origin`; none for one that has none (`about:blank`, `data:`).
@@ -109,10 +263,6 @@ pub(crate) fn origin_of(url: &str) -> Option<String> {
         .filter(|origin| origin != "null")
 }
 
-/// What `set_judged` keeps of a tab.
-pub fn judged(tab_id: &str) -> Option<String> {
-    JUDGED.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(tab_id).cloned()
-}
 
 static NATIVE_ON: AtomicBool = AtomicBool::new(false);
 
@@ -128,6 +278,10 @@ pub(crate) fn set_native_on(on: bool) {
 /// At startup, once the database is managed: reads the setting, for `native_on`.
 pub fn init(app: &tauri::AppHandle) {
     set_native_on(cfg!(windows) && commands::setting_now(app));
+    use tauri::Manager;
+    if let Ok(dir) = app.path().app_local_data_dir() {
+        keep_sites_in(dir.join("browser").join("sites.json"));
+    }
 }
 
 #[cfg(test)]
@@ -141,6 +295,7 @@ mod tests {
             thread_id: "chat".into(),
             url: "https://a.b/".into(),
             opened_by_agent: true,
+            profile: "p0".into(),
         };
         mirror_tab("t-mirror", Some(state.clone()));
         assert_eq!(tab_state("t-mirror"), Some(state));
@@ -167,22 +322,47 @@ mod tests {
         assert!(!ports.contains(&41001));
     }
     #[test]
-    fn a_call_on_a_page_runs_only_on_the_origin_its_guard_judged() {
-        let state = |url: &str| TabState { thread_id: "t".into(), url: url.into(), opened_by_agent: true };
-        mirror_tab("t-tied", Some(state("https://example.com/a")));
-        // Never judged: refused.
-        assert!(commands::tied("t-tied", "Runtime.evaluate").is_err());
-        // Setting a tab up needs no judging.
-        assert!(commands::tied("t-tied", "Page.enable").is_ok());
-        set_judged("t-tied", Some("https://example.com".into()));
-        for method in ["Runtime.evaluate", "Input.dispatchMouseEvent", "Accessibility.getFullAXTree", "Page.captureScreenshot"] {
-            assert!(commands::tied("t-tied", method).is_ok(), "{method}");
-        }
-        // The page moved to another site since: refused.
-        mirror_tab("t-tied", Some(state("https://mail.example/inbox")));
-        assert!(commands::tied("t-tied", "Runtime.evaluate").is_err());
-        assert!(commands::tied("t-tied", "Input.insertText").is_err());
-        mirror_tab("t-tied", None);
-        set_judged("t-tied", None);
+    #[test]
+    fn a_call_spends_its_own_ticket_and_acts_only_on_the_origin_it_was_judged_on() {
+        static RUN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let run = RUN.fetch_add(1, Ordering::SeqCst);
+        let (tk, other, c1, c2) = (format!("t-tk{run}"), format!("t-other{run}"), format!("call-1-{run}"), format!("call-2-{run}"));
+        let state = |url: &str| TabState { thread_id: "t".into(), url: url.into(), opened_by_agent: true, profile: "p0".into() };
+        mirror_tab(&tk, Some(state("https://a.test/x")));
+        // No ticket: refused. Setting a tab up needs none. A malformed method is refused.
+        assert!(commands::tied(&tk, "Runtime.evaluate", None).is_err());
+        assert!(commands::tied(&tk, "Page.enable", None).is_ok());
+        assert!(commands::tied(&tk, "", None).is_err());
+        assert!(commands::tied(&tk, "Runtime..evaluate", None).is_err());
+        // Two calls judged on the same tab: the first on a.test, then the page moves and the second is judged on b.test.
+        issue_ticket(Some(c1.as_str()), &tk, "browser_evaluate", "https://a.test");
+        mirror_tab(&tk, Some(state("https://b.test/y")));
+        issue_ticket(Some(c2.as_str()), &tk, "browser_snapshot", "https://b.test");
+        // The first spends its own ticket: a.test, which the page is no longer on.
+        let (first, origin) = spend_ticket(&tk, "browser_evaluate", Some(c1.as_str())).unwrap();
+        assert_eq!(origin, "https://a.test");
+        assert!(commands::tied(&tk, "Runtime.evaluate", Some(&first)).is_err());
+        // A ticket is spent once, and a ticket of one call is never another's.
+        assert!(spend_ticket(&tk, "browser_evaluate", Some(c1.as_str())).is_none());
+        assert!(spend_ticket(&tk, "browser_evaluate", Some(c2.as_str())).is_none());
+        let (second, _) = spend_ticket(&tk, "browser_snapshot", Some(c2.as_str())).unwrap();
+        assert!(commands::tied(&tk, "Accessibility.getFullAXTree", Some(&second)).is_ok());
+        // Another tab with this ticket: refused.
+        mirror_tab(&other, Some(state("https://b.test/y")));
+        assert!(commands::tied(&other, "Accessibility.getFullAXTree", Some(&second)).is_err());
+        mirror_tab(&tk, None);
+        mirror_tab(&other, None);
+    }
+
+    #[test]
+    fn the_sites_of_a_project_are_noted_once_and_the_persons_yes_is_kept() {
+        assert_eq!(site_noted("p-notes", "a.test:443"), None);
+        note_site("p-notes", "a.test:443", true);
+        note_site("p-notes", "a.test:443", false);
+        assert_eq!(site_noted("p-notes", "a.test:443"), Some(true), "the first note stays");
+        assert!(!allowed_by_person("p-notes", "mail.test:443"));
+        person_allows("p-notes", "mail.test:443");
+        assert!(allowed_by_person("p-notes", "mail.test:443"));
+        assert!(!allowed_by_person("p-other", "mail.test:443"));
     }
 }

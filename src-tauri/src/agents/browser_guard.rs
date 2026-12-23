@@ -275,6 +275,13 @@ pub fn hook_full_auto(id: Option<&str>, folder: Option<&Path>, json: &Value, cut
         None | Some(Verdict::Run) => Judged::Go,
         Some(Verdict::Refuse(why)) => Judged::Decide(full_auto::deny(why)),
         Some(Verdict::Ask {
+            own: true,
+            allows: Some((_, ref site)),
+            ..
+        }) if is_native(json) && !own_site_goes_on(id, tool_of(json), input, site) => Judged::Decide(full_auto::deny(&format!(
+            "In dummyPlane, Full auto did not let this go on: {site} may hold the person's sign-ins in this project's browser (it held cookies or stored data when an agent first opened it, or was never checked), and the person has not allowed it for this project. Do not retry it or go round it: do the rest, and say what you left out for the person."
+        ))),
+        Some(Verdict::Ask {
             sentence,
             own: true,
             ..
@@ -292,6 +299,43 @@ pub fn hook_full_auto(id: Option<&str>, folder: Option<&Path>, json: &Value, cut
         Some(Verdict::Ask { sentence, .. }) => Judged::Decide(full_auto::deny(&format!(
             "In dummyPlane, this browser call was refused: {sentence} Full auto lets the agent's own browser go on, never a profile of the user's, a tab dummyPlane cannot place or a call it cannot read. Do not retry it or go round it: work in your own browser, or do the rest and say what you left out."
         ))),
+    }
+}
+
+/// Whether a frame of another site than its tab's page may be read or acted on by a chat's agent: only a site the
+/// person allowed, for this chat or for the project. The tool leaves out, and says so, a frame of any other site.
+pub fn frame_allowed(thread: &str, profile: &str, page: &str) -> bool {
+    let Some(site) = page_of(page) else {
+        return false;
+    };
+    if crate::browser::allowed_by_person(profile, &site) {
+        return true;
+    }
+    lock(&CHATS)
+        .get(thread)
+        .is_some_and(|chat| chat.allowed.iter().any(|(_, allowed)| *allowed == site))
+}
+
+/// Under Full auto, whether a built-in browser's call on the agent's own tab goes on by itself on `site`: the tabs are in
+/// the project's profile, with the person's sign-ins. Only a site the person allowed for the project before, or one the
+/// profile held nothing for when an agent first opened it (the host's note), goes on. Opening a site the host has not
+/// noted yet goes on: the host notes it then, before its answer arrives. Anything else, unknown included, is refused.
+fn own_site_goes_on(thread: Option<&str>, tool: &str, input: &Value, site: &str) -> bool {
+    let profile = input["tabId"]
+        .as_str()
+        .and_then(crate::browser::tab_state)
+        .map(|state| state.profile)
+        .or_else(|| thread.and_then(crate::browser::profile_of_thread));
+    let Some(profile) = profile else {
+        return matches!(tool, "open");
+    };
+    if crate::browser::allowed_by_person(&profile, site) {
+        return true;
+    }
+    match (tool, crate::browser::site_noted(&profile, site)) {
+        (_, Some(clean)) => clean,
+        ("open" | "navigate", None) => true,
+        _ => false,
     }
 }
 
@@ -429,7 +473,19 @@ fn native_judged(
     let call = json["tool_use_id"].as_str();
     match json["hook_event_name"].as_str() {
         Some("PostToolUse") => {
+            if let Some(call) = call {
+                crate::browser::drop_ticket(call);
+            }
             if let Some(allows) = call.and_then(|call| chat.asked.remove(call)) {
+                // The person's yes: for this chat, and for the project, kept with it.
+                let profile = input["tabId"]
+                    .as_str()
+                    .and_then(crate::browser::tab_state)
+                    .map(|state| state.profile)
+                    .or_else(|| thread.and_then(crate::browser::profile_of_thread));
+                if let Some(profile) = profile {
+                    crate::browser::person_allows(&profile, &allows.1);
+                }
                 chat.allowed.insert(allows);
             }
             None
@@ -437,6 +493,7 @@ fn native_judged(
         Some("PostToolUseFailure") => {
             if let Some(call) = call {
                 chat.asked.remove(call);
+                crate::browser::drop_ticket(call);
             }
             None
         }
@@ -465,12 +522,13 @@ fn native_judged(
                 },
                 verdict => verdict,
             };
-            // The act is tied to the page judged now: one that changed before it runs is refused by the tool.
+            // The call's own ticket: its acts are tied to the page judged now, and another call never moves it.
             if !matches!(verdict, Verdict::Refuse(_))
                 && !moves_tab(tool)
                 && let Some(id) = input["tabId"].as_str()
+                && let Some(origin) = crate::browser::tab_state(id).and_then(|state| origin_of(&state.url))
             {
-                crate::browser::set_judged(id, crate::browser::tab_state(id).and_then(|state| origin_of(&state.url)));
+                crate::browser::issue_ticket(call, id, name_of(json), &origin);
             }
             if let (
                 Verdict::Ask {
@@ -908,7 +966,7 @@ fn site_in(url: &Url) -> Option<String> {
 }
 
 /// The site of a page the engine says a tab is on.
-fn page_of(url: &str) -> Option<String> {
+pub(crate) fn page_of(url: &str) -> Option<String> {
     let url = Url::parse(url).ok()?;
     matches!(url.scheme(), "http" | "https")
         .then(|| site_in(&url))

@@ -7,7 +7,8 @@ import {
   nativeClose,
   nativeDialog,
   nativeHistory,
-  nativeJudged,
+  nativeFrameAllowed,
+  nativeTicket,
   nativeNavigate,
   nativeOpen,
   nativePlace,
@@ -101,6 +102,8 @@ interface TabState {
   downloadAt?: number;
   /** Calls waiting on the page, told when a dialog opens. */
   waiters: Set<() => void>;
+  /** Each frame the last snapshot read (its site allowed), by its session: its document's mark then. */
+  frameMarks: Map<string, string>;
   ready?: Promise<void>;
 }
 
@@ -109,7 +112,7 @@ const tabs = new Map<string, TabState>();
 function stateOf(tabId: string): TabState {
   let state = tabs.get(tabId);
   if (!state) {
-    state = { frames: new Map(), refs: new Map(), waiters: new Set() };
+    state = { frames: new Map(), refs: new Map(), waiters: new Set(), frameMarks: new Map() };
     tabs.set(tabId, state);
   }
   return state;
@@ -186,19 +189,44 @@ class Changed extends Error {}
  * by the host before any of its scripts) in one step. Answers the mark, for the act to check in the same step as it
  * acts (`still`, and the wrapped script of `evaluate`).
  */
-async function approved(tabId: string): Promise<string> {
-  const origin = await nativeJudged(tabId);
-  if (!origin) throw new Changed();
-  const read = await cdp<RuntimeResult>(tabId, "Runtime.evaluate", { expression: "({o:location.origin,d:window.__dpDoc})", returnByValue: true });
+async function approved(on: On, tool: string, call: string | undefined): Promise<string> {
+  // The call's own ticket, spent once: another call on the tab never moves it.
+  const ticket = await nativeTicket(on.tabId, tool, call);
+  if (!ticket) throw new Changed();
+  on.ticket = ticket.ticket;
+  on.origin = ticket.origin;
+  const read = await cdp<RuntimeResult>(on, "Runtime.evaluate", { expression: READ_DOC, returnByValue: true });
   const page = read?.result?.value as { o?: unknown; d?: unknown } | undefined;
-  if (!page || page.o !== origin || typeof page.d !== "string" || page.d === "") throw new Changed();
+  if (!page || page.o !== ticket.origin || typeof page.d !== "string" || page.d === "") throw new Changed();
   return page.d;
 }
 
-/** The document is still the one judged: else nothing is done. */
-async function still(tabId: string, mark: string): Promise<void> {
-  const read = await cdp<RuntimeResult>(tabId, "Runtime.evaluate", { expression: `window.__dpDoc===${JSON.stringify(mark)}`, returnByValue: true });
+const READ_DOC = "({o:location.origin,d:window.__dpDoc})";
+
+/** The document (of the top page, or of a frame's session) is still the one judged: else nothing is done. */
+async function still(on: On, mark: string, session?: string): Promise<void> {
+  const read = await cdp<RuntimeResult>(on, "Runtime.evaluate", { expression: `window.__dpDoc===${JSON.stringify(mark)}`, returnByValue: true }, session);
   if (read?.result?.value !== true) throw new Changed();
+}
+
+/**
+ * A frame of the tab, as a call may use it: its own document's mark, when its page is of the top page's origin or of a
+ * site the person allowed (`browser_native_frame_allowed`); none for any other, which is left out.
+ */
+async function frameMark(on: On, origin: string, session: string): Promise<string | undefined> {
+  const read = await cdp<RuntimeResult>(on, "Runtime.evaluate", { expression: READ_DOC, returnByValue: true }, session).catch(() => undefined);
+  const page = read?.result?.value as { o?: unknown; d?: unknown } | undefined;
+  if (!page || typeof page.o !== "string" || typeof page.d !== "string" || page.d === "") return undefined;
+  if (page.o !== origin && !(await nativeFrameAllowed(on.tabId, page.o))) return undefined;
+  return page.d;
+}
+
+/** A call's hold on its tab: the tab, and the ticket its CDP calls are tied to once spent. */
+interface On {
+  tabId: string;
+  ticket?: string;
+  /** The origin its ticket was judged on. */
+  origin?: string;
 }
 
 /** An agent's script, run only in the document judged: the check and the script are one step of the page's. */
@@ -219,7 +247,8 @@ const errorText = (error: unknown): string =>
  * input event or script that opened it does not return until it is answered. Ends as `Blocked` when a dialog opens
  * meanwhile, or after `ms`.
  */
-function cdp<T = unknown>(tabId: string, method: string, params: object = {}, session?: string, ms = pace.call): Promise<T> {
+function cdp<T = unknown>(on: On, method: string, params: object = {}, session?: string, ms = pace.call): Promise<T> {
+  const { tabId, ticket } = on;
   const state = stateOf(tabId);
   return new Promise<T>((resolve, reject) => {
     let over = false;
@@ -239,7 +268,7 @@ function cdp<T = unknown>(tabId: string, method: string, params: object = {}, se
       reject(new Blocked(state.dialog ? "dialog" : "timeout", ms));
     }, ms);
     state.waiters.add(onDialog);
-    Promise.resolve(nativeCdp(tabId, method, params, session)).then(
+    Promise.resolve(nativeCdp(tabId, method, params, session, ticket)).then(
       (value) => {
         if (over) return;
         end();
@@ -433,7 +462,9 @@ function specs() {
 // ---- Dispatch --------------------------------------------------------------------------------------------------
 
 /** One call of a browser tool by the chat of `nodeId`; every failure is an answer the agent can read. */
-export async function browserTool(nodeId: string, name: string, args: Record<string, unknown>): Promise<BrowserResult | undefined> {
+/** `call`: the agent's call id (Claude Code's `_meta["claudecode/toolUseId"]`), when its client sends it: the guard's
+ * ticket for this very call is spent. */
+export async function browserTool(nodeId: string, name: string, args: Record<string, unknown>, call?: string): Promise<BrowserResult | undefined> {
   if (!BROWSER_TOOLS.has(name)) return undefined;
   try {
     switch (name) {
@@ -444,15 +475,15 @@ export async function browserTool(nodeId: string, name: string, args: Record<str
       case "browser_navigate":
         return await navigate(nodeId, args);
       case "browser_snapshot":
-        return await snapshot(nodeId, args);
+        return await snapshot(nodeId, args, call);
       case "browser_act":
-        return await act(nodeId, args);
+        return await act(nodeId, args, call);
       case "browser_evaluate":
-        return await evaluate(nodeId, args);
+        return await evaluate(nodeId, args, call);
       case "browser_wait_for":
-        return await waitFor(nodeId, args);
+        return await waitFor(nodeId, args, call);
       case "browser_screenshot":
-        return await screenshot(nodeId, args);
+        return await screenshot(nodeId, args, call);
       case "browser_dialog":
         return await dialog(nodeId, args);
       case "browser_close":
@@ -551,16 +582,17 @@ async function resize(nodeId: string, args: Record<string, unknown>): Promise<Br
   if (height === undefined) return refused(m.notNumber("height"));
   const w = Math.min(4000, Math.max(100, Math.round(width)));
   const h = Math.min(4000, Math.max(100, Math.round(height)));
+  const on: On = { tabId: own.tab.tabId };
   const state = await drive(own.tab);
   const blocked = dialogOpen(state);
   if (blocked) return blocked;
-  await cdp(own.tab.tabId, "Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 0, mobile: false });
+  await cdp(on, "Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 0, mobile: false });
   return said(m.resized(w, h));
 }
 
 // ---- Reading ---------------------------------------------------------------------------------------------------
 
-async function snapshot(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+async function snapshot(nodeId: string, args: Record<string, unknown>, call?: string): Promise<BrowserResult> {
   const m = t();
   const own = await ownTab(nodeId, args);
   if (isResult(own)) return own;
@@ -568,14 +600,25 @@ async function snapshot(nodeId: string, args: Record<string, unknown>): Promise<
   const state = await drive(tab);
   const blocked = dialogOpen(state);
   if (blocked) return blocked;
-  const mark = await approved(tab.tabId);
-  const top = await cdp<{ nodes?: AxNode[] }>(tab.tabId, "Accessibility.getFullAXTree");
+  const on: On = { tabId: tab.tabId };
+  const mark = await approved(on, "browser_snapshot", call);
+  const top = await cdp<{ nodes?: AxNode[] }>(on, "Accessibility.getFullAXTree");
   if (!top?.nodes?.length) return said(`${m.snapshotHead(tab.url, tab.title)}\n${m.snapshotEmpty}`);
   const frames: FrameTree[] = [];
+  // A frame of another site is read only when the person allowed that site; each is tied to its own document.
+  state.frameMarks.clear();
+  let leftOut = 0;
   for (const frame of [...state.frames.values()]) {
     try {
-      const tree = await cdp<{ nodes?: AxNode[] }>(tab.tabId, "Accessibility.getFullAXTree", {}, frame.session);
-      const owner = await cdp<{ backendNodeId?: number }>(tab.tabId, "DOM.getFrameOwner", { frameId: frame.targetId }, frame.parent).catch((error: unknown) => {
+      const frameDoc = await frameMark(on, on.origin ?? "", frame.session);
+      if (!frameDoc) {
+        leftOut += 1;
+        continue;
+      }
+      const tree = await cdp<{ nodes?: AxNode[] }>(on, "Accessibility.getFullAXTree", {}, frame.session);
+      await still(on, frameDoc, frame.session);
+      state.frameMarks.set(frame.session, frameDoc);
+      const owner = await cdp<{ backendNodeId?: number }>(on, "DOM.getFrameOwner", { frameId: frame.targetId }, frame.parent).catch((error: unknown) => {
         soft(error);
         return undefined;
       });
@@ -586,15 +629,16 @@ async function snapshot(nodeId: string, args: Record<string, unknown>): Promise<
     }
   }
   // What was read is of the judged document only: a page that changed meanwhile gives nothing.
-  await still(tab.tabId, mark);
+  await still(on, mark);
   const out = renderSnapshot(top.nodes, frames);
   state.refs = out.refs;
-  return said(`${m.snapshotHead(tab.url, tab.title)}\n${out.text}`);
+  const note = leftOut > 0 ? `\n${m.framesLeftOut(leftOut)}` : "";
+  return said(`${m.snapshotHead(tab.url, tab.title)}\n${out.text}${note}`);
 }
 
 const MAX_VALUE_CHARS = 20_000;
 
-async function evaluate(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+async function evaluate(nodeId: string, args: Record<string, unknown>, call?: string): Promise<BrowserResult> {
   const m = t();
   const own = await ownTab(nodeId, args);
   if (isResult(own)) return own;
@@ -603,8 +647,9 @@ async function evaluate(nodeId: string, args: Record<string, unknown>): Promise<
   const state = await drive(own.tab);
   const blocked = dialogOpen(state);
   if (blocked) return blocked;
-  const mark = await approved(own.tab.tabId);
-  const result = await cdp<RuntimeResult>(own.tab.tabId, "Runtime.evaluate", { expression: tiedScript(mark, expression), returnByValue: true, awaitPromise: true }, undefined, pace.evaluate);
+  const on: On = { tabId: own.tab.tabId };
+  const mark = await approved(on, "browser_evaluate", call);
+  const result = await cdp<RuntimeResult>(on, "Runtime.evaluate", { expression: tiedScript(mark, expression), returnByValue: true, awaitPromise: true }, undefined, pace.evaluate);
   if (result?.exceptionDetails) return refused(m.evalFailed(exceptionText(result.exceptionDetails)));
   return withDialog(own.tab.tabId, valueText(result?.result));
 }
@@ -624,7 +669,7 @@ function valueText(result: RuntimeResult["result"]): string {
   return text.length > MAX_VALUE_CHARS ? `${text.slice(0, MAX_VALUE_CHARS)}\n… ${text.length - MAX_VALUE_CHARS} more characters cut.` : text;
 }
 
-async function waitFor(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+async function waitFor(nodeId: string, args: Record<string, unknown>, call?: string): Promise<BrowserResult> {
   const m = t();
   const own = await ownTab(nodeId, args);
   if (isResult(own)) return own;
@@ -639,12 +684,13 @@ async function waitFor(nodeId: string, args: Record<string, unknown>): Promise<B
     text ? `(document.body && document.body.innerText.includes(${JSON.stringify(text)}))` : "",
     selector ? `!!document.querySelector(${JSON.stringify(selector)})` : "",
   ].filter(Boolean);
-  const mark = await approved(own.tab.tabId);
+  const on: On = { tabId: own.tab.tabId };
+  const mark = await approved(on, "browser_wait_for", call);
   const expression = `(window.__dpDoc===${JSON.stringify(mark)}||(()=>{throw new Error("dp-page-changed")})())&&(${checks.length > 0 ? checks.join(" && ") : `document.readyState === "complete"`})`;
   const what = [text ? `text "${text}"` : "", selector ? `selector ${selector}` : ""].filter(Boolean).join(" and ");
   const started = Date.now();
   for (;;) {
-    const result = await cdp<RuntimeResult>(own.tab.tabId, "Runtime.evaluate", { expression, returnByValue: true });
+    const result = await cdp<RuntimeResult>(on, "Runtime.evaluate", { expression, returnByValue: true });
     if (result?.exceptionDetails) {
       if (exceptionText(result.exceptionDetails).includes("dp-page-changed")) throw new Changed();
       return refused(m.evalSelector(exceptionText(result.exceptionDetails)));
@@ -656,7 +702,7 @@ async function waitFor(nodeId: string, args: Record<string, unknown>): Promise<B
   }
 }
 
-async function screenshot(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+async function screenshot(nodeId: string, args: Record<string, unknown>, call?: string): Promise<BrowserResult> {
   const own = await ownTab(nodeId, args);
   if (isResult(own)) return own;
   const { tab } = own;
@@ -665,9 +711,10 @@ async function screenshot(nodeId: string, args: Record<string, unknown>): Promis
   try {
     const blocked = dialogOpen(state);
     if (blocked) return blocked;
-    const mark = await approved(tab.tabId);
-    const shot = await cdp<{ data?: string }>(tab.tabId, "Page.captureScreenshot", { format: "png" });
-    await still(tab.tabId, mark);
+    const on: On = { tabId: tab.tabId };
+    const mark = await approved(on, "browser_screenshot", call);
+    const shot = await cdp<{ data?: string }>(on, "Page.captureScreenshot", { format: "png" });
+    await still(on, mark);
     if (!shot?.data) return refused(t().failed("no picture"));
     return {
       content: [
@@ -700,10 +747,10 @@ async function dialog(nodeId: string, args: Record<string, unknown>): Promise<Br
 const ACTIONS = new Set(["click", "type", "press", "scroll", "select", "hover"]);
 
 /** The box a ref's element has on the page: the middle of its content, in its own frame's viewport. */
-async function boxOf(tabId: string, target: RefTarget): Promise<{ x: number; y: number }> {
+async function boxOf(on: On, target: RefTarget): Promise<{ x: number; y: number }> {
   const { session, backendNodeId } = target;
-  await cdp(tabId, "DOM.scrollIntoViewIfNeeded", { backendNodeId }, session).catch(soft);
-  const model = await cdp<{ model?: { content?: number[] } }>(tabId, "DOM.getBoxModel", { backendNodeId }, session).catch((error: unknown) => {
+  await cdp(on, "DOM.scrollIntoViewIfNeeded", { backendNodeId }, session).catch(soft);
+  const model = await cdp<{ model?: { content?: number[] } }>(on, "DOM.getBoxModel", { backendNodeId }, session).catch((error: unknown) => {
     soft(error);
     throw new Problem(/find node|No node|not found/i.test(errorText(error)) ? "gone" : "hidden");
   });
@@ -713,18 +760,18 @@ async function boxOf(tabId: string, target: RefTarget): Promise<{ x: number; y: 
 }
 
 /** Where a frame's viewport starts on the top page: its <iframe> element's content box in its parent, and the parent's own offset. */
-async function offsetOf(tabId: string, state: TabState, session: string | undefined): Promise<{ x: number; y: number }> {
+async function offsetOf(on: On, state: TabState, session: string | undefined): Promise<{ x: number; y: number }> {
   if (!session) return { x: 0, y: 0 };
   const frame = state.frames.get(session);
   if (!frame) throw new Problem("gone");
-  const owner = await cdp<{ backendNodeId?: number }>(tabId, "DOM.getFrameOwner", { frameId: frame.targetId }, frame.parent).catch((error: unknown) => {
+  const owner = await cdp<{ backendNodeId?: number }>(on, "DOM.getFrameOwner", { frameId: frame.targetId }, frame.parent).catch((error: unknown) => {
     soft(error);
     throw new Problem("gone");
   });
   if (owner?.backendNodeId === undefined) throw new Problem("gone");
-  await cdp(tabId, "DOM.scrollIntoViewIfNeeded", { backendNodeId: owner.backendNodeId }, frame.parent).catch(soft);
-  const above = await offsetOf(tabId, state, frame.parent);
-  const model = await cdp<{ model?: { content?: number[] } }>(tabId, "DOM.getBoxModel", { backendNodeId: owner.backendNodeId }, frame.parent).catch((error: unknown) => {
+  await cdp(on, "DOM.scrollIntoViewIfNeeded", { backendNodeId: owner.backendNodeId }, frame.parent).catch(soft);
+  const above = await offsetOf(on, state, frame.parent);
+  const model = await cdp<{ model?: { content?: number[] } }>(on, "DOM.getBoxModel", { backendNodeId: owner.backendNodeId }, frame.parent).catch((error: unknown) => {
     soft(error);
     throw new Problem("hidden");
   });
@@ -734,13 +781,13 @@ async function offsetOf(tabId: string, state: TabState, session: string | undefi
 }
 
 /** A ref's middle, on the top page: a click is dispatched there, at the top level. */
-async function pointOf(tabId: string, state: TabState, target: RefTarget): Promise<{ x: number; y: number }> {
-  const inFrame = await boxOf(tabId, target);
-  const offset = await offsetOf(tabId, state, target.session);
+async function pointOf(on: On, state: TabState, target: RefTarget): Promise<{ x: number; y: number }> {
+  const inFrame = await boxOf(on, target);
+  const offset = await offsetOf(on, state, target.session);
   return { x: Math.round((inFrame.x + offset.x) * 10) / 10, y: Math.round((inFrame.y + offset.y) * 10) / 10 };
 }
 
-const mouse = (tabId: string, params: object) => cdp(tabId, "Input.dispatchMouseEvent", params, undefined, pace.input);
+const mouse = (on: On, params: object) => cdp(on, "Input.dispatchMouseEvent", params, undefined, pace.input);
 
 // Windows virtual-key codes of the keys with a name.
 const NAMED_KEYS: Record<string, { key: string; code: string; vk: number; text?: string }> = {
@@ -815,10 +862,10 @@ export function parseKey(spec: string): KeyPress | undefined {
   return press;
 }
 
-async function pressKey(tabId: string, press: KeyPress, session: string | undefined) {
+async function pressKey(on: On, press: KeyPress, session: string | undefined) {
   const base = { key: press.key, code: press.code, windowsVirtualKeyCode: press.vk, nativeVirtualKeyCode: press.vk, modifiers: press.modifiers };
-  await cdp(tabId, "Input.dispatchKeyEvent", { ...base, type: press.text ? "keyDown" : "rawKeyDown", ...(press.text ? { text: press.text, unmodifiedText: press.text } : {}), ...(press.commands ? { commands: press.commands } : {}) }, session, pace.input);
-  await cdp(tabId, "Input.dispatchKeyEvent", { ...base, type: "keyUp" }, session, pace.input);
+  await cdp(on, "Input.dispatchKeyEvent", { ...base, type: press.text ? "keyDown" : "rawKeyDown", ...(press.text ? { text: press.text, unmodifiedText: press.text } : {}), ...(press.commands ? { commands: press.commands } : {}) }, session, pace.input);
+  await cdp(on, "Input.dispatchKeyEvent", { ...base, type: "keyUp" }, session, pace.input);
 }
 
 /** In the element's own page: the option of a <select> whose label or value is `wanted`. */
@@ -837,7 +884,7 @@ const SELECT_IN_PAGE = `function (wanted) {
   return { ok: true, chosen: options[found].label || options[found].text };
 }`;
 
-async function act(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+async function act(nodeId: string, args: Record<string, unknown>, call?: string): Promise<BrowserResult> {
   const m = t();
   const own = await ownTab(nodeId, args);
   if (isResult(own)) return own;
@@ -848,6 +895,7 @@ async function act(nodeId: string, args: Record<string, unknown>): Promise<Brows
   const blocked = dialogOpen(state);
   if (blocked) return blocked;
   const tabId = tab.tabId;
+  const on: On = { tabId };
 
   const refName = textArg(args.ref)?.trim().toLowerCase();
   const x = numberArg(args.x);
@@ -859,12 +907,22 @@ async function act(nodeId: string, args: Record<string, unknown>): Promise<Brows
   } else if ((x === undefined) !== (y === undefined)) return refused(m.needTarget(action));
   const label = target?.label ?? (x !== undefined && y !== undefined ? `${x},${y}` : "");
   const named = target ? `${refName} ${target.label}` : label;
-  const mark = await approved(tabId);
+  const mark = await approved(on, "browser_act", call);
+  // A ref in a frame: that frame's own site must be allowed, and its document the one the snapshot read.
+  const frameDoc = target?.session ? state.frameMarks.get(target.session) : undefined;
+  if (target?.session) {
+    if (!frameDoc || (await frameMark(on, on.origin ?? "", target.session)) !== frameDoc) return refused(m.frameNotAllowed);
+  }
+  /** Right before an input: the top document, and the frame's, are still the ones judged. */
+  const ready = async () => {
+    await still(on, mark);
+    if (target?.session && frameDoc) await still(on, frameDoc, target.session);
+  };
 
   try {
     // Where the pointer goes: the ref's middle on the top page, or the spot given.
     const pointer = async (): Promise<{ x: number; y: number } | undefined> => {
-      if (target) return pointOf(tabId, state, target);
+      if (target) return pointOf(on, state, target);
       return x !== undefined && y !== undefined ? { x, y } : undefined;
     };
     switch (action) {
@@ -872,19 +930,19 @@ async function act(nodeId: string, args: Record<string, unknown>): Promise<Brows
       case "hover": {
         const at = await pointer();
         if (!at) return refused(m.needTarget(action));
-        await still(tabId, mark);
-        await mouse(tabId, { type: "mouseMoved", x: at.x, y: at.y });
+        await ready();
+        await mouse(on, { type: "mouseMoved", x: at.x, y: at.y });
         if (action === "hover") return withDialog(tabId, m.did.hover(named, at.x, at.y));
-        await mouse(tabId, { type: "mousePressed", x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
-        await mouse(tabId, { type: "mouseReleased", x: at.x, y: at.y, button: "left", buttons: 0, clickCount: 1 });
+        await mouse(on, { type: "mousePressed", x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
+        await mouse(on, { type: "mouseReleased", x: at.x, y: at.y, button: "left", buttons: 0, clickCount: 1 });
         return afterInput(tabId, m.did.click(named, at.x, at.y));
       }
       case "type": {
         const text = textArg(args.text);
         if (text === undefined || text === "") return refused(m.needText("type"));
-        if (target) await focus(tabId, state, target);
-        await still(tabId, mark);
-        await cdp(tabId, "Input.insertText", { text }, target?.session, pace.input);
+        if (target) await focus(on, state, target);
+        await ready();
+        await cdp(on, "Input.insertText", { text }, target?.session, pace.input);
         return withDialog(tabId, m.did.type(named, [...text].length));
       }
       case "press": {
@@ -892,20 +950,20 @@ async function act(nodeId: string, args: Record<string, unknown>): Promise<Brows
         if (!spec?.trim()) return refused(m.needKey);
         const press = parseKey(spec);
         if (!press) return refused(m.badKey(spec));
-        if (target) await focus(tabId, state, target);
-        await still(tabId, mark);
-        await pressKey(tabId, press, target?.session);
+        if (target) await focus(on, state, target);
+        await ready();
+        await pressKey(on, press, target?.session);
         return afterInput(tabId, m.did.press(spec.trim(), named));
       }
       case "scroll": {
         const deltaY = numberArg(args.deltaY) ?? 400;
         let at = await pointer();
         if (!at) {
-          const metrics = await cdp<{ cssVisualViewport?: { clientWidth?: number; clientHeight?: number } }>(tabId, "Page.getLayoutMetrics");
+          const metrics = await cdp<{ cssVisualViewport?: { clientWidth?: number; clientHeight?: number } }>(on, "Page.getLayoutMetrics");
           at = { x: Math.round((metrics?.cssVisualViewport?.clientWidth ?? 200) / 2), y: Math.round((metrics?.cssVisualViewport?.clientHeight ?? 200) / 2) };
         }
-        await still(tabId, mark);
-        await mouse(tabId, { type: "mouseWheel", x: at.x, y: at.y, deltaX: 0, deltaY });
+        await ready();
+        await mouse(on, { type: "mouseWheel", x: at.x, y: at.y, deltaX: 0, deltaY });
         return withDialog(tabId, m.did.scroll(deltaY, named));
       }
       default: {
@@ -913,15 +971,15 @@ async function act(nodeId: string, args: Record<string, unknown>): Promise<Brows
         const text = textArg(args.text);
         if (!target) return refused(m.needTarget("select"));
         if (text === undefined || text === "") return refused(m.needText("select"));
-        const node = await cdp<{ object?: { objectId?: string } }>(tabId, "DOM.resolveNode", { backendNodeId: target.backendNodeId }, target.session).catch((error: unknown) => {
+        const node = await cdp<{ object?: { objectId?: string } }>(on, "DOM.resolveNode", { backendNodeId: target.backendNodeId }, target.session).catch((error: unknown) => {
           soft(error);
           throw new Problem("gone");
         });
         const objectId = node?.object?.objectId;
         if (!objectId) throw new Problem("gone");
-        await still(tabId, mark);
+        await ready();
         const done = await cdp<{ result?: { value?: { ok?: boolean; chosen?: string; notSelect?: boolean; options?: string[] } } }>(
-          tabId,
+          on,
           "Runtime.callFunctionOn",
           { objectId, functionDeclaration: SELECT_IN_PAGE, arguments: [{ value: text }], returnByValue: true },
           target.session,
@@ -939,14 +997,14 @@ async function act(nodeId: string, args: Record<string, unknown>): Promise<Brows
 }
 
 /** Keyboard focus on a ref's element: by DOM.focus, else a click on it. */
-async function focus(tabId: string, state: TabState, target: RefTarget) {
+async function focus(on: On, state: TabState, target: RefTarget) {
   try {
-    await cdp(tabId, "DOM.focus", { backendNodeId: target.backendNodeId }, target.session);
+    await cdp(on, "DOM.focus", { backendNodeId: target.backendNodeId }, target.session);
   } catch (error) {
     if (error instanceof Blocked) throw error;
-    const at = await pointOf(tabId, state, target);
-    await mouse(tabId, { type: "mouseMoved", x: at.x, y: at.y });
-    await mouse(tabId, { type: "mousePressed", x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
-    await mouse(tabId, { type: "mouseReleased", x: at.x, y: at.y, button: "left", buttons: 0, clickCount: 1 });
+    const at = await pointOf(on, state, target);
+    await mouse(on, { type: "mouseMoved", x: at.x, y: at.y });
+    await mouse(on, { type: "mousePressed", x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
+    await mouse(on, { type: "mouseReleased", x: at.x, y: at.y, button: "left", buttons: 0, clickCount: 1 });
   }
 }
