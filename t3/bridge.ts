@@ -53,6 +53,8 @@ type Agent = {
   guarded?: string[];
   /** Full auto's quiet lines (`./fullAuto.ts`): from the app alone. */
   fullAuto?: FullAutoLine[];
+  /** Its agents' marks, as the card draws them (src/engine/together/sender.ts `agentMarks`). */
+  marks?: Record<string, { initial: string; tint: string }>;
 };
 /** An agent in terminal view: its conversation's imported thread (`import:<instance>:<session>`) is read only. */
 type Terminal = Omit<Agent, "threadId" | "card" | "report" | "waiting" | "readOnly" | "back" | "guarded"> & { session: string; readOnly: string };
@@ -119,9 +121,8 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
   if (!message || typeof message !== "object" || !("dp" in message)) return;
   if (message.dp === "open" && typeof message.path === "string" && message.path.startsWith("/")) navigate(message.path);
   if (message.dp === "theme") {
-    const root = document.documentElement;
-    root.classList.toggle("dark", message.scheme === "dark");
-    for (const [name, value] of Object.entries(message.vars)) if (name.startsWith("--")) root.style.setProperty(name, value);
+    theme = { scheme: message.scheme === "dark" ? "dark" : "light", vars: Object.fromEntries(Object.entries(message.vars).filter(([name, value]) => name.startsWith("--") && typeof value === "string")) };
+    holdTheme();
   }
   if (message.dp === "agents") {
     agents.clear();
@@ -150,6 +151,19 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
   // A drag of the page's (its sidebar's edge) let go over the app, outside the frame: the page ends it here.
   if (message.dp === "release" && Number.isFinite(message.x) && Number.isFinite(message.y)) press.release(message.x, message.y);
 });
+
+// The app's colours, held: T3 applies its own theme again when its settings or the system's scheme change (its
+// useTheme.ts, themePalette.ts write the same roles and the dark class on the root), and the app's must stay.
+let theme: { scheme: "dark" | "light"; vars: Record<string, string> } | null = null;
+function holdTheme() {
+  if (!theme) return;
+  const root = document.documentElement;
+  if (root.classList.contains("dark") !== (theme.scheme === "dark")) root.classList.toggle("dark", theme.scheme === "dark");
+  // T3's roles reach its tokens only under a theme of its own (`html[data-theme-id]` in its index.css).
+  if (!root.dataset.themeId) root.dataset.themeId = "dummyplane";
+  for (const [name, value] of Object.entries(theme.vars)) if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value);
+}
+new MutationObserver(holdTheme).observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme-id"] });
 
 // The thread on screen, as the router moves.
 let said = "";
@@ -267,7 +281,7 @@ const bridge = {
   /** The app's words for the rows of senders (src/chat/messages.ts `sender`). */
   words: () => words,
   /** An agent's mark beside its name, as the app's own feed draws it (src/engine/together/sender.ts `agentMark`). */
-  mark: (name: string): { initial: string; tint: string } => (agentMark as (name: string) => { initial: string; tint: string })(name),
+  mark: (name: string, threadId?: string): { initial: string; tint: string } => (threadId ? agents.get(threadId)?.marks?.[name] : undefined) ?? (agentMark as (name: string) => { initial: string; tint: string })(name),
   /** The chat has a card on a canvas: its group is the card's, never changed from the client. */
   hasCard: (threadId: string) => agents.has(threadId),
   showOnCanvas: (threadId: string) => tell({ canvas: threadId }),

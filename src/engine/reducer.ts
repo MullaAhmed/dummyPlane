@@ -32,6 +32,8 @@ export interface ChatMessage {
    * dummyPlane handed (`./together/handed.ts`) before it calls it anyone's.
    */
   origin?: "unknown";
+  /** When the person or another agent wrote it, as the engine keeps it (ISO): the time under it in the feed. Not kept on a reply: it comes after its first words, and would make a still row new (`./stillChat.ts`). */
+  createdAt?: string;
   /**
    * Handed to the agent at work by its hook (`./together/mailbox.ts`): not a message of the engine's, which never
    * echoes it, so it is kept here as it is, where it was read.
@@ -301,7 +303,7 @@ function messageOf(state: ChatState, payload: Rec): ChatMessage | null {
   if (!id || !role) return null;
   const place = state.places[id];
   const files = filesOf(payload.attachments);
-  return { kind: "message", id, role, text: str(payload.text) ?? "", ...(role === "user" && sentByAgent(payload) ? { by: "agent" as const } : role === "user" && unknownOrigin(payload) ? { origin: "unknown" as const } : {}), ...(files.length > 0 ? { files } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
+  return { kind: "message", id, role, text: str(payload.text) ?? "", ...(role === "user" && sentByAgent(payload) ? { by: "agent" as const } : role === "user" && unknownOrigin(payload) ? { origin: "unknown" as const } : {}), ...(files.length > 0 ? { files } : {}), ...(role === "user" && typeof payload.createdAt === "string" ? { createdAt: payload.createdAt } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
 }
 
 function withMessage(state: ChatState, payload: Rec): ChatState {

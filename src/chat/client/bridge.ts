@@ -18,6 +18,9 @@ import { engineMessages } from "@/engine/messages";
 import { isEnginePayload } from "@/engine/nodes";
 import { messages } from "@/i18n";
 import { heldBy } from "@/kanban/carriedCards";
+import { clientColours } from "./colours";
+import { agentMarks, whoSent, type AgentMark } from "@/engine/together/sender";
+import type { ChatMessage } from "@/engine/reducer";
 import { handedAs, type Handed } from "@/engine/together/handed";
 import { agentActivityStore } from "@/store/agentActivity";
 import { agentRamStore } from "@/store/agentRam";
@@ -61,34 +64,9 @@ export function handedMessage(who: unknown) {
   return { dp: "handed", marks } as const;
 }
 
-/** The client's variables, from the app's tokens: read off the app's own root, so a theme change carries over. */
-const VARIABLES: Record<string, string> = {
-  "--background": "--dp-canvas",
-  "--foreground": "--dp-text",
-  "--card": "--dp-surface",
-  "--card-foreground": "--dp-text",
-  "--popover": "--dp-surface-2",
-  "--popover-foreground": "--dp-text",
-  "--muted": "--dp-surface-2",
-  "--muted-foreground": "--dp-text-2",
-  "--border": "--dp-line",
-  "--input": "--dp-line-strong",
-  "--primary": "--dp-accent",
-  // The person's bubble, in our colours: the ink's own tint, as the app's feed draws it.
-  "--message-surface": "--dp-accent-soft",
-  "--primary-foreground": "--dp-accent-ink",
-  "--ring": "--dp-accent",
-  "--sidebar": "--dp-surface",
-  "--sidebar-foreground": "--dp-text",
-};
-
 export function themeMessage() {
   const style = getComputedStyle(document.documentElement);
-  const vars = Object.fromEntries(Object.entries(VARIABLES).flatMap(([theirs, ours]) => {
-    const value = style.getPropertyValue(ours).trim();
-    return value ? [[theirs, value]] : [];
-  }));
-  return { dp: "theme", scheme: currentTheme(), vars } as const;
+  return { dp: "theme", scheme: currentTheme(), vars: clientColours((name) => style.getPropertyValue(name).trim()) } as const;
 }
 
 /**
@@ -98,6 +76,23 @@ export function themeMessage() {
 export function wordsMessage() {
   const t = messages(chatMessages).sender;
   return { dp: "words", sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold }, closed: messages(chatMessages).client.closed } as const;
+}
+
+/** The marks of a chat's agents, in the order they first spoke, as its card's feed reads them. */
+const marksKept = new WeakMap<object, Record<string, AgentMark>>();
+function marksOf(entries: readonly { kind: string }[]): Record<string, AgentMark> {
+  const kept = marksKept.get(entries);
+  if (kept) return kept;
+  const names = entries.flatMap((entry) => {
+    if (entry.kind !== "message") return [];
+    const message = entry as ChatMessage;
+    if (message.role !== "user" || (!message.by && !message.origin)) return [];
+    const { sender } = whoSent(message);
+    return sender?.from === "agent" ? [sender.name] : [];
+  });
+  const marks = agentMarks(names);
+  marksKept.set(entries, marks);
+  return marks;
 }
 
 /** Every chat of the open canvases, as the client's slot shows it. */
@@ -119,6 +114,8 @@ export function agentsMessage() {
       {
         threadId: payload.engine.threadId,
         ...(guarded.length > 0 ? { guarded } : {}),
+        // Its agents' marks, as the card draws them: two agents of one chat differ (`agentMarks`).
+        ...(chat ? { marks: marksOf(chat.entries) } : {}),
         name: nodeNameOf(record) ?? payload.name ?? "",
         state: activity === "working" ? words.working : activity === "waiting" ? words.waiting : words.ready,
         // What waits on the person in dummyPlane (an approval, the Library's question, the Decider's ask), as the card says.
