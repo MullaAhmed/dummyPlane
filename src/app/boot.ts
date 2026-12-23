@@ -36,6 +36,8 @@ import { installFollowWaiting } from "@/agents/followWaiting";
 import { installPanelFold } from "@/agents/panelFold";
 import { installOutputTabs } from "@/nodes/output/outputTabs";
 import { installWaitingAlerts } from "@/shell/waitingAlert";
+import { installFullAuto } from "@/agents/fullAutoStore";
+import { installFullAutoModes } from "@/engine/fullAutoModes";
 import { installAutonomy } from "@/autonomy/dispatch";
 import { installSuggestionNews } from "@/suggestions/news";
 import { installSuggestionWatch } from "@/suggestions/watch";
@@ -105,6 +107,9 @@ export function boot(): Promise<void> {
     await loadDefaultAgent();
     await loadSubagentSettings();
     await loadModelRouter();
+    // Off at every start: the window shows what Rust holds, and follows it.
+    await installFullAuto();
+    installFullAutoModes();
     await loadAgentsPanel();
     await loadNotifications();
     // The links between agents of two canvases, before an agent's tool can read or make one.
