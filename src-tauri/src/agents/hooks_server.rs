@@ -185,7 +185,7 @@ impl HookServer {
     /// A Claude terminal's carries a token of its own node (`node_token`): only a call with it can take Full auto.
     pub fn url(&self, source: HookSource, node_id: &str) -> String {
         let token = match source {
-            HookSource::Claude => node_token(&self.token, node_id),
+            HookSource::Claude => node_token(node_id),
             _ => self.token.clone(),
         };
         format!("{}?t={token}", self.bare_url(source, node_id))
@@ -509,21 +509,37 @@ pub fn valid_node_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-/// A token of one node, made from the run's: it opens that node's hook route alone, and tells the server the call came
-/// with what dummyPlane wrote for that node (`full_auto` applies only then).
-pub fn node_token(token: &str, node_id: &str) -> String {
-    use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(format!("dummyplane-node:{token}:{node_id}").as_bytes());
-    digest
-        .iter()
-        .take(16)
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+/// Each node's own token, drawn at random the first time it is asked for and kept in this process alone.
+static NODE_TOKENS: std::sync::LazyLock<Mutex<HashMap<String, String>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// A token of one node, drawn at random and never made from anything handed out: it opens that node's hook route
+/// alone, and tells the server the call came with what dummyPlane wrote for that node (`full_auto` applies only then).
+pub fn node_token(node_id: &str) -> String {
+    NODE_TOKENS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(node_id.to_string())
+        .or_insert_with(|| {
+            format!(
+                "{}{}",
+                uuid::Uuid::new_v4().simple(),
+                uuid::Uuid::new_v4().simple()
+            )
+        })
+        .clone()
 }
 
-/// Whether the call came with `node_id`'s own token, from `TOKEN_HEADER` or from `?t=`.
-fn node_authorized(url: &str, token: &str, header: Option<&str>, node_id: &str) -> bool {
-    let own = node_token(token, node_id);
+/// Whether the call came with `node_id`'s own token, from `TOKEN_HEADER` or from `?t=`. A node never given one has none.
+fn node_authorized(url: &str, header: Option<&str>, node_id: &str) -> bool {
+    let Some(own) = NODE_TOKENS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(node_id)
+        .cloned()
+    else {
+        return false;
+    };
     let query = url.split_once('?').map_or("", |(_, query)| query);
     header == Some(own.as_str())
         || query
@@ -560,9 +576,7 @@ pub fn parse_route(
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     // A node's own token opens its own route alone.
     let own = match parts.as_slice() {
-        ["hook", _, node_id] if valid_node_id(node_id) => {
-            node_authorized(url, token, header, node_id)
-        }
+        ["hook", _, node_id] if valid_node_id(node_id) => node_authorized(url, header, node_id),
         _ => false,
     };
     if !own && !authorized(query, token, header) {
@@ -1203,7 +1217,7 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
                 let manager = from_manager(request.url());
                 // Full auto, where the person turned it on and this process launched the terminal in a mode that runs
                 // unasked: nothing asks, and what goes on is written down.
-                let bound = node_authorized(request.url(), token, header.as_deref(), &node_id);
+                let bound = node_authorized(request.url(), header.as_deref(), &node_id);
                 if full_auto::terminal_applies(&node_id, &json, bound) {
                     let tool = json["tool_name"].as_str().unwrap_or_default().to_string();
                     let judged =
@@ -3794,6 +3808,30 @@ mod tests {
                 server.port,
                 "POST",
                 &other,
+                &[],
+                body.to_string().as_bytes()
+            )
+            .0,
+            403
+        );
+        // A node's token cannot be worked out from the run's token, which other agents hold: it is drawn at random.
+        let own = node_token("fa-work");
+        assert_eq!(own, node_token("fa-work"));
+        assert_ne!(own, node_token("fa-asks"));
+        assert!(!own.contains(&server.token));
+        use sha2::{Digest, Sha256};
+        let derived: String = Sha256::digest(format!("dummyplane-node:{}:fa-work", server.token))
+            .iter()
+            .take(16)
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_ne!(own, derived);
+        let guessed = format!("/hook/claude/fa-work?t={derived}");
+        assert_eq!(
+            exchange(
+                server.port,
+                "POST",
+                &guessed,
                 &[],
                 body.to_string().as_bytes()
             )

@@ -1997,7 +1997,7 @@ mod tests {
         };
         let urls = hook_urls(&server, "n1");
         // Claude's hooks read their node's own token from a file (`hooks_server::node_token`), never the run's.
-        let own = hooks_server::node_token("tok-secret", "n1");
+        let own = hooks_server::node_token("n1");
         assert!(
             urls.settings.contains(&own),
             "Claude's hooks read it from a file"
