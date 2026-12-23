@@ -56,18 +56,28 @@ pub fn settings_path(app_id: &str) -> String {
 
 /// An id Windows and the registry take: letters, digits and `.-_` only (a build's identifier is that already).
 pub fn valid_app_id(app_id: &str) -> bool {
-    !app_id.is_empty() && app_id.len() <= 128 && app_id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    !app_id.is_empty()
+        && app_id.len() <= 128
+        && app_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
 }
 
 /// A tag Windows accepts: what the page sends, kept to safe characters and cut to `MAX_TAG`.
 pub fn safe_tag(tag: &str) -> String {
-    tag.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '-' | '_' | '.')).take(MAX_TAG).collect()
+    tag.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '-' | '_' | '.'))
+        .take(MAX_TAG)
+        .collect()
 }
 
 /// One line of plain text: control characters and line breaks become spaces, runs of space one, cut to `max`
 /// characters with an ellipsis.
 pub fn clean_line(text: &str, max: usize) -> String {
-    let flat: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let flat: String = text
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
     let words = flat.split_whitespace().collect::<Vec<_>>().join(" ");
     if words.chars().count() <= max {
         return words;
@@ -77,7 +87,11 @@ pub fn clean_line(text: &str, max: usize) -> String {
 }
 
 fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
 }
 
 /// The notification's XML: a title and a body, the default sound.
@@ -95,7 +109,10 @@ fn app_id<R: Runtime>(app: &AppHandle<R>) -> String {
 
 /// The name Windows shows above them: the product's.
 fn display_name<R: Runtime>(app: &AppHandle<R>) -> String {
-    app.config().product_name.clone().unwrap_or_else(|| "dummyPlane".to_string())
+    app.config()
+        .product_name
+        .clone()
+        .unwrap_or_else(|| "dummyPlane".to_string())
 }
 
 /// Brings the window up for a click and tells the page which notification it was.
@@ -114,12 +131,14 @@ mod win {
     use super::*;
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
-    use windows::core::{IInspectable, HSTRING};
     use windows::Data::Xml::Dom::XmlDocument;
     use windows::Foundation::TypedEventHandler;
-    use windows::UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager};
-    use winreg::enums::HKEY_CURRENT_USER;
+    use windows::UI::Notifications::{
+        NotificationSetting, ToastNotification, ToastNotificationManager,
+    };
+    use windows::core::{HSTRING, IInspectable};
     use winreg::RegKey;
+    use winreg::enums::HKEY_CURRENT_USER;
 
     /// The notifications shown, by tag: Windows reports a click only to the object it was shown with, while it lives.
     fn shown() -> &'static Mutex<HashMap<String, ToastNotification>> {
@@ -139,16 +158,27 @@ mod win {
     }
 
     pub fn registered(app_id: &str) -> bool {
-        RegKey::predef(HKEY_CURRENT_USER).open_subkey(key_path(app_id)).is_ok()
+        RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey(key_path(app_id))
+            .is_ok()
     }
 
-    pub fn register(app_id: &str, name: &str, icon: Option<&std::path::Path>) -> Result<(), String> {
-        let (key, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(key_path(app_id)).map_err(|e| e.to_string())?;
-        key.set_value("DisplayName", &name.to_string()).map_err(|e| e.to_string())?;
+    pub fn register(
+        app_id: &str,
+        name: &str,
+        icon: Option<&std::path::Path>,
+    ) -> Result<(), String> {
+        let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
+            .create_subkey(key_path(app_id))
+            .map_err(|e| e.to_string())?;
+        key.set_value("DisplayName", &name.to_string())
+            .map_err(|e| e.to_string())?;
         if let Some(icon) = icon {
-            key.set_value("IconUri", &icon.display().to_string()).map_err(|e| e.to_string())?;
+            key.set_value("IconUri", &icon.display().to_string())
+                .map_err(|e| e.to_string())?;
         }
-        key.set_value(MARK, &MARK_VALUE.to_string()).map_err(|e| e.to_string())
+        key.set_value(MARK, &MARK_VALUE.to_string())
+            .map_err(|e| e.to_string())
     }
 
     /// Deletes the key, only if the app wrote it, the notifications still in the centre, and Windows' record.
@@ -160,41 +190,60 @@ mod win {
                 return Err("the registration was not written by dummyPlane: left as it is".into());
             }
             drop(key);
-            hkcu.delete_subkey_all(key_path(app_id)).map_err(|e| e.to_string())?;
+            hkcu.delete_subkey_all(key_path(app_id))
+                .map_err(|e| e.to_string())?;
         }
         if let Ok(history) = ToastNotificationManager::History() {
             let _ = history.ClearWithId(&HSTRING::from(app_id));
         }
         if hkcu.open_subkey(settings_path(app_id)).is_ok() {
-            hkcu.delete_subkey_all(settings_path(app_id)).map_err(|e| e.to_string())?;
+            hkcu.delete_subkey_all(settings_path(app_id))
+                .map_err(|e| e.to_string())?;
         }
         shown().lock().map(|mut s| s.clear()).ok();
         Ok(())
     }
 
     pub fn setting(app_id: &str) -> Result<&'static str, String> {
-        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id)).map_err(|e| e.message().to_string())?;
-        Ok(setting_name(notifier.Setting().map_err(|e| e.message().to_string())?))
+        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))
+            .map_err(|e| e.message().to_string())?;
+        Ok(setting_name(
+            notifier.Setting().map_err(|e| e.message().to_string())?,
+        ))
     }
 
-    pub fn show(app_id: &str, tag: &str, xml: &str, on_click: impl Fn(&str) + Send + Sync + 'static) -> Result<(), String> {
+    pub fn show(
+        app_id: &str,
+        tag: &str,
+        xml: &str,
+        on_click: impl Fn(&str) + Send + Sync + 'static,
+    ) -> Result<(), String> {
         let state = setting(app_id)?;
         if state != "enabled" {
             return Err(state.to_string());
         }
         let doc = XmlDocument::new().map_err(|e| e.message().to_string())?;
-        doc.LoadXml(&HSTRING::from(xml)).map_err(|e| e.message().to_string())?;
-        let toast = ToastNotification::CreateToastNotification(&doc).map_err(|e| e.message().to_string())?;
-        toast.SetTag(&HSTRING::from(tag)).map_err(|e| e.message().to_string())?;
-        toast.SetGroup(&HSTRING::from(GROUP)).map_err(|e| e.message().to_string())?;
+        doc.LoadXml(&HSTRING::from(xml))
+            .map_err(|e| e.message().to_string())?;
+        let toast = ToastNotification::CreateToastNotification(&doc)
+            .map_err(|e| e.message().to_string())?;
+        toast
+            .SetTag(&HSTRING::from(tag))
+            .map_err(|e| e.message().to_string())?;
+        toast
+            .SetGroup(&HSTRING::from(GROUP))
+            .map_err(|e| e.message().to_string())?;
         let clicked = tag.to_string();
         toast
-            .Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, _| {
-                on_click(&clicked);
-                Ok(())
-            }))
+            .Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(
+                move |_, _| {
+                    on_click(&clicked);
+                    Ok(())
+                },
+            ))
             .map_err(|e| e.message().to_string())?;
-        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id)).map_err(|e| e.message().to_string())?;
+        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))
+            .map_err(|e| e.message().to_string())?;
         notifier.Show(&toast).map_err(|e| e.message().to_string())?;
         if let Ok(mut shown) = shown().lock() {
             shown.insert(tag.to_string(), toast);
@@ -208,7 +257,11 @@ mod win {
         }
         let history = ToastNotificationManager::History().map_err(|e| e.message().to_string())?;
         history
-            .RemoveGroupedTagWithId(&HSTRING::from(tag), &HSTRING::from(GROUP), &HSTRING::from(app_id))
+            .RemoveGroupedTagWithId(
+                &HSTRING::from(tag),
+                &HSTRING::from(GROUP),
+                &HSTRING::from(app_id),
+            )
             .map_err(|e| e.message().to_string())
     }
 }
@@ -260,17 +313,37 @@ pub fn toast_state<R: Runtime>(app: AppHandle<R>) -> ToastState {
     {
         let registered = win::registered(&id);
         match win::setting(&id) {
-            Ok(setting) => ToastState { app_id: id, registered, setting: setting.into(), error: None },
-            Err(error) => ToastState { app_id: id, registered, setting: "unknown".into(), error: Some(error) },
+            Ok(setting) => ToastState {
+                app_id: id,
+                registered,
+                setting: setting.into(),
+                error: None,
+            },
+            Err(error) => ToastState {
+                app_id: id,
+                registered,
+                setting: "unknown".into(),
+                error: Some(error),
+            },
         }
     }
     #[cfg(not(windows))]
-    ToastState { app_id: id, registered: true, setting: "enabled".into(), error: None }
+    ToastState {
+        app_id: id,
+        registered: true,
+        setting: "enabled".into(),
+        error: None,
+    }
 }
 
 /// Shows one. Refused, with Windows' setting as its reason, when Windows has them off for the app.
 #[tauri::command]
-pub fn toast_show<R: Runtime>(app: AppHandle<R>, tag: String, title: String, body: String) -> Result<(), String> {
+pub fn toast_show<R: Runtime>(
+    app: AppHandle<R>,
+    tag: String,
+    title: String,
+    body: String,
+) -> Result<(), String> {
     let tag = safe_tag(&tag);
     if tag.is_empty() {
         return Err("no tag".into());
@@ -278,7 +351,9 @@ pub fn toast_show<R: Runtime>(app: AppHandle<R>, tag: String, title: String, bod
     #[cfg(windows)]
     {
         let handle = app.clone();
-        win::show(&app_id(&app), &tag, &toast_xml(&title, &body), move |tag| activated(&handle, tag))
+        win::show(&app_id(&app), &tag, &toast_xml(&title, &body), move |tag| {
+            activated(&handle, tag)
+        })
     }
     #[cfg(not(windows))]
     {
@@ -312,8 +387,14 @@ mod tests {
 
     #[test]
     fn the_registration_lives_under_the_app_id_alone() {
-        assert_eq!(key_path("dev.dummyplane.app"), r"Software\Classes\AppUserModelId\dev.dummyplane.app");
-        assert_eq!(settings_path("dev.dummyplane.app"), r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\dev.dummyplane.app");
+        assert_eq!(
+            key_path("dev.dummyplane.app"),
+            r"Software\Classes\AppUserModelId\dev.dummyplane.app"
+        );
+        assert_eq!(
+            settings_path("dev.dummyplane.app"),
+            r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\dev.dummyplane.app"
+        );
     }
 
     #[test]
@@ -333,7 +414,10 @@ mod tests {
 
     #[test]
     fn a_line_is_flat_and_cut() {
-        assert_eq!(clean_line("  Ask\n\tme\u{1b}[31m  now ", 40), "Ask me [31m now");
+        assert_eq!(
+            clean_line("  Ask\n\tme\u{1b}[31m  now ", 40),
+            "Ask me [31m now"
+        );
         assert_eq!(clean_line("abcdefghij", 5), "abcd…");
         assert_eq!(clean_line("abc", 5), "abc");
     }
@@ -349,7 +433,13 @@ mod tests {
     #[test]
     fn a_long_body_is_cut_to_its_limit() {
         let xml = toast_xml("t", &"word ".repeat(100));
-        let body = xml.split("<text>").nth(2).unwrap().split("</text>").next().unwrap();
+        let body = xml
+            .split("<text>")
+            .nth(2)
+            .unwrap()
+            .split("</text>")
+            .next()
+            .unwrap();
         assert!(body.chars().count() <= MAX_BODY);
         assert!(body.ends_with('…'));
     }
