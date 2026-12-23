@@ -307,6 +307,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let hooks = match hooks_server::start(AppSink(app.clone())) {
         Ok(server) => {
             log::info!("local server on port {}", server.port);
+            crate::browser::set_app_port(crate::browser::AppPort::Hooks, server.port);
             Some(server)
         }
         Err(err) => {
