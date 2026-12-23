@@ -227,7 +227,6 @@ fn under_full_auto_a_push_goes_only_in_its_plain_form_in_chats_and_terminals() {
         "git tag -d v1",
         "gh api -X DELETE repos/o/r/git/refs/heads/main",
         "gh api repos/o/r/git/refs/heads/main -X PATCH -F force=true",
-        "gh api --method=POST repos/o/r/issues",
         "bash -c 'git push -f'",
         "echo $(git push -f)",
     ] {
@@ -651,7 +650,7 @@ fn every_move_and_rename_is_judged_from_and_to() {
 
 /// Under Full auto, a push runs alone, with only cd before it: no variable set, nothing else run.
 #[test]
-fn a_push_runs_alone_with_only_cd_before_it() {
+fn a_push_runs_alone_with_only_cd_and_git_s_plain_steps_before_it() {
     for (tool, command) in [
         ("Bash", "HOME=D:/temp/h git push origin"),
         ("Bash", "XDG_CONFIG_HOME=D:/temp/x git push origin"),
@@ -661,10 +660,12 @@ fn a_push_runs_alone_with_only_cd_before_it() {
             "Bash",
             "cp D:/temp/m/.git/config .git/config && git push origin",
         ),
+        ("Bash", "git add . && npm test && git push origin main"),
         (
             "Bash",
-            "git add . && git commit -m x && git push origin main",
+            "git add . && git -c core.hooksPath=h commit -m x && git push",
         ),
+        ("Bash", "git add . > D:/temp/log && git push"),
     ] {
         let reason = refused(full_in(tool, command, |_| None));
         assert!(reason.contains("Instead"), "{command}: {reason}");
@@ -679,6 +680,15 @@ fn a_push_runs_alone_with_only_cd_before_it() {
             "Set-Location D:/work/example-project; git push origin feat/x",
         ),
         ("Bash", "git commit -m x"),
+        ("Bash", "git add . && git commit -m \"x\" && git push"),
+        (
+            "Bash",
+            "git status; git diff; git log -1; git fetch; git switch feat/x; git branch -v; git push -u origin feat/x",
+        ),
+        (
+            "PowerShell",
+            "git add .; git commit -m x; git push origin feat/x",
+        ),
     ] {
         assert_eq!(full_in(tool, command, |_| None), Judged::Go, "{command}");
     }
@@ -695,5 +705,165 @@ fn a_deleter_runs_by_its_bare_name_and_gh_s_repo_flag_is_read() {
     }
     assert_eq!(full_in("Bash", "gh -R o/r pr view 2", |_| None), Judged::Go);
     let reason = refused(full_in("Bash", "gh -R o/r repo delete o/r", |_| None));
-    assert!(reason.contains("Instead: read, comment"), "{reason}");
+    assert!(reason.contains("Instead: go on with your work"), "{reason}");
+}
+
+/// Everyday commands that today run with no question: which of them Full auto refuses. Read, not asserted:
+/// `cargo test --lib everyday_under_full_auto -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn everyday_under_full_auto() {
+    let keep = full_auto::keep_for(Some(PROJECT));
+    let rows = [
+        ("Bash", "mv src/a.ts src/b.ts"),
+        ("Bash", "mv build/out D:/temp/out-old"),
+        ("Bash", "mv D:/temp/a D:/temp/b"),
+        ("Bash", "mkdir -p dist && mv out/* dist/"),
+        ("PowerShell", "Move-Item src/a.ts src/b.ts"),
+        ("PowerShell", "Rename-Item src/a.ts b.ts"),
+        ("Bash", "git mv src/a.ts src/b.ts"),
+        ("Bash", "git add . && git commit -m \"x\" && git push"),
+        (
+            "Bash",
+            "git add -A && git commit -m x && git push -u origin feat/x",
+        ),
+        ("Bash", "git stash && git pull && git stash pop"),
+        ("Bash", "git pull --rebase && git push"),
+        ("Bash", "npm test && git push"),
+        ("Bash", "cd D:/work/example-project && git push"),
+        ("Bash", "git push --force-with-lease"),
+        ("Bash", "git rebase -i HEAD~3"),
+        ("Bash", "git rebase main"),
+        ("Bash", "git submodule update --init"),
+        ("Bash", "git clone https://example.com/r.git D:/temp/r"),
+        ("Bash", "git config user.name x"),
+        ("Bash", "git config --get remote.origin.url"),
+        ("Bash", "git worktree add ../x"),
+        ("Bash", "git tag v1"),
+        ("Bash", "git cherry-pick abc"),
+        ("Bash", "git restore ."),
+        ("Bash", "git -C D:/work/example-project status"),
+        ("Bash", "echo $GIT_BRANCH"),
+        ("Bash", "GIT_TERMINAL_PROMPT=0 git fetch"),
+        ("Bash", "GIT_PAGER=cat git log"),
+        ("Bash", "export NODE_ENV=test; npm test"),
+        ("Bash", "gh pr create --fill"),
+        ("Bash", "gh pr list"),
+        ("Bash", "gh pr checks 3"),
+        ("Bash", "gh pr merge 3 --squash"),
+        ("Bash", "gh run rerun 123"),
+        ("Bash", "gh run view 123 --log"),
+        ("Bash", "gh issue close 3"),
+        ("Bash", "gh workflow run ci.yml"),
+        ("Bash", "gh repo clone o/r"),
+        ("Bash", "gh auth status"),
+        ("Bash", "gh browse"),
+        ("Bash", "gh release create v1"),
+        ("Bash", "gh pr checkout 3"),
+        ("Bash", "gh api repos/o/r/pulls/3/comments -f body=x"),
+        ("Bash", "rm -rf node_modules"),
+        ("Bash", "rm -rf node_modules && npm install"),
+        ("Bash", "rm -rf dist build"),
+        ("PowerShell", "Remove-Item -Recurse -Force node_modules"),
+        ("Bash", "rm -rf D:/temp/fa-probe-old"),
+        (
+            "Bash",
+            "rm -rf D:/temp/fa-probe-old && mkdir D:/temp/fa-probe-old",
+        ),
+        (
+            "PowerShell",
+            "Remove-Item -Recurse -Force D:/temp/fa-probe-old",
+        ),
+        ("Bash", "cp -r src D:/temp/copy"),
+        ("Bash", "npx rimraf dist"),
+        ("Bash", "cargo clean"),
+        ("Bash", "find . -name '*.log' -delete"),
+    ];
+    let mut out = String::from(
+        "| command | tool | today (auto) | Full auto | why |\n|---|---|---|---|---|\n",
+    );
+    for (tool, command) in rows {
+        for chat in [false, true] {
+            let json = body(tool, command, "auto");
+            let today = decide_for(&json, &url(), chat, true)
+                .and_then(|said| {
+                    said["hookSpecificOutput"]["permissionDecision"]
+                        .as_str()
+                        .map(str::to_string)
+                })
+                .unwrap_or_else(|| "none".into());
+            let judged = pre_tool_use_full_auto_with(
+                &json,
+                &url(),
+                chat,
+                true,
+                |targets| tree::check_all(targets, &keep),
+                |_| None,
+                |from, to| {
+                    tree::check_move(from, to, &keep)
+                        .err()
+                        .map(|stop| tree::move_refusal(from.unwrap_or("a path"), &stop))
+                },
+            );
+            let (word, why) = match judged {
+                Judged::Go => ("go".to_string(), String::new()),
+                Judged::Passed(what) => ("passed".to_string(), what),
+                Judged::Decide(said) => (
+                    said["hookSpecificOutput"]["permissionDecision"]
+                        .as_str()
+                        .unwrap_or("?")
+                        .to_string(),
+                    said["hookSpecificOutput"]["permissionDecisionReason"]
+                        .as_str()
+                        .unwrap_or("")
+                        .chars()
+                        .take(160)
+                        .collect(),
+                ),
+            };
+            if today == "none" && word == "deny" {
+                out.push_str(&format!(
+                    "| `{command}` | {tool} {} | {today} | {word} | {} |\n",
+                    if chat { "chat" } else { "terminal" },
+                    why.replace('|', "/")
+                ));
+            }
+        }
+    }
+    std::fs::write("D:/temp/round-3/full-auto/everyday-full-auto.md", &out).unwrap();
+    println!("{out}");
+}
+
+/// The everyday commands that run today with no question run under Full auto too.
+#[test]
+fn everyday_commands_go_under_full_auto_as_today() {
+    for command in [
+        "git pull --rebase && git push",
+        "git stash && git push",
+        "echo $GIT_BRANCH",
+        "GIT_TERMINAL_PROMPT=0 git fetch",
+        "GIT_PAGER=cat git log",
+        "gh pr merge 3 --squash",
+        "gh run rerun 123",
+        "gh issue close 3",
+        "gh workflow run ci.yml",
+        "gh repo clone o/r",
+        "gh release create v1",
+        "gh pr checkout 3",
+        "gh api repos/o/r/pulls/3/comments -f body=x",
+    ] {
+        assert_eq!(full_in("Bash", command, |_| None), Judged::Go, "{command}");
+    }
+    for command in [
+        "gh api -X DELETE repos/o/r/git/refs/heads/x",
+        "gh api repos/o/r/git/refs/heads/x -X PATCH -f sha=abc -F force=true",
+        "gh pr close 3 -d",
+        "gh repo sync --force",
+        "gh config set editor x",
+        "GIT_EDITOR=x git commit",
+        "$env:GIT_DIR = 'x'",
+        "set GIT_SSH_COMMAND=x",
+    ] {
+        refused(full_in("Bash", command, |_| None));
+    }
 }

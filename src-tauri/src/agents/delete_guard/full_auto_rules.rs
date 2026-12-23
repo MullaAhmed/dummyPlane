@@ -8,14 +8,16 @@
 //!   (`git clean`, `git rm`, `git worktree remove`). A link made after the check then deletes nothing but itself.
 //!   PowerShell's `Remove-Item` (and its `rm`, `rd`, `del`), cmd's `del` and the other deleters are refused, with the
 //!   form to use;
-//! - a `git` it lets run is one of git's own commands, with no `-c` and no git variable set (`GIT_...`), none of the
-//!   forms that run another command (`rebase -x`, `submodule foreach`, `bisect run`, `difftool -x`, `--upload-pack`,
-//!   a template), and a push is the plain form (`git push`, `git push <remote>`, `git push <remote> <branch>`, with
-//!   `-u`) in a repository whose own config makes it no force push and no mirror (read before it passes);
-//!   `git config` that changes aliases, remotes, push or url rules, includes, hooks or the programs git runs,
-//!   `send-pack`, and a command that may be an alias are refused;
-//! - a `gh` it lets run reads, or posts: issues, comments, reviews, pull requests created or edited. Anything else is
-//!   refused.
+//! - a `git` it lets run is one of git's own commands, with no `-c` and none of git's variables that change its config,
+//!   where it works or what it runs (`GIT_CONFIG_...`, `GIT_DIR`, `GIT_SSH_COMMAND`); none of the forms that run another
+//!   command (`rebase -x`, `submodule foreach`, `bisect run`, `difftool -x`, `--upload-pack`, a template). A push is the
+//!   plain form (`git push`, `git push <remote>`, `git push <remote> <branch>`, with `-u`), with only `cd` and git's own
+//!   plain steps (`PUSH_STEPS`) beside it, in a repository whose own config makes it no force push and no mirror (read
+//!   before it passes); `git config` that changes aliases, remotes, push or url rules, includes, hooks or the programs
+//!   git runs, `send-pack`, and a command that may be an alias are refused;
+//! - a `gh` it lets run is one of gh's own commands; refused are aliases and extensions, its config, deleting, archiving
+//!   or renaming a repository, deleting a release, a forced sync, a merge or close that deletes the branch, and a
+//!   `gh api` DELETE or write to branches or refs.
 
 use super::Shell;
 use super::shell::{CLOSE, ENTER, LEAVE, OPEN, command_at, command_name, statements};
@@ -121,25 +123,40 @@ const PUSH_KEYS: [&str; 15] = [
     "credential.helper",
 ];
 
-/// The `gh` commands that read or post, by command and subcommand: nothing else runs under Full auto.
-const GH_ALLOWED: [(&str, &[&str]); 9] = [
-    (
-        "issue",
-        &["create", "comment", "edit", "view", "list", "status"],
-    ),
-    (
-        "pr",
-        &[
-            "create", "edit", "comment", "review", "view", "list", "status", "diff", "checks",
-        ],
-    ),
-    ("run", &["view", "list", "watch"]),
-    ("repo", &["view"]),
-    ("release", &["view", "list"]),
-    ("workflow", &["view", "list"]),
-    ("label", &["list"]),
-    ("auth", &["status"]),
-    ("search", &["issues", "prs", "repos", "code", "commits"]),
+/// gh's own commands: any other word may be an alias or an extension, which runs what it was set to.
+const GH_KNOWN: [&str; 32] = [
+    "agent-task",
+    "alias",
+    "api",
+    "attestation",
+    "auth",
+    "browse",
+    "cache",
+    "codespace",
+    "completion",
+    "config",
+    "copilot",
+    "extension",
+    "gist",
+    "gpg-key",
+    "help",
+    "issue",
+    "label",
+    "org",
+    "pr",
+    "preview",
+    "project",
+    "release",
+    "repo",
+    "ruleset",
+    "run",
+    "search",
+    "secret",
+    "ssh-key",
+    "status",
+    "variable",
+    "version",
+    "workflow",
 ];
 
 /// The readings of a call's command, as `decide_inner` makes them.
@@ -264,13 +281,52 @@ const NOT_ALONE: &str = "In dummyPlane, this command was stopped: under Full aut
 
 const FOLLOWS: &str = "In dummyPlane, this command was stopped: under Full auto, a delete outside your folder runs only with a tool that never goes through a link, so that a link made after dummyPlane's check deletes nothing but itself. PowerShell's Remove-Item (and its rm, rd, del), cmd's del and other deleters are not such tools. Instead: delete it with `rm -rf <path>` in Bash, or `cmd /c rd /s /q <path>` in PowerShell, as a command of its own.";
 
-/// Whether `text` names one of git's variables (`GIT_DIR`, `GIT_CONFIG_COUNT`, `$env:GIT_SSH_COMMAND`): set or read.
-fn names_git_variable(text: &str) -> bool {
+/// git's variables that change its config, where it works or what it runs (`GIT_CONFIG_...` are all of that family).
+const GIT_RISKY: [&str; 13] = [
+    "git_config",
+    "git_editor",
+    "git_sequence_editor",
+    "git_ssh",
+    "git_ssh_command",
+    "git_external_diff",
+    "git_proxy_command",
+    "git_askpass",
+    "git_exec_path",
+    "git_template_dir",
+    "git_dir",
+    "git_work_tree",
+    "git_common_dir",
+];
+
+/// Whether `text` sets one of git's variables that change its config, where it works or what it runs (`GIT_DIR=`,
+/// `export GIT_CONFIG_COUNT=1`, `$env:GIT_SSH_COMMAND = ...`, `set GIT_EDITOR=`, `Set-Item env:GIT_...`). Reading one,
+/// or setting another (`GIT_TERMINAL_PROMPT=0`, `GIT_PAGER=cat`), is not.
+fn sets_git_variable(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     let bytes = lower.as_bytes();
     let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    let by_cmdlet = [
+        "set-item",
+        "new-item",
+        "setenvironmentvariable",
+        "set-content",
+    ]
+    .iter()
+    .any(|cmdlet| lower.contains(cmdlet));
     lower.match_indices("git_").any(|(at, _)| {
-        (at == 0 || !word(bytes[at - 1])) && bytes.get(at + 4).is_some_and(|next| word(*next))
+        if at > 0 && word(bytes[at - 1]) {
+            return false;
+        }
+        let end = at + lower[at..].bytes().take_while(|byte| word(*byte)).count();
+        let name = &lower[at..end];
+        let risky = GIT_RISKY.iter().any(|risky| {
+            name == *risky || (*risky == "git_config" && name.starts_with("git_config"))
+        });
+        if !risky {
+            return false;
+        }
+        let after = lower[end..].trim_start();
+        (after.starts_with('=') && !after.starts_with("==")) || by_cmdlet
     })
 }
 
@@ -295,8 +351,13 @@ const PUSH_BESIDE: [&str; 6] = [
     "push-location",
 ];
 
-/// Why a push may not go on beside the rest of its command: under Full auto it runs alone, with only `cd` before it,
-/// with no variable set and nothing written, so that nothing changes what the repository's config says between
+/// git's own steps that may stand before a push: each is read by `git` as any git command is (no `-c`, no variable).
+const PUSH_STEPS: [&str; 10] = [
+    "add", "commit", "status", "diff", "log", "fetch", "switch", "branch", "pull", "stash",
+];
+
+/// Why a push may not go on beside the rest of its command: under Full auto it runs alone, with only `cd` and git's own
+/// plain steps (`PUSH_STEPS`) before it, with no variable set and nothing written, so that nothing changes what the repository's config says between
 /// dummyPlane's reading and the push.
 fn push_not_alone(shell: Shell, command: &str) -> Option<String> {
     let statements = statement_words(shell, command)?;
@@ -314,9 +375,13 @@ fn push_not_alone(shell: Shell, command: &str) -> Option<String> {
         let pushes = name == "git"
             && super::git::git_call(&words[at + 1..])
                 .is_some_and(|call| call.sub.eq_ignore_ascii_case("push"));
+        // git's own plain steps before a push may each run in a call of their own anyway.
+        let plain_git = name == "git"
+            && super::git::git_call(&words[at + 1..])
+                .is_some_and(|call| PUSH_STEPS.contains(&call.sub.to_ascii_lowercase().as_str()));
         if pushes {
             push = true;
-        } else if !PUSH_BESIDE.contains(&name.as_str()) {
+        } else if !PUSH_BESIDE.contains(&name.as_str()) && !plain_git {
             let shown = match words.get(at + 1) {
                 Some(next) if name == "git" => format!("{name} {next}"),
                 _ => name.clone(),
@@ -326,7 +391,7 @@ fn push_not_alone(shell: Shell, command: &str) -> Option<String> {
     }
     let other = other.filter(|_| push)?;
     refused(&format!(
-        "a push runs alone in its command, with only cd before it, and this one has {other} too"
+        "a push runs alone in its command, with only cd and git's own add, commit, status, diff, log, fetch, switch, branch, pull or stash beside it, and this one has {other} too"
     ))
 }
 
@@ -336,9 +401,9 @@ pub(super) fn pushes(json: &serde_json::Value, windows: bool) -> Option<String> 
         if let Some(why) = push_not_alone(shell, &command) {
             return Some(why);
         }
-        if names_git_variable(&command) {
+        if sets_git_variable(&command) {
             return refused(
-                "git's own variables (`GIT_...`) are not set: they change what git does and where it pushes",
+                "git's variables that change its config, where it works or what it runs (`GIT_CONFIG_...`, `GIT_DIR`, `GIT_SSH_COMMAND`, `GIT_EDITOR` and the like) are not set",
             );
         }
         let Some(commands) = commands(shell, &command) else {
@@ -383,7 +448,7 @@ pub(super) const PUSH_FOLDER_UNKNOWN: &str = "In dummyPlane, this command was st
 /// A gh command refused under Full auto, with what to do instead.
 fn gh_refused(what: &str) -> Option<String> {
     Some(format!(
-        "In dummyPlane, this command was stopped: under Full auto, {what}. Do not retry it or go round it. Instead: read, comment, review, or create or edit the pull request or issue with gh; anything else gh would do here is the user's to make: say in your report what you wanted done."
+        "In dummyPlane, this command was stopped: under Full auto, {what}. Do not retry it or go round it. Instead: go on with your work without it (gh still reads, posts, merges, reruns and the like); this one is the user's to make: say in your report what you wanted done."
     ))
 }
 
@@ -641,47 +706,75 @@ fn gh(args: &[String]) -> Option<String> {
     }
     let args = rest;
     let first = args.first().map(String::as_str).unwrap_or_default();
-    if first != "api" {
-        if args.is_empty() || ["--version", "--help", "-h", "version", "help"].contains(&first) {
-            return None;
-        }
-        let sub = args.get(1).map(String::as_str).unwrap_or_default();
-        let allowed = GH_ALLOWED
-            .iter()
-            .any(|(command, subs)| *command == first && subs.contains(&sub));
-        return (!allowed)
-            .then(|| {
-                gh_refused(&format!(
-                    "gh only reads and posts here (issues, comments, reviews, pull requests created or edited), and `gh {} {}` is not one of those",
-                    super::clip(first),
-                    super::clip(sub)
-                ))
-            })
-            .flatten();
+    if args.is_empty() || first.starts_with('-') {
+        return None;
     }
-    let mut writes = false;
-    let mut words = args.iter().skip(1).peekable();
+    let sub = args.get(1).map(String::as_str).unwrap_or_default();
+    let has = |flags: &[&str]| {
+        args.iter().skip(2).any(|word| {
+            flags.iter().any(|flag| {
+                word == flag || (flag.starts_with("--") && word.starts_with(&format!("{flag}=")))
+            })
+        })
+    };
+    let why = match (first, sub) {
+        (command, _) if !GH_KNOWN.contains(&command) => Some(format!(
+            "`gh {}` is not one of gh's own commands, and may be an alias or an extension",
+            super::clip(command)
+        )),
+        ("alias", "set" | "import") | ("extension", "install" | "upgrade" | "exec") => Some(
+            "gh's aliases and extensions are not set or run: they run what they were set to".into(),
+        ),
+        ("config", "set") => {
+            Some("gh's config is not changed: it names the programs gh runs".into())
+        }
+        ("repo", "delete" | "archive" | "rename") | ("release", "delete" | "delete-asset") => {
+            Some(format!("`gh {first} {sub}` removes what is on GitHub"))
+        }
+        ("repo", "sync") if has(&["--force"]) => {
+            Some("a forced sync replaces a branch on GitHub".into())
+        }
+        ("pr", "merge" | "close") if has(&["-d", "--delete-branch"]) => {
+            Some("a remote branch is not deleted".into())
+        }
+        ("api", _) => api_writes(&args[1..]),
+        _ => None,
+    };
+    why.and_then(|why| gh_refused(&why))
+}
+
+/// Why a `gh api` call may not go on: a DELETE, or a write to a repository's branches or refs.
+fn api_writes(args: &[String]) -> Option<String> {
+    let (mut method, mut fields, mut path) = (None, false, None);
+    let mut words = args.iter().peekable();
     while let Some(word) = words.next() {
         let lower = word.to_ascii_lowercase();
-        let method = if lower == "-x" || lower == "--method" {
-            words.next().map(|method| method.to_ascii_uppercase())
-        } else {
-            lower
-                .strip_prefix("--method=")
-                .or_else(|| lower.strip_prefix("-x"))
-                .filter(|rest| !rest.is_empty())
-                .map(str::to_ascii_uppercase)
-        };
-        if method.is_some_and(|method| method != "GET") {
-            writes = true;
-        }
-        if ["-f", "-F", "--field", "--raw-field", "--input"].contains(&word.as_str())
+        if lower == "-x" || lower == "--method" {
+            method = words.next().map(|method| method.to_ascii_uppercase());
+        } else if let Some(given) = lower
+            .strip_prefix("--method=")
+            .or_else(|| lower.strip_prefix("-x"))
+            .filter(|rest| !rest.is_empty())
+        {
+            method = Some(given.to_ascii_uppercase());
+        } else if ["-f", "-F", "--field", "--raw-field", "--input"].contains(&word.as_str())
             || ["--field=", "--raw-field=", "--input="]
                 .iter()
                 .any(|prefix| lower.starts_with(prefix))
         {
-            writes = true;
+            fields = true;
+        } else if !word.starts_with('-') && path.is_none() {
+            path = Some(lower);
         }
     }
-    writes.then(|| gh_refused("`gh api` only reads")).flatten()
+    let method = method.unwrap_or_else(|| if fields { "POST".into() } else { "GET".into() });
+    if method == "GET" {
+        return None;
+    }
+    let path = path.unwrap_or_default();
+    if method == "DELETE" {
+        return Some("`gh api` deletes nothing".into());
+    }
+    (path.contains("git/refs") || path.contains("/branches/") || path.contains("/merge-upstream"))
+        .then(|| "`gh api` writes no branch or ref".into())
 }
