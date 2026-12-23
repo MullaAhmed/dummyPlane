@@ -10,11 +10,11 @@ import { claudeSessionTouch } from "@/ipc/claudeSessions";
 import { messages } from "@/i18n";
 import type { ChatMode } from "@/nodes/types";
 import { modeSettings } from "./chatMode";
-import { messageOf, type EngineConnection } from "./connection";
+import { messageOf, type EngineConnection, type EngineStream } from "./connection";
 import { chatKit, ensureProject, modelSelection } from "./engine";
 import { engineLink as link } from "./link";
 import { engineMessages } from "./messages";
-import { isImported } from "./imports";
+import { isGating, isImported } from "./imports";
 import { applyShellItem, emptyShell } from "./shell";
 import type { KitChoices, KitShape } from "@/ipc/engine";
 import { workplaceOf } from "./workplace";
@@ -74,6 +74,54 @@ export const isImportOf = (threadId: string, sessionId: string) => isImported(th
 /** The engine's import of session `sessionId`, open or archived, if it holds one. */
 export const importOf = (ids: ThreadIds, sessionId: string): string | undefined => [...ids.open, ...ids.archived].find((id) => isImportOf(id, sessionId));
 
+/** The threads given to a carry-over since the app started, unless it gave them up: no other import holds them back. */
+const kept = new Set<string>();
+
+/** The sessions being carried over now: an import run for another one must not hold their threads back. */
+const wanted = new Set<string>();
+const isWanted = (threadId: string) => isGating(threadId) || [...wanted].some((sessionId) => isImportOf(threadId, sessionId));
+
+/**
+ * Runs the engine's import of project `projectId` until session `sessionId` is in. It takes the 100 newest sessions of the
+ * project, the newest first and one at a time (t3 0.1.16, AgentSessionImporter.ts), which is gigabytes to read on a busy
+ * project (16 to 36 s measured); the one asked for was just touched, so it comes first. Its thread is seen before the
+ * engine has kept how to resume it, so the import is stopped only at the next thread it brings: the first is whole then.
+ */
+async function importUntil(connection: EngineConnection, projectId: string, sessionId: string, before: ThreadIds): Promise<void> {
+  let run: EngineStream | undefined;
+  let shell = emptyShell;
+  /** How many threads the import had brought when the session's was first seen among them. */
+  let atOurs: number | undefined;
+  const watch = connection.stream("orchestration.subscribeShell", {}, (item) => {
+    shell = applyShellItem(shell, item);
+    if (shell.sequence < 0) return;
+    const brought = Object.keys(shell.records).filter((id) => isImported(id) && !before.open.has(id) && !before.archived.has(id));
+    if (atOurs !== undefined && brought.length > atOurs) run?.cancel();
+    else if (atOurs === undefined && brought.some((id) => isImportOf(id, sessionId))) atOurs = brought.length;
+  });
+  // Without it the import is only longer.
+  watch.done.catch(() => undefined);
+  try {
+    run = connection.stream("agentSessions.import", { projectId }, () => undefined);
+    await run.done;
+  } finally {
+    watch.cancel();
+  }
+}
+
+/** How long after an import was stopped the thread it was writing is looked for. */
+export const LATE_MS = 5000;
+
+/** Holds back a thread that a stopped import wrote after its list was read. Logged at most: such a thread is in no list. */
+function holdBackLate(connection: EngineConnection, before: ThreadIds, bound: (threadId: string) => boolean) {
+  setTimeout(() => {
+    if (connection.closed) return;
+    void threadIds(connection)
+      .then((now) => holdBack(connection, [...now.open].filter((id) => isImported(id) && !before.open.has(id) && !before.archived.has(id) && !bound(id) && !isWanted(id) && !kept.has(id))))
+      .catch((error: unknown) => console.warn("imports not looked for again", messageOf(error)));
+  }, LATE_MS);
+}
+
 /** What `importSession` brought in. */
 export interface Imported {
   /** The session's thread; none when the import missed it (`NotImported` is for the caller to raise, the others still held back). */
@@ -101,7 +149,16 @@ export class NotImported extends Error {
  * one comes back). `bound` says whether a thread is a chat of a node already: that one is never touched.
  */
 export async function importSession(connection: EngineConnection, sessionId: string, cwd: string, bound: (threadId: string) => boolean): Promise<Imported> {
-  await claudeSessionTouch(sessionId).catch(() => false);
+  wanted.add(sessionId);
+  try {
+    return await importOne(connection, sessionId, cwd, bound);
+  } finally {
+    // The caller marks its thread as being gated as soon as it hears of it.
+    setTimeout(() => wanted.delete(sessionId));
+  }
+}
+
+async function importOne(connection: EngineConnection, sessionId: string, cwd: string, bound: (threadId: string) => boolean): Promise<Imported> {
   const { project } = await workplaceOf(cwd);
   const projectId = await ensureProject(connection, project);
   const before = await threadIds(connection);
@@ -110,13 +167,17 @@ export async function importSession(connection: EngineConnection, sessionId: str
     await command(connection, stale, { type: "thread.delete" });
     before.archived.delete(stale);
   }
+  // Just before the scan, which is what orders the import: the newest comes first.
+  await claudeSessionTouch(sessionId).catch(() => false);
   // The engine's scan keeps what it found: a session written since is only seen after a scan.
   await connection.call("agentSessions.scan", {});
-  await connection.call("agentSessions.import", { projectId });
+  await importUntil(connection, projectId, sessionId, before);
+  holdBackLate(connection, before, bound);
   const after = await threadIds(connection);
   const threadId = importOf(after, sessionId);
   const known = (id: string) => before.open.has(id) || before.archived.has(id);
-  const others = [...after.open].filter((id) => id !== threadId && isImported(id) && !known(id) && !bound(id));
+  const others = [...after.open].filter((id) => id !== threadId && isImported(id) && !known(id) && !bound(id) && !isWanted(id) && !kept.has(id));
+  if (threadId) kept.add(threadId);
   return { threadId, archived: threadId !== undefined && after.archived.has(threadId), projectId, others };
 }
 
@@ -126,6 +187,7 @@ export async function importSession(connection: EngineConnection, sessionId: str
  */
 export async function holdBack(connection: EngineConnection, threadIds: readonly string[]): Promise<void> {
   for (const threadId of threadIds) {
+    kept.delete(threadId);
     try {
       await command(connection, threadId, { type: "thread.runtime-mode.set", runtimeMode: "approval-required" });
       await command(connection, threadId, { type: "thread.archive" });
@@ -141,7 +203,10 @@ export async function holdBack(connection: EngineConnection, threadIds: readonly
  * chat, beside the terminal or the `claude` that holds its session.
  */
 export async function forget(connection: EngineConnection, threadIds: readonly string[]): Promise<void> {
-  for (const threadId of threadIds) await command(connection, threadId, { type: "thread.delete" }).catch((error: unknown) => console.warn("a gated import was not deleted", threadId, messageOf(error)));
+  for (const threadId of threadIds) {
+    kept.delete(threadId);
+    await command(connection, threadId, { type: "thread.delete" }).catch((error: unknown) => console.warn("a gated import was not deleted", threadId, messageOf(error)));
+  }
 }
 
 /** Takes thread `threadId` out of the archive, once it is gated. */
@@ -196,4 +261,10 @@ export async function gateThread(connection: EngineConnection, threadId: string,
   const title = gate.title?.trim();
   if (title) await command(connection, threadId, { type: "thread.metadata.update", title }).catch((error: unknown) => console.warn("the carried chat keeps its title", messageOf(error)));
   return instance;
+}
+
+/** For tests: forgets which sessions were carried over. */
+export function forgetCarried() {
+  wanted.clear();
+  kept.clear();
 }

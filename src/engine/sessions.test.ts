@@ -12,7 +12,7 @@ vi.mock("./engine", async (importOriginal) => ({
 
 import { claudeSessionTouch } from "@/ipc/claudeSessions";
 import { chatKit } from "./engine";
-import { gateThread, holdBack, importSession, isImportOf, threadIds } from "./sessions";
+import { forgetCarried, gateThread, holdBack, importSession, isImportOf, LATE_MS, threadIds } from "./sessions";
 
 const SESSION = "11111111-2222-3333-4444-555555555555";
 const OTHER = "66666666-7777-8888-9999-000000000000";
@@ -24,14 +24,13 @@ function engine(state: { open: string[]; archived: string[]; imports?: string[] 
   const commands: Record<string, unknown>[] = [];
   const calls: string[] = [];
   let failSwitch = 0;
+  let sequence = 1;
+  const hear = new Set<(id: string) => void>();
+  const row = (id: string) => ({ id, projectId: "p1", title: id, modelSelection: { instanceId: "claudeAgent", model: "m" }, session: null, archivedAt: null });
   const connection = {
     call: vi.fn(async (tag: string, payload: Record<string, unknown>) => {
       calls.push(tag);
       if (tag === "orchestration.getArchivedShellSnapshot") return { threads: state.archived.map((id) => ({ id })) };
-      if (tag === "agentSessions.import") {
-        for (const id of state.imports ?? []) if (!state.open.includes(id) && !state.archived.includes(id)) state.open.push(id);
-        return {};
-      }
       if (tag === "orchestration.dispatchCommand") {
         commands.push(payload);
         if (payload.type === "provider.switch" && failSwitch-- > 0) throw new Error("No orchestration provider adapter is registered for dp-kit");
@@ -44,19 +43,41 @@ function engine(state: { open: string[]; archived: string[]; imports?: string[] 
       }
       return {};
     }),
-    stream: vi.fn((_tag: string, _payload: unknown, onValue: (value: unknown) => void) => {
+    stream: vi.fn((tag: string, _payload: unknown, onValue: (value: unknown) => void) => {
       let end: () => void = () => undefined;
       const done = new Promise<void>((resolve) => (end = resolve));
+      if (tag === "agentSessions.import") {
+        calls.push(tag);
+        let stopped = false;
+        // One at a time, as the engine does; each shows in the list before the next is read.
+        void (async () => {
+          for (const id of state.imports ?? []) {
+            await new Promise((resolve) => setTimeout(resolve));
+            if (stopped) break;
+            if (state.open.includes(id) || state.archived.includes(id)) continue;
+            state.open.push(id);
+            hear.forEach((tell) => tell(id));
+          }
+          await new Promise((resolve) => setTimeout(resolve));
+          end();
+        })();
+        return { done, cancel: () => { stopped = true; end(); } };
+      }
+      const tell = (id: string) => onValue({ kind: "thread.updated", location: "active", sequence: ++sequence, thread: row(id) });
+      hear.add(tell);
       queueMicrotask(() =>
-        onValue({ kind: "snapshot", snapshot: { snapshotSequence: 1, projects: [], threads: state.open.map((id) => ({ id, projectId: "p1", title: id, modelSelection: { instanceId: "claudeAgent", model: "m" }, session: null, archivedAt: null })) } }),
+        onValue({ kind: "snapshot", snapshot: { snapshotSequence: 1, projects: [], threads: state.open.map(row) } }),
       );
-      return { done, cancel: () => end() };
+      return { done, cancel: () => { hear.delete(tell); end(); } };
     }),
   } as unknown as EngineConnection;
   return { connection, commands, calls, state, failSwitchTimes: (times: number) => (failSwitch = times) };
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  forgetCarried();
+});
 
 describe("the engine's import of a Claude session", () => {
   it("knows a thread of a session by its suffix, on any instance", () => {
@@ -91,6 +112,36 @@ describe("the engine's import of a Claude session", () => {
     const imported = await importSession(connection, SESSION, "C:/code/example-project", (id) => id === THREAD || id === SIDE);
     expect(commands).toEqual([]);
     expect(imported).toMatchObject({ threadId: THREAD, archived: true, others: [] });
+  });
+
+  it("stops the engine's import once the thread after the session's is there, whatever came before it", async () => {
+    const more = Array.from({ length: 97 }, (_, at) => `import:claudeAgent:more-${at}`);
+    const { connection, state } = engine({ open: [], archived: [], imports: ["import:claudeAgent:busy", THREAD, SIDE, ...more] });
+    const imported = await importSession(connection, SESSION, "C:/code/example-project", () => false);
+    expect(imported).toMatchObject({ threadId: THREAD, others: ["import:claudeAgent:busy", SIDE] });
+    expect(state.open).toHaveLength(3);
+  });
+
+  it("does not hold back a session another carry-over is waiting for", async () => {
+    const { connection } = engine({ open: [], archived: [], imports: [THREAD, SIDE] });
+    const both = await Promise.all([SESSION, OTHER].map((id) => importSession(connection, id, "C:/code/example-project", () => false)));
+    expect(both.map((one) => [one.threadId, one.others])).toEqual([[THREAD, []], [SIDE, []]]);
+  });
+
+  it("holds back a thread the stopped import wrote after all, and not the one asked for", async () => {
+    vi.useFakeTimers();
+    try {
+      const { connection, state } = engine({ open: [], archived: [], imports: [THREAD, SIDE] });
+      const importing = importSession(connection, SESSION, "C:/code/example-project", () => false);
+      await vi.advanceTimersByTimeAsync(50);
+      await holdBack(connection, (await importing).others);
+      state.open.push("import:claudeAgent:late");
+      await vi.advanceTimersByTimeAsync(LATE_MS);
+      expect(state.open).toEqual([THREAD]);
+      expect(state.archived).toEqual([SIDE, "import:claudeAgent:late"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says when the import missed the session, and still names what it brought", async () => {

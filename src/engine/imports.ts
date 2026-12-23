@@ -18,6 +18,9 @@ export function markGating(threadId: string, on: boolean) {
   changes += 1;
 }
 
+/** Whether import `threadId` is being gated now. */
+export const isGating = (threadId: string) => gating.has(threadId);
+
 /** Changes at each mark: what a list made of `heldImport` is read again for. */
 export const gatingChanges = () => changes;
 
