@@ -10,34 +10,33 @@ import { toastError } from "@/lib/errorToast";
 import { addFullAutoLine } from "./fullAutoLines";
 import { fullAutoMessages } from "./fullAutoMessages";
 
-/** The most calls let through kept here, as Rust keeps them. */
-const MOST = 500;
-
 export const fullAutoStore = createStore<FullAutoState & { busy: boolean }>()(() => ({ on: false, since: null, passed: [], busy: false }));
 export const useFullAuto = <T,>(selector: (state: FullAutoState & { busy: boolean }) => T) => useStore(fullAutoStore, selector);
 
 const take = (state: FullAutoState) => fullAutoStore.setState({ on: state.on === true, since: state.since ?? null, passed: Array.isArray(state.passed) ? state.passed : [] });
 
-/** A call let through: kept, the oldest dropped past the limit. */
-export function addPassed(passed: FullAutoPassed): void {
-  const list = [...fullAutoStore.getState().passed, passed];
-  fullAutoStore.setState({ passed: list.length > MOST ? list.slice(list.length - MOST) : list });
-}
-
 /** Reads the state, then follows Rust's word on it. */
 export async function installFullAuto(): Promise<void> {
-  await listen<FullAutoState>(FULL_AUTO_CHANGED, (event) => take(event.payload));
-  await listen<FullAutoPassed>(FULL_AUTO_PASSED, (event) => {
-    addPassed(event.payload);
-    addFullAutoLine(event.payload);
-  });
+  // An event only says something changed: what is shown is what Rust says when asked, never what the event carries.
+  await listen<FullAutoState>(FULL_AUTO_CHANGED, () => void reread());
+  await listen<FullAutoPassed>(FULL_AUTO_PASSED, () => void reread());
+  await reread();
+}
+
+/** What Rust holds now; the calls new since the last read become the chats' quiet lines. */
+async function reread(): Promise<void> {
   try {
-    take(await fullAutoState());
+    const state = await fullAutoState();
+    const known = new Set(fullAutoStore.getState().passed.map(keyOf));
+    take(state);
+    for (const passed of state.passed ?? []) if (!known.has(keyOf(passed))) addFullAutoLine(passed);
   } catch {
     // Unreadable is off: that is what the window shows.
     take({ on: false, since: null, passed: [] });
   }
 }
+
+const keyOf = (passed: FullAutoPassed) => `${passed.at}:${passed.node}:${passed.tool}:${passed.what}`;
 
 /** The person's click on the setting: Rust asks them, and what they chose is shown. */
 export async function askToTurnOn(): Promise<void> {

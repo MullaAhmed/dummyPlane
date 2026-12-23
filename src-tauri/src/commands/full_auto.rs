@@ -2,8 +2,12 @@
 //! then their yes in a native dialog of Rust's own, which no page can answer: a script that reached this command would
 //! only put the question before them. Turning it off takes nothing. No MCP tool, hook or page of T3's client leads here.
 
+use std::collections::HashMap;
+
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Runtime, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
+
+use crate::db::{Db, projects};
 
 use crate::agents::full_auto::{self, Passed};
 
@@ -18,7 +22,8 @@ pub const TITLE: &str = "Turn on Full auto?";
 /// What the native dialog says, plainly.
 pub const QUESTION: &str = "Agents in auto will no longer ask you before they act.\n\n\
 They can delete folders outside their own folder without asking, and post to GitHub and Linear in your name.\n\n\
-Still refused: a drive's root, your home folder, dummyPlane's own files, force pushes and remote branch deletes, your own browser profiles. Questions already waiting still need your answer.\n\n\
+dummyPlane reads the commands agents run, and still stops deleting a drive's root, your home folder, your projects or its own data, the force pushes and remote branch deletes it reads, and the use of your own browser profiles. It cannot see what a script or program does once it runs: that can still delete anything you can, with or without Full auto.\n\n\
+An agent that another agent asks to do something acts by Full auto's rules. Questions already waiting still need your answer.\n\n\
 Full auto turns off when you close dummyPlane.\n\n\
 Choose OK to turn on Full auto.";
 
@@ -45,8 +50,19 @@ fn told<R: Runtime>(app: &AppHandle<R>) -> FullAutoState {
     state
 }
 
-/// Hands each call let through to the window, at the start.
+/// Hands each call let through to the window, at the start, and tells Full auto which folders are dummyPlane's own data.
 pub fn listen<R: Runtime>(app: AppHandle<R>) {
+    let paths = app.path();
+    let dirs = [
+        paths.app_data_dir(),
+        paths.app_local_data_dir(),
+        paths.app_config_dir(),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|dir| dir.to_string_lossy().to_string())
+    .collect();
+    full_auto::set_app_dirs(dirs);
     full_auto::listen(move |passed| {
         let _ = app.emit(PASSED, passed);
     });
@@ -73,9 +89,32 @@ pub async fn full_auto_turn_on(
         .await
         .unwrap_or(false);
     if yes {
+        // The projects dummyPlane knows, as they stand now: a delete under Full auto never holds one.
+        let known = app
+            .try_state::<Db>()
+            .and_then(|db| db.with(|conn| projects::list(conn)).ok())
+            .unwrap_or_default();
+        full_auto::set_projects(known.into_iter().map(|project| project.path).collect());
         full_auto::set(true);
     }
     Ok(told(&app))
+}
+
+/// What the app sees of its agents: each chat's thread mode as the engine reports it (`chats`, thread -> auto), and the
+/// nodes whose whole line of parents runs in auto and that are no Decider, Fleet nor Manager (`lines`). Each list
+/// replaces the last. From the main window alone.
+#[tauri::command]
+pub fn full_auto_scopes(
+    window: WebviewWindow,
+    chats: HashMap<String, bool>,
+    lines: HashMap<String, bool>,
+) -> Result<(), String> {
+    if window.label() != MAIN {
+        return Err("only dummyPlane's own window says this".into());
+    }
+    full_auto::set_chats(chats);
+    full_auto::set_lines(lines);
+    Ok(())
 }
 
 #[tauri::command]

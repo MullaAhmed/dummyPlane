@@ -1,41 +1,80 @@
 /**
- * Tells Rust the mode each launched chat runs in, as the engine reports it (with a stricter one picked and not sent yet):
- * Full auto applies to a chat only where this says auto (src-tauri/src/agents/full_auto.rs), so a session that claims
- * auto in its hook is not enough. Sent once per change; a chat whose mode is not read yet counts as asking.
+ * Tells Rust what the app sees of its agents, for Full auto (src-tauri/src/agents/full_auto.rs), so that a session that
+ * claims auto in its hook is never enough:
+ * - `chats`: each launched chat's thread and whether it runs in auto, as the engine reports it (with a stricter mode
+ *   picked and not sent yet);
+ * - `lines`: each agent whose whole line of parents (spawn_agent's) runs in auto, a chat in auto or a terminal in Work,
+ *   and that is no Decider, Fleet nor Manager. A child never gets more than its parent; a parent the canvas no longer
+ *   has counts as asking.
+ * Sent whole, once per change, and noted as told only once Rust took it.
  */
-import { engineChatMode } from "@/ipc/fullAuto";
+import { fullAutoScopes } from "@/ipc/fullAuto";
+import type { NodeRecord } from "@/store/nodes";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { ceilingOf } from "./chatMode";
 import { chatStore } from "./chatStore";
 import { shellStore } from "./roster";
 
-/** What was last told of each thread. */
-const told = new Map<string, string>();
-
-/** Each launched chat's thread and the mode it runs in now. */
-export function chatModes(): Map<string, string> {
-  const modes = new Map<string, string>();
-  for (const [nodeId, record] of Object.entries(nodesStore.getState().nodes)) {
-    const threadId = sessionOf(record)?.engine?.threadId;
-    if (threadId) modes.set(threadId, ceilingOf(nodeId));
-  }
-  return modes;
+export interface Scopes {
+  chats: Record<string, boolean>;
+  lines: Record<string, boolean>;
 }
 
-/** Sends what changed since the last time; returns what was sent. */
-export function sendChanged(send: (threadId: string, mode: string) => unknown = (threadId, mode) => void engineChatMode(threadId, mode).catch(() => undefined)): [string, string][] {
-  const sent: [string, string][] = [];
-  for (const [threadId, mode] of chatModes()) {
-    if (told.get(threadId) === mode) continue;
-    told.set(threadId, mode);
-    send(threadId, mode);
-    sent.push([threadId, mode]);
+/** Whether one agent, alone, runs unasked in a mode Full auto may take, and keeps no rule of its own. */
+function selfInAuto(nodeId: string, record: NodeRecord | undefined): boolean {
+  const payload = sessionOf(record);
+  if (!record || record.kind !== "terminal" || !payload) return false;
+  if (payload.role || payload.decider) return false;
+  if (payload.engine) return ceilingOf(nodeId) === "auto";
+  if (payload.chatAside) return payload.chatAside.mode === "auto";
+  return payload.permission === "work";
+}
+
+/** What Rust is told, as the canvas stands. */
+export function scopes(): Scopes {
+  const { nodes } = nodesStore.getState();
+  const chats: Record<string, boolean> = {};
+  const lines: Record<string, boolean> = {};
+  const lineOf = (nodeId: string, seen: Set<string>): boolean => {
+    if (nodeId in lines) return lines[nodeId]!;
+    // A loop of parents is no line in auto.
+    if (seen.has(nodeId)) return false;
+    seen.add(nodeId);
+    const record = nodes[nodeId];
+    const parent = sessionOf(record)?.spawnedBy;
+    const ok = selfInAuto(nodeId, record) && (parent === undefined || lineOf(parent, seen));
+    lines[nodeId] = ok;
+    return ok;
+  };
+  for (const [nodeId, record] of Object.entries(nodes)) {
+    const threadId = sessionOf(record)?.engine?.threadId;
+    if (threadId) chats[threadId] = ceilingOf(nodeId) === "auto";
+    lineOf(nodeId, new Set());
   }
-  return sent;
+  return { chats, lines };
+}
+
+let told = "";
+
+/** Sends the scopes when they changed since Rust last took them; returns whether it sent. */
+export async function sendChanged(send: (scopes: Scopes) => Promise<unknown> = (next) => fullAutoScopes(next.chats, next.lines)): Promise<boolean> {
+  const next = scopes();
+  const key = JSON.stringify(next);
+  if (key === told) return false;
+  try {
+    await send(next);
+    told = key;
+    return true;
+  } catch {
+    // Not taken: sent again at the next change.
+    return false;
+  }
 }
 
 /** For a test: nothing told yet. */
-export const forgetTold = () => told.clear();
+export const forgetTold = () => {
+  told = "";
+};
 
 let installed = false;
 
@@ -48,7 +87,7 @@ export function installFullAutoModes(): void {
     queued = true;
     queueMicrotask(() => {
       queued = false;
-      sendChanged();
+      void sendChanged();
     });
   };
   nodesStore.subscribe(soon);

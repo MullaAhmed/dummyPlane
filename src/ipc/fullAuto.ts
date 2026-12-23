@@ -33,5 +33,5 @@ export const fullAutoState = () => call<FullAutoState>("full_auto_state");
 /** The native question, then on if the person says yes: the state as it is after their answer. */
 export const fullAutoTurnOn = () => call<FullAutoState>("full_auto_turn_on");
 export const fullAutoTurnOff = () => call<FullAutoState>("full_auto_turn_off");
-/** The mode the app sees a chat's thread run in: Rust lets Full auto apply only to one seen in auto. */
-export const engineChatMode = (threadId: string, mode: string) => call<void>("engine_chat_mode", { threadId, mode });
+/** What the app sees of its agents (`@/engine/fullAutoModes`): Rust lets Full auto apply only where both say auto. */
+export const fullAutoScopes = (chats: Record<string, boolean>, lines: Record<string, boolean>) => call<void>("full_auto_scopes", { chats, lines });

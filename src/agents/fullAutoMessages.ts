@@ -4,7 +4,7 @@ import { defineMessages } from "@/i18n";
 export const fullAutoMessages = defineMessages({
   group: "Auto mode",
   label: "Full auto",
-  hint: "Agents in auto go on without asking you. Let through and noted: deleting folders outside their own folder, posting to GitHub and Linear in your name, their own browser. Refused instead of asked: a drive's root, your home folder, dummyPlane's own files, force pushes and remote branch deletes, your own browser profiles, commands dummyPlane cannot read. An agent's own question is answered: decide yourself. Questions already waiting still need your answer. Off again each time dummyPlane starts.",
+  hint: "Agents in auto go on without asking you: they delete folders outside their own, post to GitHub and Linear in your name and use their own browser, each noted here and in the chat. dummyPlane reads the commands agents run and still stops deleting a drive's root, your home folder, your projects or its own data, the force pushes it reads, and the use of your own browser profiles. It cannot see what a script or program does once it runs: that can still delete anything you can, with or without Full auto. Only agents whose whole line of parents runs in auto take it; an agent another agent asks acts by these rules. An agent's own question is answered: decide yourself. Questions already waiting still need your answer. Off again each time dummyPlane starts.",
   since: (time: string) => `Let through since ${time}`,
   whileOn: "Let through while Full auto was on",
   show: "Show",

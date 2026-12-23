@@ -23,7 +23,7 @@ vi.mock("@/ipc/fullAuto", async (original) => ({
   fullAutoState: fake.state,
   fullAutoTurnOn: fake.on,
   fullAutoTurnOff: fake.off,
-  engineChatMode: fake.mode,
+  fullAutoScopes: fake.mode,
 }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: (name: string, handler: (event: { payload: unknown }) => void) => {
@@ -66,14 +66,18 @@ afterEach(() => {
 });
 
 describe("the store", () => {
-  it("loads what Rust holds and follows its events", async () => {
+  it("loads what Rust holds, and on each event reads it again, whatever the event carries", async () => {
     fake.state.mockResolvedValue(ON);
     await installFullAuto();
     expect(fullAutoStore.getState().on).toBe(true);
+    // A window that emits "off" while Rust holds on: Rust is read again, and on is shown.
     fake.listeners.get("full-auto")?.({ payload: OFF });
-    expect(fullAutoStore.getState().on).toBe(false);
-    fake.listeners.get("full-auto-passed")?.({ payload: ON.passed[0] });
-    expect(fullAutoStore.getState().passed.at(-1)?.node).toBe("n-builder");
+    await vi.waitFor(() => expect(fake.state).toHaveBeenCalledTimes(2));
+    expect(fullAutoStore.getState().on).toBe(true);
+    fake.state.mockResolvedValue(OFF);
+    fake.listeners.get("full-auto-passed")?.({ payload: { at: 1, node: "fake", tool: "Bash", what: "deleted D:/x" } });
+    await vi.waitFor(() => expect(fullAutoStore.getState().on).toBe(false));
+    expect(fullAutoStore.getState().passed.some((one) => one.node === "fake")).toBe(false);
   });
 
   it("reads as off when its state cannot be read", async () => {
@@ -91,7 +95,7 @@ describe("the setting", () => {
     await render(<FullAutoGroup />);
     expect(box().getAttribute("aria-checked")).toBe("false");
     const words = host.textContent ?? "";
-    for (const part of ["Full auto", "GitHub and Linear", "Refused instead of asked", "a drive's root", "your home folder", "force pushes", "decide yourself", "Questions already waiting still need your answer", "Off again each time dummyPlane starts"]) {
+    for (const part of ["Full auto", "GitHub and Linear", "cannot see what a script or program does", "a drive's root", "your home folder", "force pushes", "decide yourself", "Questions already waiting still need your answer", "Off again each time dummyPlane starts"]) {
       expect(words).toContain(part);
     }
   });
@@ -144,7 +148,7 @@ describe("no way in", () => {
   const where = (pattern: RegExp) => sources.filter((path) => pattern.test(readFileSync(path, "utf8"))).map((path) => relative(ROOT, path).replace(/\\/g, "/"));
 
   it("names Full auto's commands in one file only", () => {
-    expect(where(/full_auto_turn_on|full_auto_turn_off|engine_chat_mode/)).toEqual(["src/ipc/fullAuto.ts"]);
+    expect(where(/full_auto_turn_on|full_auto_turn_off|full_auto_scopes/)).toEqual(["src/ipc/fullAuto.ts"]);
   });
 
   it("makes its quiet lines from Rust's event alone, never from words", () => {

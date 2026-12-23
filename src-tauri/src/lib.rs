@@ -190,7 +190,7 @@ pub fn run() {
             commands::engine::engine_turn_kit,
             commands::engine::engine_sweep_kits,
             commands::engine::engine_hold_chat,
-            commands::engine::engine_chat_mode,
+            commands::full_auto::full_auto_scopes,
             commands::full_auto::full_auto_state,
             commands::full_auto::full_auto_turn_on,
             commands::full_auto::full_auto_turn_off,
