@@ -7,6 +7,10 @@
 // the whole message is (in auto, tried on the engine 0.1.16: three calls of one message, the hooks heard 2 to 10 s after
 // their steps began, 0.1 s after the message ended). The engine marks that end itself: the provider turn's token usage is
 // written again on the message's last event. A step's clock starts there, not when it appears.
+//
+// Claude also runs the calls of one message one after the other (but those that only read), and asks its hook about each
+// as its turn comes: a second command behind a slow one reads "running" and has not begun. Its clock starts when the one
+// before it ends (`waitsItsTurn`); that one, if it runs unheard, is stopped by its own.
 
 import { messages } from "@/i18n";
 import { engineMissedCalls } from "@/ipc/engine";
@@ -33,6 +37,8 @@ interface Step {
   ran: boolean;
   /** The provider turn whose message asked for it. */
   turn?: string;
+  /** The step it is nested in, a sub-agent's, when the engine says so. */
+  parent?: string;
   /** It failed: perhaps a call of a tool the session does not have, which never ran (`heard_calls.rs`). */
   failed: boolean;
 }
@@ -53,7 +59,21 @@ function stepOf(item: Raw): Step | null {
   // A chat's command steps carry neither words nor code, only that they were left out (tried on the engine, 0.1.16).
   const printed = (item.output !== undefined && item.output !== null && item.output !== "") || item.outputOmitted === true;
   const turn = typeof item.providerTurnId === "string" ? item.providerTurnId : undefined;
-  return { call: ref.nativeId, tool, began: Date.parse(String(item.startedAt)), ran: printed || typeof item.exitCode === "number" || item.status === "completed", turn, failed: item.status === "failed" };
+  const parent = typeof item.parentItemId === "string" ? item.parentItemId : undefined;
+  return { call: ref.nativeId, tool, began: Date.parse(String(item.startedAt)), ran: printed || typeof item.exitCode === "number" || item.status === "completed", turn, parent, failed: item.status === "failed" };
+}
+
+/** The tools that run others' calls inside their own: a step beside one that runs may be its sub-agent's, at work now. */
+const RUNS_OTHERS = new Set(["Agent", "Task", "Workflow"]);
+
+/** Whether `step` waits behind an earlier call of its turn that still runs: it has not begun, whatever the engine shows. */
+function waitsItsTurn(items: readonly Raw[], step: Step): boolean {
+  if (step.turn === undefined) return false;
+  return items.some((item) => {
+    if (item.status !== "running") return false;
+    const other = stepOf(item);
+    return other !== null && other.call !== step.call && other.turn === step.turn && other.parent === step.parent && other.began < step.began && !RUNS_OTHERS.has(other.tool);
+  });
 }
 
 /**
@@ -73,6 +93,11 @@ const owed = new Set<string>();
 
 /** The note the next message to `nodeId` must start with, or null: `noteTold` once it arrived. */
 export const owedNote = (nodeId: string): string | null => (owed.has(nodeId) ? messages(engineMessages).unaskedNote : null);
+/** `text` for `nodeId`, whoever it is from, after the note it is owed. Every road to a chat goes through it. */
+export function withOwedNote(nodeId: string, text: string): string {
+  const note = owedNote(nodeId);
+  return note === null ? text : `${note}\n\n${text}`;
+}
 export const noteTold = (nodeId: string) => void owed.delete(nodeId);
 
 const itemsOf = (nodeId: string): Raw[] => Object.values(chatStore.getState().chats[nodeId]?.records.items ?? {}) as Raw[];
@@ -121,16 +146,18 @@ export function watchUnheard(stop: (nodeId: string) => void): () => void {
       const was = before.chats[nodeId]?.records;
       if (chat.records.items === was?.items && chat.records.turns === was?.turns) continue;
       const ran: Step[] = [];
-      for (const item of Object.values(chat.records.items) as Raw[]) {
+      const items = Object.values(chat.records.items) as Raw[];
+      for (const item of items) {
         const step = stepOf(item);
         if (!step || looked.has(step.call)) continue;
         if (step.ran) ran.push(step);
-        else if (item.status === "running" && !timers.has(step.call) && messageWhole(chat, step)) {
+        else if (item.status === "running" && !timers.has(step.call) && messageWhole(chat, step) && !waitsItsTurn(items, step)) {
           timers.set(
             step.call,
             setTimeout(() => {
-              const now = itemsOf(nodeId).find((one) => object(one.nativeItemRef)?.nativeId === step.call && stepOf(one) !== null);
-              if (now?.status === "running" && !looked.has(step.call)) ask(nodeId, [step]);
+              const all = itemsOf(nodeId);
+              const now = all.find((one) => object(one.nativeItemRef)?.nativeId === step.call && stepOf(one) !== null);
+              if (now?.status === "running" && !looked.has(step.call) && !waitsItsTurn(all, step)) ask(nodeId, [step]);
               else timers.delete(step.call);
             }, WAIT_MS),
           );

@@ -17,6 +17,13 @@ import { chatText } from "./screen";
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("../chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("../chatSession")>()), sendChatLine: vi.fn(() => Promise.resolve()) }));
 vi.mock("../threadCommand", () => ({ threadCommand: vi.fn(() => Promise.resolve()) }));
+/** The chats dummyPlane stopped itself, owed a word of it. */
+const owed = vi.hoisted(() => new Set<string>());
+vi.mock("../unheardCalls", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../unheardCalls")>()),
+  withOwedNote: (nodeId: string, text: string) => (owed.has(nodeId) ? `NOTE\n\n${text}` : text),
+  noteTold: (nodeId: string) => void owed.delete(nodeId),
+}));
 vi.mock("../link", () => ({ engineLink: { connection: null as unknown } }));
 
 const chat = (items: Record<string, Raw> = {}, requests: Record<string, Raw> = {}, more: Partial<ChatState> = {}): ChatState => ({
@@ -158,6 +165,17 @@ describe("a chat's lines", () => {
     await chatLine("ada", "from Hulk", ids);
     expect(vi.mocked(threadCommand).mock.calls).toEqual([["t-ada", expect.objectContaining({ type: "message.dispatch", createdBy: "agent", text: "from Hulk", messageId: ids.messageId, dispatchMode: { type: "queue_after_active" } }), ids.commandId]]);
     expect(sendChatLine).not.toHaveBeenCalled();
+  });
+
+  it("says first that dummyPlane stopped the last turn, until a line has arrived with it", async () => {
+    ready(chat());
+    owed.add("ada");
+    vi.mocked(threadCommand).mockRejectedValueOnce(new Error("gone"));
+    const ids = lineIds();
+    await expect(chatLine("ada", "go on", ids)).rejects.toThrow("gone");
+    await chatLine("ada", "go on", ids);
+    await chatLine("ada", "and this", lineIds());
+    expect(vi.mocked(threadCommand).mock.calls.map(([, what]) => what.text)).toEqual(["NOTE\n\ngo on", "NOTE\n\ngo on", "and this"]);
   });
 
   it("goes in order, and one that fails holds back those behind it", async () => {

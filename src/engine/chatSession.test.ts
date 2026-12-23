@@ -17,6 +17,13 @@ const mocks = vi.hoisted(() => ({
   forgetKit: vi.fn(),
   engineHoldChat: vi.fn(),
 }));
+/** The chats dummyPlane stopped itself, owed a word of it. */
+const owed = vi.hoisted(() => new Set<string>());
+vi.mock("./unheardCalls", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./unheardCalls")>()),
+  withOwedNote: (nodeId: string, text: string) => (owed.has(nodeId) ? `NOTE\n\n${text}` : text),
+  noteTold: (nodeId: string) => void owed.delete(nodeId),
+}));
 vi.mock("@/ipc/engine", () => ({
   engineStart: mocks.engineStart,
   engineBindChat: mocks.engineBindChat,
@@ -534,6 +541,15 @@ describe("sendChat", () => {
     await expect(session.sendChat("n1", "Hello")).resolves.toBe(true);
     expect(connection.dispatches("message.dispatch")).toEqual([expect.objectContaining({ text: "Hello", messageId: (connection.launches()[0].initialMessage as { messageId: string }).messageId })]);
     expect(chat()).toMatchObject({ launched: true, errors: [] });
+  });
+
+  it("tells the agent dummyPlane stopped its turn, with whichever message comes first: what the person typed too", async () => {
+    const connection = await openedKnown();
+    owed.add("n1");
+    store.chatStore.getState().setDraft("n1", "go on");
+    await expect(session.sendDraft("n1")).resolves.toBe(true);
+    await session.sendChat("n1", "and this");
+    expect(connection.dispatches("message.dispatch").map(({ text }) => text)).toEqual(["NOTE\n\ngo on", "and this"]);
   });
 
   it("hands over another agent's line as that agent's word, the person's as theirs", async () => {

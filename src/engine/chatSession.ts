@@ -21,7 +21,7 @@ import { engineGetting } from "./getting";
 import { engineLink } from "./link";
 import { engineMessages } from "./messages";
 import { logStage, now } from "./timing";
-import { noteTold, owedNote, watchUnheard } from "./unheardCalls";
+import { noteTold, watchUnheard, withOwedNote } from "./unheardCalls";
 import { activeRun, applyItem, chatPhase, pendingApprovals, emptyChat, holdsMessage, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed, withUnsent, isSettled } from "./reducer";
 import { callCut, confirmed, discard, notArrived, send, sendAgain as again, snapshotCame, type MessageIds, type SentFile, type SentMessage } from "./sentMessages";
 import type { EngineLink } from "./supervisor";
@@ -750,7 +750,8 @@ async function handOver(nodeId: string, message: SentMessage, how: How): Promise
   if (!live) return false;
   const { update, setSending } = chatStore.getState();
   update(nodeId, (chat) => withSent(chat, message.messageId, message.text, message.files));
-  const why = await deliver(live.session, message, how, () => setSending(nodeId, callCut(sendingOf(nodeId), message.messageId)));
+  const why = await deliver(live.session, { ...message, text: withOwedNote(nodeId, message.text) }, how, () => setSending(nodeId, callCut(sendingOf(nodeId), message.messageId)));
+  if (why === null) noteTold(nodeId);
   if (live.session.over) return why === null;
   if (why === null) {
     setSending(nodeId, confirmed(sendingOf(nodeId), [message.messageId]));
@@ -823,8 +824,7 @@ export async function sendChat(nodeId: string, text: string, how: How = {}): Pro
   if (!live || !text.trim() || isCarrying(nodeId)) return false;
   const { update } = chatStore.getState();
   // A turn dummyPlane stopped reads to the agent as stopped by the user: the next message says who did, in plain sight.
-  const note = owedNote(nodeId);
-  const said = note === null ? text : `${note}\n\n${text}`;
+  const said = withOwedNote(nodeId, text);
   const message = { ...(how.ids ?? freshIds()), text: said };
   update(nodeId, (chat) => withSent(chat, message.messageId, said, undefined, how.by === "agent" ? "agent" : undefined));
   const why = await deliver(live.session, message, how);

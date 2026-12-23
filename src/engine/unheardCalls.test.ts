@@ -137,9 +137,11 @@ describe("a chat's step the guard was never asked about", () => {
       ["e1", "e2", "e3"].forEach((call) => heard.add(call));
       turn("2026-12-20T11:00:12Z");
       await vi.advanceTimersByTimeAsync(WAIT_MS);
-      expect(asked.sort()).toEqual(["e1", "e2", "e3"]);
+      // The first runs; the others wait behind it.
+      expect(asked).toEqual(["e1"]);
       show(...batch({ status: "completed" }));
       await settled();
+      expect(asked.sort()).toEqual(["e1", "e2", "e3"]);
       expect(stop).not.toHaveBeenCalled();
     });
 
@@ -163,9 +165,61 @@ describe("a chat's step the guard was never asked about", () => {
       show(...batch());
       await vi.advanceTimersByTimeAsync(4 * WAIT_MS);
       turn("2026-12-20T11:00:12Z");
+      // The two before it are done: it runs.
+      show(...batch().map((one, at) => (at < 2 ? { ...one, status: "completed" } : one)));
       await vi.advanceTimersByTimeAsync(WAIT_MS - 1);
       expect(stop).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
+      expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
+    });
+
+    // Claude runs the calls of one message one after the other: the hook of a second one is asked when the first is over.
+    const bash = (call: string, startedAt: string, more: object = {}) => edit(call, startedAt, { type: "command_execution", ...more });
+    const FIRST = "2026-12-20T11:00:00Z";
+    const SECOND = "2026-12-20T11:00:01Z";
+
+    it("does not stop a second command waiting behind a slow one, whose clock starts when the first ends", async () => {
+      turn("2026-12-20T11:00:02Z");
+      heard.add("install");
+      show(bash("install", FIRST), bash("cat", SECOND));
+      await vi.advanceTimersByTimeAsync(20 * WAIT_MS);
+      expect(stop).not.toHaveBeenCalled();
+      expect(asked).toEqual(["install"]);
+      // The first ends; the second runs, and its hook is not heard.
+      show(bash("install", FIRST, { status: "completed" }), bash("cat", SECOND));
+      await vi.advanceTimersByTimeAsync(WAIT_MS - 1);
+      expect(stop).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
+    });
+
+    it("does not count one that began to wait before the first was seen", async () => {
+      turn("2026-12-20T11:00:02Z");
+      heard.add("install");
+      show(bash("cat", SECOND));
+      await vi.advanceTimersByTimeAsync(WAIT_MS / 2);
+      show(bash("install", FIRST), bash("cat", SECOND));
+      await vi.advanceTimersByTimeAsync(4 * WAIT_MS);
+      expect(stop).not.toHaveBeenCalled();
+    });
+
+    it("still stops the first of a message, unheard, whatever waits behind it, and a waiting one that ran", async () => {
+      turn("2026-12-20T11:00:02Z");
+      show(bash("rm", FIRST), bash("cat", SECOND));
+      await vi.advanceTimersByTimeAsync(WAIT_MS);
+      expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
+      stop.mockClear();
+      heard.add("long");
+      show(bash("long", FIRST), bash("ran", SECOND, { status: "completed" }));
+      await settled();
+      expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
+    });
+
+    it("still stops a nested agent's own long call, which does not wait for the agent's step to end", async () => {
+      turn("2026-12-20T11:00:02Z");
+      heard.add("agent");
+      show(edit("agent", FIRST, { type: "dynamic_tool", toolName: "Agent" }), bash("rm", SECOND));
+      await vi.advanceTimersByTimeAsync(WAIT_MS);
       expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
     });
 
