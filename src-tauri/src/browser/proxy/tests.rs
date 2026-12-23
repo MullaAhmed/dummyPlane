@@ -242,8 +242,8 @@ fn a_page_on_the_internet_reaches_nothing_local() {
         for h in public_headers() {
             let r = get(f.proxy.port, &target, &h);
             assert!(r.starts_with("HTTP/1.1 403"), "{h:?} -> {r}");
-            assert!(r.contains("Content-Type: text/plain"), "{r}");
-            assert!(r.ends_with("Refused by dummyPlane's browser guard"), "{r}");
+            assert!(r.contains("Content-Type: text/html"), "{r}");
+            assert!(r.contains("Refused by dummyPlane's browser guard"), "{r}");
         }
     }
     assert!(f.srv.seen().is_empty());
@@ -954,4 +954,17 @@ fn a_process_is_known_by_its_id_and_its_start() {
     assert_eq!(process_start(std::process::id()), process_start(std::process::id()));
     // An id no process has.
     assert_eq!(process_start(u32::MAX - 3), None);
+}
+
+/// The guard's refusal page asks for nothing at the address it stands at: no icon, nothing loaded, no referrer sent.
+#[test]
+fn the_refusal_page_asks_for_nothing_at_the_refused_address() {
+    let f = fx();
+    let url = format!("http://127.0.0.1:{}/x?y=1", f.srv.port);
+    let r = get(f.proxy.port, &url, &[("Sec-Fetch-Site", "cross-site"), ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "document")]);
+    assert!(r.starts_with("HTTP/1.1 403"), "{r}");
+    assert!(r.contains("<link rel=icon href=\"data:,\">"), "{r}");
+    assert!(r.contains("Content-Security-Policy: default-src 'none'"), "{r}");
+    assert!(r.contains("Referrer-Policy: no-referrer"), "{r}");
+    assert!(f.srv.seen().is_empty());
 }

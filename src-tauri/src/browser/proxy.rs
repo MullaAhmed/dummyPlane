@@ -741,9 +741,21 @@ fn respond(client: &mut TcpStream, code: u16, reason: &str, body: &str) {
     let _ = client.read(&mut sink);
 }
 
+/// The guard's refusal. As a page it stands at the address refused: it asks for nothing more there (no icon, no
+/// script, nothing loaded), so no request leaves it with that address as its Referer.
 fn refused(client: &mut TcpStream, kind: &'static str) {
     refuse(kind);
-    respond(client, 403, "Forbidden", REFUSED_TEXT);
+    let body = format!("<!doctype html><meta charset=utf-8><link rel=icon href=\"data:,\"><title>Refused</title><p>{REFUSED_TEXT}</p>");
+    let msg = format!(
+        "HTTP/1.1 403 Forbidden\r\nContent-Type: text/html; charset=utf-8\r\nContent-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = client.write_all(msg.as_bytes());
+    let _ = client.flush();
+    let _ = client.shutdown(Shutdown::Write);
+    let _ = client.set_read_timeout(Some(Duration::from_millis(100)));
+    let mut sink = [0u8; 4096];
+    let _ = client.read(&mut sink);
 }
 
 fn handle(shared: Arc<Shared>, mut client: TcpStream) {
