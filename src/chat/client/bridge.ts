@@ -73,6 +73,8 @@ const VARIABLES: Record<string, string> = {
   "--border": "--dp-line",
   "--input": "--dp-line-strong",
   "--primary": "--dp-accent",
+  // The person's bubble, in our colours: the ink's own tint, as the app's feed draws it.
+  "--message-surface": "--dp-accent-soft",
   "--primary-foreground": "--dp-accent-ink",
   "--ring": "--dp-accent",
   "--sidebar": "--dp-surface",
@@ -94,7 +96,7 @@ export function themeMessage() {
  */
 export function wordsMessage() {
   const t = messages(chatMessages).sender;
-  return { dp: "words", sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null) }, closed: messages(chatMessages).client.closed } as const;
+  return { dp: "words", sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold }, closed: messages(chatMessages).client.closed } as const;
 }
 
 /** Every chat of the open canvases, as the client's slot shows it. */

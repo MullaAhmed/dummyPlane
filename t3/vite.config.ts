@@ -101,7 +101,7 @@ function bridgePlugin(): Plugin {
       if (source === "dp:sleep") return path.join(root, "src", "engine", "browser", "sleepRule.ts");
       return null;
     },
-    load: (loaded) => (loaded === stub ? "export const whoSent = (message) => ({ sender: null, note: null, text: message.text });" : null),
+    load: (loaded) => (loaded === stub ? "export const whoSent = (message) => ({ sender: null, note: null, text: message.text }); export const agentMark = () => ({ initial: \"?\", tint: \"#888\" });" : null),
     // Before Vite reads the page's scripts, so the bridge is bundled with them, ahead of the app.
     transformIndexHtml: {
       order: "pre",

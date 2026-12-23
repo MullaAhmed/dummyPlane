@@ -106,7 +106,7 @@ export function SplitHandle({ splitKey, axis, grow, label, measure, className }:
       <span
         aria-hidden
         className={cn(
-          "pointer-events-none absolute rounded-full bg-transparent transition-colors duration-150 group-hover:bg-dp-accent/50 group-focus-visible:bg-dp-accent/70 group-active:bg-dp-accent/70",
+          "pointer-events-none absolute rounded-full bg-transparent transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out) group-hover:bg-dp-accent/50 group-focus-visible:bg-dp-accent/70 group-active:bg-dp-accent/70",
           vertical ? "inset-y-0 left-1/2 w-0.5 -translate-x-1/2" : "inset-x-0 top-1/2 h-0.5 -translate-y-1/2",
         )}
       />

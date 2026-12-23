@@ -13,7 +13,8 @@ import { DOT_OF_TONE, StatusDot } from "./StatusDot";
 export function SwitchCard({ nodeId, place = "bottom-3" }: { nodeId: string; place?: string }) {
   const switching = useSwitching(nodeId);
   // Mounted for each switch: the grace starts again with it.
-  return switching ? <Going to={switching.to} nodeId={nodeId} place={place} /> : null;
+  // Turned already (`starting`): its terminal's start card speaks (`./BootCard`).
+  return switching && !switching.starting ? <Going to={switching.to} nodeId={nodeId} place={place} /> : null;
 }
 
 function Going({ nodeId, to, place }: { nodeId: string; to: Switching["to"]; place: string }) {

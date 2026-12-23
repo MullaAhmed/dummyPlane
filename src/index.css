@@ -680,6 +680,28 @@
   backdrop-filter: var(--dp-glass-blur-node);
 }
 
+/* A chat card blurs once, on its frame (clear, rounded), and its head, body and foot lay their tints over that one blur:
+   the same look as three blurs of the same backdrop, a third of the work while the canvas moves. */
+:root[data-palette] [data-chat] {
+  -webkit-backdrop-filter: var(--dp-glass-blur-node);
+  backdrop-filter: var(--dp-glass-blur-node);
+}
+
+:root[data-palette] :is([data-chat] > header, [data-chat] > [data-chat-body], [data-chat] [data-agent-foot]) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* While the canvas moves (src/canvas/canvasMoving.ts marks <html>), no pane blurs: each blurred again on every frame it
+   moves under, and together they cost a third of a pan's frame. The tints stay as they are: measured over the picture
+   ground, light and dark, they come nearest the blurred look as they are (a stronger tint drifts further from it). The
+   blur comes back at rest. The sliders' values are written on <html> itself: these outweigh them only by !important. */
+:root[data-palette][data-canvas-moving] {
+  --dp-glass-blur: none !important;
+  --dp-glass-blur-node: none !important;
+  --dp-glass-group-blur: none !important;
+}
+
 /* Inside a pane: the surfaces as thin tints of the ink, the hover the ink's own, no shadow handed down. */
 :root[data-palette]
   :where(

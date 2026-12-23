@@ -44,6 +44,7 @@ import { emptyChat, type ChatState } from "./reducer";
 import { connected } from "./sessions";
 import { readThreadSession } from "./threadSession";
 import { switchingOf } from "./viewSwitch";
+import { beginBoot, endBoot } from "@/nodes/terminal/boot";
 
 const t = engineMessages.terminal;
 const why = t.why;
@@ -135,6 +136,26 @@ describe("Terminal view", () => {
     // Measured 2026-12-23: the first read after the record cleared came 250 ms after the one before it.
     expect(started - since).toBeLessThan(150);
     expect(started).toBeGreaterThanOrEqual(freed);
+    expect(switchingOf("bruce")).toBeUndefined();
+  });
+
+  it("keeps its chat drawn over its terminal until the CLI's prompt is up, then lets it go", async () => {
+    await addBruce();
+    let token = 0;
+    // As the registry's start does: its boot begins before the process is spawned (`booted`).
+    vi.mocked(relaunchTerminal).mockImplementationOnce(async () => {
+      token = beginBoot("bruce");
+    });
+    expect(await continueAsTerminal("bruce")).toEqual({ ok: true });
+    expect(switchingOf("bruce")).toEqual({ to: "terminal", starting: true });
+    await endBoot("bruce", token, "ready");
+    await vi.waitFor(() => expect(switchingOf("bruce")).toBeUndefined());
+  });
+
+  it("lets its chat go at once when its terminal did not start", async () => {
+    await addBruce();
+    vi.mocked(relaunchTerminal).mockRejectedValueOnce(new Error("spawn failed"));
+    await continueAsTerminal("bruce");
     expect(switchingOf("bruce")).toBeUndefined();
   });
 
