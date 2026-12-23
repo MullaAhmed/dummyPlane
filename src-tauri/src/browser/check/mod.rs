@@ -707,6 +707,12 @@ pub fn dispatch(c: Value) -> Value {
                 c["on"].as_bool().unwrap_or(true),
             )))
         }
+        // The person allows a site for a project (a frame of it may then be read, an agent's tab may go on to it).
+        "allow" => {
+            let profile = super::rules::profile_name(c["folder"].as_str().unwrap_or(""));
+            super::person_allows(&profile, c["site"].as_str().unwrap_or(""));
+            json!({ "ok": true })
+        }
         // What the host noted of a site for a project's profile (`profile` as `open` names it).
         "noted" => {
             let folder = format!(
@@ -835,6 +841,9 @@ fn raw(cmd: &str, a: Value) -> Value {
             a["session"].as_str().map(String::from),
             a["ticket"].as_str().map(String::from),
         ))),
+        "browser_native_frame_allowed" => answer(Ok::<_, crate::error::AppError>(
+            commands::browser_native_frame_allowed(text_arg(&a, "tabId"), text_arg(&a, "url")),
+        )),
         "browser_native_ticket" => answer(Ok::<_, crate::error::AppError>(
             commands::browser_native_ticket(
                 text_arg(&a, "tabId"),

@@ -25,6 +25,7 @@ vi.mock("@/agentPresets/launch", async (importOriginal) => ({ ...(await importOr
 
 const CTL = process.env.BROWSER_CHECK_CTL;
 const PAGES = "http://127.0.0.1:4620";
+const PROJECT = "D:/temp/round-3/native-browser/real/projects/tools";
 
 // ---- The binary's control port ---------------------------------------------------------------------------------
 
@@ -93,6 +94,7 @@ vi.mock("@/ipc/nativeBrowser", () => ({
   nativePlace: (...a: unknown[]) => nb.api.place(...a),
   nativeDialog: (...a: unknown[]) => nb.api.dialog(...a),
   nativeTicket: (...a: unknown[]) => nb.api.ticket(...a),
+  nativeFrameAllowed: (...a: unknown[]) => nb.api.frameAllowed(...a),
   nativeCdp: (...a: unknown[]) => nb.api.cdp(...a),
   nativeCdpSubscribe: (...a: unknown[]) => nb.api.subscribe(...a),
   onNativeBrowser: async (f: (e: NativeBrowserEvent) => void) => {
@@ -117,6 +119,7 @@ Object.assign(nb.api, {
   history: (tabId: string, action: string) => raw("browser_native_history", { tabId, action }),
   place: (tabId: string, mode: string, rect?: object) => raw("browser_native_place", { tabId, mode, rect }),
   dialog: (tabId: string, dialogId: string, accept: boolean, text?: string) => raw("browser_native_dialog", { tabId, dialogId, accept, text }),
+  frameAllowed: (tabId: string, url: string) => raw("browser_native_frame_allowed", { tabId, url }),
   ticket: (tabId: string, tool: string, call?: string) => raw("browser_native_ticket", { tabId, tool, call }),
   cdp: (tabId: string, method: string, params: object = {}, session?: string, ticket?: string) => raw("browser_native_cdp", { tabId, method, params, session, ticket }),
   subscribe: (tabId: string, methods: string[]) => raw("browser_native_cdp_subscribe", { tabId, methods }),
@@ -151,8 +154,8 @@ describe.skipIf(!CTL)("the agent tools, on the real host", () => {
     mockIPC(() => undefined);
     workspacesStore.setState({ activeId: "w1" });
     canvasStore.setState({ api: { getSceneElements: () => [], getSceneElementsIncludingDeleted: () => [] } as never });
-    projectsStore.setState({ projects: [{ id: "p1", path: "D:/temp/round-3/native-browser/real/projects/tools", name: "tools", lastOpenedAt: 1, missing: false }] as never });
-    await nodesStore.getState().create("ada", { workspaceId: "w1", kind: "terminal", payload: { title: "", name: "ada", agent: "claude", cwd: "D:/temp/round-3/native-browser/real/projects/tools", shell: "default", command: "", engine: { threadId: "t-ada", model: "m" } } as never });
+    projectsStore.setState({ projects: [{ id: "p1", path: PROJECT, name: "tools", lastOpenedAt: 1, missing: false }] as never });
+    await nodesStore.getState().create("ada", { workspaceId: "w1", kind: "terminal", payload: { title: "", name: "ada", agent: "claude", cwd: PROJECT, shell: "default", command: "", engine: { threadId: "t-ada", model: "m" } } as never });
     resetBrowserTools();
   });
 
@@ -201,6 +204,8 @@ describe.skipIf(!CTL)("the agent tools, on the real host", () => {
 
   let outline = "";
   step("browser_snapshot: the page's tree with refs, and the cross-origin iframe's under its element", async () => {
+    // The frame is another site (localhost:4621): the person allowed it for this project.
+    await post({ m: "allow", folder: PROJECT, site: "localhost:4621" });
     await sleep(600);
     const r = await call("ada", "browser_snapshot", { tabId });
     outline = r.text;
