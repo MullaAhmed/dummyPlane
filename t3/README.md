@@ -129,7 +129,9 @@ branch exists only caches change (`t3/.cache`); a failure there leaves everythin
 ## The Chat view: which one is on (`src/chat/client/switch.ts`)
 
 `CHAT_VIEW` is `"client"`: this client is the Chat view. dummyPlane's own (`"own"`) stays as the fallback, shown by itself
-when no client was built (`chat_client_available`). Built and proven live
+when no client was built (`chat_client_available`), with a line in the log. Every `tauri build` builds the client first
+(`beforeBuildCommand`) and fails without it, but in CI, where the app ships on the fallback; `tauri dev` does not: run
+`node t3/build.mjs` once. Built and proven live
 (scratch engine, stand-in model): the client framed through the proxy, signed in with the proxy's scoped session; a
 launch from its composer gated onto a `dp-*` kit with a Claude model; refusals shown in its own error banner; dummyPlane's
 name, mark and icons (brand scan green); the bridge both ways (a card's thread opened, the thread on screen followed, the

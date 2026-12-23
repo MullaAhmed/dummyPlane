@@ -6,11 +6,13 @@
 // 1. vendor/t3code is synced (t3/sync.mjs: the pinned commit by its full hash, cached in t3/.cache) unless it already
 //    matches t3/manifest.json;
 // 2. T3's own dependencies are installed with T3's own pnpm (its packageManager version, its binary pinned by sha256
-//    in t3/lock.json: --pnpm, T3_PNPM, or one npm installs once into t3/.cache/pnpm-<version>) and its lockfile,
+//    in t3/lock.json: --pnpm, T3_PNPM, or one npm or Bun installs once into t3/.cache/pnpm-<version>) and its lockfile,
 //    frozen, offline where its store has them, for the web app alone;
 // 3. t3/vite.config.ts is laid beside T3's config and `vp build` runs with it, then the brand scan.
 // --plain builds with no override (the check that our build of the source equals T3's own).
-// --optional (the release build): a build that fails (no network on a first build, say) leaves no client and exits 0;
+// Every app build runs it (tauri.conf.json, beforeBuildCommand): on a PC it fails loudly, as an app without the client
+// quietly shows its old Chat view.
+// --optional (the release build, any run in CI): a build that fails (no network on a first build, say) leaves no client and exits 0;
 // the app then starts on the present Chat view. The output folder is always there, for the bundle's resources.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -34,7 +36,7 @@ const win = process.platform === "win32";
 try {
   build();
 } catch (error) {
-  if (!args.includes("--optional")) throw error;
+  if (!args.includes("--optional") && !process.env.CI) throw error;
   // No client: the app finds no index.html and keeps the present Chat view (src-tauri/src/chat_client bundle_dir).
   fs.rmSync(path.join(out, "index.html"), { force: true });
   fs.mkdirSync(out, { recursive: true });
@@ -44,7 +46,7 @@ try {
 
 /**
  * T3's pnpm, of the version its package.json names, and no other binary: its native program, checked by its sha256
- * against t3/lock.json "pnpm" for this platform (`--pnpm`, `T3_PNPM`, or one npm installs once into
+ * against t3/lock.json "pnpm" for this platform (`--pnpm`, `T3_PNPM`, or one npm, else Bun, installs once into
  * t3/.cache/pnpm-<version>). A binary that does not hash so is never run.
  */
 function pnpmOf(want) {
@@ -63,9 +65,16 @@ function pnpmOf(want) {
   const exe = path.join(prefix, "node_modules", "@pnpm", `exe.${platform}`, win ? "pnpm.exe" : "pnpm");
   if (!pinned(exe)) {
     fs.mkdirSync(prefix, { recursive: true });
-    run(win ? "npm.cmd" : "npm", ["install", "--prefix", prefix, "--no-save", "--no-audit", "--no-fund", "--ignore-scripts", `pnpm@${want}`], { shell: win });
+    try {
+      run(win ? "npm.cmd" : "npm", ["install", "--prefix", prefix, "--no-save", "--no-audit", "--no-fund", "--ignore-scripts", `pnpm@${want}`], { shell: win });
+    } catch {
+      // No npm on this PC. Whoever fetches it, only the pinned binary is run (the check below).
+      console.log("npm did not install pnpm: trying Bun");
+      fs.writeFileSync(path.join(prefix, "package.json"), '{ "private": true }\n');
+      run("bun", ["add", "--cwd", prefix, "--ignore-scripts", `pnpm@${want}`]);
+    }
   }
-  if (!pinned(exe)) throw new Error(`npm did not give the pinned pnpm ${want} for ${platform}`);
+  if (!pinned(exe)) throw new Error(`neither npm nor Bun gave the pinned pnpm ${want} for ${platform}`);
   if (!win) fs.chmodSync(exe, 0o755);
   return exe;
 }
