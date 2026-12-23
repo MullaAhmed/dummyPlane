@@ -1,27 +1,23 @@
 // Windows.Graphics.Capture of the host window: every composed frame for `ms`, cropped, written raw (BGRA) with times.
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::Write;
 use windows::{
-    core::Interface,
     Graphics::{
         Capture::{Direct3D11CaptureFramePool, GraphicsCaptureItem},
         DirectX::{Direct3D11::IDirect3DDevice, DirectXPixelFormat},
     },
     Win32::{
         Foundation::HWND,
-        Graphics::{
-            Direct3D::D3D_DRIVER_TYPE_HARDWARE,
-            Direct3D11::*,
-            Dxgi::IDXGIDevice,
-        },
+        Graphics::{Direct3D::D3D_DRIVER_TYPE_HARDWARE, Direct3D11::*, Dxgi::IDXGIDevice},
         System::{
-            Com::{CoInitializeEx, COINIT_MULTITHREADED},
+            Com::{COINIT_MULTITHREADED, CoInitializeEx},
             WinRT::{
                 Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess},
                 Graphics::Capture::IGraphicsCaptureItemInterop,
             },
         },
     },
+    core::Interface,
 };
 
 pub fn record(hwnd: HWND, ms: u64, crop: (i32, i32, i32, i32), out: &str) -> Result<Value, String> {
@@ -45,11 +41,21 @@ pub fn record(hwnd: HWND, ms: u64, crop: (i32, i32, i32, i32), out: &str) -> Res
         let device = device.unwrap();
         let ctx = ctx.unwrap();
         let dxgi: IDXGIDevice = device.cast().map_err(e)?;
-        let d3d: IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&dxgi).map_err(e)?.cast().map_err(e)?;
-        let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>().map_err(e)?;
+        let d3d: IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&dxgi)
+            .map_err(e)?
+            .cast()
+            .map_err(e)?;
+        let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()
+            .map_err(e)?;
         let item: GraphicsCaptureItem = interop.CreateForWindow(hwnd).map_err(e)?;
         let size = item.Size().map_err(e)?;
-        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&d3d, DirectXPixelFormat::B8G8R8A8UIntNormalized, 3, size).map_err(e)?;
+        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
+            &d3d,
+            DirectXPixelFormat::B8G8R8A8UIntNormalized,
+            3,
+            size,
+        )
+        .map_err(e)?;
         let session = pool.CreateCaptureSession(&item).map_err(e)?;
         let _ = session.SetIsBorderRequired(false);
         let _ = session.SetIsCursorCaptureEnabled(false);
@@ -88,12 +94,14 @@ pub fn record(hwnd: HWND, ms: u64, crop: (i32, i32, i32, i32), out: &str) -> Res
             let st = staging.as_ref().unwrap();
             ctx.CopyResource(st, &tex);
             let mut map = D3D11_MAPPED_SUBRESOURCE::default();
-            ctx.Map(st, 0, D3D11_MAP_READ, 0, Some(&mut map)).map_err(e)?;
+            ctx.Map(st, 0, D3D11_MAP_READ, 0, Some(&mut map))
+                .map_err(e)?;
             let w = cw.min(desc.Width as i32 - cx).max(0) as usize;
             let h = ch.min(desc.Height as i32 - cy).max(0) as usize;
             let mut buf = vec![0u8; cw as usize * ch as usize * 4];
             for row in 0..h {
-                let src = (map.pData as *const u8).add((cy as usize + row) * map.RowPitch as usize + cx as usize * 4);
+                let src = (map.pData as *const u8)
+                    .add((cy as usize + row) * map.RowPitch as usize + cx as usize * 4);
                 let dst = row * cw as usize * 4;
                 std::ptr::copy_nonoverlapping(src, buf.as_mut_ptr().add(dst), w * 4);
             }
@@ -104,6 +112,8 @@ pub fn record(hwnd: HWND, ms: u64, crop: (i32, i32, i32, i32), out: &str) -> Res
         }
         let _ = session.Close();
         let _ = pool.Close();
-        Ok(json!({"ok": true, "frames": times.len(), "w": cw, "h": ch, "full": [size.Width, size.Height], "times": times, "start": start, "out": format!("{out}.bin")}))
+        Ok(
+            json!({"ok": true, "frames": times.len(), "w": cw, "h": ch, "full": [size.Width, size.Height], "times": times, "start": start, "out": format!("{out}.bin")}),
+        )
     }
 }
