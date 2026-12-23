@@ -12,6 +12,11 @@ const world = vi.hoisted(() => ({
   tell: null as ((tabs: object[]) => void) | null,
   shown: [] as { tabId: string; place: string; visible: boolean }[],
   guardStore: null as null | { setState: (state: { up: boolean; reason?: string }) => void },
+  nativeOpened: [] as unknown[][],
+}));
+vi.mock("@/ipc/nativeBrowser", async (original) => ({
+  ...(await original<object>()),
+  nativeOpen: async (...args: unknown[]) => void world.nativeOpened.push(args),
 }));
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -127,6 +132,26 @@ describe("which browser the pane follows", () => {
     await draw();
     expect(world.engineFollowed).toEqual(["t-quill"]);
     expect(world.nativeFollowed).toEqual([]);
+  });
+
+  it("closes the engine's tabs left from before the switch, and opens their addresses in its own", async () => {
+    const { engineLink } = await import("@/engine/link");
+    const engine: [string, object][] = [];
+    (engineLink as { connection: unknown }).connection = {
+      call: async (method: string, params: object) => {
+        engine.push([method, params]);
+        return method === "preview.list" ? { sessions: [{ threadId: "t-quill", tabId: "old", navStatus: { url: "https://example.com/left" } }] } : undefined;
+      },
+    };
+    try {
+      await draw();
+      await act(async () => void 0);
+      await vi.waitFor(() => expect(engine.map(([method]) => method)).toEqual(["preview.list", "preview.close"]));
+      expect(engine[1][1]).toEqual({ threadId: "t-quill", tabId: "old" });
+      await vi.waitFor(() => expect(world.nativeOpened).toEqual([["t-quill", "D:/proj", "https://example.com/left", false]]));
+    } finally {
+      (engineLink as { connection: unknown }).connection = null;
+    }
   });
 
   it("follows neither until the app has answered", async () => {

@@ -14,6 +14,7 @@ import type { Size, ViewportSetting } from "@/engine/browser/devices";
 import { useNativeBackend } from "@/engine/browser/backend";
 import { followBrowser, type Browser } from "@/engine/browser/live";
 import { followNativeBrowser, nativeProxyStore, type NativeBrowser } from "@/engine/browser/native";
+import { moveEngineTabs } from "@/engine/browser/nativeRoutes";
 import { tabSleep } from "@/engine/browser/sleep";
 import type { PreviewStreamInput } from "@/engine/browser/stream";
 import { noTabs, shownTabs, tabsToShow, tabToOpen, type BrowserTab, type ThreadTabs } from "@/engine/browser/tabs";
@@ -119,6 +120,12 @@ export function ChatBrowser({
   const projectFolder = useProjectFolder(payload?.cwd);
   const { state, browser, wanted, seen } = useTabs(threadId, native, native ? projectFolder : null);
   const guardUp = useStore(nativeProxyStore, (s) => s.up);
+  // The engine's tabs left from before the switch: closed, their addresses opened here (`nativeRoutes.ts`).
+  useEffect(() => {
+    const connection = engineLink.connection;
+    if (native !== true || !threadId || !projectFolder || link.phase !== "connected" || !connection) return;
+    moveEngineTabs(connection, threadId, projectFolder).catch((error: unknown) => console.warn("the engine's tabs were not moved to the built-in browser", error));
+  }, [native, threadId, projectFolder, link.phase]);
   const guardPac = useStore(nativeProxyStore, (s) => s.up && s.reason === "pac");
 
   const sleeping = useAsleep(threadId, state);

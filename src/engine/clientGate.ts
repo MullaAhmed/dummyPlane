@@ -24,6 +24,8 @@ import { currentWorkArea } from "@/shell/lane";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { agentBrowserAllowed } from "./browser/access";
+import { backendStore, refreshBackend } from "./browser/backend";
+import { openInNative } from "./browser/nativeRoutes";
 import { ceilingOf } from "./chatMode";
 import { capped, modeAsked } from "./clientGateModes";
 
@@ -161,7 +163,18 @@ async function browser(ask: GateAsk): Promise<GateAnswer> {
   const threadId = text(ask.payload.threadId);
   const record = threadId ? shellStore.getState().shell.records[threadId] : undefined;
   const projectId = text(ask.payload.projectId) ?? text(record?.projectId);
-  return projectId && agentBrowserAllowed(settings, projectId) ? pass : refuse(words().browserOff);
+  if (!projectId || !agentBrowserAllowed(settings, projectId)) return refuse(words().browserOff);
+  // The built-in browser on: no engine tab opens behind it. What the page wished to open opens in the chat's own tab.
+  // Not read yet: read first, so a tab never opens in the moment before the answer.
+  if ((backendStore.getState().native ?? (await refreshBackend().catch(() => false))) === true) {
+    if (ask.tag !== "preview.open" || !threadId) return refuse(words().browserNativeOnly);
+    const opened = await openInNative(threadId, ask.payload.url).catch((error: unknown) => {
+      console.warn("the page's tab was not opened in the built-in browser", error);
+      return false;
+    });
+    return refuse(opened ? words().browserNative : words().browserNativeOnly);
+  }
+  return pass;
 }
 
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
