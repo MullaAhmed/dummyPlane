@@ -19,15 +19,17 @@ fn body(tool: &str, command: &str, mode: &str) -> Value {
     })
 }
 
+type Checked = Result<(), (String, tree::Stop)>;
+
 /// Under Full auto, every tree checked is clean.
 fn full(command: &str) -> Judged {
-    full_with(command, false, |_, _| Ok(()))
+    full_with(command, false, |_| Ok(()))
 }
 
 fn full_with(
     command: &str,
     chat: bool,
-    check: impl Fn(&Path, bool) -> Result<(), tree::Stop>,
+    check: impl FnOnce(&[(String, bool)]) -> Checked,
 ) -> Judged {
     pre_tool_use_full_auto_with(&body("Bash", command, "auto"), &url(), chat, true, check)
 }
@@ -77,19 +79,27 @@ fn a_recursive_delete_outside_the_folder_goes_on_and_is_written_down_where_today
         }
         other => panic!("{other:?}"),
     }
-    // PowerShell's and cmd's forms too, and a chat's.
+    // PowerShell's form too, and a chat's; with a `cd` and an `echo` beside it.
     for command in [
         "Remove-Item -Recurse -Force D:/work/example-project-old",
-        "cmd /c rd /s /q D:\\work\\example-project-old",
+        "cd D:/work; Remove-Item -Recurse -Force D:/work/example-project-old; echo done",
     ] {
         let said = pre_tool_use_full_auto_with(
             &body("PowerShell", command, "auto"),
             &url(),
             true,
             true,
-            |_, _| Ok(()),
+            |_| Ok(()),
         );
         assert!(matches!(said, Judged::Passed(_)), "{command}: {said:?}");
+    }
+    // Several targets: each whole, first, and counted.
+    match full("rm -rf D:/a/old D:/b/old") {
+        Judged::Passed(what) => assert!(
+            what.starts_with("deleted 2 folders, D:/a/old, D:/b/old"),
+            "{what}"
+        ),
+        other => panic!("{other:?}"),
     }
     // What goes on today goes on the same, unwritten.
     assert_eq!(full("rm -rf dist"), Judged::Go);
@@ -151,41 +161,107 @@ fn a_chats_force_push_and_remote_delete_stay_refused() {
         "git push origin :old",
     ] {
         assert_eq!(today(command, true).as_deref(), Some("ask"), "{command}");
-        let reason = refused(full_with(command, true, |_, _| Ok(())));
+        let reason = refused(full_with(command, true, |_| Ok(())));
         assert!(reason.contains("push"), "{reason}");
     }
-    // An ordinary push is not the guard's (NO_PUSH_ENV stops it where it must).
-    assert_eq!(
-        full_with("git push origin feat/x", true, |_, _| Ok(())),
-        Judged::Go
-    );
+    // A plain push goes, in a chat and in a terminal (NO_PUSH_ENV stops it where it must).
+    for command in [
+        "git push",
+        "git push origin",
+        "git push origin feat/x",
+        "git push -u origin feat/x",
+        "git status && git push",
+    ] {
+        assert_eq!(
+            full_with(command, true, |_| Ok(())),
+            Judged::Go,
+            "{command}"
+        );
+        assert_eq!(
+            full_with(command, false, |_| Ok(())),
+            Judged::Go,
+            "{command}"
+        );
+    }
 }
 
 #[test]
-fn a_tree_with_a_link_out_of_it_is_refused_with_the_way_forward() {
-    let link_out = |_: &Path, _: bool| {
-        Err(tree::Stop::LinkOut {
-            link: "D:/work/example-project-old/node_modules/away".into(),
-            to: "D:/work/other".into(),
-        })
+fn under_full_auto_a_push_goes_only_in_its_plain_form_in_chats_and_terminals() {
+    for command in [
+        "git push --force origin main",
+        "git push -f",
+        "git push --mirror",
+        "git push origin +main",
+        "git push origin main:other",
+        "git -c alias.p='push --force' p",
+        "git -calias.p=push p",
+        "git config alias.p 'push -f'",
+        "git config remote.origin.push '+refs/heads/*:refs/heads/*'",
+        "git config remote.origin.mirror true",
+        "git config --global url.x.pushInsteadOf y",
+        "git p",
+        "git send-pack --force origin main",
+        "git tag -d v1",
+        "gh api -X DELETE repos/o/r/git/refs/heads/main",
+        "gh api repos/o/r/git/refs/heads/main -X PATCH -F force=true",
+        "gh api --method=POST repos/o/r/issues",
+        "bash -c 'git push -f'",
+        "echo $(git push -f)",
+    ] {
+        for chat in [true, false] {
+            refused(full_with(command, chat, |_| Ok(())));
+        }
+    }
+    // What only reads, or works here, goes.
+    for command in [
+        "git status",
+        "git log --oneline -5",
+        "git config --get remote.origin.url",
+        "git config user.name x",
+        "gh api repos/o/r",
+        "gh pr list",
+    ] {
+        assert_eq!(
+            full_with(command, false, |_| Ok(())),
+            Judged::Go,
+            "{command}"
+        );
+    }
+}
+
+#[test]
+fn a_tree_that_is_not_known_harmless_is_refused_with_the_way_forward() {
+    let stop = |stop: tree::Stop| {
+        move |_: &[(String, bool)]| -> Checked { Err(("D:/work/example-project-old".into(), stop)) }
+    };
+    let link = tree::Stop::LinkOut {
+        link: "D:/work/example-project-old/node_modules/away".into(),
+        to: "D:/work/other".into(),
     };
     let reason = refused(full_with(
         "rm -rf D:/work/example-project-old",
         false,
-        link_out,
+        stop(link),
     ));
     assert!(reason.contains("remove that link first"), "{reason}");
     let reason = refused(full_with(
         "rm -rf D:/work/example-project-old",
         false,
-        |_, _| Err(tree::Stop::Unfinished),
+        stop(tree::Stop::Unfinished),
     ));
     assert!(reason.contains("delete it in parts"), "{reason}");
-    // Every target is checked, the wildcard's as a whole folder.
+    let reason = refused(full_with(
+        "rm -rf D:/work",
+        false,
+        stop(tree::Stop::Holds {
+            folder: PROJECT.into(),
+        }),
+    ));
+    assert!(reason.contains("must stay"), "{reason}");
+    // Every target is checked at once, the wildcard's as a whole folder.
     let seen = std::cell::RefCell::new(Vec::new());
-    let said = full_with("rm -rf D:/a/old D:/b/old/*", false, |path, glob| {
-        seen.borrow_mut()
-            .push((path.to_string_lossy().to_string(), glob));
+    let said = full_with("rm -rf D:/a/old D:/b/old/*", false, |targets| {
+        seen.borrow_mut().extend(targets.iter().cloned());
         Ok(())
     });
     assert!(matches!(said, Judged::Passed(_)), "{said:?}");
@@ -196,6 +272,26 @@ fn a_tree_with_a_link_out_of_it_is_refused_with_the_way_forward() {
             .any(|(path, glob)| *glob && path.starts_with("D:/b/old")),
         "{seen:?}"
     );
+}
+
+/// The parents of its own folder are refused: by the check, which finds it held (`full_auto::tree`), or before it.
+#[test]
+fn a_parent_of_its_own_folder_reaches_the_check() {
+    for command in [
+        "rm -rf ..",
+        "rm -rf D:/work",
+        "rm -rf D:/work/example-project/..",
+        "rm -rf ../*",
+        "cd .. && rm -rf example-project",
+    ] {
+        let seen = std::cell::RefCell::new(Vec::new());
+        let said = full_with(command, false, |targets| {
+            seen.borrow_mut().extend(targets.iter().cloned());
+            Err(("x".into(), tree::Stop::Unfinished))
+        });
+        // Refused by the check, or before it (its own whole folder).
+        refused(said);
+    }
 }
 
 #[test]
@@ -210,15 +306,25 @@ fn off_nothing_changes() {
 }
 
 #[test]
-fn a_command_that_makes_a_link_and_deletes_outside_is_refused() {
+fn a_delete_outside_runs_alone() {
     for command in [
         "cmd /c mklink /J D:\\old\\x C:\\Users && rm -rf D:/old",
-        "ln -s ~ D:/old/x; rm -rf D:/old",
+        "cmd /c mk^link /J D:\\old\\x C:\\Users; rm -rf D:/old",
+        "ln -nsf ~ D:/old/x; rm -rf D:/old",
+        "ln --symbolic ~ D:/old/x; rm -rf D:/old",
+        "cp -as ~ D:/old/x; rm -rf D:/old",
+        "python -c 'import os; os.symlink(1,2)'; rm -rf D:/old",
+        "node -e \"fs.symlinkSync('a','b','junction')\" && rm -rf D:/old",
+        "(sleep 2; mklink /J D:/old/x C:/Users) & rm -rf D:/old",
+        "rm -rf D:/old > D:/log.txt",
+        "rm -rf D:/old $(echo x)",
         "New-Item -ItemType Junction -Path D:/old/x -Target C:/Users; rm -rf D:/old",
+        "cmd /c rd /s /q D:\\old",
     ] {
-        let reason = refused(full(command));
-        assert!(reason.contains("separate commands"), "{command}: {reason}");
+        // Refused: as not alone, or earlier for what cannot be read.
+        refused(full(command));
     }
+    assert!(refused(full("ln -nsf ~ D:/old/x; rm -rf D:/old")).contains("runs alone"));
     // Making a link inside its own folder alone is not the guard's.
     assert_eq!(full("ln -s src lib"), Judged::Go);
 }

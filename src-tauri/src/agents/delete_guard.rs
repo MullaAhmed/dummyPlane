@@ -69,6 +69,7 @@ mod worktrees;
 
 #[cfg(test)]
 mod forms_tests;
+mod full_auto_rules;
 #[cfg(test)]
 mod full_auto_tests;
 #[cfg(test)]
@@ -281,40 +282,39 @@ pub fn pre_tool_use_of_chat(json: &Value, url: &str) -> Option<Value> {
     guarded(json, || decide_for(json, url, true, cfg!(windows)))
 }
 
-/// What makes a link, in any shell: a command that also deletes outside its folder is refused under Full auto, as the
-/// tree is checked before the command runs.
-const MAKES_LINKS: [&str; 8] = [
-    "mklink",
-    "ln -s",
-    "ln -fs",
-    "ln -sf",
-    "junction",
-    "symboliclink",
-    "new-item -itemtype sym",
-    "createsymboliclink",
-];
-
-const MAKES_LINKS_REFUSED: &str = "In dummyPlane, this command was stopped: it makes a link and deletes a folder outside your folder at once, and Full auto checks a tree's links before the command runs. Do not retry it as it is: make the link and delete in separate commands.";
-
 /// The same where Full auto applies (`full_auto`), for a terminal's call or a chat's (`chat`): what would ask is refused as
-/// where nobody can answer, but for a recursive delete outside the agent's folder, which goes on once no link takes it
-/// elsewhere (`full_auto::tree`). The root of a drive, the home folder and a drive-relative path stay refused first.
+/// where nobody can answer, but for a recursive delete outside the agent's folder, which goes on once its targets are known
+/// to be harmless (`full_auto::tree`) and it runs alone (`full_auto_rules`). The root of a drive, the home folder and a
+/// drive-relative path stay refused first; a git or gh that may push or delete on a remote other than plainly is refused.
 pub fn pre_tool_use_full_auto(json: &Value, url: &str, chat: bool) -> Judged {
-    pre_tool_use_full_auto_with(json, url, chat, cfg!(windows), tree::check)
+    let scope = scope_of(url).or_else(|| json["cwd"].as_str().map(str::to_string));
+    let keep = full_auto::keep_for(scope.as_deref());
+    match pre_tool_use_full_auto_with(json, url, chat, cfg!(windows), |targets| {
+        tree::check_all(targets, &keep)
+    }) {
+        // Turned off while its targets were checked: no pass.
+        Judged::Passed(_) if !full_auto::is_on() => Judged::Decide(full_auto::deny(TURNED_OFF)),
+        judged => judged,
+    }
 }
 
-/// `pre_tool_use_full_auto`, told whether paths are Windows paths and how a tree is checked.
+/// `pre_tool_use_full_auto`, told whether paths are Windows paths and how the targets are checked.
 fn pre_tool_use_full_auto_with(
     json: &Value,
     url: &str,
     chat: bool,
     windows: bool,
-    check: impl Fn(&Path, bool) -> Result<(), tree::Stop>,
+    check: impl FnOnce(&[(String, bool)]) -> Result<(), (String, tree::Stop)>,
 ) -> Judged {
     let read = catch_unwind(AssertUnwindSafe(|| {
-        decide_with(json, url, chat, windows, true)
+        let judged = decide_with(json, url, chat, windows, true);
+        (
+            judged,
+            full_auto_rules::pushes(json, windows),
+            full_auto_rules::not_alone(json, windows),
+        )
     }));
-    let Ok((decision, passed)) = read else {
+    let Ok(((decision, passed), pushes, not_alone)) = read else {
         log::error!("the delete guard failed on a command under Full auto: it is refused");
         return match verdict_json(&unread(true)) {
             Some(decision) => Judged::Decide(decision),
@@ -324,25 +324,20 @@ fn pre_tool_use_full_auto_with(
     if let Some(decision) = decision {
         return Judged::Decide(decision);
     }
+    if let Some(why) = pushes {
+        return Judged::Decide(full_auto::deny(&why));
+    }
     if passed.is_empty() {
         return Judged::Go;
     }
-    // A link made by the same command is not there yet when the tree is checked.
-    let text: String = COMMAND_FIELDS
-        .iter()
-        .filter_map(|field| command_of(&json["tool_input"], field, Shell::Bash))
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_ascii_lowercase();
-    if MAKES_LINKS.iter().any(|word| text.contains(word)) {
-        return Judged::Decide(full_auto::deny(MAKES_LINKS_REFUSED));
+    if let Some(why) = not_alone {
+        return Judged::Decide(full_auto::deny(&why));
     }
-    for (path, glob) in &passed {
-        let shown = show(path, *glob);
-        if let Err(stop) = check(Path::new(path), *glob) {
-            return Judged::Decide(full_auto::deny(&tree::refusal(&shown, &stop)));
-        }
+    if let Err((path, stop)) = check(&passed) {
+        let glob = passed.iter().any(|(one, glob)| *one == path && *glob);
+        return Judged::Decide(full_auto::deny(&tree::refusal(&show(&path, glob), &stop)));
     }
+    // Every target, whole and first; then what was run.
     let shown: Vec<String> = passed
         .iter()
         .map(|(path, glob)| show(path, *glob))
@@ -352,11 +347,18 @@ fn pre_tool_use_full_auto_with(
         .find_map(|field| json["tool_input"][field].as_str())
         .map(clip)
         .unwrap_or_default();
+    let count = if shown.len() > 1 {
+        format!("{} folders, ", shown.len())
+    } else {
+        String::new()
+    };
     Judged::Passed(format!(
-        "deleted {}, outside its folder (`{command}`)",
+        "deleted {count}{}, outside its folder (`{command}`)",
         shown.join(", ")
     ))
 }
+
+const TURNED_OFF: &str = "In dummyPlane, this command was stopped: Full auto was turned off while it was checked. Run it again: the user is asked as usual.";
 
 /// `read`, which a panic must not turn into a call that runs unread: the hook server answers a panic
 /// with a 500, which Claude Code takes as a hook that failed, and goes on. So the command is asked
