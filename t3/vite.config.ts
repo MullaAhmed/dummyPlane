@@ -12,6 +12,7 @@
 // - the output goes to DP_CHAT_OUT (src-tauri/chat-client).
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import { defineConfig, type Plugin, type UserConfig } from "vite-plus";
 import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
 import upstream from "./vite.config.ts";
@@ -21,6 +22,11 @@ const out = process.env.DP_CHAT_OUT;
 if (!root || !out) throw new Error("run through t3/build.mjs: DP_ROOT and DP_CHAT_OUT are unset");
 
 const vendor = path.join(root, "vendor", "t3code");
+// The rule an edit is applied by, shared with an update's re-application (t3/edits.mjs). This file is copied beside T3's
+// own config for the build, so it is reached from the repository's root.
+const { applyEdits } = (await import(pathToFileURL(path.join(root, "t3", "edits.mjs")).href)) as {
+  applyEdits: (code: string, edits: [string, string][]) => { ok: true; code: string } | { ok: false; find: string };
+};
 const overridesDir = path.join(root, "src", "t3-overrides");
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "t3", "manifest.json"), "utf8")) as {
   overrides: Record<string, { upstreamBlob: string | null; why: string }>;
@@ -147,18 +153,17 @@ function patchesPlugin(): Plugin {
   return {
     name: "dummyplane:t3-patches",
     enforce: "pre",
-    transform(code, id) {
-      const entry = patched.get(norm(id.split("?")[0]));
-      if (!entry) return null;
-      let out = code;
-      for (const [find, replace] of entry.patch.edits) {
-        const at = out.indexOf(find);
-        if (at === -1 || out.indexOf(find, at + 1) !== -1) {
-          this.error(`t3 patch of ${entry.rel} no longer applies: ${JSON.stringify(find.slice(0, 80))}`);
-        }
-        out = out.slice(0, at) + replace + out.slice(at + find.length);
-      }
-      return { code: out, map: null };
+    // First of all: T3's own message compiler (gt) reprints a module in a "pre" hook of its own, so an edit is matched
+    // against the upstream file as it is, as t3/update/merge.mjs `reapplyEdits` matches it on an update.
+    transform: {
+      order: "pre",
+      handler(code, id) {
+        const entry = patched.get(norm(id.split("?")[0]));
+        if (!entry) return null;
+        const applied = applyEdits(code, entry.patch.edits);
+        if (!applied.ok) this.error(`t3 patch of ${entry.rel} no longer applies: ${JSON.stringify(applied.find.slice(0, 80))}`);
+        return { code: applied.code, map: null };
+      },
     },
   };
 }

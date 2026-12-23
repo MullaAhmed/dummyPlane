@@ -1,8 +1,16 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { connectClient } from "./bridge";
+import { nodesStore, type NodeRecord } from "@/store/nodes";
+import { workspacesStore, type Workspace } from "@/store/workspaces";
+import { agentsMessage, connectClient } from "./bridge";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" } }));
+const engine = vi.hoisted(() => ({ openThread: vi.fn(), chats: {} as Record<string, { inside: boolean }> }));
+vi.mock("@/engine/openThread", () => ({ openThread: engine.openThread }));
+vi.mock("@/engine/manage/live", async (original) => {
+  const live = await original<typeof import("@/engine/manage/live")>();
+  return { ...live, chatChanges: { ...live.chatChanges, view: () => engine.chats } };
+});
 
 const PAGE = "http://dp-0123456789abcdef.localhost:5555/env/thread";
 const ORIGIN = new URL(PAGE).origin;
@@ -33,5 +41,33 @@ describe("the app's side of the handshake (N5)", () => {
     from(iframe.contentWindow, "http://evil.localhost", { dpClient: true, hello: true });
     from({ postMessage: vi.fn() }, ORIGIN, { dpClient: true, hello: true });
     expect(posted).toEqual([]);
+  });
+});
+
+describe("what the client lists", () => {
+  it("is the canvas's chats: a closed card's thread is not listed", async () => {
+    const chat = (threadId: string, workspaceId = "w") => ({ workspaceId, kind: "terminal", payload: { title: "", name: threadId, agent: "claude", cwd: "C:/api", shell: "default", command: "", engine: { threadId, model: "m", launched: true } } }) as NodeRecord;
+    workspacesStore.setState({ projectId: "p", activeId: "w", workspaces: [{ id: "w", kind: "canvas", name: "w" } as unknown as Workspace] });
+    nodesStore.setState({ nodes: { a: chat("boss"), b: chat("quill"), c: chat("other-project", "elsewhere") } });
+    expect(agentsMessage().listed.sort()).toEqual(["boss", "quill"]);
+    nodesStore.getState().close("b");
+    expect(agentsMessage().listed).toEqual(["boss"]);
+  });
+});
+
+describe("a closed chat opened from the client's search", () => {
+  let off = () => {};
+  afterEach(() => off());
+
+  it("comes back to the canvas, and nothing is placed for T3's own sub-agents or a chat with a card", async () => {
+    workspacesStore.setState({ projectId: "p", activeId: "w", workspaces: [{ id: "w", kind: "canvas", name: "w" } as unknown as Workspace] });
+    nodesStore.setState({ nodes: { a: { workspaceId: "w", kind: "terminal", payload: { title: "", name: "boss", agent: "claude", cwd: "C:/api", shell: "default", command: "", engine: { threadId: "boss", model: "m" } } } as NodeRecord } });
+    engine.chats = { closed: { inside: false }, inner: { inside: true }, boss: { inside: false } };
+    engine.openThread.mockResolvedValue({ nodeId: "back", workspaceId: "w" });
+    const { iframe } = frame();
+    off = connectClient(iframe, PAGE, "env");
+    for (const thread of ["inner", "boss", "closed"]) from(iframe.contentWindow, ORIGIN, { dpClient: true, route: `/env/${thread}` });
+    await vi.waitFor(() => expect(engine.openThread).toHaveBeenCalledTimes(1));
+    expect(engine.openThread).toHaveBeenCalledWith("w", "closed", expect.anything());
   });
 });

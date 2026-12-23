@@ -5,7 +5,7 @@ client, built from the source of the same release, rebranded, and served by dumm
 what ties them to one release. `node t3/update.mjs [<version>]` moves them all to another (see "On an update").
 
 **The one rule: T3's files stay as upstream.** Every vendored file is byte for byte the one at the pinned commit.
-Ours lives beside it: settings, build overrides, slots, and fewer than 15 patches.
+Ours lives beside it: settings, build overrides, slots, and 15 patches at most.
 
 ## Files
 
@@ -67,8 +67,9 @@ repository:
 3. **Slots.** Our features inside T3's screens, mounted by overrides of small leaf modules.
 4. **Patches.** Only where no module can be swapped (a few words inside a module of hundreds of lines): listed in
    `manifest.json` `patches` as `{ "upstreamBlob", "why", "edits": [[find, replace], ...] }` and applied as the build
-   reads the module (`patchesPlugin`), so the vendored file stays as upstream. A `find` that is not there exactly once
-   stops the build. Fewer than 15.
+   reads the module (`patchesPlugin`, first of all the build's transforms: T3's message compiler reprints a module, so
+   a find is matched on the upstream file as it is), so the vendored file stays as upstream. A `find` that is not there
+   exactly once stops the build; the same rule (`t3/edits.mjs`) re-applies them on an update. 15 at most.
 
 ## The proxy and the gate (`src-tauri/src/chat_client/`)
 
@@ -112,7 +113,9 @@ branch exists only caches change (`t3/.cache`); a failure there leaves everythin
 1. The tag's commit, checked against `git ls-remote`; the engine's archives, each sha256 checked against the release's
    `SHA256SUMS` and GitHub's asset digest (no signature or attestation is published: trust on first use, said so in
    the report); `lock.json` and `src-tauri/engine.json` written together (sizes and unpacked sizes measured).
-2. `sync.mjs`; each patch re-applied with a 3-way merge (`git merge-tree`, in the clone's objects), conflicts listed;
+2. `sync.mjs`; each patch's edits re-applied on the new file (`reapplyEdits`): those that still fit move the patch to
+   the new blob, each one that no longer fits is listed by its number and its find, none is dropped (a patch kept as a
+   diff file, if any, by a 3-way merge, `git merge-tree`);
    each override whose upstream file changed, with that file's upstream diff (`t3/update/merge.mjs`).
 3. The protocol from T3's contracts package, read as text (`t3/update/protocol.mjs`): new, changed and removed RPC
    methods, commands, events, settings keys and scopes. New tags are listed with a suggested class and why; nothing is
@@ -142,10 +145,21 @@ read only (`src/engine/terminalImports.ts`), and so is a chat in terminal view (
 refuses what either writes, the slot says so.
 
 Also in the client (patches, seen live): the picker offers the `dp-*` kits only and no Full access; no first-run
-onboarding, welcome page or telemetry notice; no PC name under a chat or in its details, no Continue on another machine, no Share with
-guest. An agent's message folds to one line under its sender and what it is ("Quill · reported: done", the app's words
+onboarding, welcome page or telemetry notice; no Continue on another machine, no Share with guest. The engine is named
+dummyPlane (`T3CODE_ENVIRONMENT_LABEL`, set by `src-tauri/src/agents/engine.rs`), so wherever T3 names the machine (a
+thread's run context, the reconnect banner) it says dummyPlane, never the PC; the sidebar's rows and the search name no
+machine at all. An agent's message folds to one line under its sender and what it is ("Quill · reported: done", the app's words
 over the bridge): the engine keeps the app's sends as the person's, so `creationSource` "mcp" marks them, and the gate
 holds every send and launch of the page to "web". The delete guard asks in T3's own approval card (an engine request).
+
+The list is the canvas's agents (the user's rule: the canvas and the Chat view are two views of the same agents). The
+app tells the page which threads have a card (`src/chat/list/canvasChats.ts`, the one source the own list reads too) and
+who spawned whom; the `useDelegatedUnderParent` patch hides every other thread as T3 hides a task under its parent
+(`t3/listed.ts`), nothing more while the page is not framed by the app. A sub-agent stands in its parent's canvas group,
+which is a thread group here: T3's own group heading folds the family, a family lists as its tree (`t3/families.ts`, the
+`Sidebar.tsx` patch) unless the person dragged the group's order, and a folded group still lists its members at work or
+waiting. The older settled threads' "N more" counts only those with a card. Search still finds a closed chat, marked
+Closed where T3 names the PC (`CommandPaletteThreadItems.tsx` patch), and opening it brings its card back.
 
 Sleeping tabs: a server tab the person opened, left out of sight on a moving page for 30 s, sleeps by the app's own
 rule (`src/engine/browser/sleepRule.ts`, imported as `dp:sleep`): closed as T3 closes a tab, marked in the strip, and
@@ -158,8 +172,8 @@ tells it what it sees. Measured on a scratch engine: 0.83 cores for a hidden mov
 - Library holds and the setup approval: the gate holds the turn and the app's own dialog asks (over the view); the
   slot says what the agent waits on as the card does, but has no button of its own to answer it.
 - Hidden characters named in approvals (`ApprovalText.tsx` override) and the Decider's marks.
-- Canvas groups in the client's sidebar: the engine's thread groups have a name and no colour, and are flat, so a
-  sub-agent stands in its parent's group but not under it there (the present list draws it under its parent). Only the
+- Canvas groups in the client's sidebar: the engine's thread groups have a name and no colour, and are flat: a
+  sub-agent lists after its parent in their group, not indented under its row (that would be a new look). Only the
   canvas on screen feeds them; a chat with a card is offered no group in any menu (patches on `ThreadGroupDialog.tsx` and
   `Sidebar.tsx`) and the gate refuses `thread.group.set` for it, so a drag onto a group shows the gate's words.
 - Packaging is wired (release step, resource overlay) but has not run in CI yet.

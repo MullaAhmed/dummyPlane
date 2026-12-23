@@ -7,7 +7,9 @@ import { afterAll, describe, expect, it } from "vitest";
 // @ts-expect-error plain ES modules without types
 import { patchJsonText } from "./json.mjs";
 // @ts-expect-error plain ES modules without types
-import { reapplyPatch, reviewOverrides } from "./merge.mjs";
+import { reapplyEdits, reapplyPatch, reviewOverrides } from "./merge.mjs";
+// @ts-expect-error plain ES modules without types
+import { applyEdits } from "../edits.mjs";
 // @ts-expect-error plain ES modules without types
 import { diffProtocol, readProtocol, suggestClass, unionMembers } from "./protocol.mjs";
 // @ts-expect-error plain ES modules without types
@@ -86,6 +88,34 @@ describe("patches, 3-way", () => {
   it("says a patch that does not apply to its own base is broken", () => {
     const r = reapplyPatch(repo, v1, v2, patchOf(repo, v1, "app/a.ts", 4, "x").replace(/-line 4/, "-not there"));
     expect(r.state).toBe("broken");
+  });
+});
+
+describe("patches kept as edits (t3/manifest.json, as the build applies them)", () => {
+  const { repo, v1, v2 } = upstream();
+  const blob = (c: string, f: string) => git(repo, "rev-parse", `${c}:${f}`);
+
+  it("re-applies edits on a file upstream changed elsewhere, and gives the file's new blob", () => {
+    const r = reapplyEdits(repo, v1, v2, "app/a.ts", [["line 3\n", "ours 3\n"]]);
+    expect(r.state).toBe("clean");
+    expect(r.blob).toBe(blob(v2, "app/a.ts"));
+  });
+
+  it("lists, never drops, an edit whose find upstream changed, beside the edits that still fit", () => {
+    const r = reapplyEdits(repo, v1, v2, "app/b.ts", [["line 1\n", "ours 1\n"], ["line 2\n", "ours 2\n"]]);
+    expect(r.state).toBe("conflict");
+    expect(r.misfits).toEqual([{ index: 1, find: "line 2\n", twice: false }]);
+  });
+
+  it("says an edit there twice does not fit, as the build would refuse it", () => {
+    expect(applyEdits("x\nx\n", [["x", "y"]]).ok).toBe(false);
+    const r = reapplyEdits(repo, v1, v2, "app/b.ts", [["line", "row"]]);
+    expect(r.state).toBe("broken");
+  });
+
+  it("keeps edits on a file upstream did not touch, and says a file that is gone", () => {
+    expect(reapplyEdits(repo, v1, v2, "app/same.ts", [["same", "ours"]]).state).toBe("unchanged");
+    expect(reapplyEdits(repo, v1, v2, "app/gone.ts", [["x", "y"]]).state).toBe("gone");
   });
 });
 

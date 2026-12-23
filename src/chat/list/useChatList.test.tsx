@@ -70,17 +70,21 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-it("lists the open project's chats alone, each with its card's agent", () => {
-  expect([...now.shown.list.order].sort()).toEqual(["carded", "cardless", "second"]);
+it("lists the canvas's chats alone, each with its card's agent: a chat with no card, or a closed one, is not listed", async () => {
+  expect([...now.shown.list.order].sort()).toEqual(["carded", "second"]);
   const rows = now.shown.list.sections.flatMap(({ blocks }) => blocks.flatMap((block) => block.rows));
   expect(rows.find(({ chat }) => chat.id === "carded")?.card).toEqual({ nodeId: "n1", name: "Quill" });
   expect(now.shown.cardsOf(["carded", "cardless"])).toBe(1);
+  // Closed on the canvas, it leaves the list at once; its conversation stays in the engine.
+  await act(async () => nodesStore.getState().close("n2"));
+  expect(now.shown.list.order).toEqual(["carded"]);
+  // Undo brings the card back, and the chat with it.
+  await act(async () => nodesStore.getState().persist("n2"));
+  expect([...now.shown.list.order].sort()).toEqual(["carded", "second"]);
 });
 
-it("lists the chats of a workspace that works in a folder of its own, and those with a card here whatever their folder", async () => {
+it("lists a chat with a card here whatever its folder, and none without one", async () => {
   await act(async () => workspacesStore.setState({ workspaces: [canvas("w1"), { ...canvas("w2"), folder: "C:/web" }] }));
-  expect(now.shown.list.order).toContain("elsewhere");
-  await act(async () => workspacesStore.setState({ workspaces: [canvas("w1"), canvas("w2")] }));
   expect(now.shown.list.order).not.toContain("elsewhere");
   await act(async () => void nodesStore.getState().create("n3", { workspaceId: "w1", kind: "terminal", payload: payload("elsewhere") }));
   expect(now.shown.list.order).toContain("elsewhere");
@@ -140,9 +144,9 @@ it("searches the messages once the typing pauses, and drops the answer to words 
   await type("roundTotal");
   await act(async () => answers[0]([{ threadId: "carded", source: "user", snippet: "the old roundTo", quality: 1 }]));
   expect(now.shown.found?.state).toBe("searching");
-  await act(async () => answers[1]([{ threadId: "cardless", source: "user", snippet: "use roundTotal once", quality: 1 }, { threadId: "elsewhere", source: "user", snippet: "roundTotal", quality: 1 }]));
+  await act(async () => answers[1]([{ threadId: "second", source: "user", snippet: "use roundTotal once", quality: 1 }, { threadId: "elsewhere", source: "user", snippet: "roundTotal", quality: 1 }]));
   expect(now.shown.found?.state).toBe("done");
-  expect(now.shown.found?.messages.map(({ row, snippet }) => [row.chat.id, snippet])).toEqual([["cardless", "use roundTotal once"]]);
+  expect(now.shown.found?.messages.map(({ row, snippet }) => [row.chat.id, snippet])).toEqual([["second", "use roundTotal once"]]);
 });
 
 it("says each chat's pull request from the engine's list, and again when the list changes", async () => {
@@ -156,7 +160,6 @@ it("says each chat's pull request from the engine's list, and again when the lis
 it("names a chat with a card by its card's name, in the row, the search and Rename", () => {
   const rows = now.shown.list.sections.flatMap(({ blocks }) => blocks.flatMap((block) => block.rows));
   expect(rows.find(({ chat }) => chat.id === "carded")?.chat.title).toBe("Quill");
-  expect(rows.find(({ chat }) => chat.id === "cardless")?.chat.title).toBe("Title of cardless");
   expect(now.shown.chatOf("carded")?.title).toBe("Quill");
 });
 

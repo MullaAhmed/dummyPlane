@@ -8,9 +8,9 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { shellStore } from "@/engine/roster";
 import { applyShellItem, emptyShell } from "@/engine/shell";
 import type { Project } from "@/ipc/db";
-import { nodesStore } from "@/store/nodes";
+import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
-import { workspacesStore } from "@/store/workspaces";
+import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { ChatList } from "./ChatList";
 import { useChatList } from "./useChatList";
 
@@ -37,8 +37,10 @@ beforeEach(async () => {
   vi.useFakeTimers({ now: NOW });
   mockIPC(() => undefined);
   projectsStore.setState({ activeId: "p", projects: [{ id: "p", path: "C:/api" } as Project] });
-  workspacesStore.setState({ projectId: "p", activeId: null, workspaces: [] });
-  nodesStore.setState({ nodes: {} });
+  // The list is the canvas's agents: each chat has its card.
+  workspacesStore.setState({ projectId: "p", activeId: null, workspaces: [{ id: "w", kind: "canvas", name: "w" } as unknown as Workspace] });
+  const card = (i: number) => ({ workspaceId: "w", kind: "terminal", payload: { title: "", name: `Chat ${i}`, agent: "claude", cwd: "C:/api", shell: "default", command: "", engine: { threadId: `chat-${i}`, model: "m" } } }) as NodeRecord;
+  nodesStore.setState({ nodes: Object.fromEntries(Array.from({ length: CHATS }, (_, i) => [`n${i}`, card(i)])) });
   const snapshot = { kind: "snapshot", snapshot: { snapshotSequence: 1, projects: [{ id: "engine-p", title: "api", workspaceRoot: "C:/api" }], threads: Array.from({ length: CHATS }, (_, i) => thread(i)) } };
   sequence = 1;
   shellStore.setState({ shell: applyShellItem(emptyShell, snapshot) });

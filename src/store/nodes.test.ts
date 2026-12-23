@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { createNodesStore, nodesStore, rebaseTerminalFolders, sessionOf, terminalOf, updateSession } from "./nodes";
 import { errorToasts } from "@/lib/errorToast.testkit";
 
-vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), dismiss: vi.fn() } }));
 
 const payload: TerminalPayload = { title: "A", name: "", cwd: "C:/code", agent: "shell", command: "", shell: "default" };
 let saves: { id: string; kind: string; payloadJson: string }[];
@@ -172,4 +172,20 @@ it("saves an agent's output under its own kind, and reads it back after a reload
   expect(reloaded.getState().nodes.o1).toEqual({ workspaceId: "w1", kind: "output", payload: output });
   // Without its content an output cannot be shown: it is skipped like any unreadable node.
   expect(reloaded.getState().nodes.o2).toBeUndefined();
+});
+
+it("tells its subscribers when a node is closed and when Undo brings it back", async () => {
+  const { store } = createNodesStore();
+  await store.getState().create("n1", { workspaceId: "w1", kind: "terminal", payload });
+  const told = vi.fn();
+  store.subscribe(told);
+  store.getState().close("n1");
+  expect(told).toHaveBeenCalledTimes(1);
+  expect(store.getState().isClosed("n1")).toBe(true);
+  await store.getState().persist("n1");
+  expect(told).toHaveBeenCalledTimes(2);
+  expect(store.getState().isClosed("n1")).toBe(false);
+  // Saving a node that was never closed changes nothing a subscriber reads.
+  await store.getState().persist("n1");
+  expect(told).toHaveBeenCalledTimes(2);
 });
