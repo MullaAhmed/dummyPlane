@@ -75,7 +75,8 @@ pub(crate) fn mirror_tab(tab_id: &str, state: Option<TabState>) {
     let mut tabs = TABS.lock().unwrap_or_else(|e| e.into_inner());
     match state {
         Some(state) => {
-            tabs.get_or_insert_with(HashMap::new).insert(tab_id.to_string(), state);
+            tabs.get_or_insert_with(HashMap::new)
+                .insert(tab_id.to_string(), state);
         }
         None => {
             if let Some(tabs) = tabs.as_mut() {
@@ -108,7 +109,11 @@ mod tests {
     #[test]
     fn the_mirror_follows_a_tab_to_its_close() {
         assert_eq!(tab_state("t-mirror"), None);
-        let state = TabState { thread_id: "chat".into(), url: "https://a.b/".into(), opened_by_agent: true };
+        let state = TabState {
+            thread_id: "chat".into(),
+            url: "https://a.b/".into(),
+            opened_by_agent: true,
+        };
         mirror_tab("t-mirror", Some(state.clone()));
         assert_eq!(tab_state("t-mirror"), Some(state));
         mirror_tab("t-mirror", None);

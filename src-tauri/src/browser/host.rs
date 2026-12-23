@@ -20,8 +20,8 @@ use std::{
 };
 
 use serde_json::{Value, json};
-use tauri::{AppHandle, Emitter, Manager};
 use std::result::Result; // not webview2_com's one-argument alias, which the glob below brings
+use tauri::{AppHandle, Emitter, Manager};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     Win32::{
@@ -29,7 +29,9 @@ use windows::{
         Graphics::Gdi::*,
         Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow},
         System::LibraryLoader::GetModuleHandleW,
-        UI::{HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::GetKeyState, WindowsAndMessaging::*},
+        UI::{
+            HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::GetKeyState, WindowsAndMessaging::*,
+        },
     },
     core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR},
 };
@@ -107,7 +109,10 @@ pub(super) fn emit_cdp(payload: Value) {
 }
 
 /// Runs `work` on the UI thread and waits (off it) for what it replies. A panic in `work` is an error, not a crash.
-pub async fn on_ui<T: Send + 'static>(app: &AppHandle, work: impl FnOnce(Reply<T>) + Send + 'static) -> Result<T, String> {
+pub async fn on_ui<T: Send + 'static>(
+    app: &AppHandle,
+    work: impl FnOnce(Reply<T>) + Send + 'static,
+) -> Result<T, String> {
     let (tx, rx) = mpsc::channel();
     let failed = tx.clone();
     app.run_on_main_thread(move || {
@@ -118,14 +123,18 @@ pub async fn on_ui<T: Send + 'static>(app: &AppHandle, work: impl FnOnce(Reply<T
     })
     .map_err(|err| format!("no UI thread: {err}"))?;
     tauri::async_runtime::spawn_blocking(move || {
-        rx.recv_timeout(UI_TIMEOUT).unwrap_or_else(|_| Err("the browser did not answer".to_string()))
+        rx.recv_timeout(UI_TIMEOUT)
+            .unwrap_or_else(|_| Err("the browser did not answer".to_string()))
     })
     .await
     .map_err(|err| err.to_string())?
 }
 
 /// `on_ui` for work that is done when it returns.
-pub async fn on_ui_sync<T: Send + 'static>(app: &AppHandle, work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+pub async fn on_ui_sync<T: Send + 'static>(
+    app: &AppHandle,
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     on_ui(app, move |reply| {
         let _ = reply.send(work());
     })
@@ -186,7 +195,13 @@ struct Tab {
     loading: bool,
     can_back: bool,
     can_forward: bool,
-    dialogs: HashMap<String, (ICoreWebView2ScriptDialogOpeningEventArgs, ICoreWebView2Deferral)>,
+    dialogs: HashMap<
+        String,
+        (
+            ICoreWebView2ScriptDialogOpeningEventArgs,
+            ICoreWebView2Deferral,
+        ),
+    >,
     downloads: HashMap<String, PendingDownload>,
     /// The CDP events the interface listens to (`cdp::subscribe`).
     pub(super) cdp_events: HashSet<String>,
@@ -228,8 +243,12 @@ pub(super) struct Handles {
 }
 
 pub(super) fn handles(id: &str) -> Result<Handles, String> {
-    with_tab(id, |t| Handles { container: t.container, controller: t.controller.clone(), webview: t.webview.clone() })
-        .ok_or_else(|| format!("no tab {id}"))
+    with_tab(id, |t| Handles {
+        container: t.container,
+        controller: t.controller.clone(),
+        webview: t.webview.clone(),
+    })
+    .ok_or_else(|| format!("no tab {id}"))
 }
 
 pub(super) fn thread_of(id: &str) -> Option<String> {
@@ -242,7 +261,11 @@ pub(super) fn note_cdp_event(id: &str, event: &str) -> Option<bool> {
 }
 
 fn text(p: PWSTR) -> String {
-    if p.is_null() { String::new() } else { take_pwstr(p) }
+    if p.is_null() {
+        String::new()
+    } else {
+        take_pwstr(p)
+    }
 }
 
 fn tab_json(id: &str, t: &Tab) -> Value {
@@ -283,7 +306,14 @@ fn rebuild_tls() {
 /// Tells the interface, the guard's mirror and the proxy of a tab as it stands.
 fn announce(id: &str) {
     let Some((json, state)) = with_tab(id, |t| {
-        (tab_json(id, t), TabState { thread_id: t.thread_id.clone(), url: t.url.clone(), opened_by_agent: t.opened_by_agent })
+        (
+            tab_json(id, t),
+            TabState {
+                thread_id: t.thread_id.clone(),
+                url: t.url.clone(),
+                opened_by_agent: t.opened_by_agent,
+            },
+        )
     }) else {
         return;
     };
@@ -323,7 +353,11 @@ fn ensure_proxy() -> Result<u16, String> {
     if let Some(port) = ui(|ui| ui.proxy.as_ref().map(|p| p.port)) {
         return Ok(port);
     }
-    let config = ProxyConfig { app_ports: super::app_ports(), tls_local_allowed: tls_allowed(), browser_pids: browser_pids() };
+    let config = ProxyConfig {
+        app_ports: super::app_ports(),
+        tls_local_allowed: tls_allowed(),
+        browser_pids: browser_pids(),
+    };
     match super::proxy::start(config) {
         Ok(handle) => {
             let port = handle.port;
@@ -389,7 +423,11 @@ fn finish_env(result: Result<ICoreWebView2Environment, String>) {
 
 fn create_env() -> Result<(), String> {
     let app = APP.get().ok_or("the browser has no app")?;
-    let folder = app.path().app_local_data_dir().map_err(|err| err.to_string())?.join("browser");
+    let folder = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|err| err.to_string())?
+        .join("browser");
     std::fs::create_dir_all(&folder).map_err(|err| format!("the browser's folder: {err}"))?;
     let port = ensure_proxy()?;
     let options = CoreWebView2EnvironmentOptions::default();
@@ -429,7 +467,10 @@ fn drop_env_if_unused() {
         }
     });
     if dropped {
-        browser_pids().write().unwrap_or_else(|e| e.into_inner()).clear();
+        browser_pids()
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
     }
 }
 
@@ -496,8 +537,16 @@ fn make_tab(env: &ICoreWebView2Environment, spec: Spec, done: TabDone) {
     if parent().0.is_null() {
         return done(Err("the main window is not known".to_string()));
     }
-    if ui(|ui| ui.tabs.values().filter(|t| t.thread_id == spec.thread_id).count()) >= MAX_TABS_PER_CHAT {
-        return done(Err(format!("a chat holds at most {MAX_TABS_PER_CHAT} tabs")));
+    if ui(|ui| {
+        ui.tabs
+            .values()
+            .filter(|t| t.thread_id == spec.thread_id)
+            .count()
+    }) >= MAX_TABS_PER_CHAT
+    {
+        return done(Err(format!(
+            "a chat holds at most {MAX_TABS_PER_CHAT} tabs"
+        )));
     }
     let container = match make_container(parent(), spec.size) {
         Ok(container) => container,
@@ -508,17 +557,29 @@ fn make_tab(env: &ICoreWebView2Environment, spec: Spec, done: TabDone) {
     let started = unsafe {
         env.cast::<ICoreWebView2Environment10>().and_then(|env10| {
             let options = env10.CreateCoreWebView2ControllerOptions()?;
-            let profile = slot.borrow().as_ref().map(|(spec, _)| spec.profile.clone()).unwrap_or_default();
+            let profile = slot
+                .borrow()
+                .as_ref()
+                .map(|(spec, _)| spec.profile.clone())
+                .unwrap_or_default();
             options.SetProfileName(&HSTRING::from(profile.as_str()))?;
             env10.CreateCoreWebView2ControllerWithOptions(
                 container,
                 &options,
-                &CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |error, controller| {
-                    if let Some((spec, done)) = in_handler.borrow_mut().take() {
-                        finish_tab(container, spec, error.map_err(|err| err.to_string()), controller, done);
-                    }
-                    Ok(())
-                })),
+                &CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
+                    move |error, controller| {
+                        if let Some((spec, done)) = in_handler.borrow_mut().take() {
+                            finish_tab(
+                                container,
+                                spec,
+                                error.map_err(|err| err.to_string()),
+                                controller,
+                                done,
+                            );
+                        }
+                        Ok(())
+                    },
+                )),
             )
         })
     };
@@ -530,7 +591,13 @@ fn make_tab(env: &ICoreWebView2Environment, spec: Spec, done: TabDone) {
     }
 }
 
-fn finish_tab(container: HWND, spec: Spec, error: Result<(), String>, controller: Option<ICoreWebView2Controller>, done: TabDone) {
+fn finish_tab(
+    container: HWND,
+    spec: Spec,
+    error: Result<(), String>,
+    controller: Option<ICoreWebView2Controller>,
+    done: TabDone,
+) {
     let controller = match (error, controller) {
         (Ok(()), Some(controller)) => controller,
         (Err(err), _) => {
@@ -590,16 +657,33 @@ fn finish_tab(container: HWND, spec: Spec, error: Result<(), String>, controller
     }
     let mut pid = 0u32;
     if unsafe { webview.BrowserProcessId(&mut pid) }.is_ok() && pid != 0 {
-        browser_pids().write().unwrap_or_else(|e| e.into_inner()).insert(pid);
+        browser_pids()
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(pid);
     }
-    let _ = apply_mode(&id, Mode::Parked, Some(Rect { x: 0, y: 0, w: spec.size.0, h: spec.size.1 }), None);
+    let _ = apply_mode(
+        &id,
+        Mode::Parked,
+        Some(Rect {
+            x: 0,
+            y: 0,
+            w: spec.size.0,
+            h: spec.size.1,
+        }),
+        None,
+    );
     announce(&id);
     done(Ok((id, webview)));
 }
 
 /// The page never reaches the app: no messages, no host objects, no DevTools, no native dialogs, every permission
 /// denied. What the page does is told through events.
-fn wire(id: &str, webview: &ICoreWebView2, controller: &ICoreWebView2Controller) -> windows::core::Result<()> {
+fn wire(
+    id: &str,
+    webview: &ICoreWebView2,
+    controller: &ICoreWebView2Controller,
+) -> windows::core::Result<()> {
     let mut token = Default::default();
     unsafe {
         let settings = webview.Settings()?;
@@ -724,7 +808,8 @@ fn wire(id: &str, webview: &ICoreWebView2, controller: &ICoreWebView2Controller)
                 let (ctrl, shift, alt) = (held(0x11), held(0x10), held(0x12));
                 if rules::is_app_shortcut(key, ctrl, alt) {
                     args.SetHandled(true)?;
-                    let down = kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN;
+                    let down = kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+                        || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN;
                     if down && let Some(thread_id) = thread_of(&tab) {
                         emit(json!({
                             "kind": "shortcut", "tabId": tab, "threadId": thread_id,
@@ -740,7 +825,9 @@ fn wire(id: &str, webview: &ICoreWebView2, controller: &ICoreWebView2Controller)
             let tab = id.to_string();
             let handler = FocusChangedEventHandler::create(Box::new(move |_, _| {
                 if let Some(thread_id) = thread_of(&tab) {
-                    emit(json!({ "kind": "focus", "tabId": tab, "threadId": thread_id, "focused": focused }));
+                    emit(
+                        json!({ "kind": "focus", "tabId": tab, "threadId": thread_id, "focused": focused }),
+                    );
                 }
                 Ok(())
             }));
@@ -767,7 +854,10 @@ fn wire(id: &str, webview: &ICoreWebView2, controller: &ICoreWebView2Controller)
 /// On a page whose host is not local: WebRTC is made undefined.
 const NO_RTC: &str = r#"(()=>{const h=location.hostname;const local=h==='localhost'||h.endsWith('.localhost')||/^127\./.test(h)||h==='[::1]';if(!local){for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceCandidate','RTCSessionDescription']){try{Object.defineProperty(window,k,{value:undefined,configurable:false,writable:false})}catch(e){}}}})()"#;
 
-fn on_dialog(tab: &str, args: ICoreWebView2ScriptDialogOpeningEventArgs) -> windows::core::Result<()> {
+fn on_dialog(
+    tab: &str,
+    args: ICoreWebView2ScriptDialogOpeningEventArgs,
+) -> windows::core::Result<()> {
     let (message, default_text, kind) = unsafe {
         let (mut message, mut default_text) = (PWSTR::null(), PWSTR::null());
         args.Message(&mut message)?;
@@ -786,7 +876,8 @@ fn on_dialog(tab: &str, args: ICoreWebView2ScriptDialogOpeningEventArgs) -> wind
     };
     let dialog_id = next("d");
     let thread_id = with_tab(tab, |t| {
-        t.dialogs.insert(dialog_id.clone(), (args.clone(), deferral.clone()));
+        t.dialogs
+            .insert(dialog_id.clone(), (args.clone(), deferral.clone()));
         t.thread_id.clone()
     });
     match thread_id {
@@ -799,10 +890,19 @@ fn on_dialog(tab: &str, args: ICoreWebView2ScriptDialogOpeningEventArgs) -> wind
     Ok(())
 }
 
-pub fn answer_dialog(tab: &str, dialog_id: &str, accept: bool, text: Option<String>) -> Result<(), String> {
-    let (args, deferral, thread_id) = with_tab(tab, |t| t.dialogs.remove(dialog_id).map(|(a, d)| (a, d, t.thread_id.clone())))
-        .ok_or_else(|| format!("no tab {tab}"))?
-        .ok_or_else(|| format!("no dialog {dialog_id}"))?;
+pub fn answer_dialog(
+    tab: &str,
+    dialog_id: &str,
+    accept: bool,
+    text: Option<String>,
+) -> Result<(), String> {
+    let (args, deferral, thread_id) = with_tab(tab, |t| {
+        t.dialogs
+            .remove(dialog_id)
+            .map(|(a, d)| (a, d, t.thread_id.clone()))
+    })
+    .ok_or_else(|| format!("no tab {tab}"))?
+    .ok_or_else(|| format!("no dialog {dialog_id}"))?;
     unsafe {
         if let Some(text) = text {
             let _ = args.SetResultText(&HSTRING::from(text));
@@ -812,13 +912,18 @@ pub fn answer_dialog(tab: &str, dialog_id: &str, accept: bool, text: Option<Stri
         }
         let _ = deferral.Complete();
     }
-    emit(json!({ "kind": "dialogClosed", "tabId": tab, "threadId": thread_id, "dialogId": dialog_id }));
+    emit(
+        json!({ "kind": "dialogClosed", "tabId": tab, "threadId": thread_id, "dialogId": dialog_id }),
+    );
     Ok(())
 }
 
 /// A window the page opens (window.open, target=_blank): a new tab of the same chat and profile. Made asynchronously
 /// under the event's deferral: waiting here would block the opener, which the new window needs to start.
-fn on_new_window(opener: &str, args: ICoreWebView2NewWindowRequestedEventArgs) -> windows::core::Result<()> {
+fn on_new_window(
+    opener: &str,
+    args: ICoreWebView2NewWindowRequestedEventArgs,
+) -> windows::core::Result<()> {
     let deferral = unsafe { args.GetDeferral()? };
     let env = ui(|ui| match &ui.env {
         EnvState::Ready(env) => Some(env.clone()),
@@ -855,7 +960,10 @@ fn on_new_window(opener: &str, args: ICoreWebView2NewWindowRequestedEventArgs) -
 }
 
 /// A download waits, under the event's deferral, for the person's answer (`answer_download`).
-fn on_download(tab: &str, args: ICoreWebView2DownloadStartingEventArgs) -> windows::core::Result<()> {
+fn on_download(
+    tab: &str,
+    args: ICoreWebView2DownloadStartingEventArgs,
+) -> windows::core::Result<()> {
     let (operation, url, suggested) = unsafe {
         let operation = args.DownloadOperation()?;
         let (mut url, mut path) = (PWSTR::null(), PWSTR::null());
@@ -865,7 +973,12 @@ fn on_download(tab: &str, args: ICoreWebView2DownloadStartingEventArgs) -> windo
     };
     let deferral = unsafe { args.GetDeferral()? };
     let download_id = next("dl");
-    let pending = PendingDownload { args: args.clone(), deferral: deferral.clone(), operation, name: rules::safe_file_name(&suggested) };
+    let pending = PendingDownload {
+        args: args.clone(),
+        deferral: deferral.clone(),
+        operation,
+        name: rules::safe_file_name(&suggested),
+    };
     let thread_id = with_tab(tab, |t| {
         t.downloads.insert(download_id.clone(), pending);
         t.thread_id.clone()
@@ -886,15 +999,22 @@ fn on_download(tab: &str, args: ICoreWebView2DownloadStartingEventArgs) -> windo
 fn downloads_folder() -> PathBuf {
     let app = APP.get();
     app.and_then(|app| app.path().download_dir().ok())
-        .or_else(|| app.and_then(|app| app.path().app_local_data_dir().ok()).map(|dir| dir.join("browser").join("downloads")))
+        .or_else(|| {
+            app.and_then(|app| app.path().app_local_data_dir().ok())
+                .map(|dir| dir.join("browser").join("downloads"))
+        })
         .unwrap_or_else(std::env::temp_dir)
 }
 
 /// Written to the person's Downloads folder once they said yes; refused is cancelled.
 pub fn answer_download(tab: &str, download_id: &str, allow: bool) -> Result<(), String> {
-    let (pending, thread_id) = with_tab(tab, |t| t.downloads.remove(download_id).map(|d| (d, t.thread_id.clone())))
-        .ok_or_else(|| format!("no tab {tab}"))?
-        .ok_or_else(|| format!("no download {download_id}"))?;
+    let (pending, thread_id) = with_tab(tab, |t| {
+        t.downloads
+            .remove(download_id)
+            .map(|d| (d, t.thread_id.clone()))
+    })
+    .ok_or_else(|| format!("no tab {tab}"))?
+    .ok_or_else(|| format!("no download {download_id}"))?;
     let url = unsafe {
         let mut url = PWSTR::null();
         let _ = pending.operation.Uri(&mut url);
@@ -905,7 +1025,9 @@ pub fn answer_download(tab: &str, download_id: &str, allow: bool) -> Result<(), 
         if let Some(path) = path {
             download["path"] = json!(path);
         }
-        emit(json!({ "kind": "download", "tabId": tab, "threadId": thread_id, "download": download }));
+        emit(
+            json!({ "kind": "download", "tabId": tab, "threadId": thread_id, "download": download }),
+        );
     };
     if !allow {
         unsafe {
@@ -921,12 +1043,16 @@ pub fn answer_download(tab: &str, download_id: &str, allow: bool) -> Result<(), 
     let name = rules::free_name(&pending.name, |candidate| folder.join(candidate).exists());
     let path = folder.join(name).to_string_lossy().replace('/', "\\");
     unsafe {
-        pending.args.SetResultFilePath(&HSTRING::from(path.as_str())).map_err(|err| err.to_string())?;
+        pending
+            .args
+            .SetResultFilePath(&HSTRING::from(path.as_str()))
+            .map_err(|err| err.to_string())?;
         let _ = pending.args.SetHandled(true);
         let _ = pending.deferral.Complete();
     }
     report("inProgress", Some(&path));
-    let (tab_id, report_path, report_url, download) = (tab.to_string(), path, url, download_id.to_string());
+    let (tab_id, report_path, report_url, download) =
+        (tab.to_string(), path, url, download_id.to_string());
     let mut token = Default::default();
     let result = unsafe {
         pending.operation.add_StateChanged(
@@ -957,8 +1083,17 @@ pub fn answer_download(tab: &str, download_id: &str, allow: bool) -> Result<(), 
 // What the commands do
 
 /// A new tab for a chat, in its project's profile.
-pub fn open(thread_id: String, project_folder: String, url: Option<String>, opened_by_agent: bool, reply: Reply<Value>) {
-    if url.as_deref().is_some_and(|url| !url.is_empty() && !rules::is_allowed_url(url)) {
+pub fn open(
+    thread_id: String,
+    project_folder: String,
+    url: Option<String>,
+    opened_by_agent: bool,
+    reply: Reply<Value>,
+) {
+    if url
+        .as_deref()
+        .is_some_and(|url| !url.is_empty() && !rules::is_allowed_url(url))
+    {
         let _ = reply.send(Err("only web addresses open in the browser".to_string()));
         return;
     }
@@ -992,7 +1127,12 @@ pub fn open(thread_id: String, project_folder: String, url: Option<String>, open
 
 pub fn tabs(thread_id: &str) -> Vec<Value> {
     ui(|ui| {
-        let mut mine: Vec<(u64, Value)> = ui.tabs.iter().filter(|(_, t)| t.thread_id == thread_id).map(|(id, t)| (t.seq, tab_json(id, t))).collect();
+        let mut mine: Vec<(u64, Value)> = ui
+            .tabs
+            .iter()
+            .filter(|(_, t)| t.thread_id == thread_id)
+            .map(|(id, t)| (t.seq, tab_json(id, t)))
+            .collect();
         mine.sort_by_key(|(seq, _)| *seq);
         mine.into_iter().map(|(_, tab)| tab).collect()
     })
@@ -1015,7 +1155,13 @@ pub fn close(id: &str) -> Result<(), String> {
 }
 
 pub fn close_chat(thread_id: &str) {
-    let ids: Vec<String> = ui(|ui| ui.tabs.iter().filter(|(_, t)| t.thread_id == thread_id).map(|(id, _)| id.clone()).collect());
+    let ids: Vec<String> = ui(|ui| {
+        ui.tabs
+            .iter()
+            .filter(|(_, t)| t.thread_id == thread_id)
+            .map(|(id, _)| id.clone())
+            .collect()
+    });
     for id in ids {
         let _ = close(&id);
     }
@@ -1052,7 +1198,11 @@ pub fn history(id: &str, action: &str) -> Result<(), String> {
 
 pub fn focus(id: &str) -> Result<(), String> {
     let h = handles(id)?;
-    unsafe { h.controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC) }.map_err(|err| err.to_string())
+    unsafe {
+        h.controller
+            .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
+    }
+    .map_err(|err| err.to_string())
 }
 
 /// Where a view is and how (see `Mode`). `radius`: the live view's bottom corners, in device pixels.
@@ -1064,7 +1214,8 @@ pub fn place(id: &str, mode: Mode, rect: Option<Rect>, radius: Option<i32>) -> R
 
 fn apply_mode(id: &str, mode: Mode, rect: Option<Rect>, radius: Option<i32>) -> Result<(), String> {
     let h = handles(id)?;
-    let (size, corner) = with_tab(id, |t| (t.size, t.corner)).ok_or_else(|| format!("no tab {id}"))?;
+    let (size, corner) =
+        with_tab(id, |t| (t.size, t.corner)).ok_or_else(|| format!("no tab {id}"))?;
     let mut new_size = size;
     let mut new_corner = corner;
     unsafe {
@@ -1072,12 +1223,28 @@ fn apply_mode(id: &str, mode: Mode, rect: Option<Rect>, radius: Option<i32>) -> 
             Mode::Live => {
                 let rect = rect.ok_or("a live view needs its rectangle")?;
                 let at = rules::window_rect(rect, offset());
-                SetWindowPos(h.container, Some(HWND_TOP), at.x, at.y, at.w, at.h, SWP_NOACTIVATE | SWP_SHOWWINDOW).map_err(|err| err.to_string())?;
-                let _ = h.controller.SetBounds(RECT { left: 0, top: 0, right: at.w, bottom: at.h });
+                SetWindowPos(
+                    h.container,
+                    Some(HWND_TOP),
+                    at.x,
+                    at.y,
+                    at.w,
+                    at.h,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                )
+                .map_err(|err| err.to_string())?;
+                let _ = h.controller.SetBounds(RECT {
+                    left: 0,
+                    top: 0,
+                    right: at.w,
+                    bottom: at.h,
+                });
                 // A controller made in a hidden window stays not visible until told.
                 let _ = h.controller.SetIsVisible(true);
                 new_size = (at.w, at.h);
-                let radius = radius.unwrap_or_else(|| rules::corner_radius(rules::LIVE_CORNER_CSS_PX, GetDpiForWindow(parent())));
+                let radius = radius.unwrap_or_else(|| {
+                    rules::corner_radius(rules::LIVE_CORNER_CSS_PX, GetDpiForWindow(parent()))
+                });
                 let wanted = (radius > 0).then_some((at.w, at.h, radius));
                 if wanted != corner {
                     match wanted {
@@ -1098,9 +1265,22 @@ fn apply_mode(id: &str, mode: Mode, rect: Option<Rect>, radius: Option<i32>) -> 
                 if let Some(rect) = rect {
                     new_size = (rect.w.max(1), rect.h.max(1));
                 }
-                SetWindowPos(h.container, Some(HWND_TOP), rules::PARKED_X, 0, new_size.0, new_size.1, SWP_NOACTIVATE | SWP_SHOWWINDOW)
-                    .map_err(|err| err.to_string())?;
-                let _ = h.controller.SetBounds(RECT { left: 0, top: 0, right: new_size.0, bottom: new_size.1 });
+                SetWindowPos(
+                    h.container,
+                    Some(HWND_TOP),
+                    rules::PARKED_X,
+                    0,
+                    new_size.0,
+                    new_size.1,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                )
+                .map_err(|err| err.to_string())?;
+                let _ = h.controller.SetBounds(RECT {
+                    left: 0,
+                    top: 0,
+                    right: new_size.0,
+                    bottom: new_size.1,
+                });
                 let _ = h.controller.SetIsVisible(true);
                 if corner.is_some() {
                     SetWindowRgn(h.container, None, true);
@@ -1123,7 +1303,8 @@ fn apply_mode(id: &str, mode: Mode, rect: Option<Rect>, radius: Option<i32>) -> 
 
 /// The view's pixels as the screen has them: PrintWindow of its container into a 32-bit DIB (7-9 ms, exact).
 pub fn picture(id: &str) -> Result<Vec<u8>, String> {
-    let (container, mode) = with_tab(id, |t| (t.container, t.mode)).ok_or_else(|| format!("no tab {id}"))?;
+    let (container, mode) =
+        with_tab(id, |t| (t.container, t.mode)).ok_or_else(|| format!("no tab {id}"))?;
     if mode == Mode::Hidden {
         return Err("a hidden view has no picture".to_string());
     }
@@ -1154,10 +1335,18 @@ pub fn picture(id: &str) -> Result<Vec<u8>, String> {
                 let previous = SelectObject(memory, bitmap.into());
                 // PW_RENDERFULLCONTENT (2): the page as composed, not only what the window itself paints.
                 let drawn = PrintWindow(container, memory, PRINT_WINDOW_FLAGS(2)).as_bool();
-                let pixels = std::slice::from_raw_parts(bits as *const u8, width as usize * height as usize * 4).to_vec();
+                let pixels = std::slice::from_raw_parts(
+                    bits as *const u8,
+                    width as usize * height as usize * 4,
+                )
+                .to_vec();
                 SelectObject(memory, previous);
                 let _ = DeleteObject(bitmap.into());
-                if drawn { rules::pack_picture(width as u32, height as u32, &pixels) } else { Err("the view did not draw".to_string()) }
+                if drawn {
+                    rules::pack_picture(width as u32, height as u32, &pixels)
+                } else {
+                    Err("the view did not draw".to_string())
+                }
             }
             Ok(bitmap) => {
                 let _ = DeleteObject(bitmap.into());

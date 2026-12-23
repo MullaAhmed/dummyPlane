@@ -90,9 +90,16 @@ pub fn is_app_shortcut(virtual_key: u32, ctrl: bool, alt: bool) -> bool {
 pub fn key_name(virtual_key: u32) -> String {
     let name = match virtual_key {
         0x30..=0x39 | 0x41..=0x5A => {
-            return char::from_u32(virtual_key).unwrap_or('?').to_ascii_lowercase().to_string();
+            return char::from_u32(virtual_key)
+                .unwrap_or('?')
+                .to_ascii_lowercase()
+                .to_string();
         }
-        0x60..=0x69 => return char::from_u32(virtual_key - 0x60 + 0x30).unwrap_or('?').to_string(),
+        0x60..=0x69 => {
+            return char::from_u32(virtual_key - 0x60 + 0x30)
+                .unwrap_or('?')
+                .to_string();
+        }
         0x70..=0x87 => return format!("F{}", virtual_key - 0x6F),
         0x08 => "Backspace",
         0x09 => "Tab",
@@ -135,7 +142,10 @@ pub fn is_allowed_url(url: &str) -> bool {
 /// The host and port of an https address: the key under which the guard proxy lets TLS reach a local server when a
 /// view's top-level page is that very address.
 pub fn https_key(url: &str) -> Option<(String, u16)> {
-    let rest = url.trim().get(..8).filter(|scheme| scheme.eq_ignore_ascii_case("https://"))?;
+    let rest = url
+        .trim()
+        .get(..8)
+        .filter(|scheme| scheme.eq_ignore_ascii_case("https://"))?;
     let rest = &url.trim()[rest.len()..];
     let authority = rest.split(['/', '?', '#']).next()?;
     let authority = authority.rsplit('@').next()?;
@@ -164,13 +174,24 @@ pub fn safe_file_name(suggested: &str) -> String {
     let last = suggested.rsplit(['/', '\\']).next().unwrap_or_default();
     let cleaned: String = last
         .chars()
-        .map(|c| if c.is_control() || "<>:\"|?*".contains(c) { '_' } else { c })
+        .map(|c| {
+            if c.is_control() || "<>:\"|?*".contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
     let trimmed = cleaned.trim_matches(|c: char| c == ' ' || c == '.');
-    let stem = trimmed.split('.').next().unwrap_or_default().to_ascii_uppercase();
+    let stem = trimmed
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
     let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || ["COM", "LPT"].iter().any(|device| {
-            stem.strip_prefix(device).is_some_and(|n| n.len() == 1 && n != "0" && n.chars().all(|c| c.is_ascii_digit()))
+            stem.strip_prefix(device)
+                .is_some_and(|n| n.len() == 1 && n != "0" && n.chars().all(|c| c.is_ascii_digit()))
         });
     let name: String = trimmed.chars().take(150).collect();
     if name.is_empty() {
@@ -203,7 +224,10 @@ mod tests {
 
     #[test]
     fn a_downloads_name_is_safe() {
-        assert_eq!(safe_file_name("C:\\Users\\a\\Downloads\\report.pdf"), "report.pdf");
+        assert_eq!(
+            safe_file_name("C:\\Users\\a\\Downloads\\report.pdf"),
+            "report.pdf"
+        );
         assert_eq!(safe_file_name("../../evil.exe"), "evil.exe");
         assert_eq!(safe_file_name("a<b>c:d?.txt"), "a_b_c_d_.txt");
         assert_eq!(safe_file_name(""), "download");
@@ -227,7 +251,11 @@ mod tests {
         let name = profile_name("D:/Projects/example");
         assert_eq!(name.len(), 17);
         assert!(name.starts_with('p'));
-        assert!(name[1..].chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+        assert!(
+            name[1..]
+                .chars()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        );
     }
 
     #[test]
@@ -241,7 +269,10 @@ mod tests {
     #[test]
     fn a_profile_name_is_stable() {
         // Sign-ins are kept under this name: it must never change with a version of the app.
-        assert_eq!(profile_name("d:/projects/example"), profile_name("d:/projects/example"));
+        assert_eq!(
+            profile_name("d:/projects/example"),
+            profile_name("d:/projects/example")
+        );
         let digest = Sha256::digest(b"d:/projects/example");
         let hex: String = digest[..8].iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(profile_name("D:\\Projects\\example\\"), format!("p{hex}"));
@@ -266,13 +297,73 @@ mod tests {
 
     #[test]
     fn a_live_view_is_placed_by_the_webviews_own_offset() {
-        let at = window_rect(Rect { x: 100, y: 50, w: 640, h: 480 }, (0, 0));
-        assert_eq!(at, Rect { x: 100, y: 50, w: 640, h: 480 });
-        let shifted = window_rect(Rect { x: 100, y: 50, w: 640, h: 480 }, (8, 31));
-        assert_eq!(shifted, Rect { x: 108, y: 81, w: 640, h: 480 });
-        let negative = window_rect(Rect { x: -30, y: 0, w: 0, h: -4 }, (0, 10));
-        assert_eq!(negative, Rect { x: -30, y: 10, w: 1, h: 1 });
-        assert_eq!(window_rect(Rect { x: i32::MAX, y: 0, w: 1, h: 1 }, (5, 0)).x, i32::MAX);
+        let at = window_rect(
+            Rect {
+                x: 100,
+                y: 50,
+                w: 640,
+                h: 480,
+            },
+            (0, 0),
+        );
+        assert_eq!(
+            at,
+            Rect {
+                x: 100,
+                y: 50,
+                w: 640,
+                h: 480
+            }
+        );
+        let shifted = window_rect(
+            Rect {
+                x: 100,
+                y: 50,
+                w: 640,
+                h: 480,
+            },
+            (8, 31),
+        );
+        assert_eq!(
+            shifted,
+            Rect {
+                x: 108,
+                y: 81,
+                w: 640,
+                h: 480
+            }
+        );
+        let negative = window_rect(
+            Rect {
+                x: -30,
+                y: 0,
+                w: 0,
+                h: -4,
+            },
+            (0, 10),
+        );
+        assert_eq!(
+            negative,
+            Rect {
+                x: -30,
+                y: 10,
+                w: 1,
+                h: 1
+            }
+        );
+        assert_eq!(
+            window_rect(
+                Rect {
+                    x: i32::MAX,
+                    y: 0,
+                    w: 1,
+                    h: 1
+                },
+                (5, 0)
+            )
+            .x,
+            i32::MAX
+        );
     }
 
     #[test]
@@ -289,7 +380,11 @@ mod tests {
         assert!(is_app_shortcut(0x52, true, false)); // Ctrl+R
         assert!(is_app_shortcut(0xBB, true, false)); // Ctrl+plus
         for key in *b"CVXAZYF" {
-            assert!(!is_app_shortcut(u32::from(key), true, false), "Ctrl+{}", key as char);
+            assert!(
+                !is_app_shortcut(u32::from(key), true, false),
+                "Ctrl+{}",
+                key as char
+            );
         }
         assert!(!is_app_shortcut(0x08, true, false)); // Ctrl+Backspace erases a word
         assert!(!is_app_shortcut(0x25, true, false)); // Ctrl+Left moves by word
@@ -320,18 +415,38 @@ mod tests {
         assert!(is_allowed_url("https://example.com/a?b=1"));
         assert!(is_allowed_url(" HTTP://localhost:3000"));
         assert!(is_allowed_url("about:blank"));
-        for url in ["file:///C:/Windows/win.ini", "javascript:alert(1)", "data:text/html,x", "edge://settings", "view-source:https://a.b", "ftp://a.b", ""] {
+        for url in [
+            "file:///C:/Windows/win.ini",
+            "javascript:alert(1)",
+            "data:text/html,x",
+            "edge://settings",
+            "view-source:https://a.b",
+            "ftp://a.b",
+            "",
+        ] {
             assert!(!is_allowed_url(url), "{url}");
         }
     }
 
     #[test]
     fn an_https_address_has_its_host_and_port() {
-        assert_eq!(https_key("https://localhost:8443/x"), Some(("localhost".into(), 8443)));
+        assert_eq!(
+            https_key("https://localhost:8443/x"),
+            Some(("localhost".into(), 8443))
+        );
         assert_eq!(https_key("https://[::1]/"), Some(("::1".into(), 443)));
-        assert_eq!(https_key("https://[::1]:9000/p"), Some(("::1".into(), 9000)));
-        assert_eq!(https_key("HTTPS://user:pw@Example.com:444?q=1"), Some(("example.com".into(), 444)));
-        assert_eq!(https_key("https://192.168.1.5"), Some(("192.168.1.5".into(), 443)));
+        assert_eq!(
+            https_key("https://[::1]:9000/p"),
+            Some(("::1".into(), 9000))
+        );
+        assert_eq!(
+            https_key("HTTPS://user:pw@Example.com:444?q=1"),
+            Some(("example.com".into(), 444))
+        );
+        assert_eq!(
+            https_key("https://192.168.1.5"),
+            Some(("192.168.1.5".into(), 443))
+        );
         assert_eq!(https_key("http://localhost:3000"), None);
         assert_eq!(https_key("https://"), None);
         assert_eq!(https_key("https://host:notaport/"), None);

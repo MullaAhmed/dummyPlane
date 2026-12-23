@@ -88,7 +88,13 @@ fn fx_with(pids: HashSet<u32>) -> Fx {
         }
     });
     let proxy = start_with_resolver(cfg.clone(), resolver).unwrap();
-    Fx { proxy, srv: server(), app_ports: cfg.app_ports, tls: cfg.tls_local_allowed, pids: cfg.browser_pids }
+    Fx {
+        proxy,
+        srv: server(),
+        app_ports: cfg.app_ports,
+        tls: cfg.tls_local_allowed,
+        pids: cfg.browser_pids,
+    }
 }
 
 fn fx() -> Fx {
@@ -123,7 +129,8 @@ fn get(proxy: u16, url: &str, headers: &[(&str, &str)]) -> String {
 /// CONNECT, then (when the proxy answers 200) `first` into the tunnel; the answer and whatever came back.
 fn tunnel_through(proxy: u16, authority: &str, first: &[u8]) -> String {
     let mut s = TcpStream::connect(("127.0.0.1", proxy)).unwrap();
-    let _ = s.write_all(format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\r\n").as_bytes());
+    let _ = s
+        .write_all(format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\r\n").as_bytes());
     let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
     let mut head = Vec::new();
     let mut tmp = [0u8; 1];
@@ -146,7 +153,11 @@ fn local_headers() -> Vec<Vec<(&'static str, &'static str)>> {
         vec![("Origin", "http://localhost:3000")],
         vec![("Referer", "http://127.0.0.1:5173/page")],
         vec![("Sec-Fetch-Site", "none")],
-        vec![("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "document"), ("Sec-Fetch-Site", "cross-site")],
+        vec![
+            ("Sec-Fetch-Mode", "navigate"),
+            ("Sec-Fetch-Dest", "document"),
+            ("Sec-Fetch-Site", "cross-site"),
+        ],
         vec![("Sec-Fetch-Site", "same-origin")],
     ]
 }
@@ -154,12 +165,23 @@ fn local_headers() -> Vec<Vec<(&'static str, &'static str)>> {
 fn public_headers() -> Vec<Vec<(&'static str, &'static str)>> {
     vec![
         vec![("Origin", "http://public.test")],
-        vec![("Origin", "https://public.test:8443"), ("Sec-Fetch-Site", "none")],
+        vec![
+            ("Origin", "https://public.test:8443"),
+            ("Sec-Fetch-Site", "none"),
+        ],
         vec![("Origin", "null")],
         vec![("Referer", "http://public.test/page")],
         vec![],
-        vec![("Sec-Fetch-Mode", "no-cors"), ("Sec-Fetch-Dest", "image"), ("Sec-Fetch-Site", "cross-site")],
-        vec![("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "iframe"), ("Sec-Fetch-Site", "cross-site")],
+        vec![
+            ("Sec-Fetch-Mode", "no-cors"),
+            ("Sec-Fetch-Dest", "image"),
+            ("Sec-Fetch-Site", "cross-site"),
+        ],
+        vec![
+            ("Sec-Fetch-Mode", "navigate"),
+            ("Sec-Fetch-Dest", "iframe"),
+            ("Sec-Fetch-Site", "cross-site"),
+        ],
     ]
 }
 
@@ -171,13 +193,19 @@ fn a_local_page_reaches_a_local_server() {
     let url = format!("http://localhost:{}/x?y=1", f.srv.port);
     for h in local_headers() {
         let r = get(f.proxy.port, &url, &h);
-        assert!(r.starts_with("HTTP/1.1 200") && r.ends_with("ok"), "{h:?} -> {r}");
+        assert!(
+            r.starts_with("HTTP/1.1 200") && r.ends_with("ok"),
+            "{h:?} -> {r}"
+        );
     }
     let seen = f.srv.seen();
     assert_eq!(seen.len(), local_headers().len());
     let first = &seen[0];
     assert!(first.starts_with("GET /x?y=1 HTTP/1.1\r\n"), "{first}");
-    assert!(first.contains(&format!("Host: localhost:{}\r\n", f.srv.port)), "{first}");
+    assert!(
+        first.contains(&format!("Host: localhost:{}\r\n", f.srv.port)),
+        "{first}"
+    );
     assert!(first.contains("Connection: close\r\n"), "{first}");
     assert!(!first.contains("Proxy-"), "{first}");
 }
@@ -186,7 +214,10 @@ fn a_local_page_reaches_a_local_server() {
 fn a_page_on_the_internet_reaches_nothing_local() {
     let f = fx();
     let before = counters().refused;
-    for target in [format!("http://localhost:{}/", f.srv.port), format!("http://127.0.0.1:{}/", f.srv.port)] {
+    for target in [
+        format!("http://localhost:{}/", f.srv.port),
+        format!("http://127.0.0.1:{}/", f.srv.port),
+    ] {
         for h in public_headers() {
             let r = get(f.proxy.port, &target, &h);
             assert!(r.starts_with("HTTP/1.1 403"), "{h:?} -> {r}");
@@ -202,10 +233,18 @@ fn a_page_on_the_internet_reaches_nothing_local() {
 fn the_apps_own_ports_are_refused_even_to_a_local_page() {
     let f = fx();
     f.app_ports.write().unwrap().insert(f.srv.port);
-    let r = get(f.proxy.port, &format!("http://localhost:{}/", f.srv.port), &[("Origin", "http://localhost:3000")]);
+    let r = get(
+        f.proxy.port,
+        &format!("http://localhost:{}/", f.srv.port),
+        &[("Origin", "http://localhost:3000")],
+    );
     assert!(r.starts_with("HTTP/1.1 403"), "{r}");
     // A tunnel: the refusal comes before any 200.
-    let r = tunnel_through(f.proxy.port, &format!("localhost:{}", f.srv.port), b"GET / HTTP/1.1\r\nOrigin: http://localhost:3000\r\n\r\n");
+    let r = tunnel_through(
+        f.proxy.port,
+        &format!("localhost:{}", f.srv.port),
+        b"GET / HTTP/1.1\r\nOrigin: http://localhost:3000\r\n\r\n",
+    );
     assert!(r.starts_with("HTTP/1.1 403"), "{r}");
     assert!(!r.contains("200 Connection Established"), "{r}");
     assert!(f.srv.seen().is_empty());
@@ -216,15 +255,25 @@ fn a_websocket_upgrade_in_a_tunnel_follows_the_same_rule() {
     let f = fx();
     let target = format!("localhost:{}", f.srv.port);
     let upgrade = |origin: &str| {
-        format!("GET /ws HTTP/1.1\r\nHost: {target}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nOrigin: {origin}\r\n\r\n")
+        format!(
+            "GET /ws HTTP/1.1\r\nHost: {target}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nOrigin: {origin}\r\n\r\n"
+        )
     };
-    let r = tunnel_through(f.proxy.port, &target, upgrade("http://public.test").as_bytes());
+    let r = tunnel_through(
+        f.proxy.port,
+        &target,
+        upgrade("http://public.test").as_bytes(),
+    );
     assert!(r.starts_with("HTTP/1.1 200 Connection Established"), "{r}");
     assert!(r.contains("403 Forbidden"), "{r}");
     assert!(!r.contains("101"), "{r}");
     assert!(f.srv.seen().is_empty());
 
-    let r = tunnel_through(f.proxy.port, &target, upgrade("http://localhost:3000").as_bytes());
+    let r = tunnel_through(
+        f.proxy.port,
+        &target,
+        upgrade("http://localhost:3000").as_bytes(),
+    );
     assert!(r.contains("101 Switching Protocols"), "{r}");
     assert_eq!(f.srv.seen().len(), 1);
     assert!(f.srv.seen()[0].starts_with("GET /ws HTTP/1.1"));
@@ -236,14 +285,23 @@ fn tls_to_a_local_address_passes_only_for_a_page_the_profile_opened() {
     let hello = [0x16u8, 0x03, 0x01, 0x00, 0x05, 1, 2, 3, 4, 5];
     let target = format!("localhost:{}", f.srv.port);
     let r = tunnel_through(f.proxy.port, &target, &hello);
-    assert_eq!(r, "HTTP/1.1 200 Connection Established\r\n\r\n", "closed, nothing came back");
+    assert_eq!(
+        r, "HTTP/1.1 200 Connection Established\r\n\r\n",
+        "closed, nothing came back"
+    );
     assert!(f.srv.seen().is_empty());
 
-    f.tls.write().unwrap().insert(("localhost".into(), f.srv.port));
+    f.tls
+        .write()
+        .unwrap()
+        .insert(("localhost".into(), f.srv.port));
     let _ = tunnel_through(f.proxy.port, &target, &hello);
     let seen = f.srv.seen();
     assert_eq!(seen.len(), 1);
-    assert!(seen[0].starts_with('\u{16}'), "the hello reached the server");
+    assert!(
+        seen[0].starts_with('\u{16}'),
+        "the hello reached the server"
+    );
 
     // Another port of the same host is not covered.
     let other = server();
@@ -256,7 +314,11 @@ fn tls_to_a_local_address_passes_only_for_a_page_the_profile_opened() {
 fn a_name_that_rebinds_to_this_pc_is_local() {
     let f = fx();
     let url = format!("http://rebind.test:{}/", f.srv.port);
-    for h in [vec![("Origin", "http://public.test")], vec![("Referer", "http://public.test/")], vec![]] {
+    for h in [
+        vec![("Origin", "http://public.test")],
+        vec![("Referer", "http://public.test/")],
+        vec![],
+    ] {
         let r = get(f.proxy.port, &url, &h);
         assert!(r.starts_with("HTTP/1.1 403"), "{h:?} -> {r}");
     }
@@ -276,18 +338,33 @@ fn a_name_that_rebinds_to_this_pc_is_local() {
 fn a_public_destination_is_tunnelled_and_forwarded() {
     let f = fx();
     // A page asking from nowhere in particular: the guard does not look at public destinations.
-    let r = tunnel_through(f.proxy.port, &format!("public.test:{}", f.srv.port), b"GET /t HTTP/1.1\r\nHost: public.test\r\n\r\n");
-    assert!(r.starts_with("HTTP/1.1 200 Connection Established\r\n\r\n"), "{r}");
+    let r = tunnel_through(
+        f.proxy.port,
+        &format!("public.test:{}", f.srv.port),
+        b"GET /t HTTP/1.1\r\nHost: public.test\r\n\r\n",
+    );
+    assert!(
+        r.starts_with("HTTP/1.1 200 Connection Established\r\n\r\n"),
+        "{r}"
+    );
     assert!(r.ends_with("ok"), "{r}");
 
-    let r = get(f.proxy.port, &format!("http://public.test:{}/a?b=2", f.srv.port), &[("Accept", "*/*")]);
+    let r = get(
+        f.proxy.port,
+        &format!("http://public.test:{}/a?b=2", f.srv.port),
+        &[("Accept", "*/*")],
+    );
     assert!(r.starts_with("HTTP/1.1 200 OK"), "{r}");
     assert!(r.contains("Connection: close"), "{r}");
     assert!(r.ends_with("ok"), "{r}");
     let seen = f.srv.seen();
     assert_eq!(seen.len(), 2);
     assert!(seen[0].starts_with("GET /t HTTP/1.1"));
-    assert!(seen[1].starts_with("GET /a?b=2 HTTP/1.1\r\n"), "{}", seen[1]);
+    assert!(
+        seen[1].starts_with("GET /a?b=2 HTTP/1.1\r\n"),
+        "{}",
+        seen[1]
+    );
     assert!(seen[1].contains(&format!("Host: public.test:{}\r\n", f.srv.port)));
     assert!(seen[1].contains("Accept: */*"));
     assert!(counters().allowed >= 2);
@@ -311,41 +388,70 @@ fn a_post_body_goes_through() {
             }
         }
         *g.lock().unwrap() = String::from_utf8_lossy(&buf).to_string();
-        let _ = c.write_all(b"HTTP/1.1 201 Created\r\nContent-Length: 3\r\nConnection: close\r\n\r\nyes");
+        let _ = c.write_all(
+            b"HTTP/1.1 201 Created\r\nContent-Length: 3\r\nConnection: close\r\n\r\nyes",
+        );
     });
     let mut s = TcpStream::connect(("127.0.0.1", f.proxy.port)).unwrap();
-    let req = format!("POST http://public.test:{port}/up HTTP/1.1\r\nHost: x\r\nContent-Length: 10\r\n\r\nhello body");
+    let req = format!(
+        "POST http://public.test:{port}/up HTTP/1.1\r\nHost: x\r\nContent-Length: 10\r\n\r\nhello body"
+    );
     s.write_all(req.as_bytes()).unwrap();
     let r = read_all(&mut s);
     assert!(r.starts_with("HTTP/1.1 201 Created"), "{r}");
     assert!(r.ends_with("yes"), "{r}");
     let sent = got.lock().unwrap().clone();
-    assert!(sent.starts_with("POST /up HTTP/1.1\r\n") && sent.ends_with("\r\n\r\nhello body"), "{sent}");
+    assert!(
+        sent.starts_with("POST /up HTTP/1.1\r\n") && sent.ends_with("\r\n\r\nhello body"),
+        "{sent}"
+    );
 }
 
 #[test]
 fn a_client_that_is_not_the_browser_is_refused() {
     let f = fx_with(HashSet::from([u32::MAX - 1]));
     let before = counters().refused;
-    let r = get(f.proxy.port, &format!("http://public.test:{}/", f.srv.port), &[("Sec-Fetch-Site", "none")]);
+    let r = get(
+        f.proxy.port,
+        &format!("http://public.test:{}/", f.srv.port),
+        &[("Sec-Fetch-Site", "none")],
+    );
     assert_eq!(r, "", "closed without an answer");
-    let r = tunnel_through(f.proxy.port, &format!("public.test:{}", f.srv.port), b"GET / HTTP/1.1\r\n\r\n");
+    let r = tunnel_through(
+        f.proxy.port,
+        &format!("public.test:{}", f.srv.port),
+        b"GET / HTTP/1.1\r\n\r\n",
+    );
     assert_eq!(r, "");
     assert!(f.srv.seen().is_empty());
     assert!(counters().refused >= before + 2);
     // Told to the proxy later, the same process passes (after the short memory of the refusal).
     f.pids.write().unwrap().insert(std::process::id());
     thread::sleep(PID_NO_TTL + Duration::from_millis(100));
-    let r = get(f.proxy.port, &format!("http://public.test:{}/", f.srv.port), &[]);
+    let r = get(
+        f.proxy.port,
+        &format!("http://public.test:{}/", f.srv.port),
+        &[],
+    );
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
 }
 
 #[test]
 fn a_descendant_of_the_browser_is_the_browser() {
-    let parent = parent_map().get(&std::process::id()).copied().expect("the test process has a parent");
+    let parent = parent_map()
+        .get(&std::process::id())
+        .copied()
+        .expect("the test process has a parent");
     let f = fx_with(HashSet::from([parent]));
-    let r = get(f.proxy.port, &format!("http://public.test:{}/", f.srv.port), &[]);
-    assert!(r.starts_with("HTTP/1.1 200"), "a child of the listed process: {r}");
+    let r = get(
+        f.proxy.port,
+        &format!("http://public.test:{}/", f.srv.port),
+        &[],
+    );
+    assert!(
+        r.starts_with("HTTP/1.1 200"),
+        "a child of the listed process: {r}"
+    );
 }
 
 #[test]
@@ -375,7 +481,11 @@ fn the_supervisor_listens_again_on_the_same_port() {
     }
     assert!(f.proxy.is_up());
     assert_eq!(f.proxy.port, port);
-    let r = get(port, &format!("http://localhost:{}/", f.srv.port), &[("Sec-Fetch-Site", "none")]);
+    let r = get(
+        port,
+        &format!("http://localhost:{}/", f.srv.port),
+        &[("Sec-Fetch-Site", "none")],
+    );
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
 }
 
@@ -384,16 +494,29 @@ fn the_public_start_works_and_dropping_it_closes_the_port() {
     let srv = server();
     let h = start(config(HashSet::from([std::process::id()]))).unwrap();
     let port = h.port;
-    let r = get(port, &format!("http://127.0.0.1:{}/", srv.port), &[("Sec-Fetch-Site", "none")]);
+    let r = get(
+        port,
+        &format!("http://127.0.0.1:{}/", srv.port),
+        &[("Sec-Fetch-Site", "none")],
+    );
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
     drop(h);
-    assert!(TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), Duration::from_millis(500)).is_err());
+    assert!(
+        TcpStream::connect_timeout(
+            &SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
+            Duration::from_millis(500)
+        )
+        .is_err()
+    );
 }
 
 // ───────────────────────────── the PC's own proxy ─────────────────────────────
 
 fn chained(port: u16) -> Arc<Upstream> {
-    let hp = HostPort { host: "127.0.0.1".into(), port };
+    let hp = HostPort {
+        host: "127.0.0.1".into(),
+        port,
+    };
     Arc::new(Upstream {
         status: UpstreamStatus::Chained,
         http: Some(hp.clone()),
@@ -415,13 +538,29 @@ fn public_traffic_is_chained_through_a_manual_proxy() {
     let r = tunnel_through(f.proxy.port, "public.test:443", b"hello");
     assert!(r.starts_with("HTTP/1.1 200 Connection Established"), "{r}");
     let seen = up.seen();
-    assert!(seen[0].starts_with("GET http://public.test:81/a HTTP/1.1\r\n"), "{}", seen[0]);
-    assert!(seen[1].starts_with("CONNECT public.test:443 HTTP/1.1\r\n"), "{}", seen[1]);
+    assert!(
+        seen[0].starts_with("GET http://public.test:81/a HTTP/1.1\r\n"),
+        "{}",
+        seen[0]
+    );
+    assert!(
+        seen[1].starts_with("CONNECT public.test:443 HTTP/1.1\r\n"),
+        "{}",
+        seen[1]
+    );
 
     // The bypass list is honoured; a local destination is never chained.
-    let r = get(f.proxy.port, &format!("http://bypassed.test:{}/", f.srv.port), &[]);
+    let r = get(
+        f.proxy.port,
+        &format!("http://bypassed.test:{}/", f.srv.port),
+        &[],
+    );
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
-    let r = get(f.proxy.port, &format!("http://localhost:{}/", f.srv.port), &[("Sec-Fetch-Site", "none")]);
+    let r = get(
+        f.proxy.port,
+        &format!("http://localhost:{}/", f.srv.port),
+        &[("Sec-Fetch-Site", "none")],
+    );
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
     assert_eq!(f.srv.seen().len(), 2);
     assert_eq!(up.seen().len(), 2);
@@ -440,16 +579,36 @@ fn a_refusal_of_the_pcs_proxy_is_a_bad_gateway() {
 
 #[test]
 fn proxy_strings_of_the_system_setting() {
-    let hp = |h: &str, p: u16| Some(HostPort { host: h.into(), port: p });
-    assert_eq!(parse_proxy_servers("http=a:1;https=b:2"), (hp("a", 1), hp("b", 2)));
+    let hp = |h: &str, p: u16| {
+        Some(HostPort {
+            host: h.into(),
+            port: p,
+        })
+    };
+    assert_eq!(
+        parse_proxy_servers("http=a:1;https=b:2"),
+        (hp("a", 1), hp("b", 2))
+    );
     assert_eq!(parse_proxy_servers("a:1"), (hp("a", 1), hp("a", 1)));
     assert_eq!(parse_proxy_servers("http=a:1"), (hp("a", 1), None));
     assert_eq!(parse_proxy_servers("https=b:2"), (None, hp("b", 2)));
-    assert_eq!(parse_proxy_servers("socks=s:1080;http=h:3128"), (hp("h", 3128), None));
-    assert_eq!(parse_proxy_servers("http=a:1 https=b:2"), (hp("a", 1), hp("b", 2)));
-    assert_eq!(parse_proxy_servers("http://Proxy.Corp:8080"), (hp("proxy.corp", 8080), hp("proxy.corp", 8080)));
+    assert_eq!(
+        parse_proxy_servers("socks=s:1080;http=h:3128"),
+        (hp("h", 3128), None)
+    );
+    assert_eq!(
+        parse_proxy_servers("http=a:1 https=b:2"),
+        (hp("a", 1), hp("b", 2))
+    );
+    assert_eq!(
+        parse_proxy_servers("http://Proxy.Corp:8080"),
+        (hp("proxy.corp", 8080), hp("proxy.corp", 8080))
+    );
     assert_eq!(parse_proxy_servers("a"), (hp("a", 80), hp("a", 80)));
-    assert_eq!(parse_proxy_servers("[::1]:3128"), (hp("::1", 3128), hp("::1", 3128)));
+    assert_eq!(
+        parse_proxy_servers("[::1]:3128"),
+        (hp("::1", 3128), hp("::1", 3128))
+    );
     assert_eq!(parse_proxy_servers(""), (None, None));
     assert_eq!(parse_proxy_servers("socks=s:1080"), (None, None));
 }
@@ -465,14 +624,26 @@ fn the_setting_becomes_chained_unsupported_or_direct() {
     assert!(u.proxy_for("10.2.3.4", false).is_none());
     assert!(u.proxy_for("intranet", false).is_none());
     assert!(u.proxy_for("x.org", false).is_none());
-    assert!(u.proxy_for("corp.com", false).is_some(), "*.corp.com needs a dot");
+    assert!(
+        u.proxy_for("corp.com", false).is_some(),
+        "*.corp.com needs a dot"
+    );
     // A manual proxy wins over a PAC url.
-    assert_eq!(upstream_from("a:1", "", true).status, UpstreamStatus::Chained);
+    assert_eq!(
+        upstream_from("a:1", "", true).status,
+        UpstreamStatus::Chained
+    );
     let pac = upstream_from("", "", true);
     assert_eq!(pac.status, UpstreamStatus::Unsupported);
-    assert!(pac.proxy_for("example.org", true).is_none(), "public traffic goes direct");
+    assert!(
+        pac.proxy_for("example.org", true).is_none(),
+        "public traffic goes direct"
+    );
     assert_eq!(upstream_from("", "", false).status, UpstreamStatus::Direct);
-    assert_eq!(upstream_from("socks=s:1", "", false).status, UpstreamStatus::Direct);
+    assert_eq!(
+        upstream_from("socks=s:1", "", false).status,
+        UpstreamStatus::Direct
+    );
 }
 
 #[test]
@@ -491,7 +662,10 @@ fn globs() {
 fn the_system_setting_can_be_read() {
     // Whatever this PC has set, reading it works and gives one of the three answers.
     let s = upstream_status();
-    assert!(matches!(s, UpstreamStatus::Direct | UpstreamStatus::Chained | UpstreamStatus::Unsupported));
+    assert!(matches!(
+        s,
+        UpstreamStatus::Direct | UpstreamStatus::Chained | UpstreamStatus::Unsupported
+    ));
 }
 
 // ───────────────────────────── pieces ─────────────────────────────
@@ -499,15 +673,52 @@ fn the_system_setting_can_be_read() {
 #[test]
 fn which_addresses_are_local() {
     let local = [
-        "127.0.0.1", "127.255.255.254", "10.1.2.3", "10.255.255.255", "172.16.0.1", "172.31.255.255", "192.168.1.1",
-        "169.254.1.1", "100.64.0.1", "100.127.255.255", "0.0.0.0", "0.1.2.3", "::", "::1", "fc00::1", "fd12:3456::1",
-        "fe80::1", "febf::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "::ffff:192.168.0.1", "::ffff:169.254.0.1",
-        "64:ff9b::7f00:1", "::7f00:1",
+        "127.0.0.1",
+        "127.255.255.254",
+        "10.1.2.3",
+        "10.255.255.255",
+        "172.16.0.1",
+        "172.31.255.255",
+        "192.168.1.1",
+        "169.254.1.1",
+        "100.64.0.1",
+        "100.127.255.255",
+        "0.0.0.0",
+        "0.1.2.3",
+        "::",
+        "::1",
+        "fc00::1",
+        "fd12:3456::1",
+        "fe80::1",
+        "febf::1",
+        "::ffff:127.0.0.1",
+        "::ffff:10.0.0.1",
+        "::ffff:192.168.0.1",
+        "::ffff:169.254.0.1",
+        "64:ff9b::7f00:1",
+        "::7f00:1",
     ];
     let public = [
-        "8.8.8.8", "1.1.1.1", "172.15.255.255", "172.32.0.1", "100.63.255.255", "100.128.0.1", "169.253.1.1",
-        "192.169.1.1", "192.167.1.1", "11.0.0.1", "126.255.255.255", "128.0.0.1", "2001:4860:4860::8888",
-        "2606:4700::1111", "fec0::1", "fb00::1", "fe00::1", "::ffff:8.8.8.8", "64:ff9b::808:808", "2002::1",
+        "8.8.8.8",
+        "1.1.1.1",
+        "172.15.255.255",
+        "172.32.0.1",
+        "100.63.255.255",
+        "100.128.0.1",
+        "169.253.1.1",
+        "192.169.1.1",
+        "192.167.1.1",
+        "11.0.0.1",
+        "126.255.255.255",
+        "128.0.0.1",
+        "2001:4860:4860::8888",
+        "2606:4700::1111",
+        "fec0::1",
+        "fb00::1",
+        "fe00::1",
+        "::ffff:8.8.8.8",
+        "64:ff9b::808:808",
+        "2002::1",
     ];
     for a in local {
         assert!(is_local_ip(a.parse().unwrap()), "{a} is local");
@@ -547,17 +758,29 @@ fn names_are_resolved_here_and_the_checked_address_is_the_one_used() {
 
 #[test]
 fn hosts_and_ports_in_urls() {
-    assert_eq!(url_host("http://localhost:3000").as_deref(), Some("localhost"));
-    assert_eq!(url_host("https://User:pw@Example.COM./a/b?c#d").as_deref(), Some("example.com"));
+    assert_eq!(
+        url_host("http://localhost:3000").as_deref(),
+        Some("localhost")
+    );
+    assert_eq!(
+        url_host("https://User:pw@Example.COM./a/b?c#d").as_deref(),
+        Some("example.com")
+    );
     assert_eq!(url_host("http://[::1]:8080/x").as_deref(), Some("::1"));
     assert_eq!(url_host("http://host?x=1").as_deref(), Some("host"));
     assert_eq!(url_host("null"), None);
     assert_eq!(url_host("http:///x"), None);
 
     let some = |h: &str, p: u16| Some((h.to_string(), p));
-    assert_eq!(split_host_port("example.com:443", None), some("example.com", 443));
+    assert_eq!(
+        split_host_port("example.com:443", None),
+        some("example.com", 443)
+    );
     assert_eq!(split_host_port("[::1]:8080", None), some("::1", 8080));
-    assert_eq!(split_host_port("example.com", Some(80)), some("example.com", 80));
+    assert_eq!(
+        split_host_port("example.com", Some(80)),
+        some("example.com", 80)
+    );
     assert_eq!(split_host_port("[::1]", Some(80)), some("::1", 80));
     assert_eq!(split_host_port("example.com", None), None);
     assert_eq!(split_host_port("example.com:0", None), None);
@@ -583,7 +806,8 @@ fn heads() {
 #[test]
 fn ancestors_are_followed_without_looping() {
     let set = HashSet::from([1u32]);
-    let parents: HashMap<u32, u32> = HashMap::from([(5, 4), (4, 3), (3, 1), (1, 0), (8, 9), (9, 8), (10, 11)]);
+    let parents: HashMap<u32, u32> =
+        HashMap::from([(5, 4), (4, 3), (3, 1), (1, 0), (8, 9), (9, 8), (10, 11)]);
     let up = |p: u32| parents.get(&p).copied();
     assert!(reaches(1, &set, &up));
     assert!(reaches(5, &set, &up));
@@ -601,7 +825,11 @@ fn the_owner_of_a_local_connection_is_found_in_the_tcp_table() {
     let (_server_side, peer) = l.accept().unwrap();
     assert_eq!(client.local_addr().unwrap(), peer);
     assert_eq!(owner_pid(peer, port), Some(std::process::id()));
-    assert_eq!(owner_pid(peer, port.wrapping_add(1)), None, "another proxy port: not this connection");
+    assert_eq!(
+        owner_pid(peer, port.wrapping_add(1)),
+        None,
+        "another proxy port: not this connection"
+    );
 
     // The same through IPv6, where this PC has it.
     if let Ok(l6) = TcpListener::bind("[::1]:0") {

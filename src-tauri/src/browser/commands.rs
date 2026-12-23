@@ -15,7 +15,11 @@ const SETTING_KEY: &str = "builtinBrowser";
 
 /// The setting as it stands: on unless the person turned it off, and only on Windows.
 fn read_setting(db: &Db) -> bool {
-    let stored = db.with(|conn| settings::get(conn, SETTING_KEY)).ok().flatten().and_then(|value| value.as_bool());
+    let stored = db
+        .with(|conn| settings::get(conn, SETTING_KEY))
+        .ok()
+        .flatten()
+        .and_then(|value| value.as_bool());
     stored.unwrap_or(true) && cfg!(windows)
 }
 
@@ -43,7 +47,10 @@ pub struct Availability {
 }
 
 fn unavailable(reason: &str) -> Availability {
-    Availability { available: false, reason: Some(reason.to_string()) }
+    Availability {
+        available: false,
+        reason: Some(reason.to_string()),
+    }
 }
 
 /// Is the built-in browser there: Windows, the WebView2 runtime, and the setting on.
@@ -67,7 +74,10 @@ pub async fn browser_native_available(db: State<'_, Db>) -> AppResult<Availabili
             return Ok(unavailable("The WebView2 runtime is missing"));
         }
         webview2_com::take_pwstr(version);
-        Ok(Availability { available: true, reason: None })
+        Ok(Availability {
+            available: true,
+            reason: None,
+        })
     }
 }
 
@@ -78,7 +88,11 @@ pub async fn browser_native_setting(db: State<'_, Db>) -> AppResult<bool> {
 
 /// Turns the built-in browser on or off. Off closes every tab of it.
 #[tauri::command]
-pub async fn browser_native_set_setting(app: AppHandle, db: State<'_, Db>, on: bool) -> AppResult<()> {
+pub async fn browser_native_set_setting(
+    app: AppHandle,
+    db: State<'_, Db>,
+    on: bool,
+) -> AppResult<()> {
     db.with(|conn| settings::set(conn, SETTING_KEY, &Value::Bool(on)).map(|_| ()))?;
     super::set_native_on(on && cfg!(windows));
     #[cfg(windows)]
@@ -101,27 +115,40 @@ async fn prepare(app: &AppHandle) -> AppResult<()> {
     if super::host::has_context() {
         return Ok(());
     }
-    let window = app.get_webview_window("main").ok_or_else(|| failed("there is no main window"))?;
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| failed("there is no main window"))?;
     let hwnd = window.hwnd().map_err(failed)?.0 as isize;
     let (tx, rx) = mpsc::channel();
     window
         .with_webview(move |webview| {
             let mut bounds = windows::Win32::Foundation::RECT::default();
             let known = unsafe { webview.controller().Bounds(&mut bounds) }.is_ok();
-            let _ = tx.send(if known { (bounds.left, bounds.top) } else { (0, 0) });
+            let _ = tx.send(if known {
+                (bounds.left, bounds.top)
+            } else {
+                (0, 0)
+            });
         })
         .map_err(failed)?;
-    let offset = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(10)))
-        .await
-        .map_err(failed)?
-        .map_err(|_| failed("the main window did not answer"))?;
+    let offset =
+        tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(10)))
+            .await
+            .map_err(failed)?
+            .map_err(|_| failed("the main window did not answer"))?;
     super::host::context(app, hwnd, offset);
     Ok(())
 }
 
 #[cfg(windows)]
 fn on(db: &Db) -> AppResult<()> {
-    if read_setting(db) { Ok(()) } else { Err(AppError::ToolsUnavailable("The built-in browser is off in Settings".to_string())) }
+    if read_setting(db) {
+        Ok(())
+    } else {
+        Err(AppError::ToolsUnavailable(
+            "The built-in browser is off in Settings".to_string(),
+        ))
+    }
 }
 
 /// A new tab for a chat, in its project's profile; blank without a url.
@@ -144,9 +171,11 @@ pub async fn browser_native_open(
         on(&db)?;
         prepare(&app).await?;
         let by_agent = opened_by_agent.unwrap_or(false);
-        super::host::on_ui(&app, move |reply| super::host::open(thread_id, project_folder, url, by_agent, reply))
-            .await
-            .map_err(failed)
+        super::host::on_ui(&app, move |reply| {
+            super::host::open(thread_id, project_folder, url, by_agent, reply)
+        })
+        .await
+        .map_err(failed)
     }
 }
 
@@ -159,7 +188,9 @@ pub async fn browser_native_tabs(app: AppHandle, thread_id: String) -> AppResult
     }
     #[cfg(windows)]
     {
-        super::host::on_ui_sync(&app, move || Ok(super::host::tabs(&thread_id))).await.map_err(failed)
+        super::host::on_ui_sync(&app, move || Ok(super::host::tabs(&thread_id)))
+            .await
+            .map_err(failed)
     }
 }
 
@@ -172,7 +203,9 @@ pub async fn browser_native_close(app: AppHandle, tab_id: String) -> AppResult<(
     }
     #[cfg(windows)]
     {
-        super::host::on_ui_sync(&app, move || super::host::close(&tab_id)).await.map_err(failed)
+        super::host::on_ui_sync(&app, move || super::host::close(&tab_id))
+            .await
+            .map_err(failed)
     }
 }
 
@@ -204,21 +237,29 @@ pub async fn browser_native_navigate(app: AppHandle, tab_id: String, url: String
     }
     #[cfg(windows)]
     {
-        super::host::on_ui_sync(&app, move || super::host::navigate(&tab_id, &url)).await.map_err(failed)
+        super::host::on_ui_sync(&app, move || super::host::navigate(&tab_id, &url))
+            .await
+            .map_err(failed)
     }
 }
 
 /// `action`: back, forward, reload or stop.
 #[tauri::command]
 #[allow(unused_variables)]
-pub async fn browser_native_history(app: AppHandle, tab_id: String, action: String) -> AppResult<()> {
+pub async fn browser_native_history(
+    app: AppHandle,
+    tab_id: String,
+    action: String,
+) -> AppResult<()> {
     #[cfg(not(windows))]
     {
         Err(not_here())
     }
     #[cfg(windows)]
     {
-        super::host::on_ui_sync(&app, move || super::host::history(&tab_id, &action)).await.map_err(failed)
+        super::host::on_ui_sync(&app, move || super::host::history(&tab_id, &action))
+            .await
+            .map_err(failed)
     }
 }
 
@@ -235,16 +276,32 @@ pub struct DeviceRect {
 /// corners; without it they have the app's usual corner at the screen's scale.
 #[tauri::command]
 #[allow(unused_variables)]
-pub async fn browser_native_place(app: AppHandle, tab_id: String, mode: String, rect: Option<DeviceRect>, radius: Option<i32>) -> AppResult<()> {
+pub async fn browser_native_place(
+    app: AppHandle,
+    tab_id: String,
+    mode: String,
+    rect: Option<DeviceRect>,
+    radius: Option<i32>,
+) -> AppResult<()> {
     #[cfg(not(windows))]
     {
         Err(not_here())
     }
     #[cfg(windows)]
     {
-        let mode = super::host::Mode::parse(&mode).ok_or_else(|| AppError::InvalidInput(format!("no view mode {mode}")))?;
-        let rect = rect.map(|r| super::rules::Rect { x: r.x.round() as i32, y: r.y.round() as i32, w: r.w.round() as i32, h: r.h.round() as i32 });
-        super::host::on_ui_sync(&app, move || super::host::place(&tab_id, mode, rect, radius)).await.map_err(failed)
+        let mode = super::host::Mode::parse(&mode)
+            .ok_or_else(|| AppError::InvalidInput(format!("no view mode {mode}")))?;
+        let rect = rect.map(|r| super::rules::Rect {
+            x: r.x.round() as i32,
+            y: r.y.round() as i32,
+            w: r.w.round() as i32,
+            h: r.h.round() as i32,
+        });
+        super::host::on_ui_sync(&app, move || {
+            super::host::place(&tab_id, mode, rect, radius)
+        })
+        .await
+        .map_err(failed)
     }
 }
 
@@ -258,7 +315,9 @@ pub async fn browser_native_focus(app: AppHandle, tab_id: String) -> AppResult<(
     }
     #[cfg(windows)]
     {
-        super::host::on_ui_sync(&app, move || super::host::focus(&tab_id)).await.map_err(failed)
+        super::host::on_ui_sync(&app, move || super::host::focus(&tab_id))
+            .await
+            .map_err(failed)
     }
 }
 
@@ -272,7 +331,9 @@ pub async fn browser_native_picture(app: AppHandle, tab_id: String) -> AppResult
     }
     #[cfg(windows)]
     {
-        let bytes = super::host::on_ui_sync(&app, move || super::host::picture(&tab_id)).await.map_err(failed)?;
+        let bytes = super::host::on_ui_sync(&app, move || super::host::picture(&tab_id))
+            .await
+            .map_err(failed)?;
         Ok(Response::new(bytes))
     }
 }
@@ -280,56 +341,93 @@ pub async fn browser_native_picture(app: AppHandle, tab_id: String) -> AppResult
 /// Answers a page's alert, confirm or prompt.
 #[tauri::command]
 #[allow(unused_variables)]
-pub async fn browser_native_dialog(app: AppHandle, tab_id: String, dialog_id: String, accept: bool, text: Option<String>) -> AppResult<()> {
+pub async fn browser_native_dialog(
+    app: AppHandle,
+    tab_id: String,
+    dialog_id: String,
+    accept: bool,
+    text: Option<String>,
+) -> AppResult<()> {
     #[cfg(not(windows))]
     {
         Err(not_here())
     }
     #[cfg(windows)]
     {
-        super::host::on_ui_sync(&app, move || super::host::answer_dialog(&tab_id, &dialog_id, accept, text)).await.map_err(failed)
+        super::host::on_ui_sync(&app, move || {
+            super::host::answer_dialog(&tab_id, &dialog_id, accept, text)
+        })
+        .await
+        .map_err(failed)
     }
 }
 
 /// Answers a download's question: yes writes it to the Downloads folder, no cancels it.
 #[tauri::command]
 #[allow(unused_variables)]
-pub async fn browser_native_download(app: AppHandle, tab_id: String, download_id: String, allow: bool) -> AppResult<()> {
+pub async fn browser_native_download(
+    app: AppHandle,
+    tab_id: String,
+    download_id: String,
+    allow: bool,
+) -> AppResult<()> {
     #[cfg(not(windows))]
     {
         Err(not_here())
     }
     #[cfg(windows)]
     {
-        super::host::on_ui_sync(&app, move || super::host::answer_download(&tab_id, &download_id, allow)).await.map_err(failed)
+        super::host::on_ui_sync(&app, move || {
+            super::host::answer_download(&tab_id, &download_id, allow)
+        })
+        .await
+        .map_err(failed)
     }
 }
 
 /// One Chrome DevTools Protocol call on a tab, for the agents' tools after their guard said yes.
 #[tauri::command]
 #[allow(unused_variables)]
-pub async fn browser_native_cdp(app: AppHandle, tab_id: String, method: String, params: Option<Value>, session: Option<String>) -> AppResult<Value> {
+pub async fn browser_native_cdp(
+    app: AppHandle,
+    tab_id: String,
+    method: String,
+    params: Option<Value>,
+    session: Option<String>,
+) -> AppResult<Value> {
     #[cfg(not(windows))]
     {
         Err(not_here())
     }
     #[cfg(windows)]
     {
-        let params = params.unwrap_or_else(|| Value::Object(Default::default())).to_string();
-        super::host::on_ui(&app, move |reply| super::cdp::call(&tab_id, method, params, session, reply)).await.map_err(failed)
+        let params = params
+            .unwrap_or_else(|| Value::Object(Default::default()))
+            .to_string();
+        super::host::on_ui(&app, move |reply| {
+            super::cdp::call(&tab_id, method, params, session, reply)
+        })
+        .await
+        .map_err(failed)
     }
 }
 
 /// The tab's CDP events of these methods, from now on, on the event "browser-native-cdp".
 #[tauri::command]
 #[allow(unused_variables)]
-pub async fn browser_native_cdp_subscribe(app: AppHandle, tab_id: String, methods: Vec<String>) -> AppResult<()> {
+pub async fn browser_native_cdp_subscribe(
+    app: AppHandle,
+    tab_id: String,
+    methods: Vec<String>,
+) -> AppResult<()> {
     #[cfg(not(windows))]
     {
         Err(not_here())
     }
     #[cfg(windows)]
     {
-        super::host::on_ui_sync(&app, move || super::cdp::subscribe(&tab_id, methods)).await.map_err(failed)
+        super::host::on_ui_sync(&app, move || super::cdp::subscribe(&tab_id, methods))
+            .await
+            .map_err(failed)
     }
 }

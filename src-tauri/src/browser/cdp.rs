@@ -9,12 +9,22 @@ use windows::core::{HSTRING, Interface, PWSTR};
 use super::host::{self, Reply};
 
 fn text(p: PWSTR) -> String {
-    if p.is_null() { String::new() } else { take_pwstr(p) }
+    if p.is_null() {
+        String::new()
+    } else {
+        take_pwstr(p)
+    }
 }
 
 /// One CDP call. `session`: a frame or worker attached with Target.setAutoAttach (flatten). The answer is the call's
 /// result; a protocol error answers with its text (`{"code":…,"message":…}`).
-pub fn call(tab: &str, method: String, params: String, session: Option<String>, reply: Reply<Value>) {
+pub fn call(
+    tab: &str,
+    method: String,
+    params: String,
+    session: Option<String>,
+    reply: Reply<Value>,
+) {
     let h = match host::handles(tab) {
         Ok(h) => h,
         Err(err) => {
@@ -23,21 +33,31 @@ pub fn call(tab: &str, method: String, params: String, session: Option<String>, 
         }
     };
     let answer = reply.clone();
-    let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |error, result: String| {
-        let _ = answer.send(match error {
-            Ok(()) => Ok(serde_json::from_str::<Value>(&result).unwrap_or(Value::String(result))),
-            Err(err) => Err(format!("{err}: {result}")),
-        });
-        Ok(())
-    }));
+    let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
+        move |error, result: String| {
+            let _ = answer.send(match error {
+                Ok(()) => {
+                    Ok(serde_json::from_str::<Value>(&result).unwrap_or(Value::String(result)))
+                }
+                Err(err) => Err(format!("{err}: {result}")),
+            });
+            Ok(())
+        },
+    ));
     let (method, params) = (HSTRING::from(method), HSTRING::from(params));
     let started = unsafe {
         match session.filter(|session| !session.is_empty()) {
-            Some(session) => h
+            Some(session) => h.webview.cast::<ICoreWebView2_11>().and_then(|webview| {
+                webview.CallDevToolsProtocolMethodForSession(
+                    &HSTRING::from(session),
+                    &method,
+                    &params,
+                    &handler,
+                )
+            }),
+            None => h
                 .webview
-                .cast::<ICoreWebView2_11>()
-                .and_then(|webview| webview.CallDevToolsProtocolMethodForSession(&HSTRING::from(session), &method, &params, &handler)),
-            None => h.webview.CallDevToolsProtocolMethod(&method, &params, &handler),
+                .CallDevToolsProtocolMethod(&method, &params, &handler),
         }
     };
     if let Err(err) = started {
@@ -54,7 +74,11 @@ pub fn subscribe(tab: &str, methods: Vec<String>) -> Result<(), String> {
         if !host::note_cdp_event(tab, &method).ok_or_else(thread_gone)? {
             continue;
         }
-        let receiver = unsafe { h.webview.GetDevToolsProtocolEventReceiver(&HSTRING::from(method.as_str())) }.map_err(|err| format!("{method}: {err}"))?;
+        let receiver = unsafe {
+            h.webview
+                .GetDevToolsProtocolEventReceiver(&HSTRING::from(method.as_str()))
+        }
+        .map_err(|err| format!("{method}: {err}"))?;
         let (tab_id, event) = (tab.to_string(), method.clone());
         let mut token = Default::default();
         unsafe {
