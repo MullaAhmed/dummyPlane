@@ -19,6 +19,13 @@ pub fn profile_name(project_folder: &str) -> String {
     name
 }
 
+/// The WebView2 profile of a project's agents: `a` and the same 16 hex as the project's own (`profile_name`), so the two
+/// are told apart and tied to one project. It never holds the person's sign-ins, and nothing is copied between the two.
+pub fn agents_profile_name(project_folder: &str) -> String {
+    let own = profile_name(project_folder);
+    format!("a{}", &own[1..])
+}
+
 /// What `browser_native_picture` answers: the width (u32 LE), the height (u32 LE), then the BGRA rows, top first.
 pub fn pack_picture(width: u32, height: u32, bgra: &[u8]) -> Result<Vec<u8>, String> {
     let expected = (width as usize)
@@ -237,57 +244,6 @@ pub fn is_local_url(url: &str) -> bool {
     }
 }
 
-/// The site of an http(s) address as the guard names it: `host:port`.
-pub fn site_of(url: &str) -> Option<String> {
-    let url = reqwest::Url::parse(url.trim()).ok()?;
-    matches!(url.scheme(), "http" | "https").then_some(())?;
-    Some(format!(
-        "{}:{}",
-        url.host_str()?,
-        url.port_or_known_default()?
-    ))
-}
-
-/// The registrable domain of a host, by its last two labels (no public-suffix list): never narrower than the real one,
-/// so a cookie of the person's is never missed; a suffix like `co.uk` makes it broad, and broad means not clean.
-pub fn registrable(host: &str) -> String {
-    let host = host
-        .trim_matches(['[', ']'])
-        .trim_end_matches('.')
-        .to_ascii_lowercase();
-    if host.parse::<std::net::IpAddr>().is_ok() {
-        return host;
-    }
-    let labels: Vec<&str> = host.split('.').collect();
-    if labels.len() <= 2 {
-        host
-    } else {
-        labels[labels.len() - 2..].join(".")
-    }
-}
-
-/// Whether a cookie of this domain would belong to a site on `host` (or a sibling under its registrable domain).
-pub fn cookie_of_site(cookie_domain: &str, host: &str) -> bool {
-    let cookie = cookie_domain
-        .trim()
-        .trim_start_matches('.')
-        .to_ascii_lowercase();
-    if cookie.is_empty() {
-        return true;
-    }
-    let reg = registrable(host);
-    cookie == reg || cookie.ends_with(&format!(".{reg}")) || reg.ends_with(&format!(".{cookie}"))
-}
-
-/// Whether the profile held nothing for a site when an agent first opened it: no cookie of its registrable domain, and
-/// no storage at its exact origin. A read that failed (`None`) is not clean.
-pub fn is_clean(host: &str, cookie_domains: Option<&[String]>, usage: Option<u64>) -> bool {
-    let (Some(cookies), Some(usage)) = (cookie_domains, usage) else {
-        return false;
-    };
-    usage == 0 && !cookies.iter().any(|d| cookie_of_site(d, host))
-}
-
 /// A CDP method name: `Domain.method`, one dot, letters and digits, the domain starting upper case.
 pub fn valid_cdp_method(method: &str) -> bool {
     let Some((domain, name)) = method.split_once('.') else {
@@ -464,76 +420,6 @@ mod tests {
     }
 
     #[test]
-    fn a_site_is_named_host_and_port() {
-        assert_eq!(
-            site_of("https://Mail.Example.com/inbox?x=1").as_deref(),
-            Some("mail.example.com:443")
-        );
-        assert_eq!(
-            site_of("http://localhost:3000/").as_deref(),
-            Some("localhost:3000")
-        );
-        assert_eq!(site_of("about:blank"), None);
-        assert_eq!(site_of("file:///c:/x"), None);
-    }
-
-    #[test]
-    fn a_site_is_clean_only_when_the_profile_held_nothing_for_it() {
-        let cookies = |d: &[&str]| Some(d.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-        // Nothing at all.
-        assert!(is_clean(
-            "mail.example.com",
-            cookies(&[]).as_deref(),
-            Some(0)
-        ));
-        // A cookie of another site: still clean.
-        assert!(is_clean(
-            "mail.example.com",
-            cookies(&[".other.org", "news.site.net"]).as_deref(),
-            Some(0)
-        ));
-        // A cookie of the site, of its registrable domain (set from a sibling), or of a parent.
-        for d in [
-            "mail.example.com",
-            ".example.com",
-            "accounts.example.com",
-            "example.com",
-        ] {
-            assert!(
-                !is_clean("mail.example.com", cookies(&[d]).as_deref(), Some(0)),
-                "{d}"
-            );
-        }
-        // Storage at the origin, or a read that failed: not clean.
-        assert!(!is_clean(
-            "mail.example.com",
-            cookies(&[]).as_deref(),
-            Some(1)
-        ));
-        assert!(!is_clean("mail.example.com", cookies(&[]).as_deref(), None));
-        assert!(!is_clean("mail.example.com", None, Some(0)));
-        // The last two labels are broad for a public suffix: any co.uk cookie counts, which fails toward not clean.
-        assert!(!is_clean(
-            "shop.example.co.uk",
-            cookies(&["other.co.uk"]).as_deref(),
-            Some(0)
-        ));
-        // An address or a dev name matches by itself.
-        assert!(is_clean(
-            "127.0.0.1",
-            cookies(&["localhost"]).as_deref(),
-            Some(0)
-        ));
-        assert!(!is_clean(
-            "localhost",
-            cookies(&["localhost"]).as_deref(),
-            Some(0)
-        ));
-        assert_eq!(registrable("a.b.example.com"), "example.com");
-        assert_eq!(registrable("[::1]"), "::1");
-    }
-
-    #[test]
     fn a_cdp_method_is_a_domain_dot_a_name() {
         for ok in [
             "Page.enable",
@@ -609,6 +495,19 @@ mod tests {
                 .chars()
                 .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
         );
+    }
+
+    #[test]
+    fn a_projects_agents_have_a_profile_of_their_own() {
+        let own = profile_name("D:/Projects/example");
+        let agents = agents_profile_name("D:/Projects/example");
+        assert_ne!(own, agents);
+        assert_eq!(agents.len(), 17);
+        assert!(agents.starts_with('a'));
+        assert_eq!(&agents[1..], &own[1..]);
+        // The same folder in another spelling: the same agents' profile; another project: another.
+        assert_eq!(agents, agents_profile_name("d:\\projects\\EXAMPLE\\"));
+        assert_ne!(agents, agents_profile_name("D:/Projects/other"));
     }
 
     #[test]
