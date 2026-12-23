@@ -93,7 +93,6 @@ fn a_chat_takes_it_only_where_the_app_saw_it_in_auto_and_nothing_holds_it() {
         !chat_applies(Some("fa-thread"), false, &auto),
         "switched to asks at once"
     );
-    chat_gone("fa-asks");
 }
 
 #[test]
@@ -310,7 +309,11 @@ fn only_the_command_turns_it_on_and_nothing_an_agent_writes_is_read() {
                 let text = std::fs::read_to_string(&path).unwrap();
                 // A file's tests may turn it on: they hold the switch's lock, in a process of their own.
                 let text = text.split("mod tests {").next().unwrap_or_default();
-                let name = path.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+                let name = path
+                    .strip_prefix(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
                 if name.starts_with("agents/full_auto") {
                     continue;
                 }
@@ -321,8 +324,19 @@ fn only_the_command_turns_it_on_and_nothing_an_agent_writes_is_read() {
         }
     }
     assert_eq!(callers, ["commands/full_auto.rs"]);
-    for source in [include_str!("../full_auto.rs"), include_str!("../../commands/full_auto.rs")] {
-        for read in ["std::env::var", "env::var(", "std::fs::read", "fs::read_to_string", "db::", "settings::", "get_setting"] {
+    for source in [
+        include_str!("../full_auto.rs"),
+        include_str!("../../commands/full_auto.rs"),
+    ] {
+        for read in [
+            "std::env::var",
+            "env::var(",
+            "std::fs::read",
+            "fs::read_to_string",
+            "db::",
+            "settings::",
+            "get_setting",
+        ] {
             assert!(!source.contains(read), "{read}");
         }
     }

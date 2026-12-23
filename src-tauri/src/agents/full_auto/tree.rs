@@ -194,7 +194,7 @@ impl Walk<'_> {
                 return self.halt(Stop::Unreadable { path: plain(dir) });
             };
             let seen = self.seen.fetch_add(1, Ordering::Relaxed) + 1;
-            if seen % 256 == 0 && (Instant::now() >= self.deadline || seen >= self.most) {
+            if seen.is_multiple_of(256) && (Instant::now() >= self.deadline || seen >= self.most) {
                 return self.halt(Stop::Unfinished);
             }
             let Ok(kind) = entry.file_type() else {

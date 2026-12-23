@@ -31,7 +31,8 @@ use serde_json::{Value, json};
 
 static ON: AtomicBool = AtomicBool::new(false);
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(Default::default);
-static LISTENER: OnceLock<Box<dyn Fn(&Passed) + Send + Sync>> = OnceLock::new();
+type Listener = Box<dyn Fn(&Passed) + Send + Sync>;
+static LISTENER: OnceLock<Listener> = OnceLock::new();
 
 /// The most calls let through that are kept for the person to read.
 pub const MOST_PASSED: usize = 500;
@@ -146,11 +147,6 @@ pub fn chat_mode(thread: &str, auto: bool) {
     if !thread.is_empty() {
         state().chats.insert(thread.to_string(), auto);
     }
-}
-
-/// A chat no node shows any more.
-pub fn chat_gone(thread: &str) {
-    state().chats.remove(thread);
 }
 
 /// Whether Full auto applies to a terminal's call, `json` the hook's body.
