@@ -147,6 +147,16 @@ describe("no way in", () => {
   const sources = [...files(join(ROOT, "src")), ...files(join(ROOT, "t3")).filter((path) => !path.includes(join("t3", "vendor")))];
   const where = (pattern: RegExp) => sources.filter((path) => pattern.test(readFileSync(path, "utf8"))).map((path) => relative(ROOT, path).replace(/\\/g, "/"));
 
+  it("says the same rule in the setting and in the dialog that turns it on, word for word", () => {
+    const dialog = readFileSync(join(ROOT, "src-tauri", "src", "commands", "full_auto.rs"), "utf8").replace(/\\\r?\n\s*/g, "");
+    const setting = readFileSync(join(ROOT, "src", "agents", "fullAutoMessages.ts"), "utf8");
+    const rule = /Under Full auto, a delete outside[^"]*?with or without Full auto\./.exec(setting)?.[0];
+    expect(rule).toBeTruthy();
+    expect(rule).toContain("inside your projects, their live worktrees or your home folder is refused");
+    expect(rule).toContain("leftover worktree folders whose git worktree is gone");
+    expect(dialog).toContain(rule);
+  });
+
   it("names Full auto's commands in one file only", () => {
     expect(where(/full_auto_turn_on|full_auto_turn_off|full_auto_scopes/)).toEqual(["src/ipc/fullAuto.ts"]);
   });
