@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use super::tree::{self, Stop};
+use super::tree::{self, Kind, Stop};
 use super::*;
 
 fn call(mode: &str, session: &str) -> Value {
@@ -261,7 +261,8 @@ use std::path::PathBuf;
 
 static NONE: tree::Keep = tree::Keep {
     keep: Vec::new(),
-    data: Vec::new(),
+    inside: Vec::new(),
+    except: Vec::new(),
 };
 
 #[test]
@@ -480,8 +481,9 @@ fn a_target_that_holds_what_must_stay_is_refused() {
     std::fs::create_dir_all(data.join("hooks")).unwrap();
     std::fs::create_dir_all(base.join("work/other-old")).unwrap();
     let keep = tree::Keep {
-        keep: vec![own.to_string_lossy().to_string()],
-        data: vec![data.to_string_lossy().to_string()],
+        keep: vec![(own.to_string_lossy().to_string(), Kind::Own)],
+        inside: vec![(data.to_string_lossy().to_string(), Kind::Data)],
+        except: Vec::new(),
     };
     for target in [
         base.join("work"),
@@ -526,16 +528,25 @@ fn keep_names_every_identity_and_the_known_projects() {
     set_projects(vec!["D:/work/example-project".into()]);
     set_app_dirs(vec!["C:/data/dev.dummyplane.test".into()]);
     let keep = keep_for(Some("D:/work/agent"));
-    assert!(keep.keep.contains(&"D:/work/agent".to_string()));
-    assert!(keep.keep.contains(&"D:/work/example-project".to_string()));
-    assert!(
-        keep.keep
-            .contains(&"D:/work/example-project.worktrees".to_string())
-    );
-    assert!(
-        keep.data
-            .contains(&"C:/data/dev.dummyplane.test".to_string())
-    );
+    let has = |list: &[(String, Kind)], folder: &str, kind: Kind| {
+        list.iter().any(|(at, of)| at == folder && *of == kind)
+    };
+    assert!(has(&keep.keep, "D:/work/agent", Kind::Own));
+    assert!(has(&keep.inside, "D:/work/example-project", Kind::Project));
+    assert!(has(
+        &keep.keep,
+        "D:/work/example-project.worktrees",
+        Kind::Worktrees
+    ));
+    assert!(has(&keep.inside, "C:/data/dev.dummyplane.test", Kind::Data));
+    // The whole home folder, but for the system's Temp folder.
+    if let Ok(home) = std::env::var("USERPROFILE") {
+        assert!(has(&keep.inside, &home, Kind::Home));
+    }
+    if let Ok(temp) = std::env::var("TEMP") {
+        assert!(keep.except.contains(&temp));
+        assert!(has(&keep.keep, &temp, Kind::System));
+    }
     if let Ok(roaming) = std::env::var("APPDATA") {
         for entry in std::fs::read_dir(&roaming).into_iter().flatten().flatten() {
             if entry
@@ -544,10 +555,11 @@ fn keep_names_every_identity_and_the_known_projects() {
                 .to_lowercase()
                 .starts_with("dev.dummyplane")
             {
-                assert!(
-                    keep.data
-                        .contains(&entry.path().to_string_lossy().to_string())
-                );
+                assert!(has(
+                    &keep.inside,
+                    &entry.path().to_string_lossy(),
+                    Kind::Data
+                ));
             }
         }
     }
@@ -563,21 +575,46 @@ fn a_finished_worktree_goes_and_a_project_its_worktrees_folder_and_a_busy_worktr
     let worktrees = base.join("example-project.worktrees");
     let done = worktrees.join("done");
     let busy = worktrees.join("busy");
+    // A worktree that is still one, no agent at work in it (the person's own checkout, or one whose agent reported).
+    let live = worktrees.join("live");
+    // One git lists elsewhere.
+    let listed = base.join("elsewhere/listed");
     for folder in [
         project.join("src"),
+        project.join(".git/worktrees/listed"),
         done.join("src"),
         busy.join("src"),
+        live.join("src"),
+        listed.join("src"),
         base.join("agent"),
     ] {
         std::fs::create_dir_all(folder).unwrap();
     }
+    std::fs::write(live.join(".git"), "gitdir: elsewhere").unwrap();
+    std::fs::write(
+        project.join(".git/worktrees/listed/gitdir"),
+        format!("{}\n", listed.join(".git").to_string_lossy()),
+    )
+    .unwrap();
     let text = |path: &Path| path.to_string_lossy().to_string();
     set_projects(vec![text(&project)]);
     set_busy(vec![text(&busy)]);
     let keep = keep_for(Some(&text(&base.join("agent"))));
     // A finished worktree whose git worktree is gone: only its folder is left.
     assert_eq!(tree::check(&done, false, &keep), Ok(()));
-    for refused in [&worktrees, &project, &busy] {
+    assert_eq!(tree::check(&done.join("src"), false, &keep), Ok(()));
+    for refused in [
+        &worktrees,
+        &project,
+        &busy,
+        &project.join(".git"),
+        &project.join("src"),
+        &busy.join("src"),
+        &live,
+        &live.join("src"),
+        &listed,
+        &listed.join("src"),
+    ] {
         assert!(
             matches!(tree::check(refused, false, &keep), Err(Stop::Holds { .. })),
             "{}",
@@ -613,5 +650,75 @@ fn a_test_folder_in_the_temp_work_folder_goes() {
                 "{target}"
             );
         }
+    }
+}
+
+/// Inside the home folder nothing goes but what is in the system's Temp folder, which itself stays.
+#[test]
+fn inside_the_home_folder_only_what_is_in_its_temp_folder_goes() {
+    let base = scratch("home");
+    let home = base.join("Users/someone");
+    let temp = home.join("AppData/Local/Temp");
+    for folder in [
+        home.join(".ssh"),
+        home.join(".claude/projects"),
+        home.join("Documents/old"),
+        temp.join("build-1/out"),
+        base.join("scratch/old"),
+    ] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    let text = |path: &Path| path.to_string_lossy().to_string();
+    let keep = tree::Keep {
+        keep: vec![(text(&temp), Kind::System)],
+        inside: vec![(text(&home), Kind::Home)],
+        except: vec![text(&temp)],
+    };
+    for refused in [
+        home.clone(),
+        home.join(".ssh"),
+        home.join(".claude"),
+        home.join(".claude/projects"),
+        home.join("Documents/old"),
+        home.join("AppData"),
+        temp.clone(),
+    ] {
+        assert!(
+            matches!(tree::check(&refused, false, &keep), Err(Stop::Holds { .. })),
+            "{}",
+            refused.display()
+        );
+    }
+    match tree::check(&home.join(".ssh"), false, &keep) {
+        Err(
+            stop @ Stop::Holds {
+                kind: Kind::Home, ..
+            },
+        ) => {
+            let reason = tree::refusal("~/.ssh", &stop);
+            assert!(reason.contains("the home folder"), "{reason}");
+            assert!(reason.contains("Temp folder"), "{reason}");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(tree::check(&temp.join("build-1"), false, &keep), Ok(()));
+    assert_eq!(tree::check(&temp.join("build-1/out"), false, &keep), Ok(()));
+    assert_eq!(tree::check(&base.join("scratch/old"), false, &keep), Ok(()));
+    clean(&base);
+}
+
+/// Git Bash's own mounts (`/usr`, `/etc`, `/mingw64`) name no drive: the system would read them on another, so they are
+/// not judged.
+#[cfg(windows)]
+#[test]
+fn a_path_with_no_drive_is_not_judged() {
+    for path in ["/usr", "/etc/profile.d", "/mingw64", "/"] {
+        assert!(
+            matches!(
+                tree::check(Path::new(path), false, &NONE),
+                Err(Stop::Unresolved { .. })
+            ),
+            "{path}"
+        );
     }
 }

@@ -5,9 +5,10 @@
 //!   by how it is spelled, and it is a path on a lettered drive (`X:/...`); anything else (a share, a volume with no
 //!   letter, what cannot be opened) cannot be judged and is refused;
 //! - that real place is where the path says (no link on the way);
-//! - it neither is nor holds a folder that must stay (`Keep`: the agent's own folder, the home folder, every project
-//!   dummyPlane knows and its worktrees, dummyPlane's own data for every identity of the app), and it is not inside
-//!   dummyPlane's own data;
+//! - it neither is nor holds a folder that must stay (`Keep`: the agent's own folder, a project's worktrees folder), and
+//!   it is not inside one that must stay whole (the home folder, but for the system's Temp folder in it; every project
+//!   dummyPlane knows; every git worktree that is still one; a folder another agent is at work in; dummyPlane's own data
+//!   for every identity of the app; the system's own folders);
 //! - no link in its tree leads out of it, each link resolved by the system as well; one that cannot be resolved counts
 //!   as leading out. A tool that follows links (Windows PowerShell's `Remove-Item -Recurse` goes through a junction)
 //!   would empty the folder behind it too. Links that stay inside the tree (pnpm's) are fine.
@@ -35,8 +36,8 @@ pub enum Stop {
     Through { real: String },
     /// A link inside the tree leads out of it, or where it leads cannot be resolved.
     LinkOut { link: String, to: String },
-    /// It is, or holds, a folder that must stay; or it is inside dummyPlane's own data.
-    Holds { folder: String },
+    /// It is, or holds, a folder that must stay; or it is inside one that must stay whole. `kind` says which.
+    Holds { folder: String, kind: Kind },
     /// The system could not say where it really is, or it is no path on a lettered drive.
     Unresolved { path: String },
     /// A folder that could not be read.
@@ -45,11 +46,26 @@ pub enum Stop {
     Unfinished,
 }
 
-/// The folders a target must neither be nor hold (`keep`), and those it must not be inside (`data`).
+/// What a folder that must stay is, for the agent's reason.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Own,
+    Home,
+    Project,
+    Worktrees,
+    Worktree,
+    Busy,
+    Data,
+    System,
+}
+
+/// The folders a target must neither be nor hold (`keep`), and those it must not be inside either (`inside`), but for
+/// the scratch places in the home folder (`except`: the system's Temp folder).
 #[derive(Debug, Default, Clone)]
 pub struct Keep {
-    pub keep: Vec<String>,
-    pub data: Vec<String>,
+    pub keep: Vec<(String, Kind)>,
+    pub inside: Vec<(String, Kind)>,
+    pub except: Vec<String>,
 }
 
 /// A path as text, with `/`, without Windows' `\\?\` prefix (`\\?\UNC\` becomes `//`). `\\?\Volume{...}` stays as it is
@@ -150,31 +166,80 @@ fn real_or_parent(path: &Path) -> Option<String> {
     }
 }
 
+/// A folder as the system resolves it where it exists, else as written.
+fn resolved_one(folder: &str) -> String {
+    real(Path::new(folder)).unwrap_or_else(|| plain(Path::new(folder)))
+}
+
 /// What must stay, as the system resolves each one that exists.
-fn resolved(folders: &[String]) -> Vec<String> {
+fn resolved(folders: &[(String, Kind)]) -> Vec<(String, Kind)> {
     folders
         .iter()
-        .filter(|folder| !folder.trim().is_empty())
-        .map(|folder| real(Path::new(folder)).unwrap_or_else(|| plain(Path::new(folder))))
+        .filter(|(folder, _)| !folder.trim().is_empty())
+        .map(|(folder, kind)| (resolved_one(folder), *kind))
         .collect()
+}
+
+/// `keep`, resolved once for a call.
+struct Kept {
+    stay: Vec<(String, Kind)>,
+    inside: Vec<(String, Kind)>,
+    except: Vec<String>,
+}
+
+impl Kept {
+    fn of(keep: &Keep) -> Self {
+        Kept {
+            stay: resolved(&keep.keep),
+            inside: resolved(&keep.inside),
+            except: keep
+                .except
+                .iter()
+                .filter(|folder| !folder.trim().is_empty())
+                .map(|folder| resolved_one(folder))
+                .collect(),
+        }
+    }
+
+    /// Why `place` (a real place) must not go, if it must not.
+    fn stops(&self, place: &str) -> Option<Stop> {
+        let holds = |folder: &String, kind: &Kind| Stop::Holds {
+            folder: folder.clone(),
+            kind: *kind,
+        };
+        for (folder, kind) in &self.stay {
+            if within(folder, place) {
+                return Some(holds(folder, kind));
+            }
+        }
+        for (folder, kind) in &self.inside {
+            if within(folder, place) {
+                return Some(holds(folder, kind));
+            }
+            // Inside the home folder, only what is in its scratch place (the system's Temp folder) goes.
+            let scratch = *kind == Kind::Home
+                && self.except.iter().any(|except| {
+                    key(except) != key(place)
+                        && within(place, except)
+                        && key(except) != key(folder)
+                        && within(except, folder)
+                });
+            if within(place, folder) && !scratch {
+                return Some(holds(folder, kind));
+            }
+        }
+        None
+    }
 }
 
 /// Checks the targets of one call (each with whether a wildcard ends it), within one budget.
 pub fn check_all(targets: &[(String, bool)], keep: &Keep) -> Result<(), (String, Stop)> {
     let deadline = Instant::now() + BUDGET;
     let seen = AtomicUsize::new(0);
-    let (stay, data) = (resolved(&keep.keep), resolved(&keep.data));
+    let kept = Kept::of(keep);
     for (path, glob) in targets {
-        check_one(
-            Path::new(path),
-            *glob,
-            &stay,
-            &data,
-            deadline,
-            MOST_ENTRIES,
-            &seen,
-        )
-        .map_err(|stop| (path.clone(), stop))?;
+        check_one(Path::new(path), *glob, &kept, deadline, MOST_ENTRIES, &seen)
+            .map_err(|stop| (path.clone(), stop))?;
     }
     Ok(())
 }
@@ -195,22 +260,13 @@ pub fn check_within(
     most: usize,
 ) -> Result<(), Stop> {
     let seen = AtomicUsize::new(0);
-    check_one(
-        root,
-        glob,
-        &resolved(&keep.keep),
-        &resolved(&keep.data),
-        deadline,
-        most,
-        &seen,
-    )
+    check_one(root, glob, &Kept::of(keep), deadline, most, &seen)
 }
 
 fn check_one(
     root: &Path,
     glob: bool,
-    stay: &[String],
-    data: &[String],
+    kept: &Kept,
     deadline: Instant,
     most: usize,
     seen: &AtomicUsize,
@@ -221,6 +277,11 @@ fn check_one(
         root.to_path_buf()
     };
     let shown = plain(&root);
+    // A path as written with no drive (Git Bash's `/usr`, `/etc`, `/mingw64`: its own mounts, which the system would
+    // read on another drive) is not judged.
+    if !judged(&shown) {
+        return Err(Stop::Unresolved { path: shown });
+    }
     // Where it really is, existing or not: what it would hold, or where it would be, is judged there.
     let Some(place) = real_or_parent(&root) else {
         return Err(Stop::Unresolved { path: shown });
@@ -228,19 +289,8 @@ fn check_one(
     if !judged(&place) {
         return Err(Stop::Unresolved { path: shown });
     }
-    for folder in stay {
-        if within(folder, &place) {
-            return Err(Stop::Holds {
-                folder: folder.clone(),
-            });
-        }
-    }
-    for folder in data {
-        if within(folder, &place) || within(&place, folder) {
-            return Err(Stop::Holds {
-                folder: folder.clone(),
-            });
-        }
+    if let Some(stop) = kept.stops(&place) {
+        return Err(stop);
     }
     let meta = match std::fs::symlink_metadata(&root) {
         Ok(meta) => meta,
@@ -413,22 +463,38 @@ pub fn refusal(target: &str, stop: &Stop) -> String {
     );
     match stop {
         Stop::Through { real } => format!(
-            "{start} that path goes through a link to {real}: what would be removed is not where the path says. Do not retry it: if the folder really is yours to delete, delete it by its real path."
+            "{start} that path goes through a link to {real}: what would be removed is not where the path says. Instead: if the folder really is yours to delete, delete it by its real path; else leave it and list it in your report."
         ),
         Stop::LinkOut { link, to } => format!(
-            "{start} {link} inside it is a link to {to}, outside what is deleted: a tool that follows it would empty that folder too. Do not retry it as it is: remove that link first, by its own path and without a trailing slash, then delete the folder."
+            "{start} {link} inside it is a link to {to}, outside what is deleted: a tool that follows it would empty that folder too. Instead: remove that link first, by its own path and without a trailing slash, then delete the folder."
         ),
-        Stop::Holds { folder } => format!(
-            "{start} it is, holds or is inside {folder}, which must stay (your own folder, the home folder, a project dummyPlane knows or its worktrees, or dummyPlane's own data). Do not retry it: delete only the folder you mean, below those."
-        ),
+        Stop::Holds { folder, kind } => {
+            let what = match kind {
+                Kind::Own => "your own folder",
+                Kind::Home => {
+                    "the home folder, where under Full auto nothing goes outside your folder but what is in the system's Temp folder"
+                }
+                Kind::Project => "a project dummyPlane knows",
+                Kind::Worktrees => "a project's worktrees folder",
+                Kind::Worktree => {
+                    "a git worktree that is still one (its .git is there, or git lists it)"
+                }
+                Kind::Busy => "a folder another agent is at work in",
+                Kind::Data => "dummyPlane's own data",
+                Kind::System => "the system's own folders",
+            };
+            format!(
+                "{start} it is, holds or is inside {folder}, {what}, which must stay. Do not retry it, nor any other way round. Instead: leave it and list it in your report, have an agent whose folder it is delete it, use a new folder name for your own work, or ask the user."
+            )
+        }
         Stop::Unresolved { path } => format!(
-            "{start} the system cannot say where {path} really is on a lettered drive. Do not retry it as it is: write the path with its drive letter (X:/...)."
+            "{start} the system cannot say where {path} really is on a lettered drive. Instead: write the path with its drive letter (X:/...)."
         ),
         Stop::Unreadable { path } => format!(
-            "{start} {path} could not be read. Do not retry it as it is: delete what you can read, in parts."
+            "{start} {path} could not be read. Instead: delete what you can read, in parts, and list the rest in your report."
         ),
         Stop::Unfinished => format!(
-            "{start} it is too large to be checked in time. Do not retry it as it is: delete it in parts, a few folders at a time."
+            "{start} it is too large to be checked in time. Instead: delete it in parts, a few folders at a time."
         ),
     }
 }

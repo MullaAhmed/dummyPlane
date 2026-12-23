@@ -1,26 +1,51 @@
 //! What a delete under Full auto must leave whole, read from this PC: the folders, never the switch.
 
-use super::tree::Keep;
+use std::path::{Path, PathBuf};
 
-/// What a delete under Full auto must leave whole (`tree::Keep`): the agent's own folder (`scope`), the home folder, the
-/// projects dummyPlane knows and their worktrees folder, the folders agents are at work in, and dummyPlane's own data, for
-/// every identity of the app. A finished worktree no agent works in is no folder to keep.
+use super::tree::{Keep, Kind};
+
+/// What a delete under Full auto must leave whole (`tree::Keep`).
+///
+/// - Neither the target nor inside it: the agent's own folder (`scope`), each project's worktrees folder, the system's
+///   Temp folder.
+/// - Not inside it either: the home folder (but for what is in the system's Temp folder), the projects dummyPlane knows,
+///   every git worktree that is still one (its `.git` is there, or git lists it), the folders agents are at work in,
+///   dummyPlane's own data for every identity of the app, and the system's own folders.
+///
+/// A leftover worktree folder whose git worktree is gone, and a scratch place such as a test folder, are no folder to keep.
 pub fn keep_for(scope: Option<&str>) -> Keep {
     let (projects, app_dirs, busy) = super::known_folders();
-    let mut keep: Vec<String> = scope.map(str::to_string).into_iter().collect();
-    keep.extend(
-        ["USERPROFILE", "HOME"]
-            .iter()
-            .filter_map(|name| std::env::var(name).ok()),
-    );
+    let env = |name: &str| {
+        std::env::var(name)
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+    };
+    let mut keep: Vec<(String, Kind)> = scope
+        .map(|scope| (scope.to_string(), Kind::Own))
+        .into_iter()
+        .collect();
+    let mut inside: Vec<(String, Kind)> = Vec::new();
+    for name in ["USERPROFILE", "HOME"] {
+        inside.extend(env(name).map(|home| (home, Kind::Home)));
+    }
+    // The system's Temp folder: what is in it goes, the folder itself stays.
+    let mut except: Vec<String> = ["TEMP", "TMP"]
+        .iter()
+        .filter_map(|name| env(name))
+        .collect();
+    except.extend(env("LOCALAPPDATA").map(|local| format!("{local}/Temp")));
+    keep.extend(except.iter().map(|temp| (temp.clone(), Kind::System)));
     // Where other agents are at work now.
-    keep.extend(busy);
+    inside.extend(busy.into_iter().map(|folder| (folder, Kind::Busy)));
     for project in &projects {
-        keep.push(project.clone());
-        keep.push(format!(
-            "{}.worktrees",
-            project.trim_end_matches(['/', '\\'])
-        ));
+        let project = project.trim_end_matches(['/', '\\']);
+        inside.push((project.to_string(), Kind::Project));
+        keep.push((format!("{project}.worktrees"), Kind::Worktrees));
+        inside.extend(
+            worktrees_of(Path::new(project))
+                .into_iter()
+                .map(|folder| (folder.to_string_lossy().to_string(), Kind::Worktree)),
+        );
     }
     let mut data: Vec<String> = app_dirs;
     data.extend(
@@ -28,22 +53,9 @@ pub fn keep_for(scope: Option<&str>) -> Keep {
             .iter()
             .map(|folder| folder.to_string_lossy().to_string()),
     );
-    // The system's own folders: nothing under them is a test folder or a finished worktree.
-    data.extend(
-        [
-            "SystemRoot",
-            "windir",
-            "ProgramFiles",
-            "ProgramFiles(x86)",
-            "ProgramW6432",
-            "ProgramData",
-        ]
-        .iter()
-        .filter_map(|name| std::env::var(name).ok()),
-    );
     // Every identity of the app: its folders in Roaming and Local, whatever build made them.
     for base in ["APPDATA", "LOCALAPPDATA"] {
-        let Ok(base) = std::env::var(base) else {
+        let Some(base) = env(base) else {
             continue;
         };
         let Ok(entries) = std::fs::read_dir(&base) else {
@@ -56,5 +68,48 @@ pub fn keep_for(scope: Option<&str>) -> Keep {
             }
         }
     }
-    Keep { keep, data }
+    inside.extend(data.into_iter().map(|folder| (folder, Kind::Data)));
+    // The system's own folders: nothing under them is a test folder or a leftover worktree.
+    for name in [
+        "SystemRoot",
+        "windir",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramW6432",
+        "ProgramData",
+    ] {
+        inside.extend(env(name).map(|folder| (folder, Kind::System)));
+    }
+    Keep {
+        keep,
+        inside,
+        except,
+    }
+}
+
+/// The git worktrees of `project` that are still ones: those git lists (each `.git/worktrees/<name>/gitdir` names the
+/// worktree's `.git` file), and each folder of its worktrees folder with a `.git` of its own.
+pub fn worktrees_of(project: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(project.join(".git").join("worktrees")) {
+        for entry in entries.flatten() {
+            let Ok(text) = std::fs::read_to_string(entry.path().join("gitdir")) else {
+                continue;
+            };
+            let gitfile = PathBuf::from(text.trim());
+            if let Some(folder) = gitfile.parent().filter(|folder| folder.is_absolute()) {
+                found.push(folder.to_path_buf());
+            }
+        }
+    }
+    let mut worktrees = project.as_os_str().to_os_string();
+    worktrees.push(".worktrees");
+    if let Ok(entries) = std::fs::read_dir(PathBuf::from(worktrees)) {
+        for entry in entries.flatten() {
+            if std::fs::symlink_metadata(entry.path().join(".git")).is_ok() {
+                found.push(entry.path());
+            }
+        }
+    }
+    found
 }
