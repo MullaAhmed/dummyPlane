@@ -298,32 +298,40 @@ pub fn pre_tool_use_of_chat(json: &Value, url: &str) -> Option<Value> {
 pub fn pre_tool_use_full_auto(json: &Value, url: &str, chat: bool) -> Judged {
     let scope = scope_of(url).or_else(|| json["cwd"].as_str().map(str::to_string));
     let keep = full_auto::keep_for(scope.as_deref());
-    match pre_tool_use_full_auto_with(json, url, chat, cfg!(windows), |targets| {
-        tree::check_all(targets, &keep)
-    }) {
+    match pre_tool_use_full_auto_with(
+        json,
+        url,
+        chat,
+        cfg!(windows),
+        |targets| tree::check_all(targets, &keep),
+        full_auto_rules::repository_pushes,
+    ) {
         // Turned off while its targets were checked: no pass.
         Judged::Passed(_) if !full_auto::is_on() => Judged::Decide(full_auto::deny(TURNED_OFF)),
         judged => judged,
     }
 }
 
-/// `pre_tool_use_full_auto`, told whether paths are Windows paths and how the targets are checked.
+/// `pre_tool_use_full_auto`, told whether paths are Windows paths, how the targets are checked, and what the
+/// repository a push works in says of it (`remote`: why it may not pass).
 fn pre_tool_use_full_auto_with(
     json: &Value,
     url: &str,
     chat: bool,
     windows: bool,
     check: impl FnOnce(&[(String, bool)]) -> Result<(), (String, tree::Stop)>,
+    remote: impl Fn(&str) -> Option<String>,
 ) -> Judged {
     let read = catch_unwind(AssertUnwindSafe(|| {
-        let judged = decide_with(json, url, chat, windows, true);
+        let (decision, passed, pushed) = decide_with(json, url, chat, windows, true);
         (
-            judged,
+            (decision, passed),
+            pushed,
             full_auto_rules::pushes(json, windows),
             full_auto_rules::not_alone(json, windows),
         )
     }));
-    let Ok(((decision, passed), pushes, not_alone)) = read else {
+    let Ok(((decision, passed), pushed, pushes, not_alone)) = read else {
         log::error!("the delete guard failed on a command under Full auto: it is refused");
         return match verdict_json(&unread(true)) {
             Some(decision) => Judged::Decide(decision),
@@ -335,6 +343,16 @@ fn pre_tool_use_full_auto_with(
     }
     if let Some(why) = pushes {
         return Judged::Decide(full_auto::deny(&why));
+    }
+    // A plain push is plain only where the repository's own config makes it no force push and no mirror.
+    for folder in &pushed {
+        let why = match folder {
+            Some(folder) => remote(folder),
+            None => Some(full_auto_rules::PUSH_FOLDER_UNKNOWN.to_string()),
+        };
+        if let Some(why) = why {
+            return Judged::Decide(full_auto::deny(&why));
+        }
     }
     if passed.is_empty() {
         return Judged::Go;
@@ -394,18 +412,19 @@ fn decide_for(json: &Value, url: &str, chat: bool, windows: bool) -> Option<Valu
     decide_with(json, url, chat, windows, false).0
 }
 
+/// What `decide_with` gives back: the decision, the deletes outside the agent's folder it let through (each with whether
+/// a wildcard ends it), and the folder of each push (`None`: not known).
+type Decided = (Option<Value>, Vec<(String, bool)>, Pushed);
+
+/// The folder of each push under Full auto (`None`: not known).
+type Pushed = Vec<Option<String>>;
+
 /// `decide_for`, with Full auto applying or not (`full_auto`): then the deletes outside the agent's folder it let
 /// through come back beside the decision, each with whether a wildcard ends it.
-fn decide_with(
-    json: &Value,
-    url: &str,
-    chat: bool,
-    windows: bool,
-    full_auto: bool,
-) -> (Option<Value>, Vec<(String, bool)>) {
-    let mut passed = Vec::new();
-    let decision = decide_inner(json, url, chat, windows, full_auto, &mut passed);
-    (decision, passed)
+fn decide_with(json: &Value, url: &str, chat: bool, windows: bool, full_auto: bool) -> Decided {
+    let mut seen = (Vec::new(), Vec::new());
+    let decision = decide_inner(json, url, chat, windows, full_auto, &mut seen);
+    (decision, seen.0, seen.1)
 }
 
 fn decide_inner(
@@ -414,7 +433,7 @@ fn decide_inner(
     chat: bool,
     windows: bool,
     full_auto: bool,
-    passed: &mut Vec<(String, bool)>,
+    seen: &mut (Vec<(String, bool)>, Vec<Option<String>>),
 ) -> Option<Value> {
     // Which shell runs another tool's command (`Monitor`, one of an MCP server) is not certain on Windows, nor
     // which runs a skill's own (`PreSkillShellCommand`, named `Bash` whatever the skill's `shell` says).
@@ -452,7 +471,7 @@ fn decide_inner(
         let unattended = full_auto || json["permission_mode"].as_str() == Some("dontAsk");
         return verdict_json(&unread(unattended));
     }
-    let (verdict, let_through) = judge_command(
+    let (verdict, let_through, pushed) = judge_command(
         &readings,
         json["cwd"].as_str(),
         scope_of(url).as_deref(),
@@ -462,7 +481,7 @@ fn decide_inner(
         windows,
         full_auto,
     );
-    *passed = let_through;
+    *seen = (let_through, pushed);
     verdict_json(&verdict?)
 }
 
@@ -522,7 +541,7 @@ fn judge_command(
     pushes: bool,
     windows: bool,
     full_auto: bool,
-) -> (Option<Verdict>, Vec<(String, bool)>) {
+) -> (Option<Verdict>, Vec<(String, bool)>, Pushed) {
     let home = std::env::var("USERPROFILE")
         .or_else(|_| std::env::var("HOME"))
         .ok();
@@ -558,7 +577,10 @@ fn judge_command(
     let mut passed = guard.passed.take();
     passed.sort();
     passed.dedup();
-    (kept, passed)
+    let mut pushed = guard.pushed.take();
+    pushed.sort();
+    pushed.dedup();
+    (kept, passed, pushed)
 }
 
 /// The variables of Windows that name a folder, as this process has them.
@@ -1094,6 +1116,8 @@ struct Guard {
     /// (the path, and whether a wildcard ends it), and every other question is refused as where nobody can answer.
     full_auto: bool,
     passed: RefCell<Vec<(String, bool)>>,
+    /// Under Full auto, the folder each push works in (`None`: not known), whose own config is read before it passes.
+    pushed: RefCell<Vec<Option<String>>>,
 }
 
 impl Guard {
@@ -1122,6 +1146,7 @@ impl Guard {
             own: Vec::new(),
             full_auto: false,
             passed: RefCell::new(Vec::new()),
+            pushed: RefCell::new(Vec::new()),
         };
         let absolute = |guard: &Guard, text: Option<&str>| match guard.resolve(text?, None) {
             Resolved::Path { path, glob: false } => Some(path),
@@ -1197,10 +1222,15 @@ impl Guard {
 
     /// A path with nothing left to fill in.
     fn resolve_known(&self, text: &str, base: Option<&str>) -> Resolved {
-        // Git Bash's `/tmp` is the temp folder.
+        // Git Bash's `/tmp` is the temp folder; `/tmp/..` is Git's own root, no place of the temp folder's.
         let in_temp = text
             .strip_prefix("/tmp")
             .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+            .filter(|rest| {
+                !rest.split(['/', '\\']).any(|part| {
+                    part.trim_end_matches(['.', ' ']).is_empty() && part.starts_with("..")
+                })
+            })
             .zip(self.temps.first())
             .filter(|_| self.windows)
             .map(|(rest, temp)| format!("{temp}{rest}"));
@@ -2192,6 +2222,10 @@ impl Guard {
             run.found.add(verdict);
             return;
         }
+        if self.full_auto && call.sub.eq_ignore_ascii_case("push") {
+            let folder = self.git_folder(before, &call, cx);
+            self.pushed.borrow_mut().push(folder);
+        }
         if self.pushes && call.sub.eq_ignore_ascii_case("push") {
             // What the script put in a variable (`$FLAGS`) is read; one nothing tells is left as written.
             let args: Vec<String> = call
@@ -2259,6 +2293,29 @@ impl Guard {
                 run.found.add(self.checkout_verdict(&clip(call.sub), &path));
                 return;
             }
+        }
+    }
+
+    /// The folder a git command works in, as far as the command tells it: the folder it runs in, then each `-C`, then
+    /// its `--git-dir` or `GIT_DIR` (its work tree's config is the repository's). `None` where that cannot be worked out.
+    fn git_folder(&self, before: &[String], call: &git::GitCall, cx: &Cx) -> Option<String> {
+        let place = |text: &str, base: Option<&str>| match self.resolve_in(text, base, &cx.vars) {
+            Resolved::Path { path, glob: false } => Some(path),
+            _ => None,
+        };
+        let mut dir = cx.cwd.clone();
+        for each in &call.dirs {
+            dir = Some(place(each, dir.as_deref())?);
+        }
+        let mut git_dir = call.git_dir;
+        for word in before {
+            if let Some(("GIT_DIR", value)) = assignment(word) {
+                git_dir = git_dir.or(Some(value));
+            }
+        }
+        match git_dir {
+            Some(text) => place(text, dir.as_deref()),
+            None => dir,
         }
     }
 

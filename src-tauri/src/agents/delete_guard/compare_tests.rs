@@ -499,9 +499,14 @@ fn cells(row: &Row, scope: &str, url: &str) -> Vec<(String, bool, String, String
     }
     for chat in [false, true] {
         let json = body(row.tool, &row.command, "auto", scope);
-        let new = judged_word(pre_tool_use_full_auto_with(&json, url, chat, true, |_| {
-            Ok(())
-        }));
+        let new = judged_word(pre_tool_use_full_auto_with(
+            &json,
+            url,
+            chat,
+            true,
+            |_| Ok(()),
+            |_| None,
+        ));
         let old = crate::agents::old_guard::old_full_auto(&json, url, chat, true);
         out.push(("Full auto".to_string(), chat, old, new));
     }
