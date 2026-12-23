@@ -11,7 +11,9 @@ pub(super) fn rm_targets(args: &[String]) -> (bool, Vec<String>) {
         if flags && arg == "--" {
             flags = false;
         } else if flags && arg.starts_with("--") {
-            recursive |= arg == "--recursive";
+            // GNU takes any start of a long option that names one only: `--r` to `--recursive` is that one.
+            let name = arg[2..].split('=').next().unwrap_or_default();
+            recursive |= !name.is_empty() && "recursive".starts_with(name);
         } else if flags && arg.starts_with('-') && arg.len() > 1 {
             recursive |= arg.contains(['r', 'R']);
         } else {

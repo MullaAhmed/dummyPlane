@@ -14,6 +14,7 @@
 use serde_json::{Value, json};
 
 use super::delete_guard::GUARD_MARKER;
+use super::full_auto::Judged;
 
 const SERVER: &str = "mcp__t3-code__";
 
@@ -215,6 +216,37 @@ pub fn pre_tool_use(json: &Value) -> Option<Value> {
     }))
 }
 
+/// The engine's tools that post on GitHub or Linear in the person's name: what Full auto lets through, written down.
+pub const FORGE: [&str; 8] = [
+    "create_issue",
+    "comment_on_issue",
+    "set_issue_state",
+    "pull_request_create",
+    "pull_request_update",
+    "pull_request_respond",
+    "pull_request_review",
+    "ci_rerun",
+];
+
+/// What the hook of a call gets back while Full auto applies to its chat: a post on GitHub or Linear goes on and is
+/// written down; a tool on no list is refused (a later engine's, which nobody weighed); a refused one stays refused.
+pub fn pre_tool_use_full_auto(json: &Value) -> Judged {
+    let Some(tool) = json["tool_name"]
+        .as_str()
+        .and_then(|tool| tool.strip_prefix(SERVER))
+    else {
+        return Judged::Go;
+    };
+    if FORGE.contains(&tool) {
+        let given = given(tool, &json["tool_input"]);
+        return Judged::Passed(format!("posted on GitHub or Linear in your name: {given}"));
+    }
+    match pre_tool_use(json) {
+        Some(decision) => Judged::Decide(decision),
+        None => Judged::Go,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -313,6 +345,35 @@ mod tests {
         ] {
             assert_eq!(judged(tool).0, "", "{tool}");
         }
+    }
+
+    /// Full auto lets the posts on a forge through, written down; each is one the person is asked about today.
+    #[test]
+    fn full_auto_lets_forge_posts_through_and_refuses_a_tool_on_no_list() {
+        for tool in FORGE {
+            assert_eq!(judged(&format!("{SERVER}{tool}")).0, "ask", "{tool}");
+            let said = pre_tool_use_full_auto(
+                &json!({ "tool_name": format!("{SERVER}{tool}"), "tool_input": { "title": "x" } }),
+            );
+            assert!(
+                matches!(&said, Judged::Passed(what) if what.contains(tool)),
+                "{tool}: {said:?}"
+            );
+        }
+        for tool in ["a_tool_of_a_later_engine", "t3_thread_send"] {
+            let said = pre_tool_use_full_auto(
+                &json!({ "tool_name": format!("{SERVER}{tool}"), "tool_input": {} }),
+            );
+            assert!(matches!(&said, Judged::Decide(_)), "{tool}: {said:?}");
+        }
+        assert_eq!(
+            pre_tool_use_full_auto(&json!({ "tool_name": format!("{SERVER}list_issues") })),
+            Judged::Go
+        );
+        assert_eq!(
+            pre_tool_use_full_auto(&json!({ "tool_name": "Bash" })),
+            Judged::Go
+        );
     }
 
     #[test]

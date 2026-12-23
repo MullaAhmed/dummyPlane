@@ -19,6 +19,7 @@ import { useProjects } from "@/store/projects";
 import { settingsMessages } from "../messages";
 import { openSettings } from "../settingsStore";
 import { ModelLevels } from "../ModelLevels";
+import { FullAutoGroup } from "./FullAutoGroup";
 import { GroupBlock, SETTING_HINT, SettingRow, SettingsGroup, ToggleRow } from "../parts";
 
 /**
@@ -152,6 +153,7 @@ export function AgentsSection() {
           onCheckedChange={(on) => void setLowPriority(on)}
         />
       </SettingsGroup>
+      <FullAutoGroup />
       <AgentAccessSetting>
         <NativeBrowserRow />
       </AgentAccessSetting>

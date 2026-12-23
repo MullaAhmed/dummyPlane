@@ -4252,6 +4252,20 @@
           "environmentLabel={\n            // dummyPlane: no PC name; \"Closed\" for a chat whose card was closed (t3/listed.ts).\n            (window as { __dpBridge?: { searchNote?: (id: string) => string | null } }).__dpBridge ?\n            ((window as { __dpBridge?: { searchNote?: (id: string) => string | null } }).__dpBridge?.searchNote?.(thread.id) ?? null) :\n"
         ]
       ]
+    },
+    "apps/web/src/components/chat/MessagesTimeline.tsx": {
+      "upstreamBlob": "d883b2bb38fbc0e82a69e37695410744c3b47c5d",
+      "why": "Full auto's quiet lines (\"Full auto let this through: ...\") stand in the timeline where the step they let through happened, as on the canvas card: the rows come from the app over the bridge (t3/fullAuto.ts, src/agents/fullAutoLines.ts), never from the page; one line each, drawn as dummyPlane's quiet notice",
+      "edits": [
+        [
+          "  const rows = useStableRows(rawRows, listIdentityKey);",
+          "  const dpRows = useStableRows(rawRows, listIdentityKey);\n  // dummyPlane: Full auto's quiet lines, from the app alone, where the step happened (t3/fullAuto.ts); redrawn when they change.\n  const dpBridge = (window as { __dpBridge?: { withFullAuto?: <T extends object>(rows: T[]) => T[]; fullAutoKey?: () => string; subscribe?: (listener: () => void) => () => void } }).__dpBridge;\n  const [, dpLinesChanged] = useState(\"\");\n  useEffect(() => dpBridge?.subscribe?.(() => dpLinesChanged(dpBridge.fullAutoKey?.() ?? \"\")), [dpBridge]);\n  const rows = (dpBridge?.withFullAuto?.(dpRows) ?? dpRows) as typeof dpRows;"
+        ],
+        [
+          "      {row.kind === \"turn-fold\" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}",
+          "      {(row.kind as string) === \"dp-full-auto\" ? (\n        <div className=\"flex min-w-0 items-center gap-2 py-1 text-xs text-muted-foreground\" data-dp-sender=\"app\" data-dp-full-auto=\"\">\n          <span aria-hidden=\"true\" className=\"h-px min-w-3 flex-1 bg-border/70\" />\n          <span className=\"min-w-0 max-w-[85%] truncate select-text\" title={(row as unknown as { text: string }).text}>\n            <span className=\"font-medium\">dummyPlane</span> · {(row as unknown as { text: string }).text}\n          </span>\n          <span aria-hidden=\"true\" className=\"h-px min-w-3 flex-1 bg-border/70\" />\n        </div>\n      ) : null}\n      {row.kind === \"turn-fold\" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}"
+        ]
+      ]
     }
   }
 }

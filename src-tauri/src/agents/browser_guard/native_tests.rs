@@ -238,3 +238,29 @@ fn the_engines_own_browser_tools_are_denied_while_the_built_in_one_is_on() {
     let off = super::super::engine_tools::denied_with(false);
     assert!(!off.iter().any(|tool| tool.ends_with("preview_*")));
 }
+
+#[test]
+fn full_auto_lets_a_site_and_a_script_on_the_chats_own_tab_go_on_and_refuses_another_chats() {
+    use super::full_auto::Judged;
+    let folder = on();
+    tab("fa-own", "t-fa", "https://example.com/a", true);
+    tab("fa-other", "t-other", "https://example.com/b", true);
+    let pre = |tool: &str, input: Value, call: &str| body("PreToolUse", tool, input, call);
+    let passed = |judged: Judged| match judged {
+        Judged::Passed(what) => what,
+        other => panic!("{other:?}"),
+    };
+    let site = pre("browser_open", json!({ "url": "https://example.org/" }), "fa-n1");
+    assert!(passed(hook_full_auto(Some("t-fa"), folder, &site, false)).contains("example.org"));
+    let script = pre("browser_evaluate", json!({ "tabId": "fa-own", "expression": "1" }), "fa-n2");
+    assert!(passed(hook_full_auto(Some("t-fa"), folder, &script, false)).contains("its own browser"));
+    // What it let through is no yes kept for later: off again, the site is asked about.
+    assert_eq!(said(hook(Some("t-fa"), folder, &site, false)).unwrap().0, "ask");
+    let other = pre("browser_act", json!({ "tabId": "fa-other", "action": "click", "ref": "e1" }), "fa-n3");
+    match hook_full_auto(Some("t-fa"), folder, &other, false) {
+        Judged::Decide(said) => assert_eq!(said["hookSpecificOutput"]["permissionDecision"], "deny"),
+        judged => panic!("{judged:?}"),
+    }
+    mirror_tab("fa-own", None);
+    mirror_tab("fa-other", None);
+}

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -22,6 +22,7 @@ use super::browser_guard;
 use super::delete_guard;
 use super::engine_tools;
 use super::forked_skills::{self, Fork, SKILL_TOOL};
+use super::full_auto;
 use super::heard_calls;
 use super::mailbox;
 use super::mcp;
@@ -181,8 +182,13 @@ pub struct HookServer {
 impl HookServer {
     /// The URL a terminal's hooks post to, with the token: for Claude's
     /// settings file, never for a command line.
+    /// A Claude terminal's carries a token of its own node (`node_token`): only a call with it can take Full auto.
     pub fn url(&self, source: HookSource, node_id: &str) -> String {
-        format!("{}?t={}", self.bare_url(source, node_id), self.token)
+        let token = match source {
+            HookSource::Claude => node_token(node_id),
+            _ => self.token.clone(),
+        };
+        format!("{}?t={token}", self.bare_url(source, node_id))
     }
 
     /// The same URL without the token, which then travels in `TOKEN_HEADER`.
@@ -508,6 +514,52 @@ pub fn valid_node_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+/// Each node's own token, drawn at random the first time it is asked for and kept in this process alone.
+static NODE_TOKENS: std::sync::LazyLock<Mutex<HashMap<String, String>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// A token of one node, drawn at random and never made from anything handed out: it opens that node's hook route
+/// alone, and tells the server the call came with what dummyPlane wrote for that node (`full_auto` applies only then).
+pub fn node_token(node_id: &str) -> String {
+    NODE_TOKENS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(node_id.to_string())
+        .or_insert_with(|| {
+            format!(
+                "{}{}",
+                uuid::Uuid::new_v4().simple(),
+                uuid::Uuid::new_v4().simple()
+            )
+        })
+        .clone()
+}
+
+/// Drops a node's own token when its terminal ends: a new launch draws another.
+pub fn forget_node_token(node_id: &str) {
+    NODE_TOKENS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(node_id);
+}
+
+/// Whether the call came with `node_id`'s own token, from `TOKEN_HEADER` or from `?t=`. A node never given one has none.
+fn node_authorized(url: &str, header: Option<&str>, node_id: &str) -> bool {
+    let Some(own) = NODE_TOKENS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(node_id)
+        .cloned()
+    else {
+        return false;
+    };
+    let query = url.split_once('?').map_or("", |(_, query)| query);
+    header == Some(own.as_str())
+        || query
+            .split('&')
+            .any(|pair| pair.strip_prefix("t=") == Some(own.as_str()))
+}
+
 /// The token, from `TOKEN_HEADER` or from `?t=`.
 fn authorized(query: &str, token: &str, header: Option<&str>) -> bool {
     header == Some(token)
@@ -534,10 +586,15 @@ pub fn parse_route(
     header: Option<&str>,
 ) -> Result<(HookSource, String), u16> {
     let (path, query) = url.split_once('?').unwrap_or((url, ""));
-    if !authorized(query, token, header) {
+    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    // A node's own token opens its own route alone.
+    let own = match parts.as_slice() {
+        ["hook", _, node_id] if valid_node_id(node_id) => node_authorized(url, header, node_id),
+        _ => false,
+    };
+    if !own && !authorized(query, token, header) {
         return Err(403);
     }
-    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     match parts.as_slice() {
         ["hook", "claude", node_id] if valid_node_id(node_id) => {
             Ok((HookSource::Claude, node_id.to_string()))
@@ -760,6 +817,77 @@ fn pre_tool_use_unread(json: &Value, terminals: bool, manager: bool) -> Value {
     })
 }
 
+/// The body as where nobody can answer (`dontAsk`), for the judges that word their refusals so.
+fn unattended(json: &Value) -> Value {
+    let mut quiet = json.clone();
+    quiet["permission_mode"] = json!("dontAsk");
+    quiet
+}
+
+/// What a terminal's `PreToolUse` gets while Full auto applies to it (`full_auto`).
+fn full_auto_of_terminal(
+    json: &Value,
+    url: &str,
+    terminals: bool,
+    manager: bool,
+    cut: bool,
+) -> full_auto::Judged {
+    use full_auto::Judged;
+    if let Some(refused) = full_auto::question(json) {
+        return Judged::Decide(refused);
+    }
+    if cut || command_too_long(json) {
+        return Judged::Decide(pre_tool_use_unread(&unattended(json), terminals, manager));
+    }
+    let judged = delete_guard::pre_tool_use_full_auto(json, url, false);
+    if let Judged::Decide(_) = judged {
+        return judged;
+    }
+    match pre_tool_use(json, terminals, manager) {
+        Some(decision) => Judged::Decide(decision),
+        None => judged,
+    }
+}
+
+/// What a chat's `PreToolUse` gets while Full auto applies to it (`full_auto`): `chat` its thread, `folder` the one it
+/// was bound with.
+fn full_auto_of_chat(
+    json: &Value,
+    url: &str,
+    chat: Option<&str>,
+    folder: Option<&Path>,
+    terminals: bool,
+    manager: bool,
+    cut: bool,
+) -> full_auto::Judged {
+    use full_auto::Judged;
+    if browser_guard::reads(json) {
+        return browser_guard::hook_full_auto(chat, folder, json, cut);
+    }
+    if let Some(refused) = full_auto::question(json) {
+        return Judged::Decide(refused);
+    }
+    if cut || command_too_long(json) {
+        return Judged::Decide(for_a_chat(pre_tool_use_unread(
+            &unattended(json),
+            terminals,
+            manager,
+        )));
+    }
+    let judged = delete_guard::pre_tool_use_full_auto(json, url, true);
+    if let Judged::Decide(_) = judged {
+        return judged;
+    }
+    let tools = engine_tools::pre_tool_use_full_auto(json);
+    if !matches!(tools, Judged::Go) {
+        return tools;
+    }
+    match pre_tool_use(json, terminals, manager).map(for_a_chat) {
+        Some(decision) => Judged::Decide(decision),
+        None => judged,
+    }
+}
+
 /// Where nobody but the person may not be sure to answer: a question becomes a refusal, saying what brings it back.
 fn refuse_instead(decision: &mut Value) {
     let said = &mut decision["hookSpecificOutput"];
@@ -929,6 +1057,40 @@ fn chat_guard_of(
             None => (204, None),
         };
     }
+    // Full auto, where the person turned it on and the app saw this chat run in auto: nothing asks, and what goes on is
+    // written down. A chat nobody bound, or one held to a stricter mode, gets today's answers.
+    let held = chat.as_deref().and_then(|chat| sink.chat_held(chat));
+    if let Some((node, folder)) = home.as_ref().filter(|(node, _)| {
+        !ran && full_auto::chat_applies(chat.as_deref(), node, held.is_some(), &json)
+    }) {
+        let url = delete_guard::with_scope(&format!("/hook/claude/{node}"), folder);
+        let judged = full_auto_of_chat(
+            &json,
+            &url,
+            chat.as_deref(),
+            Some(folder.as_path()),
+            terminals,
+            manager,
+            cut,
+        );
+        let tool = json["tool_name"].as_str().unwrap_or_default().to_string();
+        return match full_auto::answer_of(judged, node, &tool) {
+            Some(mut decision) => {
+                if json["hook_event_name"] == "PreSkillShellCommand" {
+                    decision["hookSpecificOutput"]["hookEventName"] = json!("PreSkillShellCommand");
+                }
+                (200, Some(decision))
+            }
+            None => {
+                tell_work(sink, node, &json, folder.to_str(), true);
+                (204, None)
+            }
+        };
+    }
+    // The agent's own question is heard for Full auto alone: otherwise it goes on as it did before it was heard.
+    if json["tool_name"] == full_auto::QUESTION_TOOL {
+        return (204, None);
+    }
     let decision = if browser_guard::reads(&json) {
         let folder = home.as_ref().map(|(_, folder)| folder.as_path());
         browser_guard::hook(chat.as_deref(), folder, &json, cut)
@@ -1066,6 +1228,28 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
                 // A question, not an activity: the terminal's state stays as it is.
                 let terminals = SUBAGENT_TERMINALS.load(Ordering::Relaxed);
                 let manager = from_manager(request.url());
+                // Full auto, where the person turned it on and this process launched the terminal in a mode that runs
+                // unasked: nothing asks, and what goes on is written down.
+                let bound = node_authorized(request.url(), header.as_deref(), &node_id);
+                if full_auto::terminal_applies(&node_id, &json, bound) {
+                    let tool = json["tool_name"].as_str().unwrap_or_default().to_string();
+                    let judged =
+                        full_auto_of_terminal(&json, request.url(), terminals, manager, cut);
+                    return match full_auto::answer_of(judged, &node_id, &tool) {
+                        Some(mut decision) => {
+                            if skill_command {
+                                decision["hookSpecificOutput"]["hookEventName"] = json!(event);
+                            }
+                            (200, Some(decision))
+                        }
+                        None => {
+                            if !skill_command && !event.is_empty() {
+                                tell_work(sink, &node_id, &json, scope.as_deref(), false);
+                            }
+                            (204, None)
+                        }
+                    };
+                }
                 let decision = if cut || command_too_long(&json) {
                     // The command was not read, so no delete was looked for: never a silent allow.
                     Some(pre_tool_use_unread(&json, terminals, manager))
@@ -3515,6 +3699,358 @@ mod tests {
             .collect();
         for worker in workers {
             assert_eq!(worker.join().unwrap(), (200, 204));
+        }
+    }
+
+    // ---- Full auto (`full_auto`) ----
+
+    const FA_PROJ: &str = "D:/work/example-project";
+
+    /// The decision and its reason, from a hook's answer.
+    fn decided(status: u16, body: &str) -> (u16, Option<String>, String) {
+        let json: Value = serde_json::from_str(body).unwrap_or(Value::Null);
+        let said = &json["hookSpecificOutput"];
+        (
+            status,
+            said["permissionDecision"].as_str().map(str::to_string),
+            said["permissionDecisionReason"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
+        )
+    }
+
+    #[test]
+    fn full_auto_a_terminal_launched_in_work_is_not_asked_and_what_went_on_is_written_down() {
+        let _switch = full_auto::TestSwitch::take();
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        let server = start(Arc::clone(&sink)).unwrap();
+        let path = |node: &str| {
+            let url =
+                delete_guard::with_scope(&server.url(HookSource::Claude, node), Path::new(FA_PROJ));
+            let at = url.find(&format!(":{}", server.port)).unwrap();
+            let rest = &url[at + 1..];
+            rest[rest.find('/').unwrap()..].to_string()
+        };
+        let post = |node: &str, session: &str, mode: &str, tool: &str, input: Value| {
+            let body = json!({
+                "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": input,
+                "session_id": session, "cwd": FA_PROJ, "permission_mode": mode,
+            });
+            let (status, body) = exchange(
+                server.port,
+                "POST",
+                &path(node),
+                &[],
+                body.to_string().as_bytes(),
+            );
+            decided(status, &body)
+        };
+        let outside = || json!({ "command": "rm -rf D:/work/example-project-old" });
+        full_auto::launched_terminal("fa-work", Some("s-work"), true);
+        full_auto::launched_terminal("fa-asks", Some("s-asks"), false);
+        full_auto::set_lines(
+            [
+                ("fa-work".to_string(), true),
+                ("fa-asks".to_string(), true),
+                ("fa-elsewhere".to_string(), true),
+            ]
+            .into(),
+        );
+
+        // Off: today's answers. Work is `dontAsk`: refused, not asked.
+        assert_eq!(
+            post("fa-work", "s-work", "dontAsk", "Bash", outside())
+                .1
+                .as_deref(),
+            Some("deny")
+        );
+        assert_eq!(
+            post("fa-asks", "s-asks", "default", "Bash", outside())
+                .1
+                .as_deref(),
+            Some("ask")
+        );
+        assert_eq!(
+            post("fa-work", "s-work", "dontAsk", "AskUserQuestion", json!({})).0,
+            204
+        );
+
+        full_auto::set(true);
+        // On: it goes on, written down.
+        assert_eq!(
+            post("fa-work", "s-work", "dontAsk", "Bash", outside()).0,
+            204
+        );
+        let passed = full_auto::passed();
+        assert_eq!(passed.len(), 1);
+        assert_eq!(passed[0].node, "fa-work");
+        assert!(
+            passed[0].what.contains("D:/work/example-project-old"),
+            "{:?}",
+            passed[0]
+        );
+        // The agent's own question: decide yourself.
+        let (status, decision, reason) =
+            post("fa-work", "s-work", "dontAsk", "AskUserQuestion", json!({}));
+        assert_eq!((status, decision.as_deref()), (200, Some("deny")));
+        assert!(reason.contains("decide yourself"), "{reason}");
+        // Still refused, saying why: the home folder, a target known only when it runs.
+        let (_, decision, reason) = post(
+            "fa-work",
+            "s-work",
+            "dontAsk",
+            "Bash",
+            json!({ "command": "rm -rf ~" }),
+        );
+        assert_eq!(decision.as_deref(), Some("deny"));
+        assert!(reason.contains("home folder"), "{reason}");
+        assert_eq!(
+            post(
+                "fa-work",
+                "s-work",
+                "dontAsk",
+                "Bash",
+                json!({ "command": "rm -rf $X" })
+            )
+            .1
+            .as_deref(),
+            Some("deny")
+        );
+        // Too long to be read: refused, never asked.
+        let long = json!({ "command": format!("echo {}", "x".repeat(GUARD_MAX_COMMAND)) });
+        assert_eq!(
+            post("fa-work", "s-work", "dontAsk", "Bash", long)
+                .1
+                .as_deref(),
+            Some("deny")
+        );
+        // A terminal launched to ask, whatever its hook claims; a node this process never launched; another session.
+        assert_eq!(
+            post("fa-asks", "s-asks", "auto", "Bash", outside())
+                .1
+                .as_deref(),
+            Some("ask")
+        );
+        assert_eq!(
+            post("fa-elsewhere", "s-work", "auto", "Bash", outside())
+                .1
+                .as_deref(),
+            Some("ask")
+        );
+        assert_eq!(
+            post("fa-work", "s-other", "auto", "Bash", outside())
+                .1
+                .as_deref(),
+            Some("ask")
+        );
+        // With the run's shared token, not the node's own: today's answer.
+        let shared = format!("/hook/claude/fa-work?t={}", server.token);
+        let body = json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": outside(), "session_id": "s-work", "cwd": FA_PROJ, "permission_mode": "dontAsk" });
+        let (status, said) = exchange(
+            server.port,
+            "POST",
+            &shared,
+            &[],
+            body.to_string().as_bytes(),
+        );
+        assert_eq!(decided(status, &said).1.as_deref(), Some("deny"));
+        assert_eq!(full_auto::passed().len(), 1);
+        // A node's own token opens no other node's route.
+        let other = path("fa-work").replace("/fa-work", "/fa-asks");
+        assert_eq!(
+            exchange(
+                server.port,
+                "POST",
+                &other,
+                &[],
+                body.to_string().as_bytes()
+            )
+            .0,
+            403
+        );
+        // A node's token cannot be worked out from the run's token, which other agents hold: it is drawn at random.
+        let own = node_token("fa-work");
+        assert_eq!(own, node_token("fa-work"));
+        assert_ne!(own, node_token("fa-asks"));
+        assert!(!own.contains(&server.token));
+        use sha2::{Digest, Sha256};
+        let derived: String = Sha256::digest(format!("dummyplane-node:{}:fa-work", server.token))
+            .iter()
+            .take(16)
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_ne!(own, derived);
+        let guessed = format!("/hook/claude/fa-work?t={derived}");
+        assert_eq!(
+            exchange(
+                server.port,
+                "POST",
+                &guessed,
+                &[],
+                body.to_string().as_bytes()
+            )
+            .0,
+            403
+        );
+        // A mode that asks, in a terminal launched in Work: the stricter wins.
+        assert_eq!(
+            post("fa-work", "s-work", "default", "Bash", outside())
+                .1
+                .as_deref(),
+            Some("ask")
+        );
+        // Off again: asked again at the next call.
+        full_auto::set(false);
+        assert_eq!(
+            post("fa-work", "s-work", "dontAsk", "Bash", outside())
+                .1
+                .as_deref(),
+            Some("deny")
+        );
+        // What went on stays to be read until it is turned on again.
+        assert_eq!(full_auto::passed().len(), 1);
+    }
+
+    #[test]
+    fn full_auto_a_chat_the_app_saw_in_auto_is_not_asked() {
+        let _switch = full_auto::TestSwitch::take();
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        sink.chats.bind("fa-chat-node", "fa-thread", FA_PROJ);
+        let server = start(Arc::clone(&sink)).unwrap();
+        let url = server.chat_guard_url();
+        let path = url
+            .split_once(&format!(":{}", server.port))
+            .unwrap()
+            .1
+            .to_string();
+        let post = |session: &str, tool: &str, input: Value| {
+            let body = json!({
+                "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": input,
+                "session_id": session, "cwd": FA_PROJ, "permission_mode": "auto", "tool_use_id": "toolu_fa",
+            });
+            let (status, body) = exchange(
+                server.port,
+                "POST",
+                &path,
+                &[(CHAT_HEADER, "fa-thread")],
+                body.to_string().as_bytes(),
+            );
+            decided(status, &body)
+        };
+        let outside = || json!({ "command": "rm -rf D:/work/example-project-old" });
+        full_auto::set_chats([("fa-thread".to_string(), true)].into());
+        full_auto::set_lines([("fa-chat-node".to_string(), true)].into());
+        // Off: asked, and the agent's own question goes on as before.
+        assert_eq!(post("fa-s1", "Bash", outside()).1.as_deref(), Some("ask"));
+        assert_eq!(
+            post(
+                "fa-s1",
+                "mcp__t3-code__create_issue",
+                json!({ "title": "x" })
+            )
+            .1
+            .as_deref(),
+            Some("ask")
+        );
+        assert_eq!(post("fa-s1", "AskUserQuestion", json!({})).0, 204);
+
+        full_auto::set(true);
+        assert_eq!(post("fa-s1", "Bash", outside()).0, 204);
+        // GitHub and Linear posts go on, written down; a tool on no list is refused.
+        assert_eq!(
+            post(
+                "fa-s1",
+                "mcp__t3-code__create_issue",
+                json!({ "title": "x" })
+            )
+            .0,
+            204
+        );
+        assert!(
+            full_auto::passed()
+                .iter()
+                .any(|passed| passed.what.contains("GitHub or Linear"))
+        );
+        assert_eq!(
+            post("fa-s1", "mcp__t3-code__a_later_tool", json!({}))
+                .1
+                .as_deref(),
+            Some("deny")
+        );
+        assert_eq!(
+            post("fa-s1", "mcp__t3-code__t3_thread_send", json!({}))
+                .1
+                .as_deref(),
+            Some("deny")
+        );
+        // A force push stays refused.
+        assert_eq!(
+            post("fa-s1", "Bash", json!({ "command": "git push --force" }))
+                .1
+                .as_deref(),
+            Some("deny")
+        );
+        let (_, decision, reason) = post("fa-s1", "AskUserQuestion", json!({}));
+        assert_eq!(decision.as_deref(), Some("deny"));
+        assert!(reason.contains("decide yourself"), "{reason}");
+        // Held to a stricter mode: today's answers.
+        sink.chats.hold("fa-thread", Some(Held::Asks));
+        assert_eq!(post("fa-s1", "Bash", outside()).1.as_deref(), Some("ask"));
+        sink.chats.hold("fa-thread", None);
+        // Seen in asks by the app: today's answers, whatever the hook claims.
+        full_auto::set_chats([("fa-thread".to_string(), false)].into());
+        assert_eq!(post("fa-s1", "Bash", outside()).1.as_deref(), Some("ask"));
+        full_auto::set_chats([("fa-thread".to_string(), true)].into());
+        // Its line has a parent that asks: today's answer.
+        full_auto::set_lines([("fa-chat-node".to_string(), false)].into());
+        assert_eq!(post("fa-s1", "Bash", outside()).1.as_deref(), Some("ask"));
+        full_auto::set_lines([("fa-chat-node".to_string(), true)].into());
+        // A chat nobody bound is not one this app knows: today's answer.
+        let body = json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": outside(), "session_id": "fa-s9", "cwd": FA_PROJ, "permission_mode": "auto" });
+        let (status, body) = exchange(
+            server.port,
+            "POST",
+            &path,
+            &[(CHAT_HEADER, "fa-nobody")],
+            body.to_string().as_bytes(),
+        );
+        assert_eq!(decided(status, &body).1.as_deref(), Some("ask"));
+        full_auto::set(false);
+        assert_eq!(post("fa-s1", "Bash", outside()).1.as_deref(), Some("ask"));
+    }
+
+    /// No request any agent can make of the hooks server turns Full auto on: whatever it posts, the switch stays off.
+    #[test]
+    fn full_auto_no_hook_or_mcp_request_turns_it_on() {
+        let _switch = full_auto::TestSwitch::take();
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        let server = start(Arc::clone(&sink)).unwrap();
+        let tries = [
+            json!({ "hook_event_name": "PreToolUse", "tool_name": "full_auto_turn_on", "tool_input": {} }),
+            json!({ "hook_event_name": "ConfigChange", "fullAuto": true, "full_auto": true }),
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "full_auto_turn_on", "arguments": {} } }),
+            json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": { "command": "echo" }, "permission_mode": "fullAuto" }),
+        ];
+        for path in [
+            format!("/hook/claude/fa-x?t={}", server.token),
+            format!("/mcp?t={}", server.token),
+            server
+                .chat_guard_url()
+                .split_once(&format!(":{}", server.port))
+                .unwrap()
+                .1
+                .to_string(),
+            "/full-auto".to_string(),
+            format!("/full-auto?t={}", server.token),
+        ] {
+            for body in &tries {
+                let _ = exchange(server.port, "POST", &path, &[], body.to_string().as_bytes());
+                assert!(!full_auto::is_on(), "{path} {body}");
+            }
         }
     }
 }

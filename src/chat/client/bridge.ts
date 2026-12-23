@@ -9,6 +9,7 @@
  *   only, and Show on canvas goes to the terminal;
  * - the app's colours (Calm, Expressive) are laid over the client's own variables, live.
  */
+import { fullAutoLinesOf, fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { stateWords } from "@/agents/messages";
 import { setSplit, splitStore } from "@/lib/split";
 import { isWidthKey, panelWidthsToDrop, readWidth, splitKeyOf } from "./layout";
@@ -128,6 +129,8 @@ export function agentsMessage() {
           ? { card: { title: held.card.title, board: board.payload.title ?? "", column: board.payload.columns.find((column) => column.cardIds.includes(held.card.id))?.title ?? "" } }
           : {}),
         ...(payload.lastReport?.summary ? { report: { word: (words as Record<string, string>)[payload.lastReport.status] ?? "", summary: payload.lastReport.summary } } : {}),
+        // Full auto's quiet lines, from the app alone (`@/agents/fullAutoLines`): the page shows them where they happened.
+        ...(fullAutoLinesOf(nodeId).length > 0 ? { fullAuto: fullAutoLinesOf(nodeId).map(({ id, at, text }) => ({ id, at, text })) } : {}),
       },
     ];
   });
@@ -311,6 +314,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     agentActivityStore.subscribe(sendAgents),
     // Each sample changes its count; only a changed figure is told.
     agentRamStore.subscribe((state, before) => state.shown !== before.shown && sendAgents()),
+    fullAutoLinesStore.subscribe(sendAgents),
     themeStore.subscribe(() => requestAnimationFrame(() => tellClient(themeMessage()))),
     backendStore.subscribe((state, before) => state.native !== before.native && tellClient(browserMessage())),
   ];

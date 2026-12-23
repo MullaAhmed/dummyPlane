@@ -659,3 +659,68 @@ fn closing_a_tab_the_agent_did_not_open_is_the_persons_to_allow() {
         asks_you("An agent wants to close a browser tab it did not open.")
     );
 }
+
+/// Full auto: the agent's own browser goes on, written down; a profile of the user's, a tab it cannot place and a call it
+/// cannot read are refused, never asked; the browser off stays off.
+#[test]
+fn full_auto_lets_the_agents_own_browser_go_and_refuses_the_rest() {
+    let _kept = beside_engines();
+    switch_on();
+    let folder = Path::new("/work/proj");
+    let body = |tool: &str, input: Value, call: &str| {
+        json!({
+            "hook_event_name": "PreToolUse",
+            "tool_name": format!("{SERVER}{tool}"),
+            "tool_input": input,
+            "tool_use_id": call,
+        })
+    };
+    let site = body(
+        "preview_open",
+        json!({ "url": "https://example.com/a" }),
+        "toolu_fa1",
+    );
+    match hook_full_auto(Some("fa-browser"), Some(folder), &site, false) {
+        Judged::Passed(what) => assert!(what.contains("example.com"), "{what}"),
+        other => panic!("{other:?}"),
+    }
+    // What it let through is no yes kept for later: off again, the site is asked about.
+    assert!(hook(Some("fa-browser"), Some(folder), &site, false).is_some());
+    let profile = body(
+        "preview_open",
+        json!({ "url": "https://example.com", "profileId": "Work" }),
+        "toolu_fa2",
+    );
+    let refused = |judged: Judged| match judged {
+        Judged::Decide(said) => {
+            assert_eq!(said["hookSpecificOutput"]["permissionDecision"], "deny");
+            said["hookSpecificOutput"]["permissionDecisionReason"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        }
+        other => panic!("{other:?}"),
+    };
+    let reason = refused(hook_full_auto(
+        Some("fa-browser"),
+        Some(folder),
+        &profile,
+        false,
+    ));
+    assert!(reason.contains("never a profile of the user's"), "{reason}");
+    let odd = body("preview_act", json!({ "action": "teleport" }), "toolu_fa3");
+    refused(hook_full_auto(
+        Some("fa-browser"),
+        Some(folder),
+        &odd,
+        false,
+    ));
+    // A project where the browser is off.
+    let reason = refused(hook_full_auto(
+        Some("fa-browser"),
+        Some(Path::new("/work/elsewhere")),
+        &site,
+        false,
+    ));
+    assert!(reason.contains("browser is off"), "{reason}");
+}
