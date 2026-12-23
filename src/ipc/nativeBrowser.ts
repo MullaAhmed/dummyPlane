@@ -83,6 +83,8 @@ export const nativeHistory = (tabId: string, action: "back" | "forward" | "reloa
 export const nativePlace = (tabId: string, mode: ViewMode, rect?: DeviceRect) => call<void>("browser_native_place", { tabId, mode, rect });
 
 /** Give the page the keyboard (after a click into a live view). */
+/** The origin the guard judged the tab's last call on: an agent's act is tied to it. */
+export const nativeJudged = (tabId: string) => call<string | null>("browser_native_judged", { tabId });
 export const nativeFocus = (tabId: string) => call<void>("browser_native_focus", { tabId });
 
 /** The view's pixels as the screen has them (PrintWindow): 7-9 ms, exact. Raw bytes: width (u32 LE), height (u32 LE),

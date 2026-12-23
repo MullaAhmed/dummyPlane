@@ -7,6 +7,7 @@ import {
   nativeClose,
   nativeDialog,
   nativeHistory,
+  nativeJudged,
   nativeNavigate,
   nativeOpen,
   nativePlace,
@@ -177,6 +178,33 @@ class Blocked extends Error {
 }
 
 /** A ref whose element is gone, or has no place on the page. */
+/** The page is not the one the guard judged the call on: nothing was done on it. */
+class Changed extends Error {}
+
+/**
+ * The page the guard judged this call on, tied to its own document: its origin is read with the document's mark (set
+ * by the host before any of its scripts) in one step. Answers the mark, for the act to check in the same step as it
+ * acts (`still`, and the wrapped script of `evaluate`).
+ */
+async function approved(tabId: string): Promise<string> {
+  const origin = await nativeJudged(tabId);
+  if (!origin) throw new Changed();
+  const read = await cdp<RuntimeResult>(tabId, "Runtime.evaluate", { expression: "({o:location.origin,d:window.__dpDoc})", returnByValue: true });
+  const page = read?.result?.value as { o?: unknown; d?: unknown } | undefined;
+  if (!page || page.o !== origin || typeof page.d !== "string" || page.d === "") throw new Changed();
+  return page.d;
+}
+
+/** The document is still the one judged: else nothing is done. */
+async function still(tabId: string, mark: string): Promise<void> {
+  const read = await cdp<RuntimeResult>(tabId, "Runtime.evaluate", { expression: `window.__dpDoc===${JSON.stringify(mark)}`, returnByValue: true });
+  if (read?.result?.value !== true) throw new Changed();
+}
+
+/** An agent's script, run only in the document judged: the check and the script are one step of the page's. */
+export const tiedScript = (mark: string, expression: string) =>
+  `(()=>{if(window.__dpDoc!==${JSON.stringify(mark)})throw new Error("dummyPlane: the page changed since it was judged");return (0,eval)(${JSON.stringify(expression)})})()`;
+
 class Problem extends Error {
   constructor(readonly kind: "gone" | "hidden") {
     super(kind);
@@ -433,7 +461,8 @@ export async function browserTool(nodeId: string, name: string, args: Record<str
         return await resize(nodeId, args);
     }
   } catch (error) {
-    if (error instanceof Blocked) return blockedAnswer(textArg(args.tabId)?.trim() ?? "", error);
+    if (error instanceof Blocked) return blockedAnswer(textArg(args.tabId) ?? "", error);
+    if (error instanceof Changed) return refused(t().changed);
     return refused(t().failed(errorText(error)));
   }
 }
@@ -539,6 +568,7 @@ async function snapshot(nodeId: string, args: Record<string, unknown>): Promise<
   const state = await drive(tab);
   const blocked = dialogOpen(state);
   if (blocked) return blocked;
+  const mark = await approved(tab.tabId);
   const top = await cdp<{ nodes?: AxNode[] }>(tab.tabId, "Accessibility.getFullAXTree");
   if (!top?.nodes?.length) return said(`${m.snapshotHead(tab.url, tab.title)}\n${m.snapshotEmpty}`);
   const frames: FrameTree[] = [];
@@ -555,6 +585,8 @@ async function snapshot(nodeId: string, args: Record<string, unknown>): Promise<
       soft(error);
     }
   }
+  // What was read is of the judged document only: a page that changed meanwhile gives nothing.
+  await still(tab.tabId, mark);
   const out = renderSnapshot(top.nodes, frames);
   state.refs = out.refs;
   return said(`${m.snapshotHead(tab.url, tab.title)}\n${out.text}`);
@@ -571,7 +603,8 @@ async function evaluate(nodeId: string, args: Record<string, unknown>): Promise<
   const state = await drive(own.tab);
   const blocked = dialogOpen(state);
   if (blocked) return blocked;
-  const result = await cdp<RuntimeResult>(own.tab.tabId, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, undefined, pace.evaluate);
+  const mark = await approved(own.tab.tabId);
+  const result = await cdp<RuntimeResult>(own.tab.tabId, "Runtime.evaluate", { expression: tiedScript(mark, expression), returnByValue: true, awaitPromise: true }, undefined, pace.evaluate);
   if (result?.exceptionDetails) return refused(m.evalFailed(exceptionText(result.exceptionDetails)));
   return withDialog(own.tab.tabId, valueText(result?.result));
 }
@@ -606,12 +639,16 @@ async function waitFor(nodeId: string, args: Record<string, unknown>): Promise<B
     text ? `(document.body && document.body.innerText.includes(${JSON.stringify(text)}))` : "",
     selector ? `!!document.querySelector(${JSON.stringify(selector)})` : "",
   ].filter(Boolean);
-  const expression = checks.length > 0 ? checks.join(" && ") : `document.readyState === "complete"`;
+  const mark = await approved(own.tab.tabId);
+  const expression = `(window.__dpDoc===${JSON.stringify(mark)}||(()=>{throw new Error("dp-page-changed")})())&&(${checks.length > 0 ? checks.join(" && ") : `document.readyState === "complete"`})`;
   const what = [text ? `text "${text}"` : "", selector ? `selector ${selector}` : ""].filter(Boolean).join(" and ");
   const started = Date.now();
   for (;;) {
     const result = await cdp<RuntimeResult>(own.tab.tabId, "Runtime.evaluate", { expression, returnByValue: true });
-    if (result?.exceptionDetails) return refused(m.evalSelector(exceptionText(result.exceptionDetails)));
+    if (result?.exceptionDetails) {
+      if (exceptionText(result.exceptionDetails).includes("dp-page-changed")) throw new Changed();
+      return refused(m.evalSelector(exceptionText(result.exceptionDetails)));
+    }
     const took = Date.now() - started;
     if (result?.result?.value === true) return said(checks.length > 0 ? m.waitedFor(what, took) : m.waitedLoad(took));
     if (took >= timeout) return refused(m.waitTimeout(what || "the page to load", took));
@@ -628,7 +665,9 @@ async function screenshot(nodeId: string, args: Record<string, unknown>): Promis
   try {
     const blocked = dialogOpen(state);
     if (blocked) return blocked;
+    const mark = await approved(tab.tabId);
     const shot = await cdp<{ data?: string }>(tab.tabId, "Page.captureScreenshot", { format: "png" });
+    await still(tab.tabId, mark);
     if (!shot?.data) return refused(t().failed("no picture"));
     return {
       content: [
@@ -820,6 +859,7 @@ async function act(nodeId: string, args: Record<string, unknown>): Promise<Brows
   } else if ((x === undefined) !== (y === undefined)) return refused(m.needTarget(action));
   const label = target?.label ?? (x !== undefined && y !== undefined ? `${x},${y}` : "");
   const named = target ? `${refName} ${target.label}` : label;
+  const mark = await approved(tabId);
 
   try {
     // Where the pointer goes: the ref's middle on the top page, or the spot given.
@@ -832,6 +872,7 @@ async function act(nodeId: string, args: Record<string, unknown>): Promise<Brows
       case "hover": {
         const at = await pointer();
         if (!at) return refused(m.needTarget(action));
+        await still(tabId, mark);
         await mouse(tabId, { type: "mouseMoved", x: at.x, y: at.y });
         if (action === "hover") return withDialog(tabId, m.did.hover(named, at.x, at.y));
         await mouse(tabId, { type: "mousePressed", x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
@@ -842,6 +883,7 @@ async function act(nodeId: string, args: Record<string, unknown>): Promise<Brows
         const text = textArg(args.text);
         if (text === undefined || text === "") return refused(m.needText("type"));
         if (target) await focus(tabId, state, target);
+        await still(tabId, mark);
         await cdp(tabId, "Input.insertText", { text }, target?.session, pace.input);
         return withDialog(tabId, m.did.type(named, [...text].length));
       }
@@ -851,6 +893,7 @@ async function act(nodeId: string, args: Record<string, unknown>): Promise<Brows
         const press = parseKey(spec);
         if (!press) return refused(m.badKey(spec));
         if (target) await focus(tabId, state, target);
+        await still(tabId, mark);
         await pressKey(tabId, press, target?.session);
         return afterInput(tabId, m.did.press(spec.trim(), named));
       }
@@ -861,6 +904,7 @@ async function act(nodeId: string, args: Record<string, unknown>): Promise<Brows
           const metrics = await cdp<{ cssVisualViewport?: { clientWidth?: number; clientHeight?: number } }>(tabId, "Page.getLayoutMetrics");
           at = { x: Math.round((metrics?.cssVisualViewport?.clientWidth ?? 200) / 2), y: Math.round((metrics?.cssVisualViewport?.clientHeight ?? 200) / 2) };
         }
+        await still(tabId, mark);
         await mouse(tabId, { type: "mouseWheel", x: at.x, y: at.y, deltaX: 0, deltaY });
         return withDialog(tabId, m.did.scroll(deltaY, named));
       }
@@ -875,6 +919,7 @@ async function act(nodeId: string, args: Record<string, unknown>): Promise<Brows
         });
         const objectId = node?.object?.objectId;
         if (!objectId) throw new Problem("gone");
+        await still(tabId, mark);
         const done = await cdp<{ result?: { value?: { ok?: boolean; chosen?: string; notSelect?: boolean; options?: string[] } } }>(
           tabId,
           "Runtime.callFunctionOn",

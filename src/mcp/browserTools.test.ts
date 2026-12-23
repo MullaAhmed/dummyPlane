@@ -6,7 +6,7 @@ import type { NativeBrowserEvent, NativeCdpEvent, NativeTab } from "@/ipc/native
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
-import { pace, parseKey, resetBrowserTools } from "./browserTools";
+import { pace, parseKey, resetBrowserTools, tiedScript } from "./browserTools";
 import { renderSnapshot, type AxNode } from "./browserSnapshot";
 import { answer } from "./router";
 
@@ -32,6 +32,7 @@ const nb = vi.hoisted(() => ({
   nativeDialog: vi.fn(),
   nativeNavigate: vi.fn(),
   nativeHistory: vi.fn(),
+  nativeJudged: vi.fn(),
   nativeClose: vi.fn(),
   nativeBrowserAvailable: vi.fn(),
 }));
@@ -81,6 +82,15 @@ const FRAME: AxNode[] = [
 ];
 const quad = (x: number, y: number, w: number, h: number) => [x, y, x + w, y, x + w, y + h, x, y + h];
 
+/** The page's document as the host marks it, and the origin the guard judged the call on. */
+const doc = { origin: "https://example.com", mark: "m1", judged: "https://example.com" as string | null };
+/** The tool's reads of the document's mark: answered from `doc`, and not counted among the page's calls. */
+const markRead = ({ method, params }: CdpCall): { result: { value: unknown } } | undefined => {
+  if (method !== "Runtime.evaluate") return undefined;
+  if (params.expression === "({o:location.origin,d:window.__dpDoc})") return { result: { value: { o: doc.origin, d: doc.mark } } };
+  if (String(params.expression).startsWith("window.__dpDoc===")) return { result: { value: params.expression === `window.__dpDoc===${JSON.stringify(doc.mark)}` } };
+  return undefined;
+};
 const page = (call: CdpCall): unknown => {
   const { method, session, params } = call;
   if (method === "Accessibility.getFullAXTree") return { nodes: session === "fr1" ? FRAME : TOP };
@@ -120,8 +130,12 @@ beforeEach(() => {
   for (const fn of Object.values(nb)) fn.mockReset();
   nb.nativeBrowserAvailable.mockImplementation(async () => ({ available }));
   nb.nativeTabs.mockImplementation(async (threadId: string) => tabsOf.filter((x) => x.threadId === threadId));
+  Object.assign(doc, { origin: "https://example.com", mark: "m1", judged: "https://example.com" });
+  nb.nativeJudged.mockImplementation(async () => doc.judged);
   nb.nativeCdp.mockImplementation(async (tabId: string, method: string, params: object = {}, session?: string) => {
     const c = { tabId, method, params: params as Record<string, unknown>, session };
+    const mark = markRead(c);
+    if (mark) return mark;
     cdpCalls.push(c);
     return cdpImpl(c);
   });
@@ -352,6 +366,55 @@ describe("a page dialog", () => {
   });
 });
 
+describe("an act is tied to the page its guard judged", () => {
+  it("does nothing on a page that moved to another site, or that no guard judged", async () => {
+    await snapshotText();
+    cdpCalls.length = 0;
+    doc.origin = "https://mail.example";
+    for (const [tool, args] of [
+      ["browser_evaluate", { tabId: "tab1", expression: "document.cookie" }],
+      ["browser_act", { tabId: "tab1", ref: "e2", action: "click" }],
+      ["browser_snapshot", { tabId: "tab1" }],
+      ["browser_screenshot", { tabId: "tab1" }],
+      ["browser_wait_for", { tabId: "tab1", text: "x", timeoutMs: 10 }],
+    ] as const) {
+      const done = await call("ada", tool, args);
+      expect(done.refused, tool).toBe(true);
+      expect(done.text, tool).toMatch(/not the one its guard judged/);
+    }
+    doc.origin = "https://example.com";
+    doc.judged = null;
+    expect((await call("ada", "browser_evaluate", { tabId: "tab1", expression: "1" })).text).toMatch(/never judged/);
+    expect(calls("Runtime.evaluate")).toHaveLength(0);
+    expect(calls("Input.dispatchMouseEvent")).toHaveLength(0);
+  });
+
+  it("stops an act whose document changed after the tool began, before it acts", async () => {
+    await snapshotText();
+    cdpCalls.length = 0;
+    // The document is replaced once the box was read, just before the click.
+    cdpImpl = (c) => {
+      if (c.method === "DOM.getBoxModel") doc.mark = "m2";
+      return page(c);
+    };
+    const done = await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
+    expect(done.refused).toBe(true);
+    expect(calls("Input.dispatchMouseEvent")).toHaveLength(0);
+  });
+
+  it("runs an agent's script only in the judged document: the check is part of the script", () => {
+    const script = tiedScript("m1", "document.title");
+    expect(script).toContain('window.__dpDoc!=="m1"');
+    expect(script).toContain('(0,eval)("document.title")');
+  });
+
+  it("reads a tab id exactly as written: a spaced one is no tab", async () => {
+    const done = await call("ada", "browser_snapshot", { tabId: " tab1 " });
+    expect(done.refused).toBe(true);
+    expect(calls("Accessibility.getFullAXTree")).toHaveLength(0);
+  });
+});
+
 describe("uploads and downloads", () => {
   it("says plainly that a click opened a file chooser, once, and uploads nothing", async () => {
     await snapshotText();
@@ -442,7 +505,7 @@ describe("the other tools", () => {
   it("evaluates by value, awaiting promises, and tells a script's error", async () => {
     cdpImpl = () => ({ result: { type: "string", value: "Example" } });
     expect((await call("ada", "browser_evaluate", { tabId: "tab1", expression: "document.title" })).text).toBe("Example");
-    expect(calls("Runtime.evaluate")[0].params).toEqual({ expression: "document.title", returnByValue: true, awaitPromise: true });
+    expect(calls("Runtime.evaluate")[0].params).toEqual({ expression: tiedScript("m1", "document.title"), returnByValue: true, awaitPromise: true });
     cdpImpl = () => ({ result: { type: "object" }, exceptionDetails: { exception: { description: "ReferenceError: x is not defined" } } });
     const bad = await call("ada", "browser_evaluate", { tabId: "tab1", expression: "x" });
     expect(bad.refused).toBe(true);
@@ -455,7 +518,8 @@ describe("the other tools", () => {
     const found = await call("ada", "browser_wait_for", { tabId: "tab1", text: "Done", selector: "#ok", timeoutMs: 2_000 });
     expect(found.refused).toBe(false);
     expect(found.text).toMatch(/^Found text "Done" and selector #ok after \d+ ms\.$/);
-    expect(calls("Runtime.evaluate")[0].params.expression).toBe('(document.body && document.body.innerText.includes("Done")) && !!document.querySelector("#ok")');
+    expect(calls("Runtime.evaluate")[0].params.expression).toContain('(document.body && document.body.innerText.includes("Done")) && !!document.querySelector("#ok")');
+    expect(calls("Runtime.evaluate")[0].params.expression).toContain('window.__dpDoc==="m1"');
     cdpImpl = () => ({ result: { value: false } });
     const late = await call("ada", "browser_wait_for", { tabId: "tab1", text: "Never", timeoutMs: 40 });
     expect(late.refused).toBe(true);
