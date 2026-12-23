@@ -12,6 +12,8 @@ interface Props extends Omit<ChatBodyProps, "roomy"> {
   rootRef?: RefObject<HTMLDivElement | null>;
   /** Its entrance on the canvas, after this many milliseconds; null for none. */
   enterDelay?: number | null;
+  /** Its conversation is drawn anew each time this changes (`./redraw.ts`): header, foot and the card itself stay. */
+  drawKey?: number;
   children?: ReactNode;
 }
 
@@ -43,7 +45,7 @@ function holdSize(card: HTMLElement): () => void {
  * them. Not on a terminal's ground, which is dark in every palette: a chat's words are the interface's, and Calm's dark
  * green ones would be lost on it.
  */
-export function ChatCard({ nodeId, header, foot, selected = false, rootRef, enterDelay = null, children, ...body }: Props) {
+export function ChatCard({ nodeId, header, foot, selected = false, rootRef, enterDelay = null, drawKey = 0, children, ...body }: Props) {
   const { approvals, questions, secrets } = body.shown;
   const own = useRef<HTMLDivElement>(null);
   const root = rootRef ?? own;
@@ -59,7 +61,7 @@ export function ChatCard({ nodeId, header, foot, selected = false, rootRef, ente
     >
       {header}
       <div data-chat-body="" className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-dp-surface" style={NO_ZOOM}>
-        <ChatBody {...body} />
+        <ChatBody key={drawKey} {...body} />
       </div>
       {foot}
       {children}

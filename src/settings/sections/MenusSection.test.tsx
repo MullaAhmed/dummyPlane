@@ -75,7 +75,7 @@ describe("Settings > Menus", () => {
     expect([...host.querySelectorAll("[data-menu-pick]")].map((b) => b.textContent)).toEqual(["Canvas ring", "Terminal ring", "Group ring", "Fleet ring", "Selection ring", "Terminal ⋯ menu", "Fleet ⋯ menu", "Group menu", "Add to canvas ＋ menu", "Gear menu"]);
     // Neither group is "Menus" again under the section's own name, and no row is a bare "Canvas" or "Fleet" (NAV-05).
     expect([...host.querySelectorAll("nav h4")].map((h) => h.textContent)).toEqual(["Rings", "Lists"]);
-    expect(names()).toEqual(["terminal.review", "terminal.minimize", "terminal.duplicate", "terminal.note", "terminal.copyLink", "terminal.copyDummyPlaneLink", "terminal.leaveGroup", "terminal.restart", "terminal.continueAsChat", "terminal.terminalView", "terminal.terminalViewRemote", "router.follow", "terminal.model", "terminal.stop"]);
+    expect(names()).toEqual(["terminal.review", "terminal.minimize", "terminal.duplicate", "terminal.note", "terminal.copyLink", "terminal.copyDummyPlaneLink", "terminal.leaveGroup", "terminal.restart", "terminal.continueAsChat", "terminal.terminalView", "terminal.terminalViewRemote", "chat.redraw", "router.follow", "terminal.model", "terminal.stop"]);
     expect(row("terminal.review").textContent).toContain("Review changes");
   });
 

@@ -9,6 +9,8 @@ import { openChatView } from "@/chat/chatViewStore";
 import { chatWord } from "@/chat/chatWord";
 import { useHasKeyboard, useSeen } from "@/chat/useSeen";
 import { chatMessages } from "@/chat/messages";
+import { watchNear } from "@/chat/nearCheck";
+import { useRedraws } from "@/chat/redraw";
 import { useChatActions, useChatShown } from "@/chat/useChatShown";
 import { openChat } from "@/engine/chatSession";
 import { useMessages } from "@/i18n";
@@ -54,12 +56,18 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
 
   useSeen(payload.engine?.threadId, useHasKeyboard(rootRef));
 
+  // Looked at a second after it comes near, and put right if its conversation does not show (`@/chat/nearCheck`). Not
+  // while minimized: its card has no room for a conversation.
+  const minimized = payload.minimized === true;
+  useEffect(() => (rootRef.current && !minimized ? watchNear(nodeId, rootRef.current) : undefined), [nodeId, minimized]);
+  const drawKey = useRedraws(nodeId);
+
   const header = <ChatHeader nodeId={nodeId} payload={payload} />;
   // Its word, not its process status: a chat also starts, reconnects, and can be deleted (`chatWord`).
   const word = chatWord(shown);
   const foot = <ChatFoot nodeId={nodeId} payload={payload} label={word.label} tone={word.tone} />;
   return (
-    <ChatCard nodeId={nodeId} header={header} foot={foot} shown={shown} actions={actions} selected={selected} enterDelay={entering} rootRef={rootRef} scrollRef={scrollRef}>
+    <ChatCard nodeId={nodeId} header={header} foot={foot} shown={shown} actions={actions} selected={selected} enterDelay={entering} rootRef={rootRef} scrollRef={scrollRef} drawKey={drawKey}>
       <ArrivalFlash nodeId={nodeId} />
       {/* Going to its terminal view: under its header, over its conversation, which stays as it is meanwhile. */}
       <SwitchCard nodeId={nodeId} place="top-12" />
