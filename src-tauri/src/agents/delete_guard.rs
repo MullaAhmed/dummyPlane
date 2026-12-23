@@ -281,6 +281,21 @@ pub fn pre_tool_use_of_chat(json: &Value, url: &str) -> Option<Value> {
     guarded(json, || decide_for(json, url, true, cfg!(windows)))
 }
 
+/// What makes a link, in any shell: a command that also deletes outside its folder is refused under Full auto, as the
+/// tree is checked before the command runs.
+const MAKES_LINKS: [&str; 8] = [
+    "mklink",
+    "ln -s",
+    "ln -fs",
+    "ln -sf",
+    "junction",
+    "symboliclink",
+    "new-item -itemtype sym",
+    "createsymboliclink",
+];
+
+const MAKES_LINKS_REFUSED: &str = "In dummyPlane, this command was stopped: it makes a link and deletes a folder outside your folder at once, and Full auto checks a tree's links before the command runs. Do not retry it as it is: make the link and delete in separate commands.";
+
 /// The same where Full auto applies (`full_auto`), for a terminal's call or a chat's (`chat`): what would ask is refused as
 /// where nobody can answer, but for a recursive delete outside the agent's folder, which goes on once no link takes it
 /// elsewhere (`full_auto::tree`). The root of a drive, the home folder and a drive-relative path stay refused first.
@@ -311,6 +326,16 @@ fn pre_tool_use_full_auto_with(
     }
     if passed.is_empty() {
         return Judged::Go;
+    }
+    // A link made by the same command is not there yet when the tree is checked.
+    let text: String = COMMAND_FIELDS
+        .iter()
+        .filter_map(|field| command_of(&json["tool_input"], field, Shell::Bash))
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase();
+    if MAKES_LINKS.iter().any(|word| text.contains(word)) {
+        return Judged::Decide(full_auto::deny(MAKES_LINKS_REFUSED));
     }
     for (path, glob) in &passed {
         let shown = show(path, *glob);

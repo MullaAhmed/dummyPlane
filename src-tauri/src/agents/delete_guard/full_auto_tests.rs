@@ -208,3 +208,17 @@ fn off_nothing_changes() {
     let said = pre_tool_use(&json, &url()).unwrap();
     assert_eq!(said["hookSpecificOutput"]["permissionDecision"], "deny");
 }
+
+#[test]
+fn a_command_that_makes_a_link_and_deletes_outside_is_refused() {
+    for command in [
+        "cmd /c mklink /J D:\\old\\x C:\\Users && rm -rf D:/old",
+        "ln -s ~ D:/old/x; rm -rf D:/old",
+        "New-Item -ItemType Junction -Path D:/old/x -Target C:/Users; rm -rf D:/old",
+    ] {
+        let reason = refused(full(command));
+        assert!(reason.contains("separate commands"), "{command}: {reason}");
+    }
+    // Making a link inside its own folder alone is not the guard's.
+    assert_eq!(full("ln -s src lib"), Judged::Go);
+}
