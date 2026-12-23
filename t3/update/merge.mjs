@@ -4,6 +4,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { applyEdits, editsThatNoLongerFit } from "../edits.mjs";
 
 const IDENTITY = { GIT_AUTHOR_NAME: "t3-update", GIT_AUTHOR_EMAIL: "t3-update@example.invalid", GIT_COMMITTER_NAME: "t3-update", GIT_COMMITTER_EMAIL: "t3-update@example.invalid" };
 
@@ -61,6 +62,34 @@ export function reapplyPatch(repo, oldCommit, newCommit, patchText) {
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+/** The text of a path at a commit, or null when it has none. */
+function textAt(repo, commit, file) {
+  const r = gitIn(repo)(["cat-file", "-p", `${commit}:${file}`]);
+  return r.code === 0 ? r.out : null;
+}
+
+/**
+ * Re-applies one patch kept as edits (t3/manifest.json `patches`: `[find, replace]` pairs, as the build applies them,
+ * t3/edits.mjs) on the file of `newCommit`. Never drops an edit: "unchanged" (the file did not change), "clean" (every
+ * edit fits the new file: `blob` is its new upstream blob), "conflict" (`misfits`: each edit whose find is gone or there
+ * twice, with its index and text), "broken" (they did not fit their own base either), "gone" (no such file now).
+ */
+export function reapplyEdits(repo, oldCommit, newCommit, file, edits) {
+  const before = blobAt(repo, oldCommit, file);
+  const now = blobAt(repo, newCommit, file);
+  if (!now) return { state: "gone", files: [file], conflicts: [file], misfits: [] };
+  if (before === now) return { state: "unchanged", files: [file], conflicts: [], blob: now };
+  const old = before ? textAt(repo, oldCommit, file) : null;
+  if (old === null || !applyEdits(old, edits).ok) {
+    return { state: "broken", files: [file], conflicts: [file], misfits: editsThatNoLongerFit(old ?? "", edits), message: `does not apply to its own base ${oldCommit.slice(0, 8)}` };
+  }
+  const text = textAt(repo, newCommit, file);
+  const misfits = editsThatNoLongerFit(text, edits);
+  // Each fits alone; together too (a later find may stand in an earlier replacement).
+  if (misfits.length === 0 && !applyEdits(text, edits).ok) misfits.push({ ...applyEdits(text, edits), together: true });
+  return misfits.length === 0 ? { state: "clean", files: [file], conflicts: [], blob: now } : { state: "conflict", files: [file], conflicts: [file], misfits };
 }
 
 /**

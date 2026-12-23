@@ -27,7 +27,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { patchJsonText } from "./update/json.mjs";
-import { blobAt, patchFiles, reapplyPatch, reviewOverrides } from "./update/merge.mjs";
+import { blobAt, patchFiles, reapplyEdits, reapplyPatch, reviewOverrides } from "./update/merge.mjs";
 import { diffProtocol, readProtocol, suggestClass } from "./update/protocol.mjs";
 import {
   archiveNameAt,
@@ -353,6 +353,21 @@ const patches = await timed("Patches", () => {
   let changedManifest = false;
   const written = [];
   for (const [key, rec] of Object.entries(manifest.patches ?? {})) {
+    // A patch kept as edits (the build's own form, t3/edits.mjs): each edit checked on the new file, none dropped.
+    if (Array.isArray(rec.edits)) {
+      const r = reapplyEdits(repo, oldCommit, newCommit, key, rec.edits);
+      out.push({ name: key, ...r });
+      if ((r.state === "clean" || r.state === "unchanged") && r.blob && r.blob !== rec.upstreamBlob) {
+        rec.upstreamBlob = r.blob;
+        changedManifest = true;
+      } else if (r.state === "gone") {
+        needs.push(`Patch \`${key}\`: its upstream file is gone in ${TAG}. Find what replaced it and move its edits, or drop the patch.`);
+      } else if (r.state === "conflict" || r.state === "broken") {
+        const which = r.misfits.map((m) => `#${m.index ?? "?"} ${m.together ? "(fits alone, not after the edits before it)" : m.twice ? "(there twice)" : "(gone)"}: \`${String(m.find).split("\n")[0].slice(0, 70)}\``).join("; ");
+        needs.push(`Patch \`${key}\` ${r.state === "broken" ? "does not fit its own base" : "no longer fits"}: ${which}. Rewrite those finds against ${TAG} in \`t3/manifest.json\`, then set its \`upstreamBlob\` to \`${blobAt(repo, newCommit, key) ?? "?"}\`.`);
+      }
+      continue;
+    }
     const name = rec.patch ?? key;
     const file = path.join(W, "t3", "patches", name);
     if (!fs.existsSync(file)) {

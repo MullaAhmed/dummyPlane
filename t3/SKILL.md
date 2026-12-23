@@ -34,8 +34,9 @@ work is to run it, read the report, and bring the person the decisions that are 
 4. **What you may do yourself on the update branch**, one commit each, then run the checks that cover it again:
    - an override whose upstream file changed: read the upstream diff in the report, carry what matters into
      `src/t3-overrides/<path>`, and set that override's `upstreamBlob` in `t3/manifest.json` to the new blob;
-   - a patch that conflicts: resolve it from the merged text in `t3/.cache/update/conflicts/`, rewrite
-     `t3/patches/<name>`, set its `upstreamBlob`;
+   - a patch whose edits no longer fit (the report lists each by its number and its find): read the new upstream
+     file, rewrite those finds (and their replacements) in `t3/manifest.json` `patches`, keep the others as they are,
+     set its `upstreamBlob`, and build (`node t3/build.mjs`): the build refuses a find that is not there exactly once;
    - a check that failed because of the new version (a test that pins a 0.1.x behaviour): fix our code, never
      weaken a safety test (delete guard, never full access, the setup approval, Library holds, held `import:*` threads).
 5. **What only the person decides**: the class of each new message tag (`pass`, `gate` with its rule in

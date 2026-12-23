@@ -59,10 +59,12 @@ export function writeReport(r) {
   push("## What to review", "");
   push(list(r.review, "nothing beyond the diff"), "");
 
-  push("## Patches (3-way merge)", "");
+  push("## Patches (edits re-applied; a patch file by a 3-way merge)", "");
   if (!r.patches.length) push("- none in `manifest.json` `patches`", "");
   for (const p of r.patches) {
     push(`- ${code(p.name)} (${p.files.join(", ")}): **${p.state}**${p.conflicts?.length ? `, conflicts in ${p.conflicts.join(", ")}` : ""}${p.message ? `: ${inert(p.message).split("\n")[0]}` : ""}`);
+    // An edit that no longer fits, each by its place in the patch and its find's first line.
+    for (const m of p.misfits ?? []) push(`  - edit #${m.index ?? "?"} ${m.together ? "fits alone, not after the edits before it" : m.twice ? "is there twice" : "is gone"}: ${code(inert(String(m.find).split("\n")[0].slice(0, 80)))}`);
   }
   if (r.patches.length) push("");
   for (const p of r.patches.filter((x) => x.conflicted)) push(`<details><summary>${p.name}: the merge with its conflict markers</summary>`, "", "```diff", p.conflicted.replace(/```/g, "'''"), "```", "</details>", "");
