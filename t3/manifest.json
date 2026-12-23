@@ -4109,11 +4109,19 @@
     },
     "apps/web/src/components/chat/TimelineUserMessageRow.tsx": {
       "upstreamBlob": "271e84671c9a300975af65a7fb211d2d9f26c31d",
-      "why": "a message an agent sent shows which agent (or dummyPlane) and what it is, in the app's words (\"Joker · reported: done\", as src/chat/SenderRow.tsx), its words without dummyPlane's opening (src/engine/together/sender.ts); folded to its first line as T3 folds an agent's message; the engine keeps createdBy \"user\" for the app's sends, so creationSource \"mcp\" (never the client's, the gate holds it to \"web\") marks them",
+      "why": "who sent a message is read as the app's own feed reads it (src/engine/together/sender.ts, through t3/bridge.ts who()): another agent's shows which agent and what it is (\"Joker · reported: done\"), folded to its first line as T3 folds an agent's message, its words without dummyPlane's opening; the engine keeps createdBy \"user\" for the app's sends, so creationSource \"mcp\" (never the client's, the gate holds it to \"web\") marks them; a conversation imported from a saved session (creationSource \"server\") asks the app what it handed (src/engine/together/handed.ts); dummyPlane's note after a turn it stopped stands above as its own line; a CLI's paste wrapper (<pasted_content>) is not shown",
       "edits": [
         [
+          "import { memo, use, useState, type ReactNode } from \"react\";",
+          "import { memo, use, useState, useSyncExternalStore, type ReactNode } from \"react\";"
+        ],
+        [
+          "  Redo2Icon,",
+          "  Redo2Icon,\n  InfoIcon,"
+        ],
+        [
           "  const folded = userMessage.attribution === \"agent\";",
-          "  // The engine stores what dummyPlane sends as an agent as the person's (its session is the owner's), from \"mcp\": the client sends only from \"web\" (the gate).\n  const folded = userMessage.attribution === \"agent\" || (userMessage.attribution === null && row.message.creationSource === \"mcp\");\n  const dpSender = folded ? (window as { __dpBridge?: { senderOf?: (text: string) => { from: string; name?: string; label: string; text: string } | null } }).__dpBridge?.senderOf?.(row.message.text) : null;"
+          "  // dummyPlane: who sent it, as the app reads it (src/engine/together/sender.ts through t3/bridge.ts); null outside dummyPlane.\n  const dpBridge = (window as { __dpBridge?: DpBridge }).__dpBridge;\n  useSyncExternalStore(dpBridge?.subscribe ?? dpNoSubscribe, dpBridge?.version ?? dpNoVersion);\n  const dpWho = dpBridge?.who?.(row.message) ?? null;\n  const dpSender = dpWho?.sender ?? null;\n  const folded = userMessage.attribution === \"agent\" || dpSender !== null;"
         ],
         [
           "  const senderTitle = senderShell?.title.trim() || row.message.linkedSender?.title.trim();",
@@ -4121,7 +4129,15 @@
         ],
         [
           "  const resolvedContext = resolveUserMessageContext({ ...row.message, text: userMessage.text });",
-          "  const resolvedContext = resolveUserMessageContext({ ...row.message, text: dpSender?.text ?? userMessage.text });"
+          "  const resolvedContext = resolveUserMessageContext({ ...row.message, text: dpSender ? dpSender.text : dpWho && dpWho.text !== row.message.text ? dpWho.text : userMessage.text });"
+        ],
+        [
+          "      {userMessage.attribution === \"t3code\" ? (",
+          "      {dpWho?.note ? (\n        <div className=\"w-full\" data-dp-note=\"\">\n          <TimelineSystemDivider icon={InfoIcon} label=\"dummyPlane\" detail={dpWho.note} wrapDetail />\n        </div>\n      ) : null}\n      {userMessage.attribution === \"t3code\" ? ("
+        ],
+        [
+          "const ACTIONS_REVEAL_CLASS_NAME =",
+          "type DpBridge = {\n  who?: (message: unknown) => { sender: { from: string; name?: string; label: string; text: string } | null; note: string | null; text: string };\n  subscribe: (listener: () => void) => () => unknown;\n  version: () => number;\n};\nconst dpNoSubscribe = () => () => undefined;\nconst dpNoVersion = () => 0;\n\nconst ACTIONS_REVEAL_CLASS_NAME ="
         ]
       ]
     },

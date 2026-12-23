@@ -58,7 +58,7 @@ export function ChatCard({ nodeId, header, foot, selected = false, rootRef, ente
       style={enterDelay === null ? frame : { ...frame, animationDelay: `${enterDelay}ms` }}
     >
       {header}
-      <div data-chat-body="" className="relative flex min-h-0 flex-1 flex-col bg-dp-surface" style={NO_ZOOM}>
+      <div data-chat-body="" className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-dp-surface" style={NO_ZOOM}>
         <ChatBody {...body} />
       </div>
       {foot}

@@ -1,42 +1,91 @@
 /**
- * Who a message of a chat came from. The engine keeps with each message where it was sent from
- * (`creationSource`, `../reducer.ts`), and dummyPlane alone sends as an agent: only such a message is read here, so the same words typed by
- * the person stay theirs. Its opening was written by dummyPlane too: what an agent says comes after it, and an opening
- * quoted further down is part of what it says.
+ * Who a message of a chat came from: the person, another agent, or dummyPlane itself. One reading for the canvas card's
+ * feed and for T3's own Chat view (`t3/bridge.ts`, built from this file).
+ *
+ * Words alone never decide it: anyone can type "[dummyPlane] Message from ...". What decides is a mark only dummyPlane
+ * writes. Live, the engine keeps where each message was sent from (`creationSource`, `../reducer.ts`): "mcp" for the
+ * app's lines alone (`by`), the T3 page being held to "web" by the gate. Read back from a saved session the engine knows
+ * nothing of it (`origin` "unknown"), and the app's own marks of what it handed answer (`./handed.ts`). A message with
+ * neither mark that opens as the app's lines do is said to be "claimed": it says it is from an agent, nobody checked.
+ *
+ * Only then are the words read: who, and what, from dummyPlane's opening; what an agent says comes after it, and an
+ * opening quoted further down is part of what it says.
  */
 import type { FeedRow } from "../feed";
 import type { ChatMessage } from "../reducer";
+import { handedAs, unwrapPasted, type Handed } from "./handed";
 
 export type Sender =
   /** Another agent: a message (`message`), the task it opened this one with (`task`), or its report (`report`). */
   | { from: "agent"; what: "message" | "task"; name: string; text: string }
   | { from: "agent"; what: "report"; name: string; status: string; text: string }
   /** dummyPlane itself: a notice, a reminder. */
-  | { from: "app"; text: string };
+  | { from: "app"; text: string }
+  /** No mark says who wrote it, but it opens as dummyPlane's lines do: "says it is from `name`" (none: from dummyPlane). */
+  | { from: "claimed"; name: string | null; text: string };
+
+/** Who sent a message, and what to show of it. */
+export interface Who {
+  /** Null for the person's own words. */
+  sender: Sender | null;
+  /** dummyPlane's note before the message after a turn it stopped itself (`owedNote`): its notice, never the sender's words. */
+  note: string | null;
+  /** The person's words to show: without a CLI's paste wrappers, without the app's note. Empty for a sender's. */
+  text: string;
+}
 
 /** The openings of `src/mcp/messages.ts`: who, then in brackets how to answer, then the words. */
 const MESSAGE = /^\[dummyPlane\] Message from ([^\n]{1,120}?)(?:, an agent of [^\n]{1,160}? linked to you)? \((?:a linked agent|a team agent|an agent linked to you|the Fleet you are wired to|your fleet|your mission's Manager|answer with message_agent)[^)\n]*\): /;
 const REPORT = /^\[dummyPlane\] (?:Reminder, the line below went unanswered: )?([^\n]{1,120}?) reported \((\w+)\): /;
 const TASK = /^\[dummyPlane · sub-agent of ([^\]\n]{1,120})\] /;
 const APP = /^\[dummyPlane\] /;
-/** What dummyPlane puts before a message after a turn it stopped itself (`owedNote`): said with the message, not in place of who sent it. */
+/** Any opening of dummyPlane's. */
+const OPENING = /^\[dummyPlane(?:\]| · )/;
+/** What dummyPlane puts before a message after a turn it stopped itself (`owedNote`). */
 const NOTE = /^\[dummyPlane\] Your last turn was stopped by dummyPlane, [^\n]*\n\n/;
 
-/** Null for what the person wrote. */
-export function senderOf({ text, by }: Pick<ChatMessage, "text" | "by">): Sender | null {
-  if (by !== "agent") return null;
-  const note = NOTE.exec(text)?.[0];
-  if (note) {
-    const rest = senderOf({ text: text.slice(note.length), by });
-    if (rest?.from === "agent") return { ...rest, text: note.replace(APP, "") + rest.text };
-  }
+/** An agent's line, read by its opening; anything else dummyPlane sent is its own notice. */
+function lineOf(text: string): Sender {
   const message = MESSAGE.exec(text);
-  if (message) return { from: "agent", what: "message", name: message[1], text: text.slice(message[0].length) };
+  if (message) return { from: "agent", what: "message", name: message[1]!, text: text.slice(message[0].length) };
   const report = REPORT.exec(text);
-  if (report) return { from: "agent", what: "report", name: report[1], status: report[2], text: text.slice(report[0].length) };
+  if (report) return { from: "agent", what: "report", name: report[1]!, status: report[2]!, text: text.slice(report[0].length) };
   const task = TASK.exec(text);
-  if (task) return { from: "agent", what: "task", name: task[1], text: text.slice(task[0].length) };
+  if (task) return { from: "agent", what: "task", name: task[1]!, text: text.slice(task[0].length) };
   return { from: "app", text: text.replace(APP, "") };
+}
+
+/** Splits dummyPlane's note from what follows it. */
+function split(text: string): { note: string | null; rest: string } {
+  const note = NOTE.exec(text)?.[0];
+  return note ? { note: note.replace(APP, "").trim(), rest: text.slice(note.length) } : { note: null, rest: text };
+}
+
+/**
+ * Who sent `message`. `handed`: what the app marked of its words, when the caller knows it already (the T3 page asks the
+ * app); else it is looked up here, only for a message whose sender the engine does not know, or that opens with a note.
+ */
+export function whoSent({ text, by, origin }: Pick<ChatMessage, "text" | "by" | "origin">, handed?: Handed | null): Who {
+  const words = unwrapPasted(text);
+  const mark = () => (handed === undefined ? handedAs(text) : handed);
+  if (by === "agent" || (origin === "unknown" && mark() === "line")) {
+    const { note, rest } = split(words);
+    return { sender: lineOf(rest), note, text: "" };
+  }
+  if (NOTE.test(words) && mark() === "note") {
+    const { note, rest } = split(words);
+    return { sender: null, note, text: rest };
+  }
+  if (origin === "unknown" && OPENING.test(words)) {
+    const read = lineOf(split(words).rest);
+    return { sender: { from: "claimed", name: read.from === "agent" ? read.name : null, text: read.text }, note: null, text: "" };
+  }
+  return { sender: null, note: null, text: words };
+}
+
+/** Null for what the person wrote. */
+export function senderOf(message: Pick<ChatMessage, "text" | "by" | "origin">, handed?: Handed | null): Sender | null {
+  return whoSent(message, handed).sender;
 }
 
 /** The rows made here, by the engine's: the same object at each call, so its row is not drawn again. */

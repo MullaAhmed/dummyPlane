@@ -207,11 +207,13 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
         )}
       </div>
       {away && (
-        // It lies over the words: the pane's solid ground, where a surface's tint would let them through.
-        <Button type="button" size="xs" variant="outline" className="absolute bottom-2 left-1/2 -translate-x-1/2 bg-(--dp-sticky-ground) hover:bg-(--dp-sticky-ground)" onClick={toLatest}>
-          <ArrowDown aria-hidden />
-          {t.latest}
-        </Button>
+        // In a strip of its own under the list: it never lies over a line of the conversation.
+        <div data-chat-latest="" className="flex h-8 shrink-0 items-center justify-center">
+          <Button type="button" size="xs" variant="outline" className="bg-(--dp-sticky-ground) hover:bg-(--dp-sticky-ground)" onClick={toLatest}>
+            <ArrowDown aria-hidden />
+            {t.latest}
+          </Button>
+        </div>
       )}
     </div>
   );

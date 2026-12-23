@@ -10,6 +10,7 @@ import { chatOf, chatStore } from "../chatStore";
 import { engineLink } from "../link";
 import { threadCommand } from "../threadCommand";
 import { noteTold, withOwedNote } from "../unheardCalls";
+import { markHanded } from "./handed";
 import { atWork, hasLetters, leave, settleLetters, type LineOutcome } from "./mailbox";
 
 export type { LineOutcome } from "./mailbox";
@@ -49,7 +50,9 @@ async function dispatchLine(nodeId: string, text: string, { messageId, commandId
       if (error instanceof Error && /Provider instance .* is disabled/.test(`${error.message} ${JSON.stringify((error as { cause?: unknown }).cause ?? "")}`)) dropKit(nodeId);
       throw error;
     };
-    await threadCommand(threadId, { type: "message.dispatch", createdBy: "agent", creationSource: "mcp", messageId, text: withOwedNote(nodeId, text), attachments: [], dispatchMode: { type: "queue_after_active" } }, commandId).catch(forget);
+    const said = withOwedNote(nodeId, text);
+    markHanded(said);
+    await threadCommand(threadId, { type: "message.dispatch", createdBy: "agent", creationSource: "mcp", messageId, text: said, attachments: [], dispatchMode: { type: "queue_after_active" } }, commandId).catch(forget);
     noteTold(nodeId);
     return;
   }

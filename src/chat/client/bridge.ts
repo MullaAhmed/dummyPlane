@@ -15,6 +15,7 @@ import { engineMessages } from "@/engine/messages";
 import { isEnginePayload } from "@/engine/nodes";
 import { messages } from "@/i18n";
 import { heldBy } from "@/kanban/carriedCards";
+import { handedAs, type Handed } from "@/engine/together/handed";
 import { agentActivityStore } from "@/store/agentActivity";
 import { agentRamStore } from "@/store/agentRam";
 import { asideNodeOf } from "@/engine/chatAside";
@@ -30,7 +31,25 @@ import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; terminal?: { threadId: string | null; open: boolean } };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; terminal?: { threadId: string | null; open: boolean }; who?: unknown };
+
+/** The most messages one question of the page's may ask about, and the longest text read. */
+const WHO_MOST = 200;
+const WHO_LONGEST = 200_000;
+
+/**
+ * What dummyPlane handed of each message the page asks about (`who`: `{ id, text }`, messages of a conversation read
+ * back from a saved session, whose sender the engine does not know): "line", "note" or null, by id (`../../engine/together/handed.ts`).
+ * The marks stay in the app: the page learns only the answer for the words it shows.
+ */
+export function handedMessage(who: unknown) {
+  const marks: Record<string, Handed | null> = {};
+  for (const one of Array.isArray(who) ? who.slice(0, WHO_MOST) : []) {
+    const { id, text } = (one ?? {}) as { id?: unknown; text?: unknown };
+    if (typeof id === "string" && typeof text === "string" && text.length <= WHO_LONGEST) marks[id] = handedAs(text);
+  }
+  return { dp: "handed", marks } as const;
+}
 
 /** The client's variables, from the app's tokens: read off the app's own root, so a theme change carries over. */
 const VARIABLES: Record<string, string> = {
@@ -66,7 +85,7 @@ export function themeMessage() {
  */
 export function wordsMessage() {
   const t = messages(chatMessages).sender;
-  return { dp: "words", sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app } } as const;
+  return { dp: "words", sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null) } } as const;
 }
 
 /** Every chat of the open canvases, as the client's slot shows it. */
@@ -204,6 +223,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     }
     if (message.terminal && typeof message.terminal.open === "boolean") followDrawer(message.terminal);
     if (typeof message.back === "string") void goBack(message.back);
+    if (message.who !== undefined) tellClient(handedMessage(message.who));
     if (typeof message.canvas === "string") {
       const nodeId = nodeOfThread(message.canvas) ?? asideNodeOf(message.canvas) ?? terminalOfImport(message.canvas);
       if (nodeId) showOnCanvas(nodeId);

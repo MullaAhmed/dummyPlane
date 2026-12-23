@@ -6,17 +6,26 @@
 //   terminal dock (`terminal`: T3's own terminal is not served).
 
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own reader (src/engine/together/sender.ts), or a stub.
-import { senderOf as readSender } from "dp:sender";
+import { whoSent as readWho } from "dp:sender";
 import { appOrigins, parentOriginOf } from "./handshake";
 
 type Read =
   | { from: "agent"; what: "message" | "task"; name: string; text: string }
   | { from: "agent"; what: "report"; name: string; status: string; text: string }
   | { from: "app"; text: string }
+  | { from: "claimed"; name: string | null; text: string }
   | null;
-/** Who sent it and what it is, in the app's words (`label`: "Joker · reported: done", "From dummyPlane"). */
-type Sender = { from: "agent" | "app"; name?: string; label: string; text: string } | null;
-type Words = { message: string; task: string; report: string; status: Record<string, string>; app: string };
+type Handed = "line" | "note";
+/**
+ * Who sent it and what it is, in the app's words (`label`: "Joker · reported: done", "From dummyPlane", "says it is from
+ * Joker"). `claimed`: read back from a saved session, it opens as dummyPlane's lines do, and nothing marks it so.
+ */
+type Sender = { from: "agent" | "app" | "claimed"; name?: string; label: string; text: string } | null;
+/** As src/engine/together/sender.ts `Who`, labelled. */
+type Who = { sender: Sender; note: string | null; text: string };
+type Words = { message: string; task: string; report: string; status: Record<string, string>; app: string; claimed: string; claimedApp: string };
+/** What the page reads of a message of T3's (`OrchestrationMessage`). */
+type Message = { id: string; text: string; createdBy?: string; creationSource?: string };
 
 type Agent = {
   threadId: string;
@@ -41,7 +50,8 @@ type FromApp =
   | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string> }
   | { dp: "agents"; agents: Agent[]; terminals?: Terminal[] }
   | { dp: "focus" }
-  | { dp: "words"; sender: Words };
+  | { dp: "words"; sender: Words }
+  | { dp: "handed"; marks: Record<string, Handed | null> };
 
 // Who frames the page: only the app may (the proxy's frame-ancestors). Its origin is learned from its answer to the
 // page's hello, checked against the origins the proxy wrote into the page (`./handshake.ts`), never from the referrer.
@@ -52,7 +62,11 @@ let parentOrigin: string | null = null;
 const agents = new Map<string, Agent>();
 const terminals = new Map<string, Terminal>();
 const listeners = new Set<() => void>();
-let words: Words = { message: "sent a message", task: "gave this task", report: "reported: {status}", status: {}, app: "From dummyPlane" };
+let words: Words = { message: "sent a message", task: "gave this task", report: "reported: {status}", status: {}, app: "From dummyPlane", claimed: "says it is from {name}", claimedApp: "says it is from dummyPlane" };
+/** What dummyPlane handed of a message's words, by message id, as the app answered (`handedMessage`, src/chat/client/bridge.ts). */
+const marks = new Map<string, Handed | null>();
+/** Messages to ask the app about, sent together at the end of the render. */
+const asking = new Map<string, string>();
 let version = 0;
 
 function tell(message: Record<string, unknown>) {
@@ -94,7 +108,12 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
     version += 1;
     for (const listener of listeners) listener();
   }
-  if (message.dp === "words" && message.sender && typeof message.sender.report === "string") words = message.sender;
+  if (message.dp === "words" && message.sender && typeof message.sender.report === "string") words = { ...words, ...message.sender };
+  if (message.dp === "handed" && message.marks && typeof message.marks === "object") {
+    for (const [id, mark] of Object.entries(message.marks)) marks.set(id, mark === "line" || mark === "note" ? mark : null);
+    version += 1;
+    for (const listener of listeners) listener();
+  }
   if (message.dp === "focus") (document.querySelector<HTMLElement>("[contenteditable=true]") ?? undefined)?.focus();
 });
 
@@ -117,6 +136,14 @@ window.addEventListener("popstate", () => queueMicrotask(sayRoute));
 // route and `ready` go once the app answered it, to the origin it answered from.
 if (window.parent !== window && allowed.length > 0) window.parent.postMessage({ dpClient: true, hello: true }, "*");
 
+function labelled(read: Read): Sender {
+  if (!read) return null;
+  if (read.from === "app") return { from: "app", label: words.app, text: read.text };
+  if (read.from === "claimed") return { from: "claimed", ...(read.name ? { name: read.name } : {}), label: read.name ? words.claimed.replace("{name}", read.name) : words.claimedApp, text: read.text };
+  const what = read.what === "report" ? words.report.replace("{status}", words.status[read.status] ?? read.status) : read.what === "task" ? words.task : words.message;
+  return { from: "agent", name: read.name, label: `${read.name} · ${what}`, text: read.text };
+}
+
 /** What the slots read (src/t3-overrides): the agents the app told of, and a way to ask for a chat's card. */
 const bridge = {
   /** True once the app answered the hello. */
@@ -136,13 +163,28 @@ const bridge = {
   version: () => version,
   /** The terminal drawer of a thread opened or closed: dummyPlane's own dock shows under the page. */
   terminal: (threadId: string | null, open: boolean) => tell({ terminal: { threadId, open } }),
-  /** Who sent a message an agent's (the engine's `createdBy`): another agent by name, or dummyPlane; null for the person's. */
-  senderOf: (text: string): Sender => {
-    const read = (readSender as (m: { text: string; by: "agent" }) => Read)({ text, by: "agent" });
-    if (!read) return null;
-    if (read.from === "app") return { from: "app", label: words.app, text: read.text };
-    const what = read.what === "report" ? words.report.replace("{status}", words.status[read.status] ?? read.status) : read.what === "task" ? words.task : words.message;
-    return { from: "agent", name: read.name, label: `${read.name} · ${what}`, text: read.text };
+  /**
+   * Who sent a message of the person's side, read as the app's own feed reads it (src/engine/together/sender.ts): the
+   * person (`sender` null), another agent, dummyPlane, or one that only says it is from an agent. The engine's marks
+   * decide (`creationSource` "mcp", which the gate keeps from the page); for a message it imported from a saved session,
+   * and for one that opens with dummyPlane's note, the app is asked what it handed, and the answer comes with `subscribe`.
+   */
+  who(message: Message): Who {
+    const by = message.creationSource === "mcp" || message.createdBy === "agent" ? ("agent" as const) : undefined;
+    const origin = !by && (message.creationSource === "server" || message.createdBy === "system") ? ("unknown" as const) : undefined;
+    const asks = !by && (origin !== undefined || message.text.includes("[dummyPlane] Your last turn was stopped by dummyPlane"));
+    if (asks && !marks.has(message.id) && !asking.has(message.id)) {
+      if (asking.size === 0) queueMicrotask(() => {
+        tell({ who: [...asking].map(([id, text]) => ({ id, text })) });
+        asking.clear();
+      });
+      asking.set(message.id, message.text);
+    }
+    const read = (readWho as (m: { text: string; by?: "agent"; origin?: "unknown" }, handed: Handed | null) => { sender: Read; note: string | null; text: string })(
+      { text: message.text, by, origin },
+      asks ? (marks.get(message.id) ?? null) : null,
+    );
+    return { ...read, sender: labelled(read.sender) };
   },
   /** The chat has a card on a canvas: its group is the card's, never changed from the client. */
   hasCard: (threadId: string) => agents.has(threadId),

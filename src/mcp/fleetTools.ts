@@ -6,7 +6,7 @@ import { pauseAgents } from "@/agents/broadcast";
 import { wakeable, wakeFinished, wakingUp } from "@/agents/finishedStop";
 import { setRemoteControl } from "@/agents/remoteControl";
 import { messages } from "@/i18n";
-import { ptySendText } from "@/ipc/pty";
+import { ptySendLine } from "@/agents/appLine";
 import { hasUnsentInput } from "@/nodes/terminal/draft";
 import { missionFolder } from "@/mission/folder";
 import { closeTerminals, deliveryPending, endMission, launchMission, mergeMission, reassignTask } from "@/mission/launch";
@@ -1095,7 +1095,7 @@ async function write(fleetId: string, caller: string, mission: Mission, args: Re
 
 /** Types `text` into a member's terminal, for `write`. */
 async function typeTo(fleetId: string, caller: string, member: Member, text: string) {
-  await ptySendText(member.nodeId, text);
+  await ptySendLine(member.nodeId, text);
   // The message draws its wire if none joins them (a linked agent, a group joiner).
   talk(caller, member.nodeId);
   // Nobody types its sub-task any more (dummyPlane gave up, or restarted since): what is written is it, and its report

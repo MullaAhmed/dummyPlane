@@ -9,7 +9,8 @@ import { cardAdHocAgent } from "@/kanban/adHocCards";
 import { cardToCarry, takeCard } from "@/kanban/carriedCards";
 import { readExtensionChoice, type ExtensionChoice } from "@/ipc/claudeExtensions";
 import { AppError } from "@/ipc/invoke";
-import { ptySendText, ptyWrite, type AgentId, type Permission } from "@/ipc/pty";
+import { ptyWrite, type AgentId, type Permission } from "@/ipc/pty";
+import { ptySendLine } from "@/agents/appLine";
 import { checkSubagentExtras, EXTRA_KINDS, readSubagentExtras, subagentExtras, type ExtraItem, type ExtraKind, type SubagentExtras } from "@/ipc/subagentExtras";
 import { agentMessages } from "@/mcp/messages";
 import { outLevel } from "@/mcp/protocol";
@@ -739,7 +740,7 @@ async function deliver(parentId: string, childId: string, name: string, text: st
       notify(parentId, t().notReady(name));
       return;
     }
-    await ptySendText(childId, text);
+    await ptySendLine(childId, text);
     signalWire(childId, "toAgent", parentId);
     if (late) notify(parentId, t().sentLate(name));
   } catch (error) {

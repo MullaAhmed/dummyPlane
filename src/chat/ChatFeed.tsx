@@ -5,7 +5,7 @@ import { Figures } from "@/components/Figures";
 import { STEP_LOOK } from "@/components/marks";
 import { Button } from "@/components/ui/button";
 import type { FeedAgent, FeedRow } from "@/engine/feed";
-import { senderOf } from "@/engine/together/sender";
+import { whoSent } from "@/engine/together/sender";
 import { visitParts, VISIT_NOTICE } from "@/engine/visits";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -143,17 +143,27 @@ function ReplyRow({ entry }: { entry: Of<"message">["entry"] }) {
 }
 
 function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions["goBack"] }) {
-  const { text, pending, files } = row.entry;
+  const { pending, files } = row.entry;
   const t = useMessages(chatMessages).back;
   const [asking, setAsking] = useState(false);
-  const sender = useMemo(() => senderOf(row.entry), [row.entry]);
-  const mine = sender ? (
+  const { sender, note, text } = useMemo(() => whoSent(row.entry), [row.entry]);
+  const said = sender ? (
     <SenderRow sender={sender} />
   ) : (
+    // What was sent with the words stands above them, as in the field it was written in.
     <div data-chat-user="" className={cn(MINE, "border-dp-line", pending ? "text-dp-text-2" : "text-dp-text")}>
+      {files && <SentFiles files={files} className={text ? "mb-2" : undefined} />}
       {text}
-      {files && <SentFiles files={files} className={text ? "mt-2" : undefined} />}
     </div>
+  );
+  // dummyPlane's note goes before the message as its own notice, never inside the sender's words.
+  const mine = note ? (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <SenderRow sender={{ from: "app", text: note }} />
+      {said}
+    </div>
+  ) : (
+    said
   );
   if (!goBack) return mine;
   return (
@@ -216,8 +226,8 @@ function UnsentRow({ row, sendAgain, discard }: { row: Of<"message"> } & Pick<Ch
   return (
     <div data-chat-unsent="" className="flex min-w-0 flex-col">
       <div data-chat-user="" className={cn(MINE, "border-dp-danger text-dp-text")}>
+        {row.entry.files && <SentFiles files={row.entry.files} className={row.entry.text ? "mb-2" : undefined} />}
         {row.entry.text}
-        {row.entry.files && <SentFiles files={row.entry.files} className={row.entry.text ? "mt-2" : undefined} />}
       </div>
       <div className="mt-1 ml-auto flex items-center gap-1 text-xs">
         <span className="px-1 text-dp-danger">{t.label}</span>
