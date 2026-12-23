@@ -67,8 +67,9 @@ repository:
 3. **Slots.** Our features inside T3's screens, mounted by overrides of small leaf modules.
 4. **Patches.** Only where no module can be swapped (a few words inside a module of hundreds of lines): listed in
    `manifest.json` `patches` as `{ "upstreamBlob", "why", "edits": [[find, replace], ...] }` and applied as the build
-   reads the module (`patchesPlugin`), so the vendored file stays as upstream. A `find` that is not there exactly once
-   stops the build. 15 at most.
+   reads the module (`patchesPlugin`, first of all the build's transforms: T3's message compiler reprints a module, so
+   a find is matched on the upstream file as it is), so the vendored file stays as upstream. A `find` that is not there
+   exactly once stops the build; the same rule (`t3/edits.mjs`) re-applies them on an update. 15 at most.
 
 ## The proxy and the gate (`src-tauri/src/chat_client/`)
 
@@ -112,7 +113,9 @@ branch exists only caches change (`t3/.cache`); a failure there leaves everythin
 1. The tag's commit, checked against `git ls-remote`; the engine's archives, each sha256 checked against the release's
    `SHA256SUMS` and GitHub's asset digest (no signature or attestation is published: trust on first use, said so in
    the report); `lock.json` and `src-tauri/engine.json` written together (sizes and unpacked sizes measured).
-2. `sync.mjs`; each patch re-applied with a 3-way merge (`git merge-tree`, in the clone's objects), conflicts listed;
+2. `sync.mjs`; each patch's edits re-applied on the new file (`reapplyEdits`): those that still fit move the patch to
+   the new blob, each one that no longer fits is listed by its number and its find, none is dropped (a patch kept as a
+   diff file, if any, by a 3-way merge, `git merge-tree`);
    each override whose upstream file changed, with that file's upstream diff (`t3/update/merge.mjs`).
 3. The protocol from T3's contracts package, read as text (`t3/update/protocol.mjs`): new, changed and removed RPC
    methods, commands, events, settings keys and scopes. New tags are listed with a suggested class and why; nothing is

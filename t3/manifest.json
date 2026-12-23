@@ -4114,8 +4114,8 @@
           "// dummyPlane: and those at work or waiting for the person; only those at rest fold away.\n        ...(outline.collapsed && key !== routeRowThreadKey && !(thread.hasPendingApprovals || thread.hasPendingUserInput || isThreadWorking(thread)) ? { hidden: true } : {})"
         ],
         [
-          "partition.activeThreads :",
-          "// dummyPlane: each family of agents in the order of its tree (t3/families.ts).\n    ((window as { __dpBridge?: { familyOrder?: <T>(rows: readonly T[]) => readonly T[] } }).__dpBridge?.familyOrder?.(partition.activeThreads) ?? partition.activeThreads) as typeof partition.activeThreads :"
+          "? partition.activeThreads\n",
+          "? // dummyPlane: each family of agents in the order of its tree (t3/families.ts).\n          (((window as { __dpBridge?: { familyOrder?: <T>(rows: readonly T[]) => readonly T[] } }).__dpBridge?.familyOrder?.(partition.activeThreads) ?? partition.activeThreads) as typeof partition.activeThreads)\n"
         ],
         [
           "unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads)",
