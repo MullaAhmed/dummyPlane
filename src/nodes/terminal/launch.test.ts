@@ -101,7 +101,7 @@ describe("a Codex terminal", () => {
     expect(fleet.role).toBe(STORED_FLEET_ROLE);
     expect(buildSpawnSpec(fleet, "new").codex).toEqual({ role: STORED_FLEET_ROLE, permission: "work", linear: true });
     expect(buildSpawnSpec({ ...codex, model: "sonnet" }, "new").codex?.model).toBeUndefined();
-    expect(buildSpawnSpec({ ...codex, model: "claude-opus-5-5" }, "new").codex?.model).toBeUndefined();
+    expect(buildSpawnSpec({ ...codex, model: "claude-opus-5-6" }, "new").codex?.model).toBeUndefined();
     expect(buildSpawnSpec({ ...codex, model: "gpt-5.6-luna" }, "new").codex?.model).toBe("gpt-5.6-luna");
   });
 
@@ -280,12 +280,12 @@ describe("the launch block of every CLI", () => {
   });
 
   it("holds what the older Claude block holds, the profile's folder as configHome", () => {
-    const payload = { ...of("claude", { sessionId: SESSION }), model: "claude-opus-5-5", effort: "high" as const, permission: "edits" as const, linear: true as const, remoteControl: true };
+    const payload = { ...of("claude", { sessionId: SESSION }), model: "claude-opus-5-6", effort: "high" as const, permission: "edits" as const, linear: true as const, remoteControl: true };
     const { launch, claude } = buildSpawnSpec(payload, "resume");
     const older = { ...claude };
     delete older.configDir;
     expect(launch).toEqual(older);
-    expect(launch).toMatchObject({ mode: "resume", sessionId: SESSION, model: "claude-opus-5-5", effort: "high", permission: "edits", linear: true, remoteControl: "Agent" });
+    expect(launch).toMatchObject({ mode: "resume", sessionId: SESSION, model: "claude-opus-5-6", effort: "high", permission: "edits", linear: true, remoteControl: "Agent" });
   });
 
   it("gives a Claude terminal without a conversation one id, the same in both shapes", () => {
@@ -315,7 +315,7 @@ describe("the launch block of every CLI", () => {
   it("resumes the conversation of every CLI that resumes with the settings changed since it started, as an automatic restart asks", () => {
     for (const agent of ["claude", "codex", "gemini", "grok"] as const) {
       const sessionId = agent === "codex" ? THREAD : SESSION;
-      const model = agent === "claude" ? "claude-opus-5-5" : "gpt-5.6-luna";
+      const model = agent === "claude" ? "claude-opus-5-6" : "gpt-5.6-luna";
       const payload = of(agent, { sessionId, model, permission: "edits", effort: "high" });
       const spec = buildSpawnSpec(payload, "resume");
       expect(spec.launch, agent).toMatchObject({ mode: "resume", sessionId, model, permission: "edits" });
@@ -335,7 +335,7 @@ describe("the launch block of every CLI", () => {
       const launch = buildSpawnSpec(of(agent, { permission: "work", model: "gpt-5.6-luna" }), "new").launch;
       expect(launch, agent).toMatchObject({ permission: "work", model: "gpt-5.6-luna" });
       // Claude's model names mean nothing to them.
-      expect(buildSpawnSpec(of(agent, { model: "claude-opus-5-5" }), "new").launch, agent).not.toHaveProperty("model");
+      expect(buildSpawnSpec(of(agent, { model: "claude-opus-5-6" }), "new").launch, agent).not.toHaveProperty("model");
     }
   });
 
@@ -436,7 +436,7 @@ describe("buildSpawnSpec of a terminal with an agent preset", () => {
     id: "p-1",
     name: "Frontend",
     agent: "claude",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "high",
     permission: "edits",
     skills: ["pdf"],
@@ -460,14 +460,14 @@ describe("buildSpawnSpec of a terminal with an agent preset", () => {
       carriedMcpServers: preset.carriedMcpServers,
       instructions: "Be brief.",
     });
-    expect(spec.claude).toMatchObject({ model: "claude-opus-5-5", effort: "high", permission: "edits" });
+    expect(spec.claude).toMatchObject({ model: "claude-opus-5-6", effort: "high", permission: "edits" });
     // Its name and agent are no launch's.
     expect(spec.claude?.preset).not.toHaveProperty("name");
     expect(spec.claude?.preset).not.toHaveProperty("model");
   });
 
   it("starts the same on every mode", () => {
-    for (const mode of ["new", "resume", "continue"] as const) expect(buildSpawnSpec(claude, mode, preset).claude).toMatchObject({ mode, model: "claude-opus-5-5", preset: { id: "p-1" } });
+    for (const mode of ["new", "resume", "continue"] as const) expect(buildSpawnSpec(claude, mode, preset).claude).toMatchObject({ mode, model: "claude-opus-5-6", preset: { id: "p-1" } });
   });
 
   it("lets the terminal's own model, effort and permission win over the preset's", () => {
@@ -477,8 +477,8 @@ describe("buildSpawnSpec of a terminal with an agent preset", () => {
 
   it("takes the preset's for what the terminal has none of, one by one", () => {
     expect(buildSpawnSpec({ ...claude, model: "claude-haiku-5-5" }, "new", preset).claude).toMatchObject({ model: "claude-haiku-5-5", effort: "high", permission: "edits" });
-    expect(buildSpawnSpec({ ...claude, effort: "max" }, "new", preset).claude).toMatchObject({ model: "claude-opus-5-5", effort: "max", permission: "edits" });
-    expect(buildSpawnSpec({ ...claude, permission: "ask" }, "new", preset).claude).toMatchObject({ model: "claude-opus-5-5", effort: "high", permission: "ask" });
+    expect(buildSpawnSpec({ ...claude, effort: "max" }, "new", preset).claude).toMatchObject({ model: "claude-opus-5-6", effort: "max", permission: "edits" });
+    expect(buildSpawnSpec({ ...claude, permission: "ask" }, "new", preset).claude).toMatchObject({ model: "claude-opus-5-6", effort: "high", permission: "ask" });
   });
 
   it("leaves no --model, effort nor permission for a preset with none: the terminal launches as it would without one", () => {
@@ -536,7 +536,7 @@ describe("buildSpawnSpec of a terminal with an agent preset", () => {
   it("changes nothing of a Claude terminal's launch for the presets of the other CLIs", () => {
     const own = buildSpawnSpec(claude, "new", preset);
     expect(buildSpawnSpec(claude, "new", { ...preset, agent: "codex" }).claude).not.toHaveProperty("preset");
-    expect(own.claude).toMatchObject({ preset: { id: "p-1" }, model: "claude-opus-5-5" });
+    expect(own.claude).toMatchObject({ preset: { id: "p-1" }, model: "claude-opus-5-6" });
   });
 });
 

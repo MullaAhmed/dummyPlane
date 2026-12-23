@@ -92,12 +92,12 @@ it("mission() gives the model of the agent that holds a sub-task, not the planne
         maxAgents: 4,
         router: true,
         plan: [{ title: "Login", brief: "b", agent: "Aquaman", budgetMin: 10, level: "faible" }],
-        members: [member("a", "Batman", { task: "Login", handedTo: "Aquaman" }), member("b", "Aquaman", { task: "Login", model: "claude-opus-5-5" })],
+        members: [member("a", "Batman", { task: "Login", handedTo: "Aquaman" }), member("b", "Aquaman", { task: "Login", model: "claude-opus-5-6" })],
       },
     },
   });
   const result = await fleetTool("chef2", "mission", {});
-  expect(JSON.parse(result.content[0].text).plan[0].model).toBe("Opus 5.5");
+  expect(JSON.parse(result.content[0].text).plan[0].model).toBe("Opus 5.6");
 });
 
 it("remote_control refuses a first name two agents share instead of taking the first (backlog 27 oct)", async () => {

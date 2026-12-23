@@ -92,7 +92,7 @@ describe("the Fleet's relaunch of a Manager closed while its mission runs", () =
   });
 
   it("brings a Manager that was a chat back as that chat, on its thread, opened and never relaunched as a terminal", async () => {
-    const chat = { threadId: "t-kept", model: "claude-opus-5-5", mode: "asks" as const };
+    const chat = { threadId: "t-kept", model: "claude-opus-5-6", mode: "asks" as const };
     await mission({ permission: "edits", managerSession: { nodeId: "boss", agent: "claude", name: "Manager 2", chat } });
     expect(await reopenManager("chef")).toBeNull();
     const payload = terminalOf(nodesStore.getState().nodes.boss);

@@ -61,7 +61,7 @@ type Story = StoryObj<typeof meta>;
 function chatFleet(id: string, talked: boolean) {
   const items = stream as { sequence?: number; snapshotSequence?: number }[];
   const chat = talked ? (items.reduce(applyItem, emptyChat) as typeof emptyChat) : emptyChat;
-  const engine = { threadId: `thread-${id}`, model: "claude-sonnet-5-5", mode: "asks" as const, ...(talked ? { launched: true as const } : {}) };
+  const engine = { threadId: `thread-${id}`, model: "claude-sonnet-5-6", mode: "asks" as const, ...(talked ? { launched: true as const } : {}) };
   return {
     render: () => (
       <NodeBox width={640} height={760}>

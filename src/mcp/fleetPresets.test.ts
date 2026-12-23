@@ -45,7 +45,7 @@ const preset = (name: string, extra: Partial<AgentPreset> = {}): AgentPreset => 
   ...extra,
 });
 const FRONTEND = preset("Frontend");
-const REVIEWER = preset("Reviewer", { model: "claude-opus-5-5" });
+const REVIEWER = preset("Reviewer", { model: "claude-opus-5-6" });
 
 const repoHas = (presets: AgentPreset[]) => agentPresetsStore.setState({ byProject: { p1: { presets, defaultId: null, subagentDefaultId: null } }, status: { p1: "ready" }, deleted: {}, version: 0 });
 const call = (name: string, args: Record<string, unknown> = {}, nodeId = "chef") => answer({ callId: 1, nodeId, method: "tools/call", params: { name, arguments: args } }) as Promise<{ content: { text: string }[]; isError?: boolean }>;
@@ -204,6 +204,6 @@ describe("what mission and queue read back", () => {
     modelRouterStore.setState({ on: true, levels: {} });
     await call("propose_plan", plan(sub("Login", { level: "low", preset: "Reviewer" }), sub("API", { level: "low", preset: "Frontend" })));
     // Opus from the preset; Haiku from the level, as the preset sets none.
-    expect((await planned()).map((s) => s.model)).toEqual(["Opus 5.5", "Haiku 5.5"]);
+    expect((await planned()).map((s) => s.model)).toEqual(["Opus 5.6", "Haiku 5.5"]);
   });
 });

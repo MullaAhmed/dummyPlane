@@ -334,7 +334,7 @@ describe("a model typed by name (Gemini, Grok Build)", () => {
 
   it("refuses a name the launch would refuse, and says so, saving nothing", async () => {
     await show(terminal("grok", { model: "grok-4" }));
-    for (const bad of ["-m evil", "a b", "x".repeat(65), "opus", "claude-sonnet-5-5"]) {
+    for (const bad of ["-m evil", "a b", "x".repeat(65), "opus", "claude-sonnet-5-6"]) {
       await typeInto(field("Model")!, bad);
       expect(payloadOf().model, bad).toBe("grok-4");
       expect(host.querySelector("[role='alert']")!.textContent, bad).toContain("Not a name its CLI takes");

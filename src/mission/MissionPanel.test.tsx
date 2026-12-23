@@ -953,7 +953,7 @@ it("keeps the team in fixed columns: the state word stands in its own cell right
   terminalStatusStore.setState({ statuses: Object.fromEntries(ids.map((id) => [id, { state: "running" }])) } as never);
   agentActivityStore.setState({ activities: { batman: { activity: "working", since: 0 }, robin: { activity: "waiting", since: 0 } } });
   const member = (nodeId: string, name: string, model?: string) => ({ nodeId, name, task: "Login", budgetMin: 20, linked: true, branch: "b", worktree: "C:/w", sentAt: 0, ...(model ? { model } : {}) });
-  await show({ state: "en_cours", name: "Auth", members: [member("batman", "Batman", "claude-sonnet-5-5"), member("robin", "Robin")] });
+  await show({ state: "en_cours", name: "Auth", members: [member("batman", "Batman", "claude-sonnet-5-6"), member("robin", "Robin")] });
   const rows = [...host.querySelectorAll<HTMLElement>("[data-member]")];
   // Every row has the same cells, in the same order: the state word is the same child on each, never after a variable run of facts,
   // and nothing that grows with a figure (the steps, the model, the time, a "66 / 25 min over") stands left of it, so it keeps its place from one look to the next.

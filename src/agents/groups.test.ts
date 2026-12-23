@@ -200,7 +200,7 @@ it("gives each agent of a staffed group the model the router chose, else the per
     { pantheon: "egyptian", names: ["Batman", "Aquaman"], cwds: ["C:/a", "C:/b"], models: ["opus", undefined] },
   );
   // Chats now: the model is the one the engine runs each on.
-  expect(made!.nodeIds.map((id) => terminalOf(nodesStore.getState().nodes[id])?.engine?.model)).toEqual(["opus", "claude-sonnet-5-5"]);
+  expect(made!.nodeIds.map((id) => terminalOf(nodesStore.getState().nodes[id])?.engine?.model)).toEqual(["opus", "claude-sonnet-5-6"]);
 });
 
 it("starts each agent of a staffed group without what its Fleet turned off, as a Claude agent only", async () => {

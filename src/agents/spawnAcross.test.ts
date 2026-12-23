@@ -455,10 +455,10 @@ describe("a preset's sub-agent, and routine work", () => {
     const result = await spawn({ level: "extreme", kind: "write" });
     expect(result.isError).toBeUndefined();
     expect(opened().agent).toBe("claude");
-    expect(modelOf(opened())).toBe("claude-sonnet-5-5");
+    expect(modelOf(opened())).toBe("claude-sonnet-5-6");
     const text = textOf(result);
     expect(text).toContain("Its level was lowered from extreme to medium: write work is routine");
-    expect(text).toContain("on Sonnet 5.5 (the model router's medium level)");
+    expect(text).toContain("on Sonnet 5.6 (the model router's medium level)");
     expect(text).not.toContain("Codex");
     // And the same call as planning work goes to Codex.
     const plan = await spawn({ level: "extreme", kind: "plan", task: "Design the cache" });
@@ -477,13 +477,13 @@ describe("a preset's sub-agent, and routine work", () => {
 
 describe("what the tools say, read live", () => {
   it("10. a model named with no level, for a Claude sub-agent, is refused with the live Claude ladder", async () => {
-    useLadders({ claude: { faible: "claude-sonnet-5-5", extreme: { agent: "codex", model: "gpt-x" } } });
+    useLadders({ claude: { faible: "claude-sonnet-5-6", extreme: { agent: "codex", model: "gpt-x" } } });
     const result = await spawn({ model: "opus" });
     expect(result.isError).toBe(true);
     expect(addTerminal).not.toHaveBeenCalled();
     const text = textOf(result);
     expect(text).toContain('model "opus" is not taken');
-    expect(text).toContain("low Sonnet 5.5, medium Sonnet 5.5, high Opus 5.5, extreme gpt-x on Codex");
+    expect(text).toContain("low Sonnet 5.6, medium Sonnet 5.6, high Opus 5.6, extreme gpt-x on Codex");
     expect(text).not.toContain("low Haiku 5.5");
   });
 
@@ -491,7 +491,7 @@ describe("what the tools say, read live", () => {
     useLadders(EXTREME_TO_CODEX);
     const level = async () => (await toolList()).find((tool) => tool.name === "spawn_agent")!.inputSchema.properties.level.description;
     expect(await level()).toContain("extreme gpt-x on Codex");
-    expect(await level()).toContain("low Haiku 5.5, medium Sonnet 5.5, high Opus 5.5, extreme gpt-x on Codex");
+    expect(await level()).toContain("low Haiku 5.5, medium Sonnet 5.6, high Opus 5.6, extreme gpt-x on Codex");
     // The user edits the ladders in Settings: the next listing says it.
     useLadders({ claude: { eleve: { agent: "codex" }, extreme: { agent: "gemini", model: "gemini-x" } }, codex: { faible: "gpt-mini" } });
     const next = await level();
@@ -522,7 +522,7 @@ describe("what the tools say, read live", () => {
     expect(textOf(await call("batman", "installed_extras", {}))).not.toContain("another agent");
     // No level crossing at all: none either.
     nodesStore.getState().update("batman", { router: undefined });
-    useLadders({ claude: { extreme: "claude-opus-5-5" } });
+    useLadders({ claude: { extreme: "claude-opus-5-6" } });
     expect(textOf(await call("batman", "installed_extras", {}))).not.toContain("another agent");
   });
 });
@@ -541,15 +541,15 @@ describe("a mission's team agent keeps its CLI", () => {
     useLadders(HIGH_TO_CODEX);
     await addFleet();
     const routed = teamRoute("claude", "eleve");
-    expect(routed).toEqual({ agent: "claude", model: "claude-opus-5-5", fell: { rung: { agent: "codex", model: "gpt-x" }, why: "fixed" } });
-    expect(teamRoute("claude", "moyen")).toEqual({ agent: "claude", model: "claude-sonnet-5-5" });
+    expect(routed).toEqual({ agent: "claude", model: "claude-opus-5-6", fell: { rung: { agent: "codex", model: "gpt-x" }, why: "fixed" } });
+    expect(teamRoute("claude", "moyen")).toEqual({ agent: "claude", model: "claude-sonnet-5-6" });
     const mission = { ...NEW_MISSION, state: "en_cours" as const };
-    expect(teamModel("chef", mission, { level: "eleve" })).toBe("claude-opus-5-5");
+    expect(teamModel("chef", mission, { level: "eleve" })).toBe("claude-opus-5-6");
     // A linked Codex agent keeps Codex: Claude's ladder is not its ladder.
     expect(teamRoute("codex", "eleve")).toEqual({ agent: "codex", model: undefined });
   });
 
-  it("13b. hand_off into the running mission says its agent starts on Opus 5.5 and that a team agent keeps its CLI", async () => {
+  it("13b. hand_off into the running mission says its agent starts on Opus 5.6 and that a team agent keeps its CLI", async () => {
     useLadders(HIGH_TO_CODEX);
     await addFleet();
     // Batman is wired to the Fleet, as "+ Link" then a click on the Fleet wires him.
@@ -557,12 +557,12 @@ describe("a mission's team agent keeps its CLI", () => {
     const result = await call("batman", "hand_off", { title: "Fix the login", brief: "The form loses its state.", level: "high" });
     expect(result.isError).toBeUndefined();
     const text = textOf(result);
-    expect(text).toContain("Its agent starts on Opus 5.5 (the model router's high level).");
-    expect(text).toContain("Its level (high) sends work to Codex in Settings, but a mission's team agent keeps its CLI: it runs on Claude, Opus 5.5.");
+    expect(text).toContain("Its agent starts on Opus 5.6 (the model router's high level).");
+    expect(text).toContain("Its level (high) sends work to Codex in Settings, but a mission's team agent keeps its CLI: it runs on Claude, Opus 5.6.");
     expect(text).not.toContain("a preset's sub-agent");
     // Other levels are untouched.
     const medium = await call("batman", "hand_off", { title: "Fix the logout", brief: "b", level: "medium" });
-    expect(textOf(medium)).toContain("Its agent starts on Sonnet 5.5 (the model router's medium level).");
+    expect(textOf(medium)).toContain("Its agent starts on Sonnet 5.6 (the model router's medium level).");
     expect(textOf(medium)).not.toContain("keeps its CLI");
   });
 });
@@ -573,8 +573,8 @@ describe("ladders of the router that is off", () => {
     const result = await spawn({ level: "extreme" });
     expect(result.isError).toBeUndefined();
     expect(opened().agent).toBe("claude");
-    // A chat: with no model routed it runs on the person's settings model, Sonnet 5.5 when they name none (here).
-    expect(modelOf(opened())).toBe("claude-sonnet-5-5");
+    // A chat: with no model routed it runs on the person's settings model, Sonnet 5.6 when they name none (here).
+    expect(modelOf(opened())).toBe("claude-sonnet-5-6");
     expect(textOf(result)).toContain("picked no model: the model router is off in dummyPlane's Settings");
     expect(textOf(result)).not.toContain("Codex");
   });

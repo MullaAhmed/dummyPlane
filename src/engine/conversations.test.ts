@@ -40,7 +40,7 @@ vi.mock("./sessions", async () => ({
 vi.mock("./link", () => ({ engineLink: { want: vi.fn(), connection: null, onChange: vi.fn(() => () => undefined) } }));
 vi.mock("./openThread", () => ({ cardOfThread: vi.fn(async () => null) }));
 vi.mock("./placeChat", () => ({ placeChatOf: vi.fn() }));
-vi.mock("./launchChat", () => ({ launchModel: vi.fn(async () => "claude-sonnet-5-5") }));
+vi.mock("./launchChat", () => ({ launchModel: vi.fn(async () => "claude-sonnet-5-6") }));
 vi.mock("@/ipc/claudeSessions", () => ({ claudeSessionInfo: vi.fn(), claudeSessionLive: vi.fn(async () => false), claudeSessionsList: vi.fn(async () => []), claudeSessionTouch: vi.fn() }));
 
 import { claudeSessionInfo, claudeSessionLive, claudeSessionsList } from "@/ipc/claudeSessions";
@@ -137,7 +137,7 @@ describe("opening one", () => {
     vi.mocked(claudeSessionInfo).mockResolvedValue(session(SESSION));
     expect(await openConversation({ session: SESSION }, { ...AT, by: "bruce", ceiling: "edits" })).toEqual({ ok: true, nodeId: "new", workspaceId: "w1" });
     const threadId = `import:claudeAgent:${SESSION}`;
-    expect(gateThread).toHaveBeenCalledWith(connection, threadId, { kitNode: "bruce", cwd: ROOT, mode: "edits", model: "claude-sonnet-5-5" });
+    expect(gateThread).toHaveBeenCalledWith(connection, threadId, { kitNode: "bruce", cwd: ROOT, mode: "edits", model: "claude-sonnet-5-6" });
     expect(vi.mocked(gateThread).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(placeChatOf).mock.invocationCallOrder[0]);
     expect(terminalOf(nodesStore.getState().nodes.new)?.engine).toMatchObject({ threadId, mode: "edits", instance: "dp-kit" });
     expect(engine.commands).toContainEqual(expect.objectContaining({ type: "thread.metadata.update", threadId, title: "Robin" }));

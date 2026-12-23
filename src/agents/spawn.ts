@@ -590,7 +590,7 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   // Which account new agents start on decides whether a Claude sub-agent can be a chat: read once, before the deadline.
   if (!boss && routed.agent === "claude") await accountsKnown();
   // A chat sub-agent the router and its preset name no model for runs on the model of the person's Claude settings, as
-  // a terminal did with no --model (Batman, 2026-12-21); Sonnet 5.5 when they name none.
+  // a terminal did with no --model (Batman, 2026-12-21); Sonnet 5.6 when they name none.
   const ownModel = routed.agent === "claude" && !routed.model && !presetModel ? await launchModel(parent.cwd) : undefined;
   if (left() <= 0) return refuse(t().queuedTooLong);
   const workspaceId = record.workspaceId;

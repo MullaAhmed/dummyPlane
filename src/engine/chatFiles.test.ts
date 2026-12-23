@@ -30,7 +30,7 @@ vi.mock("./upload", () => ({
     }),
 }));
 
-const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: "claude-sonnet-5-5" } } as unknown as TerminalPayload;
+const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: "claude-sonnet-5-6" } } as unknown as TerminalPayload;
 const picture = (name = "shot.png") => new File(["12345"], name, { type: "image/png" });
 
 let connection: FakeConnection & { url?: string };

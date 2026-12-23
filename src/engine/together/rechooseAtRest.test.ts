@@ -21,7 +21,7 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 beforeEach(async () => {
   vi.useFakeTimers();
   mockIPC(() => undefined);
-  await nodesStore.getState().create(NODE, { workspaceId: "w1", kind: "terminal", payload: { title: "Flash", name: "Flash", agent: "claude", cwd: "C:/code", shell: "default", command: "", engine: { threadId: "t-flash", model: "claude-opus-5-5", launched: true } } });
+  await nodesStore.getState().create(NODE, { workspaceId: "w1", kind: "terminal", payload: { title: "Flash", name: "Flash", agent: "claude", cwd: "C:/code", shell: "default", command: "", engine: { threadId: "t-flash", model: "claude-opus-5-6", launched: true } } });
   chatStore.getState().update(NODE, () => emptyChat);
   setRefusal(NODE, null);
 });

@@ -13,7 +13,7 @@ const seed = (id: string, state: AgentSeed["state"], patch: Partial<AgentSeed> =
   name: "Hulk",
   state,
   minutes: 7,
-  payload: { title: "Sign-in rework", model: "claude-opus-5-5", sessionId: "00000000-0000-4000-8000-000000000001", ...patch.payload },
+  payload: { title: "Sign-in rework", model: "claude-opus-5-6", sessionId: "00000000-0000-4000-8000-000000000001", ...patch.payload },
   ...Object.fromEntries(Object.entries(patch).filter(([key]) => key !== "payload")),
 });
 

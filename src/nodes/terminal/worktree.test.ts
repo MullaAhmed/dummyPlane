@@ -55,7 +55,7 @@ describe("where its calls say it works", () => {
     expect(workplaceOf(batman)).toBeNull();
     expect(workplaceOf({ ...batman, sessionId: "s1", worksIn })).toBe("C:/code.worktrees/auth");
     expect(workplaceOf({ ...batman, sessionId: "s2", worksIn })).toBeNull();
-    const chat = { ...batman, engine: { threadId: "t1", model: "claude-sonnet-5-5" }, worksIn: { folder: worksIn.folder } };
+    const chat = { ...batman, engine: { threadId: "t1", model: "claude-sonnet-5-6" }, worksIn: { folder: worksIn.folder } };
     expect(workplaceOf(chat)).toBe("C:/code.worktrees/auth");
   });
 

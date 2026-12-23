@@ -23,7 +23,7 @@ vi.mock("@/settings/settingsStore", async (real) => ({ ...(await real<object>())
 
 const NAMES = 'hook "PreToolUse (Bash)" (may refuse a call), skill "review"';
 const BASE: TerminalPayload = { title: "Claude", name: "Quill", agent: "claude", cwd: "C:/example-project", shell: "default", command: "" };
-const CHAT: Partial<TerminalPayload> = { engine: { threadId: "t1", model: "claude-sonnet-5-5", launched: true } };
+const CHAT: Partial<TerminalPayload> = { engine: { threadId: "t1", model: "claude-sonnet-5-6", launched: true } };
 
 let root: Root;
 const line = () => document.querySelector<HTMLElement>("[data-without]");

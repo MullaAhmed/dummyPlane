@@ -110,7 +110,7 @@ class FakeConnection implements EngineConnection {
   }
 }
 
-const PAYLOAD = { agent: "claude", cwd: "C:/Work/App", engine: { threadId: "t1", model: "claude-sonnet-5-5" } } as unknown as TerminalPayload;
+const PAYLOAD = { agent: "claude", cwd: "C:/Work/App", engine: { threadId: "t1", model: "claude-sonnet-5-6" } } as unknown as TerminalPayload;
 const SNAPSHOT = { kind: "snapshot", snapshotSequence: 1, projection: { thread: { id: "t1" } } };
 const RUN_CREATED = { kind: "event", sequence: 2, event: { type: "run.created", payload: { id: "run:t1:ordinal:1", ordinal: 1, status: "running" } } };
 
@@ -583,7 +583,7 @@ describe("sendChat", () => {
       threadId: "t1",
       projectId: "p1",
       title: "Hello",
-      modelSelection: { instanceId: "claudeAgent", model: "claude-sonnet-5-5" },
+      modelSelection: { instanceId: "claudeAgent", model: "claude-sonnet-5-6" },
       runtimeMode: "approval-required",
       interactionMode: "default",
       workspaceStrategy: { type: "root" },
@@ -1465,7 +1465,7 @@ describe("the chat as an agent of the app", () => {
     const connection = new FakeConnection();
     mocks.ensureEngine.mockResolvedValue(connection);
     session.openChat("n1", PAYLOAD);
-    session.openChat("n2", { ...PAYLOAD, engine: { threadId: "t2", model: "claude-sonnet-5-5" } } as unknown as TerminalPayload);
+    session.openChat("n2", { ...PAYLOAD, engine: { threadId: "t2", model: "claude-sonnet-5-6" } } as unknown as TerminalPayload);
     await vi.waitFor(() => expect(connection.streams).toHaveLength(2));
     connection.streams[0].emit(SNAPSHOT);
     await vi.waitFor(() => expect(activityOf("n1")).toMatchObject({ activity: "idle" }));

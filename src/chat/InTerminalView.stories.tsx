@@ -11,7 +11,7 @@ const ASIDE: Partial<TerminalPayload> = {
   title: "Sign-in rework",
   sessionId: "s-quill",
   underChat: true,
-  chatAside: { threadId: "thread-quill", model: "claude-sonnet-5-5", launched: true, sessionId: "s-quill", asideAt: "2026-12-22T14:00:00.000Z" },
+  chatAside: { threadId: "thread-quill", model: "claude-sonnet-5-6", launched: true, sessionId: "s-quill", asideAt: "2026-12-22T14:00:00.000Z" },
 };
 const seed = (id: string, state: AgentSeed["state"], payload: Partial<TerminalPayload> = {}): AgentSeed => ({ id, name: "Quill", state, payload: { ...ASIDE, ...payload } });
 

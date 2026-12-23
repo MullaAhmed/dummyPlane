@@ -431,7 +431,7 @@ describe("Minimize / Expand", () => {
 });
 
 describe("a chat run by the engine (its agent is the engine's, it has no process)", () => {
-  const chat = (launched: boolean): TerminalPayload => ({ title: "Flash", name: "Flash", agent: "claude", cwd: "C:/code", shell: "default", command: "", sessionId: "s2", engine: { threadId: "t-flash", model: "claude-opus-5-5", ...(launched ? { launched: true as const } : {}) } });
+  const chat = (launched: boolean): TerminalPayload => ({ title: "Flash", name: "Flash", agent: "claude", cwd: "C:/code", shell: "default", command: "", sessionId: "s2", engine: { threadId: "t-flash", model: "claude-opus-5-6", ...(launched ? { launched: true as const } : {}) } });
   const at = (status: string) => ({ kind: "event", sequence: 1, event: { type: "run.updated", runId: "run-1", payload: { id: "run-1", ordinal: 1, status, begun: true } } });
 
   beforeAll(async () => {

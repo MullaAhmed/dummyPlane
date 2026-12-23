@@ -12,7 +12,7 @@ vi.mock("@excalidraw/excalidraw", () => ({}));
 
 const base = { title: "Quill", name: "Quill", agent: "claude", cwd: "C:/example-project", shell: "default", command: "" } as const;
 /** Just turned into its terminal view: its chat aside. */
-const aside: TerminalPayload = { ...base, sessionId: "s-quill", underChat: true, chatAside: { threadId: "thread-quill", model: "claude-sonnet-5-5", sessionId: "s-quill", asideAt: "2026-12-23T14:00:00.000Z" } };
+const aside: TerminalPayload = { ...base, sessionId: "s-quill", underChat: true, chatAside: { threadId: "thread-quill", model: "claude-sonnet-5-6", sessionId: "s-quill", asideAt: "2026-12-23T14:00:00.000Z" } };
 
 afterEach(() => {
   markSwitching("quill", undefined);

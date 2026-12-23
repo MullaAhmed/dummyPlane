@@ -180,7 +180,7 @@ function Small({ nodeId, count, line }: { nodeId: string; count: number; line: s
   );
 }
 
-const agent = (id: string): AgentSeed => ({ id, name: "Quill", state: "working", minutes: 14, payload: { title: "Move the new build in", model: "claude-opus-5-5", cwd: MINE } });
+const agent = (id: string): AgentSeed => ({ id, name: "Quill", state: "working", minutes: 14, payload: { title: "Move the new build in", model: "claude-opus-5-6", cwd: MINE } });
 
 const meta = {
   title: "Drafts/Allow this once",

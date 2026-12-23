@@ -124,7 +124,7 @@ import { ChatBrowser } from "./ChatBrowser";
 const chat = (name: string, threadId: string): NodeRecord => ({
   workspaceId: "w",
   kind: "terminal",
-  payload: { title: name, name, agent: "claude", cwd: "/work/example-project", shell: "default", command: "", engine: { threadId, model: "claude-sonnet-5-5" } },
+  payload: { title: name, name, agent: "claude", cwd: "/work/example-project", shell: "default", command: "", engine: { threadId, model: "claude-sonnet-5-6" } },
 });
 const tab = (tabId: string, url = "https://example.com/docs", extra: object = {}) => ({
   threadId: "t-quill",

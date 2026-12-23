@@ -19,7 +19,7 @@ vi.mock("./store", async (importOriginal) => ({
   linkedTeamAgents: vi.fn((fleetId: string) => (fleetId === "fleet" ? [{ nodeId: "bob", name: "Bob" }] : [])),
 }));
 
-const bob: TerminalPayload = { title: "Bob", name: "Bob", agent: "claude", cwd: "C:/code", shell: "pwsh", command: "", model: "claude-opus-5-5" };
+const bob: TerminalPayload = { title: "Bob", name: "Bob", agent: "claude", cwd: "C:/code", shell: "pwsh", command: "", model: "claude-opus-5-6" };
 const bobsTask: SubTask = { title: "Login", brief: "b", agent: "Bob", budgetMin: 20, level: "faible" };
 
 /** The Fleet's mission, in plan, its plan naming Bob unless said, its switch as given. */
@@ -52,7 +52,7 @@ describe("a linked agent a pending plan names", () => {
     fleet(false);
     expect(routerAt(nodes(), "bob")).toEqual({ on: false, at: "fleet" });
     // Not routed: it keeps the model it has, never wiped.
-    expect(teamModel("fleet", missionNow(), bobsTask, bobNow())).toBe("claude-opus-5-5");
+    expect(teamModel("fleet", missionNow(), bobsTask, bobNow())).toBe("claude-opus-5-6");
     setRouter("bob", true);
     expect(bobNow().router).toBe(true);
     expect(routerAt(nodes(), "bob")).toEqual({ on: true, at: "bob" });
@@ -67,7 +67,7 @@ describe("a linked agent a pending plan names", () => {
     setRouter("bob", false);
     expect(bobNow().router).toBe(false);
     expect(routerAt(nodes(), "bob").on).toBe(false);
-    expect(teamModel("fleet", missionNow(), { level: "faible" }, bobNow())).toBe("claude-opus-5-5");
+    expect(teamModel("fleet", missionNow(), { level: "faible" }, bobNow())).toBe("claude-opus-5-6");
   });
 
   it("follows the agent that spawned it while the Fleet's switch is unset, as its switch shows (case c)", () => {
@@ -81,7 +81,7 @@ describe("a linked agent a pending plan names", () => {
     fleet(undefined);
     expect(routerAt(nodes(), "bob")).toEqual({ on: false, at: "pam" });
     // Not routed, as it shows: it keeps its own model, whatever the level.
-    expect(teamModel("fleet", missionNow(), { level: "faible" }, bobNow())).toBe("claude-opus-5-5");
+    expect(teamModel("fleet", missionNow(), { level: "faible" }, bobNow())).toBe("claude-opus-5-6");
     // Pam's veto lifted, Settings routes it.
     nodesStore.getState().update("pam", { router: undefined });
     expect(routerAt(nodes(), "bob")).toEqual({ on: true });
@@ -94,9 +94,9 @@ describe("a plan's model labels", () => {
     fleet(undefined);
     expect(subTaskModel("fleet", missionNow(), bobsTask)).toBe("claude-haiku-5-5");
     nodesStore.getState().update("bob", { router: false });
-    expect(subTaskModel("fleet", missionNow(), bobsTask)).toBe("claude-opus-5-5");
+    expect(subTaskModel("fleet", missionNow(), bobsTask)).toBe("claude-opus-5-6");
     // A new agent follows the mission's router.
-    expect(subTaskModel("fleet", missionNow(), { ...bobsTask, agent: "nouveau", level: "moyen" })).toBe("claude-sonnet-5-5");
+    expect(subTaskModel("fleet", missionNow(), { ...bobsTask, agent: "nouveau", level: "moyen" })).toBe("claude-sonnet-5-6");
     fleet(false);
     expect(subTaskModel("fleet", missionNow(), { ...bobsTask, agent: "nouveau", level: "moyen" })).toBeUndefined();
   });

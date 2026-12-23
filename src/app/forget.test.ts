@@ -16,7 +16,7 @@ vi.mock("@/engine/link", () => ({
 vi.mock("@excalidraw/excalidraw", () => ({}));
 
 const chat = (workspaceId: string, threadId: string) =>
-  ({ workspaceId, kind: "terminal", payload: { name: "Quill", title: "", cwd: "C:/Work/example-project", agent: "claude", command: "", shell: "default", engine: { threadId, model: "claude-sonnet-5-5", launched: true } } }) as unknown as NodeRecord;
+  ({ workspaceId, kind: "terminal", payload: { name: "Quill", title: "", cwd: "C:/Work/example-project", agent: "claude", command: "", shell: "default", engine: { threadId, model: "claude-sonnet-5-6", launched: true } } }) as unknown as NodeRecord;
 
 afterEach(() => {
   (mocks.link as EngineSupervisor).release();

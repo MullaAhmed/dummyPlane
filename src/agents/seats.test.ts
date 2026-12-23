@@ -100,8 +100,8 @@ describe("the limit on what a Fleet's ad-hoc agents open (adHocLimit)", () => {
   });
 
   it("holds Opus and Fable named by hand as it holds their levels", () => {
-    for (const model of ["opus", "Opus", "claude-opus-5-5", "fable", "claude-fable-5-2"]) expect(costlyModel(model)).toBe(true);
-    for (const model of ["sonnet", "haiku", "claude-sonnet-5-5", ""]) expect(costlyModel(model)).toBe(false);
+    for (const model of ["opus", "Opus", "claude-opus-5-6", "fable", "claude-fable-5-2"]) expect(costlyModel(model)).toBe(true);
+    for (const model of ["sonnet", "haiku", "claude-sonnet-5-6", ""]) expect(costlyModel(model)).toBe(false);
   });
 });
 

@@ -21,7 +21,7 @@ const AGENTS: AgentSeed[] = [
   { id: "f-stopped", name: "Rogue", agent: "gemini", state: "stopped", payload: { title: "Repo questions" } },
   { id: "f-decider", name: "Sif", state: "waiting", minutes: 1, ramGb: 0.4, message: "Re-index the whole repo, or only src/?", payload: { title: "Playbooks", autonomous: true } },
   { id: "f-large", name: "Gamora", agent: "grok", state: "working", minutes: 12, ramGb: 4.6, payload: { title: "Index the repo" } },
-  { id: "f-chat", name: "Vision", state: "working", minutes: 2, payload: { title: "Search and filters", engine: { threadId: "th-vision", model: "claude-opus-5-5" } } },
+  { id: "f-chat", name: "Vision", state: "working", minutes: 2, payload: { title: "Search and filters", engine: { threadId: "th-vision", model: "claude-opus-5-6" } } },
 ];
 
 const NODE = { width: 716, height: 436 };

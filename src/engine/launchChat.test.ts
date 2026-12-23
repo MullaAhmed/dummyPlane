@@ -56,12 +56,12 @@ describe("launchesChat", () => {
 
 describe("asChat", () => {
   it("gives the chat a thread of its own in auto, and drops what a CLI session had", () => {
-    const chat = asChat(terminal({ model: "opus", permission: "ask", remoteControl: true }), "claude-opus-5-5");
+    const chat = asChat(terminal({ model: "opus", permission: "ask", remoteControl: true }), "claude-opus-5-6");
     expect(chat).not.toHaveProperty("sessionId");
     expect(chat).not.toHaveProperty("model");
     expect(chat).not.toHaveProperty("permission");
     expect(chat).not.toHaveProperty("remoteControl");
-    expect(chat.engine).toMatchObject({ model: "claude-opus-5-5", mode: "auto" });
+    expect(chat.engine).toMatchObject({ model: "claude-opus-5-6", mode: "auto" });
     expect(chat.engine?.threadId).toMatch(/^[0-9a-f-]{36}$/);
     expect(chat.engine).not.toHaveProperty("launched");
   });

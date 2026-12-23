@@ -108,7 +108,7 @@ const chats = (open: boolean) => () => {
     { title: "Fix the guard", state: "en_cours" as const },
     { title: "Report", state: "a_venir" as const },
   ];
-  seedRecords({ "chat-quill": nodeRecord("terminal", { ...chatPayload("Quill", "claude-sonnet-5-5"), steps }), "chat-storm": nodeRecord("terminal", chatPayload("Storm", "claude-haiku-5-5")) });
+  seedRecords({ "chat-quill": nodeRecord("terminal", { ...chatPayload("Quill", "claude-sonnet-5-6"), steps }), "chat-storm": nodeRecord("terminal", chatPayload("Storm", "claude-haiku-5-5")) });
   for (const [id, chat] of Object.entries(held)) {
     chatStore.getState().update(id, () => chat);
     chatStore.getState().setLink(id, { state: "ready" });
@@ -117,7 +117,7 @@ const chats = (open: boolean) => () => {
   const keep = chatStore.getState().setLink;
   chatStore.setState({ setLink: (id, link) => (id in held ? undefined : keep(id, link)) });
   const threadOf = (name: string, model: string) => chatPayload(name, model).engine!.threadId;
-  const records = rawChats("engine-project", { t3: threadOf("Quill", "claude-sonnet-5-5"), t8: threadOf("Storm", "claude-haiku-5-5") });
+  const records = rawChats("engine-project", { t3: threadOf("Quill", "claude-sonnet-5-6"), t8: threadOf("Storm", "claude-haiku-5-5") });
   shellStore.setState(({ shell }) => ({ shell: { ...shell, sequence: 1, records, projects: { "engine-project": { id: "engine-project", title: "example-project", workspaceRoot: "D:/Projects/example-project" } } } }));
   chatViewStore.setState({ open, nodeId: "chat-quill" });
   // What the app does as the view opens (installPanelFold, which no story runs): its list stands in the panel's place.
@@ -149,7 +149,7 @@ const TEST_RUN = [
   "\x1b[32mexample-project\x1b[0m $ ",
 ].join("\r\n");
 
-const plain = (name: string) => nodeRecord("terminal", { agent: "shell", name, title: "Terminal · example-project", cwd: chatPayload("Quill", "claude-sonnet-5-5").cwd, shell: "gitbash", command: "" } as never);
+const plain = (name: string) => nodeRecord("terminal", { agent: "shell", name, title: "Terminal · example-project", cwd: chatPayload("Quill", "claude-sonnet-5-6").cwd, shell: "gitbash", command: "" } as never);
 
 const withTerminals = (extra: () => void = () => undefined): Fixtures => ({
   agents: [],

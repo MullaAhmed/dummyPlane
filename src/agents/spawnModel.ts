@@ -132,7 +132,7 @@ const r = () => messages(agentMessages).ladders;
 const runsText = (agent: AgentId, model: string | undefined) => (model ? modelLabel(model) : messages(agentMessages).spawn.runsDefault(AGENTS[agent].label));
 
 /**
- * A ladder as a sentence's tail, from the live setting: "low Haiku 5.5, medium Sonnet 5.5, high Opus 5.5, extreme
+ * A ladder as a sentence's tail, from the live setting: "low Haiku 5.5, medium Sonnet 5.6, high Opus 5.6, extreme
  * gpt-5.6-sol on Codex". Built each time it is read, never once at load: the user edits the ladders.
  */
 export function ladderText(cli: LadderCli, ladders: Ladders = modelRouterStore.getState().levels): string {

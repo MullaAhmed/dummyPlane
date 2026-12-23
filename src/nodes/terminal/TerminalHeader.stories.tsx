@@ -50,7 +50,7 @@ type Story = StoryObj<typeof meta>;
 /** Agent, name, memory, status, Edit, "⋯", Close. */
 export const Default: Story = story(seed("th-default", { group: "g1" }));
 /** With its model, a preset and a Claude profile: the chips from 28rem on. */
-export const Chips: Story = story(seed("th-chips", { ramGb: 4.6, payload: { model: "claude-opus-5-5", presetId: "a3", accountId: "work" } }), {
+export const Chips: Story = story(seed("th-chips", { ramGb: 4.6, payload: { model: "claude-opus-5-6", presetId: "a3", accountId: "work" } }), {
   fixtures: {
     projects: exampleProjects(),
     presets: examplePresets(),
@@ -58,7 +58,7 @@ export const Chips: Story = story(seed("th-chips", { ramGb: 4.6, payload: { mode
   },
 });
 /** Under 28rem: the chips go, the status word too, the name keeps its room. */
-export const Narrow: Story = story(seed("th-narrow", { payload: { model: "claude-opus-5-5" } }), { width: 280 });
+export const Narrow: Story = story(seed("th-narrow", { payload: { model: "claude-opus-5-6" } }), { width: 280 });
 /** A sub-agent says what it was asked beside its name; one that runs its own sub-agents says Manager. */
 export const SubAgentManager: Story = story(seed("th-sub", { name: "Thor", payload: { title: "Sign-in endpoints", spawnedBy: "t-x", task: "Add the email and password endpoints", coordinator: true } }));
 /** A long title: the name stays whole, the task gives way first. */
@@ -77,8 +77,8 @@ export const Shell: Story = story(seed("th-shell", { name: "Sif", agent: "shell"
 export const Stopped: Story = story(seed("th-stopped", { state: "stopped" }));
 /** Its "⋯" menu open. */
 export const MenuOpen: Story = {
-  ...story(seed("th-menu", { payload: { model: "claude-opus-5-5", sessionId: "00000000-0000-4000-8000-000000000002" } })),
-  parameters: { ...withFixtures({ agents: [seed("th-menu", { payload: { model: "claude-opus-5-5", sessionId: "00000000-0000-4000-8000-000000000002" } })] }), docs: { story: { height: "520px" } } },
+  ...story(seed("th-menu", { payload: { model: "claude-opus-5-6", sessionId: "00000000-0000-4000-8000-000000000002" } })),
+  parameters: { ...withFixtures({ agents: [seed("th-menu", { payload: { model: "claude-opus-5-6", sessionId: "00000000-0000-4000-8000-000000000002" } })] }), docs: { story: { height: "520px" } } },
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: /more/i }));
   },

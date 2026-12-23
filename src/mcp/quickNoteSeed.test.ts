@@ -43,7 +43,7 @@ beforeEach(async () => {
   await create("robin", { spawnedBy: "batman" });
   await create("boss", { role: "manager", fleet: "f1" });
   await create("judge", { decider: true });
-  await create("clark", { name: "Clark", engine: { threadId: "t-clark", model: "claude-opus-5-5" } });
+  await create("clark", { name: "Clark", engine: { threadId: "t-clark", model: "claude-opus-5-6" } });
 });
 
 afterEach(() => {

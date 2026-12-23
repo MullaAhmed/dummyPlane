@@ -410,8 +410,8 @@ describe("Models by level, inline under the model router", () => {
     const rows = [...document.querySelectorAll<HTMLElement>("[data-model-levels] [data-level]")].map((row) => row.textContent);
     expect(rows).toEqual([
       "LowLookups and mechanical changesHaiku 5.5",
-      "MediumMost workSonnet 5.5",
-      "HighHard design and debuggingOpus 5.5",
+      "MediumMost workSonnet 5.6",
+      "HighHard design and debuggingOpus 5.6",
       "ExtremeOnly the hardest problemsFable 5.2",
     ]);
     // No table, and nothing to type on Claude: its models are listed.
@@ -438,7 +438,7 @@ describe("Models by level, inline under the model router", () => {
     expect(document.querySelector("[data-model-levels] input")).toBeNull();
     const pick = document.querySelector<HTMLElement>('[data-model-levels] [data-level="faible"] [role="combobox"]')!;
     await act(async () => void pick.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-    expect([...document.querySelectorAll<HTMLElement>('[role="option"]')].map((option) => option.textContent)).toEqual(["Haiku 5.5", "Sonnet 5.5", "Opus 5.5", "Fable 5.2"]);
+    expect([...document.querySelectorAll<HTMLElement>('[role="option"]')].map((option) => option.textContent)).toEqual(["Haiku 5.5", "Sonnet 5.6", "Opus 5.6", "Fable 5.2"]);
   });
 
   it("lists a CLI's own models where it reads them, its own default first, and saves the one picked", async () => {
@@ -462,7 +462,7 @@ describe("Models by level, inline under the model router", () => {
       // Every installed agent's models, by agent: Claude's four, then Codex's own default and its list.
       expect([...document.querySelectorAll<HTMLElement>('[data-slot="select-label"]')].map((label) => label.textContent)).toEqual(["Claude", "Codex"]);
       const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-      expect(options.map((option) => option.textContent)).toEqual(["Haiku 5.5", "Sonnet 5.5", "Opus 5.5", "Fable 5.2", "Its own default", "GPT-6-Sol"]);
+      expect(options.map((option) => option.textContent)).toEqual(["Haiku 5.5", "Sonnet 5.6", "Opus 5.6", "Fable 5.2", "Its own default", "GPT-6-Sol"]);
       await act(async () => options[5].click());
       expect(modelRouterStore.getState().levels).toEqual({ codex: { eleve: { agent: "codex", model: "gpt-6-sol" } } });
       expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { codex: { eleve: "gpt-6-sol" } } });
@@ -525,10 +525,10 @@ describe("Models by level, inline under the model router", () => {
 
   it("sets Claude's own ladder: a model of its own is saved, its default stores nothing", async () => {
     await show("agents");
-    await choose("faible", "Sonnet 5.5");
-    expect(modelRouterStore.getState().levels).toEqual({ claude: { faible: { agent: "claude", model: "claude-sonnet-5-5" } } });
-    expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { claude: { faible: "claude-sonnet-5-5" } } });
-    expect(shown("faible")).toBe("Sonnet 5.5");
+    await choose("faible", "Sonnet 5.6");
+    expect(modelRouterStore.getState().levels).toEqual({ claude: { faible: { agent: "claude", model: "claude-sonnet-5-6" } } });
+    expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { claude: { faible: "claude-sonnet-5-6" } } });
+    expect(shown("faible")).toBe("Sonnet 5.6");
     await choose("faible", "Haiku 5.5");
     expect(modelRouterStore.getState().levels).toEqual({});
     expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: {} });
