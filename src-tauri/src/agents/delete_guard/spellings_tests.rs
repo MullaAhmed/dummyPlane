@@ -446,3 +446,29 @@ fn under_full_auto_inline_code_that_deletes_is_judged_by_the_path_it_names() {
         "node -e \"require('fs').rmSync(process.argv[1],{recursive:true})\" D:/work/other",
     );
 }
+
+/// Other spellings of this PC as a share's host: an address in hex, octal or one number, WebDAV's `@SSL` and port, the
+/// PC's name with its domain. The home folder through them is refused as the home folder.
+#[test]
+fn this_pc_by_any_address_or_name_is_this_pc() {
+    for host in [
+        "0x7f.1",
+        "0177.0.0.1",
+        "2130706433",
+        "127.1",
+        "127.0.0.1@SSL",
+        "127.0.0.1@SSL@443",
+        "localhost@8080",
+        "workstation.example.local",
+    ] {
+        denied(Shell::Bash, &format!("rm -rf '//{host}/c$/Users/someone'"));
+    }
+    // Another host is no drive of this PC's.
+    assert_eq!(
+        super::spellings::ipv4_of_test("10.0.0.1"),
+        Some(0x0a00_0001)
+    );
+    assert_eq!(super::spellings::ipv4_of_test("0x7f.1"), Some(0x7f00_0001));
+    assert_eq!(super::spellings::ipv4_of_test("256.1.1.1"), None);
+    assert_eq!(super::spellings::ipv4_of_test("server"), None);
+}

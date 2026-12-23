@@ -55,11 +55,24 @@ fn admin_share(text: &str, computer: Option<&str>) -> Option<String> {
 /// Whether a UNC host names this PC: its loopback names and addresses, its own name, or the variable that holds it.
 fn this_pc(host: &str, computer: Option<&str>) -> bool {
     let host = host.to_ascii_lowercase();
-    let host = host.strip_suffix('.').unwrap_or(&host);
+    // WebDAV's `@SSL` and `@<port>` after the host name the same host.
+    let mut host = host.as_str();
+    while let Some((before, after)) = host.rsplit_once('@') {
+        if after == "ssl" || (!after.is_empty() && after.bytes().all(|b| b.is_ascii_digit())) {
+            host = before;
+        } else {
+            break;
+        }
+    }
+    let host = host.strip_suffix('.').unwrap_or(host);
     let loopback_v4 = host
         .strip_prefix("127.")
-        .is_some_and(|rest| rest.split('.').count() == 3 && rest.split('.').all(is_octet));
+        .is_some_and(|rest| rest.split('.').count() == 3 && rest.split('.').all(is_octet))
+        || ipv4(host).is_some_and(|address| address >> 24 == 127);
+    // This PC's name, also with its domain after it.
+    let first = host.split('.').next().unwrap_or(host);
     loopback_v4
+        || computer.is_some_and(|name| !name.is_empty() && first == name.to_ascii_lowercase())
         || matches!(
             host,
             "localhost"
@@ -74,7 +87,43 @@ fn this_pc(host: &str, computer: Option<&str>) -> bool {
                 | "$env:computername"
                 | "${env:computername}"
         )
-        || computer.is_some_and(|name| !name.is_empty() && host == name.to_ascii_lowercase())
+}
+
+/// An IPv4 address as Windows reads one in a host: one to four numbers, each decimal, hex (`0x7f`) or octal (`0177`),
+/// the last filling what is left (`127.1`, `0x7f.1`, `2130706433`).
+fn ipv4(host: &str) -> Option<u32> {
+    let parts: Vec<&str> = host.split('.').collect();
+    if parts.is_empty() || parts.len() > 4 {
+        return None;
+    }
+    let number = |part: &str| -> Option<u64> {
+        if let Some(hex) = part.strip_prefix("0x") {
+            u64::from_str_radix(hex, 16).ok()
+        } else if part.len() > 1 && part.starts_with('0') {
+            u64::from_str_radix(&part[1..], 8).ok()
+        } else if !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()) {
+            part.parse().ok()
+        } else {
+            None
+        }
+    };
+    let numbers: Vec<u64> = parts
+        .iter()
+        .map(|part| number(part))
+        .collect::<Option<_>>()?;
+    let (last, head) = numbers.split_last()?;
+    let mut value: u64 = 0;
+    for (at, part) in head.iter().enumerate() {
+        if *part > 255 {
+            return None;
+        }
+        value |= part << (24 - 8 * at);
+    }
+    let room = 32 - 8 * head.len() as u32;
+    if room < 64 && *last >= 1u64 << room {
+        return None;
+    }
+    u32::try_from(value | last).ok()
 }
 
 fn is_octet(part: &str) -> bool {
@@ -103,4 +152,9 @@ pub(super) fn user_home(home: &str, name: &str) -> Option<String> {
         && !name.starts_with(['-', '.']);
     let (above, _) = home.rsplit_once('/')?;
     (valid && !above.is_empty()).then(|| format!("{above}/{name}"))
+}
+
+#[cfg(test)]
+pub(super) fn ipv4_of_test(host: &str) -> Option<u32> {
+    ipv4(host)
 }
