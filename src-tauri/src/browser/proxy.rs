@@ -1,0 +1,1247 @@
+//! The guard proxy of the built-in browser.
+//!
+//! The browser's profile runs with `--proxy-server=127.0.0.1:<port>`, so every request of every page reaches this
+//! proxy. Public destinations go straight through (CONNECT tunnels as they are, so HTTP/2 keeps its speed; plain HTTP
+//! is forwarded with `Connection: close`). A destination that is on this PC or on a private network is let through
+//! only when the page asking is itself local, and the app's own ports are never reachable. The name of a destination
+//! is resolved HERE and the address that was checked is the one connected to, so a name that rebinds to a local
+//! address cannot get past it.
+//!
+//! Only the browser's own processes may use it: the process owning each accepted connection is looked up in the TCP
+//! table and must be one of `browser_pids` or have one of them as an ancestor.
+//!
+//! No log of addresses or URLs is kept: counters only (`counters()`), and `log::debug!` of a decision kind without
+//! the address.
+//!
+//! Plain `std::net` and threads: one thread per connection (two for a tunnel), no async runtime.
+
+use std::collections::{HashMap, HashSet};
+use std::io::{self, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+/// What the proxy is told by its host. Each set is kept up to date by the host while the proxy runs.
+#[derive(Clone)]
+pub struct ProxyConfig {
+    /// The app's own ports (hooks server, chat-client proxy, engine): refused, always.
+    pub app_ports: Arc<RwLock<HashSet<u16>>>,
+    /// `(host, port)` of the top-level pages of the profile's views that are served over TLS from a local address:
+    /// TLS to a local address cannot be read, so only these pass.
+    pub tls_local_allowed: Arc<RwLock<HashSet<(String, u16)>>>,
+    /// The browser's own process and its children (a connection of a descendant of one of these is the browser's too).
+    pub browser_pids: Arc<RwLock<HashSet<u32>>>,
+}
+
+/// Counts only, never addresses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ProxyCounters {
+    /// Requests and tunnels the guard let through.
+    pub allowed: u64,
+    /// Requests, tunnels and connections it refused.
+    pub refused: u64,
+    /// Tunnels open now.
+    pub tunnels_open: u64,
+    /// Failures: accept, resolve and connect.
+    pub failures: u64,
+}
+
+static ALLOWED: AtomicU64 = AtomicU64::new(0);
+static REFUSED: AtomicU64 = AtomicU64::new(0);
+static TUNNELS: AtomicU64 = AtomicU64::new(0);
+static FAILURES: AtomicU64 = AtomicU64::new(0);
+
+pub fn counters() -> ProxyCounters {
+    ProxyCounters {
+        allowed: ALLOWED.load(Ordering::Relaxed),
+        refused: REFUSED.load(Ordering::Relaxed),
+        tunnels_open: TUNNELS.load(Ordering::Relaxed),
+        failures: FAILURES.load(Ordering::Relaxed),
+    }
+}
+
+fn allow(kind: &'static str) {
+    ALLOWED.fetch_add(1, Ordering::Relaxed);
+    log::debug!("browser guard: allowed ({kind})");
+}
+
+fn refuse(kind: &'static str) {
+    REFUSED.fetch_add(1, Ordering::Relaxed);
+    log::debug!("browser guard: refused ({kind})");
+}
+
+fn fail(kind: &'static str) {
+    FAILURES.fetch_add(1, Ordering::Relaxed);
+    log::debug!("browser guard: failed ({kind})");
+}
+
+/// What the PC's own proxy setting means for public traffic.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpstreamStatus {
+    /// No proxy: public traffic goes direct.
+    Direct,
+    /// A manual proxy server is set: public traffic is chained through it.
+    Chained,
+    /// Only a PAC url or auto-detect is set: the proxy cannot follow it, public traffic goes direct (the UI says so).
+    Unsupported,
+}
+
+/// How the PC reaches the internet (the IE / WinHTTP setting), read at most every 30 seconds.
+pub fn upstream_status() -> UpstreamStatus {
+    system_upstream().status
+}
+
+const MAX_HEAD: usize = 64 * 1024;
+const HEAD_TIMEOUT: Duration = Duration::from_secs(30);
+const FIRST_BYTES_TIMEOUT: Duration = Duration::from_secs(10);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const TICK: Duration = Duration::from_secs(1);
+const PID_YES_TTL: Duration = Duration::from_secs(5);
+const PID_NO_TTL: Duration = Duration::from_secs(1);
+const UPSTREAM_TTL: Duration = Duration::from_secs(30);
+const REFUSED_TEXT: &str = "Refused by dummyPlane's browser guard";
+
+#[cfg(test)]
+type TestResolver = Arc<dyn Fn(&str) -> Option<(IpAddr, bool)> + Send + Sync>;
+
+#[derive(Default)]
+struct Options {
+    /// Test only: maps a name to `(address, is it local)` in place of DNS.
+    #[cfg(test)]
+    resolver: Option<TestResolver>,
+}
+
+struct Shared {
+    config: ProxyConfig,
+    port: u16,
+    stop: AtomicBool,
+    up: AtomicBool,
+    /// Test only: makes the accept loop fail once, as if its listener had been dropped.
+    #[cfg(test)]
+    fail_listener: AtomicBool,
+    pids: Mutex<HashMap<u32, (bool, Instant)>>,
+    #[cfg(test)]
+    resolver: Option<TestResolver>,
+    #[cfg(test)]
+    upstream_fixed: Mutex<Option<Arc<Upstream>>>,
+}
+
+impl Shared {
+    fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+
+    fn upstream(&self) -> Arc<Upstream> {
+        #[cfg(test)]
+        {
+            // A developer's own proxy must not change what the tests see.
+            return self.upstream_fixed.lock().unwrap().clone().unwrap_or_default();
+        }
+        #[cfg(not(test))]
+        system_upstream()
+    }
+
+    /// Where a name really goes. A name with any local address is local, and only its local addresses are used.
+    fn resolve(&self, host: &str, port: u16) -> io::Result<Dest> {
+        let host = normalize_host(host);
+        #[cfg(test)]
+        if let Some(r) = &self.resolver
+            && let Some((ip, local)) = r(&host)
+        {
+            return Ok(Dest { addrs: vec![SocketAddr::new(ip, port)], local });
+        }
+        resolve_with(&host, port, &|h, p| {
+            (h, p).to_socket_addrs().map(|it| it.map(|a| a.ip()).collect())
+        })
+    }
+
+    fn host_is_local(&self, host: &str) -> bool {
+        self.resolve(host, 80).map(|d| d.local).unwrap_or(false)
+    }
+
+    fn app_port(&self, port: u16) -> bool {
+        self.config.app_ports.read().map(|p| p.contains(&port)).unwrap_or(true)
+    }
+
+    fn tls_allowed(&self, host: &str, port: u16) -> bool {
+        let key = (normalize_host(host), port);
+        self.config.tls_local_allowed.read().map(|s| s.contains(&key)).unwrap_or(false)
+    }
+
+    fn pid_allowed(&self, pid: u32) -> bool {
+        if let Some((yes, at)) = self.pids.lock().unwrap().get(&pid).copied()
+            && at.elapsed() < if yes { PID_YES_TTL } else { PID_NO_TTL }
+        {
+            return yes;
+        }
+        let set = self.config.browser_pids.read().map(|s| s.clone()).unwrap_or_default();
+        let yes = if set.contains(&pid) {
+            true
+        } else if set.is_empty() {
+            false
+        } else {
+            let parents = parent_map();
+            reaches(pid, &set, &|p| parents.get(&p).copied())
+        };
+        self.pids.lock().unwrap().insert(pid, (yes, Instant::now()));
+        yes
+    }
+}
+
+/// The running guard proxy. Dropping it stops it.
+pub struct ProxyHandle {
+    pub port: u16,
+    shared: Arc<Shared>,
+    supervisor: Option<JoinHandle<()>>,
+}
+
+impl ProxyHandle {
+    /// Whether the proxy is listening. While it is not, nothing is forwarded (it fails closed) and the supervisor
+    /// keeps trying to listen again on the same port.
+    pub fn is_up(&self) -> bool {
+        self.shared.up.load(Ordering::Relaxed)
+    }
+
+    pub fn upstream_status(&self) -> UpstreamStatus {
+        self.shared.upstream().status
+    }
+
+    fn stop(&mut self) {
+        self.shared.stop.store(true, Ordering::Relaxed);
+        // Wakes the accept call.
+        let _ = TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, self.port)), Duration::from_millis(500));
+        if let Some(s) = self.supervisor.take() {
+            let _ = s.join();
+        }
+        self.shared.up.store(false, Ordering::Relaxed);
+    }
+}
+
+impl Drop for ProxyHandle {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// Starts the proxy on 127.0.0.1 with a port the system chooses.
+pub fn start(config: ProxyConfig) -> io::Result<ProxyHandle> {
+    start_with(config, Options::default())
+}
+
+#[cfg(test)]
+fn start_with_resolver(config: ProxyConfig, resolver: TestResolver) -> io::Result<ProxyHandle> {
+    start_with(config, Options { resolver: Some(resolver) })
+}
+
+#[cfg_attr(not(test), allow(unused_variables))]
+fn start_with(config: ProxyConfig, options: Options) -> io::Result<ProxyHandle> {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    let port = listener.local_addr()?.port();
+    let shared = Arc::new(Shared {
+        config,
+        port,
+        stop: AtomicBool::new(false),
+        up: AtomicBool::new(true),
+        #[cfg(test)]
+        fail_listener: AtomicBool::new(false),
+        pids: Mutex::new(HashMap::new()),
+        #[cfg(test)]
+        resolver: options.resolver,
+        #[cfg(test)]
+        upstream_fixed: Mutex::new(None),
+    });
+    let sh = shared.clone();
+    let supervisor = thread::Builder::new()
+        .name("browser-guard".into())
+        .spawn(move || supervise(listener, sh))?;
+    Ok(ProxyHandle { port, shared, supervisor: Some(supervisor) })
+}
+
+/// Owns the listener: when accepting fails it listens again on the same port, and until it does, nothing is forwarded.
+fn supervise(first: TcpListener, shared: Arc<Shared>) {
+    let mut listener = Some(first);
+    while !shared.stopped() {
+        let l = match listener.take() {
+            Some(l) => l,
+            None => match rebind(&shared) {
+                Some(l) => l,
+                None => break,
+            },
+        };
+        shared.up.store(true, Ordering::Relaxed);
+        accept_loop(&l, &shared);
+        shared.up.store(false, Ordering::Relaxed);
+        drop(l);
+        if shared.stopped() {
+            break;
+        }
+        fail("listener");
+        thread::sleep(Duration::from_millis(100));
+    }
+    shared.up.store(false, Ordering::Relaxed);
+}
+
+fn rebind(shared: &Shared) -> Option<TcpListener> {
+    loop {
+        if shared.stopped() {
+            return None;
+        }
+        match TcpListener::bind((Ipv4Addr::LOCALHOST, shared.port)) {
+            Ok(l) => return Some(l),
+            Err(_) => {
+                fail("rebind");
+                thread::sleep(Duration::from_millis(250));
+            }
+        }
+    }
+}
+
+fn accept_loop(listener: &TcpListener, shared: &Arc<Shared>) {
+    loop {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                if shared.stopped() {
+                    return;
+                }
+                #[cfg(test)]
+                if shared.fail_listener.swap(false, Ordering::Relaxed) {
+                    return;
+                }
+                let sh = shared.clone();
+                let spawned = thread::Builder::new()
+                    .name("browser-guard-conn".into())
+                    .stack_size(512 * 1024)
+                    .spawn(move || handle(sh, stream));
+                if spawned.is_err() {
+                    fail("thread");
+                }
+            }
+            Err(e) => match e.kind() {
+                io::ErrorKind::Interrupted | io::ErrorKind::ConnectionAborted | io::ErrorKind::ConnectionReset | io::ErrorKind::WouldBlock => {}
+                _ => return,
+            },
+        }
+    }
+}
+
+// ───────────────────────────── addresses ─────────────────────────────
+
+/// Is this address on this PC or on a private network?
+pub(crate) fn is_local_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(a) => is_local_v4(a),
+        IpAddr::V6(a) => {
+            if let Some(v4) = a.to_ipv4_mapped() {
+                return is_local_v4(v4);
+            }
+            let s = a.segments();
+            // ::a.b.c.d (deprecated, IPv4-compatible) and 64:ff9b::a.b.c.d (NAT64) carry an IPv4 address.
+            if s[..6].iter().all(|x| *x == 0) && !(s[6] == 0 && s[7] <= 1) {
+                return is_local_v4(Ipv4Addr::new((s[6] >> 8) as u8, s[6] as u8, (s[7] >> 8) as u8, s[7] as u8));
+            }
+            if s[0] == 0x64 && s[1] == 0xff9b && s[2..6].iter().all(|x| *x == 0) {
+                return is_local_v4(Ipv4Addr::new((s[6] >> 8) as u8, s[6] as u8, (s[7] >> 8) as u8, s[7] as u8));
+            }
+            a.is_loopback() || a.is_unspecified() || (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+fn is_local_v4(a: Ipv4Addr) -> bool {
+    let [x, y, ..] = a.octets();
+    x == 127
+        || x == 10
+        || x == 0
+        || (x == 172 && (16..=31).contains(&y))
+        || (x == 192 && y == 168)
+        || (x == 169 && y == 254)
+        || (x == 100 && (64..=127).contains(&y))
+}
+
+/// Lowercase, no brackets, no trailing dot.
+fn normalize_host(h: &str) -> String {
+    let h = h.trim();
+    let h = h.strip_prefix('[').and_then(|x| x.strip_suffix(']')).unwrap_or(h);
+    h.trim_end_matches('.').to_ascii_lowercase()
+}
+
+struct Dest {
+    /// The addresses to connect to: exactly the ones that were checked.
+    addrs: Vec<SocketAddr>,
+    local: bool,
+}
+
+fn resolve_with(
+    host: &str,
+    port: u16,
+    lookup: &dyn Fn(&str, u16) -> io::Result<Vec<IpAddr>>,
+) -> io::Result<Dest> {
+    if host.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "empty host"));
+    }
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        return Ok(Dest { addrs: vec![SocketAddr::new(ip, port)], local: is_local_ip(ip) });
+    }
+    if host == "localhost" || host.ends_with(".localhost") {
+        return Ok(Dest { addrs: vec![SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port)], local: true });
+    }
+    let all = lookup(host, port)?;
+    if all.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "no address"));
+    }
+    let local: Vec<SocketAddr> = all.iter().filter(|ip| is_local_ip(**ip)).map(|ip| SocketAddr::new(*ip, port)).collect();
+    if !local.is_empty() {
+        return Ok(Dest { addrs: local, local: true });
+    }
+    Ok(Dest { addrs: all.iter().map(|ip| SocketAddr::new(*ip, port)).collect(), local: false })
+}
+
+/// `host:port`, `[v6]:port` or `host` (with a default port) → (host, port).
+fn split_host_port(authority: &str, default_port: Option<u16>) -> Option<(String, u16)> {
+    let a = authority.trim();
+    let (host, port) = if let Some(rest) = a.strip_prefix('[') {
+        let (h, after) = rest.split_once(']')?;
+        let p = match after.strip_prefix(':') {
+            Some(p) => Some(p),
+            None if after.is_empty() => None,
+            None => return None,
+        };
+        (h, p)
+    } else {
+        match a.rsplit_once(':') {
+            Some((h, p)) if !h.contains(':') => (h, Some(p)),
+            Some(_) => return None,
+            None => (a, None),
+        }
+    };
+    if host.is_empty() {
+        return None;
+    }
+    let port = match port {
+        Some(p) => p.parse::<u16>().ok().filter(|p| *p != 0)?,
+        None => default_port?,
+    };
+    Some((host.to_string(), port))
+}
+
+/// The host of a URL (`http://user@host:8080/x` → `host`).
+fn url_host(url: &str) -> Option<String> {
+    let rest = url.trim().split_once("://")?.1;
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..end];
+    let authority = authority.rsplit_once('@').map(|(_, a)| a).unwrap_or(authority);
+    let host = if let Some(r) = authority.strip_prefix('[') {
+        r.split_once(']')?.0
+    } else {
+        authority.split(':').next()?
+    };
+    let host = normalize_host(host);
+    (!host.is_empty()).then_some(host)
+}
+
+// ───────────────────────────── HTTP heads ─────────────────────────────
+
+struct Head {
+    start: String,
+    headers: Vec<(String, String)>,
+}
+
+impl Head {
+    fn get(&self, name: &str) -> Option<&str> {
+        self.headers.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+    }
+}
+
+/// The index just after the blank line that ends a head.
+fn find_head_end(buf: &[u8]) -> Option<usize> {
+    buf.windows(4).position(|w| w == b"\r\n\r\n").map(|i| i + 4)
+}
+
+fn parse_head(raw: &[u8]) -> Option<Head> {
+    let text = String::from_utf8_lossy(raw);
+    let mut lines = text.split("\r\n");
+    let start = lines.next()?.to_string();
+    if start.is_empty() {
+        return None;
+    }
+    let mut headers = Vec::new();
+    for l in lines {
+        if l.is_empty() {
+            break;
+        }
+        if let Some((n, v)) = l.split_once(':') {
+            headers.push((n.trim().to_string(), v.trim().to_string()));
+        }
+    }
+    Some(Head { start, headers })
+}
+
+/// Reads from the stream until `buf` holds a whole head; returns its length. Bytes after it stay in `buf`.
+fn read_head(stream: &mut TcpStream, buf: &mut Vec<u8>) -> io::Result<usize> {
+    let mut tmp = [0u8; 8192];
+    loop {
+        if let Some(end) = find_head_end(buf) {
+            return Ok(end);
+        }
+        if buf.len() > MAX_HEAD {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "head too long"));
+        }
+        let n = stream.read(&mut tmp)?;
+        if n == 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        buf.extend_from_slice(&tmp[..n]);
+    }
+}
+
+/// Is the page that sent these headers itself local? The rule of the design, in this order: Origin (`null` is
+/// refused), `Sec-Fetch-Site: none`, a top-level navigation, Referer, `Sec-Fetch-Site` same-origin / same-site.
+fn requester_local(shared: &Shared, head: &Head) -> bool {
+    let local = |url: &str| url_host(url).map(|h| shared.host_is_local(&h)).unwrap_or(false);
+    match head.get("origin").map(str::trim).filter(|o| !o.is_empty()) {
+        Some("null") => return false,
+        Some(o) => return local(o),
+        None => {}
+    }
+    let lower = |n: &str| head.get(n).map(|v| v.trim().to_ascii_lowercase());
+    let site = lower("sec-fetch-site");
+    if site.as_deref() == Some("none") {
+        return true;
+    }
+    if lower("sec-fetch-mode").as_deref() == Some("navigate") && lower("sec-fetch-dest").as_deref() == Some("document") {
+        return true;
+    }
+    if let Some(r) = head.get("referer").map(str::trim).filter(|r| !r.is_empty()) {
+        return local(r);
+    }
+    matches!(site.as_deref(), Some("same-origin") | Some("same-site"))
+}
+
+// ───────────────────────────── connections ─────────────────────────────
+
+fn respond(client: &mut TcpStream, code: u16, reason: &str, body: &str) {
+    let msg = format!(
+        "HTTP/1.1 {code} {reason}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = client.write_all(msg.as_bytes());
+    let _ = client.flush();
+    let _ = client.shutdown(Shutdown::Write);
+    // Whatever the client still sends is read and dropped: closing on unread data would reset the connection and
+    // could take the answer with it.
+    let _ = client.set_read_timeout(Some(Duration::from_millis(100)));
+    let mut sink = [0u8; 4096];
+    let _ = client.read(&mut sink);
+}
+
+fn refused(client: &mut TcpStream, kind: &'static str) {
+    refuse(kind);
+    respond(client, 403, "Forbidden", REFUSED_TEXT);
+}
+
+fn handle(shared: Arc<Shared>, mut client: TcpStream) {
+    let _ = client.set_nodelay(true);
+    if !peer_is_browser(&shared, &client) {
+        refuse("not the browser");
+        return;
+    }
+    let _ = client.set_read_timeout(Some(HEAD_TIMEOUT));
+    let mut buf = Vec::new();
+    let end = match read_head(&mut client, &mut buf) {
+        Ok(e) => e,
+        Err(_) => return,
+    };
+    let Some(head) = parse_head(&buf[..end]) else {
+        respond(&mut client, 400, "Bad Request", "Bad request");
+        return;
+    };
+    let leftover = buf[end..].to_vec();
+    let mut parts = head.start.splitn(3, ' ');
+    let (method, target) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    if method.eq_ignore_ascii_case("CONNECT") {
+        handle_connect(&shared, client, target, leftover);
+    } else {
+        handle_http(&shared, client, &head, method, target, leftover);
+    }
+}
+
+fn peer_is_browser(shared: &Shared, client: &TcpStream) -> bool {
+    let Ok(peer) = client.peer_addr() else { return false };
+    let mut pid = owner_pid(peer, shared.port);
+    if pid.is_none() {
+        // The table can lag behind a connection that was just made.
+        thread::sleep(Duration::from_millis(25));
+        pid = owner_pid(peer, shared.port);
+    }
+    pid.map(|p| shared.pid_allowed(p)).unwrap_or(false)
+}
+
+fn connect_any(addrs: &[SocketAddr]) -> io::Result<TcpStream> {
+    let mut last = io::Error::new(io::ErrorKind::NotFound, "no address");
+    for a in addrs {
+        match TcpStream::connect_timeout(a, CONNECT_TIMEOUT) {
+            Ok(s) => {
+                let _ = s.set_nodelay(true);
+                return Ok(s);
+            }
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
+fn connect_host(host: &str, port: u16) -> io::Result<TcpStream> {
+    let addrs: Vec<SocketAddr> = (host, port).to_socket_addrs()?.collect();
+    connect_any(&addrs)
+}
+
+/// A tunnel through the PC's own proxy: returns the stream and the bytes it sent after its answer.
+fn connect_through(proxy: &HostPort, host: &str, port: u16) -> io::Result<(TcpStream, Vec<u8>)> {
+    let mut s = connect_host(&proxy.host, proxy.port)?;
+    let authority = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
+    s.write_all(format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\r\n").as_bytes())?;
+    s.set_read_timeout(Some(HEAD_TIMEOUT))?;
+    let mut buf = Vec::new();
+    let end = read_head(&mut s, &mut buf)?;
+    let head = parse_head(&buf[..end]).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidData))?;
+    let code = head.start.split(' ').nth(1).and_then(|c| c.parse::<u16>().ok()).unwrap_or(0);
+    if !(200..300).contains(&code) {
+        return Err(io::Error::new(io::ErrorKind::ConnectionRefused, "the PC's proxy refused the tunnel"));
+    }
+    Ok((s, buf[end..].to_vec()))
+}
+
+struct TunnelGuard;
+
+impl TunnelGuard {
+    fn new() -> Self {
+        TUNNELS.fetch_add(1, Ordering::Relaxed);
+        TunnelGuard
+    }
+}
+
+impl Drop for TunnelGuard {
+    fn drop(&mut self) {
+        TUNNELS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+fn pump(mut from: TcpStream, mut to: TcpStream, shared: &Shared) {
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        match from.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                if to.write_all(&buf[..n]).is_err() {
+                    break;
+                }
+            }
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {
+                if shared.stopped() {
+                    break;
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(_) => break,
+        }
+    }
+    let _ = to.shutdown(Shutdown::Write);
+}
+
+/// Both ways at once, until both sides are done. `to_server` are bytes the client sent already.
+fn tunnel(shared: &Arc<Shared>, client: TcpStream, mut server: TcpStream, to_server: &[u8]) {
+    let _guard = TunnelGuard::new();
+    let _ = client.set_nodelay(true);
+    let _ = server.set_nodelay(true);
+    let _ = client.set_read_timeout(Some(TICK));
+    let _ = server.set_read_timeout(Some(TICK));
+    if !to_server.is_empty() && server.write_all(to_server).is_err() {
+        return;
+    }
+    let (Ok(c2), Ok(s2)) = (client.try_clone(), server.try_clone()) else { return };
+    let sh = shared.clone();
+    let up = thread::Builder::new()
+        .name("browser-guard-up".into())
+        .stack_size(256 * 1024)
+        .spawn(move || pump(c2, s2, &sh));
+    pump(server, client, shared);
+    if let Ok(t) = up {
+        let _ = t.join();
+    }
+}
+
+fn handle_connect(shared: &Arc<Shared>, mut client: TcpStream, target: &str, leftover: Vec<u8>) {
+    let Some((host, port)) = split_host_port(target, None) else {
+        respond(&mut client, 400, "Bad Request", "Bad request");
+        return;
+    };
+    let upstream = shared.upstream();
+    let dest = match shared.resolve(&host, port) {
+        Ok(d) => d,
+        Err(_) => {
+            // A name this PC cannot resolve cannot be a local address here; only the PC's own proxy may know it.
+            if upstream.proxy_for(&normalize_host(&host), true).is_some() {
+                Dest { addrs: Vec::new(), local: false }
+            } else {
+                fail("resolve");
+                respond(&mut client, 502, "Bad Gateway", "No such host");
+                return;
+            }
+        }
+    };
+    if dest.local {
+        connect_local(shared, client, &host, port, dest, leftover);
+        return;
+    }
+    // Public: connect first, so a failure is told as one; then the tunnel.
+    let chained = upstream.proxy_for(&normalize_host(&host), true).cloned();
+    let connected = match chained {
+        Some(p) => connect_through(&p, &host, port),
+        None => connect_any(&dest.addrs).map(|s| (s, Vec::new())),
+    };
+    let (server, from_server) = match connected {
+        Ok(x) => x,
+        Err(_) => {
+            fail("connect");
+            respond(&mut client, 502, "Bad Gateway", "Could not connect");
+            return;
+        }
+    };
+    allow("tunnel public");
+    if client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n").is_err() {
+        return;
+    }
+    if !from_server.is_empty() && client.write_all(&from_server).is_err() {
+        return;
+    }
+    tunnel(shared, client, server, &leftover);
+}
+
+fn connect_local(shared: &Arc<Shared>, mut client: TcpStream, host: &str, port: u16, dest: Dest, leftover: Vec<u8>) {
+    if shared.app_port(port) {
+        refused(&mut client, "app port (tunnel)");
+        return;
+    }
+    if client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n").is_err() {
+        return;
+    }
+    // What comes first in the tunnel tells what it is.
+    let _ = client.set_read_timeout(Some(FIRST_BYTES_TIMEOUT));
+    let mut buf = leftover;
+    let mut tmp = [0u8; 8192];
+    let plain_head = loop {
+        if buf.first() == Some(&0x16) {
+            break None;
+        }
+        if let Some(end) = find_head_end(&buf) {
+            break parse_head(&buf[..end]);
+        }
+        if buf.len() > MAX_HEAD {
+            refuse("tunnel to a local address, unreadable");
+            return;
+        }
+        match client.read(&mut tmp) {
+            Ok(0) | Err(_) => return,
+            Ok(n) => buf.extend_from_slice(&tmp[..n]),
+        }
+    };
+    match plain_head {
+        None => {
+            // TLS: nothing to read. Only the profile's own local pages may.
+            if !shared.tls_allowed(host, port) {
+                refuse("tls to a local address");
+                return;
+            }
+            allow("tls local page");
+        }
+        Some(head) => {
+            if !requester_local(shared, &head) {
+                refused(&mut client, "tunnel from a page that is not local");
+                return;
+            }
+            allow("tunnel local page");
+        }
+    }
+    match connect_any(&dest.addrs) {
+        Ok(server) => tunnel(shared, client, server, &buf),
+        Err(_) => {
+            fail("connect");
+            respond(&mut client, 502, "Bad Gateway", "Could not connect");
+        }
+    }
+}
+
+/// Hop-by-hop headers that are not passed on (the request is sent with `Connection: close`).
+fn is_hop_header(name: &str) -> bool {
+    ["connection", "proxy-connection", "keep-alive", "proxy-authorization", "upgrade"]
+        .iter()
+        .any(|h| name.eq_ignore_ascii_case(h))
+}
+
+enum Body {
+    None,
+    Length(u64),
+    Chunked,
+}
+
+fn request_body(head: &Head) -> Body {
+    if head.get("transfer-encoding").map(|v| v.to_ascii_lowercase().contains("chunked")).unwrap_or(false) {
+        return Body::Chunked;
+    }
+    match head.get("content-length").and_then(|v| v.trim().parse::<u64>().ok()) {
+        Some(n) if n > 0 => Body::Length(n),
+        _ => Body::None,
+    }
+}
+
+fn handle_http(shared: &Arc<Shared>, mut client: TcpStream, head: &Head, method: &str, target: &str, leftover: Vec<u8>) {
+    // Absolute form: http://host:port/path
+    let Some(rest) = target.get(..7).filter(|p| p.eq_ignore_ascii_case("http://")).map(|_| &target[7..]) else {
+        respond(&mut client, 400, "Bad Request", "This is a proxy: send an absolute http:// URL or CONNECT");
+        return;
+    };
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = rest[..end].rsplit_once('@').map(|(_, a)| a).unwrap_or(&rest[..end]);
+    let path = match &rest[end..] {
+        "" => "/".to_string(),
+        p if p.starts_with('?') => format!("/{p}"),
+        p => p.to_string(),
+    };
+    let Some((host, port)) = split_host_port(authority, Some(80)) else {
+        respond(&mut client, 400, "Bad Request", "Bad request");
+        return;
+    };
+    let upstream = shared.upstream();
+    let chained = upstream.proxy_for(&normalize_host(&host), false).cloned();
+    let dest = match shared.resolve(&host, port) {
+        Ok(d) => d,
+        Err(_) if chained.is_some() => Dest { addrs: Vec::new(), local: false },
+        Err(_) => {
+            fail("resolve");
+            respond(&mut client, 502, "Bad Gateway", "No such host");
+            return;
+        }
+    };
+    if dest.local {
+        if shared.app_port(port) {
+            refused(&mut client, "app port");
+            return;
+        }
+        if !requester_local(shared, head) {
+            refused(&mut client, "request from a page that is not local");
+            return;
+        }
+        allow("http local page");
+    } else {
+        allow("http public");
+    }
+    let via = if dest.local { None } else { chained };
+    let server = match &via {
+        Some(p) => connect_host(&p.host, p.port),
+        None => connect_any(&dest.addrs),
+    };
+    let mut server = match server {
+        Ok(s) => s,
+        Err(_) => {
+            fail("connect");
+            respond(&mut client, 502, "Bad Gateway", "Could not connect");
+            return;
+        }
+    };
+    let host_header = authority;
+    let line = match &via {
+        Some(_) => format!("{method} http://{authority}{path} HTTP/1.1\r\n"),
+        None => format!("{method} {path} HTTP/1.1\r\n"),
+    };
+    let mut out = line.into_bytes();
+    for (n, v) in &head.headers {
+        if is_hop_header(n) || n.eq_ignore_ascii_case("host") {
+            continue;
+        }
+        out.extend_from_slice(format!("{n}: {v}\r\n").as_bytes());
+    }
+    out.extend_from_slice(format!("Host: {host_header}\r\nConnection: close\r\n\r\n").as_bytes());
+    if server.write_all(&out).is_err() {
+        fail("write");
+        respond(&mut client, 502, "Bad Gateway", "Could not send");
+        return;
+    }
+    // The body: exactly what the head announces, no more (what comes after belongs to no request that was checked).
+    let _ = client.set_read_timeout(Some(Duration::from_secs(120)));
+    let body_thread = match request_body(head) {
+        Body::None => None,
+        Body::Length(n) => {
+            let first = leftover.len().min(n as usize);
+            if server.write_all(&leftover[..first]).is_err() {
+                return;
+            }
+            let remaining = n - first as u64;
+            (remaining > 0).then(|| copy_body(&client, &server, Some(remaining)))
+        }
+        Body::Chunked => {
+            if server.write_all(&leftover).is_err() {
+                return;
+            }
+            Some(copy_body(&client, &server, None))
+        }
+    };
+    let head_only = method.eq_ignore_ascii_case("HEAD");
+    let _ = server.set_read_timeout(Some(Duration::from_secs(300)));
+    let _ = relay_response(&mut server, &mut client, head_only);
+    let _ = client.shutdown(Shutdown::Both);
+    let _ = server.shutdown(Shutdown::Both);
+    if let Some(Some(t)) = body_thread {
+        let _ = t.join();
+    }
+}
+
+/// Copies a request body to the server on a thread of its own (`limit`: its length, or None until the client stops).
+fn copy_body(client: &TcpStream, server: &TcpStream, limit: Option<u64>) -> Option<JoinHandle<()>> {
+    let (mut from, mut to) = (client.try_clone().ok()?, server.try_clone().ok()?);
+    thread::Builder::new()
+        .name("browser-guard-body".into())
+        .stack_size(256 * 1024)
+        .spawn(move || {
+            let mut left = limit;
+            let mut buf = vec![0u8; 32 * 1024];
+            while left != Some(0) {
+                let want = left.map(|l| l.min(buf.len() as u64) as usize).unwrap_or(buf.len());
+                match from.read(&mut buf[..want]) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if to.write_all(&buf[..n]).is_err() {
+                            break;
+                        }
+                        left = left.map(|l| l - n as u64);
+                    }
+                }
+            }
+        })
+        .ok()
+}
+
+/// The server's answer to the client. Its head is rewritten to `Connection: close` (the client must not send a
+/// second request down a connection whose first one was the only one that was checked); its body goes as it is.
+fn relay_response(server: &mut TcpStream, client: &mut TcpStream, head_only: bool) -> io::Result<()> {
+    let mut buf = Vec::new();
+    loop {
+        let end = read_head(server, &mut buf)?;
+        let head = parse_head(&buf[..end]).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidData))?;
+        let code = head.start.split(' ').nth(1).and_then(|c| c.parse::<u16>().ok()).unwrap_or(0);
+        let mut extra = buf.split_off(end);
+        if (100..200).contains(&code) {
+            client.write_all(&buf[..end])?;
+            buf = std::mem::take(&mut extra);
+            if code == 101 {
+                return Ok(());
+            }
+            continue;
+        }
+        let mut out = format!("{}\r\n", head.start).into_bytes();
+        for (n, v) in &head.headers {
+            if !is_hop_header(n) {
+                out.extend_from_slice(format!("{n}: {v}\r\n").as_bytes());
+            }
+        }
+        out.extend_from_slice(b"Connection: close\r\n\r\n");
+        client.write_all(&out)?;
+        let chunked = head.get("transfer-encoding").map(|v| v.to_ascii_lowercase().contains("chunked")).unwrap_or(false);
+        let mut left: Option<u64> = if head_only || code == 204 || code == 304 {
+            Some(0)
+        } else if chunked {
+            None
+        } else {
+            head.get("content-length").and_then(|v| v.trim().parse().ok())
+        };
+        if let Some(l) = left {
+            extra.truncate(l as usize);
+        }
+        client.write_all(&extra)?;
+        left = left.map(|l| l - extra.len() as u64);
+        let mut tmp = vec![0u8; 64 * 1024];
+        while left != Some(0) {
+            let n = server.read(&mut tmp)?;
+            if n == 0 {
+                break;
+            }
+            let n = left.map(|l| (l as usize).min(n)).unwrap_or(n);
+            client.write_all(&tmp[..n])?;
+            left = left.map(|l| l - n as u64);
+        }
+        return Ok(());
+    }
+}
+
+// ───────────────────────────── the PC's own proxy ─────────────────────────────
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct HostPort {
+    host: String,
+    port: u16,
+}
+
+#[derive(Clone, Debug)]
+struct Upstream {
+    status: UpstreamStatus,
+    http: Option<HostPort>,
+    https: Option<HostPort>,
+    bypass: Vec<String>,
+    bypass_local: bool,
+}
+
+impl Default for Upstream {
+    fn default() -> Self {
+        Upstream { status: UpstreamStatus::Direct, http: None, https: None, bypass: Vec::new(), bypass_local: false }
+    }
+}
+
+impl Upstream {
+    /// The proxy to chain a public destination through, if there is one and the bypass list does not name it.
+    fn proxy_for(&self, host: &str, https: bool) -> Option<&HostPort> {
+        if self.status != UpstreamStatus::Chained || self.bypassed(host) {
+            return None;
+        }
+        if https { self.https.as_ref() } else { self.http.as_ref() }
+    }
+
+    fn bypassed(&self, host: &str) -> bool {
+        if self.bypass_local && !host.contains('.') && host.parse::<IpAddr>().is_err() {
+            return true;
+        }
+        self.bypass.iter().any(|p| glob(p, host))
+    }
+}
+
+/// `*` matches any run of characters; everything else matches itself.
+fn glob(pattern: &str, text: &str) -> bool {
+    let (p, t): (Vec<char>, Vec<char>) = (pattern.chars().collect(), text.chars().collect());
+    let (mut pi, mut ti, mut star, mut mark) = (0, 0, None, 0);
+    while ti < t.len() {
+        if pi < p.len() && p[pi] == '*' {
+            star = Some(pi);
+            mark = ti;
+            pi += 1;
+        } else if pi < p.len() && p[pi] == t[ti] {
+            pi += 1;
+            ti += 1;
+        } else if let Some(s) = star {
+            pi = s + 1;
+            mark += 1;
+            ti = mark;
+        } else {
+            return false;
+        }
+    }
+    p[pi..].iter().all(|c| *c == '*')
+}
+
+/// A proxy server string of the system setting: `a:1` (all protocols) or `http=a:1;https=b:2` (a space also
+/// separates). Entries of other protocols (socks) are not followed. Returns (for http, for https).
+fn parse_proxy_servers(s: &str) -> (Option<HostPort>, Option<HostPort>) {
+    let hp = |v: &str| -> Option<HostPort> {
+        let v = v.trim();
+        let v = v.split_once("://").map(|(_, r)| r).unwrap_or(v).trim_end_matches('/');
+        let (host, port) = split_host_port(v, Some(80))?;
+        Some(HostPort { host: normalize_host(&host), port })
+    };
+    let (mut all, mut http, mut https) = (None, None, None);
+    for tok in s.split(|c: char| c == ';' || c.is_whitespace()).filter(|t| !t.is_empty()) {
+        match tok.split_once('=') {
+            Some((proto, v)) => match proto.trim().to_ascii_lowercase().as_str() {
+                "http" => http = hp(v),
+                "https" => https = hp(v),
+                _ => {}
+            },
+            None => all = hp(tok),
+        }
+    }
+    (http.or_else(|| all.clone()), https.or(all))
+}
+
+/// The bypass list of the system setting: simple host patterns, `<local>` for names without a dot.
+fn parse_bypass(s: &str) -> (Vec<String>, bool) {
+    let mut local = false;
+    let mut list = Vec::new();
+    for tok in s.split(|c: char| c == ';' || c == ',' || c.is_whitespace()).filter(|t| !t.is_empty()) {
+        let tok = tok.to_ascii_lowercase();
+        if tok == "<local>" {
+            local = true;
+            continue;
+        }
+        let tok = tok.split_once("://").map(|(_, r)| r.to_string()).unwrap_or(tok);
+        let tok = match tok.rsplit_once(':') {
+            Some((h, p)) if !h.contains(':') && p.chars().all(|c| c.is_ascii_digit()) => h.to_string(),
+            _ => tok,
+        };
+        if !tok.is_empty() {
+            list.push(tok);
+        }
+    }
+    (list, local)
+}
+
+/// What the PC's setting says, from the strings it holds.
+fn upstream_from(proxy: &str, bypass: &str, pac_or_autodetect: bool) -> Upstream {
+    let (http, https) = parse_proxy_servers(proxy);
+    if http.is_some() || https.is_some() {
+        let (bypass, bypass_local) = parse_bypass(bypass);
+        return Upstream { status: UpstreamStatus::Chained, http, https, bypass, bypass_local };
+    }
+    let status = if pac_or_autodetect { UpstreamStatus::Unsupported } else { UpstreamStatus::Direct };
+    Upstream { status, ..Upstream::default() }
+}
+
+static SYSTEM_UPSTREAM: Mutex<Option<(Instant, Arc<Upstream>)>> = Mutex::new(None);
+
+#[cfg_attr(test, allow(dead_code))]
+fn system_upstream() -> Arc<Upstream> {
+    let mut g = SYSTEM_UPSTREAM.lock().unwrap();
+    if let Some((at, u)) = &*g
+        && at.elapsed() < UPSTREAM_TTL
+    {
+        return u.clone();
+    }
+    let u = Arc::new(read_system_upstream());
+    *g = Some((Instant::now(), u.clone()));
+    u
+}
+
+fn read_system_upstream() -> Upstream {
+    use windows_sys::Win32::Foundation::GlobalFree;
+    use windows_sys::Win32::Networking::WinHttp::{WinHttpGetIEProxyConfigForCurrentUser, WINHTTP_CURRENT_USER_IE_PROXY_CONFIG};
+    unsafe fn take(p: *mut u16) -> Option<String> {
+        if p.is_null() {
+            return None;
+        }
+        // SAFETY: the system hands over a NUL-terminated wide string that this frees once.
+        unsafe {
+            let mut n = 0;
+            while *p.add(n) != 0 {
+                n += 1;
+            }
+            let s = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
+            GlobalFree(p as *mut core::ffi::c_void);
+            Some(s)
+        }
+    }
+    unsafe {
+        let mut cfg: WINHTTP_CURRENT_USER_IE_PROXY_CONFIG = std::mem::zeroed();
+        if WinHttpGetIEProxyConfigForCurrentUser(&mut cfg) == 0 {
+            return Upstream::default();
+        }
+        let pac = take(cfg.lpszAutoConfigUrl).filter(|s| !s.trim().is_empty());
+        let proxy = take(cfg.lpszProxy).unwrap_or_default();
+        let bypass = take(cfg.lpszProxyBypass).unwrap_or_default();
+        upstream_from(&proxy, &bypass, cfg.fAutoDetect != 0 || pac.is_some())
+    }
+}
+
+// ───────────────────────────── who is connected ─────────────────────────────
+
+/// Does `pid`, or one of its ancestors (`parent_of`), belong to `set`?
+fn reaches(pid: u32, set: &HashSet<u32>, parent_of: &dyn Fn(u32) -> Option<u32>) -> bool {
+    let mut seen = HashSet::new();
+    let mut cur = pid;
+    while cur != 0 && seen.insert(cur) {
+        if set.contains(&cur) {
+            return true;
+        }
+        match parent_of(cur) {
+            Some(p) => cur = p,
+            None => return false,
+        }
+    }
+    false
+}
+
+/// Every process and its parent, from one snapshot.
+fn parent_map() -> HashMap<u32, u32> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    let mut map = HashMap::new();
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE {
+            return map;
+        }
+        let mut e: PROCESSENTRY32W = std::mem::zeroed();
+        e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snap, &mut e) != 0;
+        while more {
+            map.insert(e.th32ProcessID, e.th32ParentProcessID);
+            more = Process32NextW(snap, &mut e) != 0;
+        }
+        CloseHandle(snap);
+    }
+    map
+}
+
+/// The TCP table of one address family, as the u32 words of the system's own layout.
+fn tcp_table(family: u32) -> Option<Vec<u32>> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{GetExtendedTcpTable, TCP_TABLE_OWNER_PID_ALL};
+    const INSUFFICIENT: u32 = 122;
+    let mut size: u32 = 0;
+    for _ in 0..6 {
+        let words = (size as usize).div_ceil(4) + 1024;
+        let mut buf = vec![0u32; words];
+        let mut bytes = (words * 4) as u32;
+        let r = unsafe { GetExtendedTcpTable(buf.as_mut_ptr().cast(), &mut bytes, 0, family, TCP_TABLE_OWNER_PID_ALL, 0) };
+        match r {
+            0 => return Some(buf),
+            INSUFFICIENT => size = bytes + 4096,
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// The process that owns the peer end of a connection to the proxy: the row of the TCP table whose local side is
+/// the peer's address and port and whose remote side is the proxy's port.
+fn owner_pid(peer: SocketAddr, proxy_port: u16) -> Option<u32> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{MIB_TCP6ROW_OWNER_PID, MIB_TCPROW_OWNER_PID};
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
+    let port_of = |dw: u32| u16::from_be((dw & 0xffff) as u16);
+    match peer.ip() {
+        IpAddr::V4(ip) => {
+            let table = tcp_table(AF_INET as u32)?;
+            let n = table[0] as usize;
+            let row_words = std::mem::size_of::<MIB_TCPROW_OWNER_PID>() / 4;
+            let base = table.as_ptr().wrapping_add(1) as *const MIB_TCPROW_OWNER_PID;
+            for i in 0..n.min((table.len() - 1) / row_words) {
+                let row = unsafe { base.add(i).read_unaligned() };
+                if Ipv4Addr::from(row.dwLocalAddr.to_ne_bytes()) == ip
+                    && port_of(row.dwLocalPort) == peer.port()
+                    && port_of(row.dwRemotePort) == proxy_port
+                    && row.dwOwningPid != 0
+                {
+                    return Some(row.dwOwningPid);
+                }
+            }
+            None
+        }
+        IpAddr::V6(ip) => {
+            let table = tcp_table(AF_INET6 as u32)?;
+            let n = table[0] as usize;
+            let row_words = std::mem::size_of::<MIB_TCP6ROW_OWNER_PID>() / 4;
+            let base = table.as_ptr().wrapping_add(1) as *const MIB_TCP6ROW_OWNER_PID;
+            for i in 0..n.min((table.len() - 1) / row_words) {
+                let row = unsafe { base.add(i).read_unaligned() };
+                if Ipv6Addr::from(row.ucLocalAddr) == ip
+                    && port_of(row.dwLocalPort) == peer.port()
+                    && port_of(row.dwRemotePort) == proxy_port
+                    && row.dwOwningPid != 0
+                {
+                    return Some(row.dwOwningPid);
+                }
+            }
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
