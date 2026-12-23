@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { handedAs, markHanded, resetHandedForTests } from "./handed";
 import { whoSent } from "./sender";
@@ -52,5 +54,23 @@ describe("the marks of what dummyPlane handed", () => {
     localStorage.setItem("dp.handed", "not json");
     resetHandedForTests();
     expect(handedAs(report)).toBeNull();
+  });
+});
+
+describe("who reads the marks", () => {
+  /** Every source file of the app and of the T3 page's bridge, by its path from the repo. */
+  const sources = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const at = path.join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === "node_modules" ? [] : sources(at);
+      return /\.tsx?$/.test(entry.name) && !/\.(test|stories)\.tsx?$/.test(entry.name) ? [path.relative(process.cwd(), at).replaceAll("\\", "/")] : [];
+    });
+  const using = (pattern: RegExp) => [...sources("src"), ...sources("t3").filter((file) => !file.startsWith("t3/.cache") && !file.startsWith("t3/vendor"))].filter((file) => pattern.test(readFileSync(file, "utf8"))).sort();
+
+  it("is only who shows a message: never the guard, the gate, held messages or the board", () => {
+    // What dummyPlane handed, read: the sender's reading, and the answer to the T3 page's question.
+    expect(using(/\bhandedAs\b/)).toEqual(["src/chat/client/bridge.ts", "src/engine/together/handed.ts", "src/engine/together/sender.ts"]);
+    // Who sent a message, read: the feed, the queue list and the T3 page's bridge, which only draw it.
+    expect(using(/\b(?:whoSent|senderOf)\b/)).toEqual(["src/chat/ChatFeed.tsx", "src/chat/QueueList.tsx", "src/engine/together/sender.ts", "t3/bridge.ts", "t3/vite.config.ts"]);
   });
 });
