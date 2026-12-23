@@ -37,6 +37,7 @@ import {
   Plus,
   Repeat,
   Scan,
+  RefreshCw,
   RotateCw,
   SearchX,
   SendToBack,
@@ -98,6 +99,8 @@ export const ICONS = {
   restart: RotateCw,
   /** A chat's conversation summed up, to free its agent's context. */
   compact: Shrink,
+  /** A chat card drawn anew. */
+  redraw: RefreshCw,
   minimize: Minimize2,
   copyLink: Link2,
   /** A Claude session taken up again, started anew, or the latest of the folder. */

@@ -68,6 +68,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
   ],
   "commands chat.*": [
     "chat.compact",
+    "chat.redraw",
     "chat.restart",
     "chat.stop",
   ],

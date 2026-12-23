@@ -94,7 +94,7 @@ export const ChatFeed = memo(function ChatFeed(
       <div className="flex min-w-0 flex-col gap-3">
         {undrawn > 0 && <div aria-hidden className="-my-1.5 shrink-0" style={{ height: blocks.slice(0, undrawn).reduce((sum, block) => sum + sizeOf(block.rows), 0) }} />}
         {blocks.slice(undrawn).map((block) => (
-          <div key={block.id} className={BLOCK_BOX}>
+          <div key={block.id} data-feed-block="" className={BLOCK_BOX}>
             {block.rows.map((row) => {
               if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} />;
               if (row.kind === "work") return <WorkRow key={row.id} row={row} failed={failedIn(row.steps, stepFailed)} openStep={openStep} />;

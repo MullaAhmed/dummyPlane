@@ -126,6 +126,7 @@ export const catalogMessages = defineMessages({
       "terminal.stop": e("Stop the process", "stop", "kill", "process"),
       "chat.restart": e("Restart the chat", "restart", "relaunch", "chat", "session", "agent"),
       "chat.compact": e("Compact the conversation", "compact", "summarise", "summarize", "context", "chat", "/compact"),
+      "chat.redraw": e("Draw again", "draw", "redraw", "repaint", "empty", "blank", "chat"),
       "chat.stop": e("Stop its work", "stop", "interrupt", "chat", "run"),
       "terminal.pause": e("Pause", "pause", "interrupt"),
       "terminal.resume": e("Resume", "resume", "continue"),

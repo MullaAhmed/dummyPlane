@@ -25,6 +25,7 @@ import { restartByHand } from "@/nodes/terminal/restartByHand";
 import { restartable, restartChat, sendChat, stopChat } from "@/engine/chatSession";
 import { chatOf } from "@/engine/chatStore";
 import { activeRun } from "@/engine/reducer";
+import { redrawByHand } from "@/chat/nearCheck";
 import { clipboardTextOf, readClipboard } from "@/radial/bridges";
 import { quickNote } from "@/nodes/note/quickNote";
 import { copyNodeLink } from "@/nodes/copyLink";
@@ -298,6 +299,14 @@ export const CURRENT: readonly Command[] = [
     run: async (ctx) => {
       await sendChat(terminalId(ctx), "/compact");
     },
+  }),
+  // Its conversation drawn anew, for a card that shows none though its chat holds some (`@/chat/nearCheck`): what the page
+  // said of it goes to the app's log.
+  command("chat.redraw", {
+    section: terminalSection,
+    icon: "redraw",
+    available: (ctx) => payloadOf(ctx)?.engine !== undefined && payloadOf(ctx)?.minimized !== true,
+    run: (ctx) => redrawByHand(terminalId(ctx)),
   }),
   // The work under way stopped, as the field's Stop does: what waits its turn is held.
   command("chat.stop", {
