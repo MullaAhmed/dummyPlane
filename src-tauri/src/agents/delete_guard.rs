@@ -48,7 +48,7 @@
 //! A command is read in linear time: a script too long or too tangled to be read within the
 //! hook's budget asks (or, unattended, is refused), never goes on unread.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -56,6 +56,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use super::full_auto::{self, Judged, tree};
 use super::hooks_server::{ASKED_TOOLS, valid_node_id};
 
 mod forms;
@@ -68,6 +69,8 @@ mod worktrees;
 
 #[cfg(test)]
 mod forms_tests;
+#[cfg(test)]
+mod full_auto_tests;
 #[cfg(test)]
 mod git_tests;
 #[cfg(test)]
@@ -278,6 +281,58 @@ pub fn pre_tool_use_of_chat(json: &Value, url: &str) -> Option<Value> {
     guarded(json, || decide_for(json, url, true, cfg!(windows)))
 }
 
+/// The same where Full auto applies (`full_auto`), for a terminal's call or a chat's (`chat`): what would ask is refused as
+/// where nobody can answer, but for a recursive delete outside the agent's folder, which goes on once no link takes it
+/// elsewhere (`full_auto::tree`). The root of a drive, the home folder and a drive-relative path stay refused first.
+pub fn pre_tool_use_full_auto(json: &Value, url: &str, chat: bool) -> Judged {
+    pre_tool_use_full_auto_with(json, url, chat, cfg!(windows), tree::check)
+}
+
+/// `pre_tool_use_full_auto`, told whether paths are Windows paths and how a tree is checked.
+fn pre_tool_use_full_auto_with(
+    json: &Value,
+    url: &str,
+    chat: bool,
+    windows: bool,
+    check: impl Fn(&Path, bool) -> Result<(), tree::Stop>,
+) -> Judged {
+    let read = catch_unwind(AssertUnwindSafe(|| {
+        decide_with(json, url, chat, windows, true)
+    }));
+    let Ok((decision, passed)) = read else {
+        log::error!("the delete guard failed on a command under Full auto: it is refused");
+        return match verdict_json(&unread(true)) {
+            Some(decision) => Judged::Decide(decision),
+            None => Judged::Go,
+        };
+    };
+    if let Some(decision) = decision {
+        return Judged::Decide(decision);
+    }
+    if passed.is_empty() {
+        return Judged::Go;
+    }
+    for (path, glob) in &passed {
+        let shown = show(path, *glob);
+        if let Err(stop) = check(Path::new(path), *glob) {
+            return Judged::Decide(full_auto::deny(&tree::refusal(&shown, &stop)));
+        }
+    }
+    let shown: Vec<String> = passed
+        .iter()
+        .map(|(path, glob)| show(path, *glob))
+        .collect();
+    let command = COMMAND_FIELDS
+        .iter()
+        .find_map(|field| json["tool_input"][field].as_str())
+        .map(clip)
+        .unwrap_or_default();
+    Judged::Passed(format!(
+        "a recursive delete outside its folder: {} (`{command}`)",
+        shown.join(", ")
+    ))
+}
+
 /// `read`, which a panic must not turn into a call that runs unread: the hook server answers a panic
 /// with a 500, which Claude Code takes as a hook that failed, and goes on. So the command is asked
 /// about (refused, unattended), as one too long to be read is.
@@ -300,6 +355,31 @@ fn decide(json: &Value, url: &str, windows: bool) -> Option<Value> {
 
 /// `chat`: the call is one of a chat's.
 fn decide_for(json: &Value, url: &str, chat: bool, windows: bool) -> Option<Value> {
+    decide_with(json, url, chat, windows, false).0
+}
+
+/// `decide_for`, with Full auto applying or not (`full_auto`): then the deletes outside the agent's folder it let
+/// through come back beside the decision, each with whether a wildcard ends it.
+fn decide_with(
+    json: &Value,
+    url: &str,
+    chat: bool,
+    windows: bool,
+    full_auto: bool,
+) -> (Option<Value>, Vec<(String, bool)>) {
+    let mut passed = Vec::new();
+    let decision = decide_inner(json, url, chat, windows, full_auto, &mut passed);
+    (decision, passed)
+}
+
+fn decide_inner(
+    json: &Value,
+    url: &str,
+    chat: bool,
+    windows: bool,
+    full_auto: bool,
+    passed: &mut Vec<(String, bool)>,
+) -> Option<Value> {
     // Which shell runs another tool's command (`Monitor`, one of an MCP server) is not certain on Windows, nor
     // which runs a skill's own (`PreSkillShellCommand`, named `Bash` whatever the skill's `shell` says).
     let skill = json["hook_event_name"].as_str() == Some("PreSkillShellCommand");
@@ -333,10 +413,10 @@ fn decide_for(json: &Value, url: &str, chat: bool, windows: bool) -> Option<Valu
         .iter()
         .any(|(_, command)| command.len() > WORK_LIMIT / 8)
     {
-        let unattended = json["permission_mode"].as_str() == Some("dontAsk");
+        let unattended = full_auto || json["permission_mode"].as_str() == Some("dontAsk");
         return verdict_json(&unread(unattended));
     }
-    verdict_json(&judge_command(
+    let (verdict, let_through) = judge_command(
         &readings,
         json["cwd"].as_str(),
         scope_of(url).as_deref(),
@@ -344,7 +424,10 @@ fn decide_for(json: &Value, url: &str, chat: bool, windows: bool) -> Option<Valu
         json["permission_mode"].as_str(),
         chat,
         windows,
-    )?)
+        full_auto,
+    );
+    *passed = let_through;
+    verdict_json(&verdict?)
 }
 
 /// The command a tool was given in `field`, as `shell` would read it: as text, or as the words of a program, with
@@ -393,6 +476,7 @@ fn verdict_json(verdict: &Verdict) -> Option<Value> {
 /// standing, within one budget of time: `cwd` is the session's folder when it ran, `scope` the folder it was started in
 /// (`with_scope`; without it, `cwd`), `node` the node it runs in, `mode` the session's permission mode (`dontAsk`:
 /// nobody can answer an ask), `pushes` that its pushes are read too.
+#[allow(clippy::too_many_arguments)]
 fn judge_command(
     readings: &[(Shell, String)],
     cwd: Option<&str>,
@@ -401,7 +485,8 @@ fn judge_command(
     mode: Option<&str>,
     pushes: bool,
     windows: bool,
-) -> Option<Verdict> {
+    full_auto: bool,
+) -> (Option<Verdict>, Vec<(String, bool)>) {
     let home = std::env::var("USERPROFILE")
         .or_else(|_| std::env::var("HOME"))
         .ok();
@@ -415,7 +500,8 @@ fn judge_command(
         .filter_map(|folder| folder.to_str())
         .collect();
     let mut guard = Guard::new(scope.or(cwd), cwd, home.as_deref(), &temps, windows);
-    guard.unattended = mode == Some("dontAsk");
+    guard.unattended = full_auto || mode == Some("dontAsk");
+    guard.full_auto = full_auto;
     guard.freedom = mode.map_or(ASKS, freedom);
     guard.pushes = pushes;
     guard.node = node.map(str::to_string);
@@ -433,7 +519,10 @@ fn judge_command(
             kept = Some(verdict);
         }
     }
-    kept
+    let mut passed = guard.passed.take();
+    passed.sort();
+    passed.dedup();
+    (kept, passed)
 }
 
 /// The variables of Windows that name a folder, as this process has them.
@@ -964,6 +1053,10 @@ struct Guard {
     node: Option<String>,
     /// The app's own folders (`own`).
     own: Vec<String>,
+    /// Full auto applies (`full_auto`): a recursive delete outside the agent's folder goes on, written down in `passed`
+    /// (the path, and whether a wildcard ends it), and every other question is refused as where nobody can answer.
+    full_auto: bool,
+    passed: RefCell<Vec<(String, bool)>>,
 }
 
 impl Guard {
@@ -990,6 +1083,8 @@ impl Guard {
             checkout: None,
             node: None,
             own: Vec::new(),
+            full_auto: false,
+            passed: RefCell::new(Vec::new()),
         };
         let absolute = |guard: &Guard, text: Option<&str>| match guard.resolve(text?, None) {
             Resolved::Path { path, glob: false } => Some(path),
@@ -2423,6 +2518,11 @@ impl Guard {
         }
         // Neither its root nor what a glob matches directly in it: what is below, which a build makes again.
         if !whole && !history && self.in_own_worktree(path) {
+            return None;
+        }
+        // Its whole folder, or its history, is never let through: refused below, as where nobody can answer.
+        if self.full_auto && !whole && !history {
+            self.passed.borrow_mut().push((path.to_string(), glob));
             return None;
         }
         let what = if whole {
