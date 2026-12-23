@@ -20,11 +20,11 @@ mod rules;
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
-    time::{Duration, Instant},
     sync::{
         Arc, Mutex, OnceLock, RwLock,
         atomic::{AtomicBool, Ordering},
     },
+    time::{Duration, Instant},
 };
 
 /// The app's own servers: a page of the browser never reaches them, whatever it asks for.
@@ -63,8 +63,10 @@ pub struct TabState {
     pub thread_id: String,
     pub url: String,
     pub opened_by_agent: bool,
-    /// The project's profile the tab is in (`rules::profile_name`): its sites' notes are kept by it.
+    /// The project's profile the tab is in (`rules::profile_name`, or `rules::agents_profile_name`).
     pub profile: String,
+    /// The tab is in the project's agents' profile, which never holds the person's sign-ins (Full auto works only there).
+    pub agents: bool,
 }
 
 static TABS: Mutex<Option<HashMap<String, TabState>>> = Mutex::new(None);
@@ -134,13 +136,13 @@ fn tickets<R>(f: impl FnOnce(&mut Tickets) -> R) -> R {
 }
 
 /// The guard judged `call` (`tool` on `tab`, whose page was at `origin`): its ticket.
-pub(crate) fn issue_ticket(call: Option<&str>, tab: &str, tool: &str, origin: &str) {
+pub(crate) fn issue_ticket(call: &str, tab: &str, tool: &str, origin: &str) {
     tickets(|all| {
         if all.issued.len() >= MOST_TICKETS {
             all.issued.remove(0);
         }
         all.issued.push(Ticket {
-            call: call.map(str::to_string),
+            call: Some(call.to_string()),
             tab: tab.to_string(),
             tool: tool.to_string(),
             origin: origin.to_string(),
@@ -154,14 +156,16 @@ pub(crate) fn drop_ticket(call: &str) {
     tickets(|all| all.issued.retain(|t| t.call.as_deref() != Some(call)));
 }
 
-/// The tool spends its call's ticket: by the call's id when the tool has it, else the oldest of that tool on that tab.
-/// Answers the spent ticket's id and its origin; none when no ticket is left for it.
+/// The tool spends its call's own ticket, by the call's id: none without an id, and none for a call the guard did not
+/// let through (a refused call never reaches the tool, and no other call has its id). Answers the spent ticket's id and
+/// its origin.
 pub fn spend_ticket(tab: &str, tool: &str, call: Option<&str>) -> Option<(String, String)> {
+    let call = call.filter(|call| !call.is_empty())?;
     tickets(|all| {
-        let at = match call {
-            Some(call) => all.issued.iter().position(|t| t.call.as_deref() == Some(call) && t.tab == tab && t.tool == tool),
-            None => all.issued.iter().position(|t| t.tab == tab && t.tool == tool),
-        }?;
+        let at = all
+            .issued
+            .iter()
+            .position(|t| t.call.as_deref() == Some(call) && t.tab == tab && t.tool == tool)?;
         let ticket = all.issued.remove(at);
         all.next += 1;
         let id = format!("k{}", all.next);
@@ -184,12 +188,9 @@ pub fn spent(id: &str) -> Option<Spent> {
     tickets(|all| all.spent.get(id).map(|(spent, _)| spent.clone()))
 }
 
-/// What is known of each site of a project's profile, kept with the project across starts: whether its profile held no
-/// cookies or stored data for it when an agent first opened it (`clean`), and the sites the person allowed for it.
+/// The sites the person allowed in a project, kept with the project across starts.
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct ProfileSites {
-    #[serde(default)]
-    clean: HashMap<String, bool>,
     #[serde(default)]
     person: HashSet<String>,
 }
@@ -224,39 +225,60 @@ pub(crate) fn keep_sites_in(file: PathBuf) {
     *SITES.lock().unwrap_or_else(|e| e.into_inner()) = Some((Some(file), read));
 }
 
-/// The host's note, at an agent's first opening of `site` in `profile`: whether the profile held nothing for it then.
-/// The first note stays.
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn note_site(profile: &str, site: &str, clean: bool) {
-    sites(|map| {
-        let notes = map.entry(profile.to_string()).or_default();
-        if notes.clean.contains_key(site) {
-            return ((), false);
-        }
-        notes.clean.insert(site.to_string(), clean);
-        ((), true)
-    });
-}
-
-/// Whether a site was noted clean in a profile; none when never noted.
-pub fn site_noted(profile: &str, site: &str) -> Option<bool> {
-    sites(|map| (map.get(profile).and_then(|notes| notes.clean.get(site).copied()), false))
-}
-
 /// The person said yes to a site in a project: kept with the project.
 pub(crate) fn person_allows(profile: &str, site: &str) {
-    sites(|map| (map.entry(profile.to_string()).or_default().person.insert(site.to_string()), true));
+    sites(|map| {
+        (
+            map.entry(profile.to_string())
+                .or_default()
+                .person
+                .insert(site.to_string()),
+            true,
+        )
+    });
 }
 
 /// Whether the person allowed a site in a project before.
 pub fn allowed_by_person(profile: &str, site: &str) -> bool {
-    sites(|map| (map.get(profile).is_some_and(|notes| notes.person.contains(site)), false))
+    sites(|map| {
+        (
+            map.get(profile)
+                .is_some_and(|notes| notes.person.contains(site)),
+            false,
+        )
+    })
+}
+
+/// Under Full auto, a chat's `browser_open` call opens its tab in the project's agents' profile: the guard says so
+/// here by the call's id, and the host's open takes it (`take_open_for_agents`).
+static FOR_AGENTS: Mutex<Option<HashMap<String, (String, Instant)>>> = Mutex::new(None);
+
+pub(crate) fn open_for_agents(thread: &str, call: &str) {
+    let mut all = FOR_AGENTS.lock().unwrap_or_else(|e| e.into_inner());
+    let all = all.get_or_insert_with(HashMap::new);
+    all.retain(|_, (_, at)| at.elapsed() < TICKET_LIFE);
+    all.insert(call.to_string(), (thread.to_string(), Instant::now()));
+}
+
+/// Whether the open of `call` in `thread` goes to the agents' profile; spent once.
+pub fn take_open_for_agents(thread: &str, call: Option<&str>) -> bool {
+    let Some(call) = call else {
+        return false;
+    };
+    let mut all = FOR_AGENTS.lock().unwrap_or_else(|e| e.into_inner());
+    match all.as_mut().and_then(|all| all.remove(call)) {
+        Some((owner, _)) => owner == thread,
+        None => false,
+    }
 }
 
 /// The project profile of a chat's tabs, from one of them.
 pub fn profile_of_thread(thread: &str) -> Option<String> {
     let tabs = TABS.lock().unwrap_or_else(|e| e.into_inner());
-    tabs.as_ref()?.values().find(|tab| tab.thread_id == thread).map(|tab| tab.profile.clone())
+    tabs.as_ref()?
+        .values()
+        .find(|tab| tab.thread_id == thread)
+        .map(|tab| tab.profile.clone())
 }
 
 /// A page's `location.origin`; none for one that has none (`about:blank`, `data:`).
@@ -266,7 +288,6 @@ pub(crate) fn origin_of(url: &str) -> Option<String> {
         .map(|url| url.origin().ascii_serialization())
         .filter(|origin| origin != "null")
 }
-
 
 static NATIVE_ON: AtomicBool = AtomicBool::new(false);
 
@@ -300,6 +321,7 @@ mod tests {
             url: "https://a.b/".into(),
             opened_by_agent: true,
             profile: "p0".into(),
+            agents: false,
         };
         mirror_tab("t-mirror", Some(state.clone()));
         assert_eq!(tab_state("t-mirror"), Some(state));
@@ -330,8 +352,19 @@ mod tests {
     fn a_call_spends_its_own_ticket_and_acts_only_on_the_origin_it_was_judged_on() {
         static RUN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let run = RUN.fetch_add(1, Ordering::SeqCst);
-        let (tk, other, c1, c2) = (format!("t-tk{run}"), format!("t-other{run}"), format!("call-1-{run}"), format!("call-2-{run}"));
-        let state = |url: &str| TabState { thread_id: "t".into(), url: url.into(), opened_by_agent: true, profile: "p0".into() };
+        let (tk, other, c1, c2) = (
+            format!("t-tk{run}"),
+            format!("t-other{run}"),
+            format!("call-1-{run}"),
+            format!("call-2-{run}"),
+        );
+        let state = |url: &str| TabState {
+            thread_id: "t".into(),
+            url: url.into(),
+            opened_by_agent: true,
+            profile: "p0".into(),
+            agents: false,
+        };
         mirror_tab(&tk, Some(state("https://a.test/x")));
         // No ticket: refused. Setting a tab up needs none. A malformed method is refused.
         assert!(commands::tied(&tk, "Runtime.evaluate", None).is_err());
@@ -339,9 +372,9 @@ mod tests {
         assert!(commands::tied(&tk, "", None).is_err());
         assert!(commands::tied(&tk, "Runtime..evaluate", None).is_err());
         // Two calls judged on the same tab: the first on a.test, then the page moves and the second is judged on b.test.
-        issue_ticket(Some(c1.as_str()), &tk, "browser_evaluate", "https://a.test");
+        issue_ticket(&c1, &tk, "browser_evaluate", "https://a.test");
         mirror_tab(&tk, Some(state("https://b.test/y")));
-        issue_ticket(Some(c2.as_str()), &tk, "browser_snapshot", "https://b.test");
+        issue_ticket(&c2, &tk, "browser_snapshot", "https://b.test");
         // The first spends its own ticket: a.test, which the page is no longer on.
         let (first, origin) = spend_ticket(&tk, "browser_evaluate", Some(c1.as_str())).unwrap();
         assert_eq!(origin, "https://a.test");
@@ -358,12 +391,35 @@ mod tests {
         mirror_tab(&other, None);
     }
 
+    /// T-1: no call id, no ticket; a refused call's ticket is dropped and cannot be spent.
     #[test]
-    fn the_sites_of_a_project_are_noted_once_and_the_persons_yes_is_kept() {
-        assert_eq!(site_noted("p-notes", "a.test:443"), None);
-        note_site("p-notes", "a.test:443", true);
-        note_site("p-notes", "a.test:443", false);
-        assert_eq!(site_noted("p-notes", "a.test:443"), Some(true), "the first note stays");
+    fn a_ticket_is_spent_only_by_its_own_call_and_never_after_a_refusal() {
+        let tk = "t1-tab";
+        issue_ticket("t1-a", tk, "browser_snapshot", "https://a.test");
+        assert!(
+            spend_ticket(tk, "browser_snapshot", None).is_none(),
+            "no call id: no ticket"
+        );
+        assert!(spend_ticket(tk, "browser_snapshot", Some("")).is_none());
+        assert!(
+            spend_ticket(tk, "browser_snapshot", Some("t1-other")).is_none(),
+            "another call's id"
+        );
+        drop_ticket("t1-a");
+        assert!(
+            spend_ticket(tk, "browser_snapshot", Some("t1-a")).is_none(),
+            "refused: dropped"
+        );
+        issue_ticket("t1-b", tk, "browser_snapshot", "https://a.test");
+        assert!(spend_ticket(tk, "browser_snapshot", Some("t1-b")).is_some());
+        assert!(
+            spend_ticket(tk, "browser_snapshot", Some("t1-b")).is_none(),
+            "spent once"
+        );
+    }
+
+    #[test]
+    fn the_persons_yes_to_a_site_is_kept_with_its_project() {
         assert!(!allowed_by_person("p-notes", "mail.test:443"));
         person_allows("p-notes", "mail.test:443");
         assert!(allowed_by_person("p-notes", "mail.test:443"));

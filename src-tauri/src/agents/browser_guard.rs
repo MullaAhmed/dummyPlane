@@ -37,9 +37,14 @@ const NOT_ITS_TAB: &str =
     "This browser tab is another chat's. Open a tab of your own with browser_open.";
 const NOT_ITS_OWN: &str = "An agent closes only the browser tabs it opened.";
 /// A built-in browser's call naming no tab dummyPlane has, exactly as written.
-const NO_SUCH_TAB: &str = "No tab of dummyPlane's browser has this id, exactly as written. Use an id browser_tabs gives.";
+const NO_SUCH_TAB: &str =
+    "No tab of dummyPlane's browser has this id, exactly as written. Use an id browser_tabs gives.";
 /// The engine's own browser tools, while dummyPlane's is on.
 const ENGINE_BROWSER_OFF: &str = "dummyPlane's own browser is on: the engine's preview tools are refused. Use the dummyplane browser_* tools: browser_open, browser_navigate, browser_snapshot, browser_act, browser_evaluate, browser_wait_for, browser_screenshot, browser_dialog, browser_tabs, browser_resize, browser_close.";
+/// Under Full auto, a tab of the person's profile.
+const PERSONS_PROFILE: &str = "Under Full auto, agents work only in their own browser, apart from the person's sign-ins, and this tab is in the person's browser: it was not used. Open a new tab with browser_open: under Full auto it opens in the agents' own browser.";
+/// A built-in browser's call that carries no id of its own.
+const NO_CALL_ID: &str = "dummyPlane cannot tie this browser call to its approval (it carries no call id), so it did not run.";
 /// A built-in browser's tab the person opened or took over: their sign-ins, their page.
 const PERSON: &str = "\u{1}person";
 /// Where a built-in browser's tab an agent opened is: the project's browser, with the person's sign-ins.
@@ -209,8 +214,20 @@ pub fn hook(id: Option<&str>, folder: Option<&Path>, json: &Value, cut: bool) ->
     if !after && !folder.is_some_and(is_on) {
         return answer(&Verdict::Refuse(OFF), name_of(json), &json["tool_input"]);
     }
+    // An act is tied to its own call: one with no id is refused, never matched to another call's approval.
+    if !after && is_native(json) && json["tool_use_id"].as_str().is_none_or(str::is_empty) {
+        return answer(
+            &Verdict::Refuse(NO_CALL_ID),
+            name_of(json),
+            &json["tool_input"],
+        );
+    }
     if !after && refuses_engine(json, crate::browser::native_on()) {
-        return answer(&Verdict::Refuse(ENGINE_BROWSER_OFF), name_of(json), &json["tool_input"]);
+        return answer(
+            &Verdict::Refuse(ENGINE_BROWSER_OFF),
+            name_of(json),
+            &json["tool_input"],
+        );
     }
     let ports = lock(&APP).ports.clone();
     catch_unwind(AssertUnwindSafe(|| {
@@ -247,8 +264,15 @@ pub fn hook_full_auto(id: Option<&str>, folder: Option<&Path>, json: &Value, cut
     if !folder.is_some_and(is_on) {
         return Judged::Decide(full_auto::deny(OFF));
     }
-    if json["hook_event_name"].as_str() == Some("PreToolUse") && refuses_engine(json, crate::browser::native_on()) {
+    let before = json["hook_event_name"].as_str() == Some("PreToolUse");
+    if before && refuses_engine(json, crate::browser::native_on()) {
         return Judged::Decide(full_auto::deny(ENGINE_BROWSER_OFF));
+    }
+    if before
+        && is_native(json)
+        && let Some(refused) = native_full_auto(id, json)
+    {
+        return Judged::Decide(full_auto::deny(&refused));
     }
     let ports = lock(&APP).ports.clone();
     let verdict = catch_unwind(AssertUnwindSafe(|| {
@@ -271,16 +295,19 @@ pub fn hook_full_auto(id: Option<&str>, folder: Option<&Path>, json: &Value, cut
         verdict
     }))
     .unwrap_or_else(|_| Some(unreadable(tool_of(json))));
-    match verdict {
+    let judged = match verdict {
         None | Some(Verdict::Run) => Judged::Go,
         Some(Verdict::Refuse(why)) => Judged::Decide(full_auto::deny(why)),
+        // The agents' own browser (checked above): no sign-in of the person's is there, whatever the site.
         Some(Verdict::Ask {
-            own: true,
-            allows: Some((_, ref site)),
+            sentence,
+            allows: Some(_),
             ..
-        }) if is_native(json) && !own_site_goes_on(id, tool_of(json), input, site) => Judged::Decide(full_auto::deny(&format!(
-            "In dummyPlane, Full auto did not let this go on: {site} may hold the person's sign-ins in this project's browser (it held cookies or stored data when an agent first opened it, or was never checked), and the person has not allowed it for this project. Do not retry it or go round it: do the rest, and say what you left out for the person."
-        ))),
+        }) if is_native(json) => Judged::Passed(format!(
+            "its own browser: {} ({})",
+            done(&sentence),
+            given(&name, input)
+        )),
         Some(Verdict::Ask {
             sentence,
             own: true,
@@ -299,7 +326,12 @@ pub fn hook_full_auto(id: Option<&str>, folder: Option<&Path>, json: &Value, cut
         Some(Verdict::Ask { sentence, .. }) => Judged::Decide(full_auto::deny(&format!(
             "In dummyPlane, this browser call was refused: {sentence} Full auto lets the agent's own browser go on, never a profile of the user's, a tab dummyPlane cannot place or a call it cannot read. Do not retry it or go round it: work in your own browser, or do the rest and say what you left out."
         ))),
+    };
+    // A refused call's ticket is dropped: nothing can spend it.
+    if let (Judged::Decide(_), Some(call)) = (&judged, json["tool_use_id"].as_str()) {
+        crate::browser::drop_ticket(call);
     }
+    judged
 }
 
 /// Whether a frame of another site than its tab's page may be read or acted on by a chat's agent: only a site the
@@ -316,27 +348,39 @@ pub fn frame_allowed(thread: &str, profile: &str, page: &str) -> bool {
         .is_some_and(|chat| chat.allowed.iter().any(|(_, allowed)| *allowed == site))
 }
 
-/// Under Full auto, whether a built-in browser's call on the agent's own tab goes on by itself on `site`: the tabs are in
-/// the project's profile, with the person's sign-ins. Only a site the person allowed for the project before, or one the
-/// profile held nothing for when an agent first opened it (the host's note), goes on. Opening a site the host has not
-/// noted yet goes on: the host notes it then, before its answer arrives. Anything else, unknown included, is refused.
-fn own_site_goes_on(thread: Option<&str>, tool: &str, input: &Value, site: &str) -> bool {
-    let profile = input["tabId"]
-        .as_str()
-        .and_then(crate::browser::tab_state)
-        .map(|state| state.profile)
-        .or_else(|| thread.and_then(crate::browser::profile_of_thread));
-    let Some(profile) = profile else {
-        return matches!(tool, "open");
+/// Under Full auto, agents work in a browser profile of their own (one per project) that never holds the person's
+/// sign-ins: a new tab opens there (the host is told by this call's id), and a tab in the person's profile is refused
+/// for every call but listing and closing. A call with no id of its own is refused: its act could not be tied to it.
+/// `Some`: why it is refused.
+fn native_full_auto(thread: Option<&str>, json: &Value) -> Option<String> {
+    let input = &json["tool_input"];
+    let tool = tool_of(json);
+    let Some(call) = json["tool_use_id"].as_str().filter(|call| !call.is_empty()) else {
+        return Some(NO_CALL_ID.to_string());
     };
-    if crate::browser::allowed_by_person(&profile, site) {
-        return true;
+    if tool == "open" {
+        if let Some(thread) = thread {
+            crate::browser::open_for_agents(thread, call);
+        }
+        return None;
     }
-    match (tool, crate::browser::site_noted(&profile, site)) {
-        (_, Some(clean)) => clean,
-        ("open" | "navigate", None) => true,
-        _ => false,
+    if matches!(tool, "list" | "close") || input["tabId"].is_null() {
+        return None;
     }
+    match input["tabId"].as_str().and_then(crate::browser::tab_state) {
+        Some(state) if !state.agents => Some(PERSONS_PROFILE.to_string()),
+        _ => None,
+    }
+}
+
+/// "An agent wants to open x in the browser." as the chat's line says it: "open x".
+fn done(sentence: &str) -> String {
+    sentence
+        .strip_prefix("An agent wants to ")
+        .unwrap_or(sentence)
+        .trim_end_matches('.')
+        .replace(&format!(" in {NATIVE_PLACE}"), "")
+        .replace(" in the browser", "")
 }
 
 /// A tool's name, without the engine's server's.
@@ -525,8 +569,10 @@ fn native_judged(
             // The call's own ticket: its acts are tied to the page judged now, and another call never moves it.
             if !matches!(verdict, Verdict::Refuse(_))
                 && !moves_tab(tool)
+                && let Some(call) = call.filter(|call| !call.is_empty())
                 && let Some(id) = input["tabId"].as_str()
-                && let Some(origin) = crate::browser::tab_state(id).and_then(|state| origin_of(&state.url))
+                && let Some(origin) =
+                    crate::browser::tab_state(id).and_then(|state| origin_of(&state.url))
             {
                 crate::browser::issue_ticket(call, id, name_of(json), &origin);
             }

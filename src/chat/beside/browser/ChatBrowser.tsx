@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import type { Size, ViewportSetting } from "@/engine/browser/devices";
 import { useNativeBackend } from "@/engine/browser/backend";
 import { followBrowser, type Browser } from "@/engine/browser/live";
-import { followNativeBrowser, nativeProxyStore, type NativeBrowser } from "@/engine/browser/native";
+import { followNativeBrowser, inAgentsProfile, nativeProxyStore, type NativeBrowser } from "@/engine/browser/native";
 import { moveEngineTabs } from "@/engine/browser/nativeRoutes";
 import { tabSleep } from "@/engine/browser/sleep";
 import type { PreviewStreamInput } from "@/engine/browser/stream";
@@ -257,6 +257,8 @@ export function ChatBrowser({
           {failed && <InlineProblem place="band" title={failed.title} error={failed.error} />}
           {native && !guardUp && <InlineProblem place="band" tone="warning" title={t.native.guardStopped} />}
           {native && guardPac && <InlineProblem place="band" tone="warning" title={t.native.guardPac} />}
+          {/* The agents' own browser: what the person signs in to here, agents use. */}
+          {native && current && inAgentsProfile(current.tabId) && <InlineProblem place="band" tone="warning" role="status" title={t.native.agentsProfile} />}
           {dozing ? (
             <div role="status" data-tab-asleep="" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
               <p className="text-(length:--text-ui) text-dp-text">{sees ? t.waking : t.asleep}</p>

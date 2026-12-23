@@ -183,6 +183,7 @@ class Blocked extends Error {
 /** A ref whose element is gone, or has no place on the page. */
 /** The page is not the one the guard judged the call on: nothing was done on it. */
 class Changed extends Error {}
+class NoCall extends Error {}
 
 /**
  * The page the guard judged this call on, tied to its own document: its origin is read with the document's mark (set
@@ -190,6 +191,8 @@ class Changed extends Error {}
  * acts (`still`, and the wrapped script of `evaluate`).
  */
 async function approved(on: On, tool: string, call: string | undefined): Promise<string> {
+  // No id, no ticket: the call cannot be tied to its approval.
+  if (!call) throw new NoCall();
   // The call's own ticket, spent once: another call on the tab never moves it.
   const ticket = await nativeTicket(on.tabId, tool, call);
   if (!ticket) throw new Changed();
@@ -219,6 +222,131 @@ async function frameMark(on: On, origin: string, session: string): Promise<strin
   if (!page || typeof page.o !== "string" || typeof page.d !== "string" || page.d === "") return undefined;
   if (page.o !== origin && !(await nativeFrameAllowed(on.tabId, page.o))) return undefined;
   return page.d;
+}
+
+// ---- Frames of sites not allowed (F-1) -------------------------------------------------------------------------
+
+interface CdpFrame {
+  frame?: { id?: string; securityOrigin?: string; url?: string };
+  childFrames?: CdpFrame[];
+}
+
+interface Placed {
+  origin: string;
+  /** The out-of-process frame's own session; none for a frame drawn by its parent's process. */
+  session?: string;
+  top?: boolean;
+}
+
+/** Every frame of the tab the browser knows, by its id: its origin as the browser has it (never as its page says). */
+async function placeFrames(on: On, state: TabState): Promise<Map<string, Placed>> {
+  const placed = new Map<string, Placed>();
+  const walk = (tree: CdpFrame | undefined, session: string | undefined, top: boolean) => {
+    const id = tree?.frame?.id;
+    if (!id) return;
+    placed.set(id, { origin: tree.frame?.securityOrigin ?? "", session: top ? undefined : session, top });
+    for (const child of tree.childFrames ?? []) walk(child, undefined, false);
+  };
+  const root = await cdp<{ frameTree?: CdpFrame }>(on, "Page.getFrameTree");
+  walk(root?.frameTree, undefined, true);
+  for (const frame of state.frames.values()) {
+    const tree = await cdp<{ frameTree?: CdpFrame }>(on, "Page.getFrameTree", {}, frame.session).catch(() => undefined);
+    if (!tree?.frameTree?.frame?.id) continue;
+    // Its root is the frame itself, in its own process: kept with its session.
+    const own = tree.frameTree;
+    placed.set(own.frame!.id!, { origin: own.frame?.securityOrigin ?? "", session: frame.session });
+    for (const child of own.childFrames ?? []) walk(child, undefined, false);
+  }
+  return placed;
+}
+
+/** Whether a frame may be read or acted on: the top page's, one of its origin, or of a site the person allowed. */
+function frameOk(on: On, placed: Map<string, Placed>, seen: Map<string, boolean>) {
+  return async (id: string | undefined): Promise<boolean> => {
+    const frame = id ? placed.get(id) : undefined;
+    if (!frame) return false;
+    if (frame.top || frame.origin === on.origin) return true;
+    if (!/^https?:\/\//.test(frame.origin)) return false;
+    let ok = seen.get(frame.origin);
+    if (ok === undefined) {
+      ok = await nativeFrameAllowed(on.tabId, frame.origin).catch(() => false);
+      seen.set(frame.origin, ok);
+    }
+    return ok;
+  };
+}
+
+interface DomNode {
+  backendNodeId?: number;
+  frameId?: string;
+  children?: DomNode[];
+  contentDocument?: DomNode;
+  shadowRoots?: DomNode[];
+}
+
+/**
+ * The frames on the page of a site not allowed (or that cannot be placed): their origins, and, with `drawn`, only those
+ * the page draws (a frame not rendered, or of a few pixels, shows nothing).
+ */
+async function strangers(on: On, state: TabState, drawn: boolean): Promise<string[]> {
+  const placed = await placeFrames(on, state);
+  const ok = frameOk(on, placed, new Map());
+  const out = new Set<string>();
+  for (const session of [undefined, ...[...state.frames.values()].map((frame) => frame.session)]) {
+    const doc = await cdp<{ root?: DomNode }>(on, "DOM.getDocument", { depth: -1, pierce: true }, session).catch(() => undefined);
+    if (!doc?.root) {
+      if (session === undefined) out.add("the page");
+      continue;
+    }
+    const owners: DomNode[] = [];
+    const walk = (node: DomNode | undefined) => {
+      if (!node) return;
+      if (node.frameId && node.backendNodeId) owners.push(node);
+      for (const child of node.children ?? []) walk(child);
+      for (const root of node.shadowRoots ?? []) walk(root);
+      walk(node.contentDocument);
+    };
+    walk(doc.root);
+    for (const owner of owners) {
+      if (await ok(owner.frameId)) continue;
+      if (drawn) {
+        const box = await cdp<{ model?: { width?: number; height?: number } }>(on, "DOM.getBoxModel", { backendNodeId: owner.backendNodeId }, session).catch(() => undefined);
+        if (!box?.model || (box.model.width ?? 0) <= 4 || (box.model.height ?? 0) <= 4) continue;
+      }
+      out.add(placed.get(owner.frameId!)?.origin || "a frame dummyPlane cannot place");
+    }
+  }
+  return [...out];
+}
+
+/** Whether a pointer at x,y of the top page lands in a frame that may be acted on, through each frame it lands in. */
+async function spotAllowed(on: On, state: TabState, x: number, y: number): Promise<boolean> {
+  const placed = await placeFrames(on, state);
+  const ok = frameOk(on, placed, new Map());
+  let session: string | undefined;
+  let px = x;
+  let py = y;
+  for (let depth = 0; depth < 6; depth += 1) {
+    const hit = await cdp<{ backendNodeId?: number; frameId?: string }>(on, "DOM.getNodeForLocation", { x: px, y: py, includeUserAgentShadowDOM: true, ignorePointerEventsNone: true }, session).catch(() => undefined);
+    // Nothing there on the top page: the pointer lands on no frame.
+    if (!hit?.backendNodeId) return depth === 0;
+    if (hit.frameId && !(await ok(hit.frameId))) return false;
+    const node = await cdp<{ node?: { frameId?: string } }>(on, "DOM.describeNode", { backendNodeId: hit.backendNodeId }, session).catch(() => undefined);
+    if (!node?.node) return false;
+    const inner = node.node.frameId;
+    if (!inner) return true;
+    if (!(await ok(inner))) return false;
+    const frame = placed.get(inner);
+    // A frame of the same process: the hit test already went into it.
+    if (!frame?.session) return true;
+    const box = await cdp<{ model?: { content?: number[] } }>(on, "DOM.getBoxModel", { backendNodeId: hit.backendNodeId }, session).catch(() => undefined);
+    const quad = box?.model?.content;
+    if (!quad || quad.length < 8) return false;
+    px -= quad[0];
+    py -= quad[1];
+    session = frame.session;
+  }
+  return false;
 }
 
 /** A call's hold on its tab: the tab, and the ticket its CDP calls are tied to once spent. */
@@ -469,7 +597,7 @@ export async function browserTool(nodeId: string, name: string, args: Record<str
   try {
     switch (name) {
       case "browser_open":
-        return await open(nodeId, args);
+        return await open(nodeId, args, call);
       case "browser_tabs":
         return await list(nodeId);
       case "browser_navigate":
@@ -494,6 +622,7 @@ export async function browserTool(nodeId: string, name: string, args: Record<str
   } catch (error) {
     if (error instanceof Blocked) return blockedAnswer(textArg(args.tabId) ?? "", error);
     if (error instanceof Changed) return refused(t().changed);
+    if (error instanceof NoCall) return refused(t().noCallId);
     return refused(t().failed(errorText(error)));
   }
 }
@@ -521,7 +650,7 @@ async function settled(threadId: string, tabId: string): Promise<NativeTab | und
   }
 }
 
-async function open(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+async function open(nodeId: string, args: Record<string, unknown>, call?: string): Promise<BrowserResult> {
   const m = t();
   const threadId = chatOf(nodeId);
   if (typeof threadId !== "string") return threadId;
@@ -529,7 +658,7 @@ async function open(nodeId: string, args: Record<string, unknown>): Promise<Brow
   if (raw !== undefined && raw !== null && typeof raw !== "string") return refused(m.notText("url"));
   const url = typeof raw === "string" && raw.trim() ? withScheme(raw) : undefined;
   if (typeof raw === "string" && raw.trim() && !url) return refused(m.badUrl(raw.trim()));
-  const made = await nativeOpen(threadId, await projectFolderOf(nodeId), url, true);
+  const made = await nativeOpen(threadId, await projectFolderOf(nodeId), url, true, call);
   // An agent's tab renders and takes input: parked, unless the person has it live.
   if (made.mode === "hidden" || args.background === true) await nativePlace(made.tabId, "parked").catch(() => undefined);
   const now = url ? ((await settled(threadId, made.tabId)) ?? made) : made;
@@ -713,6 +842,9 @@ async function screenshot(nodeId: string, args: Record<string, unknown>, call?: 
     if (blocked) return blocked;
     const on: On = { tabId: tab.tabId };
     const mark = await approved(on, "browser_screenshot", call);
+    // A frame of a site not allowed would be in the pixels: no picture then (a snapshot leaves it out).
+    const hidden = await strangers(on, state, true);
+    if (hidden.length > 0) return refused(t().shotFrames(hidden.join(", ")));
     const shot = await cdp<{ data?: string }>(on, "Page.captureScreenshot", { format: "png" });
     await still(on, mark);
     if (!shot?.data) return refused(t().failed("no picture"));
@@ -912,6 +1044,13 @@ async function act(nodeId: string, args: Record<string, unknown>, call?: string)
   const frameDoc = target?.session ? state.frameMarks.get(target.session) : undefined;
   if (target?.session) {
     if (!frameDoc || (await frameMark(on, on.origin ?? "", target.session)) !== frameDoc) return refused(m.frameNotAllowed);
+  }
+  // A spot given by x,y: the frame it lands in must be one the call may act on.
+  if (!target && x !== undefined && y !== undefined && !(await spotAllowed(on, state, x, y))) return refused(m.spotInFrame);
+  // Keys with no ref go where the page put its focus, which may be a frame of a site not allowed.
+  if (!target && (action === "type" || action === "press")) {
+    const left = await strangers(on, state, false);
+    if (left.length > 0) return refused(m.typeFrames(left.join(", ")));
   }
   /** Right before an input: the top document, and the frame's, are still the ones judged. */
   const ready = async () => {

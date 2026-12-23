@@ -32,6 +32,8 @@ export interface NativeTab {
   openedByAgent: boolean;
   /** The tab whose window.open made it. */
   openerTabId?: string;
+  /** In the project's agents' profile, apart from the person's sign-ins (what agents open under Full auto). */
+  agentsProfile?: boolean;
   mode: ViewMode;
 }
 
@@ -67,8 +69,9 @@ export type NativeBrowserEvent =
 export const nativeBrowserAvailable = () => call<{ available: boolean; reason?: string }>("browser_native_available");
 
 /** A new tab for a chat, in its project's profile; blank without a url. */
-export const nativeOpen = (threadId: string, projectFolder: string, url?: string, openedByAgent = false) =>
-  call<NativeTab>("browser_native_open", { threadId, projectFolder, url, openedByAgent });
+/** `callId`: the agent's call, by which the guard marks a Full auto open for the project's agents' profile. */
+export const nativeOpen = (threadId: string, projectFolder: string, url?: string, openedByAgent = false, callId?: string) =>
+  call<NativeTab>("browser_native_open", { threadId, projectFolder, url, openedByAgent, call: callId ?? null });
 
 export const nativeTabs = (threadId: string) => call<NativeTab[]>("browser_native_tabs", { threadId });
 export const nativeClose = (tabId: string) => call<void>("browser_native_close", { tabId });

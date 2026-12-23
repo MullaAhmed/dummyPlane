@@ -63,7 +63,7 @@ const tab = (patch: Partial<NativeTab> = {}): NativeTab => ({
 });
 
 const call = async (nodeId: string, name: string, args: Record<string, unknown> = {}) => {
-  const result = (await answer({ callId: 1, nodeId, method: "tools/call", params: { name, arguments: args } })) as { content: ({ type: string; text?: string; data?: string; mimeType?: string })[]; isError?: boolean };
+  const result = (await answer({ callId: 1, nodeId, method: "tools/call", params: { name, arguments: args, _meta: { "claudecode/toolUseId": "toolu_t" } } })) as { content: ({ type: string; text?: string; data?: string; mimeType?: string })[]; isError?: boolean };
   return { text: result.content.map((c) => c.text ?? `<${c.type}>`).join("\n"), content: result.content, refused: result.isError === true };
 };
 const calls = (method: string) => cdpCalls.filter((c) => c.method === method);
@@ -94,15 +94,31 @@ const markRead = (call: CdpCall): { result: { value: unknown } } | undefined => 
   if (String(params.expression).startsWith("window.__dpDoc===")) return { result: { value: params.expression === `window.__dpDoc===${JSON.stringify(inFrame ? doc.frameMark : doc.mark)}` } };
   return undefined;
 };
+/** Where frames stand, as the browser says (F-1): the frame owners on the top page, and what a point lands on. */
+const where = {
+  owners: [] as { backendNodeId: number; frameId: string }[],
+  hits: {} as Record<string, { backendNodeId: number; frameId: string }>,
+  frameOf: {} as Record<number, string>,
+};
+/** The tool's reads of where frames stand: answered from `where`, and not counted among the page's calls. */
+const frameRead = (call: CdpCall): unknown => {
+  const { method, session, params } = call;
+  if (method === "Page.getFrameTree")
+    return { frameTree: session === undefined ? { frame: { id: "TOP", securityOrigin: doc.origin } } : { frame: { id: "FRAME1", securityOrigin: doc.frameOrigin } } };
+  if (method === "DOM.getDocument") return { root: { backendNodeId: 1, children: session === undefined ? where.owners : [] } };
+  if (method === "DOM.getNodeForLocation") return where.hits[session ?? "top"] ?? {};
+  if (method === "DOM.describeNode") return { node: { frameId: where.frameOf[params.backendNodeId as number] } };
+  return undefined;
+};
 const page = (call: CdpCall): unknown => {
   const { method, session, params } = call;
   if (method === "Accessibility.getFullAXTree") return { nodes: session === "fr1" ? FRAME : TOP };
   if (method === "DOM.getFrameOwner") return { backendNodeId: 50 };
   if (method === "DOM.getBoxModel") {
     const id = params.backendNodeId as number;
-    if (id === 30 && !session) return { model: { content: quad(100, 200, 40, 20) } };
-    if (id === 50 && !session) return { model: { content: quad(300, 400, 500, 300) } };
-    if (id === 120 && session === "fr1") return { model: { content: quad(10, 20, 30, 10) } };
+    if (id === 30 && !session) return { model: { content: quad(100, 200, 40, 20), width: 40, height: 20 } };
+    if (id === 50 && !session) return { model: { content: quad(300, 400, 500, 300), width: 500, height: 300 } };
+    if (id === 120 && session === "fr1") return { model: { content: quad(10, 20, 30, 10), width: 30, height: 10 } };
     throw { message: "Could not find node with given id" };
   }
   return {};
@@ -133,6 +149,7 @@ beforeEach(() => {
   for (const fn of Object.values(nb)) fn.mockReset();
   nb.nativeBrowserAvailable.mockImplementation(async () => ({ available }));
   nb.nativeTabs.mockImplementation(async (threadId: string) => tabsOf.filter((x) => x.threadId === threadId));
+  Object.assign(where, { owners: [], hits: {}, frameOf: {} });
   Object.assign(doc, { origin: "https://example.com", mark: "m1", judged: "https://example.com", allowedFrames: ["https://pay.example"], frameOrigin: "https://pay.example", frameMark: "f1" });
   nb.nativeTicket.mockImplementation(async () => (doc.judged ? { ticket: "k1", origin: doc.judged } : null));
   nb.nativeFrameAllowed.mockImplementation(async (_tab: string, origin: string) => doc.allowedFrames.includes(origin));
@@ -140,6 +157,8 @@ beforeEach(() => {
     const c = { tabId, method, params: params as Record<string, unknown>, session, ticket };
     const mark = markRead(c);
     if (mark) return mark;
+    const frames = frameRead(c);
+    if (frames) return frames;
     cdpCalls.push(c);
     return cdpImpl(c);
   });
@@ -448,6 +467,82 @@ describe("a frame of another site", () => {
   });
 });
 
+describe("a frame of a site not allowed, reached without a ref (F-1)", () => {
+  const payFrame = async () => {
+    await call("ada", "browser_snapshot", { tabId: "tab1" });
+    attachFrame();
+    where.owners = [{ backendNodeId: 50, frameId: "FRAME1" }];
+    where.frameOf = { 50: "FRAME1" };
+    cdpImpl = (c) => (c.method === "Page.captureScreenshot" ? { data: "iVBORw0KGgo=" } : page(c));
+    cdpCalls.length = 0;
+  };
+
+  it("takes no screenshot while the page draws one, and takes it once the site is allowed", async () => {
+    doc.allowedFrames = [];
+    await payFrame();
+    const shot = await call("ada", "browser_screenshot", { tabId: "tab1" });
+    expect(shot.refused).toBe(true);
+    expect(shot.text).toContain("https://pay.example");
+    expect(calls("Page.captureScreenshot")).toHaveLength(0);
+    doc.allowedFrames = ["https://pay.example"];
+    expect((await call("ada", "browser_screenshot", { tabId: "tab1" })).refused).toBe(false);
+  });
+
+  it("takes the screenshot when such a frame is not drawn", async () => {
+    doc.allowedFrames = [];
+    await payFrame();
+    // Not rendered: it has no box.
+    where.owners = [{ backendNodeId: 51, frameId: "FRAME1" }];
+    expect((await call("ada", "browser_screenshot", { tabId: "tab1" })).refused).toBe(false);
+  });
+
+  it("refuses a frame dummyPlane cannot place, drawn on the page", async () => {
+    cdpImpl = (c) => (c.method === "Page.captureScreenshot" ? { data: "iVBORw0KGgo=" } : page(c));
+    where.owners = [{ backendNodeId: 50, frameId: "UNKNOWN" }];
+    const shot = await call("ada", "browser_screenshot", { tabId: "tab1" });
+    expect(shot.refused).toBe(true);
+    expect(calls("Page.captureScreenshot")).toHaveLength(0);
+  });
+
+  it("does not click at x,y landing in it, and does once its site is allowed, through the frame", async () => {
+    doc.allowedFrames = [];
+    await payFrame();
+    where.hits = { top: { backendNodeId: 50, frameId: "TOP" }, fr1: { backendNodeId: 120, frameId: "FRAME1" } };
+    const done = await call("ada", "browser_act", { tabId: "tab1", action: "click", x: 400, y: 500 });
+    expect(done.refused).toBe(true);
+    expect(calls("Input.dispatchMouseEvent")).toHaveLength(0);
+    doc.allowedFrames = ["https://pay.example"];
+    expect((await call("ada", "browser_act", { tabId: "tab1", action: "click", x: 400, y: 500 })).refused).toBe(false);
+    expect(calls("Input.dispatchMouseEvent").length).toBeGreaterThan(0);
+  });
+
+  it("clicks at x,y on the top page itself", async () => {
+    doc.allowedFrames = [];
+    await payFrame();
+    where.hits = { top: { backendNodeId: 30, frameId: "TOP" } };
+    expect((await call("ada", "browser_act", { tabId: "tab1", action: "click", x: 120, y: 210 })).refused).toBe(false);
+  });
+
+  it("types nothing with no ref while one is on the page: the focus may be in it", async () => {
+    doc.allowedFrames = [];
+    await payFrame();
+    const done = await call("ada", "browser_act", { tabId: "tab1", action: "type", text: "secret" });
+    expect(done.refused).toBe(true);
+    expect(done.text).toContain("https://pay.example");
+    expect(calls("Input.insertText")).toHaveLength(0);
+  });
+});
+
+describe("a call with no id of its own (T-1)", () => {
+  it("is refused before any ticket is asked for or the page is touched", async () => {
+    const result = (await answer({ callId: 1, nodeId: "ada", method: "tools/call", params: { name: "browser_evaluate", arguments: { tabId: "tab1", expression: "1" } } })) as { content: { text?: string }[]; isError?: boolean };
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("no id");
+    expect(nb.nativeTicket).not.toHaveBeenCalled();
+    expect(calls("Runtime.evaluate")).toHaveLength(0);
+  });
+});
+
 describe("uploads and downloads", () => {
   it("says plainly that a click opened a file chooser, once, and uploads nothing", async () => {
     await snapshotText();
@@ -514,15 +609,15 @@ describe("the chat's own tabs", () => {
 describe("the other tools", () => {
   it("opens a tab of the chat in its project's folder, as an agent's, and parks it", async () => {
     const done = await call("ada", "browser_open", { url: "example.com/docs" });
-    expect(nb.nativeOpen).toHaveBeenCalledWith("t-ada", "C:/proj", "https://example.com/docs", true);
+    expect(nb.nativeOpen).toHaveBeenCalledWith("t-ada", "C:/proj", "https://example.com/docs", true, "toolu_t");
     expect(nb.nativePlace).toHaveBeenCalledWith("tab9", "parked");
     expect(done.refused).toBe(false);
     expect(done.text).toContain("Tab tab9 opened");
     expect((await call("ada", "browser_open", { url: "javascript:alert(1)" })).refused).toBe(true);
     await call("ada", "browser_open", {});
-    expect(nb.nativeOpen).toHaveBeenLastCalledWith("t-ada", "C:/proj", undefined, true);
+    expect(nb.nativeOpen).toHaveBeenLastCalledWith("t-ada", "C:/proj", undefined, true, "toolu_t");
     expect((await call("ada", "browser_open", { url: "localhost:5173/x" })).text).toContain("tab9");
-    expect(nb.nativeOpen).toHaveBeenLastCalledWith("t-ada", "C:/proj", "http://localhost:5173/x", true);
+    expect(nb.nativeOpen).toHaveBeenLastCalledWith("t-ada", "C:/proj", "http://localhost:5173/x", true, "toolu_t");
   });
 
   it("navigates to an address or in the history, and wants one of the two", async () => {

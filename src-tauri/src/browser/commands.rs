@@ -175,9 +175,11 @@ pub async fn browser_native_open(
     project_folder: String,
     url: Option<String>,
     opened_by_agent: Option<bool>,
+    call: Option<String>,
 ) -> AppResult<Value> {
     #[cfg(not(windows))]
     {
+        let _ = call;
         Err(not_here())
     }
     #[cfg(windows)]
@@ -185,8 +187,10 @@ pub async fn browser_native_open(
         on(&db)?;
         prepare(&app).await?;
         let by_agent = opened_by_agent.unwrap_or(false);
+        // Under Full auto the guard marked this call: its tab opens in the project's agents' profile.
+        let agents = by_agent && super::take_open_for_agents(&thread_id, call.as_deref());
         super::host::on_ui(&app, move |reply| {
-            super::host::open(thread_id, project_folder, url, by_agent, reply)
+            super::host::open(thread_id, project_folder, url, by_agent, agents, reply)
         })
         .await
         .map_err(failed)
@@ -279,9 +283,11 @@ pub async fn browser_native_history(
     #[cfg(windows)]
     {
         let by_agent = by_agent.unwrap_or(false);
-        super::host::on_ui_sync(&app, move || super::host::history(&tab_id, &action, by_agent))
-            .await
-            .map_err(failed)
+        super::host::on_ui_sync(&app, move || {
+            super::host::history(&tab_id, &action, by_agent)
+        })
+        .await
+        .map_err(failed)
     }
 }
 
@@ -477,7 +483,9 @@ fn well_formed(method: &str) -> bool {
         !domain.is_empty()
             && !name.is_empty()
             && method.chars().filter(|c| *c == '.').count() == 1
-            && method.chars().all(|c| c.is_ascii_alphanumeric() || c == '.')
+            && method
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '.')
     })
 }
 

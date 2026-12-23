@@ -6,6 +6,7 @@ import type { ThreadTabs } from "@/engine/browser/tabs";
 
 const world = vi.hoisted(() => ({
   native: true as boolean | null,
+  agentsTabs: new Set<string>(),
   nativeFollowed: [] as { threadId: string; folder: string }[],
   engineFollowed: [] as string[],
   calls: [] as [string, ...unknown[]][],
@@ -29,6 +30,7 @@ vi.mock("@/engine/browser/native", async () => {
   const { applyList, noTabs } = await import("@/engine/browser/tabs");
   const { createStore } = await import("zustand");
   return {
+    inAgentsProfile: (tabId: string) => world.agentsTabs?.has(tabId) ?? false,
     nativeProxyStore: (world.guardStore = createStore<{ up: boolean; reason?: string }>(() => ({ up: true }))),
     followNativeBrowser: (threadId: string, folder: string, onState: (state: unknown) => void) => {
       world.nativeFollowed.push({ threadId, folder });
@@ -104,6 +106,7 @@ const button = (name: string) => [...document.body.querySelectorAll("button")].f
 
 beforeEach(() => {
   world.native = true;
+  world.agentsTabs.clear();
   world.nativeFollowed = [];
   world.engineFollowed = [];
   world.calls = [];
@@ -210,6 +213,14 @@ describe("the pane with the built-in browser", () => {
     await withTab();
     expect(host.textContent).toContain("cannot follow");
     expect(host.querySelector("[data-native-view='a']")).not.toBeNull();
+  });
+
+  it("says on a tab of the agents' own browser that agents use what is signed in there", async () => {
+    await withTab();
+    expect(host.textContent).not.toContain("agents can use");
+    world.agentsTabs.add("a");
+    await act(async () => world.tell!([tab("a", { title: "again" })]));
+    expect(host.textContent).toContain("Anything you sign in to in this tab, agents can use");
   });
 
   it("does not put a tab an agent opened in front of the person", async () => {

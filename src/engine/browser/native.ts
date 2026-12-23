@@ -54,6 +54,8 @@ const stampOf = (n: number) => String(n).padStart(12, "0");
  */
 export function toBrowserTab(tab: NativeTab, stamp: number): BrowserTab {
   modes.set(tab.tabId, tab.mode);
+  if (tab.agentsProfile) agentsTabs.add(tab.tabId);
+  else agentsTabs.delete(tab.tabId);
   const url = tab.url;
   const blank = url === "" || url === "about:blank";
   const navStatus: BrowserTab["navStatus"] = tab.loading
@@ -77,6 +79,10 @@ export function toBrowserTab(tab: NativeTab, stamp: number): BrowserTab {
 /** How the app last said each tab's view stands (live, parked, hidden): what a view starts from. */
 const modes = new Map<string, ViewMode>();
 export const nativeModeOf = (tabId: string): ViewMode => modes.get(tabId) ?? "hidden";
+
+/** The tabs in the project's agents' profile (apart from the person's sign-ins), as the app last said. */
+const agentsTabs = new Set<string>();
+export const inAgentsProfile = (tabId: string): boolean => agentsTabs.has(tabId);
 
 /** The guard proxy: while it is down, every page is cut off. */
 export const nativeProxyStore = createStore<{ up: boolean; reason?: string }>()(() => ({ up: true }));

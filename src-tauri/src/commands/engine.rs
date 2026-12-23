@@ -547,7 +547,13 @@ mod tests {
     fn the_chat_note_names_the_browser_tools_only_while_the_native_browser_is_on() {
         let on = super::chat_note(true);
         assert!(on.starts_with(super::CHAT_NOTE));
-        for tool in ["browser_open", "browser_act", "browser_evaluate", "preview_*", "t3_preview_*"] {
+        for tool in [
+            "browser_open",
+            "browser_act",
+            "browser_evaluate",
+            "preview_*",
+            "t3_preview_*",
+        ] {
             assert!(on.contains(tool), "{tool}");
         }
         assert!(on.contains("cannot upload or download"));
