@@ -736,6 +736,15 @@
   backdrop-filter: none;
 }
 
+/* The Chat view as T3's client (src/chat/client/ChatClientWorkspace.tsx), once its page has drawn: the page's opaque
+   ground covers the whole pane, so its blur shows nowhere, yet it was drawn again on every frame the page moved and
+   doubled the long frames of a scroll. Kept while the page loads and while the terminals' dock, which stands on the
+   pane, is open. */
+:root[data-palette] [data-chat-client][data-page-shown]:has(> iframe):not(:has(> [data-chat-dock])) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 /* A colour to pick stands off its ring by a gap, drawn in the pane's opaque reading: in the pane's own veil the ring would
    show through and fill it, and the chosen swatch would be a larger dot, not a ringed one. */
 :root[data-palette] :where([data-slot="toggle-group-item"][data-variant="swatch"], [data-custom-color]) {
@@ -746,13 +755,25 @@
    than a pane, so a group reads as one place over the background, lit along its top in Expressive. This selector is
    the one switch: the frost is laid here and nowhere else. Unlayered, it outweighs the role's tint (a utility).
    It moves with the canvas and its blur is drawn again on every frame of a pan: the containment keeps that redraw to
-   its box. */
+   its box, and clips the frost to its rounded corners. The tint and the blur are on its pane, the part of it in sight
+   (FrostPane): the outline holds the light along its top, drawn over the pane. */
 :root[data-palette] [data-backdrop][data-frost] {
+  background-color: transparent;
+  contain: strict;
+}
+
+:root[data-palette] [data-backdrop][data-frost] > [data-frost-pane] {
   background-color: var(--dp-glass-group);
-  box-shadow: var(--dp-glass-group-light);
   -webkit-backdrop-filter: var(--dp-glass-group-blur);
   backdrop-filter: var(--dp-glass-group-blur);
-  contain: strict;
+}
+
+:root[data-palette] [data-backdrop][data-frost]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--dp-glass-group-light);
 }
 
 /* A terminal, and a subagent, whose transcript is a terminal's body: its frame clear, so its head and foot are glass;
