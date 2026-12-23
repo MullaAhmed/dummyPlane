@@ -141,6 +141,17 @@ pub fn is_allowed_url(url: &str) -> bool {
 
 /// The host and port of an https address: the key under which the guard proxy lets TLS reach a local server when a
 /// view's top-level page is that very address.
+/// The address a tab's TLS may reach on this PC or a private network: the https host and port it was sent to by the
+/// person or a guarded agent call (`opened`), while its page is still there. A page's own navigation or pop-up opens none.
+pub fn tls_reachable(url: &str, opened: Option<&(String, u16)>) -> Option<(String, u16)> {
+    https_key(url).filter(|key| opened == Some(key))
+}
+
+/// What a tab keeps of the address it was sent to, once a page is committed at `url`: nothing once it is elsewhere.
+pub fn tls_kept(opened: Option<(String, u16)>, url: &str) -> Option<(String, u16)> {
+    opened.filter(|key| https_key(url).as_ref() == Some(key))
+}
+
 pub fn https_key(url: &str) -> Option<(String, u16)> {
     let rest = url
         .trim()
@@ -220,6 +231,25 @@ pub fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// A page cannot open TLS to a local address by sending itself or a pop-up there: only the address the person or a
+    /// guarded agent call opened is reachable, while the tab is on it.
+    #[test]
+    fn tls_to_a_local_address_follows_what_the_person_or_a_guarded_call_opened() {
+        let opened = https_key("https://127.0.0.1:47814/selfallow");
+        // A pop-up or a navigation the page started: nothing was opened for it.
+        assert_eq!(tls_reachable("https://127.0.0.1:47814/selfallow", None), None);
+        assert_eq!(tls_reachable("https://192.168.1.1/", None), None);
+        // Opened by the person: reachable while the tab is on it.
+        assert_eq!(tls_reachable("https://127.0.0.1:47814/x", opened.as_ref()), opened);
+        assert_eq!(tls_reachable("https://127.0.0.1:47815/x", opened.as_ref()), None);
+        // The tab commits elsewhere: the address is dropped, and coming back by the page's doing does not bring it back.
+        let kept = tls_kept(opened.clone(), "https://127.0.0.1:47814/next");
+        assert_eq!(kept, opened);
+        let gone = tls_kept(kept, "https://public.example/");
+        assert_eq!(gone, None);
+        assert_eq!(tls_reachable("https://127.0.0.1:47814/x", gone.as_ref()), None);
+    }
+
     use super::*;
 
     #[test]

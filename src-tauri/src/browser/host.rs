@@ -299,7 +299,7 @@ fn rebuild_tls() {
     let keys: HashSet<(String, u16)> = ui(|ui| {
         let mut keys = HashSet::new();
         for tab in ui.tabs.values() {
-            if let Some((host, port)) = rules::https_key(&tab.url).filter(|key| tab.opened_tls.as_ref() == Some(key)) {
+            if let Some((host, port)) = rules::tls_reachable(&tab.url, tab.opened_tls.as_ref()) {
                 if host.contains(':') {
                     keys.insert((format!("[{host}]"), port));
                 }
@@ -344,8 +344,8 @@ fn refresh(id: &str, loading: Option<bool>) {
     };
     with_tab(id, |t| {
         // Committed somewhere else than the address it was sent to: that address is no longer reachable by TLS.
-        if loading.is_none() && t.opened_tls.is_some() && rules::https_key(&url) != t.opened_tls {
-            t.opened_tls = None;
+        if loading.is_none() {
+            t.opened_tls = rules::tls_kept(t.opened_tls.take(), &url);
         }
         t.url = url;
         t.title = title;
