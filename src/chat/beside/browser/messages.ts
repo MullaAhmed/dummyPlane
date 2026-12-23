@@ -74,6 +74,22 @@ export const browserMessages = defineMessages({
   closeFailed: "Could not close the tab",
   sizeFailed: "Could not change the size",
   putOnCanvas: "Put on canvas",
+  /** The built-in browser (Windows). */
+  native: {
+    guardStopped: "The browser's guard stopped: pages are cut off until it restarts.",
+    page: "The page. Click it to use it",
+    clickToUse: "Click to use the page",
+    offers: (name: string) => `The page offers ${name}`,
+    allow: "Save",
+    saved: (path: string) => `Saved to ${path}`,
+    interrupted: "The download did not finish",
+    refused: "The download was refused",
+    dismiss: "Dismiss",
+    /** Settings › Agents. */
+    setting: "Built-in browser (Windows)",
+    settingHint: "Browser tabs run in the app itself, kept apart for each project. Off, chats use the engine's browser. A chat picks it up when its browser is next opened.",
+    settingFailed: "Could not change the setting",
+  },
   /** The switch: whether agents may use the browser in a project. */
   access: {
     cannot: (project: string) => `Agents cannot use it in ${project}`,

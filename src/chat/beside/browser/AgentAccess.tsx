@@ -3,7 +3,7 @@
  * here and nowhere else, at the person's click: no tool, no agent, no Decider and no command may reach this file
  * (`access.reach.test.ts` holds it).
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -176,8 +176,8 @@ export function AgentAccessLine({ cwd }: { cwd: string }) {
   );
 }
 
-/** The same switch in Settings › Agents, for the project open. Looking at it downloads no engine. */
-export function AgentAccessSetting() {
+/** The same switch in Settings › Agents, for the project open. Looking at it downloads no engine. `children`: rows of the same group that need no project. */
+export function AgentAccessSetting({ children }: { children?: ReactNode }) {
   const t = useMessages(browserMessages).access;
   const project = useProjects((s) => (s.view === "project" ? s.projects.find((one) => one.id === s.activeId) : undefined));
   const folder = project?.path ?? null;
@@ -185,9 +185,10 @@ export function AgentAccessSetting() {
   useEffect(() => {
     if (folder !== null) void wantChatList();
   }, [folder]);
-  if (!project) return null;
+  if (!project) return children ? <SettingsGroup label={t.group}>{children}</SettingsGroup> : null;
   return (
     <SettingsGroup label={t.group}>
+      {children}
       <SettingRow
         data-setting="agent-browser"
         label={t.row}

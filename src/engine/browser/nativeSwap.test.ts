@@ -111,7 +111,7 @@ describe("the swap", () => {
   /** A screen of `frameMs` per frame; each await of a frame moves the clock. */
   function env(frameMs = 16): SwapEnv {
     return {
-      place: async (tabId, mode, rect) => void log.push(`place ${mode}${rect ? ` ${rect.x}` : ""}`),
+      place: async (_tab, mode, rect) => void log.push(`place ${mode}${rect ? ` ${rect.x}` : ""}`),
       picture: async () => {
         log.push("picture");
         return {} as ImageData;

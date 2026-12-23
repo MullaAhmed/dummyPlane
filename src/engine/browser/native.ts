@@ -35,12 +35,12 @@ export interface NativeApi {
 }
 
 export const nativeApi: NativeApi = {
-  tabs: nativeTabs,
+  tabs: (threadId) => nativeTabs(threadId),
   open: (threadId, projectFolder, url) => nativeOpen(threadId, projectFolder, url, false),
-  close: nativeClose,
-  navigate: nativeNavigate,
-  history: nativeHistory,
-  listen: onNativeBrowser,
+  close: (tabId) => nativeClose(tabId),
+  navigate: (tabId, url) => nativeNavigate(tabId, url),
+  history: (tabId, action) => nativeHistory(tabId, action),
+  listen: (f) => onNativeBrowser(f),
 };
 
 const EPOCH = "native";
@@ -93,7 +93,7 @@ let newsStop: (() => void) | null = null;
  * Listens, once for all views, to the news that is no tab's own: the shortcuts and the guard proxy. Counted: the last
  * to let go stops it.
  */
-export function watchNativeNews(listen: NativeApi["listen"] = onNativeBrowser): () => void {
+export function watchNativeNews(listen: NativeApi["listen"] = (f) => onNativeBrowser(f)): () => void {
   if (newsUsers++ === 0) {
     let over = false;
     let unlisten: UnlistenFn | null = null;

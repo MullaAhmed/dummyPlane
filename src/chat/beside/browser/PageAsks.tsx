@@ -165,7 +165,7 @@ export function PageSelect({
   );
 }
 
-function Bar({ children, ...data }: { children: ReactNode } & { [key: `data-${string}`]: string }) {
+export function Bar({ children, ...data }: { children: ReactNode } & { [key: `data-${string}`]: string }) {
   return (
     <div {...data} role="group" onKeyDown={keep} className={cn(OVER, "flex w-full flex-wrap items-center gap-2 py-2 text-(length:--text-ui) text-dp-text")}>
       {children}

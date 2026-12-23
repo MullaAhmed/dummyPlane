@@ -1,0 +1,184 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ThreadTabs } from "@/engine/browser/tabs";
+
+const world = vi.hoisted(() => ({
+  native: true as boolean | null,
+  nativeFollowed: [] as { threadId: string; folder: string }[],
+  engineFollowed: [] as string[],
+  calls: [] as [string, ...unknown[]][],
+  tell: null as ((tabs: object[]) => void) | null,
+  shown: [] as { tabId: string; place: string; visible: boolean }[],
+  guardStore: null as null | { setState: (state: { up: boolean }) => void },
+}));
+
+vi.mock("@excalidraw/excalidraw", () => ({}));
+vi.mock("@/engine/link", () => ({
+  engineLink: { link: { phase: "connected", generation: 1 }, connection: null, onChange: () => () => {}, want: () => {}, retryNow: () => {} },
+}));
+vi.mock("@/engine/workplace", () => ({ workplaceOf: async (cwd: string) => ({ project: "D:/proj", worktree: cwd }) }));
+vi.mock("@/engine/browser/backend", () => ({ useNativeBackend: () => world.native }));
+vi.mock("@/engine/browser/native", async () => {
+  const { applyList, noTabs } = await import("@/engine/browser/tabs");
+  const { createStore } = await import("zustand");
+  return {
+    nativeProxyStore: (world.guardStore = createStore<{ up: boolean }>(() => ({ up: true }))),
+    followNativeBrowser: (threadId: string, folder: string, onState: (state: unknown) => void) => {
+      world.nativeFollowed.push({ threadId, folder });
+      let state = noTabs;
+      let revision = 0;
+      world.tell = (tabs) => {
+        revision += 1;
+        state = applyList(state, { sessions: tabs as never[], serverEpoch: "native", revision });
+        onState(state as ThreadTabs);
+      };
+      return {
+        state: () => state,
+        open: async (what: { url?: string }) => void world.calls.push(["open", what.url]),
+        resize: async () => {},
+        close: async (tabId: string) => void world.calls.push(["close", tabId]),
+        select: () => {},
+        navigate: async (tabId: string, url: string) => void world.calls.push(["navigate", tabId, url]),
+        history: async (tabId: string, action: string) => void world.calls.push(["history", tabId, action]),
+        stop: () => {},
+      };
+    },
+  };
+});
+vi.mock("@/engine/browser/live", () => ({
+  followBrowser: (threadId: string) => {
+    world.engineFollowed.push(threadId);
+    return { state: () => ({}), open: async () => ({}), resize: async () => {}, close: async () => {}, select: () => {}, stop: () => {} };
+  },
+  openPicture: () => ({ send: () => false, setPaused: () => {}, setFrameCap: () => true, stop: () => {} }),
+  downloadFile: vi.fn(),
+  uploadFiles: vi.fn(),
+}));
+vi.mock("./NativeView", () => ({
+  NativeView: (props: { tab: { tabId: string }; place: string; visible: boolean }) => {
+    world.shown.push({ tabId: props.tab.tabId, place: props.place, visible: props.visible });
+    return <div data-native-view={props.tab.tabId} />;
+  },
+}));
+
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { nodesStore, type NodeRecord } from "@/store/nodes";
+import { ChatBrowser } from "./ChatBrowser";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const chat: NodeRecord = {
+  workspaceId: "w",
+  kind: "terminal",
+  payload: { title: "Quill", name: "Quill", agent: "claude", cwd: "/work/example-project", shell: "default", command: "", engine: { threadId: "t-quill", model: "claude-sonnet-5-5" } },
+};
+const tab = (tabId: string, extra: object = {}) => ({
+  threadId: "t-quill",
+  tabId,
+  navStatus: { _tag: "Success", url: "https://example.com/docs", title: `Title ${tabId}` },
+  canGoBack: true,
+  canGoForward: true,
+  runtime: "desktop",
+  updatedAt: "1",
+  ...extra,
+});
+
+let root: Root;
+let host: HTMLDivElement;
+const draw = (place: "pane" | "node" = "pane") =>
+  act(async () =>
+    root.render(
+      <TooltipProvider>
+        <ChatBrowser nodeId="quill" place={place} />
+      </TooltipProvider>,
+    ),
+  );
+const button = (name: string) => [...document.body.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name)!;
+
+beforeEach(() => {
+  world.native = true;
+  world.nativeFollowed = [];
+  world.engineFollowed = [];
+  world.calls = [];
+  world.shown = [];
+  world.guardStore?.setState({ up: true });
+  nodesStore.setState({ nodes: { quill: chat } });
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+describe("which browser the pane follows", () => {
+  it("follows the app's own tabs, in the project's folder, when the built-in browser is on", async () => {
+    await draw();
+    await act(async () => void 0);
+    expect(world.nativeFollowed).toEqual([{ threadId: "t-quill", folder: "D:/proj" }]);
+    expect(world.engineFollowed).toEqual([]);
+  });
+
+  it("follows the engine's when it is off", async () => {
+    world.native = false;
+    await draw();
+    expect(world.engineFollowed).toEqual(["t-quill"]);
+    expect(world.nativeFollowed).toEqual([]);
+  });
+
+  it("follows neither until the app has answered", async () => {
+    world.native = null;
+    await draw();
+    expect(world.engineFollowed).toEqual([]);
+    expect(world.nativeFollowed).toEqual([]);
+  });
+});
+
+describe("the pane with the built-in browser", () => {
+  const withTab = async (place: "pane" | "node" = "pane") => {
+    await draw(place);
+    await act(async () => void 0);
+    await act(async () => world.tell!([tab("a")]));
+  };
+
+  it("shows the native page for the tab, and tells it its place", async () => {
+    await withTab("node");
+    expect(host.querySelector("[data-native-view='a']")).not.toBeNull();
+    expect(world.shown[world.shown.length - 1]).toMatchObject({ tabId: "a", place: "node", visible: true });
+  });
+
+  it("sends an address, back, forward and reload to the tab", async () => {
+    await withTab();
+    const field = host.querySelector<HTMLInputElement>("input[aria-label='Address']")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "example.org");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => void field.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    await act(async () => button("Back").click());
+    await act(async () => button("Forward").click());
+    await act(async () => button("Reload").click());
+    expect(world.calls).toEqual([
+      ["navigate", "a", "https://example.org/"],
+      ["history", "a", "back"],
+      ["history", "a", "forward"],
+      ["history", "a", "reload"],
+    ]);
+  });
+
+  it("says plainly when the guard has stopped", async () => {
+    world.guardStore!.setState({ up: false });
+    await withTab();
+    expect(host.textContent).toContain("The browser's guard stopped: pages are cut off until it restarts.");
+  });
+
+  it("does not put a tab an agent opened in front of the person", async () => {
+    await withTab();
+    await act(async () => world.tell!([tab("a"), tab("robot", { runtime: "server", automationOwner: "t-quill", reveal: false })]));
+    expect(host.querySelector("[data-native-view='a']")).not.toBeNull();
+    expect(host.querySelector("[data-native-view='robot']")).toBeNull();
+  });
+});
