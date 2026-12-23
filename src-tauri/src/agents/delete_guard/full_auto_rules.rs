@@ -218,11 +218,8 @@ fn git(args: &[String]) -> Option<String> {
     let mut at = 0;
     // Git's options before its command.
     while let Some(word) = args.get(at) {
-        let lower = word.to_ascii_lowercase();
-        if lower == "-c"
-            || lower.starts_with("-c") && lower.len() > 2
-            || lower.starts_with("--config-env")
-        {
+        // `-c` sets a value; `-C` (a capital) names a folder.
+        if word.starts_with("-c") || word.to_ascii_lowercase().starts_with("--config-env") {
             return refused("git runs with no setting given on its command line (`-c`)");
         }
         if !word.starts_with('-') {

@@ -68,7 +68,6 @@ pub(super) mod shell;
 mod vars;
 mod worktrees;
 
-
 use forms::{
     cmd_c_script, find_plan, list, powershell_script, remove_item_targets, rm_targets,
     shell_c_script, xargs_plan,
@@ -287,7 +286,9 @@ const MAKES_LINKS_REFUSED: &str = "In dummyPlane, this command was stopped: it m
 /// where nobody can answer, but for a recursive delete outside the agent's folder, which goes on once no link takes it
 /// elsewhere (`full_auto::tree`). The root of a drive, the home folder and a drive-relative path stay refused first.
 pub fn pre_tool_use_full_auto(json: &Value, url: &str, chat: bool) -> Judged {
-    pre_tool_use_full_auto_with(json, url, chat, cfg!(windows), tree::check)
+    pre_tool_use_full_auto_with(json, url, chat, cfg!(windows), |path, glob| {
+        tree::check(path, glob, &tree::Keep::default())
+    })
 }
 
 /// `pre_tool_use_full_auto`, told whether paths are Windows paths and how a tree is checked.
