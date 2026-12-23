@@ -17,23 +17,22 @@ import { wakeDelay } from "@/engine/manage/snooze";
 import { chatStatus, isUnread } from "@/engine/manage/status";
 import { projectOfFolder, shellStore, wantChatList } from "@/engine/roster";
 import { messages } from "@/i18n";
-import { heldBy } from "@/kanban/carriedCards";
 import { toastError } from "@/lib/errorToast";
 import { currentWorkArea } from "@/shell/lane";
-import { nodesStore, terminalOf, useNodes, type NodeRecord } from "@/store/nodes";
+import { nodesStore, useNodes } from "@/store/nodes";
 import { useProjects } from "@/store/projects";
 import { ownFolder } from "@/store/workspaceFolder";
 import { askFresh } from "@/worktrees/fresh/freshStore";
-import { isCanvas, useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
+import { isCanvas, useWorkspaces, workspacesStore } from "@/store/workspaces";
 import { openChatView } from "../chatViewStore";
 import { closeCards, closeCardsOf } from "../closeCards";
 import { freshChat, namedChat, withFresh } from "./freshChats";
+import { cardsOfChats } from "./canvasChats";
 import { chatSections, stateSince, type ChatCardFacts, type ListedRow } from "./listView";
 import { rowPulls } from "./rowPull";
-import { isTerminalRow, rowOfNode, useTerminalRows } from "./terminalRows";
+import { isTerminalRow, useTerminalRows } from "./terminalRows";
 import { chatListMessages } from "./messages";
 import type { ChatListActions, ChatListShown, FoundChats } from "./shown";
-import { threadOfPayload } from "@/engine/nodes";
 
 /** A message search waits for a pause in the typing: each one is a call to the engine. */
 const SEARCH_PAUSE_MS = 250;
@@ -41,29 +40,6 @@ const SEARCH_PAUSE_MS = 250;
 const SEARCH_FROM = 2;
 /** The times on the rows are told again this often. */
 const TICK_MS = 30_000;
-
-/**
- * The card of each chat that has one on a canvas of the open project, by the chat's id in the engine; and those whose
- * thread was never launched, which the engine does not know yet.
- */
-function cardsOfChats(nodes: Readonly<Record<string, NodeRecord>>, isClosed: (id: string) => boolean, workspaces: readonly Workspace[]): { cards: Record<string, ChatCardFacts>; unlaunched: ReadonlySet<string> } {
-  const cards: Record<string, ChatCardFacts> = {};
-  const unlaunched = new Set<string>();
-  for (const [nodeId, record] of Object.entries(nodes)) {
-    const payload = terminalOf(record);
-    // A chat in terminal view keeps its row, and its card.
-    const threadId = threadOfPayload(payload);
-    if (!payload || !threadId || isClosed(nodeId) || !workspaces.some(({ id }) => id === record.workspaceId)) continue;
-    const held = heldBy(nodeId)[0];
-    const board = held && nodes[held.boardId];
-    const column = board?.kind === "kanban" ? board.payload.columns.find(({ cardIds }) => cardIds.includes(held.card.id))?.title : undefined;
-    // The row of the agent that spawned this one (a chat or a terminal agent): its row stands under its parent's in their group.
-    const parent = rowOfNode(nodes, payload.spawnedBy);
-    cards[threadId] = { nodeId, name: payload.name, ...(column ? { column } : {}), ...(payload.chatAside ? { terminal: true as const } : {}), ...(parent ? { parent } : {}) };
-    if (payload.engine && !payload.engine.launched) unlaunched.add(threadId);
-  }
-  return { cards, unlaunched };
-}
 
 /** The list's moment: it moves on by itself, and to the second a snoozed chat wakes. */
 function useListNow(chats: readonly ListChat[]): string {
@@ -137,8 +113,10 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
     return (chat: ListChat) => ids.has(chat.projectId) || cards[chat.id] !== undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `projectOfFolder` reads the shell's projects
   }, [folder, workspaces, cards, projects]);
-  // Where a chat has a card, its agent's name is its one name: the row shows it, a search finds it, Rename starts from it.
-  const here = useMemo(() => Object.values(byId).filter(isHere).map((chat) => namedChat(chat, cards[chat.id]?.name)), [byId, isHere, cards]);
+  // The list is the canvas's agents (`./canvasChats.ts`): a chat whose card was closed is not listed, however its
+  // thread stands in the engine; the archive still finds it, to open it again. Where a chat has a card, its agent's
+  // name is its one name: the row shows it, a search finds it, Rename starts from it.
+  const here = useMemo(() => Object.values(byId).flatMap((chat) => (cards[chat.id] ? [namedChat(chat, cards[chat.id].name)] : [])), [byId, cards]);
   // A chat is listed as soon as it has a card, before its first message launches its thread; one launched that the
   // engine's list has not told of yet waits for it there.
   const fresh = useMemo(
