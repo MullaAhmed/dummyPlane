@@ -994,7 +994,7 @@ fn a_full_table_makes_room_by_age_and_never_refuses_for_good() {
     assert_eq!(names.verdicts.len(), 8);
     assert_eq!(names.order.len(), 8);
     // The count per domain follows what is evicted.
-    assert!(names.per_domain.get("site0.test").is_none());
+    assert!(!names.per_domain.contains_key("site0.test"));
     for i in 0..100 {
         assert!(kept(&mut names, &format!("m{i}.other{i}.test"), i % 2 == 0).is_some());
     }

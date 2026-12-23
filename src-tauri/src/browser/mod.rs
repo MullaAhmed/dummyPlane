@@ -194,18 +194,22 @@ struct ProfileSites {
     person: HashSet<String>,
 }
 
-static SITES: Mutex<Option<(Option<PathBuf>, HashMap<String, ProfileSites>)>> = Mutex::new(None);
+/// Where the notes are kept, and the notes of each project's profile.
+type Sites = (Option<PathBuf>, HashMap<String, ProfileSites>);
+
+static SITES: Mutex<Option<Sites>> = Mutex::new(None);
 
 fn sites<R>(f: impl FnOnce(&mut HashMap<String, ProfileSites>) -> (R, bool)) -> R {
     let mut all = SITES.lock().unwrap_or_else(|e| e.into_inner());
     let (file, map) = all.get_or_insert_with(|| (None, HashMap::new()));
     let (answer, changed) = f(map);
-    if changed && let Some(file) = file {
-        if let Ok(text) = serde_json::to_string(map) {
-            let _ = std::fs::create_dir_all(file.parent().unwrap_or(file));
-            if let Err(err) = std::fs::write(file, text) {
-                log::warn!("the browser's site notes could not be kept: {err}");
-            }
+    if changed
+        && let Some(file) = file
+        && let Ok(text) = serde_json::to_string(map)
+    {
+        let _ = std::fs::create_dir_all(file.parent().unwrap_or(file));
+        if let Err(err) = std::fs::write(file, text) {
+            log::warn!("the browser's site notes could not be kept: {err}");
         }
     }
     answer
@@ -321,7 +325,7 @@ mod tests {
         assert!(ports.contains(&41003) && ports.contains(&41002));
         assert!(!ports.contains(&41001));
     }
-    #[test]
+
     #[test]
     fn a_call_spends_its_own_ticket_and_acts_only_on_the_origin_it_was_judged_on() {
         static RUN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
