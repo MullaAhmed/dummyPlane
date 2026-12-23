@@ -390,8 +390,8 @@ fn push_not_alone(shell: Shell, command: &str) -> Option<String> {
         }
     }
     let other = other.filter(|_| push)?;
-    refused(&format!(
-        "a push runs alone in its command, with only cd and git's own add, commit, status, diff, log, fetch, switch, branch, pull or stash beside it, and this one has {other} too"
+    Some(format!(
+        "In dummyPlane, this command was stopped: under Full auto, a push runs alone in its command, with only cd and git's own add, commit, status, diff, log, fetch, switch, branch, pull or stash beside it, and this one has {other} too. Instead: run the rest first, then push in a command of its own (`git push origin <branch>`)."
     ))
 }
 
@@ -672,7 +672,21 @@ fn runs_another(sub: &str, args: &[String]) -> Option<&'static str> {
 fn push(args: &[String]) -> Option<String> {
     let mut names = 0;
     for word in args {
-        if word == "-u" || word == "--set-upstream" {
+        // Tags go plainly too: a tag on the remote is not replaced without a force.
+        if [
+            "-u",
+            "--set-upstream",
+            "--tags",
+            "--follow-tags",
+            "-n",
+            "--dry-run",
+            "-q",
+            "--quiet",
+            "-v",
+            "--verbose",
+        ]
+        .contains(&word.as_str())
+        {
             continue;
         }
         if word.starts_with('-') {
@@ -737,16 +751,51 @@ fn gh(args: &[String]) -> Option<String> {
         ("pr", "merge" | "close") if has(&["-d", "--delete-branch"]) => {
             Some("a remote branch is not deleted".into())
         }
+        ("repo", "edit") if has(&["--visibility", "--default-branch"]) => {
+            Some("a repository's visibility and default branch are not changed".into())
+        }
+        ("pr", "merge") if has(&["--admin"]) => {
+            Some("a merge does not go past branch protection (`--admin`)".into())
+        }
+        ("secret" | "variable" | "issue" | "label" | "gist" | "ruleset", "delete" | "remove") => {
+            Some(format!("`gh {first} {sub}` removes what is on GitHub"))
+        }
+        ("cache", "delete") if has(&["--all", "-a"]) => {
+            Some("the caches are not all deleted".into())
+        }
         ("api", _) => api_writes(&args[1..]),
         _ => None,
     };
     why.and_then(|why| gh_refused(&why))
 }
 
-/// Why a `gh api` call may not go on: a DELETE, or a write to a repository's branches or refs.
+/// The GraphQL mutations `gh api graphql` may run under Full auto: adding comments, reviews, issues and pull requests.
+const GRAPHQL_POSTS: [&str; 11] = [
+    "addcomment",
+    "addpullrequestreview",
+    "addpullrequestreviewcomment",
+    "addpullrequestreviewthread",
+    "addpullrequestreviewthreadreply",
+    "submitpullrequestreview",
+    "createissue",
+    "createpullrequest",
+    "addreaction",
+    "addlabelstolabelable",
+    "requestreviews",
+];
+
+/// Why a `gh api` call may not go on: a DELETE; a PATCH or PUT of a repository; a write to its refs, branches or
+/// contents; a GraphQL mutation but those that add comments, reviews, issues and pull requests.
 fn api_writes(args: &[String]) -> Option<String> {
     let (mut method, mut fields, mut path) = (None, false, None);
-    let mut words = args.iter().peekable();
+    let (mut queries, mut unread) = (Vec::<String>::new(), false);
+    let mut query_of = |field: &str| {
+        if let Some(query) = field.strip_prefix("query=") {
+            unread |= query.starts_with('@');
+            queries.push(query.to_ascii_lowercase());
+        }
+    };
+    let mut words = args.iter();
     while let Some(word) = words.next() {
         let lower = word.to_ascii_lowercase();
         if lower == "-x" || lower == "--method" {
@@ -757,24 +806,85 @@ fn api_writes(args: &[String]) -> Option<String> {
             .filter(|rest| !rest.is_empty())
         {
             method = Some(given.to_ascii_uppercase());
-        } else if ["-f", "-F", "--field", "--raw-field", "--input"].contains(&word.as_str())
-            || ["--field=", "--raw-field=", "--input="]
-                .iter()
-                .any(|prefix| lower.starts_with(prefix))
+        } else if ["-f", "-F", "--field", "--raw-field"].contains(&word.as_str()) {
+            fields = true;
+            if let Some(field) = words.next() {
+                query_of(field);
+            }
+        } else if let Some(field) = ["--field=", "--raw-field="]
+            .iter()
+            .find_map(|prefix| word.strip_prefix(prefix))
         {
             fields = true;
+            query_of(field);
+        } else if word == "--input" || lower.starts_with("--input=") {
+            fields = true;
+            query_of("query=@");
+            if word == "--input" {
+                words.next();
+            }
         } else if !word.starts_with('-') && path.is_none() {
-            path = Some(lower);
+            path = Some(lower.trim_start_matches('/').to_string());
         }
+    }
+    let path = path.unwrap_or_default();
+    if path == "graphql" {
+        if unread {
+            return Some(
+                "a GraphQL call is read before it runs, and this one's query is in a file".into(),
+            );
+        }
+        for query in &queries {
+            let Some(at) = query.find("mutation") else {
+                continue;
+            };
+            if let Some(name) = mutation_not_posting(&query[at..]) {
+                return Some(format!(
+                    "a GraphQL mutation runs only to add comments, reviews, issues and pull requests, and `{}` is not one of those",
+                    super::clip(&name)
+                ));
+            }
+        }
+        return None;
     }
     let method = method.unwrap_or_else(|| if fields { "POST".into() } else { "GET".into() });
     if method == "GET" {
         return None;
     }
-    let path = path.unwrap_or_default();
     if method == "DELETE" {
         return Some("`gh api` deletes nothing".into());
     }
-    (path.contains("git/refs") || path.contains("/branches/") || path.contains("/merge-upstream"))
-        .then(|| "`gh api` writes no branch or ref".into())
+    let parts: Vec<&str> = path.split('/').collect();
+    let repository = parts.first() == Some(&"repos") && parts.len() <= 3;
+    let changes = ["git/refs", "/branches", "/contents", "/merge-upstream"]
+        .iter()
+        .any(|part| path.contains(part));
+    let puts = method == "PATCH" || method == "PUT";
+    ((puts && repository) || changes)
+        .then(|| "`gh api` changes no repository, branch, ref or file on GitHub".into())
+}
+
+/// The first field of a GraphQL mutation called with arguments (`name(`) that is not one of `GRAPHQL_POSTS`.
+fn mutation_not_posting(body: &str) -> Option<String> {
+    // The operation's own name and variables stand before its first `{`.
+    let body = &body[body.find('{')?..];
+    let bytes = body.as_bytes();
+    let mut start: Option<usize> = None;
+    for index in 0..=bytes.len() {
+        let inside = bytes
+            .get(index)
+            .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_');
+        if inside {
+            start.get_or_insert(index);
+            continue;
+        }
+        if let Some(from) = start.take() {
+            let name = &body[from..index];
+            let called = body[index..].trim_start().starts_with('(');
+            if called && name != "mutation" && !GRAPHQL_POSTS.contains(&name) {
+                return Some(name.to_string());
+            }
+        }
+    }
+    None
 }

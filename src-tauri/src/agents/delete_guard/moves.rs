@@ -1,5 +1,6 @@
 //! Under Full auto, the moves and renames of a command (`mv`, PowerShell's `Move-Item` and `Rename-Item`, cmd's `move`
-//! and `ren`, `git worktree move`): what each takes and where it puts it, so that what is inside a place kept whole
+//! and `ren`, `git worktree move`, and the archivers that remove what they take: `zip -m`, `7z -sdel`,
+//! `tar --remove-files`): what each takes and where it puts it, so that what is inside a place kept whole
 //! does not leave it to be deleted from elsewhere (`full_auto::tree::check_move`). `robocopy /MOVE` and
 //! `rsync --remove-source-files` are judged as deletes of their sources already (`tools`).
 
@@ -114,6 +115,76 @@ pub(super) fn cmd_move(args: &[String], rename: bool) -> Move {
     }
 }
 
+/// `zip -m` (or `-rm` and the like) `<archive> <from>...`: what it puts in the archive it removes.
+pub(super) fn zip_move(args: &[String]) -> Option<Move> {
+    let moves = args.iter().any(|arg| {
+        arg == "--move" || (arg.starts_with('-') && !arg.starts_with("--") && arg.contains('m'))
+    });
+    let mut names = args.iter().filter(|arg| !arg.starts_with('-'));
+    let archive = names.next()?.clone();
+    moves.then(|| Move {
+        from: names.cloned().collect(),
+        to: Some(archive),
+    })
+}
+
+/// `7z a -sdel <archive> <from>...`: what it puts in the archive it removes.
+pub(super) fn sevenz_move(args: &[String]) -> Option<Move> {
+    if !args.iter().any(|arg| arg.eq_ignore_ascii_case("-sdel")) {
+        return None;
+    }
+    let mut names = args.iter().filter(|arg| !arg.starts_with('-'));
+    let _command = names.next()?;
+    let archive = names.next()?.clone();
+    Some(Move {
+        from: names.cloned().collect(),
+        to: Some(archive),
+    })
+}
+
+/// `tar ... --remove-files <from>...`: what it puts in the archive (`-f`, `--file`) it removes.
+pub(super) fn tar_move(args: &[String]) -> Option<Move> {
+    if !args.iter().any(|arg| arg == "--remove-files") {
+        return None;
+    }
+    let (mut archive, mut from, mut dir) = (None, Vec::new(), None::<String>);
+    let mut at = 0;
+    while let Some(arg) = args.get(at) {
+        if let Some(file) = arg.strip_prefix("--file=") {
+            archive = Some(file.to_string());
+        } else if arg == "--file" || arg == "-C" || arg == "--directory" {
+            if arg == "--file" {
+                archive = args.get(at + 1).cloned();
+            } else {
+                dir = args.get(at + 1).cloned();
+            }
+            at += 1;
+        } else if arg.starts_with("--") {
+        } else if (arg.starts_with('-') || at == 0)
+            && arg
+                .trim_start_matches('-')
+                .bytes()
+                .all(|b| b.is_ascii_alphabetic())
+        {
+            // Bundled letters (`czf`, `-cvf`): an `f` takes the next word as the archive.
+            if arg.contains('f') {
+                archive = args.get(at + 1).cloned();
+                at += 1;
+            }
+        } else {
+            // What follows `-C <folder>` is read in that folder.
+            let absolute =
+                arg.starts_with(['/', '\\', '~']) || arg.as_bytes().get(1) == Some(&b':');
+            from.push(match &dir {
+                Some(dir) if !absolute => format!("{}/{arg}", dir.trim_end_matches(['/', '\\'])),
+                _ => arg.clone(),
+            });
+        }
+        at += 1;
+    }
+    Some(Move { from, to: archive })
+}
+
 fn split_list(text: String) -> Vec<String> {
     text.split(',')
         .map(|part| part.trim().trim_matches(['"', '\'']).to_string())
@@ -134,6 +205,18 @@ impl Guard {
             }
             (Shell::Cmd, "move") => (cmd_move(args, false), cx.cwd.clone()),
             (Shell::Cmd, "ren" | "rename") => (cmd_move(args, true), cx.cwd.clone()),
+            (_, "zip") => match zip_move(args) {
+                Some(found) => (found, cx.cwd.clone()),
+                None => return,
+            },
+            (_, "7z" | "7za" | "7zr") => match sevenz_move(args) {
+                Some(found) => (found, cx.cwd.clone()),
+                None => return,
+            },
+            (_, "tar") => match tar_move(args) {
+                Some(found) => (found, cx.cwd.clone()),
+                None => return,
+            },
             (_, "git") => {
                 let Some(call) = git_call(args) else { return };
                 if !call.sub.eq_ignore_ascii_case("worktree")

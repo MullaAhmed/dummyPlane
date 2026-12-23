@@ -155,6 +155,7 @@ describe("no way in", () => {
     expect(rule).toContain("inside your projects, their live worktrees or your home folder is refused");
     expect(rule).toContain("leftover worktree folders whose git worktree is gone");
     expect(dialog).toContain(rule);
+    for (const text of [setting, dialog]) expect(text).toContain("post, merge and run workflows on GitHub and Linear in your name");
     const line = "Full auto guards against an agent's mistakes and the plain ways of a misled one, not against one that sets out to cheat, which a script can do anyway. Only folders are judged: a single file is not.";
     expect(setting).toContain(line);
     expect(dialog).toContain(line);
