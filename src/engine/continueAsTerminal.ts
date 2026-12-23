@@ -16,6 +16,7 @@ import { isLaunching, markLaunching } from "@/agents/spawnFamily";
 import { messages } from "@/i18n";
 import { claudeSessionLive } from "@/ipc/claudeSessions";
 import { MANAGER_ROLE, STORED_FLEET_ROLE } from "@/ipc/pty";
+import { afterBoot } from "@/nodes/terminal/boot";
 import { isCarrying, markCarrying } from "@/nodes/terminal/carrying";
 import { relaunchTerminal, releaseTerminal, stopTerminal } from "@/nodes/terminal/registry";
 import { TERMINAL_PERMISSION } from "@/nodes/terminalView";
@@ -34,7 +35,7 @@ import type { Sending } from "./sentMessages";
 import { connected, setThreadRuntime } from "./sessions";
 import { isLive } from "./together/subagents";
 import { readThreadSession } from "./threadSession";
-import { markSwitching, RECORD_POLL_MS } from "./viewSwitch";
+import { markSwitching, RECORD_POLL_MS, switchingOf, VEIL_MS } from "./viewSwitch";
 
 const t = () => messages(engineMessages).terminal;
 
@@ -80,6 +81,20 @@ export type Switched = { ok: true } | { ok: false; why: string };
 
 /** A refusal raised on the way, its words the person's already. */
 class Refused extends Error {}
+
+/** Its chat, drawn over its terminal since the node turned, goes once the CLI's prompt is up, or past VEIL_MS. */
+function unveilAfterBoot(nodeId: string) {
+  const lift = () => {
+    if (switchingOf(nodeId)?.starting) markSwitching(nodeId, undefined);
+  };
+  const booting = afterBoot(nodeId);
+  if (!booting) return lift();
+  const timer = setTimeout(lift, VEIL_MS);
+  void booting.finally(() => {
+    clearTimeout(timer);
+    lift();
+  });
+}
 
 /** Whether a process holds session `sessionId`, waiting `ms` at most for its record to clear. */
 async function heldElsewhere(sessionId: string, ms: number): Promise<boolean> {
@@ -148,6 +163,8 @@ export async function continueAsTerminal(nodeId: string, { remote = false }: { r
   const runtimeMode = chatOf(nodeId).records.thread?.runtimeMode ?? modeSettings(engine.mode).runtimeMode;
   let asked = false;
   let turned = false;
+  /** Its chat is drawn over its started terminal: lifted by `unveilAfterBoot`, not by the end of this. */
+  let veiled = false;
   try {
     connection = await connected(CONNECT_MS).catch(() => undefined);
     let sessionId = engine.sessionId ?? null;
@@ -180,9 +197,11 @@ export async function continueAsTerminal(nodeId: string, { remote = false }: { r
     // The guard of every dummyPlane Claude terminal comes with its launch (`buildSpawnSpec`).
     const payload = terminalOf(nodesStore.getState().nodes[nodeId])!;
     markCarrying(nodeId, false);
-    // Turned: its terminal's own start card says the rest (`@/nodes/terminal/BootCard`).
-    markSwitching(nodeId, undefined);
+    // Turned: its chat stays drawn over its terminal, read only, until the CLI's prompt is up (`./viewSwitch.ts`).
+    markSwitching(nodeId, "terminal", true);
     await relaunchTerminal(nodeId, payload, "resume");
+    veiled = true;
+    unveilAfterBoot(nodeId);
     return { ok: true };
   } catch (error) {
     if (turned) {
@@ -203,7 +222,7 @@ export async function continueAsTerminal(nodeId: string, { remote = false }: { r
     return { ok: false, why: messageOf(error) };
   } finally {
     markCarrying(nodeId, false);
-    markSwitching(nodeId, undefined);
+    if (!veiled) markSwitching(nodeId, undefined);
     if (!held) markLaunching(nodeId, false);
   }
 }
