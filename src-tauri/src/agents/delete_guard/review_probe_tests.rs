@@ -247,7 +247,7 @@ fn review_spellings_get_their_expected_answers_in_every_mode() {
             "deny",
             deny(),
         ),
-        // Paths with no drive: handed to the tree check, which does not judge them (`a_path_with_no_drive_...`).
+        // Paths with no drive: handed to the tree check, which refuses what it cannot resolve (below).
         (
             format!("rm -rf /cygdrive/{drive}/{rest}"),
             "ask",
@@ -297,7 +297,7 @@ fn review_spellings_get_their_expected_answers_in_every_mode() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    // What the tree check is handed with no drive is not judged there.
+    // What the tree check is handed with no drive cannot be resolved: refused there.
     for path in [format!("/cygdrive/{drive}/{rest}"), "/usr".into()] {
         assert!(
             matches!(
