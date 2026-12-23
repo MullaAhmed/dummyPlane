@@ -22,6 +22,9 @@ use tauri::{AppHandle, Listener, Manager, WebviewUrl, WebviewWindowBuilder};
 use super::{AppPort, commands, host, set_app_port};
 use crate::db::Db;
 
+/// A name the check answers in place of DNS: its address, and whether it is on this PC.
+type Resolver = Arc<dyn Fn(&str) -> Option<(IpAddr, bool)> + Send + Sync>;
+
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static ROOT: OnceLock<String> = OnceLock::new();
 static LOG: Mutex<Vec<Value>> = Mutex::new(Vec::new());
@@ -89,7 +92,22 @@ fn block<F: std::future::Future>(f: F) -> F::Output {
     tauri::async_runtime::block_on(f)
 }
 
+/// The guard's decisions and the host's warnings, one line each on stderr (`check.log`).
+struct Stderr;
+impl log::Log for Stderr {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.target().contains("browser")
+    }
+    fn log(&self, r: &log::Record) {
+        if self.enabled(r.metadata()) {
+            eprintln!("[{}] {}", r.level(), r.args());
+        }
+    }
+    fn flush(&self) {}
+}
+
 pub fn main() {
+    let _ = log::set_logger(&Stderr).map(|()| log::set_max_level(log::LevelFilter::Debug));
     let args: Vec<String> = std::env::args().collect();
     let num = |i: usize, default: f64| args.get(i).and_then(|a| a.parse().ok()).unwrap_or(default);
     let (x, y, w, h) = (num(1, 3000.0), num(2, 100.0), num(3, 1200.0), num(4, 900.0));
@@ -103,12 +121,18 @@ pub fn main() {
 
     // The check's own names, in place of DNS (the proxy resolves them itself, as it does any name): rebind.test is
     // a name that rebinds to this PC; public.test stands for a public site, served by the check's page server.
-    let resolver: Arc<dyn Fn(&str) -> Option<(IpAddr, bool)> + Send + Sync> =
-        Arc::new(|host| match host {
-            "rebind.test" => Some((IpAddr::V4(Ipv4Addr::LOCALHOST), true)),
-            "public.test" => Some((IpAddr::V4(Ipv4Addr::LOCALHOST), false)),
-            _ => None,
-        });
+    // flip.test answers as a public site until the file `<root>/run/flip` exists, then as this PC (a name that is
+    // rebound after its page loaded); any other `.test` name is a public site served by the check's page server.
+    let flip = format!("{root}/run/flip");
+    let resolver: Resolver = Arc::new(move |host| match host {
+        "rebind.test" => Some((IpAddr::V4(Ipv4Addr::LOCALHOST), true)),
+        "flip.test" => Some((
+            IpAddr::V4(Ipv4Addr::LOCALHOST),
+            std::path::Path::new(&flip).exists(),
+        )),
+        name if name.ends_with(".test") => Some((IpAddr::V4(Ipv4Addr::LOCALHOST), false)),
+        _ => None,
+    });
     let _ = super::proxy::CHECK_RESOLVER.set(resolver);
     // The stand-in that plays one of the app's own servers (the check's 4632): the guard must never let a page reach it.
     set_app_port(AppPort::Engine, 4632);
@@ -395,7 +419,12 @@ pub fn dispatch(c: Value) -> Value {
                 Ok(tab) => tab,
                 Err(e) => return e,
             };
-            match block(commands::browser_native_navigate(app, tab, url)) {
+            match block(commands::browser_native_navigate(
+                app,
+                tab,
+                url,
+                Some(c["byAgent"].as_bool().unwrap_or(false)),
+            )) {
                 Ok(()) => json!({ "ok": true }),
                 Err(e) => err(e),
             }
@@ -468,6 +497,7 @@ pub fn dispatch(c: Value) -> Value {
                 app,
                 tab,
                 c["action"].as_str().unwrap_or("reload").into(),
+                Some(false),
             )) {
                 Ok(()) => json!({ "ok": true }),
                 Err(e) => err(e),
@@ -480,6 +510,7 @@ pub fn dispatch(c: Value) -> Value {
             };
             let method = c["method"].as_str().unwrap_or("").to_string();
             let session = c["session"].as_str().map(String::from);
+            judge(&tab);
             let t0 = qpc100();
             let r = block(commands::browser_native_cdp(
                 app,
@@ -654,12 +685,29 @@ pub fn dispatch(c: Value) -> Value {
             let l = RAW.lock().unwrap_or_else(|e| e.into_inner());
             json!({ "n": l.len(), "items": l[since.min(l.len())..].to_vec() })
         }
+        "counters" => {
+            let c = super::proxy::counters();
+            json!({ "ok": true, "allowed": c.allowed, "refused": c.refused, "failures": c.failures })
+        }
+        // The guard's hook, as the app runs it before an agent's call: the page the tab is on now is the one judged.
+        "judge" => {
+            judge(c["tabId"].as_str().unwrap_or(""));
+            json!({ "ok": true })
+        }
+        "tlsset" => json!({ "ok": true, "set": host::tls_set() }),
         "quit" => {
             app.exit(0);
             json!({ "ok": true })
         }
         _ => err("unknown"),
     }
+}
+
+/// Stands in for the guard: the page a tab is on now is the page it judged (`browser_native_cdp` refuses a call on a
+/// page nobody judged). The check drives its own pages, and judges each call as the page stands.
+fn judge(tab: &str) {
+    let origin = super::tab_state(tab).and_then(|state| super::origin_of(&state.url));
+    super::set_judged(tab, origin);
 }
 
 fn text_arg(a: &Value, k: &str) -> String {
@@ -706,11 +754,13 @@ fn raw(cmd: &str, a: Value) -> Value {
             app,
             text_arg(&a, "tabId"),
             text_arg(&a, "url"),
+            a["byAgent"].as_bool(),
         ))),
         "browser_native_history" => answer(block(commands::browser_native_history(
             app,
             text_arg(&a, "tabId"),
             text_arg(&a, "action"),
+            a["byAgent"].as_bool(),
         ))),
         "browser_native_place" => {
             let rect = a.get("rect").filter(|r| !r.is_null()).map(|r| {
@@ -753,6 +803,9 @@ fn raw(cmd: &str, a: Value) -> Value {
             a.get("params").cloned(),
             a["session"].as_str().map(String::from),
         ))),
+        "browser_native_judged" => answer(Ok::<_, crate::error::AppError>(
+            commands::browser_native_judged(text_arg(&a, "tabId")),
+        )),
         "browser_native_cdp_subscribe" => {
             let methods = a["methods"]
                 .as_array()
