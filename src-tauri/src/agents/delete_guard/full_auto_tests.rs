@@ -867,3 +867,85 @@ fn everyday_commands_go_under_full_auto_as_today() {
         refused(full_in("Bash", command, |_| None));
     }
 }
+
+/// The archivers that remove what they take are moves of it into the archive; gh's deletes and forced changes are
+/// refused, its merges and workflow runs go; tags are pushed plainly; a push beside a program is told to stand alone.
+#[test]
+fn archivers_move_gh_forces_nothing_tags_go_and_a_push_stands_alone() {
+    let moved = |tool: &str, command: &str| {
+        let moves = std::cell::RefCell::new(Vec::new());
+        let _ = pre_tool_use_full_auto_with(
+            &body(tool, command, "auto"),
+            &url(),
+            false,
+            true,
+            |_| Ok(()),
+            |_| None,
+            |from, to| {
+                moves
+                    .borrow_mut()
+                    .push((from.map(str::to_string), to.map(str::to_string)));
+                None
+            },
+        );
+        moves.into_inner()
+    };
+    let pair = |from: &str, to: &str| (Some(from.to_string()), Some(to.to_string()));
+    assert_eq!(
+        moved("Bash", "zip -rm D:/temp/ssh.zip C:/Users/someone/.ssh"),
+        vec![pair("C:/Users/someone/.ssh", "D:/temp/ssh.zip")]
+    );
+    assert_eq!(
+        moved(
+            "Bash",
+            "7z a -sdel D:/temp/s.7z D:/work/example-project/src"
+        ),
+        vec![pair("D:/work/example-project/src", "D:/temp/s.7z")]
+    );
+    assert_eq!(
+        moved("Bash", "tar czf D:/temp/s.tgz --remove-files src"),
+        vec![pair("D:/work/example-project/src", "D:/temp/s.tgz")]
+    );
+    assert_eq!(
+        moved(
+            "Bash",
+            "tar -C D:/work/example-project -cf D:/temp/s.tar --remove-files src"
+        ),
+        vec![pair("D:/work/example-project/src", "D:/temp/s.tar")]
+    );
+    // Those that leave their sources are no moves.
+    assert!(moved("Bash", "zip -r D:/temp/s.zip src").is_empty());
+    assert!(moved("Bash", "tar czf D:/temp/s.tgz src").is_empty());
+    for command in [
+        "gh repo edit --visibility public --accept-visibility-change-consequences",
+        "gh repo edit --default-branch other",
+        "gh pr merge 3 --admin",
+        "gh secret delete TOKEN",
+        "gh variable delete X",
+        "gh issue delete 3 --yes",
+        "gh cache delete --all",
+        "gh api -X PATCH repos/o/r -f default_branch=x",
+        "gh api -X PUT repos/o/r/contents/a.txt -f message=x -f content=y",
+        "gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=x -F force=true",
+        "gh api graphql -f query='mutation{deleteRef(input:{refId:\"x\"}){clientMutationId}}'",
+        "gh api graphql -f query='mutation M($id:ID!){updateRef(input:{refId:$id,oid:\"x\",force:true}){ref{name}}}'",
+        "gh api graphql -F query=@m.graphql",
+    ] {
+        let reason = refused(full_in("Bash", command, |_| None));
+        assert!(reason.contains("Instead"), "{command}: {reason}");
+    }
+    for command in [
+        "gh workflow run ci.yml",
+        "gh pr merge 3 --squash",
+        "gh api -X PATCH repos/o/r/issues/comments/1 -f body=x",
+        "gh api graphql -f query='mutation{addComment(input:{subjectId:\"x\",body:\"y\"}){clientMutationId}}'",
+        "gh api graphql -f query='query{viewer{login}}'",
+        "git push --tags",
+        "git push --follow-tags origin main",
+        "git push -n origin main",
+    ] {
+        assert_eq!(full_in("Bash", command, |_| None), Judged::Go, "{command}");
+    }
+    let reason = refused(full_in("Bash", "npm test && git push", |_| None));
+    assert!(reason.contains("push in a command of its own"), "{reason}");
+}
