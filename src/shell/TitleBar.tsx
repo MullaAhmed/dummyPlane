@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { FLOAT_INSET, TITLE_BAR_BOTTOM, TITLE_BAR_HEIGHT, TITLE_BAR_TOP } from "./layout";
 import { Logo } from "./Logo";
+import { FullAutoMark } from "./FullAutoMark";
 import { WindowControls } from "./WindowControls";
 
 /**
@@ -77,6 +78,7 @@ export function TitleBar({ leading, tabs, center, trailing }: { leading: ReactNo
             </div>
           </div>
         )}
+        <FullAutoMark />
         <WindowControls />
       </div>
     </div>
