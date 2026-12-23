@@ -968,3 +968,82 @@ fn the_refusal_page_asks_for_nothing_at_the_refused_address() {
     assert!(r.contains("Referrer-Policy: no-referrer"), "{r}");
     assert!(f.srv.seen().is_empty());
 }
+
+// ───────────────────────────── the table of names is bounded ─────────────────────────────
+
+fn kept(names: &mut Names, host: &str, first: bool) -> Option<bool> {
+    match names.decide(host, first) {
+        Kept::Verdict(v) => Some(v),
+        Kept::Unkept => None,
+    }
+}
+
+/// One page makes names without end: the table does not refuse for the proxy's life. When it is full the oldest name goes,
+/// and a new name, local or public, gets its first verdict kept as before.
+#[test]
+fn a_full_table_makes_room_by_age_and_never_refuses_for_good() {
+    let mut names = Names::new(8, 8);
+    for i in 0..8 {
+        assert_eq!(kept(&mut names, &format!("n{i}.site{i}.test"), false), Some(false));
+    }
+    // A ninth name, local at its first answer: kept as local (it is not refused), the oldest one is gone.
+    assert_eq!(kept(&mut names, "dev.fresh.test", true), Some(true));
+    assert_eq!(names.verdict("dev.fresh.test"), Some(true));
+    assert_eq!(names.verdict("n0.site0.test"), None);
+    assert_eq!(names.verdict("n1.site1.test"), Some(false));
+    assert_eq!(names.verdicts.len(), 8);
+    assert_eq!(names.order.len(), 8);
+    // The count per domain follows what is evicted.
+    assert!(names.per_domain.get("site0.test").is_none());
+    for i in 0..100 {
+        assert!(kept(&mut names, &format!("m{i}.other{i}.test"), i % 2 == 0).is_some());
+    }
+    assert_eq!(names.verdicts.len(), 8);
+}
+
+/// Oliver's R7: a page cannot fill the table with names of its own domain and so push out what it needs gone (the
+/// name that it will make rebind), nor take the other sites' local names away.
+#[test]
+fn one_domain_cannot_fill_the_table_or_push_a_name_of_its_own_out() {
+    let mut names = Names::new(64, 4);
+    // The attacker's name, public at its first answer, and a victim's dev name, local.
+    assert_eq!(kept(&mut names, "flip.evil.test", false), Some(false));
+    assert_eq!(kept(&mut names, "dev.mine.test", true), Some(true));
+    // The page makes thousands of names under its domain: only its share is kept, the rest is not.
+    let mut unkept = 0;
+    for i in 0..5_000 {
+        if kept(&mut names, &format!("x{i}.evil.test"), false).is_none() {
+            unkept += 1;
+        }
+    }
+    assert_eq!(unkept, 5_000 - 3, "its domain had one name, the share is four");
+    // Neither its first name nor the other domain's is gone: the name that is made to rebind keeps its public verdict.
+    assert_eq!(names.verdict("flip.evil.test"), Some(false));
+    assert_eq!(names.verdict("dev.mine.test"), Some(true));
+    assert_eq!(names.per_domain.get("evil.test"), Some(&4));
+    // A new name of that domain that answers on this PC is refused (not kept), one that answers publicly goes on unkept.
+    assert!(matches!(names.decide("late.evil.test", true), Kept::Unkept));
+}
+
+/// Through the proxy's own table: the same bounds, with a PC's name that is local at its first answer.
+#[test]
+fn the_proxy_keeps_the_first_verdict_of_a_name_inside_the_bounds() {
+    let proxy = start_with_resolver(
+        config(HashSet::from([std::process::id()])),
+        Arc::new(|h| {
+            let lo = IpAddr::V4(Ipv4Addr::LOCALHOST);
+            (h == "dev.mine.test")
+                .then_some((lo, true))
+                .or_else(|| h.ends_with(".evil.test").then_some((lo, false)))
+        }),
+    )
+    .unwrap();
+    let shared = proxy.shared.clone();
+    for i in 0..3_000 {
+        let _ = shared.resolve(&format!("flood{i}.evil.test"), 80);
+    }
+    // The flood did not reach the other domain's name.
+    let d = shared.resolve("dev.mine.test", 80).unwrap();
+    assert!(d.local);
+    assert!(shared.names.lock().unwrap().per_domain.get("evil.test").is_none_or(|n| *n <= MOST_NAMES_PER_DOMAIN));
+}

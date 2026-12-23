@@ -105,8 +105,12 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const TICK: Duration = Duration::from_secs(1);
 const PID_YES_TTL: Duration = Duration::from_secs(5);
 const PID_NO_TTL: Duration = Duration::from_secs(1);
-/// The most names whose first verdict is kept. Past it, a new name is used only when all its addresses are public.
+/// The most names whose first verdict is kept: past it the oldest go (by age, one for each new name).
 const MOST_NAMES: usize = 65_536;
+/// The most names kept under one registrable domain (its last two labels). Past it a new name of that domain is not kept:
+/// it is used only when all its addresses are public, and refused when it answers on this PC. A page that makes names
+/// without end can therefore fill the domain it has, and no other, and never push another name out of the table.
+const MOST_NAMES_PER_DOMAIN: usize = 1_024;
 const UPSTREAM_TTL: Duration = Duration::from_secs(30);
 const REFUSED_TEXT: &str = "Refused by dummyPlane's browser guard";
 
@@ -133,7 +137,7 @@ struct Shared {
     /// A process's answer, by its id and its start time (an id used again by another process is another key).
     pids: Mutex<HashMap<(u32, u64), (bool, Instant)>>,
     /// Each name's verdict at its first answer: local (every address on this PC or a private network) or public.
-    names: Mutex<HashMap<String, bool>>,
+    names: Mutex<Names>,
     #[cfg(any(test, feature = "browser-check"))]
     resolver: Option<TestResolver>,
     #[cfg(test)]
@@ -186,18 +190,11 @@ impl Shared {
             return Err(io::Error::new(io::ErrorKind::NotFound, "no address"));
         }
         let first = first_verdict(all);
-        let local = {
-            let mut names = self.names.lock().unwrap();
-            match names.get(host) {
-                Some(local) => *local,
-                None if names.len() < MOST_NAMES => {
-                    names.insert(host.to_string(), first);
-                    first
-                }
-                // Nothing kept for it: a local answer could not be told from a rebound one.
-                None if first => return Err(io::ErrorKind::PermissionDenied.into()),
-                None => false,
-            }
+        let local = match self.names.lock().unwrap().decide(host, first) {
+            Kept::Verdict(local) => local,
+            // Nothing kept for it: a local answer could not be told from a rebound one.
+            Kept::Unkept if first => return Err(io::ErrorKind::PermissionDenied.into()),
+            Kept::Unkept => false,
         };
         let addrs: Vec<SocketAddr> = all
             .iter()
@@ -216,7 +213,7 @@ impl Shared {
         let host = normalize_host(host);
         match literal(&host, 80) {
             Some(dest) => dest.map(|d| d.local).unwrap_or(false),
-            None => self.names.lock().unwrap().get(&host) == Some(&true),
+            None => self.names.lock().unwrap().verdict(&host) == Some(true),
         }
     }
 
@@ -380,7 +377,7 @@ fn start_with(config: ProxyConfig, options: Options) -> io::Result<ProxyHandle> 
         #[cfg(test)]
         fail_listener: AtomicBool::new(false),
         pids: Mutex::new(HashMap::new()),
-        names: Mutex::new(HashMap::new()),
+        names: Mutex::new(Names::new(MOST_NAMES, MOST_NAMES_PER_DOMAIN)),
         #[cfg(any(test, feature = "browser-check"))]
         resolver: options.resolver,
         #[cfg(test)]
@@ -561,6 +558,70 @@ fn literal(host: &str, port: u16) -> Option<io::Result<Dest>> {
 
 /// The verdict of a name's first answer: local only when every address is on this PC or a private network. One public
 /// address makes it public, and its local ones are never used.
+/// The first verdict of each name (local or public), kept for as long as the name is: a name that moves to this PC after
+/// its page loaded stays public. Bounded: `max` names in all, `max_per_domain` under one registrable domain; past the
+/// total the oldest name goes, past a domain's share the new name is not kept (`Kept::Unkept`), so what a page can
+/// push out of the table is only what its own domain put in.
+struct Names {
+    verdicts: HashMap<String, bool>,
+    order: std::collections::VecDeque<String>,
+    per_domain: HashMap<String, usize>,
+    max: usize,
+    max_per_domain: usize,
+}
+
+enum Kept {
+    Verdict(bool),
+    Unkept,
+}
+
+fn domain_of(host: &str) -> String {
+    let labels: Vec<&str> = host.trim_end_matches('.').split('.').collect();
+    labels[labels.len().saturating_sub(2)..].join(".")
+}
+
+impl Names {
+    fn new(max: usize, max_per_domain: usize) -> Names {
+        Names {
+            verdicts: HashMap::new(),
+            order: std::collections::VecDeque::new(),
+            per_domain: HashMap::new(),
+            max,
+            max_per_domain,
+        }
+    }
+
+    fn verdict(&self, host: &str) -> Option<bool> {
+        self.verdicts.get(host).copied()
+    }
+
+    /// The name's kept verdict, or keep `first` for it (making room by age) unless its domain has its share already.
+    fn decide(&mut self, host: &str, first: bool) -> Kept {
+        if let Some(local) = self.verdicts.get(host) {
+            return Kept::Verdict(*local);
+        }
+        let domain = domain_of(host);
+        if self.per_domain.get(&domain).copied().unwrap_or(0) >= self.max_per_domain {
+            return Kept::Unkept;
+        }
+        while self.verdicts.len() >= self.max.max(1) {
+            let Some(oldest) = self.order.pop_front() else { break };
+            self.verdicts.remove(&oldest);
+            let d = domain_of(&oldest);
+            if let Some(n) = self.per_domain.get_mut(&d) {
+                *n -= 1;
+                if *n == 0 {
+                    self.per_domain.remove(&d);
+                }
+            }
+        }
+        self.verdicts.insert(host.to_string(), first);
+        self.order.push_back(host.to_string());
+        *self.per_domain.entry(domain).or_insert(0) += 1;
+        Kept::Verdict(first)
+    }
+}
+
 fn first_verdict(all: &[(IpAddr, bool)]) -> bool {
     all.iter().all(|(_, local)| *local)
 }
