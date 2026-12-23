@@ -135,6 +135,18 @@ const FREE: [&str; 38] = [
 /// The refused tools as a settings file's `permissions.deny` names them: the agent is not even shown them, and they
 /// stay refused should the hook not answer.
 pub fn denied() -> Vec<String> {
+    denied_with(crate::browser::native_on())
+}
+
+/// The engine's own browser's tools: refused while the built-in browser (`crate::browser`) is on, whose `browser_*`
+/// tools of the dummyplane server take their place. Not offered to the model at all, as every tool denied here.
+const ENGINE_BROWSER: [&str; 2] = ["preview_*", "t3_preview_*"];
+
+pub(crate) fn denied_with(native_browser: bool) -> Vec<String> {
+    let engine_browser = ENGINE_BROWSER
+        .iter()
+        .filter(|_| native_browser)
+        .map(|family| format!("{SERVER}{family}"));
     REFUSED
         .iter()
         .flat_map(|(_, tools)| tools.iter())
@@ -144,6 +156,7 @@ pub fn denied() -> Vec<String> {
                 .iter()
                 .map(|family| format!("{SERVER}{family}*")),
         )
+        .chain(engine_browser)
         .collect()
 }
 

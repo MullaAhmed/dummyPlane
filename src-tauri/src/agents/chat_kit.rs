@@ -516,6 +516,7 @@ pub fn settings(guard_url: &str, role: KitRole, added: Option<&Value>) -> Value 
                 { "matcher": guard_matcher(), "hooks": [hook] },
                 { "matcher": mode_gate::MATCHER, "hooks": [hook] },
                 { "matcher": engine_tools::MATCHER, "hooks": [hook] },
+                { "matcher": browser_guard::NATIVE_MATCHER, "hooks": [hook] },
             ],
             "PostToolUse": [after],
             "PostToolUseFailure": [browser],
@@ -1103,7 +1104,8 @@ mod tests {
                 "Task|Agent|Workflow|Skill",
                 &guard_matcher(),
                 mode_gate::MATCHER,
-                "mcp__t3-code__.*"
+                "mcp__t3-code__.*",
+                browser_guard::NATIVE_MATCHER
             ]
         );
         assert_eq!(

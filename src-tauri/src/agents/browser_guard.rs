@@ -25,8 +25,16 @@ use super::engine_tools::given;
 use crate::sync::lock;
 
 /// The matcher of the hooks that post the browser tools of the engine's own server.
-pub const MATCHER: &str = "mcp__t3-code__preview_.*|mcp__t3-code__t3_preview_close";
+pub const MATCHER: &str =
+    "mcp__t3-code__preview_.*|mcp__t3-code__t3_preview_close|mcp__dummyplane__browser_.*";
+/// The built-in browser's tools (`crate::browser`, the dummyplane server's `browser_*`), asked about before they run.
+pub const NATIVE_MATCHER: &str = "mcp__dummyplane__browser_.*";
 const SERVER: &str = "mcp__t3-code__";
+/// The built-in browser's tools, by the dummyplane server.
+const NATIVE: &str = "mcp__dummyplane__browser_";
+const NOT_ITS_TAB: &str =
+    "This browser tab is another chat's. Open a tab of your own with browser_open.";
+const NOT_ITS_OWN: &str = "An agent closes only the browser tabs it opened.";
 /// The engine's two tools about tabs that are not named as the others are.
 const CLOSE: &str = "t3_preview_close";
 const LIST: &str = "t3_preview_list";
@@ -194,7 +202,15 @@ pub fn hook(id: Option<&str>, folder: Option<&Path>, json: &Value, cut: bool) ->
     catch_unwind(AssertUnwindSafe(|| {
         let mut chats = lock(&CHATS);
         match id.filter(|id| !id.is_empty()) {
+            Some(id) if is_native(json) => judge_native(
+                chats.entry(id.to_string()).or_default(),
+                Some(id),
+                json,
+                cut,
+                &ports,
+            ),
             Some(id) => judge(chats.entry(id.to_string()).or_default(), json, cut, &ports),
+            None if is_native(json) => judge_native(&mut Chat::default(), None, json, cut, &ports),
             None => judge(&mut Chat::default(), json, cut, &ports),
         }
     }))
@@ -210,14 +226,45 @@ pub fn hook(id: Option<&str>, folder: Option<&Path>, json: &Value, cut: bool) ->
 
 /// A tool's name, without the engine's server's.
 fn name_of(json: &Value) -> &str {
+    let name = json["tool_name"].as_str().unwrap_or_default();
+    name.strip_prefix(SERVER)
+        .or_else(|| {
+            name.strip_prefix("mcp__dummyplane__")
+                .filter(|_| is_native(json))
+        })
+        .unwrap_or_default()
+}
+
+/// Whether a hook is of one of the built-in browser's tools.
+fn is_native(json: &Value) -> bool {
     json["tool_name"]
         .as_str()
-        .and_then(|name| name.strip_prefix(SERVER))
-        .unwrap_or_default()
+        .is_some_and(|name| name.starts_with(NATIVE))
+}
+
+/// A built-in browser's tool as the engine's tool it stands for.
+fn native_tool(name: &str) -> &str {
+    match name {
+        "browser_open" => "open",
+        "browser_navigate" => "navigate",
+        "browser_act" => "act",
+        "browser_evaluate" => "evaluate",
+        "browser_snapshot" | "browser_screenshot" | "browser_wait_for" | "browser_dialog" => {
+            "snapshot"
+        }
+        "browser_tabs" => "list",
+        "browser_close" => "close",
+        "browser_resize" => "resize",
+        // One added later: judged here, so refused while off, and asked as unreadable.
+        name => name,
+    }
 }
 
 /// The browser tool a hook is of, without its prefix; empty for any other.
 fn tool_of(json: &Value) -> &str {
+    if is_native(json) {
+        return native_tool(name_of(json));
+    }
     match name_of(json) {
         CLOSE => "close",
         LIST => "list",
@@ -275,6 +322,122 @@ fn judge(chat: &mut Chat, json: &Value, cut: bool, ports: &[u16]) -> Option<Valu
             }
             answer(&verdict, name_of(json), input)
         }
+    }
+}
+
+/// A built-in browser's call. Where its tab is comes from the app's own browser (`crate::browser::tab_state`), never from
+/// a reply: the app runs these tools itself. Its tabs are in the project's profile, the agents' browser of that project:
+/// a site is asked once for each chat, a script every time.
+fn judge_native(
+    chat: &mut Chat,
+    thread: Option<&str>,
+    json: &Value,
+    cut: bool,
+    ports: &[u16],
+) -> Option<Value> {
+    let tool = tool_of(json);
+    let input = &json["tool_input"];
+    let call = json["tool_use_id"].as_str();
+    match json["hook_event_name"].as_str() {
+        Some("PostToolUse") => {
+            if let Some(allows) = call.and_then(|call| chat.asked.remove(call)) {
+                chat.allowed.insert(allows);
+            }
+            None
+        }
+        Some("PostToolUseFailure") => {
+            if let Some(call) = call {
+                chat.asked.remove(call);
+            }
+            None
+        }
+        _ => {
+            let verdict = if cut {
+                unreadable(tool)
+            } else {
+                native_verdict(chat, thread, tool, input)
+            };
+            let verdict = match verdict {
+                Verdict::Ask {
+                    allows: Some((_, ref site)),
+                    ..
+                } if is_ours(site, ports) => Verdict::Refuse(OURS),
+                verdict => verdict,
+            };
+            if let (
+                Verdict::Ask {
+                    allows: Some(allows),
+                    ..
+                },
+                Some(call),
+            ) = (&verdict, call)
+            {
+                if chat.asked.len() >= MOST_CALLS {
+                    chat.asked.clear();
+                }
+                chat.asked.insert(call.to_string(), allows.clone());
+            }
+            answer(&verdict, name_of(json), input)
+        }
+    }
+}
+
+/// The tab a built-in browser's call names, as the app's browser has it: `Err` when it is not the calling chat's.
+fn native_tab(thread: Option<&str>, input: &Value) -> Result<Option<Tab>, Verdict> {
+    let Some(id) = input["tabId"].as_str() else {
+        return Ok(None);
+    };
+    let Some(state) = crate::browser::tab_state(id) else {
+        return Ok(None);
+    };
+    if thread != Some(state.thread_id.as_str()) {
+        return Err(Verdict::Refuse(NOT_ITS_TAB));
+    }
+    Ok(Some(Tab {
+        opened: state.opened_by_agent,
+        profile: OWN.to_string(),
+        site: page_of(&state.url),
+    }))
+}
+
+fn native_verdict(chat: &Chat, thread: Option<&str>, tool: &str, input: &Value) -> Verdict {
+    if !input.is_object() {
+        return unreadable(tool);
+    }
+    let tab = match native_tab(thread, input) {
+        Ok(tab) => tab,
+        Err(verdict) => return verdict,
+    };
+    // A blank tab, or one on no web page yet (about:blank): nothing of a site to read.
+    let on_site = |verb: &str| match tab.as_ref().and_then(|tab| tab.site.clone()) {
+        Some(site) => to_site(chat, verb, OWN, site),
+        None => Verdict::Run,
+    };
+    match tool {
+        "list" | "resize" => Verdict::Run,
+        "open" => match address(input, "open") {
+            Ok(Some(site)) => to_site(chat, "open", OWN, site),
+            Ok(None) => Verdict::Run,
+            Err(verdict) => verdict,
+        },
+        "navigate" if input["url"].is_null() && input["target"].is_null() => {
+            on_site("read or act on")
+        }
+        "navigate" => match address(input, "navigate") {
+            Ok(Some(site)) => to_site(chat, "open", OWN, site),
+            Ok(None) => unreadable("navigate"),
+            Err(verdict) => verdict,
+        },
+        "evaluate" => match &tab {
+            Some(tab) => handed(tab, "run a script on"),
+            None => unreadable("evaluate"),
+        },
+        "act" | "snapshot" => on_site("read or act on"),
+        "close" => match &tab {
+            Some(tab) if !tab.opened => Verdict::Refuse(NOT_ITS_OWN),
+            _ => Verdict::Run,
+        },
+        _ => unreadable(tool),
     }
 }
 
@@ -771,5 +934,7 @@ fn ran(chat: &mut Chat, tool: &str, json: &Value, cut: bool) {
     }
 }
 
+#[cfg(test)]
+mod native_tests;
 #[cfg(test)]
 pub(super) mod tests;
