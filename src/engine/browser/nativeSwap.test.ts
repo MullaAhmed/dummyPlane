@@ -143,7 +143,7 @@ describe("the swap", () => {
     swap.want({ live: false, rect: RECT, rest: "hidden" });
     await settle();
     const place = log.indexOf("place hidden");
-    expect(log.slice(0, 3)).toEqual(["picture", "draw"]);
+    expect(log.slice(0, 3)).toEqual(["picture", "draw", "picture on"]);
     expect(place).toBeGreaterThan(2);
     const frames = log.slice(3, place);
     expect(frames.every((one) => one === "frame")).toBe(true);
