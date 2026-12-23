@@ -148,17 +148,22 @@ fn tunnel_through(proxy: u16, authority: &str, first: &[u8]) -> String {
     out
 }
 
+/// The person's own top-level navigation: the address bar, or the app's `navigate`.
+const PERSON: &[(&str, &str)] = &[
+    ("Sec-Fetch-Site", "none"),
+    ("Sec-Fetch-Mode", "navigate"),
+    ("Sec-Fetch-Dest", "document"),
+];
+
 fn local_headers() -> Vec<Vec<(&'static str, &'static str)>> {
     vec![
         vec![("Origin", "http://localhost:3000")],
         vec![("Referer", "http://127.0.0.1:5173/page")],
-        vec![("Sec-Fetch-Site", "none")],
         vec![
+            ("Sec-Fetch-Site", "none"),
             ("Sec-Fetch-Mode", "navigate"),
             ("Sec-Fetch-Dest", "document"),
-            ("Sec-Fetch-Site", "cross-site"),
         ],
-        vec![("Sec-Fetch-Site", "same-origin")],
     ]
 }
 
@@ -182,6 +187,22 @@ fn public_headers() -> Vec<Vec<(&'static str, &'static str)>> {
             ("Sec-Fetch-Dest", "iframe"),
             ("Sec-Fetch-Site", "cross-site"),
         ],
+        // A public page's link, `location =` or `window.open` to a local address.
+        vec![
+            ("Sec-Fetch-Mode", "navigate"),
+            ("Sec-Fetch-Dest", "document"),
+            ("Sec-Fetch-Site", "cross-site"),
+            ("Referer", "https://public.test/"),
+        ],
+        // The same with no referrer: never the person's.
+        vec![
+            ("Sec-Fetch-Mode", "navigate"),
+            ("Sec-Fetch-Dest", "document"),
+            ("Sec-Fetch-Site", "cross-site"),
+        ],
+        // `Sec-Fetch-Site` compares names: a rebound name passes it, so it alone is no proof.
+        vec![("Sec-Fetch-Site", "same-origin")],
+        vec![("Sec-Fetch-Site", "none")],
     ]
 }
 
@@ -330,7 +351,7 @@ fn a_name_that_rebinds_to_this_pc_is_local() {
     assert!(r.contains("403 Forbidden"), "{r}");
     assert!(f.srv.seen().is_empty());
     // The person opening it is allowed, as for any local address.
-    let r = get(f.proxy.port, &url, &[("Sec-Fetch-Site", "none")]);
+    let r = get(f.proxy.port, &url, PERSON);
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
 }
 
@@ -414,7 +435,7 @@ fn a_client_that_is_not_the_browser_is_refused() {
     let r = get(
         f.proxy.port,
         &format!("http://public.test:{}/", f.srv.port),
-        &[("Sec-Fetch-Site", "none")],
+        PERSON,
     );
     assert_eq!(r, "", "closed without an answer");
     let r = tunnel_through(
@@ -484,7 +505,7 @@ fn the_supervisor_listens_again_on_the_same_port() {
     let r = get(
         port,
         &format!("http://localhost:{}/", f.srv.port),
-        &[("Sec-Fetch-Site", "none")],
+        PERSON,
     );
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
 }
@@ -497,7 +518,7 @@ fn the_public_start_works_and_dropping_it_closes_the_port() {
     let r = get(
         port,
         &format!("http://127.0.0.1:{}/", srv.port),
-        &[("Sec-Fetch-Site", "none")],
+        PERSON,
     );
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
     drop(h);
@@ -559,7 +580,7 @@ fn public_traffic_is_chained_through_a_manual_proxy() {
     let r = get(
         f.proxy.port,
         &format!("http://localhost:{}/", f.srv.port),
-        &[("Sec-Fetch-Site", "none")],
+        PERSON,
     );
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
     assert_eq!(f.srv.seen().len(), 2);
@@ -740,11 +761,11 @@ fn names_are_resolved_here_and_the_checked_address_is_the_one_used() {
     assert_eq!(d.addrs, ["8.8.8.8:443".parse().unwrap()]);
 
     let ip = |s: &str| s.parse::<IpAddr>().unwrap();
-    // One local address among public ones: local, and only the local one is connected to.
+    // One local address among public ones: public, and the local one is never connected to.
     let mixed = |_: &str, _: u16| Ok(vec![ip("8.8.8.8"), ip("127.0.0.1")]);
     let d = resolve_with("sneaky.example", 3000, &mixed).unwrap();
-    assert!(d.local);
-    assert_eq!(d.addrs, ["127.0.0.1:3000".parse().unwrap()]);
+    assert!(!d.local);
+    assert_eq!(d.addrs, ["8.8.8.8:3000".parse().unwrap()]);
 
     let public = |_: &str, _: u16| Ok(vec![ip("93.184.216.34"), ip("2606:2800:220:1::1")]);
     let d = resolve_with("example.org", 443, &public).unwrap();
@@ -876,4 +897,61 @@ fn a_stopped_guard_is_down_for_good() {
     drop(f);
     assert!(health.stopped());
     assert!(!health.is_up());
+}
+
+// ───────────────────────────── names that move, navigations from public pages ─────────────────────────────
+
+/// A name whose answer moves from a public address to this PC after its page loaded: the page's own requests (by
+/// Referer or by Origin) are refused, and the local server sees nothing.
+#[test]
+fn a_name_that_moves_to_this_pc_after_its_page_loaded_reaches_nothing_local() {
+    use std::sync::atomic::AtomicBool;
+    let moved = Arc::new(AtomicBool::new(false));
+    let flip = moved.clone();
+    let resolver: TestResolver = Arc::new(move |h| {
+        let lo = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        (h == "flip.test").then(|| (lo, flip.load(Ordering::SeqCst)))
+    });
+    let proxy = start_with_resolver(config(HashSet::from([std::process::id()])), resolver).unwrap();
+    let srv = server();
+    let page = format!("http://flip.test:{}/", srv.port);
+    let r = get(proxy.port, &page, &[("Sec-Fetch-Site", "none"), ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "document")]);
+    assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+    moved.store(true, Ordering::SeqCst);
+    let secret = format!("http://flip.test:{}/secret", srv.port);
+    let by_referer = get(proxy.port, &secret, &[("Referer", page.as_str())]);
+    let by_origin = get(proxy.port, &secret, &[("Origin", page.trim_end_matches('/'))]);
+    assert!(by_referer.starts_with("HTTP/1.1 403"), "{by_referer}");
+    assert!(by_origin.starts_with("HTTP/1.1 403"), "{by_origin}");
+    // A tunnel to it is refused the same way.
+    let t = tunnel_through(proxy.port, &format!("flip.test:{}", srv.port), b"GET /secret HTTP/1.1\r\nHost: x\r\n\r\n");
+    assert!(t.starts_with("HTTP/1.1 403"), "{t}");
+    assert_eq!(srv.seen().len(), 1, "only the page itself was served");
+}
+
+/// A public page sends the top frame to a local server (`location =`): stopped before it is sent.
+#[test]
+fn a_navigation_a_public_page_starts_to_a_local_address_is_stopped() {
+    let f = fx();
+    let url = format!("http://127.0.0.1:{}/delete?all=1", f.srv.port);
+    for headers in [
+        vec![("Sec-Fetch-Site", "cross-site"), ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "document"), ("Referer", "https://public.test/")],
+        vec![("Sec-Fetch-Site", "cross-site"), ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "document")],
+    ] {
+        let r = get(f.proxy.port, &url, &headers);
+        assert!(r.starts_with("HTTP/1.1 403"), "{headers:?} -> {r}");
+    }
+    assert!(f.srv.seen().is_empty());
+    // The person's own: the address bar.
+    let r = get(f.proxy.port, &url, &[("Sec-Fetch-Site", "none"), ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "document")]);
+    assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+}
+
+/// A process id used again by another process is another key: the cached yes is the first one's alone.
+#[test]
+fn a_process_is_known_by_its_id_and_its_start() {
+    assert!(process_start(std::process::id()).is_some());
+    assert_eq!(process_start(std::process::id()), process_start(std::process::id()));
+    // An id no process has.
+    assert_eq!(process_start(u32::MAX - 3), None);
 }

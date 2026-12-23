@@ -4,8 +4,10 @@
 //! proxy. Public destinations go straight through (CONNECT tunnels as they are, so HTTP/2 keeps its speed; plain HTTP
 //! is forwarded with `Connection: close`). A destination that is on this PC or on a private network is let through
 //! only when the page asking is itself local, and the app's own ports are never reachable. The name of a destination
-//! is resolved HERE and the address that was checked is the one connected to, so a name that rebinds to a local
-//! address cannot get past it.
+//! is resolved HERE and the address that was checked is the one connected to. Each name keeps the verdict of its
+//! first answer for the proxy's life (`Shared::names`): a name that was public stays public, and a later answer that
+//! points it at this PC or a private network has no address it may use. A page's own Origin or Referer is judged by
+//! that kept verdict, never by a new lookup.
 //!
 //! Only the browser's own processes may use it: the process owning each accepted connection is looked up in the TCP
 //! table and must be one of `browser_pids` or have one of them as an ancestor.
@@ -103,6 +105,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const TICK: Duration = Duration::from_secs(1);
 const PID_YES_TTL: Duration = Duration::from_secs(5);
 const PID_NO_TTL: Duration = Duration::from_secs(1);
+/// The most names whose first verdict is kept. Past it, a new name is used only when all its addresses are public.
+const MOST_NAMES: usize = 65_536;
 const UPSTREAM_TTL: Duration = Duration::from_secs(30);
 const REFUSED_TEXT: &str = "Refused by dummyPlane's browser guard";
 
@@ -126,7 +130,10 @@ struct Shared {
     /// Test only: makes the accept loop fail once, as if its listener had been dropped.
     #[cfg(test)]
     fail_listener: AtomicBool,
-    pids: Mutex<HashMap<u32, (bool, Instant)>>,
+    /// A process's answer, by its id and its start time (an id used again by another process is another key).
+    pids: Mutex<HashMap<(u32, u64), (bool, Instant)>>,
+    /// Each name's verdict at its first answer: local (every address on this PC or a private network) or public.
+    names: Mutex<HashMap<String, bool>>,
     #[cfg(any(test, feature = "browser-check"))]
     resolver: Option<TestResolver>,
     #[cfg(test)]
@@ -153,27 +160,64 @@ impl Shared {
         system_upstream()
     }
 
-    /// Where a name really goes. A name with any local address is local, and only its local addresses are used.
+    /// Where a name really goes: every address of its answer is judged, and only those of the name's kept verdict
+    /// are connected to. A name with no address of that kind is refused (`ErrorKind::PermissionDenied`).
     fn resolve(&self, host: &str, port: u16) -> io::Result<Dest> {
         let host = normalize_host(host);
+        if let Some(dest) = literal(&host, port) {
+            return dest;
+        }
         #[cfg(any(test, feature = "browser-check"))]
         if let Some(r) = &self.resolver
             && let Some((ip, local)) = r(&host)
         {
-            return Ok(Dest {
-                addrs: vec![SocketAddr::new(ip, port)],
-                local,
-            });
+            return self.kept(&host, port, &[(ip, local)]);
         }
-        resolve_with(&host, port, &|h, p| {
-            (h, p)
-                .to_socket_addrs()
-                .map(|it| it.map(|a| a.ip()).collect())
-        })
+        let all: Vec<(IpAddr, bool)> = (host.as_str(), port)
+            .to_socket_addrs()?
+            .map(|a| (a.ip(), is_local_ip(a.ip())))
+            .collect();
+        self.kept(&host, port, &all)
     }
 
-    fn host_is_local(&self, host: &str) -> bool {
-        self.resolve(host, 80).map(|d| d.local).unwrap_or(false)
+    /// The addresses of an answer that agree with the name's kept verdict (its first answer's, kept from now on).
+    fn kept(&self, host: &str, port: u16, all: &[(IpAddr, bool)]) -> io::Result<Dest> {
+        if all.is_empty() {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "no address"));
+        }
+        let first = first_verdict(all);
+        let local = {
+            let mut names = self.names.lock().unwrap();
+            match names.get(host) {
+                Some(local) => *local,
+                None if names.len() < MOST_NAMES => {
+                    names.insert(host.to_string(), first);
+                    first
+                }
+                // Nothing kept for it: a local answer could not be told from a rebound one.
+                None if first => return Err(io::ErrorKind::PermissionDenied.into()),
+                None => false,
+            }
+        };
+        let addrs: Vec<SocketAddr> = all
+            .iter()
+            .filter(|(_, l)| *l == local)
+            .map(|(ip, _)| SocketAddr::new(*ip, port))
+            .collect();
+        if addrs.is_empty() {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(Dest { addrs, local })
+    }
+
+    /// Whether a page's host is local, from what is already known of it: an address or `localhost` as written, or the
+    /// verdict its name got when its page was loaded. A name never looked up is public. No lookup is made here.
+    fn known_local(&self, host: &str) -> bool {
+        let host = normalize_host(host);
+        match literal(&host, 80) {
+            Some(dest) => dest.map(|d| d.local).unwrap_or(false),
+            None => self.names.lock().unwrap().get(&host) == Some(&true),
+        }
     }
 
     fn app_port(&self, port: u16) -> bool {
@@ -194,7 +238,12 @@ impl Shared {
     }
 
     fn pid_allowed(&self, pid: u32) -> bool {
-        if let Some((yes, at)) = self.pids.lock().unwrap().get(&pid).copied()
+        // A process that is gone, or whose start cannot be read, is never taken for another one.
+        let Some(started) = process_start(pid) else {
+            return false;
+        };
+        let key = (pid, started);
+        if let Some((yes, at)) = self.pids.lock().unwrap().get(&key).copied()
             && at.elapsed() < if yes { PID_YES_TTL } else { PID_NO_TTL }
         {
             return yes;
@@ -213,7 +262,9 @@ impl Shared {
             let parents = parent_map();
             reaches(pid, &set, &|p| parents.get(&p).copied())
         };
-        self.pids.lock().unwrap().insert(pid, (yes, Instant::now()));
+        let mut pids = self.pids.lock().unwrap();
+        pids.retain(|_, (_, at)| at.elapsed() < PID_YES_TTL);
+        pids.insert(key, (yes, Instant::now()));
         yes
     }
 }
@@ -329,6 +380,7 @@ fn start_with(config: ProxyConfig, options: Options) -> io::Result<ProxyHandle> 
         #[cfg(test)]
         fail_listener: AtomicBool::new(false),
         pids: Mutex::new(HashMap::new()),
+        names: Mutex::new(HashMap::new()),
         #[cfg(any(test, feature = "browser-check"))]
         resolver: options.resolver,
         #[cfg(test)]
@@ -487,44 +539,50 @@ struct Dest {
     local: bool,
 }
 
+/// A host that needs no lookup: an address as written, or `localhost`. `None`: a name.
+fn literal(host: &str, port: u16) -> Option<io::Result<Dest>> {
+    if host.is_empty() {
+        return Some(Err(io::Error::new(io::ErrorKind::InvalidInput, "empty host")));
+    }
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        return Some(Ok(Dest {
+            addrs: vec![SocketAddr::new(ip, port)],
+            local: is_local_ip(ip),
+        }));
+    }
+    if host == "localhost" || host.ends_with(".localhost") {
+        return Some(Ok(Dest {
+            addrs: vec![SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port)],
+            local: true,
+        }));
+    }
+    None
+}
+
+/// The verdict of a name's first answer: local only when every address is on this PC or a private network. One public
+/// address makes it public, and its local ones are never used.
+fn first_verdict(all: &[(IpAddr, bool)]) -> bool {
+    all.iter().all(|(_, local)| *local)
+}
+
+/// A name's first answer, as `Shared::resolve` judges it (for tests of the rule alone).
+#[cfg(test)]
 fn resolve_with(
     host: &str,
     port: u16,
     lookup: &dyn Fn(&str, u16) -> io::Result<Vec<IpAddr>>,
 ) -> io::Result<Dest> {
-    if host.is_empty() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "empty host"));
+    if let Some(dest) = literal(host, port) {
+        return dest;
     }
-    if let Ok(ip) = host.parse::<IpAddr>() {
-        return Ok(Dest {
-            addrs: vec![SocketAddr::new(ip, port)],
-            local: is_local_ip(ip),
-        });
-    }
-    if host == "localhost" || host.ends_with(".localhost") {
-        return Ok(Dest {
-            addrs: vec![SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port)],
-            local: true,
-        });
-    }
-    let all = lookup(host, port)?;
+    let all: Vec<(IpAddr, bool)> = lookup(host, port)?.into_iter().map(|ip| (ip, is_local_ip(ip))).collect();
     if all.is_empty() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "no address"));
     }
-    let local: Vec<SocketAddr> = all
-        .iter()
-        .filter(|ip| is_local_ip(**ip))
-        .map(|ip| SocketAddr::new(*ip, port))
-        .collect();
-    if !local.is_empty() {
-        return Ok(Dest {
-            addrs: local,
-            local: true,
-        });
-    }
+    let local = first_verdict(&all);
     Ok(Dest {
-        addrs: all.iter().map(|ip| SocketAddr::new(*ip, port)).collect(),
-        local: false,
+        addrs: all.iter().filter(|(_, l)| *l == local).map(|(ip, _)| SocketAddr::new(*ip, port)).collect(),
+        local,
     })
 }
 
@@ -632,12 +690,15 @@ fn read_head(stream: &mut TcpStream, buf: &mut Vec<u8>) -> io::Result<usize> {
     }
 }
 
-/// Is the page that sent these headers itself local? The rule of the design, in this order: Origin (`null` is
-/// refused), `Sec-Fetch-Site: none`, a top-level navigation, Referer, `Sec-Fetch-Site` same-origin / same-site.
+/// Is the page that sent these headers itself local? In this order: its Origin (`null` is not); a top-level
+/// navigation the person started (`Sec-Fetch-Site: none`: the address bar, the app); its Referer. A page's host counts
+/// as local by what was known of it when it loaded (`Shared::known_local`), never by a new lookup. A request with
+/// neither Origin nor Referer is not local: a page can ask for no referrer, and `Sec-Fetch-Site` compares names, which
+/// a rebound name passes.
 fn requester_local(shared: &Shared, head: &Head) -> bool {
     let local = |url: &str| {
         url_host(url)
-            .map(|h| shared.host_is_local(&h))
+            .map(|h| shared.known_local(&h))
             .unwrap_or(false)
     };
     match head.get("origin").map(str::trim).filter(|o| !o.is_empty()) {
@@ -646,19 +707,21 @@ fn requester_local(shared: &Shared, head: &Head) -> bool {
         None => {}
     }
     let lower = |n: &str| head.get(n).map(|v| v.trim().to_ascii_lowercase());
-    let site = lower("sec-fetch-site");
-    if site.as_deref() == Some("none") {
-        return true;
-    }
-    if lower("sec-fetch-mode").as_deref() == Some("navigate")
+    if lower("sec-fetch-site").as_deref() == Some("none")
+        && lower("sec-fetch-mode").as_deref() == Some("navigate")
         && lower("sec-fetch-dest").as_deref() == Some("document")
     {
         return true;
     }
-    if let Some(r) = head.get("referer").map(str::trim).filter(|r| !r.is_empty()) {
-        return local(r);
+    match head.get("referer").map(str::trim).filter(|r| !r.is_empty()) {
+        Some(r) => local(r),
+        None => false,
     }
-    matches!(site.as_deref(), Some("same-origin") | Some("same-site"))
+}
+
+/// A name whose answer has no address of its kept verdict: refused as the guard's, not told as a lookup failure.
+fn rebound(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::PermissionDenied
 }
 
 // ───────────────────────────── connections ─────────────────────────────
@@ -844,6 +907,10 @@ fn handle_connect(shared: &Arc<Shared>, mut client: TcpStream, target: &str, lef
     let upstream = shared.upstream();
     let dest = match shared.resolve(&host, port) {
         Ok(d) => d,
+        Err(e) if rebound(&e) => {
+            refused(&mut client, "a name that moved to a local address (tunnel)");
+            return;
+        }
         Err(_) => {
             // A name this PC cannot resolve cannot be a local address here; only the PC's own proxy may know it.
             if upstream.proxy_for(&normalize_host(&host), true).is_some() {
@@ -1029,6 +1096,10 @@ fn handle_http(
     let chained = upstream.proxy_for(&normalize_host(&host), false).cloned();
     let dest = match shared.resolve(&host, port) {
         Ok(d) => d,
+        Err(e) if rebound(&e) => {
+            refused(&mut client, "a name that moved to a local address");
+            return;
+        }
         Err(_) if chained.is_some() => Dest {
             addrs: Vec::new(),
             local: false,
@@ -1533,3 +1604,27 @@ fn owner_pid(peer: SocketAddr, proxy_port: u16) -> Option<u32> {
 
 #[cfg(test)]
 mod tests;
+
+/// When a process started (its creation time, in 100 ns units): with its id, what tells it from a later process given
+/// the same id. `None` when it is gone or cannot be read.
+fn process_start(pid: u32) -> Option<u64> {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows_sys::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    // SAFETY: a handle opened here is closed here; the times are written into locals.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let zero = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+        let ok = GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user);
+        CloseHandle(handle);
+        (ok != 0).then(|| (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
+    }
+}
