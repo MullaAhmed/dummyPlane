@@ -60,6 +60,8 @@ export const pace = {
   poll: 250,
   /** After Target.setAutoAttach, for the frames already there to be told. */
   frames: 100,
+  /** After a click, a key or a choice: for a file chooser or a download it opened to be told. */
+  settle: 250,
   /** A mouse or key event: they come back at once, unless a page dialog holds them. */
   input: 3_000,
   call: 10_000,
@@ -92,6 +94,10 @@ interface TabState {
   frames: Map<string, Frame>;
   refs: Map<string, RefTarget>;
   dialog?: NativeDialog;
+  /** The page asked for a file (its chooser is intercepted: agents cannot upload yet). */
+  chooser?: boolean;
+  /** When the page last started a download the person is asked about. */
+  downloadAt?: number;
   /** Calls waiting on the page, told when a dialog opens. */
   waiters: Set<() => void>;
   ready?: Promise<void>;
@@ -118,6 +124,8 @@ function onCdp(event: NativeCdpEvent) {
     stateOf(event.tabId).frames.set(params.sessionId, { session: params.sessionId, targetId: info.targetId, parent: event.session, url: info.url ?? "" });
     // Its own iframes are told by the same events, under its session.
     void Promise.resolve(nativeCdp(event.tabId, "Target.setAutoAttach", AUTO_ATTACH, params.sessionId)).catch(() => undefined);
+  } else if (event.method === "Page.fileChooserOpened") {
+    stateOf(event.tabId).chooser = true;
   } else if (event.method === "Target.detachedFromTarget" && params.sessionId) {
     const { frames } = stateOf(event.tabId);
     frames.delete(params.sessionId);
@@ -131,6 +139,8 @@ function onBrowser(event: NativeBrowserEvent) {
     const state = stateOf(event.tabId);
     state.dialog = event.dialog;
     for (const waiter of [...state.waiters]) waiter();
+  } else if (event.kind === "download" && event.download.state === "asked") {
+    stateOf(event.tabId).downloadAt = Date.now();
   } else if (event.kind === "dialogClosed") {
     const state = tabs.get(event.tabId);
     if (state?.dialog?.dialogId === event.dialogId) state.dialog = undefined;
@@ -270,8 +280,11 @@ async function drive(tab: NativeTab): Promise<TabState> {
   const state = stateOf(tab.tabId);
   if (tab.mode === "hidden") await nativePlace(tab.tabId, "parked");
   state.ready ??= (async () => {
-    await nativeCdpSubscribe(tab.tabId, ["Target.attachedToTarget", "Target.detachedFromTarget"]);
+    await nativeCdpSubscribe(tab.tabId, ["Target.attachedToTarget", "Target.detachedFromTarget", "Page.fileChooserOpened"]);
     await nativeCdp(tab.tabId, "Target.setAutoAttach", AUTO_ATTACH);
+    // A file chooser is never shown to an agent's click: the page's request is told, and nothing is uploaded.
+    await nativeCdp(tab.tabId, "Page.enable");
+    await nativeCdp(tab.tabId, "Page.setInterceptFileChooserDialog", { enabled: true });
     // The frames already there are told by events, just after.
     await sleep(pace.frames);
   })().catch((error: unknown) => {
@@ -292,10 +305,27 @@ function blockedAnswer(tabId: string, error: Blocked): ToolResult {
   return refused(t().dialogMaybe(error.ms));
 }
 
-/** A dialog opened by the thing just done is said at its end. */
+/** A dialog opened by the thing just done is said at its end, and so are a file the page asked for and a download it
+ * started: no silent gap where agents cannot go yet. */
 const withDialog = (tabId: string, text: string): ToolResult => {
-  const dialog = tabs.get(tabId)?.dialog;
-  return said(dialog ? `${text}\n${t().dialogOpened(dialog.kind, dialog.message)}` : text);
+  const state = tabs.get(tabId);
+  const lines = [text];
+  if (state?.dialog) lines.push(t().dialogOpened(state.dialog.kind, state.dialog.message));
+  if (state?.chooser) {
+    state.chooser = false;
+    lines.push(t().upload);
+  }
+  if (state?.downloadAt !== undefined && Date.now() - state.downloadAt < 5_000) {
+    state.downloadAt = undefined;
+    lines.push(t().download);
+  }
+  return said(lines.join("\n"));
+};
+
+/** The same, a moment after an input: a chooser or a download it opened is told by an event just after it. */
+const afterInput = async (tabId: string, text: string): Promise<ToolResult> => {
+  await sleep(pace.settle);
+  return withDialog(tabId, text);
 };
 
 // ---- Specs -----------------------------------------------------------------------------------------------------
@@ -805,7 +835,7 @@ async function act(nodeId: string, args: Record<string, unknown>): Promise<Brows
         if (action === "hover") return withDialog(tabId, m.did.hover(named, at.x, at.y));
         await mouse(tabId, { type: "mousePressed", x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
         await mouse(tabId, { type: "mouseReleased", x: at.x, y: at.y, button: "left", buttons: 0, clickCount: 1 });
-        return withDialog(tabId, m.did.click(named, at.x, at.y));
+        return afterInput(tabId, m.did.click(named, at.x, at.y));
       }
       case "type": {
         const text = textArg(args.text);
@@ -821,7 +851,7 @@ async function act(nodeId: string, args: Record<string, unknown>): Promise<Brows
         if (!press) return refused(m.badKey(spec));
         if (target) await focus(tabId, state, target);
         await pressKey(tabId, press, target?.session);
-        return withDialog(tabId, m.did.press(spec.trim(), named));
+        return afterInput(tabId, m.did.press(spec.trim(), named));
       }
       case "scroll": {
         const deltaY = numberArg(args.deltaY) ?? 400;

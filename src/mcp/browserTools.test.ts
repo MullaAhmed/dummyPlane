@@ -130,7 +130,7 @@ beforeEach(() => {
   nb.nativeDialog.mockResolvedValue(undefined);
   nb.nativeOpen.mockImplementation(async (threadId: string, _folder: string, url?: string) => tab({ threadId, tabId: "tab9", url: url ?? "", mode: "hidden" }));
   resetBrowserTools();
-  Object.assign(pace, { afterNavigate: 1, loadWait: 50, poll: 5, frames: 1, input: 60, call: 200, evaluate: 300 });
+  Object.assign(pace, { settle: 0, afterNavigate: 1, loadWait: 50, poll: 5, frames: 1, input: 60, call: 200, evaluate: 300 });
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -194,7 +194,8 @@ describe("browser_snapshot", () => {
     expect(first.refused).toBe(false);
     expect(first.text).toBe(['Page: https://example.com/ "Example"', 'e1 heading "Welcome" level=1', 'e2 button "Go"', "e3 iframe"].join("\n"));
     expect(calls("Target.setAutoAttach")).toEqual([{ tabId: "tab1", method: "Target.setAutoAttach", params: { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, session: undefined }]);
-    expect(nb.nativeCdpSubscribe).toHaveBeenCalledWith("tab1", ["Target.attachedToTarget", "Target.detachedFromTarget"]);
+    expect(nb.nativeCdpSubscribe).toHaveBeenCalledWith("tab1", ["Target.attachedToTarget", "Target.detachedFromTarget", "Page.fileChooserOpened"]);
+    expect(calls("Page.setInterceptFileChooserDialog")[0].params).toEqual({ enabled: true });
 
     attachFrame();
     const second = await snapshotText();
@@ -348,6 +349,32 @@ describe("a page dialog", () => {
     browserHandler?.({ kind: "dialog", tabId: "tab1", threadId: "t-ada", dialog: { dialogId: "d2", kind: "prompt", message: "Name?", defaultText: "" } });
     await call("ada", "browser_dialog", { tabId: "tab1", accept: true, text: "Ada" });
     expect(nb.nativeDialog).toHaveBeenCalledWith("tab1", "d2", true, "Ada");
+  });
+});
+
+describe("uploads and downloads", () => {
+  it("says plainly that a click opened a file chooser, once, and uploads nothing", async () => {
+    await snapshotText();
+    cdpImpl = (c) => {
+      if (c.method === "Input.dispatchMouseEvent" && c.params.type === "mouseReleased") sends({ tabId: "tab1", method: "Page.fileChooserOpened", params: { mode: "selectSingle" } });
+      return page(c);
+    };
+    const done = await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
+    expect(done.text).toContain("Agents cannot upload files yet");
+    expect(calls("DOM.setFileInputFiles")).toHaveLength(0);
+    const again = await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "press", key: "Enter" });
+    expect(again.text).not.toContain("upload");
+  });
+
+  it("says plainly that a click started a download the person is asked about", async () => {
+    await snapshotText();
+    cdpImpl = (c) => {
+      if (c.method === "Input.dispatchMouseEvent" && c.params.type === "mouseReleased")
+        browserHandler?.({ kind: "download", tabId: "tab1", threadId: "t-ada", download: { downloadId: "dl1", url: "https://example.com/a.zip", state: "asked" } });
+      return page(c);
+    };
+    const done = await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
+    expect(done.text).toContain("agents cannot download files yet");
   });
 });
 

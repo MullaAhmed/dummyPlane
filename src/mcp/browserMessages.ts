@@ -81,6 +81,8 @@ export const browserMessages = defineMessages({
   dialogOpened: (kind: string, message: string) => `A page dialog opened (${kind}${message ? `: "${message}"` : ""}). The page waits until you answer it with browser_dialog.`,
   dialogMaybe: (ms: number) => `Nothing came back in ${ms} ms: a dialog may be open (browser_dialog answers it), or the page is busy.`,
   noDialog: "No dialog is open on this tab.",
+  upload: "This page asks for a file to upload. Agents cannot upload files yet: ask the person to choose the file in the browser.",
+  download: "The page started a download. The person is asked whether to keep it; agents cannot download files yet.",
   dialogAnswered: (kind: string, accepted: boolean) => `Answered the ${kind} dialog: ${accepted ? "accepted" : "dismissed"}.`,
   evalFailed: (text: string) => `The script threw: ${text}`,
   evalSelector: (text: string) => `The wait could not run: ${text}`,
