@@ -10,6 +10,8 @@ pub mod cli;
 pub mod codex_profile;
 pub mod codex_usage;
 pub mod delete_guard;
+#[cfg(test)]
+mod old_guard;
 pub mod engine;
 mod engine_backup;
 pub mod engine_fetch;
