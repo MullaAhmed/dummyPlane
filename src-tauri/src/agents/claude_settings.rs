@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use super::claude_shape;
 use super::delete_guard::{guard_matcher, own};
+use super::full_auto;
 use super::guard_addon;
 use super::hooks_server::{ASKED_TOOLS, manager_hook_url, valid_node_id};
 use crate::library::carry::laid_over;
@@ -126,6 +127,8 @@ pub fn settings_json(url: &str, role: Role) -> Value {
                 // The commands of an agent, read for deletes (`delete_guard`): the folder it was
                 // started in travels in the URL.
                 { "matcher": guard_matcher(), "hooks": [hook] },
+                // The agent's own question: refused with "decide yourself" while Full auto applies, else left alone.
+                { "matcher": full_auto::QUESTION_TOOL, "hooks": [hook] },
             ],
         },
         "permissions": permissions,
@@ -435,6 +438,10 @@ fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
     // Every `PreToolUse` hook judges a call.
     let entries = settings["hooks"]["PreToolUse"].as_array_mut();
     for entry in entries.into_iter().flatten() {
+        // The agent's own question is heard for Full auto alone: a hook that fails leaves it as it was.
+        if entry["matcher"] == full_auto::QUESTION_TOOL {
+            continue;
+        }
         let hooks = entry["hooks"].as_array_mut();
         hooks.into_iter().flatten().for_each(&judged);
     }
@@ -785,6 +792,10 @@ mod tests {
         for role in [Role::Agent, Role::Fleet, Role::Manager] {
             let read = guarded(role, Some((2, 1, 353)), false);
             for entry in read["hooks"]["PreToolUse"].as_array().unwrap() {
+                // The agent's own question is heard for Full auto alone: a hook that fails leaves it as it was.
+                if entry["matcher"] == full_auto::QUESTION_TOOL {
+                    continue;
+                }
                 for hook in entry["hooks"].as_array().unwrap() {
                     assert_eq!(hook["onFailure"], "block", "{role:?}");
                     assert_eq!(hook["timeout"], 10, "{role:?}");
@@ -1200,6 +1211,7 @@ mod tests {
             json!([
                 { "matcher": "Task|Agent|Workflow|Skill", "hooks": [hook] },
                 { "matcher": guard_matcher(), "hooks": [hook] },
+                { "matcher": "AskUserQuestion", "hooks": [hook] },
             ])
         );
         // A fleet has spawn_agent too: its built-in sub-agents are asked about the same way,
@@ -1767,6 +1779,7 @@ until [ -e release ] || [ ! -e statusline.sh ]; do sleep 0.05; done\n\
                 },
                 // The deletes are read for a Manager's team alike: its own tag only words a refusal.
                 agent["hooks"]["PreToolUse"][1],
+                agent["hooks"]["PreToolUse"][2],
             ])
         );
     }

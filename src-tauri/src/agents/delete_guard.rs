@@ -5,7 +5,10 @@
 //! Text rules, not a sandbox, like the push block of `claude_settings`: the command is read as
 //! written (`rm`, `Remove-Item`, `rd /s`, `find -delete`, `xargs rm`, and the shells run through
 //! `-c`, `/c` or `-Command`), with the variables it set itself and the well-known ones
-//! (`$HOME`, `$env:TEMP`, `%USERPROFILE%`) filled in.
+//! (`$HOME`, `$env:TEMP`, `%USERPROFILE%`) filled in. The other spellings Windows has for a path (`\\?\C:\x`, this
+//! PC's `\\localhost\c$\x`, a name ending in dots or spaces, `~user`, WSL's `/mnt/c/x`) are read as the path they name
+//! (`spellings`), and the tools that empty a tree (`robocopy /MIR`, `rsync --delete`, `git clean`, `rimraf` and its
+//! like, through `npx` and the other package runners, and `wsl`'s command) as `rm -rf` of what they take (`tools`).
 //!
 //! - A path Bash made drive-relative (`D:\temp\x` unquoted reaches `rm` as `D:tempx`, which names
 //!   a file of the drive's current folder) is **denied**, for any `rm`: the agent is told to write
@@ -48,7 +51,7 @@
 //! A command is read in linear time: a script too long or too tangled to be read within the
 //! hook's budget asks (or, unattended, is refused), never goes on unread.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -56,22 +59,33 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use super::full_auto::{self, Judged, tree};
 use super::hooks_server::{ASKED_TOOLS, valid_node_id};
 
 mod forms;
 mod git;
 mod links;
+mod moves;
 pub mod own;
 pub(super) mod shell;
+mod spellings;
+mod tools;
 mod vars;
 mod worktrees;
 
 #[cfg(test)]
+mod compare_tests;
+#[cfg(test)]
 mod forms_tests;
+mod full_auto_rules;
+#[cfg(test)]
+mod full_auto_tests;
 #[cfg(test)]
 mod git_tests;
 #[cfg(test)]
 mod links_tests;
+#[cfg(test)]
+mod spellings_tests;
 #[cfg(test)]
 mod tail_tests;
 #[cfg(test)]
@@ -278,6 +292,115 @@ pub fn pre_tool_use_of_chat(json: &Value, url: &str) -> Option<Value> {
     guarded(json, || decide_for(json, url, true, cfg!(windows)))
 }
 
+/// The same where Full auto applies (`full_auto`), for a terminal's call or a chat's (`chat`): what would ask is refused as
+/// where nobody can answer, but for a recursive delete outside the agent's folder, which goes on once its targets are known
+/// to be harmless (`full_auto::tree`) and it runs alone (`full_auto_rules`). The root of a drive, the home folder and a
+/// drive-relative path stay refused first; a git or gh that may push or delete on a remote other than plainly is refused.
+pub fn pre_tool_use_full_auto(json: &Value, url: &str, chat: bool) -> Judged {
+    let scope = scope_of(url).or_else(|| json["cwd"].as_str().map(str::to_string));
+    let keep = full_auto::keep_for(scope.as_deref());
+    let powershell = json["tool_name"].as_str() == Some("PowerShell");
+    match pre_tool_use_full_auto_with(
+        json,
+        url,
+        chat,
+        cfg!(windows),
+        |targets| tree::check_all(targets, &keep),
+        |folder| full_auto_rules::repository_pushes(folder, powershell),
+        |from, to| {
+            tree::check_move(from, to, &keep)
+                .err()
+                .map(|stop| tree::move_refusal(from.unwrap_or("a path"), &stop))
+        },
+    ) {
+        // Turned off while its targets were checked: no pass.
+        Judged::Passed(_) if !full_auto::is_on() => Judged::Decide(full_auto::deny(TURNED_OFF)),
+        judged => judged,
+    }
+}
+
+/// `pre_tool_use_full_auto`, told whether paths are Windows paths, how the targets are checked, what the repository a
+/// push works in says of it (`remote`: why it may not pass), and why a move may not (`moved`).
+#[allow(clippy::too_many_arguments)]
+fn pre_tool_use_full_auto_with(
+    json: &Value,
+    url: &str,
+    chat: bool,
+    windows: bool,
+    check: impl FnOnce(&[(String, bool)]) -> Result<(), (String, tree::Stop)>,
+    remote: impl Fn(&str) -> Option<String>,
+    moved: impl Fn(Option<&str>, Option<&str>) -> Option<String>,
+) -> Judged {
+    let read = catch_unwind(AssertUnwindSafe(|| {
+        let (decision, passed, pushed) = decide_with(json, url, chat, windows, true);
+        (
+            (decision, passed),
+            pushed,
+            full_auto_rules::pushes(json, windows),
+            full_auto_rules::not_alone(json, windows),
+        )
+    }));
+    let Ok(((decision, passed), pushed, pushes, not_alone)) = read else {
+        log::error!("the delete guard failed on a command under Full auto: it is refused");
+        return match verdict_json(&unread(true)) {
+            Some(decision) => Judged::Decide(decision),
+            None => Judged::Go,
+        };
+    };
+    if let Some(decision) = decision {
+        return Judged::Decide(decision);
+    }
+    if let Some(why) = pushes {
+        return Judged::Decide(full_auto::deny(&why));
+    }
+    // A plain push is plain only where the repository's own config makes it no force push and no mirror.
+    for (from, to) in &pushed.moved {
+        if let Some(why) = moved(from.as_deref(), to.as_deref()) {
+            return Judged::Decide(full_auto::deny(&why));
+        }
+    }
+    for folder in &pushed.pushed {
+        let why = match folder {
+            Some(folder) => remote(folder),
+            None => Some(full_auto_rules::PUSH_FOLDER_UNKNOWN.to_string()),
+        };
+        if let Some(why) = why {
+            return Judged::Decide(full_auto::deny(&why));
+        }
+    }
+    if passed.is_empty() {
+        return Judged::Go;
+    }
+    if let Some(why) = not_alone {
+        return Judged::Decide(full_auto::deny(&why));
+    }
+    if let Err((path, stop)) = check(&passed) {
+        let glob = passed.iter().any(|(one, glob)| *one == path && *glob);
+        return Judged::Decide(full_auto::deny(&tree::refusal(&show(&path, glob), &stop)));
+    }
+    // Every target, whole and first; then what was run.
+    let shown: Vec<String> = passed
+        .iter()
+        .map(|(path, glob)| show(path, *glob))
+        .collect();
+    let command = COMMAND_FIELDS
+        .iter()
+        .find_map(|field| json["tool_input"][field].as_str())
+        .map(clip)
+        .unwrap_or_default();
+    let count = if shown.len() > 1 {
+        format!("{} folders, ", shown.len())
+    } else {
+        String::new()
+    };
+    Judged::Passed(format!(
+        "deleted {count}{}, outside its folder (`{command}`)",
+        shown.join(", ")
+    ))
+}
+
+const TURNED_OFF: &str = "In dummyPlane, this command was stopped: Full auto was turned off while it was checked. Run it again: the user is asked as usual.";
+
 /// `read`, which a panic must not turn into a call that runs unread: the hook server answers a panic
 /// with a 500, which Claude Code takes as a hook that failed, and goes on. So the command is asked
 /// about (refused, unattended), as one too long to be read is.
@@ -300,6 +423,37 @@ fn decide(json: &Value, url: &str, windows: bool) -> Option<Value> {
 
 /// `chat`: the call is one of a chat's.
 fn decide_for(json: &Value, url: &str, chat: bool, windows: bool) -> Option<Value> {
+    decide_with(json, url, chat, windows, false).0
+}
+
+/// What `decide_with` gives back: the decision, the deletes outside the agent's folder it let through (each with whether
+/// a wildcard ends it), and the folder of each push (`None`: not known).
+type Decided = (Option<Value>, Vec<(String, bool)>, Pushed);
+
+/// What a command does under Full auto that is judged after its reading: the folder of each push (`None`: not known),
+/// and each move, from and to (`None`: not known).
+#[derive(Debug, Default)]
+struct Pushed {
+    pushed: Vec<Option<String>>,
+    moved: Vec<(Option<String>, Option<String>)>,
+}
+
+/// `decide_for`, with Full auto applying or not (`full_auto`): then the deletes outside the agent's folder it let
+/// through come back beside the decision, each with whether a wildcard ends it.
+fn decide_with(json: &Value, url: &str, chat: bool, windows: bool, full_auto: bool) -> Decided {
+    let mut seen = (Vec::new(), Pushed::default());
+    let decision = decide_inner(json, url, chat, windows, full_auto, &mut seen);
+    (decision, seen.0, seen.1)
+}
+
+fn decide_inner(
+    json: &Value,
+    url: &str,
+    chat: bool,
+    windows: bool,
+    full_auto: bool,
+    seen: &mut (Vec<(String, bool)>, Pushed),
+) -> Option<Value> {
     // Which shell runs another tool's command (`Monitor`, one of an MCP server) is not certain on Windows, nor
     // which runs a skill's own (`PreSkillShellCommand`, named `Bash` whatever the skill's `shell` says).
     let skill = json["hook_event_name"].as_str() == Some("PreSkillShellCommand");
@@ -333,10 +487,10 @@ fn decide_for(json: &Value, url: &str, chat: bool, windows: bool) -> Option<Valu
         .iter()
         .any(|(_, command)| command.len() > WORK_LIMIT / 8)
     {
-        let unattended = json["permission_mode"].as_str() == Some("dontAsk");
+        let unattended = full_auto || json["permission_mode"].as_str() == Some("dontAsk");
         return verdict_json(&unread(unattended));
     }
-    verdict_json(&judge_command(
+    let (verdict, let_through, pushed) = judge_command(
         &readings,
         json["cwd"].as_str(),
         scope_of(url).as_deref(),
@@ -344,7 +498,10 @@ fn decide_for(json: &Value, url: &str, chat: bool, windows: bool) -> Option<Valu
         json["permission_mode"].as_str(),
         chat,
         windows,
-    )?)
+        full_auto,
+    );
+    *seen = (let_through, pushed);
+    verdict_json(&verdict?)
 }
 
 /// The command a tool was given in `field`, as `shell` would read it: as text, or as the words of a program, with
@@ -393,6 +550,7 @@ fn verdict_json(verdict: &Verdict) -> Option<Value> {
 /// standing, within one budget of time: `cwd` is the session's folder when it ran, `scope` the folder it was started in
 /// (`with_scope`; without it, `cwd`), `node` the node it runs in, `mode` the session's permission mode (`dontAsk`:
 /// nobody can answer an ask), `pushes` that its pushes are read too.
+#[allow(clippy::too_many_arguments)]
 fn judge_command(
     readings: &[(Shell, String)],
     cwd: Option<&str>,
@@ -401,7 +559,8 @@ fn judge_command(
     mode: Option<&str>,
     pushes: bool,
     windows: bool,
-) -> Option<Verdict> {
+    full_auto: bool,
+) -> (Option<Verdict>, Vec<(String, bool)>, Pushed) {
     let home = std::env::var("USERPROFILE")
         .or_else(|_| std::env::var("HOME"))
         .ok();
@@ -415,7 +574,8 @@ fn judge_command(
         .filter_map(|folder| folder.to_str())
         .collect();
     let mut guard = Guard::new(scope.or(cwd), cwd, home.as_deref(), &temps, windows);
-    guard.unattended = mode == Some("dontAsk");
+    guard.unattended = full_auto || mode == Some("dontAsk");
+    guard.full_auto = full_auto;
     guard.freedom = mode.map_or(ASKS, freedom);
     guard.pushes = pushes;
     guard.node = node.map(str::to_string);
@@ -433,7 +593,16 @@ fn judge_command(
             kept = Some(verdict);
         }
     }
-    kept
+    let mut passed = guard.passed.take();
+    passed.sort();
+    passed.dedup();
+    let mut pushed = guard.pushed.take();
+    pushed.sort();
+    pushed.dedup();
+    let mut moved = guard.moved.take();
+    moved.sort();
+    moved.dedup();
+    (kept, passed, Pushed { pushed, moved })
 }
 
 /// The variables of Windows that name a folder, as this process has them.
@@ -450,6 +619,7 @@ fn process_env() -> HashMap<String, String> {
         "ALLUSERSPROFILE",
         "HOMEDRIVE",
         "HOMEPATH",
+        "COMPUTERNAME",
     ]
     .into_iter()
     .filter_map(|name| {
@@ -964,6 +1134,14 @@ struct Guard {
     node: Option<String>,
     /// The app's own folders (`own`).
     own: Vec<String>,
+    /// Full auto applies (`full_auto`): a recursive delete outside the agent's folder goes on, written down in `passed`
+    /// (the path, and whether a wildcard ends it), and every other question is refused as where nobody can answer.
+    full_auto: bool,
+    passed: RefCell<Vec<(String, bool)>>,
+    /// Under Full auto, the folder each push works in (`None`: not known), whose own config is read before it passes.
+    pushed: RefCell<Vec<Option<String>>>,
+    /// Under Full auto, each move or rename (`moves`): from and to, `None` where it is not known.
+    moved: RefCell<Vec<(Option<String>, Option<String>)>>,
 }
 
 impl Guard {
@@ -990,6 +1168,10 @@ impl Guard {
             checkout: None,
             node: None,
             own: Vec::new(),
+            full_auto: false,
+            passed: RefCell::new(Vec::new()),
+            pushed: RefCell::new(Vec::new()),
+            moved: RefCell::new(Vec::new()),
         };
         let absolute = |guard: &Guard, text: Option<&str>| match guard.resolve(text?, None) {
             Resolved::Path { path, glob: false } => Some(path),
@@ -1031,14 +1213,17 @@ impl Guard {
         spent <= WORK_LIMIT && self.deadline.is_none_or(|due| Instant::now() < due)
     }
 
+    /// This PC's name, which a UNC path to its own shares may give.
+    fn computer(&self) -> Option<&str> {
+        self.env.get("COMPUTERNAME").map(String::as_str)
+    }
+
     /// `text` as a path with `/` for separators.
     fn plain(&self, text: &str) -> String {
         if self.windows {
+            // A prefixed path that names no drive is left as written: `resolve_known` does not read it.
             let text = text.replace('\\', "/");
-            match text.strip_prefix("//?/") {
-                Some(rest) => rest.to_string(),
-                None => text,
-            }
+            spellings::normal(&text, self.computer()).unwrap_or(text)
         } else {
             text.to_string()
         }
@@ -1062,14 +1247,37 @@ impl Guard {
 
     /// A path with nothing left to fill in.
     fn resolve_known(&self, text: &str, base: Option<&str>) -> Resolved {
-        // Git Bash's `/tmp` is the temp folder.
+        // Git Bash's `/tmp` is the temp folder; `/tmp/..` is Git's own root, no place of the temp folder's.
         let in_temp = text
             .strip_prefix("/tmp")
             .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+            .filter(|rest| {
+                !rest.split(['/', '\\']).any(|part| {
+                    part.trim_end_matches(['.', ' ']).is_empty() && part.starts_with("..")
+                })
+            })
             .zip(self.temps.first())
             .filter(|_| self.windows)
             .map(|(rest, temp)| format!("{temp}{rest}"));
         let text = in_temp.unwrap_or_else(|| text.to_string());
+        // What a value filled in may spell otherwise; a prefixed path that names no drive cannot be read for sure.
+        let text = if self.windows {
+            let Some(text) = spellings::normal(&text, self.computer()) else {
+                return Resolved::Unknown;
+            };
+            // WSL's `/mnt/c/x` is `C:\x`.
+            match text.strip_prefix("/mnt/").filter(|rest| {
+                let bytes = rest.as_bytes();
+                !bytes.is_empty()
+                    && bytes[0].is_ascii_alphabetic()
+                    && (bytes.len() == 1 || bytes[1] == b'/')
+            }) {
+                Some(rest) => format!("/{rest}"),
+                None => text,
+            }
+        } else {
+            text
+        };
         let bytes = text.as_bytes();
         let (root, rest): (String, String) = if self.windows
             && bytes.len() >= 2
@@ -1114,6 +1322,14 @@ impl Guard {
                     glob = true;
                     break;
                 }
+                // Windows drops the dots and spaces that end a name: `x.` and `x ` are `x`.
+                part if self.windows => match spellings::part_name(part) {
+                    Some("..") => {
+                        parts.pop();
+                    }
+                    Some(name) => parts.push(name),
+                    None => {}
+                },
                 part => parts.push(part),
             }
         }
@@ -1169,6 +1385,36 @@ impl Guard {
             };
             out.push_str(home);
             at = 1;
+        } else if let Some(tilde) = text.strip_prefix('~') {
+            // `~+` is the current folder; `~-`, `~1` and the like are folders only the running shell knows; `~name` is
+            // that user's home, beside this one.
+            let name = &tilde[..tilde.find('/').unwrap_or(tilde.len())];
+            let value = match name {
+                "+" => cwd.map(str::to_string),
+                _ if name.starts_with(['+', '-']) || name.bytes().all(|b| b.is_ascii_digit()) => {
+                    None
+                }
+                _ => self
+                    .home
+                    .as_deref()
+                    .and_then(|home| spellings::user_home(home, name)),
+            };
+            match value {
+                Some(value) => {
+                    out.push_str(&value);
+                    at = 1 + name.len();
+                }
+                // A word that only starts with `~` and names no user (`~$x`) stays as written.
+                None if !name.is_empty()
+                    && !name.contains(['$', '`', '%', '(', '{'])
+                    && (name.starts_with(['+', '-'])
+                        || name.bytes().all(|b| b.is_ascii_digit())
+                        || self.home.is_none()) =>
+                {
+                    return Exp::unknown();
+                }
+                None => {}
+            }
         }
         while at < text.len() {
             let rest = &text[at..];
@@ -1796,6 +2042,10 @@ impl Guard {
         {
             run.found.add(self.agent_verdict(program));
         }
+        if self.full_auto {
+            self.inline_code(shell, &name, &words[at..], cx, run);
+            self.moves(shell, &name, args, cx);
+        }
         if shell == Shell::PowerShell && words[at].starts_with('[') {
             self.dotnet_delete(shell, &words[at], cx, run);
             return;
@@ -1941,7 +2191,31 @@ impl Guard {
                     self.nested(Shell::Bash, script, cx, depth, run);
                 }
             }
-            (_, "git") => self.git(&words[..at], args, cx, run),
+            (_, "git") => {
+                self.git(&words[..at], args, cx, run);
+                if let Some(call) = git_call(args) {
+                    self.git_clean(shell, &words[..at], &call, cx, run);
+                }
+            }
+            (_, "robocopy") => self.robocopy(shell, args, cx, run),
+            (_, "rsync") => self.rsync(shell, args, cx, run),
+            (_, "wsl") if depth < 3 => self.wsl(args, cx, depth, run),
+            // `del` in Bash is del-cli's.
+            (_, "rimraf" | "del-cli" | "rm-cli") | (Shell::Bash, "del") => {
+                self.deleter(shell, args, cx, run);
+            }
+            (_, "shx") if depth < 3 => {
+                let at = args
+                    .iter()
+                    .position(|arg| !arg.starts_with('-'))
+                    .unwrap_or(args.len());
+                self.command(Shell::Bash, &args[at..], None, cx, depth + 1, reach, run);
+            }
+            _ if depth < 3 => {
+                if let Some(runner) = tools::package_run(&name, args) {
+                    self.package_runner(shell, runner, cx, depth, reach, run);
+                }
+            }
             _ => {}
         }
     }
@@ -1973,6 +2247,10 @@ impl Guard {
         if let Some(verdict) = self.stray_worktree(before, &call, cx) {
             run.found.add(verdict);
             return;
+        }
+        if self.full_auto && call.sub.eq_ignore_ascii_case("push") {
+            let folder = self.git_folder(before, &call, cx);
+            self.pushed.borrow_mut().push(folder);
         }
         if self.pushes && call.sub.eq_ignore_ascii_case("push") {
             // What the script put in a variable (`$FLAGS`) is read; one nothing tells is left as written.
@@ -2041,6 +2319,29 @@ impl Guard {
                 run.found.add(self.checkout_verdict(&clip(call.sub), &path));
                 return;
             }
+        }
+    }
+
+    /// The folder a git command works in, as far as the command tells it: the folder it runs in, then each `-C`, then
+    /// its `--git-dir` or `GIT_DIR` (its work tree's config is the repository's). `None` where that cannot be worked out.
+    fn git_folder(&self, before: &[String], call: &git::GitCall, cx: &Cx) -> Option<String> {
+        let place = |text: &str, base: Option<&str>| match self.resolve_in(text, base, &cx.vars) {
+            Resolved::Path { path, glob: false } => Some(path),
+            _ => None,
+        };
+        let mut dir = cx.cwd.clone();
+        for each in &call.dirs {
+            dir = Some(place(each, dir.as_deref())?);
+        }
+        let mut git_dir = call.git_dir;
+        for word in before {
+            if let Some(("GIT_DIR", value)) = assignment(word) {
+                git_dir = git_dir.or(Some(value));
+            }
+        }
+        match git_dir {
+            Some(text) => place(text, dir.as_deref()),
+            None => dir,
         }
     }
 
@@ -2185,10 +2486,15 @@ impl Guard {
     /// `[System.IO.Directory]::Delete('D:\x', $true)`.
     fn dotnet_delete(&self, shell: Shell, word: &str, cx: &Cx, run: &mut Run) {
         let lower = word.to_ascii_lowercase();
-        let Some(at) = lower.find("directory]::delete(") else {
-            return;
+        // `[IO.File]::Delete` takes one file.
+        let (at, call, tree) = match lower.find("directory]::delete(") {
+            Some(at) => (at, "directory]::delete(", true),
+            None => match lower.find("file]::delete(") {
+                Some(at) => (at, "file]::delete(", false),
+                None => return,
+            },
         };
-        let inner = &word[at + "directory]::delete(".len()..];
+        let inner = &word[at + call.len()..];
         let inner = &inner[..matching(inner)];
         let mut arguments = inner.splitn(2, ',').map(|part| {
             part.trim()
@@ -2198,9 +2504,10 @@ impl Guard {
         let Some(target) = arguments.next().filter(|target| !target.is_empty()) else {
             return;
         };
-        let recursive = arguments.next().is_some_and(|flag| {
-            !matches!(flag.to_ascii_lowercase().as_str(), "$false" | "false" | "0")
-        });
+        let recursive = tree
+            && arguments.next().is_some_and(|flag| {
+                !matches!(flag.to_ascii_lowercase().as_str(), "$false" | "false" | "0")
+            });
         self.judge(shell, recursive, &[target], cx, run);
     }
 
@@ -2423,6 +2730,11 @@ impl Guard {
         }
         // Neither its root nor what a glob matches directly in it: what is below, which a build makes again.
         if !whole && !history && self.in_own_worktree(path) {
+            return None;
+        }
+        // Its whole folder, or its history, is never let through: refused below, as where nobody can answer.
+        if self.full_auto && !whole && !history {
+            self.passed.borrow_mut().push((path.to_string(), glob));
             return None;
         }
         let what = if whole {

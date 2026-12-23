@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 
 use super::delete_guard::GUARD_MARKER;
 use super::engine_tools::given;
+use super::full_auto::{self, Judged};
 use crate::sync::lock;
 
 /// The matcher of the hooks that post the browser tools of the engine's own server.
@@ -99,6 +100,8 @@ enum Verdict {
         sentence: String,
         /// Only the user may say yes.
         yours: bool,
+        /// It is about the agent's own browser, no profile of the user's: what Full auto lets through.
+        own: bool,
         /// (profile, site) a yes allows, once the call ran.
         allows: Option<(String, String)>,
     },
@@ -208,6 +211,52 @@ pub fn hook(id: Option<&str>, folder: Option<&Path>, json: &Value, cut: bool) ->
     })
 }
 
+/// The answer to a hook of a browser tool while Full auto applies to its chat (`full_auto`): what is about the agent's own
+/// browser goes on and is written down; what would ask about a profile of the user's, a tab whose site is not known or
+/// a call that cannot be read is refused.
+pub fn hook_full_auto(id: Option<&str>, folder: Option<&Path>, json: &Value, cut: bool) -> Judged {
+    let name = name_of(json).to_string();
+    let input = &json["tool_input"];
+    if !folder.is_some_and(is_on) {
+        return Judged::Decide(full_auto::deny(OFF));
+    }
+    let ports = lock(&APP).ports.clone();
+    let verdict = catch_unwind(AssertUnwindSafe(|| {
+        let mut chats = lock(&CHATS);
+        let mut alone = Chat::default();
+        let chat = match id.filter(|id| !id.is_empty()) {
+            Some(id) => chats.entry(id.to_string()).or_default(),
+            None => &mut alone,
+        };
+        let verdict = judged(chat, json, cut, &ports);
+        // What Full auto let through is no yes of the person's: once it is off, the site is asked about again.
+        if let Some(call) = json["tool_use_id"].as_str() {
+            chat.asked.remove(call);
+        }
+        verdict
+    }))
+    .unwrap_or_else(|_| Some(unreadable(tool_of(json))));
+    match verdict {
+        None | Some(Verdict::Run) => Judged::Go,
+        Some(Verdict::Refuse(why)) => Judged::Decide(full_auto::deny(why)),
+        Some(Verdict::Ask {
+            sentence,
+            own: true,
+            ..
+        }) => {
+            // "An agent wants to open x in the browser." reads, in the chat's line, "its own browser: open x".
+            let did = sentence
+                .strip_prefix("An agent wants to ")
+                .unwrap_or(&sentence);
+            let did = did.trim_end_matches('.').replace(" in the browser", "");
+            Judged::Passed(format!("its own browser: {did} ({})", given(&name, input)))
+        }
+        Some(Verdict::Ask { sentence, .. }) => Judged::Decide(full_auto::deny(&format!(
+            "In dummyPlane, this browser call was refused: {sentence} Full auto lets the agent's own browser go on, never a profile of the user's, a tab dummyPlane cannot place or a call it cannot read. Do not retry it or go round it: work in your own browser, or do the rest and say what you left out."
+        ))),
+    }
+}
+
 /// A tool's name, without the engine's server's.
 fn name_of(json: &Value) -> &str {
     json["tool_name"]
@@ -228,6 +277,12 @@ fn tool_of(json: &Value) -> &str {
 }
 
 fn judge(chat: &mut Chat, json: &Value, cut: bool, ports: &[u16]) -> Option<Value> {
+    let verdict = judged(chat, json, cut, ports)?;
+    answer(&verdict, name_of(json), &json["tool_input"])
+}
+
+/// The verdict on a call before it runs; none after it ran, which only updates what is known of the chat's tabs.
+fn judged(chat: &mut Chat, json: &Value, cut: bool, ports: &[u16]) -> Option<Verdict> {
     let tool = tool_of(json);
     let input = &json["tool_input"];
     let call = json["tool_use_id"].as_str();
@@ -273,7 +328,7 @@ fn judge(chat: &mut Chat, json: &Value, cut: bool, ports: &[u16]) -> Option<Valu
                 }
                 _ => {}
             }
-            answer(&verdict, name_of(json), input)
+            Some(verdict)
         }
     }
 }
@@ -369,6 +424,7 @@ fn close(chat: &Chat, input: &Value) -> Verdict {
             on.unwrap_or_default()
         ),
         yours: true,
+        own: tab.profile == OWN,
         allows: None,
     }
 }
@@ -388,6 +444,7 @@ fn open(chat: &Chat, input: &Value) -> Verdict {
         return Verdict::Ask {
             sentence: format!("An agent wants to open {what} in {}.", place(profile)),
             yours: true,
+            own: false,
             allows: site.map(|site| (profile.to_string(), site)),
         };
     }
@@ -452,6 +509,7 @@ fn handed(tab: &Tab, what: &str) -> Verdict {
     Verdict::Ask {
         sentence: format!("An agent wants to {what} {to}."),
         yours: true,
+        own: tab.profile == OWN && tab.site.is_some(),
         allows: tab.site.clone().map(|site| (tab.profile.clone(), site)),
     }
 }
@@ -465,6 +523,7 @@ fn follow(chat: &Chat, input: &Value) -> Verdict {
             sentence: "An agent wants to use a browser tab whose site dummyPlane does not know."
                 .to_string(),
             yours: true,
+            own: false,
             allows: None,
         },
     }
@@ -477,6 +536,7 @@ fn to_site(chat: &Chat, verb: &str, profile: &str, site: String) -> Verdict {
     Verdict::Ask {
         sentence: format!("An agent wants to {verb} {site} in {}.", place(profile)),
         yours: profile != OWN,
+        own: profile == OWN,
         allows: Some((profile.to_string(), site)),
     }
 }
@@ -503,6 +563,7 @@ fn unreadable(tool: &str) -> Verdict {
             plain(tool)
         ),
         yours: true,
+        own: false,
         allows: None,
     }
 }

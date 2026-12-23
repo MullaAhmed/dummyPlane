@@ -128,6 +128,8 @@ pub fn run() {
                     return Err(err.into());
                 }
             };
+            // Full auto is off at every start; each call it lets through reaches the window.
+            commands::full_auto::listen(app.handle().clone());
             app.manage(db);
             app.manage(library::approvals::Approvals::default());
             read_approvals(app.handle().clone());
@@ -188,6 +190,10 @@ pub fn run() {
             commands::engine::engine_turn_kit,
             commands::engine::engine_sweep_kits,
             commands::engine::engine_hold_chat,
+            commands::full_auto::full_auto_scopes,
+            commands::full_auto::full_auto_state,
+            commands::full_auto::full_auto_turn_on,
+            commands::full_auto::full_auto_turn_off,
             commands::engine_remove::engine_running,
             commands::engine_remove::engine_on_this_pc,
             commands::engine_remove::engine_remove_downloads,

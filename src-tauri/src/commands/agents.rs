@@ -17,6 +17,7 @@ use crate::agents::cli::AgentLaunch;
 use crate::agents::delete_guard;
 use crate::agents::engine::EngineState;
 use crate::agents::extensions::{self, ClaudeExtensions, Places};
+use crate::agents::full_auto;
 use crate::agents::guard_addon;
 use crate::agents::hooks_server::{self, HookHit, HookServer, HookSink};
 use crate::agents::mcp::{Pending, Tokens};
@@ -948,6 +949,20 @@ pub fn hooks_for(
     hooks
 }
 
+/// Whether Full auto may apply to a Claude terminal: its mode runs commands unasked (Work, or a chat's auto carried into
+/// its terminal view), and it is no Decider, Fleet nor Manager, which keep their own rules.
+fn full_auto_scope(claude: &ClaudeLaunch) -> bool {
+    use crate::pty::shell::Permission;
+    if claude.decider || claude.role.reads_only() {
+        return false;
+    }
+    match claude.permission {
+        Some(Permission::Work) => true,
+        Some(Permission::Auto) => claude.under_chat,
+        _ => false,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn hooks_with(
     app: &AppHandle,
@@ -1182,6 +1197,14 @@ fn hooks_with(
             }
             let mark = addon.as_ref().map(|addon| addon.loaded.clone());
             lock(&state.add_ons).insert(node_id.to_string(), mark);
+            // Where Full auto may apply: a terminal whose mode runs commands unasked, launched here, by its session.
+            if let Some(claude) = claude {
+                full_auto::launched_terminal(
+                    node_id,
+                    Some(&claude.session_id),
+                    full_auto_scope(claude),
+                );
+            }
             let chrome = picked.chrome;
             // A folder it may work in outside its own (`--add-dir`, a fleet type's scratch folder) is made
             // again here: one the user or the system's temp cleanup removed would start Claude with a
@@ -1537,6 +1560,8 @@ pub fn ended(app: &AppHandle, node_id: &str) {
     lock(&state.workplaces).forget(node_id);
     lock(&state.add_ons).remove(node_id);
     lock(&state.claude_json).remove(node_id);
+    full_auto::ended_terminal(node_id);
+    hooks_server::forget_node_token(node_id);
     claude_settings::remove(&state.hooks_dir, node_id);
     state.mcp_tokens.revoke(node_id);
     mcp_files::remove(&state.mcp_dir, node_id);
@@ -1972,10 +1997,13 @@ mod tests {
             sessions: Default::default(),
         };
         let urls = hook_urls(&server, "n1");
+        // Claude's hooks read their node's own token from a file (`hooks_server::node_token`), never the run's.
+        let own = hooks_server::node_token("n1");
         assert!(
-            urls.settings.contains("tok-secret"),
+            urls.settings.contains(&own),
             "Claude's hooks read it from a file"
         );
+        assert!(!urls.settings.contains("tok-secret"));
         let config = PathBuf::from(r"C:\data\hooks\curl.cfg");
         let line = claude_settings::status_line_json(&claude_settings::StatusLine {
             script: PathBuf::from(r"C:\data\hooks\statusline.sh"),

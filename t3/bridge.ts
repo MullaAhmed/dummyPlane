@@ -16,6 +16,7 @@ import { inFamilyOrder } from "./families";
 import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { keepColumns } from "./columns";
 import { holdPress } from "./pressRelease";
+import { linesOf, threadOfPath, withFullAutoRows, type FullAutoLine } from "./fullAuto";
 
 type Read =
   | { from: "agent"; what: "message" | "task"; name: string; text: string }
@@ -50,6 +51,8 @@ type Agent = {
   back?: { label: string; why: string | null };
   /** The requests that are dummyPlane's guard's questions: answered in dummyPlane alone (the gate refuses them here). */
   guarded?: string[];
+  /** Full auto's quiet lines (`./fullAuto.ts`): from the app alone. */
+  fullAuto?: FullAutoLine[];
   /** Its agents' marks, as the card draws them (src/engine/together/sender.ts `agentMarks`). */
   marks?: Record<string, { initial: string; tint: string }>;
 };
@@ -193,7 +196,28 @@ function labelled(read: Read): Sender {
 }
 
 /** What the slots read (src/t3-overrides): the agents the app told of, and a way to ask for a chat's card. */
+const NO_LINES: FullAutoLine[] = [];
+/** The lines of each thread, kept by the identity of what the app last sent, so that the timeline's merge holds. */
+const linesKept = new Map<string, { sent: unknown; lines: FullAutoLine[] }>();
+
 const bridge = {
+  /** Full auto's quiet lines among T3's timeline rows, for the thread on screen (the patch of MessagesTimeline.tsx). */
+  withFullAuto<T extends object>(rows: T[]): T[] {
+    const threadId = threadOfPath(location.pathname);
+    const sent = threadId ? agents.get(threadId)?.fullAuto : undefined;
+    if (!threadId || !sent) return rows;
+    let kept = linesKept.get(threadId);
+    if (kept?.sent !== sent) {
+      kept = { sent, lines: linesOf(sent) };
+      linesKept.set(threadId, kept);
+    }
+    return withFullAutoRows(rows, kept.lines.length > 0 ? kept.lines : NO_LINES);
+  },
+  /** What would make the timeline's lines differ: the ids of the thread on screen's lines (a redraw only when they change). */
+  fullAutoKey(): string {
+    const threadId = threadOfPath(location.pathname);
+    return threadId ? linesOf(agents.get(threadId)?.fullAuto).map((line) => line.id).join(" ") : "";
+  },
   /** True once the app answered the hello. */
   get framed() {
     return parentOrigin !== null;

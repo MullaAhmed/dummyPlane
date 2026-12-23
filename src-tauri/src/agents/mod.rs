@@ -21,6 +21,7 @@ mod engine_tools;
 pub mod extensions;
 pub mod extras;
 pub mod forked_skills;
+pub mod full_auto;
 pub mod gemini_extension;
 pub mod gemini_policy;
 pub mod gemini_usage;
@@ -32,6 +33,8 @@ pub mod mcp;
 pub mod mcp_files;
 pub mod mode_gate;
 pub mod models;
+#[cfg(test)]
+mod old_guard;
 pub mod plugins;
 pub mod presets;
 pub mod prompts;
