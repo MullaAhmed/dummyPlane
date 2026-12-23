@@ -99,7 +99,7 @@ export function watchNativeNews(listen: NativeApi["listen"] = (f) => onNativeBro
     let unlisten: UnlistenFn | null = null;
     void listen((event) => {
       if (event.kind === "shortcut") replayShortcut(event);
-      else if (event.kind === "proxy") nativeProxyStore.setState(event.up ? { up: true, reason: undefined } : { up: false, reason: event.reason });
+      else if (event.kind === "proxy") nativeProxyStore.setState({ up: event.up, reason: event.reason });
     }).then((un) => {
       if (over) un();
       else unlisten = un;

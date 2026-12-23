@@ -119,6 +119,7 @@ export function ChatBrowser({
   const projectFolder = useProjectFolder(payload?.cwd);
   const { state, browser, wanted, seen } = useTabs(threadId, native, native ? projectFolder : null);
   const guardUp = useStore(nativeProxyStore, (s) => s.up);
+  const guardPac = useStore(nativeProxyStore, (s) => s.up && s.reason === "pac");
 
   const sleeping = useAsleep(threadId, state);
   const asleep = new Set(sleeping.map((tab) => tab.tabId));
@@ -245,10 +246,16 @@ export function ChatBrowser({
           </div>
           {failed && <InlineProblem place="band" title={failed.title} error={failed.error} />}
           {native && !guardUp && <InlineProblem place="band" tone="warning" title={t.native.guardStopped} />}
+          {native && guardPac && <InlineProblem place="band" tone="warning" title={t.native.guardPac} />}
           {dozing ? (
             <div role="status" data-tab-asleep="" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
               <p className="text-(length:--text-ui) text-dp-text">{sees ? t.waking : t.asleep}</p>
               {!sees && <p className="text-xs text-dp-text-2">{t.asleepWhy}</p>}
+            </div>
+          ) : current && threadId && native && !guardUp ? (
+            // Fail closed, and seen: the view is put away (it would show only its own error page) until the guard is back.
+            <div role="status" data-guard-down="" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
+              <p className="text-(length:--text-ui) text-dp-text-2">{t.native.guardRestarting}</p>
             </div>
           ) : current && threadId && native ? (
             <NativeView key={`${threadId}:${current.tabId}`} tab={current} place={place} visible={inSight && onScreen} />

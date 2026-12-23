@@ -11,7 +11,7 @@ const world = vi.hoisted(() => ({
   calls: [] as [string, ...unknown[]][],
   tell: null as ((tabs: object[]) => void) | null,
   shown: [] as { tabId: string; place: string; visible: boolean }[],
-  guardStore: null as null | { setState: (state: { up: boolean }) => void },
+  guardStore: null as null | { setState: (state: { up: boolean; reason?: string }) => void },
 }));
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -24,7 +24,7 @@ vi.mock("@/engine/browser/native", async () => {
   const { applyList, noTabs } = await import("@/engine/browser/tabs");
   const { createStore } = await import("zustand");
   return {
-    nativeProxyStore: (world.guardStore = createStore<{ up: boolean }>(() => ({ up: true }))),
+    nativeProxyStore: (world.guardStore = createStore<{ up: boolean; reason?: string }>(() => ({ up: true }))),
     followNativeBrowser: (threadId: string, folder: string, onState: (state: unknown) => void) => {
       world.nativeFollowed.push({ threadId, folder });
       let state = noTabs;
@@ -173,6 +173,18 @@ describe("the pane with the built-in browser", () => {
     world.guardStore!.setState({ up: false });
     await withTab();
     expect(host.textContent).toContain("The browser's guard stopped: pages are cut off until it restarts.");
+    expect(host.querySelector("[data-guard-down]")).not.toBeNull();
+    expect(host.querySelector("[data-native-view='a']")).toBeNull();
+    await act(async () => world.guardStore!.setState({ up: true }));
+    expect(host.querySelector("[data-guard-down]")).toBeNull();
+    expect(host.querySelector("[data-native-view='a']")).not.toBeNull();
+  });
+
+  it("says plainly that a proxy script cannot be followed", async () => {
+    world.guardStore!.setState({ up: true, reason: "pac" });
+    await withTab();
+    expect(host.textContent).toContain("cannot follow");
+    expect(host.querySelector("[data-native-view='a']")).not.toBeNull();
   });
 
   it("does not put a tab an agent opened in front of the person", async () => {

@@ -241,7 +241,9 @@ describe("what is not a tab's own", () => {
     fake.tell({ kind: "proxy", up: false, reason: "port taken" });
     expect(nativeProxyStore.getState()).toMatchObject({ up: false, reason: "port taken" });
     fake.tell({ kind: "proxy", up: true });
-    expect(nativeProxyStore.getState().up).toBe(true);
+    expect(nativeProxyStore.getState()).toEqual({ up: true, reason: undefined });
+    fake.tell({ kind: "proxy", up: true, reason: "pac" });
+    expect(nativeProxyStore.getState()).toEqual({ up: true, reason: "pac" });
     one();
     expect(fake.unlisten).not.toHaveBeenCalled();
     two();

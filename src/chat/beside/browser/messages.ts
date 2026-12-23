@@ -77,6 +77,8 @@ export const browserMessages = defineMessages({
   /** The built-in browser (Windows). */
   native: {
     guardStopped: "The browser's guard stopped: pages are cut off until it restarts.",
+    guardRestarting: "The browser's guard is starting again. No page is shown until it is back.",
+    guardPac: "This PC sets its proxy with a script (PAC), which the browser cannot follow: pages go out directly, not through that proxy. Local addresses stay closed to them.",
     page: "The page. Click it to use it",
     clickToUse: "Click to use the page",
     offers: (name: string) => `The page offers ${name}`,
