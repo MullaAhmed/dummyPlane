@@ -91,3 +91,33 @@ it("leaves the palette to index.css: the same marks in every palette, and a pan,
   expect(backdrop("api").style.borderRadius).toBe("24px");
   await act(async () => root.unmount());
 });
+
+it("frosts only the part of a group in sight, and a pan moves that part along the window, not each frame", async () => {
+  // A group five times the window's width: its frost was all of it.
+  const big = { id: "big", name: "Big", x: -2000, y: -1000, width: 5000, height: 3000, group, memberIds: ["a"] };
+  canvasStore.setState({ view: { ...EMPTY_VIEW, width: 1000, height: 800, scrollX: -100, scrollY: -100 }, frames: [big] as never });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => root.render(<GroupBackdrops />));
+  const outline = host.querySelector<HTMLElement>("[data-backdrop][data-frost]")!;
+  const pane = () => outline.querySelector<HTMLElement>("[data-frost-pane]")!;
+  const box = () => ({ left: parseFloat(pane().style.left), top: parseFloat(pane().style.top), width: parseFloat(pane().style.width), height: parseFloat(pane().style.height) });
+  expect(parseFloat(outline.style.width)).toBe(5000);
+  // The window (100..1100, 100..900 of the canvas here) grown by a quarter of its size on each side, in the outline's pixels.
+  const first = box();
+  expect(first.width).toBeLessThan(2000);
+  expect(first.height).toBeLessThan(1800);
+  const inSight = (b: ReturnType<typeof box>, scrollX: number, scrollY: number) =>
+    b.left - 2000 + 1 <= -scrollX && b.left - 2000 + 1 + b.width >= -scrollX + 1000 && b.top - 1000 + 1 <= -scrollY && b.top - 1000 + 1 + b.height >= -scrollY + 800;
+  expect(inSight(first, -100, -100)).toBe(true);
+  // A small pan keeps it as it is; a long one moves it, still over the whole window.
+  await act(async () => canvasStore.setState((s) => ({ view: { ...s.view, scrollX: -140 } })));
+  expect(box()).toEqual(first);
+  await act(async () => canvasStore.setState((s) => ({ view: { ...s.view, scrollX: -1500, scrollY: -900 } })));
+  expect(box()).not.toEqual(first);
+  expect(inSight(box(), -1500, -900)).toBe(true);
+  // Out of sight, no frost at all.
+  await act(async () => canvasStore.setState((s) => ({ view: { ...s.view, scrollX: -9000 } })));
+  expect(outline.querySelector("[data-frost-pane]")).toBeNull();
+  await act(async () => root.unmount());
+});

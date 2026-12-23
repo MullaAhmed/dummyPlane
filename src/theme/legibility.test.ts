@@ -866,10 +866,14 @@ describe("the glass chrome's panes read over any background, in each palette (to
     for (const palette of IDS) expect(Number(/,(0\.\d+)\)$/.exec(tokensOf(palette)["--dp-glass-pane"])![1]), palette).toBe(0.6);
     // Laid on the groups GroupBackdrops marks, in every palette, and kept to its box. That selector is the one switch:
     // the only rule that frosts, and GroupBackdrops marks the groups never asking which palette is on.
+    // The tint and the blur on its pane in sight (FrostPane); the light along its top on the outline, over the pane.
+    expect(index).toMatch(/:root\[data-palette\] \[data-backdrop\]\[data-frost\] \{\s*background-color: transparent;\s*contain: strict;\s*\}/);
     expect(index).toMatch(
-      /:root\[data-palette\] \[data-backdrop\]\[data-frost\] \{\s*background-color: var\(--dp-glass-group\);\s*box-shadow: var\(--dp-glass-group-light\);\s*-webkit-backdrop-filter: var\(--dp-glass-group-blur\);\s*backdrop-filter: var\(--dp-glass-group-blur\);\s*contain: strict;\s*\}/,
+      /:root\[data-palette\] \[data-backdrop\]\[data-frost\] > \[data-frost-pane\] \{\s*background-color: var\(--dp-glass-group\);\s*-webkit-backdrop-filter: var\(--dp-glass-group-blur\);\s*backdrop-filter: var\(--dp-glass-group-blur\);\s*\}/,
     );
-    expect(index.match(/\[data-frost\]/g)).toHaveLength(1);
+    expect(index).toMatch(/:root\[data-palette\] \[data-backdrop\]\[data-frost\]::after \{[^}]*box-shadow: var\(--dp-glass-group-light\);\s*\}/);
+    expect(index.match(/\[data-frost\]/g)).toHaveLength(3);
+    expect(index.match(/backdrop-filter: var\(--dp-glass-group-blur\)/g)).toHaveLength(2);
     const backdrops = readSource("canvas/overlay/GroupBackdrops.tsx");
     expect(backdrops).toContain('data-frost={isGroup(frame) && !frame.nest ? "" : undefined}');
     expect(backdrops).not.toMatch(/usePalette|currentPalette|themeStore|"glass"/);

@@ -755,13 +755,25 @@
    than a pane, so a group reads as one place over the background, lit along its top in Expressive. This selector is
    the one switch: the frost is laid here and nowhere else. Unlayered, it outweighs the role's tint (a utility).
    It moves with the canvas and its blur is drawn again on every frame of a pan: the containment keeps that redraw to
-   its box. */
+   its box, and clips the frost to its rounded corners. The tint and the blur are on its pane, the part of it in sight
+   (FrostPane): the outline holds the light along its top, drawn over the pane. */
 :root[data-palette] [data-backdrop][data-frost] {
+  background-color: transparent;
+  contain: strict;
+}
+
+:root[data-palette] [data-backdrop][data-frost] > [data-frost-pane] {
   background-color: var(--dp-glass-group);
-  box-shadow: var(--dp-glass-group-light);
   -webkit-backdrop-filter: var(--dp-glass-group-blur);
   backdrop-filter: var(--dp-glass-group-blur);
-  contain: strict;
+}
+
+:root[data-palette] [data-backdrop][data-frost]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--dp-glass-group-light);
 }
 
 /* A terminal, and a subagent, whose transcript is a terminal's body: its frame clear, so its head and foot are glass;
