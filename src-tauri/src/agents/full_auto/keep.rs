@@ -3,15 +3,18 @@
 use super::tree::Keep;
 
 /// What a delete under Full auto must leave whole (`tree::Keep`): the agent's own folder (`scope`), the home folder, the
-/// projects dummyPlane knows and their worktrees, and dummyPlane's own data, for every identity of the app.
+/// projects dummyPlane knows and their worktrees folder, the folders agents are at work in, and dummyPlane's own data, for
+/// every identity of the app. A finished worktree no agent works in is no folder to keep.
 pub fn keep_for(scope: Option<&str>) -> Keep {
-    let (projects, app_dirs) = super::known_folders();
+    let (projects, app_dirs, busy) = super::known_folders();
     let mut keep: Vec<String> = scope.map(str::to_string).into_iter().collect();
     keep.extend(
         ["USERPROFILE", "HOME"]
             .iter()
             .filter_map(|name| std::env::var(name).ok()),
     );
+    // Where other agents are at work now.
+    keep.extend(busy);
     for project in &projects {
         keep.push(project.clone());
         keep.push(format!(
@@ -24,6 +27,19 @@ pub fn keep_for(scope: Option<&str>) -> Keep {
         super::super::delete_guard::own::folders()
             .iter()
             .map(|folder| folder.to_string_lossy().to_string()),
+    );
+    // The system's own folders: nothing under them is a test folder or a finished worktree.
+    data.extend(
+        [
+            "SystemRoot",
+            "windir",
+            "ProgramFiles",
+            "ProgramFiles(x86)",
+            "ProgramW6432",
+            "ProgramData",
+        ]
+        .iter()
+        .filter_map(|name| std::env::var(name).ok()),
     );
     // Every identity of the app: its folders in Roaming and Local, whatever build made them.
     for base in ["APPDATA", "LOCALAPPDATA"] {

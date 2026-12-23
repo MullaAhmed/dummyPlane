@@ -552,3 +552,66 @@ fn keep_names_every_identity_and_the_known_projects() {
         }
     }
 }
+
+/// The questions the user is tired of: a finished worktree no agent works in, and a test folder in the temp work folder,
+/// go; the worktrees folder itself, a project, and a worktree an agent is at work in do not.
+#[test]
+fn a_finished_worktree_goes_and_a_project_its_worktrees_folder_and_a_busy_worktree_do_not() {
+    let _switch = TestSwitch::take();
+    let base = scratch("worktrees");
+    let project = base.join("example-project");
+    let worktrees = base.join("example-project.worktrees");
+    let done = worktrees.join("done");
+    let busy = worktrees.join("busy");
+    for folder in [
+        project.join("src"),
+        done.join("src"),
+        busy.join("src"),
+        base.join("agent"),
+    ] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    let text = |path: &Path| path.to_string_lossy().to_string();
+    set_projects(vec![text(&project)]);
+    set_busy(vec![text(&busy)]);
+    let keep = keep_for(Some(&text(&base.join("agent"))));
+    // A finished worktree whose git worktree is gone: only its folder is left.
+    assert_eq!(tree::check(&done, false, &keep), Ok(()));
+    for refused in [&worktrees, &project, &busy] {
+        assert!(
+            matches!(tree::check(refused, false, &keep), Err(Stop::Holds { .. })),
+            "{}",
+            refused.display()
+        );
+    }
+    clean(&base);
+}
+
+/// A test folder under the temp work folder (D:/temp here) goes, where it exists.
+#[cfg(windows)]
+#[test]
+fn a_test_folder_in_the_temp_work_folder_goes() {
+    let _switch = TestSwitch::take();
+    let root = Path::new("D:/temp/round-3/full-auto/fa-tests");
+    if !Path::new("D:/temp").exists() {
+        return;
+    }
+    // A new folder for each run, left for the person to see (it is listed among the leftovers).
+    let folder = root.join(format!("run-{}", std::process::id()));
+    std::fs::create_dir_all(folder.join("out/deep")).unwrap();
+    std::fs::write(folder.join("out/deep/x.txt"), "x").unwrap();
+    let keep = keep_for(Some("D:/work/example-project"));
+    assert_eq!(tree::check(&folder, false, &keep), Ok(()));
+    // The system's own folders are not: neither what is in them nor what holds them.
+    if let Ok(windows) = std::env::var("SystemRoot") {
+        for target in [windows.clone(), format!("{windows}/Temp")] {
+            assert!(
+                matches!(
+                    tree::check(Path::new(&target), false, &keep),
+                    Err(Stop::Holds { .. })
+                ),
+                "{target}"
+            );
+        }
+    }
+}

@@ -6,10 +6,12 @@
  * - `lines`: each agent whose whole line of parents (spawn_agent's) runs in auto, a chat in auto or a terminal in Work,
  *   and that is no Decider, Fleet nor Manager. A child never gets more than its parent; a parent the canvas no longer
  *   has counts as asking.
+ * - `busy`: the folders agents are at work in (working or waiting), which no other agent deletes under Full auto.
  * Sent whole, once per change, and noted as told only once Rust took it.
  */
 import { fullAutoScopes } from "@/ipc/fullAuto";
 import type { NodeRecord } from "@/store/nodes";
+import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { ceilingOf } from "./chatMode";
 import { chatStore } from "./chatStore";
@@ -18,6 +20,8 @@ import { shellStore } from "./roster";
 export interface Scopes {
   chats: Record<string, boolean>;
   lines: Record<string, boolean>;
+  /** The folders agents are at work in now: no other agent's delete under Full auto takes one. */
+  busy: string[];
 }
 
 /** Whether one agent, alone, runs unasked in a mode Full auto may take, and keeps no rule of its own. */
@@ -46,18 +50,23 @@ export function scopes(): Scopes {
     lines[nodeId] = ok;
     return ok;
   };
+  const activities = agentActivityStore.getState().activities;
+  const busy = new Set<string>();
   for (const [nodeId, record] of Object.entries(nodes)) {
-    const threadId = sessionOf(record)?.engine?.threadId;
+    const payload = sessionOf(record);
+    const threadId = payload?.engine?.threadId;
     if (threadId) chats[threadId] = ceilingOf(nodeId) === "auto";
     lineOf(nodeId, new Set());
+    const activity = activities[nodeId]?.activity;
+    if (payload?.cwd && (activity === "working" || activity === "waiting")) busy.add(payload.cwd);
   }
-  return { chats, lines };
+  return { chats, lines, busy: [...busy].sort() };
 }
 
 let told = "";
 
 /** Sends the scopes when they changed since Rust last took them; returns whether it sent. */
-export async function sendChanged(send: (scopes: Scopes) => Promise<unknown> = (next) => fullAutoScopes(next.chats, next.lines)): Promise<boolean> {
+export async function sendChanged(send: (scopes: Scopes) => Promise<unknown> = (next) => fullAutoScopes(next.chats, next.lines, next.busy)): Promise<boolean> {
   const next = scopes();
   const key = JSON.stringify(next);
   if (key === told) return false;
@@ -93,5 +102,6 @@ export function installFullAutoModes(): void {
   nodesStore.subscribe(soon);
   chatStore.subscribe(soon);
   shellStore.subscribe(soon);
+  agentActivityStore.subscribe(soon);
   soon();
 }

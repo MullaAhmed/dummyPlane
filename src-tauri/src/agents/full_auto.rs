@@ -64,6 +64,8 @@ struct State {
     projects: Vec<String>,
     /// dummyPlane's own data folders of this run (its data, its programs).
     app_dirs: Vec<String>,
+    /// The folders agents are at work in now: another agent's are never deleted under Full auto.
+    busy: Vec<String>,
     /// What went through, by agent.
     passed: HashMap<String, VecDeque<Passed>>,
 }
@@ -162,6 +164,11 @@ pub fn set_lines(lines: HashMap<String, bool>) {
     state().lines = lines;
 }
 
+/// The folders agents are at work in now, as the app sees them: the whole list.
+pub fn set_busy(busy: Vec<String>) {
+    state().busy = busy;
+}
+
 /// The projects dummyPlane knows, by their folders.
 pub fn set_projects(projects: Vec<String>) {
     state().projects = projects;
@@ -173,9 +180,13 @@ pub fn set_app_dirs(dirs: Vec<String>) {
 }
 
 /// The projects and the app's data folders this run was told of (`keep::keep_for` reads them).
-pub(super) fn known_folders() -> (Vec<String>, Vec<String>) {
+pub(super) fn known_folders() -> (Vec<String>, Vec<String>, Vec<String>) {
     let state = state();
-    (state.projects.clone(), state.app_dirs.clone())
+    (
+        state.projects.clone(),
+        state.app_dirs.clone(),
+        state.busy.clone(),
+    )
 }
 
 /// Whether Full auto applies to a terminal's call, `json` the hook's body.

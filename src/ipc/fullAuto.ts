@@ -34,4 +34,4 @@ export const fullAutoState = () => call<FullAutoState>("full_auto_state");
 export const fullAutoTurnOn = () => call<FullAutoState>("full_auto_turn_on");
 export const fullAutoTurnOff = () => call<FullAutoState>("full_auto_turn_off");
 /** What the app sees of its agents (`@/engine/fullAutoModes`): Rust lets Full auto apply only where both say auto. */
-export const fullAutoScopes = (chats: Record<string, boolean>, lines: Record<string, boolean>) => call<void>("full_auto_scopes", { chats, lines });
+export const fullAutoScopes = (chats: Record<string, boolean>, lines: Record<string, boolean>, busy: string[]) => call<void>("full_auto_scopes", { chats, lines, busy });

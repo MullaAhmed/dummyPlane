@@ -5,6 +5,7 @@ vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/ipc/fullAuto", () => ({ fullAutoScopes: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("./chatMode", () => ({ ceilingOf: (nodeId: string) => modes.ceiling.get(nodeId) ?? "asks" }));
 
+import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { forgetTold, scopes, sendChanged } from "./fullAutoModes";
 
@@ -36,6 +37,12 @@ describe("what Rust is told for Full auto", () => {
     const { chats, lines } = scopes();
     expect(lines).toMatchObject({ parentAsks: false, parentWork: true, a: false, b: true, c: false, d: false, e: false });
     expect(chats).toEqual({ "thread-a": true, "thread-b": true, "thread-c": true, "thread-d": true, "thread-e": false });
+  });
+
+  it("the folders agents are at work in are told, and those of agents at rest are not", () => {
+    nodesStore.setState({ nodes: { w: terminal({ cwd: "D:/work/p.worktrees/busy" }), r: terminal({ cwd: "D:/work/p.worktrees/done" }) } } as never);
+    agentActivityStore.setState({ activities: { w: { activity: "working" }, r: { activity: "idle" } } } as never);
+    expect(scopes().busy).toEqual(["D:/work/p.worktrees/busy"]);
   });
 
   it("are sent once per change, and again when Rust did not take them", async () => {
