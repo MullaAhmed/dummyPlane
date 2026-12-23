@@ -471,7 +471,10 @@ fn new_forms(scope: &str) -> Vec<Row> {
     ] {
         add("Bash", c.to_string());
     }
-    add("PowerShell", "[IO.Directory]::Delete($p, $true)".to_string());
+    add(
+        "PowerShell",
+        "[IO.Directory]::Delete($p, $true)".to_string(),
+    );
     add("PowerShell", encoded.clone());
     add("Bash", encoded);
     rows
@@ -488,13 +491,21 @@ fn cells(row: &Row, scope: &str, url: &str) -> Vec<(String, bool, String, String
         for chat in [false, true] {
             let json = body(row.tool, &row.command, mode, scope);
             let new = word(&decide_for(&json, url, chat, true));
-            let old = word(&crate::agents::old_guard::old_decide(&json, url, chat, true));
+            let old = word(&crate::agents::old_guard::old_decide(
+                &json, url, chat, true,
+            ));
             out.push((mode.to_string(), chat, old, new));
         }
     }
     for chat in [false, true] {
         let json = body(row.tool, &row.command, "auto", scope);
-        let new = judged_word(pre_tool_use_full_auto_with(&json, url, chat, true, |_, _| Ok(())));
+        let new = judged_word(pre_tool_use_full_auto_with(
+            &json,
+            url,
+            chat,
+            true,
+            |_, _| Ok(()),
+        ));
         let old = crate::agents::old_guard::old_full_auto(&json, url, chat, true);
         out.push(("Full auto".to_string(), chat, old, new));
     }
@@ -566,7 +577,10 @@ fn compare_old_and_new_guard_table() {
         cell_count,
         changed_cells.len()
     );
-    let _ = writeln!(text, "Cells read `old→new` where the two guards differ. SCOPE = `{scope}`.\n");
+    let _ = writeln!(
+        text,
+        "Cells read `old→new` where the two guards differ. SCOPE = `{scope}`.\n"
+    );
     let _ = writeln!(text, "## Ordinary commands whose answer changed\n");
     if ordinary_changed.is_empty() {
         let _ = writeln!(text, "None.\n");
@@ -577,12 +591,23 @@ fn compare_old_and_new_guard_table() {
         text.push('\n');
     }
     let _ = writeln!(text, "## Changed answers\n");
-    let _ = writeln!(text, "| command | tool | mode | where | old | new |\n|---|---|---|---|---|---|");
+    let _ = writeln!(
+        text,
+        "| command | tool | mode | where | old | new |\n|---|---|---|---|---|---|"
+    );
     for line in &changed_cells {
         let parts: Vec<&str> = line.splitn(6, " | ").collect();
-        let _ = writeln!(text, "| `{}` | {} |", escape(parts[0]), parts[1..].join(" | "));
+        let _ = writeln!(
+            text,
+            "| `{}` | {} |",
+            escape(parts[0]),
+            parts[1..].join(" | ")
+        );
     }
-    let _ = writeln!(text, "\n## Ordinary commands\n\n{header}\n{rule}\n{table_ordinary}");
+    let _ = writeln!(
+        text,
+        "\n## Ordinary commands\n\n{header}\n{rule}\n{table_ordinary}"
+    );
     let _ = writeln!(text, "## New forms\n\n{header}\n{rule}\n{table_new}");
 
     std::fs::create_dir_all(OUT).unwrap();

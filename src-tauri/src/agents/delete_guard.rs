@@ -5,7 +5,10 @@
 //! Text rules, not a sandbox, like the push block of `claude_settings`: the command is read as
 //! written (`rm`, `Remove-Item`, `rd /s`, `find -delete`, `xargs rm`, and the shells run through
 //! `-c`, `/c` or `-Command`), with the variables it set itself and the well-known ones
-//! (`$HOME`, `$env:TEMP`, `%USERPROFILE%`) filled in.
+//! (`$HOME`, `$env:TEMP`, `%USERPROFILE%`) filled in. The other spellings Windows has for a path (`\\?\C:\x`, this
+//! PC's `\\localhost\c$\x`, a name ending in dots or spaces, `~user`, WSL's `/mnt/c/x`) are read as the path they name
+//! (`spellings`), and the tools that empty a tree (`robocopy /MIR`, `rsync --delete`, `git clean`, `rimraf` and its
+//! like, through `npx` and the other package runners, and `wsl`'s command) as `rm -rf` of what they take (`tools`).
 //!
 //! - A path Bash made drive-relative (`D:\temp\x` unquoted reaches `rm` as `D:tempx`, which names
 //!   a file of the drive's current folder) is **denied**, for any `rm`: the agent is told to write
@@ -64,9 +67,13 @@ mod git;
 mod links;
 pub mod own;
 pub(super) mod shell;
+mod spellings;
+mod tools;
 mod vars;
 mod worktrees;
 
+#[cfg(test)]
+mod compare_tests;
 #[cfg(test)]
 mod forms_tests;
 #[cfg(test)]
@@ -75,6 +82,8 @@ mod full_auto_tests;
 mod git_tests;
 #[cfg(test)]
 mod links_tests;
+#[cfg(test)]
+mod spellings_tests;
 #[cfg(test)]
 mod tail_tests;
 #[cfg(test)]
@@ -564,6 +573,7 @@ fn process_env() -> HashMap<String, String> {
         "ALLUSERSPROFILE",
         "HOMEDRIVE",
         "HOMEPATH",
+        "COMPUTERNAME",
     ]
     .into_iter()
     .filter_map(|name| {
@@ -1151,14 +1161,17 @@ impl Guard {
         spent <= WORK_LIMIT && self.deadline.is_none_or(|due| Instant::now() < due)
     }
 
+    /// This PC's name, which a UNC path to its own shares may give.
+    fn computer(&self) -> Option<&str> {
+        self.env.get("COMPUTERNAME").map(String::as_str)
+    }
+
     /// `text` as a path with `/` for separators.
     fn plain(&self, text: &str) -> String {
         if self.windows {
+            // A prefixed path that names no drive is left as written: `resolve_known` does not read it.
             let text = text.replace('\\', "/");
-            match text.strip_prefix("//?/") {
-                Some(rest) => rest.to_string(),
-                None => text,
-            }
+            spellings::normal(&text, self.computer()).unwrap_or(text)
         } else {
             text.to_string()
         }
@@ -1190,6 +1203,24 @@ impl Guard {
             .filter(|_| self.windows)
             .map(|(rest, temp)| format!("{temp}{rest}"));
         let text = in_temp.unwrap_or_else(|| text.to_string());
+        // What a value filled in may spell otherwise; a prefixed path that names no drive cannot be read for sure.
+        let text = if self.windows {
+            let Some(text) = spellings::normal(&text, self.computer()) else {
+                return Resolved::Unknown;
+            };
+            // WSL's `/mnt/c/x` is `C:\x`.
+            match text.strip_prefix("/mnt/").filter(|rest| {
+                let bytes = rest.as_bytes();
+                !bytes.is_empty()
+                    && bytes[0].is_ascii_alphabetic()
+                    && (bytes.len() == 1 || bytes[1] == b'/')
+            }) {
+                Some(rest) => format!("/{rest}"),
+                None => text,
+            }
+        } else {
+            text
+        };
         let bytes = text.as_bytes();
         let (root, rest): (String, String) = if self.windows
             && bytes.len() >= 2
@@ -1234,6 +1265,14 @@ impl Guard {
                     glob = true;
                     break;
                 }
+                // Windows drops the dots and spaces that end a name: `x.` and `x ` are `x`.
+                part if self.windows => match spellings::part_name(part) {
+                    Some("..") => {
+                        parts.pop();
+                    }
+                    Some(name) => parts.push(name),
+                    None => {}
+                },
                 part => parts.push(part),
             }
         }
@@ -1289,6 +1328,36 @@ impl Guard {
             };
             out.push_str(home);
             at = 1;
+        } else if let Some(tilde) = text.strip_prefix('~') {
+            // `~+` is the current folder; `~-`, `~1` and the like are folders only the running shell knows; `~name` is
+            // that user's home, beside this one.
+            let name = &tilde[..tilde.find('/').unwrap_or(tilde.len())];
+            let value = match name {
+                "+" => cwd.map(str::to_string),
+                _ if name.starts_with(['+', '-']) || name.bytes().all(|b| b.is_ascii_digit()) => {
+                    None
+                }
+                _ => self
+                    .home
+                    .as_deref()
+                    .and_then(|home| spellings::user_home(home, name)),
+            };
+            match value {
+                Some(value) => {
+                    out.push_str(&value);
+                    at = 1 + name.len();
+                }
+                // A word that only starts with `~` and names no user (`~$x`) stays as written.
+                None if !name.is_empty()
+                    && !name.contains(['$', '`', '%', '(', '{'])
+                    && (name.starts_with(['+', '-'])
+                        || name.bytes().all(|b| b.is_ascii_digit())
+                        || self.home.is_none()) =>
+                {
+                    return Exp::unknown();
+                }
+                None => {}
+            }
         }
         while at < text.len() {
             let rest = &text[at..];
@@ -1916,6 +1985,9 @@ impl Guard {
         {
             run.found.add(self.agent_verdict(program));
         }
+        if self.full_auto {
+            self.inline_code(shell, &name, &words[at..], cx, run);
+        }
         if shell == Shell::PowerShell && words[at].starts_with('[') {
             self.dotnet_delete(shell, &words[at], cx, run);
             return;
@@ -2061,7 +2133,31 @@ impl Guard {
                     self.nested(Shell::Bash, script, cx, depth, run);
                 }
             }
-            (_, "git") => self.git(&words[..at], args, cx, run),
+            (_, "git") => {
+                self.git(&words[..at], args, cx, run);
+                if let Some(call) = git_call(args) {
+                    self.git_clean(shell, &words[..at], &call, cx, run);
+                }
+            }
+            (_, "robocopy") => self.robocopy(shell, args, cx, run),
+            (_, "rsync") => self.rsync(shell, args, cx, run),
+            (_, "wsl") if depth < 3 => self.wsl(args, cx, depth, run),
+            // `del` in Bash is del-cli's.
+            (_, "rimraf" | "del-cli" | "rm-cli") | (Shell::Bash, "del") => {
+                self.deleter(shell, args, cx, run);
+            }
+            (_, "shx") if depth < 3 => {
+                let at = args
+                    .iter()
+                    .position(|arg| !arg.starts_with('-'))
+                    .unwrap_or(args.len());
+                self.command(Shell::Bash, &args[at..], None, cx, depth + 1, reach, run);
+            }
+            _ if depth < 3 => {
+                if let Some(runner) = tools::package_run(&name, args) {
+                    self.package_runner(shell, runner, cx, depth, reach, run);
+                }
+            }
             _ => {}
         }
     }
@@ -2305,10 +2401,15 @@ impl Guard {
     /// `[System.IO.Directory]::Delete('D:\x', $true)`.
     fn dotnet_delete(&self, shell: Shell, word: &str, cx: &Cx, run: &mut Run) {
         let lower = word.to_ascii_lowercase();
-        let Some(at) = lower.find("directory]::delete(") else {
-            return;
+        // `[IO.File]::Delete` takes one file.
+        let (at, call, tree) = match lower.find("directory]::delete(") {
+            Some(at) => (at, "directory]::delete(", true),
+            None => match lower.find("file]::delete(") {
+                Some(at) => (at, "file]::delete(", false),
+                None => return,
+            },
         };
-        let inner = &word[at + "directory]::delete(".len()..];
+        let inner = &word[at + call.len()..];
         let inner = &inner[..matching(inner)];
         let mut arguments = inner.splitn(2, ',').map(|part| {
             part.trim()
@@ -2318,9 +2419,10 @@ impl Guard {
         let Some(target) = arguments.next().filter(|target| !target.is_empty()) else {
             return;
         };
-        let recursive = arguments.next().is_some_and(|flag| {
-            !matches!(flag.to_ascii_lowercase().as_str(), "$false" | "false" | "0")
-        });
+        let recursive = tree
+            && arguments.next().is_some_and(|flag| {
+                !matches!(flag.to_ascii_lowercase().as_str(), "$false" | "false" | "0")
+            });
         self.judge(shell, recursive, &[target], cx, run);
     }
 
