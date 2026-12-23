@@ -195,6 +195,8 @@ impl Shared {
             // Nothing kept for it: a local answer could not be told from a rebound one.
             Kept::Unkept if first => return Err(io::ErrorKind::PermissionDenied.into()),
             Kept::Unkept => false,
+            // Full of public verdicts: this name is not known, and is not let through.
+            Kept::Full => return Err(io::ErrorKind::PermissionDenied.into()),
         };
         let addrs: Vec<SocketAddr> = all
             .iter()
@@ -539,7 +541,10 @@ struct Dest {
 /// A host that needs no lookup: an address as written, or `localhost`. `None`: a name.
 fn literal(host: &str, port: u16) -> Option<io::Result<Dest>> {
     if host.is_empty() {
-        return Some(Err(io::Error::new(io::ErrorKind::InvalidInput, "empty host")));
+        return Some(Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "empty host",
+        )));
     }
     if let Ok(ip) = host.parse::<IpAddr>() {
         return Some(Ok(Dest {
@@ -559,12 +564,15 @@ fn literal(host: &str, port: u16) -> Option<io::Result<Dest>> {
 /// The verdict of a name's first answer: local only when every address is on this PC or a private network. One public
 /// address makes it public, and its local ones are never used.
 /// The first verdict of each name (local or public), kept for as long as the name is: a name that moves to this PC after
-/// its page loaded stays public. Bounded: `max` names in all, `max_per_domain` under one registrable domain; past the
-/// total the oldest name goes, past a domain's share the new name is not kept (`Kept::Unkept`), so what a page can
-/// push out of the table is only what its own domain put in.
+/// its page loaded stays public. A public verdict is never pushed out: whatever floods the table, no name that was public
+/// can get a new first answer, and so none can turn local. Only local verdicts are evicted, the oldest first, to make
+/// room; when the table is full of public ones a name it does not know is refused (`Kept::Full`), never let through.
+/// `max` names in all, `max_per_domain` under one registrable domain; past a domain's share the new name is not kept
+/// (`Kept::Unkept`: used only when its answer is public, refused when it is local).
 struct Names {
     verdicts: HashMap<String, bool>,
-    order: std::collections::VecDeque<String>,
+    /// The names whose verdict is local, oldest first: the only ones that may be evicted.
+    locals: std::collections::VecDeque<String>,
     per_domain: HashMap<String, usize>,
     max: usize,
     max_per_domain: usize,
@@ -573,6 +581,8 @@ struct Names {
 enum Kept {
     Verdict(bool),
     Unkept,
+    /// The table holds only public verdicts and is full.
+    Full,
 }
 
 fn domain_of(host: &str) -> String {
@@ -584,7 +594,7 @@ impl Names {
     fn new(max: usize, max_per_domain: usize) -> Names {
         Names {
             verdicts: HashMap::new(),
-            order: std::collections::VecDeque::new(),
+            locals: std::collections::VecDeque::new(),
             per_domain: HashMap::new(),
             max,
             max_per_domain,
@@ -595,7 +605,8 @@ impl Names {
         self.verdicts.get(host).copied()
     }
 
-    /// The name's kept verdict, or keep `first` for it (making room by age) unless its domain has its share already.
+    /// The name's kept verdict, or keep `first` for it unless its domain has its share already or the table is full of
+    /// public verdicts.
     fn decide(&mut self, host: &str, first: bool) -> Kept {
         if let Some(local) = self.verdicts.get(host) {
             return Kept::Verdict(*local);
@@ -604,8 +615,11 @@ impl Names {
         if self.per_domain.get(&domain).copied().unwrap_or(0) >= self.max_per_domain {
             return Kept::Unkept;
         }
-        while self.verdicts.len() >= self.max.max(1) {
-            let Some(oldest) = self.order.pop_front() else { break };
+        if self.verdicts.len() >= self.max.max(1) {
+            // Room only from a local verdict, the oldest.
+            let Some(oldest) = self.locals.pop_front() else {
+                return Kept::Full;
+            };
             self.verdicts.remove(&oldest);
             let d = domain_of(&oldest);
             if let Some(n) = self.per_domain.get_mut(&d) {
@@ -616,7 +630,9 @@ impl Names {
             }
         }
         self.verdicts.insert(host.to_string(), first);
-        self.order.push_back(host.to_string());
+        if first {
+            self.locals.push_back(host.to_string());
+        }
         *self.per_domain.entry(domain).or_insert(0) += 1;
         Kept::Verdict(first)
     }
@@ -636,13 +652,20 @@ fn resolve_with(
     if let Some(dest) = literal(host, port) {
         return dest;
     }
-    let all: Vec<(IpAddr, bool)> = lookup(host, port)?.into_iter().map(|ip| (ip, is_local_ip(ip))).collect();
+    let all: Vec<(IpAddr, bool)> = lookup(host, port)?
+        .into_iter()
+        .map(|ip| (ip, is_local_ip(ip)))
+        .collect();
     if all.is_empty() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "no address"));
     }
     let local = first_verdict(&all);
     Ok(Dest {
-        addrs: all.iter().filter(|(_, l)| *l == local).map(|(ip, _)| SocketAddr::new(*ip, port)).collect(),
+        addrs: all
+            .iter()
+            .filter(|(_, l)| *l == local)
+            .map(|(ip, _)| SocketAddr::new(*ip, port))
+            .collect(),
         local,
     })
 }
@@ -806,7 +829,9 @@ fn respond(client: &mut TcpStream, code: u16, reason: &str, body: &str) {
 /// script, nothing loaded), so no request leaves it with that address as its Referer.
 fn refused(client: &mut TcpStream, kind: &'static str) {
     refuse(kind);
-    let body = format!("<!doctype html><meta charset=utf-8><link rel=icon href=\"data:,\"><title>Refused</title><p>{REFUSED_TEXT}</p>");
+    let body = format!(
+        "<!doctype html><meta charset=utf-8><link rel=icon href=\"data:,\"><title>Refused</title><p>{REFUSED_TEXT}</p>"
+    );
     let msg = format!(
         "HTTP/1.1 403 Forbidden\r\nContent-Type: text/html; charset=utf-8\r\nContent-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
@@ -1698,6 +1723,7 @@ fn process_start(pid: u32) -> Option<u64> {
         let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
         let ok = GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user);
         CloseHandle(handle);
-        (ok != 0).then(|| (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
+        (ok != 0)
+            .then(|| (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
     }
 }

@@ -502,11 +502,7 @@ fn the_supervisor_listens_again_on_the_same_port() {
     }
     assert!(f.proxy.is_up());
     assert_eq!(f.proxy.port, port);
-    let r = get(
-        port,
-        &format!("http://localhost:{}/", f.srv.port),
-        PERSON,
-    );
+    let r = get(port, &format!("http://localhost:{}/", f.srv.port), PERSON);
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
 }
 
@@ -515,11 +511,7 @@ fn the_public_start_works_and_dropping_it_closes_the_port() {
     let srv = server();
     let h = start(config(HashSet::from([std::process::id()]))).unwrap();
     let port = h.port;
-    let r = get(
-        port,
-        &format!("http://127.0.0.1:{}/", srv.port),
-        PERSON,
-    );
+    let r = get(port, &format!("http://127.0.0.1:{}/", srv.port), PERSON);
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
     drop(h);
     assert!(
@@ -915,16 +907,32 @@ fn a_name_that_moves_to_this_pc_after_its_page_loaded_reaches_nothing_local() {
     let proxy = start_with_resolver(config(HashSet::from([std::process::id()])), resolver).unwrap();
     let srv = server();
     let page = format!("http://flip.test:{}/", srv.port);
-    let r = get(proxy.port, &page, &[("Sec-Fetch-Site", "none"), ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "document")]);
+    let r = get(
+        proxy.port,
+        &page,
+        &[
+            ("Sec-Fetch-Site", "none"),
+            ("Sec-Fetch-Mode", "navigate"),
+            ("Sec-Fetch-Dest", "document"),
+        ],
+    );
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
     moved.store(true, Ordering::SeqCst);
     let secret = format!("http://flip.test:{}/secret", srv.port);
     let by_referer = get(proxy.port, &secret, &[("Referer", page.as_str())]);
-    let by_origin = get(proxy.port, &secret, &[("Origin", page.trim_end_matches('/'))]);
+    let by_origin = get(
+        proxy.port,
+        &secret,
+        &[("Origin", page.trim_end_matches('/'))],
+    );
     assert!(by_referer.starts_with("HTTP/1.1 403"), "{by_referer}");
     assert!(by_origin.starts_with("HTTP/1.1 403"), "{by_origin}");
     // A tunnel to it is refused the same way.
-    let t = tunnel_through(proxy.port, &format!("flip.test:{}", srv.port), b"GET /secret HTTP/1.1\r\nHost: x\r\n\r\n");
+    let t = tunnel_through(
+        proxy.port,
+        &format!("flip.test:{}", srv.port),
+        b"GET /secret HTTP/1.1\r\nHost: x\r\n\r\n",
+    );
     assert!(t.starts_with("HTTP/1.1 403"), "{t}");
     assert_eq!(srv.seen().len(), 1, "only the page itself was served");
 }
@@ -935,15 +943,32 @@ fn a_navigation_a_public_page_starts_to_a_local_address_is_stopped() {
     let f = fx();
     let url = format!("http://127.0.0.1:{}/delete?all=1", f.srv.port);
     for headers in [
-        vec![("Sec-Fetch-Site", "cross-site"), ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "document"), ("Referer", "https://public.test/")],
-        vec![("Sec-Fetch-Site", "cross-site"), ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "document")],
+        vec![
+            ("Sec-Fetch-Site", "cross-site"),
+            ("Sec-Fetch-Mode", "navigate"),
+            ("Sec-Fetch-Dest", "document"),
+            ("Referer", "https://public.test/"),
+        ],
+        vec![
+            ("Sec-Fetch-Site", "cross-site"),
+            ("Sec-Fetch-Mode", "navigate"),
+            ("Sec-Fetch-Dest", "document"),
+        ],
     ] {
         let r = get(f.proxy.port, &url, &headers);
         assert!(r.starts_with("HTTP/1.1 403"), "{headers:?} -> {r}");
     }
     assert!(f.srv.seen().is_empty());
     // The person's own: the address bar.
-    let r = get(f.proxy.port, &url, &[("Sec-Fetch-Site", "none"), ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "document")]);
+    let r = get(
+        f.proxy.port,
+        &url,
+        &[
+            ("Sec-Fetch-Site", "none"),
+            ("Sec-Fetch-Mode", "navigate"),
+            ("Sec-Fetch-Dest", "document"),
+        ],
+    );
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
 }
 
@@ -951,7 +976,10 @@ fn a_navigation_a_public_page_starts_to_a_local_address_is_stopped() {
 #[test]
 fn a_process_is_known_by_its_id_and_its_start() {
     assert!(process_start(std::process::id()).is_some());
-    assert_eq!(process_start(std::process::id()), process_start(std::process::id()));
+    assert_eq!(
+        process_start(std::process::id()),
+        process_start(std::process::id())
+    );
     // An id no process has.
     assert_eq!(process_start(u32::MAX - 3), None);
 }
@@ -961,10 +989,21 @@ fn a_process_is_known_by_its_id_and_its_start() {
 fn the_refusal_page_asks_for_nothing_at_the_refused_address() {
     let f = fx();
     let url = format!("http://127.0.0.1:{}/x?y=1", f.srv.port);
-    let r = get(f.proxy.port, &url, &[("Sec-Fetch-Site", "cross-site"), ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "document")]);
+    let r = get(
+        f.proxy.port,
+        &url,
+        &[
+            ("Sec-Fetch-Site", "cross-site"),
+            ("Sec-Fetch-Mode", "navigate"),
+            ("Sec-Fetch-Dest", "document"),
+        ],
+    );
     assert!(r.starts_with("HTTP/1.1 403"), "{r}");
     assert!(r.contains("<link rel=icon href=\"data:,\">"), "{r}");
-    assert!(r.contains("Content-Security-Policy: default-src 'none'"), "{r}");
+    assert!(
+        r.contains("Content-Security-Policy: default-src 'none'"),
+        "{r}"
+    );
     assert!(r.contains("Referrer-Policy: no-referrer"), "{r}");
     assert!(f.srv.seen().is_empty());
 }
@@ -974,76 +1013,150 @@ fn the_refusal_page_asks_for_nothing_at_the_refused_address() {
 fn kept(names: &mut Names, host: &str, first: bool) -> Option<bool> {
     match names.decide(host, first) {
         Kept::Verdict(v) => Some(v),
-        Kept::Unkept => None,
+        Kept::Unkept | Kept::Full => None,
     }
 }
 
-/// One page makes names without end: the table does not refuse for the proxy's life. When it is full the oldest name goes,
-/// and a new name, local or public, gets its first verdict kept as before.
+/// A full table makes room only from local verdicts, oldest first, and never refuses for good while it holds one.
 #[test]
-fn a_full_table_makes_room_by_age_and_never_refuses_for_good() {
+fn a_full_table_makes_room_from_its_local_names_by_age() {
     let mut names = Names::new(8, 8);
     for i in 0..8 {
-        assert_eq!(kept(&mut names, &format!("n{i}.site{i}.test"), false), Some(false));
+        assert_eq!(
+            kept(&mut names, &format!("dev{i}.site{i}.test"), true),
+            Some(true)
+        );
     }
-    // A ninth name, local at its first answer: kept as local (it is not refused), the oldest one is gone.
+    // A ninth name, local at its first answer: kept as local; the oldest local one is gone.
     assert_eq!(kept(&mut names, "dev.fresh.test", true), Some(true));
     assert_eq!(names.verdict("dev.fresh.test"), Some(true));
-    assert_eq!(names.verdict("n0.site0.test"), None);
-    assert_eq!(names.verdict("n1.site1.test"), Some(false));
+    assert_eq!(names.verdict("dev0.site0.test"), None);
+    assert_eq!(names.verdict("dev1.site1.test"), Some(true));
     assert_eq!(names.verdicts.len(), 8);
-    assert_eq!(names.order.len(), 8);
-    // The count per domain follows what is evicted.
     assert!(!names.per_domain.contains_key("site0.test"));
+    // Public names go in by pushing local ones out; once only public ones are left the table is full for good.
     for i in 0..100 {
-        assert!(kept(&mut names, &format!("m{i}.other{i}.test"), i % 2 == 0).is_some());
+        let _ = kept(&mut names, &format!("m{i}.other{i}.test"), false);
     }
     assert_eq!(names.verdicts.len(), 8);
+    assert!(names.verdicts.values().all(|local| !local));
+    assert!(matches!(names.decide("dev.again.test", true), Kept::Full));
 }
 
-/// Oliver's R7: a page cannot fill the table with names of its own domain and so push out what it needs gone (the
-/// name that it will make rebind), nor take the other sites' local names away.
+/// Oliver's R10: a public verdict is never pushed out, whatever floods the table and in whatever order. A name that was
+/// public cannot get a new first answer, so no flip of its DNS turns it local; a table full of public names refuses a
+/// name it does not know (local or not), it does not let it through.
+#[test]
+fn no_flood_in_any_order_turns_a_public_name_local() {
+    for order in 0..4 {
+        let mut names = Names::new(64, 16);
+        assert_eq!(kept(&mut names, "page.evil0.test", false), Some(false));
+        for i in 0..2_000 {
+            // Names of many domains, public and local first answers, in the order this round asks for.
+            let local = match order {
+                0 => false,
+                1 => true,
+                2 => i % 2 == 0,
+                _ => i % 7 == 0,
+            };
+            let _ = kept(&mut names, &format!("n{i}.d{}.test", i % 50), local);
+        }
+        // Whatever happened, the name is still public, and its next answer (now local) does not change that.
+        assert_eq!(
+            names.verdict("page.evil0.test"),
+            Some(false),
+            "order {order}"
+        );
+        assert_eq!(
+            kept(&mut names, "page.evil0.test", true),
+            Some(false),
+            "order {order}"
+        );
+    }
+}
+
+#[test]
+fn a_table_full_of_public_names_refuses_the_next_one_it_does_not_know() {
+    let mut names = Names::new(4, 4);
+    for i in 0..4 {
+        assert_eq!(
+            kept(&mut names, &format!("p{i}.d{i}.test"), false),
+            Some(false)
+        );
+    }
+    assert!(matches!(names.decide("new.fresh.test", true), Kept::Full));
+    assert!(matches!(
+        names.decide("new2.fresh2.test", false),
+        Kept::Full
+    ));
+    // The ones it knows are answered as before.
+    assert!(matches!(
+        names.decide("p0.d0.test", true),
+        Kept::Verdict(false)
+    ));
+}
+
+/// One page makes names without end under its own domain: it fills its share and nothing else, and what it made first stays.
 #[test]
 fn one_domain_cannot_fill_the_table_or_push_a_name_of_its_own_out() {
     let mut names = Names::new(64, 4);
-    // The attacker's name, public at its first answer, and a victim's dev name, local.
     assert_eq!(kept(&mut names, "flip.evil.test", false), Some(false));
     assert_eq!(kept(&mut names, "dev.mine.test", true), Some(true));
-    // The page makes thousands of names under its domain: only its share is kept, the rest is not.
     let mut unkept = 0;
     for i in 0..5_000 {
         if kept(&mut names, &format!("x{i}.evil.test"), false).is_none() {
             unkept += 1;
         }
     }
-    assert_eq!(unkept, 5_000 - 3, "its domain had one name, the share is four");
-    // Neither its first name nor the other domain's is gone: the name that is made to rebind keeps its public verdict.
+    assert_eq!(
+        unkept,
+        5_000 - 3,
+        "its domain had one name, the share is four"
+    );
     assert_eq!(names.verdict("flip.evil.test"), Some(false));
     assert_eq!(names.verdict("dev.mine.test"), Some(true));
     assert_eq!(names.per_domain.get("evil.test"), Some(&4));
-    // A new name of that domain that answers on this PC is refused (not kept), one that answers publicly goes on unkept.
     assert!(matches!(names.decide("late.evil.test", true), Kept::Unkept));
 }
 
-/// Through the proxy's own table: the same bounds, with a PC's name that is local at its first answer.
+/// Through the proxy's own table: a page that loaded public, a flood, the DNS flips: the page's own request is still
+/// refused (403), the same as before the flood.
 #[test]
-fn the_proxy_keeps_the_first_verdict_of_a_name_inside_the_bounds() {
-    let proxy = start_with_resolver(
-        config(HashSet::from([std::process::id()])),
-        Arc::new(|h| {
-            let lo = IpAddr::V4(Ipv4Addr::LOCALHOST);
-            (h == "dev.mine.test")
-                .then_some((lo, true))
-                .or_else(|| h.ends_with(".evil.test").then_some((lo, false)))
-        }),
-    )
-    .unwrap();
-    let shared = proxy.shared.clone();
-    for i in 0..3_000 {
-        let _ = shared.resolve(&format!("flood{i}.evil.test"), 80);
+fn a_public_page_stays_public_through_a_flood_and_a_flip() {
+    use std::sync::atomic::AtomicBool;
+    let moved = Arc::new(AtomicBool::new(false));
+    let flip = moved.clone();
+    let resolver: TestResolver = Arc::new(move |h| {
+        let lo = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        if h == "flip.test" {
+            Some((lo, flip.load(Ordering::SeqCst)))
+        } else {
+            Some((lo, false))
+        }
+    });
+    let proxy = start_with_resolver(config(HashSet::from([std::process::id()])), resolver).unwrap();
+    *proxy.shared.names.lock().unwrap() = Names::new(256, 64);
+    let srv = server();
+    let page = format!("http://flip.test:{}/", srv.port);
+    let none = [
+        ("Sec-Fetch-Site", "none"),
+        ("Sec-Fetch-Mode", "navigate"),
+        ("Sec-Fetch-Dest", "document"),
+    ];
+    assert!(get(proxy.port, &page, &none).starts_with("HTTP/1.1 200"));
+    // The flood: far more names than the table holds, over many domains.
+    for i in 0..2_000 {
+        let _ = proxy.shared.resolve(&format!("n{i}.d{}.test", i % 40), 80);
     }
-    // The flood did not reach the other domain's name.
-    let d = shared.resolve("dev.mine.test", 80).unwrap();
-    assert!(d.local);
-    assert!(shared.names.lock().unwrap().per_domain.get("evil.test").is_none_or(|n| *n <= MOST_NAMES_PER_DOMAIN));
+    moved.store(true, Ordering::SeqCst);
+    let secret = format!("http://flip.test:{}/secret", srv.port);
+    let by_referer = get(proxy.port, &secret, &[("Referer", page.as_str())]);
+    let by_origin = get(
+        proxy.port,
+        &secret,
+        &[("Origin", page.trim_end_matches('/'))],
+    );
+    assert!(by_referer.starts_with("HTTP/1.1 403"), "{by_referer}");
+    assert!(by_origin.starts_with("HTTP/1.1 403"), "{by_origin}");
+    assert_eq!(srv.seen().len(), 1, "only the page itself was served");
 }
