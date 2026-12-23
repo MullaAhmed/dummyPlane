@@ -1561,6 +1561,7 @@ pub fn ended(app: &AppHandle, node_id: &str) {
     lock(&state.add_ons).remove(node_id);
     lock(&state.claude_json).remove(node_id);
     full_auto::ended_terminal(node_id);
+    hooks_server::forget_node_token(node_id);
     claude_settings::remove(&state.hooks_dir, node_id);
     state.mcp_tokens.revoke(node_id);
     mcp_files::remove(&state.mcp_dir, node_id);

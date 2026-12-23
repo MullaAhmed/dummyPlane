@@ -530,6 +530,14 @@ pub fn node_token(node_id: &str) -> String {
         .clone()
 }
 
+/// Drops a node's own token when its terminal ends: a new launch draws another.
+pub fn forget_node_token(node_id: &str) {
+    NODE_TOKENS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(node_id);
+}
+
 /// Whether the call came with `node_id`'s own token, from `TOKEN_HEADER` or from `?t=`. A node never given one has none.
 fn node_authorized(url: &str, header: Option<&str>, node_id: &str) -> bool {
     let Some(own) = NODE_TOKENS
