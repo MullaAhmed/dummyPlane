@@ -10,6 +10,8 @@ export const chatTerminalMessages = defineMessages({
   another: "New terminal here",
   onCanvas: "Show on canvas",
   hide: "Hide",
+  /** The terminals' top edge, which is dragged (or moved by the arrows) to make them taller or shorter. */
+  resize: "Resize the terminals",
   /** The dock's button once text is selected in it. */
   add: (name: string) => `Add to ${name}'s message`,
   none: "No terminal in this folder yet",

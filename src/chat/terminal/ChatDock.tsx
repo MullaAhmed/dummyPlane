@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, MessageCirclePlus, Plus, SquareDashedMousePointer, SquareTerminal } from "lucide-react";
 import { PanelTabs, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
+import { SplitHandle } from "@/components/SplitHandle";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
+import { useSplitSize } from "@/lib/split";
 import { dockedStore } from "@/nodes/terminal/dockedTerminal";
 import { createFitScheduler } from "@/nodes/terminal/fitScheduler";
 import { TERMINAL_BODY } from "@/nodes/terminal/frame";
@@ -16,6 +18,19 @@ import { showOnCanvas } from "../chatViewStore";
 import { addToChat } from "./addToChat";
 import { dockStore, openTerminalFor, terminalsIn, toggleDock, useDock } from "./dock";
 import { chatTerminalMessages } from "./messages";
+
+/** The terminals' height is the person's to set (`SplitHandle` on the dock's top edge), kept under this name. */
+export const DOCK_SPLIT = "chat-dock";
+/** The least the terminals keep: their head and a few lines. */
+const DOCK_MIN = 160;
+/** What the chat above them keeps: its head, a few messages and its field. */
+const CHAT_KEEPS = 240;
+
+/** What the dock is now and may be, in the room its parent gives: never so tall that the chat above is gone. */
+export function dockRoom(dock: HTMLElement | null) {
+  const room = dock?.parentElement?.clientHeight ?? 0;
+  return { size: dock?.getBoundingClientRect().height ?? DOCK_MIN, min: DOCK_MIN, max: Math.max(DOCK_MIN, room - CHAT_KEEPS) };
+}
 
 /** The plain terminals of the chat's folder. */
 function useTerminalsIn(folder: string) {
@@ -46,8 +61,17 @@ export function ChatDock({ chatId, name, folder }: { chatId: string; name: strin
   const wanted = useDock((s) => s.nodeId);
   const list = useTerminalsIn(folder);
   const shown = (list.find(({ nodeId }) => nodeId === wanted) ?? list[0])?.nodeId;
+  const dock = useRef<HTMLElement>(null);
+  const height = useSplitSize(DOCK_SPLIT);
   return (
-    <section data-chat-dock="" aria-label={t.title} className="flex h-[40%] min-h-40 shrink-0 flex-col border-t border-dp-line">
+    <section
+      ref={dock}
+      data-chat-dock=""
+      aria-label={t.title}
+      style={height === null ? undefined : { height }}
+      className={`relative flex max-h-[80%] min-h-40 shrink-0 flex-col border-t border-dp-line ${height === null ? "h-[40%]" : ""}`}
+    >
+      <SplitHandle splitKey={DOCK_SPLIT} axis="y" grow={-1} label={t.resize} measure={() => dockRoom(dock.current)} className="-top-1" />
       <PanelTabs value={shown ?? ""} onValueChange={(nodeId) => dockStore.setState({ nodeId })} className="min-h-0 flex-1">
         <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line pr-2 pl-3">
           <h3 className="shrink-0 text-(length:--text-ui) font-medium text-dp-text">{t.title}</h3>

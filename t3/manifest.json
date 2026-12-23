@@ -4040,6 +4040,10 @@
     "apps/web/src/components/chat/ComposerPendingApprovalActions.tsx": {
       "upstreamBlob": "ee9be17ecc45b0dc7e1c01518c09aca9238bf8d4",
       "why": "dummyPlane's guard's question is answered in dummyPlane alone: in place of Approve, a button that opens the chat's card (N6)"
+    },
+    "apps/web/src/components/preview/RightPanelResizeHandle.tsx": {
+      "upstreamBlob": "616adf12a29e5191eb7fc227a34757b14c9a90f3",
+      "why": "the right panel's edge is 8 px to grab, not 4 (every section of the Chat view is resizable: the user asked)"
     }
   },
   "patches": {

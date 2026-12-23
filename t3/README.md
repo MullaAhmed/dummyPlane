@@ -102,6 +102,10 @@ repository:
   engine-made worktree).
 - T3's terminal drawer is replaced (`ChatTerminalDrawers.tsx` override): its toggle opens dummyPlane's own terminal
   dock under the page.
+- The columns of the client are the person's to resize, and stay so. The page's storage is a new origin at every start, so the app
+  keeps the widths of T3's columns (`src/chat/client/layout.ts`): the page says each it saves, and opens with them in
+  its address (`#dp-layout=`), written into its storage before T3 reads it (`t3/columns.ts`). A drag that began in the page and is let go over the app,
+  outside the frame, is ended by the page when the app says where it saw the release (`t3/pressRelease.ts`).
 
 ## On an update: `node t3/update.mjs [<version>]`
 

@@ -4,6 +4,7 @@ import { answerClientGate } from "@/engine/clientGate";
 import { connected } from "@/engine/sessions";
 import { chatClientOpen } from "@/ipc/chatClient";
 import { useMessages } from "@/i18n";
+import { splitStore, useSplitDragging } from "@/lib/split";
 import { useLaneOccupied } from "@/shell/lane";
 import { FLOAT_INSET, LANE_TOP, workArea } from "@/shell/layout";
 import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
@@ -14,6 +15,7 @@ import { chatMessages } from "../messages";
 import { ChatDock } from "../terminal/ChatDock";
 import { useDock } from "../terminal/dock";
 import { connectClient, pathOfThread, tellClient } from "./bridge";
+import { layoutHash, widthsOf } from "./layout";
 
 /** The page of the client and the engine's environment id, once known; "off" when no client was built. */
 interface ClientState {
@@ -56,6 +58,9 @@ export function openChatClient(): Promise<void> {
 export function pageOf(url: string, environmentId: string, threadId: string | undefined): string {
   const page = new URL(url);
   if (threadId) page.pathname = `/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`;
+  // The widths the person gave T3's columns, for the page to write into its storage before T3 reads it (`./layout.ts`).
+  const sizes = splitStore.getState().sizes;
+  page.hash = layoutHash(widthsOf(sizes));
   return page.toString();
 }
 
@@ -71,6 +76,8 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   const name = useNodes((s) => (nodeId === null ? "" : (nodeNameOf(s.nodes[nodeId]) ?? "")));
   // The client's terminal drawer opens dummyPlane's own terminals here, under the page (`./bridge.ts`).
   const dock = useDock((s) => s.open);
+  // While one of the app's own edges (the terminals') is dragged, the page under the pointer does not take it.
+  const dragging = useSplitDragging();
   const place = workArea(useLaneOccupied());
   const t = useMessages(chatMessages).link;
   useEffect(() => void openChatClient(), []);
@@ -94,7 +101,7 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
       <section data-chat-view="" data-chat-client="" className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         <UnlessDamaged>
           {src ? (
-            <iframe ref={iframe} title="Chat" src={src} className="min-h-0 w-full flex-1 border-0" allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" />
+            <iframe ref={iframe} title="Chat" src={src} className={`min-h-0 w-full flex-1 border-0 ${dragging ? "pointer-events-none" : ""}`} allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" />
           ) : (
             <Busy text={error ?? t.connecting} />
           )}

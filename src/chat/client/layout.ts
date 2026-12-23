@@ -1,0 +1,66 @@
+/*
+ * The widths the person gave T3's own columns (its sidebar, its right panel, the file tree of its changes and of its
+ * files), kept by the app for the client. The client keeps them in its page's storage, and that page is a new origin
+ * at every start (`http://dp-<random>.localhost:<random port>`, `src-tauri/src/chat_client`): without this, every
+ * column went back to its default each time the app opened. So the page says each width it saves (`layout`), the app
+ * keeps it with its own sizes (`@/lib/split`), and the next page is opened with them in its address, `#dp-layout=…`,
+ * which the page writes into its storage before T3 reads it (`t3/columns.ts`).
+ */
+
+/** The storage keys of T3's columns, as T3 writes them (the page and the app agree on this list alone). */
+export const T3_WIDTH_KEYS = ["chat_thread_sidebar_width", "t3code:preview-panel-width", "t3code:diff-file-tree-width", "t3code.fileExplorerWidth"] as const;
+
+/** The right panel keeps a width for each thread (`t3code:preview-panel-width:<environment>:<thread>`). */
+const PANEL_OF_THREAD = /^t3code:preview-panel-width:[A-Za-z0-9:_.-]{1,200}$/;
+
+/** How many threads' panel widths the app keeps: the latest set. */
+export const PANEL_WIDTHS_KEPT = 30;
+
+/** The widths that make sense for a column: anything else is not kept and not written. */
+export const T3_WIDTH_MIN = 100;
+export const T3_WIDTH_MAX = 4000;
+
+/** The name of a column's width in the app's own sizes. */
+export const splitKeyOf = (key: string) => `t3:${key}`;
+
+export const isWidthKey = (key: unknown): key is string => typeof key === "string" && ((T3_WIDTH_KEYS as readonly string[]).includes(key) || PANEL_OF_THREAD.test(key));
+
+/** The widths of T3's columns in the app's sizes (`t3:<key>`): T3's keys and their numbers, in the order they were set. */
+export function widthsOf(sizes: Record<string, number>): Record<string, number> {
+  return Object.fromEntries(Object.entries(sizes).flatMap(([name, width]) => (name.startsWith("t3:") && isWidthKey(name.slice(3)) ? [[name.slice(3), width]] : [])));
+}
+
+/** The names, in the app's sizes, of the oldest thread panel widths beyond the ones kept. */
+export function panelWidthsToDrop(sizes: Record<string, number>): string[] {
+  const panels = Object.keys(sizes).filter((name) => name.startsWith("t3:") && PANEL_OF_THREAD.test(name.slice(3)));
+  return panels.slice(0, Math.max(0, panels.length - PANEL_WIDTHS_KEPT));
+}
+
+/** A width a page said or a storage holds (a number, or T3's text of one: "356"): whole pixels in range, or null. */
+export function readWidth(raw: unknown): number | null {
+  const n = typeof raw === "number" ? raw : typeof raw === "string" && /^\s*\d+(\.\d+)?\s*$/.test(raw) ? Number(raw) : Number.NaN;
+  return Number.isFinite(n) && n >= T3_WIDTH_MIN && n <= T3_WIDTH_MAX ? Math.round(n) : null;
+}
+
+const PREFIX = "#dp-layout=";
+
+/** The address fragment that carries `widths` to a page that opens: empty when there is none to carry. */
+export function layoutHash(widths: Record<string, unknown>): string {
+  const kept = Object.fromEntries(Object.entries(widths).flatMap(([key, raw]) => (isWidthKey(key) && readWidth(raw) !== null ? [[key, readWidth(raw)]] : [])));
+  return Object.keys(kept).length === 0 ? "" : PREFIX + encodeURIComponent(JSON.stringify(kept));
+}
+
+/** The widths an address fragment carries, only those a column of T3's may have. */
+export function layoutOf(hash: string): Record<string, number> {
+  if (!hash.startsWith(PREFIX)) return {};
+  try {
+    const parsed: unknown = JSON.parse(decodeURIComponent(hash.slice(PREFIX.length)));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).flatMap(([key, raw]) => (isWidthKey(key) && readWidth(raw) !== null ? [[key, readWidth(raw) as number]] : [])));
+  } catch {
+    return {};
+  }
+}
+
+/** Whether an address fragment is one of ours. */
+export const hasLayout = (hash: string) => hash.startsWith(PREFIX);
