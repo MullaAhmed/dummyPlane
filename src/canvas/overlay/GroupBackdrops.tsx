@@ -63,13 +63,16 @@ export function GroupBackdrops() {
 }
 
 /**
- * The part of the window that frost is laid on, in the scroll layer's pixels, as a key: the window grown by a quarter of
- * its size on each side, its edges on a grid of that quarter. A pan changes it only when the window crosses a line of
- * the grid, so the pane keeps its place and size over most of a pan, and is never drawn short of the window's edge.
+ * The part of the window that frost is laid on, in the scroll layer's pixels, as a key: the window grown by a step of
+ * the grid on each side (wider than the largest blur spreads: the Frost slider at 40 px gives the group a blur of 20, felt some 60 px away), its edges on that grid. A pan changes
+ * it only when the window crosses a line of the grid: a pane moved and resized then costs little, since no blur is
+ * drawn while the canvas moves (canvasMoving.ts).
  */
+const COVER_STEP = 96;
+
 function coverKey(s: { view: { scrollX: number; scrollY: number; zoom: number; width: number; height: number } }): string {
   const { scrollX, scrollY, zoom, width, height } = s.view;
-  const step = Math.max(64, Math.round(Math.max(width, height) / 4));
+  const step = COVER_STEP;
   const left = -scrollX * zoom;
   const top = -scrollY * zoom;
   return [Math.floor(left / step) - 1, Math.floor(top / step) - 1, Math.ceil((left + width) / step) + 1, Math.ceil((top + height) / step) + 1, step].join(",");

@@ -65,6 +65,7 @@ import { createSceneDerivation } from "./sceneDerive";
 import { createSceneSync, liveNodeIds, liveNodeRects } from "./sceneSync";
 import { messages, useMessages } from "@/i18n";
 import { canvasMessages } from "./messages";
+import { watchCanvasMoving } from "./canvasMoving";
 
 const reportSaveError = (error: unknown) => toastError(messages(canvasMessages).saveFailed, { error });
 /** The images' own, in its own toast: they are tried again at every change, and one toast says so for as long as they fail. */
@@ -152,6 +153,8 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
 
   // Ctrl+click on a node adds it to the selection, or takes it out. Before the double-click's, which two of them are not.
   useEffect(() => (api ? installCtrlSelect() : undefined), [api]);
+  // While it moves, the glass lays no blur (canvasMoving.ts, index.css).
+  useEffect(() => watchCanvasMoving(), []);
   // A click or a double-click on a terminal or the Fleet selects it, whatever tool is active (a drag still draws or pans).
   useEffect(() => (api ? installDoubleClickSelect() : undefined), [api]);
   // A press on a control of a node that is not the active one activates it and stays the control's.
