@@ -70,6 +70,13 @@ export const chatMessages = defineMessages({
     unchecked: "Read back from a saved conversation: nothing shows who wrote it, only its words.",
     all: "Show all",
     less: "Show less",
+    /** A long message folded to one line: what opens it, what folds it. */
+    open: "Open",
+    fold: "Fold",
+    /** The line dummyPlane's note after a turn it stopped shows, its words to the agent behind it. */
+    stopped: "dummyPlane stopped this turn",
+    /** A notice's full words: what opens them. */
+    more: "Show what it says",
   },
   agents: { label: "Sub-agents", running: "Working", done: "Done", failed: "Failed", untitled: "Sub-agent" },
   /** T3's client: what its search says of a chat whose card was closed (opening it brings the card back). */

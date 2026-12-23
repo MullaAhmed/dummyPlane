@@ -139,3 +139,14 @@ describe("what the engine says of an imported message", () => {
     expect(entry).not.toHaveProperty("by");
   });
 });
+
+describe("an agent's mark", () => {
+  it("is the same for the same name, its initial on one of the app's tints", async () => {
+    const { agentMark } = await import("./sender");
+    expect(agentMark("Scout")).toEqual(agentMark("Scout"));
+    expect(agentMark("Scout").initial).toBe("S");
+    expect(agentMark("  écho").initial).toBe("É");
+    expect(agentMark("[x]").initial).toBe("X");
+    expect(agentMark("Scout").tint).toMatch(/^#[0-9a-f]{6}$/);
+  });
+});

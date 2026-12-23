@@ -18,7 +18,7 @@ import { SentFiles } from "./FileChips";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown, LiveWords } from "./shown";
 import { underTurns } from "./TurnRow";
-import { SenderRow } from "./SenderRow";
+import { NoticeRow, SenderRow } from "./SenderRow";
 import { WorkRow } from "./WorkRow";
 
 type Of<K extends FeedRow["kind"]> = Extract<FeedRow, { kind: K }>;
@@ -131,8 +131,8 @@ function VisitRow({ text }: { text: string }) {
   );
 }
 
-/** What the person wrote, to the right, in a card; what the agent says is the page itself. */
-const MINE = "ml-auto max-w-[85%] min-w-0 rounded-lg border bg-dp-card px-3 py-2 text-(length:--text-ui) leading-5 break-words whitespace-pre-wrap select-text";
+/** What the person wrote, to the right, in a filled bubble, as T3 draws it; what the agent says is the page itself. */
+const MINE = "ml-auto w-fit max-w-[80%] min-w-0 rounded-2xl bg-dp-accent-soft px-3 py-2 text-(length:--text-ui) leading-5 break-words whitespace-pre-wrap select-text";
 
 /** What the agent says. While it writes, its words come to this row alone, the rest of the chat left as it is. */
 function ReplyRow({ entry }: { entry: Of<"message">["entry"] }) {
@@ -146,20 +146,21 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
   const { pending, files } = row.entry;
   const t = useMessages(chatMessages).back;
   const [asking, setAsking] = useState(false);
+  const stopped = useMessages(chatMessages).sender.stopped;
   const { sender, note, text } = useMemo(() => whoSent(row.entry), [row.entry]);
   const said = sender ? (
     <SenderRow sender={sender} />
   ) : (
-    // What was sent with the words stands above them, as in the field it was written in.
-    <div data-chat-user="" className={cn(MINE, "border-dp-line", pending ? "text-dp-text-2" : "text-dp-text")}>
-      {files && <SentFiles files={files} className={text ? "mb-2" : undefined} />}
-      {text}
+    <div data-chat-user="" className="flex min-w-0 flex-1 flex-col items-end gap-1">
+      {/* What was sent with the words stands above them, as in the field it was written in. */}
+      {files && <SentFiles files={files} className="justify-end" />}
+      {text && <div className={cn(MINE, files && "rounded-tr-md", pending ? "text-dp-text-2" : "text-dp-text")}>{text}</div>}
     </div>
   );
-  // dummyPlane's note goes before the message as its own notice, never inside the sender's words.
+  // dummyPlane's note goes before the message as its own line, written for the person, never inside the sender's words.
   const mine = note ? (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <SenderRow sender={{ from: "app", text: note }} />
+    <div className="flex min-w-0 flex-1 flex-col gap-3">
+      <NoticeRow text={note} short={stopped} />
       {said}
     </div>
   ) : (
@@ -225,7 +226,7 @@ function UnsentRow({ row, sendAgain, discard }: { row: Of<"message"> } & Pick<Ch
   const t = useMessages(chatMessages).unsent;
   return (
     <div data-chat-unsent="" className="flex min-w-0 flex-col">
-      <div data-chat-user="" className={cn(MINE, "border-dp-danger text-dp-text")}>
+      <div data-chat-user="" className={cn(MINE, "border border-dp-danger text-dp-text")}>
         {row.entry.files && <SentFiles files={row.entry.files} className={row.entry.text ? "mb-2" : undefined} />}
         {row.entry.text}
       </div>

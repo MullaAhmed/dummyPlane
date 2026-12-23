@@ -88,6 +88,19 @@ export function senderOf(message: Pick<ChatMessage, "text" | "by" | "origin">, h
   return whoSent(message, handed).sender;
 }
 
+/**
+ * An agent's mark beside its name, the same wherever its messages show: its initial on a tint of its own. The tints are
+ * the app's own, those of the CLIs' marks (`@/agents/catalog`): dummyPlane keeps no colour per agent, and nearly every
+ * agent runs on one CLI, so the tint is picked by the name. The initial and the name say who it is; the tint only helps.
+ */
+const TINTS = ["#e8603a", "#707de3", "#86a174", "#a57be0", "#77b7c0", "#5c86e0"] as const;
+export function agentMark(name: string): { initial: string; tint: string } {
+  let hash = 0;
+  for (const ch of name) hash = (Math.imul(hash, 31) + ch.codePointAt(0)!) | 0;
+  const initial = [...name.trim()].find((ch) => /[\p{L}\p{N}]/u.test(ch))?.toLocaleUpperCase() ?? "?";
+  return { initial, tint: TINTS[Math.abs(hash) % TINTS.length]! };
+}
+
 /** The rows made here, by the engine's: the same object at each call, so its row is not drawn again. */
 const tasks = new WeakMap<FeedRow, FeedRow>();
 

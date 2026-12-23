@@ -10,7 +10,7 @@
 //   opened with them (`#dp-layout=…`) and says each it saves (`layout`: `./columns.ts`).
 
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own reader (src/engine/together/sender.ts), or a stub.
-import { whoSent as readWho } from "dp:sender";
+import { agentMark, whoSent as readWho } from "dp:sender";
 import { appOrigins, parentOriginOf } from "./handshake";
 import { inFamilyOrder } from "./families";
 import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
@@ -28,10 +28,10 @@ type Handed = "line" | "note";
  * Who sent it and what it is, in the app's words (`label`: "Joker · reported: done", "From dummyPlane", "says it is from
  * Joker"). `claimed`: read back from a saved session, it opens as dummyPlane's lines do, and nothing marks it so.
  */
-type Sender = { from: "agent" | "app" | "claimed"; name?: string; label: string; text: string } | null;
+type Sender = { from: "agent" | "app" | "claimed"; name?: string; what: string; label: string; text: string } | null;
 /** As src/engine/together/sender.ts `Who`, labelled. */
 type Who = { sender: Sender; note: string | null; text: string };
-type Words = { message: string; task: string; report: string; status: Record<string, string>; app: string; claimed: string; claimedApp: string };
+type Words = { message: string; task: string; report: string; status: Record<string, string>; app: string; claimed: string; claimedApp: string; unchecked: string; stopped: string; more: string; open: string; fold: string };
 /** What the page reads of a message of T3's (`OrchestrationMessage`). */
 type Message = { id: string; text: string; createdBy?: string; creationSource?: string };
 
@@ -71,7 +71,7 @@ let parentOrigin: string | null = null;
 const agents = new Map<string, Agent>();
 const terminals = new Map<string, Terminal>();
 const listeners = new Set<() => void>();
-let words: Words = { message: "sent a message", task: "gave this task", report: "reported: {status}", status: {}, app: "From dummyPlane", claimed: "says it is from {name}", claimedApp: "says it is from dummyPlane" };
+let words: Words = { message: "sent a message", task: "gave this task", report: "reported: {status}", status: {}, app: "From dummyPlane", claimed: "says it is from {name}", claimedApp: "says it is from dummyPlane", unchecked: "", stopped: "dummyPlane stopped this turn", more: "Show what it says", open: "Open", fold: "Fold" };
 /** What dummyPlane handed of a message's words, by message id, as the app answered (`handedMessage`, src/chat/client/bridge.ts). */
 const marks = new Map<string, Handed | null>();
 /** Messages to ask the app about, sent together at the end of the render. */
@@ -169,10 +169,13 @@ if (window.parent !== window && allowed.length > 0) window.parent.postMessage({ 
 
 function labelled(read: Read): Sender {
   if (!read) return null;
-  if (read.from === "app") return { from: "app", label: words.app, text: read.text };
-  if (read.from === "claimed") return { from: "claimed", ...(read.name ? { name: read.name } : {}), label: read.name ? words.claimed.replace("{name}", read.name) : words.claimedApp, text: read.text };
+  if (read.from === "app") return { from: "app", what: words.app, label: words.app, text: read.text };
+  if (read.from === "claimed") {
+    const what = read.name ? words.claimed.replace("{name}", read.name) : words.claimedApp;
+    return { from: "claimed", what, label: what, text: read.text };
+  }
   const what = read.what === "report" ? words.report.replace("{status}", words.status[read.status] ?? read.status) : read.what === "task" ? words.task : words.message;
-  return { from: "agent", name: read.name, label: `${read.name} · ${what}`, text: read.text };
+  return { from: "agent", name: read.name, what, label: `${read.name} · ${what}`, text: read.text };
 }
 
 /** What the slots read (src/t3-overrides): the agents the app told of, and a way to ask for a chat's card. */
@@ -237,6 +240,10 @@ const bridge = {
     );
     return { ...read, sender: labelled(read.sender) };
   },
+  /** The app's words for the rows of senders (src/chat/messages.ts `sender`). */
+  words: () => words,
+  /** An agent's mark beside its name, as the app's own feed draws it (src/engine/together/sender.ts `agentMark`). */
+  mark: (name: string): { initial: string; tint: string } => (agentMark as (name: string) => { initial: string; tint: string })(name),
   /** The chat has a card on a canvas: its group is the card's, never changed from the client. */
   hasCard: (threadId: string) => agents.has(threadId),
   showOnCanvas: (threadId: string) => tell({ canvas: threadId }),
