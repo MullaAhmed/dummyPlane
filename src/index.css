@@ -736,6 +736,15 @@
   backdrop-filter: none;
 }
 
+/* The Chat view as T3's client (src/chat/client/ChatClientWorkspace.tsx), once its page has drawn: the page's opaque
+   ground covers the whole pane, so its blur shows nowhere, yet it was drawn again on every frame the page moved and
+   doubled the long frames of a scroll. Kept while the page loads and while the terminals' dock, which stands on the
+   pane, is open. */
+:root[data-palette] [data-chat-client][data-page-shown]:has(> iframe):not(:has(> [data-chat-dock])) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 /* A colour to pick stands off its ring by a gap, drawn in the pane's opaque reading: in the pane's own veil the ring would
    show through and fill it, and the chosen swatch would be a larger dot, not a ringed one. */
 :root[data-palette] :where([data-slot="toggle-group-item"][data-variant="swatch"], [data-custom-color]) {

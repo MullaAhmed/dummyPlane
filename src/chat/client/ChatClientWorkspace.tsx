@@ -80,6 +80,9 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   }, [page, src, threadId]);
   // The page and the app, tied: a later chat is shown by the client's router, not by a reload.
   const iframe = useRef<HTMLIFrameElement>(null);
+  // Once the page has drawn, its own opaque ground covers the pane: the pane's blur, unseen, is dropped then, as it would
+  // be drawn again on every frame the page moves (index.css, [data-page-shown]).
+  const [pageShown, setPageShown] = useState(false);
   useEffect(() => {
     if (!src || !iframe.current || !page || page === "off") return;
     return connectClient(iframe.current, src, page.environmentId);
@@ -91,10 +94,10 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   if (page === "off") return <ChatWorkspace nodeId={nodeId} />;
   return (
     <div className="absolute inset-0 z-20 flex" style={{ paddingTop: LANE_TOP, paddingBottom: FLOAT_INSET, paddingLeft: FLOAT_INSET, paddingRight: place.right }}>
-      <section data-chat-view="" data-chat-client="" className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+      <section data-chat-view="" data-chat-client="" data-page-shown={src && pageShown ? "" : undefined} className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         <UnlessDamaged>
           {src ? (
-            <iframe ref={iframe} title="Chat" src={src} className="min-h-0 w-full flex-1 border-0" allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" />
+            <iframe ref={iframe} title="Chat" src={src} className="min-h-0 w-full flex-1 border-0" allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" onLoad={() => setPageShown(true)} />
           ) : (
             <Busy text={error ?? t.connecting} />
           )}
