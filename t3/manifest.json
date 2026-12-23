@@ -4198,6 +4198,20 @@
           "  // dummyPlane runs on one PC: never its name.\n  if (input.canPickEnvironment || !input.canPickEnvironment) return false;"
         ]
       ]
+    },
+    "apps/web/src/state/entities.ts": {
+      "upstreamBlob": "12e84f1a8486cde0375960f57f4b9312036083ed",
+      "why": "the lists show the canvas's agents alone: a thread with no card (a closed sub-agent, a closed chat) is hidden as T3 hides a task under its parent (t3/listed.ts; the app tells which threads have a card over the bridge); nothing hidden while the page is not framed by the app",
+      "edits": [
+        [
+          "import { msg } from \"gt-react\";",
+          "import { msg } from \"gt-react\";\nimport { useSyncExternalStore } from \"react\";"
+        ],
+        [
+          "export function useDelegatedUnderParent(): ReadonlySet<string> {\n  return useAtomValue(environmentThreadShells.delegatedUnderParentAtom);\n}",
+          "type DpListed = { subscribeListed: (listener: () => void) => () => void; listed: () => unknown; hiddenFrom: (delegated: ReadonlySet<string>) => ReadonlySet<string> };\nconst dpBridge = () => (window as { __dpBridge?: DpListed }).__dpBridge;\nconst dpNever = () => () => {};\nexport function useDelegatedUnderParent(): ReadonlySet<string> {\n  const delegated = useAtomValue(environmentThreadShells.delegatedUnderParentAtom);\n  // dummyPlane: and every thread the canvas has no card for (t3/listed.ts).\n  useSyncExternalStore(dpBridge()?.subscribeListed ?? dpNever, () => dpBridge()?.listed() ?? null);\n  return dpBridge()?.hiddenFrom(delegated) ?? delegated;\n}"
+        ]
+      ]
     }
   }
 }

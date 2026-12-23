@@ -26,6 +26,7 @@ import { terminalOfImport } from "@/engine/terminalImports";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { chatViewStore, showOnCanvas } from "../chatViewStore";
+import { cardsOfChats } from "../list/canvasChats";
 import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 
@@ -137,7 +138,9 @@ export function agentsMessage() {
       },
     ];
   });
-  return { dp: "agents", agents: [...agents, ...aside], terminals } as const;
+  // What the client's list shows: the canvas's chats alone, read as the own list reads them (`../list/canvasChats.ts`).
+  const listed = Object.keys(cardsOfChats(nodes, isClosed, workspacesStore.getState().workspaces).cards);
+  return { dp: "agents", agents: [...agents, ...aside], terminals, listed } as const;
 }
 
 /** A chat in terminal view goes back to chat view from the client's slot, as from the own Chat view's banner. */
@@ -222,6 +225,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
   };
   const unsubscribe = [
     nodesStore.subscribe(sendAgents),
+    workspacesStore.subscribe((state, before) => state.workspaces !== before.workspaces && sendAgents()),
     agentActivityStore.subscribe(sendAgents),
     // Each sample changes its count; only a changed figure is told.
     agentRamStore.subscribe((state, before) => state.shown !== before.shown && sendAgents()),

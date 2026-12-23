@@ -6,7 +6,9 @@ import { chatClientOpen } from "@/ipc/chatClient";
 import { useMessages } from "@/i18n";
 import { useLaneOccupied } from "@/shell/lane";
 import { FLOAT_INSET, LANE_TOP, workArea } from "@/shell/layout";
+import { loadScene } from "@/canvas/sceneCache";
 import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
+import { isCanvas, useWorkspaces } from "@/store/workspaces";
 import { Busy } from "../Busy";
 import { ChatWorkspace } from "../ChatWorkspace";
 import { UnlessDamaged } from "../Damaged";
@@ -73,6 +75,11 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   const place = workArea(useLaneOccupied());
   const t = useMessages(chatMessages).link;
   useEffect(() => void openChatClient(), []);
+  // The client lists the cards of every canvas of the project, as the own list does: those not opened yet are read too.
+  const workspaces = useWorkspaces((s) => s.workspaces);
+  useEffect(() => {
+    for (const workspace of workspaces.filter(isCanvas)) loadScene(workspace.id).catch((error: unknown) => console.warn("a canvas could not be read", error));
+  }, [workspaces]);
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     if (src === null && page && page !== "off") setSrc(pageOf(page.url, page.environmentId, threadId));
