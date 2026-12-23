@@ -53,9 +53,9 @@ export interface NodesState {
    * brings it back. The scene's next save purges its row; a late change (its start, an agent's report) would write it back.
    */
   close: (id: string) => void;
-  /** Whether `close` took the node off the canvas, and no `persist` brought it back: its record is only an undo's. */
+  /** Whether `close` took the node off the canvas, and no `persist` brought it back: its record is only an undo's. A new function each time that changes, so a subscription is told. */
   isClosed: (id: string) => boolean;
-  /** Calls `listener` with each node `close` takes off a canvas; the record stays, so a subscription does not tell. Returns the stop. */
+  /** Calls `listener` with each node `close` takes off a canvas (the record stays; a subscription sees `isClosed` change). Returns the stop. */
   onClose: (listener: (id: string) => void) => () => void;
   /** Drops the nodes of a deleted workspace and returns their ids. */
   forgetWorkspace: (workspaceId: string) => string[];
@@ -88,9 +88,13 @@ export function createNodesStore() {
       save();
     };
 
+    // A node closed or brought back changes what `isClosed` answers: a new one is set, so that what reads it (the Chat
+    // view's list, the client's, `@/chat/list/canvasChats`) is told at once, as the canvas is.
+    const toldClosed = () => set({ isClosed: (id) => closed.has(id) });
     const saveNow = (id: string) => {
-      closed.delete(id);
+      const was = closed.delete(id);
       pendingSaves.get(id)?.cancel();
+      if (was) toldClosed();
     };
 
     return {
@@ -130,6 +134,7 @@ export function createNodesStore() {
         closed.add(id);
         pendingSaves.get(id)?.cancel();
         forgetSaving(`node:${id}`);
+        toldClosed();
         closeListeners.forEach((listener) => listener(id));
       },
 
