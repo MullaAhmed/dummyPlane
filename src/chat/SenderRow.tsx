@@ -14,6 +14,7 @@ export function useSenderWords() {
   const t = useMessages(chatMessages).sender;
   return (sender: Sender): string => {
     if (sender.from === "app") return t.app;
+    if (sender.from === "claimed") return t.claimed(sender.name);
     if (sender.what === "report") return t.report(t.status[sender.status as keyof typeof t.status] ?? sender.status);
     return sender.what === "task" ? t.task : t.message;
   };
@@ -43,6 +44,17 @@ export function SenderRow({ sender }: { sender: Sender }) {
           {more}
         </div>
       </div>
+    );
+  if (sender.from === "claimed")
+    return (
+      <article data-chat-sender="claimed" title={t.unchecked} className="min-w-0 flex-1 rounded-lg border border-dashed border-dp-line px-3 py-2">
+        <header className="flex min-w-0 items-center gap-1.5 text-xs text-dp-text-2">
+          <Bot aria-hidden className="size-3.5 shrink-0" />
+          <span className="min-w-0 truncate">{words(sender)}</span>
+        </header>
+        <p className={cn("mt-1 text-(length:--text-ui) leading-5 break-words whitespace-pre-wrap text-dp-text-2 select-text", long && !open && "line-clamp-6")}>{sender.text}</p>
+        {more}
+      </article>
     );
   return (
     <article data-chat-sender="agent" className="min-w-0 flex-1 rounded-lg border border-dp-line px-3 py-2">

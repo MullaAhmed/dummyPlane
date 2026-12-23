@@ -110,7 +110,8 @@ export function ChatComposer(props: Props) {
           {t.denies}
         </p>
       )}
-      <div className="flex min-w-0 items-center gap-1.5 px-1.5 pb-1.5">
+      {/* On two lines in a narrow card rather than past its edge. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-1.5 pb-1.5">
         <input
           ref={picker}
           type="file"

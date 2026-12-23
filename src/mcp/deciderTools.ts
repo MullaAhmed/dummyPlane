@@ -8,7 +8,8 @@ import { optionWords } from "@/agents/parentControl";
 import { answerQuestion, askedQuestion, noticeRefusal } from "@/autonomy/dispatch";
 import { autonomyMessages } from "@/autonomy/messages";
 import { messages } from "@/i18n";
-import { ptySendText, type AgentId } from "@/ipc/pty";
+import { type AgentId } from "@/ipc/pty";
+import { ptySendLine } from "@/agents/appLine";
 import type { McpCall } from "@/ipc/mcp";
 import { oneLine, sameName } from "@/mission/mission";
 import { notesTool, notesToolSpec } from "@/notes/agentTool";
@@ -97,7 +98,7 @@ async function replyAgent(callerId: string, args: Record<string, unknown>): Prom
   answerQuestion(agent.nodeId);
   const reply = `[dummyPlane] ${t().reply(text)}`;
   if (isEngineNode(agent.nodeId)) await chatLine(agent.nodeId, reply, lineIds());
-  else await ptySendText(agent.nodeId, reply);
+  else await ptySendLine(agent.nodeId, reply);
   pulseWire(callerId, agent.nodeId);
   const line = messages(autonomyMessages).replied(nodeNameOf(nodesStore.getState().nodes[callerId]) || "Decider", agent.name, text);
   logInfo(`autonomy: ${changeDid(line)}: ${line.what}`);

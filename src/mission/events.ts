@@ -4,7 +4,7 @@ import { isLaunching } from "@/agents/spawnFamily";
 import { spawnedBy } from "@/agents/spawnTree";
 import { talk } from "@/agents/talkWires";
 import { messages } from "@/i18n";
-import { ptySendText } from "@/ipc/pty";
+import { ptySendLine } from "@/agents/appLine";
 import { chatAtRest } from "@/engine/chatSession";
 import { chatLine, lineIds, type LineIds, type LineOutcome } from "@/engine/together/lines";
 import { isEngineNode } from "@/engine/nodes";
@@ -110,7 +110,7 @@ function flush(fleetId: string) {
     }
     const line = entry.command ? entry.line : `[dummyPlane] ${entry.line}`;
     // A chat takes its lines one after another, each under ids kept for a next try.
-    void (chat ? chatLine(fleetId, line, (entry.ids ??= lineIds())) : ptySendText(fleetId, line)).then(
+    void (chat ? chatLine(fleetId, line, (entry.ids ??= lineIds())) : ptySendLine(fleetId, line)).then(
       (outcome) => entry.typed?.(outcome ?? undefined),
       () => {
         // Not typed (its session ended meanwhile): back in line, where it stood, for its next start.

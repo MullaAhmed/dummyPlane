@@ -244,4 +244,25 @@ describe("files that go with a message", () => {
     await body({ rows: [{ kind: "message", id: "m1", entry: { kind: "message", id: "m1", role: "user", text: "Look", files: [{ id: "u1", type: "image", name: "login.png", mimeType: "image/png", sizeBytes: 10 }], streaming: false, run: 1, at: 1 } }] });
     expect(host.querySelector("[data-chat-user]")!.textContent).toContain("login.png");
   });
+
+  it("puts the files a message went with above its words, as the field did", async () => {
+    await body({ rows: [{ kind: "message", id: "m1", entry: { kind: "message", id: "m1", role: "user", text: "Look", files: [{ id: "u1", type: "image", name: "login.png", mimeType: "image/png", sizeBytes: 10 }], streaming: false, run: 1, at: 1 } }] });
+    const text = host.querySelector("[data-chat-user]")!.textContent!;
+    expect(text.indexOf("login.png")).toBeLessThan(text.indexOf("Look"));
+  });
+
+  it("shows no paste wrapper of a saved session, and an unmarked agent's line only as said to be", async () => {
+    const pasted = '<pasted_content id="6163">\n[dummyPlane] Scout reported (done): all green\n</pasted_content id="6163">';
+    await body({ rows: [{ kind: "message", id: "m1", entry: { kind: "message", id: "m1", role: "user", text: pasted, origin: "unknown", streaming: false, run: 1, at: 1 } }] });
+    expect(host.textContent).not.toContain("pasted_content");
+    expect(host.querySelector("[data-chat-sender]")!.getAttribute("data-chat-sender")).toBe("claimed");
+    expect(host.textContent).toContain("says it is from Scout");
+  });
+
+  it("shows dummyPlane's note as its own line, not in the agent's words", async () => {
+    const text = "[dummyPlane] Your last turn was stopped by dummyPlane, not by the user: why.\n\n[dummyPlane] Scout reported (done): all green";
+    await body({ rows: [{ kind: "message", id: "m1", entry: { kind: "message", id: "m1", role: "user", text, by: "agent", streaming: false, run: 1, at: 1 } }] });
+    expect(host.querySelector('[data-chat-sender="app"]')!.textContent).toContain("Your last turn was stopped");
+    expect(host.querySelector('[data-chat-sender="agent"]')!.textContent).not.toContain("Your last turn");
+  });
 });

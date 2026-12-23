@@ -27,6 +27,12 @@ export interface ChatMessage {
   /** Sent by an agent, or by dummyPlane, as the engine keeps it (`creationSource`): not the person's (`./together/sender.ts` says whose). */
   by?: "agent";
   /**
+   * The engine does not know who wrote it: a message of a conversation it imported from a saved session
+   * (`creationSource` "server"), where the CLI's transcript kept no word of it. `./together/sender.ts` asks what
+   * dummyPlane handed (`./together/handed.ts`) before it calls it anyone's.
+   */
+  origin?: "unknown";
+  /**
    * Handed to the agent at work by its hook (`./together/mailbox.ts`): not a message of the engine's, which never
    * echoes it, so it is kept here as it is, where it was read.
    */
@@ -285,6 +291,8 @@ function filesOf(value: unknown): SentFile[] {
  * what the person writes.
  */
 const sentByAgent = (payload: Rec) => payload.creationSource === "mcp" || payload.createdBy === "agent";
+/** Imported from a saved session (t3 0.1.16: `createdBy` "system", `creationSource` "server"): whose it is, nobody told the engine. */
+const unknownOrigin = (payload: Rec) => payload.creationSource === "server" || payload.createdBy === "system";
 
 /** A message as the engine tells it, at the place it gave it, if any. */
 function messageOf(state: ChatState, payload: Rec): ChatMessage | null {
@@ -293,7 +301,7 @@ function messageOf(state: ChatState, payload: Rec): ChatMessage | null {
   if (!id || !role) return null;
   const place = state.places[id];
   const files = filesOf(payload.attachments);
-  return { kind: "message", id, role, text: str(payload.text) ?? "", ...(role === "user" && sentByAgent(payload) ? { by: "agent" as const } : {}), ...(files.length > 0 ? { files } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
+  return { kind: "message", id, role, text: str(payload.text) ?? "", ...(role === "user" && sentByAgent(payload) ? { by: "agent" as const } : role === "user" && unknownOrigin(payload) ? { origin: "unknown" as const } : {}), ...(files.length > 0 ? { files } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
 }
 
 function withMessage(state: ChatState, payload: Rec): ChatState {

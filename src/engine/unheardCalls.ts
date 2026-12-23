@@ -12,6 +12,7 @@
 // as its turn comes: a second command behind a slow one reads "running" and has not begun. Its clock starts when the one
 // before it ends (`waitsItsTurn`); that one, if it runs unheard, is stopped by its own.
 
+import { markHanded } from "./together/handed";
 import { messages } from "@/i18n";
 import { engineMissedCalls } from "@/ipc/engine";
 import { chatStore } from "./chatStore";
@@ -96,7 +97,11 @@ export const owedNote = (nodeId: string): string | null => (owed.has(nodeId) ? m
 /** `text` for `nodeId`, whoever it is from, after the note it is owed. Every road to a chat goes through it. */
 export function withOwedNote(nodeId: string, text: string): string {
   const note = owedNote(nodeId);
-  return note === null ? text : `${note}\n\n${text}`;
+  if (note === null) return text;
+  const said = `${note}\n\n${text}`;
+  // The note is dummyPlane's, whoever wrote what follows: marked so, so that it is never shown as their words (`./together/sender.ts`).
+  markHanded(said, "note");
+  return said;
 }
 export const noteTold = (nodeId: string) => void owed.delete(nodeId);
 

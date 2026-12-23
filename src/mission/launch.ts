@@ -19,7 +19,8 @@ import { messages } from "@/i18n";
 import { cutWhole } from "@/lib/cut";
 import { missionAddAgent, missionCleanup, missionDiscard, missionMerge, missionPrepare, missionProbe, missionRemoveAgent, type Cleanup, type Probe, type Worktree } from "@/ipc/mission";
 import { readExtensionChoice, type ExtensionChoice } from "@/ipc/claudeExtensions";
-import { ptySendText, ptyWrite, type AgentId, type Permission } from "@/ipc/pty";
+import { ptyWrite, type AgentId, type Permission } from "@/ipc/pty";
+import { ptySendLine } from "@/agents/appLine";
 import { openChat, stopChat } from "@/engine/chatSession";
 import { resumeQueue } from "@/engine/chatCommands";
 import { chatLine, lineIds } from "@/engine/together/lines";
@@ -433,7 +434,7 @@ export async function assign(fleetId: string, member: Member, text: string, rest
       notify(runner, t().lines.notReady(member.name));
       return;
     }
-    await ptySendText(id, text);
+    await ptySendLine(id, text);
     talk(runner, id);
     updateMember(fleetId, id, { sentAt: Date.now(), brief: undefined });
     if (late) notify(runner, t().lines.sentLate(member.name));
@@ -1232,7 +1233,7 @@ export async function reassignTask(fleetId: string, fromNodeId: string, target: 
   // One taken over is at its shell at most, being stopped: a line would run there as a command.
   if (!isChat(from.nodeId) && !inPlace && isRunning(from.nodeId)) {
     const runner = missionRunner(fleetId);
-    void ptySendText(from.nodeId, t().lines.handedAway(from.task, to.name)).then(
+    void ptySendLine(from.nodeId, t().lines.handedAway(from.task, to.name)).then(
       () => talk(runner, from.nodeId),
       () => undefined,
     );

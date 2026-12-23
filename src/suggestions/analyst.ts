@@ -19,7 +19,8 @@ import { arrive } from "@/canvas/arrive";
 import { canvasStore } from "@/canvas/canvasStore";
 import { confirmAction } from "@/components/confirm";
 import { messages } from "@/i18n";
-import { ptySendText, ptyWrite, type AgentId } from "@/ipc/pty";
+import { ptyWrite, type AgentId } from "@/ipc/pty";
+import { ptySendLine } from "@/agents/appLine";
 import { toastError } from "@/lib/errorToast";
 import { suggestMessages } from "@/mcp/suggestMessages";
 import { whenReady } from "@/mission/ready";
@@ -101,7 +102,7 @@ async function deliverBrief(nodeId: string, agent: AgentId, text: string) {
       toastError(t.notReady, { next: t.notReadyNext });
       return;
     }
-    await ptySendText(nodeId, text);
+    await ptySendLine(nodeId, text);
   } catch (error) {
     toastError(t.notReady, { error, next: t.notReadyNext });
   }

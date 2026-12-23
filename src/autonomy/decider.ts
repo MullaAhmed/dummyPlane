@@ -19,7 +19,8 @@ import { withDeciderWires } from "@/agents/wires";
 import { canvasStore } from "@/canvas/canvasStore";
 import { keptActive } from "@/canvas/keptActive";
 import { messages } from "@/i18n";
-import { ptySendText, ptyWrite } from "@/ipc/pty";
+import { ptyWrite } from "@/ipc/pty";
+import { ptySendLine } from "@/agents/appLine";
 import { deciderMessages } from "@/mcp/deciderMessages";
 import { TYPING_PAUSE_MS } from "@/mission/events";
 import { claudeUp, whenReady } from "@/mission/ready";
@@ -273,7 +274,7 @@ function takesLines(id: string): boolean {
 async function brief(id: string) {
   const text = messages(deciderMessages).brief(DECIDER_MODEL.label);
   if (isDeciderChat(id)) await sendChatLine(id, text, { by: "agent" });
-  else await ptySendText(id, text);
+  else await ptySendLine(id, text);
 }
 
 /** Waits for the Decider's prompt, as a sub-agent's delivery does (`@/agents/spawn`); a question only the user answers holds it meanwhile. */
@@ -426,7 +427,7 @@ async function deliver(workspaceId: string) {
   for (const entry of live) {
     const line = `[dummyPlane] ${entry.line}`;
     // A chat queues what comes while it works, as Claude does.
-    const sent = chat ? sendChatLine(id, line, { by: "agent" }) : ptySendText(id, line);
+    const sent = chat ? sendChatLine(id, line, { by: "agent" }) : ptySendLine(id, line);
     void sent.catch((error: unknown) => console.warn("line to the Decider not typed", error));
     // The wait goes to the Decider along its wire to the agent.
     pulseWire(entry.agentId, id);
