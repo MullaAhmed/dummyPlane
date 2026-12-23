@@ -92,7 +92,7 @@ export const engineMessages = defineMessages({
     },
   },
   /** A step of a chat ran that dummyPlane's delete question was never asked about (`unheardCalls`). */
-  unasked: "A command ran here without dummyPlane being asked first, so the turn was stopped. Something keeps dummyPlane's delete question from being asked: look at the agent's settings in this project before going on.",
+  unasked: "dummyPlane stopped this turn: a tool call began and its safety check was not asked about it. Look at the last step above; if it is harmless, send a message to go on. If it keeps happening, a setting of this project may be turning the check off.",
   /** Told at once to the agent that opened the stopped chat: what it hands that chat now waits. */
   unaskedParent: (name: string) =>
     `${name}'s turn was stopped by dummyPlane: a tool call of it began without dummyPlane's safety hook being asked about it. Your messages to ${name} are held, not delivered, until the user lets it go on.`,

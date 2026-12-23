@@ -4,8 +4,8 @@
 //!
 //! A call of a tool the session does not have ("Pony Bash", a name the model made up) never ran, and no hook is asked
 //! about it: Claude answers it "No such tool available", in its transcript alone (the engine leaves the answer out of
-//! the step, t3 0.1.16). The transcripts the chats' hooks named are read for that exact answer before a call is said
-//! to be missed.
+//! the step, t3 0.1.16). The transcripts the chats' hooks named are read for that answer before a call is said to be
+//! missed.
 
 use std::collections::{HashSet, VecDeque};
 use std::fs::File;
@@ -107,17 +107,37 @@ pub fn missed(steps: &[Step]) -> Missed {
 
 /// Claude's whole answer to `step` in transcript `file` is that its tool does not exist: the call never ran.
 fn no_such_tool(file: &Path, step: &Step) -> bool {
-    let Some(tail) = tail_of(file) else {
+    tail_of(file).is_some_and(|tail| {
+        tail.lines()
+            .filter(|line| line.contains(&step.call))
+            .any(|line| says_no_such_tool(line, step))
+    })
+}
+
+/// Whether one transcript line is that answer. Claude writes it bare, or with its reason after the tool's name ("X. X is
+/// still listed for this conversation, but nothing in this session provides it", 2.1.357). The reason's words change
+/// between versions; the call, the error mark and the start of the answer do not, and a tool that ran never starts so.
+fn says_no_such_tool(line: &str, step: &Step) -> bool {
+    let Ok(line) = serde_json::from_str::<serde_json::Value>(line) else {
         return false;
     };
-    let id = format!("\"tool_use_id\":\"{}\"", step.call);
-    let answer = format!(
-        "\"content\":\"<tool_use_error>Error: No such tool available: {}</tool_use_error>\"",
-        step.tool
-    );
-    tail.lines()
-        .filter(|line| line.contains(&id))
-        .any(|line| line.contains(&answer) && line.contains("\"is_error\":true"))
+    let Some(blocks) = line["message"]["content"].as_array() else {
+        return false;
+    };
+    line["type"] == "user"
+        && blocks.iter().any(|block| {
+            block["type"] == "tool_result"
+                && block["tool_use_id"] == step.call.as_str()
+                && block["is_error"] == true
+                && block["content"]
+                    .as_str()
+                    .and_then(|said| {
+                        said.strip_prefix("<tool_use_error>Error: No such tool available: ")?
+                            .strip_suffix("</tool_use_error>")?
+                            .strip_prefix(step.tool.as_str())
+                    })
+                    .is_some_and(|reason| reason.is_empty() || reason.starts_with(". "))
+        })
 }
 
 fn tail_of(file: &Path) -> Option<String> {
@@ -177,6 +197,38 @@ mod tests {
         format!(
             "{{\"type\":\"user\",\"message\":{{\"role\":\"user\",\"content\":[{{\"type\":\"tool_result\",\"content\":\"<tool_use_error>Error: No such tool available: {tool}</tool_use_error>\",\"is_error\":true,\"tool_use_id\":\"{call}\"}}]}}}}\n"
         )
+    }
+
+    /// The line that stopped a turn by mistake, as Claude 2.1.357 wrote it.
+    const GONE: &str = r#"{"parentUuid":"d9080a79-b026-47ee-b269-93067ac01a19","isSidechain":false,"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"<tool_use_error>Error: No such tool available: PowerShell. PowerShell is still listed for this conversation, but nothing in this session provides it right now (its source was removed or disconnected, or this version no longer has it), so it cannot run. Continue without it.</tool_use_error>","is_error":true,"tool_use_id":"toolu_01XLvAHvtQe83cPot7kNTFVu"}]},"toolUseResult":"Error: No such tool available: PowerShell.","toolCallEnded":"target_unavailable","version":"2.1.357"}"#;
+
+    #[test]
+    fn a_missing_tool_is_known_whatever_reason_claude_adds() {
+        let call = "toolu_01XLvAHvtQe83cPot7kNTFVu";
+        assert!(says_no_such_tool(GONE, &step(call, "PowerShell")));
+        for reason in [
+            "",
+            ". Bash is disabled for this session, in subagents as well as here.",
+            ". Tool names are case-sensitive: call Bash instead.",
+        ] {
+            let line = answer("toolu_x", &format!("Bash{reason}"));
+            assert!(
+                says_no_such_tool(&line, &step("toolu_x", "Bash")),
+                "{reason}"
+            );
+        }
+        // Another call, another tool, a longer name, and a call that did not fail are no sign.
+        assert!(!says_no_such_tool(GONE, &step("toolu_other", "PowerShell")));
+        assert!(!says_no_such_tool(GONE, &step(call, "Bash")));
+        assert!(!says_no_such_tool(GONE, &step(call, "Power")));
+        let well = GONE.replace("\"is_error\":true", "\"is_error\":false");
+        assert!(!says_no_such_tool(&well, &step(call, "PowerShell")));
+        // Nor is a command that ran and printed those words, whatever stands beside them.
+        let printed = GONE.replace(
+            "<tool_use_error>Error",
+            "Exit code 1\\n<tool_use_error>Error",
+        );
+        assert!(!says_no_such_tool(&printed, &step(call, "PowerShell")));
     }
 
     #[test]
