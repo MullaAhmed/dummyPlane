@@ -49,6 +49,24 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
 - Positions are snapped to whole device pixels before placing (at 175 % a node fell on half a pixel).
 - In the full Chat view the active tab is always live.
 - A view nobody looks at and no agent works in is hidden.
+- While the guard proxy is down the view is put away and a plain status says it is starting again; a PC whose proxy is
+  a PAC script gets a band line saying the browser cannot follow it.
+
+## In the Chat view's T3 client
+- T3's own desktop path cannot be borrowed: `isElectron` is `window.desktopBridge !== undefined` (about 300 places
+  switch on it) and its page is an Electron `<webview>`. So one override, `PreviewPanel.tsx` (src/t3-overrides): while
+  the app says native is on (`{ dp: "browser", native }`), T3's right panel keeps its place, width, resize edge and close
+  button and holds an empty slot, 8 px right of the edge so the edge stays above the view.
+- The page says where the slot is, whether it is shown and whether T3's menus, dialogs and backdrops, tooltips, the
+  command menu or toasts lie over it (`t3/panelSlot.ts`, one message per change). The app takes it as a wish and checks
+  it (`src/chat/client/framedBrowserStore.ts`): from the frame's window and origin alone, for the thread the frame shows,
+  the rectangle clipped to the frame, at most 120 a second (past that, nothing shows for a second). The app lays its own
+  browser (tabs, address bar, native view) over it (`FramedBrowser.tsx`); covered, the picture shows.
+- No road opens the engine's tab while native is on: the gate refuses every `preview.*` from the page but close, and opens
+  a `preview.open`'s address in the chat's own tab (`src/engine/browser/nativeRoutes.ts`); a chat's engine tabs left from
+  before the switch are closed and their addresses opened in ours, once per chat. Agents' `preview_*` tools are refused
+  (`engine_tools.rs`) and the chat is told the `browser_*` names.
+- Known gap: a T3 pop-up opening over a live view can show under it for a frame or two, until the page's message arrives.
 
 ## Guard proxy (`proxy.rs`)
 ```rust
