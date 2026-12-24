@@ -2,7 +2,7 @@ import { createStore, useStore } from "zustand";
 import { messages } from "@/i18n";
 import { getSetting, setSetting } from "@/ipc/db";
 import { toastError } from "@/lib/errorToast";
-import { watchSelectCopy } from "@/lib/selectCopy";
+import { copySelection, watchSelectCopy } from "@/lib/selectCopy";
 import { appMessages } from "./messages";
 
 const KEY = "ui.copyOnSelect";
@@ -43,10 +43,11 @@ export const copyMessage = () => ({ dp: "copySelect", on: copiesOnSelect(), word
 
 /** For the app's life: selections made with the mouse in a chat are copied (terminals: `@/nodes/terminal/selectCopy`). */
 export function installSelectCopy(win: Window = window): () => void {
-  return watchSelectCopy(win, {
-    enabled: copiesOnSelect,
-    inScope: (element) => element.closest(COPY_SCOPE) !== null,
-    write: writeClipboard,
-    word: () => messages(appMessages).copied,
-  });
+  return watchSelectCopy(win, { ...APP_HOST, inScope: (element) => element.closest(COPY_SCOPE) !== null });
 }
+
+/** The app's clipboard, switch and word, for a selection made for the person's press (`copySelection`). */
+export const APP_HOST = { enabled: copiesOnSelect, write: writeClipboard, word: () => messages(appMessages).copied };
+
+/** Copies the selection made for the person's own press at (x, y): a chat card not active yet (`@/canvas/selectInCard`). */
+export const copyAppSelection = (x: number, y: number, win: Window = window) => copySelection(win, APP_HOST, x, y);

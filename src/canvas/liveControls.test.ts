@@ -5,7 +5,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { readSource } from "@/theme/cssBlocks";
 import { activeTerminalStore } from "./activeTerminal";
 import { canvasStore } from "./canvasStore";
-import { activatedByPress, CONVERSATION, conversationAt, installLiveControls, LIVE_CONTROL, liveControlAt } from "./liveControls";
+import { activatedByPress, installLiveControls, LIVE_CONTROL, liveControlAt } from "./liveControls";
 import { createNodeElement } from "./nodeElement";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -271,25 +271,5 @@ describe("the stylesheet's part", () => {
     expect(match).not.toBeNull();
     const listed = (match![1] ?? "").split(",").map((s) => s.trim());
     expect(listed).toEqual(LIVE_CONTROL.split(",").map((s) => s.trim()));
-  });
-});
-
-describe("a chat's conversation on a node not active yet", () => {
-  beforeEach(() => {
-    document.body.innerHTML = '<div class="excalidraw"><div data-node-id="c1"><div data-chat=""><div role="log"><p id="words">Some words</p><button id="more">Show</button></div></div></div></div>';
-  });
-
-  it("takes a press on its words, for selecting them, and names its node", () => {
-    expect(conversationAt(document.getElementById("words"))).toEqual({ nodeId: "c1", control: document.querySelector('[role="log"]') });
-  });
-
-  it("leaves a press on a control in it, and anything outside a chat, to what handles them now", () => {
-    expect(conversationAt(document.getElementById("more"))).toBeNull();
-    document.body.innerHTML = '<div class="excalidraw"><div data-node-id="t1"><div role="log"><p id="words">A terminal</p></div></div></div>';
-    expect(conversationAt(document.getElementById("words"))).toBeNull();
-  });
-
-  it("lets the pointer through to it, with the selection tool, in theme/excalidraw.css", () => {
-    expect(readSource("theme/excalidraw.css").replace(/\s+/g, " ")).toContain(`[data-live-controls] .excalidraw__embeddable-container ${CONVERSATION} { pointer-events: auto; }`);
   });
 });

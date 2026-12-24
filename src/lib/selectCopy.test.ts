@@ -31,7 +31,7 @@ beforeEach(() => {
     <div data-chat>
       <div role="log">
         <p id="a">Hello there, general.</p>
-        <pre id="code"><span class="select-none" aria-hidden="true">1</span>const x = 1;<button>Copy</button></pre>
+        <pre id="code"><span class="select-none" aria-hidden="true">1</span>const x = 1;<button data-slot="button" aria-label="Copy code"><svg></svg></button></pre>
         <p id="blank">   </p>
       </div>
       <textarea id="field">draft words</textarea>
@@ -177,5 +177,39 @@ describe("selectionText", () => {
   it("is empty for no selection", () => {
     document.getSelection()!.removeAllRanges();
     expect(selectionText(document.getSelection()!)).toBe("");
+  });
+});
+
+describe("what of a selection is its text", () => {
+  const textOf = (html: string) => {
+    document.body.innerHTML = `<div id="cut">${html}</div>`;
+    const range = document.createRange();
+    range.selectNodeContents(document.getElementById("cut")!);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(range);
+    return selectionText(document.getSelection()!);
+  };
+
+  it("keeps the words drawn as plain buttons: a link, a file name, a step's line", () => {
+    expect(textOf('See <button type="button" class="underline">the guide</button> and open <button type="button">src/app.ts</button> now.')).toBe("See the guide and open src/app.ts now.");
+  });
+
+  it("leaves out controls: the interface's buttons, icons, labelled icon buttons, hidden marks", () => {
+    expect(textOf('Done<button data-slot="button">Send again</button><button aria-label="Copy code"><svg></svg></button><span aria-hidden="true">•</span>.')).toBe("Done.");
+  });
+
+  it("keeps unselectable words, and leaves out only a gutter of line numbers or diff marks", () => {
+    expect(textOf('<span class="select-none">Note:</span> kept <span class="select-none">12</span><span class="select-none">+</span>line')).toBe("Note: kept line");
+  });
+});
+
+describe("what of a selection is its text, in the Chat view's client", () => {
+  it("copies a file chip as T3's own copy writes it, and a labelled button that shows words", () => {
+    document.body.innerHTML = '<p id="cut">Open <button aria-label="File options for app.ts" data-markdown-copy="src/app.ts"><span>app.ts</span></button> and <button aria-label="Thread on main">main</button> then <button aria-label="Copy"><svg></svg></button>go.</p>';
+    const range = document.createRange();
+    range.selectNodeContents(document.getElementById("cut")!);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(range);
+    expect(selectionText(document.getSelection()!)).toBe("Open src/app.ts and main then go.");
   });
 });

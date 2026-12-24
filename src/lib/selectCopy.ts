@@ -30,11 +30,29 @@ const byPerson = (event: Event) => event.isTrusted;
 
 /** Fields: selecting there is for editing. A password field above all. */
 export const FIELD = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"], [role="textbox"]';
-/** Left out of the text copied: what a reader does not read as the text (buttons, line numbers, icons, marks). */
-export const NOT_TEXT = 'button, [role="button"], svg, input, textarea, select, [aria-hidden="true"], .select-none, [data-no-copy]';
+/**
+ * Left out of the text copied: controls, not words of the sentence. A control is a button of the interface's own kind
+ * (`data-slot="button"`: Copy, Send again, Expand), one named by its label rather than its words (an icon's), a field, an
+ * icon or a mark hidden from reading. A link, a file name, a step's line or a fold drawn as a plain `<button>` with its
+ * words is read, and copied with them.
+ */
+export const NOT_TEXT = '[data-slot="button"], svg, input, textarea, select, [aria-hidden="true"], [data-no-copy]';
+/** Buttons named by a label: left out when they show no words of their own (an icon's), read when they do. */
+const LABELLED = 'button[aria-label], [role="button"][aria-label]';
+/** Unselectable parts that are copied all the same unless they are a gutter: a line number or a diff's +/- mark. */
+const GUTTER = /^[\s\d+\-−]*$/;
 
 const elementOf = (node: Node | null): Element | null => (node === null ? null : node instanceof Element ? node : node.parentElement);
 export const inField = (node: Node | null): boolean => elementOf(node)?.closest(FIELD) != null;
+
+/** What of a cut selection is not its text: controls, icons, hidden marks, and unselectable gutters (line numbers). */
+export function stripControls(fragment: DocumentFragment | Element): void {
+  // T3's chips (a file, a thread) say what they copy as (`data-markdown-copy`): their words, as T3's own copy writes them.
+  for (const chip of fragment.querySelectorAll("[data-markdown-copy]")) chip.replaceWith(chip.ownerDocument.createTextNode(chip.getAttribute("data-markdown-copy") ?? ""));
+  for (const element of fragment.querySelectorAll(NOT_TEXT)) element.remove();
+  for (const element of fragment.querySelectorAll(LABELLED)) if (!element.textContent?.trim()) element.remove();
+  for (const element of fragment.querySelectorAll(".select-none")) if (GUTTER.test(element.textContent ?? "")) element.remove();
+}
 
 /**
  * The text of `selection` as it reads, without buttons, line numbers or hidden marks; "" for none. Each range is copied
@@ -46,7 +64,7 @@ export function selectionText(selection: Selection, doc: Document = document): s
   for (let i = 0; i < selection.rangeCount; i++) {
     const range = selection.getRangeAt(i);
     const fragment = range.cloneContents();
-    for (const element of fragment.querySelectorAll(NOT_TEXT)) element.remove();
+    stripControls(fragment);
     const home = elementOf(range.commonAncestorContainer);
     // The element it was cut from, without its children: its way of laying text out (lines, spaces) holds.
     const box = (home?.cloneNode(false) as HTMLElement | undefined) ?? doc.createElement("div");
@@ -106,6 +124,26 @@ export function showCopied(doc: Document, x: number, y: number, word: string): v
   void fade;
 }
 
+/** Where a selection stands, to tell whether a press changed it. */
+const placeOf = (selection: Selection | null): string => (selection && selection.rangeCount > 0 ? [selection.anchorNode?.textContent?.length, selection.anchorOffset, selection.focusOffset, String(selection).length].join(":") : "");
+
+/**
+ * Copies `win`'s selection now, as one the mouse just made: nothing with the switch off, in a field, or for a blank
+ * selection; "Copied" at (x, y) once the clipboard took it. For a caller that made the selection for the person's own
+ * press (a chat card not active yet: src/canvas/selectInCard.ts).
+ */
+export function copySelection(win: Window, host: Pick<SelectCopyHost, "enabled" | "write" | "word">, x: number, y: number): void {
+  if (!host.enabled()) return;
+  const selection = win.getSelection();
+  if (!selection || selection.isCollapsed || inField(selection.anchorNode) || inField(selection.focusNode)) return;
+  const text = selectionText(selection, win.document);
+  if (!text.trim()) return;
+  host.write(text).then(
+    () => showCopied(win.document, x, y, host.word()),
+    () => undefined,
+  );
+}
+
 /**
  * Watches `win` for selections made with the mouse, and copies each when the button is let go. Returns what stops it.
  */
@@ -113,13 +151,13 @@ export function watchSelectCopy(win: Window, host: SelectCopyHost): () => void {
   const doc = win.document;
   const trusted = host.trusted ?? byPerson;
   /** The press under way, when it began where copying applies, and whether the selection changed since. */
-  let press: { changed: boolean } | null = null;
+  let press: { changed: boolean; before: string } | null = null;
   const onDown = (event: PointerEvent) => {
     press = null;
     if (!trusted(event) || event.button !== 0 || event.pointerType !== "mouse") return;
     const target = event.target instanceof Element ? event.target : null;
     if (!target || target.closest(FIELD) || !host.inScope(target)) return;
-    press = { changed: false };
+    press = { changed: false, before: placeOf(win.getSelection()) };
   };
   const onChange = () => {
     if (press) press.changed = true;
@@ -130,17 +168,8 @@ export function watchSelectCopy(win: Window, host: SelectCopyHost): () => void {
     if (!held || !trusted(event) || event.button !== 0) return;
     const { clientX: x, clientY: y } = event;
     // After the browser's own work on the release: a double or triple click's word or line is selected by then.
-    win.setTimeout(() => {
-      if (!held.changed || !host.enabled()) return;
-      const selection = win.getSelection();
-      if (!selection || selection.isCollapsed || inField(selection.anchorNode) || inField(selection.focusNode)) return;
-      const text = selectionText(selection, doc);
-      if (!text.trim()) return;
-      host.write(text).then(
-        () => showCopied(doc, x, y, host.word()),
-        () => undefined,
-      );
-    }, 0);
+    // Changed in this press: told by the page, or seen (a triple click's line may be told after the release).
+    win.setTimeout(() => (held.changed || placeOf(win.getSelection()) !== held.before) && copySelection(win, host, x, y), 0);
   };
   doc.addEventListener("pointerdown", onDown, true);
   doc.addEventListener("selectionchange", onChange);
