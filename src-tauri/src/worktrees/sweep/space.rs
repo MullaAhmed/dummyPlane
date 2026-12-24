@@ -64,7 +64,9 @@ pub fn size_of(root: &Path, path: &Path, fresh: bool) -> Size {
     }
     let until = Instant::now() + SIZING;
     let (bytes, cut) = size(path, until);
-    let build_entries = unsaved(root, path).map(|found| found.rebuildable).unwrap_or_default();
+    let build_entries = unsaved(root, path)
+        .map(|found| found.rebuildable)
+        .unwrap_or_default();
     let mut build = 0;
     let mut build_cut = false;
     for entry in build_entries {
@@ -94,7 +96,14 @@ fn capacity(dir: &Path) -> Option<u64> {
     let wide: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
     let mut total = 0u64;
     // SAFETY: `wide` ends in a zero; only the total is asked for.
-    let told = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), std::ptr::null_mut(), &mut total, std::ptr::null_mut()) };
+    let told = unsafe {
+        GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            std::ptr::null_mut(),
+            &mut total,
+            std::ptr::null_mut(),
+        )
+    };
     (told != 0).then_some(total)
 }
 

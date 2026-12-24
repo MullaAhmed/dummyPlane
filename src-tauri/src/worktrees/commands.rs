@@ -171,7 +171,12 @@ pub async fn worktrees_run_setup(
 
 /// The sweep's world as the app sees it now. The clock is compared with the time the app has run: a gap means it
 /// jumped, and the run only looks.
-fn world_now<'a>(home: &'a str, data: &'a Path, exe: Option<&'a Path>, running: &'a [sweep::running::Running]) -> sweep::World<'a> {
+fn world_now<'a>(
+    home: &'a str,
+    data: &'a Path,
+    exe: Option<&'a Path>,
+    running: &'a [sweep::running::Running],
+) -> sweep::World<'a> {
     static STARTED: std::sync::LazyLock<(std::time::Instant, std::time::SystemTime)> =
         std::sync::LazyLock::new(|| (std::time::Instant::now(), std::time::SystemTime::now()));
     let (mono, wall) = *STARTED;
@@ -236,7 +241,15 @@ pub async fn worktrees_sweep(
         // One run per project at a time.
         static RUNNING: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _one = crate::sync::lock(&RUNNING);
-        sweep::sweep(Path::new(&project), base.as_deref(), &known, &saved, &rules, trigger, &world)
+        sweep::sweep(
+            Path::new(&project),
+            base.as_deref(),
+            &known,
+            &saved,
+            &rules,
+            trigger,
+            &world,
+        )
     })
     .await
 }
@@ -258,7 +271,15 @@ pub async fn worktrees_plans(
         let exe = std::env::current_exe().ok();
         let running = sweep::running::now();
         let world = world_now(&home, &data, exe.as_deref(), &running);
-        sweep::plans(Path::new(&project), base.as_deref(), &known, &saved, &rules, &world).map(|(_, _, plans)| plans)
+        sweep::plans(
+            Path::new(&project),
+            base.as_deref(),
+            &known,
+            &saved,
+            &rules,
+            &world,
+        )
+        .map(|(_, _, plans)| plans)
     })
     .await
 }
@@ -300,6 +321,10 @@ pub async fn worktrees_space(app: AppHandle, project: String, fresh: bool) -> Ap
 
 /// "Bring back": the removed worktree `name` again on its branch, which was kept.
 #[tauri::command]
-pub async fn worktrees_bring_back(project: String, name: String, branch: String) -> AppResult<String> {
+pub async fn worktrees_bring_back(
+    project: String,
+    name: String,
+    branch: String,
+) -> AppResult<String> {
     blocking(move || sweep::bring_back(Path::new(&project), &name, &branch)).await
 }

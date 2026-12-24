@@ -293,7 +293,9 @@ pub fn prepare(project: &Path, name: &str) -> Result<Worktree, String> {
     };
     // The mission's own worktree is no agent's: it gets all of the project's skills.
     let (made, _) = add_worktree(&root, &dir, &slug, on, None)?;
-    if let (Some(branch), Some(record)) = (&base, crate::worktrees::safe::record(Path::new(&made.path))) {
+    if let (Some(branch), Some(record)) =
+        (&base, crate::worktrees::safe::record(Path::new(&made.path)))
+    {
         crate::worktrees::sweep::clock::mark_base(&record, branch);
     }
     Ok(Worktree { base, ..made })

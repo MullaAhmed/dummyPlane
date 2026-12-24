@@ -39,9 +39,7 @@ pub fn runs_in(folder: &Path, running: &[Running], app_exe: Option<&Path>) -> bo
     let named = plain(&folder.to_string_lossy());
     let named = named.trim_end_matches('/');
     running.iter().any(|one| {
-        one.exe
-            .as_deref()
-            .is_some_and(|exe| inside(exe, folder))
+        one.exe.as_deref().is_some_and(|exe| inside(exe, folder))
             || one
                 .line
                 .as_deref()
@@ -67,8 +65,12 @@ mod sys {
             }
             let mut buffer = vec![0u16; 32_768];
             let mut length = buffer.len() as u32;
-            let told =
-                QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, buffer.as_mut_ptr(), &mut length);
+            let told = QueryFullProcessImageNameW(
+                handle,
+                PROCESS_NAME_WIN32,
+                buffer.as_mut_ptr(),
+                &mut length,
+            );
             CloseHandle(handle);
             (told != 0).then(|| String::from_utf16_lossy(&buffer[..length as usize]))
         }

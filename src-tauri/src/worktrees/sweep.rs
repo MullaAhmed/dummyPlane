@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use super::offer::{self, Known, Offer, Offers, Reason, Saved};
 use super::safe::{
-    self, TRASH_FOLDER, claim, delete_trash, forget, git, inside, listed_worktrees, locate,
-    native, same_folder,
+    self, TRASH_FOLDER, claim, delete_trash, forget, git, inside, listed_worktrees, locate, native,
+    same_folder,
 };
 
 pub mod clock;
@@ -201,9 +201,11 @@ fn recover(root: &Path, dir: &Path, world: &World) -> Vec<Gone> {
             let in_dir = path
                 .parent()
                 .is_some_and(|p| same_folder(&p.to_string_lossy(), dir));
-            let ours = in_trash
-                .iter()
-                .any(|t| *t == name || t.strip_prefix(&format!("{name}-")).is_some_and(|n| n.parse::<u32>().is_ok()));
+            let ours = in_trash.iter().any(|t| {
+                *t == name
+                    || t.strip_prefix(&format!("{name}-"))
+                        .is_some_and(|n| n.parse::<u32>().is_ok())
+            });
             if in_dir && ours && forget(root, &path).is_ok() {
                 finished.push(Gone {
                     at: clock::secs(world.now),
@@ -250,7 +252,12 @@ fn base_has(root: &Path, record: &Path, head: Option<&str>) -> Option<String> {
     let local = base.strip_prefix("origin/").unwrap_or(&base).to_string();
     let exists = git(
         root,
-        &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{local}^{{commit}}")],
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("refs/heads/{local}^{{commit}}"),
+        ],
     )
     .is_ok();
     (exists && offer::main_has(root, &local, head).ok()?).then_some(local)
@@ -274,7 +281,9 @@ fn judge(root: &Path, offer: &Offer, world: &World) -> Judged {
     }
     // Merged into the branch it was made from counts as merged.
     let mut merged_into = None;
-    if reasons.iter().any(|r| matches!(r, Reason::NotInMain { .. }))
+    if reasons
+        .iter()
+        .any(|r| matches!(r, Reason::NotInMain { .. }))
         && let Some(base) = base_has(root, &record, offer.head.as_deref())
     {
         reasons.retain(|r| !matches!(r, Reason::NotInMain { .. }));
@@ -342,15 +351,20 @@ fn plan_of(offer: &Offer, rules: &Rules, (reasons, holds, used, merged_into): Ju
 }
 
 /// The plan of every worktree of the project's folder, read only.
-pub fn plans(project: &Path, base: Option<&str>, known: &Known, saved: &Saved, rules: &Rules, world: &World) -> Result<(PathBuf, Offers, Vec<Plan>), String> {
+pub fn plans(
+    project: &Path,
+    base: Option<&str>,
+    known: &Known,
+    saved: &Saved,
+    rules: &Rules,
+    world: &World,
+) -> Result<(PathBuf, Offers, Vec<Plan>), String> {
     let (root, _) = locate(project)?;
     let offers = offer::offers(project, base, known, saved)?;
     let plans = offers
         .worktrees
         .iter()
-        .map(|offer| {
-            plan_of(offer, rules, judge(&root, offer, world))
-        })
+        .map(|offer| plan_of(offer, rules, judge(&root, offer, world)))
         .collect();
     Ok((root, offers, plans))
 }
@@ -368,7 +382,12 @@ fn size_of(path: &Path) -> u64 {
 
 /// Takes the build output of the worktree `offer` away: each folder a build makes again renamed whole into `.trash`
 /// (Windows refuses it while a program holds a file there), then deleted with the trash, links as links.
-fn take_build(root: &Path, dir: &Path, offer: &Offer, moved: &mut Vec<PathBuf>) -> Result<(Vec<String>, u64), String> {
+fn take_build(
+    root: &Path,
+    dir: &Path,
+    offer: &Offer,
+    moved: &mut Vec<PathBuf>,
+) -> Result<(Vec<String>, u64), String> {
     let path = native(&offer.path);
     let found = offer::files::unsaved(root, &path)?;
     let mut folders = Vec::new();
@@ -377,7 +396,11 @@ fn take_build(root: &Path, dir: &Path, offer: &Offer, moved: &mut Vec<PathBuf>) 
     std::fs::create_dir_all(&trash).map_err(|err| format!("no {TRASH_FOLDER} folder: {err}"))?;
     for entry in &found.rebuildable {
         let rel = entry.trim_end_matches('/');
-        if rel.is_empty() || rel.split('/').any(|part| part == ".." || part == "." || part == ".git") {
+        if rel.is_empty()
+            || rel
+                .split('/')
+                .any(|part| part == ".." || part == "." || part == ".git")
+        {
             continue;
         }
         let from = path.join(native(rel));
@@ -411,7 +434,10 @@ fn words(removed: usize, build: usize, freed: u64, kept: usize) -> String {
         parts.push(format!("{removed} removed"));
     }
     if build > 0 {
-        parts.push(format!("{build} build output{}", if build == 1 { "" } else { "s" }));
+        parts.push(format!(
+            "{build} build output{}",
+            if build == 1 { "" } else { "s" }
+        ));
     }
     if freed > 0 {
         parts.push(format!("{gb:.1} GB freed"));
@@ -440,7 +466,11 @@ pub fn sweep(
 ) -> Result<Swept, String> {
     let (root, dir) = locate(project)?;
     #[cfg(test)]
-    assert!(tests::in_scratch(&dir), "the cleanup was run on {}", dir.display());
+    assert!(
+        tests::in_scratch(&dir),
+        "the cleanup was run on {}",
+        dir.display()
+    );
     let recovered = recover(&root, &dir, world);
     if !rules.on && trigger != Trigger::Button {
         return Ok(Swept::skipped("off"));
@@ -456,11 +486,14 @@ pub fn sweep(
     let mut state = record::read_state(world.data);
     let key = record::key(&root);
     let first_look = !state.projects.contains_key(&key);
-    let entry = state.projects.entry(key.clone()).or_insert(record::Project {
-        first_seen: now,
-        last_run: now,
-        last_words: String::new(),
-    });
+    let entry = state
+        .projects
+        .entry(key.clone())
+        .or_insert(record::Project {
+            first_seen: now,
+            last_run: now,
+            last_words: String::new(),
+        });
     let clock_back = now < entry.last_run || now < entry.first_seen;
     let first_day = now < entry.first_seen.saturating_add(DAY);
     let why_look = if trigger == Trigger::Button {
@@ -497,14 +530,19 @@ pub fn sweep(
         .collect();
     let due_build: Vec<&Offer> = plans
         .iter()
-        .filter(|p| p.worktree_at.is_none_or(|at| at > now) && p.build_at.is_some_and(|at| at <= now))
+        .filter(|p| {
+            p.worktree_at.is_none_or(|at| at > now) && p.build_at.is_some_and(|at| at <= now)
+        })
         .filter_map(|p| offers.worktrees.iter().find(|o| o.path == p.path))
         .collect();
     for offer in &due_worktrees {
         fenced(&dir, &native(&offer.path))?;
     }
     // Sized before they go: what the person is told was freed.
-    let sizes: Vec<u64> = due_worktrees.iter().map(|o| size_of(&native(&o.path))).collect();
+    let sizes: Vec<u64> = due_worktrees
+        .iter()
+        .map(|o| size_of(&native(&o.path)))
+        .collect();
     let chosen: Vec<Offer> = due_worktrees.iter().map(|o| (*o).clone()).collect();
     // Read before they go: their git record goes with them.
     let bases: Vec<Option<String>> = chosen
@@ -516,7 +554,10 @@ pub fn sweep(
         let mut removal = offer::Removal::default();
         let mut groups: Vec<(Option<String>, Vec<Offer>)> = Vec::new();
         for offer in &chosen {
-            let into = plans.iter().find(|p| p.path == offer.path).and_then(|p| p.merged_into.clone());
+            let into = plans
+                .iter()
+                .find(|p| p.path == offer.path)
+                .and_then(|p| p.merged_into.clone());
             match groups.iter_mut().find(|(b, _)| *b == into) {
                 Some((_, list)) => list.push(offer.clone()),
                 None => groups.push((into, vec![offer.clone()])),
@@ -561,7 +602,8 @@ pub fn sweep(
     for offer in due_build {
         let path = native(&offer.path);
         let Some(_held) = claim(std::slice::from_ref(&path)) else {
-            done.stopped.push((offer.name.clone(), "a clean-up is under way there".into()));
+            done.stopped
+                .push((offer.name.clone(), "a clean-up is under way there".into()));
             continue;
         };
         // Read again at the last moment: someone may have come.
@@ -570,8 +612,11 @@ pub fn sweep(
             .into_iter()
             .find(|o| o.path == offer.path)
             .map(|o| o.reasons);
-        if now_reasons.is_none_or(|r| r.iter().any(keeps_build)) || running::runs_in(&path, world.running, world.app_exe) {
-            done.stopped.push((offer.name.clone(), "it changed since it was read".into()));
+        if now_reasons.is_none_or(|r| r.iter().any(keeps_build))
+            || running::runs_in(&path, world.running, world.app_exe)
+        {
+            done.stopped
+                .push((offer.name.clone(), "it changed since it was read".into()));
             continue;
         }
         match take_build(&root, &dir, offer, &mut moved) {
@@ -604,7 +649,11 @@ pub fn sweep(
             log::warn!("worktrees: not recorded: {err}");
         }
     }
-    let removed = done.gone.iter().filter(|g| g.what == What::Worktree && g.trigger != Trigger::Restart).count();
+    let removed = done
+        .gone
+        .iter()
+        .filter(|g| g.what == What::Worktree && g.trigger != Trigger::Restart)
+        .count();
     let build = done.gone.iter().filter(|g| g.what == What::Build).count();
     let kept = plans.len().saturating_sub(removed + build);
     if removed + build > 0 {

@@ -117,7 +117,15 @@ impl Repo {
         let path = self.folder().join(name);
         git(
             &self.root,
-            &["worktree", "add", "-q", "-b", name, &path.to_string_lossy(), "main"],
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                name,
+                &path.to_string_lossy(),
+                "main",
+            ],
         );
         let record = safe::record(&path).unwrap();
         safe::mark_ours(&record);
@@ -214,7 +222,11 @@ fn a_worktree_another_copy_of_the_app_made_stays() {
     let repo = repo();
     repo.known_since(10);
     let path = repo.worktree("theirs");
-    std::fs::write(safe::record(&path).unwrap().join(safe::MADE_IN), "other app").unwrap();
+    std::fs::write(
+        safe::record(&path).unwrap().join(safe::MADE_IN),
+        "other app",
+    )
+    .unwrap();
     let swept = repo.run(&read(), Trigger::Timer, &world(&repo, 4 * D));
     kept(&repo, &path, "theirs", &swept);
     assert!(plan(&swept, "theirs").holds.contains(&Hold::NotOurs));
@@ -278,17 +290,35 @@ fn a_worktree_a_program_runs_from_or_names_stays() {
     repo.known_since(10);
     let path = repo.worktree("runs");
     let exe = Running {
-        exe: Some(path.join("target/debug/app.exe").to_string_lossy().into_owned()),
+        exe: Some(
+            path.join("target/debug/app.exe")
+                .to_string_lossy()
+                .into_owned(),
+        ),
         line: None,
     };
-    let swept = repo.run(&read(), Trigger::Timer, &World { running: std::slice::from_ref(&exe), ..world(&repo, 4 * D) });
+    let swept = repo.run(
+        &read(),
+        Trigger::Timer,
+        &World {
+            running: std::slice::from_ref(&exe),
+            ..world(&repo, 4 * D)
+        },
+    );
     kept(&repo, &path, "runs", &swept);
     assert!(plan(&swept, "runs").holds.contains(&Hold::Running));
     let line = Running {
         exe: None,
         line: Some(format!("node vite --root \"{}\"", path.display())),
     };
-    let swept = repo.run(&read(), Trigger::Timer, &World { running: std::slice::from_ref(&line), ..world(&repo, 4 * D) });
+    let swept = repo.run(
+        &read(),
+        Trigger::Timer,
+        &World {
+            running: std::slice::from_ref(&line),
+            ..world(&repo, 4 * D)
+        },
+    );
     kept(&repo, &path, "runs", &swept);
 }
 
@@ -298,7 +328,14 @@ fn a_worktree_the_app_itself_runs_from_stays() {
     repo.known_since(10);
     let path = repo.worktree("app");
     let exe = path.join("src-tauri/target/debug/dummyplane.exe");
-    let swept = repo.run(&read(), Trigger::Timer, &World { app_exe: Some(&exe), ..world(&repo, 4 * D) });
+    let swept = repo.run(
+        &read(),
+        Trigger::Timer,
+        &World {
+            app_exe: Some(&exe),
+            ..world(&repo, 4 * D)
+        },
+    );
     kept(&repo, &path, "app", &swept);
 }
 
@@ -429,11 +466,32 @@ fn a_worktree_with_a_submodule_checked_out_stays() {
     let sub = repo.root.parent().unwrap().join("sub");
     std::fs::create_dir(&sub).unwrap();
     git(&sub, &["init", "-q", "-b", "main"]);
-    git(&sub, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "s"]);
+    git(
+        &sub,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "s",
+        ],
+    );
     let path = repo.worktree("with-sub");
     git(
         &path,
-        &["-c", "protocol.file.allow=always", "submodule", "add", "-q", &sub.to_string_lossy(), "sub"],
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "-q",
+            &sub.to_string_lossy(),
+            "sub",
+        ],
     );
     git(&path, &["commit", "-q", "-m", "sub"]);
     git(&repo.root, &["merge", "-q", "--ff-only", "with-sub"]);
@@ -447,7 +505,18 @@ fn a_worktree_holding_another_stays() {
     repo.known_since(10);
     let path = repo.worktree("outer");
     let inner = path.join("inner");
-    git(&repo.root, &["worktree", "add", "-q", "-b", "inner", &inner.to_string_lossy(), "main"]);
+    git(
+        &repo.root,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "inner",
+            &inner.to_string_lossy(),
+            "main",
+        ],
+    );
     let swept = repo.run(&read(), Trigger::Timer, &world(&repo, 4 * D));
     kept(&repo, &path, "outer", &swept);
 }
@@ -462,8 +531,14 @@ fn ignored_files_no_build_makes_again_keep_a_worktree_but_not_its_build_output()
     write(&path, "target/debug/big.bin", "build\n");
     let swept = repo.run(&read(), Trigger::Timer, &world(&repo, 4 * D));
     kept(&repo, &path, "env", &swept);
-    assert!(matches!(plan(&swept, "env").holds[..], [Hold::KeepsFiles { .. }]), "{swept:#?}");
-    assert_eq!(std::fs::read_to_string(path.join(".env")).unwrap(), "SECRET=1\n");
+    assert!(
+        matches!(plan(&swept, "env").holds[..], [Hold::KeepsFiles { .. }]),
+        "{swept:#?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(path.join(".env")).unwrap(),
+        "SECRET=1\n"
+    );
     assert!(path.join("notes/plan.md").is_file());
     assert!(!path.join("target").exists(), "{swept:#?}");
 }
@@ -508,12 +583,22 @@ fn a_clock_that_jumped_or_went_back_only_looks() {
     let repo = repo();
     repo.known_since(10);
     let path = repo.worktree("jump");
-    let swept = repo.run(&read(), Trigger::Timer, &World { clock_jumped: true, ..world(&repo, 4 * D) });
+    let swept = repo.run(
+        &read(),
+        Trigger::Timer,
+        &World {
+            clock_jumped: true,
+            ..world(&repo, 4 * D)
+        },
+    );
     assert_eq!(swept.ran, Ran::Looked);
     kept(&repo, &path, "jump", &swept);
     // A last run later than now: the clock went back.
     let mut state = record::read_state(&repo.data);
-    state.projects.values_mut().for_each(|p| p.last_run = clock::secs(SystemTime::now()) + 40 * D);
+    state
+        .projects
+        .values_mut()
+        .for_each(|p| p.last_run = clock::secs(SystemTime::now()) + 40 * D);
     record::write_state(&repo.data, &state).unwrap();
     let swept = repo.run(&read(), Trigger::Timer, &world(&repo, 4 * D));
     assert_eq!(swept.ran, Ran::Looked);
@@ -525,11 +610,17 @@ fn nothing_goes_while_the_chats_are_not_read_or_a_mission_launches() {
     let repo = repo();
     repo.known_since(10);
     let path = repo.worktree("waits");
-    let unread = Known { chats: None, ..read() };
+    let unread = Known {
+        chats: None,
+        ..read()
+    };
     let swept = repo.run(&unread, Trigger::Button, &world(&repo, 4 * D));
     assert_eq!(swept.ran, Ran::Skipped);
     kept(&repo, &path, "waits", &swept);
-    let launching = Known { launching: true, ..read() };
+    let launching = Known {
+        launching: true,
+        ..read()
+    };
     let swept = repo.run(&launching, Trigger::Button, &world(&repo, 4 * D));
     assert_eq!(swept.ran, Ran::Skipped);
     kept(&repo, &path, "waits", &swept);
@@ -555,13 +646,40 @@ fn off_or_on_battery_nothing_runs_but_a_low_drive_runs_on_battery() {
     let repo = repo();
     repo.known_since(10);
     let path = repo.worktree("power");
-    let off = Rules { on: false, ..Rules::default() };
-    let swept = sweep(&repo.root, None, &read(), &Saved::default(), &off, Trigger::Timer, &world(&repo, 4 * D)).unwrap();
+    let off = Rules {
+        on: false,
+        ..Rules::default()
+    };
+    let swept = sweep(
+        &repo.root,
+        None,
+        &read(),
+        &Saved::default(),
+        &off,
+        Trigger::Timer,
+        &world(&repo, 4 * D),
+    )
+    .unwrap();
     assert_eq!(swept.ran, Ran::Skipped);
-    let swept = repo.run(&read(), Trigger::Timer, &World { on_battery: true, ..world(&repo, 4 * D) });
+    let swept = repo.run(
+        &read(),
+        Trigger::Timer,
+        &World {
+            on_battery: true,
+            ..world(&repo, 4 * D)
+        },
+    );
     assert_eq!(swept.ran, Ran::Skipped);
     kept(&repo, &path, "power", &swept);
-    let swept = repo.run(&read(), Trigger::Timer, &World { on_battery: true, drive_low: true, ..world(&repo, 4 * D) });
+    let swept = repo.run(
+        &read(),
+        Trigger::Timer,
+        &World {
+            on_battery: true,
+            drive_low: true,
+            ..world(&repo, 4 * D)
+        },
+    );
     assert!(!path.exists(), "{swept:#?}");
 }
 
@@ -635,10 +753,19 @@ fn build_output_a_cargo_build_holds_stays() {
 #[cfg(windows)]
 fn junction(link: &Path, target: &Path) {
     let native = |p: &Path| p.to_string_lossy().replace('/', "\\");
-    let out = hidden(std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(native(link)).arg(native(target)))
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let out = hidden(
+        std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(native(link))
+            .arg(native(target)),
+    )
+    .output()
+    .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 #[cfg(windows)]
@@ -664,15 +791,24 @@ fn a_junction_leading_out_is_removed_as_a_link_never_followed() {
     }
     assert!(!deep.join("target").exists(), "{swept:#?}");
     assert!(!top.join("node_modules").exists(), "{swept:#?}");
-    assert!(std::fs::symlink_metadata(whole.join("node_modules")).is_err(), "{swept:#?}");
-    assert_eq!(std::fs::read_to_string(repo.outside.join("precious.txt")).unwrap(), "keep me\n");
+    assert!(
+        std::fs::symlink_metadata(whole.join("node_modules")).is_err(),
+        "{swept:#?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.outside.join("precious.txt")).unwrap(),
+        "keep me\n"
+    );
     // And with the whole worktree.
     let merged = repo.worktree("merged-link");
     std::fs::create_dir_all(merged.join("target")).unwrap();
     junction(&merged.join("target/out"), &repo.outside);
     let swept = repo.run(&read(), Trigger::Timer, &world(&repo, 4 * D));
     assert!(!merged.exists(), "{swept:#?}");
-    assert_eq!(std::fs::read_to_string(repo.outside.join("precious.txt")).unwrap(), "keep me\n");
+    assert_eq!(
+        std::fs::read_to_string(repo.outside.join("precious.txt")).unwrap(),
+        "keep me\n"
+    );
 }
 
 #[test]
@@ -704,7 +840,13 @@ fn a_removal_cut_short_is_finished_at_the_next_run() {
     std::fs::create_dir_all(&trash).unwrap();
     std::fs::rename(&path, trash.join("cut")).unwrap();
     let swept = repo.run(&read(), Trigger::Timer, &world(&repo, H));
-    assert!(swept.gone.iter().any(|g| g.name == "cut" && g.trigger == Trigger::Restart), "{swept:#?}");
+    assert!(
+        swept
+            .gone
+            .iter()
+            .any(|g| g.name == "cut" && g.trigger == Trigger::Restart),
+        "{swept:#?}"
+    );
     assert!(!trash.join("cut").exists());
     let listed = listed_worktrees(&repo.root).unwrap();
     assert!(!listed.iter().any(|l| l.path.ends_with("/cut")));

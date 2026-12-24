@@ -116,6 +116,6 @@ pub fn gone_since(data: &Path, root: &Path, since: u64) -> Vec<Gone> {
         .filter_map(|line| serde_json::from_str::<Gone>(line).ok())
         .filter(|gone| key(Path::new(&gone.project)) == project && gone.at >= since)
         .collect();
-    found.sort_by(|a, b| b.at.cmp(&a.at));
+    found.sort_by_key(|gone| std::cmp::Reverse(gone.at));
     found
 }

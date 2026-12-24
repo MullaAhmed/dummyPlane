@@ -65,12 +65,15 @@ pub fn last_used(record: &Path, path: &Path, now: SystemTime) -> Result<SystemTi
         return Err(NoTime::NeverSeen);
     };
     // The time of the reflog's entry (`HEAD@{1766000000}`), not of the commit it names.
-    let moved = git(path, &["log", "-g", "-1", "--date=unix", "--format=%gd", "HEAD"])
-        .ok()
-        .and_then(|text| {
-            let (_, rest) = text.trim().split_once('{')?;
-            rest.strip_suffix('}')?.parse::<u64>().ok()
-        });
+    let moved = git(
+        path,
+        &["log", "-g", "-1", "--date=unix", "--format=%gd", "HEAD"],
+    )
+    .ok()
+    .and_then(|text| {
+        let (_, rest) = text.trim().split_once('{')?;
+        rest.strip_suffix('}')?.parse::<u64>().ok()
+    });
     // Not the index's time: a status refreshes it, the sweep's own included.
     let newest = moved.map_or(seen, |moved| moved.max(seen));
     if at(newest) > now + AHEAD {
