@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { cn } from "@/lib/utils";
 import { Calendar, CircleDot, KanbanSquare, MoreHorizontal, Plus, RefreshCw, SignalHigh, SignalLow, SignalMedium, type LucideIcon } from "lucide-react";
@@ -36,7 +36,7 @@ import {
   type CardDraft,
   type DuePreset,
 } from "@/kanban/board";
-import { useBoardAgents, type BoardAgents } from "@/kanban/carrierState";
+import { useBoardAgents, type BoardAgents, type CarrierView, type HolderView } from "@/kanban/carrierState";
 import { keptActive } from "@/canvas/keptActive";
 import { withBoardWidth } from "@/kanban/place";
 import { removeCardUndoable as removeCardWithUndo, removeColumnUndoable as removeColumnWithUndo } from "@/kanban/undoable";
@@ -151,6 +151,54 @@ function fitWidth(nodeId: string, columnCount: number) {
   if (api && next) api.updateScene({ elements: next, ...keptActive(api.getAppState?.(), next), captureUpdate: CaptureUpdateAction.NEVER });
 }
 
+/** What a column and its cards ask of their board. */
+interface BoardActs {
+  renameStart: (columnId: string) => void;
+  renameDone: (columnId: string, title: string | null) => void;
+  removeColumn: (columnId: string) => void;
+  newCard: (columnId: string) => void;
+  openCard: (cardId: string) => void;
+  moveCard: (cardId: string, columnId: string, index?: number) => void;
+  stepCard: (cardId: string, step: CardStep) => void;
+  cardDragStart: (e: DragEvent, card: KanbanCard) => void;
+  cardDragEnd: () => void;
+  dragOver: (e: DragEvent<HTMLElement>, columnId: string) => void;
+  dragLeave: (e: DragEvent<HTMLElement>, columnId: string) => void;
+  drop: (e: DragEvent<HTMLElement>, columnId: string) => void;
+}
+
+/** The same functions for the board's life, each doing what the last drawing's does: a column handed them is not drawn again for them. */
+function lastingActs(latest: RefObject<BoardActs | null>): BoardActs {
+  return {
+    renameStart: (...args) => latest.current?.renameStart(...args),
+    renameDone: (...args) => latest.current?.renameDone(...args),
+    removeColumn: (...args) => latest.current?.removeColumn(...args),
+    newCard: (...args) => latest.current?.newCard(...args),
+    openCard: (...args) => latest.current?.openCard(...args),
+    moveCard: (...args) => latest.current?.moveCard(...args),
+    stepCard: (...args) => latest.current?.stepCard(...args),
+    cardDragStart: (...args) => latest.current?.cardDragStart(...args),
+    cardDragEnd: () => latest.current?.cardDragEnd(),
+    dragOver: (...args) => latest.current?.dragOver(...args),
+    dragLeave: (...args) => latest.current?.dragLeave(...args),
+    drop: (...args) => latest.current?.drop(...args),
+  };
+}
+
+/** A column as a card's "Move to" names it. */
+type ColumnName = Pick<KanbanColumn, "id" | "title">;
+
+const sameNames = (a: readonly ColumnName[], b: readonly ColumnName[]) => a.length === b.length && a.every((one, i) => one.id === b[i].id && one.title === b[i].title);
+
+/** The columns' names, the same array while none was added, moved or renamed: a card that moves changes its columns, not these. */
+function useColumnNames(columns: readonly KanbanColumn[]): readonly ColumnName[] {
+  const last = useRef<readonly ColumnName[]>([]);
+  if (!sameNames(last.current, columns)) last.current = columns.map(({ id, title }) => ({ id, title }));
+  return last.current;
+}
+
+const NO_COLUMNS: readonly KanbanColumn[] = [];
+
 /**
  * A Kanban board on the canvas (issue #29): columns of cards, dragged between them or onto a terminal. `beside`: drawn
  * beside a chat in the Chat view (@/chat/side) instead, the same board on the same record, filling its pane; the cards
@@ -215,6 +263,9 @@ export function KanbanNode({ nodeId, beside }: { nodeId: string; beside?: readon
   const agents = useBoardAgents(nodeId);
   // In a group, a folded group hides it with its members.
   const hidden = useInFoldedGroup(nodeId);
+  const names = useColumnNames(record?.kind === "kanban" ? record.payload.columns : NO_COLUMNS);
+  const latest = useRef<BoardActs | null>(null);
+  const acts = useMemo(() => lastingActs(latest), []);
 
   if (record?.kind !== "kanban" || (hidden && !paned)) return null;
   const board = record.payload;
@@ -299,6 +350,28 @@ export function KanbanNode({ nodeId, beside }: { nodeId: string; beside?: readon
     if (step === "up" && index > 0) moveCardTo(cardId, columns[from].id, index - 1);
     if (step === "down" && index < columns[from].cardIds.length - 1) moveCardTo(cardId, columns[from].id, index + 1);
   };
+
+  latest.current = {
+    renameStart: setRenaming,
+    renameDone: (columnId, title) => {
+      if (title !== null && title.trim()) commit(nodeId, (b) => renameColumn(b, columnId, title.trim()));
+      setRenaming(null);
+    },
+    removeColumn: (columnId) => removeColumnUndoable(nodeId, columnId, t),
+    newCard: (columnId) => setEditing({ mode: "new", columnId }),
+    openCard: (cardId) => setEditing({ mode: "edit", cardId }),
+    moveCard: moveCardTo,
+    stepCard,
+    cardDragStart: onCardDragStart,
+    cardDragEnd: onCardDragEnd,
+    dragOver: onColumnDragOver,
+    dragLeave: (e, columnId) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSpot((s) => (s?.columnId === columnId ? null : s));
+    },
+    drop: onColumnDrop,
+  };
+  // A card's due word is about today: past midnight each is drawn again.
+  const today = new Date().toDateString();
 
   const editedCard = editing?.mode === "edit" ? board.cards[editing.cardId] : undefined;
   const editedColumn = editing?.mode === "new" ? board.columns.find((c) => c.id === editing.columnId) : undefined;
@@ -395,28 +468,13 @@ export function KanbanNode({ nodeId, beside }: { nodeId: string; beside?: readon
                 column={column}
                 cards={column.cardIds.map((id) => board.cards[id]).filter((c): c is KanbanCard => !!c)}
                 renaming={renaming === column.id}
-                onRenameStart={() => setRenaming(column.id)}
-                onRenameDone={(title) => {
-                  if (title !== null && title.trim()) commit(nodeId, (b) => renameColumn(b, column.id, title.trim()));
-                  setRenaming(null);
-                }}
-                onRemove={() => removeColumnUndoable(nodeId, column.id, t)}
-                onNewCard={() => setEditing({ mode: "new", columnId: column.id })}
-                onOpenCard={(cardId) => setEditing({ mode: "edit", cardId })}
-                columns={board.columns}
+                names={names}
                 agents={agents}
                 own={beside}
-                onMoveCard={moveCardTo}
-                onStepCard={stepCard}
                 dragged={dragged}
                 spot={spot?.columnId === column.id ? spot.index : null}
-                onCardDragStart={onCardDragStart}
-                onCardDragEnd={onCardDragEnd}
-                onDragOver={(e) => onColumnDragOver(e, column.id)}
-                onDragLeave={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSpot((s) => (s?.columnId === column.id ? null : s));
-                }}
-                onDrop={(e) => onColumnDrop(e, column.id)}
+                today={today}
+                acts={acts}
               />
             ))}
             {/* Where the next column goes: a dashed outline of one. */}
@@ -606,29 +664,36 @@ interface ColumnViewProps {
   column: KanbanColumn;
   cards: KanbanCard[];
   renaming: boolean;
-  onRenameStart: () => void;
-  onRenameDone: (title: string | null) => void;
-  onRemove: () => void;
-  onNewCard: () => void;
-  onOpenCard: (cardId: string) => void;
   /** Every column of the board, for a card's "Move to". */
-  columns: KanbanColumn[];
+  names: readonly ColumnName[];
   agents: BoardAgents;
   /** The cards of the chat the board stands beside. */
   own?: readonly string[];
-  onMoveCard: (cardId: string, columnId: string, index?: number) => void;
-  onStepCard: (cardId: string, step: CardStep) => void;
   dragged: string | null;
   spot: number | null;
-  onCardDragStart: (e: DragEvent, card: KanbanCard) => void;
-  onCardDragEnd: () => void;
-  onDragOver: (e: DragEvent<HTMLElement>) => void;
-  onDragLeave: (e: DragEvent<HTMLElement>) => void;
-  onDrop: (e: DragEvent<HTMLElement>) => void;
+  today: string;
+  acts: BoardActs;
 }
 
-function ColumnView(props: ColumnViewProps) {
-  const { t, column, cards, dragged, spot } = props;
+/** Whether a column has nothing new to draw: its own cards, what is said of their agents, and which of them are its chat's, whatever changed in the others. */
+function sameColumn(before: ColumnViewProps, now: ColumnViewProps): boolean {
+  const { cards, agents, own, ...rest } = now;
+  if ((Object.keys(rest) as (keyof typeof rest)[]).some((key) => before[key] !== now[key])) return false;
+  return (
+    cards.length === before.cards.length &&
+    cards.every(
+      (card, i) =>
+        card === before.cards[i] &&
+        agents.carriers[card.id] === before.agents.carriers[card.id] &&
+        agents.holders[card.id] === before.agents.holders[card.id] &&
+        (own?.includes(card.id) ?? false) === (before.own?.includes(card.id) ?? false),
+    )
+  );
+}
+
+/** Memoized: a board of 66 cards was drawn whole each time one card moved or one agent's state changed. */
+const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
+  const { t, column, cards, dragged, spot, acts } = props;
   const shown = cards.filter((c) => c.id !== dragged);
   const indicator = <div className="h-0.5 shrink-0 rounded-full bg-dp-accent" />;
   return (
@@ -638,16 +703,16 @@ function ColumnView(props: ColumnViewProps) {
       data-drop-target={spot !== null || undefined}
       aria-label={column.title}
       className="flex w-60 shrink-0 flex-col rounded-lg bg-dp-surface data-drop-target:bg-dp-hover"
-      onDragOver={props.onDragOver}
-      onDragLeave={props.onDragLeave}
-      onDrop={props.onDrop}
+      onDragOver={(e) => acts.dragOver(e, column.id)}
+      onDragLeave={(e) => acts.dragLeave(e, column.id)}
+      onDrop={(e) => acts.drop(e, column.id)}
     >
       <div className="flex h-9 shrink-0 items-center gap-2 px-3">
         {props.renaming ? (
-          <TitleInput initial={column.title} onDone={props.onRenameDone} />
+          <TitleInput initial={column.title} onDone={(title) => acts.renameDone(column.id, title)} />
         ) : (
           <Hint label={t.doubleClickRename} side="bottom">
-            <h3 className="truncate text-(length:--text-ui) font-medium text-dp-text" onDoubleClick={props.onRenameStart}>
+            <h3 className="truncate text-(length:--text-ui) font-medium text-dp-text" onDoubleClick={() => acts.renameStart(column.id)}>
               {column.title}
             </h3>
           </Hint>
@@ -664,9 +729,9 @@ function ColumnView(props: ColumnViewProps) {
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onSelect={props.onRenameStart}>{t.rename}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => acts.renameStart(column.id)}>{t.rename}</DropdownMenuItem>
               <PlanMenu boardId={props.boardId} columnId={column.id} />
-              <DropdownMenuItem variant="destructive" onSelect={props.onRemove}>
+              <DropdownMenuItem variant="destructive" onSelect={() => acts.removeColumn(column.id)}>
                 {t.removeColumn}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -685,17 +750,15 @@ function ColumnView(props: ColumnViewProps) {
                 boardId={props.boardId}
                 card={card}
                 columnId={column.id}
-                columns={props.columns}
-                agents={props.agents}
+                columns={props.names}
+                carrier={props.agents.carriers[card.id]}
+                holder={props.agents.holders[card.id]}
                 own={props.own?.includes(card.id) ?? false}
                 first={place === 0}
                 last={place === cards.length - 1}
                 dragging={card.id === dragged}
-                onOpen={() => props.onOpenCard(card.id)}
-                onMove={(columnId, at) => props.onMoveCard(card.id, columnId, at)}
-                onStep={(step) => props.onStepCard(card.id, step)}
-                onDragStart={(e) => props.onCardDragStart(e, card)}
-                onDragEnd={props.onCardDragEnd}
+                today={props.today}
+                acts={acts}
               />
             </div>
           );
@@ -709,7 +772,7 @@ function ColumnView(props: ColumnViewProps) {
           type="button"
           variant={cards.length === 0 ? "outline" : "ghost"}
           data-new-card
-          onClick={props.onNewCard}
+          onClick={() => acts.newCard(column.id)}
           className={cn(
             "w-full justify-start gap-2 px-2 text-xs font-normal text-dp-text-2 hover:text-dp-text active:scale-100",
             cards.length === 0 && "border-dashed bg-transparent",
@@ -721,45 +784,34 @@ function ColumnView(props: ColumnViewProps) {
       </div>
     </section>
   );
-}
+}, sameColumn);
 
 /** The keys a card's button answers, besides Enter and Space that open it. */
 const CARD_KEYS = "Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown";
 
-function CardView({
-  t,
-  boardId,
-  card,
-  columnId,
-  columns,
-  agents,
-  own,
-  first,
-  last,
-  dragging,
-  onOpen,
-  onMove,
-  onStep,
-  onDragStart,
-  onDragEnd,
-}: {
+interface CardViewProps {
   t: Messages;
   boardId: string;
   card: KanbanCard;
   columnId: string;
-  columns: KanbanColumn[];
-  agents: BoardAgents;
+  columns: readonly ColumnName[];
+  /** The agent on it and where it stands, or who holds it. */
+  carrier?: CarrierView;
+  holder?: HolderView;
+  /** It is the card of the chat the board stands beside. */
   own: boolean;
   first: boolean;
   last: boolean;
   dragging: boolean;
-  onOpen: () => void;
-  onMove: (columnId: string, index?: number) => void;
-  onStep: (step: CardStep) => void;
-  onDragStart: (e: DragEvent) => void;
-  onDragEnd: () => void;
-}) {
-  const holder = agents.holders[card.id];
+  /** The day its due word was written for. */
+  today: string;
+  acts: BoardActs;
+}
+
+/** Memoized: only what changed in a column is drawn again, not the cards beside it. */
+const CardView = memo(function CardView({ t, boardId, card, columnId, columns, carrier, holder, own, first, last, dragging, acts }: CardViewProps) {
+  const onOpen = () => acts.openCard(card.id);
+  const onStep = (step: CardStep) => acts.stepCard(card.id, step);
   const due = card.due === undefined ? undefined : dueState(card.due);
   const overdue = due === "overdue";
   const button = useRef<HTMLButtonElement>(null);
@@ -782,8 +834,8 @@ function CardView({
       data-card-id={card.id}
       data-own-card={own || undefined}
       draggable
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
+      onDragStart={(e) => acts.cardDragStart(e, card)}
+      onDragEnd={acts.cardDragEnd}
       onClick={onOpen}
       className={cn(
         "group/card relative shrink-0 cursor-grab overflow-hidden active:cursor-grabbing rounded-md border border-dp-line bg-dp-card px-3 py-2 text-left text-dp-text transition-[border-color,opacity] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:border-dp-text-3 has-[[data-card-open]:focus-visible]:ring-2 has-[[data-card-open]:focus-visible]:ring-dp-accent/70",
@@ -813,7 +865,7 @@ function CardView({
         first={first}
         last={last}
         focusCard={() => button.current?.focus()}
-        onMove={onMove}
+        onMove={(to) => acts.moveCard(card.id, to)}
         onStep={onStep}
       />
       {/* The card's words first, title then notes; its facts close it. */}
@@ -857,12 +909,12 @@ function CardView({
               <CircleDot className="size-3" />#{card.github.number}
             </Tag>
           )}
-          {(card.agent || holder) && <AgentChip card={card} carrier={agents.carriers[card.id]} holder={holder} />}
+          {(card.agent || holder) && <AgentChip card={card} carrier={carrier} holder={holder} />}
         </div>
       )}
     </div>
   );
-}
+});
 
 /**
  * A card's "⋯": what a drag does, without one (WCAG 2.5.7). It moves the card to another column or a place
@@ -887,7 +939,7 @@ function CardMenu({
   /** A linked card's issue, opened from here rather than from a small target inside the card's own. */
   issueUrl?: string;
   columnId: string;
-  columns: KanbanColumn[];
+  columns: readonly ColumnName[];
   first: boolean;
   last: boolean;
   focusCard: () => void;
