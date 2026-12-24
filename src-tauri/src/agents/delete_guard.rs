@@ -62,6 +62,7 @@ use serde_json::{Value, json};
 use super::full_auto::{self, Judged, tree};
 use super::hooks_server::{ASKED_TOOLS, valid_node_id};
 
+pub mod codex;
 mod forms;
 mod git;
 mod links;

@@ -7,6 +7,7 @@ pub mod claude_settings;
 pub mod claude_shape;
 pub mod claude_theme;
 pub mod cli;
+pub mod codex_guard;
 pub mod codex_profile;
 pub mod codex_usage;
 pub mod delete_guard;

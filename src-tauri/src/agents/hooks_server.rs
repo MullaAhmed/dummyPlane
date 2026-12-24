@@ -451,6 +451,8 @@ fn answer_hook(mut request: Request, token: &str, sink: &dyn HookSink, sessions:
             (status_line_of(&mut request, token, sink), None)
         } else if request.url().split('?').next() == Some(CHAT_GUARD_PATH) {
             chat_guard_of(&mut request, token, sink, sessions)
+        } else if request.url().starts_with(super::codex_guard::ROUTE) {
+            codex_guard_of(&mut request)
         } else {
             status_of(&mut request, token, sink)
         }
@@ -1003,6 +1005,39 @@ const ADDON_MISSING: &str = "In dummyPlane, this call was refused: it needs the 
 /// The delete guard, and the judges of the engine's own tools and of its browser, for the engine's chats, which all start with one settings
 /// file: the chat is named by a header, its folder is the one it was bound with. One nobody bound is judged by the
 /// folder its session is in, and never let through.
+/// `/hook/codex-guard/<node>/<token>`: a call of a Codex terminal, judged by the guard
+/// (`delete_guard::codex::pre_tool_use_codex`). Only that node's own token for this route opens it, never the run's,
+/// and it changes nothing but its answer: whoever reads the token can at most ask for a verdict.
+fn codex_guard_of(request: &mut Request) -> (u16, Option<Value>) {
+    let path = request.url().split('?').next().unwrap_or_default().to_string();
+    let rest = path
+        .strip_prefix(super::codex_guard::ROUTE)
+        .unwrap_or_default();
+    let Some((node, given)) = rest.split_once('/') else {
+        return (403, None);
+    };
+    if !valid_node_id(node) || !super::codex_guard::token_matches(node, given) {
+        return (403, None);
+    }
+    if *request.method() != Method::Post {
+        return (405, None);
+    }
+    let hint = request.body_length().unwrap_or(0);
+    let HookBody { json, cut } = match parse_hook_body(request.as_reader(), hint, HOOK_MAX_BODY) {
+        Ok(body) => body,
+        Err(status) => return (status, None),
+    };
+    if !cut && json["hook_event_name"].as_str() != Some("PreToolUse") {
+        return (204, None);
+    }
+    let folder = super::codex_guard::folder_of(node)
+        .or_else(|| json["cwd"].as_str().map(str::to_string));
+    match delete_guard::codex::pre_tool_use_codex(&json, folder.as_deref(), cut, cfg!(windows)) {
+        Some(decision) => (200, Some(decision)),
+        None => (204, None),
+    }
+}
+
 fn chat_guard_of(
     request: &mut Request,
     token: &str,
@@ -2482,6 +2517,52 @@ mod tests {
 
     /// Codex's own hook events (a config layer's `hooks`) come to the route `notify` uses: its thread is the `session_id`
     /// they carry, a permission prompt is a question with what it asks, and `notify`'s payload still reads as before.
+    #[test]
+    fn a_codex_terminal_s_call_is_judged_on_its_own_route_by_its_own_token() {
+        let (tx, _rx) = mpsc::channel();
+        let server = start(Arc::new(TestSink::new(tx))).unwrap();
+        let token = super::super::codex_guard::token_for("cg-n1");
+        super::super::codex_guard::launched("cg-n1", Path::new("D:/work/example-project"));
+        let path = format!("{}cg-n1/{token}", super::super::codex_guard::ROUTE);
+        let call = |command: &str| {
+            json!({
+                "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": { "command": command },
+                "cwd": "D:/work/example-project", "permission_mode": "default", "session_id": "019a0000-0000-7000-8000-000000000000",
+            })
+            .to_string()
+        };
+        // A delete outside the folder it started in: refused, saying whose refusal it is.
+        let (status, said) = exchange(server.port, "POST", &path, &[], call("rm -rf D:/work/example-project-old").as_bytes());
+        assert_eq!(status, 200);
+        let said: Value = serde_json::from_str(&said).unwrap();
+        assert_eq!(said["hookSpecificOutput"]["permissionDecision"], "deny");
+        assert!(said["hookSpecificOutput"]["permissionDecisionReason"]
+            .as_str()
+            .unwrap()
+            .starts_with("dummyPlane refused this command, not Codex."));
+        // Ordinary work goes on.
+        assert_eq!(exchange(server.port, "POST", &path, &[], call("git status").as_bytes()).0, 204);
+        // Another node's token, the run's token, no token: refused before anything is read.
+        let other = super::super::codex_guard::token_for("cg-n2");
+        for wrong in [
+            format!("{}cg-n1/{other}", super::super::codex_guard::ROUTE),
+            format!("{}cg-n1/{}", super::super::codex_guard::ROUTE, server.token),
+            format!("{}cg-n1/", super::super::codex_guard::ROUTE),
+            format!("{}cg-n1", super::super::codex_guard::ROUTE),
+        ] {
+            assert_eq!(exchange(server.port, "POST", &wrong, &[], call("git status").as_bytes()).0, 403, "{wrong}");
+        }
+        // Its token opens no other route of the node.
+        assert_eq!(
+            exchange(server.port, "POST", &format!("/hook/codex/cg-n1?t={token}"), &[], b"{}").0,
+            403
+        );
+        // Ended: its token goes with it.
+        super::super::codex_guard::ended("cg-n1");
+        super::super::codex_guard::ended("cg-n2");
+        assert_eq!(exchange(server.port, "POST", &path, &[], call("git status").as_bytes()).0, 403);
+    }
+
     #[test]
     fn codex_hook_events_and_its_notify_come_to_one_route() {
         let (tx, rx) = mpsc::channel();

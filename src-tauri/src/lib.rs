@@ -342,6 +342,7 @@ pub fn run() {
             commands::agents::subagent_snapshot,
             commands::agents::mcp_reply,
             commands::agents::set_subagent_terminals,
+            commands::agents::set_codex_guard,
             commands::agents::claude_extensions,
             commands::agents::claude_launch_defaults,
             commands::agents::agent_models,
