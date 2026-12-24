@@ -140,6 +140,9 @@ impl Running {
     }
 }
 
+/// Why a copy of the database was not made, with the folder of the copies, while the person has not been told.
+type Untold = Option<(PathBuf, Missed)>;
+
 /// The engine of this run, and the chats it holds.
 #[derive(Default)]
 pub struct EngineState {
@@ -153,10 +156,10 @@ pub struct EngineState {
     /// The last start was stopped by the chats' database: only then may the person have its files changed.
     refused: AtomicBool,
     /// Why no copy of the database was made, until the interface has asked, and the folder of the copies.
-    missed: Mutex<Option<(PathBuf, Missed)>>,
+    missed: Mutex<Untold>,
     /// The copy of the last start, being read through after that start was answered. Held while it is waited for, so
     /// that no other start touches the copies meanwhile.
-    reading: Mutex<Option<JoinHandle<Option<(PathBuf, Missed)>>>>,
+    reading: Mutex<Option<JoinHandle<Untold>>>,
     /// The setting "Run agents at low priority" taken off: the engine and its chats run beside the user's programs.
     normal_priority: AtomicBool,
 }
