@@ -94,6 +94,10 @@ interface CommandInputProps {
    * back in the field.
    */
   onNobody?: (text: string) => Promise<boolean>;
+  /** Escape with no list open. */
+  onEscape?: () => void;
+  /** Whether the field holds words or images not sent yet. */
+  onDraft?: (holds: boolean) => void;
 }
 
 /**
@@ -114,7 +118,7 @@ export function CommandInput(props: CommandInputProps) {
 }
 
 function CommandField(props: CommandInputProps & { deliver: RefObject<(text: string) => void> }) {
-  const { agents, groups, placeholder, label = placeholder, emptyHint, sendsTo, autoTargets = NO_TARGETS, fromSelection = false, onNobody, deliver } = props;
+  const { agents, groups, placeholder, label = placeholder, emptyHint, sendsTo, autoTargets = NO_TARGETS, fromSelection = false, onNobody, onEscape, onDraft, deliver } = props;
   const t = useMessages(agentsMessages).command;
   const slashMark = useMessages(agentsMessages).slashMark;
   const aui = useAui();
@@ -277,6 +281,8 @@ function CommandField(props: CommandInputProps & { deliver: RefObject<(text: str
 
   // A pasted image is an attachment, shown as a chip, never its path in the text; text pastes as usual (imagePaste.ts).
   const attachments = useImageAttachments();
+  const holds = text.trim() !== "" || attachments.images.length > 0;
+  useEffect(() => onDraft?.(holds), [holds, onDraft]);
 
   const insertCommand = (name: string) => {
     if (!command) return;
@@ -363,6 +369,9 @@ function CommandField(props: CommandInputProps & { deliver: RefObject<(text: str
     } else if (e.key === "ArrowDown" && browsing && !element.value.slice(element.selectionEnd).includes("\n")) {
       e.preventDefault();
       recall("down");
+    } else if (e.key === "Escape" && onEscape) {
+      e.preventDefault();
+      onEscape();
     } else if (e.key === "Backspace" && element.selectionEnd === 0 && element.selectionStart === 0) {
       // The chip before the caret: the last image, else the last target.
       if (attachments.images.length > 0) attachments.remove(attachments.images[attachments.images.length - 1]);

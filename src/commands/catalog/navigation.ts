@@ -9,7 +9,7 @@ import { gitWindowStore, openGitWindow } from "@/git/gitWindowStore";
 import { currentWaitingAgents } from "@/agents/waitingAgents";
 import { focusCommandBar } from "@/shell/commandBarFocus";
 import { projectsStore } from "@/store/projects";
-import { workspacesStore } from "@/store/workspaces";
+import { isCanvas, workspacesStore } from "@/store/workspaces";
 import { openMemory } from "@/memory/memoryStore";
 import { startHarnessReview } from "@/suggestions/analyst";
 import { inCodeWorkspace, openGoToLine } from "@/studio/GoToLine";
@@ -21,6 +21,12 @@ import { openPalette } from "../paletteState";
 
 export const inProject = (ctx: CommandContext) => ctx.project;
 const withTerminals = (ctx: CommandContext) => ctx.project && ctx.terminalCount > 0;
+/** The command bar stands on a canvas alone; the other tabs keep the key for their own. */
+const onCanvasTab = () => {
+  const { workspaces, activeId } = workspacesStore.getState();
+  const tab = workspaces.find((w) => w.id === activeId);
+  return tab === undefined || isCanvas(tab);
+};
 const withWaiting = (ctx: CommandContext) => ctx.project && currentWaitingAgents().length > 0;
 const always = () => true;
 
@@ -50,7 +56,7 @@ export const NAVIGATION: readonly Command[] = [
   command("canvas.release", { section: nav, shortcut: "Shift+Escape", available: inProject, run: () => releaseToCanvas() }),
   command("canvas.fit", { section: nav, available: inProject, run: (ctx) => fitScene(inputOf(ctx)) }),
   command("canvas.zoom100", { section: nav, available: inProject, run: () => zoomTo(1) }),
-  command("commandBar.focus", { section: nav, available: inProject, run: () => void focusCommandBar() }),
+  command("commandBar.focus", { section: nav, shortcut: "Ctrl+Shift+M", available: (ctx) => ctx.project && onCanvasTab(), run: () => void focusCommandBar() }),
   command("agentsPanel.toggle", {
     label: () => (agentsPanelStore.getState().open ? catalog().hideAgentsPanel : catalog().showAgentsPanel),
     section: nav,

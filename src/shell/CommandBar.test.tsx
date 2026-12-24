@@ -14,6 +14,7 @@ import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { readSource } from "@/theme/cssBlocks";
 import { CommandBar } from "./CommandBar";
+import { barStore } from "./commandBarFocus";
 
 const newAgentWith = vi.hoisted(() => vi.fn(async (_text: string) => true));
 vi.mock("@/agents/newAgentWith", () => ({ newAgentWith }));
@@ -41,6 +42,8 @@ beforeEach(async () => {
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root.render(<CommandBar />));
+  // Called for: when it is there by itself is `./commandBarShown.test.tsx`.
+  await act(async () => barStore.setState({ called: true }));
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -368,6 +371,7 @@ describe("the tip: Try @all run the tests", () => {
     historyStore.setState({ projectId: "p1", entries: history, loaded: true });
     root = createRoot(host);
     await act(async () => root.render(<CommandBar />));
+    await act(async () => barStore.setState({ called: true }));
   }
 
   it("is the empty field's placeholder with two agents, and the field keeps its name", async () => {

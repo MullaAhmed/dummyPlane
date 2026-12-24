@@ -32,6 +32,11 @@ describe("shortcutOf", () => {
     expect(shortcutOf(key({ key: "B", ctrlKey: true, shiftKey: true, repeat: true }))).toBeNull();
   });
 
+  it("recognizes Ctrl+Shift+M (the command bar), never Ctrl+M alone: a terminal's Enter", () => {
+    expect(shortcutOf(key({ key: "M", ctrlKey: true, shiftKey: true }))).toBe("Ctrl+Shift+M");
+    expect(shortcutOf(key({ key: "m", ctrlKey: true }))).toBeNull();
+  });
+
   it("recognizes Ctrl+, (the Settings page), with Ctrl alone: no Shift, Alt or AltGr, no held repeat", () => {
     expect(shortcutOf(key({ key: ",", ctrlKey: true }))).toBe("Ctrl+,");
     expect(shortcutOf(key({ key: ",", ctrlKey: true, shiftKey: true }))).toBeNull();

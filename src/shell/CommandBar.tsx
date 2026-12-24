@@ -14,12 +14,18 @@ import { getSetting, setSetting } from "@/ipc/db";
 import { terminalOf, useNodes } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { useWorkspaces } from "@/store/workspaces";
+import { barStore, leaveCommandBar, useBar } from "./commandBarFocus";
 import { shellMessages } from "./messages";
 
 /** Loaded at the first line that starts an agent: the launch and the engine's side. */
 const startAgent = (text: string) => import("@/agents/newAgentWith").then(({ newAgentWith }) => newAgentWith(text));
 
-/** The bar under the chips: a command for the workspace's agents. */
+/**
+ * The bar at the foot of the canvas: a command for the workspace's agents. One field to write in: an agent has its own,
+ * so the bar is there while there is none to write to, while several are selected (what one agent's field cannot do),
+ * while it holds words not sent, and when it is called (`./commandBarFocus`). Else it is hidden, kept mounted: what is
+ * written in it, its images and its targets are never lost.
+ */
 export function CommandBar() {
   const t = useMessages(shellMessages).commandBar;
   const nodeIds = useCanvas((s) => s.nodeIds);
@@ -100,10 +106,31 @@ export function CommandBar() {
   // With two agents or more there is someone to address as a group (`@all` leaves a Fleet out); an empty field says how, until the first send.
   const tip = dismissed === false && historyLoaded && !sent && broadcastAgents(agents).length >= 2;
 
+  const called = useBar((s) => s.called);
+  const away = useBar((s) => s.away);
+  const [draft, setDraft] = useState(false);
+  const [typing, setTyping] = useState(false);
+  // Several others selected are a new reason for it: Escape said no to the last ones.
+  const several = selected.length > 1 ? selected.join(" ") : "";
+  useEffect(() => {
+    if (several) barStore.setState({ away: false });
+  }, [several]);
+  useEffect(() => () => barStore.setState({ called: false, away: false }), []);
+  const shown = agents.length === 0 || (!away && (called || typing || draft || several !== ""));
+
   return (
     // A panel round enough (rounded-xl, 16) to hold Send's 8px corner 8px in from its own (16 = 8 + 8).
     // The field draws no ring of its own (outline-none), so the bar shows the keyboard's place: the shared accent ring, while the field has the focus.
-    <div data-command-bar className="dp-glass-strong pointer-events-auto flex min-h-12 w-[680px] max-w-[calc(100vw-360px)] items-end gap-2 rounded-xl py-2 pl-3 pr-2 has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-dp-accent/70">
+    <div
+      hidden={!shown}
+      onFocus={() => setTyping(true)}
+      onBlur={(event) => {
+        // The window left for another keeps it up: the keyboard comes back to it.
+        if (event.currentTarget.contains(event.relatedTarget) || !document.hasFocus()) return;
+        setTyping(false);
+        barStore.setState({ called: false });
+      }}
+      data-command-bar className="dp-glass-strong pointer-events-auto flex min-h-12 w-[680px] max-w-[calc(100vw-360px)] items-end gap-2 rounded-xl py-2 pl-3 pr-2 has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-dp-accent/70">
       {/* The prompt sits at the foot of the bar, centred on Send, however tall the field grows. */}
       <ChevronRight className="mb-2 size-4 shrink-0 text-dp-text-3" aria-hidden />
       <CommandInput
@@ -118,6 +145,8 @@ export function CommandBar() {
         sendsTo={activeName}
         autoTargets={autoTargets}
         fromSelection={!nothingSelected}
+        onEscape={() => leaveCommandBar()}
+        onDraft={setDraft}
       />
     </div>
   );
