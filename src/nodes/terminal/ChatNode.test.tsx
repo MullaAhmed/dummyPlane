@@ -297,7 +297,7 @@ describe("a chat that can talk", () => {
     expect(asked).toHaveLength(5);
     expect(asked[4].textContent).toBe("And one more thing");
     // The words themselves are the quieter ones: the bubble, in its row.
-    const quiet = (row: Element) => [...row.children].some((one) => one.textContent !== "" && one.classList.contains("text-dp-text-2"));
+    const quiet = (row: Element) => [...row.children].some((one) => one.classList.contains("rounded-2xl") && one.classList.contains("text-dp-text-2"));
     expect(quiet(asked[4])).toBe(true);
     expect(quiet(asked[3])).toBe(false);
   });

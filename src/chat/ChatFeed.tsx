@@ -189,7 +189,7 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
         </div>
       )}
       {time && (
-        <span className="pe-1 text-xs text-dp-text-3 tabular-nums">
+        <span className="pe-1 text-xs text-dp-text-2 tabular-nums">
           {you} · {time}
         </span>
       )}
