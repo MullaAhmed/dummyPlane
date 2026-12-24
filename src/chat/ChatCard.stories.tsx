@@ -34,6 +34,19 @@ export const StepOpened: Story = {
 };
 /** It asks to run a command: pinned over the field, the next request counted. */
 export const Waiting: Story = { args: { chat: { rows: WORKING.slice(0, 3), phase: "running", approvals: [TEST_RUN, { ...TEST_RUN, id: "r2" }] } } };
+const focusField: Story["play"] = async ({ canvasElement }) => {
+  const field = canvasElement.querySelector("textarea")!;
+  // After its words, as when they were typed.
+  field.setSelectionRange(field.value.length, field.value.length);
+  field.focus();
+  await new Promise((done) => setTimeout(done, 200));
+};
+/** A slash at the start of a message: the chat's commands and skills. */
+export const Commands: Story = { args: { chat: { rows: FINISHED, draft: "/" } }, play: focusField };
+/** Narrowed by what is typed after it. */
+export const CommandsNarrowed: Story = { args: { chat: { rows: FINISHED, draft: "/re" } }, play: focusField };
+/** In the narrowest card. */
+export const CommandsNarrow: Story = { args: { width: 320, height: 300, chat: { rows: FINISHED, draft: "/" } }, play: focusField };
 /** Something written while it asks: sending it denies the request, and the field says so. */
 export const WaitingAndWriting: Story = { args: { chat: { rows: WORKING.slice(0, 3), phase: "running", approvals: [TEST_RUN], draft: "Run only the totals tests" } } };
 /** dummyPlane's own guard asks: its reason in full, and no leave for the rest of the chat. */

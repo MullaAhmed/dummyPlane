@@ -100,16 +100,19 @@ const owed = new Set<string>();
 
 /** The note the next message to `nodeId` must start with, or null: `noteTold` once it arrived. */
 export const owedNote = (nodeId: string): string | null => (owed.has(nodeId) ? messages(engineMessages).unaskedNote : null);
+/** `/compact`, `/review the tests`: a command runs only from a message's very start, so nothing goes before it. */
+const isCommand = (text: string) => /^\/[^\s/]+(?:\s|$)/.test(text);
 /** `text` for `nodeId`, whoever it is from, after the note it is owed. Every road to a chat goes through it. */
 export function withOwedNote(nodeId: string, text: string): string {
   const note = owedNote(nodeId);
-  if (note === null) return text;
+  if (note === null || isCommand(text)) return text;
   const said = `${note}\n\n${text}`;
   // The note is dummyPlane's, whoever wrote what follows: marked so, so that it is never shown as their words (`./together/sender.ts`).
   markHanded(said, "note");
   return said;
 }
-export const noteTold = (nodeId: string) => void owed.delete(nodeId);
+/** `text` arrived: with the note, unless it was a command, which leaves it for the message after. */
+export const noteTold = (nodeId: string, text = "") => void (isCommand(text) || owed.delete(nodeId));
 
 const itemsOf = (nodeId: string): Raw[] => Object.values(chatStore.getState().chats[nodeId]?.records.items ?? {}) as Raw[];
 

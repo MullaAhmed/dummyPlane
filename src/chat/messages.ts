@@ -170,6 +170,13 @@ export const chatMessages = defineMessages({
     /** Where that line stands, once the person removed the engine: the field still sends. */
     removed: "The engine is removed. Your next message downloads it again.",
   },
+  /** The list over the field once a message starts with a slash. */
+  commands: {
+    label: "Commands and skills",
+    skill: "Skill",
+    loading: "Reading this chat's commands…",
+    failed: "The commands could not be read. One typed by hand still runs.",
+  },
   /** What was picked for the chat and is not here: it waits for the person rather than go on without it unsaid. */
   refusal: {
     title: "This chat waits: something picked for it is missing",

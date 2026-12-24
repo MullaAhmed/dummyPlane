@@ -5,6 +5,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ChatCard } from "@/chat/ChatCard";
 import type { ChatActions, ChatShown } from "@/chat/shown";
+import type { ChatCommand } from "@/engine/commandList";
 import type { FeedRow } from "@/engine/feed";
 import type { ChatTool } from "@/engine/reducer";
 import type { StepDetail } from "@/engine/toolResult";
@@ -122,6 +123,20 @@ export const shownOf = (more: Partial<ChatShown> = {}): ChatShown => ({
 
 export const log = (name: string) => (...args: unknown[]) => console.info(`chat: ${name}`, ...args);
 const taken = (name: string) => (...args: unknown[]) => (log(name)(...args), Promise.resolve(true));
+/** What the chat's field offers after a slash. */
+const COMMANDS: ChatCommand[] = [
+  { name: "compact", description: "Free up context by summarizing the conversation so far", skill: false },
+  { name: "context", description: "Show what fills the context", skill: false },
+  { name: "usage", description: "Show the session's cost and the plan's limits", skill: false },
+  { name: "code-review", description: "Review the current diff for bugs, at the effort given", skill: true },
+  { name: "dummyplane:release-notes", description: "Write the notes of a release from its commits", skill: true },
+  { name: "frontend-design", description: "Build a page that does not look like every other", skill: true },
+  { name: "commit", description: "Commit what changed, one step at a time", skill: false },
+  { name: "goal", description: "Keep working until a condition holds", skill: false },
+  { name: "init", description: "Write a first guide to this code base", skill: false },
+  { name: "loop", description: "Run a prompt again on an interval", skill: false },
+  { name: "security-review", description: "Review the branch's changes for security", skill: false },
+];
 const ACTIONS: ChatActions = {
   setDraft: log("draft"),
   send: log("send"),
@@ -129,6 +144,7 @@ const ACTIONS: ChatActions = {
   attach: log("attach"),
   retryFile: log("send the file again"),
   removeFile: log("remove the file"),
+  commands: () => Promise.resolve(COMMANDS),
   pasted: log("pasted"),
   setModel: log("model"),
   setMode: log("mode"),
