@@ -11,7 +11,7 @@ import type { ChatActions } from "./shown";
 
 const CHIP = "flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-md border border-dp-line bg-dp-card pl-2 text-xs text-dp-text";
 /** A button over a picture: on the ground's own colour, whatever the picture shows. */
-const OVER = "bg-(--dp-glass-solid) text-dp-text hover:bg-(--dp-glass-solid)";
+const OVER = "bg-(--dp-sticky-ground) text-dp-text hover:bg-(--dp-sticky-ground)";
 
 interface Does {
   remove: ChatActions["removeFile"];
@@ -25,7 +25,7 @@ function WrittenPicture({ file: { id, name, state }, number, online, remove, ret
     <li data-chat-file={state.status}>
       <Picture file={{ id: state.status === "ready" ? state.uploadedId : id, name }} number={number} online={online} className={state.status === "failed" ? "border-dp-danger" : undefined}>
         {state.status === "uploading" && (
-          <span className="pointer-events-none absolute right-1 bottom-1 flex items-center gap-1 rounded-md bg-(--dp-glass-solid) px-1 text-xs leading-4.5 text-dp-text">
+          <span className="pointer-events-none absolute right-1 bottom-1 flex items-center gap-1 rounded-md bg-(--dp-sticky-ground) px-1 text-xs leading-4.5 text-dp-text">
             <Loader2 aria-hidden className="size-3 dp-turning" />
             <Figures text={t.share(Math.floor(state.progress * 100))} />
           </span>

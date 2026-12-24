@@ -62,7 +62,7 @@ export function Picture({ file, number, online = true, className, children }: { 
           <span className="min-w-0 truncate">{file.name}</span>
         </div>
       )}
-      <span aria-hidden data-chat-image-number="" className="pointer-events-none absolute bottom-1 left-1 min-w-4.5 rounded-md bg-(--dp-glass-solid) px-1 text-center text-xs leading-4.5 font-medium text-dp-text tabular-nums">
+      <span aria-hidden data-chat-image-number="" className="pointer-events-none absolute bottom-1 left-1 min-w-4.5 rounded-md bg-(--dp-sticky-ground) px-1 text-center text-xs leading-4.5 font-medium text-dp-text tabular-nums">
         {number}
       </span>
       {children}
