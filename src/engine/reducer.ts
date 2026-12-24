@@ -5,6 +5,7 @@
  * engine adds or drops must not break the view.
  */
 
+import { readAttached, type NamedFile } from "./together/attached";
 import { ownWords } from "./connection";
 import { withoutMark } from "./requests";
 import type { SentFile } from "./sentMessages";
@@ -24,6 +25,8 @@ export interface ChatMessage {
   unsent?: true;
   /** The files that went with it. */
   files?: readonly SentFile[];
+  /** Files an imported message only names, with the line that does (`./together/attached.ts`). */
+  named?: readonly NamedFile[];
   /** Sent by an agent, or by dummyPlane, as the engine keeps it (`creationSource`): not the person's (`./together/sender.ts` says whose). */
   by?: "agent";
   /**
@@ -304,8 +307,12 @@ function messageOf(state: ChatState, payload: Rec): ChatMessage | null {
   const role = payload.role === "user" || payload.role === "assistant" ? payload.role : undefined;
   if (!id || !role) return null;
   const place = state.places[id];
-  const files = filesOf(payload.attachments);
-  return { kind: "message", id, role, text: str(payload.text) ?? "", ...(role === "user" && sentByAgent(payload) ? { by: "agent" as const } : role === "user" && unknownOrigin(payload) ? { origin: "unknown" as const } : {}), ...(files.length > 0 ? { files } : {}), ...(role === "user" && typeof payload.createdAt === "string" ? { createdAt: payload.createdAt } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
+  const unknown = role === "user" && !sentByAgent(payload) && unknownOrigin(payload);
+  const told = str(payload.text) ?? "";
+  // A saved session keeps a file as a line of text: read back as the file, and only there.
+  const read = unknown ? readAttached(told) : { text: told };
+  const files = [...filesOf(payload.attachments), ...(read.files ?? [])];
+  return { kind: "message", id, role, text: read.text, ...(read.named ? { named: read.named } : {}), ...(role === "user" && sentByAgent(payload) ? { by: "agent" as const } : unknown ? { origin: "unknown" as const } : {}), ...(files.length > 0 ? { files } : {}), ...(role === "user" && typeof payload.createdAt === "string" ? { createdAt: payload.createdAt } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
 }
 
 function withMessage(state: ChatState, payload: Rec): ChatState {
@@ -379,6 +386,9 @@ function lineOf(state: ChatState, item: Rec): ChatEntry | null {
     const text = ownWords(str(item.title) ?? str(item.message) ?? "");
     return text ? { kind: "notice", id, type, text, status, run, at: 0 } : null;
   }
+  // Why a turn failed, in the engine's words: a line of its own where it happened, never a step folded among the agent's.
+  const failure = type === "error" ? str(rec(item.failure)?.message) : undefined;
+  if (failure) return { kind: "notice", id, type, text: ownWords(failure), status, run, at: 0 };
   const title = str(item.title) ?? null;
   const toolName = str(item.toolName);
   const fileName = str(item.fileName);

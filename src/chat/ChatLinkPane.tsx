@@ -1,11 +1,13 @@
 import { Loader2 } from "lucide-react";
 import { Figures } from "@/components/Figures";
-import { InlineProblem } from "@/components/InlineProblem";
+import { InlineProblem, type ProblemAction } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { Busy, Middle } from "./Busy";
 import { UnlessDamaged } from "./Damaged";
+import { RawWords } from "./ErrorWords";
 import { chatMessages } from "./messages";
+import { plainError } from "./plainError";
 import type { ChatShown } from "./shown";
 
 /**
@@ -34,7 +36,7 @@ function LinkPane({ link, retry, close }: { link: ChatShown["link"]; retry: () =
     case "missing":
       return <InlineProblem title={t.missing} next={t.missingWhere} error={link.path} action={action} />;
     case "error":
-      return <InlineProblem title={t.failed} error={link.message} action={action} />;
+      return <Unreached message={link.message} title={t.failed} action={action} />;
     case "gone":
       return (
         <Middle>
@@ -49,6 +51,22 @@ function LinkPane({ link, retry, close }: { link: ChatShown["link"]; retry: () =
     default:
       return <Busy text={t.connecting} />;
   }
+}
+
+/** Out of reach: in plain words when the app knows why, the raw ones a press away; else what was said, as it was said. */
+function Unreached({ message, title, action }: { message: string; title: string; action: ProblemAction }) {
+  const plain = plainError(message);
+  if (!plain) return <InlineProblem title={title} error={message} action={action} />;
+  return (
+    <Middle>
+      <div className="flex max-w-md min-w-0 flex-col gap-2 text-left">
+        <InlineProblem place="row" title={plain.title} next={plain.next} action={action} />
+        <div className="pl-6">
+          <RawWords text={message} />
+        </div>
+      </div>
+    </Middle>
+  );
 }
 
 /** The download: how much of it is here, as a figure and a bar. Its size not known yet, it only says it is on its way. */
