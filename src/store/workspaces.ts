@@ -186,11 +186,12 @@ export function createWorkspacesStore() {
       load: async (projectId) => {
         set({ projectId, workspaces: [], activeId: null, lastCanvasId: null, status: "loading", error: undefined });
         try {
-          let workspaces = (await listWorkspaces(projectId)).map(withKind);
+          const [listed, order, chosen] = await Promise.all([listWorkspaces(projectId), readOrder(projectId), getSetting<string>(activeKey(projectId))]);
+          let workspaces = listed.map(withKind);
           if (!workspaces.some(isCanvas))
             workspaces = [withKind(await createWorkspace(projectId, nextDefaultName(workspaces))), ...workspaces];
-          workspaces = inSavedOrder(workspaces, await readOrder(projectId));
-          const saved = (await getSetting<string>(activeKey(projectId))) ?? (await getSetting<string>(LEGACY_ACTIVE_KEY));
+          workspaces = inSavedOrder(workspaces, order);
+          const saved = chosen ?? (await getSetting<string>(LEGACY_ACTIVE_KEY));
           const activeId = workspaces.some((w) => w.id === saved) ? saved! : workspaces[0].id;
           if (get().projectId === projectId) set({ workspaces, activeId, status: "ready" });
         } catch (error) {

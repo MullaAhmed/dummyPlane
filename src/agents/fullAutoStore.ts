@@ -18,8 +18,7 @@ const take = (state: FullAutoState) => fullAutoStore.setState({ on: state.on ===
 /** Reads the state, then follows Rust's word on it. */
 export async function installFullAuto(): Promise<void> {
   // An event only says something changed: what is shown is what Rust says when asked, never what the event carries.
-  await listen<FullAutoState>(FULL_AUTO_CHANGED, () => void reread());
-  await listen<FullAutoPassed>(FULL_AUTO_PASSED, () => void reread());
+  await Promise.all([listen<FullAutoState>(FULL_AUTO_CHANGED, () => void reread()), listen<FullAutoPassed>(FULL_AUTO_PASSED, () => void reread())]);
   await reread();
 }
 

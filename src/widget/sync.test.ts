@@ -113,7 +113,8 @@ describe("the main window's side of the widget", () => {
 
   it("is installed at boot with its setting, after the alerts that record what it shows", () => {
     const boot = readSource("app/boot.ts");
-    expect(boot).toContain("await loadCornerWidget()");
+    expect(boot).toContain("await Promise.all([loadBootSettings(), listenToAgents()])");
+    expect(readSource("app/bootSettings.ts")).toContain("loadCornerWidget(),");
     expect(boot.indexOf("installWidgetSync()")).toBeGreaterThan(boot.indexOf("installWaitingAlerts()"));
   });
 });
