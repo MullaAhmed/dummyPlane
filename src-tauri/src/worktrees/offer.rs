@@ -221,7 +221,7 @@ struct Question<'a> {
     known: &'a Known,
     saved: &'a Saved,
     /// The links of the project's checkouts, or why they could not be read.
-    links: Result<Vec<super::links::Link>, String>,
+    links: super::links::Links,
 }
 
 /// Every reason against the worktree `listed`, not the first alone.
@@ -307,15 +307,12 @@ fn judge(question: &Question, listed: &Listed) -> Offer {
         }
         Err(err) => reasons.push(unreadable(safe::first_line(&err))),
     }
-    match &question.links {
-        Ok(links) => {
-            if let Some(link) = super::links::into(links, &path) {
-                reasons.push(Reason::LinkedFrom {
-                    link: link.at.to_string_lossy().into_owned(),
-                });
-            }
-        }
-        Err(what) => reasons.push(unreadable(what.clone())),
+    match super::links::into(&question.links, &path) {
+        Ok(Some(link)) => reasons.push(Reason::LinkedFrom {
+            link: link.at.to_string_lossy().into_owned(),
+        }),
+        Ok(None) => {}
+        Err(what) => reasons.push(unreadable(what)),
     }
     let holds_another = question
         .listed

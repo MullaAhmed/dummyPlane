@@ -948,7 +948,7 @@ fn clear_worktree(
     read: &WorktreeRead,
     open: &[HeldOpen],
     locked: &[String],
-    links: &Result<Vec<crate::worktrees::links::Link>, String>,
+    links: &crate::worktrees::links::Links,
 ) -> Cleared {
     let path = dir.join(name);
     let mut done = Cleared::default();
@@ -957,18 +957,17 @@ fn clear_worktree(
         kept(&mut done, why);
         return done;
     }
-    match links {
-        Ok(links) => {
-            if let Some(link) = crate::worktrees::links::into(links, &path) {
-                kept(
-                    &mut done,
-                    format!("a link points into it: {}", link.at.display()),
-                );
-                return done;
-            }
+    match crate::worktrees::links::into(links, &path) {
+        Ok(Some(link)) => {
+            kept(
+                &mut done,
+                format!("a link points into it: {}", link.at.display()),
+            );
+            return done;
         }
+        Ok(None) => {}
         Err(why) => {
-            kept(&mut done, why.clone());
+            kept(&mut done, why);
             return done;
         }
     }
@@ -1024,7 +1023,17 @@ fn clear_worktree(
         Ok(lost) if !lost.loose.is_empty() => {
             match crate::worktrees::commits::keep(root, name, &lost.loose) {
                 Ok(refs) => {
-                    let shown = format!("{} ({} commits)", refs.join(", "), lost.loose_count);
+                    // Where they are and the one command that brings each back, said in full.
+                    let back: Vec<String> = refs
+                        .iter()
+                        .map(|r| crate::worktrees::commits::bring_back(r))
+                        .collect();
+                    let shown = format!(
+                        "{} commits only {name}'s history held, kept under {}: bring back with {}",
+                        lost.loose_count,
+                        refs.join(", "),
+                        back.join("; ")
+                    );
                     done.saved = Some(match done.saved.take() {
                         Some(before) => format!("{before}; {shown}"),
                         None => shown,
@@ -1077,9 +1086,16 @@ fn clear_worktrees(
         })
         .unwrap_or_default();
     // Read once for all of them: a link of another checkout into one keeps it.
-    let links = listed_worktrees(root)
-        .map(|listed| crate::worktrees::links::checkouts(&listed))
-        .and_then(|folders| crate::worktrees::links::links_of(&folders));
+    // Git's list unread: no checkout is read, and each worktree stays, named with why.
+    let links = match listed_worktrees(root) {
+        Ok(listed) => {
+            crate::worktrees::links::links_of(&crate::worktrees::links::checkouts(&listed))
+        }
+        Err(_) => crate::worktrees::links::Links {
+            found: Vec::new(),
+            unread: vec![root.to_path_buf()],
+        },
+    };
     let cleared = in_parallel(jobs, |(name, branch, read)| {
         clear_worktree(root, dir, name, branch, read, open, &locked, &links)
     });
@@ -2625,6 +2641,7 @@ mod tests {
         commit(t, "draft.txt", "first\n", "draft");
         std::fs::write(t.join("draft.txt"), "second\n").unwrap();
         write_in(t, "new/idea.txt", "idea\n");
+        write_in(t, "node_modules/pkg/package.json", "{}\n");
         write_in(t, "node_modules/pkg/index.js", "made again\n");
         let hooks = proj.join(".git").join("hooks");
         std::fs::create_dir_all(&hooks).unwrap();
@@ -3815,6 +3832,7 @@ main"
             return;
         };
         let h = Path::new(&hulk.path);
+        write_in(h, "node_modules/pkg/package.json", "{}\n");
         write_in(h, "node_modules/pkg/index.js", "made again\n");
         write_in(h, "notes.md", "my notes\n");
         // The user's own checkout holds another .env: this one is the agent's.
@@ -3931,8 +3949,10 @@ main"
         };
         let h = Path::new(&hulk.path);
         let agents = vec![agent("Hulk", Some(&squashed.head))];
+        write_in(h, "node_modules/pkg/package.json", "{}\n");
         write_in(h, "node_modules/pkg/index.js", "made again\n");
         write_in(h, "notes.md", "my notes\n");
+        write_in(h, "deep/node_modules/pkg/package.json", "{}\n");
         write_in(h, "deep/node_modules/pkg/index.js", "made again\n");
         write_in(h, "deep/sub/keep-1.txt", "mine\n");
         let done = cleanup(&proj, &mission.slug, &agents, Some("main"), &[]).unwrap();
@@ -4138,6 +4158,7 @@ main"
             return;
         };
         let h = Path::new(&hulk.path);
+        write_in(h, "deep/node_modules/pkg/package.json", "{}\n");
         write_in(h, "deep/node_modules/pkg/index.js", "made again\n");
         write_in(h, "deep/sub/notes.md", "my notes\n");
         // The same file in the user's own checkout: the agent's is a copy, nothing is moved.
@@ -4154,6 +4175,11 @@ main"
         let thor = add_agent(&proj, &mission.slug, "Thor", None).unwrap();
         commit(Path::new(&thor.path), "api.txt", "api\n", "api");
         let thor_in = squash(Path::new(&mission.path), &thor);
+        write_in(
+            Path::new(&thor.path),
+            "deep/node_modules/pkg/package.json",
+            "{}\n",
+        );
         write_in(
             Path::new(&thor.path),
             "deep/node_modules/pkg/index.js",
@@ -4434,6 +4460,7 @@ main"
     fn next_leftovers(dir: &Path) {
         write_in(dir, "next-env.d.ts", "/// <reference types=\"next\" />\n");
         write_in(dir, ".swc/plugins/v7/plugin.wasm", "swc\n");
+        write_in(dir, ".next/BUILD_ID", "build\n");
         write_in(dir, ".next/cache/webpack/client.pack", "pack\n");
         write_in(dir, "tsconfig.tsbuildinfo", "{}\n");
         write_in(dir, ".env.local", "TOKEN=agent\n");
@@ -4724,6 +4751,7 @@ main"
         );
         let mission = prepare(&proj, "web").unwrap();
         let m = Path::new(&mission.path);
+        write_in(m, "node_modules/pkg/package.json", "{}\n");
         write_in(m, "node_modules/pkg/index.js", "made again\n");
         let file = m.join("node_modules/pkg/index.js");
         let mut perms = std::fs::metadata(&file).unwrap().permissions();

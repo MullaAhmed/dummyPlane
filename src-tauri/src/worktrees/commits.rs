@@ -203,6 +203,13 @@ pub fn lost(path: &Path) -> Result<Lost, String> {
 
 /// Keeps the loose commits `tips` of the worktree `name` under `refs/dummyplane/kept/<name>/<short sha>`, shared by
 /// every worktree of the repository at `dir`: what its removal would have left held by nothing. The refs made.
+/// The one git command, run in the project's checkout, that brings a kept commit (`kept`, a ref `keep` made) back on
+/// a branch of its own: `git branch rescued-<worktree>-<sha12> <ref>`.
+pub fn bring_back(kept: &str) -> String {
+    let tail = kept.strip_prefix(&format!("{KEPT_REFS}/")).unwrap_or(kept);
+    format!("git branch rescued-{} {kept}", tail.replace('/', "-"))
+}
+
 pub fn keep(dir: &Path, name: &str, tips: &[String]) -> Result<Vec<String>, String> {
     let safe: String = name
         .chars()

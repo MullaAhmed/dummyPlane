@@ -400,6 +400,7 @@ fn what_a_build_makes_again_is_named_apart_and_sized_in_its_own_call() {
     // A package.json and a lockfile beside node_modules prove it: they are the person's, kept aside.
     write(&at, "data/package.json", "");
     write(&at, "data/package-lock.json", "");
+    write(&at, "data/node_modules/pkg/package.json", "");
     write(&at, "data/node_modules/pkg/index.js", "js;");
     write(&at, "data/rows", "rows");
     write(&at, "local.db", "rows");

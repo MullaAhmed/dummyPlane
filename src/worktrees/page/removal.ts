@@ -38,3 +38,8 @@ export async function removeWorktrees(project: string, base: string, chosen: Off
 export const endedWords = ({ removed, kept }: Removal): string => [removed.length > 0 ? t.done.removed(removed.length) : t.done.none, ...(kept.length > 0 ? [t.done.left(kept.length)] : [])].join(" · ");
 
 export const putAway = () => removalStore.setState({ state: null });
+
+const KEPT_REFS = "refs/dummyplane/kept/";
+
+/** The one git command that brings a kept commit back on a branch of its own: the same as the app's (`commits::bring_back`). */
+export const bringBack = (ref: string): string => `git branch rescued-${(ref.startsWith(KEPT_REFS) ? ref.slice(KEPT_REFS.length) : ref).replace(/\//g, "-")} ${ref}`;

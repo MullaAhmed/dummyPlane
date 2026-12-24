@@ -252,6 +252,12 @@ describe("what a removal keeps", () => {
     await click(button("Remove 1 worktree…"));
     await click(button("Remove 1 worktree", document.querySelector("[role=dialog]")!));
     expect(query('[data-removal="ended"]')!.textContent).toContain("A commit only safe's history held, kept under refs/dummyplane/kept/safe/0123456789ab");
+    expect(query('[data-removal="ended"]')!.textContent).toContain("git branch rescued-safe-0123456789ab refs/dummyplane/kept/safe/0123456789ab");
+  });
+
+  it("says before the click that commits only a worktree's history holds will be kept", async () => {
+    await open(list({ ...offer("safe"), keptCommits: 2 }));
+    expect(document.body.textContent).toContain("2 commits only its history holds, kept under refs/dummyplane/kept");
   });
 
   it("names a commit no branch has, and a link into the worktree, as reasons to keep it", () => {
