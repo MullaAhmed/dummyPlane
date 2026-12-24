@@ -1,5 +1,5 @@
 import { beforeEach, expect, it } from "vitest";
-import { layoutHash, T3_FOLDS_KEY } from "../src/chat/client/layout";
+import { layoutHash, T3_FOLDS_KEY, T3_SIDEBAR_KEY } from "../src/chat/client/layout";
 import { keepColumns } from "./columns";
 
 /** A page's window as far as `keepColumns` reads it: an address, a history, and a Storage class with two instances. */
@@ -64,6 +64,19 @@ it("carries the folded groups over a start, and tells the app each change", () =
   win.sessionStorage.setItem(T3_FOLDS_KEY, JSON.stringify(["elsewhere"]));
   win.localStorage.setItem(T3_FOLDS_KEY, '["<b>"]');
   expect(told).toEqual([{ folds: ["active:group-1"] }, { folds: [] }]);
+});
+
+it("keeps T3's sidebar hidden over a start, and tells the app each change", () => {
+  const win = page(`/env/thread${layoutHash({}, [], true)}`);
+  keep(win);
+  expect(win.localStorage.getItem(T3_SIDEBAR_KEY)).toBe("false");
+  expect(told).toEqual([]);
+  win.localStorage.setItem(T3_SIDEBAR_KEY, "true");
+  win.localStorage.setItem(T3_SIDEBAR_KEY, "maybe");
+  expect(told).toEqual([{ sidebar: true }]);
+  const shown = page(`/env/thread${layoutHash({ chat_thread_sidebar_width: 300 })}`);
+  keep(shown);
+  expect(shown.localStorage.getItem(T3_SIDEBAR_KEY)).toBeNull();
 });
 
 it("seeds nothing it should not: a width of no column of T3's, or no width", () => {

@@ -26,6 +26,32 @@ export const T3_FOLDS_KEY = "t3code:sidebar:collapsed-groups";
 const FOLDS_STORAGE_KEY = "dp.t3.folds";
 const FOLDS_KEPT = 100;
 
+/** Whether T3's sidebar shows, as T3 keeps it: hidden by the person, it stays so at the next start. */
+export const T3_SIDEBAR_KEY = "chat_thread_sidebar_open";
+const SIDEBAR_STORAGE_KEY = "dp.t3.sidebar";
+
+/** "true" or "false" as T3 writes it, or null for anything else. */
+export function readSidebar(raw: unknown): boolean | null {
+  return raw === true || raw === "true" ? true : raw === false || raw === "false" ? false : null;
+}
+
+/** Whether the app kept T3's sidebar hidden. */
+export function keptSidebarHidden(): boolean {
+  try {
+    return readSidebar(localStorage.getItem(SIDEBAR_STORAGE_KEY)) === false;
+  } catch {
+    return false;
+  }
+}
+
+export function keepSidebar(open: boolean) {
+  try {
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, String(open));
+  } catch {
+    // No storage: it holds in the page until the app ends.
+  }
+}
+
 /** The folds a page said, or a storage holds: a list of short names, or null for anything else. */
 export function readFolds(raw: unknown): string[] | null {
   try {
@@ -78,10 +104,11 @@ export function readWidth(raw: unknown): number | null {
 
 const PREFIX = "#dp-layout=";
 
-/** The address fragment that carries `widths` and `folds` to a page that opens: empty when there is none to carry. */
-export function layoutHash(widths: Record<string, unknown>, folds: string[] = []): string {
+/** The address fragment that carries `widths`, `folds` and a hidden sidebar to a page that opens: empty when there is none to carry. */
+export function layoutHash(widths: Record<string, unknown>, folds: string[] = [], sidebarHidden = false): string {
   const kept: Record<string, unknown> = Object.fromEntries(Object.entries(widths).flatMap(([key, raw]) => (isWidthKey(key) && readWidth(raw) !== null ? [[key, readWidth(raw)]] : [])));
   if (folds.length > 0) kept[T3_FOLDS_KEY] = folds;
+  if (sidebarHidden) kept[T3_SIDEBAR_KEY] = false;
   return Object.keys(kept).length === 0 ? "" : PREFIX + encodeURIComponent(JSON.stringify(kept));
 }
 
@@ -105,6 +132,16 @@ export function foldsOf(hash: string): string[] {
     return readFolds(parsed?.[T3_FOLDS_KEY]) ?? [];
   } catch {
     return [];
+  }
+}
+
+/** Whether an address fragment asks for a hidden sidebar. */
+export function sidebarHiddenOf(hash: string): boolean {
+  if (!hash.startsWith(PREFIX)) return false;
+  try {
+    return (JSON.parse(decodeURIComponent(hash.slice(PREFIX.length))) as Record<string, unknown> | null)?.[T3_SIDEBAR_KEY] === false;
+  } catch {
+    return false;
   }
 }
 
