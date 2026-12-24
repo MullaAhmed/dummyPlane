@@ -47,8 +47,8 @@ const BLOCK_BOX = "-mx-3 -my-1.5 flex min-w-0 flex-col gap-3 px-3 py-1.5 [contai
 function heightOf(row: FeedRow): number {
   switch (row.kind) {
     case "message":
-      if (row.entry.by === "agent") return 30 + 20 * Math.min(Math.ceil(row.entry.text.length / 72), 7);
-      return row.entry.role === "user" ? 18 + 20 * Math.ceil(row.entry.text.length / 61) : 18 + Math.round(row.entry.text.length * 0.29);
+      if (row.entry.by === "agent") return 42 + 20 * Math.min(Math.ceil(row.entry.text.length / 72), 7);
+      return row.entry.role === "user" ? 30 + 20 * Math.ceil(row.entry.text.length / 61) : 18 + Math.round(row.entry.text.length * 0.29);
     case "work":
       return row.live && row.steps.length > 0 ? 56 : 28;
     case "agents":
@@ -150,6 +150,15 @@ function VisitRow({ text }: { text: string }) {
   );
 }
 
+/**
+ * A message opens a turn: more room above it than between what the turn holds, so a question stands with its answer and
+ * not with the answer before. None above the conversation's first.
+ */
+const TURN = "mt-3 [[data-feed-block]:first-child>&:first-child]:mt-0";
+
+/** An answer's blocks a little apart, and a heading nearer to what it heads than to what comes before it. */
+const REPLY = "[&>div]:gap-2.5 [&_:is(h1,h2,h3,h4):not(:first-child)]:mt-2";
+
 /** What the person wrote, to the right, in a filled bubble, as T3 draws it; what the agent says is the page itself. */
 const MINE = "ml-auto w-fit max-w-[80%] min-w-0 rounded-2xl bg-dp-accent-soft px-3 py-2 text-(length:--text-ui) leading-5 break-words whitespace-pre-wrap select-text";
 
@@ -158,7 +167,7 @@ function ReplyRow({ entry }: { entry: Of<"message">["entry"] }) {
   const words = useContext(Words);
   const live = useMemo(() => (entry.streaming ? { subscribe: words.subscribe, text: () => words.of(entry.id) ?? entry.text } : { subscribe: NO_WORDS.subscribe, text: () => entry.text }), [words, entry]);
   const text = useSyncExternalStore(live.subscribe, live.text);
-  return <Markdown text={text} reading className="leading-5 text-dp-text select-text" />;
+  return <Markdown text={text} reading className={cn("leading-5 text-dp-text select-text", REPLY)} />;
 }
 
 function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions["goBack"] }) {
@@ -195,9 +204,9 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
   ) : (
     said
   );
-  if (!goBack) return mine;
+  if (!goBack) return <div className={cn(TURN, "flex min-w-0")}>{mine}</div>;
   return (
-    <div className="group/mine flex min-w-0 flex-col gap-1.5">
+    <div className={cn(TURN, "group/mine flex min-w-0 flex-col gap-1.5")}>
       <div className="flex min-w-0 items-start gap-1">
         {sender && mine}
         {/* In sight under the pointer and on the keyboard: a button beside every message would be louder than the words. */}
@@ -254,7 +263,7 @@ function GoBack({ go, close }: { go: () => Promise<boolean>; close: () => void }
 function UnsentRow({ row, sendAgain, discard }: { row: Of<"message"> } & Pick<ChatActions, "sendAgain" | "discard">) {
   const t = useMessages(chatMessages).unsent;
   return (
-    <div data-chat-unsent="" className="flex min-w-0 flex-col">
+    <div data-chat-unsent="" className={cn(TURN, "flex min-w-0 flex-col")}>
       <div data-chat-user="" className="flex min-w-0 flex-col items-end gap-1">
         <SentFiles files={row.entry.files} />
         {row.entry.text && (
