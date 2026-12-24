@@ -34,6 +34,20 @@ export function liveControlAt(target: EventTarget | null): { nodeId: string; con
   return nodeId ? { nodeId, control } : null;
 }
 
+/** A chat's conversation, where text is selected: on a node not active yet too, at any zoom (theme/excalidraw.css). */
+export const CONVERSATION = '[data-chat] [role="log"]';
+
+/**
+ * A press on a chat's conversation, and the node it belongs to; null for anything else. It is for selecting its words,
+ * as on the active node: the card is dragged by its header and foot.
+ */
+export function conversationAt(target: EventTarget | null): { nodeId: string; control: Element } | null {
+  if (!(target instanceof Element) || target.closest(LIVE_CONTROL)) return null;
+  const log = target.closest(CONVERSATION);
+  const nodeId = log?.closest(`.excalidraw [${NODE_ID_ATTRIBUTE}]`)?.getAttribute(NODE_ID_ATTRIBUTE);
+  return log && nodeId ? { nodeId, control: log } : null;
+}
+
 let pressed: { nodeId: string; at: number } | null = null;
 
 /**
@@ -61,7 +75,7 @@ export function activatedByPress(nodeId: string): boolean {
 export function installLiveControls(doc: Document = document): () => void {
   const onPointerDown = (event: PointerEvent) => {
     if (!event.isTrusted || event.button !== 0) return;
-    const hit = liveControlAt(event.target);
+    const hit = liveControlAt(event.target) ?? conversationAt(event.target);
     const api = canvasStore.getState().api;
     if (!hit || !api) return;
     const appState = api.getAppState();

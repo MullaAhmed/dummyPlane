@@ -14,6 +14,7 @@ import { stateWords } from "@/agents/messages";
 import { setSplit, splitStore } from "@/lib/split";
 import { isWidthKey, keepFolds, panelWidthsToDrop, readFolds, readWidth, splitKeyOf } from "./layout";
 import { currentTheme, themeStore } from "@/app/theme";
+import { copyMessage, selectCopyStore } from "@/app/selectCopySetting";
 import { engineMessages } from "@/engine/messages";
 import { isEnginePayload } from "@/engine/nodes";
 import { messages } from "@/i18n";
@@ -264,6 +265,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       frame = { window: iframe.contentWindow!, origin };
       tellClient(themeMessage());
       tellClient(wordsMessage());
+      tellClient(copyMessage());
       tellClient(agentsMessage());
     }
     if (typeof message.route === "string") {
@@ -304,6 +306,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     agentRamStore.subscribe((state, before) => state.shown !== before.shown && sendAgents()),
     fullAutoLinesStore.subscribe(sendAgents),
     themeStore.subscribe(() => requestAnimationFrame(() => tellClient(themeMessage()))),
+    selectCopyStore.subscribe(() => tellClient(copyMessage())),
   ];
   return () => {
     window.removeEventListener("message", onMessage);

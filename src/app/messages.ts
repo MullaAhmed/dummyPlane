@@ -21,6 +21,8 @@ export const appMessages = defineMessages(
     groundImportFailed: "Could not set the background",
     /** A setting already applied on screen, whose saving failed. */
     settingForNow: "It applies until dummyPlane restarts",
+    /** Beside the pointer once text selected with the mouse is copied (`@/lib/selectCopy`). */
+    copied: "Copied",
     upToDate: "dummyPlane is up to date",
     updateCheckFailed: "Could not check for updates",
     updateCheckNext: "Try again once you are online",

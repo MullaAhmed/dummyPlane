@@ -141,6 +141,13 @@
   pointer-events: auto;
 }
 
+/* A chat's conversation on a node not active yet: a press there selects its words, as on the active node, at any zoom
+   (canvas/liveControls.ts makes the node the active one, the view left where it is). The card is dragged by its header
+   and foot. CONVERSATION's selector. */
+[data-live-controls] .excalidraw__embeddable-container [data-chat] [role="log"] {
+  pointer-events: auto;
+}
+
 /* A chat out of view. Excalidraw gives it `display: none`, which throws its layout away: each card that came back while
    the canvas was panned had its whole conversation laid out anew, in one frame. Hidden this way it keeps it, and is as
    hidden: no keyboard, no search and no screen reader finds it (chat/ChatBody.tsx leaves it unmeasured meanwhile). */

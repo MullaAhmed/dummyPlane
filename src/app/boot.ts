@@ -68,6 +68,7 @@ import { loadThemeSettings } from "./theme";
 import { loadArrangeLayout } from "./arrangeLayoutSetting";
 import { loadMenuLayout } from "@/menus/menuLayout";
 import { loadAutoArrange } from "./autoArrangeSetting";
+import { loadSelectCopy } from "./selectCopySetting";
 import { loadFollowWaiting } from "./followWaitingSetting";
 import { loadFinishAlerts } from "./finishAlertsSetting";
 import { loadCornerWidget } from "./cornerWidgetSetting";
@@ -101,6 +102,7 @@ export function boot(): Promise<void> {
     await loadFinishAlerts();
     await loadCornerWidget();
     await loadAutoArrange();
+    await loadSelectCopy();
     await loadArrangeLayout();
     await loadMenuLayout();
     await loadFleetAgent();
