@@ -2,7 +2,7 @@ import { Check, Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { chatOf, chatStore, useChatLink } from "@/engine/chatStore";
 import { activeRun } from "@/engine/reducer";
-import { useChoicesState } from "@/engine/together/rechoose";
+import { useChoicesState, type ChoicesState } from "@/engine/together/rechoose";
 import { useMessages } from "@/i18n";
 import type { ExtensionChoice } from "@/ipc/claudeExtensions";
 import { cn } from "@/lib/utils";
@@ -18,11 +18,16 @@ import { useRestartPending } from "./startedChoice";
  * a failure, again.
  */
 export function ChatChoicesLine({ nodeId, choice }: { nodeId: string; choice: ExtensionChoice | undefined }) {
-  const { restartNow: now, runningOldChoice, chatChoices: t } = useMessages(canvasMessages).selection;
   const state = useChoicesState(nodeId);
   const pending = useRestartPending(nodeId, choice);
   const works = useStore(chatStore, () => activeRun(chatOf(nodeId)) !== undefined);
   const offline = useChatLink(nodeId).state !== "ready";
+  return <ChatChoicesView state={state} pending={pending} works={works} offline={offline} take={() => restartNow(nodeId)} />;
+}
+
+/** The line itself, from where the change stands: `pending`, the chat runs on other choices than its card's. */
+export function ChatChoicesView({ state, pending, works, offline, take }: { state: ChoicesState | undefined; pending: boolean; works: boolean; offline: boolean; take: () => void }) {
+  const { restartNow: now, runningOldChoice, chatChoices: t } = useMessages(canvasMessages).selection;
   const blocked = works || offline;
   const wrong = state === "failed" || state === "refused";
   const line =
@@ -56,7 +61,7 @@ export function ChatChoicesLine({ nodeId, choice }: { nodeId: string; choice: Ex
           size="sm"
           disabled={applying || blocked}
           onMouseDown={keepCanvasFocus}
-          onClick={() => restartNow(nodeId)}
+          onClick={take}
           className="shrink-0 text-xs font-normal text-dp-text-2 hover:text-dp-text"
         >
           {applying ? <Loader2 aria-hidden className="size-3.5 dp-turning" /> : <RotateCw aria-hidden className="size-3.5" />}

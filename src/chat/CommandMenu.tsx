@@ -116,7 +116,10 @@ export function useCommandMenu(fieldRef: RefObject<HTMLTextAreaElement | null>, 
       "aria-controls": open && shown.length > 0 ? listId : undefined,
       "aria-activedescendant": open && shown.length > 0 ? `${listId}-${row}` : undefined,
       onSelect: look,
-      onFocus: () => setFocused(true),
+      onFocus: () => {
+        setFocused(true);
+        look();
+      },
       onBlur: () => setFocused(false),
     },
     menu: open && (
@@ -140,7 +143,7 @@ export function useCommandMenu(fieldRef: RefObject<HTMLTextAreaElement | null>, 
   };
 }
 
-/** The box over the field, no taller than what the card has there. Its wheel is its own: the canvas would pan or zoom. */
+/** The box over the field, no taller than what the card has there. Solid: glass would show the conversation through its rows. Its wheel is its own: the canvas would pan or zoom. */
 function Menu({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(TALLEST_PX);
@@ -163,7 +166,7 @@ function Menu({ children }: { children: ReactNode }) {
   }, []);
   return (
     <div className="relative">
-      <div ref={box} data-chat-commands="" style={{ maxHeight: height }} className="dp-glass-strong absolute inset-x-0 bottom-0 z-10 mb-1.5 overflow-y-auto rounded-lg p-1">
+      <div ref={box} data-chat-commands="" style={{ maxHeight: height }} className="absolute inset-x-0 bottom-0 z-10 mb-1.5 overflow-y-auto rounded-lg border border-dp-line-strong bg-(--dp-sticky-ground) p-1 shadow-lg">
         {children}
       </div>
     </div>
