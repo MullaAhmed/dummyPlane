@@ -64,6 +64,7 @@ type FromApp =
   | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string> }
   | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string> }
   | { dp: "focus" }
+  | { dp: "sidebar" }
   | { dp: "release"; x: number; y: number }
   | { dp: "words"; sender: Words; closed?: string }
   | { dp: "handed"; marks: Record<string, Handed | null> }
@@ -162,6 +163,8 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
     if (typeof message.word === "string" && message.word.length <= 40) copiedWord = message.word;
   }
   if (message.dp === "focus") (document.querySelector<HTMLElement>("[contenteditable=true]") ?? undefined)?.focus();
+  // Ctrl+B pressed in the app's frame round the page: T3's own button is pressed (the one on screen: it has a hidden twin).
+  if (message.dp === "sidebar") [...document.querySelectorAll<HTMLElement>("[data-sidebar-control] [data-slot=sidebar-trigger]")].find((button) => button.offsetWidth > 0)?.click();
   // A drag of the page's (its sidebar's edge) let go over the app, outside the frame: the page ends it here.
   if (message.dp === "release" && Number.isFinite(message.x) && Number.isFinite(message.y)) press.release(message.x, message.y);
 });

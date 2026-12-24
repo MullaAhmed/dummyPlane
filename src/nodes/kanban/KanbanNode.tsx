@@ -151,13 +151,19 @@ function fitWidth(nodeId: string, columnCount: number) {
   if (api && next) api.updateScene({ elements: next, ...keptActive(api.getAppState?.(), next), captureUpdate: CaptureUpdateAction.NEVER });
 }
 
-/** A Kanban board on the canvas (issue #29): columns of cards, dragged between them or onto a terminal. */
-export function KanbanNode({ nodeId }: { nodeId: string }) {
+/**
+ * A Kanban board on the canvas (issue #29): columns of cards, dragged between them or onto a terminal. `beside`: drawn
+ * beside a chat in the Chat view (@/chat/side) instead, the same board on the same record, filling its pane; the cards
+ * named there are its agent's, marked and brought into view. What is the canvas's alone (its width, its fold, the link
+ * mode) is then left out.
+ */
+export function KanbanNode({ nodeId, beside }: { nodeId: string; beside?: readonly string[] }) {
   const t = useMessages(kanbanNodeMessages);
   const copyLinkLabel = useMessages(nodesMessages).link.copy;
   const record = useNodes((s) => s.nodes[nodeId]);
   // The board a go-ahead made comes in once (canvas/entranceSignal.ts).
   const entering = useEntrance(nodeId);
+  const paned = beside !== undefined;
   const [editing, setEditing] = useState<Editing | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
@@ -196,14 +202,21 @@ export function KanbanNode({ nodeId }: { nodeId: string }) {
   const api = useCanvas((s) => s.api);
   const columnCount = record?.kind === "kanban" ? record.payload.columns.length : null;
   useEffect(() => {
-    if (api && columnCount !== null) fitWidth(nodeId, columnCount);
-  }, [api, nodeId, columnCount]);
+    if (api && columnCount !== null && !paned) fitWidth(nodeId, columnCount);
+  }, [api, nodeId, columnCount, paned]);
+  // Beside a chat, the board opens where its agent's card stands.
+  const own = beside?.[0];
+  useEffect(() => {
+    if (!own) return;
+    const card = [...(scroller.current?.querySelectorAll<HTMLElement>("[data-card-id]") ?? [])].find((c) => c.dataset.cardId === own);
+    card?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [own]);
   // Where the agents on its cards stand, live.
   const agents = useBoardAgents(nodeId);
   // In a group, a folded group hides it with its members.
   const hidden = useInFoldedGroup(nodeId);
 
-  if (record?.kind !== "kanban" || hidden) return null;
+  if (record?.kind !== "kanban" || (hidden && !paned)) return null;
   const board = record.payload;
 
   const sync = async () => {
@@ -294,8 +307,8 @@ export function KanbanNode({ nodeId }: { nodeId: string }) {
     <div
       ref={rootRef}
       data-kanban={nodeId}
-      className={cn("flex h-full flex-col overflow-hidden rounded-xl border border-dp-line bg-dp-surface text-dp-text", entering !== null && "dp-enter")}
-      style={entering !== null ? { animationDelay: `${entering}ms` } : undefined}
+      className={cn("flex h-full flex-col overflow-hidden text-dp-text", !paned && "rounded-xl border border-dp-line bg-dp-surface", !paned && entering !== null && "dp-enter")}
+      style={!paned && entering !== null ? { animationDelay: `${entering}ms` } : undefined}
     >
       {/* Mounted from the start: a live region that appears with its text is not announced. */}
       <span role="status" className="sr-only">
@@ -321,7 +334,7 @@ export function KanbanNode({ nodeId }: { nodeId: string }) {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             {/* Where the keyboard goes back when the link mode, started from this menu, ends (agents/LinkMode.tsx). */}
-            <IconButton label={t.github.boardMenu} data-board-menu={nodeId}>
+            <IconButton label={t.github.boardMenu} data-board-menu={paned ? undefined : nodeId}>
               <MoreHorizontal />
             </IconButton>
           </DropdownMenuTrigger>
@@ -338,8 +351,12 @@ export function KanbanNode({ nodeId }: { nodeId: string }) {
             }}
           >
             {/* The link mode (agents/LinkMode.tsx), started from the board: a click on an agent or a Fleet wires it here. */}
-            <DropdownMenuItem onSelect={() => (linkAfterMenu.current = true)}>{t.linkAgent}</DropdownMenuItem>
-            <DropdownMenuSeparator />
+            {!paned && (
+              <>
+                <DropdownMenuItem onSelect={() => (linkAfterMenu.current = true)}>{t.linkAgent}</DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
             <DropdownMenuItem onSelect={() => setLinking(true)}>{board.github ? t.github.editLink : t.github.link}</DropdownMenuItem>
             {board.github && (
               <>
@@ -388,6 +405,7 @@ export function KanbanNode({ nodeId }: { nodeId: string }) {
                 onOpenCard={(cardId) => setEditing({ mode: "edit", cardId })}
                 columns={board.columns}
                 agents={agents}
+                own={beside}
                 onMoveCard={moveCardTo}
                 onStepCard={stepCard}
                 dragged={dragged}
@@ -596,6 +614,8 @@ interface ColumnViewProps {
   /** Every column of the board, for a card's "Move to". */
   columns: KanbanColumn[];
   agents: BoardAgents;
+  /** The cards of the chat the board stands beside. */
+  own?: readonly string[];
   onMoveCard: (cardId: string, columnId: string, index?: number) => void;
   onStepCard: (cardId: string, step: CardStep) => void;
   dragged: string | null;
@@ -667,6 +687,7 @@ function ColumnView(props: ColumnViewProps) {
                 columnId={column.id}
                 columns={props.columns}
                 agents={props.agents}
+                own={props.own?.includes(card.id) ?? false}
                 first={place === 0}
                 last={place === cards.length - 1}
                 dragging={card.id === dragged}
@@ -712,6 +733,7 @@ function CardView({
   columnId,
   columns,
   agents,
+  own,
   first,
   last,
   dragging,
@@ -727,6 +749,7 @@ function CardView({
   columnId: string;
   columns: KanbanColumn[];
   agents: BoardAgents;
+  own: boolean;
   first: boolean;
   last: boolean;
   dragging: boolean;
@@ -757,15 +780,18 @@ function CardView({
     // The pointer opens and drags the whole card; the keyboard reaches its button, whose focus rings the card.
     <div
       data-card-id={card.id}
+      data-own-card={own || undefined}
       draggable
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onClick={onOpen}
       className={cn(
         "group/card relative shrink-0 cursor-grab overflow-hidden active:cursor-grabbing rounded-md border border-dp-line bg-dp-card px-3 py-2 text-left text-dp-text transition-[border-color,opacity] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:border-dp-text-3 has-[[data-card-open]:focus-visible]:ring-2 has-[[data-card-open]:focus-visible]:ring-dp-accent/70",
+        own && "border-dp-accent bg-dp-accent-soft",
         dragging && "opacity-40",
       )}
     >
+      {own && <p className="mb-0.5 pr-6 text-xs text-dp-text-2">{t.card.own}</p>}
       <button
         ref={button}
         type="button"

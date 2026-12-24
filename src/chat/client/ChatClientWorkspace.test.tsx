@@ -8,7 +8,7 @@ vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "
 vi.mock("@/engine/clientGate", () => ({ answerClientGate: () => new Promise(() => undefined) }));
 vi.mock("@/engine/sessions", () => ({ connected: () => new Promise(() => undefined) }));
 vi.mock("@/ipc/chatClient", () => ({ chatClientOpen: () => new Promise(() => undefined) }));
-vi.mock("./bridge", () => ({ connectClient: () => () => undefined, pathOfThread: () => "/e/t", tellClient: () => undefined }));
+vi.mock("./bridge", async () => ({ pageThreadStore: (await import("zustand")).createStore(() => ({ threadId: undefined })), nodeOnPage: () => null, connectClient: () => () => undefined, pathOfThread: () => "/e/t", tellClient: () => undefined }));
 vi.mock("../Damaged", () => ({ UnlessDamaged: ({ children }: { children: unknown }) => children }));
 vi.mock("../terminal/ChatDock", () => ({ ChatDock: () => <section data-chat-dock="" /> }));
 

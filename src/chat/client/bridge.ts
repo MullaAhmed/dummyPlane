@@ -9,10 +9,11 @@
  *   only, and Show on canvas goes to the terminal;
  * - the app's colours (Calm, Expressive) are laid over the client's own variables, live.
  */
+import { createStore } from "zustand";
 import { fullAutoLinesOf, fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { stateWords } from "@/agents/messages";
 import { setSplit, splitStore } from "@/lib/split";
-import { isWidthKey, keepFolds, panelWidthsToDrop, readFolds, readWidth, splitKeyOf } from "./layout";
+import { isWidthKey, keepFolds, keepSidebar, panelWidthsToDrop, readFolds, readSidebar, readWidth, splitKeyOf } from "./layout";
 import { currentTheme, themeStore } from "@/app/theme";
 import { copyMessage, selectCopyStore } from "@/app/selectCopySetting";
 import { engineMessages } from "@/engine/messages";
@@ -45,7 +46,7 @@ import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; sidebar?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -215,6 +216,18 @@ export function threadOfPath(path: string, environmentId: string): string | unde
 
 export const pathOfThread = (environmentId: string, threadId: string) => `/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`;
 
+/**
+ * The thread on the page's screen, as its route says it: null on a page of no thread (a new chat, the settings), undefined
+ * before the first word. Only ever compared with the threads the app knows.
+ */
+export const pageThreadStore = createStore<{ threadId: string | null | undefined }>()(() => ({ threadId: undefined }));
+
+/** The node of the thread on the page's screen: its card, its terminal while in terminal view, or an imported one's. */
+export function nodeOnPage(threadId: string | null | undefined): string | null {
+  if (!threadId) return null;
+  return nodeOfThread(threadId) ?? asideNodeOf(threadId) ?? terminalOfImport(threadId) ?? null;
+}
+
 let frame: { window: Window; origin: string } | null = null;
 
 /** Sends to the client, once its page is there. */
@@ -253,6 +266,9 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     // The groups folded in T3's list now: kept as its widths are.
     const folds = message.folds === undefined ? null : readFolds(message.folds);
     if (folds) keepFolds(folds);
+    // Its sidebar hidden, or shown again: kept as well.
+    const sidebar = readSidebar(message.sidebar);
+    if (sidebar !== null) keepSidebar(sidebar);
     // A column of T3's the person resized: its width is kept here, for the next page (`./layout.ts`).
     if (message.layout && isWidthKey(message.layout.key) && readWidth(message.layout.width) !== null) {
       setSplit(splitKeyOf(message.layout.key), readWidth(message.layout.width));
@@ -277,6 +293,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       if (nodeId && chatViewStore.getState().nodeId !== nodeId) chatViewStore.setState({ nodeId });
       // A chat whose card was closed, opened from the client's search: its card comes back to the canvas.
       const thread = threadOfPath(message.route, environmentId);
+      pageThreadStore.setState({ threadId: thread ?? null });
       if (thread && !nodeId) void bringBack(thread);
     }
     if (message.terminal && typeof message.terminal.open === "boolean") followDrawer(message.terminal);
@@ -313,5 +330,6 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     window.removeEventListener("pointerup", onRelease, true);
     for (const off of unsubscribe) off();
     frame = null;
+    pageThreadStore.setState({ threadId: undefined });
   };
 }

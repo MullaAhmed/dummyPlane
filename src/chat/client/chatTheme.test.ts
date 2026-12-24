@@ -49,6 +49,10 @@ const PAIRS: [string, string][] = [
   ["code-foreground", "code-background"],
   ["error-foreground", "error-surface"],
   ["warning-foreground", "warning-surface"],
+  ...["sidebar", "sidebar-row-hover", "sidebar-row-active", "surface", "canvas"].flatMap((bg) => [
+    ["error-foreground", bg] as [string, string],
+    ["warning-foreground", bg] as [string, string],
+  ]),
   ["search-match-foreground", "search-match-background"],
   ["search-match-active-foreground", "search-match-active-background"],
   ...["sidebar", "sidebar-row-hover", "sidebar-row-active", "sidebar-row-selected", "sidebar-control-surface"].flatMap((bg) => [

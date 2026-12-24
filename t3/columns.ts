@@ -1,9 +1,9 @@
 // Inside the Chat view's client (bundled with t3/bridge.ts, ahead of T3's own code). T3 keeps the widths of its columns,
-// and which groups of its list are folded, in this page's storage, and the page is a new origin at every start of the app: every column went back to its default
+// which groups of its list are folded and whether its sidebar shows, in this page's storage, and the page is a new origin at every start of the app: every column went back to its default
 // each time. The app keeps them instead (src/chat/client/layout.ts): the page opens with them in its address
 // (`#dp-layout=…`), written here into the storage before T3 reads it, and says each width T3 saves.
 
-import { foldsOf, hasLayout, isWidthKey, layoutOf, readFolds, readWidth, T3_FOLDS_KEY } from "../src/chat/client/layout";
+import { foldsOf, hasLayout, isWidthKey, layoutOf, readFolds, readSidebar, readWidth, sidebarHiddenOf, T3_FOLDS_KEY, T3_SIDEBAR_KEY } from "../src/chat/client/layout";
 
 export function keepColumns(win: Window, tell: (message: Record<string, unknown>) => void) {
   const { location, history, localStorage: store } = win;
@@ -12,6 +12,7 @@ export function keepColumns(win: Window, tell: (message: Record<string, unknown>
     const folds = foldsOf(location.hash);
     const kept: [string, string][] = Object.entries(layoutOf(location.hash)).map(([key, width]) => [key, String(width)]);
     if (folds.length > 0) kept.push([T3_FOLDS_KEY, JSON.stringify(folds)]);
+    if (sidebarHiddenOf(location.hash)) kept.push([T3_SIDEBAR_KEY, "false"]);
     for (const [key, value] of kept) {
       try {
         store.setItem(key, value);
@@ -29,6 +30,10 @@ export function keepColumns(win: Window, tell: (message: Record<string, unknown>
     if (this === store && key === T3_FOLDS_KEY) {
       const folds = readFolds(value);
       if (folds !== null) tell({ folds });
+    }
+    if (this === store && key === T3_SIDEBAR_KEY) {
+      const sidebar = readSidebar(value);
+      if (sidebar !== null) tell({ sidebar });
     }
     if (this !== store || !isWidthKey(key)) return;
     const width = readWidth(value);
