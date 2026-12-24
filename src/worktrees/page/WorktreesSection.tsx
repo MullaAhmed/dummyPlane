@@ -245,6 +245,11 @@ function Ended({ state: { running, ended }, offers }: { state: RemovalState; off
             <Figures text={t.done.moved(worktree, count)} /> <span className="font-mono text-xs break-all text-dp-text select-text">{folder.replace(/\\/g, "/")}</span>
           </p>
         ))}
+        {(removal.keptRefs ?? []).map(([worktree, refs]) => (
+          <p key={worktree}>
+            <Figures text={t.done.refs(worktree, refs.length)} /> <span className="font-mono text-xs break-all text-dp-text select-text">{refs.join(", ")}</span>
+          </p>
+        ))}
         {removal.kept.map((offer) => (
           <p key={offer.path}>
             <span className="font-medium text-dp-text">{offer.name}</span> <Figures text={keptFor(offer, { forAll: null }, offers.main).join(" · ")} />

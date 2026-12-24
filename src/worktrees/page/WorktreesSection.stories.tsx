@@ -21,6 +21,7 @@ const offer = (name: string, branch: string | null, reasons: Reason[] = [], more
   ignored: [],
   ignoredCount: 0,
   ignoredCut: false,
+  keptCommits: 0,
   reasons,
   ...more,
 });
@@ -178,6 +179,7 @@ export const Removed: Story = {
             removed: ["sticky-head"],
             kept: [offer("glass-controls", "feat/glass-controls", [{ kind: "changed" }])],
             moved: [{ worktree: "sticky-head", folder: "D:\\Projects\\example-project.worktrees\\.kept\\sticky-head", files: [".env", "notes/"], count: 2 }],
+            keptRefs: [],
           },
         },
       },

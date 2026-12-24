@@ -2,7 +2,13 @@
 //! click, the project's setup commands, and the cleanup that runs by itself (`sweep`).
 
 pub mod commands;
+pub(crate) mod commits;
+#[cfg(test)]
+mod keeps_tests;
+pub(crate) mod links;
 pub mod offer;
 pub(crate) mod safe;
+#[cfg(test)]
+pub(crate) mod scratch;
 pub mod setup;
 pub mod sweep;

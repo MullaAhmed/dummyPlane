@@ -60,6 +60,8 @@ export const worktreesMessages = defineMessages({
     submodules: "It has a submodule checked out, whose changes cannot be checked",
     holdsWorktree: "Another worktree is inside it",
     unreadable: (what: string) => `Cannot be checked: ${what}`,
+    lostCommits: (commits: number) => `${plural(commits, "commit", "commits")} that no branch or tag has`,
+    linkedFrom: (link: string) => `A link points into it from ${link.replace(/\\/g, "/")}`,
     changed: "It changed since you looked",
   },
   more: (count: number) => `and ${count} more`,
@@ -95,6 +97,7 @@ export const worktreesMessages = defineMessages({
     none: "Nothing was removed",
     left: (count: number) => (count === 1 ? "1 worktree left as it is" : `${worktrees(count)} left as they are`),
     moved: (worktree: string, count: number) => `${files(count)} of ${worktree} kept in`,
+    refs: (worktree: string, count: number) => `${count === 1 ? "A commit" : `${count} commits`} only ${worktree}'s history held, kept under`,
     close: "Close",
   },
   fresh: {
