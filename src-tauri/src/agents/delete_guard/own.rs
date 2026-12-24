@@ -372,6 +372,7 @@ mod tests {
             PathBuf::from(format!("{ROAMING}/dp.test/engine")),
             PathBuf::from(format!("{ROAMING}/dp.test/hooks")),
             PathBuf::from(format!("{ROAMING}/dp.test/mcp")),
+            PathBuf::from(format!("{LOCAL}/dp.test/browser")),
         ]);
         guard
     }
@@ -406,6 +407,9 @@ mod tests {
             "python -c \"open(r'C:\\Users\\ahmed\\AppData\\Roaming\\dp.test\\engine\\home\\x')\"",
             "python - <<EOF\nopen('%APPDATA%/dp.test/engine/home/x')\nEOF",
             "node -e \"require('fs').readFileSync('$APPDATA/dp.test/hooks/curl.cfg')\"",
+            // The built-in browser's profiles: the person's sign-ins, and the agents' own.
+            "sqlite3 \"$LOCALAPPDATA/dp.test/browser/p-0a1b2c/EBWebView/Default/Network/Cookies\" .dump",
+            "cp -r $LOCALAPPDATA/dp.test/browser/p-0a1b2c-agents/EBWebView/Default /d/x",
         ] {
             let verdict = judged(Shell::Bash, command).unwrap_or_else(|| panic!("{command}"));
             assert!(

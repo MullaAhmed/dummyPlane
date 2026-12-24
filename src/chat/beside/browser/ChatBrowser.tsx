@@ -4,13 +4,18 @@
  * opens or asks to have seen is marked, never put in front of them.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { useStore } from "zustand";
 import { routeThreadLink } from "@/links/route";
 import { AGENTS } from "@/agents/catalog";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
 import type { Size, ViewportSetting } from "@/engine/browser/devices";
+import { useNativeBackend } from "@/engine/browser/backend";
 import { followBrowser, type Browser } from "@/engine/browser/live";
+import { followNativeBrowser, inAgentsProfile, nativeProxyStore, type NativeBrowser } from "@/engine/browser/native";
+import { moveEngineTabs, previewOffers, takeOffer } from "@/engine/browser/nativeRoutes";
+import { nativeOpen } from "@/ipc/nativeBrowser";
 import { tabSleep } from "@/engine/browser/sleep";
 import type { PreviewStreamInput } from "@/engine/browser/stream";
 import { noTabs, shownTabs, tabsToShow, tabToOpen, type BrowserTab, type ThreadTabs } from "@/engine/browser/tabs";
@@ -22,25 +27,30 @@ import { AgentAccessLine } from "./AgentAccess";
 import { TabStrip, Toolbar } from "./Bars";
 import { browserMessages } from "./messages";
 import { Picture, type Hand } from "./Picture";
-import { useEngineLink } from "./useEngine";
+import { NativeView } from "./NativeView";
+import { useEngineLink, useProjectFolder } from "./useEngine";
 
 /** The tab each chat was last looked at in: the pane closed and opened again shows it. */
 const lastPicked = new Map<string, string>();
 
-/** A chat's tabs, followed from the engine, and those an agent asked to have seen. */
-function useTabs(threadId: string | undefined) {
+/**
+ * A chat's tabs, and those an agent asked to have seen: followed from the app's own browser (`native`, Windows) or from
+ * the engine's. `native` null: not known yet, nothing is followed.
+ */
+function useTabs(threadId: string | undefined, native: boolean | null, folder: string | null) {
   const [state, setState] = useState<ThreadTabs>(noTabs);
   const [wanted, setWanted] = useState<ReadonlySet<string>>(new Set());
-  const browser = useRef<Browser | null>(null);
+  const browser = useRef<Browser | NativeBrowser | null>(null);
   useEffect(() => {
-    if (!threadId) return;
+    if (!threadId || native === null || (native && folder === null)) return;
     let before = noTabs;
-    const followed = followBrowser(threadId, (next) => {
+    const onState = (next: ThreadTabs) => {
       const asked = tabsToShow(before, next, true);
       before = next;
       if (asked.length > 0) setWanted((was) => new Set([...was, ...asked]));
       setState(next);
-    });
+    };
+    const followed = native ? followNativeBrowser(threadId, folder!, onState) : followBrowser(threadId, onState);
     browser.current = followed;
     return () => {
       followed.stop();
@@ -48,9 +58,12 @@ function useTabs(threadId: string | undefined) {
       setState(noTabs);
       setWanted(new Set());
     };
-  }, [threadId]);
+  }, [threadId, native, folder]);
   return { state, browser, wanted, seen: (tabId: string) => setWanted((was) => (was.has(tabId) ? new Set([...was].filter((id) => id !== tabId)) : was)) };
 }
+
+/** A project's name, from its folder: the last part of it. */
+const projectName = (folder: string | null | undefined): string => (folder ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
 
 /** A chat's tabs put to sleep, as tabs of its strip: named and placed as they were. */
 function useAsleep(threadId: string | undefined, state: ThreadTabs): BrowserTab[] {
@@ -87,6 +100,7 @@ export function ChatBrowser({
   inSight = true,
   zoom = 1,
   cover,
+  covered = false,
   onTab,
 }: {
   /** The chat's card. */
@@ -97,6 +111,8 @@ export function ChatBrowser({
   zoom?: number;
   /** Stands in the bars' place, over the last picture: a node too far to read names its page there. */
   cover?: ReactNode;
+  /** Something the app cannot see lies over the page (T3's menus, in the framed client): its picture shows. */
+  covered?: boolean;
   /** The tab on screen, for a frame that names it. */
   onTab?: (tab: BrowserTab | null) => void;
 }) {
@@ -107,7 +123,24 @@ export function ChatBrowser({
   const link = useEngineLink();
   const root = useRef<HTMLDivElement>(null);
   const onScreen = useOnScreen(root);
-  const { state, browser, wanted, seen } = useTabs(threadId);
+  const native = useNativeBackend();
+  const projectFolder = useProjectFolder(payload?.cwd);
+  const { state, browser, wanted, seen } = useTabs(threadId, native, native ? projectFolder : null);
+  const guardUp = useStore(nativeProxyStore, (s) => s.up);
+  // The engine's tabs left from before the switch: closed, their addresses opened here (`nativeRoutes.ts`).
+  useEffect(() => {
+    const connection = engineLink.connection;
+    if (native !== true || !threadId || !projectFolder || link.phase !== "connected" || !connection) return;
+    moveEngineTabs(connection, threadId, projectFolder).catch((error: unknown) => console.warn("the engine's tabs were not moved to the built-in browser", error));
+  }, [native, threadId, projectFolder, link.phase]);
+  const guardPac = useStore(nativeProxyStore, (s) => s.up && s.reason === "pac");
+  // An address the chat's page wished to open: loaded only when the person clicks.
+  const offered = useStore(previewOffers, (s) => (threadId ? s.offers[threadId]?.at(-1) : undefined));
+  const openOffer = (url: string) => {
+    if (!threadId || !projectFolder) return;
+    takeOffer(threadId, url);
+    nativeOpen(threadId, projectFolder, url, false).catch((error: unknown) => logError("the page's address was not opened", error));
+  };
 
   const sleeping = useAsleep(threadId, state);
   const asleep = new Set(sleeping.map((tab) => tab.tabId));
@@ -144,7 +177,7 @@ export function ChatBrowser({
   const routed = useRef<string | null>(null);
   const shownUrl = current?.navStatus.url;
   useEffect(() => {
-    if (!shownUrl || shownUrl === routed.current || hand?.controller !== "you") return;
+    if (!shownUrl || shownUrl === routed.current || (native ? current?.automationOwner !== undefined : hand?.controller !== "you")) return;
     if (routeThreadLink(shownUrl)) routed.current = shownUrl;
   }, [shownUrl]);
 
@@ -173,7 +206,15 @@ export function ChatBrowser({
     // A T3 thread link opens its thread in dummyPlane, not a page.
     if (routeThreadLink(url)) return;
     if (!current) return open(url);
+    const held = browser.current as NativeBrowser | null;
+    if (native && held) return failing(t.openFailed, () => held.navigate(current.tabId, url));
     if (!send({ type: "navigate", url })) pending.current = url;
+  };
+  /** Back, forward and reload: an input of the engine's picture, or a call on the built-in tab. */
+  const history = (action: "back" | "forward" | "reload") => {
+    const held = browser.current as NativeBrowser | null;
+    if (native && held && current) return failing(t.openFailed, () => held.history(current.tabId, action));
+    void send(action === "reload" ? { type: "reload" } : { type: "history", delta: action === "back" ? -1 : 1 });
   };
 
   // A tab asleep that is looked at wakes: opened again where it was, at its size.
@@ -195,7 +236,7 @@ export function ChatBrowser({
   }, [dozing?.tabId, sees, threadId]);
 
   // Locked only once the engine said who holds the tab: until then what is typed waits for it.
-  const locked = hand !== null && hand.controller !== null && (!hand.canOperate || hand.controller === "agent" || hand.controller === "another-viewer");
+  const locked = !native && hand !== null && hand.controller !== null && (!hand.canOperate || hand.controller === "agent" || hand.controller === "another-viewer");
   const offline = link.phase === "blocked" || (link.phase === "waiting" && link.error !== null);
   const status = current?.navStatus;
 
@@ -206,6 +247,8 @@ export function ChatBrowser({
       {cover}
       <div className={bars}>{payload && <AgentAccessLine cwd={payload.cwd} />}</div>
       {offline && <InlineProblem place="band" title={t.offline} error={link.phase === "waiting" || link.phase === "blocked" ? link.error : undefined} action={{ label: t.retry, onClick: () => engineLink.retryNow() }} />}
+      {/* An address the chat's page wished to open: loaded in the person's profile only on their click. */}
+      {native && offered && <InlineProblem place="band" tone="warning" role="status" title={t.native.offer(offered)} action={{ label: t.native.openOffer, onClick: () => openOffer(offered) }} />}
       {!state.listed ? (
         !offline && <EmptyState grace>{link.phase === "connected" ? t.opening : t.connecting}</EmptyState>
       ) : (
@@ -219,17 +262,28 @@ export function ChatBrowser({
               locked={locked}
               page={page}
               onAddress={goTo}
-              onHistory={(delta) => void send({ type: "history", delta })}
-              onReload={() => void send({ type: "reload" })}
+              onHistory={(delta) => history(delta < 0 ? "back" : "forward")}
+              onReload={() => history("reload")}
               onViewport={resize}
             />
           </div>
           {failed && <InlineProblem place="band" title={failed.title} error={failed.error} />}
+          {native && !guardUp && <InlineProblem place="band" tone="warning" title={t.native.guardStopped} />}
+          {native && guardPac && <InlineProblem place="band" tone="warning" title={t.native.guardPac} />}
+          {/* The agents' own browser: what the person signs in to here, agents use. */}
+          {native && current && inAgentsProfile(current.tabId) && <InlineProblem place="band" tone="warning" role="status" title={t.native.agentsProfile} />}
           {dozing ? (
             <div role="status" data-tab-asleep="" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
               <p className="text-(length:--text-ui) text-dp-text">{sees ? t.waking : t.asleep}</p>
               {!sees && <p className="text-xs text-dp-text-2">{t.asleepWhy}</p>}
             </div>
+          ) : current && threadId && native && !guardUp ? (
+            // Fail closed, and seen: the view is put away (it would show only its own error page) until the guard is back.
+            <div role="status" data-guard-down="" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
+              <p className="text-(length:--text-ui) text-dp-text-2">{t.native.guardRestarting}</p>
+            </div>
+          ) : current && threadId && native ? (
+            <NativeView key={`${threadId}:${current.tabId}`} tab={current} place={place} visible={inSight && onScreen} covered={covered} chat={agent} project={projectName(projectFolder)} />
           ) : current && threadId ? (
             <Picture
               key={`${threadId}:${current.tabId}:${attempt}`}

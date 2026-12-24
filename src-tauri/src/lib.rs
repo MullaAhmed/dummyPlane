@@ -1,5 +1,6 @@
 mod accounts;
 mod agents;
+mod browser;
 mod chat_client;
 mod commands;
 mod db;
@@ -49,6 +50,13 @@ fn focus_main_window(app: &AppHandle) {
     if let Err(error) = window.unminimize().and_then(|()| window.set_focus()) {
         log::warn!("the running window did not come back: {error}");
     }
+}
+
+/// The built-in browser's check: its own window and control port, driving the real host, guard proxy and commands.
+/// A dev tool (`cargo run -j 4 --features browser-check --bin browser-check`), off by default and never in a release.
+#[cfg(all(windows, feature = "browser-check"))]
+pub fn browser_check() {
+    browser::check::main();
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -132,6 +140,7 @@ pub fn run() {
             // Full auto is off at every start; each call it lets through reaches the window.
             commands::full_auto::listen(app.handle().clone());
             app.manage(db);
+            browser::init(app.handle());
             app.manage(library::approvals::Approvals::default());
             read_approvals(app.handle().clone());
             pty::env_path::refresh();
@@ -175,6 +184,28 @@ pub fn run() {
             chat_client::chat_client_open,
             chat_client::chat_client_gate_answer,
             chat_client::chat_client_available,
+            browser::commands::browser_native_available,
+            browser::commands::browser_native_setting,
+            browser::commands::browser_native_counters,
+            browser::commands::browser_native_ticket,
+            browser::commands::browser_native_frame_allowed,
+            browser::commands::browser_native_set_setting,
+            browser::commands::browser_native_open,
+            browser::commands::browser_native_tabs,
+            browser::commands::browser_native_close,
+            browser::commands::browser_native_close_chat,
+            browser::commands::browser_native_navigate,
+            browser::commands::browser_native_history,
+            browser::commands::browser_native_place,
+            browser::commands::browser_native_focus,
+            browser::commands::browser_native_picture,
+            browser::commands::browser_native_dialog,
+            browser::commands::browser_native_download,
+            browser::commands::browser_native_auth_pending,
+            browser::commands::browser_native_agent_tabs,
+            browser::commands::browser_native_answer_auth,
+            browser::commands::browser_native_cdp,
+            browser::commands::browser_native_cdp_subscribe,
             agents::browser_guard::engine_browser_projects,
             commands::engine::engine_get,
             commands::engine::engine_prefetch,

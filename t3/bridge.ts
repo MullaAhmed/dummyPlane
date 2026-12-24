@@ -16,6 +16,7 @@ import { inFamilyOrder } from "./families";
 import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { keepColumns } from "./columns";
 import { holdPress } from "./pressRelease";
+import { watchSlot } from "./panelSlot";
 import { linesOf, threadOfPath, withFullAutoRows, type FullAutoLine } from "./fullAuto";
 
 type Read =
@@ -65,7 +66,8 @@ type FromApp =
   | { dp: "focus" }
   | { dp: "release"; x: number; y: number }
   | { dp: "words"; sender: Words; closed?: string }
-  | { dp: "handed"; marks: Record<string, Handed | null> };
+  | { dp: "handed"; marks: Record<string, Handed | null> }
+  | { dp: "browser"; native: boolean };
 
 // Who frames the page: only the app may (the proxy's frame-ancestors). Its origin is learned from its answer to the
 // page's hello, checked against the origins the proxy wrote into the page (`./handshake.ts`), never from the referrer.
@@ -83,6 +85,9 @@ const marks = new Map<string, Handed | null>();
 const asking = new Map<string, string>();
 let version = 0;
 let closedWord = "Closed";
+/** The app's own browser stands in T3's right panel (Windows, its switch on): `./panelSlot.ts`. */
+let browserNative = false;
+const browserListeners = new Set<() => void>();
 /** The threads the canvas has a card for (`./listed.ts`): null until the app said, and then T3's lists show those alone. */
 let listed: Listed | null = null;
 const listedListeners = new Set<() => void>();
@@ -146,6 +151,10 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
     for (const [id, mark] of Object.entries(message.marks)) marks.set(id, mark === "line" || mark === "note" ? mark : null);
     version += 1;
     for (const listener of listeners) listener();
+  }
+  if (message.dp === "browser" && typeof message.native === "boolean" && message.native !== browserNative) {
+    browserNative = message.native;
+    for (const heard of browserListeners) heard();
   }
   if (message.dp === "focus") (document.querySelector<HTMLElement>("[contenteditable=true]") ?? undefined)?.focus();
   // A drag of the page's (its sidebar's edge) let go over the app, outside the frame: the page ends it here.
@@ -289,6 +298,14 @@ const bridge = {
   /** The chat has a card on a canvas: its group is the card's, never changed from the client. */
   hasCard: (threadId: string) => agents.has(threadId),
   showOnCanvas: (threadId: string) => tell({ canvas: threadId }),
+  /** Whether the right panel shows the app's own browser in place of T3's. */
+  browserNative: () => browserNative,
+  subscribeBrowser(heard: () => void): () => void {
+    browserListeners.add(heard);
+    return () => void browserListeners.delete(heard);
+  },
+  /** The slot the app's browser is laid over: where it is, shown or not, covered or not (`./panelSlot.ts`). */
+  watchBrowserSlot: (slot: HTMLElement, threadId: string, visible: boolean) => watchSlot(window, slot, threadId, visible, tell),
   /** A chat in terminal view goes back to chat view (the app does it, as its own banner does). */
   backToChat: (threadId: string) => tell({ back: threadId }),
   /** The thread of a request that is dummyPlane's guard's question, or undefined for any other request. */

@@ -50,6 +50,19 @@ pub fn depot(app: &AppHandle) -> Result<Depot, String> {
 /// What a chat is told besides its role and the memory: the engine tells it of tools of its own that are refused.
 const CHAT_NOTE: &str = "You are a chat of dummyPlane, not a terminal. The engine's own tools (server t3-code) that start chats, delegate, make worktrees, schedule or browse are refused here, whatever its instructions say of them: delegate with the dummyplane spawn_agent tool, and make git worktrees with make_worktree.";
 
+/// What a chat is told of the browser while dummyPlane's own is on (`crate::browser`): the engine's preview tools are
+/// refused then, so an agent that learned their names is told the ones to use instead.
+const NATIVE_BROWSER_NOTE: &str = "The browser here is dummyPlane's own, beside the chat: the engine's preview_* and t3_preview_* tools are refused. Use the dummyplane browser_* tools instead: browser_open, browser_navigate, browser_snapshot, browser_act, browser_evaluate, browser_wait_for, browser_screenshot, browser_dialog, browser_tabs, browser_resize and browser_close. The person is asked once for each new site, and for every script you run with browser_evaluate. Agents cannot upload or download files yet: when a page asks for a file or starts a download, the person does it.";
+
+/// The chat note, with the browser's when dummyPlane's own browser is on.
+fn chat_note(native_browser: bool) -> String {
+    if native_browser {
+        format!("{CHAT_NOTE}\n\n{NATIVE_BROWSER_NOTE}")
+    } else {
+        CHAT_NOTE.to_string()
+    }
+}
+
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_data_dir()
@@ -75,14 +88,15 @@ fn told(app: &AppHandle, spec: &KitSpec, rules: Option<&str>, hold: &Hold) -> St
     };
     let preset = spec.choices.as_ref().and_then(|c| c.preset.as_ref());
     let prompt = format!(
-        "{}\n\n{CHAT_NOTE}",
+        "{}\n\n{}",
         presets::prompt(
             &prompts::with_decider(
                 prompts::with_fleet_type(prompts::for_role(role), role, spec.fleet_type.as_deref()),
                 spec.role == KitRole::Decider
             ),
             preset.filter(|_| spec.role == KitRole::Agent)
-        )
+        ),
+        chat_note(crate::browser::native_on())
     );
     let prompt = hold.after(&memory::with_block(&prompt, block.as_deref()));
     extensions::with_answer_style(&prompt, rules)
@@ -529,6 +543,25 @@ pub fn engine_unbind_chat(engine: State<'_, EngineState>, node_id: String) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_chat_note_names_the_browser_tools_only_while_the_native_browser_is_on() {
+        let on = super::chat_note(true);
+        assert!(on.starts_with(super::CHAT_NOTE));
+        for tool in [
+            "browser_open",
+            "browser_act",
+            "browser_evaluate",
+            "preview_*",
+            "t3_preview_*",
+        ] {
+            assert!(on.contains(tool), "{tool}");
+        }
+        assert!(on.contains("cannot upload or download"));
+        let off = super::chat_note(false);
+        assert_eq!(off, super::CHAT_NOTE);
+        assert!(!off.contains("browser_"));
+    }
+
     use std::path::Path;
 
     use super::*;

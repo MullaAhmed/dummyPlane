@@ -279,6 +279,22 @@ fn emit(app: &AppHandle, change: &Change) {
     let _ = app.emit("agent-activity", event(change));
 }
 
+/// The app's own folders (`delete_guard::own`): the engine's program and home, the chats' kits, the hooks' and MCP
+/// servers' settings, and the built-in browser's profiles, the person's and the agents' (their sign-ins and cookies).
+pub(crate) fn own_folders(
+    data: &std::path::Path,
+    local: &std::path::Path,
+) -> Vec<std::path::PathBuf> {
+    vec![
+        local.join("engine-programs"),
+        data.join("engine"),
+        data.join("hooks"),
+        data.join("mcp"),
+        data.join("skills-plugin"),
+        local.join("browser"),
+    ]
+}
+
 /// Starts the hook server (the app runs without it if it cannot), clears the
 /// settings files of the previous run, and checks quiet terminals.
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
@@ -291,13 +307,10 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let skills_dir = app.path().app_data_dir()?.join("skills-plugin");
     skills::clear_sessions(&skills_dir);
     // Before anything writes settings or judges a command.
-    delete_guard::own::protect(vec![
-        app.path().app_local_data_dir()?.join("engine-programs"),
-        app.path().app_data_dir()?.join("engine"),
-        hooks_dir.clone(),
-        mcp_dir.clone(),
-        app.path().app_data_dir()?.join("skills-plugin"),
-    ]);
+    delete_guard::own::protect(own_folders(
+        &app.path().app_data_dir()?,
+        &app.path().app_local_data_dir()?,
+    ));
     if let Some(home) = codex_profile::codex_home() {
         codex_profile::clear(&home);
     }
@@ -308,6 +321,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let hooks = match hooks_server::start(AppSink(app.clone())) {
         Ok(server) => {
             log::info!("local server on port {}", server.port);
+            crate::browser::set_app_port(crate::browser::AppPort::Hooks, server.port);
             Some(server)
         }
         Err(err) => {
@@ -1794,6 +1808,25 @@ pub async fn claude_launch_defaults(
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, Instant};
+
+    /// N-1: the built-in browser's folder, both profiles in it, is among the app's own: agents' file tools are denied
+    /// it and a command reaching it is asked about.
+    #[test]
+    fn the_browsers_profiles_are_among_the_apps_own_folders() {
+        let data = std::path::Path::new("C:/Users/u/AppData/Roaming/dp.test");
+        let local = std::path::Path::new("C:/Users/u/AppData/Local/dp.test");
+        let folders = super::own_folders(data, local);
+        assert!(folders.contains(&local.join("browser")), "{folders:?}");
+        let rules = super::delete_guard::own::deny_rules(&folders);
+        assert!(
+            rules.contains(&"Read(//c/Users/u/AppData/Local/dp.test/browser/**)".to_string()),
+            "{rules:?}"
+        );
+        assert!(
+            rules.contains(&"Edit(//c/Users/u/AppData/Local/dp.test/browser/**)".to_string()),
+            "{rules:?}"
+        );
+    }
 
     use super::*;
 

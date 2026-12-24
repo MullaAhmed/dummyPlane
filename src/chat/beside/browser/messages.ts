@@ -51,6 +51,10 @@ export const browserMessages = defineMessages({
   watchOnly: "You can only watch this tab",
   says: (site: string) => `${site} says`,
   asksSignIn: (site: string) => `${site} asks you to sign in`,
+  /** The built-in browser's sign-in ask: where it comes from, said by the app. */
+  signInFrom: (project: string, chat: string) => `In ${project}, in ${chat}'s browser.`,
+  signInScheme: (scheme: string) => `It asks by HTTP (${scheme}). What you type goes to this request only: dummyPlane keeps none of it, and no agent sees it.`,
+  signInNotSecure: "This address is not https: what you type travels unencrypted.",
   thisPage: "This page",
   ok: "OK",
   cancel: "Cancel",
@@ -74,6 +78,29 @@ export const browserMessages = defineMessages({
   closeFailed: "Could not close the tab",
   sizeFailed: "Could not change the size",
   putOnCanvas: "Put on canvas",
+  /** The built-in browser (Windows). */
+  native: {
+    guardStopped: "The browser's guard stopped: pages are cut off until it restarts.",
+    offer: (url: string) => `The chat's page asks to open ${url}. It opens in your browser, with your sign-ins, only if you open it.`,
+    openOffer: "Open",
+    thisProject: "this project",
+    thisChat: "this chat",
+    agentsProfile: "The agents' own browser: no sign-in of yours is here. Anything you sign in to in this tab, agents can use.",
+    guardRestarting: "The browser's guard is starting again. No page is shown until it is back.",
+    guardPac: "This PC sets its proxy with a script (PAC), which the browser cannot follow: pages go out directly, not through that proxy. Local addresses stay closed to them.",
+    page: "The page. Click it to use it",
+    clickToUse: "Click to use the page",
+    offers: (name: string) => `The page offers ${name}`,
+    allow: "Save",
+    saved: (path: string) => `Saved to ${path}`,
+    interrupted: "The download did not finish",
+    refused: "The download was refused",
+    dismiss: "Dismiss",
+    /** Settings › Agents. */
+    setting: "Built-in browser (Windows)",
+    settingHint: "Browser tabs run in the app itself, kept apart for each project. Off, chats use the engine's browser. A chat picks it up when its browser is next opened.",
+    settingFailed: "Could not change the setting",
+  },
   /** The switch: whether agents may use the browser in a project. */
   access: {
     cannot: (project: string) => `Agents cannot use it in ${project}`,

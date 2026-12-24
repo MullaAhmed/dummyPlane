@@ -1,0 +1,2009 @@
+//! The browser's views. Every WebView2 object lives on the UI thread alone (a `thread_local` here); the commands reach it
+//! with `on_ui`, and the answers come from completion handlers, never from a wait.
+//!
+//! Rules (each cost a failure in the trial, `docs/design/native-browser.md`): never wait inside a WebView2 handler (a
+//! new window is made asynchronously under the event's deferral); a controller made in a hidden window stays not
+//! visible, so `SetIsVisible(true)` whenever one is shown; a tab an agent works in is parked, never hidden; and never
+//! hold a borrow of the state across a call into COM, whose events may come back at once.
+
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    rc::Rc,
+    sync::{
+        Arc, Mutex, Once, OnceLock, RwLock,
+        atomic::{AtomicIsize, AtomicU64, Ordering},
+        mpsc,
+    },
+    time::Duration,
+};
+
+use serde_json::{Value, json};
+use std::result::Result; // not webview2_com's one-argument alias, which the glob below brings
+use tauri::{AppHandle, Emitter, Manager};
+use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
+use windows::{
+    Win32::{
+        Foundation::*,
+        Graphics::Gdi::*,
+        Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow},
+        System::LibraryLoader::GetModuleHandleW,
+        UI::{
+            HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::GetKeyState, WindowsAndMessaging::*,
+        },
+    },
+    core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR},
+};
+
+use super::{
+    TabState, mirror_tab,
+    proxy::{ProxyConfig, ProxyHandle},
+    rules::{self, Rect},
+};
+
+/// How a command hears from the UI thread: once, from the work itself or from a completion handler.
+pub type Reply<T> = mpsc::Sender<Result<T, String>>;
+
+/// The longest a command waits for the UI thread.
+const UI_TIMEOUT: Duration = Duration::from_secs(60);
+/// A chat's tabs: a page that opens windows without end is stopped here.
+const MAX_TABS_PER_CHAT: usize = 30;
+/// The size of a tab before the interface places it, in device pixels.
+const FIRST_SIZE: (i32, i32) = (1280, 800);
+
+static APP: OnceLock<AppHandle> = OnceLock::new();
+static PARENT: AtomicIsize = AtomicIsize::new(0);
+static OFFSET: Mutex<(i32, i32)> = Mutex::new((0, 0));
+static COUNTER: AtomicU64 = AtomicU64::new(1);
+/// The environment's user-data folder (`<app local data>/browser`), where each profile keeps its own folder.
+static USER_DATA: OnceLock<PathBuf> = OnceLock::new();
+
+/// What the commands know of the window, said at each call: the app, the main window and where its webview stands.
+pub fn context(app: &AppHandle, parent: isize, webview_offset: (i32, i32)) {
+    let _ = APP.set(app.clone());
+    PARENT.store(parent, Ordering::SeqCst);
+    *OFFSET.lock().unwrap_or_else(|e| e.into_inner()) = webview_offset;
+}
+
+pub fn has_context() -> bool {
+    APP.get().is_some() && PARENT.load(Ordering::SeqCst) != 0
+}
+
+fn offset() -> (i32, i32) {
+    *OFFSET.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn parent() -> HWND {
+    HWND(PARENT.load(Ordering::SeqCst) as *mut _)
+}
+
+fn next(prefix: &str) -> String {
+    format!("{prefix}{}", COUNTER.fetch_add(1, Ordering::SeqCst))
+}
+
+fn shared<T: Default>(cell: &'static OnceLock<Arc<RwLock<T>>>) -> Arc<RwLock<T>> {
+    cell.get_or_init(Default::default).clone()
+}
+
+type TlsAllowed = Arc<RwLock<HashSet<(String, u16)>>>;
+
+fn tls_allowed() -> TlsAllowed {
+    static CELL: OnceLock<TlsAllowed> = OnceLock::new();
+    shared(&CELL)
+}
+
+/// What the proxy lets TLS reach on a local address right now (the check reads it).
+#[cfg(feature = "browser-check")]
+pub(super) fn tls_set() -> Vec<(String, u16)> {
+    let mut keys: Vec<_> = tls_allowed()
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .cloned()
+        .collect();
+    keys.sort();
+    keys
+}
+
+fn browser_pids() -> Arc<RwLock<HashSet<u32>>> {
+    static CELL: OnceLock<Arc<RwLock<HashSet<u32>>>> = OnceLock::new();
+    shared(&CELL)
+}
+
+fn emit(payload: Value) {
+    if let Some(app) = APP.get() {
+        let _ = app.emit("browser-native", payload);
+    }
+}
+
+pub(super) fn emit_cdp(payload: Value) {
+    if let Some(app) = APP.get() {
+        let _ = app.emit("browser-native-cdp", payload);
+    }
+}
+
+/// Runs `work` on the UI thread and waits (off it) for what it replies. A panic in `work` is an error, not a crash.
+pub async fn on_ui<T: Send + 'static>(
+    app: &AppHandle,
+    work: impl FnOnce(Reply<T>) + Send + 'static,
+) -> Result<T, String> {
+    let (tx, rx) = mpsc::channel();
+    let failed = tx.clone();
+    app.run_on_main_thread(move || {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(tx))).is_err() {
+            log::error!("the browser's host panicked");
+            let _ = failed.send(Err("the browser's host failed".to_string()));
+        }
+    })
+    .map_err(|err| format!("no UI thread: {err}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        rx.recv_timeout(UI_TIMEOUT)
+            .unwrap_or_else(|_| Err("the browser did not answer".to_string()))
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+/// `on_ui` for work that is done when it returns.
+pub async fn on_ui_sync<T: Send + 'static>(
+    app: &AppHandle,
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    on_ui(app, move |reply| {
+        let _ = reply.send(work());
+    })
+    .await
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// State of the UI thread
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Live,
+    Parked,
+    Hidden,
+}
+
+impl Mode {
+    pub fn parse(text: &str) -> Option<Mode> {
+        match text {
+            "live" => Some(Mode::Live),
+            "parked" => Some(Mode::Parked),
+            "hidden" => Some(Mode::Hidden),
+            _ => None,
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Mode::Live => "live",
+            Mode::Parked => "parked",
+            Mode::Hidden => "hidden",
+        }
+    }
+}
+
+struct PendingDownload {
+    args: ICoreWebView2DownloadStartingEventArgs,
+    deferral: ICoreWebView2Deferral,
+    operation: ICoreWebView2DownloadOperation,
+    name: String,
+}
+
+/// A page's sign-in request in the person's tab, waiting for the person under its deferral. What they type goes to this
+/// request alone (`answer_auth`): never kept, logged or told to anyone.
+struct PendingAuth {
+    args: ICoreWebView2BasicAuthenticationRequestedEventArgs,
+    deferral: ICoreWebView2Deferral,
+    origin: String,
+    scheme: &'static str,
+}
+
+impl PendingAuth {
+    fn json(&self, id: &str) -> Value {
+        json!({ "authId": id, "origin": self.origin, "scheme": self.scheme, "https": self.origin.starts_with("https://") })
+    }
+}
+
+struct Tab {
+    seq: u64,
+    thread_id: String,
+    profile: String,
+    container: HWND,
+    controller: ICoreWebView2Controller,
+    webview: ICoreWebView2,
+    opened_by_agent: bool,
+    /// In the agents' profile of its project (`rules::agents_profile_name`), which never holds the person's sign-ins.
+    agents: bool,
+    /// The person took it over (clicked into it, or sent it somewhere from the app's bar): no longer the agent's own.
+    taken: bool,
+    /// The https address of this PC or a private network that the person, or a guarded agent call, sent this tab to
+    /// (`open`, `navigate`): the only one its TLS may reach, while the tab is on it. A page's own navigation sets none.
+    opened_tls: Option<(String, u16)>,
+    /// Whether the navigation now under way began at an address of this PC or a private network (so a redirect on it may
+    /// stay there): a redirect from a public address to one is cancelled.
+    chain_local: bool,
+    opener: Option<String>,
+    mode: Mode,
+    size: (i32, i32),
+    /// The width, height and radius of the rounded region now on the container.
+    corner: Option<(i32, i32, i32)>,
+    url: String,
+    title: String,
+    loading: bool,
+    can_back: bool,
+    can_forward: bool,
+    dialogs: HashMap<
+        String,
+        (
+            ICoreWebView2ScriptDialogOpeningEventArgs,
+            ICoreWebView2Deferral,
+        ),
+    >,
+    downloads: HashMap<String, PendingDownload>,
+    /// The page's sign-in requests waiting for the person.
+    auths: HashMap<String, PendingAuth>,
+    /// The sites whose sign-in the person cancelled in this load: not asked again until the tab loads anew.
+    auth_cancelled: HashSet<String>,
+    /// The CDP events the interface listens to (`cdp::subscribe`).
+    pub(super) cdp_events: HashSet<String>,
+}
+
+type EnvWaiter = Box<dyn FnOnce(Result<ICoreWebView2Environment, String>)>;
+
+enum EnvState {
+    Idle,
+    Creating(Vec<EnvWaiter>),
+    Ready(ICoreWebView2Environment),
+}
+
+struct Ui {
+    env: EnvState,
+    proxy: Option<ProxyHandle>,
+    tabs: HashMap<String, Tab>,
+}
+
+thread_local! {
+    static UI: RefCell<Ui> = RefCell::new(Ui { env: EnvState::Idle, proxy: None, tabs: HashMap::new() });
+}
+
+/// A short look at the state. Nothing in `f` may call into COM.
+fn ui<R>(f: impl FnOnce(&mut Ui) -> R) -> R {
+    UI.with(|ui| f(&mut ui.borrow_mut()))
+}
+
+fn with_tab<R>(id: &str, f: impl FnOnce(&mut Tab) -> R) -> Option<R> {
+    ui(|ui| ui.tabs.get_mut(id).map(f))
+}
+
+/// The COM objects of a tab, cloned out of the state so that a call into them holds no borrow.
+#[derive(Clone)]
+pub(super) struct Handles {
+    pub container: HWND,
+    pub controller: ICoreWebView2Controller,
+    pub webview: ICoreWebView2,
+}
+
+pub(super) fn handles(id: &str) -> Result<Handles, String> {
+    with_tab(id, |t| Handles {
+        container: t.container,
+        controller: t.controller.clone(),
+        webview: t.webview.clone(),
+    })
+    .ok_or_else(|| format!("no tab {id}"))
+}
+
+pub(super) fn thread_of(id: &str) -> Option<String> {
+    with_tab(id, |t| t.thread_id.clone())
+}
+
+/// Marks the tab as listening to one more CDP event; false when it was.
+pub(super) fn note_cdp_event(id: &str, event: &str) -> Option<bool> {
+    with_tab(id, |t| t.cdp_events.insert(event.to_string()))
+}
+
+fn text(p: PWSTR) -> String {
+    if p.is_null() {
+        String::new()
+    } else {
+        take_pwstr(p)
+    }
+}
+
+fn tab_json(id: &str, t: &Tab) -> Value {
+    let mut tab = json!({
+        "tabId": id,
+        "threadId": t.thread_id,
+        "url": t.url,
+        "title": t.title,
+        "loading": t.loading,
+        "canGoBack": t.can_back,
+        "canGoForward": t.can_forward,
+        "openedByAgent": t.opened_by_agent,
+        "agentsProfile": t.agents,
+        "mode": t.mode.as_str(),
+    });
+    if let Some(opener) = &t.opener {
+        tab["openerTabId"] = json!(opener);
+    }
+    tab
+}
+
+/// What the proxy lets TLS reach on a local address: the host and port each tab was sent to by the person or a guarded
+/// agent call, while it is still there. One environment serves every project's profile, so the proxy cannot tell which
+/// profile a connection is from: while a tab is on such an address, a page of another profile reaches that one host and
+/// port too.
+fn rebuild_tls() {
+    let keys: HashSet<(String, u16)> = ui(|ui| {
+        let mut keys = HashSet::new();
+        for tab in ui.tabs.values() {
+            // While the address is being loaded the tab is still on the page it came from, and the connection that
+            // loads it comes first: the key counts from the moment it was sent, and from then on only once the page
+            // is committed there (`tls_kept` drops it the moment the tab is elsewhere).
+            let reachable =
+                rules::tls_reachable_now(&tab.url, tab.opened_tls.as_ref(), tab.loading);
+            if let Some((host, port)) = reachable {
+                if host.contains(':') {
+                    keys.insert((format!("[{host}]"), port));
+                }
+                keys.insert((host, port));
+            }
+        }
+        keys
+    });
+    *tls_allowed().write().unwrap_or_else(|e| e.into_inner()) = keys;
+}
+
+/// Tells the interface, the guard's mirror and the proxy of a tab as it stands.
+fn announce(id: &str) {
+    let Some((json, state)) = with_tab(id, |t| {
+        (
+            tab_json(id, t),
+            TabState {
+                thread_id: t.thread_id.clone(),
+                url: t.url.clone(),
+                opened_by_agent: t.opened_by_agent && !t.taken,
+                profile: t.profile.clone(),
+                agents: t.agents,
+            },
+        )
+    }) else {
+        return;
+    };
+    mirror_tab(id, Some(state));
+    rebuild_tls();
+    emit(json!({ "kind": "tab", "tab": json }));
+}
+
+/// Reads the page's address, title and history from WebView2 into the tab, and announces it.
+fn refresh(id: &str, loading: Option<bool>) {
+    let Ok(h) = handles(id) else { return };
+    let (url, title, back, forward) = unsafe {
+        let (mut url, mut title) = (PWSTR::null(), PWSTR::null());
+        let _ = h.webview.Source(&mut url);
+        let _ = h.webview.DocumentTitle(&mut title);
+        let (mut back, mut forward) = (BOOL(0), BOOL(0));
+        let _ = h.webview.CanGoBack(&mut back);
+        let _ = h.webview.CanGoForward(&mut forward);
+        (text(url), text(title), back.as_bool(), forward.as_bool())
+    };
+    with_tab(id, |t| {
+        // Committed somewhere else than the address it was sent to: that address is no longer reachable by TLS.
+        // (a title or a history change of the page it came from says nothing of where the tab is going.)
+        if loading == Some(false) || (loading.is_none() && url != t.url) {
+            t.opened_tls = rules::tls_kept(t.opened_tls.take(), &url);
+        }
+        t.url = url;
+        t.title = title;
+        t.can_back = back;
+        t.can_forward = forward;
+        if let Some(loading) = loading {
+            t.loading = loading;
+        }
+    });
+    announce(id);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The environment and the proxy
+
+fn ensure_proxy() -> Result<u16, String> {
+    if let Some(port) = ui(|ui| ui.proxy.as_ref().map(|p| p.port)) {
+        return Ok(port);
+    }
+    let config = ProxyConfig {
+        app_ports: super::app_ports(),
+        tls_local_allowed: tls_allowed(),
+        browser_pids: browser_pids(),
+    };
+    match super::proxy::start(config) {
+        Ok(handle) => {
+            let port = handle.port;
+            let health = handle.health();
+            let pac = matches!(
+                handle.upstream_status(),
+                super::proxy::UpstreamStatus::Unsupported
+            );
+            ui(|ui| ui.proxy = Some(handle));
+            emit(proxy_event(true, pac));
+            watch_proxy(health, pac);
+            Ok(port)
+        }
+        Err(err) => {
+            log::error!("the browser's guard did not start: {err}");
+            emit(json!({ "kind": "proxy", "up": false, "reason": err.to_string() }));
+            Err(format!("the browser's guard did not start: {err}"))
+        }
+    }
+}
+
+/// What the UI is told of the guard proxy. Down: every page is cut off (it fails closed) until it listens again.
+fn proxy_event(up: bool, pac: bool) -> Value {
+    if !up {
+        return json!({ "kind": "proxy", "up": false, "reason": "stopped" });
+    }
+    if pac {
+        // The PC's proxy is a PAC script or auto-detect, which the guard cannot follow: public traffic goes direct.
+        return json!({ "kind": "proxy", "up": true, "reason": "pac" });
+    }
+    json!({ "kind": "proxy", "up": true })
+}
+
+/// The proxy's state as it changes: the event on each change. `None`: no change.
+pub(super) fn proxy_change(was: bool, now: bool, pac: bool) -> Option<Value> {
+    (was != now).then(|| proxy_event(now, pac))
+}
+
+/// Watches the guard proxy from its own thread: the UI hears when it stops (pages cut off) and when it listens again
+/// (its supervisor listens again on the same port by itself).
+fn watch_proxy(health: super::proxy::ProxyHealth, pac: bool) {
+    let spawned = std::thread::Builder::new()
+        .name("browser-guard-watch".into())
+        .spawn(move || {
+            let mut was = true;
+            while !health.stopped() {
+                let now = health.is_up();
+                if let Some(event) = proxy_change(was, now, pac) {
+                    if !now {
+                        log::error!("the browser's guard stopped: pages are cut off");
+                    }
+                    emit(event);
+                }
+                was = now;
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+        });
+    if let Err(err) = spawned {
+        log::error!("the browser's guard is not watched: {err}");
+    }
+}
+
+/// Calls `waiter` with the browser's environment, made now if there is none (the first view of a run).
+fn with_env(waiter: EnvWaiter) {
+    let mut waiter = Some(waiter);
+    let state = ui(|ui| match &mut ui.env {
+        EnvState::Ready(env) => Some(Ok(env.clone())),
+        EnvState::Creating(waiters) => {
+            waiters.extend(waiter.take());
+            None
+        }
+        EnvState::Idle => {
+            ui.env = EnvState::Creating(waiter.take().into_iter().collect());
+            Some(Err(()))
+        }
+    });
+    match state {
+        Some(Ok(env)) => {
+            if let Some(waiter) = waiter {
+                waiter(Ok(env));
+            }
+        }
+        Some(Err(())) => {
+            if let Err(err) = create_env() {
+                finish_env(Err(err));
+            }
+        }
+        None => {}
+    }
+}
+
+fn finish_env(result: Result<ICoreWebView2Environment, String>) {
+    let waiters = ui(|ui| {
+        let waiters = match std::mem::replace(&mut ui.env, EnvState::Idle) {
+            EnvState::Creating(waiters) => waiters,
+            other => {
+                ui.env = other;
+                return Vec::new();
+            }
+        };
+        if let Ok(env) = &result {
+            ui.env = EnvState::Ready(env.clone());
+        }
+        waiters
+    });
+    for waiter in waiters {
+        waiter(result.clone());
+    }
+}
+
+/// The browser's own command line: every request goes through the guard proxy (loopback included: without
+/// `<-loopback>` Chromium sends it straight), and the two Edge surfaces of the app's own pages stay off. SmartScreen
+/// stays on: a page or a download the person accepts is checked as it is in Edge (the trial found no reason against it).
+fn browser_arguments(proxy_port: u16) -> String {
+    #[allow(unused_mut)]
+    let mut features = String::from("msWebOOUI,msPdfOOUI");
+    #[allow(unused_mut)]
+    // The Windows account is sent to no site by itself (NTLM, Negotiate, the intranet zone): only to a name that no
+    // address has. A site that asks is asked about like any other sign-in.
+    let mut args = format!(
+        "--proxy-server=http://127.0.0.1:{proxy_port} --proxy-bypass-list=<-loopback> \
+         --auth-server-allowlist={none} --auth-negotiate-delegate-allowlist={none}",
+        none = rules::NO_AMBIENT_SIGN_IN
+    );
+    #[cfg(feature = "browser-check")]
+    {
+        // The check measures one layer at a time: extra words for the command line.
+        if let Ok(extra) = std::env::var("BROWSER_CHECK_FEATURES") {
+            features.push(',');
+            features.push_str(&extra);
+        }
+        if let Ok(extra) = std::env::var("BROWSER_CHECK_ARGS") {
+            args.push(' ');
+            args.push_str(&extra);
+        }
+    }
+    format!("{args} --disable-features={features}")
+}
+
+fn create_env() -> Result<(), String> {
+    let app = APP.get().ok_or("the browser has no app")?;
+    let folder = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|err| err.to_string())?
+        .join("browser");
+    std::fs::create_dir_all(&folder).map_err(|err| format!("the browser's folder: {err}"))?;
+    let _ = USER_DATA.set(folder.clone());
+    let port = ensure_proxy()?;
+    let options = CoreWebView2EnvironmentOptions::default();
+    unsafe {
+        options.set_additional_browser_arguments(browser_arguments(port));
+        options.set_scroll_bar_style(COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY);
+        // No sign-in with the Windows account by itself (its default, said here so that it stays so).
+        options.set_allow_single_sign_on_using_os_primary_account(false);
+    }
+    let user_data = HSTRING::from(folder.to_string_lossy().as_ref());
+    unsafe {
+        CreateCoreWebView2EnvironmentWithOptions(
+            PCWSTR::null(),
+            &user_data,
+            &ICoreWebView2EnvironmentOptions::from(options),
+            &CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(|error, env| {
+                finish_env(match (error, env) {
+                    (Ok(()), Some(env)) => Ok(env),
+                    (Err(err), _) => Err(format!("the browser did not start: {err}")),
+                    (Ok(()), None) => Err("the browser did not start".to_string()),
+                });
+                Ok(())
+            })),
+        )
+    }
+    .map_err(|err| format!("the browser did not start: {err}"))
+}
+
+/// Ends the environment once its last view is gone: its processes end within 1.5 s.
+fn drop_env_if_unused() {
+    let dropped = ui(|ui| {
+        if ui.tabs.is_empty() && matches!(ui.env, EnvState::Ready(_)) {
+            ui.env = EnvState::Idle;
+            true
+        } else {
+            false
+        }
+    });
+    if dropped {
+        browser_pids()
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A tab
+
+/// The profile's WebRTC policy, in its own `Preferences` file (`<user data>/EBWebView/WV2Profile_<name>/`): UDP only
+/// by the proxy, which has none, so no candidate leaves the PC. Written before the profile starts, merged into what is
+/// there. Without the file's folder yet, it is made.
+fn write_profile_prefs(profile: &str) {
+    let Some(user_data) = USER_DATA.get() else {
+        return;
+    };
+    let dir = user_data
+        .join("EBWebView")
+        .join(format!("WV2Profile_{profile}"));
+    let path = dir.join("Preferences");
+    let existing = std::fs::read_to_string(&path).ok();
+    let Some(wanted) = webrtc_prefs() else { return };
+    let merged = merge_prefs(existing.as_deref(), &wanted);
+    if existing.as_deref() == Some(merged.as_str()) {
+        return;
+    }
+    if let Err(err) = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, merged)) {
+        log::warn!("the browser's profile settings were not written: {err}");
+    }
+}
+
+/// `wanted` laid over a Preferences file's text (a file that is missing or does not parse starts from nothing): only the
+/// keys of `wanted` change, deeply.
+fn merge_prefs(existing: Option<&str>, wanted: &Value) -> String {
+    fn lay(into: &mut Value, over: &Value) {
+        match (into, over) {
+            (Value::Object(into), Value::Object(over)) => {
+                for (key, value) in over {
+                    lay(into.entry(key.clone()).or_insert(Value::Null), value);
+                }
+            }
+            (into, over) => *into = over.clone(),
+        }
+    }
+    let mut prefs = existing
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| json!({}));
+    lay(&mut prefs, wanted);
+    serde_json::to_string(&prefs).unwrap_or_default()
+}
+
+fn webrtc_prefs() -> Option<Value> {
+    #[cfg(feature = "browser-check")]
+    if let Ok(over) = std::env::var("BROWSER_CHECK_PREFS") {
+        return if over == "none" {
+            None
+        } else {
+            serde_json::from_str(&over).ok()
+        };
+    }
+    Some(json!({ "webrtc": { "ip_handling_policy": "disable_non_proxied_udp" } }))
+}
+
+unsafe extern "system" fn view_proc(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    unsafe { DefWindowProcW(window, message, w, l) }
+}
+
+/// A child window of the main window, hidden, that holds one controller.
+fn make_container(parent: HWND, size: (i32, i32)) -> Result<HWND, String> {
+    static CLASS: Once = Once::new();
+    let class = windows::core::w!("DummyPlaneBrowserView");
+    let instance = unsafe { GetModuleHandleW(None) }.map_err(|err| err.to_string())?;
+    CLASS.call_once(|| unsafe {
+        let class_info = WNDCLASSW {
+            lpfnWndProc: Some(view_proc),
+            hInstance: instance.into(),
+            lpszClassName: class,
+            hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0),
+            ..Default::default()
+        };
+        RegisterClassW(&class_info);
+    });
+    unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            class,
+            windows::core::w!(""),
+            WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+            rules::PARKED_X,
+            0,
+            size.0,
+            size.1,
+            Some(parent),
+            None,
+            Some(instance.into()),
+            None,
+        )
+    }
+    .map_err(|err| format!("no window for the view: {err}"))
+}
+
+fn destroy_container(container: HWND) {
+    unsafe {
+        let _ = DestroyWindow(container);
+    }
+}
+
+struct Spec {
+    thread_id: String,
+    profile: String,
+    opened_by_agent: bool,
+    agents: bool,
+    opener: Option<String>,
+    size: (i32, i32),
+}
+
+type TabDone = Box<dyn FnOnce(Result<(String, ICoreWebView2), String>)>;
+
+/// Makes a tab (a container, a controller in the project's profile, the handlers) and parks it. `done` hears of it from
+/// the controller's completion handler. Used for a tab the interface asks for and for a window a page opens.
+fn make_tab(env: &ICoreWebView2Environment, spec: Spec, done: TabDone) {
+    if let Err(why) = rules::browser_off(super::native_on()) {
+        return done(Err(why.to_string()));
+    }
+    if parent().0.is_null() {
+        return done(Err("the main window is not known".to_string()));
+    }
+    if ui(|ui| {
+        ui.tabs
+            .values()
+            .filter(|t| t.thread_id == spec.thread_id)
+            .count()
+    }) >= MAX_TABS_PER_CHAT
+    {
+        return done(Err(format!(
+            "a chat holds at most {MAX_TABS_PER_CHAT} tabs"
+        )));
+    }
+    let container = match make_container(parent(), spec.size) {
+        Ok(container) => container,
+        Err(err) => return done(Err(err)),
+    };
+    // The profile's own settings are written before its first view starts (a profile already running keeps them).
+    if !ui(|ui| ui.tabs.values().any(|t| t.profile == spec.profile)) {
+        write_profile_prefs(&spec.profile);
+    }
+    let slot = Rc::new(RefCell::new(Some((spec, done))));
+    let in_handler = slot.clone();
+    let started = unsafe {
+        env.cast::<ICoreWebView2Environment10>().and_then(|env10| {
+            let options = env10.CreateCoreWebView2ControllerOptions()?;
+            let profile = slot
+                .borrow()
+                .as_ref()
+                .map(|(spec, _)| spec.profile.clone())
+                .unwrap_or_default();
+            options.SetProfileName(&HSTRING::from(profile.as_str()))?;
+            env10.CreateCoreWebView2ControllerWithOptions(
+                container,
+                &options,
+                &CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
+                    move |error, controller| {
+                        if let Some((spec, done)) = in_handler.borrow_mut().take() {
+                            finish_tab(
+                                container,
+                                spec,
+                                error.map_err(|err| err.to_string()),
+                                controller,
+                                done,
+                            );
+                        }
+                        Ok(())
+                    },
+                )),
+            )
+        })
+    };
+    if let Err(err) = started {
+        destroy_container(container);
+        if let Some((_, done)) = slot.borrow_mut().take() {
+            done(Err(format!("the view did not start: {err}")));
+        }
+    }
+}
+
+fn finish_tab(
+    container: HWND,
+    spec: Spec,
+    error: Result<(), String>,
+    controller: Option<ICoreWebView2Controller>,
+    done: TabDone,
+) {
+    let controller = match (error, controller) {
+        (Ok(()), Some(controller)) => controller,
+        (Err(err), _) => {
+            destroy_container(container);
+            return done(Err(format!("the view did not start: {err}")));
+        }
+        (Ok(()), None) => {
+            destroy_container(container);
+            return done(Err("the view did not start".to_string()));
+        }
+    };
+    // Born after the switch went off (the controller was on its way when it did): closed at once, never listed.
+    if let Err(why) = rules::browser_off(super::native_on()) {
+        unsafe {
+            let _ = controller.Close();
+        }
+        destroy_container(container);
+        return done(Err(why.to_string()));
+    }
+    let webview = match unsafe { controller.CoreWebView2() } {
+        Ok(webview) => webview,
+        Err(err) => {
+            unsafe {
+                let _ = controller.Close();
+            }
+            destroy_container(container);
+            return done(Err(format!("the view has no page: {err}")));
+        }
+    };
+    let id = format!("nb-{}", uuid::Uuid::new_v4().simple());
+    let seq = COUNTER.fetch_add(1, Ordering::SeqCst);
+    ui(|ui| {
+        ui.tabs.insert(
+            id.clone(),
+            Tab {
+                seq,
+                thread_id: spec.thread_id.clone(),
+                profile: spec.profile.clone(),
+                container,
+                controller: controller.clone(),
+                webview: webview.clone(),
+                opened_by_agent: spec.opened_by_agent,
+                agents: spec.agents,
+                taken: false,
+                opened_tls: None,
+                chain_local: false,
+                opener: spec.opener.clone(),
+                mode: Mode::Parked,
+                size: spec.size,
+                corner: None,
+                url: String::new(),
+                title: String::new(),
+                loading: false,
+                can_back: false,
+                can_forward: false,
+                dialogs: HashMap::new(),
+                downloads: HashMap::new(),
+                auths: HashMap::new(),
+                auth_cancelled: HashSet::new(),
+                cdp_events: HashSet::new(),
+            },
+        );
+    });
+    if let Err(err) = wire(&id, &webview, &controller) {
+        ui(|ui| ui.tabs.remove(&id));
+        unsafe {
+            let _ = controller.Close();
+        }
+        destroy_container(container);
+        return done(Err(format!("the view could not be set up: {err}")));
+    }
+    let mut pid = 0u32;
+    if unsafe { webview.BrowserProcessId(&mut pid) }.is_ok() && pid != 0 {
+        browser_pids()
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(pid);
+    }
+    let _ = apply_mode(
+        &id,
+        Mode::Parked,
+        Some(Rect {
+            x: 0,
+            y: 0,
+            w: spec.size.0,
+            h: spec.size.1,
+        }),
+        None,
+    );
+    announce(&id);
+    done(Ok((id, webview)));
+}
+
+/// The page never reaches the app: no messages, no host objects, no DevTools, no native dialogs, every permission
+/// denied. What the page does is told through events.
+fn wire(
+    id: &str,
+    webview: &ICoreWebView2,
+    controller: &ICoreWebView2Controller,
+) -> windows::core::Result<()> {
+    let mut token = Default::default();
+    unsafe {
+        let settings = webview.Settings()?;
+        settings.SetIsWebMessageEnabled(false)?;
+        settings.SetAreHostObjectsAllowed(false)?;
+        settings.SetAreDevToolsEnabled(false)?;
+        settings.SetAreDefaultScriptDialogsEnabled(false)?;
+        settings.SetIsStatusBarEnabled(false)?;
+        // Nothing typed into a page is kept or offered by the browser: no "save password", no autofill.
+        let settings4 = settings.cast::<ICoreWebView2Settings4>()?;
+        settings4.SetIsPasswordAutosaveEnabled(false)?;
+        settings4.SetIsGeneralAutofillEnabled(false)?;
+
+        // WebRTC sends UDP straight to any address, past the proxy: off on every page that is not itself local.
+        if let Some(script) = webrtc_script() {
+            webview.AddScriptToExecuteOnDocumentCreated(
+                &HSTRING::from(script),
+                &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| {
+                    Ok(())
+                })),
+            )?;
+        }
+        webview.AddScriptToExecuteOnDocumentCreated(
+            &HSTRING::from(DOC_MARK),
+            &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))),
+        )?;
+
+        let tab = id.to_string();
+        webview.add_NavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+                if let Some(args) = args
+                    && guarded("a navigation", || on_navigation_starting(&tab, &args)).is_err()
+                {
+                    // Not judged: not taken.
+                    args.SetCancel(true)?;
+                }
+                refresh(&tab, Some(true));
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        // The documents a tab asks for, each hop of a redirect included, are looked at before the request is made: one for
+        // this PC or a private network, from a chain that began at a public address, is answered here and never sent.
+        // (Cancelling the navigation alone stops the page from committing, not the request.)
+        match webview.cast::<ICoreWebView2_22>() {
+            Ok(w22) => w22.AddWebResourceRequestedFilterWithRequestSourceKinds(
+                &HSTRING::from("*"),
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
+            )?,
+            Err(_) => webview.AddWebResourceRequestedFilter(
+                &HSTRING::from("*"),
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
+            )?,
+        }
+        let tab = id.to_string();
+        webview.add_WebResourceRequested(
+            &WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {
+                let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
+                let mut uri = PWSTR::null();
+                args.Request()?.Uri(&mut uri)?;
+                let uri = text(uri);
+                let started_local = with_tab(&tab, |t| t.chain_local).unwrap_or(true);
+                if rules::redirect_allowed(started_local, rules::is_local_url(&uri)) {
+                    return Ok(());
+                }
+                log::debug!("browser host: a document request to this PC from a public chain was answered here");
+                #[cfg(feature = "browser-check")]
+                eprintln!("[refused-here] {uri}");
+                let environment = sender.cast::<ICoreWebView2_2>()?.Environment()?;
+                let response = environment.CreateWebResourceResponse(
+                    None,
+                    403,
+                    &HSTRING::from("Refused"),
+                    &HSTRING::from("Content-Type: text/html\r\nCache-Control: no-store"),
+                )?;
+                args.SetResponse(&response)?;
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        let tab = id.to_string();
+        webview.add_NavigationCompleted(
+            &NavigationCompletedEventHandler::create(Box::new(move |_, _| {
+                refresh(&tab, Some(false));
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        let tab = id.to_string();
+        webview.add_SourceChanged(
+            &SourceChangedEventHandler::create(Box::new(move |_, _| {
+                refresh(&tab, None);
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        let tab = id.to_string();
+        webview.add_DocumentTitleChanged(
+            &DocumentTitleChangedEventHandler::create(Box::new(move |_, _| {
+                refresh(&tab, None);
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        let tab = id.to_string();
+        webview.add_HistoryChanged(
+            &HistoryChangedEventHandler::create(Box::new(move |_, _| {
+                refresh(&tab, None);
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        // window.close(): the tab goes, once the page's own event has returned.
+        let tab = id.to_string();
+        webview.add_WindowCloseRequested(
+            &WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
+                let tab = tab.clone();
+                if let Some(app) = APP.get() {
+                    let _ = app.run_on_main_thread(move || {
+                        let _ = close(&tab);
+                    });
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+
+        let tab = id.to_string();
+        webview.add_PermissionRequested(
+            &PermissionRequestedEventHandler::create(Box::new(move |_, args| {
+                let _ = &tab;
+                if let Some(args) = args {
+                    args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+
+        let tab = id.to_string();
+        webview.add_ScriptDialogOpening(
+            &ScriptDialogOpeningEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                guarded("a page's dialog", || on_dialog(&tab, args))
+            })),
+            &mut token,
+        )?;
+
+        // A page's HTTP sign-in (Basic, Digest, NTLM, Negotiate, a proxy's) never opens the system's bare prompt: it is
+        // refused in a tab an agent works in and asked inside the app in the person's (`on_auth`). Without this event
+        // the tab does not open.
+        let tab = id.to_string();
+        webview
+            .cast::<ICoreWebView2_10>()?
+            .add_BasicAuthenticationRequested(
+                &BasicAuthenticationRequestedEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let answered = guarded("a sign-in request", || on_auth(&tab, &args));
+                    if answered.is_err() {
+                        // Whatever failed, the request is not let through bare.
+                        args.SetCancel(true)?;
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+
+        // A client certificate asked in a tab an agent works in: cancelled, so no system list of the person's
+        // certificates opens for it. In the person's tab the browser's own choice stays.
+        let tab = id.to_string();
+        webview
+            .cast::<ICoreWebView2_5>()?
+            .add_ClientCertificateRequested(
+                &ClientCertificateRequestedEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let agents_tab =
+                        with_tab(&tab, |t| t.opened_by_agent && !t.taken).unwrap_or(true);
+                    if agents_tab {
+                        args.SetCancel(true)?;
+                        #[cfg(feature = "browser-check")]
+                        eprintln!("[cert] cancelled in an agent's tab");
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+
+        // A page's screen share (getDisplayMedia) in a tab an agent works in: cancelled, so no picker of the person's
+        // screens and windows opens for it. In the person's tab the browser's own picker stays.
+        let tab = id.to_string();
+        webview
+            .cast::<ICoreWebView2_27>()?
+            .add_ScreenCaptureStarting(
+                &ScreenCaptureStartingEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let agents_tab =
+                        with_tab(&tab, |t| t.opened_by_agent && !t.taken).unwrap_or(true);
+                    if agents_tab {
+                        args.SetCancel(true)?;
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+
+        let tab = id.to_string();
+        webview.add_NewWindowRequested(
+            &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                guarded("a new window", || on_new_window(&tab, args))
+            })),
+            &mut token,
+        )?;
+
+        // A page cannot start another program: a link to `mailto:`, `ms-settings:`, `steam:`... is cancelled, and
+        // nothing is asked.
+        if let Ok(webview18) = webview.cast::<ICoreWebView2_18>() {
+            let mut external = Default::default();
+            webview18.add_LaunchingExternalUriScheme(
+                &LaunchingExternalUriSchemeEventHandler::create(Box::new(|_, args| {
+                    if let Some(args) = args {
+                        args.SetCancel(true)?;
+                        #[cfg(feature = "browser-check")]
+                        {
+                            let mut uri = PWSTR::null();
+                            args.Uri(&mut uri)?;
+                            eprintln!("[external] cancelled {}", text(uri));
+                        }
+                    }
+                    Ok(())
+                })),
+                &mut external,
+            )?;
+        }
+
+        if let Ok(webview4) = webview.cast::<ICoreWebView2_4>() {
+            let tab = id.to_string();
+            webview4.add_DownloadStarting(
+                &DownloadStartingEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    guarded("a download", || on_download(&tab, args))
+                })),
+                &mut token,
+            )?;
+        }
+
+        // The keys the app keeps for itself are taken from the page.
+        let tab = id.to_string();
+        controller.add_AcceleratorKeyPressed(
+            &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
+                args.KeyEventKind(&mut kind)?;
+                let mut key = 0u32;
+                args.VirtualKey(&mut key)?;
+                let held = |vk: i32| GetKeyState(vk) < 0;
+                let (ctrl, shift, alt) = (held(0x11), held(0x10), held(0x12));
+                if rules::is_app_shortcut(key, ctrl, alt) {
+                    args.SetHandled(true)?;
+                    let down = kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+                        || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN;
+                    if down && let Some(thread_id) = thread_of(&tab) {
+                        emit(json!({
+                            "kind": "shortcut", "tabId": tab, "threadId": thread_id,
+                            "key": rules::key_name(key), "ctrl": ctrl, "shift": shift, "alt": alt,
+                        }));
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        for focused in [true, false] {
+            let tab = id.to_string();
+            let handler = FocusChangedEventHandler::create(Box::new(move |_, _| {
+                if let Some(thread_id) = thread_of(&tab) {
+                    emit(
+                        json!({ "kind": "focus", "tabId": tab, "threadId": thread_id, "focused": focused }),
+                    );
+                }
+                Ok(())
+            }));
+            if focused {
+                controller.add_GotFocus(&handler, &mut token)?;
+            } else {
+                controller.add_LostFocus(&handler, &mut token)?;
+            }
+        }
+        // Tab at the page's last control would move focus out of the view, into nothing: it stays in the page.
+        controller.add_MoveFocusRequested(
+            &MoveFocusRequestedEventHandler::create(Box::new(|_, args| {
+                if let Some(args) = args {
+                    args.SetHandled(true)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+    }
+    Ok(())
+}
+
+/// Each document's own mark, set before any of its scripts: an agent's act checks it in the same step as it acts, so a
+/// page that changed since it was judged makes the act fail (src/mcp/browserTools.ts).
+const DOC_MARK: &str = r#"(()=>{try{const b=new Uint8Array(16);crypto.getRandomValues(b);Object.defineProperty(window,'__dpDoc',{value:Array.from(b,x=>x.toString(16).padStart(2,'0')).join(''),configurable:false,writable:false,enumerable:false})}catch(e){}})()"#;
+
+/// Second layer after the profile's own WebRTC policy (`write_profile_prefs`): WebRTC sends UDP straight to any
+/// address, past the proxy, so it is stripped from every document except a top page (no opener) whose host is exactly
+/// `localhost`, `127.0.0.1` or `[::1]`. A window the page opens is handed back stripped (`window.open` is wrapped,
+/// non-configurable and non-writable), whatever its document is until it loads.
+const NO_RTC: &str = r#"(()=>{
+const names=['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceCandidate','RTCSessionDescription','RTCRtpSender','RTCRtpReceiver','RTCRtpTransceiver','RTCDtlsTransport','RTCIceTransport','RTCSctpTransport','RTCSessionDescription','RTCPeerConnectionIceEvent','RTCDataChannelEvent'];
+const strip=(w)=>{try{for(const k of names){try{Object.defineProperty(w,k,{value:undefined,configurable:false,writable:false})}catch(e){}}}catch(e){}};
+let top=false;try{top=(window.top===window&&!window.opener)}catch(e){}
+const h=location.hostname;
+const here=top&&(location.protocol==='http:'||location.protocol==='https:')&&(h==='localhost'||h==='127.0.0.1'||h==='[::1]');
+if(here)return;
+strip(window);
+const open=window.open;
+const wrapped={open(){const w=open.apply(this,arguments);if(w)strip(w);return w}}.open;
+try{Object.defineProperty(window,'open',{value:wrapped,configurable:false,writable:false})}catch(e){}
+})()"#;
+
+/// The script that strips WebRTC, or nothing (the check measures the profile's policy alone).
+fn webrtc_script() -> Option<&'static str> {
+    #[cfg(feature = "browser-check")]
+    if std::env::var("BROWSER_CHECK_NO_SCRIPT").is_ok_and(|v| v == "1") {
+        return None;
+    }
+    Some(NO_RTC)
+}
+
+fn on_dialog(
+    tab: &str,
+    args: ICoreWebView2ScriptDialogOpeningEventArgs,
+) -> windows::core::Result<()> {
+    let (message, default_text, kind) = unsafe {
+        let (mut message, mut default_text) = (PWSTR::null(), PWSTR::null());
+        args.Message(&mut message)?;
+        args.DefaultText(&mut default_text)?;
+        let mut kind = COREWEBVIEW2_SCRIPT_DIALOG_KIND::default();
+        args.Kind(&mut kind)?;
+        (text(message), text(default_text), kind)
+    };
+    // Kept open until the person answers: the page waits under the deferral.
+    let deferral = unsafe { args.GetDeferral()? };
+    let kind_name = match kind {
+        COREWEBVIEW2_SCRIPT_DIALOG_KIND_CONFIRM => "confirm",
+        COREWEBVIEW2_SCRIPT_DIALOG_KIND_PROMPT => "prompt",
+        COREWEBVIEW2_SCRIPT_DIALOG_KIND_BEFOREUNLOAD => "beforeunload",
+        _ => "alert",
+    };
+    let dialog_id = next("d");
+    let thread_id = with_tab(tab, |t| {
+        t.dialogs
+            .insert(dialog_id.clone(), (args.clone(), deferral.clone()));
+        t.thread_id.clone()
+    });
+    match thread_id {
+        Some(thread_id) => emit(json!({
+            "kind": "dialog", "tabId": tab, "threadId": thread_id,
+            "dialog": { "dialogId": dialog_id, "kind": kind_name, "message": message, "defaultText": default_text },
+        })),
+        None => unsafe { deferral.Complete()? },
+    }
+    Ok(())
+}
+
+pub fn answer_dialog(
+    tab: &str,
+    dialog_id: &str,
+    accept: bool,
+    text: Option<String>,
+) -> Result<(), String> {
+    let (args, deferral, thread_id) = with_tab(tab, |t| {
+        t.dialogs
+            .remove(dialog_id)
+            .map(|(a, d)| (a, d, t.thread_id.clone()))
+    })
+    .ok_or_else(|| format!("no tab {tab}"))?
+    .ok_or_else(|| format!("no dialog {dialog_id}"))?;
+    unsafe {
+        if let Some(text) = text {
+            let _ = args.SetResultText(&HSTRING::from(text));
+        }
+        if accept {
+            let _ = args.Accept();
+        }
+        let _ = deferral.Complete();
+    }
+    emit(
+        json!({ "kind": "dialogClosed", "tabId": tab, "threadId": thread_id, "dialogId": dialog_id }),
+    );
+    Ok(())
+}
+
+/// A handler's work kept from unwinding into WebView2: a panic across its callback would end the app. A panic is logged
+/// and answered as an error, which the handler turns into a refusal.
+fn guarded(
+    what: &str,
+    work: impl FnOnce() -> windows::core::Result<()>,
+) -> windows::core::Result<()> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| {
+        log::error!("browser host: handling {what} failed; it is refused");
+        Err(windows::core::Error::from(E_FAIL))
+    })
+}
+
+/// A page asks for a sign-in by HTTP. In a tab an agent works in, either profile, it is cancelled and the agent's tools
+/// are told (`authRefused`); in the person's tab the person is asked inside the app (`auth`), naming the site, under the
+/// event's deferral, until `answer_auth`, a new load or the tab's close.
+fn on_auth(
+    tab: &str,
+    args: &ICoreWebView2BasicAuthenticationRequestedEventArgs,
+) -> windows::core::Result<()> {
+    let (uri, challenge) = unsafe {
+        let (mut uri, mut challenge) = (PWSTR::null(), PWSTR::null());
+        args.Uri(&mut uri)?;
+        args.Challenge(&mut challenge)?;
+        (text(uri), text(challenge))
+    };
+    let origin = super::origin_of(&uri);
+    let scheme = rules::auth_scheme(&challenge);
+    let judged = with_tab(tab, |t| {
+        let agents_tab = t.opened_by_agent && !t.taken;
+        let answer = rules::sign_in(agents_tab, origin.as_deref(), &t.auth_cancelled);
+        (agents_tab, t.thread_id.clone(), answer)
+    });
+    let Some((agents_tab, thread_id, answer)) = judged else {
+        unsafe { args.SetCancel(true)? };
+        return Ok(());
+    };
+    let origin = origin.unwrap_or_default();
+    if answer == rules::SignIn::Refuse {
+        unsafe { args.SetCancel(true)? };
+        #[cfg(feature = "browser-check")]
+        eprintln!("[auth] cancelled {origin} {scheme} agents_tab={agents_tab}");
+        if agents_tab {
+            emit(
+                json!({ "kind": "authRefused", "tabId": tab, "threadId": thread_id, "origin": origin, "scheme": scheme }),
+            );
+        }
+        return Ok(());
+    }
+    let deferral = unsafe { args.GetDeferral()? };
+    let auth_id = next("a");
+    let pending = PendingAuth {
+        args: args.clone(),
+        deferral,
+        origin,
+        scheme,
+    };
+    let asked = pending.json(&auth_id);
+    let kept = with_tab(tab, |t| t.auths.insert(auth_id.clone(), pending));
+    if kept.is_none() {
+        // The tab went meanwhile: the request ends refused.
+        unsafe { args.SetCancel(true)? };
+        return Ok(());
+    }
+    #[cfg(feature = "browser-check")]
+    eprintln!(
+        "[auth] asked {} {scheme}",
+        asked["origin"].as_str().unwrap_or_default()
+    );
+    emit(json!({ "kind": "auth", "tabId": tab, "threadId": thread_id, "auth": asked }));
+    Ok(())
+}
+
+/// The sign-in requests of a tab waiting for the person, as the `auth` event said them (no answer is in them).
+pub fn auth_pending(tab: &str) -> Vec<Value> {
+    with_tab(tab, |t| {
+        let mut asked: Vec<_> = t.auths.iter().map(|(id, auth)| auth.json(id)).collect();
+        asked.sort_by(|a, b| a["authId"].as_str().cmp(&b["authId"].as_str()));
+        asked
+    })
+    .unwrap_or_default()
+}
+
+/// The person's answer to a sign-in request: a user name and password for this request alone, or `None` to cancel it
+/// (and the site is not asked again in this load). Nothing of the answer is kept or logged.
+pub fn answer_auth(
+    tab: &str,
+    auth_id: &str,
+    credentials: Option<(String, String)>,
+) -> Result<(), String> {
+    let cancel = credentials.is_none();
+    let (pending, thread_id) = with_tab(tab, |t| {
+        let pending = t.auths.remove(auth_id)?;
+        if cancel {
+            t.auth_cancelled.insert(pending.origin.clone());
+        }
+        Some((pending, t.thread_id.clone()))
+    })
+    .ok_or_else(|| format!("no tab {tab}"))?
+    .ok_or_else(|| format!("no sign-in request {auth_id}"))?;
+    let given = match credentials {
+        Some((user, password)) => unsafe {
+            pending.args.Response().and_then(|response| {
+                response.SetUserName(&HSTRING::from(user))?;
+                response.SetPassword(&HSTRING::from(password))
+            })
+        },
+        None => Err(windows::core::Error::from(E_ABORT)),
+    };
+    unsafe {
+        if given.is_err() {
+            let _ = pending.args.SetCancel(true);
+        }
+        let _ = pending.deferral.Complete();
+    }
+    emit(json!({ "kind": "authClosed", "tabId": tab, "threadId": thread_id, "authId": auth_id }));
+    Ok(())
+}
+
+/// Ends a tab's sign-in requests, each cancelled: the tab loads anew (`new_load`, which also forgets the sites the person
+/// cancelled) or closes.
+fn end_auths(tab: &str, new_load: bool) {
+    let Some((pending, thread_id)) = with_tab(tab, |t| {
+        if new_load {
+            t.auth_cancelled.clear();
+        }
+        (t.auths.drain().collect::<Vec<_>>(), t.thread_id.clone())
+    }) else {
+        return;
+    };
+    for (auth_id, auth) in pending {
+        unsafe {
+            let _ = auth.args.SetCancel(true);
+            let _ = auth.deferral.Complete();
+        }
+        emit(
+            json!({ "kind": "authClosed", "tabId": tab, "threadId": thread_id, "authId": auth_id }),
+        );
+    }
+}
+
+/// A navigation of a tab is about to start (a first one, or a redirect of one under way): a chain that began at a public
+/// address is never taken, by a redirect, to this PC or a private network. Cancelling stops the page committing; the
+/// request itself is stopped by the document filter (`wire`), which answers before anything is sent.
+fn on_navigation_starting(
+    tab: &str,
+    args: &ICoreWebView2NavigationStartingEventArgs,
+) -> windows::core::Result<()> {
+    let (uri, redirected) = unsafe {
+        let mut uri = PWSTR::null();
+        args.Uri(&mut uri)?;
+        let mut redirected = BOOL(0);
+        args.IsRedirected(&mut redirected)?;
+        (text(uri), redirected.as_bool())
+    };
+    let local = rules::is_local_url(&uri);
+    #[cfg(feature = "browser-check")]
+    eprintln!("[nav] {uri} redirected={redirected} local={local}");
+    if !redirected {
+        with_tab(tab, |t| t.chain_local = local);
+        // A new load: what the page asked of the person before is over, and a site cancelled may ask again.
+        end_auths(tab, true);
+    } else {
+        let started_local = with_tab(tab, |t| t.chain_local).unwrap_or(false);
+        if !rules::redirect_allowed(started_local, local) {
+            log::debug!("browser host: a redirect to this PC from a public address was cancelled");
+            unsafe { args.SetCancel(true)? };
+        }
+    }
+    Ok(())
+}
+
+/// A window the page opens (window.open, target=_blank): a new tab of the same chat and profile. Made asynchronously
+/// under the event's deferral: waiting here would block the opener, which the new window needs to start.
+fn on_new_window(
+    opener: &str,
+    args: ICoreWebView2NewWindowRequestedEventArgs,
+) -> windows::core::Result<()> {
+    let deferral = unsafe { args.GetDeferral()? };
+    let env = ui(|ui| match &ui.env {
+        EnvState::Ready(env) => Some(env.clone()),
+        _ => None,
+    })
+    .filter(|_| super::native_on());
+    let spec = with_tab(opener, |t| Spec {
+        thread_id: t.thread_id.clone(),
+        profile: t.profile.clone(),
+        agents: t.agents,
+        opened_by_agent: t.opened_by_agent && !t.taken,
+        opener: Some(opener.to_string()),
+        size: t.size,
+    });
+    let (Some(env), Some(spec)) = (env, spec) else {
+        unsafe {
+            args.SetHandled(true)?;
+            deferral.Complete()?;
+        }
+        return Ok(());
+    };
+    let args_done = args.clone();
+    let deferral_done = deferral.clone();
+    make_tab(
+        &env,
+        spec,
+        Box::new(move |result| unsafe {
+            if let Ok((_, webview)) = result {
+                let _ = args_done.SetNewWindow(&webview);
+            }
+            let _ = args_done.SetHandled(true);
+            let _ = deferral_done.Complete();
+        }),
+    );
+    Ok(())
+}
+
+/// A download waits, under the event's deferral, for the person's answer (`answer_download`).
+fn on_download(
+    tab: &str,
+    args: ICoreWebView2DownloadStartingEventArgs,
+) -> windows::core::Result<()> {
+    let (operation, url, suggested) = unsafe {
+        let operation = args.DownloadOperation()?;
+        let (mut url, mut path) = (PWSTR::null(), PWSTR::null());
+        operation.Uri(&mut url)?;
+        args.ResultFilePath(&mut path)?;
+        (operation, text(url), text(path))
+    };
+    let deferral = unsafe { args.GetDeferral()? };
+    let download_id = next("dl");
+    let pending = PendingDownload {
+        args: args.clone(),
+        deferral: deferral.clone(),
+        operation,
+        name: rules::safe_file_name(&suggested),
+    };
+    let thread_id = with_tab(tab, |t| {
+        t.downloads.insert(download_id.clone(), pending);
+        t.thread_id.clone()
+    });
+    match thread_id {
+        Some(thread_id) => emit(json!({
+            "kind": "download", "tabId": tab, "threadId": thread_id,
+            "download": { "downloadId": download_id, "url": url, "state": "asked" },
+        })),
+        None => unsafe {
+            args.SetCancel(true)?;
+            deferral.Complete()?;
+        },
+    }
+    Ok(())
+}
+
+fn downloads_folder() -> PathBuf {
+    // The browser check writes into a folder of its own, never the person's Downloads.
+    #[cfg(feature = "browser-check")]
+    if let Some(dir) = std::env::var_os("BROWSER_CHECK_DOWNLOADS") {
+        return PathBuf::from(dir);
+    }
+    let app = APP.get();
+    app.and_then(|app| app.path().download_dir().ok())
+        .or_else(|| {
+            app.and_then(|app| app.path().app_local_data_dir().ok())
+                .map(|dir| dir.join("browser").join("downloads"))
+        })
+        .unwrap_or_else(std::env::temp_dir)
+}
+
+/// Written to the person's Downloads folder once they said yes; refused is cancelled.
+pub fn answer_download(tab: &str, download_id: &str, allow: bool) -> Result<(), String> {
+    let (pending, thread_id) = with_tab(tab, |t| {
+        t.downloads
+            .remove(download_id)
+            .map(|d| (d, t.thread_id.clone()))
+    })
+    .ok_or_else(|| format!("no tab {tab}"))?
+    .ok_or_else(|| format!("no download {download_id}"))?;
+    let url = unsafe {
+        let mut url = PWSTR::null();
+        let _ = pending.operation.Uri(&mut url);
+        text(url)
+    };
+    let report = |state: &str, path: Option<&str>| {
+        let mut download = json!({ "downloadId": download_id, "url": url, "state": state });
+        if let Some(path) = path {
+            download["path"] = json!(path);
+        }
+        emit(
+            json!({ "kind": "download", "tabId": tab, "threadId": thread_id, "download": download }),
+        );
+    };
+    if !allow {
+        unsafe {
+            let _ = pending.args.SetCancel(true);
+            let _ = pending.args.SetHandled(true);
+            let _ = pending.deferral.Complete();
+        }
+        report("refused", None);
+        return Ok(());
+    }
+    let folder = downloads_folder();
+    std::fs::create_dir_all(&folder).map_err(|err| format!("the downloads folder: {err}"))?;
+    let name = rules::free_name(&pending.name, |candidate| folder.join(candidate).exists());
+    let path = folder.join(name).to_string_lossy().replace('/', "\\");
+    unsafe {
+        pending
+            .args
+            .SetResultFilePath(&HSTRING::from(path.as_str()))
+            .map_err(|err| err.to_string())?;
+        let _ = pending.args.SetHandled(true);
+        let _ = pending.deferral.Complete();
+    }
+    report("inProgress", Some(&path));
+    let (tab_id, report_path, report_url, download) =
+        (tab.to_string(), path, url, download_id.to_string());
+    let mut token = Default::default();
+    let result = unsafe {
+        pending.operation.add_StateChanged(
+            &StateChangedEventHandler::create(Box::new(move |operation, _| {
+                let Some(operation) = operation else { return Ok(()) };
+                let mut state = COREWEBVIEW2_DOWNLOAD_STATE::default();
+                operation.State(&mut state)?;
+                let name = match state {
+                    COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED => "completed",
+                    COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED => "interrupted",
+                    _ => return Ok(()),
+                };
+                if let Some(thread_id) = thread_of(&tab_id) {
+                    emit(json!({
+                        "kind": "download", "tabId": tab_id, "threadId": thread_id,
+                        "download": { "downloadId": download, "url": report_url, "path": report_path, "state": name },
+                    }));
+                }
+                Ok(())
+            })),
+            &mut token,
+        )
+    };
+    result.map_err(|err| err.to_string())
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// What the commands do
+
+/// A new tab for a chat, in its project's profile.
+pub fn open(
+    thread_id: String,
+    project_folder: String,
+    url: Option<String>,
+    opened_by_agent: bool,
+    agents: bool,
+    reply: Reply<Value>,
+) {
+    if url
+        .as_deref()
+        .is_some_and(|url| !url.is_empty() && !rules::is_allowed_url(url))
+    {
+        let _ = reply.send(Err("only web addresses open in the browser".to_string()));
+        return;
+    }
+    let spec = Spec {
+        thread_id,
+        // An agent's own tab under Full auto runs in a profile of its own: the person's sign-ins are not in it, and
+        // nothing is ever copied between the two.
+        profile: if agents {
+            rules::agents_profile_name(&project_folder)
+        } else {
+            rules::profile_name(&project_folder)
+        },
+        agents,
+        opened_by_agent,
+        opener: None,
+        size: FIRST_SIZE,
+    };
+    with_env(Box::new(move |env| match env {
+        Err(err) => {
+            let _ = reply.send(Err(err));
+        }
+        Ok(env) => make_tab(
+            &env,
+            spec,
+            Box::new(move |made| {
+                let _ = reply.send(made.map(|(id, webview)| {
+                    if let Some(url) = url.filter(|url| !url.is_empty()) {
+                        with_tab(&id, |t| {
+                            t.opened_tls = rules::https_key(&url);
+                            t.loading = true;
+                        });
+                        rebuild_tls();
+                        unsafe {
+                            let _ = webview.Navigate(&HSTRING::from(url));
+                        }
+                    }
+                    with_tab(&id, |t| tab_json(&id, t)).unwrap_or(Value::Null)
+                }));
+            }),
+        ),
+    }));
+}
+
+pub fn tabs(thread_id: &str) -> Vec<Value> {
+    ui(|ui| {
+        let mut mine: Vec<(u64, Value)> = ui
+            .tabs
+            .iter()
+            .filter(|(_, t)| t.thread_id == thread_id)
+            .map(|(id, t)| (t.seq, tab_json(id, t)))
+            .collect();
+        mine.sort_by_key(|(seq, _)| *seq);
+        mine.into_iter().map(|(_, tab)| tab).collect()
+    })
+}
+
+/// Closes a tab: the controller, then its window. The last one ends the environment.
+pub fn close(id: &str) -> Result<(), String> {
+    end_auths(id, false);
+    let tab = ui(|ui| ui.tabs.remove(id)).ok_or_else(|| format!("no tab {id}"))?;
+    unsafe {
+        let _ = tab.controller.Close();
+    }
+    destroy_container(tab.container);
+    let thread_id = tab.thread_id.clone();
+    drop(tab);
+    mirror_tab(id, None);
+    rebuild_tls();
+    emit(json!({ "kind": "closed", "tabId": id, "threadId": thread_id }));
+    drop_env_if_unused();
+    Ok(())
+}
+
+pub fn close_chat(thread_id: &str) {
+    let ids: Vec<String> = ui(|ui| {
+        ui.tabs
+            .iter()
+            .filter(|(_, t)| t.thread_id == thread_id)
+            .map(|(id, _)| id.clone())
+            .collect()
+    });
+    for id in ids {
+        let _ = close(&id);
+    }
+}
+
+pub fn close_all() {
+    let ids: Vec<String> = ui(|ui| ui.tabs.keys().cloned().collect());
+    for id in ids {
+        let _ = close(&id);
+    }
+}
+
+/// `by_agent`: a guarded agent call; else the person, who takes the tab over.
+pub fn navigate(id: &str, url: &str, by_agent: bool) -> Result<(), String> {
+    rules::browser_off(super::native_on())?;
+    if !rules::is_allowed_url(url) {
+        return Err("only web addresses open in the browser".to_string());
+    }
+    let h = handles(id)?;
+    with_tab(id, |t| {
+        t.opened_tls = rules::https_key(url.trim());
+        t.loading = true;
+        t.taken |= !by_agent;
+    });
+    announce(id);
+    unsafe { h.webview.Navigate(&HSTRING::from(url.trim())) }.map_err(|err| err.to_string())
+}
+
+/// `by_agent`: a guarded agent call; else the person, who takes the tab over by going back or forward.
+pub fn history(id: &str, action: &str, by_agent: bool) -> Result<(), String> {
+    rules::browser_off(super::native_on())?;
+    let h = handles(id)?;
+    if !by_agent && matches!(action, "back" | "forward") {
+        with_tab(id, |t| t.taken = true);
+        announce(id);
+    }
+    unsafe {
+        match action {
+            "back" => h.webview.GoBack(),
+            "forward" => h.webview.GoForward(),
+            "reload" => h.webview.Reload(),
+            "stop" => h.webview.Stop(),
+            other => return Err(format!("no history action {other}")),
+        }
+    }
+    .map_err(|err| err.to_string())
+}
+
+/// The person clicked into the page: it is theirs from now on.
+pub fn focus(id: &str) -> Result<(), String> {
+    let h = handles(id)?;
+    with_tab(id, |t| t.taken = true);
+    announce(id);
+    unsafe {
+        h.controller
+            .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
+    }
+    .map_err(|err| err.to_string())
+}
+
+/// Where a view is and how (see `Mode`). `radius`: the live view's bottom corners, in device pixels.
+pub fn place(id: &str, mode: Mode, rect: Option<Rect>, radius: Option<i32>) -> Result<(), String> {
+    apply_mode(id, mode, rect, radius)?;
+    announce(id);
+    Ok(())
+}
+
+fn apply_mode(id: &str, mode: Mode, rect: Option<Rect>, radius: Option<i32>) -> Result<(), String> {
+    let h = handles(id)?;
+    let (size, corner) =
+        with_tab(id, |t| (t.size, t.corner)).ok_or_else(|| format!("no tab {id}"))?;
+    let mut new_size = size;
+    let mut new_corner = corner;
+    unsafe {
+        match mode {
+            Mode::Live => {
+                let rect = rect.ok_or("a live view needs its rectangle")?;
+                let at = rules::window_rect(rect, offset());
+                SetWindowPos(
+                    h.container,
+                    Some(HWND_TOP),
+                    at.x,
+                    at.y,
+                    at.w,
+                    at.h,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                )
+                .map_err(|err| err.to_string())?;
+                let _ = h.controller.SetBounds(RECT {
+                    left: 0,
+                    top: 0,
+                    right: at.w,
+                    bottom: at.h,
+                });
+                // A controller made in a hidden window stays not visible until told.
+                let _ = h.controller.SetIsVisible(true);
+                new_size = (at.w, at.h);
+                let radius = radius.unwrap_or_else(|| {
+                    rules::corner_radius(rules::LIVE_CORNER_CSS_PX, GetDpiForWindow(parent()))
+                });
+                let wanted = (radius > 0).then_some((at.w, at.h, radius));
+                if wanted != corner {
+                    match wanted {
+                        // The top is cut off the region, so that only the bottom corners are round.
+                        Some((w, h2, r)) => {
+                            let region = CreateRoundRectRgn(0, -2 * r, w + 1, h2 + 1, 2 * r, 2 * r);
+                            SetWindowRgn(h.container, Some(region), true);
+                        }
+                        None => {
+                            SetWindowRgn(h.container, None, true);
+                        }
+                    }
+                    new_corner = wanted;
+                }
+            }
+            Mode::Parked => {
+                // Shown and visible, far outside the client area: it renders and takes CDP input.
+                if let Some(rect) = rect {
+                    new_size = (rect.w.max(1), rect.h.max(1));
+                }
+                SetWindowPos(
+                    h.container,
+                    Some(HWND_TOP),
+                    rules::PARKED_X,
+                    0,
+                    new_size.0,
+                    new_size.1,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                )
+                .map_err(|err| err.to_string())?;
+                let _ = h.controller.SetBounds(RECT {
+                    left: 0,
+                    top: 0,
+                    right: new_size.0,
+                    bottom: new_size.1,
+                });
+                let _ = h.controller.SetIsVisible(true);
+                if corner.is_some() {
+                    SetWindowRgn(h.container, None, true);
+                    new_corner = None;
+                }
+            }
+            Mode::Hidden => {
+                let _ = ShowWindow(h.container, SW_HIDE);
+                let _ = h.controller.SetIsVisible(false);
+            }
+        }
+    }
+    with_tab(id, |t| {
+        t.mode = mode;
+        t.size = new_size;
+        t.corner = new_corner;
+    });
+    Ok(())
+}
+
+/// The view's pixels as the screen has them: PrintWindow of its container into a 32-bit DIB (7-9 ms, exact).
+pub fn picture(id: &str) -> Result<Vec<u8>, String> {
+    let (container, mode) =
+        with_tab(id, |t| (t.container, t.mode)).ok_or_else(|| format!("no tab {id}"))?;
+    if mode == Mode::Hidden {
+        return Err("a hidden view has no picture".to_string());
+    }
+    unsafe {
+        let mut client = RECT::default();
+        GetClientRect(container, &mut client).map_err(|err| err.to_string())?;
+        let (width, height) = (client.right, client.bottom);
+        if width <= 0 || height <= 0 {
+            return Err("the view has no size".to_string());
+        }
+        let screen = GetDC(None);
+        let memory = CreateCompatibleDC(Some(screen));
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: 32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
+        let bitmap = CreateDIBSection(Some(memory), &info, DIB_RGB_COLORS, &mut bits, None, 0);
+        let result = match bitmap {
+            Ok(bitmap) if !bits.is_null() => {
+                let previous = SelectObject(memory, bitmap.into());
+                // PW_RENDERFULLCONTENT (2): the page as composed, not only what the window itself paints.
+                let drawn = PrintWindow(container, memory, PRINT_WINDOW_FLAGS(2)).as_bool();
+                let pixels = std::slice::from_raw_parts(
+                    bits as *const u8,
+                    width as usize * height as usize * 4,
+                )
+                .to_vec();
+                SelectObject(memory, previous);
+                let _ = DeleteObject(bitmap.into());
+                if drawn {
+                    rules::pack_picture(width as u32, height as u32, &pixels)
+                } else {
+                    Err("the view did not draw".to_string())
+                }
+            }
+            Ok(bitmap) => {
+                let _ = DeleteObject(bitmap.into());
+                Err("no memory for the picture".to_string())
+            }
+            Err(err) => Err(err.to_string()),
+        };
+        let _ = DeleteDC(memory);
+        ReleaseDC(None, screen);
+        result
+    }
+}
+
+#[cfg(test)]
+mod watch_tests {
+    use super::*;
+
+    #[test]
+    fn the_profiles_webrtc_policy_is_laid_over_what_its_file_holds() {
+        let wanted = json!({ "webrtc": { "ip_handling_policy": "disable_non_proxied_udp" } });
+        let fresh: Value = serde_json::from_str(&merge_prefs(None, &wanted)).unwrap();
+        assert_eq!(fresh, wanted);
+        let had = r#"{"profile":{"name":"x"},"webrtc":{"udp_port_range":"1-2","ip_handling_policy":"default"}}"#;
+        let merged: Value = serde_json::from_str(&merge_prefs(Some(had), &wanted)).unwrap();
+        assert_eq!(merged["profile"]["name"], "x");
+        assert_eq!(merged["webrtc"]["udp_port_range"], "1-2");
+        assert_eq!(
+            merged["webrtc"]["ip_handling_policy"],
+            "disable_non_proxied_udp"
+        );
+        // A file that does not parse, or is not an object, starts again.
+        for bad in ["{not json", "[1]", ""] {
+            let again: Value = serde_json::from_str(&merge_prefs(Some(bad), &wanted)).unwrap();
+            assert_eq!(again, wanted);
+        }
+    }
+
+    #[test]
+    fn the_command_line_sends_everything_through_the_guard_and_keeps_smartscreen_on() {
+        let args = browser_arguments(4321);
+        assert!(args.contains("--proxy-server=http://127.0.0.1:4321"));
+        assert!(args.contains("--proxy-bypass-list=<-loopback>"));
+        assert!(args.contains("--disable-features=msWebOOUI,msPdfOOUI"));
+        assert!(!args.contains("SmartScreen"));
+        // The Windows account goes to no site by itself: only to a name no address has.
+        assert!(
+            args.contains("--auth-server-allowlist=dummyplane.invalid"),
+            "{args}"
+        );
+        assert!(
+            args.contains("--auth-negotiate-delegate-allowlist=dummyplane.invalid"),
+            "{args}"
+        );
+        assert!(!args.contains("  "), "{args}");
+    }
+
+    #[test]
+    fn the_ui_hears_each_change_of_the_guard_and_nothing_else() {
+        assert_eq!(proxy_change(true, true, false), None);
+        assert_eq!(proxy_change(false, false, false), None);
+        assert_eq!(
+            proxy_change(true, false, false),
+            Some(json!({ "kind": "proxy", "up": false, "reason": "stopped" }))
+        );
+        assert_eq!(
+            proxy_change(false, true, false),
+            Some(json!({ "kind": "proxy", "up": true }))
+        );
+        assert_eq!(
+            proxy_change(false, true, true),
+            Some(json!({ "kind": "proxy", "up": true, "reason": "pac" }))
+        );
+    }
+}
