@@ -38,6 +38,10 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "m
     online: boolean;
     /** The person removed the engine: the words are sent all the same, and ask for it again. */
     removed?: boolean;
+    /** The engine starts: a message sent now waits for it in the conversation, its files with it, and goes by itself. */
+    starting?: boolean;
+    /** It did not start: the reason stands above, and the words are kept. */
+    stopped?: boolean;
     fieldRef?: RefObject<HTMLTextAreaElement | null>;
   };
 
@@ -46,15 +50,16 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "m
  * sends behind that work and Ctrl+Enter hands the words to it; both are buttons too once something is written.
  */
 export function ChatComposer(props: Props) {
-  const { name, phase, draft, files, model, mode, nextMode, threadMode, denies, online, removed = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setMode, leave } = props;
+  const { name, phase, draft, files, model, mode, nextMode, threadMode, denies, online, removed = false, starting = false, stopped = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setMode, leave } = props;
   const { field: t, files: f } = useMessages(chatMessages);
   const picker = useRef<HTMLInputElement>(null);
   const own = useRef<HTMLTextAreaElement>(null);
   const fieldRef = props.fieldRef ?? own;
   const works = phase === "running" || phase === "stopping";
   const sent = readyToSend(files);
-  const waitsFor = "waitsFor" in sent ? f[sent.waitsFor] : null;
-  const ready = (online || removed) && waitsFor === null && (draft.trim() !== "" || files.length > 0);
+  // While the engine starts no file can be up yet: it goes with its message.
+  const waitsFor = "waitsFor" in sent && !(starting && sent.waitsFor === "uploading") ? f[sent.waitsFor] : null;
+  const ready = (online || removed || starting) && waitsFor === null && (draft.trim() !== "" || files.length > 0);
 
   const commands = useCommandMenu(fieldRef, draft, setDraft, online ? props.commands : undefined);
   const images = files.filter((file) => file.image).length;
@@ -150,7 +155,7 @@ export function ChatComposer(props: Props) {
             event.target.value = "";
           }}
         />
-        <HintedButton size="icon-xs" variant="ghost" aria-label={f.add} hint={f.add} hintSide="top" disabled={!online} className="text-dp-text-2" onClick={() => picker.current?.click()}>
+        <HintedButton size="icon-xs" variant="ghost" aria-label={f.add} hint={f.add} hintSide="top" disabled={!online && !starting} className="text-dp-text-2" onClick={() => picker.current?.click()}>
           <Paperclip />
         </HintedButton>
         {removed ? (
@@ -158,7 +163,11 @@ export function ChatComposer(props: Props) {
           <span role="status" className="min-w-0 px-1.5 text-xs leading-4 text-dp-text-2">
             {t.removed}
           </span>
-        ) : online ? (
+        ) : stopped ? (
+          <span role="status" className="min-w-0 px-1.5 text-xs text-dp-text-2">
+            {t.kept}
+          </span>
+        ) : online || starting ? (
           <>
             <ModelChoice model={model} setModel={setModel} />
             <ModeChoice mode={mode} next={nextMode} threadMode={threadMode} works={works} setMode={setMode} />

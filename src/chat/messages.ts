@@ -23,7 +23,7 @@ export const chatMessages = defineMessages({
   latest: "Latest",
   runFailed: "The run failed",
   /** Under a message of the person's that did not reach the engine. */
-  unsent: { label: "Not sent", again: "Send again", drop: "Remove" },
+  unsent: { label: "Not sent", again: "Send again", drop: "Remove", /** Sent while the engine starts. */ waits: "Goes when the engine is ready" },
   /** A step's line: what it did, then what it did it to. */
   step: {
     ran: "Ran",
@@ -167,6 +167,8 @@ export const chatMessages = defineMessages({
     model: "Model",
     modelHint: "For its next turns",
     reconnecting: "Reconnecting… what you write is kept",
+    /** The engine did not start: the reason stands above, with its Try again. */
+    kept: "What you write is kept",
     /** Where that line stands, once the person removed the engine: the field still sends. */
     removed: "The engine is removed. Your next message downloads it again.",
   },

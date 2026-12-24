@@ -10,7 +10,7 @@ import { useBlocks, useUndrawn } from "./blocks";
 import { ChatComposer } from "./ChatComposer";
 import { ChatFeed } from "./ChatFeed";
 import { ErrorWords, FailureBox } from "./ErrorWords";
-import { ChatLinkPane, talks } from "./ChatLinkPane";
+import { ChatLinkPane, starts, talks } from "./ChatLinkPane";
 import { chatMessages } from "./messages";
 import { QuestionCard } from "./QuestionCard";
 import { RefusalCard } from "./RefusalCard";
@@ -50,31 +50,41 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
     (document.activeElement as HTMLElement | null)?.blur();
     actions.leave?.();
   });
+  const up = talks(shown.link);
+  const starting = starts(shown.link);
+  const pane = <ChatLinkPane link={shown.link} retry={actions.retry} close={actions.close} />;
+  // Before it can talk its field stands there all the same: what is sent meanwhile is in the conversation, and waits.
+  const said = up || shown.rows.length > 0;
   return (
     <div ref={root} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      {talks(shown.link) ? (
+      {shown.link.state !== "gone" ? (
         <>
-          <Conversation
-            name={shown.name}
-            folder={shown.folder}
-            rows={shown.rows}
-            words={shown.words}
-            phase={shown.phase}
-            errors={shown.errors}
-            outcomeOf={shown.outcomeOf}
-            stepFailed={shown.stepFailed}
-            canGoBack={shown.canGoBack}
-            turnLines={shown.turnLines}
-            mode={shown.mode}
-            // A sub-agent's request leaves the chat's own agent at work.
-            waits={shown.approvals.some((one) => !one.from) || shown.questions.some((one) => !one.from) || shown.secrets.length > 0}
-            asked={shown.refusal ? undefined : shown.approvals[0]?.id}
-            actions={actions}
-            scrollRef={scrollRef}
-            roomy={roomy}
-          />
+          {said ? (
+            <Conversation
+              name={shown.name}
+              folder={shown.folder}
+              rows={shown.rows}
+              words={shown.words}
+              phase={shown.phase}
+              errors={shown.errors}
+              outcomeOf={shown.outcomeOf}
+              stepFailed={shown.stepFailed}
+              canGoBack={shown.canGoBack}
+              turnLines={shown.turnLines}
+              mode={shown.mode}
+              // A sub-agent's request leaves the chat's own agent at work.
+              waits={shown.approvals.some((one) => !one.from) || shown.questions.some((one) => !one.from) || shown.secrets.length > 0}
+              asked={shown.refusal ? undefined : shown.approvals[0]?.id}
+              actions={actions}
+              scrollRef={scrollRef}
+              roomy={roomy}
+            />
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col">{pane}</div>
+          )}
           <div className={cn("shrink-0", roomy ? "px-6 pb-4" : "px-2 pb-2")}>
             <div className={cn(COLUMN, "flex flex-col gap-2")}>
+              {!up && said && pane}
               {shown.without && <WithoutLine without={shown.without} className="px-1" />}
               <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} actions={actions} />
               <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />
@@ -101,13 +111,15 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
                 denies={shown.approvals.length > 0}
                 online={shown.link.state === "ready"}
                 removed={shown.link.state === "removed"}
+                starting={starting}
+                stopped={!up && !starting}
                 fieldRef={fieldRef}
               />
             </div>
           </div>
         </>
       ) : (
-        <ChatLinkPane link={shown.link} retry={actions.retry} close={actions.close} />
+        pane
       )}
     </div>
   );

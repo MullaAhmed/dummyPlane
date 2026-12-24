@@ -22,13 +22,18 @@ export interface SentFile {
   name: string;
   mimeType: string;
   sizeBytes: number;
+  /** Not up in the engine yet: `id` is the app's own, and its bytes are in this run of the app alone (`./chatFiles.ts`). */
+  here?: true;
 }
 
 export interface SentMessage extends MessageIds {
   text: string;
   files?: readonly SentFile[];
-  /** `cut`: the connection was lost under its call, so nobody knows yet whether it arrived. `failed`: it did not. */
-  state: "sending" | "cut" | "failed";
+  /**
+   * `cut`: the connection was lost under its call, so nobody knows yet whether it arrived. `failed`: it did not.
+   * `waiting`: sent while the engine starts, and handed to nobody yet: it goes once the chat can talk.
+   */
+  state: "sending" | "cut" | "failed" | "waiting";
 }
 
 export interface MessageField {
@@ -83,6 +88,25 @@ export function notArrived(state: Sending, messageId: string): Sending {
   return { field: { text: message.text, returned: { ...message, state: "failed" } }, sent: state.sent.filter((other) => other !== message) };
 }
 
+/** The message `messageId`, about to go, waits for the engine to have started instead. */
+export function hold(state: Sending, messageId: string): Sending {
+  const message = state.sent.find((other) => other.messageId === messageId && other.state === "sending");
+  return message ? withState(state, message, "waiting") : state;
+}
+
+/** The first message that waits goes now. In one step: it is never taken twice. */
+export function release(state: Sending): { state: Sending; message: SentMessage | null } {
+  const first = state.sent.find((message) => message.state === "waiting");
+  if (!first) return { state, message: null };
+  const next = withState(state, first, "sending");
+  return { state: next, message: next.sent.find((message) => message.messageId === first.messageId) ?? null };
+}
+
+/** The files of `messageId` are up: it names them by the engine's ids. */
+export function withFiles(state: Sending, messageId: string, files: readonly SentFile[]): Sending {
+  return { ...state, sent: state.sent.map((message) => (message.messageId === messageId ? { ...message, files } : message)) };
+}
+
 /** The connection was lost under the call for `messageId`: it waits for the next snapshot to be settled. */
 export function callCut(state: Sending, messageId: string): Sending {
   const message = state.sent.find((other) => other.messageId === messageId && other.state === "sending");
@@ -103,9 +127,9 @@ export function sendAgain(state: Sending, messageId: string): { state: Sending; 
   return { state: next, message: next.sent.find((message) => message.messageId === messageId) ?? null };
 }
 
-/** Drops a message that did not arrive, for good. */
+/** Drops a message that did not arrive, or that waits for the engine, for good. */
 export function discard(state: Sending, messageId: string): Sending {
-  const sent = state.sent.filter((message) => message.messageId !== messageId || message.state !== "failed");
+  const sent = state.sent.filter((message) => message.messageId !== messageId || (message.state !== "failed" && message.state !== "waiting"));
   return sent.length === state.sent.length ? state : { ...state, sent };
 }
 

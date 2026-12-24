@@ -9,7 +9,7 @@ import { chatOf, chatStore, drawUnsent, sendingOf, type ChatLink } from "./chatS
 import { judgeLater } from "./keptFields";
 import { noteSession } from "./threadSession";
 import { type EngineConnection, messageOf, type EngineCallError } from "./connection";
-import { dropFiles, filesToSend, forgetFiles, giveBackFiles } from "./chatFiles";
+import { dropFiles, filesToHold, filesToSend, filesUp, forgetFiles, giveBackFiles, isStarting } from "./chatFiles";
 import { waitingOn } from "./chatView";
 import { modeSettings } from "./chatMode";
 import { chatKit, ensureKit, ensureProject, forgetKit, modelSelection, standIn, turnKit } from "./engine";
@@ -23,8 +23,8 @@ import { engineMessages } from "./messages";
 import { logStage, now } from "./timing";
 import { noteTold, watchUnheard, withOwedNote } from "./unheardCalls";
 import { markHanded, markSentFiles } from "./together/handed";
-import { activeRun, applyItem, chatPhase, pendingApprovals, emptyChat, holdsMessage, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed, withUnsent, isSettled } from "./reducer";
-import { callCut, confirmed, discard, notArrived, send, sendAgain as again, snapshotCame, type MessageIds, type SentFile, type SentMessage } from "./sentMessages";
+import { activeRun, applyItem, chatPhase, pendingApprovals, emptyChat, holdsMessage, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed, withUnsent, withWaiting, isSettled } from "./reducer";
+import { callCut, confirmed, discard, hold, notArrived, release, send, sendAgain as again, withFiles, snapshotCame, type MessageIds, type SentFile, type SentMessage } from "./sentMessages";
 import type { EngineLink } from "./supervisor";
 import { personSaid } from "./personSaid";
 import { personSendsOn, Undecided } from "./undecided";
@@ -386,7 +386,10 @@ export function closeChat(nodeId: string) {
   if (session) end(session);
   forgetChat(nodeId);
   // What was on its way is judged by what the engine holds, should an Undo open the chat again.
-  for (const { messageId, state } of sendingOf(nodeId).sent) {
+  for (const message of sendingOf(nodeId).sent) {
+    const { messageId, state } = message;
+    // Handed to nobody yet, it goes nowhere now: an Undo brings it back as words not sent.
+    if (state === "waiting") cameBack(nodeId, message);
     if (state !== "sending") continue;
     judgeLater(messageId);
     chatStore.getState().setSending(nodeId, callCut(sendingOf(nodeId), messageId));
@@ -526,7 +529,9 @@ function follow(session: Session) {
   const ready = () => {
     if (!session.met && session.openedAt !== undefined) logStage(nodeId, "ready to type", session.openedAt);
     session.met = true;
-    if (!isReady()) setLink(nodeId, { state: "ready" });
+    if (isReady()) return;
+    setLink(nodeId, { state: "ready" });
+    void sendHeld(nodeId);
   };
   /** Before the chat can talk the failure is its link's; after, it is said in the chat. */
   const say = (error: unknown) => {
@@ -779,12 +784,101 @@ function settleSent(session: Session, whole: boolean) {
   }
 }
 
+/**
+ * `message` did not arrive: its words are back in an empty field, its files with them, or it stays in the chat as not
+ * sent. `why`: said in the chat.
+ */
+function cameBack(nodeId: string, message: SentMessage, why?: string) {
+  const after = notArrived(sendingOf(nodeId), message.messageId);
+  chatStore.getState().setSending(nodeId, after);
+  const stays = after.sent.some((one) => one.messageId === message.messageId);
+  if (!stays && message.files) giveBackFiles(nodeId, message.files);
+  chatStore.getState().update(nodeId, (chat) => {
+    const back = stays ? withUnsent(chat, message.messageId) : withSendFailed(chat, message.messageId);
+    return why === undefined ? back : withError(back, why);
+  });
+}
+
+/** The chats whose model or effort was picked before their thread was read (`./chatCommands.ts`): it is told once they can talk. */
+export const pickedEarly = new Set<string>();
+
+/**
+ * Sends the mode the person picked for a chat before a message of theirs goes. The mode's picker gives it
+ * (`./chatModePicker.ts`), rather than be imported here: no tool of an agent's may lead to it.
+ */
+let modeFirst: (nodeId: string) => Promise<void> = () => Promise.resolve();
+export const sendModeFirst = (send: typeof modeFirst) => void (modeFirst = send);
+
+/** The chats whose messages written before they could talk are going now. */
+const goingOut = new Set<string>();
+const holdsBack = (nodeId: string) => goingOut.has(nodeId) || sendingOf(nodeId).sent.some((message) => message.state === "waiting");
+
+/**
+ * The chat can talk: what was picked for it before is told to its thread, then the messages written meanwhile go, one
+ * after another, each as any message of the person's (its kit, the question before it, its launch). One that does not
+ * arrive holds the others: they stay in the chat as not sent.
+ */
+async function sendHeld(nodeId: string): Promise<void> {
+  if (goingOut.has(nodeId)) return;
+  goingOut.add(nodeId);
+  try {
+    const engine = sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
+    if (engine && pickedEarly.delete(nodeId) && chatOf(nodeId).launched) {
+      await command(nodeId, { type: "thread.model-selection.set", modelSelection: modelSelection(engine.model, instanceOf(nodeId), engine.effort) });
+    }
+    if (engine?.next && holdsBack(nodeId)) await modeFirst(nodeId);
+    // Lost, closed or switching to its terminal view meanwhile: what waits still waits, and the next time it can talk takes it.
+    while (ready(nodeId) && !isCarrying(nodeId)) {
+      const { state, message } = release(sendingOf(nodeId));
+      if (!message) break;
+      chatStore.getState().setSending(nodeId, state);
+      if (await handOver(nodeId, message, {})) continue;
+      for (const one of sendingOf(nodeId).sent) if (one.state === "waiting") cameBack(nodeId, one);
+      break;
+    }
+  } catch (error) {
+    chatStore.getState().update(nodeId, (chat) => withError(chat, messageOf(error)));
+  } finally {
+    goingOut.delete(nodeId);
+  }
+  // It could talk again while the last one was on its way.
+  if (holdsBack(nodeId) && ready(nodeId) && !isCarrying(nodeId)) await sendHeld(nodeId);
+}
+
+/** Keeps what is written in the field, its files with it, as a message that goes once the chat can talk. */
+function holdDraft(nodeId: string): boolean {
+  const files = filesToHold(nodeId);
+  if (!files) return false;
+  const { state, message } = send(sendingOf(nodeId), freshIds(), files);
+  if (!message) return false;
+  const { setSending, setFiles, update } = chatStore.getState();
+  setSending(nodeId, hold(state, message.messageId));
+  setFiles(nodeId, []);
+  update(nodeId, (chat) => withWaiting(withSent(chat, message.messageId, message.text, message.files), message.messageId));
+  heardFrom(nodeId, message.text);
+  personSaid(nodeId, message.text);
+  return true;
+}
+
 /** Sends what the person wrote: `message` is in `sentMessages` already, its field emptied. */
-async function handOver(nodeId: string, message: SentMessage, how: How): Promise<boolean> {
+async function handOver(nodeId: string, written: SentMessage, how: How): Promise<boolean> {
   const live = ready(nodeId);
   if (!live) return false;
   const { update, setSending } = chatStore.getState();
+  let message = written;
   update(nodeId, (chat) => withSent(chat, message.messageId, message.text, message.files));
+  if (message.files?.some((file) => file.here)) {
+    try {
+      const files = await filesUp(nodeId, message.files);
+      if (live.session.over) return false;
+      message = { ...message, files };
+    } catch (error) {
+      if (!live.session.over) cameBack(nodeId, message, messageOf(error));
+      return false;
+    }
+    setSending(nodeId, withFiles(sendingOf(nodeId), message.messageId, message.files ?? []));
+    update(nodeId, (chat) => withSent(chat, message.messageId, message.text, message.files));
+  }
   const why = await deliver(live.session, { ...message, text: withOwedNote(nodeId, message.text) }, how, () => setSending(nodeId, callCut(sendingOf(nodeId), message.messageId)));
   if (why === null) noteTold(nodeId, message.text);
   if (live.session.over) return why === null;
@@ -792,14 +886,7 @@ async function handOver(nodeId: string, message: SentMessage, how: How): Promise
     setSending(nodeId, confirmed(sendingOf(nodeId), [message.messageId]));
     return true;
   }
-  const after = notArrived(sendingOf(nodeId), message.messageId);
-  setSending(nodeId, after);
-  const stays = after.sent.some((one) => one.messageId === message.messageId);
-  if (!stays && message.files) giveBackFiles(nodeId, message.files);
-  update(nodeId, (chat) => {
-    const back = stays ? withUnsent(chat, message.messageId) : withSendFailed(chat, message.messageId);
-    return why === HELD ? back : withError(back, why);
-  });
+  cameBack(nodeId, message, why === HELD ? undefined : why);
   return false;
 }
 
@@ -812,6 +899,12 @@ export async function sendDraft(nodeId: string, how: How = {}): Promise<boolean>
   if (isCarrying(nodeId)) return false;
   // Removed from this PC: this message asks for the engine again, and goes once the chat can talk.
   if (chatStore.getState().links[nodeId]?.state === "removed" && !(await backAgain(nodeId))) return false;
+  // The engine starts, or messages written before it did are going: this one waits its turn behind them.
+  if (sessions.has(nodeId) && (isStarting(nodeId) || (ready(nodeId) && holdsBack(nodeId)))) {
+    if (!holdDraft(nodeId)) return false;
+    if (ready(nodeId)) void sendHeld(nodeId);
+    return true;
+  }
   const live = ready(nodeId);
   const nothing = () => !filesToSend(nodeId) || (!sendingOf(nodeId).field.text.trim() && filesToSend(nodeId)?.length === 0);
   if (!live || nothing()) return false;
@@ -834,14 +927,20 @@ export async function sendDraft(nodeId: string, how: How = {}): Promise<boolean>
 
 /** Sends again a message that stayed in the chat as not sent. */
 export async function sendAgain(nodeId: string, messageId: string): Promise<boolean> {
-  if (!ready(nodeId)) return false;
+  const waits = sessions.has(nodeId) && isStarting(nodeId);
+  if (!waits && !ready(nodeId)) return false;
   const { state, message } = again(sendingOf(nodeId), messageId);
   if (!message) return false;
+  if (waits) {
+    chatStore.getState().setSending(nodeId, hold(state, messageId));
+    chatStore.getState().update(nodeId, (chat) => withWaiting(withSent(chat, messageId, message.text, message.files), messageId));
+    return true;
+  }
   chatStore.getState().setSending(nodeId, state);
   return handOver(nodeId, message, {});
 }
 
-/** Drops a message that stayed in the chat as not sent. */
+/** Drops a message that stayed in the chat as not sent, or that waits for the engine. */
 export function discardUnsent(nodeId: string, messageId: string) {
   const before = sendingOf(nodeId);
   const after = discard(before, messageId);
