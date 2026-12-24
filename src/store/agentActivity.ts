@@ -9,6 +9,8 @@ export interface AgentActivity {
   activity: Activity;
   since: number;
   message?: string;
+  /** A chat at rest whose last turn failed (`@/engine/agentState`): why, in the engine's words. Its pill reads Failed. */
+  failed?: string;
   /** Claude exited and the terminal is back at its shell (Rust's `SessionEnd`). */
   left?: boolean;
   /** The dialog dummyPlane read on its screen that holds it (`hold`): what it waits on. */
