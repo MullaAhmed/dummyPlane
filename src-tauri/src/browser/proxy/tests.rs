@@ -1,4 +1,25 @@
 use super::*;
+use std::sync::LazyLock;
+
+// ───────────────────────────── the host's marks ─────────────────────────────
+
+/// The marks of every proxy the tests start (as the host keeps one table): each test's server has a port of its own,
+/// so their addresses never meet.
+static STARTS: LazyLock<Arc<Mutex<Starts>>> = LazyLock::new(Arc::default);
+static NAVIGATION: AtomicU64 = AtomicU64::new(1);
+
+/// The host marks a load it starts, as `NavigationStarting` does: a navigation of its own.
+fn mark(url: &str, starter: Starter) -> u64 {
+    let navigation = NAVIGATION.fetch_add(1, Ordering::SeqCst);
+    STARTS.lock().unwrap().mark(url, starter, navigation);
+    navigation
+}
+
+/// The person's own load of `url` (an address they typed, a click of theirs), marked by the host, then sent.
+fn person_get(proxy: u16, url: &str) -> String {
+    mark(url, Starter::Person);
+    get(proxy, url, PERSON)
+}
 
 // ───────────────────────────── stand-ins ─────────────────────────────
 
@@ -72,6 +93,7 @@ fn config(pids: HashSet<u32>) -> ProxyConfig {
         app_ports: Arc::default(),
         tls_local_allowed: Arc::default(),
         browser_pids: Arc::new(RwLock::new(pids)),
+        starts: STARTS.clone(),
     }
 }
 
@@ -212,6 +234,8 @@ fn public_headers() -> Vec<Vec<(&'static str, &'static str)>> {
 fn a_local_page_reaches_a_local_server() {
     let f = fx();
     let url = format!("http://localhost:{}/x?y=1", f.srv.port);
+    // The third of them is the person's own load, which the host marked.
+    mark(&url, Starter::Person);
     for h in local_headers() {
         let r = get(f.proxy.port, &url, &h);
         assert!(
@@ -351,7 +375,7 @@ fn a_name_that_rebinds_to_this_pc_is_local() {
     assert!(r.contains("403 Forbidden"), "{r}");
     assert!(f.srv.seen().is_empty());
     // The person opening it is allowed, as for any local address.
-    let r = get(f.proxy.port, &url, PERSON);
+    let r = person_get(f.proxy.port, &url);
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
 }
 
@@ -432,11 +456,7 @@ fn a_post_body_goes_through() {
 fn a_client_that_is_not_the_browser_is_refused() {
     let f = fx_with(HashSet::from([u32::MAX - 1]));
     let before = counters().refused;
-    let r = get(
-        f.proxy.port,
-        &format!("http://public.test:{}/", f.srv.port),
-        PERSON,
-    );
+    let r = person_get(f.proxy.port, &format!("http://public.test:{}/", f.srv.port));
     assert_eq!(r, "", "closed without an answer");
     let r = tunnel_through(
         f.proxy.port,
@@ -502,7 +522,7 @@ fn the_supervisor_listens_again_on_the_same_port() {
     }
     assert!(f.proxy.is_up());
     assert_eq!(f.proxy.port, port);
-    let r = get(port, &format!("http://localhost:{}/", f.srv.port), PERSON);
+    let r = person_get(port, &format!("http://localhost:{}/", f.srv.port));
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
 }
 
@@ -511,7 +531,7 @@ fn the_public_start_works_and_dropping_it_closes_the_port() {
     let srv = server();
     let h = start(config(HashSet::from([std::process::id()]))).unwrap();
     let port = h.port;
-    let r = get(port, &format!("http://127.0.0.1:{}/", srv.port), PERSON);
+    let r = person_get(port, &format!("http://127.0.0.1:{}/", srv.port));
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
     drop(h);
     assert!(
@@ -569,11 +589,7 @@ fn public_traffic_is_chained_through_a_manual_proxy() {
         &[],
     );
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
-    let r = get(
-        f.proxy.port,
-        &format!("http://localhost:{}/", f.srv.port),
-        PERSON,
-    );
+    let r = person_get(f.proxy.port, &format!("http://localhost:{}/", f.srv.port));
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
     assert_eq!(f.srv.seen().len(), 2);
     assert_eq!(up.seen().len(), 2);
@@ -907,6 +923,7 @@ fn a_name_that_moves_to_this_pc_after_its_page_loaded_reaches_nothing_local() {
     let proxy = start_with_resolver(config(HashSet::from([std::process::id()])), resolver).unwrap();
     let srv = server();
     let page = format!("http://flip.test:{}/", srv.port);
+    mark(&page, Starter::Person);
     let r = get(
         proxy.port,
         &page,
@@ -959,7 +976,8 @@ fn a_navigation_a_public_page_starts_to_a_local_address_is_stopped() {
         assert!(r.starts_with("HTTP/1.1 403"), "{headers:?} -> {r}");
     }
     assert!(f.srv.seen().is_empty());
-    // The person's own: the address bar.
+    // The person's own: the address bar, marked by the host.
+    mark(&url, Starter::Person);
     let r = get(
         f.proxy.port,
         &url,
@@ -1146,6 +1164,7 @@ fn a_public_page_stays_public_through_a_flood_and_a_flip() {
         ("Sec-Fetch-Mode", "navigate"),
         ("Sec-Fetch-Dest", "document"),
     ];
+    mark(&page, Starter::Person);
     assert!(get(proxy.port, &page, &none).starts_with("HTTP/1.1 200"));
     // The flood: far more names than the table holds, over many domains.
     for i in 0..2_000 {
@@ -1204,14 +1223,13 @@ fn a_table_full_of_public_names_locks_no_one_out_and_lets_no_name_turn_local() {
     );
     // A new public site, typed by the person: it loads.
     let page = format!("http://late.test:{}/", srv.port);
+    mark(&page, Starter::Person);
     let loaded = get(proxy.port, &page, &none);
     assert!(loaded.starts_with("HTTP/1.1 200"), "{loaded}");
     // A new name local at its first answer: refused.
-    let local = get(
-        proxy.port,
-        &format!("http://dev.local-first.test:{}/", srv.port),
-        &none,
-    );
+    let first_local = format!("http://dev.local-first.test:{}/", srv.port);
+    mark(&first_local, Starter::Person);
+    let local = get(proxy.port, &first_local, &none);
     assert!(local.starts_with("HTTP/1.1 403"), "{local}");
     // The site loaded unkept, then its name turns local: refused.
     moved.store(true, Ordering::SeqCst);
@@ -1219,4 +1237,81 @@ fn a_table_full_of_public_names_locks_no_one_out_and_lets_no_name_turn_local() {
     let after = get(proxy.port, &secret, &[("Referer", page.as_str())]);
     assert!(after.starts_with("HTTP/1.1 403"), "{after}");
     assert_eq!(srv.seen().len(), 1, "only the public page was served");
+}
+
+/// H7-1: a load from outside a page (`Sec-Fetch-Site: none`) counts as the person's only when the host marked it as
+/// theirs; a pop-up's load the host sends for a page is the page's, whatever its headers look like.
+#[test]
+fn a_load_the_host_did_not_mark_as_the_persons_reaches_nothing_local() {
+    let f = fx();
+    let alias = format!("http://rebind.test:{}/admin", f.srv.port);
+    // Sent by the browser with no page behind it, unmarked (a locked tab's pop-up): refused.
+    let r = get(f.proxy.port, &alias, PERSON);
+    assert!(r.starts_with("HTTP/1.1 403"), "unmarked: {r}");
+    // The same with the opener page as Referer: the page's, refused.
+    let mut from_page = PERSON.to_vec();
+    from_page.push(("Referer", "http://public.test/opener"));
+    let r = get(f.proxy.port, &alias, &from_page);
+    assert!(r.starts_with("HTTP/1.1 403"), "the opener's: {r}");
+    // An agent's call the guard judged, to a name that answers on this PC: the guard asked about a name, not this PC.
+    let navigation = mark(&alias, Starter::Agent);
+    let r = get(f.proxy.port, &alias, PERSON);
+    assert!(r.starts_with("HTTP/1.1 403"), "an agent's, by a name: {r}");
+    STARTS.lock().unwrap().end(navigation);
+    // An agent's call to an address of this PC as written: what the guard asked about.
+    let literal = format!("http://127.0.0.1:{}/agent", f.srv.port);
+    mark(&literal, Starter::Agent);
+    let r = get(f.proxy.port, &literal, PERSON);
+    assert!(r.starts_with("HTTP/1.1 200"), "an agent's, as written: {r}");
+    // The person's own, by the same name: they typed it.
+    let navigation = mark(&alias, Starter::Person);
+    let r = get(f.proxy.port, &alias, PERSON);
+    assert!(r.starts_with("HTTP/1.1 200"), "the person's: {r}");
+    // Once that navigation is over, the mark is gone: another load from outside a page is not theirs.
+    STARTS.lock().unwrap().end(navigation);
+    let r = get(f.proxy.port, &alias, PERSON);
+    assert!(r.starts_with("HTTP/1.1 403"), "after its navigation: {r}");
+    // Another address than the one marked is not covered by the mark.
+    mark(&alias, Starter::Person);
+    let other = format!("http://rebind.test:{}/other", f.srv.port);
+    let r = get(f.proxy.port, &other, PERSON);
+    assert!(r.starts_with("HTTP/1.1 403"), "another address: {r}");
+    assert_eq!(
+        f.srv.seen().len(),
+        2,
+        "only the agent's literal and the person's own were served"
+    );
+}
+
+/// The marks' table: an address compares as the URL standard writes it, a mark lasts for its navigation, and the
+/// table is bounded.
+#[test]
+fn the_host_marks_one_address_for_one_navigation() {
+    assert_eq!(
+        start_key("HTTP://Example.TEST:80/a#frag").as_deref(),
+        Some("http://example.test/a")
+    );
+    assert_eq!(start_key("https://example.test/"), None);
+    assert_eq!(start_key("not a url"), None);
+    let mut starts = Starts::default();
+    starts.mark("http://a.test/x", Starter::Person, 1);
+    starts.mark("http://b.test/", Starter::Agent, 2);
+    assert_eq!(starts.starter("http://a.test/x#y"), Some(Starter::Person));
+    assert_eq!(starts.starter("http://b.test"), Some(Starter::Agent));
+    assert_eq!(starts.starter("http://a.test/y"), None);
+    starts.end(1);
+    assert_eq!(starts.starter("http://a.test/x"), None);
+    for i in 0..(MOST_STARTS + 10) {
+        starts.mark(
+            &format!("http://n{i}.test/"),
+            Starter::Person,
+            100 + i as u64,
+        );
+    }
+    assert!(starts.marks.len() <= MOST_STARTS);
+    assert_eq!(
+        starts.starter("http://b.test/"),
+        None,
+        "the oldest went first"
+    );
 }

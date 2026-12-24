@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NativeBrowserEvent, NativeTab } from "@/ipc/nativeBrowser";
-import { followNativeBrowser, nativeModeOf, nativeProxyStore, replayShortcut, toBrowserTab, watchNativeNews, type NativeApi } from "./native";
+import { followNativeBrowser, forgetNativeClosed, inLockedTab, nativeClosedStore, nativeModeOf, nativeProxyStore, popupsDroppedOf, replayShortcut, toBrowserTab, watchNativeNews, type NativeApi } from "./native";
 import { shownTabs, tabToOpen, tabsToShow, noTabs, type ThreadTabs } from "./tabs";
 
 const tab = (over: Partial<NativeTab> = {}): NativeTab => ({
@@ -44,6 +44,15 @@ describe("a native tab as the pane's tab", () => {
     toBrowserTab(tab({ tabId: "m", mode: "parked" }), 1);
     expect(nativeModeOf("m")).toBe("parked");
     expect(nativeModeOf("unknown")).toBe("hidden");
+  });
+
+  it("keeps what the pane says of a tab: locked, and the windows its page asked for that were not opened", () => {
+    toBrowserTab(tab({ tabId: "l", locked: true, popupsDropped: 2 }), 1);
+    expect(inLockedTab("l")).toBe(true);
+    expect(popupsDroppedOf("l")).toBe(2);
+    toBrowserTab(tab({ tabId: "l" }), 2);
+    expect(inLockedTab("l")).toBe(false);
+    expect(popupsDroppedOf("l")).toBe(0);
   });
 
   it("orders by what was heard: a later stamp is newer as text", () => {
@@ -114,6 +123,22 @@ describe("following a chat's native tabs", () => {
     expect(browser.state().tabs.a).toBeDefined();
     fake.tell({ kind: "closed", tabId: "a", threadId: "t1" });
     expect(browser.state().tabs.a).toBeUndefined();
+    browser.stop();
+  });
+
+  it("keeps why the app closed a tab by itself, for its chat, until it is read", async () => {
+    const fake = app([tab()]);
+    const browser = followNativeBrowser("t1", "D:/p", () => {}, fake.api);
+    await flush();
+    fake.tell({ kind: "closed", tabId: "a", threadId: "t1", reason: "lockGone" });
+    expect(browser.state().tabs.a).toBeUndefined();
+    expect(nativeClosedStore.getState().byThread.t1).toBe("lockGone");
+    forgetNativeClosed("t1");
+    expect(nativeClosedStore.getState().byThread.t1).toBeUndefined();
+    // A tab the person or an agent closed says nothing.
+    fake.tell({ kind: "tab", tab: tab({ tabId: "b" }) });
+    fake.tell({ kind: "closed", tabId: "b", threadId: "t1" });
+    expect(nativeClosedStore.getState().byThread.t1).toBeUndefined();
     browser.stop();
   });
 

@@ -73,8 +73,14 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   private network, else public. Only addresses of that verdict are connected to, the very ones judged; an answer with
   none of them is refused. A page's own Origin or Referer is judged by what is already known of its host (an address or
   `localhost` as written, or its name's kept verdict), never by a new lookup.
-- A request is the person's only as a top-level navigation they started (`Sec-Fetch-Site: none`, navigate, document).
-  Else its Origin, then its Referer, decides; with neither it is public. The guard's refusal page asks for nothing more.
+- Who started a top-level load is said by the host, never guessed from the request: the host marks each load it starts
+  itself (`proxy::Starts`), at its `NavigationStarting`, by its exact address, for that one navigation and each hop of
+  its redirects; the mark ends with the navigation. The person's own loads (an address they typed, Open on an offered
+  address, a tab they open, their reload, back and forward) may reach any address. An agent's guarded open, navigate,
+  reload, back and forward may reach this PC or a private network only at an address written so (an IP, `localhost`):
+  the guard asked about that address, not about a name that turns out to answer here. Every other load, a pop-up's
+  included, is its page's: its Origin, then its Referer, decides; with neither it is public. `Sec-Fetch-Site: none`
+  alone proves nothing. The guard's refusal page asks for nothing more.
 - TLS to a local or private address reaches only the host and port a tab was sent to by the person or a guarded agent
   call (`browser_native_open`, `browser_native_navigate`), while the tab is there. One environment serves every
   project's profile, and the proxy cannot tell which profile a connection is from: while a project's tab is on an https
@@ -125,17 +131,26 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   its own; a frame whose steps fail stays waiting, a worker or worklet is let run (it has no `navigator.credentials`).
   If any of it cannot be put in place, the tab does not open. The host keeps the authenticator's id: it checks that it
   answers (`WebAuthn.getCredentials`) after each navigation and before every act, script or move of an agent
-  (`browser_native_lock`), and closes the tab when it does not; a locked tab whose page process fails is closed.
+  (`browser_native_lock`; asked twice before it counts as gone), and closes the tab when it does not. A locked tab is
+  closed when its own page, frame or browser process ends; a GPU, utility or helper process that restarts, or a page
+  that is only slow to answer, closes nothing. Whenever the app closes a tab by itself, the pane says why.
 - A locked tab's pop-up (`window.open`, a link to a new window) is never handed the opener's view: `window.open` answers
-  null, and a public web address opens as a fresh tab of the chat, locked before its first page, with no opener. A
-  blank address, another scheme or an address of this PC opens nothing.
+  null, and a public web address opens as a fresh tab of the chat, locked before its first page, with no opener. Only
+  right after a click or a key in the page, and at most three a minute per tab: the rest are dropped, and the pane says
+  how many. The address is the page's choice, so its load is the page's: the proxy's own resolver is asked first (a
+  name that answers on this PC or a private network opens nothing), and the load goes with the opener's page as its
+  Referer and no mark. A blank address, another scheme or an address of this PC opens nothing. Sign-ins by pop-up
+  (OAuth, 3-D Secure) do not finish in such a tab: the pane's line says that pop-ups open as separate tabs.
 - In a tab the person opened, an agent's act, script or move (`browser_navigate`, back, forward, reload) first has the
   host lock the tab the same way (`browser_native_lock`): the locks in every document from now on, in the one shown, a
   virtual authenticator on its target and on every frame and worker after it; the agent tools also run the script layer
   in the documents its known frames hold now. The agent does not act if any of it fails. The locks stay for the tab's
   life, so the person's own passkeys fail in it afterwards, and the pane says so in one quiet line ("Passkeys, Windows
-  Hello, print and payment are off in this tab because an agent works in it.") with "Open in a new tab", which opens the
-  same page in a new tab of theirs.
+  Hello, print and payment are off in this tab because an agent works in it. Pop-ups open as separate tabs, so a
+  sign-in in a pop-up does not work here.") with "Open in a new tab", which opens the same page in a new tab of theirs,
+  in the same profile. A tab an agent works in on its own (it opened it, or it is in the agents' profile) shows the
+  line without that button: its address is the agent's, and a new tab of the person's would load it with their
+  sign-ins.
 - An address the Chat view's T3 page asks to open (`preview.open`), or an engine tab left from before the switch, is
   offered in the pane and loads in the person's profile only when the person clicks Open.
 - A page's HTTP sign-in (Basic, Digest, NTLM, Negotiate, a proxy's) never opens the system's prompt
@@ -161,9 +176,13 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   that tab (then they are off in it, and the pane says so). Not run live, by rule.
 - **A frame of another site already in a person's tab when an agent first acts there** gets a virtual authenticator at
   once, and the script layer in its document only if the agent tools know the frame; its next document has both. Frames
-  that come later get both before their first script. Not yet seen live: the checks A to F (pop-up, navigation, bfcache,
-  reload, crash, prerender, 200 frames, a worklet, a later frame) are written for the hidden check and wait for its
-  first start; real passkey requests (G) are for a VM, never this PC.
+  that come later get both before their first script. Not yet seen live: the checks A to F and P1 to P4 (pop-ups, a
+  name of this PC, a flood, navigation, bfcache, reload, a page process ended, a GPU restart, a hung page, prerender,
+  200 frames, a worklet, a later frame) are written for the hidden check and wait for its first start; they make no
+  passkey request. Real passkey requests (G) are for a VM, never this PC.
+- **The Referer of a pop-up's load** is sent through `NavigateWithWebResourceRequest`; whether WebView2 keeps it is
+  checked live (P1). Without it the load has neither Origin nor Referer and counts as public, which refuses a local
+  answer all the same.
 - **The guard's port during a restart.** When the proxy's listener fails, it listens again on the same port. In the
   moment between, another program of the same user can take that port; browser requests then reach it instead of the
   proxy (pages fail meanwhile, and the interface is told the guard went down and came up). Not closed.
@@ -189,8 +208,8 @@ pub fn start(config: ProxyConfig) -> std::io::Result<ProxyHandle>;
   fe80::/10, by literal **or by the name resolved by the proxy itself** (pinned: the checked address is the one connected to).
   - The app's own ports (hooks server, chat-client proxy, engine) are always refused.
   - Plain HTTP and ws:// (read inside the CONNECT tunnel) pass only when the page asking is local. That means Origin
-    local; else `Sec-Fetch-Site: none` (opened by the person or the app); else a top-level navigation; else Referer
-    local; else `Sec-Fetch-Site` same-origin or same-site. Anything else is refused.
+    local; else a top-level load the host marked as the person's (any address) or an agent's (an address of this PC
+    written so); else Referer local. Anything else is refused.
   - TLS to a local address cannot be read. It passes only when that host:port is the top-level page of one of the
     profile's views (`tls_local_allowed`, kept by the host from each view's source). This is a written limit: an internet
     page can reach such a server while the person has it open.

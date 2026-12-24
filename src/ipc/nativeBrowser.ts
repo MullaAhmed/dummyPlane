@@ -36,6 +36,8 @@ export interface NativeTab {
   agentsProfile?: boolean;
   /** Passkeys, Windows Hello, print and payment are kept out of it: an agent's tab, or a person's an agent worked in. */
   locked?: boolean;
+  /** The windows its page asked for that were not opened (no click or key first, or too many at once). */
+  popupsDropped?: number;
   mode: ViewMode;
 }
 
@@ -65,10 +67,14 @@ export interface NativeAuth {
   pageOrigin?: string;
 }
 
+/** Why the app closed a tab by itself: its passkey lock no longer answered, or its page process ended while locked. */
+export type NativeClosedReason = "lockGone" | "pageFailed";
+
 /** What the Rust side tells, on the event "browser-native". */
 export type NativeBrowserEvent =
   | { kind: "tab"; tab: NativeTab }
-  | { kind: "closed"; tabId: string; threadId: string }
+  /** `reason`: a check closed it (its passkey lock no longer answered, or its page process ended while locked). */
+  | { kind: "closed"; tabId: string; threadId: string; reason?: NativeClosedReason }
   | { kind: "dialog"; tabId: string; threadId: string; dialog: NativeDialog }
   | { kind: "dialogClosed"; tabId: string; threadId: string; dialogId: string }
   | { kind: "download"; tabId: string; threadId: string; download: NativeDownload }

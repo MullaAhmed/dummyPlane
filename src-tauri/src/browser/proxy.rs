@@ -37,6 +37,80 @@ pub struct ProxyConfig {
     pub tls_local_allowed: Arc<RwLock<HashSet<(String, u16)>>>,
     /// The browser's own process and its children (a connection of a descendant of one of these is the browser's too).
     pub browser_pids: Arc<RwLock<HashSet<u32>>>,
+    /// The loads the host started itself, each marked with who started it (`Starts`).
+    pub starts: Arc<Mutex<Starts>>,
+}
+
+/// Who started a top-level load the browser sends with no page behind it (`Sec-Fetch-Site: none`): the person, by an
+/// address they typed or a click of theirs, or an agent's call the guard judged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Starter {
+    Person,
+    Agent,
+}
+
+/// The loads the host started itself. The host marks each one before its request leaves (`NavigationStarting`), by its
+/// exact address, for that one navigation, and each hop of its redirects as it comes; the mark ends with the navigation.
+/// The proxy takes nothing else for a load the person or an agent started, whatever the request's headers look like: a
+/// load the host did not mark (a pop-up's, a page's) is judged as its page's, by its Origin or Referer.
+#[derive(Default)]
+pub struct Starts {
+    marks: Vec<StartMark>,
+}
+
+struct StartMark {
+    key: String,
+    starter: Starter,
+    navigation: u64,
+    at: Instant,
+}
+
+/// The most loads marked at once, and how long a mark lasts when its navigation never ends.
+const MOST_STARTS: usize = 256;
+const START_TTL: Duration = Duration::from_secs(60);
+
+impl Starts {
+    /// Marks the load of `url` as started by `starter`, for the navigation `navigation` (its redirects get marks of their
+    /// own). Only plain http is marked: TLS to this PC is the profile's own pages only (`tls_local_allowed`).
+    pub fn mark(&mut self, url: &str, starter: Starter, navigation: u64) {
+        let Some(key) = start_key(url) else { return };
+        self.marks
+            .retain(|m| m.at.elapsed() < START_TTL && m.key != key);
+        if self.marks.len() >= MOST_STARTS {
+            self.marks.remove(0);
+        }
+        self.marks.push(StartMark {
+            key,
+            starter,
+            navigation,
+            at: Instant::now(),
+        });
+    }
+
+    /// The navigation is over (committed, failed or replaced): its marks go.
+    pub fn end(&mut self, navigation: u64) {
+        self.marks.retain(|m| m.navigation != navigation);
+    }
+
+    /// Who started a load of exactly this address, while its navigation lasts.
+    fn starter(&self, url: &str) -> Option<Starter> {
+        let key = start_key(url)?;
+        self.marks
+            .iter()
+            .find(|m| m.key == key && m.at.elapsed() < START_TTL)
+            .map(|m| m.starter)
+    }
+}
+
+/// An address as a mark knows it: http only, without its fragment, written as the URL standard writes it (so the
+/// address the host sent and the request line the browser sends compare equal).
+pub fn start_key(url: &str) -> Option<String> {
+    let mut parsed = reqwest::Url::parse(url.trim()).ok()?;
+    if parsed.scheme() != "http" {
+        return None;
+    }
+    parsed.set_fragment(None);
+    Some(parsed.to_string())
 }
 
 /// Counts only, never addresses.
@@ -278,6 +352,17 @@ impl ProxyHealth {
     /// Stopped for good (its handle dropped): nothing to watch any more.
     pub fn stopped(&self) -> bool {
         self.0.stopped()
+    }
+
+    /// Where an address a page chose goes, by the proxy's own resolver and the name's kept verdict (a lookup: call it
+    /// off the UI thread). `Some(true)`: this PC or a private network, a name that moved there included; `Some(false)`:
+    /// public; `None`: no answer. The verdict is kept, so the load that follows is judged on the same one.
+    pub fn local_verdict(&self, host: &str, port: u16) -> Option<bool> {
+        match self.0.resolve(host, port) {
+            Ok(dest) => Some(dest.local),
+            Err(error) if rebound(&error) => Some(true),
+            Err(_) => None,
+        }
     }
 
     /// Test only: the listener fails once, as if it had been taken away; the supervisor listens again.
@@ -773,12 +858,14 @@ fn read_head(stream: &mut TcpStream, buf: &mut Vec<u8>) -> io::Result<usize> {
     }
 }
 
-/// Is the page that sent these headers itself local? In this order: its Origin (`null` is not); a top-level
-/// navigation the person started (`Sec-Fetch-Site: none`: the address bar, the app); its Referer. A page's host counts
-/// as local by what was known of it when it loaded (`Shared::known_local`), never by a new lookup. A request with
-/// neither Origin nor Referer is not local: a page can ask for no referrer, and `Sec-Fetch-Site` compares names, which
-/// a rebound name passes.
-fn requester_local(shared: &Shared, head: &Head) -> bool {
+/// Is the page that sent these headers itself local? In this order: its Origin (`null` is not); a top-level load the
+/// host marked as started by the person (any address: they typed it or clicked it) or by an agent (only an address of
+/// this PC or a private network as written, which is what the guard asked about); its Referer. `Sec-Fetch-Site: none`
+/// alone proves nothing: a load the host sent for a page (a pop-up) looks the same. A page's host counts as local by
+/// what was known of it when it loaded (`Shared::known_local`), never by a new lookup. A request with neither Origin
+/// nor Referer is not local: a page can ask for no referrer, and `Sec-Fetch-Site` compares names, which a rebound name
+/// passes. `url`: the request's address, when it is known.
+fn requester_local(shared: &Shared, head: &Head, url: Option<&str>) -> bool {
     let local = |url: &str| {
         url_host(url)
             .map(|h| shared.known_local(&h))
@@ -793,8 +880,23 @@ fn requester_local(shared: &Shared, head: &Head) -> bool {
     if lower("sec-fetch-site").as_deref() == Some("none")
         && lower("sec-fetch-mode").as_deref() == Some("navigate")
         && lower("sec-fetch-dest").as_deref() == Some("document")
+        && let Some(url) = url
     {
-        return true;
+        let starter = shared
+            .config
+            .starts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .starter(url);
+        match starter {
+            Some(Starter::Person) => return true,
+            Some(Starter::Agent) => {
+                return url_host(url).is_some_and(|host| {
+                    matches!(literal(&host, 80), Some(Ok(Dest { local: true, .. })))
+                });
+            }
+            None => {}
+        }
     }
     match head.get("referer").map(str::trim).filter(|r| !r.is_empty()) {
         Some(r) => local(r),
@@ -1101,7 +1203,7 @@ fn connect_local(
             allow("tls local page");
         }
         Some(head) => {
-            if !requester_local(shared, &head) {
+            if !requester_local(shared, &head, None) {
                 refused(&mut client, "tunnel from a page that is not local");
                 return;
             }
@@ -1212,7 +1314,7 @@ fn handle_http(
             refused(&mut client, "app port");
             return;
         }
-        if !requester_local(shared, head) {
+        if !requester_local(shared, head, Some(target)) {
             refused(&mut client, "request from a page that is not local");
             return;
         }

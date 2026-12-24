@@ -13,6 +13,7 @@ import {
   nativeTabs,
   onNativeBrowser,
   type NativeBrowserEvent,
+  type NativeClosedReason,
   type NativeTab,
   type ViewMode,
 } from "@/ipc/nativeBrowser";
@@ -58,6 +59,8 @@ export function toBrowserTab(tab: NativeTab, stamp: number): BrowserTab {
   else agentsTabs.delete(tab.tabId);
   if (tab.locked) lockedTabs.add(tab.tabId);
   else lockedTabs.delete(tab.tabId);
+  if (tab.popupsDropped) popupsDropped.set(tab.tabId, tab.popupsDropped);
+  else popupsDropped.delete(tab.tabId);
   const url = tab.url;
   const blank = url === "" || url === "about:blank";
   const navStatus: BrowserTab["navStatus"] = tab.loading
@@ -89,6 +92,18 @@ export const inAgentsProfile = (tabId: string): boolean => agentsTabs.has(tabId)
 /** The tabs whose passkeys, Windows Hello, print and payment are kept out (an agent works in them), as the app last said. */
 const lockedTabs = new Set<string>();
 export const inLockedTab = (tabId: string): boolean => lockedTabs.has(tabId);
+
+/** How many windows a tab's page asked for that were not opened, as the app last said. */
+const popupsDropped = new Map<string, number>();
+export const popupsDroppedOf = (tabId: string): number => popupsDropped.get(tabId) ?? 0;
+
+/** The tab the app last closed by itself in each chat, and why: the pane says so until the person has read it. */
+export const nativeClosedStore = createStore<{ byThread: Record<string, NativeClosedReason> }>()(() => ({ byThread: {} }));
+export const forgetNativeClosed = (threadId: string) =>
+  nativeClosedStore.setState((s) => {
+    const { [threadId]: _gone, ...rest } = s.byThread;
+    return { byThread: rest };
+  });
 
 /** The guard proxy: while it is down, every page is cut off. */
 export const nativeProxyStore = createStore<{ up: boolean; reason?: string }>()(() => ({ up: true }));
@@ -151,6 +166,8 @@ export function followNativeBrowser(threadId: string, projectFolder: string, onS
       const opened = popup(event.tab);
       set(applyEvent(state, { type: opened ? "opened" : "navigated", threadId, tabId: event.tab.tabId, serverEpoch: EPOCH, revision: ++revision, snapshot: toBrowserTab(event.tab, ++stamp) }));
     } else if (event.kind === "closed" && event.threadId === threadId) {
+      const reason = event.reason;
+      if (reason) nativeClosedStore.setState((s) => ({ byThread: { ...s.byThread, [threadId]: reason } }));
       set(applyEvent(state, { type: "closed", threadId, tabId: event.tabId, serverEpoch: EPOCH, revision: ++revision }));
     }
   };

@@ -685,6 +685,26 @@ pub fn dispatch(c: Value) -> Value {
                 Err(e) => err(e),
             }
         }
+        // The browser's processes, by id and kind (0 browser, 1 page, 2 utility, 3 sandbox helper, 4 GPU).
+        "processes" => match block(host::on_ui_sync(&app, host::processes)) {
+            Ok(list) => {
+                json!({ "ok": true, "result": list.iter().map(|(pid, kind)| json!({ "pid": pid, "kind": kind })).collect::<Vec<_>>() })
+            }
+            Err(e) => err(e),
+        },
+        // The tab's virtual authenticators, its own and its frames' (by CDP session), for `WebAuthn.getCredentials`.
+        "authenticators" => {
+            let tab = match tab_of(&id) {
+                Ok(tab) => tab,
+                Err(e) => return e,
+            };
+            match block(host::on_ui_sync(&app, move || {
+                Ok::<_, String>(host::authenticators(&tab))
+            })) {
+                Ok(v) => json!({ "ok": true, "result": v }),
+                Err(e) => err(e),
+            }
+        }
         "hosteval" => {
             let js = c["js"].as_str().unwrap_or("").to_string();
             match app.get_webview_window("main") {

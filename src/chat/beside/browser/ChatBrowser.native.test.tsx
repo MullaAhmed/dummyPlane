@@ -8,6 +8,8 @@ const world = vi.hoisted(() => ({
   native: true as boolean | null,
   agentsTabs: new Set<string>(),
   lockedTabs: new Set<string>(),
+  dropped: new Map<string, number>(),
+  closedStore: null as null | { setState: (state: { byThread: Record<string, string> }) => void; getState: () => { byThread: Record<string, string> } },
   nativeFollowed: [] as { threadId: string; folder: string }[],
   engineFollowed: [] as string[],
   calls: [] as [string, ...unknown[]][],
@@ -36,6 +38,12 @@ vi.mock("@/engine/browser/native", async () => {
   return {
     inAgentsProfile: (tabId: string) => world.agentsTabs?.has(tabId) ?? false,
     inLockedTab: (tabId: string) => world.lockedTabs?.has(tabId) ?? false,
+    popupsDroppedOf: (tabId: string) => world.dropped?.get(tabId) ?? 0,
+    nativeClosedStore: (world.closedStore = createStore<{ byThread: Record<string, string> }>(() => ({ byThread: {} }))),
+    forgetNativeClosed: (threadId: string) => {
+      const { [threadId]: _gone, ...rest } = world.closedStore!.getState().byThread;
+      world.closedStore!.setState({ byThread: rest });
+    },
     nativeProxyStore: (world.guardStore = createStore<{ up: boolean; reason?: string }>(() => ({ up: true }))),
     followNativeBrowser: (threadId: string, folder: string, onState: (state: unknown) => void) => {
       world.nativeFollowed.push({ threadId, folder });
@@ -113,6 +121,8 @@ beforeEach(() => {
   world.native = true;
   world.agentsTabs.clear();
   world.lockedTabs.clear();
+  world.dropped.clear();
+  world.closedStore?.setState({ byThread: {} });
   world.nativeOpened = [];
   world.nativeFollowed = [];
   world.engineFollowed = [];
@@ -242,12 +252,51 @@ describe("the pane with the built-in browser", () => {
     world.lockedTabs.add("a");
     await act(async () => world.tell!([tab("a", { title: "again" })]));
     expect(host.textContent).toContain("Passkeys, Windows Hello, print and payment are off in this tab because an agent works in it.");
+    expect(host.textContent).toContain("Pop-ups open as separate tabs, so a sign-in in a pop-up does not work here.");
     const line = host.querySelector("[data-problem='info']");
     expect(line?.getAttribute("role")).toBe("status");
     const open = [...host.querySelectorAll("button")].find((b) => b.textContent === "Open in a new tab")!;
     await act(async () => open.click());
     // A tab of the person's own, at the same page: not the agent's.
     await vi.waitFor(() => expect(world.nativeOpened).toEqual([["t-quill", "D:/proj", "https://example.com/docs", false]]));
+  });
+
+  it("offers no new tab of the person's on a tab an agent works in on its own: its address is the agent's", async () => {
+    await withTab();
+    world.lockedTabs.add("robot");
+    await act(async () => world.tell!([tab("a"), tab("robot", { runtime: "server", automationOwner: "t-quill", reveal: true })]));
+    const robot = [...host.querySelectorAll("[role='tab'], button")].find((b) => b.textContent?.includes("Title robot"));
+    if (robot) await act(async () => (robot as HTMLElement).click());
+    await vi.waitFor(() => expect(host.textContent).toContain("because an agent works in it"));
+    expect([...host.querySelectorAll("button")].some((b) => b.textContent === "Open in a new tab")).toBe(false);
+    // In the agents' own browser too.
+    world.lockedTabs.add("a");
+    world.agentsTabs.add("a");
+    world.lockedTabs.delete("robot");
+    const own = [...host.querySelectorAll("[role='tab'], button")].find((b) => b.textContent?.includes("Title a"));
+    if (own) await act(async () => (own as HTMLElement).click());
+    await act(async () => world.tell!([tab("a", { title: "Title a" }), tab("robot", { runtime: "server", automationOwner: "t-quill", reveal: true })]));
+    expect(host.textContent).toContain("because an agent works in it");
+    expect([...host.querySelectorAll("button")].some((b) => b.textContent === "Open in a new tab")).toBe(false);
+  });
+
+  it("says when the page asked for windows that were not opened", async () => {
+    await withTab();
+    expect(host.textContent).not.toContain("were not opened");
+    world.dropped.set("a", 4);
+    await act(async () => world.tell!([tab("a", { title: "again" })]));
+    expect(host.textContent).toContain("This page asked to open 4 windows without a click, or too many at once: they were not opened.");
+  });
+
+  it("says why the app closed a tab by itself, until the person has read it", async () => {
+    await withTab();
+    await act(async () => world.closedStore!.setState({ byThread: { "t-quill": "lockGone" } }));
+    expect(host.textContent).toContain("its passkey lock no longer answered");
+    const ok = [...host.querySelectorAll("button")].find((b) => b.textContent === "OK")!;
+    await act(async () => ok.click());
+    expect(host.textContent).not.toContain("its passkey lock no longer answered");
+    await act(async () => world.closedStore!.setState({ byThread: { "t-quill": "pageFailed" } }));
+    expect(host.textContent).toContain("its page stopped while its passkey lock was on");
   });
 
   it("does not put a tab an agent opened in front of the person", async () => {

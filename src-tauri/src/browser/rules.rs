@@ -439,6 +439,38 @@ pub fn popup_target(uri: &str) -> Option<String> {
     .then(|| uri.to_string())
 }
 
+/// The most windows a locked tab's page has opened within `POPUP_WINDOW`; past them a window is dropped.
+pub const MOST_POPUPS: usize = 3;
+pub const POPUP_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Whether a locked tab's page may have a window opened now: only right after a click or a key in the page
+/// (`user_initiated`), and at most `MOST_POPUPS` within `POPUP_WINDOW` (`recent`, kept here). A window refused counts
+/// for nothing.
+pub fn popup_allowed(
+    user_initiated: bool,
+    recent: &mut std::collections::VecDeque<std::time::Instant>,
+    now: std::time::Instant,
+) -> bool {
+    while recent
+        .front()
+        .is_some_and(|at| now.saturating_duration_since(*at) >= POPUP_WINDOW)
+    {
+        recent.pop_front();
+    }
+    if !user_initiated || recent.len() >= MOST_POPUPS {
+        return false;
+    }
+    recent.push_back(now);
+    true
+}
+
+/// Whether a failed process ends a locked tab (`COREWEBVIEW2_PROCESS_FAILED_KIND`): only the tab's own browser (0),
+/// page (1) or frame (3) process that exited. A page slow to answer (2), a utility (4), sandbox helper (5), GPU (6) or
+/// plug-in (7, 8) process, or one not known (9), closes nothing: its passkey locks are where they were.
+pub fn closes_locked_tab(kind: i32) -> bool {
+    matches!(kind, 0 | 1 | 3)
+}
+
 /// The most sign-in requests of a tab waiting for the person at once: past them a request is cancelled.
 pub const MOST_AUTHS: usize = 4;
 
@@ -539,6 +571,42 @@ mod tests {
             "blob:https://a/b",
         ] {
             assert_eq!(popup_target(nothing), None, "{nothing}");
+        }
+    }
+
+    /// A locked tab's page has windows opened only right after a click or a key, and a few a minute.
+    #[test]
+    fn a_locked_tabs_popups_need_a_gesture_and_are_few() {
+        use std::time::{Duration, Instant};
+        let mut recent = std::collections::VecDeque::new();
+        let t0 = Instant::now();
+        assert!(!popup_allowed(false, &mut recent, t0), "no gesture");
+        for i in 0..MOST_POPUPS {
+            assert!(popup_allowed(
+                true,
+                &mut recent,
+                t0 + Duration::from_secs(i as u64)
+            ));
+        }
+        assert!(
+            !popup_allowed(true, &mut recent, t0 + Duration::from_secs(10)),
+            "past the cap"
+        );
+        assert!(popup_allowed(
+            true,
+            &mut recent,
+            t0 + POPUP_WINDOW + Duration::from_secs(1)
+        ));
+    }
+
+    /// A GPU or utility restart, or a page slow to answer, closes no locked tab; its own page or browser ending does.
+    #[test]
+    fn only_the_tabs_own_page_or_browser_ending_closes_a_locked_tab() {
+        for closes in [0, 1, 3] {
+            assert!(closes_locked_tab(closes), "{closes}");
+        }
+        for stays in [2, 4, 5, 6, 7, 8, 9, 42] {
+            assert!(!closes_locked_tab(stays), "{stays}");
         }
     }
 

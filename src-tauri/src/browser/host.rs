@@ -8,7 +8,7 @@
 
 use std::{
     cell::RefCell,
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
     rc::Rc,
     sync::{
@@ -16,7 +16,7 @@ use std::{
         atomic::{AtomicIsize, AtomicU64, Ordering},
         mpsc,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use serde_json::{Value, json};
@@ -38,7 +38,7 @@ use windows::{
 
 use super::{
     TabState, mirror_tab,
-    proxy::{ProxyConfig, ProxyHandle},
+    proxy::{ProxyConfig, ProxyHandle, Starter, Starts, start_key},
     rules::{self, Rect},
 };
 
@@ -104,6 +104,14 @@ pub(super) fn tls_set() -> Vec<(String, u16)> {
         .collect();
     keys.sort();
     keys
+}
+
+/// The loads the host started itself, by who started them: the proxy's only proof of a load the person or an agent
+/// started (`proxy::Starts`).
+static STARTS: OnceLock<Arc<Mutex<Starts>>> = OnceLock::new();
+
+fn starts() -> Arc<Mutex<Starts>> {
+    STARTS.get_or_init(Default::default).clone()
 }
 
 fn browser_pids() -> Arc<RwLock<HashSet<u32>>> {
@@ -216,6 +224,12 @@ impl PendingAuth {
     }
 }
 
+/// Where a load the host starts goes: an exact address, or the history step the browser takes (back, forward).
+enum StartAt {
+    Address(String),
+    Step,
+}
+
 struct Tab {
     seq: u64,
     thread_id: String,
@@ -257,6 +271,15 @@ struct Tab {
     locked: bool,
     /// The id of its virtual authenticator: asked for after each navigation and before an agent's act (`verify_lock`).
     authenticator: Option<String>,
+    /// Who starts the next load the host sends this tab (`open`, `navigate`, `history`), and where: taken by the
+    /// navigation that starts next (`on_navigation_starting`), which marks it for the proxy.
+    next_start: Option<(Starter, StartAt)>,
+    /// The navigation under way that the host started, and who started it: its redirects are marked as theirs.
+    nav_start: Option<(u64, Starter)>,
+    /// When the page last had a window opened: at most `rules::MOST_POPUPS` within `rules::POPUP_WINDOW`.
+    popups: VecDeque<Instant>,
+    /// The windows the page asked for that were not opened (no click or key first, or too many): the pane says so.
+    popups_dropped: u32,
     /// The page's sign-in requests waiting for the person.
     auths: HashMap<String, PendingAuth>,
     /// The sites whose sign-in the person cancelled in this load: not asked again until the tab loads anew.
@@ -290,6 +313,23 @@ fn ui<R>(f: impl FnOnce(&mut Ui) -> R) -> R {
 
 fn with_tab<R>(id: &str, f: impl FnOnce(&mut Tab) -> R) -> Option<R> {
     ui(|ui| ui.tabs.get_mut(id).map(f))
+}
+
+/// The next load the host sends the tab is `starter`'s, at `url` (plain http only: the proxy reads no other), or the
+/// history step the browser takes (`None`).
+fn start_next(id: &str, starter: Starter, url: Option<&str>) {
+    let at = match url {
+        Some(url) => start_key(url).map(StartAt::Address),
+        None => Some(StartAt::Step),
+    };
+    with_tab(id, |t| t.next_start = at.map(|at| (starter, at)));
+}
+
+fn lock_starts() -> std::sync::MutexGuard<'static, Starts> {
+    STARTS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
 /// The COM objects of a tab, cloned out of the state so that a call into them holds no borrow.
@@ -343,6 +383,7 @@ fn tab_json(id: &str, t: &Tab) -> Value {
         "openedByAgent": t.opened_by_agent,
         "agentsProfile": t.agents,
         "locked": t.locked,
+        "popupsDropped": t.popups_dropped,
         "mode": t.mode.as_str(),
     });
     if let Some(opener) = &t.opener {
@@ -437,6 +478,7 @@ fn ensure_proxy() -> Result<u16, String> {
         app_ports: super::app_ports(),
         tls_local_allowed: tls_allowed(),
         browser_pids: browser_pids(),
+        starts: starts(),
     };
     match super::proxy::start(config) {
         Ok(handle) => {
@@ -883,6 +925,10 @@ fn finish_tab(
                 auth_cancelled: HashSet::new(),
                 locked: false,
                 authenticator: None,
+                next_start: None,
+                nav_start: None,
+                popups: VecDeque::new(),
+                popups_dropped: 0,
                 cdp_events: HashSet::new(),
             },
         );
@@ -1145,15 +1191,21 @@ fn session_chain(
             &HSTRING::from(session.as_str()),
             &HSTRING::from(method),
             &HSTRING::from(params),
-            &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |error, _| {
-                if let Some(then) = held.borrow_mut().take() {
-                    match error {
-                        Ok(()) => session_chain(next.0, next.1, steps, then),
-                        Err(err) => then(Err(format!("{method}: {err}"))),
+            &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
+                move |error, _result: String| {
+                    if let Some(then) = held.borrow_mut().take() {
+                        #[cfg(feature = "browser-check")]
+                        if error.is_ok() && method == "WebAuthn.addVirtualAuthenticator" {
+                            note_frame_authenticator(&next.1, &_result);
+                        }
+                        match error {
+                            Ok(()) => session_chain(next.0, next.1, steps, then),
+                            Err(err) => then(Err(format!("{method}: {err}"))),
+                        }
                     }
-                }
-                Ok(())
-            })),
+                    Ok(())
+                },
+            )),
         )
     };
     if let Err(err) = started
@@ -1163,13 +1215,87 @@ fn session_chain(
     }
 }
 
-/// Ends a tab later on the UI thread (never from inside one of its own handlers).
-fn close_later(tab: &str) {
+// The check reads which virtual authenticator each frame and worker got (by its CDP session), to ask CDP whether it
+// is still there (`authenticators`). The app keeps none: a frame's own goes with it.
+#[cfg(feature = "browser-check")]
+thread_local! {
+    static FRAME_AUTHENTICATORS: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
+}
+
+#[cfg(feature = "browser-check")]
+fn note_frame_authenticator(session: &str, result: &str) {
+    if let Some(id) = serde_json::from_str::<Value>(result)
+        .ok()
+        .and_then(|r| r["authenticatorId"].as_str().map(String::from))
+    {
+        FRAME_AUTHENTICATORS.with(|m| {
+            let mut m = m.borrow_mut();
+            if m.len() < 4096 {
+                m.insert(session.to_string(), id);
+            }
+        });
+    }
+}
+
+/// The check's view of a tab's virtual authenticators: its own, and those of the frames and workers attached so far.
+#[cfg(feature = "browser-check")]
+pub(super) fn authenticators(tab: &str) -> Value {
+    let main = with_tab(tab, |t| t.authenticator.clone()).flatten();
+    let frames = FRAME_AUTHENTICATORS.with(|m| m.borrow().clone());
+    json!({ "main": main, "frames": frames })
+}
+
+/// The check's list of the browser's processes, by id and kind (`COREWEBVIEW2_PROCESS_KIND`: 0 browser, 1 page, 2 utility,
+/// 3 sandbox helper, 4 GPU): what it ends, by id, to see what a tab does when one of them goes.
+#[cfg(feature = "browser-check")]
+pub(super) fn processes() -> Result<Vec<(i32, i32)>, String> {
+    let env = ui(|ui| match &ui.env {
+        EnvState::Ready(env) => Some(env.clone()),
+        _ => None,
+    })
+    .ok_or("no environment")?;
+    unsafe {
+        let infos = env
+            .cast::<ICoreWebView2Environment8>()
+            .and_then(|e| e.GetProcessInfos())
+            .map_err(|e| e.to_string())?;
+        let mut count = 0u32;
+        infos.Count(&mut count).map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for i in 0..count {
+            let info = infos.GetValueAtIndex(i).map_err(|e| e.to_string())?;
+            let (mut pid, mut kind) = (0i32, COREWEBVIEW2_PROCESS_KIND::default());
+            info.ProcessId(&mut pid).map_err(|e| e.to_string())?;
+            info.Kind(&mut kind).map_err(|e| e.to_string())?;
+            out.push((pid, kind.0));
+        }
+        Ok(out)
+    }
+}
+
+/// Closes a tab later on the UI thread (never from inside one of its own handlers), after the event in hand, saying why in the `closed` event (`"lockGone"`, `"pageFailed"`): the pane tells
+/// the person.
+fn close_later(tab: &str, why: &'static str) {
     let Some(app) = APP.get() else { return };
     let tab = tab.to_string();
     let _ = app.run_on_main_thread(move || {
-        let _ = close(&tab);
+        let _ = close_with(&tab, Some(why));
     });
+}
+
+/// `verify_lock`, asked once more when the first answer is no (a navigation being swapped can fail one call).
+fn verify_twice(tab: &str, then: Box<dyn FnOnce(bool)>) {
+    let id = tab.to_string();
+    verify_lock(
+        tab,
+        Box::new(move |holds| {
+            if holds {
+                then(true)
+            } else {
+                verify_lock(&id, then)
+            }
+        }),
+    );
 }
 
 /// Whether a locked tab's virtual authenticator still answers (`WebAuthn.getCredentials` with its id): `then` hears it.
@@ -1213,7 +1339,7 @@ pub fn lock_now(tab: &str, reply: Reply<()>) {
     };
     let id = tab.to_string();
     if locked {
-        return verify_lock(
+        return verify_twice(
             tab,
             Box::new(move |holds| {
                 if holds {
@@ -1222,7 +1348,7 @@ pub fn lock_now(tab: &str, reply: Reply<()>) {
                     log::warn!(
                         "browser host: a locked tab's virtual authenticator is gone: the tab is closed"
                     );
-                    close_later(&id);
+                    close_later(&id, "lockGone");
                     let _ = reply.send(Err(LOCK_GONE.to_string()));
                 }
             }),
@@ -1261,23 +1387,79 @@ pub const LOCK_GONE: &str = "dummyPlane closed this tab: its passkey lock no lon
 pub const NOT_LOCKED: &str = "dummyPlane did not do this: it could not keep passkeys, Windows Hello, print and payment away from this tab first.";
 
 /// A window a locked tab's page opens: refused as a window (`window.open` answers null), and its public address opened
-/// in a fresh tab of the chat, locked before its first page, with no link back to the opener.
-fn open_fresh_popup(env: &ICoreWebView2Environment, spec: Spec, uri: &str) {
+/// in a fresh tab of the chat, locked before its first page, with no link back to the opener. The address is the page's
+/// choice, so the load is the page's: the proxy's own resolver is asked first, off the UI thread, and a name that
+/// answers on this PC or a private network opens nothing; the load then goes with the opener's page as its Referer and
+/// is not marked as anyone's start, so the proxy judges it as the opener's page.
+fn open_fresh_popup(spec: Spec, uri: &str, referer: String) {
     let Some(url) = rules::popup_target(uri) else {
         return;
     };
-    make_tab(
-        env,
-        spec,
-        Box::new(move |result| {
-            if let Ok((id, webview)) = result {
-                with_tab(&id, |t| t.loading = true);
-                unsafe {
-                    let _ = webview.Navigate(&HSTRING::from(url.as_str()));
-                }
+    let Some((host, port)) = reqwest::Url::parse(&url)
+        .ok()
+        .and_then(|u| Some((u.host_str()?.to_string(), u.port_or_known_default()?)))
+    else {
+        return;
+    };
+    let (Some(health), Some(app)) = (ui(|ui| ui.proxy.as_ref().map(|p| p.health())), APP.get())
+    else {
+        return;
+    };
+    let app = app.clone();
+    let _ = std::thread::Builder::new()
+        .name("browser-popup-verdict".into())
+        .spawn(move || {
+            if health.local_verdict(&host, port) != Some(false) {
+                log::debug!("browser host: a pop-up to this PC, a private network or no address opened nothing");
+                return;
             }
-        }),
-    );
+            let _ = app.run_on_main_thread(move || {
+                let Some(env) = ui(|ui| match &ui.env {
+                    EnvState::Ready(env) => Some(env.clone()),
+                    _ => None,
+                }) else {
+                    return;
+                };
+                make_tab(
+                    &env,
+                    spec,
+                    Box::new(move |result| {
+                        if let Ok((id, webview)) = result {
+                            with_tab(&id, |t| t.loading = true);
+                            navigate_from(&webview, &url, &referer);
+                        }
+                    }),
+                );
+            });
+        });
+}
+
+/// Loads `url` in a view as a page's load would go: with `referer` (the opener's page) as its Referer. Where the view
+/// cannot send it so, a plain load; neither is marked as the person's or an agent's start.
+fn navigate_from(webview: &ICoreWebView2, url: &str, referer: &str) {
+    let referer: String = referer.chars().filter(|c| !c.is_control()).collect();
+    let headers = if referer.is_empty() {
+        String::new()
+    } else {
+        format!("Referer: {referer}")
+    };
+    let sent = unsafe {
+        webview.cast::<ICoreWebView2_2>().and_then(|w2| {
+            let env: ICoreWebView2Environment2 = w2.Environment()?.cast()?;
+            let request = env.CreateWebResourceRequest(
+                &HSTRING::from(url),
+                &HSTRING::from("GET"),
+                None,
+                &HSTRING::from(headers),
+            )?;
+            w2.NavigateWithWebResourceRequest(&request)
+        })
+    };
+    if sent.is_err() {
+        unsafe {
+            let _ = webview.Navigate(&HSTRING::from(url));
+        }
+    }
 }
 
 /// The page never reaches the app: no messages, no host objects, no DevTools, no native dialogs, every permission
@@ -1365,17 +1547,29 @@ fn wire(
         )?;
         let tab = id.to_string();
         webview.add_NavigationCompleted(
-            &NavigationCompletedEventHandler::create(Box::new(move |_, _| {
+            &NavigationCompletedEventHandler::create(Box::new(move |_, args| {
+                // The navigation is over: its marks for the proxy go.
+                if let Some(args) = args {
+                    let mut navigation = 0u64;
+                    if args.NavigationId(&mut navigation).is_ok() {
+                        lock_starts().end(navigation);
+                        with_tab(&tab, |t| {
+                            if t.nav_start.is_some_and(|(n, _)| n == navigation) {
+                                t.nav_start = None;
+                            }
+                        });
+                    }
+                }
                 refresh(&tab, Some(false));
                 // A locked tab's virtual authenticator must have followed the page (another process included).
                 if with_tab(&tab, |t| t.locked).unwrap_or(false) {
                     let id = tab.clone();
-                    verify_lock(
+                    verify_twice(
                         &tab,
                         Box::new(move |holds| {
                             if !holds {
                                 log::warn!("browser host: a locked tab lost its virtual authenticator: it is closed");
-                                close_later(&id);
+                                close_later(&id, "lockGone");
                             }
                         }),
                     );
@@ -1384,15 +1578,21 @@ fn wire(
             })),
             &mut token,
         )?;
-        // A locked tab whose page process failed is closed: its locks are not shown to come back with a new one.
+        // A locked tab whose own page or browser process ended is closed: its locks are not shown to come back with a new
+        // one. A GPU or utility restart, or a page that is only slow to answer, closes nothing.
         let tab = id.to_string();
         webview.add_ProcessFailed(
-            &ProcessFailedEventHandler::create(Box::new(move |_, _| {
-                if with_tab(&tab, |t| t.locked).unwrap_or(false) {
+            &ProcessFailedEventHandler::create(Box::new(move |_, args| {
+                let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                let read = args.is_some_and(|args| args.ProcessFailedKind(&mut kind).is_ok());
+                if read
+                    && rules::closes_locked_tab(kind.0)
+                    && with_tab(&tab, |t| t.locked).unwrap_or(false)
+                {
                     log::warn!(
                         "browser host: a locked tab's page process failed: the tab is closed"
                     );
-                    close_later(&tab);
+                    close_later(&tab, "pageFailed");
                 }
                 Ok(())
             })),
@@ -1893,18 +2093,21 @@ fn on_navigation_starting(
     tab: &str,
     args: &ICoreWebView2NavigationStartingEventArgs,
 ) -> windows::core::Result<()> {
-    let (uri, redirected) = unsafe {
+    let (uri, redirected, navigation) = unsafe {
         let mut uri = PWSTR::null();
         args.Uri(&mut uri)?;
         let mut redirected = BOOL(0);
         args.IsRedirected(&mut redirected)?;
-        (text(uri), redirected.as_bool())
+        let mut navigation = 0u64;
+        args.NavigationId(&mut navigation)?;
+        (text(uri), redirected.as_bool(), navigation)
     };
     let local = rules::is_local_url(&uri);
     #[cfg(feature = "browser-check")]
     eprintln!("[nav] {uri} redirected={redirected} local={local}");
     if !redirected {
         with_tab(tab, |t| t.chain_local = local);
+        mark_start(tab, &uri, navigation);
         // A new load: what the page asked of the person before is over, and a site cancelled may ask again.
         end_auths(tab, true);
     } else {
@@ -1912,9 +2115,47 @@ fn on_navigation_starting(
         if !rules::redirect_allowed(started_local, local) {
             log::debug!("browser host: a redirect to this PC from a public address was cancelled");
             unsafe { args.SetCancel(true)? };
+        } else if let Some(starter) = with_tab(tab, |t| t.nav_start)
+            .flatten()
+            .filter(|(n, _)| *n == navigation)
+            .map(|(_, starter)| starter)
+        {
+            // A hop of a load the person or an agent started: theirs too.
+            lock_starts().mark(&uri, starter, navigation);
         }
     }
     Ok(())
+}
+
+/// A navigation starts: when it is the load the host was asked to start (`next_start`: that address, or a history
+/// step), the proxy is told who started it, before its request leaves. Any other one (a page's, a pop-up's) is not
+/// marked, and the proxy judges it as its page's.
+fn mark_start(tab: &str, uri: &str, navigation: u64) {
+    let Some((previous, next)) = with_tab(tab, |t| (t.nav_start.take(), t.next_start.take()))
+    else {
+        return;
+    };
+    if let Some((previous, _)) = previous {
+        lock_starts().end(previous);
+    }
+    let starter = match next {
+        Some((starter, StartAt::Step)) => Some(starter),
+        Some((starter, StartAt::Address(key)))
+            if start_key(uri).as_deref() == Some(key.as_str()) =>
+        {
+            Some(starter)
+        }
+        // Another load came first: the host's own is still to come.
+        Some(other) => {
+            with_tab(tab, |t| t.next_start = Some(other));
+            None
+        }
+        None => None,
+    };
+    if let Some(starter) = starter {
+        lock_starts().mark(uri, starter, navigation);
+        with_tab(tab, |t| t.nav_start = Some((navigation, starter)));
+    }
 }
 
 /// A window the page opens (window.open, target=_blank): a new tab of the same chat and profile. Made asynchronously
@@ -1948,17 +2189,33 @@ fn on_new_window(
     // A locked tab (an agent's, or a person's an agent acted in) hands no view to a pop-up: the virtual authenticator
     // could not be shown to follow it. Its address opens in a fresh locked tab instead, with no opener.
     if spec.opened_by_agent || spec.lock || cfg!(feature = "browser-check") {
-        let uri = unsafe {
+        let (uri, user) = unsafe {
             let mut uri = PWSTR::null();
             args.Uri(&mut uri)?;
-            text(uri)
+            let mut user = BOOL(0);
+            args.IsUserInitiated(&mut user)?;
+            (text(uri), user.as_bool())
         };
         unsafe {
             args.SetHandled(true)?;
             deferral.Complete()?;
         }
+        // Only after a click or a key in the page, and a few at a time: the rest are dropped, and the pane says so.
+        let allowed = with_tab(opener, |t| {
+            let allowed = rules::popup_allowed(user, &mut t.popups, Instant::now());
+            if !allowed {
+                t.popups_dropped = t.popups_dropped.saturating_add(1);
+            }
+            allowed
+        })
+        .unwrap_or(false);
+        if !allowed {
+            announce(opener);
+            return Ok(());
+        }
+        let referer = with_tab(opener, |t| t.url.clone()).unwrap_or_default();
         let fresh = Spec { lock: true, ..spec };
-        open_fresh_popup(&env, fresh, &uri);
+        open_fresh_popup(fresh, &uri, referer);
         return Ok(());
     }
     let args_done = args.clone();
@@ -2144,12 +2401,19 @@ pub fn open(
             &env,
             spec,
             Box::new(move |made| {
+                // The person's own open (an address typed, an offer or a tab they asked for), or an agent's guarded one.
+                let starter = if opened_by_agent {
+                    Starter::Agent
+                } else {
+                    Starter::Person
+                };
                 let _ = reply.send(made.map(|(id, webview)| {
                     if let Some(url) = url.filter(|url| !url.is_empty()) {
                         with_tab(&id, |t| {
                             t.opened_tls = rules::https_key(&url);
                             t.loading = true;
                         });
+                        start_next(&id, starter, Some(&url));
                         rebuild_tls();
                         unsafe {
                             let _ = webview.Navigate(&HSTRING::from(url));
@@ -2177,6 +2441,11 @@ pub fn tabs(thread_id: &str) -> Vec<Value> {
 
 /// Closes a tab: the controller, then its window. The last one ends the environment.
 pub fn close(id: &str) -> Result<(), String> {
+    close_with(id, None)
+}
+
+/// Closes a tab; `why`, when a check closed it, goes with the `closed` event.
+fn close_with(id: &str, why: Option<&str>) -> Result<(), String> {
     end_auths(id, false);
     let tab = ui(|ui| ui.tabs.remove(id)).ok_or_else(|| format!("no tab {id}"))?;
     unsafe {
@@ -2187,7 +2456,11 @@ pub fn close(id: &str) -> Result<(), String> {
     drop(tab);
     mirror_tab(id, None);
     rebuild_tls();
-    emit(json!({ "kind": "closed", "tabId": id, "threadId": thread_id }));
+    let mut closed = json!({ "kind": "closed", "tabId": id, "threadId": thread_id });
+    if let Some(why) = why {
+        closed["reason"] = json!(why);
+    }
+    emit(closed);
     drop_env_if_unused();
     Ok(())
 }
@@ -2212,6 +2485,14 @@ pub fn close_all() {
     }
 }
 
+fn starter_of(by_agent: bool) -> Starter {
+    if by_agent {
+        Starter::Agent
+    } else {
+        Starter::Person
+    }
+}
+
 /// `by_agent`: a guarded agent call; else the person, who takes the tab over.
 pub fn navigate(id: &str, url: &str, by_agent: bool) -> Result<(), String> {
     rules::browser_off(super::native_on())?;
@@ -2224,6 +2505,7 @@ pub fn navigate(id: &str, url: &str, by_agent: bool) -> Result<(), String> {
         t.loading = true;
         t.taken |= !by_agent;
     });
+    start_next(id, starter_of(by_agent), Some(url.trim()));
     announce(id);
     unsafe { h.webview.Navigate(&HSTRING::from(url.trim())) }.map_err(|err| err.to_string())
 }
@@ -2235,6 +2517,15 @@ pub fn history(id: &str, action: &str, by_agent: bool) -> Result<(), String> {
     if !by_agent && matches!(action, "back" | "forward") {
         with_tab(id, |t| t.taken = true);
         announce(id);
+    }
+    // The load it starts is the person's or the agent's: a reload, of the address shown; a step, wherever it goes.
+    match action {
+        "reload" => {
+            let shown = with_tab(id, |t| t.url.clone()).unwrap_or_default();
+            start_next(id, starter_of(by_agent), Some(&shown));
+        }
+        "back" | "forward" => start_next(id, starter_of(by_agent), None),
+        _ => {}
     }
     unsafe {
         match action {
@@ -2482,7 +2773,7 @@ mod watch_tests {
             .and_then(|rest| rest.split("\nfn ").next())
             .expect("on_new_window");
         let (fresh, handed) = new_window
-            .split_once("open_fresh_popup(&env, fresh, &uri);")
+            .split_once("open_fresh_popup(fresh, &uri, referer);")
             .expect("a locked opener's pop-up opens fresh");
         let locked_path = fresh
             .split("if spec.opened_by_agent || spec.lock")
@@ -2507,9 +2798,88 @@ mod watch_tests {
             .nth(1)
             .and_then(|rest| rest.split("&mut token").next())
             .expect("the NavigationCompleted handler");
-        assert!(completed.contains("verify_lock("), "{completed}");
+        assert!(completed.contains("verify_twice("), "{completed}");
         assert!(completed.contains("close_later("), "{completed}");
         assert!(NO_RTC.contains("window.__dpLock"), "{NO_RTC}");
+    }
+
+    /// Round 7 (H7-1): the proxy hears who started a load from the host alone. The host marks the loads it starts for
+    /// the person or an agent, each at its NavigationStarting (redirects included) and only then; a locked tab's
+    /// pop-up is never marked, goes with its opener as Referer, is asked of the proxy's resolver first, needs a gesture
+    /// and is capped; a locked tab closes only when its own page or browser process ends, and says why.
+    #[test]
+    fn only_the_host_says_who_started_a_load_and_a_popup_is_its_pages() {
+        let code = include_str!("host.rs");
+        let body = |start: &str| {
+            code.split(start)
+                .nth(1)
+                .and_then(|rest| rest.split("\nfn ").next())
+                .unwrap_or_else(|| panic!("{start}"))
+                .to_string()
+        };
+        let starting = body("fn on_navigation_starting(");
+        assert!(
+            starting.contains("mark_start(tab, &uri, navigation)"),
+            "{starting}"
+        );
+        assert!(
+            starting.contains("lock_starts().mark(&uri, starter, navigation)"),
+            "a redirect hop of the host's own load"
+        );
+        let open = body("pub fn open(");
+        assert!(
+            open.contains("start_next(&id, starter, Some(&url))"),
+            "{open}"
+        );
+        let navigate = body("pub fn navigate(");
+        assert!(
+            navigate.contains("start_next(id, starter_of(by_agent), Some(url.trim()))"),
+            "{navigate}"
+        );
+        let history = body("pub fn history(");
+        assert!(
+            history.contains("start_next(id, starter_of(by_agent), None)"),
+            "{history}"
+        );
+        let popup = body("fn open_fresh_popup(");
+        assert!(
+            popup.contains("local_verdict(&host, port) != Some(false)"),
+            "{popup}"
+        );
+        assert!(
+            popup.contains("navigate_from(&webview, &url, &referer)"),
+            "{popup}"
+        );
+        assert!(
+            !popup.contains("start_next") && !popup.contains("lock_starts"),
+            "a pop-up's load is never marked"
+        );
+        let from = body("fn navigate_from(");
+        assert!(
+            from.contains("Referer: {referer}") && from.contains("NavigateWithWebResourceRequest"),
+            "{from}"
+        );
+        let new_window = body("fn on_new_window(");
+        assert!(
+            new_window.contains("IsUserInitiated") && new_window.contains("rules::popup_allowed("),
+            "{new_window}"
+        );
+        assert!(new_window.contains("popups_dropped"), "{new_window}");
+        let failed = code
+            .split("webview.add_ProcessFailed(")
+            .nth(1)
+            .and_then(|rest| rest.split("&mut token").next())
+            .expect("the ProcessFailed handler");
+        assert!(
+            failed.contains("rules::closes_locked_tab(kind.0)"),
+            "{failed}"
+        );
+        assert!(
+            failed.contains("close_later(&tab, \"pageFailed\")"),
+            "{failed}"
+        );
+        let close_with = body("fn close_with(");
+        assert!(close_with.contains("closed[\"reason\"]"), "{close_with}");
     }
 
     #[test]

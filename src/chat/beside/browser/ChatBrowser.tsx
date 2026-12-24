@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import type { Size, ViewportSetting } from "@/engine/browser/devices";
 import { useNativeBackend } from "@/engine/browser/backend";
 import { followBrowser, type Browser } from "@/engine/browser/live";
-import { followNativeBrowser, inAgentsProfile, inLockedTab, nativeProxyStore, type NativeBrowser } from "@/engine/browser/native";
+import { followNativeBrowser, forgetNativeClosed, inAgentsProfile, inLockedTab, nativeClosedStore, nativeProxyStore, popupsDroppedOf, type NativeBrowser } from "@/engine/browser/native";
 import { moveEngineTabs, previewOffers, takeOffer } from "@/engine/browser/nativeRoutes";
 import { nativeOpen } from "@/ipc/nativeBrowser";
 import { tabSleep } from "@/engine/browser/sleep";
@@ -134,6 +134,8 @@ export function ChatBrowser({
     moveEngineTabs(connection, threadId, projectFolder).catch((error: unknown) => console.warn("the engine's tabs were not moved to the built-in browser", error));
   }, [native, threadId, projectFolder, link.phase]);
   const guardPac = useStore(nativeProxyStore, (s) => s.up && s.reason === "pac");
+  // A tab of this chat the app closed by itself, and why.
+  const closedWhy = useStore(nativeClosedStore, (s) => (threadId ? s.byThread[threadId] : undefined));
   // An address the chat's page wished to open: loaded only when the person clicks.
   const offered = useStore(previewOffers, (s) => (threadId ? s.offers[threadId]?.at(-1) : undefined));
   const openOffer = (url: string) => {
@@ -280,9 +282,27 @@ export function ChatBrowser({
           {native && guardPac && <InlineProblem place="band" tone="warning" title={t.native.guardPac} />}
           {/* The agents' own browser: what the person signs in to here, agents use. */}
           {native && current && inAgentsProfile(current.tabId) && <InlineProblem place="band" tone="warning" role="status" title={t.native.agentsProfile} />}
-          {/* An agent works in this tab: its passkeys, print and payment are kept out. A new tab of the person's has them. */}
+          {/* An agent works in this tab: its passkeys, print and payment are kept out, and pop-ups open as tabs of their
+              own. On the person's own tab, a new tab of theirs at the same page has them; an agent's tab offers none, as
+              its address is the agent's and a new tab of the person's holds their sign-ins. */}
           {native && current && inLockedTab(current.tabId) && (
-            <InlineProblem place="band" tone="info" role="status" title={t.native.locked} action={{ label: t.native.openUnlocked, onClick: () => openUnlocked(current.navStatus.url) }} />
+            <InlineProblem
+              place="band"
+              tone="info"
+              role="status"
+              title={t.native.locked}
+              action={current.automationOwner === undefined && !inAgentsProfile(current.tabId) ? { label: t.native.openUnlocked, onClick: () => openUnlocked(current.navStatus.url) } : undefined}
+            />
+          )}
+          {native && current && popupsDroppedOf(current.tabId) > 0 && <InlineProblem place="band" tone="info" role="status" title={t.native.popupsDropped(popupsDroppedOf(current.tabId))} />}
+          {native && closedWhy && threadId && (
+            <InlineProblem
+              place="band"
+              tone="warning"
+              role="status"
+              title={closedWhy === "lockGone" ? t.native.closedLockGone : t.native.closedPageFailed}
+              action={{ label: t.native.closedSeen, onClick: () => forgetNativeClosed(threadId) }}
+            />
           )}
           {dozing ? (
             <div role="status" data-tab-asleep="" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
