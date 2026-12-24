@@ -857,3 +857,7 @@ fn a_removal_cut_short_is_finished_at_the_next_run() {
     assert!(repo.has_branch("cut"));
     assert!(!swept.plans.iter().any(|p| p.name == "cut"));
 }
+
+
+#[path = "review_tests.rs"]
+mod review_tests;
