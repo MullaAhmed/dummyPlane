@@ -681,6 +681,10 @@ fn off_or_on_battery_nothing_runs_but_a_low_drive_runs_on_battery() {
         },
     );
     assert!(!path.exists(), "{swept:#?}");
+    assert_eq!(
+        record::gone_since(&repo.data, &repo.root, 0)[0].trigger,
+        Trigger::LowDrive
+    );
 }
 
 #[test]

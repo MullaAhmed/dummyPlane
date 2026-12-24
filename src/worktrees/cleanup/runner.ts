@@ -1,13 +1,13 @@
 /**
  * The cleanup that runs by itself: 3 minutes after the start, then every hour, on every project with a folder, one at
  * a time. Rust decides what goes (`worktrees_sweep`); the first run on a project only looks, and one quiet notice says
- * what would go from the next day on. A drive under its low mark runs it as "lowDrive": on battery too.
+ * what would go from the next day on. On battery it waits, unless the project's drive is under its low mark.
  */
 import { toast } from "sonner";
 import { createStore } from "zustand";
 import { messages } from "@/i18n";
 import { projectsStore } from "@/store/projects";
-import { worktreeSpace, worktreeSweep, type CleanupTrigger, type Swept } from "../ipc";
+import { worktreeSweep, type CleanupTrigger, type Swept } from "../ipc";
 import { resolveSettings, worktreeSettingsStore } from "../projectSettings";
 import { cleanupMessages } from "./messages";
 import { cleanupRulesStore } from "./rules";
@@ -49,15 +49,11 @@ export async function runCleanup(project: string, trigger: CleanupTrigger): Prom
   }
 }
 
-/** The automatic run on every project: "lowDrive" where its drive is under the mark. */
+/** The automatic run on every project. Rust tells a drive under its low mark (and then runs on battery too): no folder is walked here. */
 async function runAll(): Promise<void> {
   if (!cleanupRulesStore.getState().rules.on) return;
   const folders = [...new Set(projectsStore.getState().projects.map((project) => project.path).filter(Boolean))];
-  for (const project of folders) {
-    const space = await worktreeSpace(project).catch(() => null);
-    const low = space !== null && space.free !== null && space.free < space.lowDrive;
-    await runCleanup(project, low ? "lowDrive" : "timer");
-  }
+  for (const project of folders) await runCleanup(project, "timer");
 }
 
 let installed = false;

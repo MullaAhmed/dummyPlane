@@ -472,6 +472,12 @@ pub fn sweep(
         dir.display()
     );
     let recovered = recover(&root, &dir, world);
+    // The hourly run on a drive under its low mark is told as the drive's.
+    let trigger = if trigger == Trigger::Timer && world.drive_low {
+        Trigger::LowDrive
+    } else {
+        trigger
+    };
     if !rules.on && trigger != Trigger::Button {
         return Ok(Swept::skipped("off"));
     }

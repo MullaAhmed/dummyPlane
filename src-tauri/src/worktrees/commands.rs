@@ -174,6 +174,7 @@ pub async fn worktrees_run_setup(
 fn world_now<'a>(
     home: &'a str,
     data: &'a Path,
+    project: &Path,
     exe: Option<&'a Path>,
     running: &'a [sweep::running::Running],
 ) -> sweep::World<'a> {
@@ -183,7 +184,8 @@ fn world_now<'a>(
     let now = std::time::SystemTime::now();
     let ran = mono.elapsed().as_secs() as i64;
     let walked = now.duration_since(wall).map_or(-1, |d| d.as_secs() as i64);
-    let free = crate::mission::warm::free_space(data);
+    // The drive of the project's worktrees, not the app's data folder's.
+    let free = crate::mission::warm::free_space(project);
     sweep::World {
         home,
         data,
@@ -237,7 +239,7 @@ pub async fn worktrees_sweep(
         let home = data.to_string_lossy().into_owned();
         let exe = std::env::current_exe().ok();
         let running = sweep::running::now();
-        let world = world_now(&home, &data, exe.as_deref(), &running);
+        let world = world_now(&home, &data, Path::new(&project), exe.as_deref(), &running);
         // One run per project at a time.
         static RUNNING: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _one = crate::sync::lock(&RUNNING);
@@ -270,7 +272,7 @@ pub async fn worktrees_plans(
         let home = data.to_string_lossy().into_owned();
         let exe = std::env::current_exe().ok();
         let running = sweep::running::now();
-        let world = world_now(&home, &data, exe.as_deref(), &running);
+        let world = world_now(&home, &data, Path::new(&project), exe.as_deref(), &running);
         sweep::plans(
             Path::new(&project),
             base.as_deref(),
