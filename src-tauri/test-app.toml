@@ -1,0 +1,17 @@
+# What scripts/build-test-app.mjs adds to the dev profile (cargo --config): the test app is used all day, so its Rust is
+# optimized. Not in Cargo.toml: every `cargo test` would pay for it.
+#
+# Still the dev profile, in target/debug, never one of its own: the app then finds its client beside the sources, leaves
+# the released app's links alone and logs as a debug build does (`debug_assertions` stays on), and the worktree cleanup,
+# which looks for a cargo at work in target/debug and target/release alone, sees this build too.
+#
+# Measured 2026-12-25 (cargo alone, -j 8): a 28 MB transcript read in 0.15 s instead of 1.35 s, the delete guard twice as
+# fast; a first build of 4.8 minutes instead of 2.1, the next ones 9 s instead of 14 to 20. Link-time optimization ran no
+# faster and took 2 minutes at each build.
+[profile.dev]
+opt-level = 2
+# A crash still names its lines; what a debugger alone needs is left out.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 3

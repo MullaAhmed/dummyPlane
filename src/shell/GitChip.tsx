@@ -5,6 +5,7 @@ import { gitWindowStore } from "@/git/gitWindowStore";
 import { gitMessages } from "@/git/messages";
 import { useMessages } from "@/i18n";
 import { gitStatus, type GitStatus } from "@/ipc/git";
+import { repeatWhileSeen } from "@/lib/windowSeen";
 import { useActiveFolder } from "@/store/workspaceFolder";
 import { Hint } from "./buttons";
 
@@ -21,9 +22,6 @@ export function GitChip() {
     // Another folder: the branch of the previous one must not stay while this one is read.
     setStatus(null);
     let alive = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    // The next read is scheduled once the previous one is done: on a large
-    // repository, git can take longer than the polling period.
     // What it found, the palette's Git window (Ctrl+Shift+B) opens too: only a repository.
     const found = (next: GitStatus | null) => {
       setStatus(next);
@@ -34,14 +32,12 @@ export function GitChip() {
         .then(
           (next) => alive && found(next),
           () => alive && found(null),
-        )
-        .finally(() => {
-          if (alive) timer = setTimeout(read, POLL_MS);
-        });
-    void read();
+        );
+    // The next read once this one is done (on a large repository, git can take longer than the period), none while the window is minimized.
+    const stop = repeatWhileSeen(read, POLL_MS);
     return () => {
       alive = false;
-      clearTimeout(timer);
+      stop();
       gitWindowStore.setState({ repo: null });
     };
   }, [path]);

@@ -174,6 +174,6 @@ describe("no way in", () => {
     const reached = reaching.filter((path) => path.startsWith("src/mcp/") || path.startsWith("src/chat/client/") || path.startsWith("t3/") || path.startsWith("src/links/"));
     expect(reached).toEqual([]);
     // Only the setting's row, the mark, the store, its lines (a type) and the boot reach it.
-    expect(reaching.sort()).toEqual(["src/agents/fullAutoLines.ts", "src/agents/fullAutoStore.ts", "src/app/boot.ts", "src/engine/fullAutoModes.ts", "src/settings/sections/FullAutoGroup.tsx", "src/shell/FullAutoMark.tsx"]);
+    expect(reaching.sort()).toEqual(["src/agents/fullAutoLines.ts", "src/agents/fullAutoStore.ts", "src/app/bootSettings.ts", "src/engine/fullAutoModes.ts", "src/settings/sections/FullAutoGroup.tsx", "src/shell/FullAutoMark.tsx"]);
   });
 });
