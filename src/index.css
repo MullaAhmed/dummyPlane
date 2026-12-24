@@ -632,12 +632,13 @@
 }
 
 /* A node seen from afar is its card (src/nodes/far), drawn over it: what is under keeps its size and its process,
-   unseen; the ring of an arrival still shows. */
-[data-node-id]:has(> [data-far-card]) > :not([data-far-card]) {
+   unseen; the ring of an arrival still shows. NodeHost says it is covered: asked with :has(), the browser styled a whole
+   conversation anew when a button in it changed. */
+[data-node-id][data-covered] > :not([data-far-card]) {
   visibility: hidden;
 }
 
-[data-node-id]:has(> [data-far-card]) [data-arrival] {
+[data-node-id][data-covered] [data-arrival] {
   visibility: visible;
 }
 
@@ -695,11 +696,34 @@
 /* While the canvas moves (src/canvas/canvasMoving.ts marks <html>), no pane blurs: each blurred again on every frame it
    moves under, and together they cost a third of a pan's frame. The tints stay as they are: measured over the picture
    ground, light and dark, they come nearest the blurred look as they are (a stronger tint drifts further from it). The
-   blur comes back at rest. The sliders' values are written on <html> itself: these outweigh them only by !important. */
-:root[data-palette][data-canvas-moving] {
-  --dp-glass-blur: none !important;
-  --dp-glass-blur-node: none !important;
-  --dp-glass-group-blur: none !important;
+   blur comes back at rest. Written on the panes, each by a name of its own, never as a variable on <html>: every
+   element inherits those, and all of them (11,000 on a real canvas) were styled anew as a pan began and again as it
+   ended, 67 ms each time. For the same reason no selector here ends in :not() or *, which name every element. */
+:root[data-palette][data-canvas-moving]
+  :is(
+    .dp-glass,
+    .dp-glass-strong,
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="dialog-content"],
+    [data-sonner-toast],
+    [data-node-chrome],
+    [data-terminal-body],
+    [data-chat],
+    [data-fleet],
+    [data-kanban],
+    [data-note],
+    [data-output],
+    [data-file-node],
+    [data-browser-node],
+    [data-far-card],
+    [data-group-label],
+    [data-frost-pane]
+  ) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* Inside a pane: the surfaces as thin tints of the ink, the hover the ink's own, no shadow handed down. */

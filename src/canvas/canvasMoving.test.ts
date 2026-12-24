@@ -67,9 +67,12 @@ it("leaves the root unmarked when it stops watching mid-move", () => {
 
 it("is read by the glass alone: every blur off while it is there, the tints as they are, one blur per chat card", () => {
   const css = readSource("index.css");
-  expect(css).toMatch(
-    /:root\[data-palette\]\[data-canvas-moving\] \{\s*--dp-glass-blur: none !important;\s*--dp-glass-blur-node: none !important;\s*--dp-glass-group-blur: none !important;/,
-  );
+  const [, panes, body] = /:root\[data-palette\]\[data-canvas-moving\]\s*:is\(([^{]*)\) \{([^}]*)\}/.exec(css)!;
+  expect(body).toMatch(/^\s*-webkit-backdrop-filter: none !important;\s*backdrop-filter: none !important;\s*$/);
+  for (const pane of [".dp-glass", "[data-chat]", "[data-kanban]", "[data-note]", "[data-output]", "[data-file-node]", "[data-browser-node]", "[data-fleet]", "[data-far-card]", "[data-node-chrome]", "[data-terminal-body]", "[data-group-label]", "[data-frost-pane]"]) expect(panes).toContain(pane);
+  // A variable on <html>, or a selector that names every element, restyles the whole page as a pan begins and as it ends.
+  expect(css.match(/\[data-canvas-moving\]/g)).toHaveLength(1);
+  expect(panes).not.toMatch(/\*|:not\(/);
   expect(css).toMatch(/:root\[data-palette\] \[data-chat\] \{\s*-webkit-backdrop-filter: var\(--dp-glass-blur-node\);\s*backdrop-filter: var\(--dp-glass-blur-node\);\s*\}/);
   expect(css).toMatch(/:root\[data-palette\] :is\(\[data-chat\] > header, \[data-chat\] > \[data-chat-body\], \[data-chat\] \[data-agent-foot\]\) \{\s*-webkit-backdrop-filter: none;\s*backdrop-filter: none;\s*\}/);
 });
