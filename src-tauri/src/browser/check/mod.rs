@@ -161,7 +161,9 @@ pub fn main() {
     // a name that rebinds to this PC; public.test stands for a public site, served by the check's page server.
     // flip.test answers as a public site until the file `<root>/run/flip` exists, then as this PC (a name that is
     // rebound after its page loaded); lan.evil.test answers this PC from the same site as evil.test (a redirect that
-    // stays same-site, M8-1); any other `.test` name is a public site served by the check's page server. No other name
+    // stays same-site, M8-1); `intranet` is a one-label name for the sign-in check (H), answered with this PC's address
+    // but judged public, as an office name the person's browser would meet; any other `.test` name is a public site
+    // served by the check's page server. No other name
     // is answered, and the proxy then asks no name server (`proxy::start`): nothing of the check leaves the PC.
     let flip = format!("{root}/run/flip");
     let resolver: Resolver = Arc::new(move |host| match host {
@@ -170,6 +172,7 @@ pub fn main() {
             IpAddr::V4(Ipv4Addr::LOCALHOST),
             std::path::Path::new(&flip).exists(),
         )),
+        "intranet" => Some((IpAddr::V4(Ipv4Addr::LOCALHOST), false)),
         name if name.ends_with(".test") => Some((IpAddr::V4(Ipv4Addr::LOCALHOST), false)),
         _ => None,
     });
@@ -931,6 +934,20 @@ fn raw(cmd: &str, a: Value) -> Value {
             app,
             text_arg(&a, "tabId"),
         ))),
+        // A page's sign-in requests waiting for the person, and the person's answer (check H): as the pane calls them.
+        // The check's own answer is a made-up user and password; nothing of it is kept or logged, here or in the host.
+        "browser_native_auth_pending" => answer(block(commands::browser_native_auth_pending(
+            app,
+            text_arg(&a, "tabId"),
+        ))),
+        "browser_native_answer_auth" => answer(block(commands::browser_native_answer_auth(
+            app,
+            text_arg(&a, "tabId"),
+            text_arg(&a, "authId"),
+            a["accept"].as_bool().unwrap_or(false),
+            a["username"].as_str().map(String::from),
+            a["password"].as_str().map(String::from),
+        ))),
         // Before an agent's act: a locked tab's virtual authenticator is checked (closed when it no longer answers).
         "browser_native_lock" => answer(block(commands::browser_native_lock(
             app,
@@ -1022,5 +1039,36 @@ fn raw(cmd: &str, a: Value) -> Value {
             )))
         }
         other => err(format!("no command {other}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Check H (FINDINGS-12): the check answers a page's sign-in ask as the pane does (the two raw arms), and knows the
+    /// one-label name `intranet`, judged public, so the sign-in allow lists are tried against it with no name server.
+    #[test]
+    fn the_check_can_answer_a_sign_in_ask_and_knows_intranet() {
+        let code = include_str!("mod.rs");
+        let own = code.split("#[cfg(test)]").next().unwrap();
+        for arm in [
+            "\"browser_native_auth_pending\" => answer(block(commands::browser_native_auth_pending(",
+            "\"browser_native_answer_auth\" => answer(block(commands::browser_native_answer_auth(",
+        ] {
+            assert!(own.contains(arm), "{arm}");
+        }
+        assert!(
+            own.contains("\"intranet\" => Some((IpAddr::V4(Ipv4Addr::LOCALHOST), false))"),
+            "intranet, public"
+        );
+        // Nothing of a command's body is logged: the check's own made-up password goes through it.
+        let serve = own
+            .split("fn serve()")
+            .nth(1)
+            .and_then(|rest| rest.split("\nfn ").next())
+            .expect("serve");
+        assert!(
+            !serve.contains("log(") && !serve.contains("eprintln!"),
+            "{serve}"
+        );
     }
 }
