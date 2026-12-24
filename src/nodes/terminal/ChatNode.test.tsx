@@ -135,10 +135,11 @@ describe("a terminal node that is a chat", () => {
     expect(session.openChat).toHaveBeenCalledTimes(1);
   });
 
-  it("names the agent and its model in its header, with a way to close it", async () => {
+  it("names the agent in its header, with a way to close it, and its model once, under its field", async () => {
     await mountChat({ link: { state: "ready" } });
     expect(header()).toContain("Batman");
-    expect(header()).toContain("Sonnet 5.6");
+    expect(header()).not.toContain("Sonnet 5.6");
+    expect(host!.querySelector('button[aria-label="Model: Sonnet 5.6"]')).not.toBeNull();
     expect(host!.querySelector("header button")).not.toBeNull();
   });
 
