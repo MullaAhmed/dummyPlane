@@ -1,4 +1,5 @@
 import { messages } from "@/i18n";
+import { installWorktreeCleanup } from "@/worktrees/cleanup/runner";
 import { appMessages } from "./messages";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { toast } from "sonner";
@@ -68,6 +69,7 @@ import { loadThemeSettings } from "./theme";
 import { loadArrangeLayout } from "./arrangeLayoutSetting";
 import { loadMenuLayout } from "@/menus/menuLayout";
 import { loadAutoArrange } from "./autoArrangeSetting";
+import { loadSelectCopy } from "./selectCopySetting";
 import { loadFollowWaiting } from "./followWaitingSetting";
 import { loadFinishAlerts } from "./finishAlertsSetting";
 import { loadCornerWidget } from "./cornerWidgetSetting";
@@ -101,6 +103,7 @@ export function boot(): Promise<void> {
     await loadFinishAlerts();
     await loadCornerWidget();
     await loadAutoArrange();
+    await loadSelectCopy();
     await loadArrangeLayout();
     await loadMenuLayout();
     await loadFleetAgent();
@@ -187,6 +190,8 @@ export function boot(): Promise<void> {
     installSeenNotifications();
     // The corner widget, shown while the window is minimized, is handed what waits and what is unread from here on.
     installWidgetSync();
+    // Worktrees: merged, unused ones and resting build output go by themselves (Settings › Worktrees); the first run on a project only looks.
+    void installWorktreeCleanup();
     const live = await ptyList();
     setLivePtys(live);
     // Once the sessions alive in Rust are known: a finished agent still running after a webview reload stops too.

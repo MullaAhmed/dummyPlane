@@ -58,3 +58,14 @@ export function planOf(leftovers: Pick<Leftovers, "worktrees" | "branches" | "tr
     branchReasons: uniq(keptBranches.map((b) => b.kept ?? "")),
   };
 }
+
+/**
+ * The work a clean-up kept, as the person must find it again: the WIP commits counted, each commit only a worktree's
+ * history held said whole (where it is kept and the git command that brings it back), and each folder files were put
+ * aside in, by its path.
+ */
+export function keptLines(saved: readonly string[], moved: readonly { folder: string }[], words: { cleanedSaved: (count: number) => string; cleanedMoved: (folders: readonly string[]) => string }): string[] {
+  const kept = saved.filter((line) => line.includes("refs/dummyplane/kept/"));
+  const wip = saved.length - kept.length;
+  return [wip > 0 ? words.cleanedSaved(wip) : "", ...kept, moved.length > 0 ? words.cleanedMoved(moved.map(({ folder }) => folder.replace(/\\/g, "/"))) : ""].filter(Boolean);
+}

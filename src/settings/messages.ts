@@ -42,6 +42,8 @@ export const settingsMessages = defineMessages({
   groups: {
     launch: "Launch",
     subagents: "Sub-agents",
+    /** What selecting text does, in a chat and a terminal alike. */
+    selecting: "Chats and terminals",
     /** Not "Model router" again over the switch of that name. */
     modelRouter: "Models",
     /** General's groups: each was a section of its own. */
@@ -72,7 +74,10 @@ export const settingsMessages = defineMessages({
   /** Under Default agent: the preset a new terminal starts from is the repo's, set with its own picker. */
   presetsPointer: "The preset new terminals start from is set per repo in",
   presetsPointerLink: "Agent presets",
+  /** The switch of `@/app/selectCopySetting`. */
+  copyOnSelect: "Copy selected text",
   hints: {
+    copyOnSelect: "Text you select with the mouse is copied when you let go",
     defaultAgent: "Used by New console, the ring and the ＋ menu",
     theme: "The canvas, the panels and the terminals follow it",
     fleetAgent: "Every agent the Fleet starts runs on it too",

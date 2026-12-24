@@ -34,6 +34,10 @@ export function reasonWords(reason: Reason, main: string | null): string {
       return words.unsaved(reason.count);
     case "notInMain":
       return words.notInMain(reason.commits, main ?? t.theMainBranch.toLowerCase());
+    case "lostCommits":
+      return words.lostCommits(reason.commits);
+    case "linkedFrom":
+      return words.linkedFrom(reason.link);
     case "unreadable":
       return words.unreadable(reason.what);
     default:

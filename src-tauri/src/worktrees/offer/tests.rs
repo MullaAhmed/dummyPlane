@@ -258,6 +258,7 @@ fn a_branch_with_no_commit_is_not_merged_and_its_maker_holds_it_from_the_main_ch
             title: "Fix login".into(),
             worktree_path: None,
             branch: Some("fresh".into()),
+            root: None,
         }]),
         ..read()
     };
@@ -317,11 +318,14 @@ fn a_worktree_whose_maker_this_app_had_is_offered_once_that_card_is_gone() {
 #[test]
 fn unsaved_and_untracked_files_keep_a_worktree_and_compiled_ones_do_not() {
     let repo = repo();
+    // Cargo's own: a Cargo.toml beside its target, cargo's mark in it.
+    commit(&repo.root, "Cargo.toml", "[package]\n", "cargo");
     write(&repo.worktree("changed"), "a.txt", "changed\n");
     write(&repo.worktree("new-file"), "new.txt", "new\n");
     write(&repo.worktree("secret"), ".env.local", "KEY=1\n");
     let built = repo.worktree("built");
     write(&built, "target/debug/app.bin", "compiled");
+    write(&built, "target/.rustc_info.json", "");
     write(&built, "local.db", "rows nothing can remake");
     for (name, file) in [
         ("changed", "a.txt"),
@@ -358,10 +362,11 @@ fn ignored_files_are_listed_with_their_sizes_copies_marked_and_a_long_list_said_
     assert_eq!(offer.reasons, []);
     assert_eq!(
         named(&offer),
+        // An .env is put aside even when the project holds the same: a secret is never deleted.
         [
+            (".env", 3, false),
             ("data/", 8, false),
-            ("local.db", 4, false),
-            (".env", 3, true)
+            ("local.db", 4, false)
         ]
     );
     assert_eq!((offer.ignored_count, offer.ignored_cut), (3, false));
@@ -373,13 +378,13 @@ fn ignored_files_are_listed_with_their_sizes_copies_marked_and_a_long_list_said_
         (offer.ignored.len(), offer.ignored_count, offer.ignored_cut),
         (200, 213, true)
     );
-    // Every one is kept aside, those the list left out too; the copy goes with the folder.
+    // Every one is kept aside, those the list left out too, the .env with them.
     let done = repo.click(&[offer]);
     assert_eq!(done.removed, ["local"]);
-    assert_eq!(done.moved[0].count, 212);
+    assert_eq!(done.moved[0].count, 213);
     let kept = repo.folder().join(".kept/local");
     assert!(kept.join("209.log").exists() && kept.join("data/deep/two").exists());
-    assert!(!kept.join(".env").exists());
+    assert!(kept.join(".env").exists());
     assert_eq!(
         std::fs::read_to_string(repo.root.join(".env")).unwrap(),
         "A=1"
@@ -389,8 +394,14 @@ fn ignored_files_are_listed_with_their_sizes_copies_marked_and_a_long_list_said_
 #[test]
 fn what_a_build_makes_again_is_named_apart_and_sized_in_its_own_call() {
     let repo = repo();
+    commit(&repo.root, "Cargo.toml", "[package]\n", "cargo");
     let at = repo.worktree("built");
     write(&at, "target/debug/app", "compiled");
+    write(&at, "target/.rustc_info.json", "");
+    // A package.json and a lockfile beside node_modules prove it: they are the person's, kept aside.
+    write(&at, "data/package.json", "");
+    write(&at, "data/package-lock.json", "");
+    write(&at, "data/node_modules/pkg/package.json", "");
     write(&at, "data/node_modules/pkg/index.js", "js;");
     write(&at, "data/rows", "rows");
     write(&at, "local.db", "rows");
@@ -400,7 +411,12 @@ fn what_a_build_makes_again_is_named_apart_and_sized_in_its_own_call() {
     // The files that matter stay in their own list: a folder with a build's folder in it is named file by file.
     assert_eq!(
         named(&offer),
-        [("data/rows", 4, false), ("local.db", 4, false)]
+        [
+            ("data/package-lock.json", 0, false),
+            ("data/package.json", 0, false),
+            ("data/rows", 4, false),
+            ("local.db", 4, false)
+        ]
     );
     let sized = rebuildable(&repo.root, &at, Duration::from_secs(60)).unwrap();
     let entries: Vec<_> = sized
@@ -650,6 +666,7 @@ fn a_click_checks_again_and_leaves_what_changed_since_it_was_shown() {
             title: "New chat".into(),
             worktree_path: Some(used.to_string_lossy().into_owned()),
             branch: None,
+            root: None,
         }]),
         ..read()
     };

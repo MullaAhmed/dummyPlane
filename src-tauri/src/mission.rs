@@ -20,10 +20,10 @@ use crate::worktrees::safe::{
     Inventory, KEPT_FOLDER, Listed, MOVED_NAMED, Moved, TRASH_FOLDER, claim, current_branch,
     delete_trash, env_file, first_line, forget, git, git_raw, in_parallel, inside, inventory,
     is_ancestor, kept_folder, listed_worktrees, live_name, locate, move_keepers, native,
-    on_no_branch, operation_under_way, same_folder, status_of, take_away, worktrees_folder,
+    operation_under_way, same_folder, status_of, take_away, worktrees_folder,
 };
 #[cfg(test)]
-use crate::worktrees::safe::{READ_WORKERS, disposable_path, status_entries};
+use crate::worktrees::safe::{READ_WORKERS, status_entries};
 #[cfg(test)]
 use std::sync::atomic::Ordering;
 
@@ -239,6 +239,10 @@ fn add_worktree(
         return Err(format!("The folder {shown} already exists."));
     }
     let shown = path.to_string_lossy().into_owned();
+    let from_branch = match on {
+        On::New { from, .. } if branch_exists(root, from) => Some(from.to_string()),
+        _ => None,
+    };
     let branch = match on {
         On::New { branch, from } => {
             git(root, &["worktree", "add", "-b", branch, &shown, from])?;
@@ -251,6 +255,10 @@ fn add_worktree(
     };
     if let Some(record) = crate::worktrees::safe::record(&path) {
         crate::worktrees::safe::mark_ours(&record);
+        // The branch it is made from: merged into it counts as merged for the cleanup.
+        if let Some(from) = &from_branch {
+            crate::worktrees::sweep::clock::mark_base(&record, from);
+        }
     }
     // Never a failure of the launch: what is not copied is logged.
     skills::copy_into(root, &path, selection);
@@ -285,6 +293,11 @@ pub fn prepare(project: &Path, name: &str) -> Result<Worktree, String> {
     };
     // The mission's own worktree is no agent's: it gets all of the project's skills.
     let (made, _) = add_worktree(&root, &dir, &slug, on, None)?;
+    if let (Some(branch), Some(record)) =
+        (&base, crate::worktrees::safe::record(Path::new(&made.path)))
+    {
+        crate::worktrees::sweep::clock::mark_base(&record, branch);
+    }
     Ok(Worktree { base, ..made })
 }
 
@@ -875,7 +888,8 @@ pub const CLEANUP_UNDER_WAY: &str =
 /// whether a merge or a rebase is under way there, and its status (`status_of`), or why it could not be read. A read
 /// touches only its own worktree: every one is read at once (`in_parallel`).
 struct WorktreeRead {
-    on_no_branch: bool,
+    /// What its removal would leave held by nothing (`commits::lost`), or why it could not be read.
+    lost: Result<crate::worktrees::commits::Lost, String>,
     under_way: bool,
     status: Result<String, String>,
 }
@@ -885,7 +899,7 @@ fn read_worktree(path: &Path) -> Option<WorktreeRead> {
         return None;
     }
     Some(WorktreeRead {
-        on_no_branch: on_no_branch(path).unwrap_or(true),
+        lost: crate::worktrees::commits::lost(path),
         under_way: operation_under_way(path),
         status: status_of(path),
     })
@@ -906,8 +920,15 @@ fn why_kept(
     if locked.iter().any(|folder| same_folder(folder, path)) {
         return Some("locked by git worktree lock".to_string());
     }
-    if read.on_no_branch {
-        return Some("commits on no branch".to_string());
+    match &read.lost {
+        Ok(lost) if lost.held > 0 => return Some("commits on no branch".to_string()),
+        Ok(_) => {}
+        Err(err) => {
+            return Some(format!(
+                "its commits could not be read: {}",
+                first_line(err)
+            ));
+        }
     }
     if read.under_way {
         return Some("a merge or a rebase is under way there".to_string());
@@ -931,6 +952,7 @@ struct Cleared {
 /// never an `.env*`; one it cannot save keeps it); (2) what nothing makes again of its ignored files, and its `.env*`,
 /// move to the kept folder beside the worktrees (`move_keepers`); (3) its status is read again: a change or a file to
 /// keep found then (a process at work there) keeps it; (4) only then it is taken away (`take_away`), to delete.
+#[allow(clippy::too_many_arguments)]
 fn clear_worktree(
     root: &Path,
     dir: &Path,
@@ -939,6 +961,7 @@ fn clear_worktree(
     read: &WorktreeRead,
     open: &[HeldOpen],
     locked: &[String],
+    links: &crate::worktrees::links::Links,
 ) -> Cleared {
     let path = dir.join(name);
     let mut done = Cleared::default();
@@ -946,6 +969,20 @@ fn clear_worktree(
     if let Some(why) = why_kept(&path, read, open, locked) {
         kept(&mut done, why);
         return done;
+    }
+    match crate::worktrees::links::into(links, &path) {
+        Ok(Some(link)) => {
+            kept(
+                &mut done,
+                format!("a link points into it: {}", link.at.display()),
+            );
+            return done;
+        }
+        Ok(None) => {}
+        Err(why) => {
+            kept(&mut done, why);
+            return done;
+        }
     }
     let status = read.status.as_deref().unwrap_or_default();
     let found = inventory(status, root, &path);
@@ -989,6 +1026,50 @@ fn clear_worktree(
             return done;
         }
     }
+    // Read again at the last moment: commits only this worktree holds keep it; those only its reflog holds are kept
+    // under a ref of ours, and said.
+    match crate::worktrees::commits::lost(&path) {
+        Ok(lost) if lost.held > 0 => {
+            kept(&mut done, "commits on no branch".to_string());
+            return done;
+        }
+        Ok(lost) if !lost.loose.is_empty() => {
+            match crate::worktrees::commits::keep(root, name, &lost.loose) {
+                Ok(refs) => {
+                    // Where they are and the one command that brings each back, said in full.
+                    let back: Vec<String> = refs
+                        .iter()
+                        .map(|r| crate::worktrees::commits::bring_back(r))
+                        .collect();
+                    let shown = format!(
+                        "{} commits only {name}'s history held, kept under {}: bring back with {}",
+                        lost.loose_count,
+                        refs.join(", "),
+                        back.join("; ")
+                    );
+                    done.saved = Some(match done.saved.take() {
+                        Some(before) => format!("{before}; {shown}"),
+                        None => shown,
+                    });
+                }
+                Err(err) => {
+                    kept(
+                        &mut done,
+                        format!("its loose commits could not be kept: {}", first_line(&err)),
+                    );
+                    return done;
+                }
+            }
+        }
+        Ok(_) => {}
+        Err(err) => {
+            kept(
+                &mut done,
+                format!("its commits could not be read: {}", first_line(&err)),
+            );
+            return done;
+        }
+    }
     match take_away(dir, name, &path) {
         Ok(trash) => {
             done.removed = true;
@@ -1017,8 +1098,19 @@ fn clear_worktrees(
                 .collect()
         })
         .unwrap_or_default();
+    // Read once for all of them: a link of another checkout into one keeps it.
+    // Git's list unread: no checkout is read, and each worktree stays, named with why.
+    let links = match listed_worktrees(root) {
+        Ok(listed) => {
+            crate::worktrees::links::links_of(&crate::worktrees::links::checkouts(&listed))
+        }
+        Err(_) => crate::worktrees::links::Links {
+            found: Vec::new(),
+            unread: vec![root.to_path_buf()],
+        },
+    };
     let cleared = in_parallel(jobs, |(name, branch, read)| {
-        clear_worktree(root, dir, name, branch, read, open, &locked)
+        clear_worktree(root, dir, name, branch, read, open, &locked, &links)
     });
     let mut trash = Vec::new();
     for ((name, _, _), cleared) in jobs.iter().zip(cleared) {
@@ -2562,6 +2654,7 @@ mod tests {
         commit(t, "draft.txt", "first\n", "draft");
         std::fs::write(t.join("draft.txt"), "second\n").unwrap();
         write_in(t, "new/idea.txt", "idea\n");
+        write_in(t, "node_modules/pkg/package.json", "{}\n");
         write_in(t, "node_modules/pkg/index.js", "made again\n");
         let hooks = proj.join(".git").join("hooks");
         std::fs::create_dir_all(&hooks).unwrap();
@@ -2618,7 +2711,7 @@ mod tests {
                 &proj,
                 &["ls-tree", "-r", "--name-only", "dummyplane/auth-thor"]
             ),
-            ".gitignore\na.txt\ndraft.txt\nlogin.txt\nnew/idea.txt"
+            ".gitignore\na.txt\ndeep/package.json\ndraft.txt\nlogin.txt\nnew/idea.txt\npackage.json\npnpm-lock.yaml"
         );
     }
 
@@ -2997,12 +3090,17 @@ main"
             ]
         );
         let nowhere = Path::new("/nowhere/at/all");
+        // Nothing proves a folder that is not there: all of it is kept aside.
         let found = inventory(
             "!! node_modules/\0!! .swc/\0!! next-env.d.ts\0!! .next/\0",
             nowhere,
             nowhere,
         );
-        assert!(!found.wip && found.keep.is_empty(), "{found:?}");
+        assert!(!found.wip && found.built.is_empty(), "{found:?}");
+        assert_eq!(
+            found.keep,
+            ["node_modules/", ".swc/", "next-env.d.ts", ".next/"]
+        );
         let found = inventory(" M a.txt\0!! node_modules/\0", nowhere, nowhere);
         assert!(found.wip && found.left.as_deref() == Some("a.txt"));
         // An .env* is no change a commit takes; one staged is backed out of the index first.
@@ -3672,6 +3770,11 @@ main"
             "node_modules/\ntarget/\n.DS_Store\nThumbs.db\n*.pyc\n*.tsbuildinfo\n.eslintcache\n.env\nnotes.md\nkeep-*.txt\nbin/\n*.log\n",
             "ignore what is not source",
         );
+        // What proves a node_modules a package manager's: a package.json beside it, a lockfile above.
+        commit(&proj, "package.json", "{}\n", "package");
+        commit(&proj, "pnpm-lock.yaml", "lockfileVersion: 9\n", "lock");
+        std::fs::create_dir_all(proj.join("deep")).unwrap();
+        commit(&proj, "deep/package.json", "{}\n", "deep package");
         let mission = prepare(&proj, "auth").unwrap();
         let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
@@ -3686,41 +3789,23 @@ main"
     }
 
     #[test]
-    fn what_a_build_or_a_tool_makes_again_is_told_from_what_is_not() {
-        for gone in [
+    fn only_the_systems_litter_goes_by_its_name_alone() {
+        use crate::worktrees::safe::litter;
+        for gone in [".DS_Store", "docs/thumbs.db", "Desktop.ini"] {
+            assert!(litter(gone), "{gone}");
+        }
+        // A folder's name proves nothing: `proven_build` asks the folder itself.
+        for kept in [
             "node_modules/",
-            "a/b/c/node_modules/pkg/index.js",
-            "NODE_MODULES/",
             "web/Dist/app.js",
             "target/debug/app.exe",
-            ".venv/",
-            "src/__pycache__/",
-            ".next/cache/x",
-            ".DS_Store",
-            "docs/thumbs.db",
-            "Desktop.ini",
+            "build/photo.jpg",
+            ".env",
+            "notes.md",
             "src/x.pyc",
             "tsconfig.tsbuildinfo",
-            ".eslintcache",
-            "coverage/lcov.info",
-            "pkg/obj/Debug/x.dll",
         ] {
-            assert!(disposable_path(gone), "{gone}");
-        }
-        for kept in [
-            ".env",
-            ".env.local",
-            "notes.md",
-            "bin/",
-            "vendor/",
-            ".idea/",
-            ".vscode/settings.json",
-            "run.log",
-            "deep/dir/secrets.txt",
-            "nodemodules/",
-            "mytarget/",
-        ] {
-            assert!(!disposable_path(kept), "{kept}");
+            assert!(!litter(kept), "{kept}");
         }
     }
 
@@ -3760,6 +3845,7 @@ main"
             return;
         };
         let h = Path::new(&hulk.path);
+        write_in(h, "node_modules/pkg/package.json", "{}\n");
         write_in(h, "node_modules/pkg/index.js", "made again\n");
         write_in(h, "notes.md", "my notes\n");
         // The user's own checkout holds another .env: this one is the agent's.
@@ -3876,8 +3962,10 @@ main"
         };
         let h = Path::new(&hulk.path);
         let agents = vec![agent("Hulk", Some(&squashed.head))];
+        write_in(h, "node_modules/pkg/package.json", "{}\n");
         write_in(h, "node_modules/pkg/index.js", "made again\n");
         write_in(h, "notes.md", "my notes\n");
+        write_in(h, "deep/node_modules/pkg/package.json", "{}\n");
         write_in(h, "deep/node_modules/pkg/index.js", "made again\n");
         write_in(h, "deep/sub/keep-1.txt", "mine\n");
         let done = cleanup(&proj, &mission.slug, &agents, Some("main"), &[]).unwrap();
@@ -4083,6 +4171,7 @@ main"
             return;
         };
         let h = Path::new(&hulk.path);
+        write_in(h, "deep/node_modules/pkg/package.json", "{}\n");
         write_in(h, "deep/node_modules/pkg/index.js", "made again\n");
         write_in(h, "deep/sub/notes.md", "my notes\n");
         // The same file in the user's own checkout: the agent's is a copy, nothing is moved.
@@ -4099,6 +4188,11 @@ main"
         let thor = add_agent(&proj, &mission.slug, "Thor", None).unwrap();
         commit(Path::new(&thor.path), "api.txt", "api\n", "api");
         let thor_in = squash(Path::new(&mission.path), &thor);
+        write_in(
+            Path::new(&thor.path),
+            "deep/node_modules/pkg/package.json",
+            "{}\n",
+        );
         write_in(
             Path::new(&thor.path),
             "deep/node_modules/pkg/index.js",
@@ -4379,6 +4473,7 @@ main"
     fn next_leftovers(dir: &Path) {
         write_in(dir, "next-env.d.ts", "/// <reference types=\"next\" />\n");
         write_in(dir, ".swc/plugins/v7/plugin.wasm", "swc\n");
+        write_in(dir, ".next/BUILD_ID", "build\n");
         write_in(dir, ".next/cache/webpack/client.pack", "pack\n");
         write_in(dir, "tsconfig.tsbuildinfo", "{}\n");
         write_in(dir, ".env.local", "TOKEN=agent\n");
@@ -4413,6 +4508,10 @@ main"
             NEXT_IGNORES,
             "ignore what is not source",
         );
+        // What proves node_modules and .next: a package.json, a lockfile, Next's config.
+        commit(&proj, "package.json", "{}\n", "package");
+        commit(&proj, "pnpm-lock.yaml", "lockfileVersion: 9\n", "lock");
+        commit(&proj, "next.config.mjs", "export default {};\n", "next");
         let mission = prepare(&proj, "web").unwrap();
         let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let (m, h) = (Path::new(&mission.path), Path::new(&hulk.path));
@@ -4439,15 +4538,13 @@ main"
                 read(&kept, "src/app/.well-known/workflow/v1/config.json"),
                 "{}\n"
             );
-            // What the install and the build make again is not kept.
-            for gone in [
-                "next-env.d.ts",
-                ".swc",
-                ".next",
-                "node_modules",
-                "tsconfig.tsbuildinfo",
-            ] {
+            // What the install and the build are proven to make again is not kept.
+            for gone in [".next", "node_modules"] {
                 assert!(!kept.join(gone).exists(), "{worktree}: {gone}");
+            }
+            // What nothing proves is put aside, however likely a tool wrote it.
+            for aside in ["next-env.d.ts", ".swc", "tsconfig.tsbuildinfo"] {
+                assert!(kept.join(aside).exists(), "{worktree}: {aside}");
             }
         }
         // Hulk's commit is on no branch of the user's: its branch stays.
@@ -4667,6 +4764,7 @@ main"
         );
         let mission = prepare(&proj, "web").unwrap();
         let m = Path::new(&mission.path);
+        write_in(m, "node_modules/pkg/package.json", "{}\n");
         write_in(m, "node_modules/pkg/index.js", "made again\n");
         let file = m.join("node_modules/pkg/index.js");
         let mut perms = std::fs::metadata(&file).unwrap().permissions();
@@ -4774,10 +4872,8 @@ main"
         assert!(thor.kept.is_none() && thor.wip, "{thor:?}");
         assert!(thor.moves.contains(&".env".to_string()), "{thor:?}");
         assert!(thor.moves.contains(&".env.local".to_string()), "{thor:?}");
-        assert!(
-            thor.moves.contains(&"public/fonts/".to_string()),
-            "{thor:?}"
-        );
+        // Its Next.js folders, which nothing in this project proves, are put aside with them: more than the list names.
+        assert!(thor.move_count > thor.moves.len(), "{thor:?}");
         assert!(!worktree("alpha-hulk").wip && worktree("alpha-hulk").kept.is_none());
         let branch = |name: &str| {
             found

@@ -48,6 +48,20 @@ export function activatedByPress(nodeId: string): boolean {
 }
 
 /**
+ * Makes `nodeId` the active node as a press on one of its controls does: not selected, the view left where it is, a
+ * terminal the one Send goes to. False when it is no node of the scene.
+ */
+export function activateAsPress(nodeId: string): boolean {
+  const api = canvasStore.getState().api;
+  const element = api?.getSceneElements().find((e) => e.id === nodeId);
+  if (!api || !element || element.type !== "embeddable") return false;
+  pressed = { nodeId, at: Date.now() };
+  api.updateScene({ appState: { activeEmbeddable: { element, state: "active" }, selectedElementIds: {}, selectedGroupIds: {} } });
+  if (nodeKindOf(element) === "terminal") setActiveTerminal(nodeId);
+  return true;
+}
+
+/**
  * A press on a control of a node that is not the active one (its header's buttons, an agent's Link, a Fleet's
  * mission panel, a minimized card's Expand) is the control's: theme/excalidraw.css lets the pointer through to it, with the selection tool,
  * where Excalidraw keeps it from the rest of an inactive node. Here, before the control hears it, the node
@@ -69,11 +83,7 @@ export function installLiveControls(doc: Document = document): () => void {
     if (appState.activeTool.type !== "selection") return;
     const active = appState.activeEmbeddable;
     if (active?.state === "active" && active.element.id === hit.nodeId) return;
-    const element = api.getSceneElements().find((e) => e.id === hit.nodeId);
-    if (!element || element.type !== "embeddable") return;
-    pressed = { nodeId: hit.nodeId, at: Date.now() };
-    api.updateScene({ appState: { activeEmbeddable: { element, state: "active" }, selectedElementIds: {}, selectedGroupIds: {} } });
-    if (nodeKindOf(element) === "terminal") setActiveTerminal(hit.nodeId);
+    activateAsPress(hit.nodeId);
   };
   const onWheel = (event: WheelEvent) => {
     const hit = event.isTrusted ? liveControlAt(event.target) : null;

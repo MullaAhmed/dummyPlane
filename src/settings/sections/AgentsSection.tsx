@@ -4,6 +4,7 @@ import { AGENTS } from "@/agents/catalog";
 import { geminiExtensionMessages } from "@/agents/geminiExtensionMessages";
 import { AgentAccessSetting } from "@/chat/beside/browser/AgentAccess";
 import { NativeBrowserRow } from "@/chat/beside/browser/NativeSetting";
+import { setSelectCopy, useSelectCopy } from "@/app/selectCopySetting";
 import { linkGemini, refreshGeminiExtension, useGeminiExtension } from "@/agents/geminiExtension";
 import { setDefaultChoice, takesDefault, useDefaultAgent, type DefaultChoice } from "@/agents/defaultAgent";
 import { setModelRouterOn, useModelRouter } from "@/app/modelRouterSetting";
@@ -31,6 +32,7 @@ export function AgentsSection() {
   const t = useMessages(shellMessages).settings;
   const s = useMessages(settingsMessages);
   const subagentTerminals = useSubagentSettings((state) => state.terminals);
+  const copyOnSelect = useSelectCopy();
   const maxSpawned = useSubagentSettings((state) => state.maxSpawned);
   const stopFinished = useSubagentSettings((state) => state.stopFinished);
   const stopIdle = useSubagentSettings((state) => state.stopIdle);
@@ -152,6 +154,9 @@ export function AgentsSection() {
           checked={lowPriority}
           onCheckedChange={(on) => void setLowPriority(on)}
         />
+      </SettingsGroup>
+      <SettingsGroup label={s.groups.selecting}>
+        <ToggleRow data-setting="copy-on-select" label={s.copyOnSelect} hint={s.hints.copyOnSelect} checked={copyOnSelect} onCheckedChange={(on) => void setSelectCopy(on)} />
       </SettingsGroup>
       <FullAutoGroup />
       <AgentAccessSetting>

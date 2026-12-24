@@ -394,7 +394,7 @@ export const missionMessages = defineMessages({
     cleanedRemoved: (worktrees: number, branches: number) =>
       worktrees + branches === 0 ? "Nothing removed" : `${[worktrees > 0 ? plural(worktrees, "worktree", "worktrees") : "", branches > 0 ? plural(branches, "branch", "branches") : ""].filter(Boolean).join(" and ")} removed`,
     cleanedSaved: (count: number) => `${plural(count, "WIP commit", "WIP commits")} saved`,
-    cleanedMoved: (count: number) => `${count === 1 ? "1 worktree's" : `${count} worktrees'`} files moved to .kept`,
+    cleanedMoved: (folders: readonly string[]) => `Files kept in ${folders.join(", ")}`,
     // `reasons`: why they stay, as the backend said each, the same ones said once.
     cleanedKept: (count: number, reasons: string) => `${count} kept${reasons ? ` (${reasons})` : ""}`,
     cleanedOpen: (count: number, reasons: string) => `${plural(count, "terminal", "terminals")} left open${reasons ? ` (${reasons})` : ""}`,

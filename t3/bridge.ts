@@ -17,6 +17,7 @@ import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./
 import { keepColumns } from "./columns";
 import { holdPress } from "./pressRelease";
 import { watchSlot } from "./panelSlot";
+import { watchSelectCopy } from "../src/lib/selectCopy";
 import { linesOf, threadOfPath, withFullAutoRows, type FullAutoLine } from "./fullAuto";
 
 type Read =
@@ -67,7 +68,8 @@ type FromApp =
   | { dp: "release"; x: number; y: number }
   | { dp: "words"; sender: Words; closed?: string }
   | { dp: "handed"; marks: Record<string, Handed | null> }
-  | { dp: "browser"; native: boolean };
+  | { dp: "browser"; native: boolean }
+  | { dp: "copySelect"; on: boolean; word?: string };
 
 // Who frames the page: only the app may (the proxy's frame-ancestors). Its origin is learned from its answer to the
 // page's hello, checked against the origins the proxy wrote into the page (`./handshake.ts`), never from the referrer.
@@ -99,6 +101,14 @@ function tell(message: Record<string, unknown>) {
 
 /** A press that began in the page: the app is told, to end it when it is let go over the app (`./pressRelease.ts`). */
 const press = holdPress(window, tell);
+
+/**
+ * Text selected with the mouse in the page is copied when let go, as in the app (src/lib/selectCopy.ts): written by
+ * this page, in its own frame (the app allows it `clipboard-write`), never read. Off until the app says the switch.
+ */
+let copyOn = false;
+let copiedWord = "Copied";
+watchSelectCopy(window, { enabled: () => copyOn, inScope: () => true, write: (text) => navigator.clipboard.writeText(text), word: () => copiedWord });
 
 /** T3's column widths, seeded from the address and told to the app as they are saved (`./columns.ts`): the page's storage is new at every start. */
 keepColumns(window, tell);
@@ -155,6 +165,10 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
   if (message.dp === "browser" && typeof message.native === "boolean" && message.native !== browserNative) {
     browserNative = message.native;
     for (const heard of browserListeners) heard();
+  }
+  if (message.dp === "copySelect") {
+    copyOn = message.on === true;
+    if (typeof message.word === "string" && message.word.length <= 40) copiedWord = message.word;
   }
   if (message.dp === "focus") (document.querySelector<HTMLElement>("[contenteditable=true]") ?? undefined)?.focus();
   // A drag of the page's (its sidebar's edge) let go over the app, outside the frame: the page ends it here.

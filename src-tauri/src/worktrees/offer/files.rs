@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::worktrees::safe::{disposable_path, git, git_raw, inventory, status_entries, status_of};
+use crate::worktrees::safe::{git, git_raw, inventory, litter, status_entries, status_of};
 
 /// How many ignored files an offer names; past it the offer says the list is cut.
 pub(super) const LISTED: usize = 200;
@@ -26,7 +26,7 @@ pub struct Ignored {
     pub copy: bool,
 }
 
-pub(super) struct Found {
+pub(crate) struct Found {
     /// Every change and untracked file, ignored ones aside.
     pub lost: Vec<String>,
     /// The ignored files nothing makes again, which a removal keeps aside.
@@ -58,7 +58,7 @@ fn overlooked(path: &Path) -> Result<Vec<String>, String> {
 }
 
 /// Reads the worktree at `path`; `root`, the project's folder.
-pub(super) fn unsaved(root: &Path, path: &Path) -> Result<Found, String> {
+pub(crate) fn unsaved(root: &Path, path: &Path) -> Result<Found, String> {
     let status = status_of(path)?;
     let entries = status_entries(&status);
     let mut lost: Vec<String> = entries
@@ -68,6 +68,8 @@ pub(super) fn unsaved(root: &Path, path: &Path) -> Result<Found, String> {
         .collect();
     lost.extend(overlooked(path)?);
     let found = inventory(&status, root, path);
+    let mut rebuildable = found.built.clone();
+    rebuildable.sort();
     let moves: Vec<String> = found
         .keep
         .into_iter()
@@ -75,7 +77,7 @@ pub(super) fn unsaved(root: &Path, path: &Path) -> Result<Found, String> {
         .collect();
     let copies = entries
         .iter()
-        .filter(|(xy, file)| *xy == "!!" && !file.ends_with('/') && !disposable_path(file))
+        .filter(|(xy, file)| *xy == "!!" && !file.ends_with('/') && !litter(file))
         .map(|(_, file)| file.to_string())
         .filter(|file| !moves.contains(file))
         .collect();
@@ -83,12 +85,12 @@ pub(super) fn unsaved(root: &Path, path: &Path) -> Result<Found, String> {
         lost,
         moves,
         copies,
-        rebuildable: made_again(path, &entries),
+        rebuildable,
     })
 }
 
 /// The size of `path` and whether the walk was cut at `until`. A link is itself, never what it points to.
-pub(super) fn size(path: &Path, until: Instant) -> (u64, bool) {
+pub(crate) fn size(path: &Path, until: Instant) -> (u64, bool) {
     let mut bytes = 0;
     let mut ahead = vec![path.to_path_buf()];
     while let Some(next) = ahead.pop() {
@@ -108,44 +110,6 @@ pub(super) fn size(path: &Path, until: Instant) -> (u64, bool) {
         }
     }
     (bytes, false)
-}
-
-/// What a build makes again under the ignored folder `folder`, however deep: it goes with the worktree, though the
-/// folder around it is kept aside.
-fn made_again_under(worktree: &Path, folder: &str, found: &mut Vec<String>) {
-    let Ok(entries) = std::fs::read_dir(worktree.join(folder)) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let Ok(kind) = entry.file_type() else {
-            continue;
-        };
-        let end = if kind.is_dir() { "/" } else { "" };
-        let child = format!("{folder}{}{end}", entry.file_name().to_string_lossy());
-        if disposable_path(&child) {
-            found.push(child);
-        } else if kind.is_dir() {
-            made_again_under(worktree, &child, found);
-        }
-    }
-}
-
-/// The ignored files and folders of the status `entries` that a build or a tool makes again.
-fn made_again(worktree: &Path, entries: &[(&str, &str)]) -> Vec<String> {
-    let mut found = Vec::new();
-    for (_, file) in entries.iter().filter(|(xy, _)| *xy == "!!") {
-        let link = || {
-            let path = worktree.join(file.trim_end_matches('/'));
-            std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
-        };
-        if disposable_path(file) {
-            found.push(file.to_string());
-        } else if file.ends_with('/') && !link() {
-            made_again_under(worktree, file, &mut found);
-        }
-    }
-    found.sort();
-    found
 }
 
 /// The first `LISTED` ignored files of `found` with their sizes, the kept ones first, and how many there are.

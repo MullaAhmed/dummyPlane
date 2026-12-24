@@ -32,12 +32,17 @@ import { acceptsInput, reattachSession, relaunchSession, restoreSession, startSe
 import { beginBoot, endBoot, forgetBoot, holdInput, isTerminalReport, watchBoot } from "./boot";
 import { createWebglPool } from "./webglPool";
 import { notePastedBlock } from "@/agents/typedWords";
+import { copiesOnSelect, writeClipboard } from "@/app/selectCopySetting";
+import { appMessages } from "@/app/messages";
+import { copyTerminalSelection } from "./selectCopy";
 
 // Terminals live outside React: Excalidraw unmounts embeddables on a
 // workspace switch, and the xterm instance must survive it. Remounting moves the
 // existing DOM element into the new host instead of creating a new terminal.
 interface Entry {
   term: Terminal;
+  /** Stops copying what is selected in it with the mouse (`./selectCopy.ts`). */
+  stopCopy?: () => void;
   /** Holds xterm at screen resolution inside the zoomed host (see crisp.ts). */
   screen: HTMLDivElement;
   /** Where it was last shown, and at which zoom: a scaling change lays it out again. */
@@ -142,6 +147,8 @@ function create(nodeId: string): Entry {
     }
     return false;
   });
+  // Selected with the mouse, copied once let go, as in a chat (Settings, "Copy selected text").
+  entry.stopCopy = copyTerminalSelection(term, screen, { enabled: copiesOnSelect, write: writeClipboard, word: () => messages(appMessages).copied });
   // Capture phase on xterm's container: runs before xterm's own paste listener,
   // which reads text only and would send an empty paste for an image. The
   // terminal is looked up again once the image is saved: it may have been
@@ -509,6 +516,7 @@ export function pasteImageIntoTerminal(nodeId: string, data: DataTransfer): bool
  */
 export function releaseTerminal(nodeId: string) {
   webglPool.forget(nodeId);
+  entries.get(nodeId)?.stopCopy?.();
   entries.get(nodeId)?.term.dispose();
   entries.delete(nodeId);
   autostart.cancel(nodeId);
@@ -524,6 +532,7 @@ export function disposeTerminal(nodeId: string) {
   nodesStore.getState().close(nodeId);
   // Before the xterm: its context is freed now, and the pool does not lend it again.
   webglPool.forget(nodeId);
+  entries.get(nodeId)?.stopCopy?.();
   entries.get(nodeId)?.term.dispose();
   entries.delete(nodeId);
   autostart.cancel(nodeId);

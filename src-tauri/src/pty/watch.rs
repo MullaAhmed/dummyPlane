@@ -574,6 +574,11 @@ pub fn processes() -> Vec<Proc> {
     sys::snapshot()
 }
 
+/// The command line of the process `pid`, when it can be read.
+pub fn command_line_of(pid: u32) -> Option<String> {
+    sys::command_line(pid)
+}
+
 /// The lines of `ps -A -o pid=,ppid=,comm=`: two numbers, then the program (which may hold spaces on macOS).
 #[cfg_attr(windows, allow(dead_code))]
 pub fn parse_ps(text: &str) -> Vec<Proc> {
