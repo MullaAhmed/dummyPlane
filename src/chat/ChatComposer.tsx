@@ -7,6 +7,7 @@ import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { MODEL_CHOICES, modelLabel } from "@/mission/router";
 import { HintedButton } from "@/shell/buttons";
+import { useCommandMenu } from "./CommandMenu";
 import { FileChips } from "./FileChips";
 import { chatMessages } from "./messages";
 import { ModeChoice } from "./ModeChoice";
@@ -25,7 +26,7 @@ function fitField(field: HTMLTextAreaElement) {
 }
 
 type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "mode" | "nextMode" | "threadMode"> &
-  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "stop" | "setModel" | "setMode" | "leave"> & {
+  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "commands" | "stop" | "setModel" | "setMode" | "leave"> & {
     /** Leave is asked for above: sending a message denies it, as the agent cannot wait for both. */
     denies: boolean;
     /** The engine can be reached: while it cannot, the words are kept and nothing is sent. */
@@ -50,8 +51,10 @@ export function ChatComposer(props: Props) {
   const waitsFor = "waitsFor" in sent ? f[sent.waitsFor] : null;
   const ready = (online || removed) && waitsFor === null && (draft.trim() !== "" || files.length > 0);
 
+  const commands = useCommandMenu(fieldRef, draft, setDraft, online ? props.commands : undefined);
+
   useNativeKeyDown(fieldRef, (event) => {
-    if (event.isComposing) return;
+    if (event.isComposing || commands.onKey(event)) return;
     if (event.key === "Escape") {
       fieldRef.current?.blur();
       leave?.();
@@ -84,6 +87,7 @@ export function ChatComposer(props: Props) {
 
   return (
     <div className="flex min-w-0 flex-col rounded-lg border border-dp-line-strong bg-dp-field has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-dp-accent/70">
+      {commands.menu}
       <FileChips files={files} remove={removeFile} retry={retryFile} />
       <textarea
         ref={fieldRef}
@@ -93,6 +97,7 @@ export function ChatComposer(props: Props) {
         aria-label={t.label(name)}
         placeholder={t.placeholder(name)}
         spellCheck
+        {...commands.field}
         onChange={(event) => setDraft(event.target.value)}
         onPaste={(event) => {
           // A picture or files: attached, and not the canvas's to paste. Words are pasted as everywhere, and a pasted

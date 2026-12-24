@@ -784,7 +784,7 @@ async function handOver(nodeId: string, message: SentMessage, how: How): Promise
   const { update, setSending } = chatStore.getState();
   update(nodeId, (chat) => withSent(chat, message.messageId, message.text, message.files));
   const why = await deliver(live.session, { ...message, text: withOwedNote(nodeId, message.text) }, how, () => setSending(nodeId, callCut(sendingOf(nodeId), message.messageId)));
-  if (why === null) noteTold(nodeId);
+  if (why === null) noteTold(nodeId, message.text);
   if (live.session.over) return why === null;
   if (why === null) {
     setSending(nodeId, confirmed(sendingOf(nodeId), [message.messageId]));
@@ -862,7 +862,7 @@ export async function sendChat(nodeId: string, text: string, how: How = {}): Pro
   update(nodeId, (chat) => withSent(chat, message.messageId, said, undefined, how.by === "agent" ? "agent" : undefined));
   const why = await deliver(live.session, message, how);
   if (why === null) {
-    noteTold(nodeId);
+    noteTold(nodeId, text);
     return true;
   }
   if (live.session.over) return false;

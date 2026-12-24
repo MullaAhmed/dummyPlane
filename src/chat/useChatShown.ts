@@ -10,6 +10,7 @@ import { editQueued, moveQueued, removeQueued, resumeQueue, setChatModel, showSt
 import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
 import { discardUnsent, retryChat, sendAgain, sendDraft, stopChat } from "@/engine/chatSession";
 import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
+import { chatCommands } from "@/engine/commandList";
 import { rewindable, stepFailed, waitingOn } from "@/engine/chatView";
 import { turnsOf } from "@/engine/code/changes";
 import { chatPhase, emptyChat, pendingApprovals, queuedMessages, type ChatState } from "@/engine/reducer";
@@ -116,6 +117,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       discard: (messageId) => discardUnsent(nodeId, messageId),
       attach: (files) => files.forEach((file) => attachFile(nodeId, file)),
       pasted: (text) => notePastedBlock(nodeId, text),
+      commands: () => chatCommands(nodeId),
       retryFile: (id) => retryFile(nodeId, id),
       removeFile: (id) => removeFile(nodeId, id),
       stop: () => void stopChat(nodeId),

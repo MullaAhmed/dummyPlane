@@ -162,6 +162,9 @@ async function registerKit(connection: EngineConnection, kit: KitFiles) {
   known.set(kit.instanceId, registration);
 }
 
+/** Kit `instanceId` loads none of its project's files but the `CLAUDE.md` and rules (`kitArgs`, `aloneIn`). */
+export const loadsAlone = (connection: EngineConnection, instanceId: string): boolean => registered.get(connection)?.get(instanceId)?.launchArgs.includes("--setting-sources user") ?? false;
+
 /** One at a time: each one has the engine change its settings and start Claude. */
 async function registerInTurn(connection: EngineConnection, instances: readonly string[]) {
   for (const instance of instances) await ensureKit(connection, instance).catch((error: unknown) => console.warn("a chat's kit not registered", error));

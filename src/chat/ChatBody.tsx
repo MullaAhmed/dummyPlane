@@ -84,6 +84,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
                 send={actions.send}
                 attach={actions.attach}
                 pasted={actions.pasted}
+                commands={actions.commands}
                 retryFile={actions.retryFile}
                 removeFile={actions.removeFile}
                 stop={actions.stop}
