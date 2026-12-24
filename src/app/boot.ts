@@ -61,6 +61,7 @@ import { installUsage } from "@/usage/usageStore";
 import { installCodexSessions } from "@/nodes/terminal/codexSessions";
 import { installShellAgents } from "@/nodes/terminal/shellAgent";
 import { installClaudeConversations } from "@/nodes/terminal/claudeSessions";
+import { installWindowSeen } from "@/lib/windowSeen";
 import { projectsStore, setForgetWorkspaces } from "@/store/projects";
 import { isCanvas, workspacesStore } from "@/store/workspaces";
 import { loadScene } from "@/canvas/sceneCache";
@@ -133,6 +134,8 @@ export function boot(): Promise<void> {
     connectNotifications();
     // Before any setting is read or written: a list a write resets is said at once, once.
     installResetNotice();
+    // What only feeds the screen rests while the window is minimized.
+    void installWindowSeen().catch((error: unknown) => console.warn("a minimized window is not known", error));
     // Asked for together, as the listeners below: a start waits for the slowest of them, not for their sum.
     // The links between agents of two canvases are among them: read before an agent's tool can read or make one.
     await Promise.all([loadBootSettings(), listenToAgents()]);

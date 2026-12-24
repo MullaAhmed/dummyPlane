@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
+import { repeatWhileSeen } from "./windowSeen";
 
-/** The current time, refreshed every `everyMs`: what shows a clock re-renders on its own. */
+/** The current time, refreshed every `everyMs` while the window is seen: what shows a clock re-renders on its own. */
 export function useNow(everyMs: number): number {
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), everyMs);
-    return () => clearInterval(timer);
-  }, [everyMs]);
+  useEffect(() => repeatWhileSeen(() => setNow(Date.now()), everyMs, { first: "later" }), [everyMs]);
   return now;
 }
