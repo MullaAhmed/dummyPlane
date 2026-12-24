@@ -8,6 +8,8 @@
 type Role = string[] | ((token: (name: string) => string) => string);
 // The surface as the root reads it, opaque: the app's glass tints panes, never the root's tokens.
 const SOLID = ["--dp-surface"];
+/** T3's sidebar and header in light: the opaque ground of our own panes beside them, so no seam shows. In dark, as they were. */
+const LIGHT_CHROME = ["chrome", "toolbar", "sidebar"];
 const mix = (a: string, share: number, b: string) => (token: (name: string) => string) => `color-mix(in srgb, ${token(a)} ${share}%, ${token(b)})`;
 const ROLES: Record<string, Role> = {
   canvas: ["--dp-canvas"],
@@ -88,9 +90,10 @@ const PLAIN: Record<string, string> = {
 };
 
 /** Every colour the client is given, from the tokens `token` reads: T3's roles, then its older names. */
-export function clientColours(token: (name: string) => string): Record<string, string> {
+export function clientColours(token: (name: string) => string, scheme: "dark" | "light"): Record<string, string> {
   const roles = Object.fromEntries(
-    Object.entries(ROLES).flatMap(([role, ours]) => {
+    Object.entries(ROLES).flatMap(([role, usual]) => {
+      const ours = scheme === "light" && LIGHT_CHROME.includes(role) ? ["--dp-glass-solid", ...SOLID] : usual;
       const value = typeof ours === "function" ? ours(token) : (ours.map(token).find(Boolean) ?? "");
       return value ? [[role, value]] : [];
     }),
