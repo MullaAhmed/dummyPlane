@@ -140,64 +140,232 @@ pub(crate) fn current_branch(dir: &Path) -> Option<String> {
         .filter(|branch| !branch.is_empty())
 }
 
-/// Folders whose contents a build or a tool makes again: an ignored entry under one of them, at any depth, is no loss.
-/// Only names no one gives a folder of their own work: a cache, a build's output, an install.
-pub(crate) const DISPOSABLE_FOLDERS: [&str; 30] = [
-    "node_modules",
-    "target",
-    "dist",
-    "build",
-    "out",
-    ".next",
-    ".nuxt",
-    ".output",
-    ".svelte-kit",
-    ".turbo",
-    ".swc",
-    ".vite",
-    ".parcel-cache",
-    ".angular",
-    ".astro",
-    ".docusaurus",
-    ".expo",
-    ".pnpm-store",
-    ".cache",
-    "coverage",
-    ".nyc_output",
-    "__pycache__",
-    ".pytest_cache",
-    ".mypy_cache",
-    ".ruff_cache",
-    ".tox",
-    ".venv",
-    "venv",
-    ".gradle",
-    "obj",
+/// The system's own litter, whatever the case: no one keeps work in it.
+const LITTER: [&str; 3] = [".ds_store", "thumbs.db", "desktop.ini"];
+
+/// Whether an ignored file at `entry` (a path git printed) is the system's litter (`LITTER`). Nothing else goes by its
+/// name alone: a folder goes only once the tool that made it is proven (`proven_build`).
+pub(crate) fn litter(entry: &str) -> bool {
+    let lower = entry.trim_end_matches('/').to_ascii_lowercase();
+    LITTER.contains(&lower.rsplit('/').next().unwrap_or_default())
+}
+
+/// A folder a tool is proven to have made, and to make again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Built {
+    /// Cargo's `target`: a `Cargo.toml` beside it, cargo's own `CACHEDIR.TAG` or `.rustc_info.json` in it.
+    Cargo,
+    /// `node_modules`, a real folder: a `package.json` beside it and a lockfile beside it or in a folder above, inside
+    /// the worktree.
+    Node,
+    /// `__pycache__` holding only `.pyc` files.
+    PyCache,
+    /// `.next`, with its `BUILD_ID`, or a `next.config.*` beside it.
+    Next,
+    /// `.venv` or `venv`, with the `pyvenv.cfg` Python writes.
+    Venv,
+    /// `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, each with the `CACHEDIR.TAG` its tool writes.
+    ToolCache,
+}
+
+/// The lockfiles of the package managers that write `node_modules`.
+const LOCKFILES: [&str; 6] = [
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "bun.lock",
+    "bun.lockb",
 ];
 
-/// Whether an ignored entry git printed (a wholly ignored folder ends in `/`) is one a build or a tool makes again, or
-/// the system's litter: a segment of its path is one of `DISPOSABLE_FOLDERS`, or it is one of a few files, whatever the
-/// case (`next-env.d.ts`, which Next.js writes at each start). Not `bin`, `vendor`, `.idea`, `.vscode`, a log or an
-/// `.env`: those can hold what nothing makes again.
-pub(crate) fn disposable_path(entry: &str) -> bool {
-    let lower = entry.trim_end_matches('/').to_ascii_lowercase();
-    if lower
-        .split('/')
-        .any(|part| DISPOSABLE_FOLDERS.contains(&part))
-    {
+/// The signature every `CACHEDIR.TAG` starts with (bford.info/cachedir).
+const CACHEDIR_SIGNATURE: &str = "Signature: 8a477f597d28d172789f06886806bc55";
+
+fn tagged(folder: &Path, tool: Option<&str>) -> bool {
+    std::fs::read_to_string(folder.join("CACHEDIR.TAG")).is_ok_and(|text| {
+        text.starts_with(CACHEDIR_SIGNATURE)
+            && tool.is_none_or(|tool| text.to_ascii_lowercase().contains(tool))
+    })
+}
+
+fn is_real_dir(path: &Path) -> bool {
+    std::fs::symlink_metadata(path)
+        .is_ok_and(|meta| meta.is_dir() && !meta.file_type().is_symlink())
+}
+
+/// Which tool is proven to have made the ignored folder `rel` of the worktree at `worktree` (from its root, with
+/// forward slashes, a trailing `/` or not). None: nothing proves it, and it is kept like any file of the person's.
+pub(crate) fn proven_build(worktree: &Path, rel: &str) -> Option<Built> {
+    let rel = rel.trim_end_matches('/');
+    let folder = worktree.join(native(rel));
+    if !is_real_dir(&folder) {
+        return None;
+    }
+    let parent = folder.parent()?;
+    let name = rel.rsplit('/').next().unwrap_or(rel);
+    let beside = |file: &str| parent.join(file).is_file();
+    match name {
+        "target"
+            if beside("Cargo.toml")
+                && (tagged(&folder, Some("cargo"))
+                    || folder.join(".rustc_info.json").is_file()) =>
+        {
+            Some(Built::Cargo)
+        }
+        "node_modules" if beside("package.json") => {
+            let mut at = Some(parent);
+            while let Some(dir) = at {
+                if LOCKFILES.iter().any(|lock| dir.join(lock).is_file()) {
+                    return Some(Built::Node);
+                }
+                if same_folder(&dir.to_string_lossy(), worktree) {
+                    break;
+                }
+                at = dir.parent();
+            }
+            None
+        }
+        "__pycache__" => {
+            let entries = std::fs::read_dir(&folder).ok()?;
+            let mut any = false;
+            for entry in entries {
+                let entry = entry.ok()?;
+                let file = entry.file_type().ok()?.is_file();
+                let pyc = entry
+                    .file_name()
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .ends_with(".pyc");
+                if !file || !pyc {
+                    return None;
+                }
+                any = true;
+            }
+            any.then_some(Built::PyCache)
+        }
+        ".next"
+            if folder.join("BUILD_ID").is_file()
+                || [
+                    "next.config.js",
+                    "next.config.mjs",
+                    "next.config.cjs",
+                    "next.config.ts",
+                ]
+                .iter()
+                .any(|config| beside(config)) =>
+        {
+            Some(Built::Next)
+        }
+        ".venv" | "venv" if folder.join("pyvenv.cfg").is_file() => Some(Built::Venv),
+        ".pytest_cache" | ".mypy_cache" | ".ruff_cache" if tagged(&folder, None) => {
+            Some(Built::ToolCache)
+        }
+        _ => None,
+    }
+}
+
+/// Cargo's own entries at the top of a `target`: its marks, its profiles' folders, and the folders of other targets
+/// (`x86_64-pc-windows-msvc/debug`). Anything else there is foreign, and kept.
+fn cargo_entry(target: &Path, name: &str) -> bool {
+    const OWN: [&str; 11] = [
+        "CACHEDIR.TAG",
+        ".rustc_info.json",
+        "debug",
+        "release",
+        "doc",
+        "package",
+        "tmp",
+        "build",
+        ".package-cache",
+        "flycheck0",
+        "rust-analyzer",
+    ];
+    if OWN.contains(&name) {
         return true;
     }
-    let name = lower.rsplit('/').next().unwrap_or_default();
-    matches!(
-        name,
-        ".ds_store"
-            | "thumbs.db"
-            | "desktop.ini"
-            | ".eslintcache"
-            | ".stylelintcache"
-            | "next-env.d.ts"
-    ) || name.ends_with(".pyc")
-        || name.ends_with(".tsbuildinfo")
+    let folder = target.join(name);
+    // A custom profile, or another target's folder with its profiles.
+    is_real_dir(&folder)
+        && (folder.join(".fingerprint").is_dir()
+            || folder.join("debug").join(".fingerprint").is_dir()
+            || folder.join("release").join(".fingerprint").is_dir())
+}
+
+/// What a name says is a secret or a setting of the person's: kept wherever it lies (`env_file`, keys, tokens).
+pub(crate) fn precious(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    env_file(&lower)
+        || [".pem", ".key", ".p12", ".pfx", ".keystore", ".jks"]
+            .iter()
+            .any(|end| lower.ends_with(end))
+        || matches!(
+            lower.as_str(),
+            ".npmrc" | ".netrc" | ".pypirc" | "credentials.json"
+        )
+}
+
+/// How long the walk of a proven folder for what it must keep may take: past it, the folder is kept whole.
+pub(crate) const PROOF_WALK: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// What of the proven folder `rel` (of kind `built`) must be kept all the same, from the worktree's root: in a cargo
+/// `target`, what is not cargo's at its top; in any but `node_modules` and a venv, a secret by its name (`precious`)
+/// wherever it lies, and a link, which is never followed. None when the walk could not end by `until`: then the folder
+/// is not taken as proven. `node_modules` and a venv are not walked: their package manager writes all they hold from the
+/// lockfile or the requirements, and they hold tens of thousands of files.
+pub(crate) fn kept_within(
+    worktree: &Path,
+    rel: &str,
+    built: Built,
+    until: std::time::Instant,
+) -> Option<Vec<String>> {
+    let rel = rel.trim_end_matches('/');
+    if matches!(built, Built::Node | Built::Venv) {
+        return Some(Vec::new());
+    }
+    let folder = worktree.join(native(rel));
+    let mut kept = Vec::new();
+    let mut ahead: Vec<(PathBuf, String, bool)> = Vec::new();
+    for entry in std::fs::read_dir(&folder).ok()? {
+        let entry = entry.ok()?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let child = format!("{rel}/{name}");
+        if built == Built::Cargo && !cargo_entry(&folder, &name) {
+            let end = if is_real_dir(&entry.path()) { "/" } else { "" };
+            kept.push(format!("{child}{end}"));
+            continue;
+        }
+        ahead.push((entry.path(), child, true));
+    }
+    while let Some((path, child, _)) = ahead.pop() {
+        if std::time::Instant::now() >= until {
+            return None;
+        }
+        let meta = std::fs::symlink_metadata(&path).ok()?;
+        let name = child.rsplit('/').next().unwrap_or_default();
+        if meta.file_type().is_symlink() {
+            kept.push(child);
+        } else if meta.is_dir() {
+            for entry in std::fs::read_dir(&path).ok()? {
+                let entry = entry.ok()?;
+                let next = format!("{child}/{}", entry.file_name().to_string_lossy());
+                ahead.push((entry.path(), next, false));
+            }
+        } else if precious(name) {
+            kept.push(child);
+        }
+    }
+    kept.sort();
+    Some(kept)
+}
+
+/// The ignored folder `rel` as proven made by a tool, with what in it must be kept all the same; none when it is not.
+pub(crate) fn rebuild_proof(
+    worktree: &Path,
+    rel: &str,
+    until: std::time::Instant,
+) -> Option<(Built, Vec<String>)> {
+    let built = proven_build(worktree, rel)?;
+    kept_within(worktree, rel, built, until).map(|kept| (built, kept))
 }
 
 /// Whether two files hold the same bytes.
@@ -238,26 +406,6 @@ pub(crate) fn same_bytes(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// Whether the worktree at `path` stands on a commit no branch, remote branch or tag holds: its HEAD left its branch
-/// (`git checkout --detach`, a rebase's) and went on. `git worktree remove` takes the folder, with the only HEAD that
-/// holds those commits: they would be held by nothing (git does not ask). An error is read as a worktree to keep.
-pub(crate) fn on_no_branch(path: &Path) -> Result<bool, String> {
-    let holders = git(
-        path,
-        &[
-            "for-each-ref",
-            "--contains",
-            "HEAD",
-            "--count=1",
-            "--format=%(refname)",
-            "refs/heads",
-            "refs/remotes",
-            "refs/tags",
-        ],
-    )?;
-    Ok(holders.is_empty())
-}
-
 /// The first line of what git said, trimmed: a reason stays one line.
 pub(crate) fn first_line(text: &str) -> String {
     text.lines().next().unwrap_or_default().trim().to_string()
@@ -281,7 +429,8 @@ pub(crate) fn same_folder(a: &str, b: &Path) -> bool {
 /// middle of resolving a conflict): `git add -A` would stage its conflicts, markers and all, as resolved, and removing
 /// the worktree would drop what is under way. One git asked for every name; an error is read as one under way.
 pub(crate) fn operation_under_way(path: &Path) -> bool {
-    const UNDER_WAY: [&str; 5] = [
+    const UNDER_WAY: [&str; 6] = [
+        "BISECT_LOG",
         "MERGE_HEAD",
         "CHERRY_PICK_HEAD",
         "REVERT_HEAD",
@@ -345,43 +494,62 @@ pub(crate) fn env_file(path: &str) -> bool {
         .starts_with(".env")
 }
 
-/// What is kept under the ignored folder `dir` (relative to the worktree, ending in `/`): each entry that is not what a
-/// build makes again (`disposable_path`) nor a copy of the user's own (the same bytes in their checkout `root`); the
-/// folder itself when nothing in it goes. A link (a symbolic link, a junction) is kept as a link, never followed; a
-/// folder that cannot be read is kept whole.
-pub(crate) fn keepers_under(worktree: &Path, root: &Path, dir: &str) -> Vec<String> {
+/// What is kept under the ignored folder `dir` (relative to the worktree, ending in `/`): each entry that is not a folder
+/// a tool is proven to make again (`rebuild_proof`, added to `built`, with what in it is kept all the same), the system's
+/// litter, nor a copy of the user's own (the same bytes in their checkout `root`); the folder itself when nothing in it
+/// goes. A link (a symbolic link, a junction) is kept as a link, never followed; a folder that cannot be read is kept
+/// whole.
+pub(crate) fn keepers_under(
+    worktree: &Path,
+    root: &Path,
+    dir: &str,
+    until: std::time::Instant,
+    built: &mut Vec<String>,
+) -> Vec<String> {
     let whole = || vec![dir.to_string()];
     let Ok(entries) = std::fs::read_dir(worktree.join(dir)) else {
         return whole();
     };
     let mut kept = Vec::new();
+    let mut gone = Vec::new();
     let mut all = true;
     for entry in entries {
         let Ok(entry) = entry else {
             return whole();
         };
         let child = format!("{dir}{}", entry.file_name().to_string_lossy());
-        if disposable_path(&child) {
-            all = false;
-            continue;
-        }
         let Ok(kind) = entry.file_type() else {
             return whole();
         };
         // A junction is a link here, not a folder (std reads reparse points as links on Windows).
         if kind.is_dir() {
-            let inner = keepers_under(worktree, root, &format!("{child}/"));
+            if let Some((_, inner)) = rebuild_proof(worktree, &child, until) {
+                all = false;
+                gone.push(format!("{child}/"));
+                kept.extend(inner);
+                continue;
+            }
+            let inner = keepers_under(worktree, root, &format!("{child}/"), until, &mut gone);
             if inner.len() != 1 || inner[0] != format!("{child}/") {
                 all = false;
             }
             kept.extend(inner);
-        } else if kind.is_file() && same_bytes(&entry.path(), &root.join(&child)) {
+        } else if kind.is_file()
+            && (litter(&child)
+                || (!precious(&entry.file_name().to_string_lossy())
+                    && same_bytes(&entry.path(), &root.join(&child))))
+        {
             all = false;
         } else {
             kept.push(child);
         }
     }
-    if all { whole() } else { kept }
+    if all {
+        whole()
+    } else {
+        built.extend(gone);
+        kept
+    }
 }
 
 /// What a cleanup does with a worktree, from its status (`status_of`).
@@ -398,15 +566,16 @@ pub(crate) struct Inventory {
     pub(crate) keep: Vec<String>,
     /// What of `keep` git does not ignore: the WIP commit leaves it out.
     pub(crate) unignored: Vec<String>,
+    /// The ignored folders a tool is proven to make again (`rebuild_proof`): they go with the worktree, what in them is
+    /// kept all the same being in `keep`.
+    pub(crate) built: Vec<String>,
 }
 
 pub(crate) fn inventory(status: &str, root: &Path, path: &Path) -> Inventory {
     let mut found = Inventory::default();
+    let until = std::time::Instant::now() + PROOF_WALK;
     for (xy, entry) in status_entries(status) {
         if xy == "!!" {
-            if disposable_path(entry) {
-                continue;
-            }
             // A link (a symbolic link, a junction) is kept as a link, never walked: what it points to is not the
             // worktree's, and a rename moves the link alone.
             let link = std::fs::symlink_metadata(path.join(entry.trim_end_matches('/')))
@@ -414,8 +583,18 @@ pub(crate) fn inventory(status: &str, root: &Path, path: &Path) -> Inventory {
             if link {
                 found.keep.push(entry.to_string());
             } else if entry.ends_with('/') {
-                found.keep.extend(keepers_under(path, root, entry));
-            } else if !same_bytes(&path.join(entry), &root.join(entry)) {
+                if let Some((_, inner)) = rebuild_proof(path, entry, until) {
+                    found.built.push(entry.to_string());
+                    found.keep.extend(inner);
+                } else {
+                    found
+                        .keep
+                        .extend(keepers_under(path, root, entry, until, &mut found.built));
+                }
+            } else if !litter(entry)
+                && (precious(entry.rsplit('/').next().unwrap_or(entry))
+                    || !same_bytes(&path.join(entry), &root.join(entry)))
+            {
                 found.keep.push(entry.to_string());
             }
             continue;
@@ -437,6 +616,18 @@ pub(crate) fn inventory(status: &str, root: &Path, path: &Path) -> Inventory {
         found.left.get_or_insert_with(|| entry.to_string());
     }
     found
+}
+
+/// In a test, what is moved or deleted must be in a test's own folder: the scratch root, or the system's temporary
+/// folder (the older tests'). Anything else stops the test.
+#[cfg(test)]
+pub(crate) fn assert_test_folder(path: &Path) {
+    let temp = dunce::canonicalize(std::env::temp_dir()).unwrap_or_else(|_| std::env::temp_dir());
+    assert!(
+        super::scratch::in_scratch(path) || inside(&path.to_string_lossy(), &temp),
+        "a removal reached {} outside the test's folders",
+        path.display()
+    );
 }
 
 /// How many moved files a cleanup names: the others are counted.
@@ -490,6 +681,11 @@ pub(crate) fn move_keepers(
     keep: &[String],
 ) -> (Vec<String>, Option<String>) {
     let mut moved = Vec::new();
+    #[cfg(test)]
+    {
+        assert_test_folder(path);
+        assert_test_folder(folder);
+    }
     for entry in keep {
         let rel = entry.trim_end_matches('/');
         let (from, to) = (path.join(rel), folder.join(rel));
@@ -517,6 +713,11 @@ pub(crate) fn move_keepers(
 /// (at once: a process that holds a file in it refuses the rename, and the worktree stays as it was, never half
 /// deleted). Where it went, to delete once git's record of it is dropped (`forget`).
 pub(crate) fn take_away(dir: &Path, name: &str, path: &Path) -> Result<PathBuf, String> {
+    #[cfg(test)]
+    {
+        assert_test_folder(dir);
+        assert_test_folder(path);
+    }
     let trash = dir.join(TRASH_FOLDER);
     std::fs::create_dir_all(&trash).map_err(|err| format!("no {TRASH_FOLDER} folder: {err}"))?;
     let to = (1..)
@@ -550,6 +751,8 @@ pub(crate) fn forget(root: &Path, path: &Path) -> Result<(), String> {
 /// past Windows' 260 characters is reached all the same (std's long paths). What a process still holds stays in
 /// `.trash`, its work saved already: the clean-up of leftovers deletes it.
 pub(crate) fn delete_trash(trash: &[PathBuf]) {
+    #[cfg(test)]
+    trash.iter().for_each(|folder| assert_test_folder(folder));
     for (folder, deleted) in trash
         .iter()
         .zip(in_parallel(trash, |folder| std::fs::remove_dir_all(folder)))

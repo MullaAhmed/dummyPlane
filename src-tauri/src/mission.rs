@@ -20,10 +20,10 @@ use crate::worktrees::safe::{
     Inventory, KEPT_FOLDER, Listed, MOVED_NAMED, Moved, TRASH_FOLDER, claim, current_branch,
     delete_trash, env_file, first_line, forget, git, git_raw, in_parallel, inside, inventory,
     is_ancestor, kept_folder, listed_worktrees, live_name, locate, move_keepers, native,
-    on_no_branch, operation_under_way, same_folder, status_of, take_away, worktrees_folder,
+    operation_under_way, same_folder, status_of, take_away, worktrees_folder,
 };
 #[cfg(test)]
-use crate::worktrees::safe::{READ_WORKERS, disposable_path, status_entries};
+use crate::worktrees::safe::{READ_WORKERS, status_entries};
 #[cfg(test)]
 use std::sync::atomic::Ordering;
 
@@ -875,7 +875,8 @@ pub const CLEANUP_UNDER_WAY: &str =
 /// whether a merge or a rebase is under way there, and its status (`status_of`), or why it could not be read. A read
 /// touches only its own worktree: every one is read at once (`in_parallel`).
 struct WorktreeRead {
-    on_no_branch: bool,
+    /// What its removal would leave held by nothing (`commits::lost`), or why it could not be read.
+    lost: Result<crate::worktrees::commits::Lost, String>,
     under_way: bool,
     status: Result<String, String>,
 }
@@ -885,7 +886,7 @@ fn read_worktree(path: &Path) -> Option<WorktreeRead> {
         return None;
     }
     Some(WorktreeRead {
-        on_no_branch: on_no_branch(path).unwrap_or(true),
+        lost: crate::worktrees::commits::lost(path),
         under_way: operation_under_way(path),
         status: status_of(path),
     })
@@ -906,8 +907,15 @@ fn why_kept(
     if locked.iter().any(|folder| same_folder(folder, path)) {
         return Some("locked by git worktree lock".to_string());
     }
-    if read.on_no_branch {
-        return Some("commits on no branch".to_string());
+    match &read.lost {
+        Ok(lost) if lost.held > 0 => return Some("commits on no branch".to_string()),
+        Ok(_) => {}
+        Err(err) => {
+            return Some(format!(
+                "its commits could not be read: {}",
+                first_line(err)
+            ));
+        }
     }
     if read.under_way {
         return Some("a merge or a rebase is under way there".to_string());
@@ -931,6 +939,7 @@ struct Cleared {
 /// never an `.env*`; one it cannot save keeps it); (2) what nothing makes again of its ignored files, and its `.env*`,
 /// move to the kept folder beside the worktrees (`move_keepers`); (3) its status is read again: a change or a file to
 /// keep found then (a process at work there) keeps it; (4) only then it is taken away (`take_away`), to delete.
+#[allow(clippy::too_many_arguments)]
 fn clear_worktree(
     root: &Path,
     dir: &Path,
@@ -939,6 +948,7 @@ fn clear_worktree(
     read: &WorktreeRead,
     open: &[HeldOpen],
     locked: &[String],
+    links: &Result<Vec<crate::worktrees::links::Link>, String>,
 ) -> Cleared {
     let path = dir.join(name);
     let mut done = Cleared::default();
@@ -946,6 +956,21 @@ fn clear_worktree(
     if let Some(why) = why_kept(&path, read, open, locked) {
         kept(&mut done, why);
         return done;
+    }
+    match links {
+        Ok(links) => {
+            if let Some(link) = crate::worktrees::links::into(links, &path) {
+                kept(
+                    &mut done,
+                    format!("a link points into it: {}", link.at.display()),
+                );
+                return done;
+            }
+        }
+        Err(why) => {
+            kept(&mut done, why.clone());
+            return done;
+        }
     }
     let status = read.status.as_deref().unwrap_or_default();
     let found = inventory(status, root, &path);
@@ -989,6 +1014,40 @@ fn clear_worktree(
             return done;
         }
     }
+    // Read again at the last moment: commits only this worktree holds keep it; those only its reflog holds are kept
+    // under a ref of ours, and said.
+    match crate::worktrees::commits::lost(&path) {
+        Ok(lost) if lost.held > 0 => {
+            kept(&mut done, "commits on no branch".to_string());
+            return done;
+        }
+        Ok(lost) if !lost.loose.is_empty() => {
+            match crate::worktrees::commits::keep(root, name, &lost.loose) {
+                Ok(refs) => {
+                    let shown = format!("{} ({} commits)", refs.join(", "), lost.loose_count);
+                    done.saved = Some(match done.saved.take() {
+                        Some(before) => format!("{before}; {shown}"),
+                        None => shown,
+                    });
+                }
+                Err(err) => {
+                    kept(
+                        &mut done,
+                        format!("its loose commits could not be kept: {}", first_line(&err)),
+                    );
+                    return done;
+                }
+            }
+        }
+        Ok(_) => {}
+        Err(err) => {
+            kept(
+                &mut done,
+                format!("its commits could not be read: {}", first_line(&err)),
+            );
+            return done;
+        }
+    }
     match take_away(dir, name, &path) {
         Ok(trash) => {
             done.removed = true;
@@ -1017,8 +1076,12 @@ fn clear_worktrees(
                 .collect()
         })
         .unwrap_or_default();
+    // Read once for all of them: a link of another checkout into one keeps it.
+    let links = listed_worktrees(root)
+        .map(|listed| crate::worktrees::links::checkouts(&listed))
+        .and_then(|folders| crate::worktrees::links::links_of(&folders));
     let cleared = in_parallel(jobs, |(name, branch, read)| {
-        clear_worktree(root, dir, name, branch, read, open, &locked)
+        clear_worktree(root, dir, name, branch, read, open, &locked, &links)
     });
     let mut trash = Vec::new();
     for ((name, _, _), cleared) in jobs.iter().zip(cleared) {
@@ -2618,7 +2681,7 @@ mod tests {
                 &proj,
                 &["ls-tree", "-r", "--name-only", "dummyplane/auth-thor"]
             ),
-            ".gitignore\na.txt\ndraft.txt\nlogin.txt\nnew/idea.txt"
+            ".gitignore\na.txt\ndeep/package.json\ndraft.txt\nlogin.txt\nnew/idea.txt\npackage.json\npnpm-lock.yaml"
         );
     }
 
@@ -2997,12 +3060,17 @@ main"
             ]
         );
         let nowhere = Path::new("/nowhere/at/all");
+        // Nothing proves a folder that is not there: all of it is kept aside.
         let found = inventory(
             "!! node_modules/\0!! .swc/\0!! next-env.d.ts\0!! .next/\0",
             nowhere,
             nowhere,
         );
-        assert!(!found.wip && found.keep.is_empty(), "{found:?}");
+        assert!(!found.wip && found.built.is_empty(), "{found:?}");
+        assert_eq!(
+            found.keep,
+            ["node_modules/", ".swc/", "next-env.d.ts", ".next/"]
+        );
         let found = inventory(" M a.txt\0!! node_modules/\0", nowhere, nowhere);
         assert!(found.wip && found.left.as_deref() == Some("a.txt"));
         // An .env* is no change a commit takes; one staged is backed out of the index first.
@@ -3672,6 +3740,11 @@ main"
             "node_modules/\ntarget/\n.DS_Store\nThumbs.db\n*.pyc\n*.tsbuildinfo\n.eslintcache\n.env\nnotes.md\nkeep-*.txt\nbin/\n*.log\n",
             "ignore what is not source",
         );
+        // What proves a node_modules a package manager's: a package.json beside it, a lockfile above.
+        commit(&proj, "package.json", "{}\n", "package");
+        commit(&proj, "pnpm-lock.yaml", "lockfileVersion: 9\n", "lock");
+        std::fs::create_dir_all(proj.join("deep")).unwrap();
+        commit(&proj, "deep/package.json", "{}\n", "deep package");
         let mission = prepare(&proj, "auth").unwrap();
         let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
@@ -3686,41 +3759,23 @@ main"
     }
 
     #[test]
-    fn what_a_build_or_a_tool_makes_again_is_told_from_what_is_not() {
-        for gone in [
+    fn only_the_systems_litter_goes_by_its_name_alone() {
+        use crate::worktrees::safe::litter;
+        for gone in [".DS_Store", "docs/thumbs.db", "Desktop.ini"] {
+            assert!(litter(gone), "{gone}");
+        }
+        // A folder's name proves nothing: `proven_build` asks the folder itself.
+        for kept in [
             "node_modules/",
-            "a/b/c/node_modules/pkg/index.js",
-            "NODE_MODULES/",
             "web/Dist/app.js",
             "target/debug/app.exe",
-            ".venv/",
-            "src/__pycache__/",
-            ".next/cache/x",
-            ".DS_Store",
-            "docs/thumbs.db",
-            "Desktop.ini",
+            "build/photo.jpg",
+            ".env",
+            "notes.md",
             "src/x.pyc",
             "tsconfig.tsbuildinfo",
-            ".eslintcache",
-            "coverage/lcov.info",
-            "pkg/obj/Debug/x.dll",
         ] {
-            assert!(disposable_path(gone), "{gone}");
-        }
-        for kept in [
-            ".env",
-            ".env.local",
-            "notes.md",
-            "bin/",
-            "vendor/",
-            ".idea/",
-            ".vscode/settings.json",
-            "run.log",
-            "deep/dir/secrets.txt",
-            "nodemodules/",
-            "mytarget/",
-        ] {
-            assert!(!disposable_path(kept), "{kept}");
+            assert!(!litter(kept), "{kept}");
         }
     }
 
@@ -4413,6 +4468,10 @@ main"
             NEXT_IGNORES,
             "ignore what is not source",
         );
+        // What proves node_modules and .next: a package.json, a lockfile, Next's config.
+        commit(&proj, "package.json", "{}\n", "package");
+        commit(&proj, "pnpm-lock.yaml", "lockfileVersion: 9\n", "lock");
+        commit(&proj, "next.config.mjs", "export default {};\n", "next");
         let mission = prepare(&proj, "web").unwrap();
         let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let (m, h) = (Path::new(&mission.path), Path::new(&hulk.path));
@@ -4439,15 +4498,13 @@ main"
                 read(&kept, "src/app/.well-known/workflow/v1/config.json"),
                 "{}\n"
             );
-            // What the install and the build make again is not kept.
-            for gone in [
-                "next-env.d.ts",
-                ".swc",
-                ".next",
-                "node_modules",
-                "tsconfig.tsbuildinfo",
-            ] {
+            // What the install and the build are proven to make again is not kept.
+            for gone in [".next", "node_modules"] {
                 assert!(!kept.join(gone).exists(), "{worktree}: {gone}");
+            }
+            // What nothing proves is put aside, however likely a tool wrote it.
+            for aside in ["next-env.d.ts", ".swc", "tsconfig.tsbuildinfo"] {
+                assert!(kept.join(aside).exists(), "{worktree}: {aside}");
             }
         }
         // Hulk's commit is on no branch of the user's: its branch stays.
@@ -4774,10 +4831,8 @@ main"
         assert!(thor.kept.is_none() && thor.wip, "{thor:?}");
         assert!(thor.moves.contains(&".env".to_string()), "{thor:?}");
         assert!(thor.moves.contains(&".env.local".to_string()), "{thor:?}");
-        assert!(
-            thor.moves.contains(&"public/fonts/".to_string()),
-            "{thor:?}"
-        );
+        // Its Next.js folders, which nothing in this project proves, are put aside with them: more than the list names.
+        assert!(thor.move_count > thor.moves.len(), "{thor:?}");
         assert!(!worktree("alpha-hulk").wip && worktree("alpha-hulk").kept.is_none());
         let branch = |name: &str| {
             found

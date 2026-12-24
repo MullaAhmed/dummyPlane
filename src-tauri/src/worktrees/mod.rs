@@ -2,6 +2,12 @@
 //! click, and the project's setup commands. Nothing here removes anything by itself.
 
 pub mod commands;
+pub(crate) mod commits;
+#[cfg(test)]
+mod keeps_tests;
+pub(crate) mod links;
 pub mod offer;
 pub(crate) mod safe;
+#[cfg(test)]
+pub(crate) mod scratch;
 pub mod setup;

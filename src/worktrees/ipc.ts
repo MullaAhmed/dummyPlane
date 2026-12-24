@@ -15,6 +15,8 @@ export type Reason =
   | { kind: "unsaved"; files: string[]; count: number }
   | { kind: "notInMain"; commits: number }
   | { kind: "unreadable"; what: string }
+  | { kind: "lostCommits"; commits: number }
+  | { kind: "linkedFrom"; link: string }
   | { kind: "mainBranch" | "detached" | "locked" | "underWay" | "submodules" | "holdsWorktree" | "changed" };
 
 /** An ignored file or folder nothing rebuilds. */
@@ -43,6 +45,8 @@ export interface Offer {
   ignoredCount: number;
   /** The list is cut: say so. Those it leaves out are kept aside too. */
   ignoredCut: boolean;
+  /** Commits only its reflog holds that no kept commit has the change of: a removal keeps them under refs/dummyplane/kept/. */
+  keptCommits: number;
   /** Empty: the worktree may be removed. */
   reasons: Reason[];
 }
@@ -69,6 +73,8 @@ export interface Removal {
   /** Left as they are, each with why. */
   kept: Offer[];
   moved: { worktree: string; folder: string; files: string[]; count: number }[];
+  /** The refs that keep the commits only a removed worktree's reflog held, by worktree. */
+  keptRefs: [string, string[]][];
 }
 
 export interface ProjectFile {
