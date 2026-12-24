@@ -1,5 +1,6 @@
 use std::io::{self, Read};
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -19,6 +20,15 @@ pub fn hide_window(command: &mut Command) -> &mut Command {
 /// started, and the call fails with `TimedOut`. A CLI waiting on a network that never
 /// answers must not hold its caller forever.
 pub fn output_within(command: &mut Command, limit: Duration) -> io::Result<Output> {
+    output_unless(command, limit, &AtomicBool::new(false))
+}
+
+/// `output_within`, stopped the same way once `off` is set: the call then fails with `Interrupted`.
+pub fn output_unless(
+    command: &mut Command,
+    limit: Duration,
+    off: &AtomicBool,
+) -> io::Result<Output> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -31,6 +41,10 @@ pub fn output_within(command: &mut Command, limit: Duration) -> io::Result<Outpu
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break status;
+        }
+        if off.load(Ordering::SeqCst) {
+            kill_tree(&mut child);
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "called off"));
         }
         if Instant::now() >= deadline {
             kill_tree(&mut child);

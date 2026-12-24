@@ -65,7 +65,7 @@ describe("a chat's state from its row in the engine's list", () => {
   const up = { phase: "connected", generation: 1 } as const;
   const rowOf = (more: Partial<ChatRow>): ChatRow => ({ id: "t1", projectId: "p", title: "", status: "idle", activeRunId: null, pendingRequest: null, lastError: null, updatedAt: "", ...more });
 
-  it("works while its run does, waits while it asks, and is ready at rest or however its run ended", () => {
+  it("works while its run does, waits while it asks, is ready at rest, and failed when its last run failed", () => {
     for (const status of ["preparing", "queued", "starting", "running"]) {
       expect(rowAgentState(up, true, rowOf({ status }))).toEqual({ status: "running", activity: { activity: "working" } });
     }
@@ -73,9 +73,10 @@ describe("a chat's state from its row in the engine's list", () => {
       status: "running",
       activity: { activity: "waiting", message: "Wants to run a command" },
     });
-    for (const status of ["idle", "completed", "interrupted", "failed", "cancelled"]) {
+    for (const status of ["idle", "completed", "interrupted", "cancelled"]) {
       expect(rowAgentState(up, true, rowOf({ status }))).toEqual({ status: "running", activity: { activity: "idle" } });
     }
+    expect(rowAgentState(up, true, rowOf({ status: "failed", lastError: "Overloaded" }))).toEqual({ status: "running", activity: { activity: "idle", failed: "Overloaded" } });
   });
 
   it("is ready when the engine has no such chat yet, and says nothing before the list came", () => {

@@ -10,6 +10,7 @@ import { editQueued, moveQueued, removeQueued, resumeQueue, setChatModel, showSt
 import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
 import { discardUnsent, retryChat, sendAgain, sendDraft, stopChat } from "@/engine/chatSession";
 import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
+import { chatCommands } from "@/engine/commandList";
 import { rewindable, stepFailed, waitingOn } from "@/engine/chatView";
 import { turnsOf } from "@/engine/code/changes";
 import { chatPhase, emptyChat, pendingApprovals, queuedMessages, type ChatState } from "@/engine/reducer";
@@ -26,6 +27,7 @@ import { openBeside } from "./beside/besideStore";
 import { closeCards } from "./closeCards";
 import { chatMessages } from "./messages";
 import { answerRefusal, useRefusal } from "./refusal";
+import { forgetImageUrl } from "./sentImageUrl";
 import type { ChatActions, ChatShown, LiveWords, RequestOutcome, ShownApproval } from "./shown";
 import { turnLines } from "./turnLines";
 
@@ -116,8 +118,12 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       discard: (messageId) => discardUnsent(nodeId, messageId),
       attach: (files) => files.forEach((file) => attachFile(nodeId, file)),
       pasted: (text) => notePastedBlock(nodeId, text),
+      commands: () => chatCommands(nodeId),
       retryFile: (id) => retryFile(nodeId, id),
-      removeFile: (id) => removeFile(nodeId, id),
+      removeFile: (id) => {
+        forgetImageUrl(id);
+        removeFile(nodeId, id);
+      },
       stop: () => void stopChat(nodeId),
       setModel: (model) => void setChatModel(nodeId, model),
       goOnWithout: () => answerRefusal(nodeId, startWithout),

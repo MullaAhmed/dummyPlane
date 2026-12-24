@@ -113,6 +113,18 @@ describe("the agent's steps", () => {
     expect(lines()).toHaveLength(3);
   });
 
+  it("does not say Thinking while the agent waits for the person, unless it is a sub-agent that waits", async () => {
+    const live: FeedRow[] = [{ kind: "work", id: "work:thinking:1", run: 1, steps: [], live: true, files: 0, ms: null }];
+    const approval = { id: "a1", kind: "command", text: "npm test", cut: false, hidden: [] };
+    await body({ phase: "running", rows: live, approvals: [approval] });
+    expect(host.textContent).not.toContain("Thinking…");
+    const question = { requestId: "q1", threadId: "t", viaMessage: false, questions: [{ id: "a", header: "", question: "Which?", options: [] }] };
+    await act(async () => root!.render(<ChatBody shown={shownOf({ phase: "running", rows: live, questions: [question] })} actions={actionsOf()} />));
+    expect(host.textContent).not.toContain("Thinking…");
+    await act(async () => root!.render(<ChatBody shown={shownOf({ phase: "running", rows: live, approvals: [{ ...approval, from: "Scout" }] })} actions={actionsOf()} />));
+    expect(host.textContent).toContain("Thinking…");
+  });
+
   it("says Thinking for a live row with no step yet", async () => {
     await body({ rows: [work([], true)], phase: "running" });
     expect(find('[data-work="thinking"]')!.textContent).toBe("Thinking…");

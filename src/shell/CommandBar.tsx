@@ -5,6 +5,7 @@ import { useActiveTerminal } from "@/canvas/activeTerminal";
 import { useCanvas } from "@/canvas/canvasStore";
 import { isGroup } from "@/canvas/groups";
 import { AGENTS } from "@/agents/catalog";
+import { useBarStarts } from "@/agents/barStarts";
 import { CommandInput } from "@/agents/CommandInput";
 import { HINT_KEY, historyStore } from "@/agents/history";
 import { activeTarget, broadcastAgents, selectionChips, selectionTargets, targetAgents, type Target } from "@/agents/targets";
@@ -14,6 +15,9 @@ import { terminalOf, useNodes } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { useWorkspaces } from "@/store/workspaces";
 import { shellMessages } from "./messages";
+
+/** Loaded at the first line that starts an agent: the launch and the engine's side. */
+const startAgent = (text: string) => import("@/agents/newAgentWith").then(({ newAgentWith }) => newAgentWith(text));
 
 /** The bar under the chips: a command for the workspace's agents. */
 export function CommandBar() {
@@ -73,6 +77,8 @@ export function CommandBar() {
     [nodeIds, nodes, frames],
   );
   const groups = useMemo(() => frames.filter(isGroup), [frames]);
+  // Nobody to write to: a line starts an agent on it, where a chat is what starts (another CLI takes no first line).
+  const startsOne = useBarStarts() && agents.length === 0;
   // Without `@`: the selection, else, with nothing selected at all, the terminal the user last entered if it is still alive.
   const selected = useMemo(
     () => selectionTargets(selectedIds, frames, agents.map((a) => a.id)),
@@ -104,10 +110,11 @@ export function CommandBar() {
         agents={agents}
         groups={groups}
         fallback={fallback}
-        placeholder={tip ? t.tip : activeName ? t.placeholderTo(activeName) : t.placeholder}
+        onNobody={startsOne ? startAgent : undefined}
+        placeholder={startsOne ? t.placeholderStart : tip ? t.tip : activeName ? t.placeholderTo(activeName) : t.placeholder}
         // The name stays generic: the active terminal's chip can be removed or replaced, the name would then lie.
         label={t.placeholder}
-        emptyHint={t.emptyHint}
+        emptyHint={startsOne ? t.startHint : t.emptyHint}
         sendsTo={activeName}
         autoTargets={autoTargets}
         fromSelection={!nothingSelected}

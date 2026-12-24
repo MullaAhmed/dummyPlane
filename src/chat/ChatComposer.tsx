@@ -7,13 +7,19 @@ import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { MODEL_CHOICES, modelLabel } from "@/mission/router";
 import { HintedButton } from "@/shell/buttons";
+import { isPicture } from "@/engine/chatFiles";
+import { useCommandMenu } from "./CommandMenu";
 import { FileChips } from "./FileChips";
 import { chatMessages } from "./messages";
 import { ModeChoice } from "./ModeChoice";
+import { RefLayer, useRefs } from "./RefText";
 import type { ChatActions, ChatShown } from "./shown";
 
 /** The most the field grows to before it scrolls: a few lines, the conversation keeps the room. */
 const FIELD_MAX_PX = 160;
+
+/** How the field's words are laid out, shared with the chips behind them (`RefLayer`). */
+const FIELD_TEXT = "px-3 pt-2 pb-1 text-(length:--text-ui) leading-5";
 
 /** The field as tall as its words, up to its cap. */
 function fitField(field: HTMLTextAreaElement) {
@@ -25,7 +31,7 @@ function fitField(field: HTMLTextAreaElement) {
 }
 
 type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "mode" | "nextMode" | "threadMode"> &
-  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "stop" | "setModel" | "setMode" | "leave"> & {
+  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "commands" | "stop" | "setModel" | "setMode" | "leave"> & {
     /** Leave is asked for above: sending a message denies it, as the agent cannot wait for both. */
     denies: boolean;
     /** The engine can be reached: while it cannot, the words are kept and nothing is sent. */
@@ -50,8 +56,16 @@ export function ChatComposer(props: Props) {
   const waitsFor = "waitsFor" in sent ? f[sent.waitsFor] : null;
   const ready = (online || removed) && waitsFor === null && (draft.trim() !== "" || files.length > 0);
 
+  const commands = useCommandMenu(fieldRef, draft, setDraft, online ? props.commands : undefined);
+  const images = files.filter((file) => file.image).length;
+  const addRefs = useRefs(fieldRef, images, setDraft);
+  const attachHere = (added: readonly File[]) => {
+    addRefs(added.filter(isPicture).length);
+    attach(added);
+  };
+
   useNativeKeyDown(fieldRef, (event) => {
-    if (event.isComposing) return;
+    if (event.isComposing || commands.onKey(event)) return;
     if (event.key === "Escape") {
       fieldRef.current?.blur();
       leave?.();
@@ -84,27 +98,40 @@ export function ChatComposer(props: Props) {
 
   return (
     <div className="flex min-w-0 flex-col rounded-lg border border-dp-line-strong bg-dp-field has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-dp-accent/70">
-      <FileChips files={files} remove={removeFile} retry={retryFile} />
-      <textarea
-        ref={fieldRef}
-        data-chat-field=""
-        rows={1}
-        value={draft}
-        aria-label={t.label(name)}
-        placeholder={t.placeholder(name)}
-        spellCheck
-        onChange={(event) => setDraft(event.target.value)}
-        onPaste={(event) => {
-          // A picture or files: attached, and not the canvas's to paste. Words are pasted as everywhere, and a pasted
-          // block is noted as not typed (`@/agents/typedWords`).
-          const pasted = [...event.clipboardData.files];
-          if (pasted.length === 0) return onPasted(event.clipboardData.getData("text/plain"));
-          event.preventDefault();
-          event.stopPropagation();
-          attach(pasted);
+      {commands.menu}
+      <FileChips
+        files={files}
+        online={online}
+        remove={(id) => {
+          removeFile(id);
+          fieldRef.current?.focus();
         }}
-        className="min-h-9 w-full resize-none bg-transparent px-3 pt-2 pb-1 text-(length:--text-ui) leading-5 text-dp-text outline-none placeholder:text-dp-text-3"
+        retry={retryFile}
       />
+      <div className="relative flex min-w-0">
+        <RefLayer draft={draft} images={images} fieldRef={fieldRef} className={FIELD_TEXT} />
+        <textarea
+          ref={fieldRef}
+          data-chat-field=""
+          rows={1}
+          value={draft}
+          aria-label={t.label(name)}
+          placeholder={t.placeholder(name)}
+          spellCheck
+          {...commands.field}
+          onChange={(event) => setDraft(event.target.value)}
+          onPaste={(event) => {
+            // A picture or files: attached, and not the canvas's to paste. Words are pasted as everywhere, and a pasted
+            // block is noted as not typed (`@/agents/typedWords`).
+            const pasted = [...event.clipboardData.files];
+            if (pasted.length === 0) return onPasted(event.clipboardData.getData("text/plain"));
+            event.preventDefault();
+            event.stopPropagation();
+            attachHere(pasted);
+          }}
+          className={`relative min-h-9 w-full resize-none bg-transparent ${FIELD_TEXT} text-dp-text outline-none placeholder:text-dp-text-3`}
+        />
+      </div>
       {denies && ready && (
         <p role="status" className="px-3 pb-1 text-xs text-dp-wait">
           {t.denies}
@@ -118,7 +145,7 @@ export function ChatComposer(props: Props) {
           multiple
           hidden
           onChange={(event) => {
-            attach([...(event.target.files ?? [])]);
+            attachHere([...(event.target.files ?? [])]);
             // The same file picked again is news again.
             event.target.value = "";
           }}

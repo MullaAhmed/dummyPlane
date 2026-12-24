@@ -122,6 +122,11 @@ export const engineMessages = defineMessages({
     notKept: "It was still going up when the app closed: attach it again",
     refused: (status: number) => `The engine refused the file (${status})`,
   },
+  /** Skills, plugins or MCP servers changed in the Edit panel, that the chat's agent could not be given. */
+  choicesNotApplied: {
+    title: (name: string) => `The new choices of ${name} were not applied`,
+    next: "It goes on with the old ones. Try again in its Edit panel.",
+  },
   /** A start made no copy of the chats' database (`engine_copy_missed`): told once until a copy is made again. */
   noCopy: {
     title: "No copy of your chats was made",
@@ -145,7 +150,7 @@ export const engineMessages = defineMessages({
   /** The picker of "Open a conversation…" (`@/agents/ConversationPicker`). */
   picker: {
     title: "Open a conversation",
-    description: "A chat of the engine, or a conversation a terminal saved on this PC. It opens as a chat with its history.",
+    description: "Your chats and the conversations saved on this PC. One opens on the canvas with its history.",
     search: "Search by words",
     chats: "Chats",
     sessions: "Saved conversations",

@@ -85,6 +85,19 @@ describe("what was being written when the app ended", () => {
     expect(next.files.filesToSend("n1")).toEqual([plan]);
   });
 
+  it("keeps each picture at its place, so the words still name the right one", async () => {
+    const first = await start(storage);
+    const shot = { ...plan, id: "u9", name: "two.png", type: "image" as const };
+    first.files.giveBackFiles("n1", [shot]);
+    first.chat().setFiles("n1", [{ id: "local", name: "one.png", image: true, state: { status: "uploading", progress: 0.4 } }, ...first.chat().files.n1!]);
+    first.chat().setDraft("n1", "Not [Image 1] but [Image 2]");
+
+    const next = await start(storage);
+    expect(next.attached("n1")).toEqual(["one.png failed", "two.png ready"]);
+    next.files.removeFile("n1", next.chat().files.n1![0]!.id);
+    expect(next.field("n1")).toBe("Not but [Image 1]");
+  });
+
   it("gives a message that never arrived back to the field with its files, under the same ids", async () => {
     const first = await start(storage);
     first.chat().setSending("n1", { field: { text: "" }, sent: [onItsWay] });

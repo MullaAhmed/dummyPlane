@@ -76,7 +76,7 @@ describe("a file attached to a message", () => {
     expect(asked()).toEqual([["attachments.createUploadUrl", { type: "image", name: "shot.png", mimeType: "image/png", sizeBytes: 5 }]]);
     expect(mocks.uploads[0].url).toBe("http://127.0.0.1:4100/api/attachments/upload/t1");
     mocks.uploads[0].progress(0.5);
-    expect(files()).toEqual([{ id, name: "shot.png", state: { status: "uploading", progress: 0.5 } }]);
+    expect(files()).toEqual([{ id, name: "shot.png", image: true, state: { status: "uploading", progress: 0.5 } }]);
 
     // Not before it is up: nothing is sent, nothing is lost.
     chatStore.getState().setDraft("n1", "Look");
@@ -160,6 +160,31 @@ describe("a file attached to a message", () => {
     removeFile("n1", other);
     await vi.waitFor(() => expect(asked().at(-1)).toEqual(["attachments.delete", { attachmentId: "up-2" }]));
     expect(files()).toEqual([]);
+  });
+
+  it("goes in the order attached, whichever finished first: the words count the pictures so", async () => {
+    for (const name of ["red.png", "green.png", "blue.png"]) attachFile("n1", picture(name));
+    await vi.waitFor(() => expect(mocks.uploads).toHaveLength(3));
+    for (const upload of [...mocks.uploads].reverse()) {
+      upload.done();
+      await settle();
+    }
+    await vi.waitFor(() => expect(files().every((one) => one.state.status === "ready")).toBe(true));
+    chatStore.getState().setDraft("n1", "[Image 1] [Image 2] [Image 3]");
+    expect(await sendDraft("n1")).toBe(true);
+    const sent = JSON.stringify((call.mock.calls as unknown as [string, unknown][]).filter(([tag]) => tag.startsWith("orchestration.")));
+    const at = ["red.png", "green.png", "blue.png"].map((name) => sent.indexOf(name));
+    expect(at[0]).toBeGreaterThan(-1);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
+  it("takes its reference in the words with it, and those after it count one less", async () => {
+    const first = await uploaded();
+    await uploaded(new File(["x"], "notes.txt", { type: "text/plain" }));
+    await uploaded(picture("two.png"));
+    chatStore.getState().setDraft("n1", "Old [Image 1], new [Image 2], not [Image 3]");
+    removeFile("n1", first);
+    expect(chatStore.getState().drafts.n1).toBe("Old, new [Image 1], not [Image 3]");
   });
 
   it("is read from the engine's own messages too", () => {

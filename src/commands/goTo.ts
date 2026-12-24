@@ -6,6 +6,7 @@ import { messages } from "@/i18n";
 import { AGENTS } from "@/agents/catalog";
 import { ROLES } from "@/agents/roles";
 import { fleetLinks } from "@/agents/wires";
+import { workLine } from "@/agents/workLine";
 import type { Project } from "@/ipc/db";
 import type { Workspace } from "@/store/workspaces";
 import type { AgentId } from "@/ipc/pty";
@@ -30,6 +31,8 @@ export interface GoToItem {
   /** The item's workspace, only when it is not the one on screen. */
   elsewhere?: string;
   agent?: AgentId;
+  /** What an agent works on (`workLine`). */
+  work?: string;
   group?: { name: string; color: string };
   members?: number;
   links?: number;
@@ -82,15 +85,17 @@ export function goToItems(input: GoToInput): GoToItem[] {
       if (!payload) continue;
       const meta = AGENTS[payload.agent];
       const group = groupOf(frames, id);
+      const work = workLine(payload) || undefined;
       terminals.push({
         key: `terminal:${id}`,
         kind: "terminal",
         label: payload.name || meta.label,
-        keywords: [meta.label, ...(group ? [group.name] : []), workspace.name],
+        keywords: [meta.label, ...(work ? [work] : []), ...(group ? [group.name] : []), workspace.name],
         workspaceId: workspace.id,
         targetId: id,
         elsewhere,
         agent: payload.agent,
+        work,
         group: group ? { name: group.name, color: ROLES[group.group.role].color } : undefined,
       });
     }

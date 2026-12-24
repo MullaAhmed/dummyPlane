@@ -12,6 +12,8 @@ export const canvasMessages = defineMessages(
     loading: "Loading…",
     /** Over an empty canvas: the two ways to start an agent that exist (the ring of a right-click, the palette's functions). */
     empty: {
+      type: "Type a task below to start an agent",
+      typeOr: "Or right-click the canvas",
       rightClick: "Right-click to launch an agent",
       palette: (keys: string) => `Or ${keys}, then type “launch”`,
     },
@@ -326,6 +328,19 @@ export const canvasMessages = defineMessages(
       // Beside "Restart now": the running session still has the choices it started with.
       runningOldChoice: "Running with the old choices",
       restartNow: "Restart now",
+      // The same line for a chat: its agent takes the changes when it rests, and its conversation stays (canvas/ChatChoicesLine.tsx).
+      chatChoices: {
+        applies: "Changes apply by themselves once the chat rests. The conversation goes on.",
+        atWork: "Applies when it finishes. The conversation goes on.",
+        offline: "Applies once the chat is connected. The conversation goes on.",
+        soon: "Applies in a moment. The conversation goes on.",
+        applying: "Applying the new choices…",
+        restarting: "Restarting…",
+        done: "Applied. The conversation goes on.",
+        refused: "Not applied: the chat says what is missing",
+        failed: "Could not apply the new choices",
+        again: "Try again",
+      },
     },
   },
 );

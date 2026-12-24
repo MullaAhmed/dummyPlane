@@ -466,8 +466,8 @@ describe("a chat run by the engine (its agent is the engine's, it has no process
     chatStore.getState().update("flash", () => [at("running")].reduce(applyItem, emptyChat));
     try {
       expect(ids(ctx("flash"))).toContain("chat.stop");
-      expect(find("chat.restart").disabled?.(ctx("flash"))).toBe("it is at work: stop it first");
-      expect(find("chat.compact").disabled?.(ctx("flash"))).toBe("it is at work: stop it first");
+      expect(find("chat.restart").disabled?.(ctx("flash"))).toBe("It is at work: stop it first");
+      expect(find("chat.compact").disabled?.(ctx("flash"))).toBe("It is at work: stop it first");
       await find("chat.stop").run(ctx("flash"));
       expect(stopChat).toHaveBeenCalledWith("flash");
     } finally {

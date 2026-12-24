@@ -34,7 +34,7 @@ export const catalogMessages = defineMessages({
       notInGroup: "not in a group",
       restarting: "a restart is under way",
       /** A chat's agent at work: its Restart and /compact wait for it to rest, or for Stop. */
-      chatWorks: "it is at work: stop it first",
+      chatWorks: "It is at work: stop it first",
       noAgentLinked: "no agent linked",
       noneWorking: "no agent working",
       nonePaused: "no agent paused",

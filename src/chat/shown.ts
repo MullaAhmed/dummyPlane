@@ -1,6 +1,7 @@
 import type { Attachment } from "@/engine/attachments";
 import type { FeedRow } from "@/engine/feed";
 import type { ChatLink } from "@/engine/chatStore";
+import type { ChatCommand } from "@/engine/commandList";
 import type { ChatPhase, QueuedMessage } from "@/engine/reducer";
 import type { Question } from "@/engine/requests";
 import type { SecretAnswer, SecretRequest } from "@/engine/secretRequest";
@@ -92,6 +93,8 @@ export interface ChatActions {
   attach: (files: readonly File[]) => void;
   /** Words pasted into the field: a block of them is not the person's typing (`@/agents/typedWords`). */
   pasted: (text: string) => void;
+  /** The commands and skills a message may start with; absent where none are offered. Rejects when they cannot be read. */
+  commands?: () => Promise<readonly ChatCommand[]>;
   retryFile: (id: string) => void;
   removeFile: (id: string) => void;
   stop: () => void;

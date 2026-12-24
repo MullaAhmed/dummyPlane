@@ -31,8 +31,8 @@ export type UiRequest =
   | { kind: "arrangeMenu"; workspaceId: string; target: ArrangeTarget; at: Point }
   /** The chats the text selected in a terminal can go to (src/chat/terminal/AddToChatMenu.tsx), at `at`, a point of the window. */
   | { kind: "addToChat"; text: string; at: Point }
-  /** The picker of "Open a conversation…" (src/agents/ConversationPicker.tsx); `at`, a scene point, is where its chat opens. */
-  | { kind: "openConversation"; at?: Point; link?: true };
+  /** The picker of "Open a conversation…" (src/agents/ConversationPicker.tsx); `at`, a scene point, is where its chat opens; `words`, what it searches first. */
+  | { kind: "openConversation"; at?: Point; link?: true; words?: string };
 
 type RequestOf<K extends UiRequest["kind"]> = Extract<UiRequest, { kind: K }>;
 

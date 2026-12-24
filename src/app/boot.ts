@@ -12,6 +12,7 @@ import { onAgentSubagents } from "@/ipc/mcp";
 import { onPtyExit, ptyList } from "@/ipc/pty";
 import { installMcp } from "@/mcp/router";
 import { installOutsideLinks } from "@/links/outsideLinks";
+import { installChatTitles } from "@/agents/workLine";
 import { forgetPrompted, installQuickNoteSeed } from "@/mcp/quickNoteSeed";
 import { installSeenNotifications } from "@/notifications/seen";
 import { connectNotifications, loadNotifications } from "@/notifications/store";
@@ -137,6 +138,7 @@ export function boot(): Promise<void> {
     for (const { nodeId, why } of (await agentUnheardSnapshot()) ?? []) setUnheard(nodeId, why);
     // The user's first prompt to an agent: its quick note stands beside it at once.
     await installQuickNoteSeed();
+    installChatTitles();
     // And its words to one that it is the manager mark it so.
     await installManagerWords();
     await onAgentSubagents(({ nodeId, running }) => subagentsStore.getState().set(nodeId, running));

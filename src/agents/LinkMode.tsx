@@ -32,6 +32,7 @@ import { handOffWithheld } from "./missionTeam";
 import { linkFleet } from "@/fleet/fleets";
 import { clientRectOf, sceneOf } from "./placement";
 import type { Point } from "./terminals";
+import { workLine } from "./workLine";
 import { agentLinksOf, boardAt, boardLinksOf, fleetsOf, joiningWire, linkTargetAt, fleetAt, NO_LINKS, type Links } from "./wires";
 
 /** What the link mode can wire, as the list under its hint names it. */
@@ -137,11 +138,11 @@ function tellNotGrouped(toId: string, outcome: LinkOutcome | null) {
 /** Where the link mode started: an agent's foot, a Fleet's "+ Link", or a Kanban board's menu. */
 type Origin = "agent" | "fleet" | "board";
 
-/** A board has no name of its own: its cards and, synced, its repository tell two apart. */
+/** A board's title; one without says its cards and, synced, its repository, which tell two apart. */
 function boardName(id: string): string {
   const record = nodesStore.getState().nodes[id];
   if (record?.kind !== "kanban") return id;
-  return messages(agentsMessages).link.boardName(Object.keys(record.payload.cards).length, record.payload.github?.repo);
+  return record.payload.title?.trim() || messages(agentsMessages).link.boardName(Object.keys(record.payload.cards).length, record.payload.github?.repo);
 }
 
 function fleetName(id: string): string {
@@ -517,6 +518,7 @@ function TargetRow({ id, option, rich, active, onPoint, onPick }: { id: string; 
   const pill = useRowPill(option.id);
   const payload = terminalOf(nodesStore.getState().nodes[option.id]);
   const agent = rich && option.kind === "agent" && pill && payload ? { pill, Icon: AGENTS[payload.agent].Icon } : null;
+  const work = agent && payload ? workLine(payload) : "";
   return (
     // The fill and the ring snap: the arrows move them.
     <div
@@ -533,8 +535,9 @@ function TargetRow({ id, option, rich, active, onPoint, onPick }: { id: string; 
       )}
     >
       {agent && <StatusDot state={DOT_OF_TONE[agent.pill.tone]} />}
-      <span className={cn("min-w-0 truncate", agent ? "text-dp-text" : "flex-1")}>{option.name}</span>
+      <span className={cn("truncate", agent ? "text-dp-text" : "min-w-0 flex-1", agent && (work ? "max-w-[60%] shrink-0" : "min-w-0"))}>{option.name}</span>
       {agent && <agent.Icon aria-hidden className="size-3.5 shrink-0" />}
+      {work && <span className="min-w-0 truncate text-dp-text-3">{work}</span>}
       <span className={cn("ml-auto shrink-0 text-xs", agent && !option.linked ? cn("text-dp-text-2", wordInk(agent.pill.tone)) : "text-dp-text-3")}>
         {option.linked ? t.linked : (agent?.pill.label ?? t.kinds[option.kind])}
       </span>

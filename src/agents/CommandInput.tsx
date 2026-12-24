@@ -89,6 +89,11 @@ interface CommandInputProps {
    * left too (never a draft's), since selecting is saying who.
    */
   fromSelection?: boolean;
+  /**
+   * With no agent to reach at all, what a line does instead (it starts one): false when it did not, and the line comes
+   * back in the field.
+   */
+  onNobody?: (text: string) => Promise<boolean>;
 }
 
 /**
@@ -109,7 +114,7 @@ export function CommandInput(props: CommandInputProps) {
 }
 
 function CommandField(props: CommandInputProps & { deliver: RefObject<(text: string) => void> }) {
-  const { agents, groups, placeholder, label = placeholder, emptyHint, sendsTo, autoTargets = NO_TARGETS, fromSelection = false, deliver } = props;
+  const { agents, groups, placeholder, label = placeholder, emptyHint, sendsTo, autoTargets = NO_TARGETS, fromSelection = false, onNobody, deliver } = props;
   const t = useMessages(agentsMessages).command;
   const slashMark = useMessages(agentsMessages).slashMark;
   const aui = useAui();
@@ -151,7 +156,10 @@ function CommandField(props: CommandInputProps & { deliver: RefObject<(text: str
   // A recalled command keeps its list closed: ↑ goes on through the history.
   const shown = menuStart !== null && !(dismissed?.kind === menuKind && dismissed.at === menuStart) && browsing === null;
   const scope = { chips, options, agents, groups, fallback };
-  const { targets: allTargets, ids, unknown, canSend } = routeCommand(text, scope);
+  const { targets: allTargets, ids, unknown, canSend: reaches } = routeCommand(text, scope);
+  // A command (/compact) is for an agent that runs: it starts none.
+  const startsOne = onNobody !== undefined && agents.length === 0;
+  const canSend = reaches || (startsOne && text.trim() !== "" && !isSlashCommand(text.trim()));
   // The CLIs the command would go to: the list offers what they take, and marks what only some of them do.
   const addressed = useNodes((state) => ids.map((id) => terminalOf(state.nodes[id])?.agent ?? "").join(","));
   const addressedCommands = offeredFor(addressed.split(",").filter((agent) => agent !== "") as AgentId[]);
@@ -282,6 +290,17 @@ function CommandField(props: CommandInputProps & { deliver: RefObject<(text: str
 
   // The composer empties itself, then hands over what it sent: its targets stay as chips for the next one.
   deliver.current = (sent: string) => {
+    if (startsOne && canSend) {
+      typed("", 0);
+      const line = sent.trim();
+      // The images' paths go before the words, as a chat gets them from the bar.
+      const whole = attachments.images.length === 0 ? Promise.resolve(line) : attachments.take().then((images) => [...images, line].join(" "));
+      void whole.then(onNobody).then((started) => {
+        if (started) historyStore.getState().add(sent);
+        else aui.composer.setText(sent);
+      });
+      return;
+    }
     const route = routeCommand(sent, scope);
     if (!route.canSend) {
       aui.composer.setText(sent);
