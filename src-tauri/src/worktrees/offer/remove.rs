@@ -11,7 +11,13 @@ use crate::worktrees::safe::{
 /// Takes one offered worktree away: what nothing makes again moved aside, its files read once more (a process at work
 /// there may have written since), then its folder renamed out whole, to be deleted. Its branch stays. When it cannot go,
 /// what was moved is put back: it stays as it was.
-fn take(root: &Path, dir: &Path, offer: &Offer, moved: &mut Vec<Moved>) -> Result<PathBuf, Reason> {
+fn take(
+    root: &Path,
+    dir: &Path,
+    offer: &Offer,
+    moved: &mut Vec<Moved>,
+    refs: &mut Vec<(String, Vec<String>)>,
+) -> Result<PathBuf, Reason> {
     let path = native(&offer.path);
     let unreadable = |what: String| Reason::Unreadable { what };
     let unread = |err: String| unreadable(safe::first_line(&err));
@@ -31,6 +37,16 @@ fn take(root: &Path, dir: &Path, offer: &Offer, moved: &mut Vec<Moved>) -> Resul
             }
             if git(&path, &["rev-parse", "--verify", "HEAD"]).ok() != offer.head {
                 return Err(Reason::Changed);
+            }
+            // Read again at the last moment: what only this worktree holds is kept under a ref of ours, or keeps it.
+            let lost = crate::worktrees::commits::lost(&path).map_err(unread)?;
+            if lost.held > 0 {
+                return Err(Reason::LostCommits { commits: lost.held });
+            }
+            if !lost.loose.is_empty() {
+                let made = crate::worktrees::commits::keep(root, &offer.name, &lost.loose)
+                    .map_err(unread)?;
+                refs.push((offer.name.clone(), made));
             }
             take_away(dir, &offer.name, &path).map_err(unreadable)
         });
@@ -117,7 +133,7 @@ pub fn remove(
             offer.reasons.push(Reason::Changed);
         }
         if offer.reasons.is_empty() {
-            match take(&root, &dir, &offer, &mut done.moved) {
+            match take(&root, &dir, &offer, &mut done.moved, &mut done.kept_refs) {
                 Ok(folder) => {
                     trash.push(folder);
                     done.removed.push(offer.name);

@@ -12,7 +12,7 @@ import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { endAgents, isChat } from "./chats";
 import { workspacesStore } from "@/store/workspaces";
-import { reasonsOf, removedCounts } from "./cleanedCounts";
+import { keptLines, reasonsOf, removedCounts } from "./cleanedCounts";
 import { CLEANUP_WAIT_MS } from "./cleanup";
 import { notify } from "./events";
 import { missionFolder } from "./folder";
@@ -309,8 +309,7 @@ function showLeftovers(fleetId: string, done: Cleanup) {
   const moved = done.moved ?? [];
   const { worktrees, branches } = removedCounts(done.removed);
   const left = [
-    saved.length > 0 ? m.cleanedSaved(saved.length) : "",
-    moved.length > 0 ? m.cleanedMoved(moved.length) : "",
+    ...keptLines(saved, moved, m),
     done.kept.length > 0 ? m.cleanedKept(done.kept.length, reasonsOf(done.kept)) : "",
   ].filter(Boolean);
   // As the mission's clean-up says it (`./cleanup.ts`).

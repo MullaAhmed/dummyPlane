@@ -83,6 +83,14 @@ pub enum Reason {
     UnderWay,
     Submodules,
     HoldsWorktree,
+    /// Commits only its HEAD, `refs/worktree/*` or `refs/bisect/*` hold: work no branch has.
+    LostCommits {
+        commits: usize,
+    },
+    /// A link of another checkout of the project points into it.
+    LinkedFrom {
+        link: String,
+    },
     Unreadable {
         what: String,
     },
@@ -113,6 +121,10 @@ pub struct Offer {
     pub ignored_count: usize,
     /// The list above is cut: there are more than it names.
     pub ignored_cut: bool,
+    /// Commits only its reflog or `ORIG_HEAD` hold that no kept commit has the change of: a removal keeps them under
+    /// `refs/dummyplane/kept/` (`commits::keep`).
+    #[serde(default)]
+    pub kept_commits: usize,
     #[serde(skip_deserializing)]
     pub reasons: Vec<Reason>,
 }
@@ -133,6 +145,9 @@ pub struct Removal {
     pub removed: Vec<String>,
     pub kept: Vec<Offer>,
     pub moved: Vec<Moved>,
+    /// The refs that keep commits only a removed worktree's reflog held (`commits::keep`), by worktree.
+    #[serde(default)]
+    pub kept_refs: Vec<(String, Vec<String>)>,
 }
 
 /// The local branch the project merges into: `base` when the person picked one, else the remote's default one, else
@@ -205,6 +220,8 @@ struct Question<'a> {
     holders: Vec<Holder>,
     known: &'a Known,
     saved: &'a Saved,
+    /// The links of the project's checkouts, or why they could not be read.
+    links: super::links::Links,
 }
 
 /// Every reason against the worktree `listed`, not the first alone.
@@ -280,6 +297,23 @@ fn judge(question: &Question, listed: &Listed) -> Offer {
         Ok(false) => {}
         Err(err) => reasons.push(unreadable(safe::first_line(&err))),
     }
+    let mut kept_commits = 0;
+    match super::commits::lost(&path) {
+        Ok(lost) => {
+            if lost.held > 0 {
+                reasons.push(Reason::LostCommits { commits: lost.held });
+            }
+            kept_commits = lost.loose_count;
+        }
+        Err(err) => reasons.push(unreadable(safe::first_line(&err))),
+    }
+    match super::links::into(&question.links, &path) {
+        Ok(Some(link)) => reasons.push(Reason::LinkedFrom {
+            link: link.at.to_string_lossy().into_owned(),
+        }),
+        Ok(None) => {}
+        Err(what) => reasons.push(unreadable(what)),
+    }
     let holds_another = question
         .listed
         .iter()
@@ -326,6 +360,7 @@ fn judge(question: &Question, listed: &Listed) -> Offer {
     if question.known.launching {
         reasons.push(unreadable("a mission is being launched".to_string()));
     }
+    offer.kept_commits = kept_commits;
     offer
 }
 
@@ -346,6 +381,7 @@ pub fn offers(
         holders: holders::holders(known, saved),
         known,
         saved,
+        links: super::links::links_of(&super::links::checkouts(&listed)),
     };
     let ours: Vec<&Listed> = listed
         .iter()

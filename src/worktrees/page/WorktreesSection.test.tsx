@@ -35,6 +35,7 @@ const offer = (name: string, reasons: Reason[] = [], more: Partial<Offer> = {}):
   ignored: [],
   ignoredCount: 0,
   ignoredCut: false,
+  keptCommits: 0,
   reasons,
   ...more,
 });
@@ -127,7 +128,7 @@ describe("the worktrees' list", () => {
 
 describe("removing worktrees", () => {
   const SAFE = offer("safe", [], { ignored: [ENV, { ...ENV, path: ".env.test", copy: true }], ignoredCount: 9, ignoredCut: true });
-  const removal = (more: Partial<Removal> = {}): Removal => ({ removed: ["safe"], kept: [], moved: [], ...more });
+  const removal = (more: Partial<Removal> = {}): Removal => ({ removed: ["safe"], kept: [], moved: [], keptRefs: [], ...more });
   const dialog = () => query("[data-remove-worktrees]")!;
   async function ask() {
     await open(list(offer("merged"), SAFE));
@@ -241,4 +242,26 @@ it("has words for every reason the app may give", () => {
 
 it("says a size as a person reads it", () => {
   expect([0, 412, 18_400, 5 * 1024 ** 2, 4.7 * GB, 154 * GB].map(diskSize)).toEqual(["0 B", "412 B", "18 KB", "5 MB", "4.7 GB", "154 GB"]);
+});
+
+describe("what a removal keeps", () => {
+  it("says which commits only a worktree's history held were kept, and under which ref", async () => {
+    await open(list(offer("safe")));
+    await pick("safe");
+    app.remove.mockResolvedValue({ removed: ["safe"], kept: [], moved: [], keptRefs: [["safe", ["refs/dummyplane/kept/safe/0123456789ab"]]] });
+    await click(button("Remove 1 worktree…"));
+    await click(button("Remove 1 worktree", document.querySelector("[role=dialog]")!));
+    expect(query('[data-removal="ended"]')!.textContent).toContain("A commit only safe's history held, kept under refs/dummyplane/kept/safe/0123456789ab");
+    expect(query('[data-removal="ended"]')!.textContent).toContain("git branch rescued-safe-0123456789ab refs/dummyplane/kept/safe/0123456789ab");
+  });
+
+  it("says before the click that commits only a worktree's history holds will be kept", async () => {
+    await open(list({ ...offer("safe"), keptCommits: 2 }));
+    expect(document.body.textContent).toContain("2 commits only its history holds, kept under refs/dummyplane/kept");
+  });
+
+  it("names a commit no branch has, and a link into the worktree, as reasons to keep it", () => {
+    expect(reasonWords({ kind: "lostCommits", commits: 2 }, "main")).toBe("2 commits that no branch or tag has");
+    expect(reasonWords({ kind: "linkedFrom", link: "C:\\api\\node_modules\\x" }, "main")).toBe("A link points into it from C:/api/node_modules/x");
+  });
 });
