@@ -134,7 +134,7 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
       <section data-chat-view="" data-chat-client="" data-page-shown={src && pageShown ? "" : undefined} className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         <UnlessDamaged>
           <SidebarKey />
-          <SideBar nodeId={around} side={side} />
+          <SideBar nodeId={around} side={side} agent />
           {src ? (
             <iframe ref={iframe} title="Chat" src={src} className={`min-h-0 w-full flex-1 border-0 ${dragging ? "pointer-events-none" : ""}`} allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" onLoad={() => setPageShown(true)} />
           ) : (

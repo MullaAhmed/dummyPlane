@@ -144,8 +144,8 @@ stops with what to run. Built and proven live
 (scratch engine, stand-in model): the client framed through the proxy, signed in with the proxy's scoped session; a
 launch from its composer gated onto a `dp-*` kit with a Claude model; refusals shown in its own error banner; dummyPlane's
 name, mark and icons (brand scan green); the bridge both ways (a card's thread opened, the thread on screen followed, the
-app's colours laid over, Show on canvas); a slot in each thread with the agent's name, state, board card and
-report, memory and what it waits on; a rename in its sidebar renames the card; a card's canvas group is its thread's
+app's colours laid over, Show on canvas); a slot in a thread that waits on the person or is
+read only, saying so; a rename in its sidebar renames the card; a card's canvas group is its thread's
 group (`src/chat/chatGroups.ts`, ids `dp-<frame>`); a plain terminal agent's imported thread (`import:*:<session>`) is
 read only (`src/engine/terminalImports.ts`), and so is a chat in terminal view (`src/engine/chatAside.ts`): the gate
 refuses what either writes, the slot says so.
@@ -168,7 +168,7 @@ waiting. The older settled threads' "N more" counts only those with a card. Sear
 Closed where T3 names the PC (`CommandPaletteThreadItems.tsx` patch), and opening it brings its card back.
 
 What the canvas shows around an agent (its quick notes, its steps, the boards wired to it) stands in dummyPlane's own
-frame round the page, not in it: a bar over the page says where the work stands and opens a panel beside it
+frame round the page, not in it: a bar over the page says who the agent is and where its work stands, and opens a panel beside it
 (`src/chat/side`, the same over the own view). Both go by the thread on the page's screen (`route` over the bridge,
 `pageThreadStore`) and read the canvas's own records, so nothing of it crosses the bridge.
 
