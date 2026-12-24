@@ -23,6 +23,8 @@ export interface ChatMessage {
   pending?: true;
   /** It did not reach the engine, and waits here to be sent again or dropped. Still `pending` too: the engine has no such message. */
   unsent?: true;
+  /** Sent while the engine starts: it goes once the chat can talk. Still `pending` too. */
+  waits?: true;
   /** The files that went with it. */
   files?: readonly SentFile[];
   /** Files an imported message only names, with the line that does (`./together/attached.ts`). */
@@ -615,9 +617,14 @@ export function withSendFailed(state: ChatState, id: string): ChatState {
   return { ...state, entries: state.entries.filter((entry) => entry.id !== id) };
 }
 
+/** A message sent while the engine starts (`withSent`) waits for it. */
+export function withWaiting(state: ChatState, id: string): ChatState {
+  return { ...state, entries: state.entries.map((entry) => (entry.id === id && entry.kind === "message" ? { ...entry, waits: true as const } : entry)) };
+}
+
 /** A send that did not reach the engine, whose message stays in view: something else is being written in the field. */
 export function withUnsent(state: ChatState, id: string): ChatState {
-  return { ...state, entries: state.entries.map((entry) => (entry.id === id && entry.kind === "message" ? { ...entry, unsent: true as const } : entry)) };
+  return { ...state, entries: state.entries.map((entry) => (entry.id === id && entry.kind === "message" ? { ...entry, waits: undefined, unsent: true as const } : entry)) };
 }
 
 /** The engine holds this message: it echoed it, or a snapshot has it. */

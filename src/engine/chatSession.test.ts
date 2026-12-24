@@ -31,6 +31,7 @@ vi.mock("@/ipc/engine", () => ({
   engineHoldChat: mocks.engineHoldChat,
 }));
 vi.mock("./workplace", () => ({ workplaceOf: mocks.workplaceOf }));
+vi.mock("./upload", () => ({ uploadBytes: vi.fn(() => Promise.resolve()) }));
 vi.mock("./engine", () => ({ ensureKit: mocks.ensureKit, forgetKit: mocks.forgetKit, ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, chatKit: mocks.chatKit, turnKit: mocks.turnKit, standIn: mocks.standIn, modelSelection: (model: string, instanceId = "claudeAgent") => ({ instanceId, model }) }));
 
 /** The session and the store it writes to: both fresh for each test, as the session keeps its chats in module state. */
@@ -1471,5 +1472,197 @@ describe("the chat as an agent of the app", () => {
     await vi.waitFor(() => expect(activityOf("n1")).toMatchObject({ activity: "idle" }));
     expect(activityOf("n2")).toBeUndefined();
     expect(status("n2")).toBeUndefined();
+  });
+});
+
+describe("a message written while the engine starts", () => {
+  /** A chat whose engine is held back: `start` lets it come. */
+  function starting(payload: TerminalPayload = PAYLOAD) {
+    const engine = deferred<FakeConnection>();
+    mocks.ensureEngine.mockReturnValue(engine.promise);
+    session.openChat("n1", payload);
+    expect(link()).toEqual({ state: "connecting" });
+    const connection = new FakeConnection();
+    return {
+      connection,
+      fail: (error: Error) => engine.reject(error),
+      /** The engine came; it has no such thread, or it has it (`known`). */
+      start: async (known = false) => {
+        engine.resolve(connection);
+        await vi.waitFor(() => expect(connection.streams).toHaveLength(1));
+        if (known) connection.streams[0].emit(SNAPSHOT);
+        else connection.streams[0].fail(NO_SUCH_THREAD);
+      },
+    };
+  }
+  const write = (text: string) => {
+    store.chatStore.getState().setDraft("n1", text);
+    return session.sendDraft("n1");
+  };
+  const field = () => store.chatStore.getState().drafts.n1 ?? "";
+  const states = () => store.sendingOf("n1").sent.map((message) => message.state);
+  const waits = () => chat().entries.filter((entry): entry is ChatMessage => entry.kind === "message" && entry.waits === true).map((entry) => entry.text);
+
+  it("waits in the conversation, its field empty, and launches the thread once the chat can talk: once, with its kit", async () => {
+    const { connection, start } = starting();
+    expect(await write("Fix the login")).toBe(true);
+    expect(field()).toBe("");
+    expect(waits()).toEqual(["Fix the login"]);
+    expect(states()).toEqual(["waiting"]);
+    await flush();
+    expect(connection.calls).toEqual([]);
+
+    await start();
+    await vi.waitFor(() => expect(connection.launches()).toHaveLength(1));
+    expect(connection.launches()[0]).toMatchObject({ threadId: "t1", initialMessage: { text: "Fix the login" } });
+    expect(mocks.chatKit).toHaveBeenCalledTimes(1);
+    // The person's own message: what waits for their yes is asked before it (`asks`).
+    expect(mocks.chatKit.mock.calls[0]!.at(-1)).toBe(true);
+    await vi.waitFor(() => expect(states()).toEqual([]));
+    expect(waits()).toEqual([]);
+    expect(userTexts()).toEqual(["Fix the login"]);
+    // The chat's stream is taken up again after a launch: nothing goes twice.
+    connection.streams.at(-1)!.emit(SNAPSHOT);
+    await flush();
+    expect(connection.launches()).toHaveLength(1);
+    expect(connection.dispatches("message.dispatch")).toHaveLength(0);
+  });
+
+  it("goes in the order written, one sent just as they go behind them", async () => {
+    const { connection, start } = starting();
+    await write("one");
+    await write("two");
+    const launch = deferred<unknown>();
+    connection.respond = (tag) => (tag === "orchestration.launchThread" ? launch.promise : Promise.resolve(undefined));
+    await start();
+    await vi.waitFor(() => expect(connection.launches()).toHaveLength(1));
+    expect(await write("three")).toBe(true);
+    launch.resolve(undefined);
+    await vi.waitFor(() => expect(connection.dispatches("message.dispatch")).toHaveLength(2));
+    expect(connection.launches()[0]).toMatchObject({ initialMessage: { text: "one" } });
+    expect(connection.dispatches("message.dispatch").map((sent) => sent.text)).toEqual(["two", "three"]);
+  });
+
+  it("is kept through a start that fails, and goes once when the person tries again", async () => {
+    const { fail } = starting();
+    await write("Fix the login");
+    fail(new Error("engine-version: 0.1.15"));
+    await vi.waitFor(() => expect(link()?.state).toBe("error"));
+    expect(waits()).toEqual(["Fix the login"]);
+    // What is written now stays in the field: nothing is sent to an engine that did not start.
+    expect(await write("and the logout")).toBe(false);
+    expect(field()).toBe("and the logout");
+
+    const connection = new FakeConnection();
+    mocks.ensureEngine.mockResolvedValue(connection);
+    session.retryChat("n1", PAYLOAD);
+    await vi.waitFor(() => expect(connection.streams).toHaveLength(1));
+    connection.streams[0].fail(NO_SUCH_THREAD);
+    await vi.waitFor(() => expect(connection.launches()).toHaveLength(1));
+    await flush();
+    expect(connection.launches()).toHaveLength(1);
+    expect(field()).toBe("and the logout");
+  });
+
+  it("takes its pictures along: up first, then the message with the engine's ids", async () => {
+    const files = await import("./chatFiles");
+    const { connection, start } = starting();
+    Object.assign(connection, { url: "http://engine" });
+    connection.respond = (tag) => Promise.resolve(tag === "attachments.createUploadUrl" ? { attachmentId: "up-1", relativeUrl: "/up" } : undefined);
+    files.attachFile("n1", new File(["x"], "screen.png", { type: "image/png" }));
+    expect(await write("Look")).toBe(true);
+    expect(store.chatStore.getState().files.n1).toBeUndefined();
+    await start();
+    await vi.waitFor(() => expect(connection.launches()).toHaveLength(1));
+    expect(connection.launches()[0]!.initialMessage).toMatchObject({ text: "Look", attachments: [{ type: "image", id: "up-1", name: "screen.png" }] });
+    expect(JSON.stringify(connection.launches()[0])).not.toContain("here");
+    expect(connection.calls.filter(({ tag }) => tag === "attachments.createUploadUrl")).toHaveLength(1);
+  });
+
+  it("comes back to the field, those behind it held as not sent, when its kit is refused", async () => {
+    const { connection, start } = starting();
+    await write("one");
+    await write("two");
+    mocks.chatKit.mockRejectedValue(new Error("the kit cannot be written"));
+    await start();
+    await vi.waitFor(() => expect(field()).toBe("one"));
+    expect(states()).toEqual(["failed"]);
+    expect(chat().entries.filter((entry) => entry.kind === "message" && entry.unsent)).toHaveLength(1);
+    expect(connection.launches()).toHaveLength(0);
+    expect(chat().errors.join()).toContain("the kit cannot be written");
+  });
+
+  it("goes nowhere once its card is closed: its words are kept for an Undo, not sent", async () => {
+    const { connection, start } = starting();
+    await write("Fix the login");
+    session.closeChat("n1");
+    expect(field()).toBe("Fix the login");
+    expect(states()).toEqual([]);
+    session.openChat("n1", PAYLOAD);
+    await start();
+    await vi.waitFor(() => expect(link()).toEqual({ state: "ready" }));
+    await flush();
+    expect(connection.launches()).toHaveLength(0);
+    expect(field()).toBe("Fix the login");
+  });
+
+  it("is dropped by its own Remove before it goes", async () => {
+    const { connection, start } = starting();
+    await write("Never mind");
+    session.discardUnsent("n1", store.sendingOf("n1").sent[0]!.messageId);
+    expect(userTexts()).toEqual([]);
+    await start();
+    await vi.waitFor(() => expect(link()).toEqual({ state: "ready" }));
+    await flush();
+    expect(connection.launches()).toHaveLength(0);
+  });
+
+  it("keeps a stricter mode picked before the thread is read, and gives it to the thread before the message", async () => {
+    const { nodesStore } = await import("@/store/nodes");
+    const picker = await import("./chatModePicker");
+    // Kept as "edits"; what an unread chat is taken for is "asks", the very mode picked.
+    const payload = { ...PAYLOAD, engine: { ...PAYLOAD.engine, launched: true, mode: "edits" } } as TerminalPayload;
+    nodesStore.setState({ nodes: { n1: { workspaceId: "w1", kind: "terminal", payload } } } as never);
+    mocks.engineHoldChat.mockResolvedValue(undefined);
+    const stop = picker.installModeWatcher();
+    const { connection } = starting(payload);
+    await picker.setChatMode("n1", "asks");
+    expect(mocks.engineHoldChat).toHaveBeenLastCalledWith("t1", "asks");
+    await write("Go on");
+    mocks.ensureEngine.mockResolvedValue(connection);
+    const thread = { kind: "snapshot", snapshotSequence: 1, projection: { thread: { id: "t1", runtimeMode: "auto-accept-edits", interactionMode: "default" } } };
+    session.retryChat("n1", payload);
+    (await import("./link")).engineLink.release();
+    (await import("./link")).engineLink.want();
+    await vi.waitFor(() => expect(connection.streams.length).toBeGreaterThan(0));
+    connection.streams[0].emit(thread);
+    // The mode is changed on a fresh reading of the thread.
+    await vi.waitFor(() => expect(connection.streams.length).toBeGreaterThan(1));
+    connection.streams.slice(1).forEach((stream) => stream.emit(thread));
+    await vi.waitFor(() => expect(connection.dispatches("message.dispatch")).toHaveLength(1));
+    const order = connection.dispatches().map((sent) => sent.type);
+    expect(order.indexOf("thread.runtime-mode.set")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("thread.runtime-mode.set")).toBeLessThan(order.indexOf("message.dispatch"));
+    stop();
+    nodesStore.setState({ nodes: {} });
+  });
+
+  it("goes to a thread the engine has as any message, after the model picked meanwhile", async () => {
+    const { nodesStore } = await import("@/store/nodes");
+    const { setChatModel } = await import("./chatCommands");
+    const payload = { ...PAYLOAD, engine: { ...PAYLOAD.engine, launched: true, instance: "claudeAgent" } } as TerminalPayload;
+    nodesStore.setState({ nodes: { n1: { workspaceId: "w1", kind: "terminal", payload } } } as never);
+    mocks.chatKit.mockResolvedValue("dp-1");
+    const { connection, start } = starting(payload);
+    await setChatModel("n1", "claude-opus-5-6");
+    await write("Go on");
+    await start(true);
+    await vi.waitFor(() => expect(connection.dispatches("message.dispatch")).toHaveLength(1));
+    const order = connection.dispatches().map((sent) => sent.type);
+    expect(order.indexOf("thread.model-selection.set")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("thread.model-selection.set")).toBeLessThan(order.indexOf("message.dispatch"));
+    expect(connection.dispatches("thread.model-selection.set")[0]).toMatchObject({ modelSelection: { model: "claude-opus-5-6" } });
+    expect(connection.launches()).toHaveLength(0);
+    nodesStore.setState({ nodes: {} });
   });
 });

@@ -143,3 +143,24 @@ describe("what was being written when the app ended", () => {
     expect(broken.field("n1")).toBe("still typed");
   });
 });
+
+describe("a message that waited for the engine when the app ended", () => {
+  const waited: SentMessage = { messageId: "m1", commandId: "c1", text: "Do the thing", files: [{ ...plan, id: "local-1", here: true }], state: "waiting" };
+
+  it("is back in the field, not sent by itself, its file said not to be kept", async () => {
+    const first = await start(storage);
+    first.chat().setSending("n1", { field: { text: "" }, sent: [waited] });
+    const next = await start(storage);
+    expect(next.field("n1")).toBe("Do the thing");
+    expect(next.chat().outbox.n1?.sent ?? []).toEqual([]);
+    expect(next.attached("n1")).toEqual(["plan.md failed"]);
+  });
+
+  it("stays in the chat as not sent when something else was being written", async () => {
+    const first = await start(storage);
+    first.chat().setSending("n1", { field: { text: "half a sentence" }, sent: [{ ...waited, files: undefined }] });
+    const next = await start(storage);
+    expect(next.field("n1")).toBe("half a sentence");
+    expect(next.unsent("n1")).toEqual(["m1"]);
+  });
+});

@@ -175,11 +175,11 @@ describe("a terminal node that is a chat", () => {
 });
 
 describe("before the chat can talk", () => {
-  it("says the engine is starting while it connects, and has no field to write in", async () => {
+  it("says the engine is starting while it connects, its field there already", async () => {
     await mountChat({ link: { state: "connecting" } });
     expect(host!.textContent).toContain("Starting the engine…");
     expect(standing()).toContain("Starting");
-    expect(field()).toBeNull();
+    expect(field()).not.toBeNull();
   });
 
   it("starts out connecting, a chat the store has no link for yet", async () => {
@@ -464,10 +464,10 @@ describe("writing to the chat", () => {
     expect(session.sendChat).not.toHaveBeenCalled();
   });
 
-  it("sends nothing while the engine is not there", async () => {
-    // No field is drawn then, so nothing can be written: the draft a node kept off screen stays unsent.
-    await mountChat({ link: { state: "connecting" }, draft: "kept" });
-    expect(field()).toBeNull();
+  it("sends nothing while the engine cannot be reached: the words stay in the field", async () => {
+    await mountChat({ link: { state: "error", message: "The engine did not answer in time" }, draft: "kept" });
+    expect(field().value).toBe("kept");
+    expect(host!.querySelector<HTMLButtonElement>('button[aria-label="Send (Enter)"]')!.disabled).toBe(true);
     expect(session.sendChat).not.toHaveBeenCalled();
   });
 

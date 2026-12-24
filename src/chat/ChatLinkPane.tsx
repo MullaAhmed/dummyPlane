@@ -16,6 +16,9 @@ import type { ChatShown } from "./shown";
  */
 export const talks = (link: ChatShown["link"]): boolean => link.state === "ready" || link.state === "reconnecting" || link.state === "removed";
 
+/** The engine is on its way: what is written and sent waits for it, and goes once it is there. */
+export const starts = (link: ChatShown["link"]): boolean => link.state === "connecting" || link.state === "getting";
+
 /** Before the chat can talk: the engine on its way to this PC, being checked, starting, missing, or out of reach; or the chat deleted. */
 export function ChatLinkPane(props: { link: ChatShown["link"]; retry: () => void; close: () => void }) {
   return (

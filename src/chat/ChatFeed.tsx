@@ -101,7 +101,7 @@ export const ChatFeed = memo(function ChatFeed(
             {block.rows.map((row) => {
               if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} pinned={row.entry.requestId === asked} />;
               if (row.kind === "work") return <WorkRow key={row.id} row={row} waits={row.live && waits} failed={failedIn(row.steps, stepFailed)} openStep={openStep} />;
-              if (row.kind === "message" && row.entry.unsent) return <UnsentRow key={row.id} row={row} sendAgain={sendAgain} discard={discard} />;
+              if (row.kind === "message" && (row.entry.unsent || row.entry.waits)) return <UnsentRow key={row.id} row={row} sendAgain={sendAgain} discard={discard} />;
               return <StillRow key={row.id} row={row} goBack={row.kind === "message" && canGoBack(row.id) ? goBack : undefined} />;
             }).map(underTurns(block.rows, turnLines, openTurn))}
           </div>
@@ -269,24 +269,30 @@ function GoBack({ go, close }: { go: () => Promise<boolean>; close: () => void }
   );
 }
 
-/** A message of the person's that did not reach the engine: it stays where it was written until it is sent again or dropped. */
+/**
+ * A message of the person's that did not reach the engine: it stays where it was written until it is sent again or
+ * dropped. One sent while the engine starts goes by itself, and can be dropped until then.
+ */
 function UnsentRow({ row, sendAgain, discard }: { row: Of<"message"> } & Pick<ChatActions, "sendAgain" | "discard">) {
   const t = useMessages(chatMessages).unsent;
+  const waits = row.entry.waits === true;
   return (
-    <div data-chat-unsent="" className={cn(TURN, "flex min-w-0 flex-col")}>
+    <div data-chat-unsent={waits ? "waits" : ""} className={cn(TURN, "flex min-w-0 flex-col")}>
       <div data-chat-user="" className="flex min-w-0 flex-col items-end gap-1">
         <SentFiles files={row.entry.files} />
         {row.entry.text && (
-          <div className={cn(MINE, "border border-dp-danger text-dp-text")}>
+          <div className={cn(MINE, waits ? "text-dp-text-2" : "border border-dp-danger text-dp-text")}>
             <RefText text={row.entry.text} pictures={picturesOf(row.entry.files)} />
           </div>
         )}
       </div>
       <div className="mt-1 ml-auto flex items-center gap-1 text-xs">
-        <span className="px-1 text-dp-danger">{t.label}</span>
-        <Button type="button" size="xs" variant="outline" onClick={() => sendAgain(row.entry.id)}>
-          {t.again}
-        </Button>
+        <span className={cn("px-1", waits ? "text-dp-text-2" : "text-dp-danger")}>{waits ? t.waits : t.label}</span>
+        {!waits && (
+          <Button type="button" size="xs" variant="outline" onClick={() => sendAgain(row.entry.id)}>
+            {t.again}
+          </Button>
+        )}
         <Button type="button" size="xs" variant="ghost" onClick={() => discard(row.entry.id)}>
           {t.drop}
         </Button>

@@ -10,7 +10,7 @@ import type { Attachment } from "./attachments";
 import { dropFiles, fileSent, giveBackFiles } from "./chatFiles";
 import { chatOf, chatStore, drawUnsent, sendingOf } from "./chatStore";
 import { engineMessages } from "./messages";
-import type { SentFile, SentMessage } from "./sentMessages";
+import { notArrived, type Sending, type SentFile, type SentMessage } from "./sentMessages";
 
 export type FieldStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -74,8 +74,15 @@ function restore(storage: FieldStorage): string[] {
     const now = chatStore.getState();
     if (now.drafts[nodeId] !== undefined || now.outbox[nodeId] !== undefined || now.files[nodeId] !== undefined) continue;
     restored.push(nodeId);
-    const sent = (kept.sent ?? []).map((message): SentMessage => (message.state === "sending" ? { ...message, state: "cut" } : message));
-    now.setSending(nodeId, { field: { text: kept.text ?? "", ...(kept.returned ? { returned: kept.returned } : {}) }, sent });
+    let sending: Sending = { field: { text: kept.text ?? "", ...(kept.returned ? { returned: kept.returned } : {}) }, sent: (kept.sent ?? []).map((message): SentMessage => (message.state === "sending" ? { ...message, state: "cut" } : message)) };
+    // One that waited for the engine was handed to nobody: the person decides whether it still goes, a day later maybe.
+    for (const { messageId, state } of sending.sent) {
+      if (state !== "waiting") continue;
+      waiting.add(messageId);
+      sending = notArrived(sending, messageId);
+    }
+    const { sent } = sending;
+    now.setSending(nodeId, sending);
     giveBackFiles(nodeId, (kept.files ?? []).filter((file): file is SentFile => "id" in file));
     if ((kept.files ?? []).some((file) => !("id" in file))) {
       // Each at its own place among them: a picture's number in the words is its place.

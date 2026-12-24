@@ -143,7 +143,7 @@ it("does not flash « not found » while a copy's record is on its way", async (
   await act(async () => root.unmount());
 });
 
-it("has no message field of its own: its agents, and the Fleet itself, are written to from the command bar", async () => {
+it("has no message field but its own chat's: its agents are written to from the command bar", async () => {
   mockIPC(() => undefined);
   await nodesStore.getState().create("chef", { workspaceId: "w1", kind: "fleet", payload: { name: "Chef" } });
   canvasStore.setState({ nodeIds: ["chef"], frames: [], view: EMPTY_VIEW, links: {} });
@@ -152,8 +152,8 @@ it("has no message field of its own: its agents, and the Fleet itself, are writt
   const root = createRoot(host);
   await act(async () => root.render(<FleetNode nodeId="chef" />));
   expect(host.querySelector("[data-fleet-input], [data-message-line]")).toBeNull();
-  // The goal field of the mission panel is the only text area: no message field beside it.
-  expect([...host.querySelectorAll("textarea")].map((field) => field.getAttribute("aria-label"))).toEqual(["Goal"]);
+  // The field of its own chat, there while the engine starts too, and the goal field of the mission panel.
+  expect([...host.querySelectorAll("textarea")].map((field) => field.getAttribute("aria-label"))).toEqual(["Message to Chef", "Goal"]);
   await act(async () => root.unmount());
   host.remove();
 });

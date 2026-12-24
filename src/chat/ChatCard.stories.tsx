@@ -156,7 +156,13 @@ export const CheckingTheEngine: Story = { args: { chat: { link: { state: "gettin
 export const CouldNotGetIt: Story = { args: { chat: { link: { state: "getFailed", reason: "The download stopped at 42 %: no connection to the internet" } } } };
 export const EngineMissing: Story = { args: { chat: { link: { state: "missing", path: "C:/Users/me/AppData/Roaming/dummyPlane/engine/engine.exe" } } } };
 export const OutOfReach: Story = { args: { chat: { link: { state: "error", message: "The engine did not answer within 30 s" } } } };
-export const Starting: Story = { args: { chat: { link: { state: "connecting" } } } };
+/** The engine starts, nothing said yet: the field is there. */
+export const Starting: Story = { args: { chat: { rows: [], link: { state: "connecting" } } } };
+const WAITING = ask("w1", "The redirect after sign-in loops back to /login. Find why and fix it.", { pending: true, waits: true });
+/** Sent while it starts: it waits in the conversation, and more can be written. */
+export const StartingWritten: Story = { args: { chat: { rows: [WAITING], link: { state: "connecting" }, draft: "And add a test for" } } };
+/** It did not start: why, and all that was written kept. */
+export const StartFailed: Story = { args: { chat: { rows: [WAITING], link: { state: "error", message: "The engine did not answer in time" }, draft: "And add a test for" } } };
 /** The narrowest a node gets, with everything that can be at its foot. */
 export const Narrow: Story = { args: { width: 320, height: 520, chat: { rows: WORKING, phase: "running", draft: "And the mobile page?", queued: [{ runId: "q1", messageId: "m1", text: "Keep the old ?redirect= links working too", held: false }] } } };
 

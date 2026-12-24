@@ -17,6 +17,8 @@ interface Held {
   file: File | null;
   sent: Omit<SentFile, "id">;
   transfer: AbortController;
+  /** Its way up, once begun: the engine's id for it. */
+  up?: Promise<string>;
 }
 
 const held = new Map<string, Held>();
@@ -50,17 +52,43 @@ export function attachFile(nodeId: string, file: File): string {
   return id;
 }
 
+/** The engine starts, for chat `nodeId`: what is written and attached now goes once it is there. */
+export const isStarting = (nodeId: string) => {
+  const state = chatStore.getState().links[nodeId]?.state;
+  return state === "connecting" || state === "getting";
+};
+
+/** The connection, waited for while the engine starts. Null when it is out of reach, or the file was taken off meanwhile. */
+function connected(nodeId: string, signal: AbortSignal): Promise<typeof engineLink.connection> {
+  if (engineLink.connection || !isStarting(nodeId)) return Promise.resolve(engineLink.connection);
+  return new Promise((resolve) => {
+    const done = () => {
+      unhear();
+      signal.removeEventListener("abort", done);
+      resolve(signal.aborted ? null : engineLink.connection);
+    };
+    const unhear = engineLink.onChange((link) => link.phase === "connected" && done());
+    signal.addEventListener("abort", done);
+  });
+}
+
+async function sendUp(nodeId: string, id: string, one: Held, file: File): Promise<string> {
+  const connection = await connected(nodeId, one.transfer.signal);
+  if (!connection?.url) throw new Error(messages(engineMessages).outOfReach);
+  const { attachmentId, relativeUrl } = await connection.call<{ attachmentId: string; relativeUrl: string }>("attachments.createUploadUrl", one.sent);
+  if (one.transfer.signal.aborted) throw new Error("taken off");
+  await uploadBytes(connection.url + relativeUrl, file, (share) => change(nodeId, (list) => uploadProgress(list, id, share)), one.transfer.signal);
+  // Known by the engine's id from here on too: a message names it so.
+  held.set(attachmentId, one);
+  return attachmentId;
+}
+
 async function transfer(nodeId: string, id: string): Promise<void> {
   const one = held.get(id);
   if (!one?.file) return;
-  const { connection } = engineLink;
+  one.up = sendUp(nodeId, id, one, one.file);
   try {
-    if (!connection?.url) throw new Error(messages(engineMessages).outOfReach);
-    const { attachmentId, relativeUrl } = await connection.call<{ attachmentId: string; relativeUrl: string }>("attachments.createUploadUrl", one.sent);
-    if (one.transfer.signal.aborted) return;
-    await uploadBytes(connection.url + relativeUrl, one.file, (share) => change(nodeId, (list) => uploadProgress(list, id, share)), one.transfer.signal);
-    // Known by the engine's id from here on too: a message names it so.
-    held.set(attachmentId, one);
+    const attachmentId = await one.up;
     change(nodeId, (list) => uploadDone(list, id, attachmentId));
   } catch (error) {
     if (!one.transfer.signal.aborted) change(nodeId, (list) => uploadFailed(list, id, messageOf(error)));
@@ -115,10 +143,44 @@ export function filesToSend(nodeId: string): SentFile[] | null {
   });
 }
 
-/** The files of a message that came back to the field, before those attached since. */
+/** The same for a message that waits for the engine to start: those not up yet go with it as they are (`here`). Null after a failure. */
+export function filesToHold(nodeId: string): SentFile[] | null {
+  const files = chatStore.getState().files[nodeId] ?? [];
+  if (files.some((file) => file.state.status === "failed")) return null;
+  return files.flatMap(({ id, state }): SentFile[] => {
+    const known = state.status === "ready" ? state.uploadedId : id;
+    const sent = held.get(known)?.sent;
+    return sent ? [{ ...sent, id: known, ...(state.status === "ready" ? {} : { here: true }) }] : [];
+  });
+}
+
+/** `files` with those that were still here up in the engine, under its ids. Rejects when one cannot go up. */
+export function filesUp(nodeId: string, files: readonly SentFile[]): Promise<SentFile[]> {
+  return Promise.all(
+    files.map(async ({ here, ...file }) => {
+      if (!here) return file;
+      const one = held.get(file.id);
+      if (!one?.file) throw new Error(messages(engineMessages).files.notKept);
+      // One that failed goes up again, as its own press would have it.
+      const id = await (one.up ??= sendUp(nodeId, file.id, one, one.file)).catch((error: unknown) => {
+        one.up = undefined;
+        throw error;
+      });
+      return { ...file, id };
+    }),
+  );
+}
+
+/** The files of a message that came back to the field, before those attached since. One not up yet waits there to be sent up again. */
 export function giveBackFiles(nodeId: string, files: readonly SentFile[]) {
-  for (const { id, ...sent } of files) if (!held.has(id)) held.set(id, { file: null, sent, transfer: new AbortController() });
-  const back = files.map((file): Attachment => ({ id: file.id, name: file.name, ...(file.type === "image" ? { image: true } : {}), state: { status: "ready", uploadedId: file.id } }));
+  for (const { id, here, ...sent } of files) if (!held.has(id) && !here) held.set(id, { file: null, sent, transfer: new AbortController() });
+  const t = messages(engineMessages);
+  const back = files.map((file): Attachment => ({
+    id: file.id,
+    name: file.name,
+    ...(file.type === "image" ? { image: true } : {}),
+    state: file.here ? { status: "failed", reason: held.get(file.id)?.file ? t.outOfReach : t.files.notKept } : { status: "ready", uploadedId: file.id },
+  }));
   const known = new Set(files.map((file) => file.id));
   change(nodeId, (list) => [...back, ...list.filter((file) => !known.has(file.id))]);
 }
