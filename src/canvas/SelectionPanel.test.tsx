@@ -424,23 +424,26 @@ it("shows a terminal selected alone its General page: its name, Copy and Delete 
   expect(host.querySelector("[data-folder]")?.textContent).toContain("D:/work/api");
   expect(field("Command")).toBeNull();
   expect(host.querySelector("button[aria-label^='Stroke: ']")).toBeNull();
-  // No row of actions on top: the Name field renames, two small buttons beside it duplicate and close, named and drawn as the registry has them.
+  // No row of actions on top: the Name field renames, a small button beside it duplicates, named and drawn as the registry has it.
   expect(button("Rename")).toBeNull();
   expect(button("Duplicate")).not.toBeNull();
-  expect(button("Close")).not.toBeNull();
   expect(button("Delete the terminal")).toBeNull();
-  expect(button("Close")!.querySelector("svg.lucide-x")).not.toBeNull();
+  // The panel's one X closes the panel, never the agent.
+  expect(button("Close")).toBeNull();
+  expect(host.querySelectorAll("svg.lucide-x")).toHaveLength(1);
+  expect(button("Close the panel")!.querySelector("svg.lucide-x")).not.toBeNull();
   expect(button("Duplicate")!.querySelector("svg.lucide-copy-plus")).not.toBeNull();
   // Every label is the name of its control.
   for (const label of host.querySelectorAll("label[for]")) expect(document.getElementById(label.getAttribute("for")!)).not.toBeNull();
 });
 
-it("duplicates and closes the terminal from the buttons beside its name", async () => {
+it("duplicates the terminal from the button beside its name; its X closes the panel, not the agent", async () => {
   await mountTerminal(terminal());
   await act(async () => button("Duplicate")!.click());
   expect(duplicateTerminal).toHaveBeenCalledWith("w", "t1");
-  await act(async () => button("Close")!.click());
-  expect(requestClose).toHaveBeenCalledWith("t1");
+  await act(async () => button("Close the panel")!.click());
+  expect(editPanelStore.getState().openFor).toBeNull();
+  expect(requestClose).not.toHaveBeenCalled();
 });
 
 it("stands beside its node, on its right, its top on the node's, and follows it as the view pans and zooms", async () => {
@@ -527,7 +530,7 @@ it("opens under the header of a terminal too wide for either side, never over th
 it("folds when it folds itself, when another node is selected, and in reading mode, and never takes the lane", async () => {
   await mountTerminal(terminal());
   expect(editPanelStore.getState().openFor).toBe("t1");
-  await act(async () => button("Fold the panel")!.click());
+  await act(async () => button("Close the panel")!.click());
   expect(editPanelStore.getState().openFor).toBeNull();
   await act(async () => editTab()!.click());
   expect(editPanelStore.getState().openFor).toBe("t1");
@@ -887,10 +890,10 @@ it("shows nothing beside a terminal selected alone, and opens the panel beside i
 
 it("carries the keyboard from the header's Edit into the panel, and back to it when it folds, never to the page's body (P2 #1)", async () => {
   await mountTerminal(terminal(), ["t1"], null, false);
-  // Enter on the focused Edit: the panel opens, and the keyboard lands on its fold chevron.
+  // Enter on the focused Edit: the panel opens, and the keyboard lands on its X.
   editTab()!.focus();
   await act(async () => editTab()!.click());
-  const fold = button("Fold the panel")!;
+  const fold = button("Close the panel")!;
   expect(document.activeElement).toBe(fold);
   // Folded from the keyboard: back on the header's Edit.
   await act(async () => fold.click());
@@ -907,7 +910,7 @@ it("leaves the focus alone for a pointer's click, and when a new selection folds
   await act(async () => pointerClick(editTab()!));
   expect(field("Name")).not.toBeNull();
   expect(document.activeElement).toBe(canvas);
-  await act(async () => pointerClick(button("Fold the panel")!));
+  await act(async () => pointerClick(button("Close the panel")!));
   expect(document.activeElement).toBe(canvas);
   // Open from the keyboard, then folded by selecting nothing: nothing moved.
   editTab()!.focus();
@@ -920,8 +923,8 @@ it("leaves the focus alone for a pointer's click, and when a new selection folds
 
 it("folds when it folds itself or another node is selected, and every node selected starts folded", async () => {
   await mountTerminal(terminal());
-  expect(button("Fold the panel")!.getAttribute("aria-expanded")).toBe("true");
-  await act(async () => button("Fold the panel")!.click());
+  expect(button("Close the panel")).not.toBeNull();
+  await act(async () => button("Close the panel")!.click());
   expect(field("Name")).toBeNull();
   expect(editTab()!.getAttribute("aria-label")).toBe("Edit Batman");
   // Opened again, then another terminal selected: folded.
@@ -1530,7 +1533,7 @@ it("gives a Fleet its header's Edit, named after it, and opens its panel from th
   expect(select("Model")!.textContent).toBe("Your plan's default model");
   expect(select("Shell")).not.toBeNull();
   expect(select("Permissions")).toBeNull();
-  expect(button("Close the fleet")).not.toBeNull();
+  expect(button("Close the fleet")).toBeNull();
   expect(button("Duplicate")).toBeNull();
   expect(host.textContent).toContain("Runs with");
   // Said in the fleet's words, never the code's.
@@ -1538,7 +1541,7 @@ it("gives a Fleet its header's Edit, named after it, and opens its panel from th
   expect(tabs().map((b) => b.textContent)).toEqual(["General", "Skills", "Plugins", "MCP", "Subagents"]);
 });
 
-it("renames a fleet on its node and deletes it with its own request", async () => {
+it("renames a fleet on its node; its X closes the panel, not the fleet", async () => {
   await mountFleet();
   await typeInto(field("Name")!, "  Atlas ");
   expect(fleetOf().name).toBe("Atlas");
@@ -1546,8 +1549,9 @@ it("renames a fleet on its node and deletes it with its own request", async () =
   expect(fleetOf().session?.name).toBe("Fleet");
   await typeInto(field("Name")!, "   ");
   expect(fleetOf().name).toBe("Atlas");
-  await act(async () => button("Close the fleet")!.click());
-  expect(requestCloseFleet).toHaveBeenCalledWith("f1");
+  await act(async () => button("Close the panel")!.click());
+  expect(editPanelStore.getState().openFor).toBeNull();
+  expect(requestCloseFleet).not.toHaveBeenCalled();
   expect(requestClose).not.toHaveBeenCalled();
 });
 
@@ -1649,7 +1653,7 @@ it("lists claude.ai skills, commands and a plugin's skills, the plugin's fixed t
   expect(checkbox("codex:rescue")!.getAttribute("aria-checked")).toBe("false");
 });
 
-it("renames and deletes a fleet that has no session yet, with nothing else to edit", async () => {
+it("renames a fleet that has no session yet, with nothing else to edit", async () => {
   serveExtensions();
   await mountFleet({ name: "Fleet" });
   expect(tabs()).toHaveLength(0);
@@ -1658,8 +1662,6 @@ it("renames and deletes a fleet that has no session yet, with nothing else to ed
   await typeInto(field("Name")!, "Atlas");
   expect(fleetOf().name).toBe("Atlas");
   expect(host.textContent).not.toContain("Runs with");
-  await act(async () => button("Close the fleet")!.click());
-  expect(requestCloseFleet).toHaveBeenCalledWith("f1");
   await settle();
   expect(listCalls).toEqual([]);
 });

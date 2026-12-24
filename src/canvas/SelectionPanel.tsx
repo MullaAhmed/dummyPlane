@@ -46,7 +46,7 @@ const ARROW_TYPES: readonly ArrowType[] = ["sharp", "round", "elbow"];
  * edge. A terminal's or a Fleet's Edit, in its header (nodes/terminal/EditButton.tsx),
  * selects it alone and opens its edit panel (TerminalEdit) beside it, on its right,
  * else its left, its top on the node's, else under the node's header, never over that
- * Edit, in the work area (panelPlace.ts): it follows the node as the view moves. It folds from its chevron or that Edit, when another
+ * Edit, in the work area (panelPlace.ts): it follows the node as the view moves. It closes from its X or that Edit, when another
  * selection comes and when a work window opens (agents/panelFold.ts): an open panel
  * never stands beside a node unasked. Nothing shows beside a node selected alone
  * until then: its Edit is in its header. It does not show in reading mode.
@@ -125,8 +125,8 @@ const editButtonOf = (nodeId: string) => document.querySelector<HTMLElement>(`[d
 
 /**
  * Where the keyboard goes when the header's Edit opens the panel or the panel folds back. Opened from the keyboard
- * (Enter or Space on that Edit), the panel gives it to its fold chevron, the control that folds it, as a
- * disclosure's button keeps it; a press leaves the keyboard where it was. Folded from its chevron with the keyboard
+ * (Enter or Space on that Edit), the panel gives it to its X, the control that closes it, as a
+ * disclosure's button keeps it; a press leaves the keyboard where it was. Closed from its X with the keyboard
  * in it, the panel hands it back to the header's Edit; a panel folded by a new selection leaves it alone. Without
  * this, it fell to the page's body. Returns what the panel calls as it folds itself.
  */

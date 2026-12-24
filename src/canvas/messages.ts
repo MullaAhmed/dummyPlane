@@ -72,8 +72,8 @@ export const canvasMessages = defineMessages(
       editTerminal: (name: string) => `Edit ${name}`,
       thisTerminal: "this terminal",
       thisFleet: "this fleet",
-      foldPanel: "Fold the panel",
-      // The icon buttons beside the Name field are the registry's Duplicate and Close (menus/CommandIconButton).
+      closePanel: "Close the panel",
+      // The icon button beside the Name field is the registry's Duplicate (menus/CommandIconButton).
       name: "Name",
       /** What the agent is doing now, at the top of the General page. */
       status: "Status",
