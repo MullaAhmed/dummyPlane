@@ -93,7 +93,7 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   redirect on it may stay there. The host judges an address as it is written (an IP in any form, `localhost`); a name that
   only resolves to this PC is the proxy's to judge.
 - Under Full auto an agent's own tabs run in a WebView2 profile of their own, one per project (`rules::agents_profile_name`:
-  `a` and the project's hash), made by the host when the guard says so (`browser_native_open`). It never holds the
+  `a` and the project's hash), made by the host when the hook's own ticket says so (`browser_native_open`). It never holds the
   person's sign-ins, and nothing is copied between the two profiles. A pop-up or new window keeps its opener's profile.
   The person's profile is refused to agents under Full auto outright. Both profiles are in the one environment: the same
   proxy, and the same WebRTC policy, written into each profile's own preferences before its first view starts.
@@ -102,10 +102,36 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
 - The table of names is bounded: one registrable domain keeps at most 1,024 names, the table 65,536 in all. A public
   verdict is never pushed out (so no flood can give a public name a new first answer, which could be local); only local
   verdicts are evicted, the oldest first. When the table holds only public verdicts and is full, a name it does not know
-  is refused, never let through. A name beyond its domain's share is not kept: it is used only if it answers publicly.
+  is not kept: it is used while it answers publicly and refused whenever it answers locally, so no page locks anyone out
+  of new public sites and no name turns local. A name beyond its domain's share is treated the same way.
+- Every agent call of the built-in browser runs only with a ticket its own `PreToolUse` issued for that call id: acts on
+  a page (its origin), `browser_navigate` (address and history) and `browser_open`, whose ticket says the profile chosen
+  at the hook (the agents' under Full auto). No ticket (a hook late, failed or never heard, the app restarted), a spent
+  one or another chat's: refused, and the agent may call again. An agent's open never defaults to the person's profile.
+  A ticket for the person's profile is refused when Full auto went on after it was issued.
+- Under Full auto an agent's `browser_tabs` lists the agents' profile's tabs only; the person's tabs of the chat are
+  counted, with no address, title or id.
+- An address the Chat view's T3 page asks to open (`preview.open`), or an engine tab left from before the switch, is
+  offered in the pane and loads in the person's profile only when the person clicks Open.
+- A page's HTTP sign-in (Basic, Digest, NTLM, Negotiate, a proxy's) never opens the system's prompt
+  (`BasicAuthenticationRequested`, without which a tab does not open). In a tab an agent works in, either profile, it is
+  cancelled and the agent's call says so. In the person's own tab the person is asked inside the pane: the full origin,
+  the project and the chat, user name and password, Cancel, and a warning when it is not https. What they type goes to
+  that one request: never kept, logged, or given to an agent, a hook or the page. A site cancelled is not asked again
+  in that load; a request still open is cancelled when the tab loads anew or closes. Which tab is whose is the same rule
+  as everywhere: an agent opened it and the person did not take it over.
+- The Windows account is sent to no site by itself: `--auth-server-allowlist` and `--auth-negotiate-delegate-allowlist`
+  name only `dummyplane.invalid` (an empty list, as read in Chromium, counts as none and falls back to the intranet zone), and single sign-on with the
+  Windows account is off. Password saving and autofill are off. A client certificate asked in a tab an agent works in is
+  cancelled; in the person's tab the browser's own choice stays (a system list, see Known limits).
+- The handlers that decide (sign-in, navigation start, page dialog, new window, download) run under `guarded`: a panic is
+  logged and turned into a refusal, never unwound into WebView2.
 - A CDP method is `Domain.name`; anything else is refused before it is sent or listened to.
 
 ## Known limits
+- **System prompts in the person's own tab.** A client certificate request still shows Windows' certificate list there.
+  WebAuthn (passkeys, Windows Hello), and the default-app chooser are drawn by Windows itself, outside any handler. Not
+  run live, by rule.
 - **The guard's port during a restart.** When the proxy's listener fails, it listens again on the same port. In the
   moment between, another program of the same user can take that port; browser requests then reach it instead of the
   proxy (pages fail meanwhile, and the interface is told the guard went down and came up). Not closed.

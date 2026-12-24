@@ -51,6 +51,10 @@ export const browserMessages = defineMessages({
   watchOnly: "You can only watch this tab",
   says: (site: string) => `${site} says`,
   asksSignIn: (site: string) => `${site} asks you to sign in`,
+  /** The built-in browser's sign-in ask: where it comes from, said by the app. */
+  signInFrom: (project: string, chat: string) => `In ${project}, in ${chat}'s browser.`,
+  signInScheme: (scheme: string) => `It asks by HTTP (${scheme}). What you type goes to this request only: dummyPlane keeps none of it, and no agent sees it.`,
+  signInNotSecure: "This address is not https: what you type travels unencrypted.",
   thisPage: "This page",
   ok: "OK",
   cancel: "Cancel",
@@ -77,6 +81,10 @@ export const browserMessages = defineMessages({
   /** The built-in browser (Windows). */
   native: {
     guardStopped: "The browser's guard stopped: pages are cut off until it restarts.",
+    offer: (url: string) => `The chat's page asks to open ${url}. It opens in your browser, with your sign-ins, only if you open it.`,
+    openOffer: "Open",
+    thisProject: "this project",
+    thisChat: "this chat",
     agentsProfile: "The agents' own browser: no sign-in of yours is here. Anything you sign in to in this tab, agents can use.",
     guardRestarting: "The browser's guard is starting again. No page is shown until it is back.",
     guardPac: "This PC sets its proxy with a script (PAC), which the browser cannot follow: pages go out directly, not through that proxy. Local addresses stay closed to them.",

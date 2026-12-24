@@ -6,6 +6,7 @@
 //! Nothing of the trial's program is used. The trial's scripts, adapted, drive it from node.
 
 mod capture;
+mod invisible;
 
 use std::{
     collections::HashMap,
@@ -109,6 +110,16 @@ impl log::Log for Stderr {
 pub fn main() {
     let _ = log::set_logger(&Stderr).map(|()| log::set_max_level(log::LevelFilter::Debug));
     let args: Vec<String> = std::env::args().collect();
+    // The rig's own look at the person's desktop (read only; this run makes no window and starts nothing).
+    if args.get(1).map(String::as_str) == Some("--list-person-desktop") {
+        let listed = invisible::person_desktop_windows().map(|all| {
+            all.into_iter()
+                .map(|(pid, visible, title)| json!({ "pid": pid, "visible": visible, "title": title }))
+                .collect::<Vec<_>>()
+        });
+        println!("{}", json!(listed.unwrap_or_default()));
+        std::process::exit(0);
+    }
     let num = |i: usize, default: f64| args.get(i).and_then(|a| a.parse().ok()).unwrap_or(default);
     let (x, y, w, h) = (num(1, 3000.0), num(2, 100.0), num(3, 1200.0), num(4, 900.0));
     let root = args
@@ -118,6 +129,32 @@ pub fn main() {
     let _ = ROOT.set(root.clone());
     let _ = START.set(Instant::now());
     let _ = std::fs::create_dir_all(format!("{root}/run"));
+    // Invisible by construction (`invisible`): no error box, its log file, its starter, a time limit, one job with its
+    // browser, and a desktop of its own (started plainly, it is the launcher of the check on that desktop).
+    invisible::no_error_boxes();
+    invisible::to_log_file(&root);
+    let parent = match invisible::parent_pid(std::env::var("DP_CHECK_PARENT").ok().as_deref()) {
+        Ok(parent) => parent,
+        Err(err) => {
+            eprintln!("[invisible] not started: {err}");
+            std::process::exit(2);
+        }
+    };
+    let limit = invisible::limit_secs(std::env::var("DP_CHECK_LIMIT_SECS").ok().as_deref());
+    if let Err(err) = invisible::join_job()
+        .and_then(|()| invisible::end_with(parent, std::time::Duration::from_secs(limit)))
+    {
+        eprintln!("[invisible] not started: {err}");
+        std::process::exit(2);
+    }
+    if !invisible::on_own_desktop(invisible::desktop_name().as_deref()) {
+        if std::env::var_os(invisible::CHILD).is_some() {
+            eprintln!("[invisible] not started: not on a desktop of its own");
+            std::process::exit(2);
+        }
+        invisible::launch();
+    }
+    let watched_root = root.clone();
 
     // The check's own names, in place of DNS (the proxy resolves them itself, as it does any name): rebind.test is
     // a name that rebinds to this PC; public.test stands for a public site, served by the check's page server.
@@ -150,11 +187,18 @@ pub fn main() {
                 .inner_size(w, h)
                 .position(x, y)
                 .decorations(false)
+                .visible(false)
                 .focused(false)
                 .skip_taskbar(true)
                 .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion")
                 .build()?;
-            let _ = window.hwnd();
+            // Hidden, a tool window never activated; if it is visible all the same, the check does not go on.
+            let hwnd = window.hwnd().map(|h| windows::Win32::Foundation::HWND(h.0 as *mut _));
+            if !hwnd.map(invisible::hide).unwrap_or(false) {
+                eprintln!("[invisible] the window is not hidden: the check ends");
+                std::process::exit(3);
+            }
+            invisible::watch(watched_root.clone());
             app.listen_any("browser-native", |event| {
                 if let Ok(payload) = serde_json::from_str::<Value>(event.payload()) {
                     raw_event("browser-native", &payload);
@@ -420,11 +464,14 @@ pub fn dispatch(c: Value) -> Value {
                 Ok(tab) => tab,
                 Err(e) => return e,
             };
+            let by_agent = c["byAgent"].as_bool().unwrap_or(false);
+            let call = by_agent.then(|| move_ticket(&tab));
             match block(commands::browser_native_navigate(
                 app,
                 tab,
                 url,
-                Some(c["byAgent"].as_bool().unwrap_or(false)),
+                Some(by_agent),
+                call,
             )) {
                 Ok(()) => json!({ "ok": true }),
                 Err(e) => err(e),
@@ -499,6 +546,7 @@ pub fn dispatch(c: Value) -> Value {
                 tab,
                 c["action"].as_str().unwrap_or("reload").into(),
                 Some(false),
+                None,
             )) {
                 Ok(()) => json!({ "ok": true }),
                 Err(e) => err(e),
@@ -782,6 +830,13 @@ fn judge(tab: &str, tool: &str, call: &str) {
     }
 }
 
+/// Stands in for the guard on an agent's move of a tab: its ticket, under a call id of its own.
+fn move_ticket(tab: &str) -> String {
+    let call = format!("check-{}", uuid::Uuid::new_v4());
+    super::issue_ticket(&call, tab, "browser_navigate", "");
+    call
+}
+
 /// The check's own call on a tab: judged on the page it is on, its ticket spent at once.
 fn own_ticket(tab: &str) -> Option<String> {
     let call = format!("check-{}", uuid::Uuid::new_v4());
@@ -862,12 +917,14 @@ fn raw(cmd: &str, a: Value) -> Value {
             text_arg(&a, "tabId"),
             text_arg(&a, "url"),
             a["byAgent"].as_bool(),
+            a["call"].as_str().map(String::from),
         ))),
         "browser_native_history" => answer(block(commands::browser_native_history(
             app,
             text_arg(&a, "tabId"),
             text_arg(&a, "action"),
             a["byAgent"].as_bool(),
+            a["call"].as_str().map(String::from),
         ))),
         "browser_native_place" => {
             let rect = a.get("rect").filter(|r| !r.is_null()).map(|r| {

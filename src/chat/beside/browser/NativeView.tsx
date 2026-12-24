@@ -9,7 +9,7 @@ import { canvasStore, useCanvas } from "@/canvas/canvasStore";
 import { createSwap, coveredBy, insideWindow, OVERLAY_SELECTOR, pictureBox, snapRect, wantsLive, ZOOM_EPS, type Swap } from "@/engine/browser/nativeSwap";
 import { nativeModeOf } from "@/engine/browser/native";
 import type { BrowserTab } from "@/engine/browser/tabs";
-import { nativeDialog, nativeDownload, nativeFocus, nativePicture, nativePlace, onNativeBrowser, type NativeDialog, type NativeDownload } from "@/ipc/nativeBrowser";
+import { nativeAnswerAuth, nativeAuthPending, nativeDialog, nativeDownload, nativeFocus, nativePicture, nativePlace, onNativeBrowser, type NativeAuth, type NativeDialog, type NativeDownload } from "@/ipc/nativeBrowser";
 import { useMessages } from "@/i18n";
 import { logError } from "@/lib/errorToast";
 import { cn } from "@/lib/utils";
@@ -40,9 +40,12 @@ interface Props {
   visible: boolean;
   /** Something the app cannot see lies over the view (T3's menus in the framed client): the picture shows. */
   covered?: boolean;
+  /** The chat's name and its project's, said with a page's sign-in request. */
+  chat?: string;
+  project?: string;
 }
 
-export function NativeView({ tab, place, visible, covered = false }: Props) {
+export function NativeView({ tab, place, visible, covered = false, chat = "", project = "" }: Props) {
   const t = useMessages(browserMessages);
   const n = t.native;
   const { tabId, threadId } = tab;
@@ -51,11 +54,14 @@ export function NativeView({ tab, place, visible, covered = false }: Props) {
   const zoom = useCanvas((s) => s.view.zoom);
   const [dialog, setDialog] = useState<NativeDialog | null>(null);
   const [download, setDownload] = useState<NativeDownload | null>(null);
+  /** The page's sign-in requests waiting for the person, the first shown. */
+  const [auths, setAuths] = useState<NativeAuth[]>([]);
+  const auth = auths[0] ?? null;
 
   /** An agent drives the tab (it opened it) or it is loading: it keeps rendering while its picture shows. */
   const rest: "parked" | "hidden" = tab.automationOwner || tab.navStatus._tag === "Loading" ? "parked" : "hidden";
   const now = useRef({ visible, zoom, rest, asks: false, url: tab.navStatus.url });
-  now.current = { visible, zoom, rest, asks: covered || dialog !== null || (download !== null && download.state !== "inProgress"), url: tab.navStatus.url };
+  now.current = { visible, zoom, rest, asks: covered || dialog !== null || auth !== null || (download !== null && download.state !== "inProgress"), url: tab.navStatus.url };
   /** Looks again at once: set by the effect that owns the view. */
   const look = useRef<() => void>(() => {});
   const refresh = useRef<() => void>(() => {});
@@ -193,6 +199,8 @@ export function NativeView({ tab, place, visible, covered = false }: Props) {
     void onNativeBrowser((event) => {
       if (!("tabId" in event) || event.tabId !== tabId) return;
       if (event.kind === "dialog") setDialog(event.dialog);
+      else if (event.kind === "auth") setAuths((was) => (was.some((a) => a.authId === event.auth.authId) ? was : [...was, event.auth]));
+      else if (event.kind === "authClosed") setAuths((was) => was.filter((a) => a.authId !== event.authId));
       else if (event.kind === "dialogClosed") setDialog((was) => (was?.dialogId === event.dialogId ? null : was));
       else if (event.kind === "download") setDownload(event.download);
       // The page has the keyboard: a field of the app that still holds it would take it as well.
@@ -209,8 +217,28 @@ export function NativeView({ tab, place, visible, covered = false }: Props) {
       unlisten?.();
       setDialog(null);
       setDownload(null);
+      setAuths([]);
     };
   }, [tabId, threadId]);
+
+  // A request asked while this view was not there waits under its deferral: read once the view is.
+  useEffect(() => {
+    let over = false;
+    nativeAuthPending(tabId).then(
+      (pending) => {
+        if (!over && pending.length > 0) setAuths((was) => [...was, ...pending.filter((p) => !was.some((a) => a.authId === p.authId))]);
+      },
+      () => undefined,
+    );
+    return () => {
+      over = true;
+    };
+  }, [tabId]);
+
+  const answerAuth = (asked: NativeAuth, answer: { username: string; password: string } | null) => {
+    setAuths((was) => was.filter((a) => a.authId !== asked.authId));
+    nativeAnswerAuth(tabId, asked.authId, answer).catch((error: unknown) => logError("the sign-in was not answered", error));
+  };
 
   const answer = (allow: boolean) => {
     const asked = download;
@@ -239,6 +267,28 @@ export function NativeView({ tab, place, visible, covered = false }: Props) {
             onAnswer={(input) => {
               if (input.type !== "dialog") return;
               nativeDialog(tabId, dialog.dialogId, input.accept, input.promptText).catch((error: unknown) => logError("the page's question was not answered", error));
+            }}
+          />
+        </div>
+      )}
+      {auth && !dialog && (
+        <div className="absolute inset-0 z-20 flex items-start justify-center p-3">
+          <PageDialog
+            key={auth.authId}
+            dialog={{ dialogId: auth.authId, type: "confirm", message: "", defaultValue: "", authChallengeId: auth.authId }}
+            site={auth.origin}
+            mine
+            takesKeyboard={() => true}
+            details={
+              <div data-sign-in-from="" className="flex flex-col gap-1 text-dp-text-2">
+                <p>{t.signInFrom(project || n.thisProject, chat || n.thisChat)}</p>
+                <p>{t.signInScheme(auth.scheme)}</p>
+                {!auth.https && <p className="text-dp-wait">{t.signInNotSecure}</p>}
+              </div>
+            }
+            onAnswer={(input) => {
+              if (input.type !== "dialog") return;
+              answerAuth(auth, input.accept ? { username: input.username ?? "", password: input.password ?? "" } : null);
             }}
           />
         </div>

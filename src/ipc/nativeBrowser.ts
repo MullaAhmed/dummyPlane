@@ -52,6 +52,15 @@ export interface NativeDownload {
   state: "asked" | "inProgress" | "completed" | "interrupted" | "refused";
 }
 
+/** A page's HTTP sign-in request in the person's own tab, asked inside the app (never the page's own words). */
+export interface NativeAuth {
+  authId: string;
+  /** The full origin asking: scheme, host and port. */
+  origin: string;
+  scheme: "Basic" | "Digest" | "NTLM" | "Negotiate" | "another scheme";
+  https: boolean;
+}
+
 /** What the Rust side tells, on the event "browser-native". */
 export type NativeBrowserEvent =
   | { kind: "tab"; tab: NativeTab }
@@ -59,6 +68,11 @@ export type NativeBrowserEvent =
   | { kind: "dialog"; tabId: string; threadId: string; dialog: NativeDialog }
   | { kind: "dialogClosed"; tabId: string; threadId: string; dialogId: string }
   | { kind: "download"; tabId: string; threadId: string; download: NativeDownload }
+  /** The person's tab: a page asks for a sign-in, answered with `nativeAnswerAuth`. */
+  | { kind: "auth"; tabId: string; threadId: string; auth: NativeAuth }
+  | { kind: "authClosed"; tabId: string; threadId: string; authId: string }
+  /** A tab an agent works in: a page asked for a sign-in and it was refused (no prompt opened). */
+  | { kind: "authRefused"; tabId: string; threadId: string; origin: string; scheme: string }
   | { kind: "focus"; tabId: string; threadId: string; focused: boolean }
   /** A key the app keeps for itself, pressed while the page had the keyboard (the page never sees it). */
   | { kind: "shortcut"; tabId: string; threadId: string; key: string; ctrl: boolean; shift: boolean; alt: boolean }
@@ -79,8 +93,12 @@ export const nativeClose = (tabId: string) => call<void>("browser_native_close",
 export const nativeCloseChat = (threadId: string) => call<void>("browser_native_close_chat", { threadId });
 
 /** `byAgent`: an agent's guarded call. Else the person's, who takes the tab over (it is no longer the agent's own). */
-export const nativeNavigate = (tabId: string, url: string, byAgent = false) => call<void>("browser_native_navigate", { tabId, url, byAgent });
-export const nativeHistory = (tabId: string, action: "back" | "forward" | "reload" | "stop", byAgent = false) => call<void>("browser_native_history", { tabId, action, byAgent });
+/** `callId`: an agent's call, whose hook's ticket the move needs. */
+export const nativeNavigate = (tabId: string, url: string, byAgent = false, callId?: string) => call<void>("browser_native_navigate", { tabId, url, byAgent, call: callId ?? null });
+export const nativeHistory = (tabId: string, action: "back" | "forward" | "reload" | "stop", byAgent = false, callId?: string) =>
+  call<void>("browser_native_history", { tabId, action, byAgent, call: callId ?? null });
+/** A chat's tabs for its agent's list: under Full auto, the person's are only counted. */
+export const nativeAgentTabs = (threadId: string) => call<{ tabs: NativeTab[]; personsHidden: number }>("browser_native_agent_tabs", { threadId });
 
 /** Where the view is and how: `rect` is needed for live. */
 export const nativePlace = (tabId: string, mode: ViewMode, rect?: DeviceRect) => call<void>("browser_native_place", { tabId, mode, rect });
@@ -115,6 +133,10 @@ export const nativeDialog = (tabId: string, dialogId: string, accept: boolean, t
   call<void>("browser_native_dialog", { tabId, dialogId, accept, text });
 
 /** Answer a download's question. */
+export const nativeAuthPending = (tabId: string) => call<NativeAuth[]>("browser_native_auth_pending", { tabId });
+/** What is typed goes to that one request: it is not kept here, nor logged on either side. */
+export const nativeAnswerAuth = (tabId: string, authId: string, answer: { username: string; password: string } | null) =>
+  call<void>("browser_native_answer_auth", { tabId, authId, accept: answer !== null, username: answer?.username ?? null, password: answer?.password ?? null });
 export const nativeDownload = (tabId: string, downloadId: string, allow: boolean) => call<void>("browser_native_download", { tabId, downloadId, allow });
 
 /** One Chrome DevTools Protocol call on a tab (through CallDevToolsProtocolMethod: no debugging port). `session` for a

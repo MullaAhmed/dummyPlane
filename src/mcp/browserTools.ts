@@ -10,6 +10,7 @@ import {
   nativeFrameAllowed,
   nativeTicket,
   nativeNavigate,
+  nativeAgentTabs,
   nativeOpen,
   nativePlace,
   nativeTabs,
@@ -98,6 +99,8 @@ interface TabState {
   dialog?: NativeDialog;
   /** The page asked for a file (its chooser is intercepted: agents cannot upload yet). */
   chooser?: boolean;
+  /** The last sign-in a page of the tab asked for, refused (`authRefused`). */
+  signIn?: { origin: string; scheme: string; at: number };
   /** When the page last started a download the person is asked about. */
   downloadAt?: number;
   /** Calls waiting on the page, told when a dialog opens. */
@@ -143,6 +146,8 @@ function onBrowser(event: NativeBrowserEvent) {
     const state = stateOf(event.tabId);
     state.dialog = event.dialog;
     for (const waiter of [...state.waiters]) waiter();
+  } else if (event.kind === "authRefused") {
+    stateOf(event.tabId).signIn = { origin: event.origin, scheme: event.scheme, at: Date.now() };
   } else if (event.kind === "download" && event.download.state === "asked") {
     stateOf(event.tabId).downloadAt = Date.now();
   } else if (event.kind === "dialogClosed") {
@@ -505,8 +510,19 @@ const withDialog = (tabId: string, text: string): ToolResult => {
     state.downloadAt = undefined;
     lines.push(t().download);
   }
+  const signIn = signInRefused(tabId);
+  if (signIn) lines.push(signIn);
   return said(lines.join("\n"));
 };
+
+/** A sign-in a page of the tab asked for in the last moments, refused: said once. */
+function signInRefused(tabId: string): string | undefined {
+  const state = tabs.get(tabId);
+  const asked = state?.signIn;
+  if (!state || !asked) return undefined;
+  state.signIn = undefined;
+  return Date.now() - asked.at < 30_000 ? t().signInRefused(asked.origin, asked.scheme) : undefined;
+}
 
 /** The same, a moment after an input: a chooser or a download it opened is told by an event just after it. */
 const afterInput = async (tabId: string, text: string): Promise<ToolResult> => {
@@ -601,7 +617,7 @@ export async function browserTool(nodeId: string, name: string, args: Record<str
       case "browser_tabs":
         return await list(nodeId);
       case "browser_navigate":
-        return await navigate(nodeId, args);
+        return await navigate(nodeId, args, call);
       case "browser_snapshot":
         return await snapshot(nodeId, args, call);
       case "browser_act":
@@ -662,17 +678,21 @@ async function open(nodeId: string, args: Record<string, unknown>, call?: string
   // An agent's tab renders and takes input: parked, unless the person has it live.
   if (made.mode === "hidden" || args.background === true) await nativePlace(made.tabId, "parked").catch(() => undefined);
   const now = url ? ((await settled(threadId, made.tabId)) ?? made) : made;
-  return said(`${m.opened(made.tabId, now.url || url || "")}${now.title ? ` "${now.title}"` : ""}`);
+  return withDialog(made.tabId, `${m.opened(made.tabId, now.url || url || "")}${now.title ? ` "${now.title}"` : ""}`);
 }
 
 async function list(nodeId: string): Promise<BrowserResult> {
   const threadId = chatOf(nodeId);
   if (typeof threadId !== "string") return threadId;
-  const own = ((await nativeTabs(threadId)) ?? []).filter((tab) => tab.threadId === threadId);
-  return said(own.length > 0 ? own.map((tab) => t().tabLine(tab)).join("\n") : t().noTabs);
+  // Under Full auto the person's tabs are only counted (`browser_native_agent_tabs`).
+  const listed = await nativeAgentTabs(threadId);
+  const own = (listed?.tabs ?? []).filter((tab) => tab.threadId === threadId);
+  const lines = own.map((tab) => t().tabLine(tab));
+  if (listed?.personsHidden) lines.push(t().personsTabs(listed.personsHidden));
+  return said(lines.length > 0 ? lines.join("\n") : t().noTabs);
 }
 
-async function navigate(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {
+async function navigate(nodeId: string, args: Record<string, unknown>, call?: string): Promise<BrowserResult> {
   const m = t();
   const own = await ownTab(nodeId, args);
   if (isResult(own)) return own;
@@ -681,16 +701,16 @@ async function navigate(nodeId: string, args: Record<string, unknown>): Promise<
   if ((url === undefined || url === "") === (action === undefined || action === "")) return refused(m.needUrlOrAction);
   if (action !== undefined && action !== "") {
     if (action !== "back" && action !== "forward" && action !== "reload") return refused(m.badAction(String(action)));
-    await nativeHistory(tab.tabId, action, true);
+    await nativeHistory(tab.tabId, action, true, call);
   } else {
     if (typeof url !== "string") return refused(m.notText("url"));
     const address = withScheme(url);
     if (!address) return refused(m.badUrl(url.trim()));
-    await nativeNavigate(tab.tabId, address, true);
+    await nativeNavigate(tab.tabId, address, true, call);
   }
   stateOf(tab.tabId).refs.clear();
   const now = (await settled(threadId, tab.tabId)) ?? tab;
-  return said(m.navigated(m.where(now.url, now.title, now.loading)));
+  return withDialog(tab.tabId, m.navigated(m.where(now.url, now.title, now.loading)));
 }
 
 async function close(nodeId: string, args: Record<string, unknown>): Promise<BrowserResult> {

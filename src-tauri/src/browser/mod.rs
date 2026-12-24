@@ -104,6 +104,8 @@ struct Ticket {
     tool: String,
     origin: String,
     at: Instant,
+    /// When it was issued, in ms since 1970 (to compare with when Full auto went on).
+    issued_ms: u64,
 }
 
 /// What a ticket is good for once the tool spent it: the tab and the origin of its acts.
@@ -147,6 +149,7 @@ pub(crate) fn issue_ticket(call: &str, tab: &str, tool: &str, origin: &str) {
             tool: tool.to_string(),
             origin: origin.to_string(),
             at: Instant::now(),
+            issued_ms: now_ms(),
         });
     });
 }
@@ -249,27 +252,99 @@ pub fn allowed_by_person(profile: &str, site: &str) -> bool {
     })
 }
 
-/// Under Full auto, a chat's `browser_open` call opens its tab in the project's agents' profile: the guard says so
-/// here by the call's id, and the host's open takes it (`take_open_for_agents`).
-static FOR_AGENTS: Mutex<Option<HashMap<String, (String, Instant)>>> = Mutex::new(None);
-
-pub(crate) fn open_for_agents(thread: &str, call: &str) {
-    let mut all = FOR_AGENTS.lock().unwrap_or_else(|e| e.into_inner());
-    let all = all.get_or_insert_with(HashMap::new);
-    all.retain(|_, (_, at)| at.elapsed() < TICKET_LIFE);
-    all.insert(call.to_string(), (thread.to_string(), Instant::now()));
+/// An agent's `browser_open`, let through by its own PreToolUse: the profile chosen then (the agents' under Full auto),
+/// for that chat and that call alone, spent once. An agent's open never goes on without one: a hook that was late,
+/// failed or never heard leaves none, and the open is refused, never put in the person's profile by default.
+struct OpenTicket {
+    thread: String,
+    agents: bool,
+    issued_ms: u64,
+    at: Instant,
 }
 
-/// Whether the open of `call` in `thread` goes to the agents' profile; spent once.
-pub fn take_open_for_agents(thread: &str, call: Option<&str>) -> bool {
-    let Some(call) = call else {
-        return false;
-    };
-    let mut all = FOR_AGENTS.lock().unwrap_or_else(|e| e.into_inner());
-    match all.as_mut().and_then(|all| all.remove(call)) {
-        Some((owner, _)) => owner == thread,
-        None => false,
+static OPENS: Mutex<Option<HashMap<String, OpenTicket>>> = Mutex::new(None);
+
+/// Why an agent's open or move of a tab did not run: the agent may call again, which asks its hook again.
+pub const NO_TOKEN: &str = "dummyPlane did not run this: its approval was not found (the check before the call was late, failed, or was used already). Call the tool again.";
+pub const SWITCHED: &str = "dummyPlane did not run this: Full auto was switched on after the call was approved, and it would have used the person's browser. Call the tool again: under Full auto it works in the agents' own browser.";
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
+/// The guard let `call` of `thread` open a tab, in the agents' profile (`agents`) or the person's.
+pub(crate) fn issue_open(call: &str, thread: &str, agents: bool) {
+    let mut all = OPENS.lock().unwrap_or_else(|e| e.into_inner());
+    let all = all.get_or_insert_with(HashMap::new);
+    all.retain(|_, ticket| ticket.at.elapsed() < TICKET_LIFE);
+    if all.len() >= MOST_TICKETS {
+        all.clear();
     }
+    all.insert(
+        call.to_string(),
+        OpenTicket {
+            thread: thread.to_string(),
+            agents,
+            issued_ms: now_ms(),
+            at: Instant::now(),
+        },
+    );
+}
+
+/// An agent's open spends its call's ticket: whether it opens in the agents' profile. Refused with no id, no ticket,
+/// another chat's, and a ticket for the person's profile once Full auto went on after it was issued (`full_auto_since`).
+pub fn spend_open(
+    thread: &str,
+    call: Option<&str>,
+    full_auto_since: Option<u64>,
+) -> Result<bool, &'static str> {
+    let call = call.filter(|call| !call.is_empty()).ok_or(NO_TOKEN)?;
+    let mut all = OPENS.lock().unwrap_or_else(|e| e.into_inner());
+    let all = all.get_or_insert_with(HashMap::new);
+    all.retain(|_, ticket| ticket.at.elapsed() < TICKET_LIFE);
+    match all.get(call) {
+        Some(ticket) if ticket.thread == thread => {}
+        // Another chat's call is not its to spend: it stays for its own.
+        _ => return Err(NO_TOKEN),
+    }
+    let ticket = all.remove(call).ok_or(NO_TOKEN)?;
+    if !ticket.agents && full_auto_since.is_some_and(|since| since >= ticket.issued_ms) {
+        return Err(SWITCHED);
+    }
+    Ok(ticket.agents)
+}
+
+/// An agent's move of a tab (`browser_navigate`, its address or back, forward, reload) spends its call's ticket.
+/// Refused with none, and on a tab of the person's profile once Full auto went on after the ticket was issued.
+pub fn spend_move(
+    tab: &str,
+    call: Option<&str>,
+    full_auto_since: Option<u64>,
+) -> Result<(), &'static str> {
+    let call = call.filter(|call| !call.is_empty()).ok_or(NO_TOKEN)?;
+    let issued = tickets(|all| {
+        let at = all.issued.iter().position(|t| {
+            t.call.as_deref() == Some(call) && t.tab == tab && t.tool == "browser_navigate"
+        })?;
+        Some(all.issued.remove(at).issued_ms)
+    })
+    .ok_or(NO_TOKEN)?;
+    let persons = tab_state(tab).is_none_or(|state| !state.agents);
+    if persons && full_auto_since.is_some_and(|since| since >= issued) {
+        return Err(SWITCHED);
+    }
+    Ok(())
+}
+
+/// A chat's tabs (as `host::tabs` gives them) for its agent's list: under Full auto the person's tabs are left out, their
+/// number alone said, with no address, title or id.
+pub fn agent_list(tabs: Vec<serde_json::Value>, full_auto: bool) -> serde_json::Value {
+    let (shown, persons): (Vec<_>, Vec<_>) = tabs
+        .into_iter()
+        .partition(|tab| !full_auto || tab["agentsProfile"].as_bool() == Some(true));
+    serde_json::json!({ "tabs": shown, "personsHidden": persons.len() })
 }
 
 /// The project profile of a chat's tabs, from one of them.
@@ -389,6 +464,117 @@ mod tests {
         assert!(commands::tied(&other, "Accessibility.getFullAXTree", Some(&second)).is_err());
         mirror_tab(&tk, None);
         mirror_tab(&other, None);
+    }
+
+    /// H-open: an agent's open runs only with its own hook's ticket, which says the profile. Hook absent, late, failed
+    /// or its server reopened (no ticket), twice, another chat's: refused; two at once each spend their own; a ticket for
+    /// the person's profile is refused once Full auto went on after it, and one for the agents' still opens there.
+    #[test]
+    fn an_agents_open_runs_only_with_its_own_hooks_ticket() {
+        // Absent, failed, or the hook came only after the call (late): nothing to spend.
+        assert_eq!(spend_open("ho-chat", None, None), Err(NO_TOKEN));
+        assert_eq!(spend_open("ho-chat", Some(""), None), Err(NO_TOKEN));
+        assert_eq!(spend_open("ho-chat", Some("ho-late"), None), Err(NO_TOKEN));
+        issue_open("ho-late", "ho-chat", true);
+        // The server reopened and lost what it had: no ticket.
+        OPENS.lock().unwrap().as_mut().unwrap().remove("ho-late");
+        assert_eq!(spend_open("ho-chat", Some("ho-late"), None), Err(NO_TOKEN));
+        // Two at once, each its own; another chat (or a sub-agent's other call) cannot take either.
+        issue_open("ho-a", "ho-chat", true);
+        issue_open("ho-b", "ho-chat", false);
+        assert_eq!(spend_open("ho-other", Some("ho-a"), None), Err(NO_TOKEN));
+        assert_eq!(spend_open("ho-chat", Some("ho-sub"), None), Err(NO_TOKEN));
+        assert_eq!(spend_open("ho-chat", Some("ho-b"), None), Ok(false));
+        assert_eq!(spend_open("ho-chat", Some("ho-a"), None), Ok(true));
+        assert_eq!(
+            spend_open("ho-chat", Some("ho-a"), None),
+            Err(NO_TOKEN),
+            "twice"
+        );
+        // Full auto switched on between the hook and the call: the person's profile is refused.
+        issue_open("ho-c", "ho-chat", false);
+        assert_eq!(
+            spend_open("ho-chat", Some("ho-c"), Some(now_ms() + 1)),
+            Err(SWITCHED)
+        );
+        // On before the hook (the chat held to a stricter mode, so asked of the person): its yes stands.
+        issue_open("ho-d", "ho-chat", false);
+        assert_eq!(spend_open("ho-chat", Some("ho-d"), Some(1)), Ok(false));
+        // Switched off between the hook and the call: the agents' profile still.
+        issue_open("ho-e", "ho-chat", true);
+        assert_eq!(spend_open("ho-chat", Some("ho-e"), None), Ok(true));
+    }
+
+    /// H-open: an agent's navigate or history runs only with its own hook's ticket.
+    #[test]
+    fn an_agents_move_of_a_tab_runs_only_with_its_own_hooks_ticket() {
+        let tab = "ho-tab";
+        mirror_tab(
+            tab,
+            Some(TabState {
+                thread_id: "ho-chat".into(),
+                url: "https://a.test/".into(),
+                opened_by_agent: true,
+                profile: "p0".into(),
+                agents: false,
+            }),
+        );
+        assert_eq!(spend_move(tab, None, None), Err(NO_TOKEN));
+        assert_eq!(spend_move(tab, Some("ho-n0"), None), Err(NO_TOKEN));
+        issue_ticket("ho-n1", tab, "browser_snapshot", "https://a.test");
+        assert_eq!(
+            spend_move(tab, Some("ho-n1"), None),
+            Err(NO_TOKEN),
+            "another tool's ticket"
+        );
+        issue_ticket("ho-n2", tab, "browser_navigate", "https://a.test");
+        assert_eq!(
+            spend_move("ho-elsewhere", Some("ho-n2"), None),
+            Err(NO_TOKEN)
+        );
+        assert_eq!(spend_move(tab, Some("ho-n2"), None), Ok(()));
+        assert_eq!(spend_move(tab, Some("ho-n2"), None), Err(NO_TOKEN), "twice");
+        // Full auto went on after the hook: the person's tab is not moved.
+        issue_ticket("ho-n3", tab, "browser_navigate", "https://a.test");
+        assert_eq!(
+            spend_move(tab, Some("ho-n3"), Some(now_ms() + 1)),
+            Err(SWITCHED)
+        );
+        // A tab of the agents' profile is.
+        mirror_tab(
+            tab,
+            Some(TabState {
+                thread_id: "ho-chat".into(),
+                url: "https://a.test/".into(),
+                opened_by_agent: true,
+                profile: "a0".into(),
+                agents: true,
+            }),
+        );
+        issue_ticket("ho-n4", tab, "browser_navigate", "https://a.test");
+        assert_eq!(spend_move(tab, Some("ho-n4"), Some(now_ms() + 1)), Ok(()));
+        mirror_tab(tab, None);
+    }
+
+    /// B-1: under Full auto an agent's list holds the agents' tabs alone, and the person's only as a number.
+    #[test]
+    fn under_full_auto_an_agents_list_only_counts_the_persons_tabs() {
+        let tabs = vec![
+            serde_json::json!({ "tabId": "a1", "url": "https://x.test/", "title": "x", "agentsProfile": true }),
+            serde_json::json!({ "tabId": "p1", "url": "https://mail.test/", "title": "Inbox (3) - name@mail", "agentsProfile": false }),
+            serde_json::json!({ "tabId": "p2", "url": "https://bank.test/", "title": "Bank", "agentsProfile": false }),
+        ];
+        let listed = agent_list(tabs.clone(), true);
+        assert_eq!(listed["personsHidden"], 2);
+        assert_eq!(listed["tabs"].as_array().unwrap().len(), 1);
+        let text = listed.to_string();
+        assert!(
+            !text.contains("mail.test") && !text.contains("Inbox") && !text.contains("p1"),
+            "{text}"
+        );
+        let all = agent_list(tabs, false);
+        assert_eq!(all["personsHidden"], 0);
+        assert_eq!(all["tabs"].as_array().unwrap().len(), 3);
     }
 
     /// T-1: no call id, no ticket; a refused call's ticket is dropped and cannot be spent.

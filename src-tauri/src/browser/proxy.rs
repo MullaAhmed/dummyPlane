@@ -195,8 +195,6 @@ impl Shared {
             // Nothing kept for it: a local answer could not be told from a rebound one.
             Kept::Unkept if first => return Err(io::ErrorKind::PermissionDenied.into()),
             Kept::Unkept => false,
-            // Full of public verdicts: this name is not known, and is not let through.
-            Kept::Full => return Err(io::ErrorKind::PermissionDenied.into()),
         };
         let addrs: Vec<SocketAddr> = all
             .iter()
@@ -566,7 +564,8 @@ fn literal(host: &str, port: u16) -> Option<io::Result<Dest>> {
 /// The first verdict of each name (local or public), kept for as long as the name is: a name that moves to this PC after
 /// its page loaded stays public. A public verdict is never pushed out: whatever floods the table, no name that was public
 /// can get a new first answer, and so none can turn local. Only local verdicts are evicted, the oldest first, to make
-/// room; when the table is full of public ones a name it does not know is refused (`Kept::Full`), never let through.
+/// room; when the table is full of public ones a name it does not know is not kept (`Kept::Unkept`): used while its
+/// answer is public, refused whenever it is local.
 /// `max` names in all, `max_per_domain` under one registrable domain; past a domain's share the new name is not kept
 /// (`Kept::Unkept`: used only when its answer is public, refused when it is local).
 struct Names {
@@ -580,9 +579,9 @@ struct Names {
 
 enum Kept {
     Verdict(bool),
+    /// Not kept (its domain's share is used up, or the table is full of public verdicts): used only when its answer is
+    /// public, refused when it is local, so it can never turn local and nobody is locked out of public sites.
     Unkept,
-    /// The table holds only public verdicts and is full.
-    Full,
 }
 
 fn domain_of(host: &str) -> String {
@@ -618,7 +617,7 @@ impl Names {
         if self.verdicts.len() >= self.max.max(1) {
             // Room only from a local verdict, the oldest.
             let Some(oldest) = self.locals.pop_front() else {
-                return Kept::Full;
+                return Kept::Unkept;
             };
             self.verdicts.remove(&oldest);
             let d = domain_of(&oldest);

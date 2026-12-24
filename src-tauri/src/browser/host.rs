@@ -192,6 +192,21 @@ struct PendingDownload {
     name: String,
 }
 
+/// A page's sign-in request in the person's tab, waiting for the person under its deferral. What they type goes to this
+/// request alone (`answer_auth`): never kept, logged or told to anyone.
+struct PendingAuth {
+    args: ICoreWebView2BasicAuthenticationRequestedEventArgs,
+    deferral: ICoreWebView2Deferral,
+    origin: String,
+    scheme: &'static str,
+}
+
+impl PendingAuth {
+    fn json(&self, id: &str) -> Value {
+        json!({ "authId": id, "origin": self.origin, "scheme": self.scheme, "https": self.origin.starts_with("https://") })
+    }
+}
+
 struct Tab {
     seq: u64,
     thread_id: String,
@@ -228,6 +243,10 @@ struct Tab {
         ),
     >,
     downloads: HashMap<String, PendingDownload>,
+    /// The page's sign-in requests waiting for the person.
+    auths: HashMap<String, PendingAuth>,
+    /// The sites whose sign-in the person cancelled in this load: not asked again until the tab loads anew.
+    auth_cancelled: HashSet<String>,
     /// The CDP events the interface listens to (`cdp::subscribe`).
     pub(super) cdp_events: HashSet<String>,
 }
@@ -516,8 +535,13 @@ fn browser_arguments(proxy_port: u16) -> String {
     #[allow(unused_mut)]
     let mut features = String::from("msWebOOUI,msPdfOOUI");
     #[allow(unused_mut)]
-    let mut args =
-        format!("--proxy-server=http://127.0.0.1:{proxy_port} --proxy-bypass-list=<-loopback>");
+    // The Windows account is sent to no site by itself (NTLM, Negotiate, the intranet zone): only to a name that no
+    // address has. A site that asks is asked about like any other sign-in.
+    let mut args = format!(
+        "--proxy-server=http://127.0.0.1:{proxy_port} --proxy-bypass-list=<-loopback> \
+         --auth-server-allowlist={none} --auth-negotiate-delegate-allowlist={none}",
+        none = rules::NO_AMBIENT_SIGN_IN
+    );
     #[cfg(feature = "browser-check")]
     {
         // The check measures one layer at a time: extra words for the command line.
@@ -547,6 +571,8 @@ fn create_env() -> Result<(), String> {
     unsafe {
         options.set_additional_browser_arguments(browser_arguments(port));
         options.set_scroll_bar_style(COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY);
+        // No sign-in with the Windows account by itself (its default, said here so that it stays so).
+        options.set_allow_single_sign_on_using_os_primary_account(false);
     }
     let user_data = HSTRING::from(folder.to_string_lossy().as_ref());
     unsafe {
@@ -829,6 +855,8 @@ fn finish_tab(
                 can_forward: false,
                 dialogs: HashMap::new(),
                 downloads: HashMap::new(),
+                auths: HashMap::new(),
+                auth_cancelled: HashSet::new(),
                 cdp_events: HashSet::new(),
             },
         );
@@ -878,6 +906,10 @@ fn wire(
         settings.SetAreDevToolsEnabled(false)?;
         settings.SetAreDefaultScriptDialogsEnabled(false)?;
         settings.SetIsStatusBarEnabled(false)?;
+        // Nothing typed into a page is kept or offered by the browser: no "save password", no autofill.
+        let settings4 = settings.cast::<ICoreWebView2Settings4>()?;
+        settings4.SetIsPasswordAutosaveEnabled(false)?;
+        settings4.SetIsGeneralAutofillEnabled(false)?;
 
         // WebRTC sends UDP straight to any address, past the proxy: off on every page that is not itself local.
         if let Some(script) = webrtc_script() {
@@ -896,8 +928,11 @@ fn wire(
         let tab = id.to_string();
         webview.add_NavigationStarting(
             &NavigationStartingEventHandler::create(Box::new(move |_, args| {
-                if let Some(args) = args {
-                    on_navigation_starting(&tab, &args)?;
+                if let Some(args) = args
+                    && guarded("a navigation", || on_navigation_starting(&tab, &args)).is_err()
+                {
+                    // Not judged: not taken.
+                    args.SetCancel(true)?;
                 }
                 refresh(&tab, Some(true));
                 Ok(())
@@ -1007,16 +1042,73 @@ fn wire(
         webview.add_ScriptDialogOpening(
             &ScriptDialogOpeningEventHandler::create(Box::new(move |_, args| {
                 let Some(args) = args else { return Ok(()) };
-                on_dialog(&tab, args)
+                guarded("a page's dialog", || on_dialog(&tab, args))
             })),
             &mut token,
         )?;
+
+        // A page's HTTP sign-in (Basic, Digest, NTLM, Negotiate, a proxy's) never opens the system's bare prompt: it is
+        // refused in a tab an agent works in and asked inside the app in the person's (`on_auth`). Without this event
+        // the tab does not open.
+        let tab = id.to_string();
+        webview
+            .cast::<ICoreWebView2_10>()?
+            .add_BasicAuthenticationRequested(
+                &BasicAuthenticationRequestedEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let answered = guarded("a sign-in request", || on_auth(&tab, &args));
+                    if answered.is_err() {
+                        // Whatever failed, the request is not let through bare.
+                        args.SetCancel(true)?;
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+
+        // A client certificate asked in a tab an agent works in: cancelled, so no system list of the person's
+        // certificates opens for it. In the person's tab the browser's own choice stays.
+        let tab = id.to_string();
+        webview
+            .cast::<ICoreWebView2_5>()?
+            .add_ClientCertificateRequested(
+                &ClientCertificateRequestedEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let agents_tab =
+                        with_tab(&tab, |t| t.opened_by_agent && !t.taken).unwrap_or(true);
+                    if agents_tab {
+                        args.SetCancel(true)?;
+                        #[cfg(feature = "browser-check")]
+                        eprintln!("[cert] cancelled in an agent's tab");
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+
+        // A page's screen share (getDisplayMedia) in a tab an agent works in: cancelled, so no picker of the person's
+        // screens and windows opens for it. In the person's tab the browser's own picker stays.
+        let tab = id.to_string();
+        webview
+            .cast::<ICoreWebView2_27>()?
+            .add_ScreenCaptureStarting(
+                &ScreenCaptureStartingEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let agents_tab =
+                        with_tab(&tab, |t| t.opened_by_agent && !t.taken).unwrap_or(true);
+                    if agents_tab {
+                        args.SetCancel(true)?;
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
 
         let tab = id.to_string();
         webview.add_NewWindowRequested(
             &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
                 let Some(args) = args else { return Ok(()) };
-                on_new_window(&tab, args)
+                guarded("a new window", || on_new_window(&tab, args))
             })),
             &mut token,
         )?;
@@ -1047,7 +1139,7 @@ fn wire(
             webview4.add_DownloadStarting(
                 &DownloadStartingEventHandler::create(Box::new(move |_, args| {
                     let Some(args) = args else { return Ok(()) };
-                    on_download(&tab, args)
+                    guarded("a download", || on_download(&tab, args))
                 })),
                 &mut token,
             )?;
@@ -1203,6 +1295,146 @@ pub fn answer_dialog(
     Ok(())
 }
 
+/// A handler's work kept from unwinding into WebView2: a panic across its callback would end the app. A panic is logged
+/// and answered as an error, which the handler turns into a refusal.
+fn guarded(
+    what: &str,
+    work: impl FnOnce() -> windows::core::Result<()>,
+) -> windows::core::Result<()> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| {
+        log::error!("browser host: handling {what} failed; it is refused");
+        Err(windows::core::Error::from(E_FAIL))
+    })
+}
+
+/// A page asks for a sign-in by HTTP. In a tab an agent works in, either profile, it is cancelled and the agent's tools
+/// are told (`authRefused`); in the person's tab the person is asked inside the app (`auth`), naming the site, under the
+/// event's deferral, until `answer_auth`, a new load or the tab's close.
+fn on_auth(
+    tab: &str,
+    args: &ICoreWebView2BasicAuthenticationRequestedEventArgs,
+) -> windows::core::Result<()> {
+    let (uri, challenge) = unsafe {
+        let (mut uri, mut challenge) = (PWSTR::null(), PWSTR::null());
+        args.Uri(&mut uri)?;
+        args.Challenge(&mut challenge)?;
+        (text(uri), text(challenge))
+    };
+    let origin = super::origin_of(&uri);
+    let scheme = rules::auth_scheme(&challenge);
+    let judged = with_tab(tab, |t| {
+        let agents_tab = t.opened_by_agent && !t.taken;
+        let answer = rules::sign_in(agents_tab, origin.as_deref(), &t.auth_cancelled);
+        (agents_tab, t.thread_id.clone(), answer)
+    });
+    let Some((agents_tab, thread_id, answer)) = judged else {
+        unsafe { args.SetCancel(true)? };
+        return Ok(());
+    };
+    let origin = origin.unwrap_or_default();
+    if answer == rules::SignIn::Refuse {
+        unsafe { args.SetCancel(true)? };
+        #[cfg(feature = "browser-check")]
+        eprintln!("[auth] cancelled {origin} {scheme} agents_tab={agents_tab}");
+        if agents_tab {
+            emit(
+                json!({ "kind": "authRefused", "tabId": tab, "threadId": thread_id, "origin": origin, "scheme": scheme }),
+            );
+        }
+        return Ok(());
+    }
+    let deferral = unsafe { args.GetDeferral()? };
+    let auth_id = next("a");
+    let pending = PendingAuth {
+        args: args.clone(),
+        deferral,
+        origin,
+        scheme,
+    };
+    let asked = pending.json(&auth_id);
+    let kept = with_tab(tab, |t| t.auths.insert(auth_id.clone(), pending));
+    if kept.is_none() {
+        // The tab went meanwhile: the request ends refused.
+        unsafe { args.SetCancel(true)? };
+        return Ok(());
+    }
+    #[cfg(feature = "browser-check")]
+    eprintln!(
+        "[auth] asked {} {scheme}",
+        asked["origin"].as_str().unwrap_or_default()
+    );
+    emit(json!({ "kind": "auth", "tabId": tab, "threadId": thread_id, "auth": asked }));
+    Ok(())
+}
+
+/// The sign-in requests of a tab waiting for the person, as the `auth` event said them (no answer is in them).
+pub fn auth_pending(tab: &str) -> Vec<Value> {
+    with_tab(tab, |t| {
+        let mut asked: Vec<_> = t.auths.iter().map(|(id, auth)| auth.json(id)).collect();
+        asked.sort_by(|a, b| a["authId"].as_str().cmp(&b["authId"].as_str()));
+        asked
+    })
+    .unwrap_or_default()
+}
+
+/// The person's answer to a sign-in request: a user name and password for this request alone, or `None` to cancel it
+/// (and the site is not asked again in this load). Nothing of the answer is kept or logged.
+pub fn answer_auth(
+    tab: &str,
+    auth_id: &str,
+    credentials: Option<(String, String)>,
+) -> Result<(), String> {
+    let cancel = credentials.is_none();
+    let (pending, thread_id) = with_tab(tab, |t| {
+        let pending = t.auths.remove(auth_id)?;
+        if cancel {
+            t.auth_cancelled.insert(pending.origin.clone());
+        }
+        Some((pending, t.thread_id.clone()))
+    })
+    .ok_or_else(|| format!("no tab {tab}"))?
+    .ok_or_else(|| format!("no sign-in request {auth_id}"))?;
+    let given = match credentials {
+        Some((user, password)) => unsafe {
+            pending.args.Response().and_then(|response| {
+                response.SetUserName(&HSTRING::from(user))?;
+                response.SetPassword(&HSTRING::from(password))
+            })
+        },
+        None => Err(windows::core::Error::from(E_ABORT)),
+    };
+    unsafe {
+        if given.is_err() {
+            let _ = pending.args.SetCancel(true);
+        }
+        let _ = pending.deferral.Complete();
+    }
+    emit(json!({ "kind": "authClosed", "tabId": tab, "threadId": thread_id, "authId": auth_id }));
+    Ok(())
+}
+
+/// Ends a tab's sign-in requests, each cancelled: the tab loads anew (`new_load`, which also forgets the sites the person
+/// cancelled) or closes.
+fn end_auths(tab: &str, new_load: bool) {
+    let Some((pending, thread_id)) = with_tab(tab, |t| {
+        if new_load {
+            t.auth_cancelled.clear();
+        }
+        (t.auths.drain().collect::<Vec<_>>(), t.thread_id.clone())
+    }) else {
+        return;
+    };
+    for (auth_id, auth) in pending {
+        unsafe {
+            let _ = auth.args.SetCancel(true);
+            let _ = auth.deferral.Complete();
+        }
+        emit(
+            json!({ "kind": "authClosed", "tabId": tab, "threadId": thread_id, "authId": auth_id }),
+        );
+    }
+}
+
 /// A navigation of a tab is about to start (a first one, or a redirect of one under way): a chain that began at a public
 /// address is never taken, by a redirect, to this PC or a private network. Cancelling stops the page committing; the
 /// request itself is stopped by the document filter (`wire`), which answers before anything is sent.
@@ -1222,6 +1454,8 @@ fn on_navigation_starting(
     eprintln!("[nav] {uri} redirected={redirected} local={local}");
     if !redirected {
         with_tab(tab, |t| t.chain_local = local);
+        // A new load: what the page asked of the person before is over, and a site cancelled may ask again.
+        end_auths(tab, true);
     } else {
         let started_local = with_tab(tab, |t| t.chain_local).unwrap_or(false);
         if !rules::redirect_allowed(started_local, local) {
@@ -1474,6 +1708,7 @@ pub fn tabs(thread_id: &str) -> Vec<Value> {
 
 /// Closes a tab: the controller, then its window. The last one ends the environment.
 pub fn close(id: &str) -> Result<(), String> {
+    end_auths(id, false);
     let tab = ui(|ui| ui.tabs.remove(id)).ok_or_else(|| format!("no tab {id}"))?;
     unsafe {
         let _ = tab.controller.Close();
@@ -1742,6 +1977,16 @@ mod watch_tests {
         assert!(args.contains("--proxy-bypass-list=<-loopback>"));
         assert!(args.contains("--disable-features=msWebOOUI,msPdfOOUI"));
         assert!(!args.contains("SmartScreen"));
+        // The Windows account goes to no site by itself: only to a name no address has.
+        assert!(
+            args.contains("--auth-server-allowlist=dummyplane.invalid"),
+            "{args}"
+        );
+        assert!(
+            args.contains("--auth-negotiate-delegate-allowlist=dummyplane.invalid"),
+            "{args}"
+        );
+        assert!(!args.contains("  "), "{args}");
     }
 
     #[test]

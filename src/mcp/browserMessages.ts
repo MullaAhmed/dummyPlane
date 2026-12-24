@@ -47,6 +47,7 @@ export const browserMessages = defineMessages({
   tabMissing: "Give tabId: the tab's id from browser_open or browser_tabs.",
   foreignTab: (tabId: string) => `No tab ${tabId} in this chat. browser_tabs lists yours.`,
   noTabs: "No tab is open in this chat. browser_open opens one.",
+  personsTabs: (n: number) => `${n} ${n === 1 ? "tab" : "tabs"} of the person's own browser ${n === 1 ? "is" : "are"} open in this chat as well: under Full auto agents do not use ${n === 1 ? "it" : "them"}, and ${n === 1 ? "its" : "their"} address and title are not shown. browser_open opens a tab of your own.`,
   tabLine: ({ tabId, url, title, mode, loading }: { tabId: string; url: string; title: string; mode: string; loading: boolean }) =>
     `${tabId}  ${url || "(blank)"}${title ? `  "${title}"` : ""}  ${mode}${loading ? ", loading" : ""}`,
   opened: (tabId: string, url: string) => `Tab ${tabId} opened${url ? `: ${url}` : " (blank)"}.`,
@@ -89,6 +90,8 @@ export const browserMessages = defineMessages({
   noCallId: "dummyPlane did not run this: the call carries no id to tie it to its approval.",
   changed: "dummyPlane did not do this: the page is not the one its guard judged (it moved to another site, or was never judged). Call the tool again.",
   upload: "This page asks for a file to upload. Agents cannot upload files yet: ask the person to choose the file in the browser.",
+  signInRefused: (origin: string, scheme: string) =>
+    `${origin} asked for a sign-in (${scheme}) and was refused: agents do not sign in to sites by HTTP. The page shows what the site answers without it. Do the rest, and say what needs the person.`,
   download: "The page started a download. The person is asked whether to keep it; agents cannot download files yet.",
   dialogAnswered: (kind: string, accepted: boolean) => `Answered the ${kind} dialog: ${accepted ? "accepted" : "dismissed"}.`,
   evalFailed: (text: string) => `The script threw: ${text}`,

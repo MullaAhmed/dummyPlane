@@ -284,7 +284,7 @@ pub fn hook_full_auto(id: Option<&str>, folder: Option<&Path>, json: &Value, cut
         };
         // A built-in browser's call is judged by its tab as the app's browser has it: another chat's tab stays refused.
         let verdict = if is_native(json) {
-            native_judged(chat, id, json, cut, &ports)
+            native_judged(chat, id, json, cut, &ports, true)
         } else {
             judged(chat, json, cut, &ports)
         };
@@ -359,9 +359,8 @@ fn native_full_auto(thread: Option<&str>, json: &Value) -> Option<String> {
         return Some(NO_CALL_ID.to_string());
     };
     if tool == "open" {
-        if let Some(thread) = thread {
-            crate::browser::open_for_agents(thread, call);
-        }
+        // Its ticket, for the agents' profile, is issued with the verdict (`native_judged`).
+        let _ = (thread, call);
         return None;
     }
     if matches!(tool, "list" | "close") || input["tabId"].is_null() {
@@ -500,17 +499,19 @@ fn judge_native(
     cut: bool,
     ports: &[u16],
 ) -> Option<Value> {
-    let verdict = native_judged(chat, thread, json, cut, ports)?;
+    let verdict = native_judged(chat, thread, json, cut, ports, false)?;
     answer(&verdict, name_of(json), &json["tool_input"])
 }
 
 /// The verdict on a built-in browser's call before it runs; none after it ran, which turns a site asked into one allowed.
+/// `agents`: Full auto applies to the chat, so an open it lets through goes to the agents' profile.
 fn native_judged(
     chat: &mut Chat,
     thread: Option<&str>,
     json: &Value,
     cut: bool,
     ports: &[u16],
+    agents: bool,
 ) -> Option<Verdict> {
     let tool = tool_of(json);
     let input = &json["tool_input"];
@@ -566,15 +567,28 @@ fn native_judged(
                 },
                 verdict => verdict,
             };
-            // The call's own ticket: its acts are tied to the page judged now, and another call never moves it.
+            // The call's own ticket: its acts are tied to the page judged now, and another call never moves it. An open's
+            // says the profile chosen now (the agents' under Full auto); a move's (navigate, history) is needed to run.
             if !matches!(verdict, Verdict::Refuse(_))
-                && !moves_tab(tool)
                 && let Some(call) = call.filter(|call| !call.is_empty())
-                && let Some(id) = input["tabId"].as_str()
-                && let Some(origin) =
-                    crate::browser::tab_state(id).and_then(|state| origin_of(&state.url))
             {
-                crate::browser::issue_ticket(call, id, name_of(json), &origin);
+                if tool == "open" {
+                    if let Some(thread) = thread.filter(|thread| !thread.is_empty()) {
+                        crate::browser::issue_open(call, thread, agents);
+                    }
+                } else if let Some(id) = input["tabId"].as_str()
+                    && let Some(state) = crate::browser::tab_state(id)
+                {
+                    let origin = origin_of(&state.url);
+                    if tool == "navigate" {
+                        let origin = origin.unwrap_or_default();
+                        crate::browser::issue_ticket(call, id, name_of(json), &origin);
+                    } else if !moves_tab(tool)
+                        && let Some(origin) = origin
+                    {
+                        crate::browser::issue_ticket(call, id, name_of(json), &origin);
+                    }
+                }
             }
             if let (
                 Verdict::Ask {

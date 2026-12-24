@@ -327,8 +327,94 @@ pub fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
         .unwrap_or_else(|| name.to_string())
 }
 
+/// What the host does with a page's HTTP sign-in request (Basic, Digest, NTLM, Negotiate, or a proxy's).
+#[derive(Debug, PartialEq, Eq)]
+pub enum SignIn {
+    /// Cancelled at once: nothing is shown and nothing is sent.
+    Refuse,
+    /// The person is asked inside dummyPlane, naming the site, the project and the chat.
+    Ask,
+}
+
+/// A sign-in request in a tab an agent works in (`agents_tab`, either profile) is refused: no prompt opens and the agent
+/// is told. In the person's own tab it is asked inside the app, once per site and load: a site the person cancelled in
+/// this load (`cancelled`) is not asked again. A request whose site cannot be read is refused.
+pub fn sign_in(
+    agents_tab: bool,
+    origin: Option<&str>,
+    cancelled: &std::collections::HashSet<String>,
+) -> SignIn {
+    match origin {
+        _ if agents_tab => SignIn::Refuse,
+        Some(origin) if !origin.is_empty() && !cancelled.contains(origin) => SignIn::Ask,
+        _ => SignIn::Refuse,
+    }
+}
+
+/// The scheme of a sign-in challenge, named by the app (never the page's own words, which go to agents and the person).
+pub fn auth_scheme(challenge: &str) -> &'static str {
+    let first = challenge
+        .trim_start()
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .next()
+        .unwrap_or_default();
+    match first.to_ascii_lowercase().as_str() {
+        "basic" => "Basic",
+        "digest" => "Digest",
+        "ntlm" => "NTLM",
+        "negotiate" | "kerberos" => "Negotiate",
+        _ => "another scheme",
+    }
+}
+
+/// A server name no address has (`.invalid` is reserved): the only one the browser may send the Windows account to by
+/// itself. With an allow list set, Chromium stops sending it to intranet sites of its own accord.
+pub const NO_AMBIENT_SIGN_IN: &str = "dummyplane.invalid";
+
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
+    /// A sign-in asked by a page: refused in a tab an agent works in, whatever the site; asked in the person's tab once
+    /// per site and load; refused when its site cannot be read.
+    #[test]
+    fn a_sign_in_request_is_refused_in_an_agents_tab_and_asked_once_per_site_in_the_persons() {
+        let none = HashSet::new();
+        assert_eq!(
+            sign_in(true, Some("https://intranet.example"), &none),
+            SignIn::Refuse
+        );
+        assert_eq!(sign_in(true, None, &none), SignIn::Refuse);
+        assert_eq!(
+            sign_in(false, Some("https://intranet.example"), &none),
+            SignIn::Ask
+        );
+        assert_eq!(
+            sign_in(false, Some("http://intranet.example:8080"), &none),
+            SignIn::Ask
+        );
+        assert_eq!(sign_in(false, None, &none), SignIn::Refuse);
+        assert_eq!(sign_in(false, Some(""), &none), SignIn::Refuse);
+        let cancelled: HashSet<String> = ["https://intranet.example".to_string()].into();
+        assert_eq!(
+            sign_in(false, Some("https://intranet.example"), &cancelled),
+            SignIn::Refuse
+        );
+        assert_eq!(
+            sign_in(false, Some("https://other.example"), &cancelled),
+            SignIn::Ask
+        );
+    }
+
+    #[test]
+    fn a_challenge_is_named_by_its_scheme_alone() {
+        assert_eq!(auth_scheme("Basic realm=\"dummyPlane asks you\""), "Basic");
+        assert_eq!(auth_scheme("Digest realm=\"x\", nonce=\"y\""), "Digest");
+        assert_eq!(auth_scheme("NTLM"), "NTLM");
+        assert_eq!(auth_scheme("negotiate abc"), "Negotiate");
+        assert_eq!(auth_scheme("Bearer realm=\"x\""), "another scheme");
+        assert_eq!(auth_scheme(""), "another scheme");
+    }
     /// A page cannot open TLS to a local address by sending itself or a pop-up there: only the address the person or a
     /// guarded agent call opened is reachable, while the tab is on it.
     #[test]

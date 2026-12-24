@@ -1013,7 +1013,7 @@ fn the_refusal_page_asks_for_nothing_at_the_refused_address() {
 fn kept(names: &mut Names, host: &str, first: bool) -> Option<bool> {
     match names.decide(host, first) {
         Kept::Verdict(v) => Some(v),
-        Kept::Unkept | Kept::Full => None,
+        Kept::Unkept => None,
     }
 }
 
@@ -1040,7 +1040,7 @@ fn a_full_table_makes_room_from_its_local_names_by_age() {
     }
     assert_eq!(names.verdicts.len(), 8);
     assert!(names.verdicts.values().all(|local| !local));
-    assert!(matches!(names.decide("dev.again.test", true), Kept::Full));
+    assert!(matches!(names.decide("dev.again.test", true), Kept::Unkept));
 }
 
 /// Oliver's R10: a public verdict is never pushed out, whatever floods the table and in whatever order. A name that was
@@ -1075,8 +1075,10 @@ fn no_flood_in_any_order_turns_a_public_name_local() {
     }
 }
 
+/// R11: a table full of public names keeps no new name (`Unkept`): the proxy uses it while its answer is public and
+/// refuses it whenever it is local, so no page locks anyone out of new public sites, and none turns local (R10).
 #[test]
-fn a_table_full_of_public_names_refuses_the_next_one_it_does_not_know() {
+fn a_table_full_of_public_names_keeps_no_new_name() {
     let mut names = Names::new(4, 4);
     for i in 0..4 {
         assert_eq!(
@@ -1084,11 +1086,12 @@ fn a_table_full_of_public_names_refuses_the_next_one_it_does_not_know() {
             Some(false)
         );
     }
-    assert!(matches!(names.decide("new.fresh.test", true), Kept::Full));
+    assert!(matches!(names.decide("new.fresh.test", true), Kept::Unkept));
     assert!(matches!(
         names.decide("new2.fresh2.test", false),
-        Kept::Full
+        Kept::Unkept
     ));
+    assert_eq!(names.verdict("new2.fresh2.test"), None, "not kept");
     // The ones it knows are answered as before.
     assert!(matches!(
         names.decide("p0.d0.test", true),
@@ -1159,4 +1162,61 @@ fn a_public_page_stays_public_through_a_flood_and_a_flip() {
     assert!(by_referer.starts_with("HTTP/1.1 403"), "{by_referer}");
     assert!(by_origin.starts_with("HTTP/1.1 403"), "{by_origin}");
     assert_eq!(srv.seen().len(), 1, "only the page itself was served");
+}
+
+/// R11 with R10, through the proxy: a page floods the table with public names; a new public site still loads (200), a
+/// new name whose first answer is local is refused (403), and a site loaded unkept whose name then turns local is
+/// refused (403).
+#[test]
+fn a_table_full_of_public_names_locks_no_one_out_and_lets_no_name_turn_local() {
+    use std::sync::atomic::AtomicBool;
+    let moved = Arc::new(AtomicBool::new(false));
+    let flip = moved.clone();
+    let resolver: TestResolver = Arc::new(move |h| {
+        let lo = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        match h {
+            "late.test" => Some((lo, flip.load(Ordering::SeqCst))),
+            "dev.local-first.test" => Some((lo, true)),
+            _ => Some((lo, false)),
+        }
+    });
+    let proxy = start_with_resolver(config(HashSet::from([std::process::id()])), resolver).unwrap();
+    *proxy.shared.names.lock().unwrap() = Names::new(64, 16);
+    let srv = server();
+    let none = [
+        ("Sec-Fetch-Site", "none"),
+        ("Sec-Fetch-Mode", "navigate"),
+        ("Sec-Fetch-Dest", "document"),
+    ];
+    // The flood first: the table ends full of public verdicts.
+    for i in 0..2_000 {
+        let _ = proxy.shared.resolve(&format!("n{i}.d{}.test", i % 40), 80);
+    }
+    assert!(
+        proxy
+            .shared
+            .names
+            .lock()
+            .unwrap()
+            .verdicts
+            .values()
+            .all(|local| !local)
+    );
+    // A new public site, typed by the person: it loads.
+    let page = format!("http://late.test:{}/", srv.port);
+    let loaded = get(proxy.port, &page, &none);
+    assert!(loaded.starts_with("HTTP/1.1 200"), "{loaded}");
+    // A new name local at its first answer: refused.
+    let local = get(
+        proxy.port,
+        &format!("http://dev.local-first.test:{}/", srv.port),
+        &none,
+    );
+    assert!(local.starts_with("HTTP/1.1 403"), "{local}");
+    // The site loaded unkept, then its name turns local: refused.
+    moved.store(true, Ordering::SeqCst);
+    let secret = format!("http://late.test:{}/secret", srv.port);
+    let after = get(proxy.port, &secret, &[("Referer", page.as_str())]);
+    assert!(after.starts_with("HTTP/1.1 403"), "{after}");
+    assert_eq!(srv.seen().len(), 1, "only the public page was served");
 }

@@ -187,8 +187,17 @@ pub async fn browser_native_open(
         on(&db)?;
         prepare(&app).await?;
         let by_agent = opened_by_agent.unwrap_or(false);
-        // Under Full auto the guard marked this call: its tab opens in the project's agents' profile.
-        let agents = by_agent && super::take_open_for_agents(&thread_id, call.as_deref());
+        // An agent's open goes on only with its own hook's ticket, which says the profile: never the person's by default.
+        let agents = if by_agent {
+            super::spend_open(
+                &thread_id,
+                call.as_deref(),
+                crate::agents::full_auto::since(),
+            )
+            .map_err(|why| AppError::InvalidInput(why.into()))?
+        } else {
+            false
+        };
         super::host::on_ui(&app, move |reply| {
             super::host::open(thread_id, project_folder, url, by_agent, agents, reply)
         })
@@ -209,6 +218,24 @@ pub async fn browser_native_tabs(app: AppHandle, thread_id: String) -> AppResult
         super::host::on_ui_sync(&app, move || Ok(super::host::tabs(&thread_id)))
             .await
             .map_err(failed)
+    }
+}
+
+/// A chat's tabs as its agent's `browser_tabs` lists them: under Full auto, only the agents' profile's, and of the
+/// person's no more than how many there are (`browser::agent_list`).
+#[tauri::command]
+#[allow(unused_variables)]
+pub async fn browser_native_agent_tabs(app: AppHandle, thread_id: String) -> AppResult<Value> {
+    #[cfg(not(windows))]
+    {
+        Ok(super::agent_list(Vec::new(), false))
+    }
+    #[cfg(windows)]
+    {
+        let tabs = super::host::on_ui_sync(&app, move || Ok(super::host::tabs(&thread_id)))
+            .await
+            .map_err(failed)?;
+        Ok(super::agent_list(tabs, crate::agents::full_auto::is_on()))
     }
 }
 
@@ -253,14 +280,20 @@ pub async fn browser_native_navigate(
     tab_id: String,
     url: String,
     by_agent: Option<bool>,
+    call: Option<String>,
 ) -> AppResult<()> {
     #[cfg(not(windows))]
     {
+        let _ = call;
         Err(not_here())
     }
     #[cfg(windows)]
     {
         let by_agent = by_agent.unwrap_or(false);
+        if by_agent {
+            super::spend_move(&tab_id, call.as_deref(), crate::agents::full_auto::since())
+                .map_err(|why| AppError::InvalidInput(why.into()))?;
+        }
         super::host::on_ui_sync(&app, move || super::host::navigate(&tab_id, &url, by_agent))
             .await
             .map_err(failed)
@@ -275,14 +308,20 @@ pub async fn browser_native_history(
     tab_id: String,
     action: String,
     by_agent: Option<bool>,
+    call: Option<String>,
 ) -> AppResult<()> {
     #[cfg(not(windows))]
     {
+        let _ = call;
         Err(not_here())
     }
     #[cfg(windows)]
     {
         let by_agent = by_agent.unwrap_or(false);
+        if by_agent {
+            super::spend_move(&tab_id, call.as_deref(), crate::agents::full_auto::since())
+                .map_err(|why| AppError::InvalidInput(why.into()))?;
+        }
         super::host::on_ui_sync(&app, move || {
             super::host::history(&tab_id, &action, by_agent)
         })
@@ -391,6 +430,50 @@ pub async fn browser_native_dialog(
     {
         super::host::on_ui_sync(&app, move || {
             super::host::answer_dialog(&tab_id, &dialog_id, accept, text)
+        })
+        .await
+        .map_err(failed)
+    }
+}
+
+/// The page's sign-in requests waiting for the person in a tab (no answer is in them).
+#[tauri::command]
+#[allow(unused_variables)]
+pub async fn browser_native_auth_pending(app: AppHandle, tab_id: String) -> AppResult<Vec<Value>> {
+    #[cfg(not(windows))]
+    {
+        Err(not_here())
+    }
+    #[cfg(windows)]
+    {
+        super::host::on_ui_sync(&app, move || Ok(super::host::auth_pending(&tab_id)))
+            .await
+            .map_err(failed)
+    }
+}
+
+/// The person's answer to a page's sign-in request: `accept` with a user name and password, for this request alone, or
+/// cancel. Nothing of it is kept or logged, here or in the host.
+#[tauri::command]
+#[allow(unused_variables)]
+pub async fn browser_native_answer_auth(
+    app: AppHandle,
+    tab_id: String,
+    auth_id: String,
+    accept: bool,
+    username: Option<String>,
+    password: Option<String>,
+) -> AppResult<()> {
+    #[cfg(not(windows))]
+    {
+        Err(not_here())
+    }
+    #[cfg(windows)]
+    {
+        let credentials =
+            accept.then(|| (username.unwrap_or_default(), password.unwrap_or_default()));
+        super::host::on_ui_sync(&app, move || {
+            super::host::answer_auth(&tab_id, &auth_id, credentials)
         })
         .await
         .map_err(failed)

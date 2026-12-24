@@ -26,6 +26,7 @@ let tabsOf: NativeTab[] = [];
 const nb = vi.hoisted(() => ({
   nativeOpen: vi.fn(),
   nativeTabs: vi.fn(),
+  nativeAgentTabs: vi.fn(),
   nativeCdp: vi.fn(),
   nativeCdpSubscribe: vi.fn(),
   nativePlace: vi.fn(),
@@ -149,6 +150,7 @@ beforeEach(() => {
   for (const fn of Object.values(nb)) fn.mockReset();
   nb.nativeBrowserAvailable.mockImplementation(async () => ({ available }));
   nb.nativeTabs.mockImplementation(async (threadId: string) => tabsOf.filter((x) => x.threadId === threadId));
+  nb.nativeAgentTabs.mockImplementation(async (threadId: string) => ({ tabs: tabsOf.filter((x) => x.threadId === threadId), personsHidden: 0 }));
   Object.assign(where, { owners: [], hits: {}, frameOf: {} });
   Object.assign(doc, { origin: "https://example.com", mark: "m1", judged: "https://example.com", allowedFrames: ["https://pay.example"], frameOrigin: "https://pay.example", frameMark: "f1" });
   nb.nativeTicket.mockImplementation(async () => (doc.judged ? { ticket: "k1", origin: doc.judged } : null));
@@ -601,6 +603,15 @@ describe("the chat's own tabs", () => {
     expect((await call("ada", "browser_tabs")).text).toMatch(/No tab is open/);
   });
 
+  it("under Full auto only counts the person's tabs, with no address or title (B-1)", async () => {
+    nb.nativeAgentTabs.mockImplementation(async () => ({ tabs: [tab({ tabId: "mine", agentsProfile: true, url: "https://x.test/", title: "x" })], personsHidden: 2 }));
+    const text = (await call("ada", "browser_tabs")).text;
+    expect(text).toContain("mine");
+    expect(text).toContain("2 tabs of the person's own browser");
+    expect(text).not.toContain("tab1");
+    expect(text).not.toContain("example.com");
+  });
+
   it("refuses an agent that is not a chat of the engine", async () => {
     expect((await call("plain", "browser_tabs")).text).toMatch(/belongs to a chat/);
   });
@@ -622,12 +633,21 @@ describe("the other tools", () => {
 
   it("navigates to an address or in the history, and wants one of the two", async () => {
     const to = await call("ada", "browser_navigate", { tabId: "tab1", url: "https://example.org/a" });
-    expect(nb.nativeNavigate).toHaveBeenCalledWith("tab1", "https://example.org/a", true);
+    expect(nb.nativeNavigate).toHaveBeenCalledWith("tab1", "https://example.org/a", true, "toolu_t");
     expect(to.text).toMatch(/^At https:\/\/example.com\//);
     await call("ada", "browser_navigate", { tabId: "tab1", action: "back" });
-    expect(nb.nativeHistory).toHaveBeenCalledWith("tab1", "back", true);
+    expect(nb.nativeHistory).toHaveBeenCalledWith("tab1", "back", true, "toolu_t");
     expect((await call("ada", "browser_navigate", { tabId: "tab1" })).text).toMatch(/Give url, or action/);
     expect((await call("ada", "browser_navigate", { tabId: "tab1", action: "sideways" })).text).toMatch(/Unknown action/);
+  });
+
+  it("tells the agent plainly that a site asked for a sign-in and was refused, once", async () => {
+    await call("ada", "browser_tabs"); // the tool listens to the browser's events from its first call
+    browserHandler?.({ kind: "authRefused", tabId: "tab1", threadId: "t-ada", origin: "http://intranet.example", scheme: "NTLM" });
+    const to = await call("ada", "browser_navigate", { tabId: "tab1", url: "http://intranet.example/" });
+    expect(to.text).toContain("http://intranet.example asked for a sign-in (NTLM) and was refused");
+    const again = await call("ada", "browser_navigate", { tabId: "tab1", url: "https://example.org/" });
+    expect(again.text).not.toContain("sign-in");
   });
 
   it("evaluates by value, awaiting promises, and tells a script's error", async () => {

@@ -14,7 +14,8 @@ import type { Size, ViewportSetting } from "@/engine/browser/devices";
 import { useNativeBackend } from "@/engine/browser/backend";
 import { followBrowser, type Browser } from "@/engine/browser/live";
 import { followNativeBrowser, inAgentsProfile, nativeProxyStore, type NativeBrowser } from "@/engine/browser/native";
-import { moveEngineTabs } from "@/engine/browser/nativeRoutes";
+import { moveEngineTabs, previewOffers, takeOffer } from "@/engine/browser/nativeRoutes";
+import { nativeOpen } from "@/ipc/nativeBrowser";
 import { tabSleep } from "@/engine/browser/sleep";
 import type { PreviewStreamInput } from "@/engine/browser/stream";
 import { noTabs, shownTabs, tabsToShow, tabToOpen, type BrowserTab, type ThreadTabs } from "@/engine/browser/tabs";
@@ -60,6 +61,9 @@ function useTabs(threadId: string | undefined, native: boolean | null, folder: s
   }, [threadId, native, folder]);
   return { state, browser, wanted, seen: (tabId: string) => setWanted((was) => (was.has(tabId) ? new Set([...was].filter((id) => id !== tabId)) : was)) };
 }
+
+/** A project's name, from its folder: the last part of it. */
+const projectName = (folder: string | null | undefined): string => (folder ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
 
 /** A chat's tabs put to sleep, as tabs of its strip: named and placed as they were. */
 function useAsleep(threadId: string | undefined, state: ThreadTabs): BrowserTab[] {
@@ -130,6 +134,13 @@ export function ChatBrowser({
     moveEngineTabs(connection, threadId, projectFolder).catch((error: unknown) => console.warn("the engine's tabs were not moved to the built-in browser", error));
   }, [native, threadId, projectFolder, link.phase]);
   const guardPac = useStore(nativeProxyStore, (s) => s.up && s.reason === "pac");
+  // An address the chat's page wished to open: loaded only when the person clicks.
+  const offered = useStore(previewOffers, (s) => (threadId ? s.offers[threadId]?.at(-1) : undefined));
+  const openOffer = (url: string) => {
+    if (!threadId || !projectFolder) return;
+    takeOffer(threadId, url);
+    nativeOpen(threadId, projectFolder, url, false).catch((error: unknown) => logError("the page's address was not opened", error));
+  };
 
   const sleeping = useAsleep(threadId, state);
   const asleep = new Set(sleeping.map((tab) => tab.tabId));
@@ -236,6 +247,8 @@ export function ChatBrowser({
       {cover}
       <div className={bars}>{payload && <AgentAccessLine cwd={payload.cwd} />}</div>
       {offline && <InlineProblem place="band" title={t.offline} error={link.phase === "waiting" || link.phase === "blocked" ? link.error : undefined} action={{ label: t.retry, onClick: () => engineLink.retryNow() }} />}
+      {/* An address the chat's page wished to open: loaded in the person's profile only on their click. */}
+      {native && offered && <InlineProblem place="band" tone="warning" role="status" title={t.native.offer(offered)} action={{ label: t.native.openOffer, onClick: () => openOffer(offered) }} />}
       {!state.listed ? (
         !offline && <EmptyState grace>{link.phase === "connected" ? t.opening : t.connecting}</EmptyState>
       ) : (
@@ -270,7 +283,7 @@ export function ChatBrowser({
               <p className="text-(length:--text-ui) text-dp-text-2">{t.native.guardRestarting}</p>
             </div>
           ) : current && threadId && native ? (
-            <NativeView key={`${threadId}:${current.tabId}`} tab={current} place={place} visible={inSight && onScreen} covered={covered} />
+            <NativeView key={`${threadId}:${current.tabId}`} tab={current} place={place} visible={inSight && onScreen} covered={covered} chat={agent} project={projectName(projectFolder)} />
           ) : current && threadId ? (
             <Picture
               key={`${threadId}:${current.tabId}:${attempt}`}

@@ -556,8 +556,8 @@ fn under_full_auto_a_tab_in_the_persons_profile_is_refused_whatever_the_site() {
     mirror_tab("r5-agent", None);
 }
 
-/// Under Full auto a new tab opens in the agents' profile (the host takes the guard's mark, once, by the call's id and
-/// for that chat only), and every call on such a tab of the chat's goes on, whatever the site.
+/// Under Full auto a new tab opens in the agents' profile (the host spends the hook's own ticket, once, by the call's id
+/// and for that chat only), and every call on such a tab of the chat's goes on, whatever the site.
 #[test]
 fn under_full_auto_an_open_goes_to_the_agents_profile_and_its_tab_works_on_any_site() {
     use super::full_auto::Judged;
@@ -572,27 +572,25 @@ fn under_full_auto_an_open_goes_to_the_agents_profile_and_its_tab_works_on_any_s
         hook_full_auto(Some("r5b-chat"), folder, &open, false),
         Judged::Passed(_) | Judged::Go
     ));
-    assert!(
-        !crate::browser::take_open_for_agents("another-chat", Some("r5o")),
-        "another chat's open is not marked"
+    // H-open: the hook's ticket says the agents' profile; another chat cannot spend it, and it is spent once.
+    assert_eq!(
+        crate::browser::spend_open("another-chat", Some("r5o"), None),
+        Err(crate::browser::NO_TOKEN)
     );
-    let again = body(
-        "PreToolUse",
-        "browser_open",
-        json!({ "url": "https://mail.example/inbox" }),
-        "r5o2",
+    assert_eq!(
+        crate::browser::spend_open("r5b-chat", Some("r5o"), None),
+        Ok(true)
     );
-    let _ = hook_full_auto(Some("r5b-chat"), folder, &again, false);
-    assert!(crate::browser::take_open_for_agents(
-        "r5b-chat",
-        Some("r5o2")
-    ));
-    assert!(
-        !crate::browser::take_open_for_agents("r5b-chat", Some("r5o2")),
+    assert_eq!(
+        crate::browser::spend_open("r5b-chat", Some("r5o"), None),
+        Err(crate::browser::NO_TOKEN),
         "spent once"
     );
-    assert!(!crate::browser::take_open_for_agents("r5b-chat", None));
-    // Outside Full auto an open is never marked.
+    assert_eq!(
+        crate::browser::spend_open("r5b-chat", None, None),
+        Err(crate::browser::NO_TOKEN)
+    );
+    // Outside Full auto the open's ticket says the person's profile (asked of the person first).
     let plain = body(
         "PreToolUse",
         "browser_open",
@@ -600,10 +598,22 @@ fn under_full_auto_an_open_goes_to_the_agents_profile_and_its_tab_works_on_any_s
         "r5p",
     );
     let _ = hook(Some("r5b-chat"), folder, &plain, false);
-    assert!(!crate::browser::take_open_for_agents(
-        "r5b-chat",
-        Some("r5p")
-    ));
+    assert_eq!(
+        crate::browser::spend_open("r5b-chat", Some("r5p"), None),
+        Ok(false)
+    );
+    // A refused open leaves no ticket.
+    let refused_open = body(
+        "PreToolUse",
+        "browser_open",
+        json!({ "url": "file:///C:/x" }),
+        "r5r",
+    );
+    let _ = hook_full_auto(Some("r5b-chat"), folder, &refused_open, false);
+    assert_eq!(
+        crate::browser::spend_open("r5b-chat", Some("r5r"), None),
+        Err(crate::browser::NO_TOKEN)
+    );
     // The tab in the agents' profile: any site, any call, goes on.
     tab_in(
         "r5-mine",

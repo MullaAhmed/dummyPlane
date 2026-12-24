@@ -3,11 +3,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrowserTab } from "@/engine/browser/tabs";
-import type { NativeBrowserEvent } from "@/ipc/nativeBrowser";
+import type { NativeAuth, NativeBrowserEvent } from "@/ipc/nativeBrowser";
 
 const world = vi.hoisted(() => ({
   calls: [] as [string, ...unknown[]][],
   hear: null as ((event: NativeBrowserEvent) => void) | null,
+  pendingAuths: [] as NativeAuth[],
 }));
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -20,6 +21,8 @@ vi.mock("@/ipc/nativeBrowser", () => ({
   nativeFocus: async () => void world.calls.push(["focus"]),
   nativeDialog: async (_tab: string, id: string, accept: boolean, text?: string) => void world.calls.push(["dialog", id, accept, text]),
   nativeDownload: async (_tab: string, id: string, allow: boolean) => void world.calls.push(["download", id, allow]),
+  nativeAuthPending: async () => world.pendingAuths ?? [],
+  nativeAnswerAuth: async (_tab: string, id: string, answer: unknown) => void world.calls.push(["auth", id, answer]),
   onNativeBrowser: async (f: (event: NativeBrowserEvent) => void) => {
     world.hear = f;
     return () => {
@@ -43,7 +46,7 @@ const waitMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve
 const places = () => world.calls.filter(([what]) => what === "place").map(([, mode, rect]) => `${mode}${rect ? ` ${rect}` : ""}`);
 
 async function show(props: Partial<{ tab: BrowserTab; place: "pane" | "node"; visible: boolean }> = {}) {
-  await act(async () => root.render(<NativeView tab={props.tab ?? TAB} place={props.place ?? "pane"} visible={props.visible ?? true} />));
+  await act(async () => root.render(<NativeView tab={props.tab ?? TAB} place={props.place ?? "pane"} visible={props.visible ?? true} chat="Quill" project="example-project" />));
   await act(async () => waitMs(props.place === "node" ? 160 : 30));
 }
 const press = async (x: number, y: number, target: Element = document.body) => {
@@ -193,6 +196,51 @@ describe("what the page asks", () => {
     expect(places()[places().length - 1]).toBe("hidden");
     await act(async () => host.querySelector<HTMLButtonElement>("[data-page-dialog] button[type=submit]")!.click());
     expect(world.calls).toContainEqual(["dialog", "d1", true, undefined]);
+  });
+
+  it("asks a page's sign-in inside the app, naming its site, project and chat, and answers that request alone", async () => {
+    await show({ place: "pane" });
+    await tell({ kind: "auth", tabId: "a", threadId: "t1", auth: { authId: "a1", origin: "http://intranet.example:8080", scheme: "NTLM", https: false } });
+    const box = host.querySelector("[data-page-dialog='auth']")!;
+    expect(box.textContent).toContain("http://intranet.example:8080 asks you to sign in");
+    expect(box.textContent).toContain("In example-project, in Quill's browser.");
+    expect(box.textContent).toContain("NTLM");
+    expect(box.textContent).toContain("not https");
+    // Drawn over the page: the view gives way.
+    await act(async () => waitMs(150));
+    expect(places()[places().length - 1]).toBe("hidden");
+    const [user, password] = [...box.querySelectorAll("input")] as HTMLInputElement[];
+    await act(async () => {
+      for (const [field, value] of [[user, "ana"], [password, "pw"]] as const) {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    });
+    await act(async () => box.querySelector<HTMLButtonElement>("button[type=submit]")!.click());
+    expect(world.calls).toContainEqual(["auth", "a1", { username: "ana", password: "pw" }]);
+    expect(host.querySelector("[data-page-dialog='auth']")).toBeNull();
+  });
+
+  it("cancels a sign-in, says nothing of https for an https site, and reads a request asked before it was shown", async () => {
+    world.pendingAuths = [{ authId: "a2", origin: "https://sso.example", scheme: "Basic", https: true }];
+    try {
+      await show({ place: "pane" });
+      const box = host.querySelector("[data-page-dialog='auth']")!;
+      expect(box.textContent).toContain("https://sso.example");
+      expect(box.textContent).not.toContain("not https");
+      await act(async () => [...box.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!.click());
+      expect(world.calls).toContainEqual(["auth", "a2", null]);
+    } finally {
+      world.pendingAuths = [];
+    }
+  });
+
+  it("puts away a sign-in the app ended (the tab moved on or closed)", async () => {
+    await show({ place: "pane" });
+    await tell({ kind: "auth", tabId: "a", threadId: "t1", auth: { authId: "a3", origin: "https://x.example", scheme: "Digest", https: true } });
+    expect(host.querySelector("[data-page-dialog='auth']")).not.toBeNull();
+    await tell({ kind: "authClosed", tabId: "a", threadId: "t1", authId: "a3" });
+    expect(host.querySelector("[data-page-dialog='auth']")).toBeNull();
   });
 
   it("ignores another tab's news", async () => {

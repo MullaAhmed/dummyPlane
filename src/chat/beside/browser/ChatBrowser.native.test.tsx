@@ -137,7 +137,7 @@ describe("which browser the pane follows", () => {
     expect(world.nativeFollowed).toEqual([]);
   });
 
-  it("closes the engine's tabs left from before the switch, and opens their addresses in its own", async () => {
+  it("closes the engine's tabs left from before the switch, and opens their addresses only on the person's click (T3-1)", async () => {
     const { engineLink } = await import("@/engine/link");
     const engine: [string, object][] = [];
     (engineLink as { connection: unknown }).connection = {
@@ -151,7 +151,13 @@ describe("which browser the pane follows", () => {
       await act(async () => void 0);
       await vi.waitFor(() => expect(engine.map(([method]) => method)).toEqual(["preview.list", "preview.close"]));
       expect(engine[1][1]).toEqual({ threadId: "t-quill", tabId: "old" });
+      // Nothing loads by itself in the person's profile: the address is offered.
+      await vi.waitFor(() => expect(host.textContent).toContain("asks to open https://example.com/left"));
+      expect(world.nativeOpened).toEqual([]);
+      const open = [...host.querySelectorAll("button")].find((b) => b.textContent === "Open")!;
+      await act(async () => open.click());
       await vi.waitFor(() => expect(world.nativeOpened).toEqual([["t-quill", "D:/proj", "https://example.com/left", false]]));
+      expect(host.textContent).not.toContain("asks to open https://example.com/left");
     } finally {
       (engineLink as { connection: unknown }).connection = null;
     }
