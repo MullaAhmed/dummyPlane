@@ -97,6 +97,10 @@ export const shellMessages = defineMessages(
     },
     closeAgent: {
       fallbackName: "this agent",
+      /** "Close N finished" of the Agents list: every one is at rest, its work done. */
+      finished: (names: string[], kept: string[]) =>
+        `Finished: ${names.join(", ")}. ${names.length === 1 ? "The conversation is" : "Their conversations are"} kept, under “Open a conversation…”.` +
+        (kept.length > 0 ? ` Left open, since work ${kept.length === 1 ? "it" : "they"} started may still run: ${kept.join(", ")}` : ""),
       several: (names: string[]) => `These agents are still running; closing them ends their session: ${names.join(", ")}`,
       inMission: (name: string) =>
         `${name} is leading a mission in progress. Closing it stops its session; its agents keep going, but nobody will read their reports. The mission's worktrees and branches stay on disk.`,

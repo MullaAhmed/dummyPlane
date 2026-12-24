@@ -57,6 +57,20 @@ it("lists the agents an undo or Delete would end together, and removes all that 
   expect(removeNodes).toHaveBeenLastCalledWith(["batman", "cyborg", "g"], []);
 });
 
+it("names the finished ones it closes and those it leaves open, and closes them by their own way", async () => {
+  const close = vi.fn();
+  await act(async () => uiStore.getState().setClosing({ agents: ["batman", "cyborg"], remove: ["batman", "cyborg"], finished: { kept: ["raven"], close } }));
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).toContain("Close 2 agents?");
+  expect(dialog.textContent).toContain("Finished: Batman, Cyborg.");
+  expect(dialog.textContent).toContain("Left open, since work it started may still run");
+  expect(dialog.textContent).not.toContain("still running");
+  vi.mocked(removeNodes).mockClear();
+  await act(async () => button("Close the agents").click());
+  expect(close).toHaveBeenCalledOnce();
+  expect(removeNodes).not.toHaveBeenCalled();
+});
+
 it("lets the parent an undo took out of its sub-agent's group stay, out of it, once the sub-agent's closing is confirmed", async () => {
   await act(async () => uiStore.getState().setClosing({ agents: ["batman"], remove: ["batman", "g"], release: ["cyborg"] }));
   await act(async () => button("Close the agent").click());

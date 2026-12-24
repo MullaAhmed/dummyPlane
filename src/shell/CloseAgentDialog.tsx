@@ -64,7 +64,10 @@ function CloseAgentContent({ closing, open }: { closing: ClosingAgents | null; o
   const children = closing?.children ?? [];
   // Asked for its sub-agents only: the agent itself has stopped (one being started again has not).
   const stopped = one && children.length > 0 && closing !== null && !isAlive(closing.agents[0]);
-  const description = !one
+  const finished = closing?.finished;
+  const description = finished
+    ? t.finished(names, finished.kept.map((id) => nodeNameOf(nodes[id]) || all.fallbackAgent))
+    : !one
     ? t.several(names)
     : inMission
       ? t.inMission(name)
@@ -82,6 +85,7 @@ function CloseAgentContent({ closing, open }: { closing: ClosingAgents | null; o
   });
   const confirm = () => {
     if (!closing || !open) return;
+    if (closing.finished) return closing.finished.close();
     const leaving = withChildren ? [...closing.remove, ...children] : closing.remove;
     // The canvas reflows the trees of the spawned agents that leave.
     removeNodes(leaving, closing.release ?? []);

@@ -31,6 +31,7 @@ import { terminalStatusStore, useTerminalStatus } from "@/store/terminalStatus";
 import { workspaceProjectsStore } from "@/store/workspaceProjects";
 import { isCanvas, isOutput, useWorkspaces, type Workspace } from "@/store/workspaces";
 import { AgentMenu } from "./AgentMenu";
+import { CloseFinishedButton } from "./CloseFinishedButton";
 import { AgentRow, useRowPill } from "./AgentRow";
 import { setAgentsFilter, setAgentsPanel, setAgentsView, useAgentsPanel, type AgentsPanelView } from "./agentsPanelState";
 import { canPause, canResume, pauseAll, resumeAll, workspaceTerminalIds } from "./broadcast";
@@ -266,6 +267,8 @@ export function AgentsPanel() {
             </Button>
           )}
         />
+        {/* The canvas on screen's, as Pause all: not on the other projects' tab. */}
+        {view === "agents" && <CloseFinishedButton />}
         <span className="ml-auto flex items-center gap-1">
           <IconButton label={t.newConsole} onClick={() => newConsole()}>
             <SquareTerminal />
