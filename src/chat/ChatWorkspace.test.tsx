@@ -127,10 +127,26 @@ describe("the chat view over the canvas", () => {
     expect(list()).not.toBeNull();
     // The list comes first: at the left of the chat.
     expect(list()!.compareDocumentPosition(view()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    await act(async () => view()!.querySelector<HTMLElement>('[aria-label="Hide the chats"]')!.click());
+    await act(async () => list()!.querySelector<HTMLElement>('header [aria-label="Hide the chats"]')!.click());
     expect([list() === null, agentsPanelStore.getState().open]).toEqual([true, true]);
     await act(async () => view()!.querySelector<HTMLElement>('[aria-label="Show the chats"]')!.click());
     expect([list() !== null, agentsPanelStore.getState().open]).toEqual([true, true]);
+  });
+
+  it("puts its list away and back on Ctrl+B, but not from a terminal", async () => {
+    await act(async () => openChatView("quill"));
+    const ctrlB = (from: Element) => act(async () => void from.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true, cancelable: true })));
+    await ctrlB(view()!.querySelector("textarea")!);
+    expect(list()).toBeNull();
+    // The way back stands first in the chat's head, at the edge where the list was.
+    expect(view()!.querySelector("header")!.firstElementChild!.getAttribute("aria-label")).toBe("Show the chats");
+    await ctrlB(view()!.querySelector("textarea")!);
+    expect(list()).not.toBeNull();
+    const terminal = document.createElement("div");
+    terminal.className = "xterm";
+    view()!.append(terminal);
+    await ctrlB(terminal);
+    expect(list()).not.toBeNull();
   });
 
   it("puts its list aside while a pane beside the chat would leave no room for the conversation, unless it is asked for", async () => {

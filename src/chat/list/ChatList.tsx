@@ -15,12 +15,19 @@ import type { ListedRow, ListedSection } from "./listView";
 import { chatListMessages } from "./messages";
 import type { ChatListActions, ChatListShown } from "./shown";
 
+interface ListProps {
+  shown: ChatListShown;
+  actions: ChatListActions;
+  /** What the list's head begins with: the button that puts it away (`../ChatWorkspace.tsx`). */
+  head?: ReactNode;
+}
+
 /**
  * Every chat of the project, whatever canvas its card is on, or with no card left: what needs the person apart, the
  * rest by what was decided of it (pinned, active, snoozed, settled). Ctrl and Shift with a click pick several, which the
  * bar at the foot then changes together. Everything the list says and does comes in `shown` and `actions`.
  */
-export function ChatList(props: { shown: ChatListShown; actions: ChatListActions }) {
+export function ChatList(props: ListProps) {
   return (
     <ListShown value={props.shown}>
       <List {...props} />
@@ -28,7 +35,7 @@ export function ChatList(props: { shown: ChatListShown; actions: ChatListActions
   );
 }
 
-function List({ shown, actions }: { shown: ChatListShown; actions: ChatListActions }) {
+function List({ shown, actions, head }: ListProps) {
   const t = useMessages(chatListMessages);
   const { list, openId, found, archive } = shown;
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -106,6 +113,7 @@ function List({ shown, actions }: { shown: ChatListShown; actions: ChatListActio
   return (
     <aside aria-label={t.title} data-chat-list="" className="dp-glass-strong flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl">
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-dp-line px-2">
+        {head}
         {archive ? (
           <>
             <Button type="button" variant="ghost" size="sm" className="gap-1 px-1.5 font-normal text-dp-text-2 hover:text-dp-text" onClick={() => actions.showArchive(false)}>

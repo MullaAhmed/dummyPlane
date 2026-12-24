@@ -1,8 +1,9 @@
 // dummyPlane override of apps/web/src/components/chat/ChatBannerLane.tsx: T3's own banners, then dummyPlane's slot for
-// the thread: what its agent is (name and state, as the canvas card says), its steps, the board card it holds, its last
+// the thread: what its agent is (name and state, as the canvas card says), the board card it holds, its last
 // report, its memory, what waits on the person in dummyPlane (the Library's question, a setup to approve), that a
 // thread an agent in terminal view writes is read only (its composer off, and Back to chat view for a chat in terminal
 // view), and Show on canvas.
+// Its steps stand in the app's own bar over the page (src/chat/side), with the panel they open.
 // What it shows comes from the app over the bridge (t3/bridge.ts). The slot stays: it stands in the banner lane's own
 // insets (clear of the details card) and the timeline keeps its height free at the top, so it covers no message.
 import { useEffect, useState, useSyncExternalStore, type ComponentProps } from "react";
@@ -104,8 +105,6 @@ function AgentSlot({ threadId }: { threadId: string }) {
   useReserve(shown ? element : null);
   useComposerOff(shown && !!agent?.readOnly);
   if (!b || !shown || !agent) return null;
-  const now = agent.steps.find((step) => step.state === "in_progress") ?? agent.steps.findLast((step) => step.state === "done");
-  const done = agent.steps.filter((step) => step.state === "done").length;
   return (
     <div
       ref={setElement}
@@ -117,11 +116,6 @@ function AgentSlot({ threadId }: { threadId: string }) {
       {agent.memory && (
         <span className="tabular-nums" title="Memory its process holds">
           {agent.memory}
-        </span>
-      )}
-      {agent.steps.length > 0 && now && (
-        <span title={agent.steps.map((step) => `${step.state === "done" ? "✓" : step.state === "in_progress" ? "…" : "·"} ${step.title}`).join("\n")}>
-          {done}/{agent.steps.length} · {now.title}
         </span>
       )}
       {agent.card && (

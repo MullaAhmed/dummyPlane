@@ -1,0 +1,145 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createWire } from "@/agents/wires";
+import { createNodeElement } from "@/canvas/nodeElement";
+import { editStoredScene, forgetScene, rememberScene } from "@/canvas/sceneCache";
+import type { KanbanPayload, TerminalPayload } from "@/nodes/types";
+import { AGENT_NOTE, withNoteLink } from "@/nodes/note/link";
+import { nodesStore } from "@/store/nodes";
+import { workspacesStore, type Workspace } from "@/store/workspaces";
+import { ChatSide } from "./ChatSide";
+import { SideBar } from "./SideBar";
+import { sideStore, useSide } from "./sideStore";
+
+vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" }, newElementWith: (e: object, f: object) => ({ ...e, ...f }) }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const LINK = { of: "quill", x: "right" as const, dx: 16, y: "top" as const, dy: 0 };
+const at = (kind: "terminal" | "note" | "kanban", id: string, x: number): ExcalidrawElement => ({ ...createNodeElement(kind, { x, y: 0 }), id });
+const note = (id: string, mark = {}): ExcalidrawElement => {
+  const element = at("note", id, 900);
+  return { ...element, customData: { ...withNoteLink(element.customData, LINK), ...mark } };
+};
+const board = (title: string): KanbanPayload =>
+  ({ title, columns: [{ id: "todo", title: "To do", cardIds: ["c1"] }, { id: "doing", title: "In progress", cardIds: ["c2"] }], cards: { c1: { id: "c1", title: "Write the docs", notes: "", priority: "none" }, c2: { id: "c2", title: "Patch the guard", notes: "", priority: "none" } } }) as KanbanPayload;
+
+let root: Root;
+let room = 1200;
+
+function View({ nodeId }: { nodeId: string | null }) {
+  const side = useSide(room, 500);
+  return (
+    <>
+      <SideBar nodeId={nodeId} side={side} />
+      <ChatSide nodeId={nodeId} side={side} />
+    </>
+  );
+}
+const draw = (nodeId: string | null = "quill") => act(async () => root.render(<View nodeId={nodeId} />));
+const button = (tab: string) => document.querySelector<HTMLElement>(`[data-side-button="${tab}"]`);
+const press = (tab: string) => act(async () => button(tab)!.click());
+const pane = () => document.querySelector<HTMLElement>("[data-chat-side]");
+const add = (id: string, kind: "terminal" | "note" | "kanban", payload: object) => nodesStore.getState().create(id, { workspaceId: "w1", kind, payload } as never);
+
+beforeEach(async () => {
+  mockIPC(() => undefined);
+  localStorage.clear();
+  room = 1200;
+  sideStore.setState({ open: false, tab: "notes" });
+  nodesStore.setState({ nodes: {} });
+  workspacesStore.setState({ activeId: "w2", workspaces: [{ id: "w1", kind: "canvas", name: "One" } as unknown as Workspace] });
+  await add("quill", "terminal", { title: "", name: "Quill", agent: "claude", cwd: "C:/api", shell: "default", command: "", engine: { threadId: "t", model: "m" } } as TerminalPayload);
+  await add("mine", "note", { text: "Ask about the login" });
+  await add("its", "note", { text: "Fix login redirect\nRead the auth code" });
+  await add("b1", "kanban", board("Sprint"));
+  await add("b2", "kanban", board("Later"));
+  const [quill, b1] = [at("terminal", "quill", 0), at("kanban", "b1", 2000)];
+  rememberScene("w1", [quill, b1, at("kanban", "b2", 4000), note("mine"), note("its", { [AGENT_NOTE]: true }), createWire(quill, b1) as ExcalidrawElement], {} as never, {}, []);
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  forgetScene("w1");
+  document.body.replaceChildren();
+});
+
+const texts = () => [...document.querySelectorAll<HTMLTextAreaElement>("[data-chat-note] textarea")].map((field) => field.value);
+
+it("shows the notes that stand beside the chat's card, the agent's first, and follows quick_note", async () => {
+  await draw();
+  expect(button("notes")!.textContent).toBe("Notes2");
+  await press("notes");
+  expect(texts()).toEqual(["Fix login redirect\nRead the auth code", "Ask about the login"]);
+  // quick_note writes the note's own record: nothing is copied here.
+  await act(async () => nodesStore.getState().update("its", { text: "Login fixed" }));
+  expect(texts()[0]).toBe("Login fixed");
+});
+
+it("follows a note that comes to, or leaves, a canvas that is not on screen", async () => {
+  await draw();
+  await press("notes");
+  await add("late", "note", { text: "Late" });
+  const { cachedElements } = await import("@/canvas/sceneCache");
+  await act(async () => editStoredScene("w1", [...cachedElements("w1")!, note("late")]));
+  expect(texts()).toContain("Late");
+  await act(async () => editStoredScene("w1", cachedElements("w1")!.map((e) => (e.id === "late" ? { ...e, isDeleted: true } : e))));
+  expect(texts()).not.toContain("Late");
+});
+
+it("writes a note in its own record, as the canvas does", async () => {
+  await draw();
+  await press("notes");
+  const field = document.querySelector<HTMLTextAreaElement>('[data-chat-note="mine"] textarea')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Asked");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(nodesStore.getState().nodes.mine.payload).toMatchObject({ text: "Asked" });
+});
+
+it("says where the work stands in a line, a failed step plainly, and nothing with no steps", async () => {
+  await draw();
+  expect(button("steps")).toBeNull();
+  await act(async () => nodesStore.getState().update("quill", { steps: [{ title: "Read", state: "fait" }, { title: "Test", state: "echec" }, { title: "Patch", state: "en_cours" }, { title: "Report", state: "a_venir" }] }));
+  expect(button("steps")!.textContent).toBe("Step 3 of 4Patch1 failed");
+  await press("steps");
+  expect([...pane()!.querySelectorAll("[data-step-state]")].map((li) => li.getAttribute("data-step-state"))).toEqual(["fait", "echec", "en_cours", "a_venir"]);
+  await act(async () => nodesStore.getState().update("quill", { steps: [{ title: "Read", state: "fait" }] }));
+  expect(button("steps")!.textContent).toBe("1 of 1 done");
+});
+
+it("draws the wired board alone, its agent's card marked, and changes the canvas's own record", async () => {
+  await act(async () => nodesStore.getState().update("quill", { forCards: [{ board: "b1", card: "c2" }] }));
+  await draw();
+  await press("board");
+  expect(pane()!.querySelector("[data-kanban]")!.getAttribute("data-kanban")).toBe("b1");
+  expect([...pane()!.querySelectorAll("[data-own-card]")].map((card) => card.getAttribute("data-card-id"))).toEqual(["c2"]);
+  const card = pane()!.querySelector('[data-card-id="c1"] [data-card-open]')!;
+  await act(async () => card.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", altKey: true, bubbles: true, cancelable: true })));
+  expect((nodesStore.getState().nodes.b1.payload as KanbanPayload).columns.map((column) => column.cardIds)).toEqual([[], ["c2", "c1"]]);
+});
+
+it("gives way in a narrow window, shows when asked for all the same, and stays closed once closed", async () => {
+  sideStore.setState({ open: true, tab: "notes" });
+  room = 700;
+  await draw();
+  expect(pane()).toBeNull();
+  await press("notes");
+  expect(pane()).not.toBeNull();
+  await press("notes");
+  expect([pane(), sideStore.getState().open]).toEqual([null, false]);
+  expect(JSON.parse(localStorage.getItem("dp.chat.side")!)).toEqual({ open: false, tab: "notes" });
+});
+
+it("has nothing around a page of no chat", async () => {
+  sideStore.setState({ open: true, tab: "notes" });
+  await draw(null);
+  expect(document.querySelector("[data-chat-side-bar], [data-chat-side]")).toBeNull();
+});

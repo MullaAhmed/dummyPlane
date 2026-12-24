@@ -26,6 +26,14 @@ const reading = new Map<string, Promise<LoadedScene>>();
 // How many times each workspace was forgotten (deleted): a read under way meanwhile is of a workspace that is gone.
 const forgotten = new Map<string, number>();
 
+const listeners = new Set<() => void>();
+/** Hears each change of a kept scene, the one on screen and the others (a note written on a canvas not shown). */
+export function onScenesChanged(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+const changed = () => listeners.forEach((listener) => listener());
+
 export function loadScene(workspaceId: string): Promise<LoadedScene> {
   const cached = cache.get(workspaceId);
   if (cached) return Promise.resolve(cached);
@@ -63,6 +71,7 @@ async function readScene(workspaceId: string): Promise<LoadedScene> {
   const current = cache.get(workspaceId);
   if (current) return current;
   cache.set(workspaceId, scene);
+  changed();
   return scene;
 }
 
@@ -75,6 +84,7 @@ export function rememberScene(
   savedFileIds: string[],
 ) {
   cache.set(workspaceId, { initialData: { elements, appState, files }, savedFileIds });
+  changed();
 }
 
 /** The scene of a workspace as last known, deleted elements included; undefined if never read. */
@@ -120,6 +130,7 @@ export function editStoredScene(workspaceId: string, edited: readonly Excalidraw
   // frame only grows, and a write's passing state (a team agent placed, then laid out beside its Manager) would grow it for good.
   const elements = withWiresSettled(withGroupsApart(before, kept, null) ?? kept);
   cache.set(workspaceId, { ...scene, initialData: { ...scene.initialData, elements } });
+  changed();
   const live = elements.filter((e) => !e.isDeleted);
   // A node's row comes before its element: one on its way is not to purge.
   const closed = new Set(elements.filter((e) => e.isDeleted).map((e) => e.id));

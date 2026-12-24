@@ -14,7 +14,7 @@ import { showOnCanvas } from "./chatViewStore";
  * A chat in terminal view, in the Chat view: its agent goes on in its CLI on the canvas, so nothing is sent from here.
  * A banner says where it is, with the way back (`continueAsChat`) and the way to its card; the composer is off.
  */
-export function InTerminalView({ nodeId, payload, menu }: { nodeId: string; payload: TerminalPayload; menu: ReactNode }) {
+export function InTerminalView({ nodeId, payload, menu, bar }: { nodeId: string; payload: TerminalPayload; menu: ReactNode; bar?: ReactNode }) {
   const t = useMessages(engineMessages).terminal;
   const [going, setGoing] = useState(false);
   const name = payload.name || AGENTS[payload.agent].label;
@@ -31,14 +31,15 @@ export function InTerminalView({ nodeId, payload, menu }: { nodeId: string; payl
   };
   return (
     <section data-chat-view="" data-in-terminal="" aria-label={name} className="dp-glass-strong flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl">
-      <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-dp-line pr-2 pl-4">
+      <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-dp-line pr-2 pl-4 has-[>[data-list-toggle]]:pl-2">
+        {menu}
         <Icon aria-hidden className="size-4 shrink-0" />
         <h2 className="min-w-0 truncate text-sm font-medium text-dp-text">{name}</h2>
         <span className="ml-auto flex shrink-0 items-center gap-1">
           <AgentViewSwitch nodeId={nodeId} payload={payload} />
-          {menu}
         </span>
       </header>
+      {bar}
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 pb-12 text-center">
         <SquareTerminal aria-hidden className="size-5 text-dp-text-2" />
         <p role="status" className="text-(length:--text-ui) text-dp-text">

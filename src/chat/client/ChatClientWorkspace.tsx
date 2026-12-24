@@ -6,7 +6,7 @@ import { chatClientOpen } from "@/ipc/chatClient";
 import { messages, useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { splitStore, useSplitDragging } from "@/lib/split";
-import { useLaneOccupied } from "@/shell/lane";
+import { useLaneOccupied, useWindowWidth } from "@/shell/lane";
 import { FLOAT_INSET, LANE_TOP, workArea } from "@/shell/layout";
 import { loadScene } from "@/canvas/sceneCache";
 import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
@@ -17,8 +17,11 @@ import { UnlessDamaged } from "../Damaged";
 import { chatMessages } from "../messages";
 import { ChatDock } from "../terminal/ChatDock";
 import { useDock } from "../terminal/dock";
-import { connectClient, pathOfThread, tellClient } from "./bridge";
-import { keptFolds, layoutHash, widthsOf } from "./layout";
+import { ChatSide } from "../side/ChatSide";
+import { SideBar } from "../side/SideBar";
+import { useSide } from "../side/sideStore";
+import { connectClient, nodeOnPage, pageThreadStore, pathOfThread, tellClient } from "./bridge";
+import { keptFolds, keptSidebarHidden, layoutHash, widthsOf } from "./layout";
 
 /** The page of the client and the engine's environment id, once known; "off" when no client was built. */
 interface ClientState {
@@ -67,9 +70,12 @@ export function pageOf(url: string, environmentId: string, threadId: string | un
   if (threadId) page.pathname = `/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`;
   // The widths the person gave T3's columns, for the page to write into its storage before T3 reads it (`./layout.ts`).
   const sizes = splitStore.getState().sizes;
-  page.hash = layoutHash(widthsOf(sizes), keptFolds());
+  page.hash = layoutHash(widthsOf(sizes), keptFolds(), keptSidebarHidden());
   return page.toString();
 }
+
+/** What T3's page keeps beside the panel: under it, its sidebar would leave its columns for a sheet over them. */
+const PAGE_LEAST = 780;
 
 /**
  * The Chat view as T3 Code's own client, framed over the work area as the own view is: the canvas stays mounted and
@@ -83,10 +89,15 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   const name = useNodes((s) => (nodeId === null ? "" : (nodeNameOf(s.nodes[nodeId]) ?? "")));
   // The client's terminal drawer opens dummyPlane's own terminals here, under the page (`./bridge.ts`).
   const dock = useDock((s) => s.open);
+  // What stands around the agent is that of the thread on the page's screen, which may be no chat's (a new one, before
+  // its first message).
+  const pageThread = useStore(pageThreadStore, (s) => s.threadId);
+  const around = useNodes(() => (pageThread === undefined ? nodeId : nodeOnPage(pageThread)));
   // While one of the app's own edges (the terminals') is dragged, the page under the pointer does not take it.
   const dragging = useSplitDragging();
   const place = workArea(useLaneOccupied());
   const t = useMessages(chatMessages).link;
+  const side = useSide(useWindowWidth() - place.right - FLOAT_INSET, PAGE_LEAST);
   useEffect(() => void openChatClient(), []);
   // The client lists the cards of every canvas of the project, as the own list does: those not opened yet are read too.
   const workspaces = useWorkspaces((s) => s.workspaces);
@@ -112,9 +123,10 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   // No client built: the own view, as if the switch were off.
   if (page === "off") return <ChatWorkspace nodeId={nodeId} />;
   return (
-    <div className="absolute inset-0 z-20 flex" style={{ paddingTop: LANE_TOP, paddingBottom: FLOAT_INSET, paddingLeft: FLOAT_INSET, paddingRight: place.right }}>
+    <div className="absolute inset-0 z-20 flex" style={{ gap: FLOAT_INSET, paddingTop: LANE_TOP, paddingBottom: FLOAT_INSET, paddingLeft: FLOAT_INSET, paddingRight: place.right }}>
       <section data-chat-view="" data-chat-client="" data-page-shown={src && pageShown ? "" : undefined} className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         <UnlessDamaged>
+          <SideBar nodeId={around} side={side} />
           {src ? (
             <iframe ref={iframe} title="Chat" src={src} className={`min-h-0 w-full flex-1 border-0 ${dragging ? "pointer-events-none" : ""}`} allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" onLoad={() => setPageShown(true)} />
           ) : (
@@ -123,6 +135,7 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
           {dock && nodeId && folder && <ChatDock chatId={nodeId} name={name} folder={folder} />}
         </UnlessDamaged>
       </section>
+      <ChatSide nodeId={around} side={side} />
     </div>
   );
 }

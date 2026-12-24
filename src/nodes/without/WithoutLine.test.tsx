@@ -31,7 +31,7 @@ const line = () => document.querySelector<HTMLElement>("[data-without]");
 function InChatView() {
   const payload = useNodes((s) => terminalOf(s.nodes.n1))!;
   const shown = useChatShown("n1", payload.name, payload);
-  return <ChatView agent="claude" state={{ dot: "done", label: "Ready" }} folder={payload.cwd} shown={shown} actions={actionsOf()} details={{ steps: [] }} onShowOnCanvas={vi.fn()} />;
+  return <ChatView agent="claude" state={{ dot: "done", label: "Ready" }} folder={payload.cwd} shown={shown} actions={actionsOf()} onShowOnCanvas={vi.fn()} />;
 }
 
 /** The three places an agent is shown: its terminal, its chat's card, its chat in the chat view. */

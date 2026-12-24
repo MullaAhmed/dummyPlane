@@ -40,7 +40,6 @@ function Shown({ nodeId }: { nodeId: string }) {
         state={{ dot: "done", label: "Ready" }}
         shown={shownOf({ name: "Quill" })}
         actions={actionsOf()}
-        details={{ steps: [{ title: "Read the code", state: "fait" }] }}
         onShowOnCanvas={vi.fn()}
         tools={<BesideButtons panes={panes} />}
         beside={pane && <ChatBeside nodeId={nodeId} pane={pane} />}
@@ -70,13 +69,11 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-it("opens one thing at a time beside the chat, in the details' place, and its own button closes it", async () => {
+it("opens one thing at a time beside the chat, and its own button closes it", async () => {
   expect(open()).toBeNull();
-  expect(host.querySelector('aside[aria-label="Details"]')).not.toBeNull();
   await act(async () => button("changes").click());
   expect(open()).toBe("changes");
   expect(button("changes").getAttribute("aria-expanded")).toBe("true");
-  expect(host.querySelector('aside[aria-label="Details"]')).toBeNull();
   await act(async () => button("browser").click());
   expect(open()).toBe("browser");
   expect(host.querySelectorAll("[data-beside]")).toHaveLength(1);

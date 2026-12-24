@@ -260,14 +260,10 @@ export const chatMessages = defineMessages({
     loading: "Opening…",
   },
   view: {
-    details: "Details",
     /** The slot beside the conversation: its left edge is dragged to widen or narrow it. */
     resizeSide: "Resize the panel beside the chat",
     /** The list of chats' right edge, dragged to widen or narrow the list. */
     resizeList: "Resize the chat list",
-    steps: "Steps",
-    card: "Board card",
-    report: "Last report",
     showOnCanvas: "Show on canvas",
     openChat: "Open in the chat view",
     switch: "View",
