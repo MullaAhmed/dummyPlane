@@ -11,6 +11,8 @@ use std::process::Stdio;
 
 use serde::Deserialize;
 
+use super::in_parallel;
+
 /// The only folders of `.claude/` that reach a worktree: never `worktrees/` (the other worktrees), nor the settings
 /// files (`settings.json`, `settings.local.json`), nor anything else the user or a tool keeps there.
 const COPIED: [&str; 3] = ["skills", "agents", "commands"];
@@ -289,15 +291,25 @@ pub(super) fn copy_into(root: &Path, worktree: &Path, selection: Option<&Selecti
     if !found.files.is_empty() {
         match ignored_among(worktree, &found.files) {
             Ok(ignored) => {
-                for named in found.files.iter().filter(|named| ignored.contains(*named)) {
+                let wanted: Vec<&String> = found
+                    .files
+                    .iter()
+                    .filter(|named| ignored.contains(*named))
+                    .collect();
+                // Several at once, each file its own: one after another, they were most of a worktree's making.
+                let copied = in_parallel(&wanted, |named| {
                     let (from, to) = (root.join(local(named)), worktree.join(local(named)));
                     if std::fs::symlink_metadata(&to).is_ok() {
-                        continue;
+                        return None;
                     }
                     let made = to.parent().map_or(Ok(()), std::fs::create_dir_all);
-                    match made.and_then(|()| std::fs::copy(&from, &to)) {
+                    let copied = made.and_then(|()| std::fs::copy(&from, &to));
+                    Some(copied.map_err(|err| format!("{named} ({err})")))
+                });
+                for one in copied.into_iter().flatten() {
+                    match one {
                         Ok(_) => done.files += 1,
-                        Err(err) => done.failed.push(format!("{named} ({err})")),
+                        Err(why) => done.failed.push(why),
                     }
                 }
             }

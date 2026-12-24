@@ -13,8 +13,9 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -25,7 +26,7 @@ use super::claude_settings;
 use super::engine_backup;
 pub use super::engine_backup::Missed;
 use super::mode_gate::Held;
-use crate::process::{ProcessTree, hide_window, output_within};
+use crate::process::{ProcessTree, hide_window, output_unless, output_within};
 use crate::sync::lock;
 
 /// The engine answers its environment's description when it can take calls (about 4 s after its start).
@@ -36,6 +37,13 @@ const TICKET_PATH: &str = "/api/auth/websocket-ticket";
 const HOME_OWNED: i32 = 78;
 /// How long the engine's own command to issue a session token has.
 const TOKEN_TIMEOUT: Duration = Duration::from_secs(15);
+/// How often a starting engine is looked at.
+const READY_EVERY: Duration = Duration::from_millis(25);
+/// How long a look waits for the connection. Windows tries a port nobody listens on yet for 2 s, by steps of 0.5 s: a
+/// longer wait saw the engine's first moment up to 0.45 s late.
+const READY_CONNECT: Duration = Duration::from_millis(100);
+/// In the engine's home: the version that last started on it.
+const KNOWN_FILE: &str = "dummyplane-started";
 /// The settings file of the chats no kit of their own was made for (`chat_kit::settings`), and what they are told.
 const ALLOW_FILE: &str = "dummyplane-allow.json";
 const PROMPT_FILE: &str = "dummyplane-prompt.md";
@@ -132,6 +140,9 @@ impl Running {
     }
 }
 
+/// Why a copy of the database was not made, with the folder of the copies, while the person has not been told.
+type Untold = Option<(PathBuf, Missed)>;
+
 /// The engine of this run, and the chats it holds.
 #[derive(Default)]
 pub struct EngineState {
@@ -145,7 +156,10 @@ pub struct EngineState {
     /// The last start was stopped by the chats' database: only then may the person have its files changed.
     refused: AtomicBool,
     /// Why no copy of the database was made, until the interface has asked, and the folder of the copies.
-    missed: Mutex<Option<(PathBuf, Missed)>>,
+    missed: Mutex<Untold>,
+    /// The copy of the last start, being read through after that start was answered. Held while it is waited for, so
+    /// that no other start touches the copies meanwhile.
+    reading: Mutex<Option<JoinHandle<Untold>>>,
     /// The setting "Run agents at low priority" taken off: the engine and its chats run beside the user's programs.
     normal_priority: AtomicBool,
 }
@@ -175,7 +189,45 @@ fn copies_of(launch: &Launch) -> PathBuf {
 enum Fault {
     /// Another engine holds the home.
     Owned,
+    /// The engine ended by itself while its session token was being made beside it (`Early`).
+    Beside(String),
     Other(String),
+}
+
+/// A session token being made while the engine starts. It takes a program of the engine's own, which needs 0.4 s on a
+/// quiet PC and up to 6 s on a busy one: waited for once the engine is ready, that is all added to the start.
+struct Early {
+    off: Arc<AtomicBool>,
+    made: JoinHandle<Result<String, String>>,
+}
+
+impl Early {
+    fn begin(launch: &Launch, files: &Files) -> Option<Self> {
+        let off = Arc::new(AtomicBool::new(false));
+        let called_off = Arc::clone(&off);
+        let (exe, home) = (files.exe.clone(), files.home.clone());
+        let leading = launch.leading_args.clone();
+        std::thread::Builder::new()
+            .name("engine-token".into())
+            .spawn(move || issue_token(&exe, &leading, &home, &called_off))
+            .ok()
+            .map(|made| Self { off, made })
+    }
+
+    /// The token, waited for. None when it could not be made: it is then made the usual way.
+    fn token(self) -> Option<String> {
+        self.made
+            .join()
+            .ok()?
+            .inspect_err(|err| log::warn!("beside the engine's start: {err}"))
+            .ok()
+    }
+
+    /// Ends the program, and returns once it is gone: it may hold the database open, whose files the person may have moved next.
+    fn call_off(self) {
+        self.off.store(true, Ordering::SeqCst);
+        let _ = self.made.join();
+    }
 }
 
 impl EngineState {
@@ -195,22 +247,28 @@ impl EngineState {
                 ended.end();
             }
         }
+        // The copy of the start before may still be read through: the copies are changed by one at a time.
+        self.copy_read();
         let files = Files::ready(launch)?;
         // No engine of this app's runs on the home: what it holds is copied, and kept if the engine starts on it.
         let copies = copies_of(launch);
         let mut taken =
             engine_backup::take(&files.home, &copies).map_err(|why| self.refuse(&copies, &why))?;
         let began = Instant::now();
+        // For the first try alone: past it, another engine holds the home, or this one did not start that way.
+        let mut beside = files.known(launch);
         loop {
-            match self.attempt(launch, &files, stops) {
+            match self.attempt(launch, &files, stops, std::mem::take(&mut beside)) {
                 Ok(info) => {
                     self.refused.store(false, Ordering::SeqCst);
-                    if let Some(missed) = engine_backup::keep(&copies, taken)
-                        && engine_backup::untold(&copies)
-                    {
-                        *lock(&self.missed) = Some((copies, missed));
-                    }
+                    files.note_known(launch);
+                    engine_backup::started(&copies);
+                    self.read_copy(copies, taken);
                     return Ok(info);
+                }
+                // The two may have met on the database: once more, one after the other.
+                Err(Fault::Beside(error)) if damage_in(&files.log).is_none() => {
+                    log::warn!("the engine did not start beside its token: {error}");
                 }
                 Err(Fault::Owned) if began.elapsed() < launch.limits.owner => {
                     // Taken while another engine had the home: it may be half written, and is never kept.
@@ -221,7 +279,7 @@ impl EngineState {
                     return Err(format!("engine-owned: {}", files.home.display()));
                 }
                 // The engine ends on a database that begins as one, and says why in its log.
-                Err(Fault::Other(error)) => {
+                Err(Fault::Other(error) | Fault::Beside(error)) => {
                     return Err(match damage_in(&files.log) {
                         Some(said) => self.refuse(
                             &copies,
@@ -281,8 +339,36 @@ impl EngineState {
             .map_err(|err| format!("engine-failed: the chats' database was not changed: {err}"))
     }
 
-    /// Why no copy was made of the chats' database, once: not again until a copy was made in between.
+    /// Reads the copy through in a thread of its own, and keeps it when it is whole (`engine_backup::keep`).
+    fn read_copy(&self, copies: PathBuf, taken: engine_backup::Taken) {
+        let read = std::thread::Builder::new()
+            .name("engine-copy".into())
+            .spawn(move || {
+                let missed = engine_backup::keep(&copies, taken)?;
+                engine_backup::untold(&copies).then_some((copies, missed))
+            });
+        match read {
+            Ok(read) => *lock(&self.reading) = Some(read),
+            Err(err) => {
+                log::error!("the copy of the chats' database was not kept, no thread: {err}")
+            }
+        }
+    }
+
+    /// Waits for the copy being read through, if one is, and notes why it was not kept.
+    fn copy_read(&self) {
+        let mut reading = lock(&self.reading);
+        if let Some(read) = reading.take()
+            && let Ok(Some(missed)) = read.join()
+        {
+            *lock(&self.missed) = Some(missed);
+        }
+    }
+
+    /// Why no copy was made of the chats' database, once: not again until a copy was made in between. Waits until the
+    /// last start's copy is read through.
     pub fn copy_missed(&self) -> Option<Missed> {
+        self.copy_read();
         let (copies, missed) = lock(&self.missed).take()?;
         engine_backup::told(&copies);
         Some(missed)
@@ -312,7 +398,8 @@ impl EngineState {
             return info;
         }
         let home = launch.data_dir.join("engine").join("home");
-        match issue_token(&engine_exe(launch), &launch.leading_args, &home) {
+        let never = AtomicBool::new(false);
+        match issue_token(&engine_exe(launch), &launch.leading_args, &home, &never) {
             Ok(token) => {
                 info.token = token;
                 if let Some(running) = lock(&self.process).as_mut() {
@@ -326,8 +413,14 @@ impl EngineState {
         info
     }
 
-    /// One engine started and waited for; ended if it came to nothing.
-    fn attempt(&self, launch: &Launch, files: &Files, stops: u64) -> Result<EngineInfo, Fault> {
+    /// One engine started and waited for; ended if it came to nothing. `beside`: its token is made while it starts.
+    fn attempt(
+        &self,
+        launch: &Launch,
+        files: &Files,
+        stops: u64,
+        beside: bool,
+    ) -> Result<EngineInfo, Fault> {
         let port = free_port().map_err(|err| failed(format!("no free port: {err}")))?;
         browser_guard::own_servers(port, &launch.guard_url);
         {
@@ -357,9 +450,18 @@ impl EngineState {
             });
         }
         log::info!("engine started on port {port}");
-        let made = self
-            .wait_ready(launch, files, port)
-            .and_then(|()| self.introduce(launch, files, port));
+        let early = beside.then(|| Early::begin(launch, files)).flatten();
+        let made = match (self.wait_ready(launch, files, port), early) {
+            (Ok(()), early) => self.introduce(launch, files, port, early.and_then(Early::token)),
+            (Err(fault), None) => Err(fault),
+            (Err(fault), Some(early)) => {
+                early.call_off();
+                Err(match fault {
+                    Fault::Other(error) if self.ended() => Fault::Beside(error),
+                    fault => fault,
+                })
+            }
+        };
         let mut slot = lock(&self.process);
         match made {
             Ok((info, key)) => {
@@ -379,12 +481,19 @@ impl EngineState {
         }
     }
 
+    /// Whether the engine being started ended by itself: nobody stopped it.
+    fn ended(&self) -> bool {
+        lock(&self.process)
+            .as_mut()
+            .is_some_and(|running| !running.alive())
+    }
+
     /// Waits for the engine to answer, or says why it will not: it ended, was stopped, or the limit passed.
     fn wait_ready(&self, launch: &Launch, files: &Files, port: u16) -> Result<(), Fault> {
         let began = Instant::now();
         loop {
             self.still_starting(files)?;
-            if let Ok(answer) = http(port, "GET", READY_PATH, None)
+            if let Ok(answer) = http_within(READY_CONNECT, port, "GET", READY_PATH, None)
                 && answer.status == 200
             {
                 return match (&launch.version, version_in(&answer.body)) {
@@ -404,7 +513,7 @@ impl EngineState {
                     log_tail(&files.log)
                 )));
             }
-            std::thread::sleep(Duration::from_millis(150));
+            std::thread::sleep(READY_EVERY);
         }
     }
 
@@ -431,8 +540,16 @@ impl EngineState {
         launch: &Launch,
         files: &Files,
         port: u16,
+        early: Option<String>,
     ) -> Result<(EngineInfo, String), Fault> {
-        let token = issue_token(&files.exe, &launch.leading_args, &files.home).map_err(failed)?;
+        let token = match early {
+            Some(token) => token,
+            None => {
+                let never = AtomicBool::new(false);
+                issue_token(&files.exe, &launch.leading_args, &files.home, &never)
+                    .map_err(failed)?
+            }
+        };
         self.take_token(files, port, &token)?;
         let key = uuid::Uuid::new_v4().to_string();
         let var = |name: &str, value: &str| EnvVar {
@@ -665,6 +782,22 @@ impl Files {
         })
     }
 
+    /// Whether this very version started on this home before, and its database is there: its token can then be made while
+    /// it starts. Otherwise the engine first makes the database, or brings it up to its version, alone.
+    fn known(&self, launch: &Launch) -> bool {
+        launch.version.as_ref().is_some_and(|version| {
+            fs::read_to_string(self.home.join(KNOWN_FILE)).is_ok_and(|known| known == *version)
+        }) && engine_backup::has_database(&self.home)
+    }
+
+    /// Notes the version that started here. Never a failure: without it the next start is only slower.
+    fn note_known(&self, launch: &Launch) {
+        let version = launch.version.as_deref().unwrap_or_default();
+        if let Err(err) = fs::write(self.home.join(KNOWN_FILE), version) {
+            log::warn!("the engine's version is not noted in its home: {err}");
+        }
+    }
+
     fn open_log(&self) -> Option<fs::File> {
         let mut options = OpenOptions::new();
         options.create(true).append(true).open(&self.log).ok()
@@ -749,7 +882,13 @@ fn clean_env(command: &mut Command) {
         .env("T3CODE_ENVIRONMENT_LABEL", ENVIRONMENT_LABEL);
 }
 
-fn issue_token(exe: &Path, leading: &[String], home: &Path) -> Result<String, String> {
+/// `off`: set, it ends the program and fails.
+fn issue_token(
+    exe: &Path,
+    leading: &[String],
+    home: &Path,
+    off: &AtomicBool,
+) -> Result<String, String> {
     let mut command = Command::new(exe);
     command
         .args(leading)
@@ -757,7 +896,7 @@ fn issue_token(exe: &Path, leading: &[String], home: &Path) -> Result<String, St
         .arg(home)
         .args(["--token-only", "--label", "dummyPlane"]);
     clean_env(&mut command);
-    let output = output_within(hide_window(&mut command), TOKEN_TIMEOUT)
+    let output = output_unless(hide_window(&mut command), TOKEN_TIMEOUT, off)
         .map_err(|err| format!("no session token: {err}"))?;
     if !output.status.success() {
         return Err(format!(
@@ -832,8 +971,19 @@ struct Answer {
 
 /// One request to the engine, by plain HTTP. 1.0: the answer comes whole, not in chunks, and the connection closes.
 fn http(port: u16, method: &str, path: &str, token: Option<&str>) -> std::io::Result<Answer> {
+    http_within(Duration::from_secs(2), port, method, path, token)
+}
+
+/// `http`, the connection waited for `connect` at most.
+fn http_within(
+    connect: Duration,
+    port: u16,
+    method: &str,
+    path: &str,
+    token: Option<&str>,
+) -> std::io::Result<Answer> {
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(2))?;
+    let mut stream = TcpStream::connect_timeout(&address, connect)?;
     stream.set_read_timeout(Some(Duration::from_secs(3)))?;
     stream.set_write_timeout(Some(Duration::from_secs(3)))?;
     let authorization = token.map_or(String::new(), |token| {
@@ -1237,12 +1387,19 @@ mod tests {
             } else {
                 ""
             };
+            // Whether it was asked for before the engine was ready (`token_was_early`).
+            if !home.join("ready").exists() {
+                fs::write(home.join("early"), "").unwrap();
+            }
             println!("\nstand-in-token{renewed}");
             std::process::exit(0);
         }
         let plan = fs::read_to_string(home.join("stand-in.txt")).unwrap_or_default();
         let told = |key: &str| plan.lines().find_map(|line| line.strip_prefix(key));
         note_start(&home);
+        if fs::remove_file(home.join("ends-once")).is_ok() {
+            std::process::exit(1);
+        }
         if home.join("held").exists() {
             eprintln!("another engine owns this home");
             std::process::exit(OWNED);
@@ -1285,6 +1442,7 @@ mod tests {
             } else if started.elapsed() < ready_after {
                 ("503 Service Unavailable", "{}")
             } else {
+                let _ = fs::write(home.join("ready"), "");
                 ("200 OK", described.as_str())
             };
             let _ = write!(
@@ -1558,6 +1716,77 @@ mod tests {
             .execute_batch("CREATE TABLE chats(name TEXT)")
             .unwrap();
         path
+    }
+
+    /// Whether the token of the last start was asked for before its engine was ready; forgotten for the next.
+    fn token_was_early(dir: &Path) -> bool {
+        let _ = fs::remove_file(home_of(dir).join("ready"));
+        fs::remove_file(home_of(dir).join("early")).is_ok()
+    }
+
+    #[test]
+    fn the_token_is_made_while_an_engine_that_started_here_before_starts_again() {
+        let _engines = beside_engines();
+        let dir = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        chats_database(dir.path());
+        let slow = "ready_after=2500";
+        // Its first start may have the database to make or to bring up: alone.
+        state.start(&stand_in(dir.path(), slow)).unwrap();
+        state.stop();
+        assert!(!token_was_early(dir.path()));
+        let info = state.start(&stand_in(dir.path(), slow)).unwrap();
+        assert_eq!(info.token, "stand-in-token");
+        state.stop();
+        assert!(token_was_early(dir.path()));
+        // Another version, or a database that is gone: alone again.
+        let other = Launch {
+            version: Some("9.9.9".into()),
+            ..stand_in(dir.path(), "ready_after=2500\nversion=9.9.9")
+        };
+        state.start(&other).unwrap();
+        state.stop();
+        assert!(!token_was_early(dir.path()));
+    }
+
+    #[test]
+    fn an_engine_that_ends_beside_its_token_is_started_once_more_alone() {
+        let _engines = beside_engines();
+        let dir = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        chats_database(dir.path());
+        state.start(&stand_in(dir.path(), "")).unwrap();
+        state.stop();
+        fs::write(home_of(dir.path()).join("ends-once"), "").unwrap();
+        state.start(&stand_in(dir.path(), "")).unwrap();
+        state.stop();
+        assert_eq!(starts(dir.path()), 3);
+        // One that ends every time is said, after that one more try.
+        let error = state.start(&stand_in(dir.path(), "exit=3")).unwrap_err();
+        assert!(error.contains("its last words"), "{error}");
+        assert_eq!(starts(dir.path()), 5);
+    }
+
+    #[test]
+    fn a_copy_that_does_not_read_through_is_told_after_the_start_and_replaces_none() {
+        let _engines = beside_engines();
+        let dir = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        let database = chats_database(dir.path());
+        state.start(&stand_in(dir.path(), "")).unwrap();
+        state.stop();
+        assert_eq!(state.copy_missed(), None);
+        let first = dir.path().join("engine").join("copies").join("1");
+        let good = fs::read(first.join("statev2.sqlite")).unwrap();
+        // It begins as a database, and is none past that.
+        let mut bytes = fs::read(&database).unwrap();
+        bytes[100..].fill(0xAA);
+        fs::write(&database, bytes).unwrap();
+        state.start(&stand_in(dir.path(), "")).unwrap();
+        assert_eq!(state.copy_missed().unwrap().why, "damaged");
+        assert_eq!(state.copy_missed(), None);
+        state.stop();
+        assert_eq!(fs::read(first.join("statev2.sqlite")).unwrap(), good);
     }
 
     #[test]

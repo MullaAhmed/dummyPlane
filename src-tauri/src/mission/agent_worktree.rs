@@ -154,7 +154,7 @@ pub fn make(
     }
     let on = branch.unwrap_or(&slug);
     let new = !branch_exists(&root, on);
-    let (made, filling) = if !new {
+    let (made, filling, record) = if !new {
         if branch.is_none() {
             return Err(format!(
                 "The branch {on} already exists: give another name, or name a branch (branch {on} takes it as it stands)."
@@ -175,15 +175,15 @@ pub fn make(
         add_worktree(&root, &dir, &slug, on, None, rust)?
     };
     let at = Path::new(&made.path);
-    mark(at, node_id);
+    mark(at, record.as_deref(), node_id);
     if new {
         // The branch it is made from, by name: the base asked for when it is a local branch, else the folder's.
         let local = base
             .map(|b| b.strip_prefix("origin/").unwrap_or(b).to_string())
             .filter(|b| branch_exists(&root, b))
             .or_else(|| crate::worktrees::safe::current_branch(folder));
-        if let (Some(branch), Some(record)) = (local, crate::worktrees::safe::record(at)) {
-            crate::worktrees::sweep::clock::mark_base(&record, &branch);
+        if let (Some(branch), Some(record)) = (local, &record) {
+            crate::worktrees::sweep::clock::mark_base(record, &branch);
         }
     }
     Ok(Made {
@@ -263,11 +263,14 @@ fn commit_of(folder: &Path, base: Option<&str>) -> Result<String, String> {
     })
 }
 
-/// Writes whose worktree it is (`MADE_BY`). Never a failure: without it the guard only asks more often.
-fn mark(worktree: &Path, node_id: &str) {
-    let marked = git(worktree, &["rev-parse", "--absolute-git-dir"]).and_then(|record| {
-        std::fs::write(native(&record).join(MADE_BY), node_id).map_err(|err| err.to_string())
-    });
+/// Writes whose worktree it is (`MADE_BY`), in `record`, git's own folder of it. Never a failure: without it the guard
+/// only asks more often.
+fn mark(worktree: &Path, record: Option<&Path>, node_id: &str) {
+    let marked = record
+        .ok_or_else(|| "git does not say where its own folder is".to_string())
+        .and_then(|record| {
+            std::fs::write(record.join(MADE_BY), node_id).map_err(|err| err.to_string())
+        });
     if let Err(err) = marked {
         log::warn!(
             "the worktree {} is not marked as {node_id}'s: {err}",
