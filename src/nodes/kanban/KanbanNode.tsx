@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { cn } from "@/lib/utils";
 import { Calendar, CircleDot, KanbanSquare, MoreHorizontal, Plus, RefreshCw, SignalHigh, SignalLow, SignalMedium, type LucideIcon } from "lucide-react";
@@ -197,6 +197,9 @@ function useColumnNames(columns: readonly KanbanColumn[]): readonly ColumnName[]
   return last.current;
 }
 
+/** Nothing in a board is written by the canvas's zoom (nodes/chromeZoom.ts): without this each of its cards was styled anew at each step of one, as a chat's rows were (chat/ChatCard.tsx). */
+const NO_ZOOM = { "--dp-zoom": 1 } as CSSProperties;
+
 const NO_COLUMNS: readonly KanbanColumn[] = [];
 
 /**
@@ -381,7 +384,7 @@ export function KanbanNode({ nodeId, beside }: { nodeId: string; beside?: readon
       ref={rootRef}
       data-kanban={nodeId}
       className={cn("flex h-full flex-col overflow-hidden text-dp-text", !paned && "rounded-xl border border-dp-line bg-dp-surface", !paned && entering !== null && "dp-enter")}
-      style={!paned && entering !== null ? { animationDelay: `${entering}ms` } : undefined}
+      style={!paned && entering !== null ? { ...NO_ZOOM, animationDelay: `${entering}ms` } : NO_ZOOM}
     >
       {/* Mounted from the start: a live region that appears with its text is not announced. */}
       <span role="status" className="sr-only">
