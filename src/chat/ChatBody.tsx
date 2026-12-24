@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { ArrowDown, TriangleAlert } from "lucide-react";
+import { ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
@@ -9,6 +9,7 @@ import { ApprovalCard } from "./ApprovalCard";
 import { useBlocks, useUndrawn } from "./blocks";
 import { ChatComposer } from "./ChatComposer";
 import { ChatFeed } from "./ChatFeed";
+import { ErrorWords, FailureBox } from "./ErrorWords";
 import { ChatLinkPane, talks } from "./ChatLinkPane";
 import { chatMessages } from "./messages";
 import { QuestionCard } from "./QuestionCard";
@@ -146,6 +147,9 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
   };
   useLayoutEffect(stay, [rows, undrawn, errors, phase, box]);
   // Opened empty, the list itself comes with the first row: watched from then on.
+  // The engine said why, as the last line of the conversation: "The run failed" under it would say less, again.
+  const last = rows.at(-1);
+  const failed = phase === "failed" && !(last?.kind === "notice" && last.entry.type === "error");
   const listed = rows.length > 0 || errors.length > 0;
   // Its height changes without a new row too: words that stream in, a font that came, a card that opened over the field,
   // a field that grew.
@@ -203,19 +207,15 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
                 goBack={actions.goBack}
               />
             </ChatFolder>
-            {(phase === "failed" || errors.length > 0) && (
-              // One notice, what went wrong and why, set apart from the agent's words.
-              <div data-chat-failure="" className="mt-3 flex min-w-0 items-start gap-2 rounded-lg border border-dp-danger/50 bg-dp-danger/10 px-3 py-2 text-(length:--text-ui) leading-5">
-                <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-dp-danger" />
-                <div className="min-w-0">
-                  {phase === "failed" && <p className="font-medium text-dp-danger">{t.runFailed}</p>}
-                  {errors.map((error, i) => (
-                    <p key={i} role="alert" className="break-words text-dp-text select-text">
-                      {error}
-                    </p>
-                  ))}
-                </div>
-              </div>
+            {(failed || errors.length > 0) && (
+              <FailureBox className="mt-3">
+                {failed && <p className="font-medium text-dp-danger">{t.runFailed}</p>}
+                {errors.map((error, i) => (
+                  <div key={i} role="alert">
+                    <ErrorWords error={error} />
+                  </div>
+                ))}
+              </FailureBox>
             )}
           </div>
         )}

@@ -14,7 +14,8 @@ import type { StepState } from "@/nodes/steps";
 import { Markdown } from "@/openui/plainParts";
 import { HintedButton } from "@/shell/buttons";
 import type { Block } from "./blocks";
-import { picturesOf, SentFiles } from "./FileChips";
+import { ErrorWords, FailureBox } from "./ErrorWords";
+import { NamedFiles, picturesOf, SentFiles } from "./FileChips";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown, LiveWords } from "./shown";
 import { underTurns } from "./TurnRow";
@@ -57,6 +58,8 @@ function heightOf(row: FeedRow): number {
       return 36 + 24 * row.steps.length;
     case "request":
       return 28;
+    case "notice":
+      return row.entry.type === "error" ? 98 : 16;
     default:
       return 16;
   }
@@ -116,6 +119,12 @@ const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow,
   if (row.entry.type === VISIT_NOTICE) return <VisitRow text={row.entry.text} />;
   // dummyPlane's own line about a step (Full auto let it through): its quiet line, never the agent's words.
   if (row.entry.type === "full-auto") return <NoticeRow text={row.entry.text} />;
+  if (row.entry.type === "error")
+    return (
+      <FailureBox>
+        <ErrorWords error={row.entry.text} />
+      </FailureBox>
+    );
   // A line the engine wrote itself: marked and small, so it is not read as the agent's words.
   return (
     <p className="flex items-start gap-1.5 text-xs leading-4 text-dp-text-3">
@@ -171,7 +180,7 @@ function ReplyRow({ entry }: { entry: Of<"message">["entry"] }) {
 }
 
 function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions["goBack"] }) {
-  const { pending, files } = row.entry;
+  const { pending, files, named } = row.entry;
   const t = useMessages(chatMessages).back;
   const [asking, setAsking] = useState(false);
   const { stopped, you } = useMessages(chatMessages).sender;
@@ -183,6 +192,7 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
     <div data-chat-user="" className="flex min-w-0 flex-1 flex-col items-end gap-1">
       {/* What was sent with the words stands above them, as in the field it was written in: pictures as themselves. */}
       <SentFiles files={files} />
+      <NamedFiles files={named} />
       {text && (
         <div className={cn(MINE, files && "rounded-tr-md", pending ? "text-dp-text-2" : "text-dp-text")}>
           <RefText text={text} pictures={picturesOf(files)} />

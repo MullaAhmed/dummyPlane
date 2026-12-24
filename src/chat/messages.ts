@@ -220,6 +220,15 @@ export const chatMessages = defineMessages({
     failed: "Remove or send again the file that failed",
     /** A sent picture's button: it opens large. */
     open: (name: string) => `Open ${name}`,
+    /** A file only named by a saved conversation: a press shows the line that names it. */
+    line: (name: string) => `${name}: show its line`,
+  },
+  /** Errors the chat knows, in plain words (`./plainError.ts`); the raw ones stand behind `details`. */
+  plainErrors: {
+    unreached: { title: "The engine cannot be reached", next: "dummyPlane keeps trying by itself. What you write is kept" },
+    notFound: (cli: string) => ({ title: `${cli} was not found on this PC`, next: `Install it from the ＋ menu, or add its folder to the PATH, then restart dummyPlane` }),
+    notStarted: (cli: string) => ({ title: `${cli} did not start`, next: `Send your message again. If it fails again, open ${cli} in a terminal from the ＋ menu to see what is wrong with it` }),
+    details: "Details",
   },
   /** A build made without T3's client (scripts/build-test-app.mjs makes it, or t3/build.mjs alone). */
   clientMissing: {

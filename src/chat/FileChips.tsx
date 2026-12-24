@@ -1,10 +1,12 @@
-import { FileText, Loader2, RotateCw, TriangleAlert, X } from "lucide-react";
+import { useState } from "react";
+import { FileText, Loader2, Paperclip, RotateCw, TriangleAlert, X } from "lucide-react";
 import { Figures } from "@/components/Figures";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { HintedButton } from "@/shell/buttons";
 import type { Attachment } from "@/engine/attachments";
 import type { SentFile } from "@/engine/sentMessages";
+import type { NamedFile } from "@/engine/together/attached";
 import { chatMessages } from "./messages";
 import { Picture } from "./Picture";
 import type { ChatActions } from "./shown";
@@ -107,6 +109,28 @@ export function FileChips({ files, online, remove, retry }: { files: readonly At
   );
 }
 
+/** Files a saved conversation only names (`@/engine/together/attached`): their names, quiet; a press shows the line itself. */
+export function NamedFiles({ files }: { files: readonly NamedFile[] | undefined }) {
+  const t = useMessages(chatMessages).files;
+  const [open, setOpen] = useState<number | null>(null);
+  if (!files?.length) return null;
+  return (
+    <div role="group" aria-label={t.label} className="flex max-w-[80%] flex-col items-end gap-1">
+      <ul className="flex max-w-full flex-wrap justify-end gap-1.5">
+        {files.map(({ name }, i) => (
+          <li key={i} className="max-w-full min-w-0">
+            <button type="button" data-named-file="" aria-expanded={open === i} aria-label={t.line(name)} onClick={() => setOpen(open === i ? null : i)} className={cn(CHIP, "cursor-pointer pr-2 text-dp-text-2 outline-none hover:text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent/70")}>
+              <Paperclip aria-hidden className="size-3.5 shrink-0" />
+              <span className="max-w-52 min-w-0 truncate">{name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {open !== null && files[open] && <p className="max-w-full font-mono text-xs break-all text-dp-text-2 select-text">{files[open].line}</p>}
+    </div>
+  );
+}
+
 /** A message's pictures among what it went with, in the order its words count them. */
 export const picturesOf = (files: readonly SentFile[] | undefined) => files?.filter((file) => file.type === "image") ?? [];
 
@@ -120,8 +144,9 @@ export function SentFiles({ files }: { files: readonly SentFile[] | undefined })
     <div role="group" aria-label={t.label} className="flex max-w-[80%] flex-col items-end gap-1.5">
       {pictures.length > 0 && (
         <ul className="flex flex-wrap justify-end gap-1.5">
+          {/* By place, not by id: the engine gives a file a new id as it takes the message, and the picture must not blink. */}
           {pictures.map((file, i) => (
-            <li key={file.id}>
+            <li key={`${i} ${file.name}`}>
               <Picture file={file} number={i + 1} />
             </li>
           ))}

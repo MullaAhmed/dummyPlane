@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Image } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { SentFile } from "@/engine/sentMessages";
@@ -25,7 +25,11 @@ function useImageUrl({ id, name, mimeType }: PictureFile, online: boolean): stri
       live = false;
     };
   }, [known, id, name, mimeType, online]);
-  return known ?? (got?.id === id ? got.url : null);
+  // The same picture under the id the engine gives it once sent: what was drawn stays until the new one is here.
+  const drawn = useRef<string | null>(null);
+  const url = known ?? (got?.id === id ? got.url : null) ?? drawn.current;
+  if (url !== "failed") drawn.current = url;
+  return url;
 }
 
 function Large({ url, name, open, setOpen }: { url: string; name: string; open: boolean; setOpen: (open: boolean) => void }) {

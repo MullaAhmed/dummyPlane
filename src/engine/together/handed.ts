@@ -9,6 +9,9 @@
  * `line`: the whole message is dummyPlane's (another agent's message, a report, a task, a notice). `note`: dummyPlane put
  * its note ("Your last turn was stopped...") before the person's words: the note is the app's, the rest the person's.
  *
+ * `files`: the person's words went with files of these names (`./attached.ts`): the lines the engine wrote after them for the
+ * agent are not the person's.
+ *
  * Only for showing who wrote an imported message, never a permission: nothing but `./sender.ts` and the T3 page's
  * question (`@/chat/client/bridge`) reads them (handed.test.ts holds it). Three limits, accepted (2026-12-23):
  * - a line dummyPlane did hand, repeated whole (pasted again, in that chat or another, or put back whole into an edited
@@ -18,7 +21,7 @@
  * - a note is marked with its message: the same note and message pasted whole read as the app's note again.
  */
 
-export type Handed = "line" | "note";
+export type Handed = "line" | "note" | "files";
 
 const KEY = "dp.handed";
 /** The newest marks kept: a few weeks of a busy project's lines. */
@@ -47,7 +50,7 @@ function load() {
   }
   const seed = Array.isArray(read?.seed) && read.seed.length === 2 && read.seed.every((n) => Number.isInteger(n)) ? (read.seed as [number, number]) : ([randomSeed(), randomSeed()] as [number, number]);
   const marks = new Map<string, Handed>();
-  for (const [hash, kind] of Array.isArray(read?.marks) ? read.marks : []) if (typeof hash === "string" && (kind === "line" || kind === "note")) marks.set(hash, kind);
+  for (const [hash, kind] of Array.isArray(read?.marks) ? read.marks : []) if (typeof hash === "string" && (kind === "line" || kind === "note" || kind === "files")) marks.set(hash, kind);
   kept = { seed, marks };
   return kept;
 }
@@ -109,6 +112,15 @@ export function handedAs(text: string): Handed | null {
   const { seed, marks } = load();
   return marks.get(hashOf(words, seed)) ?? null;
 }
+
+/** Words and the names of their files as one: a control character no message holds sets it apart from any words. */
+const withNames = (text: string, names: readonly string[]) => `\u0001files\u0001${names.join("\u0001")}\u0001${normal(text)}`;
+
+/** Marks that `text` went to an agent with files of these names, in this order. */
+export const markSentFiles = (text: string, names: readonly string[]) => markHanded(withNames(text, names), "files");
+
+/** Whether this app sent those words with files of those names. */
+export const sentWithFiles = (text: string, names: readonly string[]): boolean => handedAs(withNames(text, names)) === "files";
 
 /** For tests: forgets the marks and the seeds in memory. */
 export function resetHandedForTests() {

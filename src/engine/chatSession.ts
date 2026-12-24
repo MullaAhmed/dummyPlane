@@ -22,7 +22,7 @@ import { engineLink } from "./link";
 import { engineMessages } from "./messages";
 import { logStage, now } from "./timing";
 import { noteTold, watchUnheard, withOwedNote } from "./unheardCalls";
-import { markHanded } from "./together/handed";
+import { markHanded, markSentFiles } from "./together/handed";
 import { activeRun, applyItem, chatPhase, pendingApprovals, emptyChat, holdsMessage, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed, withUnsent, isSettled } from "./reducer";
 import { callCut, confirmed, discard, notArrived, send, sendAgain as again, snapshotCame, type MessageIds, type SentFile, type SentMessage } from "./sentMessages";
 import type { EngineLink } from "./supervisor";
@@ -634,6 +634,8 @@ type Outgoing = MessageIds & { text: string; files?: readonly SentFile[] };
 async function deliver(session: Session, message: Outgoing, how: How, onCut: () => void = () => undefined): Promise<string | null | typeof HELD> {
   // Another agent's line, or dummyPlane's: marked the app's, so the conversation read back from its saved session still says so.
   if (how.by === "agent") markHanded(message.text);
+  // And what went with it: that session holds each file as a line of text.
+  if (message.files?.length) markSentFiles(message.text, message.files.map((file) => file.name));
   const live = ready(session.nodeId);
   // Switching to its terminal view (`./continueAsTerminal.ts`): its agent is being stopped, and must not start again.
   if (!live || isCarrying(session.nodeId)) return messages(engineMessages).notSent;
