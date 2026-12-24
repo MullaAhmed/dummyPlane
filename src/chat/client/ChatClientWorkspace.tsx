@@ -3,8 +3,9 @@ import { createStore, useStore } from "zustand";
 import { answerClientGate } from "@/engine/clientGate";
 import { connected } from "@/engine/sessions";
 import { chatClientOpen } from "@/ipc/chatClient";
+import { InlineProblem } from "@/components/InlineProblem";
 import { messages, useMessages } from "@/i18n";
-import { toastError } from "@/lib/errorToast";
+import { logError, toastError } from "@/lib/errorToast";
 import { splitStore, useSplitDragging } from "@/lib/split";
 import { useLaneOccupied, useWindowWidth } from "@/shell/lane";
 import { FLOAT_INSET, LANE_TOP, workArea } from "@/shell/layout";
@@ -59,10 +60,17 @@ export function openChatClient(): Promise<void> {
       chatClientStore.setState({ page: info.available ? { url: info.url, environmentId: envId } : "off", error: null });
     } catch (error) {
       opening = undefined;
+      logError(messages(chatMessages).clientFailed.title, error);
       chatClientStore.setState({ error: error instanceof Error ? error.message : String(error) });
     }
   })();
   return opening;
+}
+
+/** After a failure: the wait shows again, then the page, or what failed this time. */
+function retryChatClient() {
+  chatClientStore.setState({ error: null });
+  void openChatClient();
 }
 
 /** The address of thread `threadId` on the page: the secret's query is traded for a cookie, the path kept. */
@@ -103,7 +111,7 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   // While one of the app's own edges (the terminals') is dragged, the page under the pointer does not take it.
   const dragging = useSplitDragging();
   const place = workArea(useLaneOccupied());
-  const t = useMessages(chatMessages).link;
+  const t = useMessages(chatMessages);
   const side = useSide(useWindowWidth() - place.right - FLOAT_INSET, PAGE_LEAST);
   useEffect(() => void openChatClient(), []);
   // The client lists the cards of every canvas of the project, as the own list does: those not opened yet are read too.
@@ -137,8 +145,10 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
           <SideBar nodeId={around} side={side} agent />
           {src ? (
             <iframe ref={iframe} title="Chat" src={src} className={`min-h-0 w-full flex-1 border-0 ${dragging ? "pointer-events-none" : ""}`} allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" onLoad={() => setPageShown(true)} />
+          ) : error !== null ? (
+            <InlineProblem title={t.clientFailed.title} next={t.clientFailed.next} error={error} action={{ label: t.link.retry, onClick: retryChatClient, primary: true }} />
           ) : (
-            <Busy text={error ?? t.connecting} />
+            <Busy text={t.link.connecting} />
           )}
           {dock && nodeId && folder && <ChatDock chatId={nodeId} name={name} folder={folder} />}
         </UnlessDamaged>

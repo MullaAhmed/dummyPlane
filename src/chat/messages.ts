@@ -226,6 +226,11 @@ export const chatMessages = defineMessages({
     title: "This build has no full Chat view",
     next: "The older one is shown. Build again with node scripts/build-test-app.mjs",
   },
+  /** The full Chat view could not open: said in its place, the error itself under it (`./client/ChatClientWorkspace.tsx`). */
+  clientFailed: {
+    title: "The Chat view could not open",
+    next: "Try again. If it fails again, restart dummyPlane: your chats are kept.",
+  },
   link: {
     connecting: "Starting the engine…",
     getting: "Getting the engine",
