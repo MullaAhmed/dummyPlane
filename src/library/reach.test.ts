@@ -173,7 +173,8 @@ describe("what agents can reach", () => {
     // Every other sender is the person's press, but a loop, which says that nobody is there.
     expect(using(/\bsendChat\(/)).toEqual(["chat/beside/changes/useChanges.ts", "commands/catalog/current.ts", "engine/chatSession.ts"]);
     // The harness analyst's brief goes at the person's click ("Improve the harness"), after a confirm: their word.
-    expect(using(/\bsendChatLine\(/)).toEqual(["agents/broadcast.ts", "autonomy/decider.ts", "engine/chatSession.ts", "engine/together/lines.ts", "engine/together/spawnChat.ts", "suggestions/analyst.ts"]);
+    // The command bar's line on a canvas with no agent starts one on it: the person's Enter, as `broadcast.ts` sends it.
+    expect(using(/\bsendChatLine\(/)).toEqual(["agents/broadcast.ts", "agents/newAgentWith.ts", "autonomy/decider.ts", "engine/chatSession.ts", "engine/together/lines.ts", "engine/together/spawnChat.ts", "suggestions/analyst.ts"]);
     expect(using(/\bsendToAgents\(/)).toEqual(["agents/broadcast.ts", "kanban/dropOnTerminal.ts", "loops/live.ts", "review/ReviewPanel.tsx"]);
     // `mission/events.ts` has another of this name: an agent's line.
     expect(using(/import \{[^}]*\bsendCommand\b[^}]*\} from "(@\/agents|\.)\/broadcast"/)).toEqual(["agents/CommandInput.tsx", "mission/goalStore.ts"]);
