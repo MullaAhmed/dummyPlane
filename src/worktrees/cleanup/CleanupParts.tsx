@@ -100,11 +100,11 @@ export function SpaceBlock({ space }: { space: Space }) {
           </div>
           <p className="flex gap-4 text-xs text-dp-text-2">
             <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-dp-accent" />
+              <span className="size-2 rounded-xs bg-dp-accent" />
               {t.legendWorktrees}
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-dp-text-3/45" />
+              <span className="size-2 rounded-xs bg-dp-text-3/45" />
               {t.legendRest}
             </span>
           </p>
