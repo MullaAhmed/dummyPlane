@@ -142,8 +142,6 @@ export const engineMessages = defineMessages({
   outOfReach: "The engine is out of reach for a moment: nothing was changed",
   /** The Add menu's row (src/agents/AgentMenu.tsx). */
   menu: {
-    chat: "Chat",
-    chatHint: "an agent as a conversation, run by the engine",
     openConversation: "Open a conversation…",
     openConversationHint: "a chat or a saved session, with its history",
   },

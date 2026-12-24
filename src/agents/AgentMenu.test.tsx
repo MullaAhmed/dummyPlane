@@ -20,6 +20,7 @@ import { arrive } from "@/canvas/arrive";
 import { placeMarkdown } from "@/studio/placeMarkdown";
 import { tabTo } from "@/components/ui/tabTo";
 import { menuLayoutStore } from "@/menus/menuLayout";
+import { menuDef } from "@/menus/menus";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
@@ -590,6 +591,16 @@ const menuOrder = () =>
     const text = el.textContent ?? "";
     return ["Fleet", "Kanban", "Markdown"].filter((name) => text.startsWith(name));
   });
+
+it("has no Chat row: Claude's starts the same chat, whatever the Default agent is", async () => {
+  agents = only("claude", "codex");
+  defaultAgentStore.setState({ last: "codex" });
+  await openMenu();
+  expect(document.querySelector('[data-agent-pick="claude"]')).not.toBeNull();
+  expect([...document.querySelectorAll("[data-agent-rows] button")].filter((row) => row.textContent?.startsWith("Chat"))).toEqual([]);
+  expect(menuDef("menu.add").sections.flatMap((s) => s.keys)).not.toContain("studio.chat");
+  defaultAgentStore.setState({ last: null });
+});
 
 it("groups what the menu adds under small headings: Agents, Terminals, Fleet and boards, then Files", async () => {
   await openMenu();
