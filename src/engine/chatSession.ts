@@ -176,28 +176,57 @@ const atRest = (nodeId: string) => !Object.values(chatOf(nodeId).runs).some((run
 /** Chat `nodeId` rests: no run under way or queued, nothing it asks waits. What dummyPlane reminds it of waits for this. */
 export const chatAtRest = (nodeId: string) => atRest(nodeId) && chatPhase(chatOf(nodeId)) !== "queued" && pendingApprovals(chatOf(nodeId)).length === 0;
 
-/** Has launched chat `nodeId`, at rest, run on kit `instance` from now on. */
-export async function moveTo(connection: EngineConnection, nodeId: string, instance: string) {
+/**
+ * The engine has a kit's settings and not yet its instance: it answers a settings change once it is saved, and takes the
+ * instances up after (measured on 0.1.16: each switch sent right after its kit's settings was refused, and taken 50 to
+ * 95 ms later). A first message never met this: its launch does more before it looks for the instance.
+ */
+const isNotUpYet = (error: unknown) => refusedFor(error, /No orchestration provider adapter is registered/);
+
+/** How long the engine has to take a kit up, and how often it is asked. */
+const KIT_LIMIT = 10_000;
+const KIT_LOOK = 50;
+
+/** Moves the thread to the kit of `selection` once the engine has it. False when a turn began while it was waited for. */
+async function switchOnceUp(connection: EngineConnection, nodeId: string, threadId: string, selection: ReturnType<typeof modelSelection>): Promise<boolean> {
+  const limit = Date.now() + KIT_LIMIT;
+  for (;;) {
+    try {
+      // A command it refused once stays refused under its id: each try has its own.
+      await connection.call("orchestration.dispatchCommand", { type: "provider.switch", commandId: crypto.randomUUID(), threadId, modelSelection: selection });
+      return true;
+    } catch (error) {
+      if (!isNotUpYet(error) || Date.now() >= limit) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, KIT_LOOK));
+    if (!atRest(nodeId)) return false;
+  }
+}
+
+/** Has launched chat `nodeId`, at rest, run on kit `instance` from now on. False when a turn begun meanwhile kept it where it is. */
+export async function moveTo(connection: EngineConnection, nodeId: string, instance: string): Promise<boolean> {
   const engine = sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
   const held = instanceOf(nodeId);
   // Its kit was asked for at rest, which takes seconds: a turn begun meanwhile (another line, the person's message) is
   // never cut by the move. It goes on on its kit; the next turn at rest moves it.
-  if (engine && held && held !== instance && !atRest(nodeId)) {
+  const leftAlone = () => {
     console.warn(`chat ${nodeId} not moved to kit ${instance}: a turn began meanwhile`);
-    return;
-  }
+    return false;
+  };
+  if (engine && held && held !== instance && !atRest(nodeId)) return leftAlone();
   if (engine && held && held !== instance) {
     // The engine moves no chat off an instance it does not have (tried): the old one stands in for the move.
     const gone = await standIn(connection, held, instance);
     const selection = modelSelection(engine.model, instance, engine.effort);
     try {
-      await connection.call("orchestration.dispatchCommand", { type: "provider.switch", commandId: crypto.randomUUID(), threadId: engine.threadId, modelSelection: selection });
+      if (!(await switchOnceUp(connection, nodeId, engine.threadId, selection))) return leftAlone();
     } finally {
       await gone();
     }
   }
   const now = sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
   if (now && now.instance !== instance) updateSession(nodeId, { engine: { ...now, instance } });
+  return true;
 }
 
 /** A turn's kit slower than this is said in the log. */
@@ -235,6 +264,7 @@ async function readyForTurn(connection: EngineConnection, nodeId: string, asks =
       logStage(nodeId, "turn's kit", began, SLOW_KIT);
       return moveTo(connection, nodeId, next);
     })
+    .then(() => undefined)
     .finally(() => settling.delete(nodeId));
   settling.set(nodeId, { asks, ready });
   return ready;

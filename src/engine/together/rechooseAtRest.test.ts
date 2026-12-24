@@ -80,6 +80,17 @@ describe("a chat's changed choices, taken once it rests", () => {
     expect(apply).toHaveBeenCalledTimes(3);
   });
 
+  it("goes at once at the user's own press, and is tried again though the chat has no news", async () => {
+    const apply = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    applyChoicesAtRest(NODE, apply, 0);
+    await settle();
+    expect(apply).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(apply).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(apply).toHaveBeenCalledTimes(2);
+  });
+
   it("ends with the chat: a card closed meanwhile takes nothing", async () => {
     const apply = vi.fn(() => Promise.resolve(true));
     applyChoicesAtRest(NODE, apply);
