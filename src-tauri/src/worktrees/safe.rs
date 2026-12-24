@@ -433,8 +433,10 @@ pub(crate) fn same_folder(a: &str, b: &Path) -> bool {
 /// middle of resolving a conflict): `git add -A` would stage its conflicts, markers and all, as resolved, and removing
 /// the worktree would drop what is under way. One git asked for every name; an error is read as one under way.
 pub(crate) fn operation_under_way(path: &Path) -> bool {
-    const UNDER_WAY: [&str; 6] = [
+    // Not AUTO_MERGE: git 2.4x leaves it after a rebase that ended well (probed 2026-12-24), so it says nothing is under way.
+    const UNDER_WAY: [&str; 7] = [
         "BISECT_LOG",
+        "sequencer",
         "MERGE_HEAD",
         "CHERRY_PICK_HEAD",
         "REVERT_HEAD",
@@ -732,10 +734,28 @@ pub(crate) fn take_away(dir: &Path, name: &str, path: &Path) -> Result<PathBuf, 
         })
         .find(|to| std::fs::symlink_metadata(to).is_err())
         .expect("a free name in the trash");
+    // Written before the rename: an app closed between the rename and git's forgetting finishes it at its next start,
+    // and only what this journal names (`JOURNAL_FOLDER`), never a worktree whose folder is only missing.
+    let journal = journal_of(dir, &to);
+    std::fs::create_dir_all(dir.join(JOURNAL_FOLDER))
+        .and_then(|()| std::fs::write(&journal, path.to_string_lossy().as_bytes()))
+        .map_err(|err| format!("the removal could not be written down first: {err}"))?;
     std::fs::rename(path, &to).map_err(|err| {
+        let _ = std::fs::remove_file(&journal);
         format!("its folder could not be moved away, a program may hold a file in it: {err}")
     })?;
     Ok(to)
+}
+
+/// The folder beside the worktrees where each removal writes, before its rename, what it takes away.
+pub(crate) const JOURNAL_FOLDER: &str = ".journal";
+
+/// The journal entry of the folder `to` taken into `.trash`: its name there, holding the worktree's path.
+pub(crate) fn journal_of(dir: &Path, to: &Path) -> PathBuf {
+    let name = to
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    dir.join(JOURNAL_FOLDER).join(format!("{name}.path"))
 }
 
 /// Drops git's record of the worktree whose folder was at `path`, now gone: `worktree remove` of a folder that is gone

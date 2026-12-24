@@ -32,6 +32,9 @@ pub struct Chat {
     pub worktree_path: Option<String>,
     #[serde(default)]
     pub branch: Option<String>,
+    /// The folder of the engine's project the chat is in: a chat started in a worktree's folder has no worktree path.
+    #[serde(default)]
+    pub root: Option<String>,
 }
 
 /// A terminal open now, told live: the app saves a node a moment after it changes.

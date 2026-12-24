@@ -7,6 +7,7 @@ import { projectsStore } from "@/store/projects";
 import type { Offer, Offers, Reason, Removal } from "../ipc";
 import type { CleanupPlan, Space } from "../ipc";
 import { cleanupRulesStore, DEFAULT_RULES } from "../cleanup/rules";
+import { cleanupAvailableStore } from "../cleanup/runner";
 import { emptySettings, worktreeSettingsStore } from "../projectSettings";
 import { diskSize } from "./messages";
 import { removalStore } from "./removal";
@@ -99,6 +100,7 @@ beforeEach(() => {
   app.sweep.mockResolvedValue({ ran: "cleaned", why: null, firstLook: false, plans: [], gone: [], freed: 0, stopped: [] });
   localStorage.clear();
   cleanupRulesStore.setState({ rules: DEFAULT_RULES });
+  cleanupAvailableStore.setState({ available: true });
   worktreeSettingsStore.setState({ stored: emptySettings });
   removalStore.setState({ state: null, shown: false });
   projectsStore.setState({ view: "project", activeId: "p", projects: [{ id: "p", path: "C:/api", name: "api" } as Project] });
@@ -301,7 +303,7 @@ describe("the cleanup on the page", () => {
     expect(query("[data-drive]")!.getAttribute("data-drive")).toBe("low");
     // The kept one's 4 GB of build output is not counted: someone works there.
     await click(button("Free 6.0 GB safely"));
-    expect(app.sweep).toHaveBeenCalledWith("C:/api", "", DEFAULT_RULES, "button");
+    expect(app.sweep).toHaveBeenCalledWith("C:/api", "", "button");
   });
 
   it("lists what went lately, a removed worktree with its way back, and what was made elsewhere, untouched", async () => {
@@ -328,7 +330,39 @@ describe("the cleanup on the page", () => {
     expect(query("[data-last-run]")!.textContent).toBe("Off · Clean up now still works");
     expect(document.body.textContent).toContain("Nothing is removed by itself");
     await click(button("Clean up now"));
-    expect(app.sweep).toHaveBeenCalledWith("C:/api", "", { ...DEFAULT_RULES, on: false }, "button");
+    expect(app.sweep).toHaveBeenCalledWith("C:/api", "", "button");
+  });
+
+  it("counts toward Free safely only what is due now", async () => {
+    app.space.mockResolvedValue({ ...SPACE, free: 14 * GB, worktrees: [sized("merged", 6 * GB, 5 * GB), sized("later", 5 * GB, 4 * GB)] });
+    app.plans.mockResolvedValue([plan("merged", { worktreeAt: now() - 60 }), plan("later", { worktreeAt: now() + 3600 })]);
+    await open(list(offer("merged"), offer("later")));
+    expect(button("Free 6.0 GB safely")).toBeDefined();
+  });
+
+  it("when this build ships it off, says it is not available yet, with no switch and no button, the sizes and the warning kept", async () => {
+    cleanupAvailableStore.setState({ available: false });
+    app.space.mockResolvedValue({ ...SPACE, free: 14 * GB, worktrees: [sized("merged", 6 * GB, 5 * GB)] });
+    app.plans.mockResolvedValue([plan("merged", { worktreeAt: now() - 60 })]);
+    await open(list(offer("merged")));
+    expect(query("[data-cleanup-unavailable]")!.textContent).toContain("Not available yet");
+    expect(query("[data-cleanup-on]")).toBeNull();
+    expect(button("Clean up now")).toBeUndefined();
+    expect(button("Free 6.0 GB safely")).toBeUndefined();
+    expect(query("[data-drive]")!.getAttribute("data-drive")).toBe("low");
+    expect(document.body.textContent).toContain("Nothing is removed by itself");
+  });
+
+  it("says that links from outside the project cannot be seen, commits a reflog holds, and a removal with nothing committed", async () => {
+    app.space.mockResolvedValue({
+      ...SPACE,
+      gone: [{ at: now() - 7200, trigger: "timer", project: "C:/api", name: "empty", path: "C:/api.worktrees/empty", branch: "empty", head: null, base: "main", what: "worktree", folders: [], bytes: GB, committed: false }],
+    });
+    app.plans.mockResolvedValue([plan("merged", { holds: [{ kind: "looseCommits", count: 2 }] })]);
+    await open(list(offer("merged")));
+    expect(query("[data-links-note]")!.textContent).toContain("A link from anywhere else cannot be seen");
+    expect(row("merged").querySelector("[data-soon]")!.textContent).toBe("2 commits only its history holds: stays until you remove it by hand");
+    expect(query("[data-gone=empty]")!.textContent).toContain("nothing was ever committed on it");
   });
 });
 

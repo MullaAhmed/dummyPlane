@@ -222,6 +222,46 @@ fn data_dir(app: &AppHandle) -> AppResult<PathBuf> {
         .map_err(|err| AppError::Io(std::io::Error::other(err.to_string())))
 }
 
+/// Where the page saves the cleanup's settings in the app's own (`settings` table).
+pub const RULES_KEY: &str = "worktrees.cleanup";
+
+/// The cleanup's settings as the app saved them, read here at each run, never handed in by the page. Unreadable, or
+/// missing once they were read, is an error: the run only looks. Never saved yet: the defaults.
+fn read_rules(db: &Db, data: &Path) -> Result<sweep::Rules, String> {
+    let raw: Option<String> = db
+        .with(|conn| {
+            use rusqlite::OptionalExtension;
+            Ok(conn
+                .query_row(
+                    "SELECT value_json FROM settings WHERE key = ?1",
+                    [RULES_KEY],
+                    |row| row.get(0),
+                )
+                .optional()?)
+        })
+        .map_err(|err| format!("the cleanup's settings cannot be read: {err}"))?;
+    let mut state = sweep::record::read_state(data);
+    match raw {
+        Some(text) => {
+            let rules = serde_json::from_str::<sweep::Rules>(&text)
+                .map_err(|_| "the cleanup's settings cannot be read".to_string())?;
+            if !state.rules_seen {
+                state.rules_seen = true;
+                sweep::record::write_state(data, &state)?;
+            }
+            Ok(rules)
+        }
+        None if state.rules_seen => Err("the cleanup's settings are missing".into()),
+        None => Ok(sweep::Rules::default()),
+    }
+}
+
+/// Whether the cleanup can run in this build (`sweep::AVAILABLE`): the page asks before it starts its timer.
+#[tauri::command]
+pub fn worktrees_cleanup_available() -> bool {
+    sweep::AVAILABLE
+}
+
 /// One run of the cleanup on `project`, for the timer, the drive running low or the person's button.
 #[tauri::command]
 pub async fn worktrees_sweep(
@@ -230,11 +270,11 @@ pub async fn worktrees_sweep(
     project: String,
     base: Option<String>,
     known: Known,
-    rules: sweep::Rules,
     trigger: sweep::Trigger,
 ) -> AppResult<sweep::Swept> {
     let saved = saved(&db)?;
     let data = data_dir(&app)?;
+    let rules = read_rules(&db, &data);
     blocking(move || {
         let home = data.to_string_lossy().into_owned();
         let exe = std::env::current_exe().ok();
@@ -248,7 +288,7 @@ pub async fn worktrees_sweep(
             base.as_deref(),
             &known,
             &saved,
-            &rules,
+            rules,
             trigger,
             &world,
         )
@@ -264,10 +304,13 @@ pub async fn worktrees_plans(
     project: String,
     base: Option<String>,
     known: Known,
-    rules: sweep::Rules,
 ) -> AppResult<Vec<sweep::Plan>> {
     let saved = saved(&db)?;
     let data = data_dir(&app)?;
+    // For what is shown only: a run reads them again, and only looks when they cannot be read.
+    let rules = read_rules(&db, &data)
+        .and_then(sweep::Rules::checked)
+        .unwrap_or_default();
     blocking(move || {
         let home = data.to_string_lossy().into_owned();
         let exe = std::env::current_exe().ok();
@@ -292,6 +335,8 @@ pub struct SpaceView {
     #[serde(flatten)]
     space: sweep::space::Space,
     low_drive: u64,
+    /// Whether the cleanup can run in this build.
+    available: bool,
     /// The last 30 days' removals, the newest first.
     gone: Vec<sweep::Gone>,
     first_seen: Option<u64>,
@@ -312,6 +357,7 @@ pub async fn worktrees_space(app: AppHandle, project: String, fresh: bool) -> Ap
         Ok(SpaceView {
             space,
             low_drive: LOW_DRIVE,
+            available: sweep::AVAILABLE,
             gone: sweep::record::gone_since(&data, &root, now.saturating_sub(30 * 86_400)),
             first_seen: project.map(|p| p.first_seen),
             last_run: project.map(|p| p.last_run),

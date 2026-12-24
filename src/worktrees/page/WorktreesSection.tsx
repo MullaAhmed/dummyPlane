@@ -69,7 +69,7 @@ function Tabs({ project, base, file }: { project: string; base: string; file: As
       aside={
         tab === "list" && (
           <span className="flex items-center gap-3 text-xs text-dp-text-2">
-            {on ? c.byItself : t.nothingByItself}
+            {on && cleanup.available ? c.byItself : t.nothingByItself}
             <QuietButton
               size="sm"
               disabled={worktrees.reading || removing}
@@ -133,11 +133,11 @@ function List({ project, base, worktrees: { offers, reading, error, sizes, look 
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
       {last && <Ended state={last} offers={offers} />}
-      {space && lowDrive(space) && <LowDriveBand space={space} free={freeable(space, plans)} cleaning={cleaning} cleanNow={clean} />}
+      {space && lowDrive(space) && <LowDriveBand space={space} free={freeable(space, plans)} cleaning={cleaning} available={cleanup.available} cleanNow={clean} />}
       {error !== null && <InlineProblem place="band" title={t.failed} error={errorText(error)} />}
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
         {space && <SpaceBlock space={space} />}
-        <RulesGroup space={space} cleaning={cleaning} cleanNow={clean} />
+        <RulesGroup space={space} cleaning={cleaning} available={cleanup.available} cleanNow={clean} />
         {view.forAll && (
           <div role="status" data-worktrees-notice="" className="mb-6 rounded-lg border border-dp-line p-3 text-(length:--text-ui) leading-5">
             <p className="text-dp-text">{view.forAll === CHATS_UNREAD ? t.chatsUnread : t.allUnread(view.forAll)}</p>

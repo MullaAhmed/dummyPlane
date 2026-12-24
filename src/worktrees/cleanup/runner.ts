@@ -7,12 +7,15 @@ import { toast } from "sonner";
 import { createStore } from "zustand";
 import { messages } from "@/i18n";
 import { projectsStore } from "@/store/projects";
-import { worktreeSweep, type CleanupTrigger, type Swept } from "../ipc";
+import { worktreesCleanupAvailable, worktreeSweep, type CleanupTrigger, type Swept } from "../ipc";
 import { resolveSettings, worktreeSettingsStore } from "../projectSettings";
 import { cleanupMessages } from "./messages";
-import { cleanupRulesStore } from "./rules";
+import { cleanupRulesStore, loadCleanupRules } from "./rules";
 
 export const FIRST_RUN_MS = 3 * 60_000;
+
+/** Whether this build lets the cleanup run at all; null until it is asked. */
+export const cleanupAvailableStore = createStore<{ available: boolean | null }>()(() => ({ available: null }));
 export const EVERY_MS = 60 * 60_000;
 
 /** Counts the runs that ended, by project: Settings reads again when it moves. */
@@ -32,9 +35,8 @@ export function firstLookWords(swept: Swept): string | null {
 /** One run on `project`, whoever asks. Errors are logged: a failed run removes nothing. */
 export async function runCleanup(project: string, trigger: CleanupTrigger): Promise<Swept | null> {
   const base = resolveSettings(worktreeSettingsStore.getState().stored, project).settings.baseBranch;
-  const rules = cleanupRulesStore.getState().rules;
   try {
-    const swept = await worktreeSweep(project, base, rules, trigger);
+    const swept = await worktreeSweep(project, base, trigger);
     if (swept.firstLook && trigger !== "button") {
       const words = firstLookWords(swept);
       const t = messages(cleanupMessages).notice;
@@ -58,10 +60,14 @@ async function runAll(): Promise<void> {
 
 let installed = false;
 
-/** Starts the timer, once. */
-export function installWorktreeCleanup(): void {
+/** Reads the rules, then starts the timer, once, unless this build ships the cleanup off (`worktrees_cleanup_available`). */
+export async function installWorktreeCleanup(): Promise<void> {
   if (installed) return;
   installed = true;
+  await loadCleanupRules();
+  const available = await worktreesCleanupAvailable().catch(() => false);
+  cleanupAvailableStore.setState({ available });
+  if (!available) return;
   let running = false;
   const tick = () => {
     if (running) return;

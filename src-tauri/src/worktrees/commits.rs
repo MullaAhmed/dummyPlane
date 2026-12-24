@@ -1,8 +1,8 @@
 //! The commits a worktree's removal would leave held by nothing. Git keeps a commit while a branch, a tag or a remote
-//! branch holds it; a worktree's own HEAD, its HEAD's reflog, its `refs/worktree/*` and `refs/bisect/*`, and its
+//! branch holds it; a worktree's own HEAD, its HEAD's reflog, its `refs/worktree/*`, `refs/bisect/*` and `refs/rewritten/*`, and its
 //! `ORIG_HEAD` go with its folder and its record. Two kinds:
 //!
-//! - **held**: reachable from its HEAD, `refs/worktree/*` or `refs/bisect/*` and from nothing else. Work in progress:
+//! - **held**: reachable from its HEAD, `refs/worktree/*`, `refs/bisect/*` or `refs/rewritten/*` and from nothing else. Work in progress:
 //!   the removal is refused, saying so.
 //! - **loose**: reachable only from its HEAD's reflog or `ORIG_HEAD`, what a rebase, an amend or a reset leaves behind.
 //!   A commit whose change a kept commit has already (the same `git patch-id`: a rebase's pick, a cherry-pick) is
@@ -123,6 +123,7 @@ pub fn lost(path: &Path) -> Result<Lost, String> {
             "--format=%(objectname)",
             "refs/worktree/",
             "refs/bisect/",
+            "refs/rewritten/",
         ],
     )?));
     let held = unheld(path, &held_starts)?;

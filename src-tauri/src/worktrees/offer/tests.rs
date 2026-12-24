@@ -258,6 +258,7 @@ fn a_branch_with_no_commit_is_not_merged_and_its_maker_holds_it_from_the_main_ch
             title: "Fix login".into(),
             worktree_path: None,
             branch: Some("fresh".into()),
+            root: None,
         }]),
         ..read()
     };
@@ -665,6 +666,7 @@ fn a_click_checks_again_and_leaves_what_changed_since_it_was_shown() {
             title: "New chat".into(),
             worktree_path: Some(used.to_string_lossy().into_owned()),
             branch: None,
+            root: None,
         }]),
         ..read()
     };

@@ -35,21 +35,22 @@ export function CleanupGroup({ id, title, count, hint, aside, children }: { id: 
 /** Whether the drive is under its low mark. */
 export const lowDrive = (space: Space | null) => space !== null && space.free !== null && space.free < space.lowDrive;
 
-/** What a run the person asks for could free now: the worktrees due whole, else their build output. */
-export function freeable(space: Space | null, plans: Readonly<Record<string, CleanupPlan>>): number {
+/** What a run the person asks for could free now: the worktrees due whole by now, else their build output due by now. */
+export function freeable(space: Space | null, plans: Readonly<Record<string, CleanupPlan>>, now = nowSecs()): number {
   if (!space) return 0;
   const of = (path: string) => plans[path.replace(/\\/g, "/").toLowerCase()];
   return space.worktrees.reduce((sum, one) => {
     const plan = of(one.path);
     if (!plan) return sum;
-    if (plan.worktreeAt !== null) return sum + one.size.bytes;
-    if (plan.buildAt !== null) return sum + one.size.build;
+    if (plan.worktreeAt !== null && plan.worktreeAt <= now) return sum + one.size.bytes;
+    if (plan.buildAt !== null && plan.buildAt <= now) return sum + one.size.build;
     return sum;
   }, 0);
 }
 
 /** The band over the list when the drive runs low, with its one way out. */
-export function LowDriveBand({ space, free, cleaning, cleanNow }: { space: Space; free: number; cleaning: boolean; cleanNow: () => void }) {
+export function LowDriveBand({ space, free, cleaning, available, cleanNow }: { space: Space; free: number; cleaning: boolean; available: boolean; cleanNow: () => void }) {
+  if (!available) return <InlineProblem place="band" tone="warning" role="status" title={t.low.title(diskSize(space.free ?? 0))} next={t.low.unavailable} />;
   return (
     <InlineProblem
       place="band"
@@ -114,8 +115,18 @@ export function SpaceBlock({ space }: { space: Space }) {
 }
 
 /** The rules, and the last run with its button. */
-export function RulesGroup({ space, cleaning, cleanNow }: { space: Space | null; cleaning: boolean; cleanNow: () => void }) {
+export function RulesGroup({ space, cleaning, available, cleanNow }: { space: Space | null; cleaning: boolean; available: boolean; cleanNow: () => void }) {
   const rules = useStore(cleanupRulesStore, (s) => s.rules);
+  if (!available)
+    return (
+      <div className="mb-6">
+        <SettingsGroup label={t.group}>
+          <GroupBlock className="text-xs text-dp-text-2">
+            <span data-cleanup-unavailable="">{t.unavailable}</span>
+          </GroupBlock>
+        </SettingsGroup>
+      </div>
+    );
   const now = nowSecs();
   const firstDayEnds = space?.firstSeen != null ? space.firstSeen + 86_400 : null;
   const line = !rules.on
@@ -165,6 +176,9 @@ export function RulesGroup({ space, cleaning, cleanNow }: { space: Space | null;
             </Select>
           )}
         />
+        <GroupBlock className="text-xs text-dp-text-2">
+          <span data-links-note="">{t.linksNote}</span>
+        </GroupBlock>
         <GroupBlock className="flex items-center gap-3 text-xs text-dp-text-2">
           <span data-last-run="" className="mr-auto">
             <Figures text={line} />
@@ -187,6 +201,7 @@ export function soonOf(plan: CleanupPlan | undefined, size: SizedWorktree | unde
     if (hold.kind === "notOurs") return t.soon.notOurs;
     if (hold.kind === "running") return t.soon.running;
     if (hold.kind === "noTime") return t.soon.noTime;
+    if (hold.kind === "looseCommits") return t.soon.looseCommits(hold.count);
   }
   if (plan.worktreeAt !== null && unused) return t.soon.worktree(unused, inTime(plan.worktreeAt, now));
   if (plan.buildAt !== null && unused) return t.soon.build(unused, size && size.size.build > 0 ? diskSize(size.size.build) : "", inTime(plan.buildAt, now));
@@ -238,7 +253,12 @@ export function GoneGroup({ project, gone, present, back }: { project: string; g
     <CleanupGroup id="gone" title={t.groups.gone} count={gone.length} hint={t.groups.goneHint}>
       {gone.map((one) => {
         const by = t.gone.by[one.trigger];
-        const words = one.what === "build" ? t.gone.build(ago(one.at, now), by, diskSize(one.bytes)) : t.gone.worktree(ago(one.at, now), by, diskSize(one.bytes));
+        const words =
+          one.what === "build"
+            ? t.gone.build(ago(one.at, now), by, diskSize(one.bytes))
+            : one.committed === false
+              ? t.gone.nothingCommitted(ago(one.at, now), by, diskSize(one.bytes))
+              : t.gone.worktree(ago(one.at, now), by, diskSize(one.bytes));
         const canBack = one.what === "worktree" && one.branch !== null && !present.has(one.name);
         return (
           <li key={`${one.path}:${one.at}:${one.what}`} data-gone={one.name} className="flex items-center gap-2 px-3 py-2 pl-9">

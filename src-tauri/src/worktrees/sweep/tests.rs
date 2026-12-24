@@ -61,10 +61,34 @@ struct Repo {
     outside: PathBuf,
 }
 
-fn write(at: &Path, file: &str, text: &str) {
+fn write_raw(at: &Path, file: &str, text: &str) {
     let path = at.join(file);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, text).unwrap();
+}
+
+const CARGO_TAG: &str = "Signature: 8a477f597d28d172789f06886806bc55\n# This file is a cache directory tag created by cargo.\n";
+
+/// A file written as the tool would: under `target/`, with cargo's tag at its top; under `node_modules/<package>/`,
+/// with that package's package.json. Only the top of a tool's folder is read (`safe::kept_within`).
+fn write(at: &Path, file: &str, text: &str) {
+    if file
+        .strip_prefix("target/")
+        .is_some_and(|rest| rest.contains('/'))
+        && !at.join("target/CACHEDIR.TAG").exists()
+    {
+        write_raw(at, "target/CACHEDIR.TAG", CARGO_TAG);
+    }
+    let parts: Vec<&str> = file.split('/').collect();
+    if let Some(i) = parts.iter().position(|p| *p == "node_modules")
+        && parts.len() > i + 2
+    {
+        let manifest = format!("{}/package.json", parts[..=i + 1].join("/"));
+        if !at.join(&manifest).exists() {
+            write_raw(at, &manifest, "{}\n");
+        }
+    }
+    write_raw(at, file, text);
 }
 
 fn commit(at: &Path, file: &str, text: &str, message: &str) {
@@ -95,6 +119,10 @@ fn repo() -> Repo {
         "init",
     );
     commit(&root, "a.txt", "a\n", "a");
+    // What proves target and node_modules made by their tools: a Cargo.toml, a package.json and a lockfile beside them.
+    commit(&root, "Cargo.toml", "[package]\nname = \"x\"\n", "cargo");
+    commit(&root, "package.json", "{}\n", "package");
+    commit(&root, "pnpm-lock.yaml", "lockfileVersion: 9\n", "lock");
     let outside = dir.join("outside");
     write(&outside, "precious.txt", "keep me\n");
     Repo {
@@ -167,7 +195,7 @@ impl Repo {
             None,
             known,
             &Saved::default(),
-            &Rules::default(),
+            Ok(Rules::default()),
             trigger,
             world,
         )
@@ -277,6 +305,7 @@ fn a_worktree_an_engine_thread_stands_in_stays() {
             title: "archived chat".into(),
             worktree_path: Some(path.to_string_lossy().into_owned()),
             branch: None,
+            root: None,
         }]),
         ..read()
     };
@@ -655,7 +684,7 @@ fn off_or_on_battery_nothing_runs_but_a_low_drive_runs_on_battery() {
         None,
         &read(),
         &Saved::default(),
-        &off,
+        Ok(off),
         Trigger::Timer,
         &world(&repo, 4 * D),
     )
@@ -777,11 +806,12 @@ fn junction(link: &Path, target: &Path) {
 fn a_junction_leading_out_is_removed_as_a_link_never_followed() {
     let repo = repo();
     repo.known_since(10);
-    // Inside build output, at its top, and as the build folder itself.
+    // Inside a proven cargo target, deep in its own profile folder: target goes, the link with it, never followed.
     let deep = repo.worktree("deep");
     commit(&deep, "b.txt", "b\n", "unmerged");
-    std::fs::create_dir_all(deep.join("target/debug")).unwrap();
+    write(&deep, "target/debug/app.exe", "bin\n");
     junction(&deep.join("target/debug/out"), &repo.outside);
+    // At the top of node_modules, and as node_modules itself: a link is kept where it is, and so is the folder.
     let top = repo.worktree("top");
     commit(&top, "b.txt", "b\n", "unmerged");
     std::fs::create_dir_all(top.join("node_modules")).unwrap();
@@ -794,9 +824,12 @@ fn a_junction_leading_out_is_removed_as_a_link_never_followed() {
         assert!(path.join("b.txt").is_file(), "{swept:#?}");
     }
     assert!(!deep.join("target").exists(), "{swept:#?}");
-    assert!(!top.join("node_modules").exists(), "{swept:#?}");
     assert!(
-        std::fs::symlink_metadata(whole.join("node_modules")).is_err(),
+        std::fs::symlink_metadata(top.join("node_modules/pkg")).is_ok(),
+        "{swept:#?}"
+    );
+    assert!(
+        std::fs::symlink_metadata(whole.join("node_modules")).is_ok(),
         "{swept:#?}"
     );
     assert_eq!(
@@ -805,8 +838,8 @@ fn a_junction_leading_out_is_removed_as_a_link_never_followed() {
     );
     // And with the whole worktree.
     let merged = repo.worktree("merged-link");
-    std::fs::create_dir_all(merged.join("target")).unwrap();
-    junction(&merged.join("target/out"), &repo.outside);
+    write(&merged, "target/debug/app.exe", "bin\n");
+    junction(&merged.join("target/debug/out"), &repo.outside);
     let swept = repo.run(&read(), Trigger::Timer, &world(&repo, 4 * D));
     assert!(!merged.exists(), "{swept:#?}");
     assert_eq!(
@@ -820,7 +853,7 @@ fn paths_past_260_characters_go_too() {
     let repo = repo();
     repo.known_since(10);
     let path = repo.worktree("long");
-    let mut deep = String::from("target");
+    let mut deep = String::from("target/debug");
     while path.join(&deep).to_string_lossy().len() < 300 {
         deep.push_str("/a-rather-long-folder-name");
     }
@@ -840,9 +873,7 @@ fn a_removal_cut_short_is_finished_at_the_next_run() {
     repo.known_since(10);
     let path = repo.worktree("cut");
     // What an app killed after the rename and before git forgot it leaves.
-    let trash = repo.folder().join(TRASH_FOLDER);
-    std::fs::create_dir_all(&trash).unwrap();
-    std::fs::rename(&path, trash.join("cut")).unwrap();
+    let trash = safe::take_away(&repo.folder(), "cut", &path).unwrap();
     let swept = repo.run(&read(), Trigger::Timer, &world(&repo, H));
     assert!(
         swept
@@ -851,13 +882,136 @@ fn a_removal_cut_short_is_finished_at_the_next_run() {
             .any(|g| g.name == "cut" && g.trigger == Trigger::Restart),
         "{swept:#?}"
     );
-    assert!(!trash.join("cut").exists());
+    assert!(!trash.exists());
     let listed = listed_worktrees(&repo.root).unwrap();
     assert!(!listed.iter().any(|l| l.path.ends_with("/cut")));
     assert!(repo.has_branch("cut"));
     assert!(!swept.plans.iter().any(|p| p.name == "cut"));
 }
 
+#[test]
+fn a_worktree_whose_folder_is_only_missing_is_not_forgotten() {
+    let repo = repo();
+    repo.known_since(10);
+    let path = repo.worktree("moved-away");
+    // Moved by the person, not by us: no journal says the app took it, so git's entry stays for them.
+    std::fs::rename(&path, repo.outside.join("moved-away")).unwrap();
+    let swept = repo.run(&read(), Trigger::Timer, &world(&repo, H));
+    assert!(
+        !swept.gone.iter().any(|g| g.name == "moved-away"),
+        "{swept:#?}"
+    );
+    let listed = listed_worktrees(&repo.root).unwrap();
+    assert!(listed.iter().any(|l| l.path.ends_with("/moved-away")));
+    assert!(repo.outside.join("moved-away").is_dir());
+}
+
+// ---- REVIEW.md A to I. ----
+
+#[test]
+fn rules_unread_or_holding_a_value_the_page_does_not_offer_only_look() {
+    let repo = repo();
+    repo.known_since(10);
+    let path = repo.worktree("odd-rules");
+    for rules in [
+        Err("the settings could not be read".to_string()),
+        Ok(Rules {
+            worktree_days: 5,
+            ..Rules::default()
+        }),
+        Ok(Rules {
+            build_hours: Some(1),
+            ..Rules::default()
+        }),
+    ] {
+        let swept = sweep(
+            &repo.root,
+            None,
+            &read(),
+            &Saved::default(),
+            rules,
+            Trigger::Button,
+            &world(&repo, 4 * D),
+        )
+        .unwrap();
+        assert_eq!(swept.ran, Ran::Looked, "{swept:#?}");
+        assert!(path.join("a.txt").is_file());
+    }
+}
+
+#[test]
+fn a_venv_or_a_pycache_keeps_a_worktree_whole_by_itself() {
+    let repo = repo();
+    commit(
+        &repo.root,
+        ".gitignore",
+        "target/\nnode_modules/\n.env\nnotes/\n.venv/\n__pycache__/\n",
+        "python",
+    );
+    repo.known_since(10);
+    let venv = repo.worktree("venv");
+    write(&venv, ".venv/pyvenv.cfg", "home = C:/Python\n");
+    write(&venv, ".venv/Lib/site.py", "py\n");
+    let pyc = repo.worktree("pyc");
+    write(&pyc, "src/__pycache__/a.pyc", "pyc\n");
+    let swept = repo.run(&read(), Trigger::Timer, &world(&repo, 4 * D));
+    kept(&repo, &venv, "venv", &swept);
+    kept(&repo, &pyc, "pyc", &swept);
+    assert!(venv.join(".venv/Lib/site.py").is_file());
+    assert!(pyc.join("src/__pycache__/a.pyc").is_file());
+}
+
+#[test]
+fn commits_only_a_reflog_holds_keep_the_worktree_from_the_cleanup() {
+    let repo = repo();
+    repo.known_since(10);
+    let path = repo.worktree("reset");
+    commit(&path, "b.txt", "b\n", "work");
+    git(&path, &["reset", "-q", "--hard", "HEAD~1"]);
+    let swept = repo.run(&read(), Trigger::Timer, &world(&repo, 4 * D));
+    kept(&repo, &path, "reset", &swept);
+    assert!(
+        plan(&swept, "reset")
+            .holds
+            .iter()
+            .any(|h| matches!(h, Hold::LooseCommits { count: 1 })),
+        "{swept:#?}"
+    );
+}
+
+#[test]
+fn a_chat_whose_engine_project_is_the_worktree_keeps_it() {
+    let repo = repo();
+    repo.known_since(10);
+    let path = repo.worktree("chat-root");
+    let known = Known {
+        chats: Some(vec![offer::Chat {
+            title: "archived".into(),
+            worktree_path: None,
+            branch: None,
+            root: Some(path.to_string_lossy().into_owned()),
+        }]),
+        ..read()
+    };
+    let swept = repo.run(&known, Trigger::Timer, &world(&repo, 4 * D));
+    kept(&repo, &path, "chat-root", &swept);
+}
+
+#[test]
+fn a_worktree_with_nothing_ever_committed_is_recorded_as_such() {
+    let repo = repo();
+    repo.known_since(10);
+    let empty = repo.worktree("empty");
+    let worked = repo.worktree("worked");
+    commit(&worked, "b.txt", "b\n", "work");
+    git(&repo.root, &["merge", "-q", "--ff-only", "worked"]);
+    let swept = repo.run(&read(), Trigger::Timer, &world(&repo, 4 * D));
+    assert!(!empty.exists() && !worked.exists(), "{swept:#?}");
+    let gone = record::gone_since(&repo.data, &repo.root, 0);
+    let of = |name: &str| gone.iter().find(|g| g.name == name).unwrap().committed;
+    assert!(!of("empty"));
+    assert!(of("worked"));
+}
 
 #[path = "review_tests.rs"]
 mod review_tests;

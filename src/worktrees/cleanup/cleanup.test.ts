@@ -5,6 +5,7 @@ import { DEFAULT_RULES, readRules } from "./rules";
 import { firstLookWords } from "./runner";
 
 vi.mock("../ipc", () => ({}));
+vi.mock("@/ipc/db", () => ({ getSetting: vi.fn(), setSetting: vi.fn() }));
 
 const plan = (name: string, more: Partial<CleanupPlan> = {}): CleanupPlan => ({
   name,
@@ -25,9 +26,8 @@ describe("the cleanup's rules", () => {
   it("are on, 3 days and a day by default, and anything saved that is not a choice falls back to them", () => {
     expect(readRules(null)).toEqual(DEFAULT_RULES);
     expect(DEFAULT_RULES).toEqual({ on: true, worktreeDays: 3, buildHours: 24 });
-    expect(readRules('{"on":false,"worktreeDays":7,"buildHours":null}')).toEqual({ on: false, worktreeDays: 7, buildHours: null });
-    expect(readRules('{"on":"yes","worktreeDays":0,"buildHours":5}')).toEqual(DEFAULT_RULES);
-    expect(readRules("not json")).toEqual(DEFAULT_RULES);
+    expect(readRules({ on: false, worktreeDays: 7, buildHours: null })).toEqual({ on: false, worktreeDays: 7, buildHours: null });
+    expect(readRules({ on: "yes", worktreeDays: 0, buildHours: 5 } as never)).toEqual(DEFAULT_RULES);
   });
 });
 

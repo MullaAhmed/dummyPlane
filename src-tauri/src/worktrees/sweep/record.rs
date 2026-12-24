@@ -50,6 +50,13 @@ pub struct Gone {
     #[serde(default)]
     pub folders: Vec<String>,
     pub bytes: u64,
+    /// False when nothing was ever committed on its branch: it is not called merged.
+    #[serde(default = "committed_by_default")]
+    pub committed: bool,
+}
+
+fn committed_by_default() -> bool {
+    true
 }
 
 /// A project as the cleanup remembers it.
@@ -68,6 +75,9 @@ pub struct Project {
 pub struct State {
     #[serde(default)]
     pub projects: BTreeMap<String, Project>,
+    /// The cleanup's settings were once read from the app's: missing later, they are lost, and the runs only look.
+    #[serde(default)]
+    pub rules_seen: bool,
 }
 
 /// A project's key: its folder, one kind of slash, any case.

@@ -78,6 +78,30 @@ pub enum Hold {
     KeepsFiles { files: Vec<String>, count: usize },
     /// No time of last use yet: its clock starts now.
     NoTime,
+    /// Commits only its reflog or `ORIG_HEAD` holds, that no kept commit has the change of: only a removal by hand
+    /// keeps them under a ref of ours; the cleanup leaves the worktree.
+    LooseCommits { count: usize },
+}
+
+/// Whether the cleanup can run at all in this build. False: no timer, no Clean up now, no build output, no low-drive
+/// button; the page says it is not available yet and shows the sizes and the warning alone.
+pub const AVAILABLE: bool = true;
+
+/// The values the page offers: anything else read from the settings is not a rule, and the run only looks.
+const WORKTREE_DAYS: [u32; 4] = [1, 3, 7, 14];
+const BUILD_HOURS: [u32; 3] = [6, 24, 72];
+
+impl Rules {
+    /// The rules, when each value is one the page offers.
+    pub fn checked(self) -> Result<Rules, String> {
+        let days = WORKTREE_DAYS.contains(&self.worktree_days);
+        let hours = self.build_hours.is_none_or(|h| BUILD_HOURS.contains(&h));
+        if days && hours {
+            Ok(self)
+        } else {
+            Err("the cleanup's settings hold a value the page does not offer".into())
+        }
+    }
 }
 
 /// What the cleanup will do with a worktree, and when.
@@ -154,7 +178,23 @@ fn keeps_build(reason: &Reason) -> bool {
             | Reason::Unreadable { .. }
             | Reason::Stranger { .. }
             | Reason::Changed
+            | Reason::LinkedFrom { .. }
     )
+}
+
+/// The build folders of the worktree at `path` the cleanup may take by itself: a cargo `target` or a `node_modules`
+/// proven so (`safe::rebuild_proof`), with nothing in it to keep. Any other, or one with something to keep, stays.
+fn auto_build(path: &Path, rebuildable: &[String]) -> (Vec<String>, Vec<String>) {
+    let (mut take, mut stay) = (Vec::new(), Vec::new());
+    for entry in rebuildable {
+        match safe::rebuild_proof(path, entry) {
+            Some((safe::Built::Cargo | safe::Built::Node, inner)) if inner.is_empty() => {
+                take.push(entry.clone())
+            }
+            _ => stay.push(entry.clone()),
+        }
+    }
+    (take, stay)
 }
 
 /// Whether `record` says this copy of the app (`home`) made the worktree.
@@ -179,54 +219,69 @@ fn fenced(dir: &Path, path: &Path) -> Result<(), String> {
     }
 }
 
-/// Finishes what an app closed in the middle of a removal left: a worktree whose folder went to `.trash` leaves git's
-/// list, then what is in `.trash` is deleted. A folder is renamed whole or not at all, so nothing is half there.
+/// Finishes what an app closed in the middle of a removal left. Each removal writes its journal entry before its
+/// folder goes to `.trash` (`safe::take_away`): a worktree git still lists whose path a journal entry names, and whose
+/// folder is in `.trash`, leaves git's list. A worktree whose folder is only missing (a drive unplugged, a folder
+/// renamed) is never forgotten: no journal names it. Then what is in `.trash` is deleted, and the journal entries of
+/// what is done.
 fn recover(root: &Path, dir: &Path, world: &World) -> Vec<Gone> {
     let trash = dir.join(TRASH_FOLDER);
-    let in_trash: Vec<String> = std::fs::read_dir(&trash)
-        .map(|entries| {
-            entries
-                .flatten()
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .collect()
+    let journal = dir.join(safe::JOURNAL_FOLDER);
+    let names = |folder: &Path| -> Vec<String> {
+        std::fs::read_dir(folder)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let in_trash = names(&trash);
+    let written: Vec<(String, String)> = names(&journal)
+        .into_iter()
+        .filter_map(|entry| {
+            let trashed = entry.strip_suffix(".path")?.to_string();
+            let path = std::fs::read_to_string(journal.join(&entry)).ok()?;
+            Some((trashed, path))
         })
-        .unwrap_or_default();
+        .collect();
     let mut finished = Vec::new();
-    if let Ok(listed) = listed_worktrees(root) {
-        for gone in listed.iter().filter(|l| l.prunable) {
-            let path = native(&gone.path);
-            let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
-                continue;
-            };
-            let in_dir = path
-                .parent()
-                .is_some_and(|p| same_folder(&p.to_string_lossy(), dir));
-            let ours = in_trash.iter().any(|t| {
-                *t == name
-                    || t.strip_prefix(&format!("{name}-"))
-                        .is_some_and(|n| n.parse::<u32>().is_ok())
+    let listed = listed_worktrees(root).unwrap_or_default();
+    for (trashed, was) in &written {
+        let Some(gone) = listed
+            .iter()
+            .find(|l| l.prunable && same_folder(&l.path, Path::new(was)))
+        else {
+            continue;
+        };
+        let path = native(&gone.path);
+        let in_dir = path
+            .parent()
+            .is_some_and(|p| same_folder(&p.to_string_lossy(), dir));
+        if in_dir && in_trash.contains(trashed) && !path.exists() && forget(root, &path).is_ok() {
+            finished.push(Gone {
+                at: clock::secs(world.now),
+                trigger: Trigger::Restart,
+                project: root.to_string_lossy().into_owned(),
+                name: path
+                    .file_name()
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+                path: path.to_string_lossy().into_owned(),
+                branch: gone.branch.clone(),
+                head: None,
+                base: None,
+                what: What::Worktree,
+                folders: Vec::new(),
+                bytes: 0,
+                committed: true,
             });
-            if in_dir && ours && forget(root, &path).is_ok() {
-                finished.push(Gone {
-                    at: clock::secs(world.now),
-                    trigger: Trigger::Restart,
-                    project: root.to_string_lossy().into_owned(),
-                    name,
-                    path: path.to_string_lossy().into_owned(),
-                    branch: gone.branch.clone(),
-                    head: None,
-                    base: None,
-                    what: What::Worktree,
-                    folders: Vec::new(),
-                    bytes: 0,
-                });
-            }
         }
     }
     let mut doomed = Vec::new();
     let mut claims = Vec::new();
-    for name in in_trash {
-        let path = trash.join(&name);
+    for name in &in_trash {
+        let path = trash.join(name);
         if fenced(dir, &path).is_err() {
             continue;
         }
@@ -237,6 +292,18 @@ fn recover(root: &Path, dir: &Path, world: &World) -> Vec<Gone> {
         }
     }
     delete_trash(&doomed);
+    // A journal entry whose folder is gone from `.trash` and from git's list is done.
+    let listed = listed_worktrees(root).unwrap_or_default();
+    for (trashed, was) in &written {
+        let done = !trash.join(trashed).exists()
+            && !listed.iter().any(|l| same_folder(&l.path, Path::new(was)));
+        if done {
+            let entry = journal.join(format!("{trashed}.path"));
+            if fenced(dir, &entry).is_ok() {
+                let _ = std::fs::remove_file(entry);
+            }
+        }
+    }
     for gone in &finished {
         if let Err(err) = record::append(world.data, gone) {
             log::warn!("worktrees: not recorded: {err}");
@@ -263,8 +330,15 @@ fn base_has(root: &Path, record: &Path, head: Option<&str>) -> Option<String> {
     (exists && offer::main_has(root, &local, head).ok()?).then_some(local)
 }
 
-/// Every reason this run keeps `offer`, its time of last use, and its git record.
-type Judged = (Vec<Reason>, Vec<Hold>, Option<SystemTime>, Option<String>);
+/// What this run makes of a worktree: every reason it is kept, its time of last use, the branch it is merged into
+/// when that is not main, and the build folders the cleanup may take by itself.
+struct Judged {
+    reasons: Vec<Reason>,
+    holds: Vec<Hold>,
+    used: Option<SystemTime>,
+    merged_into: Option<String>,
+    build: Vec<String>,
+}
 
 fn judge(root: &Path, offer: &Offer, world: &World) -> Judged {
     let path = native(&offer.path);
@@ -274,7 +348,13 @@ fn judge(root: &Path, offer: &Offer, world: &World) -> Judged {
         reasons.push(Reason::Unreadable {
             what: "its git record cannot be read".into(),
         });
-        return (reasons, holds, None, None);
+        return Judged {
+            reasons,
+            holds,
+            used: None,
+            merged_into: None,
+            build: Vec::new(),
+        };
     };
     if !made_by(&record, world.home) {
         holds.push(Hold::NotOurs);
@@ -292,18 +372,28 @@ fn judge(root: &Path, offer: &Offer, world: &World) -> Judged {
     if running::runs_in(&path, world.running, world.app_exe) {
         holds.push(Hold::Running);
     }
-    let keeps: Vec<String> = offer
+    let mut keeps: Vec<String> = offer
         .ignored
         .iter()
         .filter(|file| !file.copy)
         .map(|file| file.path.clone())
         .collect();
     let copies = offer.ignored.iter().filter(|file| file.copy).count();
-    let count = offer.ignored_count.saturating_sub(copies);
+    let mut count = offer.ignored_count.saturating_sub(copies);
+    // By itself only a proven cargo target or node_modules goes: any other build folder keeps the worktree whole.
+    let (build, stay) = auto_build(&path, &offer.rebuildable);
+    let cut = offer.rebuildable_count > offer.rebuildable.len();
+    count += stay.len() + usize::from(cut);
+    keeps.extend(stay);
     if !keeps.is_empty() || offer.ignored_cut || count > 0 {
         holds.push(Hold::KeepsFiles {
             count: count.max(keeps.len()),
             files: keeps.into_iter().take(5).collect(),
+        });
+    }
+    if offer.kept_commits > 0 {
+        holds.push(Hold::LooseCommits {
+            count: offer.kept_commits,
         });
     }
     if reasons.iter().any(|r| matches!(r, Reason::InUse { .. })) {
@@ -316,11 +406,24 @@ fn judge(root: &Path, offer: &Offer, world: &World) -> Judged {
             None
         }
     };
-    (reasons, holds, used, merged_into)
+    Judged {
+        reasons,
+        holds,
+        used,
+        merged_into,
+        build,
+    }
 }
 
 /// What is due: when the whole worktree and its build output go, none for what stays.
-fn plan_of(offer: &Offer, rules: &Rules, (reasons, holds, used, merged_into): Judged) -> Plan {
+fn plan_of(offer: &Offer, rules: &Rules, judged: Judged) -> Plan {
+    let Judged {
+        reasons,
+        holds,
+        used,
+        merged_into,
+        build,
+    } = judged;
     let used_secs = used.map(clock::secs);
     let blocks_all = !reasons.is_empty() || !holds.is_empty();
     let blocks_build = reasons.iter().any(keeps_build)
@@ -331,7 +434,7 @@ fn plan_of(offer: &Offer, rules: &Rules, (reasons, holds, used, merged_into): Ju
         .then_some(used_secs)
         .flatten()
         .map(|used| used + u64::from(rules.worktree_days.max(1)) * DAY);
-    let no_build = offer.rebuildable_count == 0;
+    let no_build = build.is_empty();
     let build_at = (!blocks_build && !no_build)
         .then_some(rules.build_hours.zip(used_secs))
         .flatten()
@@ -390,11 +493,13 @@ fn take_build(
 ) -> Result<(Vec<String>, u64), String> {
     let path = native(&offer.path);
     let found = offer::files::unsaved(root, &path)?;
+    // Proven again at the last moment, each one.
+    let (take, _) = auto_build(&path, &found.rebuildable);
     let mut folders = Vec::new();
     let mut bytes = 0;
     let trash = dir.join(TRASH_FOLDER);
     std::fs::create_dir_all(&trash).map_err(|err| format!("no {TRASH_FOLDER} folder: {err}"))?;
-    for entry in &found.rebuildable {
+    for entry in &take {
         let rel = entry.trim_end_matches('/');
         if rel.is_empty()
             || rel
@@ -452,18 +557,23 @@ fn words(removed: usize, build: usize, freed: u64, kept: usize) -> String {
     }
 }
 
-/// One run of the cleanup on the project `project`. `trigger`: who asked. Read first, whole; then, unless it only
-/// looks, each worktree due is removed (`offer::remove`: read again, its folder renamed whole, git's record dropped,
-/// its branch kept) and each build output due is taken away.
+/// One run of the cleanup on the project `project`. `trigger`: who asked; `rules`, the app's settings as Rust read
+/// them, or why they could not be (then it only looks). Read first, whole; then, unless it only looks, each worktree
+/// due is removed (`offer::remove`: read again, its folder renamed whole, git's record dropped, its branch kept) and
+/// each build output due is taken away. The timer, the drive running low and both buttons come here alike: the button
+/// only skips the off switch and the first day, for its one run, never a refusal nor the time.
 pub fn sweep(
     project: &Path,
     base: Option<&str>,
     known: &Known,
     saved: &Saved,
-    rules: &Rules,
+    rules: Result<Rules, String>,
     trigger: Trigger,
     world: &World,
 ) -> Result<Swept, String> {
+    if !AVAILABLE {
+        return Ok(Swept::skipped("not available yet"));
+    }
     let (root, dir) = locate(project)?;
     #[cfg(test)]
     assert!(
@@ -478,7 +588,11 @@ pub fn sweep(
     } else {
         trigger
     };
-    if !rules.on && trigger != Trigger::Button {
+    let (rules, unread) = match rules.and_then(Rules::checked) {
+        Ok(rules) => (rules, None),
+        Err(why) => (Rules::default(), Some(why)),
+    };
+    if unread.is_none() && !rules.on && trigger != Trigger::Button {
         return Ok(Swept::skipped("off"));
     }
     if trigger == Trigger::Timer && world.on_battery && !world.drive_low {
@@ -502,16 +616,18 @@ pub fn sweep(
         });
     let clock_back = now < entry.last_run || now < entry.first_seen;
     let first_day = now < entry.first_seen.saturating_add(DAY);
-    let why_look = if trigger == Trigger::Button {
-        None
+    let why_look = if let Some(why) = &unread {
+        Some(why.as_str())
     } else if world.clock_jumped || clock_back {
         Some("the clock moved")
+    } else if trigger == Trigger::Button {
+        None
     } else if first_day {
         Some("the first day only looks")
     } else {
         None
     };
-    let (_, offers, plans) = plans(project, base, known, saved, rules, world)?;
+    let (_, offers, plans) = plans(project, base, known, saved, &rules, world)?;
     let mut done = Swept {
         ran: Ran::Looked,
         why: why_look.map(str::to_string),
@@ -590,6 +706,7 @@ pub fn sweep(
                     what: What::Worktree,
                     folders: Vec::new(),
                     bytes: *bytes,
+                    committed: offer.committed,
                 });
                 done.freed += bytes;
             }
@@ -640,6 +757,7 @@ pub fn sweep(
                     what: What::Build,
                     folders,
                     bytes,
+                    committed: offer.committed,
                 });
             }
             Ok(_) => {}

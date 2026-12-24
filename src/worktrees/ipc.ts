@@ -109,7 +109,9 @@ export async function knownNow(project: string): Promise<Known> {
       return Array.isArray(threads) ? (threads as Record<string, unknown>[]) : null;
     })
     .catch(() => null);
-  return knownFrom(Object.values(shellStore.getState().shell.records), archived, liveSlugs(project), openNow());
+  const projects = Object.entries(shellStore.getState().shell.projects ?? {}) as [string, { workspaceRoot?: unknown }][];
+  const roots = Object.fromEntries(projects.flatMap(([id, p]) => (typeof p?.workspaceRoot === "string" ? [[id, p.workspaceRoot]] : [])));
+  return knownFrom(Object.values(shellStore.getState().shell.records), archived, liveSlugs(project), openNow(), roots);
 }
 
 /** `base`: the project's base branch setting, "" for its default one. Read only. */
@@ -143,7 +145,7 @@ export interface CleanupRules {
 export type CleanupTrigger = "timer" | "lowDrive" | "button";
 
 /** Why the cleanup keeps a worktree, beyond the reasons of the list. */
-export type Hold = { kind: "notOurs" | "running" | "noTime" } | { kind: "keepsFiles"; files: string[]; count: number };
+export type Hold = { kind: "notOurs" | "running" | "noTime" } | { kind: "keepsFiles"; files: string[]; count: number } | { kind: "looseCommits"; count: number };
 
 /** What the cleanup will do with one worktree, and when (seconds since 1970). */
 export interface CleanupPlan {
@@ -172,6 +174,8 @@ export interface Gone {
   what: "worktree" | "build";
   folders: string[];
   bytes: number;
+  /** False when nothing was ever committed on its branch. Missing in a record older than it: true. */
+  committed?: boolean;
 }
 
 export interface Swept {
@@ -213,11 +217,14 @@ export interface Space {
   lastWords: string | null;
 }
 
-export const worktreeSweep = async (project: string, base: string, rules: CleanupRules, trigger: CleanupTrigger) =>
-  call<Swept>("worktrees_sweep", { project, base: base || null, known: await knownNow(project), rules, trigger });
+/** The app reads the rules itself (`worktrees.cleanup` in its settings): the page never hands them in. */
+export const worktreeSweep = async (project: string, base: string, trigger: CleanupTrigger) =>
+  call<Swept>("worktrees_sweep", { project, base: base || null, known: await knownNow(project), trigger });
 
-export const worktreePlans = async (project: string, base: string, rules: CleanupRules) =>
-  call<CleanupPlan[]>("worktrees_plans", { project, base: base || null, known: await knownNow(project), rules });
+export const worktreePlans = async (project: string, base: string) => call<CleanupPlan[]>("worktrees_plans", { project, base: base || null, known: await knownNow(project) });
+
+/** False while this build ships the cleanup off: no timer, no Clean up now, no button when the drive runs low. */
+export const worktreesCleanupAvailable = () => call<boolean>("worktrees_cleanup_available");
 
 /** The sizes walk the folders: an hour old at most unless `fresh`. */
 export const worktreeSpace = (project: string, fresh = false) => call<Space>("worktrees_space", { project, fresh });

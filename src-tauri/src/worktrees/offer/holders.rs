@@ -153,11 +153,18 @@ pub(super) fn holders(known: &Known, saved: &Saved) -> Vec<Holder> {
             told,
         });
     }
-    holders.extend(known.chats.iter().flatten().map(|chat| Holder {
-        who: chat.title.clone(),
-        folders: chat.worktree_path.iter().cloned().collect(),
-        branch: chat.branch.clone(),
-        told: Vec::new(),
+    holders.extend(known.chats.iter().flatten().map(|chat| {
+        Holder {
+            who: chat.title.clone(),
+            folders: chat
+                .worktree_path
+                .iter()
+                .chain(chat.root.iter())
+                .cloned()
+                .collect(),
+            branch: chat.branch.clone(),
+            told: Vec::new(),
+        }
     }));
     holders.extend(known.open.iter().map(|open| Holder {
         who: open.who.clone(),
