@@ -10,7 +10,7 @@ use std::sync::{Mutex, OnceLock};
 use serde::Serialize;
 
 /// The file in a worktree's git record that says which copy of dummyPlane made it, or held its maker's card.
-const MADE_IN: &str = "dummyplane-made-in";
+pub(crate) const MADE_IN: &str = "dummyplane-made-in";
 /// This copy of the app, by its data folder: another copy has its own.
 static THIS_APP: OnceLock<String> = OnceLock::new();
 

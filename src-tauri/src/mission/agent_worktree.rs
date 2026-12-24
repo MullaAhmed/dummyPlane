@@ -150,7 +150,8 @@ pub fn make(
         ));
     }
     let on = branch.unwrap_or(&slug);
-    let (made, filling) = if branch_exists(&root, on) {
+    let new = !branch_exists(&root, on);
+    let (made, filling) = if !new {
         if branch.is_none() {
             return Err(format!(
                 "The branch {on} already exists: give another name, or name a branch (branch {on} takes it as it stands)."
@@ -172,6 +173,16 @@ pub fn make(
     };
     let at = Path::new(&made.path);
     mark(at, node_id);
+    if new {
+        // The branch it is made from, by name: the base asked for when it is a local branch, else the folder's.
+        let local = base
+            .map(|b| b.strip_prefix("origin/").unwrap_or(b).to_string())
+            .filter(|b| branch_exists(&root, b))
+            .or_else(|| crate::worktrees::safe::current_branch(folder));
+        if let (Some(branch), Some(record)) = (local, crate::worktrees::safe::record(at)) {
+            crate::worktrees::sweep::clock::mark_base(&record, &branch);
+        }
+    }
     Ok(Made {
         commit: git(at, &["rev-parse", "--short", "HEAD"]).unwrap_or_default(),
         branch: made.branch,

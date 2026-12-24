@@ -10,7 +10,7 @@ use super::safe::{
     locate, native, operation_under_way, same_folder,
 };
 
-mod files;
+pub(crate) mod files;
 mod holders;
 mod remove;
 mod sizes;
@@ -170,7 +170,7 @@ pub(super) fn main_branch(root: &Path, base: Option<&str>) -> Result<String, Str
 
 /// Whether `main` has all that `head` holds: it is one of its ancestors, or merging it would change nothing (it was
 /// squashed or cherry-picked in).
-fn main_has(root: &Path, main: &str, head: &str) -> Result<bool, String> {
+pub(crate) fn main_has(root: &Path, main: &str, head: &str) -> Result<bool, String> {
     let main = format!("refs/heads/{main}");
     if is_ancestor(root, head, &main) {
         return Ok(true);

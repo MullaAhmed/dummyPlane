@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager, State};
 use super::offer::{self, Known, Offer, Offers, Rebuildable, Removal, Saved};
 use super::safe::{git, listed_worktrees, locate, same_folder};
 use super::setup::{self, ProjectFile, Ran, SetupCommand};
+use super::sweep;
 use crate::db::{self, Db};
 use crate::error::{AppError, AppResult};
 
@@ -166,4 +167,139 @@ pub async fn worktrees_run_setup(
         setup::run_setup(project, worktree, &store)
     })
     .await
+}
+
+/// The sweep's world as the app sees it now. The clock is compared with the time the app has run: a gap means it
+/// jumped, and the run only looks.
+fn world_now<'a>(home: &'a str, data: &'a Path, exe: Option<&'a Path>, running: &'a [sweep::running::Running]) -> sweep::World<'a> {
+    static STARTED: std::sync::LazyLock<(std::time::Instant, std::time::SystemTime)> =
+        std::sync::LazyLock::new(|| (std::time::Instant::now(), std::time::SystemTime::now()));
+    let (mono, wall) = *STARTED;
+    let now = std::time::SystemTime::now();
+    let ran = mono.elapsed().as_secs() as i64;
+    let walked = now.duration_since(wall).map_or(-1, |d| d.as_secs() as i64);
+    let free = crate::mission::warm::free_space(data);
+    sweep::World {
+        home,
+        data,
+        app_exe: exe,
+        now,
+        clock_jumped: (walked - ran).abs() > 600,
+        on_battery: on_battery(),
+        drive_low: free.is_some_and(|free| free < LOW_DRIVE),
+        running,
+    }
+}
+
+/// Under this much free space the drive is low: the warning shows, and the cleanup runs on battery too.
+pub const LOW_DRIVE: u64 = 20 * 1024 * 1024 * 1024;
+
+#[cfg(windows)]
+fn on_battery() -> bool {
+    use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    // SAFETY: the status is written by the call.
+    unsafe {
+        let mut status: SYSTEM_POWER_STATUS = std::mem::zeroed();
+        GetSystemPowerStatus(&mut status) != 0 && status.ACLineStatus == 0
+    }
+}
+
+#[cfg(not(windows))]
+fn on_battery() -> bool {
+    false
+}
+
+fn data_dir(app: &AppHandle) -> AppResult<PathBuf> {
+    app.path()
+        .app_data_dir()
+        .map_err(|err| AppError::Io(std::io::Error::other(err.to_string())))
+}
+
+/// One run of the cleanup on `project`, for the timer, the drive running low or the person's button.
+#[tauri::command]
+pub async fn worktrees_sweep(
+    app: AppHandle,
+    db: State<'_, Db>,
+    project: String,
+    base: Option<String>,
+    known: Known,
+    rules: sweep::Rules,
+    trigger: sweep::Trigger,
+) -> AppResult<sweep::Swept> {
+    let saved = saved(&db)?;
+    let data = data_dir(&app)?;
+    blocking(move || {
+        let home = data.to_string_lossy().into_owned();
+        let exe = std::env::current_exe().ok();
+        let running = sweep::running::now();
+        let world = world_now(&home, &data, exe.as_deref(), &running);
+        // One run per project at a time.
+        static RUNNING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = crate::sync::lock(&RUNNING);
+        sweep::sweep(Path::new(&project), base.as_deref(), &known, &saved, &rules, trigger, &world)
+    })
+    .await
+}
+
+/// What the cleanup will do with each worktree and when, read only (but for the time it starts for those it never saw).
+#[tauri::command]
+pub async fn worktrees_plans(
+    app: AppHandle,
+    db: State<'_, Db>,
+    project: String,
+    base: Option<String>,
+    known: Known,
+    rules: sweep::Rules,
+) -> AppResult<Vec<sweep::Plan>> {
+    let saved = saved(&db)?;
+    let data = data_dir(&app)?;
+    blocking(move || {
+        let home = data.to_string_lossy().into_owned();
+        let exe = std::env::current_exe().ok();
+        let running = sweep::running::now();
+        let world = world_now(&home, &data, exe.as_deref(), &running);
+        sweep::plans(Path::new(&project), base.as_deref(), &known, &saved, &rules, &world).map(|(_, _, plans)| plans)
+    })
+    .await
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpaceView {
+    #[serde(flatten)]
+    space: sweep::space::Space,
+    low_drive: u64,
+    /// The last 30 days' removals, the newest first.
+    gone: Vec<sweep::Gone>,
+    first_seen: Option<u64>,
+    last_run: Option<u64>,
+    last_words: Option<String>,
+}
+
+/// The room the worktrees take, the drive's, what went lately and the last run. `fresh`: walk the sizes again.
+#[tauri::command]
+pub async fn worktrees_space(app: AppHandle, project: String, fresh: bool) -> AppResult<SpaceView> {
+    let data = data_dir(&app)?;
+    blocking(move || {
+        let space = sweep::space::space(Path::new(&project), fresh)?;
+        let (root, _) = locate(Path::new(&project))?;
+        let now = sweep::clock::secs(std::time::SystemTime::now());
+        let state = sweep::record::read_state(&data);
+        let project = state.projects.get(&sweep::record::key(&root));
+        Ok(SpaceView {
+            space,
+            low_drive: LOW_DRIVE,
+            gone: sweep::record::gone_since(&data, &root, now.saturating_sub(30 * 86_400)),
+            first_seen: project.map(|p| p.first_seen),
+            last_run: project.map(|p| p.last_run),
+            last_words: project.map(|p| p.last_words.clone()),
+        })
+    })
+    .await
+}
+
+/// "Bring back": the removed worktree `name` again on its branch, which was kept.
+#[tauri::command]
+pub async fn worktrees_bring_back(project: String, name: String, branch: String) -> AppResult<String> {
+    blocking(move || sweep::bring_back(Path::new(&project), &name, &branch)).await
 }
