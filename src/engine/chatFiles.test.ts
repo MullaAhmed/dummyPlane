@@ -172,7 +172,7 @@ describe("a file attached to a message", () => {
     await vi.waitFor(() => expect(files().every((one) => one.state.status === "ready")).toBe(true));
     chatStore.getState().setDraft("n1", "[Image 1] [Image 2] [Image 3]");
     expect(await sendDraft("n1")).toBe(true);
-    const sent = JSON.stringify(call.mock.calls.filter(([tag]) => String(tag).startsWith("orchestration.")));
+    const sent = JSON.stringify((call.mock.calls as unknown as [string, unknown][]).filter(([tag]) => tag.startsWith("orchestration.")));
     const at = ["red.png", "green.png", "blue.png"].map((name) => sent.indexOf(name));
     expect(at[0]).toBeGreaterThan(-1);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
