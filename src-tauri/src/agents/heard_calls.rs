@@ -4,8 +4,9 @@
 //!
 //! A call of a tool the session does not have ("Pony Bash", a name the model made up) never ran, and no hook is asked
 //! about it: Claude answers it "No such tool available", in its transcript alone (the engine leaves the answer out of
-//! the step, t3 0.1.16). The transcripts the chats' hooks named are read for that answer before a call is said to be
-//! missed.
+//! the step, t3 0.1.16). Nor did a `TaskStop` of a task that had ended: Claude refuses it before any hook ("Task X is not
+//! running (status: completed)", 2.1.358). The transcripts the chats' hooks named are read for those two answers before a
+//! call is said to be missed. Any other error is no such sign: a tool that ran can fail too.
 
 use std::collections::{HashSet, VecDeque};
 use std::fs::File;
@@ -99,18 +100,19 @@ pub fn missed(steps: &[Step]) -> Missed {
     };
     let calls = unasked
         .into_iter()
-        .filter(|step| !transcripts.iter().any(|file| no_such_tool(file, step)))
+        .filter(|step| !transcripts.iter().any(|file| never_ran(file, step)))
         .map(|step| step.call.clone())
         .collect();
     Missed { since, calls }
 }
 
-/// Claude's whole answer to `step` in transcript `file` is that its tool does not exist: the call never ran.
-fn no_such_tool(file: &Path, step: &Step) -> bool {
+/// Claude's whole answer to `step` in transcript `file` is that its tool does not exist, or that the task it was to stop
+/// had ended: the call never ran.
+fn never_ran(file: &Path, step: &Step) -> bool {
     tail_of(file).is_some_and(|tail| {
         tail.lines()
             .filter(|line| line.contains(&step.call))
-            .any(|line| says_no_such_tool(line, step))
+            .any(|line| says_no_such_tool(line, step) || says_task_over(line, step))
     })
 }
 
@@ -118,6 +120,34 @@ fn no_such_tool(file: &Path, step: &Step) -> bool {
 /// still listed for this conversation, but nothing in this session provides it", 2.1.357). The reason's words change
 /// between versions; the call, the error mark and the start of the answer do not, and a tool that ran never starts so.
 fn says_no_such_tool(line: &str, step: &Step) -> bool {
+    refusal(line, step, |said| {
+        said.strip_prefix("Error: No such tool available: ")
+            .and_then(|named| named.strip_prefix(step.tool.as_str()))
+            .is_some_and(|reason| reason.is_empty() || reason.starts_with(". "))
+    })
+}
+
+/// Whether one transcript line is Claude's refusal to stop a task that had ended: the tool `TaskStop` alone, and nothing
+/// in the answer but the task's id and its state, a word each.
+fn says_task_over(line: &str, step: &Step) -> bool {
+    let word = |text: &str| {
+        !text.is_empty()
+            && text
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+    };
+    step.tool == "TaskStop"
+        && refusal(line, step, |said| {
+            said.strip_prefix("Task ")
+                .and_then(|rest| rest.strip_suffix(')'))
+                .and_then(|rest| rest.split_once(" is not running (status: "))
+                .is_some_and(|(task, status)| word(task) && word(status))
+        })
+}
+
+/// Whether one transcript line answers `step` with an error that is wholly a refusal of Claude's own, whose words `says`
+/// knows.
+fn refusal(line: &str, step: &Step, says: impl Fn(&str) -> bool) -> bool {
     let Ok(line) = serde_json::from_str::<serde_json::Value>(line) else {
         return false;
     };
@@ -132,11 +162,10 @@ fn says_no_such_tool(line: &str, step: &Step) -> bool {
                 && block["content"]
                     .as_str()
                     .and_then(|said| {
-                        said.strip_prefix("<tool_use_error>Error: No such tool available: ")?
-                            .strip_suffix("</tool_use_error>")?
-                            .strip_prefix(step.tool.as_str())
+                        said.strip_prefix("<tool_use_error>")?
+                            .strip_suffix("</tool_use_error>")
                     })
-                    .is_some_and(|reason| reason.is_empty() || reason.starts_with(". "))
+                    .is_some_and(&says)
         })
 }
 
@@ -229,6 +258,55 @@ mod tests {
             "Exit code 1\\n<tool_use_error>Error",
         );
         assert!(!says_no_such_tool(&printed, &step(call, "PowerShell")));
+    }
+
+    /// The line that stopped a turn by mistake, as Claude 2.1.358 wrote it: a task that had just ended was told to stop.
+    const OVER: &str = r#"{"parentUuid":"3743de46-59e9-492a-827d-883ef71c4357","isSidechain":false,"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"<tool_use_error>Task bkktnrog8 is not running (status: completed)</tool_use_error>","is_error":true,"tool_use_id":"toolu_01Rg4NtyTmTBd81X2xkvDnKC"}]},"toolUseResult":"Error: Task bkktnrog8 is not running (status: completed)","entrypoint":"t3-code","version":"2.1.358"}"#;
+
+    #[test]
+    fn stopping_a_task_that_had_ended_never_ran_and_is_not_missed() {
+        let call = "toolu_01Rg4NtyTmTBd81X2xkvDnKC";
+        let dir = std::env::temp_dir().join(format!("dp-heard-over-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("session.jsonl");
+        // What was written of it, and whether the call then counts as missed.
+        let missed_with = |line: &str, id: &str, tool: &str| {
+            std::fs::write(&file, format!("{line}\n")).unwrap();
+            transcript(file.to_str());
+            missed(&[step(id, tool)]).calls == [id]
+        };
+        assert!(!missed_with(OVER, call, "TaskStop"));
+        assert!(!missed_with(
+            &OVER.replace("completed", "failed"),
+            call,
+            "TaskStop"
+        ));
+        // Another call, another tool, and a call that did not fail are no sign.
+        assert!(missed_with(OVER, "toolu_over_other", "TaskStop"));
+        assert!(missed_with(OVER, call, "Bash"));
+        assert!(missed_with(
+            &OVER.replace("\"is_error\":true", "\"is_error\":false"),
+            call,
+            "TaskStop"
+        ));
+        // Nor is any other answer: a stop that ran, another refusal, those words among others.
+        for said in [
+            "Successfully stopped task: bkktnrog8",
+            "<tool_use_error>No task found with ID: bkktnrog8</tool_use_error>",
+            "<tool_use_error>Task bkktnrog8 is not running (status: completed)</tool_use_error> and more",
+            "Exit code 1\\n<tool_use_error>Task bkktnrog8 is not running (status: completed)</tool_use_error>",
+            "<tool_use_error>Task bkktnrog8 and b2 is not running (status: completed)</tool_use_error>",
+            "<tool_use_error>Task bkktnrog8 is not running (status: completed) (status: killed)</tool_use_error>",
+            "<tool_use_error>Task  is not running (status: )</tool_use_error>",
+        ] {
+            let line = OVER.replace(
+                "<tool_use_error>Task bkktnrog8 is not running (status: completed)</tool_use_error>",
+                said,
+            );
+            assert!(missed_with(&line, call, "TaskStop"), "{said}");
+        }
+        let _ = std::fs::remove_file(&file);
+        let _ = std::fs::remove_dir(&dir);
     }
 
     #[test]
