@@ -14,12 +14,12 @@ import type { StepState } from "@/nodes/steps";
 import { Markdown } from "@/openui/plainParts";
 import { HintedButton } from "@/shell/buttons";
 import type { Block } from "./blocks";
-import { SentFiles } from "./FileChips";
+import { picturesOf, SentFiles } from "./FileChips";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown, LiveWords } from "./shown";
 import { underTurns } from "./TurnRow";
 import { ChatMarks, NoticeRow, SenderRow, timeOf } from "./SenderRow";
-import { SentImages } from "./SentImages";
+import { RefText } from "./RefText";
 import { WorkRow } from "./WorkRow";
 
 type Of<K extends FeedRow["kind"]> = Extract<FeedRow, { kind: K }>;
@@ -167,17 +167,18 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
   const [asking, setAsking] = useState(false);
   const { stopped, you } = useMessages(chatMessages).sender;
   const time = timeOf(row.entry.createdAt);
-  const pictures = files?.filter((file) => file.type === "image") ?? [];
-  const others = files?.filter((file) => file.type !== "image") ?? [];
   const { sender, note, text } = useMemo(() => whoSent(row.entry), [row.entry]);
   const said = sender ? (
     <SenderRow sender={sender} at={row.entry.createdAt} />
   ) : (
     <div data-chat-user="" className="flex min-w-0 flex-1 flex-col items-end gap-1">
       {/* What was sent with the words stands above them, as in the field it was written in: pictures as themselves. */}
-      <SentImages files={pictures} />
-      {others.length > 0 && <SentFiles files={others} className="justify-end" />}
-      {text && <div className={cn(MINE, files && "rounded-tr-md", pending ? "text-dp-text-2" : "text-dp-text")}>{text}</div>}
+      <SentFiles files={files} />
+      {text && (
+        <div className={cn(MINE, files && "rounded-tr-md", pending ? "text-dp-text-2" : "text-dp-text")}>
+          <RefText text={text} pictures={picturesOf(files)} />
+        </div>
+      )}
       {time && (
         <span className="pe-1 text-xs text-dp-text-3 tabular-nums">
           {you} · {time}
@@ -254,9 +255,13 @@ function UnsentRow({ row, sendAgain, discard }: { row: Of<"message"> } & Pick<Ch
   const t = useMessages(chatMessages).unsent;
   return (
     <div data-chat-unsent="" className="flex min-w-0 flex-col">
-      <div data-chat-user="" className={cn(MINE, "border border-dp-danger text-dp-text")}>
-        {row.entry.files && <SentFiles files={row.entry.files} className={row.entry.text ? "mb-2" : undefined} />}
-        {row.entry.text}
+      <div data-chat-user="" className="flex min-w-0 flex-col items-end gap-1">
+        <SentFiles files={row.entry.files} />
+        {row.entry.text && (
+          <div className={cn(MINE, "border border-dp-danger text-dp-text")}>
+            <RefText text={row.entry.text} pictures={picturesOf(row.entry.files)} />
+          </div>
+        )}
       </div>
       <div className="mt-1 ml-auto flex items-center gap-1 text-xs">
         <span className="px-1 text-dp-danger">{t.label}</span>

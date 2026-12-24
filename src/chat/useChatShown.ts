@@ -26,6 +26,7 @@ import { openBeside } from "./beside/besideStore";
 import { closeCards } from "./closeCards";
 import { chatMessages } from "./messages";
 import { answerRefusal, useRefusal } from "./refusal";
+import { forgetImageUrl } from "./sentImageUrl";
 import type { ChatActions, ChatShown, LiveWords, RequestOutcome, ShownApproval } from "./shown";
 import { turnLines } from "./turnLines";
 
@@ -117,7 +118,10 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       attach: (files) => files.forEach((file) => attachFile(nodeId, file)),
       pasted: (text) => notePastedBlock(nodeId, text),
       retryFile: (id) => retryFile(nodeId, id),
-      removeFile: (id) => removeFile(nodeId, id),
+      removeFile: (id) => {
+        forgetImageUrl(id);
+        removeFile(nodeId, id);
+      },
       stop: () => void stopChat(nodeId),
       setModel: (model) => void setChatModel(nodeId, model),
       goOnWithout: () => answerRefusal(nodeId, startWithout),
