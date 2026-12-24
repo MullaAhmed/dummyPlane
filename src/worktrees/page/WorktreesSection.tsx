@@ -10,6 +10,10 @@ import { errorText } from "@/lib/format";
 import { EmptyPane, GROUP_HEADING, SECTION_TAB_PANEL, SectionTabs } from "@/settings/parts";
 import { QuietButton } from "@/shell/buttons";
 import { useProjects } from "@/store/projects";
+import { CleanupGroup, ElsewhereGroup, freeable, GoneGroup, LowDriveBand, lowDrive, RulesGroup, soonOf, SpaceBlock } from "../cleanup/CleanupParts";
+import { cleanupMessages as c } from "../cleanup/messages";
+import { cleanupRulesStore } from "../cleanup/rules";
+import { planOf, useCleanup, type CleanupRead } from "../cleanup/useCleanup";
 import { worktreesFolder } from "../folders";
 import type { Offer, Offers, ProjectFile } from "../ipc";
 import { resolveSettings, worktreeSettingsStore } from "../projectSettings";
@@ -25,8 +29,9 @@ import { WorktreeRow } from "./WorktreeRow";
 const LONG_READ_MS = 4000;
 
 /**
- * Settings › Worktrees: those of the open project, the ones that may be removed first, each kept one with every reason.
- * Nothing is removed by itself, nothing is picked for the person, and a kept one has no way to a removal at all.
+ * Settings › Worktrees: those of the open project, the ones that may be removed first, each kept one with every reason,
+ * with the room each takes and what the cleanup does with it next (`../cleanup`). Nothing is picked for the person, and
+ * a kept one has no way to a removal by hand at all.
  */
 export default function WorktreesSection() {
   const path = useProjects((s) => (s.view === "project" ? s.projects.find((project) => project.id === s.activeId)?.path : undefined));
@@ -49,6 +54,8 @@ function OfProject({ project }: { project: string }) {
 function Tabs({ project, base, file }: { project: string; base: string; file: Asked<ProjectFile> }) {
   const [tab, setTab] = useState<"list" | "fresh">("list");
   const worktrees = useWorktrees(project, base);
+  const cleanup = useCleanup(project, base);
+  const on = useStore(cleanupRulesStore, (s) => s.rules.on);
   const last = useStore(removalStore, (s) => (s.state?.project === project ? s.state : null));
   const removing = last !== null && last.running > 0;
   return (
@@ -62,8 +69,15 @@ function Tabs({ project, base, file }: { project: string; base: string; file: As
       aside={
         tab === "list" && (
           <span className="flex items-center gap-3 text-xs text-dp-text-2">
-            {t.nothingByItself}
-            <QuietButton size="sm" disabled={worktrees.reading || removing} onClick={worktrees.look}>
+            {on ? c.byItself : t.nothingByItself}
+            <QuietButton
+              size="sm"
+              disabled={worktrees.reading || removing}
+              onClick={() => {
+                worktrees.look();
+                cleanup.look(true);
+              }}
+            >
               {worktrees.reading ? t.looking : t.again}
             </QuietButton>
           </span>
@@ -71,7 +85,7 @@ function Tabs({ project, base, file }: { project: string; base: string; file: As
       }
     >
       <PanelTabsContent value="list" className={SECTION_TAB_PANEL}>
-        <List project={project} base={base} worktrees={worktrees} last={last} />
+        <List project={project} base={base} worktrees={worktrees} last={last} cleanup={cleanup} />
       </PanelTabsContent>
       <PanelTabsContent value="fresh" className={SECTION_TAB_PANEL}>
         <NewWorktrees project={project} file={file} />
@@ -80,8 +94,9 @@ function Tabs({ project, base, file }: { project: string; base: string; file: As
   );
 }
 
-function List({ project, base, worktrees: { offers, reading, error, sizes, look }, last }: { project: string; base: string; worktrees: WorktreesRead; last: RemovalState | null }) {
+function List({ project, base, worktrees: { offers, reading, error, sizes, look }, last, cleanup }: { project: string; base: string; worktrees: WorktreesRead; last: RemovalState | null; cleanup: CleanupRead }) {
   const removing = last !== null && last.running > 0;
+  const cleanupOn = useStore(cleanupRulesStore, (s) => s.rules.on);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState<Offer[] | null>(null);
   // A removal that ended changed the folders: what is drawn must be what is there.
@@ -106,21 +121,40 @@ function List({ project, base, worktrees: { offers, reading, error, sizes, look 
     });
   const measured = chosen.flatMap(({ path }) => (sizes[path] && sizes[path] !== "failed" ? [sizes[path]] : []));
   const freed = measured.reduce((sum, { bytes }) => sum + bytes, 0);
+  const { space, plans, cleaning, cleanNow } = cleanup;
+  const sized = (path: string) => space?.worktrees.find((one) => one.path.replace(/\\/g, "/").toLowerCase() === path.replace(/\\/g, "/").toLowerCase());
+  const rowOf = (offer: Offer) => {
+    const size = sized(offer.path);
+    return { used: size ? `${size.size.atLeast ? "≥ " : ""}${diskSize(size.size.bytes)}` : undefined, soon: soonOf(planOf(plans, offer.path), size) };
+  };
+  const clean = () => {
+    void cleanNow().then(look);
+  };
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
       {last && <Ended state={last} offers={offers} />}
+      {space && lowDrive(space) && <LowDriveBand space={space} free={freeable(space, plans)} cleaning={cleaning} cleanNow={clean} />}
       {error !== null && <InlineProblem place="band" title={t.failed} error={errorText(error)} />}
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+        {space && <SpaceBlock space={space} />}
+        <RulesGroup space={space} cleaning={cleaning} cleanNow={clean} />
         {view.forAll && (
           <div role="status" data-worktrees-notice="" className="mb-6 rounded-lg border border-dp-line p-3 text-(length:--text-ui) leading-5">
             <p className="text-dp-text">{view.forAll === CHATS_UNREAD ? t.chatsUnread : t.allUnread(view.forAll)}</p>
             {view.forAll === CHATS_UNREAD && <p className="text-dp-text-2">{t.chatsUnreadNext}</p>}
           </div>
         )}
-        {offers.worktrees.length === 0 && <EmptyPane icon={FolderGit2} title={t.none} data-worktrees-none="">{t.noneHint(worktreesFolder(project))}</EmptyPane>}
+        {offers.worktrees.length === 0 && (
+          <div className="mb-6 rounded-lg border border-dp-line">
+            <EmptyPane icon={FolderGit2} title={t.none} data-worktrees-none="">
+              {t.noneHint(worktreesFolder(project))}
+            </EmptyPane>
+          </div>
+        )}
         <Group
           id="removable"
           title={t.groups.removable}
+          hint={cleanupOn ? c.groups.removableHint : undefined}
           count={view.removable.length}
           aside={
             view.removable.length > 1 && (
@@ -131,14 +165,16 @@ function List({ project, base, worktrees: { offers, reading, error, sizes, look 
           }
         >
           {view.removable.map((offer) => (
-            <WorktreeRow key={offer.path} offer={offer} offers={offers} view={view} size={sizes[offer.path]} pick={{ on: picked.has(offer.path), disabled: removing, toggle: () => toggle(offer.path) }} />
+            <WorktreeRow key={offer.path} offer={offer} offers={offers} view={view} size={sizes[offer.path]} {...rowOf(offer)} pick={{ on: picked.has(offer.path), disabled: removing, toggle: () => toggle(offer.path) }} />
           ))}
         </Group>
         <Group id="kept" title={t.groups.kept} count={view.kept.length}>
           {view.kept.map((offer) => (
-            <WorktreeRow key={offer.path} offer={offer} offers={offers} view={view} size={sizes[offer.path]} />
+            <WorktreeRow key={offer.path} offer={offer} offers={offers} view={view} size={sizes[offer.path]} {...rowOf(offer)} />
           ))}
         </Group>
+        {space && <ElsewhereGroup elsewhere={space.elsewhere} />}
+        {space && <GoneGroup project={project} gone={space.gone} present={new Set(offers.worktrees.map(({ name }) => name))} back={() => { look(); cleanup.look(true); }} />}
       </div>
       {chosen.length > 0 && !removing && (
         <div data-picked-worktrees="" className="flex shrink-0 flex-wrap items-center gap-2 border-t border-dp-line px-6 py-3">
@@ -170,8 +206,9 @@ function List({ project, base, worktrees: { offers, reading, error, sizes, look 
   );
 }
 
-function Group({ id, title, count, aside, children }: { id: string; title: string; count: number; aside?: ReactNode; children: ReactNode }) {
+function Group({ id, title, count, hint, aside, children }: { id: string; title: string; count: number; hint?: string; aside?: ReactNode; children: ReactNode }) {
   if (count === 0) return null;
+  if (hint) return <CleanupGroup id={id} title={title} count={count} hint={hint} aside={aside}>{children}</CleanupGroup>;
   return (
     <section data-worktree-group={id} aria-labelledby={`worktrees-${id}`} className="mb-6">
       <div className="mb-2 flex min-h-7 items-center gap-2">

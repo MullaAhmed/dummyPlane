@@ -5,13 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@/ipc/db";
 import { projectsStore } from "@/store/projects";
 import type { Offer, Offers, Reason, Removal } from "../ipc";
+import type { CleanupPlan, Space } from "../ipc";
+import { cleanupRulesStore, DEFAULT_RULES } from "../cleanup/rules";
 import { emptySettings, worktreeSettingsStore } from "../projectSettings";
 import { diskSize } from "./messages";
 import { removalStore } from "./removal";
 import { CHATS_UNREAD, reasonWords } from "./view";
 import WorktreesSection from "./WorktreesSection";
 
-const app = vi.hoisted(() => ({ offers: vi.fn(), remove: vi.fn(), rebuildable: vi.fn(), file: vi.fn(), setup: vi.fn(), branches: vi.fn(), success: vi.fn() }));
+const app = vi.hoisted(() => ({ offers: vi.fn(), remove: vi.fn(), rebuildable: vi.fn(), file: vi.fn(), setup: vi.fn(), branches: vi.fn(), success: vi.fn(), plans: vi.fn(), space: vi.fn(), sweep: vi.fn(), back: vi.fn(), info: vi.fn() }));
 vi.mock("../ipc", () => ({
   worktreeOffers: app.offers,
   worktreeRemove: app.remove,
@@ -19,8 +21,12 @@ vi.mock("../ipc", () => ({
   worktreeProjectFile: app.file,
   worktreeSetupCommands: app.setup,
   worktreeBranches: app.branches,
+  worktreePlans: app.plans,
+  worktreeSpace: app.space,
+  worktreeSweep: app.sweep,
+  worktreeBringBack: app.back,
 }));
-vi.mock("sonner", () => ({ toast: { success: app.success } }));
+vi.mock("sonner", () => ({ toast: { success: app.success, info: app.info } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const GB = 1024 ** 3;
@@ -42,6 +48,32 @@ const KEPT = offer("kept", [{ kind: "inUse", by: ["Quill"] }, { kind: "unsaved",
 const ENV = { path: ".env", bytes: 412, atLeast: false, copy: false };
 const list = (...worktrees: Offer[]): Offers => ({ main: "main", keptFolder: "C:\\api.worktrees\\.kept", worktrees });
 
+const SPACE: Space = {
+  worktrees: [],
+  elsewhere: [],
+  total: { bytes: 0, build: 0, atLeast: false },
+  free: 100 * GB,
+  capacity: 400 * GB,
+  lowDrive: 20 * GB,
+  gone: [],
+  firstSeen: 0,
+  lastRun: null,
+  lastWords: null,
+};
+const plan = (name: string, more: Partial<CleanupPlan> = {}): CleanupPlan => ({
+  name,
+  path: `C:/api.worktrees/${name}`,
+  branch: `feat/${name}`,
+  lastUsed: Math.floor(Date.now() / 1000) - 4 * 86_400,
+  worktreeAt: null,
+  buildAt: null,
+  noBuild: false,
+  holds: [],
+  mergedInto: null,
+  reasons: [],
+  ...more,
+});
+
 let root: Root;
 const query = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector);
 const rows = () => [...document.querySelectorAll("[data-worktree]")].map((each) => each.getAttribute("data-worktree"));
@@ -61,7 +93,11 @@ beforeEach(() => {
   app.setup.mockResolvedValue([]);
   app.branches.mockResolvedValue([{ name: "main", isDefault: true }, { name: "develop", isDefault: false }]);
   app.rebuildable.mockResolvedValue({ entries: [{ path: "node_modules/", bytes: 2 * GB, atLeast: false }], count: 1, bytes: 2 * GB, atLeast: false });
+  app.plans.mockResolvedValue([]);
+  app.space.mockResolvedValue(SPACE);
+  app.sweep.mockResolvedValue({ ran: "cleaned", why: null, firstLook: false, plans: [], gone: [], freed: 0, stopped: [] });
   localStorage.clear();
+  cleanupRulesStore.setState({ rules: DEFAULT_RULES });
   worktreeSettingsStore.setState({ stored: emptySettings });
   removalStore.setState({ state: null, shown: false });
   projectsStore.setState({ view: "project", activeId: "p", projects: [{ id: "p", path: "C:/api", name: "api" } as Project] });
@@ -87,7 +123,7 @@ describe("the worktrees' list", () => {
 
   it("picks nothing by itself, and offers no removal before something is picked", async () => {
     await open(list(offer("merged")));
-    expect([...document.querySelectorAll("[role=checkbox]")].map((each) => each.getAttribute("aria-checked"))).toEqual(["false"]);
+    expect([...document.querySelectorAll("[data-worktree] [role=checkbox]")].map((each) => each.getAttribute("aria-checked"))).toEqual(["false"]);
     expect(query("[data-picked-worktrees]")).toBeNull();
   });
 
@@ -97,7 +133,7 @@ describe("the worktrees' list", () => {
     expect(query("[data-worktrees-notice]")!.textContent).toContain("Open a chat to start the engine");
     expect(row("merged").textContent).toContain("Not checked yet");
     expect(document.body.textContent!.split(CHATS_UNREAD)).toHaveLength(1);
-    expect(query("[role=checkbox]")).toBeNull();
+    expect(query("[data-worktree] [role=checkbox]")).toBeNull();
   });
 
   it("measures one worktree after the other, those that may go first", async () => {
@@ -179,7 +215,7 @@ describe("removing worktrees", () => {
     await ask();
     await click(button("Remove 1 worktree", dialog()));
     expect(query('[data-removal="running"]')!.textContent).toBe("Removing 1 worktree…");
-    expect([...document.querySelectorAll<HTMLButtonElement>("[role=checkbox]")].every((each) => each.disabled)).toBe(true);
+    expect([...document.querySelectorAll<HTMLButtonElement>("[data-worktree] [role=checkbox]")].every((each) => each.disabled)).toBe(true);
     const read = app.offers.mock.calls.length;
     await act(async () => stop(new Error("A clean-up is already under way")));
     expect(document.body.textContent).toContain("A clean-up is already under way");
@@ -241,4 +277,56 @@ it("has words for every reason the app may give", () => {
 
 it("says a size as a person reads it", () => {
   expect([0, 412, 18_400, 5 * 1024 ** 2, 4.7 * GB, 154 * GB].map(diskSize)).toEqual(["0 B", "412 B", "18 KB", "5 MB", "4.7 GB", "154 GB"]);
+});
+
+describe("the cleanup on the page", () => {
+  const now = () => Math.floor(Date.now() / 1000);
+  const sized = (name: string, bytes: number, build: number) => ({ name, path: `C:/api.worktrees/${name}`, branch: `feat/${name}`, size: { bytes, build, atLeast: false } });
+
+  it("shows each worktree's size, the total, and what goes next and when", async () => {
+    app.space.mockResolvedValue({ ...SPACE, worktrees: [sized("merged", 6 * GB, 5 * GB), sized("kept", 5 * GB, 4 * GB)], total: { bytes: 11 * GB, build: 9 * GB, atLeast: false } });
+    app.plans.mockResolvedValue([plan("merged", { worktreeAt: now() - 60 }), plan("kept", { reasons: KEPT.reasons, buildAt: now() + 5 * 3600, lastUsed: now() - 19 * 3600 })]);
+    await open(list(KEPT, offer("merged")));
+    expect(query("[data-space]")!.textContent).toContain("11.0 GB");
+    expect(row("merged").querySelector("[data-used]")!.textContent).toBe("6.0 GB");
+    expect(row("merged").querySelector("[data-soon]")!.textContent).toBe("Unused 4 days · removed at the next run");
+    expect(row("kept").querySelector("[data-soon]")!.textContent).toBe("At rest 19 h · build output 4.0 GB goes in 5 h");
+  });
+
+  it("warns before the drive runs low, with one button that frees only what is safe", async () => {
+    app.space.mockResolvedValue({ ...SPACE, free: 14 * GB, worktrees: [sized("merged", 6 * GB, 5 * GB), sized("kept", 5 * GB, 4 * GB)] });
+    app.plans.mockResolvedValue([plan("merged", { worktreeAt: now() - 60 }), plan("kept", { reasons: KEPT.reasons })]);
+    await open(list(KEPT, offer("merged")));
+    expect(query("[data-drive]")!.getAttribute("data-drive")).toBe("low");
+    // The kept one's 4 GB of build output is not counted: someone works there.
+    await click(button("Free 6.0 GB safely"));
+    expect(app.sweep).toHaveBeenCalledWith("C:/api", "", DEFAULT_RULES, "button");
+  });
+
+  it("lists what went lately, a removed worktree with its way back, and what was made elsewhere, untouched", async () => {
+    app.space.mockResolvedValue({
+      ...SPACE,
+      elsewhere: [sized("x", 2 * GB, 0)],
+      gone: [
+        { at: now() - 7200, trigger: "timer", project: "C:/api", name: "tab-menu", path: "C:/api.worktrees/tab-menu", branch: "fix/tab-menu", head: "abc", base: "main", what: "worktree", folders: [], bytes: 6 * GB },
+        { at: now() - 86_400, trigger: "timer", project: "C:/api", name: "storybook", path: "C:/api.worktrees/storybook", branch: "feat/storybook", head: "abc", base: null, what: "build", folders: ["target"], bytes: 4 * GB },
+      ],
+    });
+    app.back.mockResolvedValue("C:/api.worktrees/tab-menu");
+    await open(list(offer("merged")));
+    expect(query("[data-gone=tab-menu]")!.textContent).toContain("Removed 2 h ago by itself · branch kept · freed 6.0 GB");
+    expect(button("Bring back", query("[data-gone=storybook]")!)).toBeUndefined();
+    expect(query("[data-elsewhere=x]")!.querySelector("button")).toBeNull();
+    await click(button("Bring back", query("[data-gone=tab-menu]")!));
+    expect(app.back).toHaveBeenCalledWith("C:/api", "tab-menu", "fix/tab-menu");
+  });
+
+  it("says when the cleanup is off, and Clean up now still runs", async () => {
+    cleanupRulesStore.setState({ rules: { ...DEFAULT_RULES, on: false } });
+    await open(list(offer("merged")));
+    expect(query("[data-last-run]")!.textContent).toBe("Off · Clean up now still works");
+    expect(document.body.textContent).toContain("Nothing is removed by itself");
+    await click(button("Clean up now"));
+    expect(app.sweep).toHaveBeenCalledWith("C:/api", "", { ...DEFAULT_RULES, on: false }, "button");
+  });
 });

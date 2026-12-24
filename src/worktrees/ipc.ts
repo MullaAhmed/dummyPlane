@@ -124,3 +124,97 @@ export const worktreeSetupCommands = (project: string) => call<SetupCommand[]>("
 export const worktreeApproveSetup = (project: string, commands: readonly string[]) => call<void>("worktrees_approve_setup", { project, commands });
 /** Runs the approved commands in `worktree`; refused while one is not approved as it is written. */
 export const worktreeRunSetup = (project: string, worktree: string) => call<Ran[]>("worktrees_run_setup", { project, worktree });
+
+/** The cleanup's rules (Settings › Worktrees): on by default, 3 days for a worktree, a day for build output. */
+export interface CleanupRules {
+  on: boolean;
+  worktreeDays: number;
+  /** Null: build output stays. */
+  buildHours: number | null;
+}
+
+/** Who asked for a run. */
+export type CleanupTrigger = "timer" | "lowDrive" | "button";
+
+/** Why the cleanup keeps a worktree, beyond the reasons of the list. */
+export type Hold = { kind: "notOurs" | "running" | "noTime" } | { kind: "keepsFiles"; files: string[]; count: number };
+
+/** What the cleanup will do with one worktree, and when (seconds since 1970). */
+export interface CleanupPlan {
+  name: string;
+  path: string;
+  branch: string | null;
+  lastUsed: number | null;
+  worktreeAt: number | null;
+  buildAt: number | null;
+  noBuild: boolean;
+  holds: Hold[];
+  mergedInto: string | null;
+  reasons: Reason[];
+}
+
+/** One removal, as the app's log keeps it. */
+export interface Gone {
+  at: number;
+  trigger: CleanupTrigger | "restart";
+  project: string;
+  name: string;
+  path: string;
+  branch: string | null;
+  head: string | null;
+  base: string | null;
+  what: "worktree" | "build";
+  folders: string[];
+  bytes: number;
+}
+
+export interface Swept {
+  ran: "skipped" | "looked" | "cleaned";
+  why: string | null;
+  firstLook: boolean;
+  plans: CleanupPlan[];
+  gone: Gone[];
+  freed: number;
+  stopped: [string, string][];
+}
+
+export interface WorktreeSize {
+  bytes: number;
+  /** Of it, what a build makes again. */
+  build: number;
+  atLeast: boolean;
+}
+
+export interface SizedWorktree {
+  name: string;
+  path: string;
+  branch: string | null;
+  size: WorktreeSize;
+}
+
+export interface Space {
+  worktrees: SizedWorktree[];
+  /** Worktrees git lists outside the folder of worktrees: never touched. */
+  elsewhere: SizedWorktree[];
+  total: WorktreeSize;
+  free: number | null;
+  capacity: number | null;
+  /** Under this much free space the drive is low. */
+  lowDrive: number;
+  gone: Gone[];
+  firstSeen: number | null;
+  lastRun: number | null;
+  lastWords: string | null;
+}
+
+export const worktreeSweep = async (project: string, base: string, rules: CleanupRules, trigger: CleanupTrigger) =>
+  call<Swept>("worktrees_sweep", { project, base: base || null, known: await knownNow(project), rules, trigger });
+
+export const worktreePlans = async (project: string, base: string, rules: CleanupRules) =>
+  call<CleanupPlan[]>("worktrees_plans", { project, base: base || null, known: await knownNow(project), rules });
+
+/** The sizes walk the folders: an hour old at most unless `fresh`. */
+export const worktreeSpace = (project: string, fresh = false) => call<Space>("worktrees_space", { project, fresh });
+
+/** The removed worktree `name` again, on its branch, which the cleanup kept. */
+export const worktreeBringBack = (project: string, name: string, branch: string) => call<string>("worktrees_bring_back", { project, name, branch });
