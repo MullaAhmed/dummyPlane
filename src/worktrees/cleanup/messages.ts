@@ -45,6 +45,8 @@ export const cleanupMessages = defineMessages({
   offRun: "Off · Clean up now still works",
   firstDay: (when: string) => `Looking only until ${when}: nothing is removed before`,
   unavailable: "Not available yet. The sizes below are read, nothing is removed by itself",
+  rulesUnread: "Its settings could not be read, so nothing is removed by itself and nothing here can be changed",
+  readAgain: "Read again",
   linksNote: "Links into a worktree are read in this project's own folders. A link from anywhere else cannot be seen",
   used: (size: string) => size,
   inWorktrees: (count: number) => `in ${worktrees(count)}`,
@@ -63,7 +65,8 @@ export const cleanupMessages = defineMessages({
     worktree: (unused: string, when: string) => `Unused ${unused} · removed ${when}`,
     build: (rest: string, size: string, when: string) => `At rest ${rest} · build output${size ? ` ${size}` : ""} goes ${when}`,
     noTime: "Not seen yet · its clock starts now",
-    looseCommits: (count: number) => `${plural(count, "commit", "commits")} only its history holds: stays until you remove it by hand`,
+    looseCommits: (count: number) =>
+      `Stays: ${count === 1 ? "a commit left by an amend or a rebase is" : `${count} commits left by an amend or a rebase are`} only in its history. Remove it by hand to keep ${count === 1 ? "it" : "them"} under a ref and let it go`,
     running: "A program runs there",
     notOurs: "Not made by this dummyPlane: never touched",
     keepsFiles: (names: readonly string[], count: number) => `Holds ${names.join(", ")}${count > names.length ? ` and ${count - names.length} more` : ""}, which no build makes again`,

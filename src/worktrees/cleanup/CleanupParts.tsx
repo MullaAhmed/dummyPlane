@@ -11,7 +11,7 @@ import { QuietButton } from "@/shell/buttons";
 import { worktreeBringBack, type CleanupPlan, type Gone, type SizedWorktree, type Space } from "../ipc";
 import { diskSize } from "../page/messages";
 import { ago, cleanupMessages as t, inTime, span } from "./messages";
-import { BUILD_HOURS, cleanupRulesStore, saveCleanupRules, WORKTREE_DAYS } from "./rules";
+import { BUILD_HOURS, changeCleanupRule, cleanupRulesStore, loadCleanupRules, WORKTREE_DAYS } from "./rules";
 
 const nowSecs = () => Math.floor(Date.now() / 1000);
 
@@ -81,9 +81,9 @@ export function SpaceBlock({ space }: { space: Space }) {
             <Figures text={t.inWorktrees(space.worktrees.length)} />
           </span>
         </p>
-        {space.total.build > 0 && (
+        {space.total.build + (space.total.keptBuild ?? 0) > 0 && (
           <p className="text-(length:--text-ui) text-dp-text-2">
-            <Figures text={t.buildShare(diskSize(space.total.build))} />
+            <Figures text={t.buildShare(diskSize(space.total.build + (space.total.keptBuild ?? 0)))} />
           </p>
         )}
         {space.free !== null && (
@@ -117,7 +117,22 @@ export function SpaceBlock({ space }: { space: Space }) {
 /** The rules, and the last run with its button. */
 export function RulesGroup({ space, cleaning, available, cleanNow }: { space: Space | null; cleaning: boolean; available: boolean; cleanNow: () => void }) {
   const rules = useStore(cleanupRulesStore, (s) => s.rules);
-  if (!available)
+  if (available && !rules)
+    return (
+      <div className="mb-6">
+        <SettingsGroup label={t.group}>
+          <GroupBlock className="flex items-center gap-3 text-xs text-dp-text-2">
+            <span data-rules-unread="" className="mr-auto">
+              {t.rulesUnread}
+            </span>
+            <QuietButton size="sm" onClick={() => void loadCleanupRules()}>
+              {t.readAgain}
+            </QuietButton>
+          </GroupBlock>
+        </SettingsGroup>
+      </div>
+    );
+  if (!available || !rules)
     return (
       <div className="mb-6">
         <SettingsGroup label={t.group}>
@@ -139,12 +154,12 @@ export function RulesGroup({ space, cleaning, available, cleanNow }: { space: Sp
   return (
     <div className="mb-6">
       <SettingsGroup label={t.group}>
-        <ToggleRow label={t.on} hint={t.onHint} checked={rules.on} onCheckedChange={(on) => saveCleanupRules({ on })} data-cleanup-on="" />
+        <ToggleRow label={t.on} hint={t.onHint} checked={rules.on} onCheckedChange={(on) => void changeCleanupRule({ field: "on", value: on })} data-cleanup-on="" />
         <SettingRow
           label={t.after}
           hint={t.afterHint}
           control={({ id, describedBy }) => (
-            <Select value={String(rules.worktreeDays)} disabled={!rules.on} onValueChange={(value) => saveCleanupRules({ worktreeDays: Number(value) })}>
+            <Select value={String(rules.worktreeDays)} disabled={!rules.on} onValueChange={(value) => void changeCleanupRule({ field: "worktreeDays", value: Number(value) })}>
               <SelectTrigger id={id} size="sm" aria-describedby={describedBy} className="w-32">
                 <SelectValue />
               </SelectTrigger>
@@ -162,7 +177,7 @@ export function RulesGroup({ space, cleaning, available, cleanNow }: { space: Sp
           label={t.buildAfter}
           hint={t.buildAfterHint}
           control={({ id, describedBy }) => (
-            <Select value={String(rules.buildHours)} disabled={!rules.on} onValueChange={(value) => saveCleanupRules({ buildHours: value === "null" ? null : Number(value) })}>
+            <Select value={String(rules.buildHours)} disabled={!rules.on} onValueChange={(value) => void changeCleanupRule({ field: "buildHours", value: value === "null" ? null : Number(value) })}>
               <SelectTrigger id={id} size="sm" aria-describedby={describedBy} className="w-32">
                 <SelectValue />
               </SelectTrigger>

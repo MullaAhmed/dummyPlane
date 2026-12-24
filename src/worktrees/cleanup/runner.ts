@@ -53,7 +53,8 @@ export async function runCleanup(project: string, trigger: CleanupTrigger): Prom
 
 /** The automatic run on every project. Rust tells a drive under its low mark (and then runs on battery too): no folder is walked here. */
 async function runAll(): Promise<void> {
-  if (!cleanupRulesStore.getState().rules.on) return;
+  // Rust reads the rules again at each run, and only looks when it cannot.
+  if (cleanupRulesStore.getState().rules?.on === false) return;
   const folders = [...new Set(projectsStore.getState().projects.map((project) => project.path).filter(Boolean))];
   for (const project of folders) await runCleanup(project, "timer");
 }

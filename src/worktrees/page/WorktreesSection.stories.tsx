@@ -47,7 +47,7 @@ const OFFERS: Offers = {
 };
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600;
-const sized = (name: string, gb: number, build: number, branch: string | null = `feat/${name}`) => ({ name, path: `${ROOT}/${name}`, branch, size: { bytes: gb * GB, build: build * GB, atLeast: false } });
+const sized = (name: string, gb: number, build: number, branch: string | null = `feat/${name}`) => ({ name, path: `${ROOT}/${name}`, branch, size: { bytes: gb * GB, build: build * GB, keptBuild: 0, atLeast: false } });
 const SPACE: Space = {
   worktrees: [
     sized("glass-controls", 6.1, 5.4),
@@ -59,10 +59,10 @@ const SPACE: Space = {
     sized("bisect", 0.3, 0, null),
   ],
   elsewhere: [
-    { name: "x", path: "D:/Projects/example-project/.claude/worktrees/x", branch: "worktree-x", size: { bytes: 2.3 * GB, build: 1.9 * GB, atLeast: false } },
-    { name: "hotfix", path: "D:/scratch/hotfix", branch: "hotfix/login", size: { bytes: 0.74 * GB, build: 0, atLeast: false } },
+    { name: "x", path: "D:/Projects/example-project/.claude/worktrees/x", branch: "worktree-x", size: { bytes: 2.3 * GB, build: 1.9 * GB, keptBuild: 0, atLeast: false } },
+    { name: "hotfix", path: "D:/scratch/hotfix", branch: "hotfix/login", size: { bytes: 0.74 * GB, build: 0, keptBuild: 0, atLeast: false } },
   ],
-  total: { bytes: 25.4 * GB, build: 21 * GB, atLeast: false },
+  total: { bytes: 25.4 * GB, build: 21 * GB, keptBuild: 0, atLeast: false },
   free: 104.6 * GB,
   capacity: 400 * GB,
   lowDrive: 20 * GB,
@@ -127,7 +127,7 @@ const withOffers = (offers?: unknown, apply?: () => void, space?: Space) =>
     projects: exampleProjects(),
     ipc: ipc(offers, space),
     apply: () => {
-      cleanupRulesStore.setState({ rules: DEFAULT_RULES });
+      cleanupRulesStore.setState({ rules: DEFAULT_RULES, unread: null });
       apply?.();
     },
   });
@@ -196,8 +196,8 @@ export const NewOnes: Story = { play: press('[data-section-tab="fresh"]') };
 /** The drive under 20 GB: the warning with its one button. */
 export const LowDrive: Story = { parameters: withOffers(undefined, undefined, { ...SPACE, free: 14.2 * GB }) };
 /** The cleanup switched off: nothing goes by itself, Clean up now still works. */
-export const CleanupOff: Story = { parameters: withOffers(undefined, () => cleanupRulesStore.setState({ rules: { ...DEFAULT_RULES, on: false } })) };
+export const CleanupOff: Story = { parameters: withOffers(undefined, () => cleanupRulesStore.setState({ rules: { ...DEFAULT_RULES, on: false }, unread: null })) };
 /** No worktree, but what went lately. */
 export const Empty: Story = {
-  parameters: withOffers({ ...OFFERS, worktrees: [] }, undefined, { ...SPACE, worktrees: [], elsewhere: [], total: { bytes: 0, build: 0, atLeast: false }, lastWords: "nothing to clean", gone: SPACE.gone.slice(0, 2) }),
+  parameters: withOffers({ ...OFFERS, worktrees: [] }, undefined, { ...SPACE, worktrees: [], elsewhere: [], total: { bytes: 0, build: 0, keptBuild: 0, atLeast: false }, lastWords: "nothing to clean", gone: SPACE.gone.slice(0, 2) }),
 };

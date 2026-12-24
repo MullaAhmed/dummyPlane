@@ -14,7 +14,7 @@ import { removalStore } from "./removal";
 import { CHATS_UNREAD, reasonWords } from "./view";
 import WorktreesSection from "./WorktreesSection";
 
-const app = vi.hoisted(() => ({ offers: vi.fn(), remove: vi.fn(), rebuildable: vi.fn(), file: vi.fn(), setup: vi.fn(), branches: vi.fn(), success: vi.fn(), plans: vi.fn(), space: vi.fn(), sweep: vi.fn(), back: vi.fn(), info: vi.fn() }));
+const app = vi.hoisted(() => ({ offers: vi.fn(), remove: vi.fn(), rebuildable: vi.fn(), file: vi.fn(), setup: vi.fn(), branches: vi.fn(), success: vi.fn(), plans: vi.fn(), space: vi.fn(), sweep: vi.fn(), back: vi.fn(), info: vi.fn(), rules: vi.fn(), change: vi.fn() }));
 vi.mock("../ipc", () => ({
   worktreeOffers: app.offers,
   worktreeRemove: app.remove,
@@ -26,6 +26,8 @@ vi.mock("../ipc", () => ({
   worktreeSpace: app.space,
   worktreeSweep: app.sweep,
   worktreeBringBack: app.back,
+  worktreesCleanupRules: app.rules,
+  worktreesCleanupChange: app.change,
 }));
 vi.mock("sonner", () => ({ toast: { success: app.success, info: app.info } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,7 +55,7 @@ const list = (...worktrees: Offer[]): Offers => ({ main: "main", keptFolder: "C:
 const SPACE: Space = {
   worktrees: [],
   elsewhere: [],
-  total: { bytes: 0, build: 0, atLeast: false },
+  total: { bytes: 0, build: 0, keptBuild: 0, atLeast: false },
   free: 100 * GB,
   capacity: 400 * GB,
   lowDrive: 20 * GB,
@@ -99,7 +101,7 @@ beforeEach(() => {
   app.space.mockResolvedValue(SPACE);
   app.sweep.mockResolvedValue({ ran: "cleaned", why: null, firstLook: false, plans: [], gone: [], freed: 0, stopped: [] });
   localStorage.clear();
-  cleanupRulesStore.setState({ rules: DEFAULT_RULES });
+  cleanupRulesStore.setState({ rules: DEFAULT_RULES, unread: null });
   cleanupAvailableStore.setState({ available: true });
   worktreeSettingsStore.setState({ stored: emptySettings });
   removalStore.setState({ state: null, shown: false });
@@ -284,7 +286,7 @@ it("says a size as a person reads it", () => {
 
 describe("the cleanup on the page", () => {
   const now = () => Math.floor(Date.now() / 1000);
-  const sized = (name: string, bytes: number, build: number) => ({ name, path: `C:/api.worktrees/${name}`, branch: `feat/${name}`, size: { bytes, build, atLeast: false } });
+  const sized = (name: string, bytes: number, build: number) => ({ name, path: `C:/api.worktrees/${name}`, branch: `feat/${name}`, size: { bytes, build, keptBuild: 0, atLeast: false } });
 
   it("shows each worktree's size, the total, and what goes next and when", async () => {
     app.space.mockResolvedValue({ ...SPACE, worktrees: [sized("merged", 6 * GB, 5 * GB), sized("kept", 5 * GB, 4 * GB)], total: { bytes: 11 * GB, build: 9 * GB, atLeast: false } });
@@ -325,7 +327,7 @@ describe("the cleanup on the page", () => {
   });
 
   it("says when the cleanup is off, and Clean up now still runs", async () => {
-    cleanupRulesStore.setState({ rules: { ...DEFAULT_RULES, on: false } });
+    cleanupRulesStore.setState({ rules: { ...DEFAULT_RULES, on: false }, unread: null });
     await open(list(offer("merged")));
     expect(query("[data-last-run]")!.textContent).toBe("Off · Clean up now still works");
     expect(document.body.textContent).toContain("Nothing is removed by itself");
@@ -338,6 +340,33 @@ describe("the cleanup on the page", () => {
     app.plans.mockResolvedValue([plan("merged", { worktreeAt: now() - 60 }), plan("later", { worktreeAt: now() + 3600 })]);
     await open(list(offer("merged"), offer("later")));
     expect(button("Free 6.0 GB safely")).toBeDefined();
+  });
+
+  it("asks Rust for one field to change, and shows the rules as Rust saved them", async () => {
+    cleanupRulesStore.setState({ rules: { ...DEFAULT_RULES, on: false }, unread: null });
+    app.change.mockResolvedValue({ ...DEFAULT_RULES, on: false, worktreeDays: 7 });
+    const { changeCleanupRule } = await import("../cleanup/rules");
+    await changeCleanupRule({ field: "worktreeDays", value: 7 });
+    expect(app.change).toHaveBeenCalledExactlyOnceWith({ field: "worktreeDays", value: 7 });
+    expect(cleanupRulesStore.getState().rules).toEqual({ ...DEFAULT_RULES, on: false, worktreeDays: 7 });
+  });
+
+  it("when the rules could not be read, shows no switch, changes nothing, and a refused change saves no defaults", async () => {
+    cleanupRulesStore.setState({ rules: null, unread: "cannot be read" });
+    await open(list(offer("merged")));
+    expect(query("[data-rules-unread]")!.textContent).toContain("could not be read");
+    expect(query("[data-cleanup-on]")).toBeNull();
+    expect(button("Clean up now")).toBeUndefined();
+    expect(document.body.textContent).toContain("Nothing is removed by itself");
+    const { changeCleanupRule } = await import("../cleanup/rules");
+    await changeCleanupRule({ field: "on", value: true });
+    expect(app.change).not.toHaveBeenCalled();
+    // Known, then refused by Rust: read again, nothing kept from the page.
+    cleanupRulesStore.setState({ rules: DEFAULT_RULES, unread: null });
+    app.change.mockRejectedValue("the cleanup's settings cannot be read: nothing was changed");
+    app.rules.mockRejectedValue("the cleanup's settings cannot be read");
+    await changeCleanupRule({ field: "on", value: true });
+    expect(cleanupRulesStore.getState()).toEqual({ rules: null, unread: "the cleanup's settings cannot be read" });
   });
 
   it("when this build ships it off, says it is not available yet, with no switch and no button, the sizes and the warning kept", async () => {
@@ -361,7 +390,7 @@ describe("the cleanup on the page", () => {
     app.plans.mockResolvedValue([plan("merged", { holds: [{ kind: "looseCommits", count: 2 }] })]);
     await open(list(offer("merged")));
     expect(query("[data-links-note]")!.textContent).toContain("A link from anywhere else cannot be seen");
-    expect(row("merged").querySelector("[data-soon]")!.textContent).toBe("2 commits only its history holds: stays until you remove it by hand");
+    expect(row("merged").querySelector("[data-soon]")!.textContent).toBe("Stays: 2 commits left by an amend or a rebase are only in its history. Remove it by hand to keep them under a ref and let it go");
     expect(query("[data-gone=empty]")!.textContent).toContain("nothing was ever committed on it");
   });
 });

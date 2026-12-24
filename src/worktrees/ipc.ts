@@ -190,8 +190,10 @@ export interface Swept {
 
 export interface WorktreeSize {
   bytes: number;
-  /** Of it, what a build makes again. */
+  /** Of it, the build output the cleanup takes by itself: what "Free" and the row promise. */
   build: number;
+  /** Of it, build output that stays all the same: shown, never promised. */
+  keptBuild: number;
   atLeast: boolean;
 }
 
@@ -222,6 +224,15 @@ export const worktreeSweep = async (project: string, base: string, trigger: Clea
   call<Swept>("worktrees_sweep", { project, base: base || null, known: await knownNow(project), trigger });
 
 export const worktreePlans = async (project: string, base: string) => call<CleanupPlan[]>("worktrees_plans", { project, base: base || null, known: await knownNow(project) });
+
+/** One field of the rules to change: Rust makes it on the rules as they stand on disk. */
+export type RuleChange = { field: "on"; value: boolean } | { field: "worktreeDays"; value: number } | { field: "buildHours"; value: number | null };
+
+/** The rules as Rust reads them; an error when they cannot be read. */
+export const worktreesCleanupRules = () => call<CleanupRules>("worktrees_cleanup_rules");
+
+/** One change; refused when the saved rules cannot be read. Answers the rules as saved. */
+export const worktreesCleanupChange = (change: RuleChange) => call<CleanupRules>("worktrees_cleanup_change", { change });
 
 /** False while this build ships the cleanup off: no timer, no Clean up now, no button when the drive runs low. */
 export const worktreesCleanupAvailable = () => call<boolean>("worktrees_cleanup_available");

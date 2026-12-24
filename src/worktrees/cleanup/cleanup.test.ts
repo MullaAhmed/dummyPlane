@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CleanupPlan, Swept } from "../ipc";
 import { ago, inTime, span } from "./messages";
-import { DEFAULT_RULES, readRules } from "./rules";
+import { DEFAULT_RULES } from "./rules";
 import { firstLookWords } from "./runner";
 
 vi.mock("../ipc", () => ({}));
-vi.mock("@/ipc/db", () => ({ getSetting: vi.fn(), setSetting: vi.fn() }));
 
 const plan = (name: string, more: Partial<CleanupPlan> = {}): CleanupPlan => ({
   name,
@@ -23,11 +22,8 @@ const plan = (name: string, more: Partial<CleanupPlan> = {}): CleanupPlan => ({
 const swept = (plans: CleanupPlan[]): Swept => ({ ran: "looked", why: "the first day only looks", firstLook: true, plans, gone: [], freed: 0, stopped: [] });
 
 describe("the cleanup's rules", () => {
-  it("are on, 3 days and a day by default, and anything saved that is not a choice falls back to them", () => {
-    expect(readRules(null)).toEqual(DEFAULT_RULES);
+  it("are on, 3 days and a day by default", () => {
     expect(DEFAULT_RULES).toEqual({ on: true, worktreeDays: 3, buildHours: 24 });
-    expect(readRules({ on: false, worktreeDays: 7, buildHours: null })).toEqual({ on: false, worktreeDays: 7, buildHours: null });
-    expect(readRules({ on: "yes", worktreeDays: 0, buildHours: 5 } as never)).toEqual(DEFAULT_RULES);
   });
 });
 

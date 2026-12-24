@@ -55,7 +55,7 @@ function Tabs({ project, base, file }: { project: string; base: string; file: As
   const [tab, setTab] = useState<"list" | "fresh">("list");
   const worktrees = useWorktrees(project, base);
   const cleanup = useCleanup(project, base);
-  const on = useStore(cleanupRulesStore, (s) => s.rules.on);
+  const on = useStore(cleanupRulesStore, (s) => s.rules?.on === true);
   const last = useStore(removalStore, (s) => (s.state?.project === project ? s.state : null));
   const removing = last !== null && last.running > 0;
   return (
@@ -96,7 +96,7 @@ function Tabs({ project, base, file }: { project: string; base: string; file: As
 
 function List({ project, base, worktrees: { offers, reading, error, sizes, look }, last, cleanup }: { project: string; base: string; worktrees: WorktreesRead; last: RemovalState | null; cleanup: CleanupRead }) {
   const removing = last !== null && last.running > 0;
-  const cleanupOn = useStore(cleanupRulesStore, (s) => s.rules.on);
+  const cleanupOn = useStore(cleanupRulesStore, (s) => s.rules?.on === true);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState<Offer[] | null>(null);
   // A removal that ended changed the folders: what is drawn must be what is there.

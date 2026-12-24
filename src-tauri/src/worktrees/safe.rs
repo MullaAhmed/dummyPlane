@@ -352,18 +352,51 @@ pub(crate) fn precious(name: &str) -> bool {
 pub(crate) fn kept_within(worktree: &Path, rel: &str, built: Built) -> Option<Vec<String>> {
     let rel = rel.trim_end_matches('/');
     let folder = worktree.join(native(rel));
+    // pnpm's packages at the top of node_modules (and in its scope folders) are links into its own `.pnpm`.
+    let store = folder.join(".pnpm");
+    let pnpm = built == Built::Node && is_real_dir(&store);
+    let tools_link = |link: &Path| pnpm && into_store(link, &store);
     let mut kept = Vec::new();
     for entry in std::fs::read_dir(&folder).ok()? {
         let entry = entry.ok()?;
         let name = entry.file_name().to_string_lossy().into_owned();
         let kind = entry.file_type().ok()?;
-        if !tool_entry(&folder, built, &name) || precious(&name) || kind.is_symlink() {
+        if kind.is_symlink() {
+            if precious(&name) || !tools_link(&entry.path()) {
+                kept.push(format!("{rel}/{name}"));
+            }
+            continue;
+        }
+        if !tool_entry(&folder, built, &name) || precious(&name) {
             let end = if kind.is_dir() { "/" } else { "" };
             kept.push(format!("{rel}/{name}{end}"));
+            continue;
+        }
+        if pnpm && kind.is_dir() && name.starts_with('@') {
+            // A scope folder: each link in it is judged the same way.
+            for inner in std::fs::read_dir(entry.path()).ok()? {
+                let inner = inner.ok()?;
+                if inner.file_type().ok()?.is_symlink() && !tools_link(&inner.path()) {
+                    kept.push(format!(
+                        "{rel}/{name}/{}",
+                        inner.file_name().to_string_lossy()
+                    ));
+                }
+            }
         }
     }
     kept.sort();
     Some(kept)
+}
+
+/// Whether the link at `link` is pnpm's own: its target, read from the link itself (never followed), lies inside
+/// `store`, the same node_modules' `.pnpm`. A link that cannot be read, or leads anywhere else (a workspace package, a
+/// link made by hand), is not. Removing node_modules then deletes the link, never what it points at.
+fn into_store(link: &Path, store: &Path) -> bool {
+    super::links::link_target(link).is_some_and(|to| {
+        let to = to.to_string_lossy();
+        inside(&to, store) && !same_folder(&to, store)
+    })
 }
 
 /// The ignored folder `rel` as proven made by a tool, with what in it must be kept all the same; none when it is not.

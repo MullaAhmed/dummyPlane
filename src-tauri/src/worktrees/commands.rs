@@ -256,6 +256,33 @@ fn read_rules(db: &Db, data: &Path) -> Result<sweep::Rules, String> {
     }
 }
 
+/// The cleanup's rules as Rust reads them, for the page to show: an error when they cannot be read or hold a value the
+/// page does not offer, and the page then shows no switch position it does not know.
+#[tauri::command]
+pub async fn worktrees_cleanup_rules(app: AppHandle, db: State<'_, Db>) -> AppResult<sweep::Rules> {
+    let data = data_dir(&app)?;
+    read_rules(&db, &data)
+        .and_then(sweep::Rules::checked)
+        .map_err(AppError::InvalidInput)
+}
+
+/// One change of the rules (`sweep::change_rules`): made on the rules as they stand on disk, written whole once
+/// checked, refused when they cannot be read. Answers the rules as saved.
+#[tauri::command]
+pub async fn worktrees_cleanup_change(
+    app: AppHandle,
+    db: State<'_, Db>,
+    change: sweep::RuleChange,
+) -> AppResult<sweep::Rules> {
+    let data = data_dir(&app)?;
+    let rules =
+        sweep::change_rules(read_rules(&db, &data), change).map_err(AppError::InvalidInput)?;
+    let value =
+        serde_json::to_value(rules).map_err(|err| AppError::InvalidInput(err.to_string()))?;
+    db.with(|conn| db::settings::set(conn, RULES_KEY, &value))?;
+    Ok(rules)
+}
+
 /// Whether the cleanup can run in this build (`sweep::AVAILABLE`): the page asks before it starts its timer.
 #[tauri::command]
 pub fn worktrees_cleanup_available() -> bool {

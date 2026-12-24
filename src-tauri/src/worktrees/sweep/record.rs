@@ -71,13 +71,30 @@ pub struct Project {
     pub last_words: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// The version of the rules the state was written under. A state of another (an earlier test build of this cleanup,
+/// which knew no version) forgets its projects: each gets its first look again, which removes nothing.
+pub const STATE_VERSION: u32 = 2;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct State {
+    /// Missing in a state written before versions: 0.
+    #[serde(default)]
+    pub version: u32,
     #[serde(default)]
     pub projects: BTreeMap<String, Project>,
     /// The cleanup's settings were once read from the app's: missing later, they are lost, and the runs only look.
     #[serde(default)]
     pub rules_seen: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State {
+            version: STATE_VERSION,
+            projects: BTreeMap::new(),
+            rules_seen: false,
+        }
+    }
 }
 
 /// A project's key: its folder, one kind of slash, any case.
@@ -89,10 +106,15 @@ pub fn key(root: &Path) -> String {
 }
 
 pub fn read_state(data: &Path) -> State {
-    std::fs::read_to_string(data.join(STATE))
+    let mut state: State = std::fs::read_to_string(data.join(STATE))
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if state.version != STATE_VERSION {
+        state.projects.clear();
+        state.version = STATE_VERSION;
+    }
+    state
 }
 
 /// Written whole beside, then renamed in place: never half a file.

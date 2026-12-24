@@ -19,8 +19,11 @@ const KEPT_FOR: Duration = Duration::from_secs(3600);
 #[serde(rename_all = "camelCase")]
 pub struct Size {
     pub bytes: u64,
-    /// Of it, what a build makes again.
+    /// Of it, the build output the cleanup takes by itself (`auto_build`): what "Free" and the row promise.
     pub build: u64,
+    /// Of it, build output that stays all the same (another tool's, or with something to keep in it): shown, never
+    /// promised.
+    pub kept_build: u64,
     /// The walk was cut: at least that much.
     pub at_least: bool,
 }
@@ -67,16 +70,23 @@ pub fn size_of(root: &Path, path: &Path, fresh: bool) -> Size {
     let build_entries = unsaved(root, path)
         .map(|found| found.rebuildable)
         .unwrap_or_default();
-    let mut build = 0;
+    let (take, stay) = super::auto_build(path, &build_entries);
     let mut build_cut = false;
-    for entry in build_entries {
-        let (b, c) = size(&path.join(native(entry.trim_end_matches('/'))), until);
-        build += b;
-        build_cut |= c;
-    }
+    let mut sum = |entries: &[String]| {
+        let mut total = 0;
+        for entry in entries {
+            let (b, c) = size(&path.join(native(entry.trim_end_matches('/'))), until);
+            total += b;
+            build_cut |= c;
+        }
+        total
+    };
+    let build = sum(&take);
+    let kept_build = sum(&stay);
     let found = Size {
         bytes,
         build,
+        kept_build,
         at_least: cut || build_cut,
     };
     crate::sync::lock(&SIZES).insert(key(path), (Instant::now(), found));
@@ -154,11 +164,13 @@ pub fn space(project: &Path, fresh: bool) -> Result<Space, String> {
         Size {
             bytes: 0,
             build: 0,
+            kept_build: 0,
             at_least: false,
         },
         |sum, one| Size {
             bytes: sum.bytes + one.size.bytes,
             build: sum.build + one.size.build,
+            kept_build: sum.kept_build + one.size.kept_build,
             at_least: sum.at_least || one.size.at_least,
         },
     );

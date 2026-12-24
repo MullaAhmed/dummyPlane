@@ -87,6 +87,29 @@ pub enum Hold {
 /// button; the page says it is not available yet and shows the sizes and the warning alone.
 pub const AVAILABLE: bool = true;
 
+/// One change of the rules the page asks for: the one field, never the whole rules (which the page may not know).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum RuleChange {
+    On(bool),
+    WorktreeDays(u32),
+    BuildHours(Option<u32>),
+}
+
+/// The rules as they stand on disk (`stored`) with only `change` made to them. Refused when they cannot be read or
+/// hold a value the page does not offer: a change never writes defaults over them, nor turns an off cleanup on.
+pub fn change_rules(stored: Result<Rules, String>, change: RuleChange) -> Result<Rules, String> {
+    let mut rules = stored
+        .and_then(Rules::checked)
+        .map_err(|why| format!("{why}: nothing was changed"))?;
+    match change {
+        RuleChange::On(on) => rules.on = on,
+        RuleChange::WorktreeDays(days) => rules.worktree_days = days,
+        RuleChange::BuildHours(hours) => rules.build_hours = hours,
+    }
+    rules.checked()
+}
+
 /// The values the page offers: anything else read from the settings is not a rule, and the run only looks.
 const WORKTREE_DAYS: [u32; 4] = [1, 3, 7, 14];
 const BUILD_HOURS: [u32; 3] = [6, 24, 72];
@@ -184,7 +207,7 @@ fn keeps_build(reason: &Reason) -> bool {
 
 /// The build folders of the worktree at `path` the cleanup may take by itself: a cargo `target` or a `node_modules`
 /// proven so (`safe::rebuild_proof`), with nothing in it to keep. Any other, or one with something to keep, stays.
-fn auto_build(path: &Path, rebuildable: &[String]) -> (Vec<String>, Vec<String>) {
+pub(crate) fn auto_build(path: &Path, rebuildable: &[String]) -> (Vec<String>, Vec<String>) {
     let (mut take, mut stay) = (Vec::new(), Vec::new());
     for entry in rebuildable {
         match safe::rebuild_proof(path, entry) {
@@ -295,9 +318,21 @@ fn recover(root: &Path, dir: &Path, world: &World) -> Vec<Gone> {
     // A journal entry whose folder is gone from `.trash` and from git's list is done.
     let listed = listed_worktrees(root).unwrap_or_default();
     for (trashed, was) in &written {
-        let done = !trash.join(trashed).exists()
-            && !listed.iter().any(|l| same_folder(&l.path, Path::new(was)));
-        if done {
+        let in_trash = trash.join(trashed).exists();
+        let done = !in_trash && !listed.iter().any(|l| same_folder(&l.path, Path::new(was)));
+        // Killed before its rename: the worktree is listed and its folder in place. Not while a removal of this app
+        // holds it (between its journal and its rename).
+        let never_moved = !in_trash
+            && Path::new(was).is_dir()
+            && listed
+                .iter()
+                .any(|l| !l.prunable && same_folder(&l.path, Path::new(was)));
+        let _held = if never_moved {
+            claim(&[PathBuf::from(was)])
+        } else {
+            None
+        };
+        if done || _held.is_some() {
             let entry = journal.join(format!("{trashed}.path"));
             if fenced(dir, &entry).is_ok() {
                 let _ = std::fs::remove_file(entry);

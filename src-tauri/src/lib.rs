@@ -366,6 +366,8 @@ pub fn run() {
             worktrees::commands::worktrees_space,
             worktrees::commands::worktrees_bring_back,
             worktrees::commands::worktrees_cleanup_available,
+            worktrees::commands::worktrees_cleanup_rules,
+            worktrees::commands::worktrees_cleanup_change,
             worktrees::commands::worktrees_rebuildable,
             worktrees::commands::worktrees_branches,
             worktrees::commands::worktrees_project_file,

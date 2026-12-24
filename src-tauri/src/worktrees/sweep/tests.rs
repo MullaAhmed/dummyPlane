@@ -1013,5 +1013,198 @@ fn a_worktree_with_nothing_ever_committed_is_recorded_as_such() {
     assert!(of("worked"));
 }
 
+// ---- REVIEW-3.md. ----
+
+/// pnpm's node_modules in `at`: `.modules.yaml`, each package in `.pnpm`, a link to it at the top or in its scope.
+#[cfg(windows)]
+fn pnpm(at: &Path, packages: &[&str]) {
+    write_raw(at, "node_modules/.modules.yaml", "layoutVersion: 5\n");
+    for package in packages {
+        let flat = package.replace('/', "+");
+        let real = at.join(format!(
+            "node_modules/.pnpm/{flat}@1.0.0/node_modules/{package}"
+        ));
+        write_raw(&real, "package.json", "{}\n");
+        let link = at.join(format!("node_modules/{package}"));
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        junction(&link, &real);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_pnpm_node_modules_whose_links_lead_into_its_own_store_is_build_output() {
+    let repo = repo();
+    repo.known_since(10);
+    let merged = repo.worktree("pnpm-merged");
+    pnpm(&merged, &["left-pad", "@scope/util"]);
+    let rest = repo.worktree("pnpm-rest");
+    commit(&rest, "b.txt", "b\n", "unmerged");
+    pnpm(&rest, &["left-pad", "@scope/util"]);
+    let swept = repo.run(&read(), Trigger::Timer, &world(&repo, 4 * D));
+    assert!(!merged.exists(), "{swept:#?}");
+    assert!(rest.join("b.txt").is_file());
+    assert!(
+        std::fs::symlink_metadata(rest.join("node_modules")).is_err(),
+        "{swept:#?}"
+    );
+    assert!(!repo.folder().join(".kept").exists(), "{swept:#?}");
+}
+
+#[cfg(windows)]
+#[test]
+fn a_link_in_node_modules_that_leads_anywhere_but_its_store_keeps_it() {
+    let repo = repo();
+    repo.known_since(10);
+    // A workspace package elsewhere, at the top and in a scope; and a link by hand.
+    for (name, link) in [
+        ("workspace", "node_modules/mine"),
+        ("scoped", "node_modules/@scope/mine"),
+    ] {
+        let path = repo.worktree(name);
+        commit(&path, "b.txt", "b\n", "unmerged");
+        pnpm(&path, &["left-pad"]);
+        std::fs::create_dir_all(path.join(link).parent().unwrap()).unwrap();
+        junction(&path.join(link), &repo.outside);
+    }
+    let swept = repo.run(&read(), Trigger::Timer, &world(&repo, 4 * D));
+    for (name, link) in [
+        ("workspace", "node_modules/mine"),
+        ("scoped", "node_modules/@scope/mine"),
+    ] {
+        let path = repo.folder().join(name);
+        assert!(
+            path.join("node_modules/left-pad").exists(),
+            "{name}: {swept:#?}"
+        );
+        assert!(std::fs::symlink_metadata(path.join(link)).is_ok(), "{name}");
+        assert!(
+            plan(&swept, name)
+                .holds
+                .iter()
+                .any(|h| matches!(h, Hold::KeepsFiles { files, .. } if files.iter().any(|f| f.trim_end_matches('/') == link))),
+            "{name}: {swept:#?}"
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(repo.outside.join("precious.txt")).unwrap(),
+        "keep me\n"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn removed_by_hand_a_pnpm_worktree_leaves_no_links_in_the_kept_folder() {
+    let repo = repo();
+    let path = repo.worktree("pnpm-hand");
+    pnpm(&path, &["left-pad", "@scope/util"]);
+    write(&path, ".env", "SECRET=1\n");
+    let offers =
+        crate::worktrees::offer::offers(&repo.root, None, &read(), &Saved::default()).unwrap();
+    let chosen: Vec<_> = offers
+        .worktrees
+        .into_iter()
+        .filter(|o| o.name == "pnpm-hand")
+        .collect();
+    let done =
+        crate::worktrees::offer::remove(&repo.root, None, &read(), &Saved::default(), &chosen)
+            .unwrap();
+    assert_eq!(done.removed, ["pnpm-hand"], "{done:#?}");
+    let kept = repo.folder().join(".kept").join("pnpm-hand");
+    assert!(kept.join(".env").is_file(), "{done:#?}");
+    assert!(!kept.join("node_modules").exists(), "{done:#?}");
+}
+
+#[test]
+fn the_sizes_promise_only_the_build_output_the_run_takes() {
+    let repo = repo();
+    commit(
+        &repo.root,
+        ".gitignore",
+        "target/\nnode_modules/\n.env\nnotes/\n.venv/\n",
+        "venv",
+    );
+    let path = repo.worktree("sizes");
+    write(&path, "target/debug/app.exe", "0123456789");
+    write(&path, ".venv/pyvenv.cfg", "home = x\n");
+    write(&path, ".venv/Lib/site.py", "01234567890123456789");
+    let size = space::size_of(&repo.root, &path, true);
+    assert_eq!(
+        size.build,
+        ("0123456789".len() + CARGO_TAG.len()) as u64,
+        "{size:?}"
+    );
+    assert_eq!(
+        size.kept_build,
+        ("home = x\n".len() + 20) as u64,
+        "{size:?}"
+    );
+}
+
+#[test]
+fn a_change_of_the_rules_touches_one_field_of_what_is_saved_and_refuses_what_cannot_be_read() {
+    let off = Rules {
+        on: false,
+        worktree_days: 7,
+        build_hours: None,
+    };
+    assert_eq!(
+        change_rules(Ok(off), RuleChange::WorktreeDays(14)),
+        Ok(Rules {
+            worktree_days: 14,
+            ..off
+        })
+    );
+    assert!(change_rules(Err("cannot be read".into()), RuleChange::WorktreeDays(14)).is_err());
+    assert!(change_rules(Err("cannot be read".into()), RuleChange::On(false)).is_err());
+    let odd = Rules {
+        worktree_days: 0,
+        ..off
+    };
+    assert!(change_rules(Ok(odd), RuleChange::On(true)).is_err());
+    assert!(change_rules(Ok(off), RuleChange::BuildHours(Some(5))).is_err());
+    let change: RuleChange =
+        serde_json::from_str(r#"{"field":"buildHours","value":null}"#).unwrap();
+    assert_eq!(change, RuleChange::BuildHours(None));
+}
+
+#[test]
+fn a_state_an_older_build_wrote_gets_a_first_look_again() {
+    let repo = repo();
+    let path = repo.worktree("old-state");
+    let now = clock::secs(SystemTime::now());
+    std::fs::create_dir_all(&repo.data).unwrap();
+    let old = serde_json::json!({
+        "projects": { record::key(&repo.root): { "first_seen": now - 10 * D, "last_run": now - H, "last_words": "" } },
+        "rules_seen": false
+    });
+    std::fs::write(repo.data.join(record::STATE), old.to_string()).unwrap();
+    let swept = repo.run(&read(), Trigger::Timer, &world(&repo, 4 * D));
+    assert!(swept.first_look, "{swept:#?}");
+    assert_eq!(swept.ran, Ran::Looked);
+    assert!(path.exists());
+}
+
+#[test]
+fn a_journal_entry_of_a_removal_killed_before_its_rename_is_dropped_and_the_worktree_left() {
+    let repo = repo();
+    repo.known_since(10);
+    let path = repo.worktree("killed-before");
+    commit(&path, "b.txt", "b\n", "unmerged");
+    let journal = repo.folder().join(safe::JOURNAL_FOLDER);
+    std::fs::create_dir_all(&journal).unwrap();
+    std::fs::write(
+        journal.join("killed-before.path"),
+        path.to_string_lossy().as_bytes(),
+    )
+    .unwrap();
+    let swept = repo.run(&read(), Trigger::Timer, &world(&repo, H));
+    assert!(!journal.join("killed-before.path").exists(), "{swept:#?}");
+    kept(&repo, &path, "killed-before", &swept);
+}
+
 #[path = "review_tests.rs"]
 mod review_tests;
+
+#[path = "review3_tests.rs"]
+mod review3_tests;
