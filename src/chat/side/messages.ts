@@ -8,6 +8,8 @@ export const chatSideMessages = defineMessages({
   open: { notes: "Show the notes", steps: "Show the steps", board: "Show the board" },
   close: "Close the panel",
   resize: "Resize the panel",
+  /** On the button of an agent that waits for the person, when it says nothing of what it asks. */
+  goAnswer: "Go and answer",
   notes: {
     byAgent: (name: string) => (name ? `${name}'s note` : "The agent's note"),
     yours: "Your note",

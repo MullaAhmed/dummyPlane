@@ -15,6 +15,7 @@ import { isCanvas, useWorkspaces } from "@/store/workspaces";
 import { Busy } from "../Busy";
 import { ChatWorkspace } from "../ChatWorkspace";
 import { UnlessDamaged } from "../Damaged";
+import { useChatView } from "../chatViewStore";
 import { chatMessages } from "../messages";
 import { ChatDock } from "../terminal/ChatDock";
 import { useDock } from "../terminal/dock";
@@ -99,6 +100,7 @@ const PAGE_LEAST = 780;
 export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   const page = useStore(chatClientStore, (s) => s.page);
   const error = useStore(chatClientStore, (s) => s.error);
+  const asked = useChatView((s) => s.asked);
   const threadId = useNodes((s) => (nodeId === null ? undefined : terminalOf(s.nodes[nodeId])?.engine?.threadId));
   const folder = useNodes((s) => (nodeId === null ? undefined : terminalOf(s.nodes[nodeId])?.cwd));
   const name = useNodes((s) => (nodeId === null ? "" : (nodeNameOf(s.nodes[nodeId]) ?? "")));
@@ -134,7 +136,8 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   }, [src, page]);
   useEffect(() => {
     if (src && threadId && page && page !== "off") tellClient({ dp: "open", path: pathOfThread(page.environmentId, threadId) });
-  }, [src, threadId, page]);
+    // `asked`: the chat shown last, asked for again, while the page is on one of its own screens.
+  }, [src, threadId, page, asked]);
   // No client built: the own view, as if the switch were off.
   if (page === "off") return <ChatWorkspace nodeId={nodeId} />;
   return (

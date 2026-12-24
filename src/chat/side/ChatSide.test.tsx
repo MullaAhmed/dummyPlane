@@ -9,12 +9,17 @@ import { createNodeElement } from "@/canvas/nodeElement";
 import { editStoredScene, forgetScene, rememberScene } from "@/canvas/sceneCache";
 import type { KanbanPayload, TerminalPayload } from "@/nodes/types";
 import { AGENT_NOTE, withNoteLink } from "@/nodes/note/link";
+import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
+import { terminalStatusStore } from "@/store/terminalStatus";
+import { chatViewStore } from "../chatViewStore";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
+import { goToAgent } from "@/commands/goToRun";
 import { ChatSide } from "./ChatSide";
 import { SideBar } from "./SideBar";
 import { sideStore, useSide } from "./sideStore";
 
+vi.mock("@/commands/goToRun", () => ({ goToAgent: vi.fn() }));
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" }, newElementWith: (e: object, f: object) => ({ ...e, ...f }) }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -51,6 +56,8 @@ beforeEach(async () => {
   room = 1200;
   sideStore.setState({ open: false, tab: "notes" });
   nodesStore.setState({ nodes: {} });
+  agentActivityStore.setState({ activities: {} });
+  terminalStatusStore.setState({ statuses: {} });
   workspacesStore.setState({ activeId: "w2", workspaces: [{ id: "w1", kind: "canvas", name: "One" } as unknown as Workspace] });
   await add("quill", "terminal", { title: "", name: "Quill", agent: "claude", cwd: "C:/api", shell: "default", command: "", engine: { threadId: "t", model: "m" } } as TerminalPayload);
   await add("mine", "note", { text: "Ask about the login" });
@@ -161,6 +168,48 @@ it("says over T3's page who the agent is, where it stands and what it reported",
   expect(bar()!.textContent).toContain("Quill");
   expect(bar()!.textContent).toContain("Ready· reported: blocked");
   expect(bar()!.querySelector('[aria-label="Show on canvas"]')).not.toBeNull();
+});
+
+const waits = (id: string, since: number, message?: string) =>
+  act(async () => {
+    terminalStatusStore.setState((s) => ({ statuses: { ...s.statuses, [id]: { state: "running" } } }) as never);
+    agentActivityStore.getState().apply({ nodeId: id, activity: "waiting", since, message });
+  });
+const waiting = () => document.querySelector<HTMLElement>("[data-side-waiting]");
+const agentCard = (id: string, name: string, chat: boolean) =>
+  add(id, "terminal", { title: "", name, agent: "claude", cwd: "C:/api", shell: "default", command: "", ...(chat ? { engine: { threadId: id, model: "m" } } : {}) });
+
+it("says that another agent waits, never the one on screen, and goes round all of them, a press each", async () => {
+  await agentCard("robin", "Robin", true);
+  await agentCard("cyborg", "Cyborg", true);
+  await draw();
+  await waits("quill", 1);
+  expect(waiting()).toBeNull();
+  await waits("robin", 2, "Which codes?");
+  await waits("cyborg", 3);
+  expect(waiting()!.textContent).toBe("Robin is waiting for you+ 1 more");
+  await act(async () => waiting()!.click());
+  expect(chatViewStore.getState()).toMatchObject({ open: true, nodeId: "robin" });
+  await draw("robin");
+  expect(waiting()!.textContent).toBe("Cyborg is waiting for you+ 1 more");
+  await draw("cyborg");
+  expect(waiting()!.textContent).toBe("Quill is waiting for you+ 1 more");
+});
+
+it("goes to the card of an agent that waits in a terminal, out of the view", async () => {
+  await agentCard("robin", "Robin", false);
+  await draw();
+  await waits("robin", 1);
+  chatViewStore.setState({ open: true });
+  await act(async () => waiting()!.click());
+  expect(chatViewStore.getState().open).toBe(false);
+  expect(goToAgent).toHaveBeenCalledWith(expect.objectContaining({ id: "robin", workspaceId: "w1" }));
+});
+
+it("says who waits on a page of no chat too, with nothing else on the bar", async () => {
+  await draw(null);
+  await waits("quill", 1);
+  expect(document.querySelector("[data-chat-side-bar]")!.textContent).toBe("Quill is waiting for you");
 });
 
 it("has nothing around a page of no chat", async () => {

@@ -1,17 +1,20 @@
 import type { ReactNode } from "react";
 import { useStore } from "zustand";
 import { KanbanSquare, SquareDashedMousePointer, StickyNote, type LucideIcon } from "lucide-react";
+import { nextWaiting, useWaitingAgents } from "@/agents/waitingAgents";
 import { stateWords } from "@/agents/messages";
 import { useMessages } from "@/i18n";
+import { cutWhole } from "@/lib/cut";
 import { cn } from "@/lib/utils";
 import type { Step } from "@/nodes/steps";
 import { RamChip } from "@/nodes/terminal/RamChip";
 import { StatusDot } from "@/nodes/terminal/StatusDot";
 import { Hint, IconButton } from "@/shell/buttons";
+import { shellMessages } from "@/shell/messages";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
 import { StepMark } from "../ChatFeed";
-import { showOnCanvas } from "../chatViewStore";
+import { answerAgent, showOnCanvas } from "../chatViewStore";
 import { chatMessages } from "../messages";
 import { boardsAround, notesAround, stepsAround, useAround } from "./around";
 import { chatSideMessages } from "./messages";
@@ -30,7 +33,9 @@ export function SideBar({ nodeId, side, agent = false }: { nodeId: string | null
   const steps = useAround(stepsAround, nodeId);
   const notes = useAround(notesAround, nodeId);
   const boards = useAround(boardsAround, nodeId);
-  if (nodeId === null) return null;
+  // A page of no agent's has nothing around it: the bar stands there only while someone waits.
+  const someoneWaits = useWaitingAgents().length > 0;
+  if (nodeId === null && !someoneWaits) return <div aria-live="polite" />;
   const opener = (tab: SideTab, Icon: LucideIcon, count: number): ReactNode => (
     <Hint label={side.tab === tab ? t.close : t.open[tab]} side="bottom">
       <button type="button" data-side-button={tab} aria-expanded={side.tab === tab} onClick={() => side.toggle(tab)} className={cn(BUTTON, "shrink-0", side.tab === tab && "bg-dp-accent-soft text-dp-text")}>
@@ -42,13 +47,45 @@ export function SideBar({ nodeId, side, agent = false }: { nodeId: string | null
   );
   return (
     <div data-chat-side-bar="" className="flex h-9 shrink-0 items-center gap-1 border-b border-dp-line bg-(--dp-sticky-ground,var(--dp-surface)) px-2">
-      {agent && <Agent nodeId={nodeId} />}
+      {agent && nodeId !== null && <Agent nodeId={nodeId} />}
       {steps.length > 0 && <StepLine steps={steps} open={side.tab === "steps"} onPress={() => side.toggle("steps")} />}
-      <span className="ml-auto flex shrink-0 items-center gap-1">
-        {opener("notes", StickyNote, notes.length)}
-        {opener("board", KanbanSquare, boards.length > 1 ? boards.length : 0)}
-      </span>
+      <WaitingFor nodeId={nodeId} />
+      {nodeId !== null && (
+        <span className="flex shrink-0 items-center gap-1">
+          {opener("notes", StickyNote, notes.length)}
+          {opener("board", KanbanSquare, boards.length > 1 ? boards.length : 0)}
+        </span>
+      )}
     </div>
+  );
+}
+
+/** What an agent asks, on its button's hint: it wrote the text, of any length. */
+const MOST_ASKED = 160;
+
+/**
+ * Another agent that waits for the person, whose card is under the view: a press goes to it, then the next one shows,
+ * round all of them. The canvas's own notice (`@/shell/WaitingNotice`) is away meanwhile. The live region stays
+ * mounted: one that appears with its text is not announced.
+ */
+function WaitingFor({ nodeId }: { nodeId: string | null }) {
+  const t = useMessages(shellMessages).waitingNotice;
+  const { goAnswer } = useMessages(chatSideMessages);
+  const waiting = useWaitingAgents();
+  const others = waiting.filter((agent) => agent.id !== nodeId).length;
+  const next = others > 0 ? nextWaiting(waiting, nodeId) : undefined;
+  return (
+    <span aria-live="polite" className="ml-auto flex min-w-28 shrink items-center justify-end">
+      {next && (
+        <Hint label={next.message ? cutWhole(next.message, MOST_ASKED) : goAnswer} side="bottom">
+          <button type="button" data-side-waiting={next.id} onClick={() => answerAgent(next)} className={cn(BUTTON, "bg-dp-wait/15 text-dp-text")}>
+            <StatusDot state="waiting" />
+            <span className="min-w-0 truncate font-medium">{next.decision ? t.decision[next.decision](next.name) : t.question(next.name)}</span>
+            {others > 1 && <span className="shrink-0 tabular-nums">{t.others(others - 1)}</span>}
+          </button>
+        </Hint>
+      )}
+    </span>
   );
 }
 
