@@ -5,6 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import type { Offer, Offers, Rebuildable } from "../ipc";
 import { Holds } from "./Holds";
+import { WarmButton } from "./WarmButton";
 import { diskSize, worktreesMessages as t } from "./messages";
 import { ignoredOf, keptFor, mayGo, mayGoFor, type WorktreesView } from "./view";
 
@@ -19,10 +20,12 @@ interface Props {
   used?: string;
   /** What the cleanup does with it next, and when ("Build output goes in 5 h"). */
   soon?: string;
+  /** The project's folder: its "Copy build files" button, opened. */
+  project?: string;
 }
 
 /** A worktree: its name and branch, why it may go or every reason it is kept, and, opened, what git does not have of it. */
-export function WorktreeRow({ offer, offers, view, size, pick, used, soon }: Props) {
+export function WorktreeRow({ offer, offers, view, size, pick, used, soon, project }: Props) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const { name, branch } = offer;
@@ -74,6 +77,7 @@ export function WorktreeRow({ offer, offers, view, size, pick, used, soon }: Pro
             <h6 className="font-medium text-dp-text">{t.folder}</h6>
             <p className="font-mono break-all text-dp-text-2 select-text">{offer.path}</p>
           </div>
+          {project && <WarmButton project={project} path={offer.path} />}
           {unsaved?.kind === "unsaved" && (
             <div className="flex flex-col text-xs leading-5">
               <h6 className="font-medium text-dp-text">{t.unsavedFiles}</h6>
