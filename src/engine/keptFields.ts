@@ -17,7 +17,7 @@ export type FieldStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const KEY = "chat.fields";
 
 /** A file as it is kept: up in the engine already, or only its name when it was not. */
-type KeptFile = SentFile | { name: string };
+type KeptFile = SentFile | { name: string; image?: boolean };
 
 interface Kept {
   text?: string;
@@ -28,9 +28,9 @@ interface Kept {
 
 type ChatsState = ReturnType<typeof chatStore.getState>;
 
-function keptFile({ name, state }: Attachment): KeptFile {
+function keptFile({ name, image, state }: Attachment): KeptFile {
   const sent = state.status === "ready" ? fileSent(state.uploadedId) : undefined;
-  return state.status === "ready" && sent ? { ...sent, id: state.uploadedId } : { name };
+  return state.status === "ready" && sent ? { ...sent, id: state.uploadedId } : { name, ...(image ? { image } : {}) };
 }
 
 /** The person was told that what they type is not kept, and it has not been since. */
@@ -77,8 +77,16 @@ function restore(storage: FieldStorage): string[] {
     const sent = (kept.sent ?? []).map((message): SentMessage => (message.state === "sending" ? { ...message, state: "cut" } : message));
     now.setSending(nodeId, { field: { text: kept.text ?? "", ...(kept.returned ? { returned: kept.returned } : {}) }, sent });
     giveBackFiles(nodeId, (kept.files ?? []).filter((file): file is SentFile => "id" in file));
-    const lost = (kept.files ?? []).filter((file) => !("id" in file)).map((file): Attachment => ({ id: crypto.randomUUID(), name: file.name, state: { status: "failed", reason: messages(engineMessages).files.notKept } }));
-    if (lost.length > 0) chatStore.getState().setFiles(nodeId, [...(chatStore.getState().files[nodeId] ?? []), ...lost]);
+    if ((kept.files ?? []).some((file) => !("id" in file))) {
+      // Each at its own place among them: a picture's number in the words is its place.
+      const back = new Map((chatStore.getState().files[nodeId] ?? []).map((file) => [file.id, file]));
+      const reason = messages(engineMessages).files.notKept;
+      const files = (kept.files ?? []).flatMap((file): Attachment[] => {
+        if ("id" in file) return back.has(file.id) ? [back.get(file.id)!] : [];
+        return [{ id: crypto.randomUUID(), name: file.name, ...(file.image ? { image: true } : {}), state: { status: "failed", reason } }];
+      });
+      chatStore.getState().setFiles(nodeId, files);
+    }
     for (const message of sent) {
       waiting.add(message.messageId);
       if (message.state === "failed") drawUnsent(nodeId, message);

@@ -57,7 +57,7 @@ export const WorkRow = memo(function WorkRow({ row, failed, openStep }: { row: W
             </span>
           )}
           {row.ms !== null && (
-            <span className="ml-auto shrink-0 text-dp-text-3">
+            <span className="ml-auto shrink-0">
               <Figures text={formatDuration(row.ms)} />
             </span>
           )}

@@ -3,6 +3,7 @@ import { attach, readyToSend, removeAttachment, retryUpload, uploadDone, uploadF
 import { chatStore } from "./chatStore";
 import { messageOf } from "./connection";
 import { engineLink } from "./link";
+import { withoutImage } from "./imageRefs";
 import { engineMessages } from "./messages";
 import type { SentFile } from "./sentMessages";
 import { uploadBytes } from "./upload";
@@ -22,6 +23,8 @@ const held = new Map<string, Held>();
 
 /** The pictures an agent can look at; any other goes as a file. */
 const PICTURES = new Set(["image/gif", "image/jpeg", "image/png", "image/webp"]);
+/** Whether an agent can look at this file: it is a picture of the message, with a number in its words. */
+export const isPicture = (file: File) => PICTURES.has(file.type);
 const MB = 1024 * 1024;
 const LIMIT = { image: 10 * MB, file: 50 * MB };
 
@@ -38,9 +41,9 @@ function refused(file: File, type: SentFile["type"]): string | null {
 /** Attaches a file to the message being written in the chat, and sends it up. Returns the id it is known by. */
 export function attachFile(nodeId: string, file: File): string {
   const id = crypto.randomUUID();
-  const type = PICTURES.has(file.type) ? "image" : "file";
+  const type = isPicture(file) ? "image" : "file";
   held.set(id, { file, sent: { type, name: file.name.slice(0, 255) || "file", mimeType: file.type || "application/octet-stream", sizeBytes: file.size }, transfer: new AbortController() });
-  change(nodeId, (list) => attach(list, { id, name: file.name }));
+  change(nodeId, (list) => attach(list, { id, name: file.name, image: type === "image" }));
   const why = refused(file, type);
   if (why) change(nodeId, (list) => uploadFailed(list, id, why));
   else void transfer(nodeId, id);
@@ -79,9 +82,20 @@ export function retryFile(nodeId: string, id: string) {
   void transfer(nodeId, id);
 }
 
+/** The pictures of `ids` leave the message being written: so do their references in its words, and the others count on. */
+function dropRefs(nodeId: string, ids: ReadonlySet<string>) {
+  const { files, drafts, setDraft } = chatStore.getState();
+  const pictures = (files[nodeId] ?? []).filter((file) => file.image);
+  const before = drafts[nodeId] ?? "";
+  // The last first: a number still means the picture it did.
+  const after = pictures.reduceRight((text, file, i) => (ids.has(file.id) ? withoutImage(text, i + 1, pictures.length) : text), before);
+  if (after !== before) setDraft(nodeId, after);
+}
+
 /** Takes a file off the message being written: its transfer stops, and the engine drops what it has of it. */
 export function removeFile(nodeId: string, id: string) {
   const file = (chatStore.getState().files[nodeId] ?? []).find((one) => one.id === id);
+  dropRefs(nodeId, new Set([id]));
   change(nodeId, (list) => removeAttachment(list, id));
   held.get(id)?.transfer.abort();
   held.delete(id);
@@ -104,7 +118,7 @@ export function filesToSend(nodeId: string): SentFile[] | null {
 /** The files of a message that came back to the field, before those attached since. */
 export function giveBackFiles(nodeId: string, files: readonly SentFile[]) {
   for (const { id, ...sent } of files) if (!held.has(id)) held.set(id, { file: null, sent, transfer: new AbortController() });
-  const back = files.map((file): Attachment => ({ id: file.id, name: file.name, state: { status: "ready", uploadedId: file.id } }));
+  const back = files.map((file): Attachment => ({ id: file.id, name: file.name, ...(file.type === "image" ? { image: true } : {}), state: { status: "ready", uploadedId: file.id } }));
   const known = new Set(files.map((file) => file.id));
   change(nodeId, (list) => [...back, ...list.filter((file) => !known.has(file.id))]);
 }
@@ -112,6 +126,7 @@ export function giveBackFiles(nodeId: string, files: readonly SentFile[]) {
 /** Those files went after all, with a message the engine turned out to have: they leave the field, and stay in the engine. */
 export function forgetFiles(nodeId: string, files: readonly SentFile[]) {
   const gone = new Set(files.map((file) => file.id));
+  dropRefs(nodeId, new Set((chatStore.getState().files[nodeId] ?? []).flatMap((file) => (file.state.status === "ready" && gone.has(file.state.uploadedId) ? [file.id] : []))));
   change(nodeId, (list) => list.filter((file) => file.state.status !== "ready" || !gone.has(file.state.uploadedId)));
 }
 

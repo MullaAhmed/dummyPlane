@@ -157,6 +157,8 @@ export interface QueuedMessage {
   text: string;
   /** As `ChatMessage.by`. */
   by?: "agent";
+  /** What it goes with. */
+  files?: readonly SentFile[];
   /** The queue does not move: the run before was stopped, and waits to be resumed. */
   held: boolean;
 }
@@ -643,7 +645,7 @@ const queuedRuns = (state: ChatState) =>
 export function queuedMessages(state: ChatState): QueuedMessage[] {
   return queuedRuns(state).flatMap((run) => {
     const message = state.unbegun.find((one) => one.run === run.ordinal);
-    return message ? [{ runId: run.id, messageId: message.id, text: message.text, ...(message.by ? { by: message.by } : {}), held: run.held === true }] : [];
+    return message ? [{ runId: run.id, messageId: message.id, text: message.text, ...(message.by ? { by: message.by } : {}), ...(message.files ? { files: message.files } : {}), held: run.held === true }] : [];
   });
 }
 

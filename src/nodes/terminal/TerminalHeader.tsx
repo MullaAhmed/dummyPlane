@@ -387,7 +387,8 @@ export function TerminalHeader(props: {
         <div className={cn(WIDE_ONLY, "items-center gap-1")}>
           {presetApplies(payload) && <PresetChip nodeId={nodeId} payload={payload} />}
           {payload.agent === "claude" && !chat && <AccountChip accountId={payload.accountId} />}
-          {chat ? <ChatModel model={chat.model} /> : payload.model && (decider ? <FixedModel model={payload.model} /> : <ModelChip nodeId={nodeId} model={payload.model} />)}
+          {/* A chat's field says its model, and changes it: said here only while the card is folded and shows no field. */}
+          {chat ? payload.minimized && <ChatModel model={chat.model} /> : payload.model && (decider ? <FixedModel model={payload.model} /> : <ModelChip nodeId={nodeId} model={payload.model} />)}
         </div>
         {payload.agent === "claude" && !chat && <RemoteButton nodeId={nodeId} wanted={payload.remoteControl === true} running={running} />}
         {hasTwoViews(payload) && <AgentViewSwitch nodeId={nodeId} payload={payload} />}

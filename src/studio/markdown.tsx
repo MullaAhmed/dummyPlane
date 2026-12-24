@@ -251,16 +251,19 @@ export function renderMarkdown(source: string, options: MarkdownOptions = {}): R
       i += 2;
       while (i < lines.length && lines[i].includes("|") && lines[i].trim()) rows.push(splitRow(lines[i++]));
       blocks.push(
-        <table key={key} className="border-collapse text-sm">
-          <thead>
-            <tr>{head.map((c, n) => <th key={n} className="border border-dp-line px-2 py-1 text-left">{renderInline(c, options)}</th>)}</tr>
-          </thead>
-          <tbody>
-            {rows.map((row, r) => (
-              <tr key={r}>{row.map((c, n) => <td key={n} className="border border-dp-line px-2 py-1">{renderInline(c, options)}</td>)}</tr>
-            ))}
-          </tbody>
-        </table>,
+        <div key={key} className="overflow-x-auto">
+          {/* Its text is the size of the words around it, whatever that is; wider than its place, it scrolls. */}
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>{head.map((c, n) => <th key={n} className="border border-dp-line px-2 py-1 text-left">{renderInline(c, options)}</th>)}</tr>
+            </thead>
+            <tbody>
+              {rows.map((row, r) => (
+                <tr key={r}>{row.map((c, n) => <td key={n} className="border border-dp-line px-2 py-1">{renderInline(c, options)}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
       );
     } else {
       const para: string[] = [line];

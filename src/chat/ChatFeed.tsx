@@ -14,12 +14,12 @@ import type { StepState } from "@/nodes/steps";
 import { Markdown } from "@/openui/plainParts";
 import { HintedButton } from "@/shell/buttons";
 import type { Block } from "./blocks";
-import { SentFiles } from "./FileChips";
+import { picturesOf, SentFiles } from "./FileChips";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown, LiveWords } from "./shown";
 import { underTurns } from "./TurnRow";
 import { ChatMarks, NoticeRow, SenderRow, timeOf } from "./SenderRow";
-import { SentImages } from "./SentImages";
+import { RefText } from "./RefText";
 import { WorkRow } from "./WorkRow";
 
 type Of<K extends FeedRow["kind"]> = Extract<FeedRow, { kind: K }>;
@@ -47,8 +47,8 @@ const BLOCK_BOX = "-mx-3 -my-1.5 flex min-w-0 flex-col gap-3 px-3 py-1.5 [contai
 function heightOf(row: FeedRow): number {
   switch (row.kind) {
     case "message":
-      if (row.entry.by === "agent") return 30 + 20 * Math.min(Math.ceil(row.entry.text.length / 72), 7);
-      return row.entry.role === "user" ? 18 + 20 * Math.ceil(row.entry.text.length / 61) : 18 + Math.round(row.entry.text.length * 0.29);
+      if (row.entry.by === "agent") return 42 + 20 * Math.min(Math.ceil(row.entry.text.length / 72), 7);
+      return row.entry.role === "user" ? 30 + 20 * Math.ceil(row.entry.text.length / 61) : 18 + Math.round(row.entry.text.length * 0.29);
     case "work":
       return row.live && row.steps.length > 0 ? 56 : 28;
     case "agents":
@@ -71,9 +71,9 @@ const sizeOf = (rows: readonly FeedRow[]) => rows.reduce((sum, row) => sum + hei
  * reads beside that object (a request's end, the steps that failed) is handed to it as plain words.
  */
 export const ChatFeed = memo(function ChatFeed(
-  props: { blocks: readonly Block[]; undrawn: number } & Pick<ChatShown, "words" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack" | "openTurn">,
+  props: { blocks: readonly Block[]; undrawn: number; asked?: string } & Pick<ChatShown, "words" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack" | "openTurn">,
 ) {
-  const { blocks, undrawn, words = NO_WORDS, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack, turnLines, openTurn } = props;
+  const { blocks, undrawn, asked, words = NO_WORDS, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack, turnLines, openTurn } = props;
   // The chat's agents in the order they first spoke: each its own mark (`agentMarks`).
   const marks = useMemo(
     () =>
@@ -96,7 +96,7 @@ export const ChatFeed = memo(function ChatFeed(
         {blocks.slice(undrawn).map((block) => (
           <div key={block.id} data-feed-block="" className={BLOCK_BOX}>
             {block.rows.map((row) => {
-              if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} />;
+              if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} pinned={row.entry.requestId === asked} />;
               if (row.kind === "work") return <WorkRow key={row.id} row={row} failed={failedIn(row.steps, stepFailed)} openStep={openStep} />;
               if (row.kind === "message" && row.entry.unsent) return <UnsentRow key={row.id} row={row} sendAgain={sendAgain} discard={discard} />;
               return <StillRow key={row.id} row={row} goBack={row.kind === "message" && canGoBack(row.id) ? goBack : undefined} />;
@@ -150,6 +150,15 @@ function VisitRow({ text }: { text: string }) {
   );
 }
 
+/**
+ * A message opens a turn: more room above it than between what the turn holds, so a question stands with its answer and
+ * not with the answer before. None above the conversation's first.
+ */
+const TURN = "mt-3 [[data-feed-block]:first-child>&:first-child]:mt-0";
+
+/** An answer's blocks a little apart, and a heading nearer to what it heads than to what comes before it. */
+const REPLY = "[&>div]:gap-2.5 [&_:is(h1,h2,h3,h4):not(:first-child)]:mt-2";
+
 /** What the person wrote, to the right, in a filled bubble, as T3 draws it; what the agent says is the page itself. */
 const MINE = "ml-auto w-fit max-w-[80%] min-w-0 rounded-2xl bg-dp-accent-soft px-3 py-2 text-(length:--text-ui) leading-5 break-words whitespace-pre-wrap select-text";
 
@@ -158,7 +167,7 @@ function ReplyRow({ entry }: { entry: Of<"message">["entry"] }) {
   const words = useContext(Words);
   const live = useMemo(() => (entry.streaming ? { subscribe: words.subscribe, text: () => words.of(entry.id) ?? entry.text } : { subscribe: NO_WORDS.subscribe, text: () => entry.text }), [words, entry]);
   const text = useSyncExternalStore(live.subscribe, live.text);
-  return <Markdown text={text} reading className="leading-5 text-dp-text select-text" />;
+  return <Markdown text={text} reading className={cn("leading-5 text-dp-text select-text", REPLY)} />;
 }
 
 function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions["goBack"] }) {
@@ -167,19 +176,20 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
   const [asking, setAsking] = useState(false);
   const { stopped, you } = useMessages(chatMessages).sender;
   const time = timeOf(row.entry.createdAt);
-  const pictures = files?.filter((file) => file.type === "image") ?? [];
-  const others = files?.filter((file) => file.type !== "image") ?? [];
   const { sender, note, text } = useMemo(() => whoSent(row.entry), [row.entry]);
   const said = sender ? (
     <SenderRow sender={sender} at={row.entry.createdAt} />
   ) : (
     <div data-chat-user="" className="flex min-w-0 flex-1 flex-col items-end gap-1">
       {/* What was sent with the words stands above them, as in the field it was written in: pictures as themselves. */}
-      <SentImages files={pictures} />
-      {others.length > 0 && <SentFiles files={others} className="justify-end" />}
-      {text && <div className={cn(MINE, files && "rounded-tr-md", pending ? "text-dp-text-2" : "text-dp-text")}>{text}</div>}
+      <SentFiles files={files} />
+      {text && (
+        <div className={cn(MINE, files && "rounded-tr-md", pending ? "text-dp-text-2" : "text-dp-text")}>
+          <RefText text={text} pictures={picturesOf(files)} />
+        </div>
+      )}
       {time && (
-        <span className="pe-1 text-xs text-dp-text-3 tabular-nums">
+        <span className="pe-1 text-xs text-dp-text-2 tabular-nums">
           {you} · {time}
         </span>
       )}
@@ -194,9 +204,9 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
   ) : (
     said
   );
-  if (!goBack) return mine;
+  if (!goBack) return <div className={cn(TURN, "flex min-w-0")}>{mine}</div>;
   return (
-    <div className="group/mine flex min-w-0 flex-col gap-1.5">
+    <div className={cn(TURN, "group/mine flex min-w-0 flex-col gap-1.5")}>
       <div className="flex min-w-0 items-start gap-1">
         {sender && mine}
         {/* In sight under the pointer and on the keyboard: a button beside every message would be louder than the words. */}
@@ -253,10 +263,14 @@ function GoBack({ go, close }: { go: () => Promise<boolean>; close: () => void }
 function UnsentRow({ row, sendAgain, discard }: { row: Of<"message"> } & Pick<ChatActions, "sendAgain" | "discard">) {
   const t = useMessages(chatMessages).unsent;
   return (
-    <div data-chat-unsent="" className="flex min-w-0 flex-col">
-      <div data-chat-user="" className={cn(MINE, "border border-dp-danger text-dp-text")}>
-        {row.entry.files && <SentFiles files={row.entry.files} className={row.entry.text ? "mb-2" : undefined} />}
-        {row.entry.text}
+    <div data-chat-unsent="" className={cn(TURN, "flex min-w-0 flex-col")}>
+      <div data-chat-user="" className="flex min-w-0 flex-col items-end gap-1">
+        <SentFiles files={row.entry.files} />
+        {row.entry.text && (
+          <div className={cn(MINE, "border border-dp-danger text-dp-text")}>
+            <RefText text={row.entry.text} pictures={picturesOf(row.entry.files)} />
+          </div>
+        )}
       </div>
       <div className="mt-1 ml-auto flex items-center gap-1 text-xs">
         <span className="px-1 text-dp-danger">{t.label}</span>
@@ -326,13 +340,14 @@ export function StepMark({ state }: { state: StepState }) {
   );
 }
 
-/** What the agent asked, where it asked, and how it ended; while it waits, its card stands over the message field. */
-const RequestRow = memo(function RequestRow({ row, outcome }: { row: Of<"request">; outcome: ReturnType<ChatShown["outcomeOf"]> }) {
+/** What the agent asked, where it asked, and how it ended; while it waits, its card stands over the message field, and this line is for
+ * screen readers alone (`pinned`): the list says what is new, and in sight it would be the card's words twice. */
+const RequestRow = memo(function RequestRow({ row, outcome, pinned }: { row: Of<"request">; outcome: ReturnType<ChatShown["outcomeOf"]>; pinned: boolean }) {
   const t = useMessages(chatMessages).request;
   const { requestKind, prompt } = row.entry;
   const what = requestKind === "command" ? t.command : requestKind === "file-change" ? t.fileChange : t.other;
   return (
-    <div data-chat-request={outcome} title={prompt} className="flex min-h-7 min-w-0 items-center gap-2 text-xs text-dp-text-2">
+    <div data-chat-request={outcome} title={prompt} className={pinned ? "sr-only" : "flex min-h-7 min-w-0 items-center gap-2 text-xs text-dp-text-2"}>
       <ShieldQuestion aria-hidden className="size-3.5 shrink-0 text-dp-text-3" />
       <span className="shrink-0">{what}</span>
       {prompt && <code className="min-w-0 truncate font-mono text-dp-text">{prompt.split(/\r?\n/, 1)[0]}</code>}
