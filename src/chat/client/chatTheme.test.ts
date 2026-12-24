@@ -68,8 +68,12 @@ describe("the colours of T3's client", () => {
         const block = { ...cssBlock(tokens, ":root"), ...cssBlock(tokens, selector) };
         const glass = look ? paletteLook(palette as keyof typeof PALETTES, DEFAULT_GLASS_FROST, look.opacity, true).vars : {};
         // The root as the app sets it: its palette's tokens, and the glass's own variables beside them.
-        const token = (name: string) => (glass as Record<string, string>)[name] ?? block[name] ?? "";
-        const colours = clientColours(token, palette === "calm" ? "light" : "dark");
+        const token = (name: string): string => {
+          const value = (glass as Record<string, string>)[name] ?? block[name] ?? "";
+          const other = /^var\((--[\w-]+)\)$/.exec(value.trim());
+          return other ? token(other[1]!) : value;
+        };
+        const colours = clientColours(token);
         // T3's sidebar and header stand on our panes' ground in light; dark keeps its surface.
         for (const role of ["sidebar", "toolbar", "chrome"]) expect(colours[`--app-theme-${role}`]).toBe(token(palette === "calm" ? "--dp-glass-solid" : "--dp-surface"));
         const role = (r: string) => colours[`--app-theme-${r}`];

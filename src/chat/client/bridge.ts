@@ -67,7 +67,7 @@ export function handedMessage(who: unknown) {
 
 export function themeMessage() {
   const style = getComputedStyle(document.documentElement);
-  return { dp: "theme", scheme: currentTheme(), vars: clientColours((name) => style.getPropertyValue(name).trim(), currentTheme()) } as const;
+  return { dp: "theme", scheme: currentTheme(), vars: clientColours((name) => style.getPropertyValue(name).trim()) } as const;
 }
 
 /**
