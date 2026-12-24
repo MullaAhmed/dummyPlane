@@ -18,6 +18,7 @@ Ours lives beside it: settings, build overrides, slots, and 15 patches at most.
 | `gate.json` | The class of each of them for the proxy: `pass`, `gate` or `refuse` | by hand, on every update |
 | `vite.config.ts` | Our build config laid over T3's own (`apps/web/vite.config.ts`, untouched): overrides, licences, cloud off, output | ours |
 | `build.mjs` | Sync if needed, install with T3's pnpm and lockfile, build into `src-tauri/chat-client/` (untracked) | ours |
+| `stamp.mjs` | Whether the built client is made of the sources as they are; `src-tauri/build.rs` asks it | ours |
 | `../src-tauri/tauri.chat-client.conf.json` | Ships `chat-client/` as a resource; merged by the release build only (`tauri build --config`), so `tauri dev` and `cargo test` need no bundle | ours |
 
 ## Commands
@@ -140,7 +141,8 @@ when no client was built (`chat_client_available`), with a line in the log. Ever
 (`beforeBuildCommand`) and fails without it, but in CI, where the app ships on the fallback; `tauri dev` does not: run
 `node t3/build.mjs` once. An override of `beforeBuildCommand` skips that build, so `src-tauri/build.rs` checks too, whatever
 started the `tauri build`: no client (but in CI), or a release that would not ship it (no `tauri.chat-client.conf.json`),
-stops with what to run. Built and proven live
+stops with what to run. So does a client older than its sources: the build stamps it with the hash of each file of
+ours that went into it (`chat-client/dp-stamp.json`, `stamp.mjs`). Built and proven live
 (scratch engine, stand-in model): the client framed through the proxy, signed in with the proxy's scoped session; a
 launch from its composer gated onto a `dp-*` kit with a Claude model; refusals shown in its own error banner; dummyPlane's
 name, mark and icons (brand scan green); the bridge both ways (a card's thread opened, the thread on screen followed, the

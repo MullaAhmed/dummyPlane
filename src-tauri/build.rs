@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::process::Command;
 
 fn main() {
     // Any `tauri build`, whatever its `beforeBuildCommand` (an override of it skips t3/build.mjs): never `tauri dev`,
@@ -20,11 +21,34 @@ fn chat_client_or_stop() {
             stop("src-tauri/chat-client has no client. Run `node t3/build.mjs` first, or build the test app with `node scripts/build-test-app.mjs`.");
         }
         println!("cargo:warning=built without the Chat view's client: the app shows its old Chat view");
+    } else {
+        up_to_date_or_stop();
     }
     // A debug build reads the client from the source tree; a release only from its resources (`chat_client::bundle_dir`).
     let shipped = std::env::var("TAURI_CONFIG").is_ok_and(|config| config.contains("chat-client/"));
     if std::env::var("PROFILE").is_ok_and(|profile| profile == "release") && !shipped {
         stop("this release would not ship the client. Add `--config src-tauri/tauri.chat-client.conf.json` to `tauri build`.");
+    }
+}
+
+/// The client there was made of the sources as they are now (t3/stamp.mjs): an older one would ship without a word.
+fn up_to_date_or_stop() {
+    println!("cargo:rerun-if-changed=chat-client/dp-stamp.json");
+    let Ok(said) = Command::new("node").arg("../t3/stamp.mjs").output() else {
+        println!("cargo:warning=node did not run: whether the Chat view's client is up to date was not checked");
+        return;
+    };
+    let lines = String::from_utf8_lossy(&said.stdout);
+    if !said.status.success() {
+        let some: Vec<&str> = lines.lines().take(5).collect();
+        stop(&format!(
+            "the client in src-tauri/chat-client is older than its sources ({}). Run `node t3/build.mjs` first.",
+            some.join(", ")
+        ));
+    }
+    // Any of them changed: looked at again at the next build.
+    for file in lines.lines() {
+        println!("cargo:rerun-if-changed=../{file}");
     }
 }
 
