@@ -74,9 +74,11 @@ it("leads with its status dot, then its name and its CLI's mark; the word of its
   agentActivityStore.getState().apply({ nodeId: "robin", activity: "waiting", since: 1 });
   const view = await row(robin);
   const button = view.host.querySelector("[data-agent-row] button")!;
-  expect([...button.children].map((c) => c.tagName.toLowerCase())).toEqual(["span", "span", "svg"]);
+  expect([...button.children].map((c) => c.tagName.toLowerCase())).toEqual(["span", "span", "svg", "span"]);
   expect(button.children[0].getAttribute("data-status")).toBe("waiting");
   expect(button.children[1].textContent).toBe("Robin");
+  // What it works on, after its mark.
+  expect(button.children[3].hasAttribute("data-agent-work")).toBe(true);
   const status = view.host.querySelector("[data-row-actions]")!.previousElementSibling!;
   expect(status.firstElementChild!.textContent).toBe("Waiting");
   // One dot in the row, the leading one: the word has none of its own.

@@ -78,12 +78,11 @@ export function WaitingNotice() {
                 <span className="block truncate font-medium">{agent.decision ? t.waitingNotice.decision[agent.decision](agent.name) : t.waitingNotice.question(agent.name)}</span>
                 {/* Two lines of the question, never a native title: the row's name reads it whole, and a click shows the agent. */}
                 {agent.message && <span className="line-clamp-2 block break-words text-(length:--text-ui) leading-5 text-dp-text-2">{agent.message}</span>}
+                {/* Its tab, when another is shown: under the question, which keeps the row's width. */}
+                {agent.workspaceId !== activeId && (
+                  <span className="block truncate text-xs text-dp-text-3">{workspaces.find((w) => w.id === agent.workspaceId)?.name}</span>
+                )}
               </span>
-              {agent.workspaceId !== activeId && (
-                <span className="max-w-24 shrink-0 truncate font-mono text-xs text-dp-text-3">
-                  {workspaces.find((w) => w.id === agent.workspaceId)?.name}
-                </span>
-              )}
             </Row>
           ))}
           {hidden.length > 0 && (

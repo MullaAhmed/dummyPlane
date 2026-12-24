@@ -98,7 +98,7 @@ describe("WaitingElsewhere", () => {
     await wait("robin", 1, "Merge to main?");
     await openMenu();
     const [row] = menuRows();
-    expect(row.textContent).toBe("Robin has a questionMerge to main?mk-webapp");
+    expect(row.textContent).toBe("Robin is waiting for youMerge to main?mk-webapp");
     await act(async () => row.click());
     expect(goToPlane).toHaveBeenCalledWith({ projectId: "p2", workspaceId: "w2", nodeId: "robin" }, "Robin");
   });
@@ -130,7 +130,7 @@ describe("WaitingElsewhere", () => {
     expect(chip()!.getAttribute("aria-label")).toBe("1 waiting elsewhere");
     await openMenu();
     const [row] = menuRows();
-    expect(row.textContent).toBe("Batman has a questionRun the migration?dummyPlane");
+    expect(row.textContent).toBe("Batman is waiting for youRun the migration?dummyPlane");
     await act(async () => row.click());
     expect(goToPlane).toHaveBeenCalledWith({ projectId: "p1", workspaceId: "w1", nodeId: "batman" }, "Batman");
     warn.mockRestore();

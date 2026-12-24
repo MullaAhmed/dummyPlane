@@ -143,6 +143,12 @@ describe("a shell whose Claude exited", () => {
   });
 });
 
+it("says Failed for a chat whose last turn failed, before the report it gave earlier, and Working once it goes on", () => {
+  const read = (activity: "idle" | "working") => pillOf({ state: "running" }, pillActivity({ state: "running" }, { activity, since: 1, failed: "Overloaded" }), false, "done");
+  expect(read("idle")).toEqual({ label: "Failed", tone: "failed" });
+  expect(read("working").label).toBe("Working");
+});
+
 describe("a running agent that reported", () => {
   const running = { state: "running" } as const;
 

@@ -5,7 +5,7 @@ import { clip } from "@/agents/taskSummary";
 export const commandsMessages = defineMessages({
     palette: {
       label: "Palette",
-      placeholderGoTo: "Go to a terminal, a workspace, a file (file:line)… (> for functions)",
+      placeholderGoTo: "Go to an agent, a workspace, a file (file:line)… (> for functions)",
       placeholderFunctions: "Search for a function…",
       loading: "Loading…",
       empty: "No results",
@@ -22,13 +22,15 @@ export const commandsMessages = defineMessages({
       "group.linkFleet": "Could not create the fleet",
     } as Record<string, string | undefined>,
     goTo: {
-      sections: { terminal: "Terminals", group: "Groups", fleet: "Fleets", workspace: "Workspaces", project: "Projects", file: "Files" },
+      sections: { terminal: "Agents", group: "Groups", fleet: "Fleets", workspace: "Workspaces", project: "Projects", file: "Files" },
       // Words split on spaces: "orchestrator", the fleet's former name, still finds it.
       keywords: { group: "group", fleet: "fleet orchestrator", workspace: "workspace", tab: "tab" },
       members: (count: number) => plural(count, "agent", "agents"),
       linked: (count: number) => `linked to ${count}`,
       working: (count: number) => `${count} working`,
       shown: "shown",
+      /** The last line of a search: past chats are not on a canvas, so nothing above can list them. */
+      conversations: (words: string) => `Search past conversations for “${clip(words, 40)}”`,
       openFailed: "Could not open the project",
       openFileFailed: "Could not open the file",
       gone: (label: string) => `${clip(label, 30)} no longer exists`,

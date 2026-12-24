@@ -16,6 +16,7 @@ import { goTo } from "./goToRun";
 import { openPalette, paletteStore, setPaletteQuery } from "./paletteState";
 import { Palette, STATUS_SETTLE_MS } from "./Palette";
 import { recentStore } from "./recent";
+import { pendingUiRequest } from "./uiRequests";
 import { fleetTypesStore } from "@/fleetTypes/store";
 import { GENERIC_SWITCHES } from "@/fleetTypes/types";
 import { presetsStore } from "@/presets/store";
@@ -64,7 +65,7 @@ const press = (key: string) => input().dispatchEvent(new KeyboardEvent("keydown"
 describe("the palette", () => {
   it("opens on Go to, the first line chosen; at home, the projects, most recent first", async () => {
     await act(async () => openPalette("goTo", home));
-    expect(input().placeholder).toBe("Go to a terminal, a workspace, a file (file:line)… (> for functions)");
+    expect(input().placeholder).toBe("Go to an agent, a workspace, a file (file:line)… (> for functions)");
     expect(items().map((i) => i.textContent)).toEqual(["apiC:/code/api", "mk-webappC:/code/mk-webapp"]);
     expect(selected()).toBe(items()[0]);
     expect(document.body.textContent).toContain("↑↓ navigate · Enter open · Esc close");
@@ -77,6 +78,18 @@ describe("the palette", () => {
     await act(async () => press("Enter"));
     expect(paletteStore.getState().open).toBe(false);
     expect(goTo).toHaveBeenCalledWith(expect.objectContaining({ kind: "project", projectId: "p1" }));
+  });
+
+  it("ends a search in a project on the way to past conversations, and never at home", async () => {
+    await act(async () => openPalette("goTo", home));
+    await act(async () => setPaletteQuery("invoice"));
+    expect(items()).toHaveLength(0);
+    projectsStore.setState({ view: "project", activeId: "p1" });
+    await act(async () => openPalette("goTo", busy));
+    await act(async () => setPaletteQuery("invoice"));
+    expect(items().at(-1)!.textContent).toBe("Search past conversations for “invoice”");
+    await act(async () => press("Enter"));
+    expect(pendingUiRequest()).toEqual({ kind: "openConversation", words: "invoice" });
   });
 
   it("Escape closes and gives the keyboard back where it was", async () => {

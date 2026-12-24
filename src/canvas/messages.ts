@@ -12,6 +12,8 @@ export const canvasMessages = defineMessages(
     loading: "Loading…",
     /** Over an empty canvas: the two ways to start an agent that exist (the ring of a right-click, the palette's functions). */
     empty: {
+      type: "Type a task below to start an agent",
+      typeOr: "Or right-click the canvas",
       rightClick: "Right-click to launch an agent",
       palette: (keys: string) => `Or ${keys}, then type “launch”`,
     },

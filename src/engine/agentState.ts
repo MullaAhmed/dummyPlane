@@ -18,7 +18,7 @@ export interface ChatAgentState {
   /** Null while it connects: neither running nor stopped yet. */
   status: "running" | "stopped" | null;
   /** Null while it is not running: no activity of its own. */
-  activity: { activity: Activity; message?: string } | null;
+  activity: { activity: Activity; message?: string; failed?: string } | null;
 }
 
 /** What an approval asks, in one line for the waiting chip and the notifications: its words when the engine sent them. */
@@ -46,6 +46,13 @@ export function waitingLine(chat: ChatState): string | null {
   return secret ? `${messages(engineMessages).approval.secret}: ${secret.label}` : null;
 }
 
+/** Why the chat's last turn failed, in the engine's own last words of it; "" when it gave none. */
+function failureOf(chat: ChatState): string {
+  if (chat.errors.length > 0) return chat.errors[chat.errors.length - 1];
+  const last = chat.entries.findLast((entry) => entry.kind === "notice" && entry.status === "failed");
+  return last?.kind === "notice" ? last.text : "";
+}
+
 /**
  * The chat's status and activity: running while linked, working while a run is under way, waiting on an answer. While
  * it reconnects it keeps its last state: a short loss is no news, and the engine says what became of it right after.
@@ -56,6 +63,9 @@ export function chatAgentState(link: ChatLink | undefined, chat: ChatState): Cha
   const asked = waitingLine(chat);
   if (asked !== null) return { status: "running", activity: { activity: "waiting", message: asked } };
   const phase = chatPhase(chat);
+  // At rest on a turn that failed: it reads Failed wherever an agent is listed, not Ready, until the next turn.
+  // One whose first message never started it failed too.
+  if (phase === "failed" || (phase === "idle" && !chat.launched && chat.errors.length > 0)) return { status: "running", activity: { activity: "idle", failed: failureOf(chat) } };
   return { status: "running", activity: { activity: phase === "running" || phase === "stopping" || phase === "queued" ? "working" : "idle" } };
 }
 
@@ -73,11 +83,11 @@ export function reflectChat(nodeId: string, state: ChatAgentState, now = Date.no
     if (was) agentActivityStore.getState().remove(nodeId);
     return;
   }
-  if (was && was.activity === next.activity && was.message === next.message) return;
+  if (was && was.activity === next.activity && was.message === next.message && was.failed === next.failed) return;
   // A new question while it waits keeps its place (the store's `sameWait`): the same date, a new message.
   const held = agentActivityStore.getState().activities[nodeId];
   const since = was?.activity === next.activity && held ? held.since : now;
-  agentActivityStore.getState().apply({ nodeId, activity: next.activity, since, ...(next.message ? { message: next.message } : {}) });
+  agentActivityStore.getState().apply({ nodeId, activity: next.activity, since, ...(next.message ? { message: next.message } : {}), ...(next.failed !== undefined ? { failed: next.failed } : {}) });
 }
 
 /** The chat is gone: nothing more is written for it, and its activity goes (its status goes with its terminal). */
