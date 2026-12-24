@@ -11,7 +11,7 @@
 import { engineHoldChat } from "@/ipc/engine";
 import type { ChatMode } from "@/nodes/types";
 import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
-import { chatModeOf, modeSettings, stricter, threadModeOf } from "./chatMode";
+import { modeSettings, stricter, threadModeOf } from "./chatMode";
 import { isLaunching, sendModeFirst } from "./chatSession";
 import { chatOf, chatStore, sendingOf } from "./chatStore";
 import { isStarting } from "./chatFiles";
@@ -114,8 +114,9 @@ export async function setChatMode(nodeId: string, mode: ChatMode): Promise<boole
   if (!engine) return false;
   const launched = isLaunched(nodeId);
   // Before its launch it is the node's alone; while it is launched, the thread starts in it or in the one before, and it
-  // is its next until the engine said which. The mode in force, picked again, has nothing to send.
-  const next = isLaunching(nodeId) || (launched && mode !== chatModeOf(nodeId)) ? mode : undefined;
+  // is its next until the engine said which. The mode in force, picked again, has nothing to send;
+  // while its thread is not read yet nobody knows that one, and any choice is kept as its next.
+  const next = isLaunching(nodeId) || (launched && mode !== threadModeOf(nodeId)) ? mode : undefined;
   refused.delete(nodeId);
   updateSession(nodeId, { engine: { ...engine, mode: launched ? engine.mode : mode, next } });
   if (!launched && !next && !engine.next) return true;

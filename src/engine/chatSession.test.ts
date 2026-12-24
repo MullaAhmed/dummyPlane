@@ -1617,6 +1617,36 @@ describe("a message written while the engine starts", () => {
     expect(connection.launches()).toHaveLength(0);
   });
 
+  it("keeps a stricter mode picked before the thread is read, and gives it to the thread before the message", async () => {
+    const { nodesStore } = await import("@/store/nodes");
+    const picker = await import("./chatModePicker");
+    // Kept as "edits"; what an unread chat is taken for is "asks", the very mode picked.
+    const payload = { ...PAYLOAD, engine: { ...PAYLOAD.engine, launched: true, mode: "edits" } } as TerminalPayload;
+    nodesStore.setState({ nodes: { n1: { workspaceId: "w1", kind: "terminal", payload } } } as never);
+    mocks.engineHoldChat.mockResolvedValue(undefined);
+    const stop = picker.installModeWatcher();
+    const { connection } = starting(payload);
+    await picker.setChatMode("n1", "asks");
+    expect(mocks.engineHoldChat).toHaveBeenLastCalledWith("t1", "asks");
+    await write("Go on");
+    mocks.ensureEngine.mockResolvedValue(connection);
+    const thread = { kind: "snapshot", snapshotSequence: 1, projection: { thread: { id: "t1", runtimeMode: "auto-accept-edits", interactionMode: "default" } } };
+    session.retryChat("n1", payload);
+    (await import("./link")).engineLink.release();
+    (await import("./link")).engineLink.want();
+    await vi.waitFor(() => expect(connection.streams.length).toBeGreaterThan(0));
+    connection.streams[0].emit(thread);
+    // The mode is changed on a fresh reading of the thread.
+    await vi.waitFor(() => expect(connection.streams.length).toBeGreaterThan(1));
+    connection.streams.slice(1).forEach((stream) => stream.emit(thread));
+    await vi.waitFor(() => expect(connection.dispatches("message.dispatch")).toHaveLength(1));
+    const order = connection.dispatches().map((sent) => sent.type);
+    expect(order.indexOf("thread.runtime-mode.set")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("thread.runtime-mode.set")).toBeLessThan(order.indexOf("message.dispatch"));
+    stop();
+    nodesStore.setState({ nodes: {} });
+  });
+
   it("goes to a thread the engine has as any message, after the model picked meanwhile", async () => {
     const { nodesStore } = await import("@/store/nodes");
     const { setChatModel } = await import("./chatCommands");
