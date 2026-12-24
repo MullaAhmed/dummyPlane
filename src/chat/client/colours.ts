@@ -8,11 +8,13 @@
 type Role = string[] | ((token: (name: string) => string) => string);
 // The surface as the root reads it, opaque: the app's glass tints panes, never the root's tokens.
 const SOLID = ["--dp-surface"];
+/** T3's sidebar and header: in light, the opaque ground of our own panes beside them, so no seam shows (theme/tokens.css). */
+const CHROME = ["--dp-client-chrome", ...SOLID];
 const mix = (a: string, share: number, b: string) => (token: (name: string) => string) => `color-mix(in srgb, ${token(a)} ${share}%, ${token(b)})`;
 const ROLES: Record<string, Role> = {
   canvas: ["--dp-canvas"],
-  chrome: SOLID,
-  toolbar: SOLID,
+  chrome: CHROME,
+  toolbar: CHROME,
   "toolbar-foreground": ["--dp-text"],
   "toolbar-border": ["--dp-line"],
   "toolbar-control": ["--dp-hover"],
@@ -58,7 +60,7 @@ const ROLES: Record<string, Role> = {
   "search-match-foreground": ["--dp-text"],
   "search-match-active-background": ["--dp-accent"],
   "search-match-active-foreground": ["--dp-on-accent"],
-  sidebar: SOLID,
+  sidebar: CHROME,
   "sidebar-foreground": ["--dp-text"],
   "sidebar-muted-foreground": ["--dp-text-2"],
   "sidebar-control-surface": ["--dp-hover"],

@@ -155,7 +155,7 @@ export function ProjectView() {
               <AgentsPanel />
             </ErrorBoundary>
           )}
-          <WaitingNotice />
+          <WaitingNotice away={chat.open} />
           {/* The canvas's floating bars: the code, notes and settings workspaces and an output's tab have their own. */}
           {canvas && (
             <>

@@ -143,6 +143,22 @@ function leaveOutPlugin(): Plugin {
   };
 }
 
+/** Says which files of ours the bundle was made of (`DP_OURS`), for its stamp (t3/stamp.mjs). */
+function ourFilesPlugin(): Plugin {
+  return {
+    name: "dummyplane:our-files",
+    apply: "build",
+    generateBundle() {
+      if (!process.env.DP_OURS) return;
+      const ours = [...this.getModuleIds()].flatMap((id) => {
+        const file = path.relative(root!, id.split("?")[0]).replace(/\\/g, "/");
+        return /^(?:t3|src)\//.test(file) && fs.existsSync(path.join(root!, file)) ? [file] : [];
+      });
+      fs.writeFileSync(process.env.DP_OURS, JSON.stringify(ours));
+    },
+  };
+}
+
 /**
  * Patches: a few lines changed inside a module too large to own a copy of, applied as the build reads it (the vendored
  * file stays as upstream). Each `find` must be in the file exactly once, or the build stops: an update that moved it is
@@ -204,7 +220,7 @@ export default defineConfig(async (env) => {
   }
   return {
     ...config,
-    plugins: [overridesPlugin(), ...(plain ? [] : [patchesPlugin()]), ...(plugins as Plugin[]), ...(plain ? [] : [brandPlugin(), leaveOutPlugin(), bridgePlugin()])],
+    plugins: [overridesPlugin(), ...(plain ? [] : [patchesPlugin()]), ...(plugins as Plugin[]), ...(plain ? [] : [brandPlugin(), leaveOutPlugin(), bridgePlugin(), ourFilesPlugin()])],
     // Workers and the second page are bundled apart: renamed the same.
     worker: {
       ...config.worker,

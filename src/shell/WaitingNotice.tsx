@@ -48,9 +48,10 @@ function Row({ agent, children }: { agent: WaitingAgent; children: ReactNode }) 
  * A Fleet's decision whose panel asks it in view is not listed (`useFleetsInSight`): the notice would stand on the very
  * question it announces; a blocked member's question is asked by its Fleet's panel too. It comes back as the panel leaves
  * the view; the badge and the notification count it always.
+ * `away`: the Chat view is over the canvas, and its own bar says who waits (`@/chat/side/SideBar`).
  * The live region stays mounted: one that appears with its text is not announced.
  */
-export function WaitingNotice() {
+export function WaitingNotice({ away = false }: { away?: boolean }) {
   const t = useMessages(shellMessages);
   const waiting = useWaitingAgents();
   const askedBy = (agent: WaitingAgent) => (agent.decision === "blocked" ? (memberOf(agent.id, { evenClosed: true })?.fleetId ?? agent.id) : agent.id);
@@ -62,7 +63,7 @@ export function WaitingNotice() {
   const hidden = agents.slice(MAX_ROWS);
   return (
     <div aria-live="polite">
-      {agents.length > 0 && (
+      {!away && agents.length > 0 && (
         <section
           data-waiting-notice
           inert={covered}

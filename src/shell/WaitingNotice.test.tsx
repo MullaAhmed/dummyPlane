@@ -73,6 +73,14 @@ describe("WaitingNotice", () => {
     expect(host.querySelector("section")).toBeNull();
   });
 
+  it("is away under the Chat view, whose bar says who waits, and back on the canvas", async () => {
+    await wait("batman");
+    await act(async () => root.render(<WaitingNotice away />));
+    expect(host.querySelector("section")).toBeNull();
+    await act(async () => root.render(<WaitingNotice />));
+    expect(rows()).toEqual(["Batman is waiting for you"]);
+  });
+
   it("disappears when the agent's process ends", async () => {
     await wait("batman");
     await act(async () => agentActivityStore.getState().remove("batman"));

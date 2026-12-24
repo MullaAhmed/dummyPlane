@@ -19,28 +19,29 @@ export function BoardTab({ nodeId }: { nodeId: string }) {
   // The same array while its cards are the same: the board draws its cards again only for a change.
   const boardId = board?.id;
   const own = useMemo(() => cards.filter((card) => card.boardId === boardId).map(({ cardId }) => cardId), [cards, boardId]);
+  // With several, the one picked is named by what picks it, in the board's own head: its title shows once.
+  const picker = useMemo(
+    () =>
+      boards.length > 1 && boardId ? (
+        <Select value={boardId} onValueChange={setPicked}>
+          <SelectTrigger size="sm" aria-label={t.pick} className="-ml-1 h-7 min-w-0 border-transparent bg-transparent px-1.5 text-(length:--text-ui) font-medium text-dp-text hover:bg-dp-hover">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {boards.map(({ id, title }) => (
+              <SelectItem key={id} value={id}>
+                {title || t.untitled}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : undefined,
+    [boards, boardId, t],
+  );
   if (!board) return <EmptyState>{t.none}</EmptyState>;
   return (
-    <>
-      {boards.length > 1 && (
-        <div className="shrink-0 border-b border-dp-line p-2">
-          <Select value={board.id} onValueChange={setPicked}>
-            <SelectTrigger size="sm" aria-label={t.pick} className="w-full min-w-0">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {boards.map(({ id, title }) => (
-                <SelectItem key={id} value={id}>
-                  {title || t.untitled}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-      <div className="min-h-0 flex-1">
-        <KanbanNode key={board.id} nodeId={board.id} beside={own} />
-      </div>
-    </>
+    <div className="min-h-0 flex-1">
+      <KanbanNode key={board.id} nodeId={board.id} beside={own} head={picker} />
+    </div>
   );
 }

@@ -4,7 +4,8 @@
  * - a card's chat opened in the view, or a link shown (`./show.ts`), moves the client's router to that thread;
  * - the thread on the client's screen is the view's chat: the canvas's selection, the seen state and the Agents panel
  *   follow it; Show on canvas in its slot goes to the card;
- * - each chat's agent (its name, state, steps, board card, report, memory) is told to the client, which shows it in the thread;
+ * - what a chat's thread must say of its agent (it waits on the person, it is read only) is told to the client; its name,
+ *   state and work stand in the app's own bar over the page (`../side/SideBar.tsx`);
  * - a conversation a terminal on the canvas writes is told by its session: the client shows its imported thread read
  *   only, and Show on canvas goes to the terminal;
  * - the app's colours (Calm, Expressive) are laid over the client's own variables, live.
@@ -19,13 +20,11 @@ import { copyMessage, selectCopyStore } from "@/app/selectCopySetting";
 import { engineMessages } from "@/engine/messages";
 import { isEnginePayload } from "@/engine/nodes";
 import { messages } from "@/i18n";
-import { heldBy } from "@/kanban/carriedCards";
 import { clientColours } from "./colours";
 import { agentMarks, whoSent, type AgentMark } from "@/engine/together/sender";
 import type { ChatMessage } from "@/engine/reducer";
 import { handedAs, type Handed } from "@/engine/together/handed";
 import { agentActivityStore } from "@/store/agentActivity";
-import { agentRamStore } from "@/store/agentRam";
 import { asideNodeOf } from "@/engine/chatAside";
 import { chatStore } from "@/engine/chatStore";
 import { waitingOn } from "@/engine/chatView";
@@ -101,13 +100,10 @@ function marksOf(entries: readonly { kind: string }[]): Record<string, AgentMark
 export function agentsMessage() {
   const { nodes, isClosed } = nodesStore.getState();
   const activities = agentActivityStore.getState().activities;
-  const ram = agentRamStore.getState().shown;
   const words = messages(stateWords);
   const agents = Object.entries(nodes).flatMap(([nodeId, record]) => {
     const payload = terminalOf(record);
     if (!payload || !isEnginePayload(payload) || isClosed(nodeId) || !payload.engine) return [];
-    const held = heldBy(nodeId)[0];
-    const board = held && nodes[held.boardId];
     const activity = activities[nodeId]?.activity ?? "idle";
     // The guard's questions: answered in dummyPlane alone, the client shows a way to its card instead (N6).
     const chat = chatStore.getState().chats[nodeId];
@@ -118,17 +114,8 @@ export function agentsMessage() {
         ...(guarded.length > 0 ? { guarded } : {}),
         // Its agents' marks, as the card draws them: two agents of one chat differ (`agentMarks`).
         ...(chat ? { marks: marksOf(chat.entries) } : {}),
-        name: nodeNameOf(record) ?? payload.name ?? "",
-        state: activity === "working" ? words.working : activity === "waiting" ? words.waiting : words.ready,
         // What waits on the person in dummyPlane (an approval, the Library's question, the Decider's ask), as the card says.
         ...(activity === "waiting" ? { waiting: activities[nodeId]?.message ?? words.waiting } : {}),
-        // What its process holds, as the canvas's RAM chip says it.
-        ...(ram[nodeId] ? { memory: ram[nodeId].text } : {}),
-        steps: (payload.steps ?? []).map((step) => ({ title: step.title, state: step.state })),
-        ...(board?.kind === "kanban"
-          ? { card: { title: held.card.title, board: board.payload.title ?? "", column: board.payload.columns.find((column) => column.cardIds.includes(held.card.id))?.title ?? "" } }
-          : {}),
-        ...(payload.lastReport?.summary ? { report: { word: (words as Record<string, string>)[payload.lastReport.status] ?? "", summary: payload.lastReport.summary } } : {}),
         // Full auto's quiet lines, from the app alone (`@/agents/fullAutoLines`): the page shows them where they happened.
         ...(fullAutoLinesOf(nodeId).length > 0 ? { fullAuto: fullAutoLinesOf(nodeId).map(({ id, at, text }) => ({ id, at, text })) } : {}),
       },
@@ -139,17 +126,12 @@ export function agentsMessage() {
     const payload = terminalOf(record);
     const threadId = payload?.chatAside?.threadId;
     if (!payload || !threadId || isClosed(nodeId)) return [];
-    const activity = activities[nodeId]?.activity ?? "idle";
     return [
       {
         threadId,
-        name: nodeNameOf(record) ?? payload.name ?? "",
-        state: activity === "working" ? words.working : activity === "waiting" ? words.waiting : words.ready,
         readOnly: messages(engineMessages).terminal.why.inTerminal,
         // The way back, as the own Chat view gives it (`../InTerminalView.tsx`): why not now, when it cannot.
         back: { label: messages(engineMessages).terminal.backToChat, why: whyNotConvertible(nodeId) ?? null },
-        ...(ram[nodeId] ? { memory: ram[nodeId].text } : {}),
-        steps: (payload.steps ?? []).map((step) => ({ title: step.title, state: step.state })),
       },
     ];
   });
@@ -157,15 +139,10 @@ export function agentsMessage() {
   const terminals = Object.entries(nodes).flatMap(([nodeId, record]) => {
     const payload = sessionOf(record);
     if (!payload?.sessionId || isEnginePayload(payload) || isClosed(nodeId)) return [];
-    const activity = activities[nodeId]?.activity ?? "idle";
     return [
       {
         session: payload.sessionId,
-        name: nodeNameOf(record) ?? payload.name ?? "",
-        state: activity === "working" ? words.working : activity === "waiting" ? words.waiting : words.ready,
         readOnly: messages(engineMessages).clientGate.inTerminal,
-        ...(ram[nodeId] ? { memory: ram[nodeId].text } : {}),
-        steps: (payload.steps ?? []).map((step) => ({ title: step.title, state: step.state })),
       },
     ];
   });
@@ -319,8 +296,6 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     nodesStore.subscribe(sendAgents),
     workspacesStore.subscribe((state, before) => state.workspaces !== before.workspaces && sendAgents()),
     agentActivityStore.subscribe(sendAgents),
-    // Each sample changes its count; only a changed figure is told.
-    agentRamStore.subscribe((state, before) => state.shown !== before.shown && sendAgents()),
     fullAutoLinesStore.subscribe(sendAgents),
     themeStore.subscribe(() => requestAnimationFrame(() => tellClient(themeMessage()))),
     selectCopyStore.subscribe(() => tellClient(copyMessage())),

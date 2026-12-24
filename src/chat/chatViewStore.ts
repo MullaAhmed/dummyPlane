@@ -1,7 +1,9 @@
 import { useMemo } from "react";
 import { createStore, useStore } from "zustand";
+import type { OpenAgent } from "@/agents/waitingAgents";
 import { canvasStore } from "@/canvas/canvasStore";
 import { isEnginePayload } from "@/engine/nodes";
+import { goToAgent } from "@/commands/goToRun";
 import { goToPlane } from "@/notifications/go";
 import { nodeNameOf, nodesStore, terminalOf, useNodes, type NodeRecord } from "@/store/nodes";
 import { useWorkspaces, workspacesStore } from "@/store/workspaces";
@@ -62,6 +64,13 @@ export function openChatView(nodeId?: string) {
 }
 
 export const closeChatView = () => chatViewStore.setState({ open: false });
+
+/** From the view to an agent that waits: its chat here when it is one, else its card, where its question is answered. */
+export function answerAgent(agent: OpenAgent) {
+  if (isEnginePayload(terminalOf(nodesStore.getState().nodes[agent.id]))) return openChatView(agent.id);
+  closeChatView();
+  goToAgent(agent);
+}
 
 /** Whether the chat view is on screen, and the chat it shows. Over a canvas only: the other tabs have no chat to show. */
 export function useChatOnScreen(): { open: boolean; nodeId: string | null } {

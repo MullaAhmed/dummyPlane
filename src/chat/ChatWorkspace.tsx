@@ -101,7 +101,7 @@ export function ChatWorkspace({ nodeId }: { nodeId: string | null }) {
         ) : nodeId !== null && payload ? (
           <OpenChat key={nodeId} nodeId={nodeId} payload={payload} menu={menu} bar={bar} />
         ) : (
-          <NoChat menu={menu} />
+          <NoChat menu={menu} bar={bar} />
         )}
       </div>
       <ChatSide nodeId={nodeId} side={side} />
@@ -161,11 +161,12 @@ function ListColumn({ openId, head }: { openId: string | null; head: ReactNode }
 }
 
 /** No chat to show: the project has none yet, or the last one shown was closed. */
-function NoChat({ menu }: { menu: ReactNode }) {
+function NoChat({ menu, bar }: { menu: ReactNode; bar: ReactNode }) {
   const t = useMessages(chatListMessages);
   return (
     <section data-chat-view="" aria-label={t.title} className="dp-glass-strong flex h-full flex-col rounded-xl">
       <header className="flex h-12 shrink-0 items-center px-2">{menu}</header>
+      {bar}
       <UnlessDamaged>
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 pb-12">
           <p className="text-(length:--text-ui) text-dp-text-2">{t.pick}</p>

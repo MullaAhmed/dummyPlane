@@ -2,7 +2,7 @@
 import { expect, it, vi } from "vitest";
 
 const toastError = vi.fn();
-vi.mock("@/lib/errorToast", () => ({ toastError }));
+vi.mock("@/lib/errorToast", () => ({ toastError, logError: vi.fn() }));
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" } }));
 vi.mock("@/engine/clientGate", () => ({ answerClientGate: () => Promise.resolve() }));
 vi.mock("@/engine/sessions", () => ({ connected: () => Promise.resolve({ url: "http://127.0.0.1:1" }) }));

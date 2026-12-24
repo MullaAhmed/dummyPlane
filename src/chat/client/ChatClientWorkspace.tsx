@@ -3,8 +3,9 @@ import { createStore, useStore } from "zustand";
 import { answerClientGate } from "@/engine/clientGate";
 import { connected } from "@/engine/sessions";
 import { chatClientOpen } from "@/ipc/chatClient";
+import { InlineProblem } from "@/components/InlineProblem";
 import { messages, useMessages } from "@/i18n";
-import { toastError } from "@/lib/errorToast";
+import { logError, toastError } from "@/lib/errorToast";
 import { splitStore, useSplitDragging } from "@/lib/split";
 import { useLaneOccupied, useWindowWidth } from "@/shell/lane";
 import { FLOAT_INSET, LANE_TOP, workArea } from "@/shell/layout";
@@ -14,6 +15,7 @@ import { isCanvas, useWorkspaces } from "@/store/workspaces";
 import { Busy } from "../Busy";
 import { ChatWorkspace } from "../ChatWorkspace";
 import { UnlessDamaged } from "../Damaged";
+import { useChatView } from "../chatViewStore";
 import { chatMessages } from "../messages";
 import { ChatDock } from "../terminal/ChatDock";
 import { useDock } from "../terminal/dock";
@@ -59,10 +61,17 @@ export function openChatClient(): Promise<void> {
       chatClientStore.setState({ page: info.available ? { url: info.url, environmentId: envId } : "off", error: null });
     } catch (error) {
       opening = undefined;
+      logError(messages(chatMessages).clientFailed.title, error);
       chatClientStore.setState({ error: error instanceof Error ? error.message : String(error) });
     }
   })();
   return opening;
+}
+
+/** After a failure: the wait shows again, then the page, or what failed this time. */
+function retryChatClient() {
+  chatClientStore.setState({ error: null });
+  void openChatClient();
 }
 
 /** The address of thread `threadId` on the page: the secret's query is traded for a cookie, the path kept. */
@@ -91,6 +100,7 @@ const PAGE_LEAST = 780;
 export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   const page = useStore(chatClientStore, (s) => s.page);
   const error = useStore(chatClientStore, (s) => s.error);
+  const asked = useChatView((s) => s.asked);
   const threadId = useNodes((s) => (nodeId === null ? undefined : terminalOf(s.nodes[nodeId])?.engine?.threadId));
   const folder = useNodes((s) => (nodeId === null ? undefined : terminalOf(s.nodes[nodeId])?.cwd));
   const name = useNodes((s) => (nodeId === null ? "" : (nodeNameOf(s.nodes[nodeId]) ?? "")));
@@ -103,7 +113,7 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   // While one of the app's own edges (the terminals') is dragged, the page under the pointer does not take it.
   const dragging = useSplitDragging();
   const place = workArea(useLaneOccupied());
-  const t = useMessages(chatMessages).link;
+  const t = useMessages(chatMessages);
   const side = useSide(useWindowWidth() - place.right - FLOAT_INSET, PAGE_LEAST);
   useEffect(() => void openChatClient(), []);
   // The client lists the cards of every canvas of the project, as the own list does: those not opened yet are read too.
@@ -126,7 +136,8 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   }, [src, page]);
   useEffect(() => {
     if (src && threadId && page && page !== "off") tellClient({ dp: "open", path: pathOfThread(page.environmentId, threadId) });
-  }, [src, threadId, page]);
+    // `asked`: the chat shown last, asked for again, while the page is on one of its own screens.
+  }, [src, threadId, page, asked]);
   // No client built: the own view, as if the switch were off.
   if (page === "off") return <ChatWorkspace nodeId={nodeId} />;
   return (
@@ -134,11 +145,13 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
       <section data-chat-view="" data-chat-client="" data-page-shown={src && pageShown ? "" : undefined} className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         <UnlessDamaged>
           <SidebarKey />
-          <SideBar nodeId={around} side={side} />
+          <SideBar nodeId={around} side={side} agent />
           {src ? (
             <iframe ref={iframe} title="Chat" src={src} className={`min-h-0 w-full flex-1 border-0 ${dragging ? "pointer-events-none" : ""}`} allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" onLoad={() => setPageShown(true)} />
+          ) : error !== null ? (
+            <InlineProblem title={t.clientFailed.title} next={t.clientFailed.next} error={error} action={{ label: t.link.retry, onClick: retryChatClient, primary: true }} />
           ) : (
-            <Busy text={error ?? t.connecting} />
+            <Busy text={t.link.connecting} />
           )}
           {dock && nodeId && folder && <ChatDock chatId={nodeId} name={name} folder={folder} />}
         </UnlessDamaged>

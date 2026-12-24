@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { cn } from "@/lib/utils";
 import { Calendar, CircleDot, KanbanSquare, MoreHorizontal, Plus, RefreshCw, SignalHigh, SignalLow, SignalMedium, type LucideIcon } from "lucide-react";
@@ -155,9 +155,9 @@ function fitWidth(nodeId: string, columnCount: number) {
  * A Kanban board on the canvas (issue #29): columns of cards, dragged between them or onto a terminal. `beside`: drawn
  * beside a chat in the Chat view (@/chat/side) instead, the same board on the same record, filling its pane; the cards
  * named there are its agent's, marked and brought into view. What is the canvas's alone (its width, its fold, the link
- * mode) is then left out.
+ * mode) is then left out. `head` takes the place of its title there: the picker of the chat's boards.
  */
-export function KanbanNode({ nodeId, beside }: { nodeId: string; beside?: readonly string[] }) {
+export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: readonly string[]; head?: ReactNode }) {
   const t = useMessages(kanbanNodeMessages);
   const copyLinkLabel = useMessages(nodesMessages).link.copy;
   const record = useNodes((s) => s.nodes[nodeId]);
@@ -317,7 +317,7 @@ export function KanbanNode({ nodeId, beside }: { nodeId: string; beside?: readon
       <header className="flex h-9 shrink-0 items-center gap-2 border-b border-dp-line px-3">
         <KanbanSquare className="size-4 shrink-0 text-dp-text-2" />
         {/* An agent's board (open_board) carries its name; the user's own is "Kanban". */}
-        <span className="truncate text-(length:--text-ui) font-medium text-dp-text">{board.title || t.title}</span>
+        {head ?? <span className="truncate text-(length:--text-ui) font-medium text-dp-text">{board.title || t.title}</span>}
         {board.github && (
           <span className="truncate font-mono text-xs text-dp-text-2" title={t.github.linkedTo(board.github.repo)}>
             {board.github.repo}
