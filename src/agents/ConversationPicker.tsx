@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import type { Conversation } from "@/engine/conversations";
 import { engineMessages } from "@/engine/messages";
 import { useMessages } from "@/i18n";
+import { formatAgo } from "@/lib/format";
 import { toastError } from "@/lib/errorToast";
 import { linkMessages } from "@/links/messages";
 import { parseLink } from "@/links/t3Link";
@@ -39,7 +40,7 @@ export function ConversationPicker() {
   const open = at !== undefined;
   useUiRequest("openConversation", (request) => {
     setAt(request.at ?? null);
-    setQuery("");
+    setQuery(request.words ?? "");
     setLinkFirst(request.link === true);
     return true;
   });
@@ -90,8 +91,10 @@ export function ConversationPicker() {
   };
 
   const row = (conversation: Conversation) => {
+    const folder = conversation.folder?.split(/[\\/]/).filter(Boolean).pop();
     const where = [
-      conversation.folder,
+      conversation.at > 0 ? formatAgo(conversation.at) : "",
+      folder,
       conversation.archived ? t.archived : "",
       conversation.card ? (conversation.card.terminal ? t.inTerminal(conversation.card.name) : t.onCanvas(conversation.card.name)) : "",
     ].filter(Boolean);

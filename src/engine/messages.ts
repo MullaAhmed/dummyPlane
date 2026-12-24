@@ -145,7 +145,7 @@ export const engineMessages = defineMessages({
   /** The picker of "Open a conversation…" (`@/agents/ConversationPicker`). */
   picker: {
     title: "Open a conversation",
-    description: "A chat of the engine, or a conversation a terminal saved on this PC. It opens as a chat with its history.",
+    description: "Your chats and the conversations saved on this PC. One opens on the canvas with its history.",
     search: "Search by words",
     chats: "Chats",
     sessions: "Saved conversations",
