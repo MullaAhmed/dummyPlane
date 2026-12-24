@@ -532,8 +532,7 @@ fn take_build(
     let (take, _) = auto_build(&path, &found.rebuildable);
     let mut folders = Vec::new();
     let mut bytes = 0;
-    let trash = dir.join(TRASH_FOLDER);
-    std::fs::create_dir_all(&trash).map_err(|err| format!("no {TRASH_FOLDER} folder: {err}"))?;
+    let trash = safe::trash_in(dir)?;
     for entry in &take {
         let rel = entry.trim_end_matches('/');
         if rel.is_empty()

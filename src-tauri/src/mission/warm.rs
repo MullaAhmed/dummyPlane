@@ -28,6 +28,7 @@ use serde::Serialize;
 
 use super::{git, in_parallel};
 use crate::sync::lock;
+use crate::worktrees::safe::is_real_dir;
 
 /// The folder beside the worktrees where a `target` is put together before it goes in its worktree: on the same disk, so
 /// that it goes in one rename.
@@ -455,6 +456,10 @@ impl Job {
     fn fill(&self, keep_free: u64) -> Result<Plan, String> {
         let _turn = lock(&TURN);
         if let Some(warm) = self.part.parent() {
+            // What stands in it is deleted without asking whose it is: never through a link, where it is another's.
+            if std::fs::symlink_metadata(warm).is_ok() && !is_real_dir(warm) {
+                return Err(format!("{} is a link to another folder", warm.display()));
+            }
             clear_abandoned(warm);
         }
         let filled = self
@@ -554,9 +559,19 @@ fn unchanged(debug: &Path, files: &[Item]) -> Result<(), String> {
 
 const TAKEN: &str = "a cargo command made its target first";
 
-/// Deletes the copies an app closed in the middle of them left in `warm`.
+/// Deletes the copies an app closed in the middle of them left in `warm`: only folders named as a copy is
+/// (`<worktree>-<n>`), never a link, a file or anything else put there.
 fn clear_abandoned(warm: &Path) {
+    if !is_real_dir(warm) {
+        return;
+    }
     for (name, entry) in entries(warm).unwrap_or_default() {
+        let copy = name.rsplit_once('-').is_some_and(|(worktree, n)| {
+            !worktree.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
+        });
+        if !copy || !is_real_dir(&entry.path()) {
+            continue;
+        }
         let old = entry
             .metadata()
             .and_then(|meta| meta.modified())
@@ -963,5 +978,92 @@ version = "1.0.0"
             println!("{} there after {:?}", filling.folder, begun.elapsed());
             assert!(target.exists());
         }
+    }
+
+    #[cfg(windows)]
+    fn junction(link: &Path, target: &Path) {
+        let out = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+    }
+
+    /// Its time of change set back two hours: past `ABANDONED`.
+    #[cfg(windows)]
+    fn age(folder: &Path) {
+        use std::os::windows::fs::OpenOptionsExt;
+        const BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        File::options()
+            .write(true)
+            .custom_flags(BACKUP_SEMANTICS)
+            .open(folder)
+            .unwrap()
+            .set_modified(SystemTime::now() - 2 * ABANDONED)
+            .unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_warm_folder_that_is_a_link_deletes_nothing_of_what_it_points_to() {
+        let base = tempfile::tempdir().unwrap();
+        let outside = base.path().join("outside");
+        for folder in ["old-photos-1", "wt-1"] {
+            std::fs::create_dir_all(outside.join(folder)).unwrap();
+            std::fs::write(outside.join(folder).join("mine.txt"), "mine").unwrap();
+            age(&outside.join(folder));
+        }
+        let dir = base.path().join("proj.worktrees");
+        std::fs::create_dir_all(dir.join("wt")).unwrap();
+        junction(&dir.join(WARM_FOLDER), &outside);
+        let job = Job {
+            from: base.path().join("proj"),
+            to: dir.join("wt"),
+            part: dir.join(WARM_FOLDER).join("wt-1"),
+        };
+        assert!(job.fill(0).unwrap_err().contains("is a link"));
+        clear_abandoned(&dir.join(WARM_FOLDER));
+        for folder in ["old-photos-1", "wt-1"] {
+            assert!(outside.join(folder).join("mine.txt").is_file(), "{folder}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_an_abandoned_copy_is_cleared_and_nothing_else_put_there() {
+        let base = tempfile::tempdir().unwrap();
+        let warm = base.path().join(WARM_FOLDER);
+        let outside = base.path().join("outside");
+        for folder in [warm.join("wt-1"), warm.join("notes"), outside.clone()] {
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("a.txt"), "a").unwrap();
+            age(&folder);
+        }
+        junction(&warm.join("linked-2"), &outside);
+        clear_abandoned(&warm);
+        assert!(!warm.join("wt-1").exists());
+        assert!(warm.join("notes/a.txt").is_file());
+        assert!(outside.join("a.txt").is_file());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_trash_folder_that_is_a_link_is_never_emptied_and_takes_nothing() {
+        use crate::worktrees::safe::{TRASH_FOLDER, delete_trash, take_away, trash_in};
+        let base = tempfile::tempdir().unwrap();
+        let outside = base.path().join("outside");
+        std::fs::create_dir_all(outside.join("photos")).unwrap();
+        std::fs::write(outside.join("photos/mine.txt"), "mine").unwrap();
+        let dir = base.path().join("proj.worktrees");
+        std::fs::create_dir_all(dir.join("wt")).unwrap();
+        let trash = dir.join(TRASH_FOLDER);
+        junction(&trash, &outside);
+        delete_trash(&[trash.join("photos")]);
+        assert!(outside.join("photos/mine.txt").is_file());
+        assert!(trash_in(&dir).is_err());
+        assert!(take_away(&dir, "wt", &dir.join("wt")).is_err());
+        assert!(dir.join("wt").is_dir());
     }
 }
