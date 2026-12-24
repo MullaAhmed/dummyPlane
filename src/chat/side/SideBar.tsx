@@ -32,7 +32,7 @@ export function SideBar({ nodeId, side }: { nodeId: string | null; side: Side })
     </Hint>
   );
   return (
-    <div data-chat-side-bar="" className="flex h-9 shrink-0 items-center gap-1 border-b border-dp-line bg-(--dp-glass-solid,var(--dp-surface)) px-2">
+    <div data-chat-side-bar="" className="flex h-9 shrink-0 items-center gap-1 border-b border-dp-line bg-(--dp-sticky-ground,var(--dp-surface)) px-2">
       {steps.length > 0 && <StepLine steps={steps} open={side.tab === "steps"} onPress={() => side.toggle("steps")} />}
       <span className="ml-auto flex shrink-0 items-center gap-1">
         {opener("notes", StickyNote, notes.length)}
