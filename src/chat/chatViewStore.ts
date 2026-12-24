@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+
 import { createStore, useStore } from "zustand";
 import { canvasStore } from "@/canvas/canvasStore";
 import { isEnginePayload } from "@/engine/nodes";
@@ -70,9 +70,8 @@ export function useChatOnScreen(): { open: boolean; nodeId: string | null } {
   const workspaces = useWorkspaces((s) => s.workspaces);
   const activeId = useWorkspaces((s) => s.activeId);
   const canvas = (workspaces.find((w) => w.id === activeId)?.kind ?? "canvas") === "canvas";
-  const nodes = useNodes((s) => s.nodes);
-  const isClosed = useNodes((s) => s.isClosed);
-  const nodeId = useMemo(() => shownChat(asked, { nodes, isClosed, workspaces, activeId }), [asked, nodes, isClosed, workspaces, activeId]);
+  // The chat alone, never the nodes: the whole project's view reads this, and was drawn again at each change of any node.
+  const nodeId = useNodes(({ nodes, isClosed }) => shownChat(asked, { nodes, isClosed, workspaces, activeId }));
   return { open: open && canvas, nodeId };
 }
 
