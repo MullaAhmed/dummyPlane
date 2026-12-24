@@ -228,11 +228,11 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const TICK: Duration = Duration::from_secs(1);
 const PID_YES_TTL: Duration = Duration::from_secs(5);
 const PID_NO_TTL: Duration = Duration::from_secs(1);
-/// The most names whose first verdict is kept: past it the oldest go (by age, one for each new name).
+/// The most names whose first verdict is kept, for the app's whole run: past it a new name is not kept (`Names`).
 const MOST_NAMES: usize = 65_536;
 /// The most names kept under one registrable domain (its last two labels). Past it a new name of that domain is not kept:
 /// it is used only when all its addresses are public, and refused when it answers on this PC. A page that makes names
-/// without end can therefore fill the domain it has, and no other, and never push another name out of the table.
+/// without end fills the share of the domains it has; nothing it does takes a name out of the table.
 const MOST_NAMES_PER_DOMAIN: usize = 1_024;
 const UPSTREAM_TTL: Duration = Duration::from_secs(30);
 const REFUSED_TEXT: &str = "Refused by dummyPlane's browser guard";
@@ -334,7 +334,12 @@ impl Shared {
         let local = match self.names.lock().unwrap().decide(host, first) {
             Kept::Verdict(local) => local,
             // Nothing kept for it: a local answer could not be told from a rebound one.
-            Kept::Unkept if first => return Err(io::ErrorKind::PermissionDenied.into()),
+            Kept::Unkept if first => {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    UNKEPT_LOCAL,
+                ));
+            }
             Kept::Unkept => false,
         };
         let addrs: Vec<SocketAddr> = all
@@ -727,19 +732,20 @@ fn literal(host: &str, port: u16) -> Option<io::Result<Dest>> {
     None
 }
 
-/// The verdict of a name's first answer: local only when every address is on this PC or a private network. One public
-/// address makes it public, and its local ones are never used.
-/// The first verdict of each name (local or public), kept for as long as the name is: a name that moves to this PC after
-/// its page loaded stays public. A public verdict is never pushed out: whatever floods the table, no name that was public
-/// can get a new first answer, and so none can turn local. Only local verdicts are evicted, the oldest first, to make
-/// room; when the table is full of public ones a name it does not know is not kept (`Kept::Unkept`): used while its
-/// answer is public, refused whenever it is local.
-/// `max` names in all, `max_per_domain` under one registrable domain; past a domain's share the new name is not kept
-/// (`Kept::Unkept`: used only when its answer is public, refused when it is local).
+/// The first verdict of each name (local or public), kept for the proxy's whole life, which is the app's run (one proxy
+/// serves every profile, and nothing replaces it). `max` names in all, `max_per_domain` under one registrable domain.
+///
+/// THE INVARIANT: a name's verdict is given only at its first lookup, and only if it was kept then; a kept verdict
+/// never changes and never goes. So a name gets a local verdict only when its very first answer was local and the
+/// table kept it at that moment; a name met unkept (its domain's share used up, or the table full) is never kept
+/// afterwards, as no room ever comes back. An unkept name is used only while its answer is public, and refused when it
+/// is local (`WHY_UNKEPT_LOCAL`).
+///
+/// Nothing is ever evicted, on purpose: every rule that made room (the oldest local verdict, a domain's own) let a page
+/// that loaded unkept get its name kept as local later (Oliver's R10, R12, H9-1). The cost: a local name first met
+/// after a flood is refused until the app restarts; an address written as an IP or `localhost` is never in the table.
 struct Names {
     verdicts: HashMap<String, bool>,
-    /// The names whose verdict is local, oldest first: the only ones that may be evicted.
-    locals: std::collections::VecDeque<String>,
     per_domain: HashMap<String, usize>,
     max: usize,
     max_per_domain: usize,
@@ -747,8 +753,8 @@ struct Names {
 
 enum Kept {
     Verdict(bool),
-    /// Not kept (its domain's share is used up, or the table is full of public verdicts): used only when its answer is
-    /// public, refused when it is local, so it can never turn local and nobody is locked out of public sites.
+    /// Not kept (its domain's share is used up, or the table is full): used only when its answer is public, refused
+    /// when it is local; never kept later, so it can never turn local.
     Unkept,
 }
 
@@ -761,7 +767,6 @@ impl Names {
     fn new(max: usize, max_per_domain: usize) -> Names {
         Names {
             verdicts: HashMap::new(),
-            locals: std::collections::VecDeque::new(),
             per_domain: HashMap::new(),
             max,
             max_per_domain,
@@ -772,39 +777,26 @@ impl Names {
         self.verdicts.get(host).copied()
     }
 
-    /// The name's kept verdict, or keep `first` for it unless its domain has its share already or the table is full of
-    /// public verdicts.
+    /// The name's kept verdict; or, at its first lookup, keep `first` for it when its domain has room and the table has
+    /// room. Nothing is ever removed, so a name answered `Unkept` once is answered `Unkept` for good.
     fn decide(&mut self, host: &str, first: bool) -> Kept {
         if let Some(local) = self.verdicts.get(host) {
             return Kept::Verdict(*local);
         }
         let domain = domain_of(host);
-        if self.per_domain.get(&domain).copied().unwrap_or(0) >= self.max_per_domain {
+        if self.verdicts.len() >= self.max.max(1)
+            || self.per_domain.get(&domain).copied().unwrap_or(0) >= self.max_per_domain
+        {
             return Kept::Unkept;
         }
-        if self.verdicts.len() >= self.max.max(1) {
-            // Room only from a local verdict, the oldest.
-            let Some(oldest) = self.locals.pop_front() else {
-                return Kept::Unkept;
-            };
-            self.verdicts.remove(&oldest);
-            let d = domain_of(&oldest);
-            if let Some(n) = self.per_domain.get_mut(&d) {
-                *n -= 1;
-                if *n == 0 {
-                    self.per_domain.remove(&d);
-                }
-            }
-        }
         self.verdicts.insert(host.to_string(), first);
-        if first {
-            self.locals.push_back(host.to_string());
-        }
         *self.per_domain.entry(domain).or_insert(0) += 1;
         Kept::Verdict(first)
     }
 }
 
+/// The verdict of a name's first answer: local only when every address is on this PC or a private network. One public
+/// address makes it public, and its local ones are never used.
 fn first_verdict(all: &[(IpAddr, bool)]) -> bool {
     all.iter().all(|(_, local)| *local)
 }
@@ -938,6 +930,20 @@ fn read_head(stream: &mut TcpStream, buf: &mut Vec<u8>) -> io::Result<usize> {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
         buf.extend_from_slice(&tmp[..n]);
+    }
+}
+
+/// The error of a name the table did not keep whose answer is local (`Names`).
+const UNKEPT_LOCAL: &str = "a name first met after the guard's list was full";
+const WHY_UNKEPT_LOCAL: &str = "This name was first met after the guard's list of names was full, so it does not lead to this PC or a private network until dummyPlane restarts. An address written as an IP or localhost still works.";
+const WHY_REBOUND: &str = "This name answered from the internet when it was first met, so it does not lead to this PC or a private network now.";
+
+/// Why a name was refused at its lookup, for the guard's page.
+fn why_rebound(error: &io::Error) -> &'static str {
+    if error.to_string() == UNKEPT_LOCAL {
+        WHY_UNKEPT_LOCAL
+    } else {
+        WHY_REBOUND
     }
 }
 
@@ -1237,7 +1243,11 @@ fn handle_connect(shared: &Arc<Shared>, mut client: TcpStream, target: &str, lef
     let dest = match shared.resolve(&host, port) {
         Ok(d) => d,
         Err(e) if rebound(&e) => {
-            refused(&mut client, "a name that moved to a local address (tunnel)");
+            refused_why(
+                &mut client,
+                "a name that moved to a local address (tunnel)",
+                why_rebound(&e),
+            );
             return;
         }
         Err(_) => {
@@ -1426,7 +1436,11 @@ fn handle_http(
     let dest = match shared.resolve(&host, port) {
         Ok(d) => d,
         Err(e) if rebound(&e) => {
-            refused(&mut client, "a name that moved to a local address");
+            refused_why(
+                &mut client,
+                "a name that moved to a local address",
+                why_rebound(&e),
+            );
             return;
         }
         Err(_) if chained.is_some() => Dest {

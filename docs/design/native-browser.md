@@ -116,11 +116,14 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   proxy, and the same WebRTC policy, written into each profile's own preferences before its first view starts.
 - While the built-in browser is off, nothing starts or drives a tab: a tab that was being made when the switch went off is
   closed as soon as it exists, and `navigate` and `history` refuse.
-- The table of names is bounded: one registrable domain keeps at most 1,024 names, the table 65,536 in all. A public
-  verdict is never pushed out (so no flood can give a public name a new first answer, which could be local); only local
-  verdicts are evicted, the oldest first. When the table holds only public verdicts and is full, a name it does not know
-  is not kept: it is used while it answers publicly and refused whenever it answers locally, so no page locks anyone out
-  of new public sites and no name turns local. A name beyond its domain's share is treated the same way.
+- The table of names is bounded and evicts nothing for the app's whole run (one proxy, one table, for every profile):
+  one registrable domain keeps at most 1,024 names, the table 65,536 in all. The invariant: a name's verdict is given
+  only at its first lookup, and only if it was kept then; it never changes and never goes. A name met when its domain's
+  share is used up or the table is full is not kept, now or later: it is used while it answers publicly and refused
+  whenever it answers locally, so no name turns local and nobody is locked out of public sites. The cost: a local name
+  first met after such a flood is refused until the app restarts, and the guard's page says so; an address written as
+  an IP or `localhost` is never in the table and still works. Every earlier rule that made room let a page loaded under
+  an unkept name get it kept as local later (R10, R12, H9-1).
 - Every agent call of the built-in browser runs only with a ticket its own `PreToolUse` issued for that call id: acts on
   a page (its origin), `browser_navigate` (address and history) and `browser_open`, whose ticket says the profile chosen
   at the hook (the agents' under Full auto). No ticket (a hook late, failed or never heard, the app restarted), a spent

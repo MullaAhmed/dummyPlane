@@ -1056,9 +1056,9 @@ fn kept(names: &mut Names, host: &str, first: bool) -> Option<bool> {
     }
 }
 
-/// A full table makes room only from local verdicts, oldest first, and never refuses for good while it holds one.
+/// A full table makes no room, ever: a new name is not kept, local or public, and what it holds stays.
 #[test]
-fn a_full_table_makes_room_from_its_local_names_by_age() {
+fn a_full_table_makes_no_room() {
     let mut names = Names::new(8, 8);
     for i in 0..8 {
         assert_eq!(
@@ -1066,20 +1066,186 @@ fn a_full_table_makes_room_from_its_local_names_by_age() {
             Some(true)
         );
     }
-    // A ninth name, local at its first answer: kept as local; the oldest local one is gone.
-    assert_eq!(kept(&mut names, "dev.fresh.test", true), Some(true));
-    assert_eq!(names.verdict("dev.fresh.test"), Some(true));
-    assert_eq!(names.verdict("dev0.site0.test"), None);
-    assert_eq!(names.verdict("dev1.site1.test"), Some(true));
+    // A ninth name, local at its first answer: not kept (and so refused at the proxy); none of the eight goes.
+    assert_eq!(kept(&mut names, "dev.fresh.test", true), None);
+    assert_eq!(names.verdict("dev.fresh.test"), None);
+    assert_eq!(names.verdict("dev0.site0.test"), Some(true));
     assert_eq!(names.verdicts.len(), 8);
-    assert!(!names.per_domain.contains_key("site0.test"));
-    // Public names go in by pushing local ones out; once only public ones are left the table is full for good.
     for i in 0..100 {
-        let _ = kept(&mut names, &format!("m{i}.other{i}.test"), false);
+        assert_eq!(
+            kept(&mut names, &format!("m{i}.other{i}.test"), false),
+            None
+        );
     }
     assert_eq!(names.verdicts.len(), 8);
-    assert!(names.verdicts.values().all(|local| !local));
-    assert!(matches!(names.decide("dev.again.test", true), Kept::Unkept));
+    assert!(names.verdicts.values().all(|local| *local));
+}
+
+/// THE INVARIANT, over random orders of lookups, floods and flips: a name's verdict is given only at its first lookup,
+/// and only if it was kept then; it never changes. A name met unkept stays unkept for good, so a name gets a local
+/// verdict only when its very first answer was local and it was kept at that moment. Checked against a model after
+/// every single lookup, for many seeds, tables and shares.
+#[test]
+fn a_names_verdict_is_given_only_at_its_first_lookup_and_only_if_kept_then() {
+    /// The test's own generator (xorshift), so a failing seed is told and can be run again.
+    struct Dice(u64);
+    impl Dice {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+        fn below(&mut self, n: u64) -> u64 {
+            self.next() % n
+        }
+    }
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum First {
+        Kept(bool),
+        Unkept,
+    }
+    for seed in 1..=300u64 {
+        let mut dice = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let max = 1 + dice.below(40) as usize;
+        let share = 1 + dice.below(12) as usize;
+        let mut names = Names::new(max, share);
+        // The model: what each name's first lookup gave, and its answer now (which flips at will).
+        let mut first: HashMap<String, First> = HashMap::new();
+        let mut answer: HashMap<String, bool> = HashMap::new();
+        let mut per_domain: HashMap<String, usize> = HashMap::new();
+        for step in 0..1_500 {
+            let pick = dice.below(100);
+            let host = if pick < 15 {
+                // A flood: a fresh name of one of a few domains.
+                format!("f{step}.d{}.test", dice.below(6))
+            } else {
+                // A name met before (or about to be), of the same few domains.
+                format!("n{}.d{}.test", dice.below(30), dice.below(6))
+            };
+            if dice.below(4) == 0 || !answer.contains_key(&host) {
+                // A flip, or a first answer: local or public at random.
+                answer.insert(host.clone(), dice.below(2) == 0);
+            }
+            let now = answer[&host];
+            let got = match names.decide(&host, now) {
+                Kept::Verdict(v) => First::Kept(v),
+                Kept::Unkept => First::Unkept,
+            };
+            let domain = domain_of(&host);
+            match first.get(&host).copied() {
+                None => {
+                    let room = first
+                        .values()
+                        .filter(|f| matches!(f, First::Kept(_)))
+                        .count()
+                        < max
+                        && per_domain.get(&domain).copied().unwrap_or(0) < share;
+                    let expected = if room {
+                        First::Kept(now)
+                    } else {
+                        First::Unkept
+                    };
+                    assert_eq!(
+                        got, expected,
+                        "seed {seed} step {step} {host}: its first lookup"
+                    );
+                    if room {
+                        *per_domain.entry(domain).or_insert(0) += 1;
+                    }
+                    first.insert(host.clone(), got);
+                }
+                Some(before) => {
+                    assert_eq!(
+                        got, before,
+                        "seed {seed} step {step} {host}: a later lookup changed its verdict"
+                    );
+                }
+            }
+            // A local verdict only ever comes from a first answer that was local, kept at that moment.
+            if got == First::Kept(true) {
+                assert_eq!(
+                    first[&host],
+                    First::Kept(true),
+                    "seed {seed} step {step} {host}"
+                );
+            }
+            assert!(
+                names.verdicts.len() <= max,
+                "seed {seed}: the table grew past its size"
+            );
+        }
+    }
+}
+
+/// Oliver's R17 (H9-1), through the proxy: a page that loaded under a name the table did not keep (its domain's share
+/// used up) is refused when its name later answers from this PC, whatever fills the table meanwhile; the refusal says
+/// why; an address written as an IP still works.
+#[test]
+fn a_page_loaded_unkept_never_gets_its_name_kept_as_local() {
+    use std::sync::atomic::AtomicBool;
+    let moved = Arc::new(AtomicBool::new(false));
+    let flip = moved.clone();
+    let resolver: TestResolver = Arc::new(move |h| {
+        let lo = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        if h == "page.evil.test" {
+            Some((lo, flip.load(Ordering::SeqCst)))
+        } else if h.starts_with("l") {
+            // The page's own floods: names that answer this PC.
+            Some((lo, true))
+        } else {
+            Some((lo, false))
+        }
+    });
+    let proxy = start_with_resolver(config(HashSet::from([std::process::id()])), resolver).unwrap();
+    *proxy.shared.names.lock().unwrap() = Names::new(64, 16);
+    let srv = server();
+    // 1. The page uses up its domain's share with local names of its own.
+    for i in 0..16 {
+        let _ = proxy.shared.resolve(&format!("l{i}.evil.test"), 80);
+    }
+    // 2. Its page loads, public, unkept.
+    let page = format!("http://page.evil.test:{}/", srv.port);
+    mark(&page, Starter::Person);
+    assert!(get(proxy.port, &page, PERSON).starts_with("HTTP/1.1 200"));
+    assert_eq!(
+        proxy.shared.names.lock().unwrap().verdict("page.evil.test"),
+        None
+    );
+    // 3. The table fills with local names of other domains, and a further flood goes through.
+    for i in 0..3_000 {
+        let _ = proxy.shared.resolve(&format!("l{i}.d{}.test", i % 70), 80);
+    }
+    // 4. The page's name now answers this PC.
+    moved.store(true, Ordering::SeqCst);
+    let secret = format!("http://page.evil.test:{}/secret", srv.port);
+    let same_origin = get(proxy.port, &secret, &[("Sec-Fetch-Site", "same-origin")]);
+    assert!(
+        same_origin.starts_with("HTTP/1.1 403"),
+        "same-origin: {same_origin}"
+    );
+    assert!(
+        same_origin.contains("until dummyPlane restarts"),
+        "{same_origin}"
+    );
+    let by_referer = get(proxy.port, &secret, &[("Referer", page.as_str())]);
+    assert!(
+        by_referer.starts_with("HTTP/1.1 403"),
+        "by Referer: {by_referer}"
+    );
+    assert_eq!(
+        proxy.shared.names.lock().unwrap().verdict("page.evil.test"),
+        None
+    );
+    // The person's address written as an IP still works.
+    let literal = format!("http://127.0.0.1:{}/mine", srv.port);
+    mark(&literal, Starter::Person);
+    assert!(get(proxy.port, &literal, PERSON).starts_with("HTTP/1.1 200"));
+    assert_eq!(
+        srv.seen().len(),
+        2,
+        "only the page (public) and the IP were served"
+    );
 }
 
 /// Oliver's R10: a public verdict is never pushed out, whatever floods the table and in whatever order. A name that was
