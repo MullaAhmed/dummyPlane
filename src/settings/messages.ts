@@ -82,6 +82,8 @@ export const settingsMessages = defineMessages({
     theme: "The canvas, the panels and the terminals follow it",
     fleetAgent: "Every agent the Fleet starts runs on it too",
     subagentTerminals: "Sub-agents open as terminals you can type into. Off: read-only mirrors",
+    codexGuard:
+      "Codex cannot ask you, so dummyPlane refuses what it would ask about, and the agent tells you the command to run yourself. Each command waits a moment for the check. What an agent types into a program it keeps open is not seen. From the next start of a Codex terminal",
     maxSpawned: "How many sub-agents run at once, across all agents",
     stopFinished: "A finished sub-agent stops after a minute; its screen is kept",
     stopIdle: "An agent idle 10 minutes, nothing running, stops; a message wakes it",

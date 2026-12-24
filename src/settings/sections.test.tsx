@@ -51,7 +51,7 @@ beforeEach(async () => {
   modelRouterStore.setState({ on: true, levels: {} });
   arrangeLayoutStore.setState({ layout: "grid" });
   finishAlertsStore.setState({ enabled: true });
-  subagentSettingsStore.setState({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true });
+  subagentSettingsStore.setState({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true, codexGuard: true });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
