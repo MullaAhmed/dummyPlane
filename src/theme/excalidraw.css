@@ -141,6 +141,12 @@
   pointer-events: auto;
 }
 
+/* A chat's conversation looked into under a press, while it is not active (canvas/selectInCard.ts): only for that press,
+   so the words under the pointer can be found and selected. Otherwise its pointer stays the canvas's. */
+.excalidraw [data-dp-probe] {
+  pointer-events: auto !important;
+}
+
 /* A chat out of view. Excalidraw gives it `display: none`, which throws its layout away: each card that came back while
    the canvas was panned had its whole conversation laid out anew, in one frame. Hidden this way it keeps it, and is as
    hidden: no keyboard, no search and no screen reader finds it (chat/ChatBody.tsx leaves it unmeasured meanwhile). */

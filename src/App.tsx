@@ -42,6 +42,7 @@ import { troubleshootStore, useTroubleshoot } from "@/shell/troubleshoot";
 import { errorDetail } from "@/lib/errorToast";
 import { freshStore } from "@/worktrees/fresh/freshStore";
 import { SetupApproval } from "@/worktrees/fresh/SetupApproval";
+import { installSelectCopy } from "@/app/selectCopySetting";
 
 // With the code that makes the worktree and its chat: nothing the app needs before it is asked for.
 const FreshChatDialog = lazy(() => import("@/worktrees/fresh/FreshChatDialog"));
@@ -85,6 +86,8 @@ export default function App() {
       projectsStore.setState({ view: "error", error: message });
     });
   }, []);
+  // Text selected with the mouse in a chat is copied once let go (`@/app/selectCopySetting`).
+  useEffect(() => installSelectCopy(), []);
 
   return (
     <TooltipProvider delayDuration={HINT_DELAY_MS}>
