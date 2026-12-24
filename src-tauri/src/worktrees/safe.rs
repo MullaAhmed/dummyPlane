@@ -160,7 +160,7 @@ pub(crate) enum Built {
     Node,
     /// `__pycache__` holding only `.pyc` files.
     PyCache,
-    /// `.next`, with its `BUILD_ID`, or a `next.config.*` beside it.
+    /// `.next`, with Next's own `BUILD_ID`, `trace` or `build-manifest.json` in it.
     Next,
     /// `.venv` or `venv`, with the `pyvenv.cfg` Python writes.
     Venv,
@@ -243,16 +243,11 @@ pub(crate) fn proven_build(worktree: &Path, rel: &str) -> Option<Built> {
             }
             any.then_some(Built::PyCache)
         }
+        // Next's own marks, in the folder: a config beside it proves nothing of what is inside.
         ".next"
             if folder.join("BUILD_ID").is_file()
-                || [
-                    "next.config.js",
-                    "next.config.mjs",
-                    "next.config.cjs",
-                    "next.config.ts",
-                ]
-                .iter()
-                .any(|config| beside(config)) =>
+                || folder.join("trace").is_file()
+                || folder.join("build-manifest.json").is_file() =>
         {
             Some(Built::Next)
         }
@@ -264,31 +259,78 @@ pub(crate) fn proven_build(worktree: &Path, rel: &str) -> Option<Built> {
     }
 }
 
-/// Cargo's own entries at the top of a `target`: its marks, its profiles' folders, and the folders of other targets
-/// (`x86_64-pc-windows-msvc/debug`). Anything else there is foreign, and kept.
-fn cargo_entry(target: &Path, name: &str) -> bool {
-    const OWN: [&str; 11] = [
-        "CACHEDIR.TAG",
-        ".rustc_info.json",
-        "debug",
-        "release",
-        "doc",
-        "package",
-        "tmp",
-        "build",
-        ".package-cache",
-        "flycheck0",
-        "rust-analyzer",
-    ];
-    if OWN.contains(&name) {
-        return true;
+/// Whether `name`, at the top of the proven folder `folder` of kind `built`, is the tool's own: anything else there is
+/// foreign, and kept. One read of the folder, never a walk: what lies deeper in the tool's own folders is the tool's
+/// (a file put by hand in `target/debug`, or a package patched by hand in `node_modules`, goes: the tool writes all of
+/// it again, from `Cargo.lock` or the lockfile, and walking tens of thousands of files would hold every list up).
+fn tool_entry(folder: &Path, built: Built, name: &str) -> bool {
+    let path = folder.join(name);
+    let dir = is_real_dir(&path);
+    match built {
+        Built::Cargo => {
+            const OWN: [&str; 11] = [
+                "CACHEDIR.TAG",
+                ".rustc_info.json",
+                "debug",
+                "release",
+                "doc",
+                "package",
+                "tmp",
+                "build",
+                ".package-cache",
+                "flycheck0",
+                "rust-analyzer",
+            ];
+            // A custom profile, or another target's folder with its profiles.
+            OWN.contains(&name)
+                || (dir
+                    && (path.join(".fingerprint").is_dir()
+                        || path.join("debug").join(".fingerprint").is_dir()
+                        || path.join("release").join(".fingerprint").is_dir()))
+        }
+        Built::Node => {
+            const OWN: [&str; 6] = [
+                ".bin",
+                ".pnpm",
+                ".cache",
+                ".modules.yaml",
+                ".package-lock.json",
+                ".yarn-state.yml",
+            ];
+            // A package (its package.json), or a scope's folder.
+            OWN.contains(&name)
+                || (dir && (name.starts_with('@') || path.join("package.json").is_file()))
+        }
+        Built::Next => {
+            const OWN: [&str; 8] = [
+                "cache",
+                "server",
+                "static",
+                "types",
+                "standalone",
+                "trace",
+                "BUILD_ID",
+                "package.json",
+            ];
+            OWN.contains(&name) || name.ends_with("-manifest.json")
+        }
+        Built::Venv => {
+            const OWN: [&str; 9] = [
+                "Lib",
+                "Scripts",
+                "Include",
+                "bin",
+                "lib",
+                "lib64",
+                "share",
+                "pyvenv.cfg",
+                ".gitignore",
+            ];
+            OWN.contains(&name)
+        }
+        // A cache its tool tagged, or bytecode alone: the tool owns what it holds.
+        Built::ToolCache | Built::PyCache => true,
     }
-    let folder = target.join(name);
-    // A custom profile, or another target's folder with its profiles.
-    is_real_dir(&folder)
-        && (folder.join(".fingerprint").is_dir()
-            || folder.join("debug").join(".fingerprint").is_dir()
-            || folder.join("release").join(".fingerprint").is_dir())
 }
 
 /// What a name says is a secret or a setting of the person's: kept wherever it lies (`env_file`, keys, tokens).
@@ -304,54 +346,20 @@ pub(crate) fn precious(name: &str) -> bool {
         )
 }
 
-/// How long the walk of a proven folder for what it must keep may take: past it, the folder is kept whole.
-pub(crate) const PROOF_WALK: std::time::Duration = std::time::Duration::from_secs(10);
-
-/// What of the proven folder `rel` (of kind `built`) must be kept all the same, from the worktree's root: in a cargo
-/// `target`, what is not cargo's at its top; in any but `node_modules` and a venv, a secret by its name (`precious`)
-/// wherever it lies, and a link, which is never followed. None when the walk could not end by `until`: then the folder
-/// is not taken as proven. `node_modules` and a venv are not walked: their package manager writes all they hold from the
-/// lockfile or the requirements, and they hold tens of thousands of files.
-pub(crate) fn kept_within(
-    worktree: &Path,
-    rel: &str,
-    built: Built,
-    until: std::time::Instant,
-) -> Option<Vec<String>> {
+/// What of the proven folder `rel` (of kind `built`) must be kept all the same, from the worktree's root: each entry at
+/// its top that is not the tool's own (`tool_entry`), each one there a name says is a secret (`precious`), and each link
+/// there (never followed). One read of the folder: None when it cannot be read, and then it is not taken as proven.
+pub(crate) fn kept_within(worktree: &Path, rel: &str, built: Built) -> Option<Vec<String>> {
     let rel = rel.trim_end_matches('/');
-    if matches!(built, Built::Node | Built::Venv) {
-        return Some(Vec::new());
-    }
     let folder = worktree.join(native(rel));
     let mut kept = Vec::new();
-    let mut ahead: Vec<(PathBuf, String, bool)> = Vec::new();
     for entry in std::fs::read_dir(&folder).ok()? {
         let entry = entry.ok()?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        let child = format!("{rel}/{name}");
-        if built == Built::Cargo && !cargo_entry(&folder, &name) {
-            let end = if is_real_dir(&entry.path()) { "/" } else { "" };
-            kept.push(format!("{child}{end}"));
-            continue;
-        }
-        ahead.push((entry.path(), child, true));
-    }
-    while let Some((path, child, _)) = ahead.pop() {
-        if std::time::Instant::now() >= until {
-            return None;
-        }
-        let meta = std::fs::symlink_metadata(&path).ok()?;
-        let name = child.rsplit('/').next().unwrap_or_default();
-        if meta.file_type().is_symlink() {
-            kept.push(child);
-        } else if meta.is_dir() {
-            for entry in std::fs::read_dir(&path).ok()? {
-                let entry = entry.ok()?;
-                let next = format!("{child}/{}", entry.file_name().to_string_lossy());
-                ahead.push((entry.path(), next, false));
-            }
-        } else if precious(name) {
-            kept.push(child);
+        let kind = entry.file_type().ok()?;
+        if !tool_entry(&folder, built, &name) || precious(&name) || kind.is_symlink() {
+            let end = if kind.is_dir() { "/" } else { "" };
+            kept.push(format!("{rel}/{name}{end}"));
         }
     }
     kept.sort();
@@ -359,13 +367,9 @@ pub(crate) fn kept_within(
 }
 
 /// The ignored folder `rel` as proven made by a tool, with what in it must be kept all the same; none when it is not.
-pub(crate) fn rebuild_proof(
-    worktree: &Path,
-    rel: &str,
-    until: std::time::Instant,
-) -> Option<(Built, Vec<String>)> {
+pub(crate) fn rebuild_proof(worktree: &Path, rel: &str) -> Option<(Built, Vec<String>)> {
     let built = proven_build(worktree, rel)?;
-    kept_within(worktree, rel, built, until).map(|kept| (built, kept))
+    kept_within(worktree, rel, built).map(|kept| (built, kept))
 }
 
 /// Whether two files hold the same bytes.
@@ -503,7 +507,6 @@ pub(crate) fn keepers_under(
     worktree: &Path,
     root: &Path,
     dir: &str,
-    until: std::time::Instant,
     built: &mut Vec<String>,
 ) -> Vec<String> {
     let whole = || vec![dir.to_string()];
@@ -523,13 +526,13 @@ pub(crate) fn keepers_under(
         };
         // A junction is a link here, not a folder (std reads reparse points as links on Windows).
         if kind.is_dir() {
-            if let Some((_, inner)) = rebuild_proof(worktree, &child, until) {
+            if let Some((_, inner)) = rebuild_proof(worktree, &child) {
                 all = false;
                 gone.push(format!("{child}/"));
                 kept.extend(inner);
                 continue;
             }
-            let inner = keepers_under(worktree, root, &format!("{child}/"), until, &mut gone);
+            let inner = keepers_under(worktree, root, &format!("{child}/"), &mut gone);
             if inner.len() != 1 || inner[0] != format!("{child}/") {
                 all = false;
             }
@@ -573,7 +576,6 @@ pub(crate) struct Inventory {
 
 pub(crate) fn inventory(status: &str, root: &Path, path: &Path) -> Inventory {
     let mut found = Inventory::default();
-    let until = std::time::Instant::now() + PROOF_WALK;
     for (xy, entry) in status_entries(status) {
         if xy == "!!" {
             // A link (a symbolic link, a junction) is kept as a link, never walked: what it points to is not the
@@ -583,13 +585,13 @@ pub(crate) fn inventory(status: &str, root: &Path, path: &Path) -> Inventory {
             if link {
                 found.keep.push(entry.to_string());
             } else if entry.ends_with('/') {
-                if let Some((_, inner)) = rebuild_proof(path, entry, until) {
+                if let Some((_, inner)) = rebuild_proof(path, entry) {
                     found.built.push(entry.to_string());
                     found.keep.extend(inner);
                 } else {
                     found
                         .keep
-                        .extend(keepers_under(path, root, entry, until, &mut found.built));
+                        .extend(keepers_under(path, root, entry, &mut found.built));
                 }
             } else if !litter(entry)
                 && (precious(entry.rsplit('/').next().unwrap_or(entry))

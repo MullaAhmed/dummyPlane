@@ -7,6 +7,8 @@ pub(crate) mod commits;
 mod keeps_tests;
 pub(crate) mod links;
 pub mod offer;
+#[cfg(test)]
+mod review2_tests;
 pub(crate) mod safe;
 #[cfg(test)]
 pub(crate) mod scratch;

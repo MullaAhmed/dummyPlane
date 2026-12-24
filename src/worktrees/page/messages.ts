@@ -79,6 +79,7 @@ export const worktreesMessages = defineMessages({
   frees: (size: string, atLeast: boolean) => (atLeast ? `frees at least ${size}` : `frees up to ${size}`),
   size: (size: string, atLeast: boolean) => (atLeast ? `at least ${size}` : size),
   asideMark: (count: number) => `${files(count)} kept aside`,
+  commitsMark: (count: number) => `${plural(count, "commit", "commits")} only its history holds, kept under refs/dummyplane/kept`,
   picked: (count: number) => `${count} picked`,
   clear: "Clear",
   remove: (count: number) => `Remove ${worktrees(count)}…`,
@@ -98,6 +99,7 @@ export const worktreesMessages = defineMessages({
     left: (count: number) => (count === 1 ? "1 worktree left as it is" : `${worktrees(count)} left as they are`),
     moved: (worktree: string, count: number) => `${files(count)} of ${worktree} kept in`,
     refs: (worktree: string, count: number) => `${count === 1 ? "A commit" : `${count} commits`} only ${worktree}'s history held, kept under`,
+    bringBack: "To bring one back, run in your project folder:",
     close: "Close",
   },
   fresh: {

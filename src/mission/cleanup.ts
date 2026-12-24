@@ -9,7 +9,7 @@ import { doneColumn } from "@/kanban/githubSync";
 import { agentMessages } from "@/mcp/messages";
 import { nodesStore } from "@/store/nodes";
 import { notify } from "./events";
-import { reasonsOf, removedCounts } from "./cleanedCounts";
+import { keptLines, reasonsOf, removedCounts } from "./cleanedCounts";
 import { cleanMission, cleaningNow, type MissionCleanup } from "./launch";
 import { managerNameOf } from "./manager";
 import { missionMessages } from "./messages";
@@ -152,8 +152,7 @@ export function showCleanup(name: string, result: MissionCleanup) {
   const { worktrees, branches } = removedCounts(result.removed);
   // Counts, not names: "5 worktrees and 5 branches removed · 1 kept (2 commits not on main)".
   const left = [
-    saved.length > 0 ? m.cleanedSaved(saved.length) : "",
-    moved.length > 0 ? m.cleanedMoved(moved.length) : "",
+    ...keptLines(saved, moved, m),
     result.kept.length > 0 ? m.cleanedKept(result.kept.length, reasonsOf(result.kept)) : "",
     open.length > 0 ? m.cleanedOpen(open.length, reasonsOf(open)) : "",
   ].filter(Boolean);

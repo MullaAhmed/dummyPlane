@@ -188,13 +188,16 @@ fn a_cargo_target_goes_but_what_is_foreign_in_it_and_secrets_are_put_aside() {
     write(&path, "target/debug/app.exe", "binary\n");
     write(&path, "target/debug/deps/libx.rlib", "lib\n");
     write(&path, "target/notes.md", "mine\n");
-    write(&path, "target/debug/.env", "SECRET=1\n");
+    write(&path, "target/.env", "SECRET=1\n");
+    // Deep in cargo's own profile folders every file is cargo's: only the top of target is read.
+    write(&path, "target/debug/.env", "SECRET=2\n");
     let offer = repo.offer("cargo");
     assert_eq!(offer.rebuildable, ["target/"], "{offer:#?}");
     let done = repo.click("cargo");
     assert_eq!(done.removed, ["cargo"], "{done:#?}");
     assert!(repo.kept("cargo").join("target/notes.md").is_file());
-    assert!(repo.kept("cargo").join("target/debug/.env").is_file());
+    assert!(repo.kept("cargo").join("target/.env").is_file());
+    assert!(!repo.kept("cargo").join("target/debug").exists());
     assert!(!repo.kept("cargo").join("target/debug/app.exe").exists());
 }
 
@@ -231,6 +234,7 @@ fn node_modules_goes_only_with_a_package_json_and_a_lockfile() {
     );
     commit(&repo.root, "pnpm-lock.yaml", "lockfileVersion: 9\n", "lock");
     let locked = repo.worktree("locked");
+    write(&locked, "node_modules/x/package.json", "{}\n");
     write(&locked, "node_modules/x/index.js", "x\n");
     assert_eq!(repo.offer("locked").rebuildable, ["node_modules/"]);
     repo.click("locked");
@@ -410,7 +414,96 @@ fn a_missions_cleanup_puts_aside_own_files_and_keeps_loose_commits() {
     assert!(
         done.saved
             .iter()
-            .any(|s| s.contains("refs/dummyplane/kept/past-agent")),
+            .any(|s| s.contains("refs/dummyplane/kept/past-agent")
+                && s.contains("git branch rescued-past-agent-")),
         "{done:#?}"
     );
+}
+
+#[test]
+fn a_proven_node_modules_venv_or_next_goes_but_foreign_entries_at_their_top_and_secrets_are_put_aside()
+ {
+    let repo = repo();
+    commit(
+        &repo.root,
+        ".gitignore",
+        "node_modules/\n.venv/\n.next/\n",
+        "ignore",
+    );
+    commit(&repo.root, "package.json", "{}\n", "package");
+    commit(&repo.root, "pnpm-lock.yaml", "lockfileVersion: 9\n", "lock");
+    let path = repo.worktree("tools");
+    write(&path, "node_modules/.pnpm/x/index.js", "x\n");
+    write(&path, "node_modules/@scope/y/index.js", "y\n");
+    write(&path, "node_modules/z/package.json", "{}\n");
+    write(&path, "node_modules/my-data/rows.csv", "rows\n");
+    write(&path, "node_modules/.env", "TOKEN=1\n");
+    write(&path, ".venv/pyvenv.cfg", "home = C:/Python\n");
+    write(&path, ".venv/Lib/site.py", "py\n");
+    write(&path, ".venv/notebooks/a.ipynb", "{}\n");
+    write(&path, ".next/BUILD_ID", "b\n");
+    write(&path, ".next/cache/webpack/x.pack", "pack\n");
+    write(&path, ".next/uploads/photo.jpg", "jpg\n");
+    let offer = repo.offer("tools");
+    assert_eq!(
+        offer.rebuildable,
+        [".next/", ".venv/", "node_modules/"],
+        "{offer:#?}"
+    );
+    let done = repo.click("tools");
+    assert_eq!(done.removed, ["tools"], "{done:#?}");
+    let kept = repo.kept("tools");
+    for own in [
+        "node_modules/my-data/rows.csv",
+        "node_modules/.env",
+        ".venv/notebooks/a.ipynb",
+        ".next/uploads/photo.jpg",
+    ] {
+        assert!(kept.join(own).is_file(), "{own}: {done:#?}");
+    }
+    for made in [
+        "node_modules/.pnpm",
+        "node_modules/z",
+        ".venv/Lib",
+        ".next/cache",
+    ] {
+        assert!(!kept.join(made).exists(), "{made}");
+    }
+}
+
+#[test]
+fn a_next_folder_is_proven_by_its_own_marks_not_by_a_config_beside_it() {
+    let repo = repo();
+    commit(&repo.root, ".gitignore", ".next/\n", "ignore");
+    commit(
+        &repo.root,
+        "next.config.mjs",
+        "export default {};\n",
+        "next",
+    );
+    let path = repo.worktree("next");
+    write(&path, ".next/cache/app.sqlite", "db\n");
+    assert!(repo.offer("next").rebuildable.is_empty());
+    repo.click("next");
+    assert!(repo.kept("next").join(".next/cache/app.sqlite").is_file());
+}
+
+#[test]
+fn a_checkout_whose_links_could_not_be_read_in_time_keeps_the_others_with_a_plain_reason() {
+    let dir = scratch();
+    let (main, slow, one) = (dir.join("main"), dir.join("slow"), dir.join("one"));
+    let links = super::links::Links {
+        found: Vec::new(),
+        unread: vec![slow.clone()],
+    };
+    let why = super::links::into(&links, &one).unwrap_err();
+    assert!(
+        why.contains("could not be read in time: try again"),
+        "{why}"
+    );
+    assert!(why.contains("slow"), "{why}");
+    // Its own links unread say nothing of the slow one itself, nor of a checkout read whole.
+    assert!(super::links::into(&links, &slow).unwrap().is_none());
+    let read = super::links::Links::default();
+    assert!(super::links::into(&read, &main).unwrap().is_none());
 }

@@ -9,8 +9,15 @@ use super::safe::{inside, native};
 
 /// How deep a checkout is read for links: deep enough for `node_modules/@scope/pkg`, never pnpm's own store.
 const DEPTH: usize = 3;
-/// How long all the checkouts may be read: past it, what they point to is not known.
-const BUDGET: Duration = Duration::from_secs(8);
+/// How long one checkout may be read: past it, what that one points to is not known, and the others are still read.
+const BUDGET: Duration = Duration::from_secs(4);
+
+/// The links of a project's checkouts, and the checkouts that could not be read whole in time.
+#[derive(Debug, Clone, Default)]
+pub struct Links {
+    pub found: Vec<Link>,
+    pub unread: Vec<PathBuf>,
+}
 
 /// A link found, and where it points.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,19 +55,18 @@ fn normalize(path: &Path) -> PathBuf {
     out
 }
 
-/// Every link of the checkouts `folders`, `DEPTH` deep, never into `.git`, a link or pnpm's `.pnpm`. An error when they
-/// could not all be read in time.
-pub fn links_of(folders: &[PathBuf]) -> Result<Vec<Link>, String> {
-    let until = Instant::now() + BUDGET;
-    let mut found = Vec::new();
+/// Every link of the checkouts `folders`, `DEPTH` deep, never into `.git`, a link or pnpm's `.pnpm`; each checkout
+/// within its own `BUDGET`, those that could not be read whole named in `unread`.
+pub fn links_of(folders: &[PathBuf]) -> Links {
+    let mut links = Links::default();
     for folder in folders {
+        let until = Instant::now() + BUDGET;
         let mut ahead = vec![(folder.clone(), 0usize)];
+        let mut whole = true;
         while let Some((dir, depth)) = ahead.pop() {
             if Instant::now() >= until {
-                return Err(format!(
-                    "the links of {} could not all be read in time",
-                    folder.display()
-                ));
+                whole = false;
+                break;
             }
             let Ok(entries) = std::fs::read_dir(&dir) else {
                 continue;
@@ -72,7 +78,7 @@ pub fn links_of(folders: &[PathBuf]) -> Result<Vec<Link>, String> {
                 let name = entry.file_name();
                 if kind.is_symlink() {
                     if let Some(to) = target(&entry.path()) {
-                        found.push(Link {
+                        links.found.push(Link {
                             at: entry.path(),
                             to,
                         });
@@ -82,16 +88,34 @@ pub fn links_of(folders: &[PathBuf]) -> Result<Vec<Link>, String> {
                 }
             }
         }
+        if !whole {
+            links.unread.push(folder.clone());
+        }
     }
-    Ok(found)
+    links
 }
 
-/// The first link of `links` outside the worktree at `worktree` that points into it.
-pub fn into<'a>(links: &'a [Link], worktree: &Path) -> Option<&'a Link> {
-    links.iter().find(|link| {
+/// Whether a link of another checkout points into the worktree at `worktree`: the first one found; or, when a checkout
+/// other than it could not be read in time, why that cannot be told (it stays, and is tried again at the next look).
+pub fn into<'a>(links: &'a Links, worktree: &Path) -> Result<Option<&'a Link>, String> {
+    let found = links.found.iter().find(|link| {
         !inside(&link.at.to_string_lossy(), worktree)
             && inside(&link.to.to_string_lossy(), worktree)
-    })
+    });
+    if found.is_some() {
+        return Ok(found);
+    }
+    match links
+        .unread
+        .iter()
+        .find(|folder| !inside(&folder.to_string_lossy(), worktree))
+    {
+        Some(folder) => Err(format!(
+            "the links of {} could not be read in time: try again",
+            folder.display()
+        )),
+        None => Ok(None),
+    }
 }
 
 /// The project's checkouts as git lists them (`worktree list`): its main one and every worktree whose folder is there.

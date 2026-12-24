@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { messages } from "@/i18n";
 import { missionMessages } from "./messages";
-import { planOf, reasonsOf, removedCounts } from "./cleanedCounts";
+import { keptLines, planOf, reasonsOf, removedCounts } from "./cleanedCounts";
 
 describe("what a clean-up says, as counts (audit 3 F-11)", () => {
   it("counts the worktrees and the branches among the names removed", () => {
@@ -44,5 +44,14 @@ describe("what the leftovers' question promises, counted", () => {
     expect(t.keeps({ worktrees: 0, worktreeReasons: "", branches: 0, branchReasons: "" })).toBe("");
     expect(t.cleanCount(2, 1, 0)).toBe("Clean up 2 worktrees, 1 branch");
     expect(t.cleanCount(0, 0, 0)).toBe("Clean up");
+  });
+});
+
+describe("keptLines", () => {
+  it("counts WIP commits, says a kept ref whole with its command, and names the folders by path", () => {
+    const words = { cleanedSaved: (n: number) => `${n} WIP`, cleanedMoved: (folders: readonly string[]) => `in ${folders.join(", ")}` };
+    const ref = "1 commits only a's history held, kept under refs/dummyplane/kept/a/0123: bring back with git branch rescued-a-0123 refs/dummyplane/kept/a/0123";
+    expect(keptLines(["dummyplane/b (abc)", ref], [{ folder: "C:\\p.worktrees\\.kept\\a" }], words)).toEqual(["1 WIP", ref, "in C:/p.worktrees/.kept/a"]);
+    expect(keptLines([], [], words)).toEqual([]);
   });
 });

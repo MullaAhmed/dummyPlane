@@ -47,7 +47,7 @@ export function WorktreeRow({ offer, offers, view, size, pick, used, soon }: Pro
               <span className="min-w-0 truncate font-mono text-xs text-dp-text-2">{branch ?? t.noBranch}</span>
             </span>
             <span data-why="" className="text-xs leading-4 text-pretty text-dp-text-2">
-              <Figures text={mayGo(offer) ? [mayGoFor(offer, offers.main), ...(aside.length + unlisted > 0 ? [t.asideMark(aside.length + unlisted)] : [])].join(" · ") : keptFor(offer, view, offers.main).join(" · ")} />
+              <Figures text={mayGo(offer) ? [mayGoFor(offer, offers.main), ...(aside.length + unlisted > 0 ? [t.asideMark(aside.length + unlisted)] : []), ...(offer.keptCommits > 0 ? [t.commitsMark(offer.keptCommits)] : [])].join(" · ") : keptFor(offer, view, offers.main).join(" · ")} />
             </span>
             {soon && (
               <span data-soon="" className="text-xs leading-4 text-dp-text-3">

@@ -19,7 +19,7 @@ import type { Offer, Offers, ProjectFile } from "../ipc";
 import { resolveSettings, worktreeSettingsStore } from "../projectSettings";
 import { diskSize, worktreesMessages as t } from "./messages";
 import { NewWorktrees, useProjectFile, type Asked } from "./NewWorktrees";
-import { endedWords, putAway, removalStore, removeWorktrees, type RemovalState } from "./removal";
+import { bringBack, endedWords, putAway, removalStore, removeWorktrees, type RemovalState } from "./removal";
 import { RemoveDialog } from "./RemoveDialog";
 import { useWorktrees, type WorktreesRead } from "./useWorktrees";
 import { CHATS_UNREAD, keptFor, worktreesView } from "./view";
@@ -248,6 +248,8 @@ function Ended({ state: { running, ended }, offers }: { state: RemovalState; off
         {(removal.keptRefs ?? []).map(([worktree, refs]) => (
           <p key={worktree}>
             <Figures text={t.done.refs(worktree, refs.length)} /> <span className="font-mono text-xs break-all text-dp-text select-text">{refs.join(", ")}</span>
+            <br />
+            {t.done.bringBack} <span className="font-mono text-xs break-all text-dp-text select-text">{refs.map(bringBack).join("; ")}</span>
           </p>
         ))}
         {removal.kept.map((offer) => (
