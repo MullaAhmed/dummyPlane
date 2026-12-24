@@ -162,6 +162,22 @@ describe("a file attached to a message", () => {
     expect(files()).toEqual([]);
   });
 
+  it("goes in the order attached, whichever finished first: the words count the pictures so", async () => {
+    for (const name of ["red.png", "green.png", "blue.png"]) attachFile("n1", picture(name));
+    await vi.waitFor(() => expect(mocks.uploads).toHaveLength(3));
+    for (const upload of [...mocks.uploads].reverse()) {
+      upload.done();
+      await settle();
+    }
+    await vi.waitFor(() => expect(files().every((one) => one.state.status === "ready")).toBe(true));
+    chatStore.getState().setDraft("n1", "[Image 1] [Image 2] [Image 3]");
+    expect(await sendDraft("n1")).toBe(true);
+    const sent = JSON.stringify((call.mock.calls as unknown as [string, unknown][]).filter(([tag]) => tag.startsWith("orchestration.")));
+    const at = ["red.png", "green.png", "blue.png"].map((name) => sent.indexOf(name));
+    expect(at[0]).toBeGreaterThan(-1);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
   it("takes its reference in the words with it, and those after it count one less", async () => {
     const first = await uploaded();
     await uploaded(new File(["x"], "notes.txt", { type: "text/plain" }));

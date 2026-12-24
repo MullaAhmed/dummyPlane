@@ -71,9 +71,9 @@ const sizeOf = (rows: readonly FeedRow[]) => rows.reduce((sum, row) => sum + hei
  * reads beside that object (a request's end, the steps that failed) is handed to it as plain words.
  */
 export const ChatFeed = memo(function ChatFeed(
-  props: { blocks: readonly Block[]; undrawn: number; asked?: string } & Pick<ChatShown, "words" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack" | "openTurn">,
+  props: { blocks: readonly Block[]; undrawn: number; asked?: string; waits?: boolean } & Pick<ChatShown, "words" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack" | "openTurn">,
 ) {
-  const { blocks, undrawn, asked, words = NO_WORDS, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack, turnLines, openTurn } = props;
+  const { blocks, undrawn, asked, waits = false, words = NO_WORDS, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack, turnLines, openTurn } = props;
   // The chat's agents in the order they first spoke: each its own mark (`agentMarks`).
   const marks = useMemo(
     () =>
@@ -97,7 +97,7 @@ export const ChatFeed = memo(function ChatFeed(
           <div key={block.id} data-feed-block="" className={BLOCK_BOX}>
             {block.rows.map((row) => {
               if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} pinned={row.entry.requestId === asked} />;
-              if (row.kind === "work") return <WorkRow key={row.id} row={row} failed={failedIn(row.steps, stepFailed)} openStep={openStep} />;
+              if (row.kind === "work") return <WorkRow key={row.id} row={row} waits={row.live && waits} failed={failedIn(row.steps, stepFailed)} openStep={openStep} />;
               if (row.kind === "message" && row.entry.unsent) return <UnsentRow key={row.id} row={row} sendAgain={sendAgain} discard={discard} />;
               return <StillRow key={row.id} row={row} goBack={row.kind === "message" && canGoBack(row.id) ? goBack : undefined} />;
             }).map(underTurns(block.rows, turnLines, openTurn))}
