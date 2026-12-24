@@ -363,10 +363,13 @@ fn begin_with(
                 .join(WARM_FOLDER)
                 .join(format!("{name}-{}", jobs.len() + 1)),
         };
-        match job.plan().and_then(|plan| {
-            room_for(free_space(dir), plan.bytes, keep_free)?;
-            Ok(plan.bytes)
-        }) {
+        match job
+            .writes_inside()
+            .and_then(|()| job.plan())
+            .and_then(|plan| {
+                room_for(free_space(dir), plan.bytes, keep_free)?;
+                Ok(plan.bytes)
+            }) {
             Ok(bytes) => {
                 filling.push(Filling {
                     folder: target,
@@ -715,6 +718,7 @@ impl Job {
 
     /// Fills the worktree's `target`, or leaves it as it is and says why.
     fn fill(&self, keep_free: u64) -> Result<Plan, String> {
+        self.writes_inside()?;
         let _turn = lock(&TURN);
         if let Some(warm) = self.part.parent() {
             // What stands in it is deleted without asking whose it is: never through a link, where it is another's.
@@ -734,6 +738,31 @@ impl Job {
         // Only when it is empty: another copy may be in it.
         let _ = self.part.parent().map(std::fs::remove_dir);
         filled
+    }
+
+    /// The workspace folder the `target` goes in is the worktree's own: a real folder, not a link (a junction, a
+    /// symbolic link) that would have the copy written into another project. Its real place is read, never the path.
+    fn writes_inside(&self) -> Result<(), String> {
+        let shown = self.to.display();
+        if !is_real_dir(&self.to) {
+            return Err(format!(
+                "{shown} is a link or no folder: nothing is written through it"
+            ));
+        }
+        let real = |path: &Path| {
+            std::fs::canonicalize(path).map_err(|err| format!("{}: {err}", path.display()))
+        };
+        let parent = self
+            .to
+            .parent()
+            .ok_or_else(|| format!("{shown} has no parent"))?;
+        let expected = real(parent)?.join(self.to.file_name().unwrap_or_default());
+        if !crate::worktrees::safe::same_folder(&real(&self.to)?.to_string_lossy(), &expected) {
+            return Err(format!(
+                "{shown} leads elsewhere: nothing is written through it"
+            ));
+        }
+        Ok(())
     }
 
     /// Renames the copy into the worktree, whole: onto a `target` that is there, the rename fails. Tried again for a few
@@ -828,6 +857,26 @@ fn unchanged(debug: &Path, files: &[Item]) -> Result<(), String> {
 }
 
 const TAKEN: &str = "a cargo command made its target first";
+
+/// At the app's start: what a copy cut short by the app's closing left in the `.warm` of the project `root`, by the
+/// same rule as before a copy (`clear_abandoned`). Nothing when the folder of worktrees is a link or is not there.
+pub fn clear_left_parts(root: &Path) {
+    let Ok(dir) = crate::worktrees::safe::worktrees_folder(root) else {
+        return;
+    };
+    if !is_real_dir(&dir) {
+        return;
+    }
+    let warm = dir.join(WARM_FOLDER);
+    // A copy of this run is never one an app left: at the start there is none, and none is touched.
+    if lock(&COPIES.0).values().any(|copy| copy.done.is_none()) {
+        return;
+    }
+    let _turn = lock(&TURN);
+    clear_abandoned(&warm);
+    // Only when it is empty.
+    let _ = std::fs::remove_dir(&warm);
+}
 
 /// Deletes the copies an app closed in the middle of them left in `warm`: only folders named as a copy is
 /// (`<worktree>-<n>`), never a link, a file or anything else put there.
@@ -1404,6 +1453,56 @@ version = "1.0.0"
         assert!(super::super::own_worktree(&proj, Some(&elsewhere.to_string_lossy())).is_err());
     }
 
+    /// At the app's start: a part past the hour goes; a young one, a link, a file and a folder of another name stay.
+    #[cfg(windows)]
+    #[test]
+    fn what_a_closed_app_left_in_warm_is_cleared_at_the_start_by_the_same_rule() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let Some((parent, proj)) = project() else {
+            return;
+        };
+        let warm = super::super::worktrees_folder(&proj)
+            .unwrap()
+            .join(WARM_FOLDER);
+        let aged = |folder: &Path| {
+            let dir = std::fs::OpenOptions::new()
+                .write(true)
+                .custom_flags(0x0200_0000)
+                .open(folder)
+                .unwrap();
+            dir.set_modified(SystemTime::now() - Duration::from_secs(2 * 3600))
+                .unwrap();
+        };
+        put(&warm, "old-1/target/debug/x", "x");
+        aged(&warm.join("old-1"));
+        put(&warm, "young-1/target/debug/x", "x");
+        put(&warm, "notes/mine.txt", "mine");
+        aged(&warm.join("notes"));
+        put(&warm, "file-2", "a file");
+        let outside = parent.path().join("outside");
+        put(&outside, "precious.txt", "keep");
+        aged(&outside);
+        let mut command = std::process::Command::new("cmd");
+        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+        let made = command
+            .args(["/c", "mklink", "/J"])
+            .arg(warm.join("link-3"))
+            .arg(&outside)
+            .output()
+            .unwrap();
+        assert!(made.status.success());
+        clear_left_parts(&proj);
+        assert!(!warm.join("old-1").exists());
+        assert!(warm.join("young-1/target/debug/x").is_file());
+        assert!(warm.join("notes/mine.txt").is_file());
+        assert!(warm.join("file-2").is_file());
+        assert!(outside.join("precious.txt").is_file());
+        // A project with no folder of worktrees: nothing is made.
+        let (_other_parent, other) = project().unwrap();
+        clear_left_parts(&other);
+        assert!(!super::super::worktrees_folder(&other).unwrap().exists());
+    }
+
     /// The real thing, by hand: makes the worktree `DUMMYPLANE_WARM_NAME` of the project `DUMMYPLANE_WARM_PROJECT` and
     /// waits for its `target`. `cargo test --lib real_worktree -- --ignored --nocapture`.
     #[test]
@@ -1517,3 +1616,7 @@ version = "1.0.0"
         assert!(dir.join("wt").is_dir());
     }
 }
+
+#[cfg(all(test, windows))]
+#[path = "warm_review4.rs"]
+mod review4;

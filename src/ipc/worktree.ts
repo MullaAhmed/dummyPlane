@@ -19,7 +19,10 @@ export type Warm =
   | { state: "copied"; bytes: number }
   | { state: "notCopied"; why: string };
 
-/** `warm_worktree` and the page's "Copy build files": waits a minute at most. `worktree`: a path or a name; by default the one `folder` is in. */
+/** At the app's start: what copies cut short by its closing left in each project's `.warm` (`warm::clear_left_parts`). */
+export const worktreeClearLeftParts = (projects: readonly string[]) => call<void>("worktree_clear_left_parts", { projects });
+
+/** `warm_worktree` and the page's "Copy build files": waits 45 s at most. `worktree`: a path or a name; by default the one `folder` is in. */
 export const worktreeWarm = (folder: string, worktree?: string) => call<Warm>("worktree_warm", { folder, worktree: worktree ?? null });
 
 /** How the copy of each worktree stands, none started: for the page's buttons. */

@@ -276,6 +276,7 @@ pub fn run() {
             commands::mission::worktree_warm,
             commands::mission::worktree_warm_states,
             commands::mission::worktree_has_rust,
+            commands::mission::worktree_clear_left_parts,
             commands::mission::mission_merge,
             commands::mission::mission_sync_agent,
             commands::mission::mission_probe,

@@ -1,5 +1,6 @@
 import { messages } from "@/i18n";
 import { installWorktreeCleanup } from "@/worktrees/cleanup/runner";
+import { worktreeClearLeftParts } from "@/ipc/worktree";
 import { appMessages } from "./messages";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { toast } from "sonner";
@@ -218,6 +219,8 @@ export function boot(): Promise<void> {
     setForgetWorkspaces(forgetWorkspaces);
     syncWindowTitle();
     await projectsStore.getState().init();
+    // Once the projects are read: what copies of compiled Rust dependencies cut short by the app's closing left behind (past the hour, never through a link).
+    void worktreeClearLeftParts(projectsStore.getState().projects.map((project) => project.path).filter(Boolean)).catch((error: unknown) => console.warn("left copies", error));
     // Links from outside (Windows, the browser extension): a project is open now, so a thread has a canvas to open on.
     void installOutsideLinks().catch((error: unknown) => console.warn("links from outside not heard", error));
     startUpdateChecks();

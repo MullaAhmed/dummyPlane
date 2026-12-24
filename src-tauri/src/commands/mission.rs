@@ -61,6 +61,20 @@ pub async fn worktree_warm(
     blocking(move || mission::warm_worktree(Path::new(&folder), worktree.as_deref())).await
 }
 
+/// At the app's start, for each project: what a copy cut short by the app's closing left in its `.warm`.
+#[tauri::command]
+pub async fn worktree_clear_left_parts(projects: Vec<String>) -> AppResult<()> {
+    blocking(move || {
+        for project in projects {
+            if let Ok((root, _)) = crate::worktrees::safe::locate(Path::new(&project)) {
+                mission::warm::clear_left_parts(&root);
+            }
+        }
+        Ok::<_, String>(())
+    })
+    .await
+}
+
 /// Whether `folder` holds a cargo workspace (its root, or a folder directly in it): an agent of a worktree there is told
 /// of `warm_worktree`.
 #[tauri::command]

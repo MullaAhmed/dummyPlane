@@ -196,7 +196,8 @@ pub fn make(
 }
 
 /// How long `warm_worktree` holds its call open: past it, it answers how long the copy still takes.
-pub const WARM_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+/// Under the 60 s a CLI gives a tool (Codex cuts it off there).
+pub const WARM_WAIT: std::time::Duration = std::time::Duration::from_secs(45);
 
 /// The worktree `worktree` (its path, or its name in the project's folder of worktrees; by default the one `folder` is
 /// in) as `warm_worktree` and the page may copy into: a worktree of the project `folder` is in, in its

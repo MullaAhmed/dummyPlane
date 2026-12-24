@@ -21,7 +21,7 @@ export const worktreeMessages = defineMessages({
     "Rust: nothing is copied into it. Before your first cargo command there, call warm_worktree to copy the main checkout's compiled dependencies. Without it, cargo compiles them all itself: slower, never wrong.",
   warm: {
     description:
-      "Copies the main checkout's compiled Rust dependencies (never the project's own crates) into a worktree of your project that dummyPlane made, before its first cargo command, so that cargo compiles the project alone. It waits a minute at most, then says how long the copy still takes. " +
+      "Copies the main checkout's compiled Rust dependencies (never the project's own crates) into a worktree of your project that dummyPlane made, before its first cargo command, so that cargo compiles the project alone. It waits 45 s at most, then says how long the copy still takes. Do not call it when you set CARGO_TARGET_DIR or a target-dir yourself: cargo then builds elsewhere and reads no copy. " +
       "Nothing is done when a target is there already (cargo runs or ran there), when cargo builds elsewhere (a target-dir is set) or when the disk would be left with under 20 GB. Without it, cargo compiles them all itself: slower, never wrong, so never wait for a copy it did not promise.",
     worktree: "Optional: the worktree, by its absolute path or its name in <project>.worktrees. By default, the one your folder is in.",
     notText: "worktree is text: give it as a string.",
