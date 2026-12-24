@@ -20,6 +20,7 @@ import { useDock } from "../terminal/dock";
 import { ChatSide } from "../side/ChatSide";
 import { SideBar } from "../side/SideBar";
 import { useSide } from "../side/sideStore";
+import { useListKey } from "../useListKey";
 import { connectClient, nodeOnPage, pageThreadStore, pathOfThread, tellClient } from "./bridge";
 import { keptFolds, keptSidebarHidden, layoutHash, widthsOf } from "./layout";
 
@@ -74,6 +75,12 @@ export function pageOf(url: string, environmentId: string, threadId: string | un
   return page.toString();
 }
 
+/** Ctrl+B for the client, the keyboard in the app's own frame round it. Its own component: the own view has its own. */
+function SidebarKey() {
+  useListKey(() => tellClient({ dp: "sidebar" }));
+  return null;
+}
+
 /** What T3's page keeps beside the panel: under it, its sidebar would leave its columns for a sheet over them. */
 const PAGE_LEAST = 780;
 
@@ -126,6 +133,7 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
     <div className="absolute inset-0 z-20 flex" style={{ gap: FLOAT_INSET, paddingTop: LANE_TOP, paddingBottom: FLOAT_INSET, paddingLeft: FLOAT_INSET, paddingRight: place.right }}>
       <section data-chat-view="" data-chat-client="" data-page-shown={src && pageShown ? "" : undefined} className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         <UnlessDamaged>
+          <SidebarKey />
           <SideBar nodeId={around} side={side} />
           {src ? (
             <iframe ref={iframe} title="Chat" src={src} className={`min-h-0 w-full flex-1 border-0 ${dragging ? "pointer-events-none" : ""}`} allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" onLoad={() => setPageShown(true)} />

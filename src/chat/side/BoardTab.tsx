@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMessages } from "@/i18n";
@@ -16,6 +16,9 @@ export function BoardTab({ nodeId }: { nodeId: string }) {
   const cards = useAround(cardsAround, nodeId);
   const [picked, setPicked] = useState<string | null>(null);
   const board = boards.find(({ id }) => id === picked) ?? boards.find(({ id }) => cards.some(({ boardId }) => boardId === id)) ?? boards[0];
+  // The same array while its cards are the same: the board draws its cards again only for a change.
+  const boardId = board?.id;
+  const own = useMemo(() => cards.filter((card) => card.boardId === boardId).map(({ cardId }) => cardId), [cards, boardId]);
   if (!board) return <EmptyState>{t.none}</EmptyState>;
   return (
     <>
@@ -36,7 +39,7 @@ export function BoardTab({ nodeId }: { nodeId: string }) {
         </div>
       )}
       <div className="min-h-0 flex-1">
-        <KanbanNode key={board.id} nodeId={board.id} beside={cards.filter(({ boardId }) => boardId === board.id).map(({ cardId }) => cardId)} />
+        <KanbanNode key={board.id} nodeId={board.id} beside={own} />
       </div>
     </>
   );

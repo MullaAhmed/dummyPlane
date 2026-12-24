@@ -36,6 +36,7 @@ import { startChat, useChatList } from "./list/useChatList";
 import { ChatDock, DockButton } from "./terminal/ChatDock";
 import { useDock } from "./terminal/dock";
 import { useChatActions, useChatShown } from "./useChatShown";
+import { useListKey } from "./useListKey";
 import { useSeen } from "./useSeen";
 
 /**
@@ -82,21 +83,7 @@ export function ChatWorkspace({ nodeId }: { nodeId: string | null }) {
     return () => document.removeEventListener("focusin", onFocusIn);
   }, []);
 
-  // Ctrl+B, as T3's client has it for its sidebar, wherever the keyboard is in the view but in a terminal or an editor.
-  const toggleRef = useRef(toggleList);
-  toggleRef.current = toggleList;
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "b" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.defaultPrevented || event.repeat) return;
-      const { target } = event;
-      if (target instanceof Element && target !== document.body && (!target.closest("[data-chat-view], [data-chat-list]") || target.closest(".xterm, .cm-editor"))) return;
-      event.preventDefault();
-      toggleRef.current();
-    };
-    // On the way down: the message field keeps its own keys from what is under the view.
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, []);
+  useListKey(toggleList);
 
   // At the list itself while it shows; at the same edge, the start of the chat's head, once it is hidden.
   const toggle = <ListToggle listed={listed} toggle={toggleList} />;
