@@ -283,6 +283,7 @@ export function NativeView({ tab, place, visible, covered = false, chat = "", pr
               <div data-sign-in-from="" className="flex flex-col gap-1 text-dp-text-2">
                 <p>{t.signInFrom(project || n.thisProject, chat || n.thisChat)}</p>
                 <p>{t.signInScheme(auth.scheme)}</p>
+                {auth.pageOrigin && auth.pageOrigin !== auth.origin && <p className="text-dp-wait">{t.signInOtherSite(auth.pageOrigin)}</p>}
                 {!auth.https && <p className="text-dp-wait">{t.signInNotSecure}</p>}
               </div>
             }

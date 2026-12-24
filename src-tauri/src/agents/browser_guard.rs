@@ -363,7 +363,8 @@ fn native_full_auto(thread: Option<&str>, json: &Value) -> Option<String> {
         let _ = (thread, call);
         return None;
     }
-    if matches!(tool, "list" | "close") || input["tabId"].is_null() {
+    // Listing says nothing of the person's tabs (`agent_list`); closing one of theirs is refused like any other call.
+    if tool == "list" || input["tabId"].is_null() {
         return None;
     }
     match input["tabId"].as_str().and_then(crate::browser::tab_state) {

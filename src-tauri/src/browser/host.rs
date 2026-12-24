@@ -199,11 +199,20 @@ struct PendingAuth {
     deferral: ICoreWebView2Deferral,
     origin: String,
     scheme: &'static str,
+    /// The origin of the tab's page when it asked: another than `origin` means a frame or a part of the page from
+    /// another site asks.
+    page_origin: String,
 }
 
 impl PendingAuth {
     fn json(&self, id: &str) -> Value {
-        json!({ "authId": id, "origin": self.origin, "scheme": self.scheme, "https": self.origin.starts_with("https://") })
+        json!({
+            "authId": id,
+            "origin": self.origin,
+            "scheme": self.scheme,
+            "https": self.origin.starts_with("https://"),
+            "pageOrigin": self.page_origin,
+        })
     }
 }
 
@@ -243,6 +252,8 @@ struct Tab {
         ),
     >,
     downloads: HashMap<String, PendingDownload>,
+    /// Locked before its first page (`lock_tab`): passkeys, print and payment, in every frame.
+    locked: bool,
     /// The page's sign-in requests waiting for the person.
     auths: HashMap<String, PendingAuth>,
     /// The sites whose sign-in the person cancelled in this load: not asked again until the tab loads anew.
@@ -293,6 +304,11 @@ pub(super) fn handles(id: &str) -> Result<Handles, String> {
         webview: t.webview.clone(),
     })
     .ok_or_else(|| format!("no tab {id}"))
+}
+
+/// Whether the tab was locked before its first page (`lock_tab`).
+pub(super) fn is_locked(id: &str) -> bool {
+    with_tab(id, |t| t.locked).unwrap_or(false)
 }
 
 pub(super) fn thread_of(id: &str) -> Option<String> {
@@ -544,6 +560,8 @@ fn browser_arguments(proxy_port: u16) -> String {
     );
     #[cfg(feature = "browser-check")]
     {
+        // The check plays no sound on the person's speakers.
+        args.push_str(" --mute-audio");
         // The check measures one layer at a time: extra words for the command line.
         if let Ok(extra) = std::env::var("BROWSER_CHECK_FEATURES") {
             features.push(',');
@@ -857,6 +875,7 @@ fn finish_tab(
                 downloads: HashMap::new(),
                 auths: HashMap::new(),
                 auth_cancelled: HashSet::new(),
+                locked: false,
                 cdp_events: HashSet::new(),
             },
         );
@@ -876,6 +895,7 @@ fn finish_tab(
             .unwrap_or_else(|e| e.into_inner())
             .insert(pid);
     }
+    let webview_for_locks = webview.clone();
     let _ = apply_mode(
         &id,
         Mode::Parked,
@@ -887,8 +907,220 @@ fn finish_tab(
         }),
         None,
     );
-    announce(&id);
-    done(Ok((id, webview)));
+    // An agent's tab (and every tab of the check) is locked before its first page: the scripts in every document, then
+    // the virtual authenticator. If they cannot be put in place, the tab does not open.
+    let locks = rules::locks_for(spec.opened_by_agent, cfg!(feature = "browser-check"));
+    let locked_id = id.clone();
+    let finish: LockDone = Box::new(move |locked| match locked {
+        Ok(()) => {
+            with_tab(&locked_id, |t| t.locked = true);
+            announce(&id);
+            done(Ok((id, webview)));
+        }
+        Err(why) => {
+            log::warn!("browser host: a tab was not locked ({why}): it does not open");
+            let _ = close(&id);
+            done(Err(format!(
+                "the tab did not open: dummyPlane could not keep passkeys and print away from it ({why})"
+            )));
+        }
+    });
+    if locks.is_empty() {
+        finish(Ok(()));
+    } else {
+        lock_tab(webview_for_locks, locks, finish);
+    }
+}
+
+type LockDone = Box<dyn FnOnce(Result<(), String>)>;
+
+/// Adds `scripts` to every future document of the tab, in order, then turns on CDP WebAuthn with a virtual authenticator
+/// (no passkey request of the tab reaches Windows); `then` hears whether all of it is in place.
+fn lock_tab(webview: ICoreWebView2, mut scripts: Vec<&'static str>, then: LockDone) {
+    // Whichever step fails to start, `then` hears it once: the step's own handler holds it until then.
+    let slot = Rc::new(RefCell::new(Some(then)));
+    let fail = |slot: &Rc<RefCell<Option<LockDone>>>, why: String| {
+        if let Some(then) = slot.borrow_mut().take() {
+            then(Err(why));
+        }
+    };
+    if scripts.is_empty() {
+        let next = webview.clone();
+        let held = slot.clone();
+        let started = unsafe {
+            webview.CallDevToolsProtocolMethod(
+                &HSTRING::from("WebAuthn.enable"),
+                &HSTRING::from(rules::WEBAUTHN_ENABLE),
+                &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |error, _| {
+                    let Some(then) = held.borrow_mut().take() else {
+                        return Ok(());
+                    };
+                    if let Err(err) = error {
+                        then(Err(format!("WebAuthn.enable: {err}")));
+                        return Ok(());
+                    }
+                    let last = Rc::new(RefCell::new(Some(then)));
+                    let held = last.clone();
+                    let frames = next.clone();
+                    let started = next.CallDevToolsProtocolMethod(
+                        &HSTRING::from("WebAuthn.addVirtualAuthenticator"),
+                        &HSTRING::from(rules::VIRTUAL_AUTHENTICATOR),
+                        &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
+                            move |error, _| {
+                                if let Some(then) = held.borrow_mut().take() {
+                                    match error {
+                                        Ok(()) => watch_frames(frames, then),
+                                        Err(err) => {
+                                            then(Err(format!("the virtual authenticator: {err}")))
+                                        }
+                                    }
+                                }
+                                Ok(())
+                            },
+                        )),
+                    );
+                    if let Err(err) = started
+                        && let Some(then) = last.borrow_mut().take()
+                    {
+                        then(Err(format!("the virtual authenticator: {err}")));
+                    }
+                    Ok(())
+                })),
+            )
+        };
+        if let Err(err) = started {
+            fail(&slot, format!("WebAuthn.enable: {err}"));
+        }
+        return;
+    }
+    let script = scripts.remove(0);
+    let next = webview.clone();
+    let held = slot.clone();
+    let started = unsafe {
+        webview.AddScriptToExecuteOnDocumentCreated(
+            &HSTRING::from(script),
+            &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(
+                move |error, _| {
+                    if let Some(then) = held.borrow_mut().take() {
+                        match error {
+                            Ok(()) => lock_tab(next, scripts, then),
+                            Err(err) => then(Err(format!("a lock script: {err}"))),
+                        }
+                    }
+                    Ok(())
+                },
+            )),
+        )
+    };
+    if let Err(err) = started {
+        fail(&slot, format!("a lock script: {err}"));
+    }
+}
+
+/// Every frame and worker of a locked tab waits before its first script (`Target.setAutoAttach`, waiting) until the
+/// host has put the passkey layer on it (`rules::frame_steps`), then runs. A frame whose layer fails stays waiting: it
+/// never runs a script. `then` hears whether the watch is in place.
+fn watch_frames(webview: ICoreWebView2, then: LockDone) {
+    let receiver = match unsafe {
+        webview.GetDevToolsProtocolEventReceiver(&HSTRING::from("Target.attachedToTarget"))
+    } {
+        Ok(receiver) => receiver,
+        Err(err) => return then(Err(format!("the frames' watch: {err}"))),
+    };
+    let on_frame = webview.clone();
+    let mut token = Default::default();
+    let heard = unsafe {
+        receiver.add_DevToolsProtocolEventReceived(
+            &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut parameters = PWSTR::null();
+                args.ParameterObjectAsJson(&mut parameters)?;
+                let parameters: Value = serde_json::from_str(&text(parameters)).unwrap_or(Value::Null);
+                let (Some(session), kind) = (
+                    parameters["sessionId"].as_str(),
+                    parameters["targetInfo"]["type"].as_str().unwrap_or_default(),
+                ) else {
+                    return Ok(());
+                };
+                let steps = rules::frame_steps(kind);
+                session_chain(
+                    on_frame.clone(),
+                    session.to_string(),
+                    steps,
+                    Box::new(|done| {
+                        if let Err(why) = done {
+                            log::warn!("browser host: a frame's passkey layer failed ({why}): it stays waiting");
+                        }
+                    }),
+                );
+                Ok(())
+            })),
+            &mut token,
+        )
+    };
+    if let Err(err) = heard {
+        return then(Err(format!("the frames' watch: {err}")));
+    }
+    let slot = Rc::new(RefCell::new(Some(then)));
+    let held = slot.clone();
+    let started = unsafe {
+        webview.CallDevToolsProtocolMethod(
+            &HSTRING::from("Target.setAutoAttach"),
+            &HSTRING::from(rules::AUTO_ATTACH_WAITING),
+            &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |error, _| {
+                if let Some(then) = held.borrow_mut().take() {
+                    then(error.map_err(|err| format!("Target.setAutoAttach: {err}")));
+                }
+                Ok(())
+            })),
+        )
+    };
+    if let Err(err) = started
+        && let Some(then) = slot.borrow_mut().take()
+    {
+        then(Err(format!("Target.setAutoAttach: {err}")));
+    }
+}
+
+/// CDP calls for one attached target, in order; `then` hears the first failure, or that all went.
+fn session_chain(
+    webview: ICoreWebView2,
+    session: String,
+    mut steps: Vec<(&'static str, &'static str)>,
+    then: LockDone,
+) {
+    if steps.is_empty() {
+        return then(Ok(()));
+    }
+    let (method, params) = steps.remove(0);
+    let webview11 = match webview.cast::<ICoreWebView2_11>() {
+        Ok(webview11) => webview11,
+        Err(err) => return then(Err(format!("{method}: {err}"))),
+    };
+    let slot = Rc::new(RefCell::new(Some(then)));
+    let held = slot.clone();
+    let next = (webview.clone(), session.clone());
+    let started = unsafe {
+        webview11.CallDevToolsProtocolMethodForSession(
+            &HSTRING::from(session.as_str()),
+            &HSTRING::from(method),
+            &HSTRING::from(params),
+            &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |error, _| {
+                if let Some(then) = held.borrow_mut().take() {
+                    match error {
+                        Ok(()) => session_chain(next.0, next.1, steps, then),
+                        Err(err) => then(Err(format!("{method}: {err}"))),
+                    }
+                }
+                Ok(())
+            })),
+        )
+    };
+    if let Err(err) = started
+        && let Some(then) = slot.borrow_mut().take()
+    {
+        then(Err(format!("{method}: {err}")));
+    }
 }
 
 /// The page never reaches the app: no messages, no host objects, no DevTools, no native dialogs, every permission
@@ -956,25 +1188,20 @@ fn wire(
         let tab = id.to_string();
         webview.add_WebResourceRequested(
             &WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {
-                let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
-                let mut uri = PWSTR::null();
-                args.Request()?.Uri(&mut uri)?;
-                let uri = text(uri);
-                let started_local = with_tab(&tab, |t| t.chain_local).unwrap_or(true);
-                if rules::redirect_allowed(started_local, rules::is_local_url(&uri)) {
+                let (Some(sender), Some(args)) = (sender, args) else {
                     return Ok(());
+                };
+                // Fail closed: whatever fails or panics in the filter stops the tab's navigation.
+                if guarded("a document request", || {
+                    on_document_request(&tab, &sender, &args)
+                })
+                .is_err()
+                {
+                    log::warn!(
+                        "browser host: the document filter failed; the navigation is stopped"
+                    );
+                    sender.Stop()?;
                 }
-                log::debug!("browser host: a document request to this PC from a public chain was answered here");
-                #[cfg(feature = "browser-check")]
-                eprintln!("[refused-here] {uri}");
-                let environment = sender.cast::<ICoreWebView2_2>()?.Environment()?;
-                let response = environment.CreateWebResourceResponse(
-                    None,
-                    403,
-                    &HSTRING::from("Refused"),
-                    &HSTRING::from("Content-Type: text/html\r\nCache-Control: no-store"),
-                )?;
-                args.SetResponse(&response)?;
                 Ok(())
             })),
             &mut token,
@@ -1295,6 +1522,38 @@ pub fn answer_dialog(
     Ok(())
 }
 
+/// The document filter (`WebResourceRequested`): a document of this PC or a private network, asked from a chain that
+/// began at a public address, is answered here (403) and never sent.
+fn on_document_request(
+    tab: &str,
+    sender: &ICoreWebView2,
+    args: &ICoreWebView2WebResourceRequestedEventArgs,
+) -> windows::core::Result<()> {
+    unsafe {
+        let mut uri = PWSTR::null();
+        args.Request()?.Uri(&mut uri)?;
+        let uri = text(uri);
+        let started_local = with_tab(tab, |t| t.chain_local).unwrap_or(true);
+        if rules::redirect_allowed(started_local, rules::is_local_url(&uri)) {
+            return Ok(());
+        }
+        log::debug!(
+            "browser host: a document request to this PC from a public chain was answered here"
+        );
+        #[cfg(feature = "browser-check")]
+        eprintln!("[refused-here] {uri}");
+        let environment = sender.cast::<ICoreWebView2_2>()?.Environment()?;
+        let response = environment.CreateWebResourceResponse(
+            None,
+            403,
+            &HSTRING::from("Refused"),
+            &HSTRING::from("Content-Type: text/html\r\nCache-Control: no-store"),
+        )?;
+        args.SetResponse(&response)?;
+        Ok(())
+    }
+}
+
 /// A handler's work kept from unwinding into WebView2: a panic across its callback would end the app. A panic is logged
 /// and answered as an error, which the handler turns into a refusal.
 fn guarded(
@@ -1324,10 +1583,16 @@ fn on_auth(
     let scheme = rules::auth_scheme(&challenge);
     let judged = with_tab(tab, |t| {
         let agents_tab = t.opened_by_agent && !t.taken;
-        let answer = rules::sign_in(agents_tab, origin.as_deref(), &t.auth_cancelled);
-        (agents_tab, t.thread_id.clone(), answer)
+        let page_origin = super::origin_of(&t.url).unwrap_or_default();
+        let answer = rules::sign_in(
+            agents_tab,
+            origin.as_deref(),
+            &t.auth_cancelled,
+            t.auths.len(),
+        );
+        (agents_tab, t.thread_id.clone(), answer, page_origin)
     });
-    let Some((agents_tab, thread_id, answer)) = judged else {
+    let Some((agents_tab, thread_id, answer, page_origin)) = judged else {
         unsafe { args.SetCancel(true)? };
         return Ok(());
     };
@@ -1350,6 +1615,7 @@ fn on_auth(
         deferral,
         origin,
         scheme,
+        page_origin,
     };
     let asked = pending.json(&auth_id);
     let kept = with_tab(tab, |t| t.auths.insert(auth_id.clone(), pending));
@@ -1987,6 +2253,19 @@ mod watch_tests {
             "{args}"
         );
         assert!(!args.contains("  "), "{args}");
+    }
+
+    /// L5-5: the document filter runs under the panic guard, and a failure stops the navigation (fail closed).
+    #[test]
+    fn the_document_filter_fails_closed() {
+        let code = include_str!("host.rs");
+        let wired = code
+            .split("webview.add_WebResourceRequested(")
+            .nth(1)
+            .and_then(|rest| rest.split("&mut token").next())
+            .expect("the filter");
+        assert!(wired.contains("guarded(\"a document request\""), "{wired}");
+        assert!(wired.contains("sender.Stop()"), "{wired}");
     }
 
     #[test]

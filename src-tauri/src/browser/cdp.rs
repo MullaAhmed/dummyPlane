@@ -38,6 +38,8 @@ pub fn call(
             return;
         }
     };
+    // In a locked tab, frames always wait for the host's passkey layer (`rules::cdp_params`).
+    let params = super::rules::cdp_params(&method, &params, host::is_locked(tab));
     let answer = reply.clone();
     let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
         move |error, result: String| {

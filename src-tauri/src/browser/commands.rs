@@ -192,7 +192,7 @@ pub async fn browser_native_open(
             super::spend_open(
                 &thread_id,
                 call.as_deref(),
-                crate::agents::full_auto::since(),
+                crate::agents::full_auto::is_on().then(crate::agents::full_auto::epoch),
             )
             .map_err(|why| AppError::InvalidInput(why.into()))?
         } else {
@@ -291,8 +291,12 @@ pub async fn browser_native_navigate(
     {
         let by_agent = by_agent.unwrap_or(false);
         if by_agent {
-            super::spend_move(&tab_id, call.as_deref(), crate::agents::full_auto::since())
-                .map_err(|why| AppError::InvalidInput(why.into()))?;
+            super::spend_move(
+                &tab_id,
+                call.as_deref(),
+                crate::agents::full_auto::is_on().then(crate::agents::full_auto::epoch),
+            )
+            .map_err(|why| AppError::InvalidInput(why.into()))?;
         }
         super::host::on_ui_sync(&app, move || super::host::navigate(&tab_id, &url, by_agent))
             .await
@@ -319,8 +323,12 @@ pub async fn browser_native_history(
     {
         let by_agent = by_agent.unwrap_or(false);
         if by_agent {
-            super::spend_move(&tab_id, call.as_deref(), crate::agents::full_auto::since())
-                .map_err(|why| AppError::InvalidInput(why.into()))?;
+            super::spend_move(
+                &tab_id,
+                call.as_deref(),
+                crate::agents::full_auto::is_on().then(crate::agents::full_auto::epoch),
+            )
+            .map_err(|why| AppError::InvalidInput(why.into()))?;
         }
         super::host::on_ui_sync(&app, move || {
             super::host::history(&tab_id, &action, by_agent)

@@ -38,7 +38,6 @@ use windows::Win32::System::{
         PROCESS_INFORMATION, STARTUPINFOW,
     },
 };
-use windows::Win32::UI::WindowsAndMessaging::GetWindowTextW;
 use windows::core::{HSTRING, PWSTR};
 
 /// Set by the launcher for the check it starts.
@@ -181,6 +180,35 @@ pub fn command_line(exe: &str, args: &[String]) -> String {
         .join(" ")
 }
 
+/// A process's program name (no path), for the rig's look at the person's desktop.
+pub fn process_name(pid: u32) -> String {
+    use windows::Win32::System::Threading::{
+        PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    };
+    unsafe {
+        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            return String::new();
+        };
+        let mut buf = [0u16; 512];
+        let mut len = buf.len() as u32;
+        let named = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &mut len,
+        );
+        let _ = CloseHandle(process);
+        if named.is_err() {
+            return String::new();
+        }
+        let path = String::from_utf16_lossy(&buf[..len as usize]);
+        path.rsplit(['\\', '/'])
+            .next()
+            .unwrap_or_default()
+            .to_string()
+    }
+}
+
 /// The processes of the job this process is in (the innermost: the check and the browser's processes).
 fn job_pids() -> HashSet<u32> {
     #[repr(C)]
@@ -207,22 +235,17 @@ fn job_pids() -> HashSet<u32> {
     ids.iter().map(|id| *id as u32).collect()
 }
 
-/// Every top-level window of the person's desktop ("Default"), read only: its process, whether it is visible, its title.
-pub fn person_desktop_windows() -> Result<Vec<(u32, bool, String)>, String> {
+/// Every top-level window of the person's desktop ("Default"), read only: its process and whether it is visible. Never
+/// its title: what the person has open is theirs.
+pub fn person_desktop_windows() -> Result<Vec<(u32, bool)>, String> {
     unsafe extern "system" fn each(hwnd: HWND, list: LPARAM) -> BOOL {
-        let list = unsafe { &mut *(list.0 as *mut Vec<(u32, bool, String)>) };
+        let list = unsafe { &mut *(list.0 as *mut Vec<(u32, bool)>) };
         let mut pid = 0u32;
         unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
-        let mut title = [0u16; 128];
-        let len = unsafe { GetWindowTextW(hwnd, &mut title) }.max(0) as usize;
-        list.push((
-            pid,
-            unsafe { IsWindowVisible(hwnd) }.as_bool(),
-            String::from_utf16_lossy(&title[..len]),
-        ));
+        list.push((pid, unsafe { IsWindowVisible(hwnd) }.as_bool()));
         BOOL(1)
     }
-    let mut list: Vec<(u32, bool, String)> = Vec::new();
+    let mut list: Vec<(u32, bool)> = Vec::new();
     unsafe {
         let desk = OpenDesktopW(
             &HSTRING::from("Default"),
@@ -393,7 +416,7 @@ pub fn watch(root: String) {
                     std::process::exit(3);
                 }
             };
-            let windows: Vec<(u32, bool)> = seen.iter().map(|(pid, _, _)| (*pid, true)).collect();
+            let windows: Vec<(u32, bool)> = seen.iter().map(|(pid, _)| (*pid, true)).collect();
             if let Some(pid) = stray(&windows, &ours) {
                 eprintln!(
                     "[invisible] a window of process {pid} is on the person's desktop: the check ends at once"
@@ -457,6 +480,32 @@ mod tests {
             r#"C:/x/browser-check.exe -32000 "D:/temp/a b/real" "say \"hi\"" end\"#
         );
         assert_eq!(command_line("C:/a b/c.exe", &[]), r#""C:/a b/c.exe""#);
+    }
+
+    /// The check never reads the titles of the person's windows, never touches the clipboard, mutes the browser, and locks
+    /// every one of its tabs (passkeys, print, payment, clipboard).
+    #[test]
+    fn the_check_reads_no_title_touches_no_clipboard_and_plays_no_sound() {
+        let own = include_str!("invisible.rs");
+        let own = own.split("#[cfg(test)]").next().unwrap();
+        for code in [include_str!("mod.rs"), include_str!("capture.rs"), own] {
+            for call in ["GetWindowText", "clipboard", "Clipboard", "execCommand"] {
+                assert!(!code.contains(call), "{call}");
+            }
+        }
+        let host = include_str!("../host.rs");
+        assert!(host.contains("--mute-audio"), "the browser is muted");
+        assert!(
+            include_str!("mod.rs").contains("--mute-audio"),
+            "the check's own window too"
+        );
+        assert_eq!(
+            crate::browser::rules::locks_for(false, true),
+            vec![
+                crate::browser::rules::AGENT_LOCKS,
+                crate::browser::rules::CHECK_LOCKS
+            ]
+        );
     }
 
     /// Nothing in the check switches to, opens or takes the person's desktop (the watchdog only reads it).

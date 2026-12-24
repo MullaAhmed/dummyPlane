@@ -59,6 +59,8 @@ export interface NativeAuth {
   origin: string;
   scheme: "Basic" | "Digest" | "NTLM" | "Negotiate" | "another scheme";
   https: boolean;
+  /** The origin of the tab's page when it asked: another than `origin` means a part of the page from another site asks. */
+  pageOrigin?: string;
 }
 
 /** What the Rust side tells, on the event "browser-native". */

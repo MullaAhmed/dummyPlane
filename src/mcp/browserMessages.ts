@@ -87,6 +87,7 @@ export const browserMessages = defineMessages({
   spotInFrame: "That spot is in a frame of a site the person has not allowed for this chat (or one dummyPlane cannot place): nothing was done. Act on a ref from a snapshot instead.",
   shotFrames: (sites: string) => `No screenshot: the page shows a frame of a site the person has not allowed for this chat (${sites}), and its pixels would be in the picture. Take a snapshot instead: it leaves such frames out.`,
   typeFrames: (sites: string) => `Nothing was typed: with no ref, keys go wherever the page has its focus, and the page holds a frame of a site the person has not allowed for this chat (${sites}). Give the field's ref from a snapshot.`,
+  passkeysNotKept: "dummyPlane did not do this: it could not keep passkeys, Windows Hello, print and payment away from this tab first. Open a tab of your own with browser_open.",
   noCallId: "dummyPlane did not run this: the call carries no id to tie it to its approval.",
   changed: "dummyPlane did not do this: the page is not the one its guard judged (it moved to another site, or was never judged). Call the tool again.",
   upload: "This page asks for a file to upload. Agents cannot upload files yet: ask the person to choose the file in the browser.",

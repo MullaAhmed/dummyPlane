@@ -108,9 +108,20 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   a page (its origin), `browser_navigate` (address and history) and `browser_open`, whose ticket says the profile chosen
   at the hook (the agents' under Full auto). No ticket (a hook late, failed or never heard, the app restarted), a spent
   one or another chat's: refused, and the agent may call again. An agent's open never defaults to the person's profile.
-  A ticket for the person's profile is refused when Full auto went on after it was issued.
+  A ticket for the person's profile is refused when Full auto was switched on since its hook began: the hook's request
+  stamps Full auto's switch count before anything decides on it, and the ticket carries that count (no clock is read).
+  Each chat holds at most 64 waiting tickets; past them its own oldest goes, never another chat's.
 - Under Full auto an agent's `browser_tabs` lists the agents' profile's tabs only; the person's tabs of the chat are
-  counted, with no address, title or id.
+  counted, with no address, title or id, and closing one of them is refused like any other call on it.
+- Passkeys, print and payment: a tab an agent opened (either profile, its pop-ups too) is locked before its first page.
+  `agent-locks.js` runs in every document and frame before the page's scripts: `navigator.credentials` refuses every
+  call, `PublicKeyCredential`, `CredentialsContainer` and `PaymentRequest` are gone, `print` does nothing, and a frame's
+  own window is locked as soon as the page reaches it. Behind it, CDP `WebAuthn.enable` (no UI) and a virtual
+  authenticator that verifies no one take every passkey request of the tab's target, so none reaches Windows. If any of
+  it cannot be put in place, the tab does not open. In a tab the person opened, the agent tools put the same locks in
+  place (on the tab's target and each frame's) before an agent's first act or script there, and do not act if they
+  cannot; they stay for the tab's life, so the person's own passkeys fail in that tab afterwards. Workers have no
+  `navigator.credentials`.
 - An address the Chat view's T3 page asks to open (`preview.open`), or an engine tab left from before the switch, is
   offered in the pane and loads in the person's profile only when the person clicks Open.
 - A page's HTTP sign-in (Basic, Digest, NTLM, Negotiate, a proxy's) never opens the system's prompt
@@ -118,20 +129,24 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   cancelled and the agent's call says so. In the person's own tab the person is asked inside the pane: the full origin,
   the project and the chat, user name and password, Cancel, and a warning when it is not https. What they type goes to
   that one request: never kept, logged, or given to an agent, a hook or the page. A site cancelled is not asked again
-  in that load; a request still open is cancelled when the tab loads anew or closes. Which tab is whose is the same rule
+  in that load; a request still open is cancelled when the tab loads anew or closes. At most four wait at once; past
+  them a request is cancelled. The ask says when a part of the page from another site asks. Which tab is whose is the same rule
   as everywhere: an agent opened it and the person did not take it over.
 - The Windows account is sent to no site by itself: `--auth-server-allowlist` and `--auth-negotiate-delegate-allowlist`
   name only `dummyplane.invalid` (an empty list, as read in Chromium, counts as none and falls back to the intranet zone), and single sign-on with the
   Windows account is off. Password saving and autofill are off. A client certificate asked in a tab an agent works in is
   cancelled; in the person's tab the browser's own choice stays (a system list, see Known limits).
-- The handlers that decide (sign-in, navigation start, page dialog, new window, download) run under `guarded`: a panic is
-  logged and turned into a refusal, never unwound into WebView2.
+- The handlers that decide (sign-in, navigation start, the document filter, page dialog, new window, download) run under
+  `guarded`: a panic is logged and turned into a refusal, never unwound into WebView2. A failure of the document filter
+  stops the tab's navigation.
 - A CDP method is `Domain.name`; anything else is refused before it is sent or listened to.
 
 ## Known limits
-- **System prompts in the person's own tab.** A client certificate request still shows Windows' certificate list there.
-  WebAuthn (passkeys, Windows Hello), and the default-app chooser are drawn by Windows itself, outside any handler. Not
-  run live, by rule.
+- **System prompts in the person's own tab.** A client certificate request still shows Windows' certificate list there,
+  and a screen share WebView2's picker. Passkeys there are the person's own, as in any browser, until an agent acts in
+  that tab. Not run live, by rule.
+- **The CDP passkey layer covers the frames it knows.** A cross-site frame attached after the locks were put in place
+  has the script layer, not a virtual authenticator of its own.
 - **The guard's port during a restart.** When the proxy's listener fails, it listens again on the same port. In the
   moment between, another program of the same user can take that port; browser requests then reach it instead of the
   proxy (pages fail meanwhile, and the interface is told the guard went down and came up). Not closed.

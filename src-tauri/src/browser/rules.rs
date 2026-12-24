@@ -343,9 +343,10 @@ pub fn sign_in(
     agents_tab: bool,
     origin: Option<&str>,
     cancelled: &std::collections::HashSet<String>,
+    waiting: usize,
 ) -> SignIn {
     match origin {
-        _ if agents_tab => SignIn::Refuse,
+        _ if agents_tab || waiting >= MOST_AUTHS => SignIn::Refuse,
         Some(origin) if !origin.is_empty() && !cancelled.contains(origin) => SignIn::Ask,
         _ => SignIn::Refuse,
     }
@@ -367,6 +368,65 @@ pub fn auth_scheme(challenge: &str) -> &'static str {
     }
 }
 
+/// What a page may not do in a tab an agent works in: no passkey or Windows Hello request, no print dialog, no payment
+/// sheet (`agent-locks.js`, every document and frame, before the page's scripts).
+pub const AGENT_LOCKS: &str = include_str!("agent-locks.js");
+/// The browser-check's tabs also keep off the person's clipboard (`check-locks.js`).
+pub const CHECK_LOCKS: &str = include_str!("check-locks.js");
+/// CDP `WebAuthn.enable` with no UI of the browser's own, and the virtual authenticator that then takes every passkey
+/// request of the tab's target, so that none reaches Windows (it verifies no one, so nothing is signed in).
+pub const WEBAUTHN_ENABLE: &str = r#"{"enableUI":false}"#;
+pub const VIRTUAL_AUTHENTICATOR: &str = r#"{"options":{"protocol":"ctap2","transport":"internal","hasResidentKey":true,"hasUserVerification":true,"isUserVerified":false,"automaticPresenceSimulation":false}}"#;
+
+/// The scripts a tab is locked with before its first page: an agent's tab (`agents_tab`: opened by an agent, either
+/// profile, pop-ups of it included) gets the agents' locks, and every tab of the browser-check (`check`) gets them and the
+/// clipboard's. A person's tab gets none: their passkeys and print are theirs.
+pub fn locks_for(agents_tab: bool, check: bool) -> Vec<&'static str> {
+    match (agents_tab, check) {
+        (_, true) => vec![AGENT_LOCKS, CHECK_LOCKS],
+        (true, false) => vec![AGENT_LOCKS],
+        (false, false) => Vec::new(),
+    }
+}
+
+/// A tab's frames and workers wait for the host before their first script (`Target.setAutoAttach`,
+/// `waitForDebuggerOnStart`): in a locked tab the host puts the passkey layer on each one, then lets it run. A call of the
+/// agent tools to the same method cannot turn the wait off there (it is the same DevTools client).
+pub const AUTO_ATTACH_WAITING: &str =
+    r#"{"autoAttach":true,"waitForDebuggerOnStart":true,"flatten":true}"#;
+
+/// The parameters of a CDP call as the host sends them: in a locked tab, `Target.setAutoAttach` always waits.
+pub fn cdp_params(method: &str, params: &str, locked: bool) -> String {
+    if !(locked && method == "Target.setAutoAttach") {
+        return params.to_string();
+    }
+    let mut value: serde_json::Value =
+        serde_json::from_str(params).unwrap_or_else(|_| serde_json::json!({}));
+    if !value.is_object() {
+        value = serde_json::json!({});
+    }
+    value["waitForDebuggerOnStart"] = serde_json::Value::Bool(true);
+    value.to_string()
+}
+
+/// What the host does for a target attached in a locked tab, by its type: a frame or a page gets the passkey layer and
+/// waits for its own frames too; a worker (it has no `navigator.credentials`) is only let run.
+pub fn frame_steps(kind: &str) -> Vec<(&'static str, &'static str)> {
+    let resume = ("Runtime.runIfWaitingForDebugger", "{}");
+    match kind {
+        "worker" | "shared_worker" | "service_worker" => vec![resume],
+        _ => vec![
+            ("WebAuthn.enable", WEBAUTHN_ENABLE),
+            ("WebAuthn.addVirtualAuthenticator", VIRTUAL_AUTHENTICATOR),
+            ("Target.setAutoAttach", AUTO_ATTACH_WAITING),
+            resume,
+        ],
+    }
+}
+
+/// The most sign-in requests of a tab waiting for the person at once: past them a request is cancelled.
+pub const MOST_AUTHS: usize = 4;
+
 /// A server name no address has (`.invalid` is reserved): the only one the browser may send the Windows account to by
 /// itself. With an allow list set, Chromium stops sending it to intranet sites of its own accord.
 pub const NO_AMBIENT_SIGN_IN: &str = "dummyplane.invalid";
@@ -381,29 +441,98 @@ mod tests {
     fn a_sign_in_request_is_refused_in_an_agents_tab_and_asked_once_per_site_in_the_persons() {
         let none = HashSet::new();
         assert_eq!(
-            sign_in(true, Some("https://intranet.example"), &none),
+            sign_in(true, Some("https://intranet.example"), &none, 0),
             SignIn::Refuse
         );
-        assert_eq!(sign_in(true, None, &none), SignIn::Refuse);
+        assert_eq!(sign_in(true, None, &none, 0), SignIn::Refuse);
         assert_eq!(
-            sign_in(false, Some("https://intranet.example"), &none),
+            sign_in(false, Some("https://intranet.example"), &none, 0),
             SignIn::Ask
         );
         assert_eq!(
-            sign_in(false, Some("http://intranet.example:8080"), &none),
+            sign_in(false, Some("http://intranet.example:8080"), &none, 0),
             SignIn::Ask
         );
-        assert_eq!(sign_in(false, None, &none), SignIn::Refuse);
-        assert_eq!(sign_in(false, Some(""), &none), SignIn::Refuse);
+        assert_eq!(sign_in(false, None, &none, 0), SignIn::Refuse);
+        assert_eq!(sign_in(false, Some(""), &none, 0), SignIn::Refuse);
         let cancelled: HashSet<String> = ["https://intranet.example".to_string()].into();
         assert_eq!(
-            sign_in(false, Some("https://intranet.example"), &cancelled),
+            sign_in(false, Some("https://intranet.example"), &cancelled, 0),
             SignIn::Refuse
         );
         assert_eq!(
-            sign_in(false, Some("https://other.example"), &cancelled),
+            sign_in(false, Some("https://other.example"), &cancelled, 0),
             SignIn::Ask
         );
+    }
+
+    /// Every frame of a locked tab waits until the passkey layer is on it; the agent tools cannot turn the wait off.
+    #[test]
+    fn a_locked_tabs_frames_get_the_passkey_layer_before_they_run() {
+        let steps: Vec<&str> = frame_steps("iframe").into_iter().map(|(m, _)| m).collect();
+        assert_eq!(
+            steps,
+            [
+                "WebAuthn.enable",
+                "WebAuthn.addVirtualAuthenticator",
+                "Target.setAutoAttach",
+                "Runtime.runIfWaitingForDebugger"
+            ]
+        );
+        assert_eq!(
+            frame_steps("worker"),
+            vec![("Runtime.runIfWaitingForDebugger", "{}")]
+        );
+        let asked = r#"{"autoAttach":true,"waitForDebuggerOnStart":false,"flatten":true}"#;
+        let sent: serde_json::Value =
+            serde_json::from_str(&cdp_params("Target.setAutoAttach", asked, true)).unwrap();
+        assert_eq!(sent["waitForDebuggerOnStart"], true);
+        assert_eq!(sent["flatten"], true);
+        assert_eq!(cdp_params("Target.setAutoAttach", asked, false), asked);
+        assert_eq!(cdp_params("DOM.getDocument", "{}", true), "{}");
+        let waiting: serde_json::Value = serde_json::from_str(AUTO_ATTACH_WAITING).unwrap();
+        assert_eq!(waiting["waitForDebuggerOnStart"], true);
+    }
+
+    /// L5-3: a page asks from any number of sites: past a few waiting at once, a request is cancelled.
+    #[test]
+    fn the_sign_in_requests_waiting_in_a_tab_are_bounded() {
+        let none = HashSet::new();
+        assert_eq!(
+            sign_in(false, Some("https://a1.example"), &none, MOST_AUTHS - 1),
+            SignIn::Ask
+        );
+        assert_eq!(
+            sign_in(false, Some("https://a9.example"), &none, MOST_AUTHS),
+            SignIn::Refuse
+        );
+    }
+
+    /// Passkeys, print and payment are locked in an agent's tab, and the check's tabs keep off the clipboard too; a
+    /// person's tab is left as it is.
+    #[test]
+    fn an_agents_tab_is_locked_against_passkeys_and_print_and_the_check_against_the_clipboard() {
+        assert_eq!(locks_for(false, false), Vec::<&str>::new());
+        assert_eq!(locks_for(true, false), vec![AGENT_LOCKS]);
+        assert_eq!(locks_for(false, true), vec![AGENT_LOCKS, CHECK_LOCKS]);
+        for needed in [
+            "credentials",
+            "PublicKeyCredential",
+            "PaymentRequest",
+            "print",
+            "contentWindow",
+        ] {
+            assert!(AGENT_LOCKS.contains(needed), "{needed}");
+        }
+        for needed in ["clipboard", "execCommand", "copy"] {
+            assert!(CHECK_LOCKS.contains(needed), "{needed}");
+        }
+        let enable: serde_json::Value = serde_json::from_str(WEBAUTHN_ENABLE).unwrap();
+        assert_eq!(enable["enableUI"], false);
+        let auth: serde_json::Value = serde_json::from_str(VIRTUAL_AUTHENTICATOR).unwrap();
+        assert_eq!(auth["options"]["transport"], "internal");
+        assert_eq!(auth["options"]["isUserVerified"], false);
+        assert_eq!(auth["options"]["automaticPresenceSimulation"], false);
     }
 
     #[test]

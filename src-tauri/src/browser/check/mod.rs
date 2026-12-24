@@ -112,9 +112,10 @@ pub fn main() {
     let args: Vec<String> = std::env::args().collect();
     // The rig's own look at the person's desktop (read only; this run makes no window and starts nothing).
     if args.get(1).map(String::as_str) == Some("--list-person-desktop") {
+        // Process names only: never a title of the person's windows.
         let listed = invisible::person_desktop_windows().map(|all| {
             all.into_iter()
-                .map(|(pid, visible, title)| json!({ "pid": pid, "visible": visible, "title": title }))
+                .map(|(pid, visible)| json!({ "pid": pid, "visible": visible, "name": invisible::process_name(pid) }))
                 .collect::<Vec<_>>()
         });
         println!("{}", json!(listed.unwrap_or_default()));
@@ -190,7 +191,7 @@ pub fn main() {
                 .visible(false)
                 .focused(false)
                 .skip_taskbar(true)
-                .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion")
+                .additional_browser_args("--mute-audio --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion")
                 .build()?;
             // Hidden, a tool window never activated; if it is visible all the same, the check does not go on.
             let hwnd = window.hwnd().map(|h| windows::Win32::Foundation::HWND(h.0 as *mut _));

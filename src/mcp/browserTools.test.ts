@@ -275,6 +275,46 @@ describe("browser_act", () => {
     expect(calls("DOM.getBoxModel")[0].params).toEqual({ backendNodeId: 30 });
   });
 
+  it("keeps passkeys, print and payment away from a person's tab before an agent's first act there, once", async () => {
+    tabsOf = [tab({ openedByAgent: false })];
+    await snapshotText();
+    cdpCalls.length = 0;
+    expect((await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" })).refused).toBe(false);
+    const order = cdpCalls.map((c) => c.method);
+    const first = order.indexOf("Input.dispatchMouseEvent");
+    for (const method of ["WebAuthn.enable", "WebAuthn.addVirtualAuthenticator", "Page.addScriptToEvaluateOnNewDocument"]) {
+      expect(order.indexOf(method), method).toBeGreaterThanOrEqual(0);
+      expect(order.indexOf(method), method).toBeLessThan(first);
+    }
+    expect(calls("WebAuthn.enable")[0].params).toEqual({ enableUI: false });
+    expect(calls("WebAuthn.addVirtualAuthenticator")[0].params).toMatchObject({ options: { transport: "internal", isUserVerified: false } });
+    expect(String(calls("Page.addScriptToEvaluateOnNewDocument")[0].params.source)).toContain("credentials");
+    cdpCalls.length = 0;
+    await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
+    expect(calls("WebAuthn.enable")).toHaveLength(0);
+  });
+
+  it("does not act in a person's tab when the passkey locks cannot be put in place", async () => {
+    tabsOf = [tab({ openedByAgent: false })];
+    await snapshotText();
+    cdpImpl = (c) => {
+      if (c.method === "WebAuthn.enable") throw { message: "not here" };
+      return page(c);
+    };
+    cdpCalls.length = 0;
+    const done = await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
+    expect(done.refused).toBe(true);
+    expect(done.text).toContain("passkeys");
+    expect(calls("Input.dispatchMouseEvent")).toHaveLength(0);
+  });
+
+  it("leaves an agent's own tab to the host's locks", async () => {
+    await snapshotText();
+    cdpCalls.length = 0;
+    await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
+    expect(calls("WebAuthn.enable")).toHaveLength(0);
+  });
+
   it("adds the <iframe> element's content box to a click in a frame, and dispatches it at the top level", async () => {
     await snapshotText();
     attachFrame();

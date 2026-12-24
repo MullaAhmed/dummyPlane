@@ -1063,6 +1063,8 @@ fn chat_guard_of(
     }
     // Full auto, where the person turned it on and the app saw this chat run in auto: nothing asks, and what goes on is
     // written down. A chat nobody bound, or one held to a stricter mode, gets today's answers.
+    // Full auto's switch count before anything is decided on it: a browser ticket issued now carries it.
+    crate::browser::stamp_epoch(full_auto::epoch());
     let held = chat.as_deref().and_then(|chat| sink.chat_held(chat));
     if let Some((node, folder)) = home.as_ref().filter(|(node, _)| {
         !ran && full_auto::chat_applies(chat.as_deref(), node, held.is_some(), &json)

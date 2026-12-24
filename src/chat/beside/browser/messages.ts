@@ -54,6 +54,7 @@ export const browserMessages = defineMessages({
   /** The built-in browser's sign-in ask: where it comes from, said by the app. */
   signInFrom: (project: string, chat: string) => `In ${project}, in ${chat}'s browser.`,
   signInScheme: (scheme: string) => `It asks by HTTP (${scheme}). What you type goes to this request only: dummyPlane keeps none of it, and no agent sees it.`,
+  signInOtherSite: (page: string) => `A part of the page from another site asks: the tab shows ${page}.`,
   signInNotSecure: "This address is not https: what you type travels unencrypted.",
   thisPage: "This page",
   ok: "OK",

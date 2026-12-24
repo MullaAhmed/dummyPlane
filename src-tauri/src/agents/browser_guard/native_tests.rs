@@ -529,17 +529,21 @@ fn under_full_auto_a_tab_in_the_persons_profile_is_refused_whatever_the_site() {
         ));
         assert!(reason.contains("browser_open"), "{tool}: {reason}");
     }
-    // Listing and closing are not about the page.
-    for tool in ["browser_tabs", "browser_close"] {
-        let call = body("PreToolUse", tool, json!({ "tabId": "r5-agent" }), "r5l");
-        assert!(
-            matches!(
-                hook_full_auto(Some("r5-chat"), folder, &call, false),
-                Judged::Go | Judged::Passed(_)
-            ),
-            "{tool}"
-        );
-    }
+    // Listing is not about the page.
+    let list = body("PreToolUse", "browser_tabs", json!({}), "r5l");
+    assert!(matches!(
+        hook_full_auto(Some("r5-chat"), folder, &list, false),
+        Judged::Go | Judged::Passed(_)
+    ));
+    // L5-6: closing a tab of the person's, by its id, is refused too.
+    let close = body(
+        "PreToolUse",
+        "browser_close",
+        json!({ "tabId": "r5-agent" }),
+        "r5k",
+    );
+    let reason = refused(hook_full_auto(Some("r5-chat"), folder, &close, false));
+    assert!(reason.contains("browser_open"), "{reason}");
     // Full auto off again: the same call is asked about, as before.
     let read = body(
         "PreToolUse",

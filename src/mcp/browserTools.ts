@@ -1,3 +1,4 @@
+import AGENT_LOCKS from "../../src-tauri/src/browser/agent-locks.js?raw";
 import { projectOfNode } from "@/agentPresets/launch";
 import { messages } from "@/i18n";
 import {
@@ -105,6 +106,8 @@ interface TabState {
   downloadAt?: number;
   /** Calls waiting on the page, told when a dialog opens. */
   waiters: Set<() => void>;
+  /** The passkey locks are in place (`keepPasskeysOut`). */
+  passkeysOut?: boolean;
   /** Each frame the last snapshot read (its site allowed), by its session: its document's mark then. */
   frameMarks: Map<string, string>;
   ready?: Promise<void>;
@@ -353,6 +356,37 @@ async function spotAllowed(on: On, state: TabState, x: number, y: number): Promi
   }
   return false;
 }
+
+// ---- Passkeys in a person's tab -----------------------------------------------------------------------------------
+
+/**
+ * Before an agent's act or script in a tab the person opened (outside Full auto, with their yes): the same locks as an
+ * agent's own tab gets from the host, so that nothing the agent sets off raises Windows Hello or a passkey, a print
+ * dialog or a payment sheet. A virtual authenticator on the tab's target and on each of its frames' (CDP WebAuthn), the
+ * locks in every document from now on and in the documents there now. They stay for the tab's life: the person's own
+ * passkeys then fail in that tab (a new tab of theirs has them). False when they could not be put in place: the act does
+ * not run. A tab an agent opened was locked by the host before its first page.
+ */
+async function keepPasskeysOut(on: On, tab: NativeTab, state: TabState): Promise<boolean> {
+  if (tab.openedByAgent || state.passkeysOut) return true;
+  try {
+    const sessions: (string | undefined)[] = [undefined, ...[...state.frames.values()].map((frame) => frame.session)];
+    for (const session of sessions) {
+      await cdp(on, "WebAuthn.enable", { enableUI: false }, session);
+      await cdp(on, "WebAuthn.addVirtualAuthenticator", { options: VIRTUAL_AUTHENTICATOR }, session);
+      await cdp(on, "Page.addScriptToEvaluateOnNewDocument", { source: AGENT_LOCKS }, session);
+      await cdp(on, "Runtime.evaluate", { expression: AGENT_LOCKS }, session);
+    }
+    state.passkeysOut = true;
+    return true;
+  } catch (error) {
+    soft(error);
+    return false;
+  }
+}
+
+/** The app's virtual authenticator (`rules::VIRTUAL_AUTHENTICATOR`): it verifies no one, so nothing is signed in. */
+const VIRTUAL_AUTHENTICATOR = { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: false, automaticPresenceSimulation: false };
 
 /** A call's hold on its tab: the tab, and the ticket its CDP calls are tied to once spent. */
 interface On {
@@ -798,6 +832,7 @@ async function evaluate(nodeId: string, args: Record<string, unknown>, call?: st
   if (blocked) return blocked;
   const on: On = { tabId: own.tab.tabId };
   const mark = await approved(on, "browser_evaluate", call);
+  if (!(await keepPasskeysOut(on, own.tab, state))) return refused(m.passkeysNotKept);
   const result = await cdp<RuntimeResult>(on, "Runtime.evaluate", { expression: tiedScript(mark, expression), returnByValue: true, awaitPromise: true }, undefined, pace.evaluate);
   if (result?.exceptionDetails) return refused(m.evalFailed(exceptionText(result.exceptionDetails)));
   return withDialog(own.tab.tabId, valueText(result?.result));
@@ -1060,6 +1095,7 @@ async function act(nodeId: string, args: Record<string, unknown>, call?: string)
   const label = target?.label ?? (x !== undefined && y !== undefined ? `${x},${y}` : "");
   const named = target ? `${refName} ${target.label}` : label;
   const mark = await approved(on, "browser_act", call);
+  if (!(await keepPasskeysOut(on, tab, state))) return refused(m.passkeysNotKept);
   // A ref in a frame: that frame's own site must be allowed, and its document the one the snapshot read.
   const frameDoc = target?.session ? state.frameMarks.get(target.session) : undefined;
   if (target?.session) {

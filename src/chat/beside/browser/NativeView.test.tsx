@@ -235,6 +235,16 @@ describe("what the page asks", () => {
     }
   });
 
+  it("says when a part of the page from another site asks (L5-4)", async () => {
+    await show({ place: "pane" });
+    await tell({ kind: "auth", tabId: "a", threadId: "t1", auth: { authId: "a4", origin: "https://ads.example", scheme: "Basic", https: true, pageOrigin: "https://news.example" } });
+    const box = host.querySelector("[data-page-dialog='auth']")!;
+    expect(box.textContent).toContain("A part of the page from another site asks: the tab shows https://news.example.");
+    await tell({ kind: "authClosed", tabId: "a", threadId: "t1", authId: "a4" });
+    await tell({ kind: "auth", tabId: "a", threadId: "t1", auth: { authId: "a5", origin: "https://news.example", scheme: "Basic", https: true, pageOrigin: "https://news.example" } });
+    expect(host.querySelector("[data-page-dialog='auth']")!.textContent).not.toContain("another site");
+  });
+
   it("puts away a sign-in the app ended (the tab moved on or closed)", async () => {
     await show({ place: "pane" });
     await tell({ kind: "auth", tabId: "a", threadId: "t1", auth: { authId: "a3", origin: "https://x.example", scheme: "Digest", https: true } });
