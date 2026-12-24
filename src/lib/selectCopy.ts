@@ -112,7 +112,7 @@ export function showCopied(doc: Document, x: number, y: number, word: string): v
     "border:1px solid var(--dp-line, var(--border, rgba(128,128,128,.35)))",
     "box-shadow:0 2px 8px rgba(0,0,0,.18)",
     "opacity:1",
-    "transition:opacity 160ms ease-out",
+    "transition:opacity 160ms var(--dp-ease-out, ease)",
   ].join(";");
   doc.body.append(tip);
   const still = view?.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;

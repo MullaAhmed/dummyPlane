@@ -77,7 +77,7 @@ export const settingsMessages = defineMessages({
   /** The switch of `@/app/selectCopySetting`. */
   copyOnSelect: "Copy selected text",
   hints: {
-    copyOnSelect: "Text you select with the mouse is copied when you let go. Not in fields",
+    copyOnSelect: "Text you select with the mouse is copied when you let go",
     defaultAgent: "Used by New console, the ring and the ＋ menu",
     theme: "The canvas, the panels and the terminals follow it",
     fleetAgent: "Every agent the Fleet starts runs on it too",
