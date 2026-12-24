@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
@@ -199,12 +199,20 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
                 goBack={actions.goBack}
               />
             </ChatFolder>
-            {phase === "failed" && <p className="mt-3 text-xs text-dp-danger">{t.runFailed}</p>}
-            {errors.map((error, i) => (
-              <p key={i} role="alert" className="mt-2 text-xs break-words text-dp-danger">
-                {error}
-              </p>
-            ))}
+            {(phase === "failed" || errors.length > 0) && (
+              // One notice, what went wrong and why, set apart from the agent's words.
+              <div data-chat-failure="" className="mt-3 flex min-w-0 items-start gap-2 rounded-lg border border-dp-danger/50 bg-dp-danger/10 px-3 py-2 text-(length:--text-ui) leading-5">
+                <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-dp-danger" />
+                <div className="min-w-0">
+                  {phase === "failed" && <p className="font-medium text-dp-danger">{t.runFailed}</p>}
+                  {errors.map((error, i) => (
+                    <p key={i} role="alert" className="break-words text-dp-text select-text">
+                      {error}
+                    </p>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
