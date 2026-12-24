@@ -126,6 +126,20 @@ it("draws the wired board alone, its agent's card marked, and changes the canvas
   expect((nodesStore.getState().nodes.b1.payload as KanbanPayload).columns.map((column) => column.cardIds)).toEqual([[], ["c2", "c1"]]);
 });
 
+it("names the board once: by its title when it is alone, by its picker when there are several", async () => {
+  await draw();
+  await press("board");
+  const head = () => pane()!.querySelector("[data-kanban] header")!;
+  expect(head().textContent).toContain("Sprint");
+  expect(head().querySelector('[aria-label="Board shown"]')).toBeNull();
+  const { cachedElements } = await import("@/canvas/sceneCache");
+  const elements = cachedElements("w1")!;
+  const wire = createWire(elements.find((e) => e.id === "quill")!, elements.find((e) => e.id === "b2")!) as ExcalidrawElement;
+  await act(async () => editStoredScene("w1", [...elements, wire]));
+  expect(head().querySelector('[aria-label="Board shown"]')!.textContent).toBe("Sprint");
+  expect(pane()!.textContent!.split("Sprint")).toHaveLength(2);
+});
+
 it("gives way in a narrow window, shows when asked for all the same, and stays closed once closed", async () => {
   sideStore.setState({ open: true, tab: "notes" });
   room = 700;
