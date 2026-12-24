@@ -96,7 +96,7 @@ export const worktreesMessages = defineMessages({
   warm: {
     button: "Copy build files",
     copyingNow: "Copying…",
-    hint: "Copies the main checkout's compiled Rust dependencies, so the first build here compiles the project alone",
+    hint: "Copies the compiled dependencies, so the first build here is faster",
     elsewhere: "Not needed: cargo builds elsewhere here",
     present: "Its build files are there already",
     copying: (left: number) => `Copying, about ${left} s to go`,
