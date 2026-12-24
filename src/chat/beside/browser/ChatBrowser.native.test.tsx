@@ -223,7 +223,7 @@ describe("the pane with the built-in browser", () => {
   it("says plainly when the guard has stopped", async () => {
     world.guardStore!.setState({ up: false });
     await withTab();
-    expect(host.textContent).toContain("The browser's guard stopped: pages are cut off until it restarts.");
+    expect(host.textContent).toContain("The browser's guard stopped: pages are cut off until it restarts");
     expect(host.querySelector("[data-guard-down]")).not.toBeNull();
     expect(host.querySelector("[data-native-view='a']")).toBeNull();
     await act(async () => world.guardStore!.setState({ up: true }));
@@ -285,7 +285,7 @@ describe("the pane with the built-in browser", () => {
     expect(host.textContent).not.toContain("were not opened");
     world.dropped.set("a", 4);
     await act(async () => world.tell!([tab("a", { title: "again" })]));
-    expect(host.textContent).toContain("This page asked to open 4 windows without a click, or too many at once: they were not opened.");
+    expect(host.textContent).toContain("This page asked to open 4 windows without a click, or too many at once: they were not opened");
   });
 
   it("says why the app closed a tab by itself, until the person has read it", async () => {

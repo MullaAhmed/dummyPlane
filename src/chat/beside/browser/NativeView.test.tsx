@@ -203,7 +203,7 @@ describe("what the page asks", () => {
     await tell({ kind: "auth", tabId: "a", threadId: "t1", auth: { authId: "a1", origin: "http://intranet.example:8080", scheme: "NTLM", https: false } });
     const box = host.querySelector("[data-page-dialog='auth']")!;
     expect(box.textContent).toContain("http://intranet.example:8080 asks you to sign in");
-    expect(box.textContent).toContain("In example-project, in Quill's browser.");
+    expect(box.textContent).toContain("In example-project, in Quill's browser");
     expect(box.textContent).toContain("NTLM");
     expect(box.textContent).toContain("not https");
     // Drawn over the page: the view gives way.
@@ -239,7 +239,7 @@ describe("what the page asks", () => {
     await show({ place: "pane" });
     await tell({ kind: "auth", tabId: "a", threadId: "t1", auth: { authId: "a4", origin: "https://ads.example", scheme: "Basic", https: true, pageOrigin: "https://news.example" } });
     const box = host.querySelector("[data-page-dialog='auth']")!;
-    expect(box.textContent).toContain("A part of the page from another site asks: the tab shows https://news.example.");
+    expect(box.textContent).toContain("A part of the page from another site asks: the tab shows https://news.example");
     await tell({ kind: "authClosed", tabId: "a", threadId: "t1", authId: "a4" });
     await tell({ kind: "auth", tabId: "a", threadId: "t1", auth: { authId: "a5", origin: "https://news.example", scheme: "Basic", https: true, pageOrigin: "https://news.example" } });
     expect(host.querySelector("[data-page-dialog='auth']")!.textContent).not.toContain("another site");

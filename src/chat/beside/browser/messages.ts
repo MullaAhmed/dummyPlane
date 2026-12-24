@@ -52,10 +52,10 @@ export const browserMessages = defineMessages({
   says: (site: string) => `${site} says`,
   asksSignIn: (site: string) => `${site} asks you to sign in`,
   /** The built-in browser's sign-in ask: where it comes from, said by the app. */
-  signInFrom: (project: string, chat: string) => `In ${project}, in ${chat}'s browser.`,
+  signInFrom: (project: string, chat: string) => `In ${project}, in ${chat}'s browser`,
   signInScheme: (scheme: string) => `It asks by HTTP (${scheme}). What you type goes to this request only: dummyPlane keeps none of it, and no agent sees it.`,
-  signInOtherSite: (page: string) => `A part of the page from another site asks: the tab shows ${page}.`,
-  signInNotSecure: "This address is not https: what you type travels unencrypted.",
+  signInOtherSite: (page: string) => `A part of the page from another site asks: the tab shows ${page}`,
+  signInNotSecure: "This address is not https: what you type travels unencrypted",
   thisPage: "This page",
   ok: "OK",
   cancel: "Cancel",
@@ -81,7 +81,7 @@ export const browserMessages = defineMessages({
   putOnCanvas: "Put on canvas",
   /** The built-in browser (Windows). */
   native: {
-    guardStopped: "The browser's guard stopped: pages are cut off until it restarts.",
+    guardStopped: "The browser's guard stopped: pages are cut off until it restarts",
     offer: (url: string) => `The chat's page asks to open ${url}. It opens in your browser, with your sign-ins, only if you open it.`,
     openOffer: "Open",
     thisProject: "this project",
@@ -91,10 +91,10 @@ export const browserMessages = defineMessages({
     openUnlocked: "Open in a new tab",
     popupsDropped: (n: number) =>
       n === 1
-        ? "This page asked to open a window without a click, or too many at once: it was not opened."
-        : `This page asked to open ${n} windows without a click, or too many at once: they were not opened.`,
-    closedLockGone: "dummyPlane closed a tab of this chat: its passkey lock no longer answered, so it was not safe to keep it open.",
-    closedPageFailed: "dummyPlane closed a tab of this chat: its page stopped while its passkey lock was on, and the lock is not known to come back with a new page.",
+        ? "This page asked to open a window without a click, or too many at once: it was not opened"
+        : `This page asked to open ${n} windows without a click, or too many at once: they were not opened`,
+    closedLockGone: "dummyPlane closed a tab of this chat: its passkey lock no longer answered, so it was not safe to keep it open",
+    closedPageFailed: "dummyPlane closed a tab of this chat: its page stopped while its passkey lock was on, and the lock is not known to come back with a new page",
     closedSeen: "OK",
     guardRestarting: "The browser's guard is starting again. No page is shown until it is back.",
     guardPac: "This PC sets its proxy with a script (PAC), which the browser cannot follow: pages go out directly, not through that proxy. Local addresses stay closed to them.",
@@ -108,7 +108,7 @@ export const browserMessages = defineMessages({
     dismiss: "Dismiss",
     /** Settings › Agents. */
     setting: "Built-in browser (Windows)",
-    settingHint: "Browser tabs run in the app itself, kept apart for each project. Off, chats use the engine's browser. A chat picks it up when its browser is next opened.",
+    settingHint: "Tabs run in the app, apart per project. Off: the engine's browser.",
     settingFailed: "Could not change the setting",
   },
   /** The switch: whether agents may use the browser in a project. */

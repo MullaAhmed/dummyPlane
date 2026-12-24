@@ -89,6 +89,9 @@ export type NativeBrowserEvent =
   /** The guard proxy stopped: every page is cut off (fail closed) until it is up again. */
   | { kind: "proxy"; up: boolean; reason?: string };
 
+/** What the browser's guard proxy did since the app started: counts only, never an address (null off Windows). */
+export const nativeCounters = () => call<{ allowed: number; refused: number; tunnelsOpen: number; failures: number } | null>("browser_native_counters");
+
 /** Is the built-in browser there: Windows, the WebView2 runtime, and the setting on. */
 export const nativeBrowserAvailable = () => call<{ available: boolean; reason?: string }>("browser_native_available");
 
