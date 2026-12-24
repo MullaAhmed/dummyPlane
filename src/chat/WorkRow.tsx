@@ -23,14 +23,14 @@ const PRESSED = "transition-[background-color,color] duration-(--dp-dur-fast) ea
 /**
  * What the agent did between two messages: what is over in one line, "Edited 2 files, ran 3 commands", that opens on its
  * steps, and under it, while the run works, the step under way alone. What the person opened stays open, whatever the
- * run does next. `failed`: the ids of its steps that ended badly, one a line.
+ * run does next. `waits`: the agent waits for the person, so nothing says that it thinks. `failed`: the ids of its steps that ended badly, one a line.
  */
-export const WorkRow = memo(function WorkRow({ row, failed, openStep }: { row: Work; failed: string; openStep: ChatActions["openStep"] }) {
+export const WorkRow = memo(function WorkRow({ row, waits = false, failed, openStep }: { row: Work; waits?: boolean; failed: string; openStep: ChatActions["openStep"] }) {
   const t = useMessages(chatMessages).work;
   const [open, setOpen] = useState(false);
   const listId = useId();
   if (row.steps.length === 0) {
-    return row.live ? (
+    return row.live && !waits ? (
       <div data-work="thinking">
         <Thinking />
       </div>
@@ -71,7 +71,7 @@ export const WorkRow = memo(function WorkRow({ row, failed, openStep }: { row: W
         </ul>
       )}
       {/* Between two steps the agent thinks: the line the next step takes is kept, so nothing jumps. */}
-      {row.live && under.length === 0 && <Thinking />}
+      {row.live && !waits && under.length === 0 && <Thinking />}
     </div>
   );
 });
