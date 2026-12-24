@@ -74,13 +74,24 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   none of them is refused. A page's own Origin or Referer is judged by what is already known of its host (an address or
   `localhost` as written, or its name's kept verdict), never by a new lookup.
 - Who started a top-level load is said by the host, never guessed from the request: the host marks each load it starts
-  itself (`proxy::Starts`), at its `NavigationStarting`, by its exact address, for that one navigation and each hop of
-  its redirects; the mark ends with the navigation. The person's own loads (an address they typed, Open on an offered
-  address, a tab they open, their reload, back and forward) may reach any address. An agent's guarded open, navigate,
-  reload, back and forward may reach this PC or a private network only at an address written so (an IP, `localhost`):
-  the guard asked about that address, not about a name that turns out to answer here. Every other load, a pop-up's
-  included, is its page's: its Origin, then its Referer, decides; with neither it is public. `Sec-Fetch-Site: none`
-  alone proves nothing. The guard's refusal page asks for nothing more.
+  itself (`proxy::Starts`), at its `NavigationStarting`, by its exact address, for that one tab and navigation, and each
+  hop of its redirects with the address the chain began at; the marks end with the navigation or the tab. A load the
+  host was asked to start waits two seconds for its navigation, no more. When marks of several tabs name one address
+  at once, the strictest counts: a mark is never lent to another tab's load. The person's own address (typed, Open on
+  an offered address, a tab they open, their reload, back and forward) may reach any address; a hop of it reaches this
+  PC or a private network only when the chain began there (an address written so, or a name local at its first
+  answer): a site on the internet cannot redirect the person's load to a name of this PC, even a name of its own site.
+  An agent's guarded open, navigate, reload, back and forward may reach this PC or a private network only at an
+  address written so (an IP, `localhost`), its chain too: the guard asked about that address, not about a name that
+  turns out to answer here. Every other load, a pop-up's included, is its page's. `Sec-Fetch-Site: none` alone proves
+  nothing.
+- A request from a page is local when its Origin is local; else when it is `Sec-Fetch-Site: same-origin` (the page is
+  the destination's own origin, local by its kept verdict: a local dev page's own `location.reload()`, `history.back()`
+  and no-referrer requests); else when its Referer is local. `same-site` is not enough (a public `example.test` and a
+  local `lan.example.test` are one site). Refused, each with a line on the guard's page that says why: a page on the
+  internet; a page with no origin of its own (`data:`, `blob:`, a sandboxed frame); a request naming no page (a
+  no-referrer link to another origin: the person opens it from the bar); a redirect from the internet; an agent's load
+  of a name that answers from this PC (it uses the IP or `localhost`). The refusal page asks for nothing more.
 - TLS to a local or private address reaches only the host and port a tab was sent to by the person or a guarded agent
   call (`browser_native_open`, `browser_native_navigate`), while the tab is there. One environment serves every
   project's profile, and the proxy cannot tell which profile a connection is from: while a project's tab is on an https
@@ -208,8 +219,9 @@ pub fn start(config: ProxyConfig) -> std::io::Result<ProxyHandle>;
   fe80::/10, by literal **or by the name resolved by the proxy itself** (pinned: the checked address is the one connected to).
   - The app's own ports (hooks server, chat-client proxy, engine) are always refused.
   - Plain HTTP and ws:// (read inside the CONNECT tunnel) pass only when the page asking is local. That means Origin
-    local; else a top-level load the host marked as the person's (any address) or an agent's (an address of this PC
-    written so); else Referer local. Anything else is refused.
+    local; else `Sec-Fetch-Site: same-origin`; else a top-level load the host marked as the person's (any address; a
+    hop only from a chain begun at this PC) or an agent's (an address of this PC written so); else Referer local.
+    Anything else is refused, with why.
   - TLS to a local address cannot be read. It passes only when that host:port is the top-level page of one of the
     profile's views (`tls_local_allowed`, kept by the host from each view's source). This is a written limit: an internet
     page can reach such a server while the person has it open.

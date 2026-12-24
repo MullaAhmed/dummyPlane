@@ -273,9 +273,9 @@ struct Tab {
     authenticator: Option<String>,
     /// Who starts the next load the host sends this tab (`open`, `navigate`, `history`), and where: taken by the
     /// navigation that starts next (`on_navigation_starting`), which marks it for the proxy.
-    next_start: Option<(Starter, StartAt)>,
+    next_start: Option<(Starter, StartAt, Instant)>,
     /// The navigation under way that the host started, and who started it: its redirects are marked as theirs.
-    nav_start: Option<(u64, Starter)>,
+    nav_start: Option<(u64, Starter, String)>,
     /// When the page last had a window opened: at most `rules::MOST_POPUPS` within `rules::POPUP_WINDOW`.
     popups: VecDeque<Instant>,
     /// The windows the page asked for that were not opened (no click or key first, or too many): the pane says so.
@@ -322,8 +322,14 @@ fn start_next(id: &str, starter: Starter, url: Option<&str>) {
         Some(url) => start_key(url).map(StartAt::Address),
         None => Some(StartAt::Step),
     };
-    with_tab(id, |t| t.next_start = at.map(|at| (starter, at)));
+    with_tab(id, |t| {
+        t.next_start = at.map(|at| (starter, at, Instant::now()))
+    });
 }
+
+/// How long a load the host was asked to start waits for its navigation: past it the call started none (a step with
+/// no entry, a move within the page), and the next navigation is not taken for it.
+const NEXT_START_WAIT: Duration = Duration::from_secs(2);
 
 fn lock_starts() -> std::sync::MutexGuard<'static, Starts> {
     STARTS
@@ -592,7 +598,8 @@ fn finish_env(result: Result<ICoreWebView2Environment, String>) {
 
 /// The browser's own command line: every request goes through the guard proxy (loopback included: without
 /// `<-loopback>` Chromium sends it straight), and the two Edge surfaces of the app's own pages stay off. SmartScreen
-/// stays on: a page or a download the person accepts is checked as it is in Edge (the trial found no reason against it).
+/// stays on in the app: a page or a download the person accepts is checked as it is in Edge. The browser check alone
+/// turns it off, with the browser's background requests: nothing of the check leaves the PC.
 fn browser_arguments(proxy_port: u16) -> String {
     #[allow(unused_mut)]
     let mut features = String::from("msWebOOUI,msPdfOOUI");
@@ -606,8 +613,12 @@ fn browser_arguments(proxy_port: u16) -> String {
     );
     #[cfg(feature = "browser-check")]
     {
-        // The check plays no sound on the person's speakers.
-        args.push_str(" --mute-audio");
+        // The check plays no sound on the person's speakers, and sends nothing out of the PC by itself: no SmartScreen
+        // lookup, no background or component update request (its names are its own resolver's; `proxy::start`).
+        args.push_str(
+            " --mute-audio --disable-background-networking --disable-component-update --no-pings",
+        );
+        features.push_str(",msSmartScreenProtection");
         // The check measures one layer at a time: extra words for the command line.
         if let Ok(extra) = std::env::var("BROWSER_CHECK_FEATURES") {
             features.push(',');
@@ -1481,6 +1492,11 @@ fn wire(
         let settings4 = settings.cast::<ICoreWebView2Settings4>()?;
         settings4.SetIsPasswordAutosaveEnabled(false)?;
         settings4.SetIsGeneralAutofillEnabled(false)?;
+        // The check's pages are its own: no reputation lookup sends their addresses out of the PC.
+        #[cfg(feature = "browser-check")]
+        settings
+            .cast::<ICoreWebView2Settings8>()?
+            .SetIsReputationCheckingRequired(false)?;
 
         // WebRTC sends UDP straight to any address, past the proxy: off on every page that is not itself local.
         if let Some(script) = webrtc_script() {
@@ -1552,9 +1568,9 @@ fn wire(
                 if let Some(args) = args {
                     let mut navigation = 0u64;
                     if args.NavigationId(&mut navigation).is_ok() {
-                        lock_starts().end(navigation);
+                        lock_starts().end(&tab, navigation);
                         with_tab(&tab, |t| {
-                            if t.nav_start.is_some_and(|(n, _)| n == navigation) {
+                            if t.nav_start.as_ref().is_some_and(|(n, _, _)| *n == navigation) {
                                 t.nav_start = None;
                             }
                         });
@@ -2115,13 +2131,14 @@ fn on_navigation_starting(
         if !rules::redirect_allowed(started_local, local) {
             log::debug!("browser host: a redirect to this PC from a public address was cancelled");
             unsafe { args.SetCancel(true)? };
-        } else if let Some(starter) = with_tab(tab, |t| t.nav_start)
+        } else if let Some((starter, first)) = with_tab(tab, |t| t.nav_start.clone())
             .flatten()
-            .filter(|(n, _)| *n == navigation)
-            .map(|(_, starter)| starter)
+            .filter(|(n, _, _)| *n == navigation)
+            .map(|(_, starter, first)| (starter, first))
         {
-            // A hop of a load the person or an agent started: theirs too.
-            lock_starts().mark(&uri, starter, navigation);
+            // A hop of a load the person or an agent started: marked with the address its chain began at, which the
+            // proxy weighs (a chain begun on the internet never reaches this PC by a hop).
+            lock_starts().mark(&uri, starter, tab, navigation, Some(&first));
         }
     }
     Ok(())
@@ -2135,17 +2152,19 @@ fn mark_start(tab: &str, uri: &str, navigation: u64) {
     else {
         return;
     };
-    if let Some((previous, _)) = previous {
-        lock_starts().end(previous);
+    if let Some((previous, _, _)) = previous {
+        lock_starts().end(tab, previous);
     }
     let starter = match next {
-        Some((starter, StartAt::Step)) => Some(starter),
-        Some((starter, StartAt::Address(key)))
+        // Waited too long: the call started no navigation, and this one is not its.
+        Some((_, _, asked)) if asked.elapsed() > NEXT_START_WAIT => None,
+        Some((starter, StartAt::Step, _)) => Some(starter),
+        Some((starter, StartAt::Address(key), _))
             if start_key(uri).as_deref() == Some(key.as_str()) =>
         {
             Some(starter)
         }
-        // Another load came first: the host's own is still to come.
+        // Another load came first: the host's own is still to come, within its wait.
         Some(other) => {
             with_tab(tab, |t| t.next_start = Some(other));
             None
@@ -2153,8 +2172,10 @@ fn mark_start(tab: &str, uri: &str, navigation: u64) {
         None => None,
     };
     if let Some(starter) = starter {
-        lock_starts().mark(uri, starter, navigation);
-        with_tab(tab, |t| t.nav_start = Some((navigation, starter)));
+        lock_starts().mark(uri, starter, tab, navigation, None);
+        with_tab(tab, |t| {
+            t.nav_start = Some((navigation, starter, uri.to_string()))
+        });
     }
 }
 
@@ -2447,6 +2468,7 @@ pub fn close(id: &str) -> Result<(), String> {
 /// Closes a tab; `why`, when a check closed it, goes with the `closed` event.
 fn close_with(id: &str, why: Option<&str>) -> Result<(), String> {
     end_auths(id, false);
+    lock_starts().end_tab(id);
     let tab = ui(|ui| ui.tabs.remove(id)).ok_or_else(|| format!("no tab {id}"))?;
     unsafe {
         let _ = tab.controller.Close();
@@ -2736,7 +2758,20 @@ mod watch_tests {
         assert!(args.contains("--proxy-server=http://127.0.0.1:4321"));
         assert!(args.contains("--proxy-bypass-list=<-loopback>"));
         assert!(args.contains("--disable-features=msWebOOUI,msPdfOOUI"));
-        assert!(!args.contains("SmartScreen"));
+        // SmartScreen stays on in the app; the browser check alone turns it off, with the browser's background requests.
+        #[cfg(not(feature = "browser-check"))]
+        assert!(!args.contains("SmartScreen"), "{args}");
+        #[cfg(feature = "browser-check")]
+        {
+            assert!(args.contains("msSmartScreenProtection"), "{args}");
+            for quiet in [
+                "--disable-background-networking",
+                "--disable-component-update",
+                "--no-pings",
+            ] {
+                assert!(args.contains(quiet), "{quiet}: {args}");
+            }
+        }
         // The Windows account goes to no site by itself: only to a name no address has.
         assert!(
             args.contains("--auth-server-allowlist=dummyplane.invalid"),
@@ -2823,7 +2858,7 @@ mod watch_tests {
             "{starting}"
         );
         assert!(
-            starting.contains("lock_starts().mark(&uri, starter, navigation)"),
+            starting.contains("lock_starts().mark(&uri, starter, tab, navigation, Some(&first))"),
             "a redirect hop of the host's own load"
         );
         let open = body("pub fn open(");
@@ -2880,6 +2915,52 @@ mod watch_tests {
         );
         let close_with = body("fn close_with(");
         assert!(close_with.contains("closed[\"reason\"]"), "{close_with}");
+    }
+
+    /// Round 8: a hop is marked with the address its chain began at (M8-1); marks are a tab's own and end with its
+    /// navigation or its close (M8-2); a load the host was asked to start waits two seconds for its navigation, no more.
+    #[test]
+    fn a_hop_carries_its_chain_marks_are_a_tabs_own_and_a_start_does_not_wait_long() {
+        let code = include_str!("host.rs");
+        let body = |start: &str| {
+            code.split(start)
+                .nth(1)
+                .and_then(|rest| rest.split("\nfn ").next())
+                .unwrap_or_else(|| panic!("{start}"))
+                .to_string()
+        };
+        let mark_start = body("fn mark_start(");
+        assert!(
+            mark_start.contains("asked.elapsed() > NEXT_START_WAIT"),
+            "{mark_start}"
+        );
+        assert!(
+            mark_start.contains("lock_starts().mark(uri, starter, tab, navigation, None)"),
+            "{mark_start}"
+        );
+        assert!(
+            mark_start.contains("t.nav_start = Some((navigation, starter, uri.to_string()))"),
+            "{mark_start}"
+        );
+        assert!(
+            mark_start.contains("lock_starts().end(tab, previous)"),
+            "{mark_start}"
+        );
+        let close_with = body("fn close_with(");
+        assert!(
+            close_with.contains("lock_starts().end_tab(id)"),
+            "{close_with}"
+        );
+        let completed = code
+            .split("webview.add_NavigationCompleted(")
+            .nth(1)
+            .and_then(|rest| rest.split("&mut token").next())
+            .expect("the NavigationCompleted handler");
+        assert!(
+            completed.contains("lock_starts().end(&tab, navigation)"),
+            "{completed}"
+        );
+        assert_eq!(NEXT_START_WAIT, Duration::from_secs(2));
     }
 
     #[test]

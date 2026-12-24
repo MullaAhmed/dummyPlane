@@ -11,7 +11,28 @@ static NAVIGATION: AtomicU64 = AtomicU64::new(1);
 /// The host marks a load it starts, as `NavigationStarting` does: a navigation of its own.
 fn mark(url: &str, starter: Starter) -> u64 {
     let navigation = NAVIGATION.fetch_add(1, Ordering::SeqCst);
-    STARTS.lock().unwrap().mark(url, starter, navigation);
+    STARTS
+        .lock()
+        .unwrap()
+        .mark(url, starter, "tab", navigation, None);
+    navigation
+}
+
+/// A hop of a redirect of the navigation `navigation`, in tab `tab`, whose chain began at `first`.
+fn mark_hop(url: &str, starter: Starter, tab: &str, navigation: u64, first: &str) {
+    STARTS
+        .lock()
+        .unwrap()
+        .mark(url, starter, tab, navigation, Some(first));
+}
+
+/// A load of tab `tab`'s own navigation (not the shared test tab).
+fn mark_in(url: &str, starter: Starter, tab: &str) -> u64 {
+    let navigation = NAVIGATION.fetch_add(1, Ordering::SeqCst);
+    STARTS
+        .lock()
+        .unwrap()
+        .mark(url, starter, tab, navigation, None);
     navigation
 }
 
@@ -222,8 +243,8 @@ fn public_headers() -> Vec<Vec<(&'static str, &'static str)>> {
             ("Sec-Fetch-Dest", "document"),
             ("Sec-Fetch-Site", "cross-site"),
         ],
-        // `Sec-Fetch-Site` compares names: a rebound name passes it, so it alone is no proof.
-        vec![("Sec-Fetch-Site", "same-origin")],
+        // `same-site` is no proof: a public `example.test` and a local `lan.example.test` are one site.
+        vec![("Sec-Fetch-Site", "same-site")],
         vec![("Sec-Fetch-Site", "none")],
     ]
 }
@@ -1257,7 +1278,7 @@ fn a_load_the_host_did_not_mark_as_the_persons_reaches_nothing_local() {
     let navigation = mark(&alias, Starter::Agent);
     let r = get(f.proxy.port, &alias, PERSON);
     assert!(r.starts_with("HTTP/1.1 403"), "an agent's, by a name: {r}");
-    STARTS.lock().unwrap().end(navigation);
+    STARTS.lock().unwrap().end("tab", navigation);
     // An agent's call to an address of this PC as written: what the guard asked about.
     let literal = format!("http://127.0.0.1:{}/agent", f.srv.port);
     mark(&literal, Starter::Agent);
@@ -1268,7 +1289,7 @@ fn a_load_the_host_did_not_mark_as_the_persons_reaches_nothing_local() {
     let r = get(f.proxy.port, &alias, PERSON);
     assert!(r.starts_with("HTTP/1.1 200"), "the person's: {r}");
     // Once that navigation is over, the mark is gone: another load from outside a page is not theirs.
-    STARTS.lock().unwrap().end(navigation);
+    STARTS.lock().unwrap().end("tab", navigation);
     let r = get(f.proxy.port, &alias, PERSON);
     assert!(r.starts_with("HTTP/1.1 403"), "after its navigation: {r}");
     // Another address than the one marked is not covered by the mark.
@@ -1283,8 +1304,8 @@ fn a_load_the_host_did_not_mark_as_the_persons_reaches_nothing_local() {
     );
 }
 
-/// The marks' table: an address compares as the URL standard writes it, a mark lasts for its navigation, and the
-/// table is bounded.
+/// The marks' table: an address compares as the URL standard writes it, a mark belongs to its tab and navigation, and
+/// the table is bounded.
 #[test]
 fn the_host_marks_one_address_for_one_navigation() {
     assert_eq!(
@@ -1294,24 +1315,184 @@ fn the_host_marks_one_address_for_one_navigation() {
     assert_eq!(start_key("https://example.test/"), None);
     assert_eq!(start_key("not a url"), None);
     let mut starts = Starts::default();
-    starts.mark("http://a.test/x", Starter::Person, 1);
-    starts.mark("http://b.test/", Starter::Agent, 2);
-    assert_eq!(starts.starter("http://a.test/x#y"), Some(Starter::Person));
-    assert_eq!(starts.starter("http://b.test"), Some(Starter::Agent));
-    assert_eq!(starts.starter("http://a.test/y"), None);
-    starts.end(1);
-    assert_eq!(starts.starter("http://a.test/x"), None);
+    starts.mark("http://a.test/x", Starter::Person, "t1", 1, None);
+    starts.mark("http://b.test/", Starter::Agent, "t2", 1, None);
+    assert_eq!(starts.start("http://a.test/x#y"), Some(Start::Person));
+    assert_eq!(starts.start("http://b.test"), Some(Start::Agent(vec![])));
+    assert_eq!(starts.start("http://a.test/y"), None);
+    // Navigation ids are a tab's own: ending t2's navigation 1 leaves t1's.
+    starts.end("t2", 1);
+    assert_eq!(starts.start("http://a.test/x"), Some(Start::Person));
+    starts.end("t1", 1);
+    assert_eq!(starts.start("http://a.test/x"), None);
+    starts.mark("http://c.test/", Starter::Person, "t3", 7, None);
+    starts.end_tab("t3");
+    assert_eq!(starts.start("http://c.test/"), None);
+    starts.mark("http://b.test/", Starter::Agent, "t2", 2, None);
     for i in 0..(MOST_STARTS + 10) {
         starts.mark(
             &format!("http://n{i}.test/"),
             Starter::Person,
+            "t4",
             100 + i as u64,
+            None,
         );
     }
     assert!(starts.marks.len() <= MOST_STARTS);
     assert_eq!(
-        starts.starter("http://b.test/"),
+        starts.start("http://b.test/"),
         None,
         "the oldest went first"
     );
+}
+
+/// M8-2: a mark is its own tab's: the same address loaded at the same moment by an agent in another tab is held to the
+/// agent's rule, and a hop of another tab to the person's rule for hops; the person's own load waits on nobody's.
+#[test]
+fn a_mark_is_never_lent_to_another_tabs_load_of_the_same_address() {
+    let mut starts = Starts::default();
+    let url = "http://myapp.test:3000/";
+    starts.mark(url, Starter::Person, "person", 1, None);
+    starts.mark(url, Starter::Agent, "agent", 1, None);
+    assert_eq!(
+        starts.start(url),
+        Some(Start::Agent(vec![])),
+        "the strictest counts"
+    );
+    // The agent's mark does not replace the person's: once it ends, the person's is whole again.
+    starts.end("agent", 1);
+    assert_eq!(starts.start(url), Some(Start::Person));
+    starts.mark(
+        url,
+        Starter::Person,
+        "other",
+        4,
+        Some("http://public.test/"),
+    );
+    assert_eq!(
+        starts.start(url),
+        Some(Start::PersonHop(vec!["http://public.test/".to_string()]))
+    );
+    // End to end: an agent's load of a name of this PC while the person's load of it is under way is the agent's.
+    let f = fx();
+    let alias = format!("http://rebind.test:{}/m82", f.srv.port);
+    let person = mark_in(&alias, Starter::Person, "m82-person");
+    let agent = mark_in(&alias, Starter::Agent, "m82-agent");
+    let r = get(f.proxy.port, &alias, PERSON);
+    assert!(r.starts_with("HTTP/1.1 403"), "the agent's rule: {r}");
+    assert!(
+        r.contains("only at an address written as an IP or localhost"),
+        "{r}"
+    );
+    STARTS.lock().unwrap().end("m82-agent", agent);
+    let r = get(f.proxy.port, &alias, PERSON);
+    assert!(r.starts_with("HTTP/1.1 200"), "the person's own: {r}");
+    STARTS.lock().unwrap().end("m82-person", person);
+}
+
+/// M8-1: a hop of the person's load reaches this PC or a private network only when the chain began there itself (an
+/// address written so, or a name whose kept verdict is local); a chain begun on the internet does not, even by a name
+/// of the same site that answers from this PC.
+#[test]
+fn a_redirect_of_the_persons_load_from_the_internet_reaches_nothing_local() {
+    let f = fx();
+    let hop = format!("http://rebind.test:{}/lan", f.srv.port);
+    let navigation = NAVIGATION.fetch_add(1, Ordering::SeqCst);
+    // Begun at a public address (or https, which is never marked but is the chain's first address all the same).
+    for first in ["http://public.test/start", "https://public.test/start"] {
+        mark_hop(&hop, Starter::Person, "m81", navigation, first);
+        let r = get(f.proxy.port, &hop, PERSON);
+        assert!(r.starts_with("HTTP/1.1 403"), "{first}: {r}");
+        assert!(
+            r.contains("A redirect from an address on the internet"),
+            "{r}"
+        );
+        STARTS.lock().unwrap().end("m81", navigation);
+    }
+    // Begun at this PC, written so: the person's own local chain.
+    mark_hop(
+        &hop,
+        Starter::Person,
+        "m81",
+        navigation,
+        &format!("http://127.0.0.1:{}/", f.srv.port),
+    );
+    let r = get(f.proxy.port, &hop, PERSON);
+    assert!(r.starts_with("HTTP/1.1 200"), "a local chain: {r}");
+    STARTS.lock().unwrap().end("m81", navigation);
+    // An agent's hop: only to an address written so, from a chain begun at one.
+    let literal = format!("http://127.0.0.1:{}/agent-hop", f.srv.port);
+    mark_hop(
+        &literal,
+        Starter::Agent,
+        "m81",
+        navigation,
+        "http://public.test/",
+    );
+    assert!(get(f.proxy.port, &literal, PERSON).starts_with("HTTP/1.1 403"));
+    STARTS.lock().unwrap().end("m81", navigation);
+    assert_eq!(f.srv.seen().len(), 1, "only the local chain was served");
+}
+
+/// The harmless loads, settled: a local page's own reload, history step and no-referrer request (`same-origin`) reach
+/// it; `same-site` alone, a page with no origin, and a request naming no page do not, and the guard's page says why.
+#[test]
+fn a_local_pages_own_reload_reaches_it_and_each_refusal_says_why() {
+    let f = fx();
+    let url = format!("http://127.0.0.1:{}/dev", f.srv.port);
+    let reload = [
+        ("Sec-Fetch-Site", "same-origin"),
+        ("Sec-Fetch-Mode", "navigate"),
+        ("Sec-Fetch-Dest", "document"),
+    ];
+    assert!(get(f.proxy.port, &url, &reload).starts_with("HTTP/1.1 200"));
+    let no_referrer_fetch = [
+        ("Sec-Fetch-Site", "same-origin"),
+        ("Sec-Fetch-Mode", "no-cors"),
+    ];
+    assert!(get(f.proxy.port, &url, &no_referrer_fetch).starts_with("HTTP/1.1 200"));
+    // A name local at its first answer, asked by its own page.
+    let named = format!("http://rebind.test:{}/dev", f.srv.port);
+    assert!(get(f.proxy.port, &named, &reload).starts_with("HTTP/1.1 200"));
+    for (headers, why) in [
+        (
+            vec![("Sec-Fetch-Site", "same-site")],
+            "names no page of this PC",
+        ),
+        (vec![("Origin", "null")], "no origin of its own"),
+        (
+            vec![("Referer", "http://public.test/")],
+            "A page on the internet",
+        ),
+        (vec![], "names no page of this PC"),
+    ] {
+        let r = get(f.proxy.port, &url, &headers);
+        assert!(r.starts_with("HTTP/1.1 403"), "{headers:?}: {r}");
+        assert!(r.contains(why), "{headers:?}: {r}");
+    }
+    assert_eq!(f.srv.seen().len(), 3);
+}
+
+/// The browser check asks no name server and chains nothing through the PC's proxy: a name its resolver does not answer
+/// is refused, and a public `.test` name goes straight to the check's own page server.
+#[test]
+fn the_browser_checks_proxy_sends_nothing_out_of_the_pc() {
+    let resolver: TestResolver =
+        Arc::new(|h| (h == "public.test").then_some((IpAddr::V4(Ipv4Addr::LOCALHOST), false)));
+    let proxy = start_resolver_only(config(HashSet::from([std::process::id()])), resolver).unwrap();
+    // The PC's own proxy, as the system would give it: the check must never reach it.
+    let up = server();
+    *proxy.shared.upstream_fixed.lock().unwrap() = Some(chained(up.port));
+    let srv = server();
+    let outside = get(proxy.port, "http://example.com/", &[]);
+    assert!(outside.starts_with("HTTP/1.1 403"), "{outside}");
+    let tunnel = tunnel_through(proxy.port, "example.com:443", b"");
+    assert!(tunnel.starts_with("HTTP/1.1 403"), "{tunnel}");
+    let own = get(
+        proxy.port,
+        &format!("http://public.test:{}/", srv.port),
+        &[],
+    );
+    assert!(own.starts_with("HTTP/1.1 200"), "{own}");
+    assert!(up.seen().is_empty(), "nothing went through the PC's proxy");
 }

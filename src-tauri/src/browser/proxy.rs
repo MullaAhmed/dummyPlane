@@ -49,10 +49,12 @@ pub enum Starter {
     Agent,
 }
 
-/// The loads the host started itself. The host marks each one before its request leaves (`NavigationStarting`), by its
-/// exact address, for that one navigation, and each hop of its redirects as it comes; the mark ends with the navigation.
-/// The proxy takes nothing else for a load the person or an agent started, whatever the request's headers look like: a
-/// load the host did not mark (a pop-up's, a page's) is judged as its page's, by its Origin or Referer.
+/// The loads the host started itself. The host marks each one before its request leaves (`NavigationStarting`): its
+/// exact address, the tab and the navigation it belongs to, and, for a hop of a redirect, the address its chain began
+/// at. The mark ends with the navigation (or the tab). The proxy takes nothing else for a load the person or an agent
+/// started, whatever the request's headers look like: a load the host did not mark (a pop-up's, a page's) is judged as
+/// its page's, by its Origin or Referer. When marks of several tabs name the same address at once, the strictest one
+/// counts (an agent's over a hop over the person's own address): a mark is never lent to another tab's load.
 #[derive(Default)]
 pub struct Starts {
     marks: Vec<StartMark>,
@@ -61,8 +63,20 @@ pub struct Starts {
 struct StartMark {
     key: String,
     starter: Starter,
+    tab: String,
     navigation: u64,
+    /// For a hop of a redirect: the address the navigation began at.
+    chain: Option<String>,
     at: Instant,
+}
+
+/// What the marks of an address say, the strictest first: an agent's load (the addresses its chains began at, if it is
+/// a hop), a hop of the person's load (the addresses its chains began at), or the person's own address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Start {
+    Agent(Vec<String>),
+    PersonHop(Vec<String>),
+    Person,
 }
 
 /// The most loads marked at once, and how long a mark lasts when its navigation never ends.
@@ -70,35 +84,70 @@ const MOST_STARTS: usize = 256;
 const START_TTL: Duration = Duration::from_secs(60);
 
 impl Starts {
-    /// Marks the load of `url` as started by `starter`, for the navigation `navigation` (its redirects get marks of their
-    /// own). Only plain http is marked: TLS to this PC is the profile's own pages only (`tls_local_allowed`).
-    pub fn mark(&mut self, url: &str, starter: Starter, navigation: u64) {
+    /// Marks the load of `url` in tab `tab` as started by `starter`, for its navigation `navigation`; `chain`, for a
+    /// hop of a redirect, is the address that navigation began at. Only plain http is marked: TLS to this PC is the
+    /// profile's own pages only (`tls_local_allowed`).
+    pub fn mark(
+        &mut self,
+        url: &str,
+        starter: Starter,
+        tab: &str,
+        navigation: u64,
+        chain: Option<&str>,
+    ) {
         let Some(key) = start_key(url) else { return };
-        self.marks
-            .retain(|m| m.at.elapsed() < START_TTL && m.key != key);
+        self.marks.retain(|m| {
+            m.at.elapsed() < START_TTL
+                && !(m.key == key && m.tab == tab && m.navigation == navigation)
+        });
         if self.marks.len() >= MOST_STARTS {
             self.marks.remove(0);
         }
         self.marks.push(StartMark {
             key,
             starter,
+            tab: tab.to_string(),
             navigation,
+            chain: chain.map(String::from),
             at: Instant::now(),
         });
     }
 
-    /// The navigation is over (committed, failed or replaced): its marks go.
-    pub fn end(&mut self, navigation: u64) {
-        self.marks.retain(|m| m.navigation != navigation);
+    /// A tab's navigation is over (committed, failed or replaced): its marks go. (Navigation ids are a tab's own.)
+    pub fn end(&mut self, tab: &str, navigation: u64) {
+        self.marks
+            .retain(|m| !(m.tab == tab && m.navigation == navigation));
     }
 
-    /// Who started a load of exactly this address, while its navigation lasts.
-    fn starter(&self, url: &str) -> Option<Starter> {
+    /// The tab closed: all its marks go.
+    pub fn end_tab(&mut self, tab: &str) {
+        self.marks.retain(|m| m.tab != tab);
+    }
+
+    /// What the live marks of exactly this address say, the strictest of them.
+    fn start(&self, url: &str) -> Option<Start> {
         let key = start_key(url)?;
-        self.marks
+        let live: Vec<&StartMark> = self
+            .marks
             .iter()
-            .find(|m| m.key == key && m.at.elapsed() < START_TTL)
-            .map(|m| m.starter)
+            .filter(|m| m.key == key && m.at.elapsed() < START_TTL)
+            .collect();
+        if live.is_empty() {
+            return None;
+        }
+        let chains = |of: &dyn Fn(&StartMark) -> bool| -> Vec<String> {
+            live.iter()
+                .filter(|m| of(m))
+                .filter_map(|m| m.chain.clone())
+                .collect()
+        };
+        if live.iter().any(|m| m.starter == Starter::Agent) {
+            return Some(Start::Agent(chains(&|m| m.starter == Starter::Agent)));
+        }
+        if live.iter().any(|m| m.chain.is_some()) {
+            return Some(Start::PersonHop(chains(&|_| true)));
+        }
+        Some(Start::Person)
     }
 }
 
@@ -196,6 +245,10 @@ struct Options {
     /// Test only: maps a name to `(address, is it local)` in place of DNS.
     #[cfg(any(test, feature = "browser-check"))]
     resolver: Option<TestResolver>,
+    /// The browser check: a name the resolver does not answer is refused (no lookup), and nothing is chained through
+    /// the PC's own proxy, so that nothing of the check leaves the PC.
+    #[cfg(any(test, feature = "browser-check"))]
+    resolver_only: bool,
 }
 
 struct Shared {
@@ -214,6 +267,8 @@ struct Shared {
     names: Mutex<Names>,
     #[cfg(any(test, feature = "browser-check"))]
     resolver: Option<TestResolver>,
+    #[cfg(any(test, feature = "browser-check"))]
+    resolver_only: bool,
     #[cfg(test)]
     upstream_fixed: Mutex<Option<Arc<Upstream>>>,
 }
@@ -224,6 +279,11 @@ impl Shared {
     }
 
     fn upstream(&self) -> Arc<Upstream> {
+        // The browser check sends nothing through the PC's own proxy.
+        #[cfg(any(test, feature = "browser-check"))]
+        if self.resolver_only {
+            return Arc::default();
+        }
         #[cfg(test)]
         {
             // A developer's own proxy must not change what the tests see.
@@ -246,10 +306,17 @@ impl Shared {
             return dest;
         }
         #[cfg(any(test, feature = "browser-check"))]
-        if let Some(r) = &self.resolver
-            && let Some((ip, local)) = r(&host)
-        {
-            return self.kept(&host, port, &[(ip, local)]);
+        if let Some(r) = &self.resolver {
+            if let Some((ip, local)) = r(&host) {
+                return self.kept(&host, port, &[(ip, local)]);
+            }
+            // The check asks no name server: a name it does not answer is refused as the guard's.
+            if self.resolver_only {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "the browser check resolves no outside name",
+                ));
+            }
         }
         let all: Vec<(IpAddr, bool)> = (host.as_str(), port)
             .to_socket_addrs()?
@@ -428,6 +495,7 @@ pub fn start(config: ProxyConfig) -> io::Result<ProxyHandle> {
             config,
             Options {
                 resolver: Some(resolver.clone()),
+                resolver_only: true,
             },
         );
     }
@@ -445,6 +513,19 @@ fn start_with_resolver(config: ProxyConfig, resolver: TestResolver) -> io::Resul
         config,
         Options {
             resolver: Some(resolver),
+            resolver_only: false,
+        },
+    )
+}
+
+/// The browser check's start (test only): its resolver alone answers names, and nothing is chained.
+#[cfg(test)]
+fn start_resolver_only(config: ProxyConfig, resolver: TestResolver) -> io::Result<ProxyHandle> {
+    start_with(
+        config,
+        Options {
+            resolver: Some(resolver),
+            resolver_only: true,
         },
     )
 }
@@ -465,6 +546,8 @@ fn start_with(config: ProxyConfig, options: Options) -> io::Result<ProxyHandle> 
         names: Mutex::new(Names::new(MOST_NAMES, MOST_NAMES_PER_DOMAIN)),
         #[cfg(any(test, feature = "browser-check"))]
         resolver: options.resolver,
+        #[cfg(any(test, feature = "browser-check"))]
+        resolver_only: options.resolver_only,
         #[cfg(test)]
         upstream_fixed: Mutex::new(None),
     });
@@ -858,49 +941,86 @@ fn read_head(stream: &mut TcpStream, buf: &mut Vec<u8>) -> io::Result<usize> {
     }
 }
 
-/// Is the page that sent these headers itself local? In this order: its Origin (`null` is not); a top-level load the
-/// host marked as started by the person (any address: they typed it or clicked it) or by an agent (only an address of
-/// this PC or a private network as written, which is what the guard asked about); its Referer. `Sec-Fetch-Site: none`
-/// alone proves nothing: a load the host sent for a page (a pop-up) looks the same. A page's host counts as local by
-/// what was known of it when it loaded (`Shared::known_local`), never by a new lookup. A request with neither Origin
-/// nor Referer is not local: a page can ask for no referrer, and `Sec-Fetch-Site` compares names, which a rebound name
-/// passes. `url`: the request's address, when it is known.
-fn requester_local(shared: &Shared, head: &Head, url: Option<&str>) -> bool {
+/// Why a request to this PC or a private network was refused, said on the guard's page (the agent reads it there).
+const WHY_NO_ORIGIN: &str = "A page with no origin of its own (data:, blob:, a sandboxed frame) does not reach this PC or a private network.";
+const WHY_NOT_LOCAL: &str = "A page on the internet does not reach this PC or a private network.";
+const WHY_NO_REFERER: &str = "This request names no page of this PC that asked for it (no Referer, as with a no-referrer link), so it does not reach this PC or a private network. Open the address yourself from the address bar.";
+const WHY_PUBLIC_CHAIN: &str = "A redirect from an address on the internet does not lead to this PC or a private network, even in a load you started.";
+const WHY_AGENT_NAME: &str = "An agent reaches this PC or a private network only at an address written as an IP or localhost (what the person was asked about); this name answers from this PC.";
+
+/// Is the page that sent these headers itself local? In this order:
+/// - its Origin (`null` is not);
+/// - `Sec-Fetch-Site: same-origin`: the page asking is the destination's own origin, and the destination is local by
+///   its kept verdict (a name public at its first answer never connects here), so the page is local too. This lets a
+///   local page's own reload, history step and no-referrer request through. `same-site` is not enough: a public
+///   `example.test` and a local `lan.example.test` are the same site;
+/// - a top-level load the host marked (`Starts`): the person's own address reaches anything (they typed or clicked
+///   it); a hop of the person's load only when its chain began at an address of this PC or a private network (its
+///   kept verdict, or written so); an agent's only at an address of this PC written so (an IP, `localhost`: what the
+///   guard asked about), its chain too;
+/// - its Referer.
+///
+/// `Sec-Fetch-Site: none` alone proves nothing: a load the host sent for a page (a pop-up) looks the same. A page's host
+/// counts as local by what was known of it when it loaded (`Shared::known_local`), never by a new lookup. A request
+/// with neither Origin nor Referer is not local. `url`: the request's address, when it is known. The error is why.
+fn requester_local(shared: &Shared, head: &Head, url: Option<&str>) -> Result<(), &'static str> {
     let local = |url: &str| {
         url_host(url)
             .map(|h| shared.known_local(&h))
             .unwrap_or(false)
     };
+    let written_local = |url: &str| {
+        url_host(url)
+            .is_some_and(|host| matches!(literal(&host, 80), Some(Ok(Dest { local: true, .. }))))
+    };
     match head.get("origin").map(str::trim).filter(|o| !o.is_empty()) {
-        Some("null") => return false,
-        Some(o) => return local(o),
+        Some("null") => return Err(WHY_NO_ORIGIN),
+        Some(o) => return if local(o) { Ok(()) } else { Err(WHY_NOT_LOCAL) },
         None => {}
     }
     let lower = |n: &str| head.get(n).map(|v| v.trim().to_ascii_lowercase());
+    if lower("sec-fetch-site").as_deref() == Some("same-origin") {
+        return Ok(());
+    }
     if lower("sec-fetch-site").as_deref() == Some("none")
         && lower("sec-fetch-mode").as_deref() == Some("navigate")
         && lower("sec-fetch-dest").as_deref() == Some("document")
         && let Some(url) = url
     {
-        let starter = shared
+        let start = shared
             .config
             .starts
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .starter(url);
-        match starter {
-            Some(Starter::Person) => return true,
-            Some(Starter::Agent) => {
-                return url_host(url).is_some_and(|host| {
-                    matches!(literal(&host, 80), Some(Ok(Dest { local: true, .. })))
-                });
+            .start(url);
+        match start {
+            Some(Start::Person) => return Ok(()),
+            Some(Start::PersonHop(chains)) => {
+                return if !chains.is_empty() && chains.iter().all(|c| local(c)) {
+                    Ok(())
+                } else {
+                    Err(WHY_PUBLIC_CHAIN)
+                };
+            }
+            Some(Start::Agent(chains)) => {
+                return if written_local(url) && chains.iter().all(|c| written_local(c)) {
+                    Ok(())
+                } else {
+                    Err(WHY_AGENT_NAME)
+                };
             }
             None => {}
         }
     }
     match head.get("referer").map(str::trim).filter(|r| !r.is_empty()) {
-        Some(r) => local(r),
-        None => false,
+        Some(r) => {
+            if local(r) {
+                Ok(())
+            } else {
+                Err(WHY_NOT_LOCAL)
+            }
+        }
+        None => Err(WHY_NO_REFERER),
     }
 }
 
@@ -929,9 +1049,19 @@ fn respond(client: &mut TcpStream, code: u16, reason: &str, body: &str) {
 /// The guard's refusal. As a page it stands at the address refused: it asks for nothing more there (no icon, no
 /// script, nothing loaded), so no request leaves it with that address as its Referer.
 fn refused(client: &mut TcpStream, kind: &'static str) {
+    refused_why(client, kind, "");
+}
+
+/// The guard's refusal, with why in a second line (a fixed text of the guard's own, never anything of the request).
+fn refused_why(client: &mut TcpStream, kind: &'static str, why: &'static str) {
     refuse(kind);
+    let why = if why.is_empty() {
+        String::new()
+    } else {
+        format!("<p>{why}</p>")
+    };
     let body = format!(
-        "<!doctype html><meta charset=utf-8><link rel=icon href=\"data:,\"><title>Refused</title><p>{REFUSED_TEXT}</p>"
+        "<!doctype html><meta charset=utf-8><link rel=icon href=\"data:,\"><title>Refused</title><p>{REFUSED_TEXT}</p>{why}"
     );
     let msg = format!(
         "HTTP/1.1 403 Forbidden\r\nContent-Type: text/html; charset=utf-8\r\nContent-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -1203,8 +1333,8 @@ fn connect_local(
             allow("tls local page");
         }
         Some(head) => {
-            if !requester_local(shared, &head, None) {
-                refused(&mut client, "tunnel from a page that is not local");
+            if let Err(why) = requester_local(shared, &head, None) {
+                refused_why(&mut client, "tunnel from a page that is not local", why);
                 return;
             }
             allow("tunnel local page");
@@ -1314,8 +1444,8 @@ fn handle_http(
             refused(&mut client, "app port");
             return;
         }
-        if !requester_local(shared, head, Some(target)) {
-            refused(&mut client, "request from a page that is not local");
+        if let Err(why) = requester_local(shared, head, Some(target)) {
+            refused_why(&mut client, "request from a page that is not local", why);
             return;
         }
         allow("http local page");

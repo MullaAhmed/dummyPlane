@@ -160,10 +160,12 @@ pub fn main() {
     // The check's own names, in place of DNS (the proxy resolves them itself, as it does any name): rebind.test is
     // a name that rebinds to this PC; public.test stands for a public site, served by the check's page server.
     // flip.test answers as a public site until the file `<root>/run/flip` exists, then as this PC (a name that is
-    // rebound after its page loaded); any other `.test` name is a public site served by the check's page server.
+    // rebound after its page loaded); lan.evil.test answers this PC from the same site as evil.test (a redirect that
+    // stays same-site, M8-1); any other `.test` name is a public site served by the check's page server. No other name
+    // is answered, and the proxy then asks no name server (`proxy::start`): nothing of the check leaves the PC.
     let flip = format!("{root}/run/flip");
     let resolver: Resolver = Arc::new(move |host| match host {
-        "rebind.test" => Some((IpAddr::V4(Ipv4Addr::LOCALHOST), true)),
+        "rebind.test" | "lan.evil.test" => Some((IpAddr::V4(Ipv4Addr::LOCALHOST), true)),
         "flip.test" => Some((
             IpAddr::V4(Ipv4Addr::LOCALHOST),
             std::path::Path::new(&flip).exists(),
