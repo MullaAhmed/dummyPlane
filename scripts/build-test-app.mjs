@@ -10,7 +10,7 @@
 // 1. the packages, frozen (bunx, else npx, with the pnpm CI pins: no pnpm on the PATH is needed);
 // 2. the Chat view's client (t3/build.mjs): a build without it stops here, as the app would show its old Chat view;
 // 3. types and interface;
-// 4. the app, a debug build, then checked: its pages, its client, its name.
+// 4. the app, a debug build with its Rust optimized (src-tauri/test-app.toml), then checked: its pages, its client, its name.
 import { execFileSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -30,6 +30,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const win = process.platform === "win32";
 const target = path.resolve(process.env.CARGO_TARGET_DIR ?? path.join(root, "src-tauri", "target"));
 const exe = path.join(target, "debug", win ? "dummyplane.exe" : "dummyplane");
+const profile = path.join(root, "src-tauri", "test-app.toml");
 const client = path.join(root, "src-tauri", "chat-client", "index.html");
 
 const stop = (words) => {
@@ -85,7 +86,7 @@ step("App", () => {
     // It never offers a release over itself.
     plugins: { updater: { endpoints: [] } },
   };
-  node(["node_modules/@tauri-apps/cli/tauri.js", "build", "--debug", "--no-bundle", "--config", JSON.stringify(merged)], { CARGO_TARGET_DIR: target });
+  node(["node_modules/@tauri-apps/cli/tauri.js", "build", "--debug", "--no-bundle", "--config", JSON.stringify(merged), "--", "--config", profile], { CARGO_TARGET_DIR: target });
 });
 step("Check", () => {
   const bytes = fs.readFileSync(exe);
