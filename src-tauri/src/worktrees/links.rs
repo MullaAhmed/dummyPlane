@@ -28,6 +28,11 @@ pub struct Link {
 
 /// Where the link at `at` points, made whole: a relative target is read from the link's folder, and Windows' `\\?\`
 /// prefix is dropped.
+/// Where the link at `at` points, read from the link (never followed), made whole and plain.
+pub(crate) fn link_target(at: &Path) -> Option<PathBuf> {
+    target(at)
+}
+
 fn target(at: &Path) -> Option<PathBuf> {
     let to = std::fs::read_link(at).ok()?;
     let to = if to.is_absolute() {

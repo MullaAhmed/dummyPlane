@@ -239,6 +239,10 @@ fn add_worktree(
         return Err(format!("The folder {shown} already exists."));
     }
     let shown = path.to_string_lossy().into_owned();
+    let from_branch = match on {
+        On::New { from, .. } if branch_exists(root, from) => Some(from.to_string()),
+        _ => None,
+    };
     let branch = match on {
         On::New { branch, from } => {
             git(root, &["worktree", "add", "-b", branch, &shown, from])?;
@@ -251,6 +255,10 @@ fn add_worktree(
     };
     if let Some(record) = crate::worktrees::safe::record(&path) {
         crate::worktrees::safe::mark_ours(&record);
+        // The branch it is made from: merged into it counts as merged for the cleanup.
+        if let Some(from) = &from_branch {
+            crate::worktrees::sweep::clock::mark_base(&record, from);
+        }
     }
     // Never a failure of the launch: what is not copied is logged.
     skills::copy_into(root, &path, selection);
@@ -285,6 +293,11 @@ pub fn prepare(project: &Path, name: &str) -> Result<Worktree, String> {
     };
     // The mission's own worktree is no agent's: it gets all of the project's skills.
     let (made, _) = add_worktree(&root, &dir, &slug, on, None)?;
+    if let (Some(branch), Some(record)) =
+        (&base, crate::worktrees::safe::record(Path::new(&made.path)))
+    {
+        crate::worktrees::sweep::clock::mark_base(&record, branch);
+    }
     Ok(Worktree { base, ..made })
 }
 

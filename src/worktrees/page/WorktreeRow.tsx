@@ -15,10 +15,14 @@ interface Props {
   size: Rebuildable | "failed" | undefined;
   /** Absent for one that is kept: it has no way to a removal, and there is no force. */
   pick?: { on: boolean; disabled: boolean; toggle: () => void };
+  /** Its whole size on the disk, measured ("6.1 GB"). */
+  used?: string;
+  /** What the cleanup does with it next, and when ("Build output goes in 5 h"). */
+  soon?: string;
 }
 
 /** A worktree: its name and branch, why it may go or every reason it is kept, and, opened, what git does not have of it. */
-export function WorktreeRow({ offer, offers, view, size, pick }: Props) {
+export function WorktreeRow({ offer, offers, view, size, pick, used, soon }: Props) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const { name, branch } = offer;
@@ -45,8 +49,18 @@ export function WorktreeRow({ offer, offers, view, size, pick }: Props) {
             <span data-why="" className="text-xs leading-4 text-pretty text-dp-text-2">
               <Figures text={mayGo(offer) ? [mayGoFor(offer, offers.main), ...(aside.length + unlisted > 0 ? [t.asideMark(aside.length + unlisted)] : []), ...(offer.keptCommits > 0 ? [t.commitsMark(offer.keptCommits)] : [])].join(" · ") : keptFor(offer, view, offers.main).join(" · ")} />
             </span>
+            {soon && (
+              <span data-soon="" className="text-xs leading-4 text-dp-text-3">
+                <Figures text={soon} />
+              </span>
+            )}
           </span>
-          {mayGo(offer) && frees && (
+          {used && (
+            <span data-used="" className="shrink-0 text-right text-xs leading-5 text-dp-text">
+              <Figures text={used} />
+            </span>
+          )}
+          {!used && mayGo(offer) && frees && (
             <span className="shrink-0 text-xs leading-5 text-dp-text-2">
               <Figures text={frees} />
             </span>

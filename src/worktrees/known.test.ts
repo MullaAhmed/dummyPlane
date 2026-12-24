@@ -14,3 +14,9 @@ it("tells every chat, the archived too, and says when they could not be read", (
   expect(knownFrom([row], null, []).chats).toBeNull();
   expect(knownFrom([], [], "launching")).toEqual({ chats: [], missions: [], launching: true, open: [] });
 });
+
+it("gives each chat its engine project's folder, the archived too", () => {
+  const roots = { p1: "C:/code/example-project.worktrees/login" };
+  const known = knownFrom([{ ...row, worktreePath: null, projectId: "p1" }], [{ title: "Old", projectId: "p1" }, { title: "Elsewhere", projectId: "p2" }], [], [], roots);
+  expect(known.chats?.map((chat) => chat.root)).toEqual([roots.p1, roots.p1, null]);
+});

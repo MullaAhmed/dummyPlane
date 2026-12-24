@@ -10,7 +10,7 @@ use std::sync::{Mutex, OnceLock};
 use serde::Serialize;
 
 /// The file in a worktree's git record that says which copy of dummyPlane made it, or held its maker's card.
-const MADE_IN: &str = "dummyplane-made-in";
+pub(crate) const MADE_IN: &str = "dummyplane-made-in";
 /// This copy of the app, by its data folder: another copy has its own.
 static THIS_APP: OnceLock<String> = OnceLock::new();
 
@@ -352,18 +352,51 @@ pub(crate) fn precious(name: &str) -> bool {
 pub(crate) fn kept_within(worktree: &Path, rel: &str, built: Built) -> Option<Vec<String>> {
     let rel = rel.trim_end_matches('/');
     let folder = worktree.join(native(rel));
+    // pnpm's packages at the top of node_modules (and in its scope folders) are links into its own `.pnpm`.
+    let store = folder.join(".pnpm");
+    let pnpm = built == Built::Node && is_real_dir(&store);
+    let tools_link = |link: &Path| pnpm && into_store(link, &store);
     let mut kept = Vec::new();
     for entry in std::fs::read_dir(&folder).ok()? {
         let entry = entry.ok()?;
         let name = entry.file_name().to_string_lossy().into_owned();
         let kind = entry.file_type().ok()?;
-        if !tool_entry(&folder, built, &name) || precious(&name) || kind.is_symlink() {
+        if kind.is_symlink() {
+            if precious(&name) || !tools_link(&entry.path()) {
+                kept.push(format!("{rel}/{name}"));
+            }
+            continue;
+        }
+        if !tool_entry(&folder, built, &name) || precious(&name) {
             let end = if kind.is_dir() { "/" } else { "" };
             kept.push(format!("{rel}/{name}{end}"));
+            continue;
+        }
+        if pnpm && kind.is_dir() && name.starts_with('@') {
+            // A scope folder: each link in it is judged the same way.
+            for inner in std::fs::read_dir(entry.path()).ok()? {
+                let inner = inner.ok()?;
+                if inner.file_type().ok()?.is_symlink() && !tools_link(&inner.path()) {
+                    kept.push(format!(
+                        "{rel}/{name}/{}",
+                        inner.file_name().to_string_lossy()
+                    ));
+                }
+            }
         }
     }
     kept.sort();
     Some(kept)
+}
+
+/// Whether the link at `link` is pnpm's own: its target, read from the link itself (never followed), lies inside
+/// `store`, the same node_modules' `.pnpm`. A link that cannot be read, or leads anywhere else (a workspace package, a
+/// link made by hand), is not. Removing node_modules then deletes the link, never what it points at.
+fn into_store(link: &Path, store: &Path) -> bool {
+    super::links::link_target(link).is_some_and(|to| {
+        let to = to.to_string_lossy();
+        inside(&to, store) && !same_folder(&to, store)
+    })
 }
 
 /// The ignored folder `rel` as proven made by a tool, with what in it must be kept all the same; none when it is not.
@@ -433,8 +466,10 @@ pub(crate) fn same_folder(a: &str, b: &Path) -> bool {
 /// middle of resolving a conflict): `git add -A` would stage its conflicts, markers and all, as resolved, and removing
 /// the worktree would drop what is under way. One git asked for every name; an error is read as one under way.
 pub(crate) fn operation_under_way(path: &Path) -> bool {
-    const UNDER_WAY: [&str; 6] = [
+    // Not AUTO_MERGE: git 2.4x leaves it after a rebase that ended well (probed 2026-12-24), so it says nothing is under way.
+    const UNDER_WAY: [&str; 7] = [
         "BISECT_LOG",
+        "sequencer",
         "MERGE_HEAD",
         "CHERRY_PICK_HEAD",
         "REVERT_HEAD",
@@ -732,10 +767,28 @@ pub(crate) fn take_away(dir: &Path, name: &str, path: &Path) -> Result<PathBuf, 
         })
         .find(|to| std::fs::symlink_metadata(to).is_err())
         .expect("a free name in the trash");
+    // Written before the rename: an app closed between the rename and git's forgetting finishes it at its next start,
+    // and only what this journal names (`JOURNAL_FOLDER`), never a worktree whose folder is only missing.
+    let journal = journal_of(dir, &to);
+    std::fs::create_dir_all(dir.join(JOURNAL_FOLDER))
+        .and_then(|()| std::fs::write(&journal, path.to_string_lossy().as_bytes()))
+        .map_err(|err| format!("the removal could not be written down first: {err}"))?;
     std::fs::rename(path, &to).map_err(|err| {
+        let _ = std::fs::remove_file(&journal);
         format!("its folder could not be moved away, a program may hold a file in it: {err}")
     })?;
     Ok(to)
+}
+
+/// The folder beside the worktrees where each removal writes, before its rename, what it takes away.
+pub(crate) const JOURNAL_FOLDER: &str = ".journal";
+
+/// The journal entry of the folder `to` taken into `.trash`: its name there, holding the worktree's path.
+pub(crate) fn journal_of(dir: &Path, to: &Path) -> PathBuf {
+    let name = to
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    dir.join(JOURNAL_FOLDER).join(format!("{name}.path"))
 }
 
 /// Drops git's record of the worktree whose folder was at `path`, now gone: `worktree remove` of a folder that is gone

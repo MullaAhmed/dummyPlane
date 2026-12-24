@@ -109,7 +109,9 @@ export async function knownNow(project: string): Promise<Known> {
       return Array.isArray(threads) ? (threads as Record<string, unknown>[]) : null;
     })
     .catch(() => null);
-  return knownFrom(Object.values(shellStore.getState().shell.records), archived, liveSlugs(project), openNow());
+  const projects = Object.entries(shellStore.getState().shell.projects ?? {}) as [string, { workspaceRoot?: unknown }][];
+  const roots = Object.fromEntries(projects.flatMap(([id, p]) => (typeof p?.workspaceRoot === "string" ? [[id, p.workspaceRoot]] : [])));
+  return knownFrom(Object.values(shellStore.getState().shell.records), archived, liveSlugs(project), openNow(), roots);
 }
 
 /** `base`: the project's base branch setting, "" for its default one. Read only. */
@@ -130,3 +132,113 @@ export const worktreeSetupCommands = (project: string) => call<SetupCommand[]>("
 export const worktreeApproveSetup = (project: string, commands: readonly string[]) => call<void>("worktrees_approve_setup", { project, commands });
 /** Runs the approved commands in `worktree`; refused while one is not approved as it is written. */
 export const worktreeRunSetup = (project: string, worktree: string) => call<Ran[]>("worktrees_run_setup", { project, worktree });
+
+/** The cleanup's rules (Settings › Worktrees): on by default, 3 days for a worktree, a day for build output. */
+export interface CleanupRules {
+  on: boolean;
+  worktreeDays: number;
+  /** Null: build output stays. */
+  buildHours: number | null;
+}
+
+/** Who asked for a run. */
+export type CleanupTrigger = "timer" | "lowDrive" | "button";
+
+/** Why the cleanup keeps a worktree, beyond the reasons of the list. */
+export type Hold = { kind: "notOurs" | "running" | "noTime" } | { kind: "keepsFiles"; files: string[]; count: number } | { kind: "looseCommits"; count: number };
+
+/** What the cleanup will do with one worktree, and when (seconds since 1970). */
+export interface CleanupPlan {
+  name: string;
+  path: string;
+  branch: string | null;
+  lastUsed: number | null;
+  worktreeAt: number | null;
+  buildAt: number | null;
+  noBuild: boolean;
+  holds: Hold[];
+  mergedInto: string | null;
+  reasons: Reason[];
+}
+
+/** One removal, as the app's log keeps it. */
+export interface Gone {
+  at: number;
+  trigger: CleanupTrigger | "restart";
+  project: string;
+  name: string;
+  path: string;
+  branch: string | null;
+  head: string | null;
+  base: string | null;
+  what: "worktree" | "build";
+  folders: string[];
+  bytes: number;
+  /** False when nothing was ever committed on its branch. Missing in a record older than it: true. */
+  committed?: boolean;
+}
+
+export interface Swept {
+  ran: "skipped" | "looked" | "cleaned";
+  why: string | null;
+  firstLook: boolean;
+  plans: CleanupPlan[];
+  gone: Gone[];
+  freed: number;
+  stopped: [string, string][];
+}
+
+export interface WorktreeSize {
+  bytes: number;
+  /** Of it, the build output the cleanup takes by itself: what "Free" and the row promise. */
+  build: number;
+  /** Of it, build output that stays all the same: shown, never promised. */
+  keptBuild: number;
+  atLeast: boolean;
+}
+
+export interface SizedWorktree {
+  name: string;
+  path: string;
+  branch: string | null;
+  size: WorktreeSize;
+}
+
+export interface Space {
+  worktrees: SizedWorktree[];
+  /** Worktrees git lists outside the folder of worktrees: never touched. */
+  elsewhere: SizedWorktree[];
+  total: WorktreeSize;
+  free: number | null;
+  capacity: number | null;
+  /** Under this much free space the drive is low. */
+  lowDrive: number;
+  gone: Gone[];
+  firstSeen: number | null;
+  lastRun: number | null;
+  lastWords: string | null;
+}
+
+/** The app reads the rules itself (`worktrees.cleanup` in its settings): the page never hands them in. */
+export const worktreeSweep = async (project: string, base: string, trigger: CleanupTrigger) =>
+  call<Swept>("worktrees_sweep", { project, base: base || null, known: await knownNow(project), trigger });
+
+export const worktreePlans = async (project: string, base: string) => call<CleanupPlan[]>("worktrees_plans", { project, base: base || null, known: await knownNow(project) });
+
+/** One field of the rules to change: Rust makes it on the rules as they stand on disk. */
+export type RuleChange = { field: "on"; value: boolean } | { field: "worktreeDays"; value: number } | { field: "buildHours"; value: number | null };
+
+/** The rules as Rust reads them; an error when they cannot be read. */
+export const worktreesCleanupRules = () => call<CleanupRules>("worktrees_cleanup_rules");
+
+/** One change; refused when the saved rules cannot be read. Answers the rules as saved. */
+export const worktreesCleanupChange = (change: RuleChange) => call<CleanupRules>("worktrees_cleanup_change", { change });
+
+/** False while this build ships the cleanup off: no timer, no Clean up now, no button when the drive runs low. */
+export const worktreesCleanupAvailable = () => call<boolean>("worktrees_cleanup_available");
+
+/** The sizes walk the folders: an hour old at most unless `fresh`. */
+export const worktreeSpace = (project: string, fresh = false) => call<Space>("worktrees_space", { project, fresh });
+
+/** The removed worktree `name` again, on its branch, which the cleanup kept. */
+export const worktreeBringBack = (project: string, name: string, branch: string) => call<string>("worktrees_bring_back", { project, name, branch });

@@ -1,4 +1,5 @@
 import { messages } from "@/i18n";
+import { installWorktreeCleanup } from "@/worktrees/cleanup/runner";
 import { appMessages } from "./messages";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { toast } from "sonner";
@@ -189,6 +190,8 @@ export function boot(): Promise<void> {
     installSeenNotifications();
     // The corner widget, shown while the window is minimized, is handed what waits and what is unread from here on.
     installWidgetSync();
+    // Worktrees: merged, unused ones and resting build output go by themselves (Settings › Worktrees); the first run on a project only looks.
+    void installWorktreeCleanup();
     const live = await ptyList();
     setLivePtys(live);
     // Once the sessions alive in Rust are known: a finished agent still running after a webview reload stops too.

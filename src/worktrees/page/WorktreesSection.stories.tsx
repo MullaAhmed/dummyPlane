@@ -2,7 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent } from "storybook/test";
 import { exampleProjects, fails, withFixtures } from "@sb/fixtures";
 import { inPane } from "@sb/fixtures/settings";
-import type { Offer, Offers, Reason } from "../ipc";
+import { cleanupRulesStore, DEFAULT_RULES } from "../cleanup/rules";
+import type { CleanupPlan, Offer, Offers, Reason, Space } from "../ipc";
 import { removalStore } from "./removal";
 import { CHATS_UNREAD } from "./view";
 import WorktreesSection from "./WorktreesSection";
@@ -44,7 +45,63 @@ const OFFERS: Offers = {
     offer("bisect", null, [{ kind: "detached" }], { rebuildable: [], rebuildableCount: 0 }),
   ],
 };
-const ipc = (offers: unknown = OFFERS) => ({
+const NOW = Math.floor(Date.now() / 1000);
+const H = 3600;
+const sized = (name: string, gb: number, build: number, branch: string | null = `feat/${name}`) => ({ name, path: `${ROOT}/${name}`, branch, size: { bytes: gb * GB, build: build * GB, keptBuild: 0, atLeast: false } });
+const SPACE: Space = {
+  worktrees: [
+    sized("glass-controls", 6.1, 5.4),
+    sized("sticky-head", 5.8, 5.1),
+    sized("try-colours", 0.4, 0),
+    sized("floating-bars", 5.2, 4.9),
+    sized("sign-in", 6.4, 5.6),
+    sized("storybook", 1.2, 0),
+    sized("bisect", 0.3, 0, null),
+  ],
+  elsewhere: [
+    { name: "x", path: "D:/Projects/example-project/.claude/worktrees/x", branch: "worktree-x", size: { bytes: 2.3 * GB, build: 1.9 * GB, keptBuild: 0, atLeast: false } },
+    { name: "hotfix", path: "D:/scratch/hotfix", branch: "hotfix/login", size: { bytes: 0.74 * GB, build: 0, keptBuild: 0, atLeast: false } },
+  ],
+  total: { bytes: 25.4 * GB, build: 21 * GB, keptBuild: 0, atLeast: false },
+  free: 104.6 * GB,
+  capacity: 400 * GB,
+  lowDrive: 20 * GB,
+  firstSeen: NOW - 9 * 24 * H,
+  lastRun: NOW - 14 * 60,
+  lastWords: "1 removed · 2 build outputs · 16.3 GB freed · 6 kept",
+  gone: [
+    { at: NOW - 2 * H, trigger: "timer", project: "D:/Projects/example-project", name: "tab-menu", path: `${ROOT}/tab-menu`, branch: "fix/tab-plus-menu", head: "9e1a2b3", base: "main", what: "worktree", folders: [], bytes: 6 * GB },
+    { at: NOW - 26 * H, trigger: "timer", project: "D:/Projects/example-project", name: "storybook", path: `${ROOT}/storybook`, branch: "feat/storybook", head: "4f1c2a9", base: null, what: "build", folders: ["src-tauri/target", "node_modules"], bytes: 4.8 * GB },
+    { at: NOW - 3 * 24 * H, trigger: "lowDrive", project: "D:/Projects/example-project", name: "ram-gpu", path: `${ROOT}/ram-gpu`, branch: "fix/ram-gpu", head: "1b2c3d4", base: "main", what: "worktree", folders: [], bytes: 5.5 * GB },
+  ],
+};
+const plan = (name: string, more: Partial<CleanupPlan>): CleanupPlan => ({
+  name,
+  path: `${ROOT}/${name}`,
+  branch: `feat/${name}`,
+  lastUsed: NOW - 4 * 24 * H,
+  worktreeAt: null,
+  buildAt: null,
+  noBuild: false,
+  holds: [],
+  mergedInto: null,
+  reasons: [],
+  ...more,
+});
+const PLANS: CleanupPlan[] = [
+  plan("glass-controls", { worktreeAt: NOW - 60 }),
+  plan("sticky-head", { lastUsed: NOW - 24 * H, worktreeAt: NOW + 2 * 24 * H }),
+  plan("try-colours", { lastUsed: NOW - 2 * H, worktreeAt: NOW + 70 * H, noBuild: true }),
+  plan("floating-bars", { lastUsed: NOW - 9 * H, buildAt: NOW + 15 * H, reasons: [{ kind: "unsaved", files: [], count: 3 }] }),
+  plan("sign-in", { lastUsed: NOW, reasons: [{ kind: "inUse", by: ["Quill"] }] }),
+  plan("storybook", { lastUsed: NOW - 2 * 24 * H, noBuild: true, reasons: [{ kind: "notInMain", commits: 1 }] }),
+  plan("bisect", { holds: [{ kind: "noTime" }] }),
+];
+const ipc = (offers: unknown = OFFERS, space: Space = SPACE) => ({
+  worktrees_space: space as object,
+  worktrees_plans: PLANS as object,
+  worktrees_sweep: { ran: "cleaned", why: null, firstLook: false, plans: PLANS, gone: [], freed: 0, stopped: [] },
+  worktrees_bring_back: `${ROOT}/tab-menu`,
   worktrees_offers: offers as object,
   worktrees_project_file: { setup: ["pnpm install --frozen-lockfile", "cargo fetch"], baseBranch: "main" },
   worktrees_setup_commands: [
@@ -65,12 +122,20 @@ const ipc = (offers: unknown = OFFERS) => ({
     atLeast: String(worktree).endsWith("sticky-head"),
   }),
 });
-const withOffers = (offers?: unknown, apply?: () => void) => withFixtures({ projects: exampleProjects(), ipc: ipc(offers), apply });
+const withOffers = (offers?: unknown, apply?: () => void, space?: Space) =>
+  withFixtures({
+    projects: exampleProjects(),
+    ipc: ipc(offers, space),
+    apply: () => {
+      cleanupRulesStore.setState({ rules: DEFAULT_RULES, unread: null });
+      apply?.();
+    },
+  });
 
 const meta = {
   title: "Worktrees/WorktreesSection",
   component: WorktreesSection,
-  decorators: [inPane(760)],
+  decorators: [inPane(1480, 820)],
   parameters: { docs: { story: { height: "800px" } }, ...withOffers() },
   beforeEach: () => () => removalStore.setState({ state: null }),
 } satisfies Meta<typeof WorktreesSection>;
@@ -128,3 +193,11 @@ export const ChatsUnread: Story = {
 export const None: Story = { parameters: withOffers({ ...OFFERS, worktrees: [] }) };
 export const Failed: Story = { parameters: withOffers(fails("io", "git is not on this PC")) };
 export const NewOnes: Story = { play: press('[data-section-tab="fresh"]') };
+/** The drive under 20 GB: the warning with its one button. */
+export const LowDrive: Story = { parameters: withOffers(undefined, undefined, { ...SPACE, free: 14.2 * GB }) };
+/** The cleanup switched off: nothing goes by itself, Clean up now still works. */
+export const CleanupOff: Story = { parameters: withOffers(undefined, () => cleanupRulesStore.setState({ rules: { ...DEFAULT_RULES, on: false }, unread: null })) };
+/** No worktree, but what went lately. */
+export const Empty: Story = {
+  parameters: withOffers({ ...OFFERS, worktrees: [] }, undefined, { ...SPACE, worktrees: [], elsewhere: [], total: { bytes: 0, build: 0, keptBuild: 0, atLeast: false }, lastWords: "nothing to clean", gone: SPACE.gone.slice(0, 2) }),
+};

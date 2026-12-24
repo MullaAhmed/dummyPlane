@@ -324,7 +324,7 @@ fn plan_of(debug: &Path, locks: &[String]) -> Result<Plan, String> {
 
 /// Cargo's locks on `debug`, taken as cargo takes them: no cargo is at work there while they are held. None when one is,
 /// an error when there is none of them: a cargo whose locks this does not know.
-fn idle(debug: &Path) -> Result<Option<Vec<File>>, String> {
+pub(crate) fn idle(debug: &Path) -> Result<Option<Vec<File>>, String> {
     let mut held = Vec::new();
     for name in CARGO_LOCKS {
         let Ok(file) = File::options()

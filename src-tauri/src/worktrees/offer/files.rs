@@ -26,7 +26,7 @@ pub struct Ignored {
     pub copy: bool,
 }
 
-pub(super) struct Found {
+pub(crate) struct Found {
     /// Every change and untracked file, ignored ones aside.
     pub lost: Vec<String>,
     /// The ignored files nothing makes again, which a removal keeps aside.
@@ -58,7 +58,7 @@ fn overlooked(path: &Path) -> Result<Vec<String>, String> {
 }
 
 /// Reads the worktree at `path`; `root`, the project's folder.
-pub(super) fn unsaved(root: &Path, path: &Path) -> Result<Found, String> {
+pub(crate) fn unsaved(root: &Path, path: &Path) -> Result<Found, String> {
     let status = status_of(path)?;
     let entries = status_entries(&status);
     let mut lost: Vec<String> = entries
@@ -90,7 +90,7 @@ pub(super) fn unsaved(root: &Path, path: &Path) -> Result<Found, String> {
 }
 
 /// The size of `path` and whether the walk was cut at `until`. A link is itself, never what it points to.
-pub(super) fn size(path: &Path, until: Instant) -> (u64, bool) {
+pub(crate) fn size(path: &Path, until: Instant) -> (u64, bool) {
     let mut bytes = 0;
     let mut ahead = vec![path.to_path_buf()];
     while let Some(next) = ahead.pop() {
