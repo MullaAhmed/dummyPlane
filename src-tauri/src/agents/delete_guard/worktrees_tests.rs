@@ -334,7 +334,7 @@ fn the_worktree_the_tool_really_makes_is_known_as_its_agents() {
     let Some((_parent, project)) = git_tests::repository() else {
         return;
     };
-    let made = crate::mission::make(&project, "n1", "Warm cache", None, None).unwrap();
+    let made = crate::mission::make(&project, "n1", "Warm cache", None, None, false).unwrap();
     let dist = format!("rm -rf {}/dist", forward(&PathBuf::from(&made.path)));
     let folder = forward(&project);
     for (node, passes) in [("n1", true), ("n2", false)] {

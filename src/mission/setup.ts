@@ -1,4 +1,5 @@
 import { studioVersion } from "@/ipc/studio";
+import { worktreeHasRust } from "@/ipc/worktree";
 import { messages } from "@/i18n";
 import { agentMessages } from "@/mcp/messages";
 import { notesAgentList } from "@/notes/ipc";
@@ -87,6 +88,21 @@ async function lookup(fleetId: string, projectId: string, from: string): Promise
  * long gives the sentence without a command: the agent still knows to install before it runs anything.
  */
 export async function newWorktreeLine(fleetId: string, workspaceId: string): Promise<string> {
+  const [deps, rust] = await Promise.all([dependenciesLine(fleetId, workspaceId), rustLine(fleetId, workspaceId)]);
+  return [deps, rust].filter(Boolean).join(" ");
+}
+
+/** For a project with Rust, the one line of `warm_worktree`; "" for the others, or when it cannot be told. */
+async function rustLine(fleetId: string, workspaceId: string): Promise<string> {
+  const projectId = workspacesStore.getState().workspaces.find((w) => w.id === workspaceId)?.projectId;
+  const root = projectsStore.getState().projects.find((p) => p.id === projectId)?.path;
+  const folder = missionOf(nodesStore.getState().nodes[fleetId])?.project || missionFolder(fleetId) || root;
+  if (!folder) return "";
+  const rust = await worktreeHasRust(folder).catch(() => false);
+  return rust ? messages(agentMessages).lines.rustWorktree : "";
+}
+
+async function dependenciesLine(fleetId: string, workspaceId: string): Promise<string> {
   const line = messages(agentMessages).lines;
   const projectId = workspacesStore.getState().workspaces.find((w) => w.id === workspaceId)?.projectId;
   if (!projectId) return "";

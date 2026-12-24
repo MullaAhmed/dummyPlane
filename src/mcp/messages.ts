@@ -1479,6 +1479,9 @@ export const agentMessages = defineMessages({
       newWorktreeNote: (note: string) =>
         `This worktree is new: its dependencies are not installed yet. The project's note "${note}" says how to set it up: read it first with notes (name "${note}").`,
       newWorktreeUnknown: "This worktree is new: its dependencies are not installed yet. Install what the project needs before you run anything.",
+      /** For a worktree of a project with Rust (`warm_worktree`, `src-tauri/src/mission/warm.rs`). */
+      rustWorktree:
+        "Rust: before your first cargo command in this worktree, call warm_worktree, which copies the main checkout's compiled dependencies into it. Without it, cargo compiles them all itself: slower, never wrong.",
       /**
        * Instead of the lines above, for an agent that joined a shared worktree (`@/mission/sharedGroups`): only the agent
        * that made it is told what to install, as two installs at once in one worktree can break it.

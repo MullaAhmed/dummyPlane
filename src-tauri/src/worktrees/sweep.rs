@@ -827,7 +827,7 @@ pub fn sweep(
 
 /// "Bring back": the worktree `name` again, on its branch as it stands, in the folder of worktrees.
 pub fn bring_back(project: &Path, name: &str, branch: &str) -> Result<String, String> {
-    let made = crate::mission::make(project, "", name, Some(branch), None)?;
+    let made = crate::mission::make(project, "", name, Some(branch), None, false)?;
     Ok(made.path)
 }
 

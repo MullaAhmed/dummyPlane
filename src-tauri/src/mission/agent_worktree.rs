@@ -26,8 +26,10 @@ pub struct Made {
     pub branch: String,
     /// The commit it starts from, short.
     pub commit: String,
-    /// The `target` folders its Rust dependencies are being copied into, compiled already (`warm`).
+    /// The `target` folders its Rust dependencies are being copied into, compiled already (`warm`): only when asked.
     pub filling: Vec<Filling>,
+    /// It has a cargo workspace: its maker is told of `warm_worktree`.
+    pub rust: bool,
 }
 
 /// The main checkout of the repository `folder` is in, also when `folder` is in a linked worktree of it: its worktrees
@@ -126,6 +128,7 @@ pub fn make(
     name: &str,
     branch: Option<&str>,
     base: Option<&str>,
+    rust: bool,
 ) -> Result<Made, String> {
     let slug = plain(name);
     if slug.is_empty() {
@@ -162,14 +165,14 @@ pub fn make(
                 "The branch {on} already exists: leave base out to take it as it stands, or name a new branch."
             ));
         }
-        add_worktree(&root, &dir, &slug, On::Existing(on), None)?
+        add_worktree(&root, &dir, &slug, On::Existing(on), None, rust)?
     } else {
         let from = commit_of(folder, base)?;
         let on = On::New {
             branch: on,
             from: &from,
         };
-        add_worktree(&root, &dir, &slug, on, None)?
+        add_worktree(&root, &dir, &slug, on, None, rust)?
     };
     let at = Path::new(&made.path);
     mark(at, node_id);
@@ -186,9 +189,63 @@ pub fn make(
     Ok(Made {
         commit: git(at, &["rev-parse", "--short", "HEAD"]).unwrap_or_default(),
         branch: made.branch,
+        rust: super::warm::has_rust(Path::new(&made.path)),
         path: made.path,
         filling,
     })
+}
+
+/// How long `warm_worktree` holds its call open: past it, it answers how long the copy still takes.
+pub const WARM_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The worktree `worktree` (its path, or its name in the project's folder of worktrees; by default the one `folder` is
+/// in) as `warm_worktree` and the page may copy into: a worktree of the project `folder` is in, in its
+/// `<project>.worktrees`, that this copy of the app made. Answers the project's checkout, that folder, and its path.
+pub fn own_worktree(
+    folder: &Path,
+    worktree: Option<&str>,
+) -> Result<(PathBuf, PathBuf, PathBuf), String> {
+    let root = main_checkout(folder)?;
+    let dir = worktrees_folder(&root)?;
+    let path = match worktree.map(str::trim).filter(|w| !w.is_empty()) {
+        Some(given) if Path::new(given).is_absolute() => native(given),
+        Some(name) => dir.join(name),
+        None => native(&git(folder, &["rev-parse", "--show-toplevel"])?),
+    };
+    let shown = path.display().to_string();
+    let parent = path
+        .parent()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if !same_folder(&parent, &dir) {
+        return Err(format!(
+            "{shown} is not in this project's folder of worktrees ({}): only those are copied into.",
+            dir.display()
+        ));
+    }
+    let listed = crate::worktrees::safe::listed_worktrees(&root)?;
+    if !listed
+        .iter()
+        .any(|l| !l.prunable && same_folder(&l.path, &path))
+    {
+        return Err(format!(
+            "{shown} is not a worktree git lists for this project."
+        ));
+    }
+    if !crate::worktrees::safe::record(&path)
+        .is_some_and(|record| crate::worktrees::safe::made_here(&record))
+    {
+        return Err(format!(
+            "{shown} was not made by this dummyPlane: nothing is copied into it."
+        ));
+    }
+    Ok((root, dir, path))
+}
+
+/// `warm_worktree`: the copy of the worktree's compiled dependencies, waited for `WARM_WAIT` at most.
+pub fn warm_worktree(folder: &Path, worktree: Option<&str>) -> Result<super::warm::Warm, String> {
+    let (root, dir, path) = own_worktree(folder, worktree)?;
+    Ok(super::warm::warm(&root, &dir, &path, WARM_WAIT))
 }
 
 /// The commit `base` names in `folder`, the one checked out there without it. A commit, not a name: a new branch made
@@ -228,7 +285,7 @@ mod tests {
         let Some((parent, proj)) = project() else {
             return;
         };
-        let made = make(&proj, "n1", "Warm cache", None, None).unwrap();
+        let made = make(&proj, "n1", "Warm cache", None, None, false).unwrap();
         let home = parent.path().join("proj.worktrees");
         assert!(same(&made.path, home.join("warm-cache")));
         assert_eq!(made.branch, "warm-cache");
@@ -249,7 +306,7 @@ mod tests {
         let Some((parent, proj)) = project() else {
             return;
         };
-        let inside = make(&proj, "n1", "first", None, None).unwrap();
+        let inside = make(&proj, "n1", "first", None, None, false).unwrap();
         // A worktree git lists outside the folder, and an entry planted by hand that names the user's own folder.
         let elsewhere = parent.path().join("elsewhere");
         run(
@@ -287,7 +344,7 @@ mod tests {
         let Some((parent, proj)) = project() else {
             return;
         };
-        let made = make(&proj, "n1", "first", None, None).unwrap();
+        let made = make(&proj, "n1", "first", None, None, false).unwrap();
         let forged = parent.path().join("forged");
         std::fs::create_dir(&forged).unwrap();
         std::fs::copy(Path::new(&made.path).join(".git"), forged.join(".git")).unwrap();
@@ -321,13 +378,13 @@ mod tests {
         let Some((parent, proj)) = project() else {
             return;
         };
-        let first = make(&proj, "n1", "first", None, None).unwrap();
+        let first = make(&proj, "n1", "first", None, None, false).unwrap();
         let inside = Path::new(&first.path).join("sub");
         std::fs::create_dir(&inside).unwrap();
         commit(Path::new(&first.path), "b.txt", "b\n", "on first");
         let home = parent.path().join("proj.worktrees");
         for (folder, name) in [(Path::new(&first.path), "second"), (&inside, "third")] {
-            let made = make(folder, "n1", name, None, None).unwrap();
+            let made = make(folder, "n1", name, None, None, false).unwrap();
             assert!(same(&made.path, home.join(name)), "{}", made.path);
             // From what its maker works on, not from the project's checkout.
             assert!(Path::new(&made.path).join("b.txt").exists());
@@ -342,21 +399,21 @@ mod tests {
         };
         run(&proj, &["tag", "v1"]);
         commit(&proj, "b.txt", "b\n", "second");
-        let made = make(&proj, "n1", "old", Some("feat/old"), Some("v1")).unwrap();
+        let made = make(&proj, "n1", "old", Some("feat/old"), Some("v1"), false).unwrap();
         assert_eq!(made.branch, "feat/old");
         assert!(!Path::new(&made.path).join("b.txt").exists());
         // A branch that exists is taken as it stands.
         run(&proj, &["branch", "topic", "v1"]);
-        let taken = make(&proj, "n1", "review", Some("topic"), None).unwrap();
+        let taken = make(&proj, "n1", "review", Some("topic"), None, false).unwrap();
         assert_eq!(taken.branch, "topic");
         assert_eq!(
             run(Path::new(&taken.path), &["branch", "--show-current"]),
             "topic"
         );
-        let refused = make(&proj, "n1", "again", Some("topic"), Some("main")).unwrap_err();
+        let refused = make(&proj, "n1", "again", Some("topic"), Some("main"), false).unwrap_err();
         assert!(refused.contains("leave base out"), "{refused}");
         // One another worktree has checked out is git's to refuse.
-        assert!(make(&proj, "n1", "again", Some("topic"), None).is_err());
+        assert!(make(&proj, "n1", "again", Some("topic"), None, false).is_err());
     }
 
     #[test]
@@ -364,7 +421,7 @@ mod tests {
         let Some((parent, proj)) = project() else {
             return;
         };
-        make(&proj, "n1", "taken", None, None).unwrap();
+        make(&proj, "n1", "taken", None, None, false).unwrap();
         run(&proj, &["branch", "left-over"]);
         for (name, branch, base, why) in [
             ("taken", None, None, "already exists"),
@@ -382,14 +439,14 @@ mod tests {
             ("x", None, Some("nowhere"), "named \"nowhere\""),
             ("x", None, Some("--all"), "named \"--all\""),
         ] {
-            let refused = make(&proj, "n1", name, branch, base).unwrap_err();
+            let refused = make(&proj, "n1", name, branch, base, false).unwrap_err();
             assert!(refused.contains(why), "{name}: {refused}");
         }
         let home = parent.path().join("proj.worktrees");
         assert!(!home.join("x").exists());
         let plain = parent.path().join("plain");
         std::fs::create_dir(&plain).unwrap();
-        let refused = make(&plain, "n1", "x", None, None).unwrap_err();
+        let refused = make(&plain, "n1", "x", None, None, false).unwrap_err();
         assert!(refused.contains("is not a git repository"), "{refused}");
     }
 
@@ -399,7 +456,7 @@ mod tests {
         let Some((_parent, proj)) = project() else {
             return;
         };
-        let made = make(&proj, "n1", "mine", None, None).unwrap();
+        let made = make(&proj, "n1", "mine", None, None, false).unwrap();
         let found = super::super::leftovers(&proj, &[], &[]).unwrap();
         assert!(found.worktrees.is_empty() && found.strays.is_empty());
         assert!(Path::new(&made.path).exists());

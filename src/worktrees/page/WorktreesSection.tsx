@@ -165,12 +165,12 @@ function List({ project, base, worktrees: { offers, reading, error, sizes, look 
           }
         >
           {view.removable.map((offer) => (
-            <WorktreeRow key={offer.path} offer={offer} offers={offers} view={view} size={sizes[offer.path]} {...rowOf(offer)} pick={{ on: picked.has(offer.path), disabled: removing, toggle: () => toggle(offer.path) }} />
+            <WorktreeRow key={offer.path} offer={offer} offers={offers} view={view} size={sizes[offer.path]} {...rowOf(offer)} project={project} pick={{ on: picked.has(offer.path), disabled: removing, toggle: () => toggle(offer.path) }} />
           ))}
         </Group>
         <Group id="kept" title={t.groups.kept} count={view.kept.length}>
           {view.kept.map((offer) => (
-            <WorktreeRow key={offer.path} offer={offer} offers={offers} view={view} size={sizes[offer.path]} {...rowOf(offer)} />
+            <WorktreeRow key={offer.path} offer={offer} offers={offers} view={view} size={sizes[offer.path]} {...rowOf(offer)} project={project} />
           ))}
         </Group>
         {space && <ElsewhereGroup elsewhere={space.elsewhere} />}

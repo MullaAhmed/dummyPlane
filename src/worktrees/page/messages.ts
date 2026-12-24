@@ -93,6 +93,16 @@ export const worktreesMessages = defineMessages({
   removing: (count: number) => `Removing ${worktrees(count)}…`,
   stopped: "The removal stopped",
   pickAll: "Pick all",
+  warm: {
+    button: "Copy build files",
+    copyingNow: "Copying…",
+    hint: "Copies the main checkout's compiled Rust dependencies, so the first build here compiles the project alone",
+    elsewhere: "Not needed: cargo builds elsewhere here",
+    present: "Its build files are there already",
+    copying: (left: number) => `Copying, about ${left} s to go`,
+    copied: "Copied",
+    notCopied: (why: string) => `Not copied: ${why}. The first build compiles them itself`,
+  },
   done: {
     removed: (count: number) => `Removed ${worktrees(count)}. The branches are kept`,
     none: "Nothing was removed",
