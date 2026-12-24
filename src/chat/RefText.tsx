@@ -77,6 +77,10 @@ export function useRefs(fieldRef: RefObject<HTMLTextAreaElement | null>, images:
   });
   return (added: number) => {
     const field = fieldRef.current;
-    if (field && added > 0) insert(field, refsToInsert(field.value, field.selectionStart, field.selectionEnd, images, added), setDraft);
+    if (!field || added === 0) return;
+    const words = refsToInsert(field.value, field.selectionStart, field.selectionEnd, images, added);
+    insert(field, words, setDraft);
+    // Before a space that was there, the cursor goes past it: the next word typed does not stick to the chip.
+    if (!words.endsWith(" ")) field.setSelectionRange(field.selectionEnd + 1, field.selectionEnd + 1);
   };
 }
