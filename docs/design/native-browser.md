@@ -113,15 +113,29 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   Each chat holds at most 64 waiting tickets; past them its own oldest goes, never another chat's.
 - Under Full auto an agent's `browser_tabs` lists the agents' profile's tabs only; the person's tabs of the chat are
   counted, with no address, title or id, and closing one of them is refused like any other call on it.
-- Passkeys, print and payment: a tab an agent opened (either profile, its pop-ups too) is locked before its first page.
+- Passkeys, print and payment: a tab an agent opened (either profile) is locked before its first page.
   `agent-locks.js` runs in every document and frame before the page's scripts: `navigator.credentials` refuses every
-  call, `PublicKeyCredential`, `CredentialsContainer` and `PaymentRequest` are gone, `print` does nothing, and a frame's
-  own window is locked as soon as the page reaches it. Behind it, CDP `WebAuthn.enable` (no UI) and a virtual
-  authenticator that verifies no one take every passkey request of the tab's target, so none reaches Windows. If any of
-  it cannot be put in place, the tab does not open. In a tab the person opened, the agent tools put the same locks in
-  place (on the tab's target and each frame's) before an agent's first act or script there, and do not act if they
-  cannot; they stay for the tab's life, so the person's own passkeys fail in that tab afterwards. Workers have no
-  `navigator.credentials`.
+  call (a container held from before, and another realm's getter, too), `PublicKeyCredential`, `CredentialsContainer`
+  and `PaymentRequest` are gone, and `print` does nothing. A frame's window is locked as soon as the page can reach it:
+  by `contentWindow`/`contentDocument`, and by `frames[n]` and `window[n]` right after anything that may put a frame in
+  the page (the DOM's insertion methods, `innerHTML`, `document.write`, and a MutationObserver behind them). The window
+  `window.open` hands back is locked too (`__dpLock`, called by the WebRTC lock's wrapped `open`). Behind it, CDP
+  `WebAuthn.enable` (no UI) and a virtual authenticator that verifies no one take every passkey request of the tab's
+  target, and each frame and worker of the tab waits (`Target.setAutoAttach`, `waitForDebuggerOnStart`) until it has
+  its own; a frame whose steps fail stays waiting, a worker or worklet is let run (it has no `navigator.credentials`).
+  If any of it cannot be put in place, the tab does not open. The host keeps the authenticator's id: it checks that it
+  answers (`WebAuthn.getCredentials`) after each navigation and before every act, script or move of an agent
+  (`browser_native_lock`), and closes the tab when it does not; a locked tab whose page process fails is closed.
+- A locked tab's pop-up (`window.open`, a link to a new window) is never handed the opener's view: `window.open` answers
+  null, and a public web address opens as a fresh tab of the chat, locked before its first page, with no opener. A
+  blank address, another scheme or an address of this PC opens nothing.
+- In a tab the person opened, an agent's act, script or move (`browser_navigate`, back, forward, reload) first has the
+  host lock the tab the same way (`browser_native_lock`): the locks in every document from now on, in the one shown, a
+  virtual authenticator on its target and on every frame and worker after it; the agent tools also run the script layer
+  in the documents its known frames hold now. The agent does not act if any of it fails. The locks stay for the tab's
+  life, so the person's own passkeys fail in it afterwards, and the pane says so in one quiet line ("Passkeys, Windows
+  Hello, print and payment are off in this tab because an agent works in it.") with "Open in a new tab", which opens the
+  same page in a new tab of theirs.
 - An address the Chat view's T3 page asks to open (`preview.open`), or an engine tab left from before the switch, is
   offered in the pane and loads in the person's profile only when the person clicks Open.
 - A page's HTTP sign-in (Basic, Digest, NTLM, Negotiate, a proxy's) never opens the system's prompt
@@ -144,9 +158,12 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
 ## Known limits
 - **System prompts in the person's own tab.** A client certificate request still shows Windows' certificate list there,
   and a screen share WebView2's picker. Passkeys there are the person's own, as in any browser, until an agent acts in
-  that tab. Not run live, by rule.
-- **The CDP passkey layer covers the frames it knows.** A cross-site frame attached after the locks were put in place
-  has the script layer, not a virtual authenticator of its own.
+  that tab (then they are off in it, and the pane says so). Not run live, by rule.
+- **A frame of another site already in a person's tab when an agent first acts there** gets a virtual authenticator at
+  once, and the script layer in its document only if the agent tools know the frame; its next document has both. Frames
+  that come later get both before their first script. Not yet seen live: the checks A to F (pop-up, navigation, bfcache,
+  reload, crash, prerender, 200 frames, a worklet, a later frame) are written for the hidden check and wait for its
+  first start; real passkey requests (G) are for a VM, never this PC.
 - **The guard's port during a restart.** When the proxy's listener fails, it listens again on the same port. In the
   moment between, another program of the same user can take that port; browser requests then reach it instead of the
   proxy (pages fail meanwhile, and the interface is told the guard went down and came up). Not closed.

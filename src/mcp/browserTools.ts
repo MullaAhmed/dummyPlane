@@ -8,6 +8,7 @@ import {
   nativeClose,
   nativeDialog,
   nativeHistory,
+  nativeLock,
   nativeFrameAllowed,
   nativeTicket,
   nativeNavigate,
@@ -360,33 +361,33 @@ async function spotAllowed(on: On, state: TabState, x: number, y: number): Promi
 // ---- Passkeys in a person's tab -----------------------------------------------------------------------------------
 
 /**
- * Before an agent's act or script in a tab the person opened (outside Full auto, with their yes): the same locks as an
- * agent's own tab gets from the host, so that nothing the agent sets off raises Windows Hello or a passkey, a print
- * dialog or a payment sheet. A virtual authenticator on the tab's target and on each of its frames' (CDP WebAuthn), the
- * locks in every document from now on and in the documents there now. They stay for the tab's life: the person's own
- * passkeys then fail in that tab (a new tab of theirs has them). False when they could not be put in place: the act does
- * not run. A tab an agent opened was locked by the host before its first page.
+ * Before an agent's act, script or move in a tab: its passkey locks, by the host (`browser_native_lock`). An agent's
+ * tab (locked before its first page) has its virtual authenticator checked: the host closes the tab when it no longer
+ * answers. A person's tab is locked now, for the rest of its life (a virtual authenticator on its target and on every
+ * frame's, the locks in every document from now on and in the one shown): the person's own passkeys then fail in it,
+ * which the pane tells them, with a new tab of theirs that has them. The frames the tool knows get the script layer in
+ * the documents they hold now. The refusal's words when the locks are not there: the act does not run.
  */
-async function keepPasskeysOut(on: On, tab: NativeTab, state: TabState): Promise<boolean> {
-  if (tab.openedByAgent || state.passkeysOut) return true;
+async function keepPasskeysOut(on: On | undefined, tab: NativeTab, state: TabState | undefined): Promise<string | undefined> {
   try {
-    const sessions: (string | undefined)[] = [undefined, ...[...state.frames.values()].map((frame) => frame.session)];
-    for (const session of sessions) {
-      await cdp(on, "WebAuthn.enable", { enableUI: false }, session);
-      await cdp(on, "WebAuthn.addVirtualAuthenticator", { options: VIRTUAL_AUTHENTICATOR }, session);
-      await cdp(on, "Page.addScriptToEvaluateOnNewDocument", { source: AGENT_LOCKS }, session);
+    await nativeLock(tab.tabId);
+  } catch (error) {
+    soft(error);
+    const why = errorText(error);
+    return why.startsWith("dummyPlane ") ? why : t().passkeysNotKept;
+  }
+  if (tab.openedByAgent || !on || !state || state.passkeysOut) return undefined;
+  try {
+    for (const session of [undefined, ...[...state.frames.values()].map((frame) => frame.session)]) {
       await cdp(on, "Runtime.evaluate", { expression: AGENT_LOCKS }, session);
     }
     state.passkeysOut = true;
-    return true;
+    return undefined;
   } catch (error) {
     soft(error);
-    return false;
+    return t().passkeysNotKept;
   }
 }
-
-/** The app's virtual authenticator (`rules::VIRTUAL_AUTHENTICATOR`): it verifies no one, so nothing is signed in. */
-const VIRTUAL_AUTHENTICATOR = { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: false, automaticPresenceSimulation: false };
 
 /** A call's hold on its tab: the tab, and the ticket its CDP calls are tied to once spent. */
 interface On {
@@ -735,11 +736,15 @@ async function navigate(nodeId: string, args: Record<string, unknown>, call?: st
   if ((url === undefined || url === "") === (action === undefined || action === "")) return refused(m.needUrlOrAction);
   if (action !== undefined && action !== "") {
     if (action !== "back" && action !== "forward" && action !== "reload") return refused(m.badAction(String(action)));
+    const unlocked = await keepPasskeysOut(undefined, tab, undefined);
+    if (unlocked) return refused(unlocked);
     await nativeHistory(tab.tabId, action, true, call);
   } else {
     if (typeof url !== "string") return refused(m.notText("url"));
     const address = withScheme(url);
     if (!address) return refused(m.badUrl(url.trim()));
+    const unlocked = await keepPasskeysOut(undefined, tab, undefined);
+    if (unlocked) return refused(unlocked);
     await nativeNavigate(tab.tabId, address, true, call);
   }
   stateOf(tab.tabId).refs.clear();
@@ -832,7 +837,8 @@ async function evaluate(nodeId: string, args: Record<string, unknown>, call?: st
   if (blocked) return blocked;
   const on: On = { tabId: own.tab.tabId };
   const mark = await approved(on, "browser_evaluate", call);
-  if (!(await keepPasskeysOut(on, own.tab, state))) return refused(m.passkeysNotKept);
+  const unlocked = await keepPasskeysOut(on, own.tab, state);
+  if (unlocked) return refused(unlocked);
   const result = await cdp<RuntimeResult>(on, "Runtime.evaluate", { expression: tiedScript(mark, expression), returnByValue: true, awaitPromise: true }, undefined, pace.evaluate);
   if (result?.exceptionDetails) return refused(m.evalFailed(exceptionText(result.exceptionDetails)));
   return withDialog(own.tab.tabId, valueText(result?.result));
@@ -1095,7 +1101,8 @@ async function act(nodeId: string, args: Record<string, unknown>, call?: string)
   const label = target?.label ?? (x !== undefined && y !== undefined ? `${x},${y}` : "");
   const named = target ? `${refName} ${target.label}` : label;
   const mark = await approved(on, "browser_act", call);
-  if (!(await keepPasskeysOut(on, tab, state))) return refused(m.passkeysNotKept);
+  const unlocked = await keepPasskeysOut(on, tab, state);
+  if (unlocked) return refused(unlocked);
   // A ref in a frame: that frame's own site must be allowed, and its document the one the snapshot read.
   const frameDoc = target?.session ? state.frameMarks.get(target.session) : undefined;
   if (target?.session) {

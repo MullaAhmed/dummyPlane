@@ -34,6 +34,8 @@ export interface NativeTab {
   openerTabId?: string;
   /** In the project's agents' profile, apart from the person's sign-ins (what agents open under Full auto). */
   agentsProfile?: boolean;
+  /** Passkeys, Windows Hello, print and payment are kept out of it: an agent's tab, or a person's an agent worked in. */
+  locked?: boolean;
   mode: ViewMode;
 }
 
@@ -99,6 +101,9 @@ export const nativeCloseChat = (threadId: string) => call<void>("browser_native_
 export const nativeNavigate = (tabId: string, url: string, byAgent = false, callId?: string) => call<void>("browser_native_navigate", { tabId, url, byAgent, call: callId ?? null });
 export const nativeHistory = (tabId: string, action: "back" | "forward" | "reload" | "stop", byAgent = false, callId?: string) =>
   call<void>("browser_native_history", { tabId, action, byAgent, call: callId ?? null });
+/** Before an agent acts, runs a script or moves a tab: its passkey locks are checked (an agent's tab, closed when they no
+ * longer answer) or put in place (a person's tab, for the rest of its life). Fails when the tab is not locked. */
+export const nativeLock = (tabId: string) => call<void>("browser_native_lock", { tabId });
 /** A chat's tabs for its agent's list: under Full auto, the person's are only counted. */
 export const nativeAgentTabs = (threadId: string) => call<{ tabs: NativeTab[]; personsHidden: number }>("browser_native_agent_tabs", { threadId });
 

@@ -56,6 +56,8 @@ export function toBrowserTab(tab: NativeTab, stamp: number): BrowserTab {
   modes.set(tab.tabId, tab.mode);
   if (tab.agentsProfile) agentsTabs.add(tab.tabId);
   else agentsTabs.delete(tab.tabId);
+  if (tab.locked) lockedTabs.add(tab.tabId);
+  else lockedTabs.delete(tab.tabId);
   const url = tab.url;
   const blank = url === "" || url === "about:blank";
   const navStatus: BrowserTab["navStatus"] = tab.loading
@@ -83,6 +85,10 @@ export const nativeModeOf = (tabId: string): ViewMode => modes.get(tabId) ?? "hi
 /** The tabs in the project's agents' profile (apart from the person's sign-ins), as the app last said. */
 const agentsTabs = new Set<string>();
 export const inAgentsProfile = (tabId: string): boolean => agentsTabs.has(tabId);
+
+/** The tabs whose passkeys, Windows Hello, print and payment are kept out (an agent works in them), as the app last said. */
+const lockedTabs = new Set<string>();
+export const inLockedTab = (tabId: string): boolean => lockedTabs.has(tabId);
 
 /** The guard proxy: while it is down, every page is cut off. */
 export const nativeProxyStore = createStore<{ up: boolean; reason?: string }>()(() => ({ up: true }));

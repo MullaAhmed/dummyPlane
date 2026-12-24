@@ -909,6 +909,11 @@ fn raw(cmd: &str, a: Value) -> Value {
             app,
             text_arg(&a, "tabId"),
         ))),
+        // Before an agent's act: a locked tab's virtual authenticator is checked (closed when it no longer answers).
+        "browser_native_lock" => answer(block(commands::browser_native_lock(
+            app,
+            text_arg(&a, "tabId"),
+        ))),
         "browser_native_close_chat" => answer(block(commands::browser_native_close_chat(
             app,
             text_arg(&a, "threadId"),

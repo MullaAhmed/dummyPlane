@@ -87,6 +87,8 @@ export const browserMessages = defineMessages({
     thisProject: "this project",
     thisChat: "this chat",
     agentsProfile: "The agents' own browser: no sign-in of yours is here. Anything you sign in to in this tab, agents can use.",
+    locked: "Passkeys, Windows Hello, print and payment are off in this tab because an agent works in it.",
+    openUnlocked: "Open in a new tab",
     guardRestarting: "The browser's guard is starting again. No page is shown until it is back.",
     guardPac: "This PC sets its proxy with a script (PAC), which the browser cannot follow: pages go out directly, not through that proxy. Local addresses stay closed to them.",
     page: "The page. Click it to use it",

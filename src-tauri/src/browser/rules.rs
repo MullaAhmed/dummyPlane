@@ -409,19 +409,34 @@ pub fn cdp_params(method: &str, params: &str, locked: bool) -> String {
     value.to_string()
 }
 
-/// What the host does for a target attached in a locked tab, by its type: a frame or a page gets the passkey layer and
-/// waits for its own frames too; a worker (it has no `navigator.credentials`) is only let run.
-pub fn frame_steps(kind: &str) -> Vec<(&'static str, &'static str)> {
+/// What the host does for a target attached in a locked tab, by its type, and whether the target may run when a step
+/// fails. A frame or a page gets the passkey layer, then waits for its own frames too, and never runs without it. A
+/// worker (it has no `navigator.credentials`) is only let run. Any other kind (a worklet…) gets the same steps, and runs
+/// even when they fail: it is no frame, so it cannot ask for a passkey, and it must not hold its page back for good.
+pub fn frame_steps(kind: &str) -> (Vec<(&'static str, &'static str)>, bool) {
     let resume = ("Runtime.runIfWaitingForDebugger", "{}");
+    let layer = vec![
+        ("WebAuthn.enable", WEBAUTHN_ENABLE),
+        ("WebAuthn.addVirtualAuthenticator", VIRTUAL_AUTHENTICATOR),
+        ("Target.setAutoAttach", AUTO_ATTACH_WAITING),
+        resume,
+    ];
     match kind {
-        "worker" | "shared_worker" | "service_worker" => vec![resume],
-        _ => vec![
-            ("WebAuthn.enable", WEBAUTHN_ENABLE),
-            ("WebAuthn.addVirtualAuthenticator", VIRTUAL_AUTHENTICATOR),
-            ("Target.setAutoAttach", AUTO_ATTACH_WAITING),
-            resume,
-        ],
+        "iframe" | "page" | "tab" => (layer, false),
+        "worker" | "shared_worker" | "service_worker" => (vec![resume], true),
+        _ => (layer, true),
     }
+}
+
+/// A window a locked tab's page opens (`window.open`, a link to a new window): never handed the opener's view. Its
+/// address opens in a fresh tab of the same chat, locked before its first page, with no link back to the opener
+/// (`window.open` answers null). Only a public web address opens; a blank one, another scheme or this PC: nothing.
+pub fn popup_target(uri: &str) -> Option<String> {
+    let uri = uri.trim();
+    (is_allowed_url(uri)
+        && !is_local_url(uri)
+        && (uri.starts_with("http://") || uri.starts_with("https://")))
+    .then(|| uri.to_string())
 }
 
 /// The most sign-in requests of a tab waiting for the person at once: past them a request is cancelled.
@@ -469,7 +484,8 @@ mod tests {
     /// Every frame of a locked tab waits until the passkey layer is on it; the agent tools cannot turn the wait off.
     #[test]
     fn a_locked_tabs_frames_get_the_passkey_layer_before_they_run() {
-        let steps: Vec<&str> = frame_steps("iframe").into_iter().map(|(m, _)| m).collect();
+        let (steps, resume) = frame_steps("iframe");
+        let steps: Vec<&str> = steps.into_iter().map(|(m, _)| m).collect();
         assert_eq!(
             steps,
             [
@@ -479,10 +495,17 @@ mod tests {
                 "Runtime.runIfWaitingForDebugger"
             ]
         );
+        // A frame never runs without its layer; a page target neither.
+        assert!(!resume);
+        assert!(!frame_steps("page").1);
         assert_eq!(
             frame_steps("worker"),
-            vec![("Runtime.runIfWaitingForDebugger", "{}")]
+            (vec![("Runtime.runIfWaitingForDebugger", "{}")], true)
         );
+        // A worklet or another kind gets the layer and runs even if it fails: no hang of the tab.
+        let (other, resumes) = frame_steps("worklet");
+        assert_eq!(other.len(), 4);
+        assert!(resumes);
         let asked = r#"{"autoAttach":true,"waitForDebuggerOnStart":false,"flatten":true}"#;
         let sent: serde_json::Value =
             serde_json::from_str(&cdp_params("Target.setAutoAttach", asked, true)).unwrap();
@@ -492,6 +515,31 @@ mod tests {
         assert_eq!(cdp_params("DOM.getDocument", "{}", true), "{}");
         let waiting: serde_json::Value = serde_json::from_str(AUTO_ATTACH_WAITING).unwrap();
         assert_eq!(waiting["waitForDebuggerOnStart"], true);
+    }
+
+    /// A pop-up of a locked tab opens as a fresh, locked tab with no opener, and only for a public web address.
+    #[test]
+    fn a_locked_tabs_popup_is_a_fresh_tab_for_a_public_address_only() {
+        assert_eq!(
+            popup_target("https://accounts.example/oauth?x=1"),
+            Some("https://accounts.example/oauth?x=1".to_string())
+        );
+        assert_eq!(
+            popup_target(" http://example.com/ "),
+            Some("http://example.com/".to_string())
+        );
+        for nothing in [
+            "",
+            "about:blank",
+            "javascript:alert(1)",
+            "data:text/html,x",
+            "http://127.0.0.1:4620/",
+            "http://localhost/",
+            "file:///C:/x",
+            "blob:https://a/b",
+        ] {
+            assert_eq!(popup_target(nothing), None, "{nothing}");
+        }
     }
 
     /// L5-3: a page asks from any number of sites: past a few waiting at once, a request is cancelled.

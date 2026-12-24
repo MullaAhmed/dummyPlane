@@ -1089,13 +1089,30 @@ mod tests {
             settings["permissions"].clone()
         };
         let (without, with) = (written(None), written(Some(&reads)));
-        let added = |list: &str, rules: &[String]| {
-            let mut all = without[list].as_array().unwrap().clone();
+        // The app's own folders (`own::protect`, set once by whichever test or start comes first) may be named in one
+        // write and not yet in the other: they are left out of the comparison, whatever the tests' order.
+        let own: Vec<Value> = own::deny_rules(own::folders())
+            .into_iter()
+            .map(|rule| json!(rule))
+            .collect();
+        let list = |permissions: &Value, name: &str| {
+            json!(
+                permissions[name]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|rule| !own.contains(rule))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            )
+        };
+        let added = |name: &str, rules: &[String]| {
+            let mut all = list(&without, name).as_array().unwrap().clone();
             all.extend(rules.iter().map(|rule| json!(rule)));
             json!(all)
         };
-        assert_eq!(with["allow"], added("allow", &reads.allow));
-        assert_eq!(with["deny"], added("deny", &reads.deny));
+        assert_eq!(list(&with, "allow"), added("allow", &reads.allow));
+        assert_eq!(list(&with, "deny"), added("deny", &reads.deny));
         assert_eq!(with["ask"], without["ask"]);
     }
 

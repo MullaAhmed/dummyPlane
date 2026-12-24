@@ -203,6 +203,7 @@ pub fn run() {
             browser::commands::browser_native_download,
             browser::commands::browser_native_auth_pending,
             browser::commands::browser_native_agent_tabs,
+            browser::commands::browser_native_lock,
             browser::commands::browser_native_answer_auth,
             browser::commands::browser_native_cdp,
             browser::commands::browser_native_cdp_subscribe,

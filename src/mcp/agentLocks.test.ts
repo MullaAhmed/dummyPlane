@@ -1,5 +1,5 @@
-// The locks an agent's tab gets before its first page (src-tauri/src/browser/agent-locks.js), run in a window of its
-// own (node's vm), as a page with passkeys, payment and print would have it.
+// The locks an agent's tab gets before its first page (src-tauri/src/browser/agent-locks.js), run in windows of their
+// own (node's vm), as a page with passkeys, payment, print and frames would have them.
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import AGENT_LOCKS from "../../src-tauri/src/browser/agent-locks.js?raw";
@@ -10,16 +10,26 @@ interface FakeWindow {
   calls: string[];
 }
 
-/** A page's window, unlocked: what reaches it is written down in `calls`. */
+/**
+ * A page's window, unlocked: what reaches the real passkey API or print is written down in `calls`. Its document's
+ * `appendChild` puts a child window at `window[n]` (as an iframe does), and `open` returns a new window.
+ */
 function windowLike(): FakeWindow {
   const context = vm.createContext({ DOMException, console });
   vm.runInContext(
-    `var window = globalThis; var calls = [];
+    `var window = globalThis; var calls = []; var length = 0;
+     function CredentialsContainer() {}
+     CredentialsContainer.prototype.get = async function () { calls.push("get"); };
+     CredentialsContainer.prototype.create = async function () { calls.push("create"); };
+     var real = new CredentialsContainer();
      function Navigator() {}
-     Object.defineProperty(Navigator.prototype, "credentials", { get() { return { get: async () => calls.push("get"), create: async () => calls.push("create") }; }, configurable: true });
+     Object.defineProperty(Navigator.prototype, "credentials", { get() { return real; }, configurable: true });
      var navigator = new Navigator();
-     function PublicKeyCredential() {} function CredentialsContainer() {} function PaymentRequest() {}
+     function PublicKeyCredential() {} function PaymentRequest() {}
      function print() { calls.push("print"); }
+     function Node() {}
+     var document = new Node(); document.defaultView = window;
+     Node.prototype.appendChild = function (c) { if (c && c.child) { window[length] = c.child; length++; } return c; };
      function HTMLIFrameElement() {}
      Object.defineProperty(HTMLIFrameElement.prototype, "contentWindow", { get() { return this.child; }, configurable: true, enumerable: true });
      Object.defineProperty(HTMLIFrameElement.prototype, "contentDocument", { get() { return { defaultView: this.child }; }, configurable: true, enumerable: true });`,
@@ -34,6 +44,14 @@ function locked(): FakeWindow {
   const w = windowLike();
   run(w, AGENT_LOCKS);
   return w;
+}
+
+/** An iframe element of `w` whose window is a fresh, unlocked realm. */
+function frameOf(w: FakeWindow): { frame: unknown; child: FakeWindow } {
+  const child = windowLike();
+  const frame = run(w, `new HTMLIFrameElement()`) as { child: unknown };
+  frame.child = child;
+  return { frame, child };
 }
 
 describe("an agent's tab is locked before its page runs", () => {
@@ -55,6 +73,14 @@ describe("an agent's tab is locked before its page runs", () => {
     expect(w.calls).toEqual([]);
   });
 
+  it("refuses through a container the page held before the lock (a person's tab locked late)", async () => {
+    const w = windowLike();
+    run(w, `var saved = navigator.credentials;`);
+    run(w, AGENT_LOCKS);
+    await expect(run(w, `saved.get({})`) as Promise<unknown>).rejects.toMatchObject({ name: "NotAllowedError" });
+    expect(w.calls).toEqual([]);
+  });
+
   it("opens no print dialog and no payment sheet", () => {
     const w = locked();
     run(w, `print(); try { print = function () { calls.push("mine") } } catch (e) {} print();`);
@@ -62,15 +88,47 @@ describe("an agent's tab is locked before its page runs", () => {
     expect(w.PaymentRequest).toBeUndefined();
   });
 
-  it("locks a frame's own window as soon as the page reaches it", async () => {
+  it("locks a frame's own window as soon as the page reaches it by contentWindow", async () => {
     const w = locked();
-    const child = windowLike();
-    const frame = run(w, `var f = new HTMLIFrameElement(); f`) as { child: unknown };
-    frame.child = child;
+    const { frame, child } = frameOf(w);
+    (w as Record<string, unknown>).f = frame;
     expect(run(w, `f.contentWindow`)).toBe(child);
     expect(child.PublicKeyCredential).toBeUndefined();
     await expect(child.navigator.credentials.get({})).rejects.toMatchObject({ name: "NotAllowedError" });
     expect(child.calls).toEqual([]);
+  });
+
+  it("locks a frame reached by window[n] or frames[n] at once after its insertion, print included", async () => {
+    const w = locked();
+    const { frame, child } = frameOf(w);
+    (w as Record<string, unknown>).f = frame;
+    run(w, `document.appendChild(f)`);
+    // Reached by index, never through contentWindow.
+    const reached = run(w, `window[0]`) as FakeWindow;
+    expect(reached).toBe(child);
+    await expect(run(w, `window[0].navigator.credentials.get({})`) as Promise<unknown>).rejects.toMatchObject({ name: "NotAllowedError" });
+    run(w, `window[0].print()`);
+    expect(child.calls).toEqual([]);
+  });
+
+  it("gives the main window no real container through another realm's getter", async () => {
+    const w = locked();
+    const { frame } = frameOf(w);
+    (w as Record<string, unknown>).f = frame;
+    run(w, `document.appendChild(f)`);
+    const borrowed = run(w, `Object.getOwnPropertyDescriptor(window[0].Navigator.prototype, "credentials").get.call(navigator)`) as FakeWindow["navigator"]["credentials"];
+    await expect(borrowed.get({})).rejects.toMatchObject({ name: "NotAllowedError" });
+    expect(w.calls).toEqual([]);
+  });
+
+  it("locks the window that window.open hands back (through __dpLock)", async () => {
+    const w = locked();
+    const popup = windowLike();
+    (run(w, `__dpLock`) as (x: unknown) => void)(popup);
+    await expect(popup.navigator.credentials.get({})).rejects.toMatchObject({ name: "NotAllowedError" });
+    expect(() => run(w, `__dpLock = function () {}`)).not.toThrow();
+    expect(typeof run(w, `__dpLock`)).toBe("function");
+    expect(run(w, `__dpLock.toString()`)).not.toBe("function () {}");
   });
 
   it("leaves an unlocked window as it was (the test's own page works)", async () => {

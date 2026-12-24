@@ -21,6 +21,7 @@
     });
   } catch (e) {}
   for (const type of ["copy", "cut", "paste"]) {
-    try { document.addEventListener(type, (e) => { e.stopImmediatePropagation(); e.preventDefault(); }, true); } catch (e) {}
+    // On the window, in its capture phase: the first to hear the event, before any listener of the document's.
+    try { window.addEventListener(type, (e) => { e.stopImmediatePropagation(); e.preventDefault(); }, true); } catch (e) {}
   }
 })();

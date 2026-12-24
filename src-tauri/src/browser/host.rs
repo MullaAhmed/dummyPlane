@@ -252,8 +252,11 @@ struct Tab {
         ),
     >,
     downloads: HashMap<String, PendingDownload>,
-    /// Locked before its first page (`lock_tab`): passkeys, print and payment, in every frame.
+    /// Locked (`lock_tab`): passkeys, print and payment, in every frame. An agent's tab before its first page; a person's
+    /// tab before an agent's first act or move there (`lock_now`).
     locked: bool,
+    /// The id of its virtual authenticator: asked for after each navigation and before an agent's act (`verify_lock`).
+    authenticator: Option<String>,
     /// The page's sign-in requests waiting for the person.
     auths: HashMap<String, PendingAuth>,
     /// The sites whose sign-in the person cancelled in this load: not asked again until the tab loads anew.
@@ -339,6 +342,7 @@ fn tab_json(id: &str, t: &Tab) -> Value {
         "canGoForward": t.can_forward,
         "openedByAgent": t.opened_by_agent,
         "agentsProfile": t.agents,
+        "locked": t.locked,
         "mode": t.mode.as_str(),
     });
     if let Some(opener) = &t.opener {
@@ -735,6 +739,8 @@ struct Spec {
     thread_id: String,
     profile: String,
     opened_by_agent: bool,
+    /// Locked before its first page although no agent opened it (a pop-up of a locked person's tab).
+    lock: bool,
     agents: bool,
     opener: Option<String>,
     size: (i32, i32),
@@ -876,6 +882,7 @@ fn finish_tab(
                 auths: HashMap::new(),
                 auth_cancelled: HashSet::new(),
                 locked: false,
+                authenticator: None,
                 cdp_events: HashSet::new(),
             },
         );
@@ -909,11 +916,17 @@ fn finish_tab(
     );
     // An agent's tab (and every tab of the check) is locked before its first page: the scripts in every document, then
     // the virtual authenticator. If they cannot be put in place, the tab does not open.
-    let locks = rules::locks_for(spec.opened_by_agent, cfg!(feature = "browser-check"));
+    let locks = rules::locks_for(
+        spec.opened_by_agent || spec.lock,
+        cfg!(feature = "browser-check"),
+    );
     let locked_id = id.clone();
     let finish: LockDone = Box::new(move |locked| match locked {
-        Ok(()) => {
-            with_tab(&locked_id, |t| t.locked = true);
+        Ok(authenticator) => {
+            with_tab(&locked_id, |t| {
+                t.locked = !authenticator.is_empty();
+                t.authenticator = Some(authenticator).filter(|a| !a.is_empty());
+            });
             announce(&id);
             done(Ok((id, webview)));
         }
@@ -926,13 +939,16 @@ fn finish_tab(
         }
     });
     if locks.is_empty() {
-        finish(Ok(()));
+        finish(Ok(String::new()));
     } else {
         lock_tab(webview_for_locks, locks, finish);
     }
 }
 
-type LockDone = Box<dyn FnOnce(Result<(), String>)>;
+/// Hears whether a tab's locks are in place: the virtual authenticator's id, or why not.
+type LockDone = Box<dyn FnOnce(Result<String, String>)>;
+/// Hears whether a chain of CDP calls went through.
+type StepsDone = Box<dyn FnOnce(Result<(), String>)>;
 
 /// Adds `scripts` to every future document of the tab, in order, then turns on CDP WebAuthn with a virtual authenticator
 /// (no passkey request of the tab reaches Windows); `then` hears whether all of it is in place.
@@ -966,11 +982,20 @@ fn lock_tab(webview: ICoreWebView2, mut scripts: Vec<&'static str>, then: LockDo
                         &HSTRING::from("WebAuthn.addVirtualAuthenticator"),
                         &HSTRING::from(rules::VIRTUAL_AUTHENTICATOR),
                         &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
-                            move |error, _| {
+                            move |error, result: String| {
                                 if let Some(then) = held.borrow_mut().take() {
-                                    match error {
-                                        Ok(()) => watch_frames(frames, then),
-                                        Err(err) => {
+                                    let id = serde_json::from_str::<Value>(&result)
+                                        .ok()
+                                        .and_then(|r| {
+                                            r["authenticatorId"].as_str().map(String::from)
+                                        })
+                                        .filter(|id| !id.is_empty());
+                                    match (error, id) {
+                                        (Ok(()), Some(id)) => watch_frames(frames, id, then),
+                                        (Ok(()), None) => then(Err(
+                                            "the virtual authenticator gave no id".to_string(),
+                                        )),
+                                        (Err(err), _) => {
                                             then(Err(format!("the virtual authenticator: {err}")))
                                         }
                                     }
@@ -1020,7 +1045,7 @@ fn lock_tab(webview: ICoreWebView2, mut scripts: Vec<&'static str>, then: LockDo
 /// Every frame and worker of a locked tab waits before its first script (`Target.setAutoAttach`, waiting) until the
 /// host has put the passkey layer on it (`rules::frame_steps`), then runs. A frame whose layer fails stays waiting: it
 /// never runs a script. `then` hears whether the watch is in place.
-fn watch_frames(webview: ICoreWebView2, then: LockDone) {
+fn watch_frames(webview: ICoreWebView2, authenticator: String, then: LockDone) {
     let receiver = match unsafe {
         webview.GetDevToolsProtocolEventReceiver(&HSTRING::from("Target.attachedToTarget"))
     } {
@@ -1042,14 +1067,25 @@ fn watch_frames(webview: ICoreWebView2, then: LockDone) {
                 ) else {
                     return Ok(());
                 };
-                let steps = rules::frame_steps(kind);
+                let (steps, resume) = rules::frame_steps(kind);
+                let (again, target) = (on_frame.clone(), session.to_string());
                 session_chain(
                     on_frame.clone(),
                     session.to_string(),
                     steps,
-                    Box::new(|done| {
+                    Box::new(move |done| {
                         if let Err(why) = done {
-                            log::warn!("browser host: a frame's passkey layer failed ({why}): it stays waiting");
+                            if resume {
+                                // No frame: it runs all the same, so that it holds no page back.
+                                session_chain(
+                                    again,
+                                    target,
+                                    vec![("Runtime.runIfWaitingForDebugger", "{}")],
+                                    Box::new(|_| {}),
+                                );
+                            } else {
+                                log::warn!("browser host: a frame's passkey layer failed ({why}): it stays waiting");
+                            }
                         }
                     }),
                 );
@@ -1069,7 +1105,11 @@ fn watch_frames(webview: ICoreWebView2, then: LockDone) {
             &HSTRING::from(rules::AUTO_ATTACH_WAITING),
             &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |error, _| {
                 if let Some(then) = held.borrow_mut().take() {
-                    then(error.map_err(|err| format!("Target.setAutoAttach: {err}")));
+                    then(
+                        error
+                            .map(|()| authenticator)
+                            .map_err(|err| format!("Target.setAutoAttach: {err}")),
+                    );
                 }
                 Ok(())
             })),
@@ -1087,7 +1127,7 @@ fn session_chain(
     webview: ICoreWebView2,
     session: String,
     mut steps: Vec<(&'static str, &'static str)>,
-    then: LockDone,
+    then: StepsDone,
 ) {
     if steps.is_empty() {
         return then(Ok(()));
@@ -1121,6 +1161,123 @@ fn session_chain(
     {
         then(Err(format!("{method}: {err}")));
     }
+}
+
+/// Ends a tab later on the UI thread (never from inside one of its own handlers).
+fn close_later(tab: &str) {
+    let Some(app) = APP.get() else { return };
+    let tab = tab.to_string();
+    let _ = app.run_on_main_thread(move || {
+        let _ = close(&tab);
+    });
+}
+
+/// Whether a locked tab's virtual authenticator still answers (`WebAuthn.getCredentials` with its id): `then` hears it.
+/// A tab with none, or whose view is gone, does not.
+fn verify_lock(tab: &str, then: Box<dyn FnOnce(bool)>) {
+    let Some((webview, Some(authenticator))) =
+        with_tab(tab, |t| (t.webview.clone(), t.authenticator.clone()))
+    else {
+        return then(false);
+    };
+    let slot = Rc::new(RefCell::new(Some(then)));
+    let held = slot.clone();
+    let params = json!({ "authenticatorId": authenticator }).to_string();
+    let started = unsafe {
+        webview.CallDevToolsProtocolMethod(
+            &HSTRING::from("WebAuthn.getCredentials"),
+            &HSTRING::from(params),
+            &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |error, _| {
+                if let Some(then) = held.borrow_mut().take() {
+                    then(error.is_ok());
+                }
+                Ok(())
+            })),
+        )
+    };
+    if started.is_err()
+        && let Some(then) = slot.borrow_mut().take()
+    {
+        then(false);
+    }
+}
+
+/// Before an agent's act or move in a tab: a locked tab's virtual authenticator must still answer, else the tab is closed
+/// and the act refused; a tab not yet locked (a person's) is locked now, in every document from now on, in the one
+/// shown, and in each frame, and the person is told by the pane (`locked` in its state). A person's tab that cannot be
+/// locked is left as it is, and the act refused.
+pub fn lock_now(tab: &str, reply: Reply<()>) {
+    let Some((webview, locked)) = with_tab(tab, |t| (t.webview.clone(), t.locked)) else {
+        let _ = reply.send(Err(format!("no tab {tab}")));
+        return;
+    };
+    let id = tab.to_string();
+    if locked {
+        return verify_lock(
+            tab,
+            Box::new(move |holds| {
+                if holds {
+                    let _ = reply.send(Ok(()));
+                } else {
+                    log::warn!(
+                        "browser host: a locked tab's virtual authenticator is gone: the tab is closed"
+                    );
+                    close_later(&id);
+                    let _ = reply.send(Err(LOCK_GONE.to_string()));
+                }
+            }),
+        );
+    }
+    let shown = webview.clone();
+    lock_tab(
+        webview,
+        vec![rules::AGENT_LOCKS],
+        Box::new(move |locked| match locked {
+            Ok(authenticator) => {
+                // The document shown now gets the script layer too.
+                unsafe {
+                    let _ = shown.ExecuteScript(
+                        &HSTRING::from(rules::AGENT_LOCKS),
+                        &ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(()))),
+                    );
+                }
+                with_tab(&id, |t| {
+                    t.locked = true;
+                    t.authenticator = Some(authenticator);
+                });
+                announce(&id);
+                let _ = reply.send(Ok(()));
+            }
+            Err(why) => {
+                log::warn!("browser host: a person's tab could not be locked ({why})");
+                let _ = reply.send(Err(format!("{NOT_LOCKED} ({why})")));
+            }
+        }),
+    );
+}
+
+/// Why an agent's act did not run in a tab whose locks are gone or could not go in.
+pub const LOCK_GONE: &str = "dummyPlane closed this tab: its passkey lock no longer answered. Open a new tab with browser_open.";
+pub const NOT_LOCKED: &str = "dummyPlane did not do this: it could not keep passkeys, Windows Hello, print and payment away from this tab first.";
+
+/// A window a locked tab's page opens: refused as a window (`window.open` answers null), and its public address opened
+/// in a fresh tab of the chat, locked before its first page, with no link back to the opener.
+fn open_fresh_popup(env: &ICoreWebView2Environment, spec: Spec, uri: &str) {
+    let Some(url) = rules::popup_target(uri) else {
+        return;
+    };
+    make_tab(
+        env,
+        spec,
+        Box::new(move |result| {
+            if let Ok((id, webview)) = result {
+                with_tab(&id, |t| t.loading = true);
+                unsafe {
+                    let _ = webview.Navigate(&HSTRING::from(url.as_str()));
+                }
+            }
+        }),
+    );
 }
 
 /// The page never reaches the app: no messages, no host objects, no DevTools, no native dialogs, every permission
@@ -1210,6 +1367,33 @@ fn wire(
         webview.add_NavigationCompleted(
             &NavigationCompletedEventHandler::create(Box::new(move |_, _| {
                 refresh(&tab, Some(false));
+                // A locked tab's virtual authenticator must have followed the page (another process included).
+                if with_tab(&tab, |t| t.locked).unwrap_or(false) {
+                    let id = tab.clone();
+                    verify_lock(
+                        &tab,
+                        Box::new(move |holds| {
+                            if !holds {
+                                log::warn!("browser host: a locked tab lost its virtual authenticator: it is closed");
+                                close_later(&id);
+                            }
+                        }),
+                    );
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        // A locked tab whose page process failed is closed: its locks are not shown to come back with a new one.
+        let tab = id.to_string();
+        webview.add_ProcessFailed(
+            &ProcessFailedEventHandler::create(Box::new(move |_, _| {
+                if with_tab(&tab, |t| t.locked).unwrap_or(false) {
+                    log::warn!(
+                        "browser host: a locked tab's page process failed: the tab is closed"
+                    );
+                    close_later(&tab);
+                }
                 Ok(())
             })),
             &mut token,
@@ -1435,7 +1619,8 @@ const DOC_MARK: &str = r#"(()=>{try{const b=new Uint8Array(16);crypto.getRandomV
 /// Second layer after the profile's own WebRTC policy (`write_profile_prefs`): WebRTC sends UDP straight to any
 /// address, past the proxy, so it is stripped from every document except a top page (no opener) whose host is exactly
 /// `localhost`, `127.0.0.1` or `[::1]`. A window the page opens is handed back stripped (`window.open` is wrapped,
-/// non-configurable and non-writable), whatever its document is until it loads.
+/// non-configurable and non-writable), whatever its document is until it loads; in a locked tab it is handed back
+/// locked too (`__dpLock`, agent-locks.js), though a locked tab's pop-up opens as a fresh tab and `open` gives null.
 const NO_RTC: &str = r#"(()=>{
 const names=['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceCandidate','RTCSessionDescription','RTCRtpSender','RTCRtpReceiver','RTCRtpTransceiver','RTCDtlsTransport','RTCIceTransport','RTCSctpTransport','RTCSessionDescription','RTCPeerConnectionIceEvent','RTCDataChannelEvent'];
 const strip=(w)=>{try{for(const k of names){try{Object.defineProperty(w,k,{value:undefined,configurable:false,writable:false})}catch(e){}}}catch(e){}};
@@ -1445,7 +1630,7 @@ const here=top&&(location.protocol==='http:'||location.protocol==='https:')&&(h=
 if(here)return;
 strip(window);
 const open=window.open;
-const wrapped={open(){const w=open.apply(this,arguments);if(w)strip(w);return w}}.open;
+const wrapped={open(){const w=open.apply(this,arguments);if(w){strip(w);try{const l=window.__dpLock;if(typeof l==='function')l(w)}catch(e){}}return w}}.open;
 try{Object.defineProperty(window,'open',{value:wrapped,configurable:false,writable:false})}catch(e){}
 })()"#;
 
@@ -1749,6 +1934,7 @@ fn on_new_window(
         profile: t.profile.clone(),
         agents: t.agents,
         opened_by_agent: t.opened_by_agent && !t.taken,
+        lock: t.locked,
         opener: Some(opener.to_string()),
         size: t.size,
     });
@@ -1759,6 +1945,22 @@ fn on_new_window(
         }
         return Ok(());
     };
+    // A locked tab (an agent's, or a person's an agent acted in) hands no view to a pop-up: the virtual authenticator
+    // could not be shown to follow it. Its address opens in a fresh locked tab instead, with no opener.
+    if spec.opened_by_agent || spec.lock || cfg!(feature = "browser-check") {
+        let uri = unsafe {
+            let mut uri = PWSTR::null();
+            args.Uri(&mut uri)?;
+            text(uri)
+        };
+        unsafe {
+            args.SetHandled(true)?;
+            deferral.Complete()?;
+        }
+        let fresh = Spec { lock: true, ..spec };
+        open_fresh_popup(&env, fresh, &uri);
+        return Ok(());
+    }
     let args_done = args.clone();
     let deferral_done = deferral.clone();
     make_tab(
@@ -1930,6 +2132,7 @@ pub fn open(
         },
         agents,
         opened_by_agent,
+        lock: false,
         opener: None,
         size: FIRST_SIZE,
     };
@@ -2266,6 +2469,47 @@ mod watch_tests {
             .expect("the filter");
         assert!(wired.contains("guarded(\"a document request\""), "{wired}");
         assert!(wired.contains("sender.Stop()"), "{wired}");
+    }
+
+    /// Round 6 (1.6): a locked tab's pop-up is never handed the opener's view; a locked tab is closed when its page
+    /// process fails and checked after each navigation; the window `window.open` hands back is locked too.
+    #[test]
+    fn a_locked_tab_hands_no_view_to_a_popup_and_is_closed_when_its_lock_is_gone() {
+        let code = include_str!("host.rs");
+        let new_window = code
+            .split("fn on_new_window(")
+            .nth(1)
+            .and_then(|rest| rest.split("\nfn ").next())
+            .expect("on_new_window");
+        let (fresh, handed) = new_window
+            .split_once("open_fresh_popup(&env, fresh, &uri);")
+            .expect("a locked opener's pop-up opens fresh");
+        let locked_path = fresh
+            .split("if spec.opened_by_agent || spec.lock")
+            .nth(1)
+            .expect("the locked opener's path");
+        assert!(!locked_path.contains("SetNewWindow"), "{locked_path}");
+        assert!(locked_path.contains("SetHandled(true)"), "{locked_path}");
+        assert!(locked_path.contains("lock: true"), "{locked_path}");
+        assert!(
+            handed.contains("SetNewWindow"),
+            "a person's own pop-up keeps its opener"
+        );
+        let process_failed = code
+            .split("webview.add_ProcessFailed(")
+            .nth(1)
+            .and_then(|rest| rest.split("&mut token").next())
+            .expect("a ProcessFailed handler");
+        assert!(process_failed.contains("t.locked"), "{process_failed}");
+        assert!(process_failed.contains("close_later("), "{process_failed}");
+        let completed = code
+            .split("webview.add_NavigationCompleted(")
+            .nth(1)
+            .and_then(|rest| rest.split("&mut token").next())
+            .expect("the NavigationCompleted handler");
+        assert!(completed.contains("verify_lock("), "{completed}");
+        assert!(completed.contains("close_later("), "{completed}");
+        assert!(NO_RTC.contains("window.__dpLock"), "{NO_RTC}");
     }
 
     #[test]

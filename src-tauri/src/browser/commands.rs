@@ -444,6 +444,23 @@ pub async fn browser_native_dialog(
     }
 }
 
+/// Before an agent's act or move in a tab: its passkey lock is checked, or put in place in a person's tab
+/// (`host::lock_now`). An error: the act does not run (and a locked tab whose lock is gone is closed).
+#[tauri::command]
+#[allow(unused_variables)]
+pub async fn browser_native_lock(app: AppHandle, tab_id: String) -> AppResult<()> {
+    #[cfg(not(windows))]
+    {
+        Err(not_here())
+    }
+    #[cfg(windows)]
+    {
+        super::host::on_ui(&app, move |reply| super::host::lock_now(&tab_id, reply))
+            .await
+            .map_err(failed)
+    }
+}
+
 /// The page's sign-in requests waiting for the person in a tab (no answer is in them).
 #[tauri::command]
 #[allow(unused_variables)]

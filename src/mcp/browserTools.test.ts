@@ -33,6 +33,7 @@ const nb = vi.hoisted(() => ({
   nativeDialog: vi.fn(),
   nativeNavigate: vi.fn(),
   nativeHistory: vi.fn(),
+  nativeLock: vi.fn(),
   nativeTicket: vi.fn(),
   nativeFrameAllowed: vi.fn(),
   nativeClose: vi.fn(),
@@ -275,32 +276,43 @@ describe("browser_act", () => {
     expect(calls("DOM.getBoxModel")[0].params).toEqual({ backendNodeId: 30 });
   });
 
-  it("keeps passkeys, print and payment away from a person's tab before an agent's first act there, once", async () => {
+  /** The order of the host's lock and the page's calls, in one list. */
+  const lockedThenActed = () => {
+    const order: string[] = [];
+    nb.nativeLock.mockImplementation(async () => void order.push("lock"));
+    const inner = nb.nativeCdp.getMockImplementation()!;
+    nb.nativeCdp.mockImplementation(async (...args: Parameters<typeof inner>) => {
+      order.push(String(args[1]));
+      return inner(...args);
+    });
+    return order;
+  };
+
+  it("has the host lock a person's tab before an agent's first act there, and the shown document too, once", async () => {
     tabsOf = [tab({ openedByAgent: false })];
     await snapshotText();
     cdpCalls.length = 0;
+    const order = lockedThenActed();
     expect((await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" })).refused).toBe(false);
-    const order = cdpCalls.map((c) => c.method);
+    expect(nb.nativeLock).toHaveBeenCalledWith("tab1");
     const first = order.indexOf("Input.dispatchMouseEvent");
-    for (const method of ["WebAuthn.enable", "WebAuthn.addVirtualAuthenticator", "Page.addScriptToEvaluateOnNewDocument"]) {
-      expect(order.indexOf(method), method).toBeGreaterThanOrEqual(0);
-      expect(order.indexOf(method), method).toBeLessThan(first);
-    }
-    expect(calls("WebAuthn.enable")[0].params).toEqual({ enableUI: false });
-    expect(calls("WebAuthn.addVirtualAuthenticator")[0].params).toMatchObject({ options: { transport: "internal", isUserVerified: false } });
-    expect(String(calls("Page.addScriptToEvaluateOnNewDocument")[0].params.source)).toContain("credentials");
+    expect(order.indexOf("lock")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("lock")).toBeLessThan(first);
+    const script = calls("Runtime.evaluate").find((c) => String(c.params.expression).includes("credentials"));
+    expect(script?.session).toBeUndefined();
+    expect(order.indexOf("Runtime.evaluate")).toBeLessThan(first);
+    // The page's own CDP never sets up WebAuthn: the host does, and keeps its authenticator's id.
+    expect(calls("WebAuthn.enable")).toHaveLength(0);
     cdpCalls.length = 0;
     await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
-    expect(calls("WebAuthn.enable")).toHaveLength(0);
+    expect(nb.nativeLock).toHaveBeenCalledTimes(2);
+    expect(calls("Runtime.evaluate").filter((c) => String(c.params.expression).includes("credentials"))).toHaveLength(0);
   });
 
-  it("does not act in a person's tab when the passkey locks cannot be put in place", async () => {
+  it("does not act in a person's tab when the host could not lock it", async () => {
     tabsOf = [tab({ openedByAgent: false })];
     await snapshotText();
-    cdpImpl = (c) => {
-      if (c.method === "WebAuthn.enable") throw { message: "not here" };
-      return page(c);
-    };
+    nb.nativeLock.mockRejectedValue({ kind: "io", message: "dummyPlane did not do this: it could not keep passkeys, Windows Hello, print and payment away from this tab first. (no target)" });
     cdpCalls.length = 0;
     const done = await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
     expect(done.refused).toBe(true);
@@ -308,11 +320,27 @@ describe("browser_act", () => {
     expect(calls("Input.dispatchMouseEvent")).toHaveLength(0);
   });
 
-  it("leaves an agent's own tab to the host's locks", async () => {
+  it("has the host check an agent's own tab's lock before each act, and acts not when it is gone", async () => {
     await snapshotText();
     cdpCalls.length = 0;
     await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
+    expect(nb.nativeLock).toHaveBeenCalledWith("tab1");
     expect(calls("WebAuthn.enable")).toHaveLength(0);
+    nb.nativeLock.mockRejectedValue({ kind: "io", message: "dummyPlane closed this tab: its passkey lock no longer answered. Open a new tab with browser_open." });
+    cdpCalls.length = 0;
+    const done = await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
+    expect(done.refused).toBe(true);
+    expect(done.text).toContain("closed this tab");
+    expect(calls("Input.dispatchMouseEvent")).toHaveLength(0);
+  });
+
+  it("runs no agent's script in a tab whose lock the host cannot keep", async () => {
+    nb.nativeLock.mockRejectedValue(new Error("no tab tab1"));
+    cdpCalls.length = 0;
+    const done = await call("ada", "browser_evaluate", { tabId: "tab1", expression: "1" });
+    expect(done.refused).toBe(true);
+    expect(done.text).toContain("passkeys");
+    expect(calls("Runtime.evaluate").filter((c) => c.params.expression !== "({o:location.origin,d:window.__dpDoc})")).toHaveLength(0);
   });
 
   it("adds the <iframe> element's content box to a click in a frame, and dispatches it at the top level", async () => {
@@ -679,6 +707,22 @@ describe("the other tools", () => {
     expect(nb.nativeHistory).toHaveBeenCalledWith("tab1", "back", true, "toolu_t");
     expect((await call("ada", "browser_navigate", { tabId: "tab1" })).text).toMatch(/Give url, or action/);
     expect((await call("ada", "browser_navigate", { tabId: "tab1", action: "sideways" })).text).toMatch(/Unknown action/);
+  });
+
+  it("locks the tab before it moves it, a person's tab included, and moves nothing when it cannot", async () => {
+    tabsOf = [tab({ openedByAgent: false })];
+    const order: string[] = [];
+    nb.nativeLock.mockImplementation(async () => void order.push("lock"));
+    nb.nativeNavigate.mockImplementation(async () => void order.push("navigate"));
+    nb.nativeHistory.mockImplementation(async () => void order.push("history"));
+    await call("ada", "browser_navigate", { tabId: "tab1", url: "https://example.org/a" });
+    await call("ada", "browser_navigate", { tabId: "tab1", action: "reload" });
+    expect(order).toEqual(["lock", "navigate", "lock", "history"]);
+    nb.nativeLock.mockRejectedValue({ kind: "io", message: "dummyPlane did not do this: it could not keep passkeys, Windows Hello, print and payment away from this tab first." });
+    const done = await call("ada", "browser_navigate", { tabId: "tab1", url: "https://example.org/b" });
+    expect(done.refused).toBe(true);
+    expect(done.text).toContain("passkeys");
+    expect(nb.nativeNavigate).toHaveBeenCalledTimes(1);
   });
 
   it("tells the agent plainly that a site asked for a sign-in and was refused, once", async () => {

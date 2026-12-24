@@ -7,6 +7,7 @@ import type { ThreadTabs } from "@/engine/browser/tabs";
 const world = vi.hoisted(() => ({
   native: true as boolean | null,
   agentsTabs: new Set<string>(),
+  lockedTabs: new Set<string>(),
   nativeFollowed: [] as { threadId: string; folder: string }[],
   engineFollowed: [] as string[],
   calls: [] as [string, ...unknown[]][],
@@ -17,7 +18,10 @@ const world = vi.hoisted(() => ({
 }));
 vi.mock("@/ipc/nativeBrowser", async (original) => ({
   ...(await original<object>()),
-  nativeOpen: async (...args: unknown[]) => void world.nativeOpened.push(args),
+  nativeOpen: async (...args: unknown[]) => {
+    world.nativeOpened.push(args);
+    return { tabId: "fresh" };
+  },
 }));
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -31,6 +35,7 @@ vi.mock("@/engine/browser/native", async () => {
   const { createStore } = await import("zustand");
   return {
     inAgentsProfile: (tabId: string) => world.agentsTabs?.has(tabId) ?? false,
+    inLockedTab: (tabId: string) => world.lockedTabs?.has(tabId) ?? false,
     nativeProxyStore: (world.guardStore = createStore<{ up: boolean; reason?: string }>(() => ({ up: true }))),
     followNativeBrowser: (threadId: string, folder: string, onState: (state: unknown) => void) => {
       world.nativeFollowed.push({ threadId, folder });
@@ -107,6 +112,8 @@ const button = (name: string) => [...document.body.querySelectorAll("button")].f
 beforeEach(() => {
   world.native = true;
   world.agentsTabs.clear();
+  world.lockedTabs.clear();
+  world.nativeOpened = [];
   world.nativeFollowed = [];
   world.engineFollowed = [];
   world.calls = [];
@@ -227,6 +234,20 @@ describe("the pane with the built-in browser", () => {
     world.agentsTabs.add("a");
     await act(async () => world.tell!([tab("a", { title: "again" })]));
     expect(host.textContent).toContain("Anything you sign in to in this tab, agents can use");
+  });
+
+  it("says in one quiet line that passkeys, print and payment are off in a tab an agent works in, with a way to a new tab", async () => {
+    await withTab();
+    expect(host.textContent).not.toContain("because an agent works in it");
+    world.lockedTabs.add("a");
+    await act(async () => world.tell!([tab("a", { title: "again" })]));
+    expect(host.textContent).toContain("Passkeys, Windows Hello, print and payment are off in this tab because an agent works in it.");
+    const line = host.querySelector("[data-problem='info']");
+    expect(line?.getAttribute("role")).toBe("status");
+    const open = [...host.querySelectorAll("button")].find((b) => b.textContent === "Open in a new tab")!;
+    await act(async () => open.click());
+    // A tab of the person's own, at the same page: not the agent's.
+    await vi.waitFor(() => expect(world.nativeOpened).toEqual([["t-quill", "D:/proj", "https://example.com/docs", false]]));
   });
 
   it("does not put a tab an agent opened in front of the person", async () => {
