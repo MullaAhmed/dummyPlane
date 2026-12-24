@@ -747,6 +747,12 @@ fn which_addresses_are_local() {
         "::ffff:169.254.0.1",
         "64:ff9b::7f00:1",
         "::7f00:1",
+        // 6to4 judged by the IPv4 address inside (127.0.0.1, 192.168.1.1, 0.0.0.0), and the local-use NAT64 prefix.
+        "2002:7f00:1::1",
+        "2002:c0a8:101::1",
+        "2002::1",
+        "64:ff9b:1::1",
+        "64:ff9b:1:abcd::7f00:1",
     ];
     let public = [
         "8.8.8.8",
@@ -768,7 +774,8 @@ fn which_addresses_are_local() {
         "fe00::1",
         "::ffff:8.8.8.8",
         "64:ff9b::808:808",
-        "2002::1",
+        "2002:808:808::1",
+        "64:ff9b:2::1",
     ];
     for a in local {
         assert!(is_local_ip(a.parse().unwrap()), "{a} is local");
@@ -1661,4 +1668,77 @@ fn the_browser_checks_proxy_sends_nothing_out_of_the_pc() {
     );
     assert!(own.starts_with("HTTP/1.1 200"), "{own}");
     assert!(up.seen().is_empty(), "nothing went through the PC's proxy");
+}
+
+/// H10-1: a name whose lookup fails here goes to the PC's own proxy as public, and is kept public then: a later lookup
+/// is never its first, so when it answers this PC its page's requests are refused. Over http and over a tunnel; and a
+/// name kept local is never sent to the PC's proxy when it has no answer here. No DNS: the answers are the test's.
+#[test]
+fn a_name_sent_to_the_pcs_proxy_unresolved_is_kept_public() {
+    let resolver: TestResolver = Arc::new(|h| match h {
+        "flaky.test" | "flaky-tls.test" | "dev.test" => {
+            Some((IpAddr::V4(Ipv4Addr::LOCALHOST), true))
+        }
+        _ => None,
+    });
+    let proxy = start_with_resolver(config(HashSet::from([std::process::id()])), resolver).unwrap();
+    let up = server();
+    *proxy.shared.upstream_fixed.lock().unwrap() = Some(chained(up.port));
+    let srv = server();
+    // The first lookups fail here; the PC's proxy is asked.
+    proxy
+        .shared
+        .lookup_fails
+        .lock()
+        .unwrap()
+        .extend(["flaky.test".to_string(), "flaky-tls.test".to_string()]);
+    let page = format!("http://flaky.test:{}/", srv.port);
+    let first = get(proxy.port, &page, &[]);
+    assert!(
+        first.starts_with("HTTP/1.1 200"),
+        "through the PC's proxy: {first}"
+    );
+    assert_eq!(up.seen().len(), 1, "it went to the PC's proxy");
+    let tunnel = tunnel_through(proxy.port, "flaky-tls.test:443", b"");
+    assert!(
+        tunnel.starts_with("HTTP/1.1 200"),
+        "a tunnel through the PC's proxy: {tunnel}"
+    );
+    {
+        let names = proxy.shared.names.lock().unwrap();
+        assert_eq!(names.verdict("flaky.test"), Some(false), "kept public");
+        assert_eq!(names.verdict("flaky-tls.test"), Some(false), "kept public");
+    }
+    // Now the names answer this PC: the page's own requests are refused, nothing reaches this PC's server.
+    proxy.shared.lookup_fails.lock().unwrap().clear();
+    let secret = format!("http://flaky.test:{}/secret", srv.port);
+    let same_origin = get(proxy.port, &secret, &[("Sec-Fetch-Site", "same-origin")]);
+    assert!(
+        same_origin.starts_with("HTTP/1.1 403"),
+        "same-origin: {same_origin}"
+    );
+    let by_referer = get(proxy.port, &secret, &[("Referer", page.as_str())]);
+    assert!(
+        by_referer.starts_with("HTTP/1.1 403"),
+        "by Referer: {by_referer}"
+    );
+    let again = tunnel_through(proxy.port, "flaky-tls.test:443", b"");
+    assert!(again.starts_with("HTTP/1.1 403"), "its tunnel: {again}");
+    assert!(srv.seen().is_empty(), "nothing reached this PC");
+    // A name kept local, whose lookup then fails: not sent to the PC's proxy.
+    let _ = proxy.shared.resolve("dev.test", 80);
+    proxy
+        .shared
+        .lookup_fails
+        .lock()
+        .unwrap()
+        .insert("dev.test".to_string());
+    let before = up.seen().len();
+    let dev = get(
+        proxy.port,
+        &format!("http://dev.test:{}/", srv.port),
+        &[("Origin", "http://localhost:1")],
+    );
+    assert!(dev.starts_with("HTTP/1.1 502"), "{dev}");
+    assert_eq!(up.seen().len(), before, "a local name is never sent out");
 }

@@ -271,6 +271,9 @@ struct Shared {
     resolver_only: bool,
     #[cfg(test)]
     upstream_fixed: Mutex<Option<Arc<Upstream>>>,
+    /// Test only: names whose lookup fails (no such name, a time-out), with no DNS asked.
+    #[cfg(test)]
+    lookup_fails: Mutex<HashSet<String>>,
 }
 
 impl Shared {
@@ -304,6 +307,13 @@ impl Shared {
         let host = normalize_host(host);
         if let Some(dest) = literal(&host, port) {
             return dest;
+        }
+        #[cfg(test)]
+        if self.lookup_fails.lock().unwrap().contains(&host) {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "no such name (test)",
+            ));
         }
         #[cfg(any(test, feature = "browser-check"))]
         if let Some(r) = &self.resolver {
@@ -351,6 +361,41 @@ impl Shared {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         Ok(Dest { addrs, local })
+    }
+
+    /// THE ONE DOOR: where a request may go, for every request and tunnel the proxy forwards. Nothing leaves the proxy
+    /// for a name without passing here, so every name a request reaches has had its one verdict decided (`Names`):
+    /// - a name this PC resolves: its kept verdict (`resolve`), the addresses of that verdict only;
+    /// - a name this PC cannot resolve, while the PC's own proxy is chained (`chained`): it goes there as public, and
+    ///   is kept public now (H10-1), so that no later lookup can be its first and local; unkept, it stays unkept. A name
+    ///   kept local that has no answer now is not sent to the PC's proxy;
+    /// - an address written as an IP or `localhost` (`literal`): judged as written, never in the table.
+    ///
+    /// The other ways out were read (round 10) and all come here: a WebSocket is a CONNECT tunnel (the plain-http
+    /// `Upgrade` header is never passed on); each plain-http request is a connection of its own (`Connection: close`),
+    /// so a retry or a reused browser connection is judged again; a tunnel stays on the address checked when it
+    /// opened. Known limit: with the PC's proxy chained, the guard's verdict binds its own lookup only; that proxy
+    /// resolves the name again, and what it reaches behind it is its own policy.
+    fn destination(&self, host: &str, port: u16, chained: bool) -> io::Result<Dest> {
+        match self.resolve(host, port) {
+            Ok(dest) => Ok(dest),
+            Err(error) if rebound(&error) => Err(error),
+            Err(error) if chained => {
+                let kept = self
+                    .names
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .decide(&normalize_host(host), false);
+                match kept {
+                    Kept::Verdict(true) => Err(error),
+                    Kept::Verdict(false) | Kept::Unkept => Ok(Dest {
+                        addrs: Vec::new(),
+                        local: false,
+                    }),
+                }
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Whether a page's host is local, from what is already known of it: an address or `localhost` as written, or the
@@ -555,6 +600,8 @@ fn start_with(config: ProxyConfig, options: Options) -> io::Result<ProxyHandle> 
         resolver_only: options.resolver_only,
         #[cfg(test)]
         upstream_fixed: Mutex::new(None),
+        #[cfg(test)]
+        lookup_fails: Mutex::new(HashSet::new()),
     });
     let sh = shared.clone();
     let supervisor = thread::Builder::new()
@@ -673,6 +720,20 @@ pub(crate) fn is_local_ip(ip: IpAddr) -> bool {
                     (s[7] >> 8) as u8,
                     s[7] as u8,
                 ));
+            }
+            // 6to4 (2002:aabb:ccdd::/48) carries an IPv4 address too: judged by it.
+            if s[0] == 0x2002 {
+                return is_local_v4(Ipv4Addr::new(
+                    (s[1] >> 8) as u8,
+                    s[1] as u8,
+                    (s[2] >> 8) as u8,
+                    s[2] as u8,
+                ));
+            }
+            // The local-use NAT64 prefix (64:ff9b:1::/48, RFC 8215): its IPv4 address sits where the network chose, so
+            // all of it counts as local.
+            if s[0] == 0x64 && s[1] == 0xff9b && s[2] == 1 {
+                return true;
             }
             a.is_loopback()
                 || a.is_unspecified()
@@ -1240,7 +1301,8 @@ fn handle_connect(shared: &Arc<Shared>, mut client: TcpStream, target: &str, lef
         return;
     };
     let upstream = shared.upstream();
-    let dest = match shared.resolve(&host, port) {
+    let can_chain = upstream.proxy_for(&normalize_host(&host), true).is_some();
+    let dest = match shared.destination(&host, port, can_chain) {
         Ok(d) => d,
         Err(e) if rebound(&e) => {
             refused_why(
@@ -1251,17 +1313,9 @@ fn handle_connect(shared: &Arc<Shared>, mut client: TcpStream, target: &str, lef
             return;
         }
         Err(_) => {
-            // A name this PC cannot resolve cannot be a local address here; only the PC's own proxy may know it.
-            if upstream.proxy_for(&normalize_host(&host), true).is_some() {
-                Dest {
-                    addrs: Vec::new(),
-                    local: false,
-                }
-            } else {
-                fail("resolve");
-                respond(&mut client, 502, "Bad Gateway", "No such host");
-                return;
-            }
+            fail("resolve");
+            respond(&mut client, 502, "Bad Gateway", "No such host");
+            return;
         }
     };
     if dest.local {
@@ -1433,7 +1487,7 @@ fn handle_http(
     };
     let upstream = shared.upstream();
     let chained = upstream.proxy_for(&normalize_host(&host), false).cloned();
-    let dest = match shared.resolve(&host, port) {
+    let dest = match shared.destination(&host, port, chained.is_some()) {
         Ok(d) => d,
         Err(e) if rebound(&e) => {
             refused_why(
@@ -1443,10 +1497,6 @@ fn handle_http(
             );
             return;
         }
-        Err(_) if chained.is_some() => Dest {
-            addrs: Vec::new(),
-            local: false,
-        },
         Err(_) => {
             fail("resolve");
             respond(&mut client, 502, "Bad Gateway", "No such host");

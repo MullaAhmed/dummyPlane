@@ -124,6 +124,15 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   first met after such a flood is refused until the app restarts, and the guard's page says so; an address written as
   an IP or `localhost` is never in the table and still works. Every earlier rule that made room let a page loaded under
   an unkept name get it kept as local later (R10, R12, H9-1).
+- One door: every request and tunnel the proxy forwards gets its destination from `Shared::destination`, so no name
+  is reached without its one verdict. A name this PC cannot resolve, while the PC's own proxy is chained, goes there
+  as public and is kept public at that moment (H10-1: else a later lookup would be its first, and could be local); a
+  name kept local with no answer now is never sent to the PC's proxy. The other ways out, read: a WebSocket is a
+  CONNECT tunnel (the plain-http `Upgrade` header is never passed on); each plain-http request is a connection of its
+  own (`Connection: close`), so a retry or a reused browser connection is judged again; a tunnel stays on the address
+  checked when it opened; an address written as an IP or `localhost` is judged as written. A pop-up's pre-check asks
+  the same resolver and opens nothing when the lookup fails. IPv6 forms that carry an IPv4 address (mapped, compatible,
+  NAT64 `64:ff9b::/96`, 6to4 `2002::/16`) are judged by it; the local-use NAT64 prefix `64:ff9b:1::/48` is local.
 - Every agent call of the built-in browser runs only with a ticket its own `PreToolUse` issued for that call id: acts on
   a page (its origin), `browser_navigate` (address and history) and `browser_open`, whose ticket says the profile chosen
   at the hook (the agents' under Full auto). No ticket (a hook late, failed or never heard, the app restarted), a spent
@@ -197,6 +206,9 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
 - **The Referer of a pop-up's load** is sent through `NavigateWithWebResourceRequest`; whether WebView2 keeps it is
   checked live (P1). Without it the load has neither Origin nor Referer and counts as public, which refuses a local
   answer all the same.
+- **The PC's own proxy, when chained.** The guard's verdict binds its own lookup only: the PC's proxy resolves the
+  name again with its own DNS, and on an office network what it reaches behind it (an intranet) is that proxy's
+  policy, not the guard's.
 - **The guard's port during a restart.** When the proxy's listener fails, it listens again on the same port. In the
   moment between, another program of the same user can take that port; browser requests then reach it instead of the
   proxy (pages fail meanwhile, and the interface is told the guard went down and came up). Not closed.
