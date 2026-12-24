@@ -86,8 +86,7 @@ export function createProjectsStore(deps: ProjectsDeps) {
 
     init: async () => {
       try {
-        const projects = await listProjects();
-        const saved = await getSetting<string>(ACTIVE_KEY);
+        const [projects, saved] = await Promise.all([listProjects(), getSetting<string>(ACTIVE_KEY)]);
         set({ projects });
         const target = startupProject(projects, saved);
         if (target) await get().open(target);

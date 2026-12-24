@@ -99,6 +99,7 @@ export function startTheme() {
 /** At boot. Unreadable or unreachable settings keep the defaults, silently. */
 export async function loadThemeSettings() {
   let wasGlass = false;
+  const textColors = loadTextColors();
   try {
     const raw = await getSetting<unknown>(THEME_KEY);
     themeStore.setState({ choice: readThemeChoice(raw) });
@@ -108,8 +109,7 @@ export async function loadThemeSettings() {
   } catch (error) {
     console.warn(`theme settings: ${String(error)}`);
   }
-  await loadTextColors();
-  await loadGroundSettings(wasGlass);
+  await Promise.all([textColors, loadGroundSettings(wasGlass)]);
 }
 
 async function save(key: string, value: string) {

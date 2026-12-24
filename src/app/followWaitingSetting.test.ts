@@ -53,7 +53,8 @@ describe("the \"Go to agents that ask\" setting", () => {
     expect(readSource("shell/gearToggles.ts")).toContain("setFollowWaiting(on)");
     expect(readSource("settings/sections/AlertsSection.tsx")).toContain("setFollowWaiting(on === true)");
     const boot = readSource("app/boot.ts");
-    expect(boot).toContain("await loadFollowWaiting()");
-    expect(boot.indexOf("installFollowWaiting()")).toBeGreaterThan(boot.indexOf("agentActivityStore.getState().load"));
+    expect(boot).toContain("await Promise.all([loadBootSettings(), listenToAgents()])");
+    expect(readSource("app/bootSettings.ts")).toContain("loadFollowWaiting(),");
+    expect(boot.indexOf("installFollowWaiting()")).toBeGreaterThan(boot.indexOf("agentActivitySnapshot().then(takeActivity)"));
   });
 });

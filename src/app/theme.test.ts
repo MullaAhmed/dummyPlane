@@ -123,7 +123,8 @@ describe("loadThemeSettings", () => {
     startTheme();
     await loadThemeSettings();
     expect(themeStore.getState()).toEqual({ choice: "calm" });
-    expect(asked).toEqual(["ui.theme", "ui.textColor", "ui.ground"]);
+    // The text's colours do not wait for the palette; the ground does, for what the palette says of it.
+    expect(asked).toEqual(["ui.textColor", "ui.theme", "ui.ground"]);
     expect(root.dataset.palette).toBe("calm");
     expect(root.dataset.transparency).toBeUndefined();
   });

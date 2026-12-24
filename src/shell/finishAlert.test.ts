@@ -268,8 +268,9 @@ describe("the end of a turn", () => {
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
     expect(notified()).toEqual([]);
     const boot = readSource("app/boot.ts");
-    expect(boot).toContain("await loadFinishAlerts()");
-    expect(boot.indexOf("installFinishAlerts()")).toBeGreaterThan(boot.indexOf("agentActivityStore.getState().load"));
+    expect(boot).toContain("await Promise.all([loadBootSettings(), listenToAgents()])");
+    expect(readSource("app/bootSettings.ts")).toContain("loadFinishAlerts(),");
+    expect(boot.indexOf("installFinishAlerts()")).toBeGreaterThan(boot.indexOf("agentActivitySnapshot().then(takeActivity)"));
   });
 
   it("ends a turn the reload caught under way", async () => {
