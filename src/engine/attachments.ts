@@ -12,6 +12,8 @@ export type UploadState =
 export interface Attachment {
   id: string;
   name: string;
+  /** The agent can look at it: it has a place among the message's pictures (`./imageRefs.ts`). */
+  image?: boolean;
   state: UploadState;
 }
 
@@ -23,8 +25,8 @@ function move(list: readonly Attachment[], id: string, from: UploadState["status
 }
 
 /** A file picked: it starts uploading. The same id again changes nothing. */
-export function attach(list: readonly Attachment[], file: { id: string; name: string }): Attachment[] {
-  return list.some((other) => other.id === file.id) ? [...list] : [...list, { id: file.id, name: file.name, state: start }];
+export function attach(list: readonly Attachment[], file: { id: string; name: string; image?: boolean }): Attachment[] {
+  return list.some((other) => other.id === file.id) ? [...list] : [...list, { id: file.id, name: file.name, ...(file.image ? { image: true } : {}), state: start }];
 }
 
 /** News of a transfer under way. An upload that ended, or a file taken off, is left as it is. */

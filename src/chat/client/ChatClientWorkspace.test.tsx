@@ -6,9 +6,10 @@ import { readSource } from "@/theme/cssBlocks";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" } }));
 vi.mock("@/engine/clientGate", () => ({ answerClientGate: () => new Promise(() => undefined) }));
-vi.mock("@/engine/sessions", () => ({ connected: () => new Promise(() => undefined) }));
+const connected = vi.hoisted(() => vi.fn((): Promise<{ url?: string }> => new Promise(() => undefined)));
+vi.mock("@/engine/sessions", () => ({ connected }));
 vi.mock("@/ipc/chatClient", () => ({ chatClientOpen: () => new Promise(() => undefined) }));
-vi.mock("./bridge", () => ({ connectClient: () => () => undefined, pathOfThread: () => "/e/t", tellClient: () => undefined }));
+vi.mock("./bridge", async () => ({ pageThreadStore: (await import("zustand")).createStore(() => ({ threadId: undefined })), nodeOnPage: () => null, connectClient: () => () => undefined, pathOfThread: () => "/e/t", tellClient: () => undefined }));
 vi.mock("../Damaged", () => ({ UnlessDamaged: ({ children }: { children: unknown }) => children }));
 vi.mock("../terminal/ChatDock", () => ({ ChatDock: () => <section data-chat-dock="" /> }));
 
@@ -38,6 +39,36 @@ it("marks the pane once the page has drawn, so its unseen blur is dropped", () =
   expect(pane.hasAttribute("data-page-shown")).toBe(false);
   act(() => void frame.dispatchEvent(new Event("load")));
   expect(pane.hasAttribute("data-page-shown")).toBe(true);
+});
+
+it("says in plain words that it could not open, the error under them, and Try again opens it anew", async () => {
+  chatClientStore.setState({ page: null, error: "spawn t3 ENOENT" });
+  await act(async () => root.render(<ChatClientWorkspace nodeId={null} />));
+  const problem = () => host.querySelector("[role=alert]");
+  expect(problem()!.textContent).toContain("The Chat view could not open");
+  expect(problem()!.querySelector(".font-mono")!.textContent).toBe("spawn t3 ENOENT");
+  expect(host.querySelector(".dp-turning")).toBeNull();
+  await act(async () => problem()!.querySelector("button")!.click());
+  expect(problem()).toBeNull();
+  expect(host.querySelector("[role=status]")!.textContent).toBe("Starting the engine…");
+});
+
+it("starts the engine again on Try again, once the failed start is over, and says a second failure", async () => {
+  vi.resetModules();
+  const fresh = await import("./ChatClientWorkspace");
+  const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  connected.mockClear();
+  connected.mockRejectedValueOnce(new Error("first")).mockRejectedValueOnce(new Error("second"));
+  const { act: freshAct } = await import("react");
+  const { createRoot: freshRoot } = await import("react-dom/client");
+  const own = freshRoot(host);
+  await freshAct(async () => own.render(<fresh.ChatClientWorkspace nodeId={null} />));
+  expect(host.querySelector("[role=alert]")!.textContent).toContain("first");
+  await freshAct(async () => host.querySelector<HTMLElement>("[role=alert] button")!.click());
+  expect(connected).toHaveBeenCalledTimes(2);
+  expect(host.querySelector("[role=alert]")!.textContent).toContain("second");
+  await freshAct(async () => own.unmount());
+  log.mockRestore();
 });
 
 it("drops the pane's blur only behind a drawn page, and never while the dock stands on it", () => {

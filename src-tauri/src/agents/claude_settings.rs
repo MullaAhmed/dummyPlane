@@ -1088,7 +1088,14 @@ mod tests {
             let settings: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
             settings["permissions"].clone()
         };
-        let (without, with) = (written(None), written(Some(&reads)));
+        // The app's own folders, denied to every agent, are set once for the whole process, perhaps by a test beside this
+        // one: both are written again when that fell between them.
+        let (without, with) = loop {
+            let (without, with) = (written(None), written(Some(&reads)));
+            if written(None) == without {
+                break (without, with);
+            }
+        };
         let added = |list: &str, rules: &[String]| {
             let mut all = without[list].as_array().unwrap().clone();
             all.extend(rules.iter().map(|rule| json!(rule)));

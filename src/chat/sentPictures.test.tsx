@@ -7,7 +7,7 @@ import type { FeedRow } from "@/engine/feed";
 import { ChatBody } from "./ChatBody";
 import { actionsOf, shownOf } from "./testShape";
 
-vi.mock("./sentImageUrl", () => ({ sentImageUrl: vi.fn(() => Promise.resolve("blob:picture")) }));
+vi.mock("./sentImageUrl", () => ({ knownImageUrl: () => undefined, forgetImageUrl: vi.fn(), sentImageUrl: vi.fn(() => Promise.resolve("blob:picture")) }));
 
 let host: HTMLDivElement;
 let root: Root | undefined;

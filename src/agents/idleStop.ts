@@ -52,7 +52,7 @@ function inMission(nodeId: string): boolean {
 }
 
 /** The target of a loop that runs: the loop types into it on its trigger, and a stopped agent is no target. */
-function looped(nodeId: string): boolean {
+export function looped(nodeId: string): boolean {
   const { loops, runtime } = loopsStore.getState();
   return loops.some((loop) => runtime[loop.id]?.running === true && loop.targets.includes(nodeId));
 }

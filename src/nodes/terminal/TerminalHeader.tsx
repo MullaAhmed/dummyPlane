@@ -39,6 +39,7 @@ import { presetApplies } from "@/agentPresets/fingerprint";
 import { EditButton } from "./EditButton";
 import { NameField } from "./NameField";
 import { spawnedTask } from "@/agents/taskSummary";
+import { workLine } from "@/agents/workLine";
 import { HeaderButton, HeaderMenu, keepFocusAfterMenu, NodeHeader, NodeHeaderEnd, NodeTitle, WIDE_ONLY } from "./NodeHeader";
 import { resumes } from "./resumes";
 import { PresetChip } from "./PresetChip";
@@ -299,6 +300,8 @@ export function TerminalHeader(props: {
   // A sub-agent says beside its name what it was asked (spawn_agent); its tooltip says the rest.
   const { spawnedBy, task, title, staleTitle } = payload;
   const spawned = useMemo(() => spawnedTask({ spawnedBy, task, title, staleTitle }), [spawnedBy, task, title, staleTitle]);
+  // An agent the person began says its title there, once it has one of its own.
+  const own = spawned || payload.agent === "shell" || decider ? "" : workLine(payload);
   // One that carries a card of a board (spawn_agent's `card`) says which instead: no line joins it to the board in its
   // family's group (@/agents/wireRest), so its header does. Until its work is done, which lets the card go.
   const carried = latestCard(payload);
@@ -359,7 +362,7 @@ export function TerminalHeader(props: {
         </Hint>
       )}
       {/* Renaming, the field takes the row alone. */}
-      {spawned && !editing ? <NodeTitle name={name} line={card ? t.card(card) : spawned.line} detail={spawned.detail} /> : name}
+      {spawned && !editing ? <NodeTitle name={name} line={card ? t.card(card) : spawned.line} detail={spawned.detail} /> : own && !editing ? <NodeTitle name={name} line={own} detail={own} /> : name}
       {/* At any width, beside the name: the name truncates first. */}
       {payload.coordinator && !editing && <ManagerBadge />}
       {/* The one that answers for the user: its role beside its name, as a Manager's, once its name no longer says it. */}
@@ -387,7 +390,8 @@ export function TerminalHeader(props: {
         <div className={cn(WIDE_ONLY, "items-center gap-1")}>
           {presetApplies(payload) && <PresetChip nodeId={nodeId} payload={payload} />}
           {payload.agent === "claude" && !chat && <AccountChip accountId={payload.accountId} />}
-          {chat ? <ChatModel model={chat.model} /> : payload.model && (decider ? <FixedModel model={payload.model} /> : <ModelChip nodeId={nodeId} model={payload.model} />)}
+          {/* A chat's field says its model, and changes it: said here only while the card is folded and shows no field. */}
+          {chat ? payload.minimized && <ChatModel model={chat.model} /> : payload.model && (decider ? <FixedModel model={payload.model} /> : <ModelChip nodeId={nodeId} model={payload.model} />)}
         </div>
         {payload.agent === "claude" && !chat && <RemoteButton nodeId={nodeId} wanted={payload.remoteControl === true} running={running} />}
         {hasTwoViews(payload) && <AgentViewSwitch nodeId={nodeId} payload={payload} />}

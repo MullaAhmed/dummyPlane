@@ -315,7 +315,7 @@ describe("the Windows notification", () => {
     await settled();
     expect(shown()).toEqual([]);
     const boot = readSource("app/boot.ts");
-    expect(boot.indexOf("installWaitingAlerts()")).toBeGreaterThan(boot.indexOf("agentActivityStore.getState().load"));
+    expect(boot.indexOf("installWaitingAlerts()")).toBeGreaterThan(boot.indexOf("agentActivitySnapshot().then(takeActivity)"));
   });
 
   it("never lets a failure reach the app: a notification Windows refuses is logged, and the panel still keeps the question", async () => {

@@ -33,7 +33,7 @@ const nodes = () => nodesStore.getState().nodes;
 const nameOf = (id: string) => nodeNameOf(nodes()[id]) || id;
 
 /** A terminal of the mission machinery, not a parent's to close: a Manager, or an agent of a mission's team (a linked one too). */
-function teamRole(id: string): "manager" | "team" | null {
+export function teamRole(id: string): "manager" | "team" | null {
   if (isManagerNode(id)) return "manager";
   for (const record of Object.values(nodes())) {
     const mission = missionOf(record);

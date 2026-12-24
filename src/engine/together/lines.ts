@@ -53,7 +53,7 @@ async function dispatchLine(nodeId: string, text: string, { messageId, commandId
     const said = withOwedNote(nodeId, text);
     markHanded(said);
     await threadCommand(threadId, { type: "message.dispatch", createdBy: "agent", creationSource: "mcp", messageId, text: said, attachments: [], dispatchMode: { type: "queue_after_active" } }, commandId).catch(forget);
-    noteTold(nodeId);
+    noteTold(nodeId, text);
     return;
   }
   await sendChatLine(nodeId, text, { by: "agent", ids: { messageId, commandId } });

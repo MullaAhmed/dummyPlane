@@ -14,7 +14,7 @@ import { useMessages } from "@/i18n";
 import { agentStateOf, isAgentNode } from "@/agents/agentState";
 import { removeNodes } from "@/agents/terminals";
 import { useActivity } from "@/store/agentActivity";
-import { nodeNameOf, useNodes } from "@/store/nodes";
+import { nodeNameOf, sessionOf, useNodes } from "@/store/nodes";
 import { isAlive, useTerminalStatus } from "@/store/terminalStatus";
 import { uiStore, useUi, type ClosingAgents } from "@/store/ui";
 import { useExitSnapshot } from "@/lib/useExitSnapshot";
@@ -60,10 +60,14 @@ function CloseAgentContent({ closing, open }: { closing: ClosingAgents | null; o
   // (agentState): an agent that exited, a process that stopped or a plain console (no agent) is neither.
   const agentState = isAgentNode(first) ? agentStateOf(status, activity) : null;
   const state = agentState === "working" ? "Working" : agentState === "ready" ? "Ready" : null;
+  const chat = one && sessionOf(first)?.engine !== undefined;
   const children = closing?.children ?? [];
   // Asked for its sub-agents only: the agent itself has stopped (one being started again has not).
   const stopped = one && children.length > 0 && closing !== null && !isAlive(closing.agents[0]);
-  const description = !one
+  const finished = closing?.finished;
+  const description = finished
+    ? t.finished(names, finished.kept.map((id) => nodeNameOf(nodes[id]) || all.fallbackAgent))
+    : !one
     ? t.several(names)
     : inMission
       ? t.inMission(name)
@@ -71,7 +75,7 @@ function CloseAgentContent({ closing, open }: { closing: ClosingAgents | null; o
         ? t.stopped(name)
         : fleet
           ? state ? t[`fleet${state}`](name) : t.fleet(name)
-          : state ? t[`agent${state}`](name) : t.agent(name);
+          : chat ? t[state === "Working" ? "chatWorking" : "chatReady"](name) : state ? t[`agent${state}`](name) : t.agent(name);
   // The agents are gone once closed: the exit keeps the words the dialog asked with.
   const shown = useExitSnapshot(open, {
     title: one ? t.titleOne(name) : t.titleMany(names.length),
@@ -81,6 +85,7 @@ function CloseAgentContent({ closing, open }: { closing: ClosingAgents | null; o
   });
   const confirm = () => {
     if (!closing || !open) return;
+    if (closing.finished) return closing.finished.close();
     const leaving = withChildren ? [...closing.remove, ...children] : closing.remove;
     // The canvas reflows the trees of the spawned agents that leave.
     removeNodes(leaving, closing.release ?? []);

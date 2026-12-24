@@ -213,6 +213,11 @@ export const agentsMessages = defineMessages({
       projectsView: "Elsewhere",
       noneElsewhere: "No active agent in another project",
       newConsole: "New console",
+      /** The agents of the canvas on screen that finished, closed together after one question. */
+      closeFinished: (count: number) => `Close ${count} finished`,
+      finishedClosed: (count: number) => (count === 1 ? "1 agent closed" : `${count} agents closed`),
+      undoClose: "Undo",
+      closeFinishedNone: "Nothing closed: work these agents started may still run",
       newFleet: "New fleet",
       pauseAll: "Pause all",
       resumeAll: "Resume all",

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { gitWorktree, type Worktree } from "@/ipc/git";
 import type { WorkplaceEvent } from "@/ipc/activity";
+import { repeatWhileSeen } from "@/lib/windowSeen";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf, updateSession } from "@/store/nodes";
 
@@ -82,18 +83,11 @@ export function useWorktree(path: string | null, works: string | null = null): W
       return;
     }
     let alive = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    // The next read once this one is done: on a large repository git can take a while.
-    const read = () =>
-      firstWorktree(folders)
-        .then((next) => alive && setWorktree((known) => (same(known, next) ? known : next)))
-        .finally(() => {
-          if (alive) timer = setTimeout(read, WORKTREE_POLL_MS);
-        });
-    void read();
+    // The next read once this one is done: on a large repository git can take a while. None while the window is minimized.
+    const stop = repeatWhileSeen(() => firstWorktree(folders).then((next) => alive && setWorktree((known) => (same(known, next) ? known : next))), WORKTREE_POLL_MS);
     return () => {
       alive = false;
-      clearTimeout(timer);
+      stop();
     };
   }, [path, works]);
   return worktree;

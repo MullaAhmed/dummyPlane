@@ -17,11 +17,11 @@
 //! ran the other's tests. All of it runs in the background, and what fails is logged: cargo then compiles as it would
 //! have. A project without Rust costs the listing of its root folder.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Condvar, LazyLock, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
@@ -34,8 +34,11 @@ use crate::worktrees::safe::is_real_dir;
 /// that it goes in one rename.
 const WARM_FOLDER: &str = ".warm";
 
-/// A copy that would leave less than this on the disk is not made.
+/// A copy that would leave less than this on the disk is not made, nor goes on.
 const KEEP_FREE: u64 = 20 * 1024 * 1024 * 1024;
+
+/// How many files are copied between two looks at the disk's free space.
+const FLOOR_EVERY: usize = 200;
 
 /// How long a build of the main checkout is waited for, and how often it is looked at.
 const BUILD_WAIT: Duration = Duration::from_secs(180);
@@ -90,24 +93,255 @@ struct Job {
     part: PathBuf,
 }
 
-/// Fills the `target` of each cargo workspace of the worktree at `worktree`, a folder of `dir`, from the one of the
-/// project at `root`, in the background. Answers what is being filled, with its size: nothing without Rust, without
-/// anything compiled there, or without the room.
-pub(super) fn start(root: &Path, dir: &Path, worktree: &Path) -> Vec<Filling> {
-    start_keeping(root, dir, worktree, KEEP_FREE)
+/// How the copy of a worktree stands: what `warm_worktree` and the page's button answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum Warm {
+    /// No cargo workspace in the worktree.
+    NoRust,
+    /// cargo builds elsewhere (a target-dir is set): a `target` here would be read by none.
+    Elsewhere,
+    /// Each workspace has a `target` already: a cargo command runs or ran there. Nothing is done.
+    Present,
+    /// Being copied in the background: about `left` seconds to go.
+    Copying { bytes: u64, left: u64 },
+    /// In place.
+    Copied { bytes: u64 },
+    /// Not there yet, and it may be copied now (`peek`).
+    Ready,
+    /// Not copied, and why: cargo then compiles them all itself, slower, never wrong.
+    NotCopied { why: String },
 }
 
-fn start_keeping(root: &Path, dir: &Path, worktree: &Path, keep_free: u64) -> Vec<Filling> {
-    // Their cargo builds elsewhere: a `target` in the worktree would be read by none.
+/// The copies under way and the last one's end, by worktree: a second caller gets the same copy's state.
+struct Copy {
+    bytes: u64,
+    begun: Instant,
+    done: Option<Result<(), String>>,
+}
+
+static COPIES: LazyLock<(Mutex<HashMap<String, Copy>>, Condvar)> =
+    LazyLock::new(|| (Mutex::new(HashMap::new()), Condvar::new()));
+
+/// What a copy is reckoned to move per second, for "go on in N s".
+const RATE: u64 = 150 * 1024 * 1024;
+
+fn copy_key(worktree: &Path) -> String {
+    worktree.to_string_lossy().replace('\\', "/").to_lowercase()
+}
+
+/// Fills the `target` of each cargo workspace of the worktree at `worktree`, a folder of `dir`, from the one of the
+/// project at `root`, in the background, when its maker asked for it (`make_worktree`'s `rust`). Answers what is being
+/// filled, with its size: nothing without Rust, without anything compiled there, or without the room.
+pub(super) fn start(root: &Path, dir: &Path, worktree: &Path) -> Vec<Filling> {
+    match begin(root, dir, worktree, KEEP_FREE) {
+        Ok(filling) => filling,
+        Err(not) => {
+            log::info!("{} not filled: {not:?}", worktree.display());
+            Vec::new()
+        }
+    }
+}
+
+/// `warm_worktree`, and the page's button: starts the copy unless it is there, under way or not needed, and waits for
+/// it `wait` at most. A second caller gets the same copy's state; a `target` the cleanup took is copied again.
+pub fn warm(root: &Path, dir: &Path, worktree: &Path, wait: Duration) -> Warm {
+    let key = copy_key(worktree);
+    {
+        let mut copies = lock(&COPIES.0);
+        match copies.get(&key).map(|copy| copy.done.clone()) {
+            Some(None) => {
+                drop(copies);
+                return wait_for(&key, wait);
+            }
+            Some(Some(Ok(()))) if !workspaces_without_target(root, worktree).is_empty() => {
+                copies.remove(&key);
+            }
+            Some(Some(_)) => {
+                let answer = settled(copies.get(&key).unwrap());
+                copies.remove(&key);
+                if matches!(answer, Warm::Copied { .. }) {
+                    return Warm::Present;
+                }
+            }
+            None => {}
+        }
+    }
+    match begin(root, dir, worktree, KEEP_FREE) {
+        Ok(_) => wait_for(&key, wait),
+        Err(not) => not,
+    }
+}
+
+/// How the copy of the worktree stands, without starting one: for the page's button. `Ready`: it may be copied now.
+pub fn peek(root: &Path, worktree: &Path) -> Warm {
+    if let Some(copy) = lock(&COPIES.0).get(&copy_key(worktree))
+        && copy.done.is_none()
+    {
+        return settled(copy);
+    }
+    if !has_rust(worktree) {
+        return Warm::NoRust;
+    }
+    let built = workspaces(root, worktree);
+    if built.is_empty() {
+        return Warm::NotCopied {
+            why: "nothing is compiled in the project's own checkout".into(),
+        };
+    }
+    let home = cargo_home();
+    if built
+        .iter()
+        .any(|folder| builds_elsewhere(&worktree.join(folder), home.as_deref()))
+    {
+        return Warm::Elsewhere;
+    }
+    if workspaces_without_target(root, worktree).is_empty() {
+        return Warm::Present;
+    }
+    Warm::Ready
+}
+
+/// The state of a copy that ended.
+fn settled(copy: &Copy) -> Warm {
+    match &copy.done {
+        Some(Ok(())) => Warm::Copied { bytes: copy.bytes },
+        Some(Err(why)) => Warm::NotCopied { why: why.clone() },
+        None => Warm::Copying {
+            bytes: copy.bytes,
+            left: (copy.bytes / RATE)
+                .saturating_sub(copy.begun.elapsed().as_secs())
+                .max(5),
+        },
+    }
+}
+
+fn wait_for(key: &str, wait: Duration) -> Warm {
+    let (copies, ended) = &*COPIES;
+    let until = Instant::now() + wait;
+    let mut held = lock(copies);
+    loop {
+        let Some(copy) = held.get(key) else {
+            return Warm::NotCopied {
+                why: "the copy was lost".into(),
+            };
+        };
+        let now = Instant::now();
+        if copy.done.is_some() || now >= until {
+            return settled(copy);
+        }
+        held = ended
+            .wait_timeout(held, until - now)
+            .map(|(guard, _)| guard)
+            .unwrap_or_else(|poisoned| poisoned.into_inner().0);
+    }
+}
+
+/// The workspaces of the worktree with no `target` yet.
+fn workspaces_without_target(root: &Path, worktree: &Path) -> Vec<String> {
+    workspaces(root, worktree)
+        .into_iter()
+        .filter(|folder| !worktree.join(folder).join("target").exists())
+        .collect()
+}
+
+/// Whether the worktree has a cargo workspace (its root, or a folder directly in it), built or not.
+pub(crate) fn has_rust(worktree: &Path) -> bool {
+    worktree.join("Cargo.toml").is_file()
+        || std::fs::read_dir(worktree)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|entry| {
+                !entry.file_name().to_string_lossy().starts_with('.')
+                    && entry.path().join("Cargo.toml").is_file()
+            })
+}
+
+/// Whether cargo, started in `folder`, builds elsewhere than in its `target`: a target-dir in the environment or in a
+/// cargo config of `folder`, its parents, or `cargo_home`. Only `build.target-dir` is read of these files: nothing else
+/// of them is kept, logged or shown, and none is ever written.
+fn builds_elsewhere(folder: &Path, cargo_home: Option<&Path>) -> bool {
     if ["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR"]
         .iter()
         .any(|name| std::env::var_os(name).is_some())
     {
-        return Vec::new();
+        return true;
+    }
+    let sets = |file: PathBuf| {
+        std::fs::read_to_string(file)
+            .ok()
+            .and_then(|text| text.parse::<toml::Table>().ok())
+            .is_some_and(|config| {
+                config
+                    .get("build")
+                    .and_then(|build| build.as_table())
+                    .is_some_and(|build| build.contains_key("target-dir"))
+            })
+    };
+    let homes = cargo_home.map(Path::to_path_buf);
+    folder
+        .ancestors()
+        .map(|at| at.join(".cargo"))
+        .chain(homes)
+        .any(|cargo| sets(cargo.join("config.toml")) || sets(cargo.join("config")))
+}
+
+/// The user's cargo folder, whose config may set a target-dir: `CARGO_HOME`, else `~/.cargo`. None in a test.
+fn cargo_home() -> Option<PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    std::env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("USERPROFILE")
+                .or_else(|| std::env::var_os("HOME"))
+                .map(|home| PathBuf::from(home).join(".cargo"))
+        })
+}
+
+/// Starts the copy of each workspace of the worktree with no `target` yet, in the background, registered in `COPIES`.
+/// Err: why none starts.
+fn begin(root: &Path, dir: &Path, worktree: &Path, keep_free: u64) -> Result<Vec<Filling>, Warm> {
+    begin_with(root, dir, worktree, keep_free, cargo_home().as_deref())
+}
+
+fn begin_with(
+    root: &Path,
+    dir: &Path,
+    worktree: &Path,
+    keep_free: u64,
+    cargo_home: Option<&Path>,
+) -> Result<Vec<Filling>, Warm> {
+    if !has_rust(worktree) {
+        return Err(Warm::NoRust);
+    }
+    let built = workspaces(root, worktree);
+    if built.is_empty() {
+        return Err(Warm::NotCopied {
+            why: "nothing is compiled in the project's own checkout".into(),
+        });
+    }
+    if built
+        .iter()
+        .any(|folder| builds_elsewhere(&worktree.join(folder), cargo_home))
+    {
+        return Err(Warm::Elsewhere);
+    }
+    let todo = workspaces_without_target(root, worktree);
+    if todo.is_empty() {
+        return Err(Warm::Present);
     }
     let mut filling = Vec::new();
     let mut jobs = Vec::new();
-    for folder in workspaces(root, worktree) {
+    let mut why = Vec::new();
+    let name = worktree
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    for folder in todo {
         let target = match folder.as_str() {
             "" => "target".to_string(),
             folder => format!("{folder}/target"),
@@ -119,10 +353,9 @@ fn start_keeping(root: &Path, dir: &Path, worktree: &Path, keep_free: u64) -> Ve
         )
         .is_err()
         {
-            log::info!("{target} not filled: git does not ignore it");
+            why.push(format!("git does not ignore {target}"));
             continue;
         }
-        let name = worktree.file_name().unwrap_or_default().to_string_lossy();
         let job = Job {
             from: root.join(&folder),
             to: worktree.join(&folder),
@@ -130,10 +363,13 @@ fn start_keeping(root: &Path, dir: &Path, worktree: &Path, keep_free: u64) -> Ve
                 .join(WARM_FOLDER)
                 .join(format!("{name}-{}", jobs.len() + 1)),
         };
-        match job.plan().and_then(|plan| {
-            room_for(free_space(dir), plan.bytes, keep_free)?;
-            Ok(plan.bytes)
-        }) {
+        match job
+            .writes_inside()
+            .and_then(|()| job.plan())
+            .and_then(|plan| {
+                room_for(free_space(dir), plan.bytes, keep_free)?;
+                Ok(plan.bytes)
+            }) {
             Ok(bytes) => {
                 filling.push(Filling {
                     folder: target,
@@ -141,27 +377,55 @@ fn start_keeping(root: &Path, dir: &Path, worktree: &Path, keep_free: u64) -> Ve
                 });
                 jobs.push(job);
             }
-            Err(why) => log::info!("{target} of {name} not filled: {why}"),
+            Err(err) => why.push(format!("{target}: {err}")),
         }
     }
-    if !jobs.is_empty() {
-        std::thread::spawn(move || {
-            for job in jobs {
-                let begun = Instant::now();
-                let shown = job.to.display().to_string();
-                match job.fill(keep_free) {
-                    Ok(plan) => log::info!(
-                        "target of {shown} filled in {} s: {} compiled units, {} MB",
-                        begun.elapsed().as_secs(),
-                        plan.units,
-                        plan.bytes / 1_000_000
-                    ),
-                    Err(why) => log::warn!("target of {shown} not filled: {why}"),
-                }
-            }
+    if jobs.is_empty() {
+        return Err(Warm::NotCopied {
+            why: why.join("; "),
         });
     }
-    filling
+    let key = copy_key(worktree);
+    {
+        let mut copies = lock(&COPIES.0);
+        if copies.get(&key).is_some_and(|copy| copy.done.is_none()) {
+            // Another caller began it meanwhile: its copy is the one.
+            return Ok(filling);
+        }
+        copies.insert(
+            key.clone(),
+            Copy {
+                bytes: filling.iter().map(|f| f.bytes).sum(),
+                begun: Instant::now(),
+                done: None,
+            },
+        );
+    }
+    std::thread::spawn(move || {
+        let mut ended = Ok(());
+        for job in jobs {
+            let begun = Instant::now();
+            let shown = job.to.display().to_string();
+            match job.fill(keep_free) {
+                Ok(plan) => log::info!(
+                    "target of {shown} filled in {} s: {} compiled units, {} MB",
+                    begun.elapsed().as_secs(),
+                    plan.units,
+                    plan.bytes / 1_000_000
+                ),
+                Err(why) => {
+                    log::warn!("target of {shown} not filled: {why}");
+                    ended = Err(why);
+                }
+            }
+        }
+        let (copies, done) = &*COPIES;
+        if let Some(copy) = lock(copies).get_mut(&key) {
+            copy.done = Some(ended);
+        }
+        done.notify_all();
+    });
+    Ok(filling)
 }
 
 /// The folders of the project at `root` that hold a cargo workspace someone built there, and that the worktree has too:
@@ -454,6 +718,7 @@ impl Job {
 
     /// Fills the worktree's `target`, or leaves it as it is and says why.
     fn fill(&self, keep_free: u64) -> Result<Plan, String> {
+        self.writes_inside()?;
         let _turn = lock(&TURN);
         if let Some(warm) = self.part.parent() {
             // What stands in it is deleted without asking whose it is: never through a link, where it is another's.
@@ -473,6 +738,31 @@ impl Job {
         // Only when it is empty: another copy may be in it.
         let _ = self.part.parent().map(std::fs::remove_dir);
         filled
+    }
+
+    /// The workspace folder the `target` goes in is the worktree's own: a real folder, not a link (a junction, a
+    /// symbolic link) that would have the copy written into another project. Its real place is read, never the path.
+    fn writes_inside(&self) -> Result<(), String> {
+        let shown = self.to.display();
+        if !is_real_dir(&self.to) {
+            return Err(format!(
+                "{shown} is a link or no folder: nothing is written through it"
+            ));
+        }
+        let real = |path: &Path| {
+            std::fs::canonicalize(path).map_err(|err| format!("{}: {err}", path.display()))
+        };
+        let parent = self
+            .to
+            .parent()
+            .ok_or_else(|| format!("{shown} has no parent"))?;
+        let expected = real(parent)?.join(self.to.file_name().unwrap_or_default());
+        if !crate::worktrees::safe::same_folder(&real(&self.to)?.to_string_lossy(), &expected) {
+            return Err(format!(
+                "{shown} leads elsewhere: nothing is written through it"
+            ));
+        }
+        Ok(())
     }
 
     /// Renames the copy into the worktree, whole: onto a `target` that is there, the rename fails. Tried again for a few
@@ -519,11 +809,20 @@ impl Job {
             self.part.join("target").join(tag),
         );
         let stopped = AtomicBool::new(false);
+        let done = AtomicUsize::new(0);
         let failures = in_parallel(&plan.files, |file| {
             if stopped.load(Ordering::Relaxed) {
                 return None;
             }
-            let failure = if self.target().exists() {
+            // The floor, checked again as it goes: something else may fill the disk meanwhile.
+            let low = done.fetch_add(1, Ordering::Relaxed) % FLOOR_EVERY == FLOOR_EVERY - 1
+                && free_space(&to).is_none_or(|free| free < keep_free);
+            let failure = if low {
+                Some(format!(
+                    "the disk would be left with less than {} GB",
+                    keep_free / (1024 * 1024 * 1024)
+                ))
+            } else if self.target().exists() {
                 Some(TAKEN.to_string())
             } else {
                 copy(&debug.join(&file.path), &to.join(&file.path), file.modified)
@@ -558,6 +857,26 @@ fn unchanged(debug: &Path, files: &[Item]) -> Result<(), String> {
 }
 
 const TAKEN: &str = "a cargo command made its target first";
+
+/// At the app's start: what a copy cut short by the app's closing left in the `.warm` of the project `root`, by the
+/// same rule as before a copy (`clear_abandoned`). Nothing when the folder of worktrees is a link or is not there.
+pub fn clear_left_parts(root: &Path) {
+    let Ok(dir) = crate::worktrees::safe::worktrees_folder(root) else {
+        return;
+    };
+    if !is_real_dir(&dir) {
+        return;
+    }
+    let warm = dir.join(WARM_FOLDER);
+    // A copy of this run is never one an app left: at the start there is none, and none is touched.
+    if lock(&COPIES.0).values().any(|copy| copy.done.is_none()) {
+        return;
+    }
+    let _turn = lock(&TURN);
+    clear_abandoned(&warm);
+    // Only when it is empty.
+    let _ = std::fs::remove_dir(&warm);
+}
 
 /// Deletes the copies an app closed in the middle of them left in `warm`: only folders named as a copy is
 /// (`<worktree>-<n>`), never a link, a file or anything else put there.
@@ -910,6 +1229,10 @@ version = "1.0.0"
         Some((parent, proj))
     }
 
+    fn start_keeping(root: &Path, dir: &Path, worktree: &Path, keep_free: u64) -> Vec<Filling> {
+        begin_with(root, dir, worktree, keep_free, None).unwrap_or_default()
+    }
+
     #[test]
     fn a_new_worktree_of_a_rust_project_is_filled_in_the_background() {
         let Some((parent, proj)) = rust_project() else {
@@ -954,6 +1277,232 @@ version = "1.0.0"
         assert!(!dir.exists());
     }
 
+    /// A Rust project with `target` ignored, built, and a worktree of it made by this app (`make`, no copy asked).
+    fn made_worktree(name: &str) -> Option<(tempfile::TempDir, PathBuf, PathBuf)> {
+        crate::worktrees::safe::we_are("this app".into());
+        let (parent, proj) = rust_project()?;
+        commit(&proj, ".gitignore", "target/\n", "ignore");
+        let made = super::super::make(&proj, "n1", name, None, None, false).unwrap();
+        Some((parent, proj, PathBuf::from(made.path)))
+    }
+
+    fn worktrees_of(proj: &Path) -> PathBuf {
+        super::super::worktrees_folder(proj).unwrap()
+    }
+
+    #[test]
+    fn no_worktree_is_copied_into_unless_its_maker_asks() {
+        let Some((_parent, proj, path)) = made_worktree("cold") else {
+            return;
+        };
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!path.join("src-tauri/target").exists());
+        assert!(!worktrees_of(&proj).join(WARM_FOLDER).exists());
+        let made = super::super::make(&proj, "n1", "asked", None, None, true).unwrap();
+        assert!(made.rust);
+        assert_eq!(made.filling.len(), 1, "{made:?}");
+        // Every other path that makes a worktree passes false: the one call of `start` is behind `rust`.
+        let source = include_str!("../mission.rs");
+        assert_eq!(source.matches("warm::start(").count(), 1);
+        let at = source.find("warm::start(").unwrap();
+        assert!(source[..at].trim_end().ends_with("let filling = if rust {"));
+        for file in [
+            include_str!("agent_worktree.rs"),
+            include_str!("../worktrees/sweep.rs"),
+        ] {
+            assert!(!file.contains("warm::start("));
+        }
+    }
+
+    #[test]
+    fn warm_worktree_copies_once_and_a_second_caller_gets_the_same_copy() {
+        let Some((_parent, proj, path)) = made_worktree("warm-me") else {
+            return;
+        };
+        let dir = worktrees_of(&proj);
+        assert_eq!(peek(&proj, &path), Warm::Ready);
+        // Held back while another copy has the turn: the callers are told how long, and share it.
+        let turn = lock(&TURN);
+        let first = warm(&proj, &dir, &path, Duration::from_millis(50));
+        assert!(
+            matches!(first, Warm::Copying { left, .. } if left >= 5),
+            "{first:?}"
+        );
+        let second = warm(&proj, &dir, &path, Duration::from_millis(50));
+        assert!(matches!(second, Warm::Copying { .. }), "{second:?}");
+        assert!(matches!(peek(&proj, &path), Warm::Copying { .. }));
+        drop(turn);
+        let done = warm(&proj, &dir, &path, Duration::from_secs(60));
+        assert!(
+            matches!(done, Warm::Copied { bytes } if bytes > 0),
+            "{done:?}"
+        );
+        assert_eq!(files_under(&path.join("src-tauri/target/debug")), copied());
+        // There now: nothing is done again, and so for a target cargo made.
+        assert_eq!(
+            warm(&proj, &dir, &path, Duration::from_secs(1)),
+            Warm::Present
+        );
+        assert_eq!(peek(&proj, &path), Warm::Present);
+    }
+
+    #[test]
+    fn a_target_the_cleanup_took_comes_back_only_when_asked() {
+        let Some((_parent, proj, path)) = made_worktree("taken") else {
+            return;
+        };
+        let dir = worktrees_of(&proj);
+        assert!(matches!(
+            warm(&proj, &dir, &path, Duration::from_secs(60)),
+            Warm::Copied { .. }
+        ));
+        // What the cleanup does: the target goes whole.
+        std::fs::rename(path.join("src-tauri/target"), dir.join("taken-target")).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!path.join("src-tauri/target").exists());
+        assert_eq!(peek(&proj, &path), Warm::Ready);
+        assert!(matches!(
+            warm(&proj, &dir, &path, Duration::from_secs(60)),
+            Warm::Copied { .. }
+        ));
+        assert!(path.join("src-tauri/target/debug").is_dir());
+    }
+
+    #[test]
+    fn no_rust_a_target_dir_elsewhere_or_too_little_room_copies_nothing_and_says_why() {
+        let Some((parent, proj, path)) = made_worktree("why-not") else {
+            return;
+        };
+        let dir = worktrees_of(&proj);
+        // A cargo config of the worktree, or of the user's cargo folder, sets target-dir.
+        put(
+            &path,
+            "src-tauri/.cargo/config.toml",
+            "[build]\ntarget-dir = \"D:/elsewhere\"\n",
+        );
+        assert_eq!(
+            begin_with(&proj, &dir, &path, 0, None),
+            Err(Warm::Elsewhere)
+        );
+        std::fs::remove_file(path.join("src-tauri/.cargo/config.toml")).unwrap();
+        let home = parent.path().join("cargo-home");
+        put(
+            &home,
+            "config.toml",
+            "[build]\ntarget-dir = \"D:/elsewhere\"\n[registries.secret]\ntoken = \"t\"\n",
+        );
+        assert_eq!(
+            begin_with(&proj, &dir, &path, 0, Some(&home)),
+            Err(Warm::Elsewhere)
+        );
+        put(&home, "config.toml", "[net]\nretry = 2\n");
+        assert!(!builds_elsewhere(&path.join("src-tauri"), Some(&home)));
+        // The floor: never under it, before the copy.
+        assert!(matches!(
+            begin_with(&proj, &dir, &path, u64::MAX, None),
+            Err(Warm::NotCopied { .. })
+        ));
+        assert!(!path.join("src-tauri/target").exists());
+        // No cargo workspace at all.
+        let plain = parent.path().join("plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        assert!(!has_rust(&plain));
+        assert_eq!(begin_with(&proj, &dir, &plain, 0, None), Err(Warm::NoRust));
+    }
+
+    #[test]
+    fn warm_worktree_takes_only_a_worktree_of_the_callers_project_this_app_made() {
+        let Some((parent, proj, path)) = made_worktree("mine") else {
+            return;
+        };
+        let (_, _, found) = super::super::own_worktree(&path, None).unwrap();
+        assert!(crate::worktrees::safe::same_folder(
+            &found.to_string_lossy(),
+            &path
+        ));
+        assert!(super::super::own_worktree(&proj, Some("mine")).is_ok());
+        // Not in the folder of worktrees, not listed, or not made by this app.
+        assert!(super::super::own_worktree(&proj, Some(&proj.to_string_lossy())).is_err());
+        assert!(super::super::own_worktree(&proj, Some("nobody")).is_err());
+        let other = worktrees_of(&proj).join("by-hand");
+        run(
+            &proj,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                &other.to_string_lossy(),
+                "-b",
+                "by-hand",
+            ],
+        );
+        let refused = super::super::own_worktree(&proj, Some("by-hand")).unwrap_err();
+        assert!(refused.contains("not made by this dummyPlane"), "{refused}");
+        let elsewhere = parent.path().join("elsewhere");
+        run(
+            &proj,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                &elsewhere.to_string_lossy(),
+                "-b",
+                "elsewhere",
+            ],
+        );
+        assert!(super::super::own_worktree(&proj, Some(&elsewhere.to_string_lossy())).is_err());
+    }
+
+    /// At the app's start: a part past the hour goes; a young one, a link, a file and a folder of another name stay.
+    #[cfg(windows)]
+    #[test]
+    fn what_a_closed_app_left_in_warm_is_cleared_at_the_start_by_the_same_rule() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let Some((parent, proj)) = project() else {
+            return;
+        };
+        let warm = super::super::worktrees_folder(&proj)
+            .unwrap()
+            .join(WARM_FOLDER);
+        let aged = |folder: &Path| {
+            let dir = std::fs::OpenOptions::new()
+                .write(true)
+                .custom_flags(0x0200_0000)
+                .open(folder)
+                .unwrap();
+            dir.set_modified(SystemTime::now() - Duration::from_secs(2 * 3600))
+                .unwrap();
+        };
+        put(&warm, "old-1/target/debug/x", "x");
+        aged(&warm.join("old-1"));
+        put(&warm, "young-1/target/debug/x", "x");
+        put(&warm, "notes/mine.txt", "mine");
+        aged(&warm.join("notes"));
+        put(&warm, "file-2", "a file");
+        let outside = parent.path().join("outside");
+        put(&outside, "precious.txt", "keep");
+        aged(&outside);
+        let mut command = std::process::Command::new("cmd");
+        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+        let made = command
+            .args(["/c", "mklink", "/J"])
+            .arg(warm.join("link-3"))
+            .arg(&outside)
+            .output()
+            .unwrap();
+        assert!(made.status.success());
+        clear_left_parts(&proj);
+        assert!(!warm.join("old-1").exists());
+        assert!(warm.join("young-1/target/debug/x").is_file());
+        assert!(warm.join("notes/mine.txt").is_file());
+        assert!(warm.join("file-2").is_file());
+        assert!(outside.join("precious.txt").is_file());
+        // A project with no folder of worktrees: nothing is made.
+        let (_other_parent, other) = project().unwrap();
+        clear_left_parts(&other);
+        assert!(!super::super::worktrees_folder(&other).unwrap().exists());
+    }
+
     /// The real thing, by hand: makes the worktree `DUMMYPLANE_WARM_NAME` of the project `DUMMYPLANE_WARM_PROJECT` and
     /// waits for its `target`. `cargo test --lib real_worktree -- --ignored --nocapture`.
     #[test]
@@ -968,7 +1517,7 @@ version = "1.0.0"
         };
         let project = PathBuf::from(project);
         let begun = Instant::now();
-        let made = super::super::make(&project, "real-run", &name, None, None).unwrap();
+        let made = super::super::make(&project, "real-run", &name, None, None, true).unwrap();
         println!("answered in {:?}: {made:?}", begun.elapsed());
         for filling in &made.filling {
             let target = Path::new(&made.path).join(&filling.folder);
@@ -1067,3 +1616,7 @@ version = "1.0.0"
         assert!(dir.join("wt").is_dir());
     }
 }
+
+#[cfg(all(test, windows))]
+#[path = "warm_review4.rs"]
+mod review4;

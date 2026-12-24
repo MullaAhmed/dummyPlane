@@ -68,9 +68,17 @@ describe("WaitingNotice", () => {
 
   it("appears when an agent starts waiting and disappears when it stops", async () => {
     await wait("batman");
-    expect(rows()).toEqual(["Batman has a question"]);
+    expect(rows()).toEqual(["Batman is waiting for you"]);
     await act(async () => agentActivityStore.getState().apply({ nodeId: "batman", activity: "working", since: 1 }));
     expect(host.querySelector("section")).toBeNull();
+  });
+
+  it("is away under the Chat view, whose bar says who waits, and back on the canvas", async () => {
+    await wait("batman");
+    await act(async () => root.render(<WaitingNotice away />));
+    expect(host.querySelector("section")).toBeNull();
+    await act(async () => root.render(<WaitingNotice />));
+    expect(rows()).toEqual(["Batman is waiting for you"]);
   });
 
   it("disappears when the agent's process ends", async () => {
@@ -95,7 +103,7 @@ describe("WaitingNotice", () => {
 
   it("names the workspace of an agent that is not on screen", async () => {
     await wait("cyborg");
-    expect(rows()).toEqual(["Cyborg has a questionBackend"]);
+    expect(rows()).toEqual(["Cyborg is waiting for youBackend"]);
   });
 
   describe("the preview of the question", () => {
@@ -103,7 +111,7 @@ describe("WaitingNotice", () => {
 
     it("shows what the agent says it waits for, on two lines at most, never in a native title", async () => {
       await ask("Claude needs your permission to use Bash");
-      expect(rows()).toEqual(["Batman has a questionClaude needs your permission to use Bash"]);
+      expect(rows()).toEqual(["Batman is waiting for youClaude needs your permission to use Bash"]);
       const preview = host.querySelector("[data-waiting-notice] .line-clamp-2");
       expect(preview?.textContent).toBe("Claude needs your permission to use Bash");
       expect(host.querySelector("[title]")).toBeNull();
@@ -111,16 +119,16 @@ describe("WaitingNotice", () => {
 
     it("falls back to no preview", async () => {
       await ask(undefined);
-      expect(rows()).toEqual(["Batman has a question"]);
+      expect(rows()).toEqual(["Batman is waiting for you"]);
       expect(host.querySelector("[data-waiting-notice] .line-clamp-2")).toBeNull();
     });
 
     it("follows the agent: a new question replaces it, the end of the wait removes it", async () => {
       await ask("First?");
       await ask("Second?");
-      expect(rows()).toEqual(["Batman has a questionSecond?"]);
+      expect(rows()).toEqual(["Batman is waiting for youSecond?"]);
       await ask(undefined);
-      expect(rows()).toEqual(["Batman has a question"]);
+      expect(rows()).toEqual(["Batman is waiting for you"]);
     });
 
     it("shows a message as plain text, never as markup", async () => {
@@ -146,7 +154,7 @@ describe("WaitingNotice", () => {
     await wait("robin", 3);
     await wait("batman", 1);
     await wait("starfire", 2);
-    expect(rows()).toEqual(["Batman has a question", "Starfire has a question", "Robin has a question"]);
+    expect(rows()).toEqual(["Batman is waiting for you", "Starfire is waiting for you", "Robin is waiting for you"]);
   });
 
   it("counts the others past three, and its line goes to the first of them", async () => {
@@ -163,7 +171,7 @@ describe("WaitingNotice", () => {
 
   it("speaks English", async () => {
     await wait("batman", 1);
-    expect(rows()).toEqual(["Batman has a question"]);
+    expect(rows()).toEqual(["Batman is waiting for you"]);
     expect(host.querySelector("section")?.getAttribute("aria-label")).toBe("Agents waiting for your answer");
     for (const [id, since] of [["starfire", 2], ["robin", 3], ["shazam", 4]] as const) await wait(id, since);
     expect(last(rows())).toBe("+ 1 more");
@@ -225,7 +233,7 @@ describe("a Fleet's decision, which its panel asks", () => {
     await wait("batman", 1);
     await wait("starfire", 2);
     await wait("robin", 3);
-    expect(rows()).toEqual(["Batman has a question", "Starfire has a question", "Robin has a question"]);
+    expect(rows()).toEqual(["Batman is waiting for you", "Starfire is waiting for you", "Robin is waiting for you"]);
   });
 
   it("is listed while another workspace is on screen", async () => {
@@ -238,7 +246,7 @@ describe("a Fleet's decision, which its panel asks", () => {
   it("keeps a Fleet's own question listed: it is asked in its terminal, not in the panel", async () => {
     await place("inSight");
     await wait("chef");
-    expect(rows()).toEqual(["Fleet has a question"]);
+    expect(rows()).toEqual(["Fleet is waiting for you"]);
   });
 });
 
@@ -258,23 +266,24 @@ it("stands above the command band even when the bar has grown, below 1,340 px", 
   );
 });
 
-it("is inert while a work window covers its corner, below about 1,320 px, and live again when it closes", async () => {
+it("leaves its words to the bell while a work window covers its corner, below about 1,320 px, and is back when it closes", async () => {
   const width = window.innerWidth;
   await wait("batman");
-  const notice = () => host.querySelector<HTMLElement>("[data-waiting-notice]")!;
+  const notice = () => host.querySelector<HTMLElement>("[data-waiting-notice]");
   await act(async () => {
     Object.assign(window, { innerWidth: 1440 });
     window.dispatchEvent(new Event("resize"));
     reviewStore.setState({ nodeId: "batman" });
   });
   // At 1440 the window ends right of the notice's column: nothing covers it.
-  expect(notice().inert).toBe(false);
+  expect(notice()).not.toBeNull();
   await act(async () => {
     Object.assign(window, { innerWidth: 960 });
     window.dispatchEvent(new Event("resize"));
   });
-  expect(notice().inert).toBe(true);
+  expect(notice()).toBeNull();
+  expect(host.querySelector("[aria-live] .sr-only")?.textContent).toBe("Batman is waiting for you");
   await act(async () => reviewStore.setState({ nodeId: null }));
-  expect(notice().inert).toBe(false);
+  expect(notice()).not.toBeNull();
   Object.assign(window, { innerWidth: width });
 });

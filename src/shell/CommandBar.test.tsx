@@ -6,6 +6,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { activeTerminalStore, setActiveTerminal } from "@/canvas/activeTerminal";
 import { canvasStore, EMPTY_VIEW } from "@/canvas/canvasStore";
 import type { SceneFrame } from "@/canvas/groups";
+import { agentsStore } from "@/agents/agentsStore";
 import { sendCommand } from "@/agents/broadcast";
 import { HINT_KEY, historyStore } from "@/agents/history";
 import { accessibleDescription, getByRole } from "@/lib/a11y";
@@ -13,7 +14,10 @@ import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { readSource } from "@/theme/cssBlocks";
 import { CommandBar } from "./CommandBar";
+import { barStore } from "./commandBarFocus";
 
+const newAgentWith = vi.hoisted(() => vi.fn(async (_text: string) => true));
+vi.mock("@/agents/newAgentWith", () => ({ newAgentWith }));
 vi.mock("@/agents/broadcast", () => ({ sendCommand: vi.fn(() => Promise.resolve()) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -38,6 +42,8 @@ beforeEach(async () => {
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root.render(<CommandBar />));
+  // Called for: when it is there by itself is `./commandBarShown.test.tsx`.
+  await act(async () => barStore.setState({ called: true }));
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -365,6 +371,7 @@ describe("the tip: Try @all run the tests", () => {
     historyStore.setState({ projectId: "p1", entries: history, loaded: true });
     root = createRoot(host);
     await act(async () => root.render(<CommandBar />));
+    await act(async () => barStore.setState({ called: true }));
   }
 
   it("is the empty field's placeholder with two agents, and the field keeps its name", async () => {
@@ -434,5 +441,35 @@ describe("the tip: Try @all run the tests", () => {
     await remount(null);
     await act(async () => historyStore.setState({ loaded: false }));
     expect(field().placeholder).toBe("Message agents");
+  });
+});
+
+describe("on a canvas with no agent", () => {
+  beforeEach(async () => {
+    newAgentWith.mockClear();
+    await act(async () => {
+      agentsStore.setState({ agents: [{ id: "claude", available: true }] as never, loaded: true });
+      nodesStore.setState({ nodes: {} });
+      canvasStore.setState({ nodeIds: [] });
+    });
+  });
+
+  it("starts an agent on the line, and empties the field", async () => {
+    expect(field().placeholder).toBe("Type a task to start an agent");
+    await type("Fix the sign-in loop");
+    await act(async () => sendButton().click());
+    await vi.waitFor(() => expect(newAgentWith).toHaveBeenCalledWith("Fix the sign-in loop"));
+    expect(field().value).toBe("");
+    expect(sendCommand).not.toHaveBeenCalled();
+  });
+
+  it("gives the line back when no agent started, and starts none on a command", async () => {
+    newAgentWith.mockResolvedValueOnce(false);
+    await type("Fix the sign-in loop");
+    await act(async () => sendButton().click());
+    await vi.waitFor(() => expect(newAgentWith).toHaveBeenCalled());
+    await vi.waitFor(() => expect(field().value).toBe("Fix the sign-in loop"));
+    await type("/compact");
+    expect(sendButton().disabled).toBe(true);
   });
 });

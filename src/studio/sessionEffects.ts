@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { repeatWhileSeen } from "@/lib/windowSeen";
 import type { FileSession } from "./fileSession";
 
 /** Agents write by every means there is: the disk is compared this often. */
@@ -8,12 +9,11 @@ const POLL_MS = 2000;
 export function useDiskWatch(session: FileSession | null) {
   useEffect(() => {
     if (!session) return;
-    const poll = () => void session.getState().poll();
-    poll();
-    const timer = setInterval(poll, POLL_MS);
+    const poll = () => session.getState().poll();
+    const stop = repeatWhileSeen(poll, POLL_MS);
     window.addEventListener("focus", poll);
     return () => {
-      clearInterval(timer);
+      stop();
       window.removeEventListener("focus", poll);
     };
   }, [session]);

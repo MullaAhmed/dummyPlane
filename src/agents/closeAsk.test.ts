@@ -53,6 +53,21 @@ it("asks about a chat the engine cannot be reached for, and not about one that i
   expect(closingNeedsAsk("chat")).toBe(false);
 });
 
+it("closes a chat nobody used at once, and asks once anything was written, sent or launched in it", () => {
+  const chat = (engine: object) => nodesStore.setState({ nodes: { chat: terminal({ agent: "claude", engine: { threadId: "t1", model: "claude-sonnet-5-6", ...engine } }) } });
+  chat({});
+  chatStore.getState().setLink("chat", { state: "ready" });
+  expect(closingNeedsAsk("chat")).toBe(false);
+  chatStore.getState().setDraft("chat", "half a thought");
+  expect(closingNeedsAsk("chat")).toBe(true);
+  chatStore.getState().setDraft("chat", "");
+  chat({ launched: true });
+  expect(closingNeedsAsk("chat")).toBe(true);
+  chat({});
+  chatStore.getState().setLink("chat", { state: "connecting" });
+  expect(closingNeedsAsk("chat")).toBe(true);
+});
+
 it("asks about an install while it prints, and no more once it is quiet", () => {
   activity("install", "working");
   expect(closingNeedsAsk("install")).toBe(true);

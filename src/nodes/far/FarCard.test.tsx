@@ -119,6 +119,8 @@ it("has no memory figure for a chat the engine runs, and none for a process that
 it("leaves a minimized terminal its own card, and a folded group nothing", async () => {
   await card({ minimized: true });
   expect(far()).toBeNull();
+  // Not marked covered either: the stylesheet would hide the card it has.
+  expect(host.querySelector("[data-covered]")).toBeNull();
   await act(async () => root.unmount());
   root = createRoot(host);
   canvasStore.setState({ frames: [{ id: "g", name: "G", x: 0, y: 0, width: 1, height: 1, group: { role: "general", pantheon: "greek", folded: true }, memberIds: ["a"] }] as never });

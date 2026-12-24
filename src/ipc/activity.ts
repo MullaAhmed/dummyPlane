@@ -12,6 +12,8 @@ export interface ActivityEvent {
   message?: string;
   /** Claude exited and the terminal is back at its shell: no agent is there until one reports again. */
   left?: boolean;
+  /** Never Rust's: a chat's last turn failed, and why (`@/engine/agentState`). */
+  failed?: string;
 }
 
 export interface ActivitySnapshot {

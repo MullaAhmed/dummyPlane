@@ -91,12 +91,12 @@ describe("goToSections", () => {
   it("puts the items in their sections, in their fixed order, empty sections left out", () => {
     const sections = goToSections(goToItems(input({ home: true, activeProjectId: null })), "");
     expect(sections.map((s) => s.label)).toEqual(["Projects"]);
-    expect(goToSections(goToItems(input()), "").map((s) => s.label)).toEqual(["Terminals", "Groups", "Fleets", "Workspaces", "Projects"]);
+    expect(goToSections(goToItems(input()), "").map((s) => s.label)).toEqual(["Agents", "Groups", "Fleets", "Workspaces", "Projects"]);
   });
 
   it("ranks each section by the search", () => {
     const sections = goToSections(goToItems(input()), "batman cl");
-    expect(sections.map((s) => [s.label, s.items.map((i) => i.label)])).toEqual([["Terminals", ["Batman"]]]);
+    expect(sections.map((s) => [s.label, s.items.map((i) => i.label)])).toEqual([["Agents", ["Batman"]]]);
   });
 
   it("finds a fleet by the word fleet, and by fleet, its former name", () => {
@@ -107,6 +107,6 @@ describe("goToSections", () => {
 
   it("puts the section of the best match first while searching", () => {
     // Cyborg and Cyclops are found by their group's name, the group by its own.
-    expect(goToSections(goToItems(input()), "servers").map((s) => s.label)).toEqual(["Terminals", "Groups"]);
+    expect(goToSections(goToItems(input()), "servers").map((s) => s.label)).toEqual(["Agents", "Groups"]);
   });
 });

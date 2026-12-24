@@ -18,6 +18,7 @@ Ours lives beside it: settings, build overrides, slots, and 15 patches at most.
 | `gate.json` | The class of each of them for the proxy: `pass`, `gate` or `refuse` | by hand, on every update |
 | `vite.config.ts` | Our build config laid over T3's own (`apps/web/vite.config.ts`, untouched): overrides, licences, cloud off, output | ours |
 | `build.mjs` | Sync if needed, install with T3's pnpm and lockfile, build into `src-tauri/chat-client/` (untracked) | ours |
+| `stamp.mjs` | Whether the built client is made of the sources as they are; `src-tauri/build.rs` asks it | ours |
 | `../src-tauri/tauri.chat-client.conf.json` | Ships `chat-client/` as a resource; merged by the release build only (`tauri build --config`), so `tauri dev` and `cargo test` need no bundle | ours |
 
 ## Commands
@@ -138,12 +139,15 @@ branch exists only caches change (`t3/.cache`); a failure there leaves everythin
 `CHAT_VIEW` is `"client"`: this client is the Chat view. dummyPlane's own (`"own"`) stays as the fallback, shown by itself
 when no client was built (`chat_client_available`), with a line in the log. Every `tauri build` builds the client first
 (`beforeBuildCommand`) and fails without it, but in CI, where the app ships on the fallback; `tauri dev` does not: run
-`node t3/build.mjs` once. Built and proven live
+`node t3/build.mjs` once. An override of `beforeBuildCommand` skips that build, so `src-tauri/build.rs` checks too, whatever
+started the `tauri build`: no client (but in CI), or a release that would not ship it (no `tauri.chat-client.conf.json`),
+stops with what to run. So does a client older than its sources: the build stamps it with the hash of each file of
+ours that went into it (`chat-client/dp-stamp.json`, `stamp.mjs`). Built and proven live
 (scratch engine, stand-in model): the client framed through the proxy, signed in with the proxy's scoped session; a
 launch from its composer gated onto a `dp-*` kit with a Claude model; refusals shown in its own error banner; dummyPlane's
 name, mark and icons (brand scan green); the bridge both ways (a card's thread opened, the thread on screen followed, the
-app's colours laid over, Show on canvas); a slot in each thread with the agent's name, state, steps, board card and
-report, memory and what it waits on; a rename in its sidebar renames the card; a card's canvas group is its thread's
+app's colours laid over, Show on canvas); a slot in a thread that waits on the person or is
+read only, saying so; a rename in its sidebar renames the card; a card's canvas group is its thread's
 group (`src/chat/chatGroups.ts`, ids `dp-<frame>`); a plain terminal agent's imported thread (`import:*:<session>`) is
 read only (`src/engine/terminalImports.ts`), and so is a chat in terminal view (`src/engine/chatAside.ts`): the gate
 refuses what either writes, the slot says so.
@@ -164,6 +168,14 @@ which is a thread group here: T3's own group heading folds the family, a family 
 `Sidebar.tsx` patch) unless the person dragged the group's order, and a folded group still lists its members at work or
 waiting. The older settled threads' "N more" counts only those with a card. Search still finds a closed chat, marked
 Closed where T3 names the PC (`CommandPaletteThreadItems.tsx` patch), and opening it brings its card back.
+
+What the canvas shows around an agent (its quick notes, its steps, the boards wired to it) stands in dummyPlane's own
+frame round the page, not in it: a bar over the page says who the agent is and where its work stands, and opens a panel beside it
+(`src/chat/side`, the same over the own view). Both go by the thread on the page's screen (`route` over the bridge,
+`pageThreadStore`) and read the canvas's own records, so nothing of it crosses the bridge.
+
+T3's sidebar hides by its own button and Ctrl+B; the app keeps it hidden over a start as it keeps the widths
+(`#dp-layout=`), and passes Ctrl+B on (`sidebar`) when the keyboard is in the frame round the page.
 
 Sleeping tabs: a server tab the person opened, left out of sight on a moving page for 30 s, sleeps by the app's own
 rule (`src/engine/browser/sleepRule.ts`, imported as `dp:sleep`): closed as T3 closes a tab, marked in the strip, and

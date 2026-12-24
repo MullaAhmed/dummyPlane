@@ -5,6 +5,7 @@
  * engine adds or drops must not break the view.
  */
 
+import { readAttached, type NamedFile } from "./together/attached";
 import { ownWords } from "./connection";
 import { withoutMark } from "./requests";
 import type { SentFile } from "./sentMessages";
@@ -22,8 +23,12 @@ export interface ChatMessage {
   pending?: true;
   /** It did not reach the engine, and waits here to be sent again or dropped. Still `pending` too: the engine has no such message. */
   unsent?: true;
+  /** Sent while the engine starts: it goes once the chat can talk. Still `pending` too. */
+  waits?: true;
   /** The files that went with it. */
   files?: readonly SentFile[];
+  /** Files an imported message only names, with the line that does (`./together/attached.ts`). */
+  named?: readonly NamedFile[];
   /** Sent by an agent, or by dummyPlane, as the engine keeps it (`creationSource`): not the person's (`./together/sender.ts` says whose). */
   by?: "agent";
   /**
@@ -157,6 +162,8 @@ export interface QueuedMessage {
   text: string;
   /** As `ChatMessage.by`. */
   by?: "agent";
+  /** What it goes with. */
+  files?: readonly SentFile[];
   /** The queue does not move: the run before was stopped, and waits to be resumed. */
   held: boolean;
 }
@@ -302,8 +309,12 @@ function messageOf(state: ChatState, payload: Rec): ChatMessage | null {
   const role = payload.role === "user" || payload.role === "assistant" ? payload.role : undefined;
   if (!id || !role) return null;
   const place = state.places[id];
-  const files = filesOf(payload.attachments);
-  return { kind: "message", id, role, text: str(payload.text) ?? "", ...(role === "user" && sentByAgent(payload) ? { by: "agent" as const } : role === "user" && unknownOrigin(payload) ? { origin: "unknown" as const } : {}), ...(files.length > 0 ? { files } : {}), ...(role === "user" && typeof payload.createdAt === "string" ? { createdAt: payload.createdAt } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
+  const unknown = role === "user" && !sentByAgent(payload) && unknownOrigin(payload);
+  const told = str(payload.text) ?? "";
+  // A saved session keeps a file as a line of text: read back as the file, and only there.
+  const read = unknown ? readAttached(told) : { text: told };
+  const files = [...filesOf(payload.attachments), ...(read.files ?? [])];
+  return { kind: "message", id, role, text: read.text, ...(read.named ? { named: read.named } : {}), ...(role === "user" && sentByAgent(payload) ? { by: "agent" as const } : unknown ? { origin: "unknown" as const } : {}), ...(files.length > 0 ? { files } : {}), ...(role === "user" && typeof payload.createdAt === "string" ? { createdAt: payload.createdAt } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
 }
 
 function withMessage(state: ChatState, payload: Rec): ChatState {
@@ -377,6 +388,9 @@ function lineOf(state: ChatState, item: Rec): ChatEntry | null {
     const text = ownWords(str(item.title) ?? str(item.message) ?? "");
     return text ? { kind: "notice", id, type, text, status, run, at: 0 } : null;
   }
+  // Why a turn failed, in the engine's words: a line of its own where it happened, never a step folded among the agent's.
+  const failure = type === "error" ? str(rec(item.failure)?.message) : undefined;
+  if (failure) return { kind: "notice", id, type, text: ownWords(failure), status, run, at: 0 };
   const title = str(item.title) ?? null;
   const toolName = str(item.toolName);
   const fileName = str(item.fileName);
@@ -603,9 +617,14 @@ export function withSendFailed(state: ChatState, id: string): ChatState {
   return { ...state, entries: state.entries.filter((entry) => entry.id !== id) };
 }
 
+/** A message sent while the engine starts (`withSent`) waits for it. */
+export function withWaiting(state: ChatState, id: string): ChatState {
+  return { ...state, entries: state.entries.map((entry) => (entry.id === id && entry.kind === "message" ? { ...entry, waits: true as const } : entry)) };
+}
+
 /** A send that did not reach the engine, whose message stays in view: something else is being written in the field. */
 export function withUnsent(state: ChatState, id: string): ChatState {
-  return { ...state, entries: state.entries.map((entry) => (entry.id === id && entry.kind === "message" ? { ...entry, unsent: true as const } : entry)) };
+  return { ...state, entries: state.entries.map((entry) => (entry.id === id && entry.kind === "message" ? { ...entry, waits: undefined, unsent: true as const } : entry)) };
 }
 
 /** The engine holds this message: it echoed it, or a snapshot has it. */
@@ -643,7 +662,7 @@ const queuedRuns = (state: ChatState) =>
 export function queuedMessages(state: ChatState): QueuedMessage[] {
   return queuedRuns(state).flatMap((run) => {
     const message = state.unbegun.find((one) => one.run === run.ordinal);
-    return message ? [{ runId: run.id, messageId: message.id, text: message.text, ...(message.by ? { by: message.by } : {}), held: run.held === true }] : [];
+    return message ? [{ runId: run.id, messageId: message.id, text: message.text, ...(message.by ? { by: message.by } : {}), ...(message.files ? { files: message.files } : {}), held: run.held === true }] : [];
   });
 }
 

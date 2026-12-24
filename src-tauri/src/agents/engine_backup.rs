@@ -265,12 +265,21 @@ fn read_through(folder: &Path) -> Result<(), String> {
     }
 }
 
-/// The engine started on what was `taken`: it becomes the newest copy when it reads through. Why there is none, when
-/// there is none.
-pub fn keep(copies: &Path, taken: Taken) -> Option<Missed> {
-    // A start that worked: whatever was tried before it is over.
+/// Whether the chats' database is there, as one.
+pub fn has_database(home: &Path) -> bool {
+    is_database(&database(home)) == Some(true)
+}
+
+/// Notes that an engine started on this home: whatever was tried before it is over.
+pub fn started(copies: &Path) {
     let _ = fs::remove_file(copies.join(TRIED));
     let _ = fs::create_dir_all(copies).and_then(|()| fs::write(copies.join(STARTED), ""));
+}
+
+/// The engine started on what was `taken`: it becomes the newest copy when it reads through. Why there is none, when
+/// there is none. It reads the whole copy (0.3 s for 200 MB, seconds on a busy PC): nobody may wait for it to use the engine.
+pub fn keep(copies: &Path, taken: Taken) -> Option<Missed> {
+    started(copies);
     let Some(pending) = taken.pending else {
         return taken.missed;
     };

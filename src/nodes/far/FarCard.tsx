@@ -3,7 +3,7 @@ import { Network, Scale, TriangleAlert } from "lucide-react";
 import { useStore } from "zustand";
 import { AGENTS, INDIGO } from "@/agents/catalog";
 import { AgentMark } from "@/agents/marks/AgentMark";
-import { spawnedTask } from "@/agents/taskSummary";
+import { workLine } from "@/agents/workLine";
 import { useCanvas } from "@/canvas/canvasStore";
 import { useCanvasWheel } from "@/canvas/canvasWheel";
 import { Figures } from "@/components/Figures";
@@ -14,7 +14,7 @@ import { useNow } from "@/lib/useNow";
 import { memberOf } from "@/mission/store";
 import { useShownRam } from "@/store/agentRam";
 import { useActivity, type AgentActivity } from "@/store/agentActivity";
-import { useNodes } from "@/store/nodes";
+import { useNodes, type NodeRecord } from "@/store/nodes";
 import { useTerminalStatus, type TerminalStatus } from "@/store/terminalStatus";
 import { isAsleep, readFleetPayload, type TerminalPayload } from "@/nodes/types";
 import { shellMessages } from "@/shell/messages";
@@ -46,7 +46,11 @@ function matter(read: Read, mission: string | undefined, t: { asks: string; deci
   const { payload, status, activity, tone } = read;
   if (activity?.deciding) return { box: "quiet", text: activity.message || t.asks };
   if (status.state === "running" && activity?.activity === "waiting") return { box: "wait", text: (activity.decision ? t.decision[activity.decision] : activity.message) || t.asks };
-  if (tone === "failed") return { box: "danger", text: (status.state === "error" ? status.message : payload?.lastReport?.summary) || read.label };
+  if (tone === "failed") {
+    const why = status.state === "error" ? status.message : (activity?.failed ?? payload?.lastReport?.summary);
+    // No reason known: its word at the foot says Failed already.
+    return why ? { box: "danger", text: why } : { box: null, text: "" };
+  }
   // A blocked report: it asks for the person in its own words.
   if (tone === "waiting") return { box: "wait", text: payload?.lastReport?.summary || t.asks };
   const line = payload ? cardLine(payload, mission) : "";
@@ -169,7 +173,7 @@ function TerminalCard({ nodeId, payload }: { nodeId: string; payload: TerminalPa
   const mission = useNodes(() => memberOf(nodeId, { evenClosed: true })?.member.task);
   const shell = payload.agent === "shell";
   const pill = pillOf(status, pillActivity(status, activity, shell), AGENTS[payload.agent].tint === INDIGO, payload.lastReport?.status, isAsleep(payload));
-  const task = spawnedTask(payload)?.line ?? (payload.title !== payload.name ? payload.title.trim() : "");
+  const task = workLine(payload);
   const read: Read = { name: payload.name || AGENTS[payload.agent].label, payload, status, activity, label: pill.label, tone: pill.tone, fleet: false, task };
   return <Card nodeId={nodeId} read={read} mission={mission} />;
 }
@@ -185,6 +189,9 @@ function FleetCard({ nodeId }: { nodeId: string }) {
   const read: Read = { name: fleet.name, payload: fleet.session, status, activity, label: pill.label, tone: pill.tone, fleet: true, task: fleet.mission?.task?.split(/\r?\n/)[0] ?? "" };
   return <Card nodeId={nodeId} read={read} mission={undefined} />;
 }
+
+/** Whether a node has a card from afar: a Fleet, or a terminal that is not minimized. NodeHost hides what the card covers, so it must know. */
+export const hasFarCard = (record: NodeRecord | undefined) => record?.kind === "fleet" || (record?.kind === "terminal" && !record.payload.minimized);
 
 /** The card of `nodeId`, a terminal that shows its body (a minimized one keeps its own card) or a Fleet. */
 export function FarCard({ nodeId }: { nodeId: string }) {

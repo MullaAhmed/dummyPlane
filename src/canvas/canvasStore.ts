@@ -82,6 +82,8 @@ export function fullSizeView(
   };
 }
 
+const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+
 export function sameView(a: CanvasView, b: CanvasView): boolean {
   return (
     a.scrollX === b.scrollX &&
@@ -94,8 +96,7 @@ export function sameView(a: CanvasView, b: CanvasView): boolean {
     a.tool === b.tool &&
     a.editingFrame === b.editingFrame &&
     a.mode === b.mode &&
-    a.selectedIds.length === b.selectedIds.length &&
-    a.selectedIds.every((id, i) => id === b.selectedIds[i])
+    sameIds(a.selectedIds, b.selectedIds)
   );
 }
 
@@ -145,7 +146,9 @@ export const canvasStore = createStore<CanvasState>()((set, get) => ({
   view: EMPTY_VIEW,
   setApi: (api) => set({ api }),
   setView: (view) => {
-    if (!sameView(get().view, view)) set({ view });
+    const { view: before } = get();
+    // The same selection stays the same array: on each frame of a pan, what reads the selection alone was drawn again.
+    if (!sameView(before, view)) set({ view: sameIds(before.selectedIds, view.selectedIds) ? { ...view, selectedIds: before.selectedIds } : view });
   },
   frames: [],
   setFrames: (frames) => {

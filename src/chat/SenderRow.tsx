@@ -64,7 +64,7 @@ export function NoticeRow({ text, short }: { text: string; short?: string }) {
   const more = short !== undefined || line !== text.trim();
   return (
     <div data-chat-sender="app" className="flex min-w-0 flex-col gap-1">
-      <div className="flex min-w-0 items-center gap-2 text-xs leading-4 text-dp-text-3">
+      <div className="flex min-w-0 items-center gap-2 text-xs leading-4 text-dp-text-2">
         <span aria-hidden className="h-px min-w-3 flex-1 bg-dp-line" />
         <button
           type="button"
@@ -73,7 +73,7 @@ export function NoticeRow({ text, short }: { text: string; short?: string }) {
           aria-controls={more ? id : undefined}
           title={more && !open ? t.more : undefined}
           onClick={() => setOpen(!open)}
-          className="flex max-w-[85%] min-w-0 items-center gap-1.5 rounded-sm outline-none enabled:hover:text-dp-text-2 focus-visible:ring-2 focus-visible:ring-dp-accent/70 disabled:cursor-text"
+          className="flex max-w-[85%] min-w-0 items-center gap-1.5 rounded-sm outline-none enabled:hover:text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent/70 disabled:cursor-text"
         >
           <Info aria-hidden className="size-3 shrink-0" />
           {/* A line written for the person names dummyPlane itself ("dummyPlane stopped this turn"). */}
@@ -116,8 +116,8 @@ export function SenderRow({ sender, at }: { sender: Sender; at?: string }) {
               {name}
             </span>
           )}
-          <span className={cn("shrink-0", failed ? "text-dp-danger" : "text-dp-text-3")}>{words(sender)}</span>
-          {timeOf(at) && <span className="shrink-0 text-dp-text-3 tabular-nums">· {timeOf(at)}</span>}
+          <span className={cn("shrink-0", failed ? "text-dp-danger" : "text-dp-text-2")}>{words(sender)}</span>
+          {timeOf(at) && <span className="shrink-0 text-dp-text-2 tabular-nums">· {timeOf(at)}</span>}
         </header>
         <div className={cn("mt-1 w-fit max-w-full rounded-2xl rounded-tl-md border bg-dp-surface text-(length:--text-ui) leading-5 text-dp-text", claimed ? "border-dashed border-dp-line-strong" : "border-dp-line", open && "w-full")}>
           {!long ? (
@@ -132,7 +132,7 @@ export function SenderRow({ sender, at }: { sender: Sender; at?: string }) {
                 className="flex w-full min-w-0 items-center gap-2 rounded-2xl px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70"
               >
                 <span className="min-w-0 flex-1 truncate">{firstLine(sender.text)}</span>
-                <span className="shrink-0 text-xs text-dp-text-3">{open ? t.fold : t.open}</span>
+                <span className="shrink-0 text-xs text-dp-text-2">{open ? t.fold : t.open}</span>
                 <ChevronDown aria-hidden className={cn("size-3.5 shrink-0 text-dp-text-3 transition-transform", open && "rotate-180")} />
               </button>
               {open && (

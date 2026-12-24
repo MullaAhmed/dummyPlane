@@ -23,7 +23,7 @@ function subscribeAll(listener: () => void): () => void {
  * here, only its card. An old Claude terminal can go on as a chat, the same conversation ("Open as a chat",
  * `continueAsChat`), greyed with why when it cannot now; another CLI's has only the way to its card.
  */
-export function TerminalAgentView({ nodeId, payload, menu }: { nodeId: string; payload: TerminalPayload; menu: ReactNode }) {
+export function TerminalAgentView({ nodeId, payload, menu, bar }: { nodeId: string; payload: TerminalPayload; menu: ReactNode; bar?: ReactNode }) {
   const t = useMessages(chatMessages).terminalAgent;
   const [going, setGoing] = useState(false);
   const meta = AGENTS[payload.agent];
@@ -42,11 +42,12 @@ export function TerminalAgentView({ nodeId, payload, menu }: { nodeId: string; p
   };
   return (
     <section data-chat-view="" data-terminal-agent="" aria-label={name} className="dp-glass-strong flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl">
-      <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-dp-line pr-2 pl-4">
+      <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-dp-line pr-2 pl-4 has-[>[data-list-toggle]]:pl-2">
+        {menu}
         <meta.Icon aria-hidden className="size-4 shrink-0" />
         <h2 className="min-w-0 truncate text-sm font-medium text-dp-text">{name}</h2>
-        <span className="ml-auto flex shrink-0 items-center gap-1">{menu}</span>
       </header>
+      {bar}
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 pb-12 text-center">
         <SquareTerminal aria-hidden className="size-5 text-dp-text-2" />
         <p role="status" className="text-(length:--text-ui) text-dp-text">

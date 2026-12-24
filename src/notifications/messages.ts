@@ -6,6 +6,8 @@ export const notificationsMessages = defineMessages({
   /** The bell's name; with unread ones it says its number first, as the pip shows it (WCAG 2.5.3 label in name). */
   bell: "Notifications",
   bellUnread: (count: number) => `Notifications, ${count} unread`,
+  /** Where the bell says who waits (`@/agents/waitVoice`): its pip counts them. */
+  bellWaiting: (count: number) => (count === 1 ? "Notifications, 1 agent is waiting for you" : `Notifications, ${count} agents are waiting for you`),
   close: "Close notifications",
   /** The list's sections, by what the person must do; "changes" heads the view of the changes agents made. */
   section: { needs: "Needs you", decider: "With the Decider", finished: "Finished", earlier: "Earlier", changes: "Changes" },

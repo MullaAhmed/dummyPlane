@@ -8,7 +8,14 @@ import type { LaunchOptions } from "@/agents/launchAgent";
  * spawn_agent, go too if the user leaves "Also close" ticked; `release`, the
  * nodes taken out of a group that goes with them, stay, in no group.
  */
-export type ClosingAgents = { agents: string[]; remove: string[]; children?: string[]; release?: string[] };
+export type ClosingAgents = {
+  agents: string[];
+  remove: string[];
+  children?: string[];
+  release?: string[];
+  /** Asked by "Close N finished" (`@/agents/closeFinished`): `kept`, those it leaves open because work they started still runs, or may; `close`, its yes. */
+  finished?: { kept: string[]; close: () => void };
+};
 
 /** An agent, or a fleet, chosen in the menu and waiting for a click on the canvas. A fleet of a type carries its id; none is Generic. */
 export type Placement = { agent: AgentId; options: LaunchOptions } | { fleet: true; fleetTypeId?: string };

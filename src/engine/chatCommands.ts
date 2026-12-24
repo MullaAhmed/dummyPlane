@@ -1,6 +1,6 @@
 import type { EngineChat } from "@/nodes/types";
 import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
-import { command, ready, turnReady } from "./chatSession";
+import { command, pickedEarly, ready, turnReady } from "./chatSession";
 import { chatOf } from "./chatStore";
 import { openStep } from "./chatView";
 import { modelSelection } from "./engine";
@@ -60,7 +60,11 @@ async function chooseSelection(nodeId: string, engine: EngineChat, change: Parti
   const choose = (next: EngineChat) => updateSession(nodeId, { engine: next });
   choose(chosen);
   // Not launched yet: its first message launches it with the node's model.
-  if (!chatOf(nodeId).launched) return true;
+  if (!chatOf(nodeId).launched) {
+    // Launched, and not read yet: its thread is told once the chat can talk.
+    if (engine.launched) pickedEarly.add(nodeId);
+    return true;
+  }
   // On the instance it is on: another would move it off its kit.
   const held = (chatOf(nodeId).records.thread?.modelSelection as { instanceId?: unknown } | undefined)?.instanceId;
   const instance = typeof held === "string" ? held : engine.instance;

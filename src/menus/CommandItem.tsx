@@ -9,7 +9,7 @@ import { useNodes } from "@/store/nodes";
  * A row of a ⋯ menu drawn from a command of the registry, so the menu, the palette and the ring say one thing: its
  * glyph (the one the ring shows), its full name, its registered key at the right, in danger ink when it ends
  * something. A command that cannot run in this context is not drawn; one that could run but not now is greyed by its
- * ink, its reason written beside it (a hint would be out of the keyboard's reach: a greyed row takes no focus).
+ * ink, its reason written under it (a hint would be out of the keyboard's reach: a greyed row takes no focus).
  * Choosing it runs the command, a failure said as the palette says it.
  *
  * `run` is the menu's own way of running it (a Duplicate offered only where there is somewhere to duplicate into),
@@ -33,12 +33,15 @@ export function CommandItem({ id, ctx, run, before }: { id: string; ctx: Command
   const body = (
     <>
       {Icon && <Icon />}
-      <span className="min-w-0 flex-1 truncate">{labelOf(command, ctx)}</span>
-      {reason !== null && (
-        <span data-reason className="ml-auto shrink-0 text-xs text-dp-text-3">
-          {reason}
-        </span>
-      )}
+      {/* The reason goes under the name: beside it, a long one left "T…" of the name. */}
+      <span className="grid min-w-0 flex-1">
+        <span className="truncate">{labelOf(command, ctx)}</span>
+        {reason !== null && (
+          <span data-reason className="text-xs whitespace-normal text-dp-text-3">
+            {reason}
+          </span>
+        )}
+      </span>
       {command.shortcut && <DropdownMenuShortcut>{command.shortcut}</DropdownMenuShortcut>}
     </>
   );

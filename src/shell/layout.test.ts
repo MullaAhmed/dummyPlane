@@ -182,11 +182,10 @@ describe("the layer zones", () => {
 });
 
 describe("what the lane gives the corner and the overlays", () => {
-  it("makes the loops pill and the waiting notice inert while a work window covers them", () => {
-    for (const file of ["loops/LoopsIndicator.tsx", "shell/WaitingNotice.tsx"]) {
-      expect(readSource(file), file).toContain("useCornerCovered()");
-      expect(readSource(file), file).toContain("inert={covered}");
-    }
+  it("makes the loops pill inert while a work window covers it, and gives the waiting notice's words to the bell", () => {
+    expect(readSource("loops/LoopsIndicator.tsx")).toContain("useCornerCovered()");
+    expect(readSource("loops/LoopsIndicator.tsx")).toContain("inert={covered}");
+    expect(readSource("shell/useWaitVoice.ts")).toContain("useCornerCovered()");
   });
 
   it("marks the work windows and a Fleet's mission panel, which the toasts keep off", () => {

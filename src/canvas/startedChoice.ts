@@ -1,6 +1,7 @@
 import { createStore, useStore, type StoreApi } from "zustand";
 import type { ExtensionChoice } from "@/ipc/claudeExtensions";
 import type { SubagentExtras } from "@/ipc/subagentExtras";
+import { nodesStore, sessionOf } from "@/store/nodes";
 import { isRunning, terminalStatusStore } from "@/store/terminalStatus";
 
 /**
@@ -48,6 +49,17 @@ export function forgetStartedChoice(nodeId: string) {
     const started = notes.getState();
     if (nodeId in started) notes.setState(Object.fromEntries(Object.entries(started).filter(([id]) => id !== nodeId)), true);
   }
+}
+
+/**
+ * A chat's agent runs with `choice` and `extras` now, taken with no restart (`@/engine/together/rechoose`): its note goes,
+ * or, where the panel changed them again meanwhile, says what it runs with.
+ */
+export function nowRunsWith(nodeId: string, choice: ExtensionChoice | undefined, extras: SubagentExtras | undefined) {
+  if (nodeId in startedStore.getState()) startedStore.setState({ [nodeId]: choice ?? null });
+  if (nodeId in startedExtrasStore.getState()) startedExtrasStore.setState({ [nodeId]: extras ?? null });
+  const session = sessionOf(nodesStore.getState().nodes[nodeId]);
+  if (!startedChoiceDiffers(nodeId, session?.extensions, session?.extras)) forgetStartedChoice(nodeId);
 }
 
 /** The same choice, whatever the order of its names. */

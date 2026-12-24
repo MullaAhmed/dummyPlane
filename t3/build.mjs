@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeStamp } from "./stamp.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -101,13 +102,18 @@ run(pnpm, ["install", "--frozen-lockfile", "--prefer-offline", "--filter", "@t3t
 
 const config = path.join(web, "dummyplane.vite.config.ts");
 fs.copyFileSync(path.join(here, "vite.config.ts"), config);
-const env = { ...process.env, DP_ROOT: root, DP_CHAT_OUT: out };
+const ours = path.join(here, ".cache", "our-files.json");
+fs.rmSync(ours, { force: true });
+const env = { ...process.env, DP_ROOT: root, DP_CHAT_OUT: out, DP_OURS: ours };
 if (args.includes("--plain")) env.DP_NO_OVERRIDES = "1";
 const vp = path.join(vendor, "node_modules", ".bin", win ? "vp.cmd" : "vp");
 run(vp, ["build", "--config", "dummyplane.vite.config.ts"], { cwd: web, env, shell: win });
 
 // T3's brand never ships (TRADEMARK.md): the build fails on a trace of it.
 if (!args.includes("--plain")) run(process.execPath, [path.join(here, "brand-check.mjs"), out]);
+
+// What it was made of, so that an app is never built with an older one (src-tauri/build.rs).
+if (!args.includes("--plain")) writeStamp(out, JSON.parse(fs.readFileSync(ours, "utf8")));
 
 const size = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? size(path.join(dir, e.name)) : fs.statSync(path.join(dir, e.name)).size), 0);
 fs.rmSync(path.join(out, "NO-CLIENT.txt"), { force: true });

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Command } from "cmdk";
-import { FileText } from "lucide-react";
+import { FileText, History } from "lucide-react";
 import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { recentPress } from "@/lib/nearPress";
@@ -23,6 +23,7 @@ import { useFleetTypeChoices } from "@/fleetTypes/choice";
 import { loopCommands } from "@/loops/commands";
 import { presetCommands } from "@/presets/commands";
 import { presetsStore, usePresets } from "@/presets/store";
+import { requestUi } from "./uiRequests";
 import { rememberFunction, useRecentFunctions } from "./recent";
 import { withFleetTypes, withLaunchOrder } from "./catalog/fleetTypes";
 import { COMMANDS } from "./registry";
@@ -48,6 +49,7 @@ export function Palette() {
 
 function PaletteBody() {
   const t = useMessages(commandsMessages).palette;
+  const go = useMessages(commandsMessages).goTo;
   // Pressed in the title bar (the search field): it opens under that button (lib/nearPress.ts), kept in the window.
   const [from] = useState(() => {
     const press = recentPress();
@@ -98,11 +100,14 @@ function PaletteBody() {
   // What a screen reader hears once the list settles: the count, No results or Loading (WCAG 4.1.3).
   // cmdk's Empty is role="presentation", so the list alone says nothing when it is empty.
   const rows = mode === "goTo" ? files.length + goToList.reduce((n, s) => n + s.items.length, 0) : functionList.reduce((n, s) => n + s.items.length, 0);
+  // Past chats stand on no canvas: a search ends on the way to them.
+  const past = mode === "goTo" && projectId !== null ? search.trim() : "";
   const status = goToBusy ? t.loading : rows === 0 ? t.empty : t.results(rows);
   const announced = useSettled(status, STATUS_SETTLE_MS);
   const [chosen, setChosen] = useState("");
   // The first line is chosen when it opens and after each keystroke.
   useEffect(() => setChosen(""), [query]);
+  if (past) keys.push(PAST_KEY);
   const value = keys.includes(chosen) ? chosen : (keys[0] ?? "");
 
   return (
@@ -158,6 +163,19 @@ function PaletteBody() {
                 </Command.Group>
               ))}
             {!filesFirst && <FileSection files={files} line={fileQuery.line} column={fileQuery.column} />}
+            {past && (
+              <Command.Item
+                value={PAST_KEY}
+                className={ITEM}
+                onSelect={() => {
+                  closePalette();
+                  requestUi({ kind: "openConversation", words: past });
+                }}
+              >
+                <History className="size-3.5 shrink-0 text-dp-text-2" />
+                <span className="truncate text-dp-text">{go.conversations(past)}</span>
+              </Command.Item>
+            )}
             {mode === "functions" &&
               context &&
               functionList.map((section) => (
@@ -201,6 +219,7 @@ function PaletteBody() {
   );
 }
 
+const PAST_KEY = "past-conversations";
 const FILE_LIMIT = 30;
 /** How long the list rests before its status is read out: not at every keystroke. */
 export const STATUS_SETTLE_MS = 400;

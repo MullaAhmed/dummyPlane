@@ -238,7 +238,7 @@ describe("error toasts in the app's voice (docs/design-system.md, Alerts)", () =
     expect(shell.waitingNotice.decision.leftovers("Atlas")).toBe(shell.waitingNotice.question("Atlas"));
     expect(shell.waitingNotice.decision.gate("Atlas")).toBe("Atlas waits at a gate");
     // The notice in the window keeps its own line, which names the agent.
-    expect(shell.waitingNotice.question("Batman")).toBe("Batman has a question");
+    expect(shell.waitingNotice.question("Batman")).toBe("Batman is waiting for you");
   });
 
   it("tells a board done with its count of cards, one card in words of one, and Show to go to it", () => {

@@ -9,7 +9,8 @@ import { ApprovalCard } from "./ApprovalCard";
 import { useBlocks, useUndrawn } from "./blocks";
 import { ChatComposer } from "./ChatComposer";
 import { ChatFeed } from "./ChatFeed";
-import { ChatLinkPane, talks } from "./ChatLinkPane";
+import { ErrorWords, FailureBox } from "./ErrorWords";
+import { ChatLinkPane, starts, talks } from "./ChatLinkPane";
 import { chatMessages } from "./messages";
 import { QuestionCard } from "./QuestionCard";
 import { RefusalCard } from "./RefusalCard";
@@ -17,6 +18,9 @@ import { QueueList } from "./QueueList";
 import { SecretCard } from "./SecretCard";
 import type { ChatActions, ChatShown } from "./shown";
 import { ChatFolder } from "./stepWords";
+
+/** The message field, drawn again when what it shows changes, not at each step the agent takes above it. */
+const Composer = memo(ChatComposer);
 
 /** The bottom of the conversation is in sight: new words keep it there, while one reading higher up is left alone. */
 const NEAR_BOTTOM_PX = 48;
@@ -46,32 +50,45 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
     (document.activeElement as HTMLElement | null)?.blur();
     actions.leave?.();
   });
+  const up = talks(shown.link);
+  const starting = starts(shown.link);
+  const pane = <ChatLinkPane link={shown.link} retry={actions.retry} close={actions.close} />;
+  // Before it can talk its field stands there all the same: what is sent meanwhile is in the conversation, and waits.
+  const said = up || shown.rows.length > 0;
   return (
     <div ref={root} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      {talks(shown.link) ? (
+      {shown.link.state !== "gone" ? (
         <>
-          <Conversation
-            name={shown.name}
-            folder={shown.folder}
-            rows={shown.rows}
-            words={shown.words}
-            phase={shown.phase}
-            errors={shown.errors}
-            outcomeOf={shown.outcomeOf}
-            stepFailed={shown.stepFailed}
-            canGoBack={shown.canGoBack}
-            turnLines={shown.turnLines}
-            mode={shown.mode}
-            actions={actions}
-            scrollRef={scrollRef}
-            roomy={roomy}
-          />
+          {said ? (
+            <Conversation
+              name={shown.name}
+              folder={shown.folder}
+              rows={shown.rows}
+              words={shown.words}
+              phase={shown.phase}
+              errors={shown.errors}
+              outcomeOf={shown.outcomeOf}
+              stepFailed={shown.stepFailed}
+              canGoBack={shown.canGoBack}
+              turnLines={shown.turnLines}
+              mode={shown.mode}
+              // A sub-agent's request leaves the chat's own agent at work.
+              waits={shown.approvals.some((one) => !one.from) || shown.questions.some((one) => !one.from) || shown.secrets.length > 0}
+              asked={shown.refusal ? undefined : shown.approvals[0]?.id}
+              actions={actions}
+              scrollRef={scrollRef}
+              roomy={roomy}
+            />
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col">{pane}</div>
+          )}
           <div className={cn("shrink-0", roomy ? "px-6 pb-4" : "px-2 pb-2")}>
             <div className={cn(COLUMN, "flex flex-col gap-2")}>
+              {!up && said && pane}
               {shown.without && <WithoutLine without={shown.without} className="px-1" />}
               <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} actions={actions} />
               <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />
-              <ChatComposer
+              <Composer
                 name={shown.name}
                 phase={shown.phase}
                 draft={shown.draft}
@@ -84,6 +101,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
                 send={actions.send}
                 attach={actions.attach}
                 pasted={actions.pasted}
+                commands={actions.commands}
                 retryFile={actions.retryFile}
                 removeFile={actions.removeFile}
                 stop={actions.stop}
@@ -93,13 +111,15 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
                 denies={shown.approvals.length > 0}
                 online={shown.link.state === "ready"}
                 removed={shown.link.state === "removed"}
+                starting={starting}
+                stopped={!up && !starting}
                 fieldRef={fieldRef}
               />
             </div>
           </div>
         </>
       ) : (
-        <ChatLinkPane link={shown.link} retry={actions.retry} close={actions.close} />
+        pane
       )}
     </div>
   );
@@ -116,10 +136,10 @@ const Asks = memo(function Asks({ refusal, approvals, questions, secrets, action
   return null;
 });
 
-type ConversationProps = Pick<ChatShown, "name" | "folder" | "rows" | "words" | "phase" | "errors" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines" | "mode"> & Required<Pick<ChatBodyProps, "actions" | "roomy">> & Pick<ChatBodyProps, "scrollRef">;
+type ConversationProps = Pick<ChatShown, "name" | "folder" | "rows" | "words" | "phase" | "errors" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines" | "mode"> & { asked?: string; waits: boolean } & Required<Pick<ChatBodyProps, "actions" | "roomy">> & Pick<ChatBodyProps, "scrollRef">;
 
 /** The conversation in its scroll. It takes what it draws one by one, not the chat whole: a letter typed in the field draws none of it again. */
-const Conversation = memo(function Conversation({ name, folder, rows, words, phase, errors, outcomeOf, stepFailed, canGoBack, turnLines, mode, actions, scrollRef, roomy }: ConversationProps) {
+const Conversation = memo(function Conversation({ name, folder, rows, words, phase, errors, outcomeOf, stepFailed, canGoBack, turnLines, mode, asked, waits, actions, scrollRef, roomy }: ConversationProps) {
   const t = useMessages(chatMessages);
   const own = useRef<HTMLDivElement>(null);
   const box = scrollRef ?? own;
@@ -142,6 +162,9 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
   };
   useLayoutEffect(stay, [rows, undrawn, errors, phase, box]);
   // Opened empty, the list itself comes with the first row: watched from then on.
+  // The engine said why, as the last line of the conversation: "The run failed" under it would say less, again.
+  const last = rows.at(-1);
+  const failed = phase === "failed" && !(last?.kind === "notice" && last.entry.type === "error");
   const listed = rows.length > 0 || errors.length > 0;
   // Its height changes without a new row too: words that stream in, a font that came, a card that opened over the field,
   // a field that grew.
@@ -185,6 +208,8 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
               <ChatFeed
                 blocks={blocks}
                 undrawn={undrawn}
+                asked={asked}
+                waits={waits}
                 words={words}
                 outcomeOf={outcomeOf}
                 stepFailed={stepFailed}
@@ -197,12 +222,16 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
                 goBack={actions.goBack}
               />
             </ChatFolder>
-            {phase === "failed" && <p className="mt-3 text-xs text-dp-danger">{t.runFailed}</p>}
-            {errors.map((error, i) => (
-              <p key={i} role="alert" className="mt-2 text-xs break-words text-dp-danger">
-                {error}
-              </p>
-            ))}
+            {(failed || errors.length > 0) && (
+              <FailureBox className="mt-3">
+                {failed && <p className="font-medium text-dp-danger">{t.runFailed}</p>}
+                {errors.map((error, i) => (
+                  <div key={i} role="alert">
+                    <ErrorWords error={error} />
+                  </div>
+                ))}
+              </FailureBox>
+            )}
           </div>
         )}
       </div>

@@ -19,7 +19,6 @@ function Beside({ width = 1320, height = 780 }: { width?: number; height?: numbe
         folder="example-project"
         shown={shown}
         actions={actions}
-        details={{ steps: [] }}
         onShowOnCanvas={() => {}}
         tools={<BesideButtons />}
         beside={pane && <ChatBeside nodeId="quill" pane={pane} />}

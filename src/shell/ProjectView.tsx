@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type CSSProperties, type RefCallback } from "react";
+import { lazy, Suspense, useEffect, type RefCallback } from "react";
 import { Canvas } from "@/canvas/Canvas";
 import { ErrorBoundary, QuietBoundary } from "@/components/ErrorBoundary";
 import { AgentsPanel } from "@/agents/AgentsPanel";
@@ -26,8 +26,7 @@ import { ActivityRail } from "./ActivityRail";
 import { CommandBar } from "./CommandBar";
 import { CrashNotice } from "./CrashNotice";
 import { GitChip } from "./GitChip";
-import { BOTTOM_GUTTER, GIT_CHIP_BOTTOM, LANE_RIGHT, LANE_ROOM_PROPERTY, LANE_TOP, TOP_ROW_HEIGHT, workArea } from "./layout";
-import { useLaneOccupied } from "./lane";
+import { BOTTOM_GUTTER, GIT_CHIP_BOTTOM, LANE_RIGHT, LANE_TOP, TOP_ROW_HEIGHT } from "./layout";
 import { ModeExit } from "./ModeExit";
 import { ProjectDialogs } from "./ProjectDialogs";
 import { ProjectPicker } from "./ProjectPicker";
@@ -55,11 +54,12 @@ const useActiveWorkspace = () => useWorkspaces((s) => s.activeId);
 const SCOPES = { canvas: "canvas", code: "code workspace", notes: "notes workspace", settings: "settings workspace", output: "output tab" } as const;
 
 /**
- * The command band's height (the bar, which grows with the field's lines), published on the view as
- * `--dp-bottom-band`: the waiting notice rises above it where the two would meet.
+ * The command band's height (the bar, which grows with the field's lines), published as `--dp-bottom-band` for the
+ * waiting notice, which rises above it where the two would meet. On the notice's own holder, never on the view: every
+ * element under a variable that changes is styled anew, the canvas's thousands with it.
  */
 const publishBand: RefCallback<HTMLDivElement> = (band) => {
-  const view = band?.parentElement;
+  const view = band?.parentElement?.querySelector<HTMLElement>("[data-waiting-place]");
   if (!band || !view) return;
   const publish = () => view.style.setProperty("--dp-bottom-band", `${band.offsetHeight}px`);
   publish();
@@ -102,15 +102,13 @@ export function ProjectView() {
   const chat = useChatOnScreen();
   const covered = settingsOpen || chat.open;
   const panelOpen = useAgentsPanel((s) => s.open);
-  // The work area's right inset, published beside `--dp-bottom-band`: the activity rail's room, or the lane's while it has an occupant.
-  const zones = { [LANE_ROOM_PROPERTY]: `${workArea(useLaneOccupied()).right}px` } as CSSProperties;
 
   useEffect(() => {
     void agentsStore.getState().load();
   }, []);
 
   return (
-    <div className="dp-ambient relative h-screen w-screen overflow-hidden" style={zones}>
+    <div className="dp-ambient relative h-screen w-screen overflow-hidden">
       {status === "ready" && activeId ? (
         <>
           <ErrorBoundary
@@ -155,7 +153,9 @@ export function ProjectView() {
               <AgentsPanel />
             </ErrorBoundary>
           )}
-          <WaitingNotice />
+          <div data-waiting-place="" className="contents">
+            <WaitingNotice away={chat.open} />
+          </div>
           {/* The canvas's floating bars: the code, notes and settings workspaces and an output's tab have their own. */}
           {canvas && (
             <>

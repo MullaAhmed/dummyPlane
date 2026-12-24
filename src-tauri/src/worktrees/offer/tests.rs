@@ -239,7 +239,7 @@ fn work_main_does_not_have_all_of_is_never_offered() {
 fn a_branch_with_no_commit_is_not_merged_and_its_maker_holds_it_from_the_main_checkout() {
     let repo = repo();
     this_app();
-    let made = crate::mission::make(&repo.root, "node-1", "fresh", None, None).unwrap();
+    let made = crate::mission::make(&repo.root, "node-1", "fresh", None, None, false).unwrap();
     let offer = repo.offer_with("fresh", &read(), &Saved::default());
     assert!(!offer.committed);
     assert_eq!(offer.reasons, [], "its maker is gone: {}", made.path);
@@ -586,7 +586,7 @@ fn an_agent_sent_to_a_worktree_holds_it_though_its_folder_is_the_project() {
 fn a_terminal_not_saved_yet_holds_its_folder_and_what_it_made() {
     let repo = repo();
     let at = repo.worktree("open");
-    crate::mission::make(&repo.root, "new-node", "made", None, None).unwrap();
+    crate::mission::make(&repo.root, "new-node", "made", None, None, false).unwrap();
     let open = |node: &str, folder: &Path| Open {
         node: node.into(),
         who: "Thor".into(),
