@@ -14,7 +14,7 @@ import { useNow } from "@/lib/useNow";
 import { memberOf } from "@/mission/store";
 import { useShownRam } from "@/store/agentRam";
 import { useActivity, type AgentActivity } from "@/store/agentActivity";
-import { useNodes } from "@/store/nodes";
+import { useNodes, type NodeRecord } from "@/store/nodes";
 import { useTerminalStatus, type TerminalStatus } from "@/store/terminalStatus";
 import { isAsleep, readFleetPayload, type TerminalPayload } from "@/nodes/types";
 import { shellMessages } from "@/shell/messages";
@@ -189,6 +189,9 @@ function FleetCard({ nodeId }: { nodeId: string }) {
   const read: Read = { name: fleet.name, payload: fleet.session, status, activity, label: pill.label, tone: pill.tone, fleet: true, task: fleet.mission?.task?.split(/\r?\n/)[0] ?? "" };
   return <Card nodeId={nodeId} read={read} mission={undefined} />;
 }
+
+/** Whether a node has a card from afar: a Fleet, or a terminal that is not minimized. NodeHost hides what the card covers, so it must know. */
+export const hasFarCard = (record: NodeRecord | undefined) => record?.kind === "fleet" || (record?.kind === "terminal" && !record.payload.minimized);
 
 /** The card of `nodeId`, a terminal that shows its body (a minimized one keeps its own card) or a Fleet. */
 export function FarCard({ nodeId }: { nodeId: string }) {

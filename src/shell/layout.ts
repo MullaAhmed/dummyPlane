@@ -109,9 +109,6 @@ export const LANE_BOTTOM = BOTTOM_BAR_HEIGHT + FLOAT_INSET;
 /** What an occupied lane takes from the right of the window: the rail's room, the lane, and a gap before the work area. */
 export const LANE_ROOM = LANE_RIGHT + LANE_WIDTH + FLOAT_INSET;
 
-/** The property the view publishes: the work area's right inset (`RAIL_ROOM`, or `LANE_ROOM` while the lane has an occupant). */
-export const LANE_ROOM_PROPERTY = "--dp-lane-room";
-
 /** A work window's widest. */
 export const WORK_WINDOW_MAX = 920;
 

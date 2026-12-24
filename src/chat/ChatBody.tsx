@@ -19,6 +19,9 @@ import { SecretCard } from "./SecretCard";
 import type { ChatActions, ChatShown } from "./shown";
 import { ChatFolder } from "./stepWords";
 
+/** The message field, drawn again when what it shows changes, not at each step the agent takes above it. */
+const Composer = memo(ChatComposer);
+
 /** The bottom of the conversation is in sight: new words keep it there, while one reading higher up is left alone. */
 const NEAR_BOTTOM_PX = 48;
 
@@ -75,7 +78,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
               {shown.without && <WithoutLine without={shown.without} className="px-1" />}
               <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} actions={actions} />
               <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />
-              <ChatComposer
+              <Composer
                 name={shown.name}
                 phase={shown.phase}
                 draft={shown.draft}

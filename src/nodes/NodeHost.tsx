@@ -7,7 +7,7 @@ import { keepOutOfTabOrder } from "@/canvas/tabStops";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { CrashNotice } from "@/shell/CrashNotice";
 import { chromeZoom } from "./chromeZoom";
-import { FarCard } from "./far/FarCard";
+import { FarCard, hasFarCard } from "./far/FarCard";
 import { farStore } from "./far/farZoom";
 import { FileNode } from "./file/FileNode";
 import { KanbanNode } from "./kanban/KanbanNode";
@@ -17,6 +17,7 @@ import { OutputNode } from "./output/OutputNode";
 import { SubagentNode } from "./subagent/SubagentNode";
 import { TerminalNode } from "./terminal/TerminalNode";
 import { useMessages } from "@/i18n";
+import { useNodes } from "@/store/nodes";
 import { nodesMessages } from "./messages";
 import { isNodeHidden } from "@/canvas/groups";
 
@@ -39,12 +40,13 @@ export const NodeHost = memo(function NodeHost({ element }: { element: NonDelete
   // Seen from afar, a terminal or a Fleet is its card, drawn over it; the node under it stays as it is (nodes/far).
   const far = useStore(farStore, (s) => s.far);
   const hidden = useCanvas((s) => isNodeHidden(s.frames, element.id));
-  const kind = nodeKindOf(element);
+  const carded = useNodes((s) => hasFarCard(s.nodes[element.id]));
+  const covered = far && !hidden && carded;
   return (
-    <div ref={box} data-node-id={element.id} className="contents" style={{ "--dp-zoom": zoom } as CSSProperties}>
+    <div ref={box} data-node-id={element.id} data-covered={covered ? "" : undefined} className="contents" style={{ "--dp-zoom": zoom } as CSSProperties}>
       <ErrorBoundary scope="node" fallback={(error, retry) => <CrashNotice error={error} retry={retry} compact />}>
         <NodeOfKind element={element} />
-        {far && !hidden && (kind === "terminal" || kind === "fleet") && <FarCard nodeId={element.id} />}
+        {covered && <FarCard nodeId={element.id} />}
       </ErrorBoundary>
     </div>
   );
