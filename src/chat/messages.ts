@@ -214,6 +214,11 @@ export const chatMessages = defineMessages({
     /** A sent picture's button: it opens large. */
     open: (name: string) => `Open ${name}`,
   },
+  /** A build made without T3's client (scripts/build-test-app.mjs makes it, or t3/build.mjs alone). */
+  clientMissing: {
+    title: "This build has no full Chat view",
+    next: "The older one is shown. Build again with node scripts/build-test-app.mjs",
+  },
   link: {
     connecting: "Starting the engine…",
     getting: "Getting the engine",

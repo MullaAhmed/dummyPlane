@@ -3,7 +3,8 @@ import { createStore, useStore } from "zustand";
 import { answerClientGate } from "@/engine/clientGate";
 import { connected } from "@/engine/sessions";
 import { chatClientOpen } from "@/ipc/chatClient";
-import { useMessages } from "@/i18n";
+import { messages, useMessages } from "@/i18n";
+import { toastError } from "@/lib/errorToast";
 import { splitStore, useSplitDragging } from "@/lib/split";
 import { useLaneOccupied } from "@/shell/lane";
 import { FLOAT_INSET, LANE_TOP, workArea } from "@/shell/layout";
@@ -46,7 +47,11 @@ export function openChatClient(): Promise<void> {
       // The engine first: the proxy's session is issued on the one that runs.
       const [envId] = await Promise.all([environmentId(), answerClientGate()]);
       const info = await chatClientOpen();
-      if (!info.available) console.warn("this build has no T3 client (node t3/build.mjs): the old Chat view is shown in its place");
+      // Said on screen: the old view in its place looks like a fault of the app (the user met it once, unsaid).
+      if (!info.available) {
+        const t = messages(chatMessages).clientMissing;
+        toastError(t.title, { next: t.next });
+      }
       chatClientStore.setState({ page: info.available ? { url: info.url, environmentId: envId } : "off", error: null });
     } catch (error) {
       opening = undefined;
