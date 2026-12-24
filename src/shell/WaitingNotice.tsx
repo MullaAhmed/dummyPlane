@@ -1,15 +1,13 @@
 import type { CSSProperties, ReactNode } from "react";
 import { goToAgent } from "@/commands/goToRun";
 import { Button } from "@/components/ui/button";
-import { useWaitingAgents, type WaitingAgent } from "@/agents/waitingAgents";
+import type { WaitingAgent } from "@/agents/waitingAgents";
 import { useMessages } from "@/i18n";
-import { useFleetsInSight } from "@/mission/missionToasts";
-import { memberOf } from "@/mission/store";
 import { StatusDot } from "@/nodes/terminal/StatusDot";
 import { useWorkspaces } from "@/store/workspaces";
 import { BOTTOM_GUTTER, BOTTOM_STACK_GAP, COMMAND_BAR_MIN_HEIGHT, LOOPS_ROOM_PROPERTY, WAITING_NOTICE_BOTTOM, WAITING_NOTICE_LEFT } from "./layout";
-import { useCornerCovered } from "./lane";
 import { shellMessages } from "./messages";
+import { useWaitsToSay } from "./useWaitVoice";
 
 /** Beyond this, a line counts the others: a tall stack would hide more of the canvas. */
 const MAX_ROWS = 3;
@@ -38,35 +36,28 @@ function Row({ agent, children }: { agent: WaitingAgent; children: ReactNode }) 
 }
 
 /**
- * Who has a question: at the bottom left, for as long
- * as an agent waits, in the corner's stack (`layout.ts`): above the git chip and the loops pill. Below 1,340 px the
- * centred command bar reaches its column: there it also rises 8 px above the command band (`--dp-bottom-band`,
- * ProjectView). The top of the canvas stays to the bars, the bottom right to the toasts; 70 px from the edge clears the
- * tool rail in a short window. It stands on the layer under the work windows (git, review: z-20): where one reaches left
- * over it, the window keeps its field and its buttons, the notice is inert (the keyboard never reaches a row nobody
- * sees; the rail's Agents badge still counts who waits), and it shows again as the window closes.
- * A Fleet's decision whose panel asks it in view is not listed (`useFleetsInSight`): the notice would stand on the very
- * question it announces; a blocked member's question is asked by its Fleet's panel too. It comes back as the panel leaves
- * the view; the badge and the notification count it always.
+ * Who has a question the canvas does not show: at the bottom left, for as long as an agent waits out of sight. One voice
+ * for a wait (`@/agents/waitVoice`): a question that stands whole on the canvas, its answers with it, is not said again
+ * here; one folded, covered, seen from afar, cut by the window's edge or on another tab is. On the Settings and Memory
+ * pages, and while a work window (z-20, the layer above) lies over this corner, the bell says it instead. It stands in
+ * the corner's stack (`layout.ts`): above the git chip and the loops pill. Below 1,340 px the centred command bar reaches
+ * its column: there it also rises 8 px above the command band (`--dp-bottom-band`, ProjectView). The top of the canvas
+ * stays to the bars, the bottom right to the toasts; 70 px from the edge clears the tool rail in a short window.
  * `away`: the Chat view is over the canvas, and its own bar says who waits (`@/chat/side/SideBar`).
  * The live region stays mounted: one that appears with its text is not announced.
  */
 export function WaitingNotice({ away = false }: { away?: boolean }) {
   const t = useMessages(shellMessages);
-  const waiting = useWaitingAgents();
-  const askedBy = (agent: WaitingAgent) => (agent.decision === "blocked" ? (memberOf(agent.id, { evenClosed: true })?.fleetId ?? agent.id) : agent.id);
-  const seen = useFleetsInSight(waiting.filter((a) => a.decision).map(askedBy));
-  const agents = waiting.filter((a) => !a.decision || !seen.includes(askedBy(a)));
+  const agents = useWaitsToSay("notice");
+  const onBell = useWaitsToSay("bell");
   const workspaces = useWorkspaces((s) => s.workspaces);
   const activeId = useWorkspaces((s) => s.activeId);
-  const covered = useCornerCovered();
   const hidden = agents.slice(MAX_ROWS);
   return (
     <div aria-live="polite">
       {!away && agents.length > 0 && (
         <section
           data-waiting-notice
-          inert={covered}
           aria-label={t.waitingNotice.label}
           style={PLACE}
           className="dp-glass-strong absolute bottom-(--dp-notice-bottom) max-[1340px]:bottom-(--dp-notice-bottom-narrow) z-10 flex w-[260px] animate-in fade-in-0 slide-in-from-bottom-1 duration-(--dp-dur) ease-(--dp-ease-out) motion-reduce:slide-in-from-bottom-0 flex-col rounded-lg p-1"
@@ -93,6 +84,8 @@ export function WaitingNotice({ away = false }: { away?: boolean }) {
           )}
         </section>
       )}
+      {/* The bell shows these: a mark is not announced, so its words are said here. */}
+      {onBell.length > 0 && <p className="sr-only">{onBell.map((agent) => (agent.decision ? t.waitingNotice.decision[agent.decision](agent.name) : t.waitingNotice.question(agent.name))).join(". ")}</p>}
     </div>
   );
 }

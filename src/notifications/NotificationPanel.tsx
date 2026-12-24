@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { useStore } from "zustand";
 import { Bell, ChevronLeft, Scale, X } from "lucide-react";
 import { undoChange, useChangeUndo } from "@/agents/agentChanges";
+import { useWaitingAgents, type WaitingAgent } from "@/agents/waitingAgents";
 import { Figures } from "@/components/Figures";
 import { SectionHead } from "@/components/SectionCard";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { useNow } from "@/lib/useNow";
 import { nodesMessages } from "@/nodes/messages";
 import { IconButton, ToolButton } from "@/shell/buttons";
 import { shellMessages } from "@/shell/messages";
+import { useWaitsToSay } from "@/shell/useWaitVoice";
 import { agentActivityStore, useActivities } from "@/store/agentActivity";
 import { deciderWaitsStore } from "@/store/deciderWaits";
 import { useNodes } from "@/store/nodes";
@@ -149,7 +151,7 @@ function useDeciding(): DeciderRow[] {
 const replaced = (entry: NotificationEntry, held: ReadonlySet<string>) => entry.type !== "change" && !entry.standalone && entry.plane.nodeId !== null && held.has(entry.plane.nodeId);
 
 /** The panel's content: the sections (or the changes) and the actions. Mounted only while the panel is open. */
-function Panel({ onGo, onDecider, onClose }: { onGo: (entry: NotificationEntry) => void; onDecider: (row: DeciderRow) => void; onClose: () => void }) {
+function Panel({ onGo, onLive, onClose }: { onGo: (entry: NotificationEntry) => void; onLive: (row: Pick<DeciderRow, "nodeId" | "name" | "workspaceId" | "projectId">) => void; onClose: () => void }) {
   const t = useMessages(notificationsMessages);
   const entries = useNotifications((s) => s.entries);
   const workspaces = useWorkspaces((s) => s.workspaces);
@@ -205,13 +207,34 @@ function Panel({ onGo, onDecider, onClose }: { onGo: (entry: NotificationEntry) 
       plane,
       where: whereOf(plane, false),
       asks: false,
-      onPress: () => onDecider(row),
+      onPress: () => onLive(row),
+    };
+  };
+  // Who waits now is listed whatever became of its notification (cleared, or never kept): the bell may be all that says it.
+  const waits = useWaitingAgents();
+  const waitItem = (agent: WaitingAgent): Item => {
+    const plane: Plane = { projectId: openProjectId, workspaceId: agent.workspaceId, nodeId: agent.id, projectName: null, workspaceName: null };
+    const say = messages(shellMessages).waitingNotice;
+    return {
+      key: `waits:${agent.id}`,
+      mark: <NewsMark type="question" kind="info" className="mt-0.5" />,
+      title: agent.decision ? say.decision[agent.decision](agent.name) : say.question(agent.name),
+      description: agent.message,
+      meta: false,
+      at: agent.since,
+      unread: true,
+      plane,
+      where: whereOf(plane, several),
+      asks: true,
+      onPress: () => onLive({ nodeId: agent.id, name: agent.name, workspaceId: agent.workspaceId, projectId: openProjectId }),
     };
   };
 
   const waiting = (nodeId: string) => person[nodeId]?.activity === "waiting";
   const sectioned = NEWS_SECTIONS.map((id) => ({ id, items: listed.filter((e) => sectionOf(e, waiting) === id).map((e) => itemOf(e, id === "needs")) }));
   const [needs, finished, earlier] = sectioned;
+  const told = new Set(needs!.items.map((item) => item.plane.nodeId));
+  needs!.items.unshift(...waits.filter((agent) => !told.has(agent.id)).map(waitItem));
   const sections: { id: keyof typeof t.section; items: Item[] }[] = (
     filter === "changes" ? [{ id: "changes" as const, items: listed.map((e) => itemOf(e, false)) }] : [needs!, { id: "decider" as const, items: deciding.map(deciderItem) }, finished!, earlier!]
   ).filter((section) => section.items.length > 0);
@@ -340,6 +363,9 @@ export function NotificationsButton() {
   const held = new Set(useDeciding().map((row) => row.nodeId));
   const unread = useNotifications((s) => unreadCount(s.entries.filter((e) => !replaced(e, held))));
   const open = useStore(notificationPanelStore, (s) => s.open);
+  // On a page that has no room for the notice, the bell says who waits: in the wait's colour, counting them.
+  const waits = useWaitsToSay("bell").length;
+  const count = waits > 0 ? waits : unread;
   // Closed by a choice: the view goes to the plane, and the keyboard with it, not back to the bell.
   const leaving = useRef(false);
   const content = useRef<HTMLDivElement>(null);
@@ -354,7 +380,7 @@ export function NotificationsButton() {
     leave();
     void openNotification(entry);
   };
-  const goDecider = (row: DeciderRow) => {
+  const goLive = (row: Pick<DeciderRow, "nodeId" | "name" | "workspaceId" | "projectId">) => {
     leave();
     void goToPlane({ projectId: row.projectId, workspaceId: row.workspaceId, nodeId: row.nodeId }, row.name);
   };
@@ -369,14 +395,17 @@ export function NotificationsButton() {
     >
       <PopoverTrigger asChild>
         {/* Its name carries the pip's number: "Notifications, 2 unread" (WCAG 2.5.3 label in name). */}
-        <ToolButton hintSide="left" label={unread > 0 ? t.bellUnread(unread) : t.bell}>
+        <ToolButton hintSide="left" data-bell-waiting={waits > 0 ? waits : undefined} label={waits > 0 ? t.bellWaiting(waits) : unread > 0 ? t.bellUnread(unread) : t.bell} className={cn(waits > 0 && "border-dp-wait bg-dp-wait/15 text-dp-text")}>
           <Bell />
-          {unread > 0 && (
+          {count > 0 && (
             <span
               data-pip
-              className="absolute right-0.5 top-0.5 min-w-3.5 rounded-full bg-dp-accent px-1 font-mono text-xs font-medium leading-3.5 tabular-nums text-dp-on-accent"
+              className={cn(
+                "absolute right-0.5 top-0.5 min-w-3.5 rounded-full px-1 font-mono text-xs font-medium leading-3.5 tabular-nums text-dp-on-accent",
+                waits > 0 ? "bg-dp-wait" : "bg-dp-accent",
+              )}
             >
-              {unread > 99 ? "99+" : unread}
+              {count > 99 ? "99+" : count}
             </span>
           )}
         </ToolButton>
@@ -402,7 +431,7 @@ export function NotificationsButton() {
           if (leaving.current) event.preventDefault();
         }}
       >
-        <Panel onGo={go} onDecider={goDecider} onClose={() => setNotificationsOpen(false)} />
+        <Panel onGo={go} onLive={goLive} onClose={() => setNotificationsOpen(false)} />
       </PopoverContent>
     </Popover>
   );

@@ -266,23 +266,24 @@ it("stands above the command band even when the bar has grown, below 1,340 px", 
   );
 });
 
-it("is inert while a work window covers its corner, below about 1,320 px, and live again when it closes", async () => {
+it("leaves its words to the bell while a work window covers its corner, below about 1,320 px, and is back when it closes", async () => {
   const width = window.innerWidth;
   await wait("batman");
-  const notice = () => host.querySelector<HTMLElement>("[data-waiting-notice]")!;
+  const notice = () => host.querySelector<HTMLElement>("[data-waiting-notice]");
   await act(async () => {
     Object.assign(window, { innerWidth: 1440 });
     window.dispatchEvent(new Event("resize"));
     reviewStore.setState({ nodeId: "batman" });
   });
   // At 1440 the window ends right of the notice's column: nothing covers it.
-  expect(notice().inert).toBe(false);
+  expect(notice()).not.toBeNull();
   await act(async () => {
     Object.assign(window, { innerWidth: 960 });
     window.dispatchEvent(new Event("resize"));
   });
-  expect(notice().inert).toBe(true);
+  expect(notice()).toBeNull();
+  expect(host.querySelector("[aria-live] .sr-only")?.textContent).toBe("Batman is waiting for you");
   await act(async () => reviewStore.setState({ nodeId: null }));
-  expect(notice().inert).toBe(false);
+  expect(notice()).not.toBeNull();
   Object.assign(window, { innerWidth: width });
 });
