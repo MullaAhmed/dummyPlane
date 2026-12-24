@@ -71,9 +71,9 @@ const sizeOf = (rows: readonly FeedRow[]) => rows.reduce((sum, row) => sum + hei
  * reads beside that object (a request's end, the steps that failed) is handed to it as plain words.
  */
 export const ChatFeed = memo(function ChatFeed(
-  props: { blocks: readonly Block[]; undrawn: number } & Pick<ChatShown, "words" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack" | "openTurn">,
+  props: { blocks: readonly Block[]; undrawn: number; asked?: string } & Pick<ChatShown, "words" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack" | "openTurn">,
 ) {
-  const { blocks, undrawn, words = NO_WORDS, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack, turnLines, openTurn } = props;
+  const { blocks, undrawn, asked, words = NO_WORDS, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack, turnLines, openTurn } = props;
   // The chat's agents in the order they first spoke: each its own mark (`agentMarks`).
   const marks = useMemo(
     () =>
@@ -96,7 +96,7 @@ export const ChatFeed = memo(function ChatFeed(
         {blocks.slice(undrawn).map((block) => (
           <div key={block.id} data-feed-block="" className={BLOCK_BOX}>
             {block.rows.map((row) => {
-              if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} />;
+              if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} pinned={row.entry.requestId === asked} />;
               if (row.kind === "work") return <WorkRow key={row.id} row={row} failed={failedIn(row.steps, stepFailed)} openStep={openStep} />;
               if (row.kind === "message" && row.entry.unsent) return <UnsentRow key={row.id} row={row} sendAgain={sendAgain} discard={discard} />;
               return <StillRow key={row.id} row={row} goBack={row.kind === "message" && canGoBack(row.id) ? goBack : undefined} />;
@@ -340,13 +340,14 @@ export function StepMark({ state }: { state: StepState }) {
   );
 }
 
-/** What the agent asked, where it asked, and how it ended; while it waits, its card stands over the message field. */
-const RequestRow = memo(function RequestRow({ row, outcome }: { row: Of<"request">; outcome: ReturnType<ChatShown["outcomeOf"]> }) {
+/** What the agent asked, where it asked, and how it ended; while it waits, its card stands over the message field, and this line is for
+ * screen readers alone (`pinned`): the list says what is new, and in sight it would be the card's words twice. */
+const RequestRow = memo(function RequestRow({ row, outcome, pinned }: { row: Of<"request">; outcome: ReturnType<ChatShown["outcomeOf"]>; pinned: boolean }) {
   const t = useMessages(chatMessages).request;
   const { requestKind, prompt } = row.entry;
   const what = requestKind === "command" ? t.command : requestKind === "file-change" ? t.fileChange : t.other;
   return (
-    <div data-chat-request={outcome} title={prompt} className="flex min-h-7 min-w-0 items-center gap-2 text-xs text-dp-text-2">
+    <div data-chat-request={outcome} title={prompt} className={pinned ? "sr-only" : "flex min-h-7 min-w-0 items-center gap-2 text-xs text-dp-text-2"}>
       <ShieldQuestion aria-hidden className="size-3.5 shrink-0 text-dp-text-3" />
       <span className="shrink-0">{what}</span>
       {prompt && <code className="min-w-0 truncate font-mono text-dp-text">{prompt.split(/\r?\n/, 1)[0]}</code>}
