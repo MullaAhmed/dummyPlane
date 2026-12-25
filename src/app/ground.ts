@@ -4,6 +4,7 @@ import { messages } from "@/i18n";
 import { getSetting, setSetting } from "@/ipc/db";
 import { importBackground, readBackground, removeBackground } from "@/ipc/background";
 import { toastError } from "@/lib/errorToast";
+import { pictureEnds } from "./pictureEnds";
 import {
   clampFrost,
   clampOpacity,
@@ -22,6 +23,7 @@ import {
   paletteLook,
   type GlassVar,
   type PageVar,
+  type PictureEnds,
   TERMINAL_OPACITY_MAX,
   TERMINAL_OPACITY_MIN,
   TERMINAL_OPACITY_VAR,
@@ -49,6 +51,13 @@ import { appMessages } from "./messages";
 /** The built-in pictures, in the order Settings › Background shows them, after Plain. */
 export const BUILT_IN_GROUNDS = ["aurora", "dusk", "tide", "graphite"] as const;
 export type BuiltInGround = (typeof BUILT_IN_GROUNDS)[number];
+/** Each one's lightest and darkest colour (tokens.css, --dp-ground-<id>; ground.test.ts reads them there): what a field's edge is worked out over. */
+export const BUILT_IN_ENDS: Record<BuiltInGround, PictureEnds> = {
+  aurora: { light: "#2F6F7E", dark: "#0E1016" },
+  dusk: { light: "#B4693F", dark: "#140F18" },
+  tide: { light: "#1E7A78", dark: "#0C1620" },
+  graphite: { light: "#3A3E48", dark: "#121418" },
+};
 /** The palette's canvas and its dots, no picture. */
 export const PLAIN_GROUND = "plain";
 export type GroundId = typeof PLAIN_GROUND | BuiltInGround | "image";
@@ -140,6 +149,8 @@ interface GroundState {
   settings: GroundSettings;
   /** The user's image as a `blob:` URL, once read; null before, and when it could not be. */
   imageUrl: string | null;
+  /** The lightest and the darkest place of the user's image, and which image they were read in; null before, and when they could not be. */
+  ends: (PictureEnds & { file: string }) | null;
   /**
    * The image that could not be read this session: the default ground shows in its place, and the settings keep its
    * name, so the next start tries it again and a save meanwhile never forgets the copy (which Remove still deletes).
@@ -147,7 +158,7 @@ interface GroundState {
   failed: string | null;
 }
 
-export const groundStore = createStore<GroundState>()(() => ({ settings: DEFAULT_GROUND_SETTINGS, imageUrl: null, failed: null }));
+export const groundStore = createStore<GroundState>()(() => ({ settings: DEFAULT_GROUND_SETTINGS, imageUrl: null, ends: null, failed: null }));
 
 export function useGround(): GroundState {
   return useStore(groundStore);
@@ -165,6 +176,13 @@ function shownIn({ settings, failed }: GroundState): GroundId {
 
 function shownGround(): GroundId {
   return shownIn(groundStore.getState());
+}
+
+/** The ends of the picture drawn: a built-in's own, the user's once read; null for none known, and the edge is held over the worst there is. */
+function endsIn(state: GroundState): PictureEnds | null {
+  const id = shownIn(state);
+  if (isBuiltIn(id)) return BUILT_IN_ENDS[id];
+  return id === "image" && state.ends?.file === state.settings.file ? state.ends : null;
 }
 
 /**
@@ -195,8 +213,8 @@ export function useTerminalGround(): TerminalGround {
 }
 
 /** The panes' look in a palette, and a page's, whose opacity is its own (glass.ts, pageOpacity). */
-function looksFor(palette: ThemeChoice, { frost, opacity, dim }: GroundSettings, plain: boolean) {
-  return { panes: paletteLook(palette, frost, opacity, plain, dim), page: paletteLook(palette, frost, pageOpacity(opacity), plain, dim) };
+function looksFor(palette: ThemeChoice, { frost, opacity, dim }: GroundSettings, plain: boolean, ends: PictureEnds | null = endsIn(groundStore.getState())) {
+  return { panes: paletteLook(palette, frost, opacity, plain, dim, ends), page: paletteLook(palette, frost, pageOpacity(opacity), plain, dim, ends) };
 }
 
 /** The app's text in the colour chosen for this palette, fitted to the panes and the pages as they are now, one colour for both; null for the theme's own. */
@@ -227,7 +245,7 @@ function mirror() {
   const { id, dim, blur, frost, opacity, terminalOpacity } = settings;
   const palette = paletteOf(document.documentElement);
   const plain = id === PLAIN_GROUND;
-  const look = { ...mirroredLook(paletteLook(palette, frost, opacity, plain, dim)), ...inkFor(palette, settings, plain)?.vars };
+  const look = { ...mirroredLook(looksFor(palette, settings, plain).panes), ...inkFor(palette, settings, plain)?.vars };
   try {
     localStorage.setItem("dp.ground", JSON.stringify({ v: GROUND_VERSION, palette, id, dim, blur, frost, opacity, terminalOpacity, look }));
   } catch {
@@ -285,7 +303,13 @@ async function showImage(file: string) {
     if (mine !== reading) return;
     shown = file;
     groundStore.setState({ failed: null });
-    setImageUrl(URL.createObjectURL(new Blob([image.bytes as BlobPart], { type: image.mime })));
+    const picture = new Blob([image.bytes as BlobPart], { type: image.mime });
+    setImageUrl(URL.createObjectURL(picture));
+    const ends = await pictureEnds(picture);
+    if (mine !== reading || !ends) return;
+    groundStore.setState({ ends: { ...ends, file } });
+    // The next start paints the edge worked out for this picture.
+    mirror();
   } catch (error) {
     if (mine !== reading) return;
     console.warn(`ground: the background image ${file} could not be read, the default ground shows instead: ${String(error)}`);

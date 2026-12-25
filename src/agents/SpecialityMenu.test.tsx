@@ -112,5 +112,5 @@ it("draws the field's boundary, not only its fill (P2-24)", async () => {
   await open();
   // Input's control boundary, the shared token (3:1), not a fill alone.
   expect(field().className.split(/\s+/)).not.toContain("border-transparent");
-  expect(field().className.split(/\s+/)).toContain("border-dp-line-strong");
+  expect(field().className.split(/\s+/)).toContain("border-dp-field-edge");
 });

@@ -252,7 +252,7 @@ export function AgentsPanel({ ref }: { ref?: Ref<HTMLElement> }) {
                 e.stopPropagation();
                 closeSearch();
               }}
-              className="h-7 bg-dp-field text-xs"
+              className="h-7 text-xs"
             />
             <IconButton label={t.closeSearch} onClick={closeSearch}>
               <X />

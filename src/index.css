@@ -34,6 +34,8 @@
   --color-dp-command: var(--dp-command);
   --color-dp-line: var(--dp-line);
   --color-dp-line-strong: var(--dp-line-strong);
+  --color-dp-field-edge: var(--dp-field-edge);
+  --color-dp-field-edge-hover: var(--dp-field-edge-hover);
   --color-dp-hover: var(--dp-hover);
   --color-dp-selected: var(--dp-selected);
   --color-dp-text: var(--dp-text);
@@ -665,6 +667,8 @@
   --dp-glass-field: var(--dp-page-field);
   --dp-card: var(--dp-page-inner-2);
   --dp-line-strong: var(--dp-page-line-strong);
+  --dp-field-edge: var(--dp-page-field-edge);
+  --dp-field-edge-hover: var(--dp-page-field-edge-hover);
   --dp-text-2: var(--dp-page-text-2);
   --dp-text-3: var(--dp-page-text-3);
   --dp-ok: var(--dp-page-ok);

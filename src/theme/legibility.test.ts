@@ -131,13 +131,31 @@ describe("a control's own boundary reaches 3:1, where a divider's hairline does 
     }
   });
 
-  it("bounds Input, Textarea and the Select trigger with it, never with the divider's hairline", () => {
+  it("draws a field's edge, over its fill, at 3:1 and no more than 3.4:1 on every ground a field sits on, and a clear step stronger under the pointer", () => {
+    for (const [palette, selector] of Object.entries(PALETTES)) {
+      const t = cssBlock(tokens, selector);
+      for (const ground of ["--dp-canvas", "--dp-surface", "--dp-card", "--dp-terminal-head"]) {
+        const at = (edge: string) => contrast(over(over(t[ground], t["--dp-field"]), t[edge]), t[ground]);
+        expect(at("--dp-field-edge"), `${palette} on ${ground}`).toBeGreaterThanOrEqual(3);
+        expect(at("--dp-field-edge"), `${palette} on ${ground}`).toBeLessThanOrEqual(3.4);
+        expect(at("--dp-field-edge-hover"), `${palette} pointed at, on ${ground}`).toBeGreaterThanOrEqual(at("--dp-field-edge") + 1);
+      }
+    }
+  });
+
+  it("bounds every field with that one edge: the primitives, the message field, the folder boxes, the editor's search; no field writes a look of its own", () => {
     for (const [file, slot] of [["components/ui/input.tsx", "input"], ["components/ui/textarea.tsx", "textarea"], ["components/ui/select.tsx", "select-trigger"]]) {
       const text = readSource(file);
       const classes = /"([^"]*)"/.exec(text.slice(text.indexOf("className", text.indexOf(`data-slot="${slot}"`))))![1];
-      expect(classes, file).toMatch(/(?:^|\s)border-dp-line-strong(?=\s|$)/);
-      expect(classes, file).not.toMatch(/(?:^|\s)border-dp-line(?=\s|$)/);
+      expect(classes.split(/\s+/), file).toEqual(expect.arrayContaining(["border-dp-field-edge", "bg-dp-field", "hover:border-dp-field-edge-hover", "hover:bg-dp-hover", "focus-visible:ring-2"]));
+      expect(classes, file).not.toMatch(/(?:^|\s)border-dp-line(-strong)?(?=\s|$)/);
     }
+    expect(readSource("chat/ChatComposer.tsx")).toMatch(/rounded-lg border border-dp-field-edge bg-dp-field [^"]*hover:border-dp-field-edge-hover/);
+    expect(readSource("canvas/TerminalEdit.tsx")).toContain("rounded-md border border-dp-field-edge bg-dp-field pr-px");
+    expect(readSource("agents/LaunchFolderBar.tsx")).toMatch(/data-launch-folder-box className="[^"]*border-dp-field-edge bg-dp-field/);
+    expect(readSource("studio/CodeEditor.tsx")).toContain('".cm-textfield": { backgroundColor: "var(--dp-field)", border: "1px solid var(--dp-field-edge)"');
+    // The looks they had: a hairline that turned to the control's boundary under the pointer.
+    for (const [file, text] of Object.entries(sourceFiles())) expect(text, file).not.toMatch(/hover:border-dp-line-strong|FIELD_LOOK/);
   });
 });
 
@@ -885,6 +903,42 @@ describe("the glass chrome's panes read over any background, in each palette (to
         }
       }
     }
+  });
+
+  it("draws a field's edge at 3:1 over any picture, bar or page, at every Opacity and Dim; over the picture's own light once it is read, near 3:1 as drawn", () => {
+    /** A field's edge over its fill against the ground it stands on, inside a pane over `behind`. */
+    const edges = (behind: string, v: Record<string, string>) => {
+      const all = inside(behind, v);
+      return (["pane", "surface", "card", "card on a surface"] as const).map((where) => contrast(over(over(all[where], v["--dp-glass-field"]), v["--dp-field-edge"]), all[where]));
+    };
+    // A dark picture with a light place, as the person's own: the lightest and the darkest of it, blurred.
+    const ends = { light: "#C1B1A0", dark: "#190A0C" };
+    for (const palette of IDS) {
+      const { canvas, dimMin, picture } = GLASS_SCHEMES[palette];
+      for (const dim of [dimMin, 0.62, 0.85]) {
+        for (const opacity of OPACITY_STEPS) {
+          for (const [pane, held] of [["bar", opacity], ["page", pageOpacity(opacity)]] as const) {
+            const at = `${palette} ${pane} at Dim ${dim}, Opacity ${opacity}`;
+            const unread = { ...tokensOf(palette), ...paletteLook(palette, DEFAULT_GLASS_FROST, held, false, dim).vars } as Record<string, string>;
+            for (const behind of [blend(picture, canvas, dim), canvas]) for (const ratio of edges(behind, unread)) expect(ratio, at).toBeGreaterThanOrEqual(3);
+            const read = { ...tokensOf(palette), ...paletteLook(palette, DEFAULT_GLASS_FROST, held, false, dim, ends).vars } as Record<string, string>;
+            for (const behind of [ends.light, ends.dark].map((end) => blend(end, canvas, dim))) {
+              for (const ratio of edges(behind, read)) {
+                expect(ratio, `${at}, read`).toBeGreaterThanOrEqual(3);
+                // As drawn: 3.0 to 3.4 on a page; on a clear bar the picture's light and dark places are further apart.
+                expect(ratio, `${at}, read`).toBeLessThanOrEqual(pane === "page" ? 3.5 : 4);
+              }
+            }
+          }
+        }
+      }
+    }
+    // Knowing the picture never makes the edge stronger, and with no frost a bright spot shows as it is: the worst picture again.
+    const alpha = (v: Record<string, string>) => Number(/,([\d.]+)\)$/.exec(v["--dp-field-edge"])![1]);
+    expect(alpha(paletteLook("expressive", 20, 0.6, false, 0.45, ends).vars)).toBeLessThan(alpha(paletteLook("expressive", 20, 0.6, false, 0.45).vars));
+    expect(paletteLook("expressive", 0, 0.6, false, 0.45, ends).vars["--dp-field-edge"]).toBe(paletteLook("expressive", 0, 0.6, false, 0.45).vars["--dp-field-edge"]);
+    // The words are never fitted to it: they hold over any picture.
+    expect(paletteLook("expressive", 20, 0.6, false, 0.45, ends).vars["--dp-text-3"]).toBe(paletteLook("expressive", 20, 0.6, false, 0.45).vars["--dp-text-3"]);
   });
 
   it("hands a page every token worked out for it, after the panes' own, and only the panes that fill the window are pages", () => {

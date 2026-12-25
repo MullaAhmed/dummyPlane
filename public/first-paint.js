@@ -27,6 +27,8 @@
     "--dp-glass-tab-on": true,
     "--dp-glass-field": true,
     "--dp-line-strong": true,
+    "--dp-field-edge": true,
+    "--dp-field-edge-hover": true,
     "--dp-text-2": true,
     "--dp-text-3": true,
     "--dp-ok": true,

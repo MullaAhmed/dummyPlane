@@ -157,6 +157,8 @@ describe("the constants it starts from are the tokens'", () => {
       for (const [mark, value] of Object.entries(scheme.marks)) expect(t[mark], `${palette} ${mark}`).toBe(value);
       for (const [token, alpha] of Object.entries(scheme.tints)) expect(t[token], `${palette} ${token}`).toBe(`rgba(${rgb(scheme.ink)},${alpha})`);
       expect(t["--dp-line-strong"], palette).toBe(`rgba(${rgb(scheme.ink)},${scheme.lineStrong})`);
+      expect(t["--dp-field-edge"], palette).toBe(`rgba(${rgb(scheme.ink)},${scheme.fieldEdge})`);
+      expect(t["--dp-field-edge-hover"], palette).toBe(paletteLook(palette, DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, true).vars["--dp-field-edge-hover"]);
       expect(cssBlock(css, ":root")["--dp-danger-on-soft"]).toBe(`color-mix(in srgb, var(--dp-danger) ${scheme.dangerOnSoft * 100}%, var(--dp-accent-ink))`);
       expect(t["--dp-glass-hover-alpha"], palette).toBe(String(scheme.tints["--dp-glass-hover"]));
       expect(t["--dp-glass-hover-tone"], palette).toBe(scheme.ink);
@@ -174,6 +176,7 @@ describe("the constants it starts from are the tokens'", () => {
         for (const role of LIFTED_ROLES) expect(vars[role], `${palette} ${role} at ${opacity}`).toBe(scheme.roles[role]);
         for (const [token, alpha] of Object.entries(scheme.tints)) expect(vars[token as keyof typeof vars], `${palette} ${token} at ${opacity}`).toBe(`rgba(${rgb(scheme.ink)},${alpha})`);
         expect(vars["--dp-line-strong"], palette).toBe(tokensOf(palette)["--dp-line-strong"]);
+        expect(vars["--dp-field-edge"], palette).toBe(tokensOf(palette)["--dp-field-edge"]);
       }
     }
   });

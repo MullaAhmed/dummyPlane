@@ -76,6 +76,8 @@
   --dp-page-tab-on: var(--dp-glass-tab-on);
   --dp-page-field: var(--dp-glass-field);
   --dp-page-line-strong: var(--dp-line-strong);
+  --dp-page-field-edge: var(--dp-field-edge);
+  --dp-page-field-edge-hover: var(--dp-field-edge-hover);
   --dp-page-text-2: var(--dp-text-2);
   --dp-page-text-3: var(--dp-text-3);
   --dp-page-ok: var(--dp-ok);
@@ -126,9 +128,13 @@
   --dp-card: #F2EBDB;
   --dp-field: rgba(23,63,50,0.04);
   --dp-line: rgba(23,63,50,0.1);
-  /* A control's own boundary (fields, select triggers): the ink at 3:1 or more on every ground
-     (WCAG 1.4.11), where --dp-line, a divider, reads 1.2:1. legibility.test.ts computes it. */
+  /* A control's own boundary (a switch, a tick): the ink at 3:1 or more on every ground (WCAG 1.4.11), where --dp-line, a
+     divider, reads 1.2:1. legibility.test.ts computes it. */
   --dp-line-strong: rgba(23,63,50,0.6);
+  /* The edge of every field (inputs, text areas, selects, the message field), over its fill: 3:1 and no more (3.0 to 3.4),
+     and a step stronger under the pointer. src/theme/glass.ts works both out over a picture. */
+  --dp-field-edge: rgba(23,63,50,0.56);
+  --dp-field-edge-hover: rgba(23,63,50,0.72);
   --dp-hover: rgba(23,63,50,0.06);
   --dp-text: #173F32;
   --dp-text-2: #315344;
@@ -217,9 +223,13 @@
   --dp-card: #1F2128;
   --dp-field: rgba(244,244,241,0.05);
   --dp-line: rgba(244,244,241,0.08);
-  /* A control's own boundary (fields, select triggers): the ink at 3:1 or more on every ground
-     (WCAG 1.4.11), where --dp-line, a divider, reads 1.2:1. legibility.test.ts computes it. */
+  /* A control's own boundary (a switch, a tick): the ink at 3:1 or more on every ground (WCAG 1.4.11), where --dp-line, a
+     divider, reads 1.2:1. legibility.test.ts computes it. */
   --dp-line-strong: rgba(244,244,241,0.45);
+  /* The edge of every field (inputs, text areas, selects, the message field), over its fill: 3:1 and no more (3.0 to 3.4),
+     and a step stronger under the pointer. src/theme/glass.ts works both out over a picture. */
+  --dp-field-edge: rgba(244,244,241,0.33);
+  --dp-field-edge-hover: rgba(244,244,241,0.49);
   --dp-hover: rgba(244,244,241,0.06);
   --dp-text: #F4F4F1;
   --dp-text-2: #C9CACD;

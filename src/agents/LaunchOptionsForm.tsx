@@ -92,7 +92,7 @@ export function LaunchOptionsForm(props: {
           />
           {folderLocked === undefined && (
             <Hint label={t.browse}>
-              <Button type="button" variant="outline" size="icon" aria-label={t.browse} onClick={() => void browse()} className="border-dp-line bg-dp-field text-dp-text-2 hover:border-dp-line-strong hover:bg-dp-field hover:text-dp-text">
+              <Button type="button" variant="outline" size="icon" aria-label={t.browse} onClick={() => void browse()} className="border-dp-field-edge bg-dp-field text-dp-text-2 hover:border-dp-field-edge-hover hover:text-dp-text">
                 <FolderOpen />
               </Button>
             </Hint>

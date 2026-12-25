@@ -187,7 +187,7 @@ export function NewPresetDialog(props: {
                     confirm();
                   }
                 }}
-                className="border-dp-line bg-dp-field pl-8"
+                className="pl-8"
               />
             </div>
             <ul ref={list} id={listId} role="listbox" aria-label={n.choices} onKeyDown={onListKey} className="min-h-0 flex-1 scroll-py-2 overflow-y-auto pr-0.5 pb-3 pl-2.5 [scrollbar-gutter:stable]">

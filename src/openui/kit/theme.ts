@@ -93,8 +93,8 @@ function colours(choice: ThemeChoice): Theme {
     textDangerTertiary: mix(DANGER, 60),
     // Borders.
     borderDefault: "var(--dp-line)",
-    borderInteractive: "var(--dp-line-strong)",
-    borderInteractiveEmphasis: "var(--dp-line-strong)",
+    borderInteractive: "var(--dp-field-edge)",
+    borderInteractiveEmphasis: "var(--dp-field-edge-hover)",
     borderInteractiveSelected: "var(--dp-line-strong)",
     borderAccent: ACCENT,
     borderAccentEmphasis: ACCENT,
