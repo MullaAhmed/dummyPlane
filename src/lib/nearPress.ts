@@ -54,6 +54,11 @@ export function recentPress(): Press | null {
   return last && Date.now() - last.at <= PRESS_LASTS ? last : null;
 }
 
+/** The `transform-origin` of a box standing at `at` that the button `anchor` opened: the button's middle, so it grows from it. */
+export function originFrom(anchor: Box, at: { left: number; top: number }): string {
+  return `${Math.round((anchor.left + anchor.right) / 2 - at.left)}px ${Math.round((anchor.top + anchor.bottom) / 2 - at.top)}px`;
+}
+
 /**
  * From this width (px) a dialog is a window: a list beside what it shows, not a question. It covers what its button was
  * part of whichever side of it it takes, so it stands in the middle. The confirms and the forms are 576 at most.
