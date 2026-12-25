@@ -805,12 +805,12 @@ function LeftoversPrompt({ nodeId, ask }: { nodeId: string; ask: LeftoversReques
   const keepFocus = useKeepFocus();
   const [details, setDetails] = useState(false);
   const list = useId();
-  const { worktrees, branches, trash, strays, keptFolder, target } = ask.leftovers;
+  const { worktrees, branches, trash, strays, target } = ask.leftovers;
   const plan = planOf(ask.leftovers);
   const worktreeLine = (w: LeftoversRequest["leftovers"]["worktrees"][number]) => {
     if (w.kept) return t.kept(w.kept);
     if (w.gone) return t.gone;
-    const steps = [w.wip ? t.wip(w.branch) : "", w.moveCount > 0 ? t.moves(w.moves, w.moveCount, `${keptFolder}\\${w.name}`) : "", t.worktreeGoes];
+    const steps = [w.wip ? t.wip(w.branch) : "", w.moveCount > 0 ? t.moves(w.moves, w.moveCount, w.path.replace(/([\\/])([^\\/]+)$/, "$1.kept$1$2")) : "", t.worktreeGoes];
     return steps.filter(Boolean).join("; ");
   };
   return (

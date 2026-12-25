@@ -40,7 +40,7 @@ const oneLeftover = {
   leftovers: {
     target: "main",
     keptFolder: "C:\\code\\proj.worktrees\\.kept",
-    worktrees: [{ name: "alpha-thor", branch: "dummyplane/alpha-thor", wip: false, moves: [], moveCount: 0, gone: false }],
+    worktrees: [{ name: "alpha-thor", path: "C:\\code\\proj.worktrees\\alpha-thor", branch: "dummyplane/alpha-thor", wip: false, moves: [], moveCount: 0, gone: false }],
     branches: [{ name: "dummyplane/alpha", head: "a1" }],
     trash: [],
     strays: [],
