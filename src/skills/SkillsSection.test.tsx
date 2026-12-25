@@ -252,6 +252,26 @@ describe("Settings › Skills", () => {
     expect(saved).toHaveBeenCalledTimes(1);
   });
 
+  it("asks before Cancel throws typed text away, and only then", async () => {
+    listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
+    await show();
+    await click($("[data-new-skill]"));
+    await click(button("Cancel"));
+    expect($("[data-skill-editor]")).toBeNull();
+    await click($("[data-new-skill]"));
+    const name = () => $<HTMLInputElement>('[data-skill-editor="new"] input')!;
+    await type(name(), "mine");
+    await click(button("Cancel"));
+    expect(document.body.textContent).toContain("Discard your changes?");
+    await act(async () => answerConfirm(false));
+    await settle();
+    expect(name().value).toBe("mine");
+    await click(button("Cancel"));
+    await act(async () => answerConfirm(true));
+    await settle();
+    expect($("[data-skill-editor]")).toBeNull();
+  });
+
   describe("a skill left unsaved", () => {
     const nameField = () => $<HTMLInputElement>('[data-skill-editor="new"] input');
     const fields = () => [...document.querySelectorAll<HTMLTextAreaElement>("[data-skill-editor] textarea")];
@@ -329,6 +349,8 @@ describe("Settings › Skills", () => {
       await click($("[data-new-skill]"));
       await type(nameField()!, "mine");
       await click(button("Cancel"));
+      await act(async () => answerConfirm(true));
+      await settle();
       await leaveAndComeBack();
       expect($("[data-skill-editor]")).toBeNull();
       await click($("[data-new-skill]"));

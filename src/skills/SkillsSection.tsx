@@ -211,7 +211,8 @@ function ProjectSkills({ projectId }: { projectId: string }) {
               dropUnsavedSkill(projectId);
               setPane({ kind: "skill", source: "dummyplane", name });
             }}
-            onCancel={() => {
+            onCancel={async (typed) => {
+              if (typed && !(await mayDiscard())) return;
               dropUnsavedSkill(projectId);
               setPane(shown.kind === "edit" ? { kind: "skill", source: "dummyplane", name: shown.skill.name } : null);
             }}
@@ -388,7 +389,8 @@ function SkillEditor({
   projectId: string;
   pane: SkillEditing;
   onSaved: (name: string) => void;
-  onCancel: () => void;
+  /** `typed`: its fields are not as they were when it opened. */
+  onCancel: (typed: boolean) => void;
 }) {
   const t = useMessages(skillsMessages);
   const load = useSkills((s) => s.load);
@@ -517,7 +519,7 @@ function SkillEditor({
             <Button type="submit" size="sm" data-skill-save disabled={saving}>
               {saving ? t.saving : t.save}
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => onCancel((["name", "description", "body"] as const).some((field) => draft[field] !== start[field]))}>
               {t.cancel}
             </Button>
             {!descriptionOk && draft.description.trim().length === 0 && nameTouched && <span className="text-xs text-dp-danger">{t.descriptionMissing}</span>}
