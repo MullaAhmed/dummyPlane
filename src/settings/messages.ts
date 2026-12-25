@@ -72,6 +72,8 @@ export const settingsMessages = defineMessages({
     done: (n: number) => plural(n, "agent follows Settings", "agents follow Settings"),
     undo: "Undo",
   },
+  /** Help's row to the window of `@/commands/ShortcutsDialog`. */
+  shortcuts: { label: "Keyboard shortcuts", open: "Show" },
   fleetAgent: "Fleet agent",
   /** The same choice in one line, beside the Fleets section's tabs. */
   fleetAgentInline: "Fleets run on",

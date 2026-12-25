@@ -2,17 +2,18 @@ import { ChevronRight, FileText, LifeBuoy } from "lucide-react";
 // The notices of what dummyPlane is built from: the MIT text of T3 Code, whose source the engine and the Chat view come from.
 import NOTICES from "../../../THIRD-PARTY-NOTICES.md?raw";
 import { openLogDir } from "@/app/logs";
+import { showShortcutsWindow } from "@/commands/shortcutsWindow";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { shellMessages } from "@/shell/messages";
 import { showTroubleshooting } from "@/shell/troubleshoot";
 import { settingsMessages } from "../messages";
-import { ButtonRow, GroupBlock, SETTING_HINT, SettingsGroup } from "../parts";
+import { ButtonRow, GroupBlock, SETTING_HINT, SettingRow, SettingsGroup } from "../parts";
 
 /** Help: what dummyPlane sees on this PC, and its logs. */
 export function HelpSection() {
   const t = useMessages(shellMessages).settings;
-  const { hints, groups } = useMessages(settingsMessages);
+  const { hints, groups, shortcuts } = useMessages(settingsMessages);
   return (
     <SettingsGroup label={groups.help}>
       <GroupBlock>
@@ -26,6 +27,16 @@ export function HelpSection() {
         </Button>
       </ButtonRow>
       </GroupBlock>
+      <SettingRow
+        data-setting="keyboard-shortcuts"
+        label={shortcuts.label}
+        labels={false}
+        control={() => (
+          <Button type="button" variant="outline" size="sm" onClick={() => showShortcutsWindow()}>
+            {shortcuts.open}
+          </Button>
+        )}
+      />
       <GroupBlock>
         <details data-licences="">
           {/* The app's own chevron, not the browser's triangle. */}

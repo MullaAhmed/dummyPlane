@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { shortcutsWindowStore } from "@/commands/shortcutsWindow";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -704,4 +705,10 @@ it("gives a section's panel no tab stop of its own: Tab goes from the list to it
   const content = await show("general");
   expect(content.getAttribute("tabindex")).toBe("-1");
   expect(content.className).not.toContain("focus-visible:ring");
+});
+
+it("opens the shortcuts window from Help's row", async () => {
+  const content = await show("general");
+  await act(async () => content.querySelector<HTMLButtonElement>('[data-setting="keyboard-shortcuts"] button')!.click());
+  expect(shortcutsWindowStore.getState().open).toBe(true);
 });
