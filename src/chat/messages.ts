@@ -22,7 +22,7 @@ export const chatMessages = defineMessages({
   },
   latest: "Latest",
   /** A turn that was cut off: the button beside "Interrupted", and the message it sends. */
-  goOn: { button: "Continue", line: "Continue what you were doing." },
+  goOn: { button: "Continue", line: "Continue what you were doing" },
   runFailed: "The agent stopped on an error. Send a message to go on",
   /** Under a message of the person's that did not reach the engine. */
   unsent: { label: "Not sent", again: "Send again", drop: "Remove", /** Sent while the engine starts. */ waits: "Goes when the engine is ready" },

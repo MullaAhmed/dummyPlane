@@ -705,7 +705,7 @@ describe("a chat whose turn was cut off", () => {
       button.click();
       button.click();
     });
-    expect(session.sendChat.mock.calls).toEqual([[nodeId, "Continue what you were doing."]]);
+    expect(session.sendChat.mock.calls).toEqual([[nodeId, "Continue what you were doing"]]);
     expect(goOn()).toBeNull();
   });
 
