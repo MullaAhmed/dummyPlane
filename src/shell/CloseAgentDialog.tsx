@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -10,16 +11,28 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { useMessages } from "@/i18n";
+import { messages, useMessages } from "@/i18n";
 import { agentStateOf, isAgentNode } from "@/agents/agentState";
+import { agentsMessages } from "@/agents/messages";
+import { removeNodes as removeUndoably } from "@/agents/nodeRemoval";
 import { removeNodes } from "@/agents/terminals";
+import { releaseToCanvas } from "@/canvas/canvasFocus";
 import { useActivity } from "@/store/agentActivity";
-import { nodeNameOf, sessionOf, useNodes } from "@/store/nodes";
+import { nodeNameOf, nodesStore, sessionOf, useNodes } from "@/store/nodes";
 import { isAlive, useTerminalStatus } from "@/store/terminalStatus";
 import { uiStore, useUi, type ClosingAgents } from "@/store/ui";
 import { useExitSnapshot } from "@/lib/useExitSnapshot";
 import { QuietButton } from "./buttons";
 import { shellMessages } from "./messages";
+
+/** Takes them off in one step, with the Undo "Close N finished" offers: it brings them back, stopped. */
+function closeWithUndo(leaving: readonly string[], agents: readonly string[]) {
+  const workspaceId = nodesStore.getState().nodes[agents[0]]?.workspaceId;
+  const removal = workspaceId ? removeUndoably(workspaceId, leaving) : null;
+  if (!removal) return removeNodes(leaving, []);
+  const t = messages(agentsMessages).panel;
+  toast.success(t.finishedClosed(agents.length), { action: { label: t.undoClose, onClick: () => void removal.restore() } });
+}
 
 /**
  * "Close Batman?" before closing a running agent, or
@@ -45,6 +58,8 @@ function CloseAgentContent({ closing, open }: { closing: ClosingAgents | null; o
   const all = useMessages(shellMessages);
   const t = all.closeAgent;
   const alsoId = useId();
+  /** Confirmed: what had the keyboard leaves with the agent, so the canvas takes it. */
+  const confirmed = useRef(false);
   const [withChildren, setWithChildren] = useState(true);
   const nodes = useNodes((s) => s.nodes);
   const activity = useActivity(closing?.agents[0] ?? "");
@@ -87,13 +102,23 @@ function CloseAgentContent({ closing, open }: { closing: ClosingAgents | null; o
     if (!closing || !open) return;
     if (closing.finished) return closing.finished.close();
     const leaving = withChildren ? [...closing.remove, ...children] : closing.remove;
-    // The canvas reflows the trees of the spawned agents that leave.
-    removeNodes(leaving, closing.release ?? []);
+    confirmed.current = true;
+    // The canvas reflows the trees of the spawned agents that leave. A parent let go of a group that leaves (an undo's
+    // question) is taken out of it in the same step, which only the plain removal does.
+    if (closing.release?.length) return removeNodes(leaving, closing.release);
+    closeWithUndo(leaving, [...closing.agents, ...(withChildren ? children : [])]);
   };
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
-      <DialogContent showCloseButton={false}>
+      <DialogContent
+        showCloseButton={false}
+        onCloseAutoFocus={(event) => {
+          if (!confirmed.current) return;
+          event.preventDefault();
+          releaseToCanvas();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{shown.title}</DialogTitle>
           <DialogDescription>{shown.description}</DialogDescription>
