@@ -66,6 +66,21 @@ export function arrivalView(rect: Rect, viewport: { width: number; height: numbe
   return fullSizeView(rect, viewport, area);
 }
 
+/** The gap an arrival leaves between the waiting notice and the node it moves clear of it. */
+const NOTICE_GAP = 8;
+
+/**
+ * The arrival's view, clear of the waiting notice: in a small window the centred node would stand under it, its answers
+ * hidden. It then goes to the notice's right, where the window holds it whole; its edge may pass under the right rail.
+ */
+function clearArrivalView(rect: Rect, view: Viewport, area: Insets) {
+  const to = arrivalView(rect, view, area);
+  const notice = document.querySelector("[data-waiting-notice]")?.getBoundingClientRect();
+  if (!notice || !underWaitingNotice(rect, { ...view, scrollX: to.scrollX, scrollY: to.scrollY })) return to;
+  const left = notice.right + NOTICE_GAP;
+  return left + rect.width <= view.width ? { ...to, scrollX: left - rect.x } : to;
+}
+
 /** How long the activation an arrival in place made is told apart from another (Canvas reads it on its next change). */
 const IN_PLACE_MS = 1000;
 
@@ -150,7 +165,7 @@ export function arrive(nodeId: string, { moveView = true, keepZoom = false, view
         ? centredIn(element, app, area)
         : {}
       : needsMove(element, view, area) || underWaitingNotice(element, view)
-        ? arrivalView(element, view, area)
+        ? clearArrivalView(element, view, area)
         : {};
   // A jump of the app's own: what the person types goes on to where they were writing, and Send keeps its agent.
   if (viewOnly) {

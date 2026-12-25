@@ -207,6 +207,14 @@ describe("arrive", () => {
       element.remove();
     });
 
+    it("puts it to the notice's right in a small window, where the centre is under the notice", () => {
+      const element = notice({ left: 70, right: 330, top: 394, bottom: 632 });
+      withScene({ ...at100, width: 1100, height: 700 });
+      arrive("batman");
+      expect(batman.x + updateScene.mock.calls[0][0].appState.scrollX).toBe(338);
+      element.remove();
+    });
+
     it("keeps the view when the notice is clear of the terminal", () => {
       const element = notice({ left: 70, right: 330, top: 700, bottom: 840 });
       withScene(at100);
