@@ -82,6 +82,15 @@ fn refused(judged: Judged) -> String {
     }
 }
 
+/// It goes on, written down or not.
+#[track_caller]
+fn went(judged: Judged, command: &str) {
+    assert!(
+        !matches!(judged, Judged::Decide(_)),
+        "{command}: {judged:?}"
+    );
+}
+
 fn home() -> String {
     std::env::var("USERPROFILE")
         .or_else(|_| std::env::var("HOME"))
@@ -195,16 +204,8 @@ fn a_chats_force_push_and_remote_delete_stay_refused() {
         "git push -u origin feat/x",
         "cd D:/work/example-project && git push",
     ] {
-        assert_eq!(
-            full_with(command, true, |_| Ok(())),
-            Judged::Go,
-            "{command}"
-        );
-        assert_eq!(
-            full_with(command, false, |_| Ok(())),
-            Judged::Go,
-            "{command}"
-        );
+        went(full_with(command, true, |_| Ok(())), command);
+        went(full_with(command, false, |_| Ok(())), command);
     }
 }
 
@@ -457,7 +458,7 @@ fn a_push_passes_only_plainly_and_where_the_repository_does_not_force_it() {
         "git clean -fdx",
         "echo go through the list",
     ] {
-        assert_eq!(full_in("Bash", command, |_| None), Judged::Go, "{command}");
+        went(full_in("Bash", command, |_| None), command);
     }
     // The repository a push works in is the one read: by the folder it runs in, `cd` and `-C`.
     let seen = std::cell::RefCell::new(Vec::new());
@@ -465,7 +466,7 @@ fn a_push_passes_only_plainly_and_where_the_repository_does_not_force_it() {
         seen.borrow_mut().push(folder.to_string());
         None
     });
-    assert_eq!(said, Judged::Go);
+    went(said, "a push elsewhere");
     assert_eq!(seen.borrow().as_slice(), ["D:/work/other"]);
     // A repository that forces or mirrors: refused, with what it says.
     let reason = refused(full_in("Bash", "git push origin main", |_| {
@@ -690,7 +691,7 @@ fn a_push_runs_alone_with_only_cd_and_git_s_plain_steps_before_it() {
             "git add .; git commit -m x; git push origin feat/x",
         ),
     ] {
-        assert_eq!(full_in(tool, command, |_| None), Judged::Go, "{command}");
+        went(full_in(tool, command, |_| None), command);
     }
 }
 
@@ -852,7 +853,7 @@ fn everyday_commands_go_under_full_auto_as_today() {
         "gh pr checkout 3",
         "gh api repos/o/r/pulls/3/comments -f body=x",
     ] {
-        assert_eq!(full_in("Bash", command, |_| None), Judged::Go, "{command}");
+        went(full_in("Bash", command, |_| None), command);
     }
     for command in [
         "gh api -X DELETE repos/o/r/git/refs/heads/x",
@@ -944,8 +945,263 @@ fn archivers_move_gh_forces_nothing_tags_go_and_a_push_stands_alone() {
         "git push --follow-tags origin main",
         "git push -n origin main",
     ] {
-        assert_eq!(full_in("Bash", command, |_| None), Judged::Go, "{command}");
+        went(full_in("Bash", command, |_| None), command);
     }
     let reason = refused(full_in("Bash", "npm test && git push", |_| None));
     assert!(reason.contains("push in a command of its own"), "{reason}");
+}
+
+/// Each push, merge and workflow run, and what else gh changes on GitHub, is written down; what only reads is not.
+#[test]
+fn what_is_done_in_the_persons_name_is_written_down() {
+    for (command, what) in [
+        (
+            "git push origin feat/x",
+            "pushed (`git push origin feat/x`)",
+        ),
+        (
+            "git add . && git commit -m x && git push",
+            "pushed (`git push`)",
+        ),
+        ("git merge feat/x", "merged (`git merge feat/x`)"),
+        (
+            "gh pr merge 3 --squash",
+            "merged (`gh pr merge 3 --squash`)",
+        ),
+        ("gh -R o/r pr merge 3", "merged (`gh -R o/r pr merge 3`)"),
+        (
+            "gh workflow run ci.yml",
+            "ran a workflow (`gh workflow run ci.yml`)",
+        ),
+        ("gh run rerun 1", "ran a workflow (`gh run rerun 1`)"),
+        (
+            "gh pr create --fill",
+            "acted on GitHub (`gh pr create --fill`)",
+        ),
+        ("gh pr new --fill", "acted on GitHub (`gh pr new --fill`)"),
+        (
+            "gh issue -R o/r comment 3 -b ok",
+            "acted on GitHub (`gh issue -R o/r comment 3 -b ok`)",
+        ),
+        (
+            "gh api repos/o/r/issues/1/comments -f body=x",
+            "acted on GitHub (`gh api repos/o/r/issues/1/comments -f body=x`)",
+        ),
+        (
+            "gh secret set TOKEN --body hush",
+            "acted on GitHub (`gh secret set TOKEN ...`)",
+        ),
+        (
+            "gh repo create x --homepage https://me:hush@example.com/r",
+            "acted on GitHub (`gh repo create x --homepage https://example.com/r`)",
+        ),
+    ] {
+        for tool in ["Bash", "PowerShell"] {
+            assert_eq!(
+                full_in(
+                    tool,
+                    &command.replace("&&", if tool == "Bash" { "&&" } else { ";" }),
+                    |_| None
+                ),
+                Judged::Passed(what.into()),
+                "{command}"
+            );
+        }
+    }
+    let both = full_in("Bash", "gh pr create --fill; gh pr merge 3", |_| None);
+    assert_eq!(
+        both,
+        Judged::Passed("acted on GitHub (`gh pr create --fill`), merged (`gh pr merge 3`)".into())
+    );
+    for command in [
+        "git status",
+        "git fetch",
+        "git merge --abort",
+        "gh pr list",
+        "gh pr ls",
+        "gh pr view 3",
+        "gh run watch 1",
+        "gh api repos/o/r",
+        "gh api -X GET search/issues -f q=x",
+        "gh auth status",
+        "gh api graphql -f query='query{viewer{login}}'",
+        "gh release download v1",
+        "gh pr --help",
+    ] {
+        assert_eq!(full_in("Bash", command, |_| None), Judged::Go, "{command}");
+    }
+}
+
+/// Nothing is deleted with gh, by its whole list of commands, however its flags are written.
+#[test]
+fn every_gh_delete_and_forced_change_is_refused() {
+    for command in [
+        "gh run delete 1",
+        "gh project delete 1",
+        "gh project item-delete 1 --id x",
+        "gh project field-delete --id x",
+        "gh codespace delete",
+        "gh cache delete 12",
+        "gh cache delete key",
+        "gh gpg-key delete x",
+        "gh ssh-key delete x",
+        "gh repo autolink delete 1",
+        "gh repo deploy-key delete 1",
+        "gh alias delete x",
+        "gh extension remove x",
+        "gh gist delete x",
+        "gh label delete x",
+        "gh secret remove X",
+        "gh variable remove X",
+        "gh release delete-asset v1 a",
+        "gh repo delete o/r",
+        "gh issue delete 1",
+        "gh ruleset delete 1",
+        // The repository named between the words.
+        "gh issue -R o/r delete 5",
+        "gh run --repo o/r delete 5",
+        "gh run --repo=o/r delete 5",
+        "gh -Ro/r run delete 5",
+        // Flags bundled, or in another order.
+        "gh pr merge -sd 5",
+        "gh pr merge 5 -md",
+        "gh pr merge 5 -d=true",
+        "gh pr close -d 3",
+        "gh pr merge 5 --admin=true",
+        "gh pr merge 5 -b text -d",
+        "gh pr merge -bx -sd 5",
+        // Values that may become a flag or a command.
+        "gh repo $X o/r",
+        "gh pr merge 5 $FLAGS",
+        "gh pr merge 5 {-d,--squash}",
+        "gh $X",
+        "gh pr \"$X\" 5",
+        // Forced changes, and what runs something else.
+        "gh pr update-branch 3 --rebase",
+        "gh release upload v1 a --clobber",
+        "gh label create x --force",
+        "gh label create x -f",
+        "gh gist edit x --remove a",
+        "gh gist edit x -r a",
+        "gh repo edit --delete-branch-on-merge",
+        "gh repo sync --force",
+        "gh codespace ssh -- rm -rf x",
+        "gh copilot -p x",
+        "gh repo clone o/r -- -u x",
+        "gh repo fork o/r -- --config x",
+        // `gh api`, read as gh reads it.
+        "gh api -XDELETE repos/o/r/issues/comments/1",
+        "gh api -iX DELETE repos/o/r/actions/runs/1",
+        "gh api -iXDELETE repos/o/r/keys/1",
+        "gh api --method=delete repos/o/r/keys/1",
+        "gh api -X $M repos/o/r/keys/1",
+        "gh api -X=DELETE repos/o/r/keys/1",
+        "gh api -H 'X-HTTP-Method-Override: DELETE' -X POST repos/o/r/keys/1",
+        "gh api -H 'Accept: x' graphql -f query='mutation{deleteIssue(input:{issueId:\"x\"}){clientMutationId}}'",
+        "gh api https://api.github.com/graphql -f query='mutation{deleteIssue(input:{issueId:\"x\"}){clientMutationId}}'",
+        "gh api graphql -f query=\"$Q\"",
+        "gh api graphql -f query=\"${Q}\"",
+        "git push origin $B",
+        "git push origin \"$B\"",
+    ] {
+        let reason = refused(full_in("Bash", command, |_| None));
+        assert!(reason.contains("Instead"), "{command}: {reason}");
+    }
+    // Their like that only look so.
+    for command in [
+        "gh pr merge 5 --squash -b 'a -d in the text'",
+        "gh pr merge 5 -t draft -s",
+        "gh pr comment 3 -b \"$BODY\"",
+        "gh api graphql -f query='query($o:String!){repository(owner:$o,name:\"r\"){id}}' -f o=x",
+        "gh api -H 'Accept: application/json' repos/o/r --jq '.[] | {a, b}'",
+        "gh label create x --color fff",
+    ] {
+        went(full_in("Bash", command, |_| None), command);
+    }
+}
+
+/// The principle: no git or gh command goes on that the rules of before (`frozen_rules`) refused.
+#[test]
+fn no_git_or_gh_command_is_judged_looser_than_before() {
+    let list = |text: &str| -> Vec<String> {
+        text.lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    };
+    let mut commands = list(include_str!("lists/risky.txt"));
+    commands.extend(list(include_str!("lists/usual.txt")));
+    // Those of this file's own tests: every string in it that runs git or gh.
+    for line in include_str!("full_auto_tests.rs").split('"') {
+        if line.contains("git ") || line.contains("gh ") {
+            commands.push(line.replace("\\", ""));
+        }
+    }
+    let gh = [
+        "run",
+        "project",
+        "pr",
+        "repo",
+        "release",
+        "issue",
+        "gist",
+        "label",
+        "cache",
+        "codespace",
+        "secret",
+        "variable",
+        "alias",
+        "extension",
+        "ruleset",
+        "workflow",
+        "ssh-key",
+        "auth",
+        "config",
+        "api",
+        "skill",
+        "x",
+    ];
+    for first in gh {
+        for sub in [
+            "list",
+            "delete",
+            "remove",
+            "create",
+            "edit",
+            "sync",
+            "merge",
+            "close",
+            "archive",
+            "rename",
+            "set",
+            "import",
+            "install",
+            "delete-asset",
+            "x",
+        ] {
+            for rest in [
+                "",
+                " 1",
+                " 1 -d",
+                " --force",
+                " --admin",
+                " --all",
+                " --visibility public",
+                " --delete-branch",
+            ] {
+                commands.push(format!("gh {first} {sub}{rest}"));
+                commands.push(format!("gh -R o/r {first} {sub}{rest}"));
+            }
+        }
+    }
+    let mut stopped = 0;
+    for command in &commands {
+        for tool in ["Bash", "PowerShell"] {
+            let json = body(tool, command, "auto");
+            let was = frozen_rules::pushes(&json, true).is_some();
+            let is = full_auto_rules::pushes(&json, true).is_some();
+            assert!(is || !was, "{tool}, looser: {command}");
+            stopped += usize::from(was);
+        }
+    }
+    assert!(stopped > 300, "{stopped}");
 }

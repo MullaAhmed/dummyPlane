@@ -79,6 +79,8 @@ mod worktrees;
 mod compare_tests;
 #[cfg(test)]
 mod forms_tests;
+#[cfg(test)]
+mod frozen_rules;
 mod full_auto_rules;
 #[cfg(test)]
 mod full_auto_tests;
@@ -347,9 +349,10 @@ fn pre_tool_use_full_auto_with(
             pushed,
             full_auto_rules::pushes(json, windows),
             full_auto_rules::not_alone(json, windows),
+            full_auto_rules::acts(json, windows),
         )
     }));
-    let Ok(((decision, passed), pushed, pushes, not_alone)) = read else {
+    let Ok(((decision, passed), pushed, pushes, not_alone, acts)) = read else {
         log::error!("the delete guard failed on a command under Full auto: it is refused");
         return match verdict_json(&unread(true)) {
             Some(decision) => Judged::Decide(decision),
@@ -378,7 +381,12 @@ fn pre_tool_use_full_auto_with(
         }
     }
     if passed.is_empty() {
-        return Judged::Go;
+        // What it does in the person's name is written down, as a delete is.
+        return if acts.is_empty() {
+            Judged::Go
+        } else {
+            Judged::Passed(acts.join(", "))
+        };
     }
     if let Some(why) = not_alone {
         return Judged::Decide(full_auto::deny(&why));
