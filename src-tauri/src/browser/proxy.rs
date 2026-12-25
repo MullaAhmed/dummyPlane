@@ -1298,6 +1298,11 @@ fn respond(client: &mut TcpStream, code: u16, reason: &str, body: &str) {
     let _ = client.read(&mut sink);
 }
 
+/// The headers of every refusal shown as a page, the host's own too. `sandbox`: the page has no origin of its own, so a
+/// script an agent runs there cannot name the site it stands at as its page (`Origin: null`, no Referer), also after
+/// `history.pushState` to another address of it.
+pub const REFUSAL_POLICY: &str = "Content-Security-Policy: sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'\r\nReferrer-Policy: no-referrer";
+
 /// The guard's refusal. As a page it stands at the address refused: it asks for nothing more there (no icon, no
 /// script, nothing loaded), so no request leaves it with that address as its Referer.
 fn refused(client: &mut TcpStream, kind: &'static str) {
@@ -1316,7 +1321,7 @@ fn refused_why(client: &mut TcpStream, kind: &'static str, why: &'static str) {
         "<!doctype html><meta charset=utf-8><link rel=icon href=\"data:,\"><title>Refused</title><p>{REFUSED_TEXT}</p>{why}"
     );
     let msg = format!(
-        "HTTP/1.1 403 Forbidden\r\nContent-Type: text/html; charset=utf-8\r\nContent-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "HTTP/1.1 403 Forbidden\r\nContent-Type: text/html; charset=utf-8\r\n{REFUSAL_POLICY}\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
     let _ = client.write_all(msg.as_bytes());

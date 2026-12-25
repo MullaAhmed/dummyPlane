@@ -1047,7 +1047,7 @@ fn the_refusal_page_asks_for_nothing_at_the_refused_address() {
     assert!(r.starts_with("HTTP/1.1 403"), "{r}");
     assert!(r.contains("<link rel=icon href=\"data:,\">"), "{r}");
     assert!(
-        r.contains("Content-Security-Policy: default-src 'none'"),
+        r.contains("Content-Security-Policy: sandbox; default-src 'none'"),
         "{r}"
     );
     assert!(r.contains("Referrer-Policy: no-referrer"), "{r}");

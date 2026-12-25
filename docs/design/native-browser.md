@@ -172,10 +172,13 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   after their sign-in, and each hop of a redirect that stayed local) carries a random token in a header, set on the one
   request that follows its `NavigationStarting` (`carry_token`). The proxy takes it off every request; it is good once, for
   that address, a GET, ten seconds. When a frame asks for the same address at the same moment, neither gets one. Agents
-  get none: the home network is not theirs. A reload, a step and "Open in a new tab" count as the person's only at an
+  get none, so an agent opens no home-network address itself. **Limit:** a page on localhost counts as local, and a local
+  page may link and post to the home network, so an agent in its own tab can still go from a localhost page to a
+  home-network address by a link or a form. It was so before the token, which does not widen it. A reload, a step and "Open in a new tab" count as the person's only at an
   address the guard let a page through at (`Starts::passed`), so a page cannot be refused somewhere and wait for a Reload;
   a key counts only when it is down on the keyboard, so not one an agent sends. The guard's refusal stands at the address
-  refused and could name it as its page: a load that leaves one in a tab an agent works in is said to be the agent's.
+  refused, and a script there could name it as its page: the refusal is served with `sandbox` (`REFUSAL_POLICY`), so it has
+  no origin and names none, and a load that leaves one in a tab an agent works in is said to be the agent's.
   Limits: a `no-referrer` link inside such a site is refused, and so is a redirect from a name to an IP; the mouse's back
   button is not vouched for.
 - A locked tab's pop-up (`window.open`, a link to a new window) is never handed the opener's view: `window.open` answers

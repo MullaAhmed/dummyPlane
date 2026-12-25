@@ -41,7 +41,10 @@ use windows::{
 
 use super::{
     TabState, mirror_tab,
-    proxy::{AGENTS_LOAD, LOAD_HEADER, ProxyConfig, ProxyHandle, Starter, Starts, start_key},
+    proxy::{
+        AGENTS_LOAD, LOAD_HEADER, ProxyConfig, ProxyHandle, REFUSAL_POLICY, Starter, Starts,
+        start_key,
+    },
     rules::{self, Rect},
 };
 
@@ -1161,6 +1164,10 @@ fn lock_tab(tab: String, webview: ICoreWebView2, mut scripts: Vec<&'static str>,
                         &HSTRING::from(rules::VIRTUAL_AUTHENTICATOR),
                         &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
                             move |error, result: String| {
+                                // Answered after the lock was undone: its frames are not locked either.
+                                if with_tab(&tab, |t| t.lock_turn) != turn {
+                                    return Ok(());
+                                }
                                 if let Some(then) = held.borrow_mut().take() {
                                     let id = serde_json::from_str::<Value>(&result)
                                         .ok()
@@ -2499,7 +2506,9 @@ fn on_document_request(
             None,
             403,
             &HSTRING::from("Refused"),
-            &HSTRING::from("Content-Type: text/html\r\nCache-Control: no-store"),
+            &HSTRING::from(format!(
+                "Content-Type: text/html\r\n{REFUSAL_POLICY}\r\nCache-Control: no-store"
+            )),
         )?;
         args.SetResponse(&response)?;
         Ok(())
@@ -3759,7 +3768,8 @@ mod watch_tests {
             "{asked}"
         );
         let steps = body("fn lock_tab(");
-        assert_eq!(steps.matches("t.lock_turn) != turn").count(), 2, "{steps}");
+        assert_eq!(steps.matches("t.lock_turn) != turn").count(), 3, "{steps}");
+        assert!(body("fn on_document_request(").contains("{REFUSAL_POLICY}"));
         assert!(body("fn held_tick(").contains("t.own_lock.as_mut()"));
         assert!(body("fn undo_lock(").contains("t.own_lock = None"));
         let kept = body("fn keep_lock(");
