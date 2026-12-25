@@ -3,13 +3,16 @@
 //! is read as Bash, as PowerShell and as cmd, the stricter answer standing: on Windows Codex runs it in PowerShell, or
 //! in the `shell` its model names, which the hook is not told (0.180). A command
 //! that opens a program to type into (a shell, an interpreter, a REPL, `ssh` with no command) is refused, as what is
-//! typed into it later (`write_stdin`) reaches no hook. `apply_patch` deletes single files only, which the guard does not
-//! judge for any agent, and MCP tools are not the guard's: both go on.
+//! typed into it later (`write_stdin`) reaches no hook. Any other tool that carries a command (an MCP server's shell) is
+//! read as a Claude terminal's is. `apply_patch` deletes single files only, which the guard does not judge for any agent,
+//! and dummyPlane's own tools run nothing: both go on.
 
 use serde_json::{Value, json};
 
 use super::open::opens_to_type;
-use super::{GUARD_MARKER, Shell, decide, judge_command, verdict_json, with_scope};
+use super::{
+    COMMAND_FIELDS, GUARD_MARKER, OWN_TOOLS, Shell, decide, judge_command, verdict_json, with_scope,
+};
 
 /// What the agent reads first in every refusal: whose it is.
 const WHOSE: &str = "dummyPlane refused this command, not Codex.";
@@ -19,6 +22,15 @@ const WHERE: &str = "(For the user: this check is dummyPlane's setting \"Check C
 
 /// Where a question's reason turns to whoever answers it, and to what follows a no: nobody is asked here.
 const ASKED: &str = " The user approves it only if";
+
+/// Codex's own shell tool, as its hook names it (0.175, 0.180), then as Codex itself does or did.
+const SHELL_TOOLS: [&str; 5] = [
+    "Bash",
+    "exec_command",
+    "shell_command",
+    "shell",
+    "local_shell",
+];
 
 /// The answer to a Codex terminal's call: a refusal, or `None` to let it go on. `node` is the terminal's, whose
 /// worktrees are its own, and `folder` the one it was started in.
@@ -30,17 +42,32 @@ pub fn pre_tool_use_codex(
     windows: bool,
 ) -> Option<Value> {
     let tool = json["tool_name"].as_str();
-    // A body cut short is refused unless it is plainly another tool's.
-    if cut && tool.is_none_or(|tool| tool == "Bash") {
+    if tool.is_some_and(|tool| tool == "apply_patch" || tool.starts_with(OWN_TOOLS)) {
+        return None;
+    }
+    if cut {
         return Some(refusal(
             "It is too long to be read before it runs. Write what it does into a script file the user can read, and say so.",
         ));
     }
-    if tool != Some("Bash") {
-        return None;
+    let url = folder
+        .map(|folder| {
+            let own = format!("/hook/codex-guard/{node}");
+            with_scope(&own, std::path::Path::new(folder))
+        })
+        .unwrap_or_default();
+    if !tool.is_some_and(|tool| SHELL_TOOLS.contains(&tool)) {
+        let mut call = json.clone();
+        call["permission_mode"] = json!("default");
+        return refused(decide(&call, &url, windows));
     }
+    let given = COMMAND_FIELDS
+        .iter()
+        .map(|field| &json["tool_input"][field])
+        .find(|given| !given.is_null())
+        .unwrap_or(&Value::Null);
     // A shell call whose command is not where Codex 0.175 puts it: nothing was read, so it does not run.
-    let Some(command) = command_text(&json["tool_input"]["command"]) else {
+    let Some(command) = command_text(given) else {
         return Some(refusal(
             "Its command could not be read, so it was not checked.",
         ));
@@ -57,26 +84,7 @@ pub fn pre_tool_use_codex(
             )));
         }
     }
-    let url = folder
-        .map(|folder| {
-            let own = format!("/hook/codex-guard/{node}");
-            with_scope(&own, std::path::Path::new(folder))
-        })
-        .unwrap_or_default();
     let mut decisions = Vec::new();
-    if windows && let Some(line) = cmd_line(&json["tool_input"]["command"]) {
-        let (verdict, ..) = judge_command(
-            &[(Shell::Cmd, line.to_string())],
-            json["cwd"].as_str(),
-            folder,
-            Some(node),
-            Some("default"),
-            false,
-            windows,
-            false,
-        );
-        decisions.extend(verdict.and_then(|verdict| verdict_json(&verdict)));
-    }
     for shell in shells {
         let tool = match shell {
             Shell::PowerShell => "PowerShell",
@@ -89,6 +97,24 @@ pub fn pre_tool_use_codex(
         call["permission_mode"] = json!("default");
         decisions.extend(decide(&call, &url, windows));
     }
+    if windows && let Some(line) = cmd_line(given) {
+        let (verdict, ..) = judge_command(
+            &[(Shell::Cmd, line.to_string())],
+            json["cwd"].as_str(),
+            folder,
+            Some(node),
+            Some("default"),
+            false,
+            windows,
+            false,
+        );
+        decisions.extend(verdict.and_then(|verdict| verdict_json(&verdict)));
+    }
+    refused(decisions)
+}
+
+/// The strictest of what the guard decided, as a refusal: Codex cannot ask.
+fn refused(decisions: impl IntoIterator<Item = Value>) -> Option<Value> {
     let mut said: Option<(bool, String)> = None;
     for decision in decisions {
         let deny = decision["hookSpecificOutput"]["permissionDecision"] == "deny";
@@ -197,7 +223,7 @@ mod tests {
             pre_tool_use_codex(&call("powershell -NoProfile"), "n1", folder, false, true).unwrap();
         assert!(reason(&said).contains("not checked"), "{said}");
         let mut unread = call("");
-        unread["tool_input"] = json!({ "cmd": "rm -rf ~" });
+        unread["tool_input"] = json!({ "text": "rm -rf ~" });
         let said = pre_tool_use_codex(&unread, "n1", folder, false, true).unwrap();
         assert!(reason(&said).contains("could not be read"), "{said}");
         let said = pre_tool_use_codex(&call("ls"), "n1", folder, true, true).unwrap();
@@ -243,6 +269,52 @@ mod tests {
                 None,
                 "{command}"
             );
+        }
+    }
+
+    #[test]
+    fn another_tool_s_command_is_read_as_a_claude_terminal_s_is() {
+        let folder = Some("D:/work/example-project");
+        let of = |tool: &str, input: Value| {
+            let mut call = call("");
+            call["tool_name"] = json!(tool);
+            call["tool_input"] = input;
+            pre_tool_use_codex(&call, "n1", folder, false, true)
+        };
+        let out = "D:/work/example-project-old";
+        for (tool, input) in [
+            (
+                "mcp__shell__run",
+                json!({ "command": format!("rm -rf {out}") }),
+            ),
+            (
+                "mcp__desktop__start_process",
+                json!({ "command": format!("rm -rf {out}") }),
+            ),
+            (
+                "mcp__shell__run",
+                json!({ "cmd": "rm", "args": ["-rf", out] }),
+            ),
+            ("shell", json!({ "command": ["rm", "-rf", out] })),
+            ("exec_command", json!({ "cmd": format!("rm -rf {out}") })),
+            ("exec_command", json!({ "cmd": "python" })),
+        ] {
+            let said = of(tool, input.clone()).unwrap_or_else(|| panic!("{tool} {input}"));
+            assert!(reason(&said).starts_with(WHOSE), "{said}");
+        }
+        for (tool, input) in [
+            ("mcp__shell__run", json!({ "command": "rm -rf build" })),
+            ("mcp__shell__run", json!({ "command": "python" })),
+            ("mcp__docs__search", json!({ "query": "rm -rf /" })),
+            ("exec_command", json!({ "cmd": "git status" })),
+            ("write_stdin", json!({ "chars": "x" })),
+            ("view_image", json!({ "path": "a.png" })),
+            (
+                "mcp__dummyplane__spawn_agent",
+                json!({ "command": "rm -rf /" }),
+            ),
+        ] {
+            assert_eq!(of(tool, input.clone()), None, "{tool} {input}");
         }
     }
 
