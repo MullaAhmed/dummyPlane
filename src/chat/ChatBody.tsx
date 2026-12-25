@@ -36,6 +36,8 @@ export interface ChatBodyProps {
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
   /** The chat view: wider margins. */
   roomy?: boolean;
+  /** Its permissions are picked in the card's foot (`ChatFoot`), not under the field. */
+  modeInFoot?: boolean;
 }
 
 /**
@@ -43,7 +45,7 @@ export interface ChatBodyProps {
  * and the message field. The canvas's card and the chat view both draw this. No key typed in it climbs past it: on the
  * canvas Excalidraw would nudge, delete or undo with it (`useNativeKeyDown`).
  */
-export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }: ChatBodyProps) {
+export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, modeInFoot = false }: ChatBodyProps) {
   const root = useRef<HTMLDivElement>(null);
   useNativeKeyDown(root, (event) => {
     if (event.key !== "Escape" || event.isComposing) return;
@@ -94,6 +96,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
                 draft={shown.draft}
                 files={shown.files}
                 model={shown.model}
+                effort={shown.effort}
                 mode={shown.mode}
                 nextMode={shown.nextMode}
                 threadMode={shown.threadMode}
@@ -106,8 +109,10 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
                 removeFile={actions.removeFile}
                 stop={actions.stop}
                 setModel={actions.setModel}
+                setEffort={actions.setEffort}
                 setMode={actions.setMode}
                 leave={actions.leave}
+                modeInFoot={modeInFoot}
                 denies={shown.approvals.length > 0}
                 online={shown.link.state === "ready"}
                 removed={shown.link.state === "removed"}

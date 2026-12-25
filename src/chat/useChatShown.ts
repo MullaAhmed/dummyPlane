@@ -6,7 +6,7 @@ import { approvalText } from "@/engine/approvalText";
 import { chatModeOf, stricter, threadModeOf } from "@/engine/chatMode";
 import { setChatMode } from "@/engine/chatModePicker";
 import { answerApproval, answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "@/engine/chatAnswers";
-import { editQueued, moveQueued, removeQueued, resumeQueue, setChatModel, showStep, steerWithQueued } from "@/engine/chatCommands";
+import { editQueued, moveQueued, removeQueued, resumeQueue, setChatEffort, setChatModel, showStep, steerWithQueued } from "@/engine/chatCommands";
 import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
 import { discardUnsent, retryChat, sendAgain, sendDraft, stopChat } from "@/engine/chatSession";
 import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
@@ -21,6 +21,7 @@ import { shellStore } from "@/engine/roster";
 import { applyChoices, startWithout } from "@/engine/together/rechoose";
 import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
+import { readEffort } from "@/mission/router";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
 import { withoutOf } from "@/nodes/without/WithoutLine";
 import { openBeside } from "./beside/besideStore";
@@ -100,7 +101,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
       errors: chat.errors,
     };
   }, [chat, threadId, writes]);
-  return { name, link, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
+  return { name, link, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", effort: readEffort(payload.engine?.effort), turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
 }
 
 /** A stricter choice counts at once, whatever the engine still has; a looser one stands beside the one in force. */
@@ -127,6 +128,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       },
       stop: () => void stopChat(nodeId),
       setModel: (model) => void setChatModel(nodeId, model),
+      setEffort: (effort) => void setChatEffort(nodeId, effort),
       goOnWithout: () => answerRefusal(nodeId, startWithout),
       tryPicksAgain: () => answerRefusal(nodeId, applyChoices),
       setMode: (mode) => {

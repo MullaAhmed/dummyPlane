@@ -1,9 +1,10 @@
 import { memo, useRef, useState } from "react";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowRight, ChevronDown, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
+import { cn } from "@/lib/utils";
 import { chatMessages } from "./messages";
 import type { ChatMode } from "@/nodes/types";
 
@@ -14,9 +15,10 @@ const MODES: readonly ChatMode[] = ["auto", "edits", "asks", "plan"];
  * How far the chat goes without asking. Each says what it does, and Auto what it still asks for and what it does not
  * see: it is the one a new chat starts in, and nobody should learn that from what it did. Full access is not offered.
  * While it works, one looser than the engine has for it (`threadMode`) waits for the next turn: the list says which, and
- * `next`, once picked, stands beside the one in force until then.
+ * `next`, once picked, stands beside the one in force until then. `foot`: on the card's foot, beside its router, in that
+ * line's own size, with a shield, as no field above it says what "Auto" is about.
  */
-export const ModeChoice = memo(function ModeChoice({ mode, next, threadMode, works, setMode }: { mode: ChatMode; next?: ChatMode; threadMode: ChatMode; works: boolean; setMode: (mode: ChatMode) => void }) {
+export const ModeChoice = memo(function ModeChoice({ mode, next, threadMode, works, setMode, foot = false }: { mode: ChatMode; next?: ChatMode; threadMode: ChatMode; works: boolean; setMode: (mode: ChatMode) => void; foot?: boolean }) {
   const t = useMessages(chatMessages).mode;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -30,7 +32,8 @@ export const ModeChoice = memo(function ModeChoice({ mode, next, threadMode, wor
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <Button ref={trigger} type="button" size="xs" variant="ghost" data-chat-mode={mode} aria-label={`${t.label}: ${waits ? t.then(t.names[mode], t.names[waits]) : t.names[mode]}`} className="min-w-0 shrink text-dp-text-2">
+        <Button ref={trigger} type="button" size="xs" variant="ghost" data-chat-mode={mode} aria-label={`${t.label}: ${waits ? t.then(t.names[mode], t.names[waits]) : t.names[mode]}`} className={cn("min-w-0 shrink text-dp-text-2", foot && "text-[length:inherit] font-normal hover:text-dp-text")}>
+          {foot && <ShieldCheck aria-hidden />}
           <span className="truncate">{t.names[mode]}</span>
           {waits && (
             <>
@@ -43,7 +46,7 @@ export const ModeChoice = memo(function ModeChoice({ mode, next, threadMode, wor
           <ChevronDown aria-hidden />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" className="w-80">
+      <DropdownMenuContent align={foot ? "end" : "start"} side="top" className="w-80">
         <DropdownMenuLabel>{t.hint}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={waits ?? mode} onValueChange={(picked) => setMode(picked as ChatMode)}>
           {MODES.map((one) => (

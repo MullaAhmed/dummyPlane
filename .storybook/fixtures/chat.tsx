@@ -147,6 +147,7 @@ const ACTIONS: ChatActions = {
   commands: () => Promise.resolve(COMMANDS),
   pasted: log("pasted"),
   setModel: log("model"),
+  setEffort: log("effort"),
   setMode: log("mode"),
   goOnWithout: () => (log("go on without it")(), Promise.resolve("missing" as const)),
   tryPicksAgain: () => (log("try the picks again")(), Promise.resolve("missing" as const)),
@@ -163,15 +164,16 @@ const ACTIONS: ChatActions = {
   queue: { edit: taken("edit"), remove: taken("remove"), move: taken("move"), steer: taken("send now"), resume: taken("resume") },
 };
 
-/** Its field and its model are live: what is typed shows, what is chosen stays. */
+/** Its field, its model and its effort are live: what is typed shows, what is chosen stays. */
 export function useStoryChat(first: ChatShown): { shown: ChatShown; actions: ChatActions } {
   const [draft, setDraft] = useState(first.draft);
   const [model, setModel] = useState(first.model);
+  const [effort, setEffort] = useState(first.effort);
   const [picked, setMode] = useState(first.nextMode);
   const works = first.phase === "running";
   // As the chat does it: at rest a pick counts at once, at work a looser one waits.
   const modes = works || picked === undefined ? modesShown(first.threadMode, picked) : { mode: picked, threadMode: picked };
-  return { shown: { ...first, draft, model, nextMode: undefined, ...modes }, actions: { ...ACTIONS, setDraft, setModel, setMode, send: () => setDraft("") } };
+  return { shown: { ...first, draft, model, effort, nextMode: undefined, ...modes }, actions: { ...ACTIONS, setDraft, setModel, setEffort, setMode, send: () => setDraft("") } };
 }
 
 export const chatPayload = (name: string, model: string): TerminalPayload => ({ title: "Sign-in loop", name, agent: "claude", cwd: FOLDER, shell: "default", command: "", engine: { threadId: `thread-${name}`, model } });
@@ -186,7 +188,10 @@ export function CardStory({ chat, width = 480, height = 560, children }: { chat?
       <ChatCard
         nodeId="story-chat"
         header={<ChatHeader nodeId="story-chat" payload={payload} />}
-        foot={<ChatFoot nodeId="story-chat" payload={payload} label={word.label} tone={word.tone} />}
+        foot={
+          <ChatFoot nodeId="story-chat" payload={payload} label={word.label} tone={word.tone} mode={shown.mode} nextMode={shown.nextMode} threadMode={shown.threadMode} works={shown.phase === "running"} setMode={actions.setMode} />
+        }
+        modeInFoot
         shown={shown}
         actions={actions}
       >

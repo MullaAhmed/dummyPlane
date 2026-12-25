@@ -43,6 +43,7 @@ const ACTIONS = {
   pasted: fn(),
   stop: fn(),
   setModel: fn(),
+  setEffort: fn(),
   setMode: fn(),
   goOnWithout: () => Promise.resolve("missing" as const),
   tryPicksAgain: () => Promise.resolve("missing" as const),

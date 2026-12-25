@@ -6,6 +6,7 @@ import type { ChatPhase, QueuedMessage } from "@/engine/reducer";
 import type { Question } from "@/engine/requests";
 import type { SecretAnswer, SecretRequest } from "@/engine/secretRequest";
 import type { Refusal } from "@/engine/together/choices";
+import type { EffortLevel } from "@/mission/router";
 import type { Without } from "@/nodes/without/WithoutLine";
 import type { StepDetail } from "@/engine/toolResult";
 import type { ChatMode } from "@/nodes/types";
@@ -68,6 +69,8 @@ export interface ChatShown {
   files: readonly Attachment[];
   /** The model of its next turns. */
   model: string;
+  /** How hard its next turns think; absent: the person's settings, else the model's own. */
+  effort?: EffortLevel;
   /** What was picked for it and cannot be given: it takes no message until the person answers. */
   refusal?: Pick<Refusal, "missing" | "why">;
   /** What of its project it works without, as the person has not approved it. */
@@ -99,6 +102,8 @@ export interface ChatActions {
   removeFile: (id: string) => void;
   stop: () => void;
   setModel: (model: string) => void;
+  /** Undefined: back to the person's settings, else the model's own. */
+  setEffort: (effort: EffortLevel | undefined) => void;
   setMode: (mode: ChatMode) => void;
   /** Without what is missing, from now on; and once more with all of it. */
   goOnWithout: () => Promise<RefusalAnswer>;

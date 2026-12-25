@@ -5,12 +5,15 @@ import { duplicateTerminal, requestClose } from "@/agents/terminals";
 import { canvasStore, useCanvas } from "@/canvas/canvasStore";
 import { useEntrance } from "@/canvas/entranceSignal";
 import { ChatCard } from "@/chat/ChatCard";
+import { starts } from "@/chat/ChatLinkPane";
 import { openChatView } from "@/chat/chatViewStore";
 import { chatWord } from "@/chat/chatWord";
 import { useHasKeyboard, useSeen } from "@/chat/useSeen";
 import { chatMessages } from "@/chat/messages";
+import { ModeChoice } from "@/chat/ModeChoice";
 import { watchNear } from "@/chat/nearCheck";
 import { useRedraws } from "@/chat/redraw";
+import type { ChatActions, ChatShown } from "@/chat/shown";
 import { useChatActions, useChatShown } from "@/chat/useChatShown";
 import { openChat } from "@/engine/chatSession";
 import { useMessages } from "@/i18n";
@@ -65,9 +68,22 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
   const header = <ChatHeader nodeId={nodeId} payload={payload} />;
   // Its word, not its process status: a chat also starts, reconnects, and can be deleted (`chatWord`).
   const word = chatWord(shown);
-  const foot = <ChatFoot nodeId={nodeId} payload={payload} label={word.label} tone={word.tone} />;
+  const foot = (
+    <ChatFoot
+      nodeId={nodeId}
+      payload={payload}
+      label={word.label}
+      tone={word.tone}
+      mode={shown.mode}
+      nextMode={shown.nextMode}
+      threadMode={shown.threadMode}
+      works={shown.phase === "running" || shown.phase === "stopping"}
+      // As its model, under the field: only while a choice can be taken.
+      setMode={shown.link.state === "ready" || starts(shown.link) ? actions.setMode : undefined}
+    />
+  );
   return (
-    <ChatCard nodeId={nodeId} header={header} foot={foot} shown={shown} actions={actions} selected={selected} enterDelay={entering} rootRef={rootRef} scrollRef={scrollRef} drawKey={drawKey}>
+    <ChatCard nodeId={nodeId} header={header} foot={foot} shown={shown} actions={actions} selected={selected} enterDelay={entering} rootRef={rootRef} scrollRef={scrollRef} modeInFoot drawKey={drawKey}>
       <ArrivalFlash nodeId={nodeId} />
       {/* Going to its terminal view: under its header, over its conversation, which stays as it is meanwhile. */}
       <SwitchCard nodeId={nodeId} place="top-12" />
@@ -104,10 +120,21 @@ export const ChatHeader = memo(function ChatHeader({ nodeId, payload }: { nodeId
   );
 });
 
-/** A terminal's foot, for a chat: where it stands in its own word and for how long, its worktree, its router, Link. */
-export const ChatFoot = memo(function ChatFoot({ nodeId, payload, label, tone }: { nodeId: string; payload: TerminalPayload; label: string; tone: PillTone }) {
+/** A terminal's foot, for a chat: where it stands in its own word and for how long, its worktree, its permissions, its router, Link. */
+export const ChatFoot = memo(function ChatFoot({
+  nodeId,
+  payload,
+  label,
+  tone,
+  mode,
+  nextMode,
+  threadMode,
+  works,
+  setMode,
+}: { nodeId: string; payload: TerminalPayload; label: string; tone: PillTone; works: boolean; setMode?: ChatActions["setMode"] } & Pick<ChatShown, "mode" | "nextMode" | "threadMode">) {
   const status = useTerminalStatus(nodeId);
   const activity = useActivity(nodeId);
   const word: FootWord = { label, tone };
-  return <AgentFoot nodeId={nodeId} payload={payload} status={status} activity={activity} word={word} />;
+  const permissions = setMode && <ModeChoice foot mode={mode} next={nextMode} threadMode={threadMode} works={works} setMode={setMode} />;
+  return <AgentFoot nodeId={nodeId} payload={payload} status={status} activity={activity} word={word} permissions={permissions} />;
 });
