@@ -79,7 +79,7 @@ export function NoticeRow({ text, short }: { text: string; short?: string }) {
           {/* A line written for the person names dummyPlane itself ("dummyPlane stopped this turn"). */}
           {short === undefined && <span className="shrink-0 font-medium">dummyPlane</span>}
           <span className={cn("min-w-0 select-text", short !== undefined && "font-medium", open ? "whitespace-normal" : "truncate")}>{short === undefined ? `· ${line}` : line}</span>
-          {more && <ChevronDown aria-hidden className={cn("size-3 shrink-0 transition-transform", open && "rotate-180")} />}
+          {more && <ChevronDown aria-hidden className={cn("size-3 shrink-0 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", open && "rotate-180")} />}
         </button>
         <span aria-hidden className="h-px min-w-3 flex-1 bg-dp-line" />
       </div>
@@ -133,7 +133,7 @@ export function SenderRow({ sender, at }: { sender: Sender; at?: string }) {
               >
                 <span className="min-w-0 flex-1 truncate">{firstLine(sender.text)}</span>
                 <span className="shrink-0 text-xs text-dp-text-2">{open ? t.fold : t.open}</span>
-                <ChevronDown aria-hidden className={cn("size-3.5 shrink-0 text-dp-text-3 transition-transform", open && "rotate-180")} />
+                <ChevronDown aria-hidden className={cn("size-3.5 shrink-0 text-dp-text-3 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", open && "rotate-180")} />
               </button>
               {open && (
                 <div id={id} className="max-h-96 overflow-y-auto border-t border-dp-line px-3 pt-2 pb-3">
