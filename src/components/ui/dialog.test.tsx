@@ -285,3 +285,42 @@ it("stands beside the button that opened it, and stays centred when none did", a
   button.remove();
   page.remove();
 });
+
+it("stands in the middle when it is a window, though a button opened it, and goes there or beside as its width changes", async () => {
+  const button = document.createElement("button");
+  document.body.append(button);
+  button.getBoundingClientRect = () => new DOMRect(20, 300, 60, 24);
+  let width = 896;
+  const real = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => width });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await act(async () =>
+      root.render(
+        <Dialog open>
+          <DialogContent>
+            <DialogTitle>t</DialogTitle>
+            <DialogDescription>d</DialogDescription>
+          </DialogContent>
+        </Dialog>,
+      ),
+    );
+    const style = document.querySelector<HTMLElement>("[data-slot='dialog-content']")!.style;
+    const at = () => [style.left, style.top, style.translate];
+    expect(at()).toEqual(["", "", ""]);
+    width = 384;
+    window.dispatchEvent(new Event("resize"));
+    expect(at()).toEqual(["88px", "300px", "none"]);
+    width = 896;
+    window.dispatchEvent(new Event("resize"));
+    expect(at()).toEqual(["", "", ""]);
+  } finally {
+    await act(async () => root.unmount());
+    if (real) Object.defineProperty(HTMLElement.prototype, "offsetWidth", real);
+    host.remove();
+    button.remove();
+  }
+});
