@@ -92,7 +92,8 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
           {/* Never taller than the card: the conversation gives way first, then what asks and waits scrolls. The field stays whole. */}
           <div className={cn("flex max-h-full min-h-0 shrink-0 flex-col", roomy ? "px-6 pb-4" : "px-2 pb-2")}>
             <div data-node-chrome="" data-chat-asks="" className={cn(COLUMN, "flex min-h-0 flex-col gap-2 overflow-y-auto not-empty:pb-2")}>
-              {!up && said && pane}
+              {/* What cannot reach the engine gives way too, and scrolls: it never lies over what asks. */}
+              {!up && said && <div className="min-h-0 overflow-y-auto">{pane}</div>}
               {shown.without && <WithoutLine without={shown.without} className="px-1" />}
               <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} blocked={shown.blocked} write={write} actions={actions} />
               <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />

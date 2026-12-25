@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { useModelRouter } from "@/app/modelRouterSetting";
+import { Figures } from "@/components/Figures";
 import { Button } from "@/components/ui/button";
 import { fleetTypesMessages } from "@/fleetTypes/messages";
 import { useMessages } from "@/i18n";
@@ -129,9 +130,7 @@ function PlanRow({ nodeId, mission, task, facts = task, who, waits, brief }: { n
         )}
         <span className="ml-auto shrink-0 text-dp-text-3">
           {who && `${who} · `}
-          <span className="font-mono tabular-nums">
-            {task.budgetMin} {t.min}
-          </span>
+          <Figures text={`${task.budgetMin} ${t.min}`} />
         </span>
       </div>
       {/* Its lane is the name it stands under (a plan with no lane has none to say). */}
