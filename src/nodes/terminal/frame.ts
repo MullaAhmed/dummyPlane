@@ -9,7 +9,9 @@ import type { CSSProperties } from "react";
  *
  * Excalidraw's own selection outline is drawn right against that ink frame,
  * rounded as it is (scripts/excalidraw-thin-selection.mjs), so the two read as
- * one line, with the resize handles on its corners. From afar, where a node is
+ * one line, with the resize handles on its corners. The outline lies over the
+ * seam between them: at a scale of 150 % the pane's frost covers half a pixel
+ * there, and one line would read as two. From afar, where a node is
  * its card, it stays Excalidraw's box, a few pixels out.
  */
 /** The rounded frame of a terminal, a Fleet or a subagent; its colours and its border are frameStyle's. */
@@ -25,6 +27,7 @@ export const TERMINAL_BODY = "relative min-h-0 flex-1 p-2";
 
 export function frameStyle(selected: boolean, waiting: boolean, dotted = false): CSSProperties {
   const line = dotted ? "dotted" : "solid";
-  if (selected) return { border: `1px ${line} var(--dp-accent)` };
+  const frame = `1px ${line} var(--dp-accent)`;
+  if (selected) return dotted ? { border: frame } : { border: frame, outline: "2px solid var(--dp-accent)", outlineOffset: "-1px" };
   return { border: `1px ${line} ${waiting ? "var(--dp-wait)" : "var(--dp-line)"}` };
 }
