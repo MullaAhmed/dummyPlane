@@ -13,6 +13,8 @@ import { workspacesStore } from "@/store/workspaces";
 import { agentsStore } from "./agentsStore";
 import { defaultAgentStore } from "./defaultAgent";
 import { AgentMenu } from "./AgentMenu";
+import { launchPresetAt } from "@/agentPresets/launchPreset";
+import { agentPresetsStore, BLANK_PRESET } from "@/agentPresets/store";
 import { launchFolderKey, launchFolderStore } from "./launchFolder";
 import { installAgent, pullOllamaModel } from "./installAgent";
 import { launchAgent } from "./launchAgent";
@@ -23,6 +25,7 @@ import { menuLayoutStore } from "@/menus/menuLayout";
 import { menuDef } from "@/menus/menus";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
+vi.mock("@/agentPresets/launchPreset", () => ({ launchPresetAt: vi.fn(() => Promise.resolve("node")) }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(() => Promise.resolve(null)) }));
 vi.mock("./quickActions", () => ({ placeFleet: vi.fn() }));
@@ -851,4 +854,43 @@ it("follows the person's layout: a hidden row is gone, a pinned one comes first 
   } finally {
     menuLayoutStore.setState({ layouts: {} });
   }
+});
+
+describe("your presets in the + menu", () => {
+  const withPresets = (names: string[]) => {
+    projectsStore.setState({ projects: [], activeId: "p1" });
+    agentPresetsStore.setState({
+      byProject: { p1: { presets: names.map((name) => ({ ...BLANK_PRESET, id: name.toLowerCase(), name })), defaultId: null, subagentDefaultId: null } },
+      status: { p1: "ready" },
+    });
+  };
+  const rowOfPresets = () => document.querySelector<HTMLButtonElement>("[data-presets-pick]");
+  afterEach(() => agentPresetsStore.setState({ byProject: {}, status: {} }));
+
+  it("stand behind one row, and a press starts an agent from the preset", async () => {
+    vi.mocked(launchPresetAt).mockClear();
+    withPresets(["Reviewer", "Writer"]);
+    await openMenu();
+    expect(rowOfPresets()!.textContent).toContain("Your presets");
+    expect(document.querySelector("[data-menu-preset]")).toBeNull();
+    await act(async () => rowOfPresets()!.click());
+    expect([...document.querySelectorAll("[data-menu-preset]")].map((e) => e.getAttribute("data-menu-preset"))).toEqual(["reviewer", "writer"]);
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-menu-preset="writer"]')!.click());
+    expect(vi.mocked(launchPresetAt).mock.calls).toEqual([["writer", undefined, undefined]]);
+    expect(rowOfPresets()).toBeNull();
+  });
+
+  it("have no row in a project with none", async () => {
+    withPresets([]);
+    await openMenu();
+    expect(rowOfPresets()).toBeNull();
+  });
+
+  it("can be hidden, as the other rows", async () => {
+    withPresets(["Reviewer"]);
+    menuLayoutStore.setState({ layouts: { "menu.add": { pinned: [], order: [], hidden: ["agent.presets"] } } });
+    await openMenu();
+    expect(rowOfPresets()).toBeNull();
+    menuLayoutStore.setState({ layouts: {} });
+  });
 });

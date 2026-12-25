@@ -161,7 +161,7 @@ export function menuDef(id: MenuId): MenuDef {
         kind: "list",
         ...none,
         sections: [
-          { id: "agents", keys: [...addAgentKeys(), "agent.manager", "agent.install"] },
+          { id: "agents", keys: [...addAgentKeys(), "agent.manager", "agent.presets", "agent.install"] },
           { id: "terminals", keys: ["agent.launch.shell"] },
           // No Chat: every Claude agent is one (`@/engine/launchChat`), so its row would start what Claude's does. The palette keeps the command.
           { id: "boards", keys: ["agent.fleet", "studio.kanban", "studio.openConversation"] },
