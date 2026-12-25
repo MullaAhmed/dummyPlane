@@ -3267,12 +3267,30 @@ pub fn place(id: &str, mode: Mode, rect: Option<Rect>, radius: Option<i32>) -> R
     Ok(())
 }
 
+/// Low for a hidden page, which then gives back 12 to 108 MB (measured 2026-12-25); normal for one that is seen or that
+/// an agent works in. A WebView2 too old to have it goes on without.
+fn set_memory_target(webview: &ICoreWebView2, low: bool) {
+    let level = if low {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+    } else {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+    };
+    if let Ok(webview) = webview.cast::<ICoreWebView2_19>()
+        && let Err(err) = unsafe { webview.SetMemoryUsageTargetLevel(level) }
+    {
+        log::warn!("a browser page's memory target was not set: {err}");
+    }
+}
+
 fn apply_mode(id: &str, mode: Mode, rect: Option<Rect>, radius: Option<i32>) -> Result<(), String> {
     let h = handles(id)?;
     let (size, corner) =
         with_tab(id, |t| (t.size, t.corner)).ok_or_else(|| format!("no tab {id}"))?;
     let mut new_size = size;
     let mut new_corner = corner;
+    if mode != Mode::Hidden {
+        set_memory_target(&h.webview, false);
+    }
     unsafe {
         match mode {
             Mode::Live => {
@@ -3345,6 +3363,7 @@ fn apply_mode(id: &str, mode: Mode, rect: Option<Rect>, radius: Option<i32>) -> 
             Mode::Hidden => {
                 let _ = ShowWindow(h.container, SW_HIDE);
                 let _ = h.controller.SetIsVisible(false);
+                set_memory_target(&h.webview, true);
             }
         }
     }
