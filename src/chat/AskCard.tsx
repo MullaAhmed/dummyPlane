@@ -8,7 +8,8 @@ import { chatMessages } from "./messages";
 /**
  * Something the agent waits on the person for: one look for an approval, a question and a secret, in the wait colour.
  * It stands over the message field, out of the scrolling list: rows arriving above never move its buttons under the
- * pointer. One at a time, the others counted (`more`).
+ * pointer. One at a time, the others counted (`more`). No box of its own: a hairline above it and its title in the wait
+ * colour, as the canvas's card has the one amber edge already. Its quiet buttons have a fill and no line.
  */
 export function AskCard({ kind, icon: Icon, title, from, more, children }: { kind: string; icon: LucideIcon; title: string; from?: string; more: number; children: ReactNode }) {
   const t = useMessages(chatMessages).ask;
@@ -20,11 +21,15 @@ export function AskCard({ kind, icon: Icon, title, from, more, children }: { kin
       data-approval={kind === "question" || kind === "secret" ? undefined : kind}
       role="group"
       aria-label={title}
-      className={cn("flex min-w-0 flex-col gap-2 rounded-lg border border-dp-wait bg-dp-card p-3", kind === "question" ? "min-h-36" : "shrink-0")}
+      className={cn(
+        "flex min-w-0 flex-col gap-2 border-t border-dp-line px-1.5 pt-3.5 pb-1 [@container_(max-height:18rem)]:pt-2 [@container_(max-height:18rem)]:pb-0",
+        "[&_[data-variant=outline]]:border-transparent [&_[data-variant=outline]]:bg-dp-text/9 [&_[data-variant=outline]]:hover:bg-dp-text/15",
+        kind === "question" ? "min-h-36 [@container_(max-height:18rem)]:min-h-32" : "shrink-0",
+      )}
     >
       <div className="flex min-w-0 items-center gap-2">
         <Icon aria-hidden className="size-4 shrink-0 text-dp-wait" />
-        <p className="min-w-0 truncate text-(length:--text-ui) font-medium text-dp-text">{title}</p>
+        <p className="min-w-0 truncate text-(length:--text-ui) font-medium text-dp-wait">{title}</p>
         {from && <p className="min-w-0 truncate text-xs text-dp-text-2">{t.from(from)}</p>}
         {more > 0 && (
           <p className="ml-auto shrink-0 text-xs text-dp-text-2">

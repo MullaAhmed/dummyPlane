@@ -52,7 +52,7 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
         {approval.text ? (
           <code
             tabIndex={0}
-            className="block max-h-[max(3rem,min(9rem,20cqh))] [@container_(max-height:18rem)]:max-h-none overflow-y-auto rounded-md border border-dp-line bg-dp-field px-2.5 py-2 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-dp-text outline-none select-text focus-visible:ring-2 focus-visible:ring-dp-accent/70"
+            className="block max-h-[max(3rem,min(9rem,20cqh))] [@container_(max-height:18rem)]:max-h-none overflow-y-auto rounded-md bg-dp-field px-2.5 py-2 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-dp-text outline-none select-text focus-visible:ring-2 focus-visible:ring-dp-accent/70"
           >
             {approval.text}
           </code>

@@ -49,7 +49,7 @@ export function InTerminalView({ nodeId, payload, menu, bar }: { nodeId: string;
         {why && <p className="max-w-80 text-xs text-dp-text-2">{why}</p>}
         {!why && payload.remoteControl && <p className="max-w-80 text-xs text-dp-text-2">{t.why.remoteEnds}</p>}
         <div className="flex items-center gap-2">
-          <Button type="button" size="sm" aria-disabled={why ? true : undefined} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50" onClick={() => (why ? undefined : void back())}>
+          <Button type="button" size="sm" aria-disabled={why ? true : undefined} className="aria-disabled:cursor-not-allowed aria-disabled:bg-dp-field aria-disabled:text-dp-text-3 aria-disabled:active:scale-100" onClick={() => (why ? undefined : void back())}>
             {t.backToChat}
           </Button>
           <Button type="button" size="sm" variant="ghost" className="text-dp-text-2" onClick={() => showOnCanvas(nodeId)}>
