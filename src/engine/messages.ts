@@ -180,6 +180,8 @@ export const engineMessages = defineMessages({
     /** The engine was lost while the chat was open, and is being reached again. */
     reconnecting: "Reconnecting",
     stopping: "Stopping",
+    /** The last turn was cut off: Stop, or the app closed. */
+    interrupted: "Interrupted",
   },
   approval: {
     fileChange: "Wants to change a file",

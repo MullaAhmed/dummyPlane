@@ -627,6 +627,14 @@ it("is on the Settings page", () => {
   expect(readSource("settings/sections/AlertsSection.tsx")).toContain("setFinishAlerts(on === true)");
 });
 
+it("a turn that was cut off alerts nothing: the person may have pressed Stop", async () => {
+  at("batman", "working", 1_000);
+  agentActivityStore.getState().apply({ nodeId: "batman", activity: "idle", since: 1_000 + LONG, interrupted: true });
+  await vi.advanceTimersByTimeAsync(SETTLE_MS);
+  expect(notified()).toEqual([]);
+  expect(recorded).toEqual([]);
+});
+
 describe("a turn that failed", () => {
   const fail = async (nodeId: string, ms: number, reason: string) => {
     at(nodeId, "working", 1_000);

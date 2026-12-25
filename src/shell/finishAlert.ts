@@ -196,6 +196,11 @@ function settle(nodeId: string) {
     if (turn.told === undefined && turn.ran) void alert(nodeId, "failed", reason.trim() || messages(chatMessages).runFailed).catch(warn);
     return;
   }
+  // Cut off: nothing finished and nothing asked, and the person may have pressed Stop themselves.
+  if (activity.interrupted) {
+    turns.delete(nodeId);
+    return;
+  }
   // A turn that ends on a question to the person calls them back, however short and even while its sub-agents work.
   // An autonomous agent's is the Decider's first (`deciderTakesTurn` below), told only if it goes back to them.
   if (turn.told === undefined && !deciderWaitsStore.getState().autonomous[nodeId] && askIfAsked(nodeId)) {
