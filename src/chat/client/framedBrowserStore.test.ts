@@ -62,6 +62,23 @@ describe("the page's wishes taken", () => {
     }
   });
 
+  it("leave the browser where it was during the quiet, but hide it as soon as the page says so", () => {
+    const taker = createWishTaker(() => ({ frame: FRAME, onScreen: "t" }));
+    for (let i = 0; i < WISHES_A_SECOND; i += 1) taker.take(at(i));
+    taker.take(at(300));
+    expect(shown()?.rect.x).toBe(WISHES_A_SECOND - 1);
+    taker.take({ ...good, visible: false });
+    expect(shown()?.visible).toBe(false);
+    taker.take(at(301));
+    expect(shown()?.visible).toBe(false);
+    vi.advanceTimersByTime(1_000);
+    expect(shown()).toMatchObject({ visible: true, rect: { x: 301 } });
+    // What is no wish at all still shows nothing.
+    for (let i = 0; i <= WISHES_A_SECOND; i += 1) taker.take(at(i));
+    taker.take({ browser: "nonsense" });
+    expect(shown()).toBeNull();
+  });
+
   it("are still cut off while the flood lasts", () => {
     const taker = createWishTaker(() => ({ frame: FRAME, onScreen: "t" }));
     let changes = 0;

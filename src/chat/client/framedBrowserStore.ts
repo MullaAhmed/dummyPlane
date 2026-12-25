@@ -4,7 +4,7 @@
  * where that slot is, whether it is shown and whether something of T3's lies over it (a menu, a dialog, a tooltip, the
  * command menu, a toast); the app lays its own browser there (`./FramedBrowser.tsx`). What the page says is a wish,
  * checked here like any other: the thread must be the one the frame shows, the rectangle is clipped to the frame, and a
- * flood is cut off (shown nothing for a second, then its last wish). The page reaches none of the browser's commands. Design:
+ * flood is cut off (the place stays for a second, then its last wish). The page reaches none of the browser's commands. Design:
  * docs/design/native-browser.md.
  */
 import { createStore } from "zustand";
@@ -49,7 +49,7 @@ export function readPanelWish(raw: unknown, frame: { width: number; height: numb
   return { threadId, rect: clipped, visible: visible && clipped.width > 0 && clipped.height > 0, covered };
 }
 
-/** The most wishes a second: a page that moves its panel sends one a frame at most; past it, nothing shows for a second. */
+/** The most wishes a second: a page that moves its panel sends one a frame at most; past it, the place stays as it is for a second. */
 export const WISHES_A_SECOND = 120;
 const QUIET_MS = 1_000;
 
@@ -90,8 +90,9 @@ const show = (wish: PanelWish | null) => {
 };
 
 /**
- * Sets the store from the page's messages, through a gate of its own: a flood or a bad wish shows nothing. The page says
- * a place once, so the last wish of a flood is kept and taken when the quiet is over, read again as things are then.
+ * Sets the store from the page's messages, through a gate of its own: a bad wish shows nothing, and in a flood the place
+ * stays where it was. The page says a place once, so the last wish of a flood is kept and taken when the quiet is over,
+ * read again as things are then.
  * `look` gives the frame's size and the thread it shows.
  */
 export function createWishTaker(look: () => { frame: { width: number; height: number }; onScreen: string | undefined }) {
@@ -116,7 +117,9 @@ export function createWishTaker(look: () => { frame: { width: number; height: nu
         return;
       }
       last = raw;
-      show(null);
+      // The last place taken stays meanwhile, so that a fast resize does not blink. A page that hides it is heard at once.
+      const wish = read(raw);
+      if (!wish?.visible) show(wish);
       quiet ??= setTimeout(() => {
         const wish = read(last);
         stop();

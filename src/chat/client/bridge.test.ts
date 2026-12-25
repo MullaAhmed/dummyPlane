@@ -128,8 +128,15 @@ describe("the built-in browser's slot, as the page wishes it", () => {
     from(iframe.contentWindow, ORIGIN, wish("quill", { x: 500, y: 0, width: 300, height: 600 }));
     from(iframe.contentWindow, ORIGIN, { dpClient: true, route: "/env/boss" });
     expect(framedBrowserStore.getState().wish).toBeNull();
-    // A flood: nothing shows.
-    for (let i = 0; i < 500; i += 1) from(iframe.contentWindow, ORIGIN, wish("boss", { x: i % 7, y: 0, width: 300, height: 600 }));
+    // A flood: the browser stays at a place it was let have, inside the frame, and moves no more.
+    let moved = 0;
+    const stop = framedBrowserStore.subscribe(() => (moved += 1));
+    for (let i = 0; i < 5_000; i += 1) from(iframe.contentWindow, ORIGIN, wish("boss", { x: i % 7, y: -50, width: 3000, height: 6000 }));
+    stop();
+    expect(moved).toBeLessThanOrEqual(120);
+    expect(framedBrowserStore.getState().wish?.rect).toMatchObject({ y: 0, height: 600 });
+    // Its route gone from under it: at once nothing, flood or not.
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, route: "/env/quill" });
     expect(framedBrowserStore.getState().wish).toBeNull();
   });
 });
