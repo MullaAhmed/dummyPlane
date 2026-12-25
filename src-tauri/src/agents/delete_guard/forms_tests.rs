@@ -1263,3 +1263,75 @@ fn a_shell_s_script_is_read_however_its_switch_is_written() {
         passes(Shell::PowerShell, command);
     }
 }
+
+/// What only the running shell can read before a `-Command` hides nothing behind it (a review, 2026-12-25: two of these
+/// deleted a real folder).
+#[test]
+fn a_command_behind_words_the_reader_does_not_know_is_read() {
+    let delete = "Remove-Item -Recurse -Force D:/other/x";
+    for before in [
+        "$flags",
+        "@flags",
+        "\"$flags\"",
+        "${flags}",
+        "$(echo -NoProfile)",
+        "$env:PSFLAGS",
+        "--% -NoProfile",
+        "''",
+        "-Foo",
+        "-Foo bar",
+        "-ExecutionPolicy:Bypass",
+        "-ExecutionPolicy=Bypass",
+        "-NoProfile @x",
+        "-ep",
+        "-RemoveWorkingDirectoryTrailingCharacter",
+    ] {
+        for flag in [
+            "-Command",
+            "-c",
+            "-comm",
+            "/c",
+            "/Command",
+            "\u{2013}Command",
+            "-cwa",
+        ] {
+            asks(
+                Shell::PowerShell,
+                &format!("powershell {before} {flag} \"{delete}\""),
+            );
+        }
+        // `rm -r D:/other/x` in UTF-16, Base64.
+        for flag in ["-EncodedCommand", "-enc", "-e", "-ec", "/enc"] {
+            let encoded = "cgBtACAALQByACAARAA6AC8AbwB0AGgAZQByAC8AeAA=";
+            asks(
+                Shell::PowerShell,
+                &format!("powershell {before} {flag} {encoded}"),
+            );
+        }
+        passes(
+            Shell::PowerShell,
+            &format!("powershell {before} -Command \"Remove-Item -Recurse build\""),
+        );
+        passes(
+            Shell::PowerShell,
+            &format!("powershell {before} -File build.ps1 -c \"{delete}\""),
+        );
+    }
+    asks(
+        Shell::Bash,
+        &format!("powershell.exe \"${{ARGS[@]}}\" -Command \"{delete}\""),
+    );
+    asks(
+        Shell::PowerShell,
+        &format!("cmd /c powershell %FLAGS% -Command \"{delete}\""),
+    );
+    passes(Shell::PowerShell, "powershell node -e \"console.log(1)\"");
+    passes(Shell::PowerShell, "powershell cmd /c dir");
+    // `${name}` is one word, whatever it holds.
+    asks(Shell::PowerShell, "Remove-Item -Recurse ${x}");
+    asks(
+        Shell::PowerShell,
+        "${d} = 'D:/other/x'; Remove-Item -Recurse ${d}",
+    );
+    passes(Shell::PowerShell, "$d = 'build'; Remove-Item -Recurse ${d}");
+}

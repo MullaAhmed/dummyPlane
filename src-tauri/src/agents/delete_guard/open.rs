@@ -5,7 +5,7 @@
 //! its code or its script in any spelling, or whose input is a file, a heredoc or a pipe, ends by itself. A shell fed by
 //! a pipe or a heredoc is the guard's own question (`reads_commands`).
 
-use super::forms::{cmd_call, powershell_call};
+use super::forms::{cmd_call, powershell_call, powershell_scripts};
 use super::shell::{CLOSE, ENTER, LEAVE, OPEN, Statement, command_at, command_name, statements};
 use super::{Shell, reads_commands};
 
@@ -299,6 +299,11 @@ fn powershell_does(args: &[String]) -> Does {
     }
     match call.script {
         Some(script) if script.trim() == "-" => Does::Reads,
+        // Behind a word only the running shell can read (`$flags`, `--%`), the command is the `-Command` further on.
+        Some(script) if script.starts_with(['$', '@', '%', '-', '"', ' ']) || script.is_empty() => {
+            let last = powershell_scripts(args).pop().unwrap_or(script);
+            Does::Runs(Shell::PowerShell, last)
+        }
         Some(script) => Does::Runs(Shell::PowerShell, script),
         None => ends_if(call.runs || call.tells),
     }
@@ -665,6 +670,8 @@ mod tests {
             "cmd /c python",
             "cmd /c powershell",
             "powershell python",
+            "powershell $flags -Command python",
+            "powershell --% -c python",
             "powershell -Command \"python\"",
             "powershell -c powershell",
             "bash -c 'python'",
@@ -760,6 +767,8 @@ mod tests {
             "powershell -NoProfile -Command \"Get-ChildItem\"",
             "powershell -NoProfile \"Get-ChildItem\"",
             "powershell /c Get-Date",
+            "powershell $flags -Command Get-Date",
+            "powershell @flags -File scripts/build.ps1",
             "powershell -NoProfile -File build.ps1",
             "powershell -ep bypass .\\build.ps1",
             "powershell -Version 5.1 -File build.ps1",

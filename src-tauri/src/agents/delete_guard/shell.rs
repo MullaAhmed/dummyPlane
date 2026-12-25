@@ -281,6 +281,20 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
                 word.push(')');
                 inner.push(script);
             }
+            // PowerShell's `${name}` is a variable, no block of its own; one that never ends is read as before.
+            '$' if shell == Shell::PowerShell
+                && chars.peek() == Some(&'{')
+                && chars.clone().take_while(|c| *c != '\n').any(|c| c == '}') =>
+            {
+                in_word = true;
+                word.push('$');
+                for q in chars.by_ref() {
+                    word.push(q);
+                    if q == '}' {
+                        break;
+                    }
+                }
+            }
             // PowerShell's parentheses group an argument (`-Path (Join-Path $a b)`); they do not end a statement.
             '(' if groups && shell == Shell::PowerShell => {
                 in_word = true;

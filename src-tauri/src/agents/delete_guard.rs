@@ -87,6 +87,8 @@ mod git_tests;
 #[cfg(test)]
 mod links_tests;
 #[cfg(test)]
+mod never_looser_tests;
+#[cfg(test)]
 mod review_probe_tests;
 #[cfg(test)]
 mod spellings_tests;
@@ -98,7 +100,7 @@ mod tests;
 mod worktrees_tests;
 
 use forms::{
-    cmd_c_script, find_plan, list, powershell_script, remove_item_targets, rm_targets,
+    cmd_c_script, find_plan, list, powershell_scripts, remove_item_targets, rm_targets,
     shell_c_script, xargs_plan,
 };
 use git::{Loss, git_call, mutates, push_loss};
@@ -2209,7 +2211,7 @@ impl Guard {
             }
             (_, "powershell" | "pwsh") if depth < 3 => {
                 // `-File` and the rest: a script on disk, which this does not read.
-                if let Some(script) = powershell_script(args) {
+                for script in powershell_scripts(args) {
                     self.nested(Shell::PowerShell, &script, cx, depth, run);
                 }
             }
