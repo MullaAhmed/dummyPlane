@@ -256,6 +256,8 @@ mod tests {
         for command in [
             "if exist build rd /s /q build",
             "call npm run build",
+            "Get-ChildItem build | Remove-Item -Recurse -Force",
+            "Get-ChildItem -Recurse -Include *.log | Remove-Item",
             "git log --format='%h %s'",
             // A script's text, written to a file: cmd would run the first line alone.
             "@'\nif exist D:\\x rd /s /q D:\\x\n'@ | Set-Content clean.cmd",

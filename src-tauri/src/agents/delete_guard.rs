@@ -2127,7 +2127,10 @@ impl Guard {
                 if shell != Shell::Bash =>
             {
                 let (mut recursive, mut targets) = remove_item_targets(&name, args);
+                // cmd's own take nothing from a pipe: in a Codex terminal's command read as cmd's (`scan`), that is
+                // PowerShell's `Get-ChildItem x | Remove-Item`, which its own reading judges.
                 if targets.is_empty()
+                    && (shell, depth) != (Shell::Cmd, 0)
                     && let Some(source) = fed
                 {
                     // `Get-ChildItem x | Remove-Item`: what it removes is what the first found.
