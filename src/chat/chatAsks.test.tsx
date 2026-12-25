@@ -105,6 +105,8 @@ describe("a question the agent asks", () => {
     const actions = await body({ questions: [question()] });
     expect(host.textContent).toContain("Where should a signed-out person land?");
     expect(button("Answer").disabled).toBe(true);
+    // Drawn with the app's tokens, never the system's grey disc.
+    expect(all<HTMLInputElement>('input[type="radio"]').every((each) => each.classList.contains("appearance-none"))).toBe(true);
     await click(all<HTMLInputElement>('input[type="radio"]')[1]);
     await click(button("Answer"));
     expect(actions.answerQuestion).toHaveBeenCalledWith("q1", { where: "home" });

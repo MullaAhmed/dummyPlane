@@ -1,6 +1,7 @@
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/useNow";
+import { Hint } from "@/shell/buttons";
 import type { TerminalReportStatus } from "@/nodes/types";
 import type { AgentActivity } from "@/store/agentActivity";
 import type { TerminalStatus } from "@/store/terminalStatus";
@@ -52,10 +53,11 @@ export function StatusPill(props: {
           : labelClassName
             ? pill.label
             : undefined;
-  return (
-    <span title={title} data-report={pill.report} className={STATUS_TEXT}>
+  const drawn = (
+    <span data-report={pill.report} className={STATUS_TEXT}>
       {dot && <StatusDot state={DOT_OF_TONE[pill.tone]} />}
       <span className={cn(wordInk(pill.tone), labelClassName)}>{pill.label}</span>
     </span>
   );
+  return title ? <Hint label={title}>{drawn}</Hint> : drawn;
 }

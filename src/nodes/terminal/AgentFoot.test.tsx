@@ -17,6 +17,7 @@ import { tabTo } from "@/components/ui/tabTo";
 import { usageStore } from "@/usage/usageStore";
 import type { SessionUsage } from "@/usage/usage";
 import { forgetWorktrees, keepWorkplace } from "./worktree";
+import { hintOf } from "@/shell/hintOf.testing";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("./useTerminalHost", () => ({ useTerminalHost: () => undefined }));
@@ -290,7 +291,7 @@ describe("the worktree an agent works in", () => {
     const fact = statusLine().querySelector<HTMLElement>("[data-worktree]")!;
     expect(fact.textContent).toBe("Worktree auth-fix (dummyplane/auth)");
     expect(statusLine().textContent).toContain(" · Worktree auth-fix (dummyplane/auth)");
-    expect(fact.title).toBe("Worktree C:/code/.claude/worktrees/auth-fix · branch dummyplane/auth");
+    expect(await hintOf(fact)).toBe("Worktree C:/code/.claude/worktrees/auth-fix · branch dummyplane/auth");
   });
 
   it("says the branch once when the worktree is named after it, and calls the repository's own the main one", async () => {
@@ -299,7 +300,7 @@ describe("the worktree an agent works in", () => {
     await act(async () => undefined);
     const fact = statusLine().querySelector<HTMLElement>("[data-worktree]")!;
     expect(fact.textContent).toBe("Worktree code");
-    expect(fact.title).toBe("Main worktree C:/code · branch code");
+    expect(await hintOf(fact)).toBe("Main worktree C:/code · branch code");
   });
 
   it("follows the folder its Claude says it works in now, a worktree it entered", async () => {
@@ -335,7 +336,7 @@ describe("the worktree an agent works in", () => {
     expect(fact().textContent).toBe("Worktree code (main)");
     await act(async () => keepWorkplace({ nodeId: "batman", folder: "C:/code.worktrees/auth", sessionId: "s1" }));
     expect(fact().textContent).toBe("Worktree auth (fix/auth)");
-    expect(fact().title).toBe("Worktree C:/code.worktrees/auth · branch fix/auth");
+    expect(await hintOf(fact())).toBe("Worktree C:/code.worktrees/auth · branch fix/auth");
     // Its next status line says the project again: the worktree stays.
     await act(async () => usageStore.setState({ sessions: { s1: { ...reported, cwd: "C:/code", at: reported.at + 1 } } }));
     expect(fact().textContent).toBe("Worktree auth (fix/auth)");

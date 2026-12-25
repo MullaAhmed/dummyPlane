@@ -85,9 +85,9 @@ function DeciderStatus(props: { nodeId: string; payload: TerminalPayload; status
       title={status.state === "error" ? status.message : undefined}
       facts={[
         since,
-        <span key="for" data-decider-for title={t.answersForHint}>
-          {t.answersFor(names ? names.split("\n") : [])}
-        </span>,
+        <Hint key="for" label={t.answersForHint}>
+          <span data-decider-for>{t.answersFor(names ? names.split("\n") : [])}</span>
+        </Hint>,
       ]}
     />
   );

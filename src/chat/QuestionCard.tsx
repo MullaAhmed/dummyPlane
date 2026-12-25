@@ -11,9 +11,13 @@ import {
 } from "@/engine/ported/pendingUserInput";
 import type { AskedQuestion, Question } from "@/engine/requests";
 import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { AskCard, Sending } from "./AskCard";
 import { chatMessages } from "./messages";
 import type { ChatActions } from "./shown";
+
+/** A ring in the quiet ink, and once chosen the accent's ring round a dot of it. */
+const RADIO = "appearance-none rounded-full border border-dp-text-3 checked:border-dp-accent checked:bg-[radial-gradient(circle,var(--dp-accent)_0_3px,transparent_3.5px)] disabled:opacity-50";
 
 /** The agent's own words come first on the card: its header, or that it asks. */
 const titleOf = (questions: readonly AskedQuestion[], plain: string) => (questions.length === 1 && questions[0].header.trim()) || plain;
@@ -83,7 +87,8 @@ function Asked({ question, draft, shut, change }: { question: AskedQuestion; dra
               name={question.id}
               checked={isPendingUserInputOptionSelected(question, draft, value)}
               onChange={() => change(togglePendingUserInputOptionSelection(question, draft, value))}
-              className="mt-0.5 size-3.5 shrink-0 accent-dp-accent outline-none"
+              // The radio is drawn with the app's tokens: the system's is a grey disc that reads as switched off.
+              className={cn("mt-0.5 size-3.5 shrink-0 outline-none", question.multiSelect ? "accent-dp-accent" : RADIO)}
             />
             <span className="min-w-0">
               <span className="block text-(length:--text-ui) leading-[1.125rem] break-words text-dp-text">{option.label}</span>
