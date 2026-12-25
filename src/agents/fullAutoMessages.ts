@@ -23,6 +23,16 @@ export const fullAutoMessages = defineMessages({
   mark: "Full auto",
   markTip: "Full auto is on: agents do not ask. Click × to turn it off.",
   turnOff: "Turn off Full auto",
+  /** Whether it is on is not known: never shown as off. */
+  unread: {
+    mark: "Full auto: could not be read",
+    markTip: "dummyPlane could not read whether Full auto is on, so agents may go on without asking. Click × to turn it off.",
+    /** In the setting's row, where its switch stands otherwise; `asking` before the first answer. */
+    row: "Could not be read",
+    asking: "Reading…",
+    hint: "dummyPlane could not read whether this is on, so agents may go on without asking you. It keeps trying, and you can turn it off now.",
+    off: "Turn off",
+  },
   /** The quiet line in a chat. `what`: what went through, as dummyPlane would have asked it. */
   line: (what: string) => `Full auto let this through: ${what}`,
   linesGone: "The quiet lines Full auto left in chats last only while dummyPlane runs: this list keeps them.",
