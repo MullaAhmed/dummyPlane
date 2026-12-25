@@ -626,3 +626,61 @@ describe("the summary's line", () => {
 it("is on the Settings page", () => {
   expect(readSource("settings/sections/AlertsSection.tsx")).toContain("setFinishAlerts(on === true)");
 });
+
+describe("a turn that failed", () => {
+  const fail = async (nodeId: string, ms: number, reason: string) => {
+    at(nodeId, "working", 1_000);
+    agentActivityStore.getState().apply({ nodeId, activity: "idle", since: 1_000 + ms, failed: reason });
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+  };
+
+  it("is told as Failed with its reason, however short, once", async () => {
+    await fail("batman", SHORT, "The model's server did not answer");
+    expect(notified()).toEqual([{ title: "Batman · Failed", body: "The model's server did not answer" }]);
+    expect(recorded).toMatchObject([{ type: "finished", kind: "error" }]);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS * 3);
+    expect(notified()).toHaveLength(1);
+  });
+
+  it("says an error the app knows in plain words", async () => {
+    await fail("batman", SHORT, "The provider could not start this turn. Retry the turn");
+    expect(notified()[0].body).toContain("did not start");
+  });
+
+  it("is not told again after a failed report", async () => {
+    at("batman", "working", 1_000);
+    signalFinish({ nodeId: "batman", state: "failed", summary: "Tests fail" });
+    agentActivityStore.getState().apply({ nodeId: "batman", activity: "idle", since: 1_000 + LONG, failed: "boom" });
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(notified().map((n) => n.body)).toEqual(["Tests fail"]);
+  });
+
+  it("is told for an autonomous agent, the Decider not asked", async () => {
+    vi.mocked(deciderTakesTurn).mockReturnValue(true);
+    await fail("batman", LONG, "boom");
+    expect(notified().map((n) => n.title)).toEqual(["Batman · Failed"]);
+    expect(deciderTakesTurn).not.toHaveBeenCalled();
+    vi.mocked(deciderTakesTurn).mockReset().mockReturnValue(false);
+  });
+
+  it("has words of its own when the engine gave no reason", async () => {
+    await fail("batman", LONG, "");
+    expect(notified()[0].body).not.toContain("Ready");
+  });
+
+  it("is only listed, read, for a person looking at the agent", async () => {
+    win.isFocused.mockResolvedValue(true);
+    activeTerminalStore.setState({ id: "batman" });
+    await fail("batman", SHORT, "boom");
+    expect(notified()).toEqual([]);
+    expect(toast).not.toHaveBeenCalled();
+    expect(recorded).toMatchObject([{ read: true }]);
+  });
+
+  it("from before the app started is not told again", async () => {
+    agentActivityStore.getState().apply({ nodeId: "batman", activity: "idle", since: 1_000, failed: "boom" });
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(notified()).toEqual([]);
+    expect(recorded).toEqual([]);
+  });
+});
