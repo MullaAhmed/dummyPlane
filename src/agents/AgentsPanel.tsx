@@ -34,7 +34,7 @@ import { AgentMenu } from "./AgentMenu";
 import { CloseFinishedButton } from "./CloseFinishedButton";
 import { AgentRow, useRowPill } from "./AgentRow";
 import { setAgentsFilter, setAgentsPanel, setAgentsView, useAgentsPanel, type AgentsPanelView } from "./agentsPanelState";
-import { canPause, canResume, pauseAll, resumeAll, workspaceTerminalIds } from "./broadcast";
+import { canPause, canResume, pauseAll, pausedStore, resumeAll, workspaceTerminalIds } from "./broadcast";
 import { AGENTS, INDIGO } from "./catalog";
 import { PANEL_FILTERS, type PanelFilter } from "./agentsView";
 import { GroupMenu } from "./GroupMenu";
@@ -288,11 +288,12 @@ function AgentsActions() {
   const nodes = useNodes((s) => s.nodes);
   const statuses = useStore(terminalStatusStore, (s) => s.statuses);
   const activities = useActivities();
+  const pausedAt = useStore(pausedStore, (s) => s.pausedAt);
   // What Pause all and Resume all would act on, read as the broadcast reads it: running agents at work, running agents at rest.
   const facts = nodeIds.flatMap((id) => {
     const payload = terminalOf(nodes[id]);
     if (!payload || payload.oneShot) return [];
-    return [{ agent: payload.agent, running: statuses[id]?.state === "running", activity: activities[id]?.activity }];
+    return [{ agent: payload.agent, running: statuses[id]?.state === "running", activity: activities[id]?.activity, chat: payload.engine !== undefined, paused: pausedAt[id] !== undefined }];
   });
   const canPauseAny = facts.some(canPause);
   const canResumeAny = facts.some(canResume);
