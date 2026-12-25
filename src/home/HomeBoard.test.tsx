@@ -173,6 +173,12 @@ it("speaks of one agent in the singular, and names the project once there are se
   expect(host.querySelector("h2")!.textContent).toBe("Projects");
 });
 
+it("shows no count of waiting agents in the title bar: the page is that list", async () => {
+  team();
+  await render();
+  expect(host.querySelector("[data-tauri-drag-region]")!.textContent).not.toMatch(/waiting/i);
+});
+
 it("lets the projects lead when nobody waits, with nothing empty in the list's place", async () => {
   await render();
   expect(title()).toBe("Projects");
