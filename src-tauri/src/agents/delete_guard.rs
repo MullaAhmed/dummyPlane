@@ -67,6 +67,7 @@ mod forms;
 mod git;
 mod links;
 mod moves;
+mod open;
 pub mod own;
 pub(super) mod shell;
 mod spellings;
