@@ -1,14 +1,15 @@
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { FolderPlus, LifeBuoy, Settings } from "lucide-react";
 import { Figures } from "@/components/Figures";
 import { Button } from "@/components/ui/button";
 import { agentsStore } from "@/agents/agentsStore";
 import { toastError } from "@/lib/errorToast";
 import { messages, useMessages } from "@/i18n";
+import { formatClock } from "@/i18n/format";
 import { useNow } from "@/lib/useNow";
 import { cn } from "@/lib/utils";
 import { useNotifications } from "@/notifications/store";
-import { AccentButton, IconButton } from "@/shell/buttons";
+import { IconButton } from "@/shell/buttons";
 import { shellMessages } from "@/shell/messages";
 import { SearchField } from "@/shell/SearchField";
 import { TitleBar } from "@/shell/TitleBar";
@@ -19,20 +20,34 @@ import { closeSettings, openSettings, useSettingsPage } from "@/settings/setting
 import { useNodes } from "@/store/nodes";
 import { projectsStore, useProjects } from "@/store/projects";
 import { usePlanLimits } from "@/usage/planLimits";
+import { currentLimit, limitTone } from "@/usage/usage";
 import { addProject } from "./addProject";
-import { GettingStarted, gettingStartedShown, useHasAgent } from "./GettingStarted";
-import { DoneTodayCard, FigureTiles, LiveAgentsCard, NeedsYouCard } from "./HomeCards";
-import { finishedToday, type Tally } from "./homeView";
+import { GettingStarted, useHasAgent } from "./GettingStarted";
+import { DoneTodayCard } from "./HomeCards";
+import { finishedToday } from "./homeView";
 import { homeMessages } from "./messages";
+import { NeedsYou } from "./NeedsYou";
 import { ProjectCard } from "./ProjectCard";
 import { SetUpCard, useSetUp } from "./SetUpCard";
 import { useHomeView } from "./useHome";
 
-const NO_LIVE: Tally = { waiting: 0, working: 0, ready: 0 };
+/** The week's limit, said at the foot only once it is high: an unknown or a low one says nothing. */
+function WeekLine() {
+  const t = useMessages(homeMessages).week;
+  const limit = usePlanLimits()?.sevenDay;
+  const now = Date.now();
+  const week = limit ? currentLimit(limit, now) : null;
+  if (!week || limitTone(week.usedPercent) === "ok") return null;
+  return (
+    <p data-home-week className="text-xs text-dp-text-2">
+      <Figures text={[t.used(Math.round(week.usedPercent)), week.resetsAt !== null && t.resets(formatClock(week.resetsAt, now))].filter(Boolean).join(" · ")} />
+    </p>
+  );
+}
 
 /**
- * Projects as glass cards under the title bar, a click opens one on its last workspace; under them, what asks for the
- * person, what runs and what is left to set up, each card only when it has something to say.
+ * Who needs the person, then the projects with their live agents, then what finished and what is left to set up, each
+ * only when it has something to say. With nobody waiting the projects lead.
  */
 export function HomeScreen() {
   const t = useMessages(homeMessages);
@@ -40,30 +55,15 @@ export function HomeScreen() {
   const projects = useProjects((s) => s.projects);
   const hasAgent = useHasAgent();
   const settingsOpen = useSettingsPage((s) => s.open);
-  // "Getting started" holds the first steps: the empty list does not say it again under it.
-  const guiding = gettingStartedShown(hasAgent, projects.length > 0);
   const view = useHomeView();
   const setUp = useSetUp(hasAgent);
   const now = useNow(15_000);
   const entries = useNotifications((s) => s.entries);
   const nodes = useNodes((s) => s.nodes);
   const finishes = finishedToday(entries, nodes, projects, now);
-  const weekKnown = usePlanLimits()?.sevenDay !== undefined;
-  const attention = view.needsYou.length > 0 || finishes.length > 0;
-  const activity = view.liveCount > 0 || weekKnown;
-  const status = t.status;
-  // Nothing while no agent is live: a quiet Home says only its name.
-  const summary =
-    view.liveCount === 0
-      ? ""
-      : [
-          view.needsYou.length > 0 && status.needYou(view.needsYou.length),
-          view.total.working > 0 && status.working(view.total.working),
-          status.live(view.liveCount),
-          finishes.length > 0 && status.doneToday(finishes.length),
-        ]
-          .filter(Boolean)
-          .join(" · ");
+  const needs = view.needsYou;
+  const heading = useId();
+  const none = projects.length === 0;
   useEffect(() => {
     void projectsStore.getState().refresh();
     agentsStore
@@ -96,68 +96,56 @@ export function HomeScreen() {
       {/* Settings opened from here stands over the page: the page is hidden under it, so no cut sliver of it shows around the card (audit 3 F-69). */}
       <div className={cn("min-h-0 flex-1 overflow-auto", settingsOpen && "invisible")} inert={settingsOpen}>
         <div className="relative mx-auto max-w-6xl px-8 pb-12 pt-8">
-          <header className="mb-6 flex items-end justify-between gap-4">
-            <div className="min-w-0">
-              <h1 className="text-2xl font-medium text-dp-text">{t.title}</h1>
-              {summary && (
-                <p data-home-status className="mt-1 text-(length:--text-ui) text-dp-text-2 [&_span]:text-dp-text">
-                  <Figures text={summary} />
-                </p>
-              )}
-            </div>
-            {/* The screen's one filled button: no CLI leads the install cards, so none takes it. */}
-            <AccentButton onClick={() => void addProject()}>
-              <FolderPlus /> {t.add}
-            </AccentButton>
+          <header className="mb-4 flex items-center justify-between gap-4">
+            <h1 id={heading} data-home-title className="min-w-0 text-2xl font-medium text-dp-text">
+              {needs.length > 0 ? <Figures text={t.needs.title(needs.length)} /> : t.title}
+            </h1>
+            {/* With no project it is the first step of "Getting started", the page's filled button; else a quiet one here. */}
+            {!none && (
+              <Button type="button" variant="secondary" size="sm" data-add-project onClick={() => void addProject()}>
+                <FolderPlus /> {t.add}
+              </Button>
+            )}
           </header>
-          <GettingStarted hasProject={projects.length > 0} />
-          {projects.length === 0 ? (
-            !guiding && (
-              <div data-no-projects className="mt-24 grid place-items-center gap-3 text-center">
-                <p className="text-lg font-medium text-dp-text">{t.none}</p>
-                <p className="max-w-sm text-sm text-dp-text-2">{t.noneHint}</p>
-              </div>
-            )
-          ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
+          {needs.length > 0 && (
+            <>
+              <NeedsYou agents={needs} several={projects.length > 1} labelledBy={heading} />
+              <h2 className="mt-8 mb-3 text-base font-medium text-dp-text">{t.title}</h2>
+            </>
+          )}
+          <GettingStarted hasProject={!none} />
+          {!none && (
+            // Two columns from a window of 1100 px up, so that the grid's edges are the list's own.
+            <div data-projects className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,28rem),1fr))] items-start gap-4">
               {projects.map((project) => (
-                <ProjectCard key={project.id} project={project} tally={view.tallies[project.id] ?? NO_LIVE} />
+                <ProjectCard
+                  key={project.id}
+                  project={project}
+                  agents={view.live.filter((a) => a.projectId === project.id && !a.needsYou)}
+                  above={needs.filter((a) => a.projectId === project.id).length}
+                  unread={view.unread.find((u) => u.projectId === project.id)?.count ?? 0}
+                  unreadWaiting={view.unread.find((u) => u.projectId === project.id)?.waiting ?? 0}
+                />
               ))}
             </div>
           )}
-          {(attention || activity || setUp) && (
-            <div className="@container mt-4">
-              {/* Three columns, then two, then one: a column with nothing to say is not drawn, so it leaves no hole. */}
-              <div className="grid grid-cols-1 items-start gap-4 @xl:grid-cols-2 @3xl:grid-cols-3">
-                {attention && (
-                  <div className="flex min-w-0 flex-col gap-4">
-                    {view.needsYou.length > 0 && <NeedsYouCard agents={view.needsYou} />}
-                    {finishes.length > 0 && <DoneTodayCard finishes={finishes} />}
-                  </div>
-                )}
-                {activity && (
-                  <div className="flex min-w-0 flex-col gap-4">
-                    <FigureTiles view={view} />
-                    {view.liveCount > 0 && <LiveAgentsCard view={view} now={now} />}
-                  </div>
-                )}
-                {setUp && (
-                  // Alone on the second row of two columns, it takes the row: half of it would be a hole.
-                  <div className={cn("min-w-0", attention && activity && "@xl:col-span-2 @3xl:col-span-1")}>
-                    <SetUpCard setUp={setUp} />
-                  </div>
-                )}
-              </div>
+          {(finishes.length > 0 || setUp) && (
+            <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,28rem),1fr))] items-start gap-4">
+              {finishes.length > 0 && <DoneTodayCard finishes={finishes} />}
+              {setUp && <SetUpCard setUp={setUp} />}
             </div>
           )}
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => void showTroubleshooting()}
-            className="mx-auto mt-10 flex gap-2 px-2 text-xs font-normal text-dp-text-2 hover:text-dp-text [&_svg]:text-dp-text-3"
+            className="-ml-2 flex gap-2 px-2 text-xs font-normal text-dp-text-2 hover:text-dp-text [&_svg]:text-dp-text-3"
           >
             <LifeBuoy /> {t.troubleshoot}
           </Button>
+            <WeekLine />
+          </div>
         </div>
       </div>
     </div>
