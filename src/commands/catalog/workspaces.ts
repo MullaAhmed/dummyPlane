@@ -1,10 +1,7 @@
-import { removeWorkspace } from "@/shell/workspaceActions";
-import { nodesStore } from "@/store/nodes";
-import { countRunning } from "@/store/running";
-import { terminalStatusStore } from "@/store/terminalStatus";
-import { canRemove, isOutput, workspacesStore } from "@/store/workspaces";
+import { closeTab, deleteCanvas, reopenLast } from "@/shell/workspaceActions";
+import { canRemove, isCanvas, isOutput, workspacesStore } from "@/store/workspaces";
 import { openCodeWorkspace } from "@/studio/navigate";
-import type { Command } from "../command";
+import type { Command, CommandContext } from "../command";
 import { requestUi } from "../uiRequests";
 import { command, sectionNamed } from "./define";
 import { inProject } from "./navigation";
@@ -15,6 +12,13 @@ const onScreen = () => {
   const { workspaces, activeId } = workspacesStore.getState();
   return workspaces.find((w) => w.id === activeId);
 };
+
+/** The canvas on screen, but the project's last one, like the tab's ×. */
+const canvasThatMayGo = (ctx: CommandContext) => {
+  const workspace = onScreen();
+  return ctx.project && isCanvas(workspace) && canRemove(workspacesStore.getState().workspaces, workspace);
+};
+const withClosed = (ctx: CommandContext) => inProject(ctx) && workspacesStore.getState().closed.length > 0;
 
 export const WORKSPACES: readonly Command[] = [
   command("workspace.new", {
@@ -37,18 +41,22 @@ export const WORKSPACES: readonly Command[] = [
       if (ctx.workspaceId) requestUi({ kind: "renameWorkspace", id: ctx.workspaceId });
     },
   }),
-  command("workspace.delete", {
+  command("workspace.close", {
     section,
-    // Never the last one, like the tab's ×.
-    available: (ctx) => {
-      const workspace = onScreen();
-      return ctx.project && !!workspace && canRemove(workspacesStore.getState().workspaces, workspace);
-    },
+    available: canvasThatMayGo,
     run: async () => {
       const workspace = onScreen();
-      if (!workspace) return;
-      const running = countRunning(nodesStore.getState().nodes, terminalStatusStore.getState().statuses, [workspace.id]);
-      await removeWorkspace(workspace, running);
+      if (workspace) await closeTab(workspace);
+    },
+  }),
+  command("workspace.reopen", { section, shortcut: "Ctrl+Shift+T", available: withClosed, run: reopenLast }),
+  command("workspace.closed", { section, available: withClosed, run: () => requestUi({ kind: "closedCanvases" }) }),
+  command("workspace.delete", {
+    section,
+    available: canvasThatMayGo,
+    run: async () => {
+      const workspace = onScreen();
+      if (workspace) await deleteCanvas(workspace);
     },
   }),
 ];

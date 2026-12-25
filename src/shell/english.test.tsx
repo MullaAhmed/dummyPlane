@@ -96,10 +96,24 @@ it("the close agent dialog speaks English", async () => {
 
 it("sentences with a count follow English grammar", () => {
   const t = messages(shellMessages);
-  expect(t.removeWorkspace.title("API")).toBe("Delete “API”?");
-  expect(t.removeWorkspace.description(1)).toBe("1 agent will be stopped and the canvas deleted. Their chats are kept, under “Open a conversation…”");
-  expect(t.removeWorkspace.description(3)).toBe("3 agents will be stopped and the canvas deleted. Their chats are kept, under “Open a conversation…”");
-  expect(t.removeWorkspace.description(0)).toBe("The canvas is deleted. Its chats are kept, under “Open a conversation…”");
+  expect(t.removeWorkspace.title("API")).toBe("Delete “API” for good?");
+  const board = { title: "Sign-in", cards: 4 };
+  expect(t.removeWorkspace.description({ boards: [board], notes: 1, chats: 6 }, ["Batman"], false)).toBe(
+    "Gone: the board “Sign-in” with its 4 cards, 1 note, the drawings and the layout. Batman stops.\n\nKept: the 6 chats, under “Open a conversation…”. To keep the rest too, close the canvas instead.",
+  );
+  expect(t.removeWorkspace.description({ boards: [board, { title: "", cards: 1 }], notes: 0, chats: 1 }, [], true)).toBe(
+    "Gone: 2 boards with their 5 cards, the drawings and the layout.\n\nKept: the chat, under “Open a conversation…”.",
+  );
+  const none = { working: [], waiting: [], behind: [], typed: [], consoles: [], missions: [], loops: [] };
+  expect(t.closeCanvas.description({ ...none, working: ["Batman"], waiting: ["Robin", "Flash"] })).toBe(
+    "Batman is working and stops. Robin and Flash wait for your answer and stop too.\n\nNothing is deleted. Open the canvas again from the tab bar’s + whenever you like.",
+  );
+  expect(t.closeCanvas.description({ ...none, waiting: ["Robin"], missions: ["Auth"] })).toMatch(/^Robin waits for your answer and stops\. The mission “Auth” pauses/);
+  expect(t.closeCanvas.description({ ...none, working: ["A", "B", "C", "D", "E"] })).toMatch(/^A, B, C and 2 more are working and stop\./);
+  // Words at a terminal's prompt go with its process: never said to be kept.
+  expect(t.closeCanvas.description({ ...none, typed: ["Robin"] })).not.toContain("Nothing is deleted");
+  expect(t.closed.holds(6, 0, 1, 1)).toBe("6 agents, 1 board, 1 note");
+  expect(t.closed.holds(0, 0, 0, 0)).toBe("drawings only");
   expect(t.percent(56)).toBe("56%");
   expect(messages(homeMessages).card.workspaces(0)).toBe("0 workspaces");
 });

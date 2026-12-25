@@ -1,10 +1,27 @@
 import type { ArrangeLayout } from "@/agents/arrangeLayout";
+import type { Stopping } from "@/agents/stopsWith";
 import { stateWords } from "@/agents/messages";
 import { engineMessages } from "@/engine/messages";
 import { defineMessages, plural } from "@/i18n";
 
 /** A count of agents at work, as the title bar's count and a tab say it. */
 const agentsWorking = (count: number) => `${plural(count, "agent", "agents")} working`;
+
+/** "Robin", "Robin and Flash", "Robin, Flash and Zatanna", "Robin, Flash, Zatanna and 3 more". */
+function listed(names: readonly string[]): string {
+  const said = names.map((name) => name || "Agent");
+  if (said.length > 4) return `${said.slice(0, 3).join(", ")} and ${said.length - 3} more`;
+  return said.length < 2 ? (said[0] ?? "") : `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}`;
+}
+
+/** "the board “Sign-in” with its 4 cards", "2 boards with their 7 cards" */
+function boardsGone(boards: readonly { title: string; cards: number }[]): string[] {
+  if (boards.length === 0) return [];
+  const cards = boards.reduce((sum, board) => sum + board.cards, 0);
+  const one = boards[0].title ? `the board “${boards[0].title}”` : "1 board";
+  if (boards.length === 1) return [cards > 0 ? `${one} with its ${plural(cards, "card", "cards")}` : one];
+  return [cards > 0 ? `${boards.length} boards with their ${plural(cards, "card", "cards")}` : `${boards.length} boards`];
+}
 
 /** The app shell's texts: title bar, rails, menus, dialogs. */
 export const shellMessages = defineMessages(
@@ -320,7 +337,8 @@ export const shellMessages = defineMessages(
     },
     zoom: { out: "Zoom out", in: "Zoom in", reset: "Back to 100%" },
     tabs: {
-      deleteWorkspace: "Delete the workspace",
+      closeCanvas: "Close the canvas",
+      close: "Close",
       /** An output shown large in a tab: closing it leaves the output on its canvas. */
       closeOutput: "Close the tab",
       rename: "Rename",
@@ -335,7 +353,9 @@ export const shellMessages = defineMessages(
       folder: "Folder…",
       useProjectFolder: "Use the project folder",
       folderOf: (path: string) => `Works in ${path}`,
-      delete: "Delete",
+      delete: "Delete…",
+      closedCanvases: "Closed canvases",
+      allClosed: "All closed canvases…",
       /** "+" and its menu: every kind a tab can hold. */
       newTab: "Open a tab",
       newCanvas: "Canvas",
@@ -354,20 +374,69 @@ export const shellMessages = defineMessages(
       tabName: (name: string, folder: string | null, working: number) =>
         [name, folder === null ? null : `in ${folder}`, working > 0 ? agentsWorking(working) : null].filter((part) => part !== null).join(", "),
       renameFailed: "Could not rename the workspace",
-      deleteFailed: "Could not delete the workspace",
+      deleteFailed: "Could not delete the canvas",
+      closeFailed: "Could not close the tab",
+      reopenFailed: "Could not open the canvas again",
       createFailed: "Could not create the workspace",
       folderFailed: "Could not change the workspace's folder",
     },
     removeWorkspace: {
-      title: (name: string) => `Delete “${name}”?`,
-      description: (running: number, names: string[] = []) => {
-        const who = names.length > 0 ? ` (${names.join(", ")})` : "";
-        return running > 0
-          ? `${plural(running, "agent will be stopped", "agents will be stopped")}${who} and the canvas deleted. Their chats are kept, under “Open a conversation…”`
-          : "The canvas is deleted. Its chats are kept, under “Open a conversation…”";
+      title: (name: string) => `Delete “${name}” for good?`,
+      /** What goes, who stops, what stays. `closed`: it is closed already, so closing it is no other way. */
+      description: (lost: { boards: readonly { title: string; cards: number }[]; notes: number; chats: number }, stopped: readonly string[], closed: boolean) => {
+        const gone = [...boardsGone(lost.boards), ...(lost.notes > 0 ? [plural(lost.notes, "note", "notes")] : []), "the drawings"].join(", ");
+        const stops = stopped.length > 0 ? `. ${listed(stopped)} ${stopped.length === 1 ? "stops" : "stop"}` : "";
+        const kept = lost.chats > 0 ? `Kept: the ${lost.chats === 1 ? "chat" : `${lost.chats} chats`}, under “Open a conversation…”` : "";
+        const instead = closed ? "" : `To keep ${lost.chats > 0 ? "the rest too" : "it all"}, close the canvas instead`;
+        const last = [kept, instead].filter(Boolean).join(". ");
+        return `Gone: ${gone} and the layout${stops}.${last ? `\n\n${last}.` : ""}`;
       },
-      ok: "Delete",
+      ok: "Delete for good",
       cancel: "Cancel",
+    },
+    closeCanvas: {
+      title: (name: string) => `Close “${name}”?`,
+      description: (stopping: Stopping) => {
+        const { working, waiting, behind, typed, consoles, missions, loops } = stopping;
+        const quoted = (names: readonly string[]) => listed(names.map((name) => `“${name}”`));
+        const said = [
+          working.length > 0 && `${listed(working)} ${working.length === 1 ? "is working and stops" : "are working and stop"}`,
+          waiting.length > 0 && `${listed(waiting)} ${waiting.length === 1 ? "waits" : "wait"} for your answer and ${waiting.length === 1 ? "stops" : "stop"}${working.length > 0 ? " too" : ""}`,
+          behind.length > 0 && `What ${listed(behind)} started may still run, and stops`,
+          consoles.length > 0 && `${listed(consoles)} ${consoles.length === 1 ? "stops" : "stop"}, with what runs there`,
+          missions.length > 0 && `The ${missions.length === 1 ? "mission" : "missions"} ${quoted(missions)} ${missions.length === 1 ? "pauses" : "pause"} until you start the Fleet again`,
+          loops.length > 0 && `The ${loops.length === 1 ? "loop" : "loops"} ${quoted(loops)} ${loops.length === 1 ? "stops" : "stop"}`,
+          typed.length > 0 && `What you typed to ${listed(typed)} and did not send is lost`,
+        ].filter(Boolean);
+        return `${said.join(". ")}.\n\n${typed.length > 0 ? "Everything else is kept" : "Nothing is deleted"}. Open the canvas again from the tab bar’s + whenever you like.`;
+      },
+      ok: "Close the canvas",
+      cancel: "Cancel",
+      closed: (name: string) => `“${name}” is closed`,
+      undo: "Undo",
+      notSaved: "The canvas stays open",
+      notSavedNext: "Its last changes could not be saved yet. Try again in a moment",
+    },
+    /** The closed canvases: the + menu, the search, their window. */
+    closed: {
+      title: "Closed canvases",
+      description: "Everything on them is kept. Pick one to open it again.",
+      search: "Search by canvas or agent",
+      none: "No closed canvas",
+      noMatch: "No closed canvas matches",
+      delete: (name: string) => `Delete ${name}`,
+      yesterday: "yesterday",
+      when: (when: string) => `Closed ${when}`,
+      holds: (agents: number, consoles: number, boards: number, notes: number) => {
+        const parts = [
+          agents > 0 && plural(agents, "agent", "agents"),
+          consoles > 0 && plural(consoles, "console", "consoles"),
+          boards > 0 && plural(boards, "board", "boards"),
+          notes > 0 && plural(notes, "note", "notes"),
+        ].filter(Boolean);
+        return parts.length > 0 ? parts.join(", ") : "drawings only";
+      },
+      names: listed,
     },
     projectView: { loadFailed: "Could not load the workspaces" },
     usage: {

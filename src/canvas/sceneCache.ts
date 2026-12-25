@@ -5,7 +5,7 @@ import { withGroupsFitted } from "@/agents/groupFit";
 import { withGroupsApart } from "@/agents/groupRoom";
 import { withNestsKept } from "@/agents/nests";
 import { elbowWires } from "@/agents/wires";
-import { loadWorkspace, saveScene } from "@/ipc/db";
+import { loadWorkspace, saveFiles, saveScene, type StoredFile } from "@/ipc/db";
 import { withoutSubagents } from "@/nodes/subagent/scene";
 import { notesClearOfNodes, settleNotes } from "@/nodes/note/link";
 import { forgetSaving, keepSaving } from "@/store/keepSaving";
@@ -39,7 +39,9 @@ export function loadScene(workspaceId: string): Promise<LoadedScene> {
   if (cached) return Promise.resolve(cached);
   const pending = reading.get(workspaceId);
   if (pending) return pending;
-  const read = readScene(workspaceId).finally(() => reading.delete(workspaceId));
+  const read = readScene(workspaceId).finally(() => {
+    if (reading.get(workspaceId) === read) reading.delete(workspaceId);
+  });
   reading.set(workspaceId, read);
   return read;
 }
@@ -139,8 +141,36 @@ export function editStoredScene(workspaceId: string, edited: readonly Excalidraw
   void keepScene(workspaceId, JSON.stringify(live), JSON.stringify(scene.initialData.appState ?? {}), nodeIds);
 }
 
+/** The image saves under way for each workspace, and whether the last one failed: its images are then on no disk. */
+const images = new Map<string, { going: Promise<unknown>; failed: boolean }>();
+
+/** Saves new images of a workspace; rejects as the save does, and is remembered as failed until a later one lands. */
+export function saveImages(workspaceId: string, files: StoredFile[]): Promise<void> {
+  const save = saveFiles(workspaceId, files);
+  const state = { going: Promise.allSettled([images.get(workspaceId)?.going, save]), failed: images.get(workspaceId)?.failed ?? false };
+  images.set(workspaceId, state);
+  const settled = (failed: boolean) => {
+    const now = images.get(workspaceId);
+    if (now) now.failed = failed;
+  };
+  save.then(
+    () => settled(false),
+    () => settled(true),
+  );
+  return save;
+}
+
+/** Whether every image of the workspace is saved, once the saves under way are over. */
+export async function imagesSaved(workspaceId: string): Promise<boolean> {
+  await images.get(workspaceId)?.going;
+  return images.get(workspaceId)?.failed !== true;
+}
+
 export function forgetScene(workspaceId: string) {
   cache.delete(workspaceId);
+  images.delete(workspaceId);
+  // A read under way answers an empty scene (`readScene`): a canvas opened again meanwhile must read its own.
+  reading.delete(workspaceId);
   forgetSaving(savingKey(workspaceId));
   forgotten.set(workspaceId, (forgotten.get(workspaceId) ?? 0) + 1);
 }

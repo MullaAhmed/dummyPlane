@@ -1,5 +1,5 @@
 /** The application's shortcuts, as the interface writes them. */
-export type Shortcut = "Ctrl+Tab" | "Ctrl+Shift+Tab" | "Ctrl+P" | "Ctrl+Shift+P" | "Shift+Escape" | "Ctrl+Shift+A" | "Ctrl+G" | "Ctrl+Shift+G" | "Ctrl+Shift+B" | "Ctrl+Shift+M" | "Ctrl+,";
+export type Shortcut = "Ctrl+Tab" | "Ctrl+Shift+Tab" | "Ctrl+P" | "Ctrl+Shift+P" | "Shift+Escape" | "Ctrl+Shift+A" | "Ctrl+G" | "Ctrl+Shift+G" | "Ctrl+Shift+B" | "Ctrl+Shift+M" | "Ctrl+Shift+T" | "Ctrl+,";
 
 /** The key that opens the functions mode of the palette: where "Launch …" is found by keyboard, which the guide and the empty canvas name. */
 export const FUNCTIONS_SHORTCUT: Shortcut = "Ctrl+Shift+P";
@@ -31,6 +31,8 @@ function match(key: string, ctrl: boolean, shift: boolean): Shortcut | null {
   if (ctrl && shift && key === "b") return "Ctrl+Shift+B";
   // The command bar ("Message agents"), free for the same reasons.
   if (ctrl && shift && key === "m") return "Ctrl+Shift+M";
+  // The last closed canvas, as a browser brings back a tab. Free for the same reasons: Excalidraw's T is a bare key.
+  if (ctrl && shift && key === "t") return "Ctrl+Shift+T";
   // The Settings page, as in most editors. Free everywhere: no terminal input, field, Excalidraw tool or Code Studio keymap (Mod-s only) uses Ctrl+,.
   if (ctrl && !shift && key === ",") return "Ctrl+,";
   if (!ctrl && shift && key === "Escape") return "Shift+Escape";

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentChanged, resetTellings, type AgentChange } from "@/agents/agentChanges";
 import { arrive } from "@/canvas/arrive";
+import { canvasStore } from "@/canvas/canvasStore";
 import { completeArrival } from "@/commands/pendingArrival";
 import type { Project, Workspace } from "@/ipc/db";
 import { getByRole } from "@/lib/a11y";
@@ -65,6 +66,7 @@ afterEach(async () => {
   agentActivityStore.setState({ activities: {} });
   terminalStatusStore.setState({ statuses: {} });
   deciderWaitsStore.setState({ autonomous: {}, released: {} });
+  canvasStore.setState({ api: null });
 });
 
 const render = () => act(async () => root.render(<NotificationsButton />));
@@ -346,6 +348,7 @@ describe("a click on a notification", () => {
   });
 
   it("centres at once on a node of the workspace on screen", async () => {
+    canvasStore.setState({ api: {} } as never);
     nodesStore.setState({ nodes: { mine: { workspaceId: "w1", kind: "terminal", payload: { name: "Mine" } } } } as never);
     seed(note("a", "info", "Mine finished", "w1", { plane: { projectId: "p1", workspaceId: "w1", nodeId: "mine", projectName: "Alpha", workspaceName: "Main" } }));
     await open();

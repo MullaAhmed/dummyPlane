@@ -1,6 +1,8 @@
 import { toastError } from "@/lib/errorToast";
 import { currentWaitingAgents, nextWaiting, type OpenAgent } from "@/agents/waitingAgents";
+import { canvasStore } from "@/canvas/canvasStore";
 import { messages } from "@/i18n";
+import { reopenCanvas, reopenFailed } from "@/shell/workspaceActions";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
@@ -12,8 +14,8 @@ import { reach } from "./reach";
 /** Reaches a node or a group, switching to its workspace first if it is not on screen. */
 function reachTarget(target: PendingArrival) {
   const workspaces = workspacesStore.getState();
-  // A second click during the switch finds the workspace active but its scene not there yet.
-  if (target.workspaceId !== workspaces.activeId || arrivalPending(target.workspaceId)) {
+  // A second click during the switch, or a canvas just reopened, finds the workspace active but its scene not there yet.
+  if (target.workspaceId !== workspaces.activeId || arrivalPending(target.workspaceId) || !canvasStore.getState().api) {
     requestArrival(target);
     workspaces.select(target.workspaceId);
     return;
@@ -26,6 +28,9 @@ export function goTo(item: GoToItem) {
   switch (item.kind) {
     case "workspace":
       if (item.workspaceId) workspacesStore.getState().select(item.workspaceId);
+      return;
+    case "closed":
+      if (item.workspaceId) void reopenCanvas(item.workspaceId).catch(reopenFailed);
       return;
     case "project":
       if (item.projectId) {

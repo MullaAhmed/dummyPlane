@@ -3,6 +3,8 @@ import { AGENTS, INDIGO } from "@/agents/catalog";
 import { Figures } from "@/components/Figures";
 import { RoleMark } from "@/components/marks";
 import { useMessages } from "@/i18n";
+import { closedWhen } from "@/shell/closedLine";
+import { shellMessages } from "@/shell/messages";
 import { FleetStatusPill } from "@/nodes/fleet/FleetStatusPill";
 import { StatusPill } from "@/nodes/terminal/StatusPill";
 import { useActivity } from "@/store/agentActivity";
@@ -56,6 +58,7 @@ function FleetLine({ id }: { id: string }) {
 /** A line of "Go to". */
 export function GoToRow({ item }: { item: GoToItem }) {
   const t = useMessages(commandsMessages).goTo;
+  const shut = useMessages(shellMessages).closed;
   switch (item.kind) {
     case "terminal":
       return <TerminalLine item={item} />;
@@ -93,6 +96,17 @@ export function GoToRow({ item }: { item: GoToItem }) {
           {item.current && <span className="ml-auto shrink-0 text-dp-text-3">{t.shown}</span>}
         </>
       );
+    case "closed": {
+      const { at, names } = item.closed ?? { at: 0, names: [] };
+      return (
+        <>
+          <LayoutGrid className="size-3.5 shrink-0 text-dp-text-2" />
+          <span className="max-w-[45%] shrink-0 truncate font-medium text-dp-text">{item.label}</span>
+          <span className="min-w-0 truncate text-dp-text-2">{[shut.when(closedWhen(at)), shut.names(names)].filter(Boolean).join(" · ")}</span>
+          <span className="ml-auto shrink-0 text-dp-text-3">{t.opensAgain}</span>
+        </>
+      );
+    }
     case "project":
       return (
         <>

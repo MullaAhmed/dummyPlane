@@ -98,7 +98,10 @@ export const catalogMessages = defineMessages({
       "workspace.new": e("New workspace", "tab", "new", "workspace"),
       "workspace.code": e("Code Studio", "code", "ide", "editor", "file", "files", "edit", "workspace"),
       "workspace.rename": e("Rename workspace", "tab", "name", "workspace"),
-      "workspace.delete": e("Delete the workspace", "tab", "delete", "remove", "workspace"),
+      "workspace.close": e("Close this canvas", "tab", "close", "workspace"),
+      "workspace.reopen": e("Reopen the last closed canvas", "tab", "open", "reopen", "undo", "workspace"),
+      "workspace.closed": e("Closed canvases…", "tab", "closed", "open", "reopen", "workspace"),
+      "workspace.delete": e("Delete this canvas…", "tab", "delete", "remove", "workspace"),
 
       "agent.ollama": e("Launch Ollama…"),
       "agent.manager": e("Launch a Manager", "manager", "delegate", "orchestrate", "agent", "launch"),

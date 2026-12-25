@@ -226,10 +226,13 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "window.minimize",
   ],
   "commands workspace.*": [
+    "workspace.close",
+    "workspace.closed",
     "workspace.code",
     "workspace.delete",
     "workspace.new",
     "workspace.rename",
+    "workspace.reopen",
   ],
   "palette extras (one fleet type, one preset, the loops)": [
     "agent.fleet.audit",

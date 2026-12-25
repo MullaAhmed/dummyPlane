@@ -203,6 +203,24 @@ it("forgets the read of a workspace deleted while it ran: neither its scene nor 
   expect(cachedElements("gone")).toBeUndefined();
 });
 
+it("reads a canvas opened again anew, though the read of it as it closed is still under way", async () => {
+  const answers: ((data: unknown) => void)[] = [];
+  mockIPC((cmd) => {
+    if (cmd === "load_workspace") return new Promise((resolve) => answers.push(resolve));
+  });
+  const stale = loadScene("again");
+  forgetScene("again");
+  const fresh = loadScene("again");
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  const data = { nodes: [], files: [], elementsJson: JSON.stringify([{ id: "drawn", type: "rectangle", x: 0, y: 0, width: 5, height: 5, isDeleted: false }]), appStateJson: null };
+  answers[0](data);
+  answers[1](data);
+  expect((await stale).initialData.elements).toEqual([]);
+  // An empty scene here would be saved over the real one, and purge its nodes.
+  expect((await fresh).initialData.elements?.map((e) => e.id)).toEqual(["drawn"]);
+  forgetScene("again");
+});
+
 it("is the one place a scene is saved from: a save beside it could be followed by an older one tried again", () => {
   const src = join(import.meta.dirname, "..");
   const writers = readdirSync(src, { recursive: true, withFileTypes: true })

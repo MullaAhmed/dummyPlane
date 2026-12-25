@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { arrive } from "@/canvas/arrive";
 import { focusGroup } from "@/canvas/canvasFocus";
+import { canvasStore } from "@/canvas/canvasStore";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
@@ -26,8 +27,12 @@ beforeEach(() => {
   select.mockClear();
   workspacesStore.setState({ activeId: "w1", select } as never);
   projectsStore.setState({ open } as never);
+  canvasStore.setState({ api: {} } as never);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  canvasStore.setState({ api: null });
+  vi.restoreAllMocks();
+});
 
 describe("goTo", () => {
   it("arrives on a terminal or a fleet of the workspace on screen, fits a group", () => {
@@ -105,6 +110,16 @@ describe("goTo", () => {
     expect(error).not.toHaveBeenCalled();
     vi.mocked(arrive).mockReturnValue(true);
     completeArrival("w2");
+    expect(arrive).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the scene of a workspace that is active but not drawn yet, as one just reopened", () => {
+    const error = vi.spyOn(toast, "error").mockImplementation(() => "");
+    canvasStore.setState({ api: null });
+    goToAgent({ id: "robin", kind: "terminal", name: "Robin", workspaceId: "w1" }, { viewOnly: true });
+    expect(arrive).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+    completeArrival("w1");
     expect(arrive).toHaveBeenCalledTimes(1);
   });
 

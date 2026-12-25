@@ -11,7 +11,9 @@ import { activeCount, relaunchTakesSeat } from "./active";
 import { notify } from "./events";
 import { keepTeamFrame, managerNameOf } from "./manager";
 import { oneLine, type ManagerSession, type Member, type Mission } from "./mission";
-import { isFleetClosed, managedFleet, missionOf, setMission } from "./store";
+import { isEngineNode } from "@/engine/nodes";
+import { agentActivityStore } from "@/store/agentActivity";
+import { isFleetClosed, managedFleet, missionOf, setFleetClosed, setMission } from "./store";
 
 /**
  * A mission running when dummyPlane quit comes back stopped: its Fleet, its Manager and its agents alike. Once its
@@ -28,6 +30,36 @@ let liveAtStart: ReadonlySet<string> = new Set();
 const ranSinceStart = new Set<string>();
 /** The Fleets whose running mission was looked at once, restored or not. */
 const considered = new Set<string>();
+
+/**
+ * The Fleets of a canvas that closed. Their missions are held (`setFleetClosed`) while it is closed, and still once it is
+ * open again, until the person starts the Fleet or its Manager: opening a canvas starts no agent.
+ */
+const paused = new Set<string>();
+
+export function pauseMission(fleetId: string) {
+  paused.add(fleetId);
+  setFleetClosed(fleetId, true);
+}
+
+/** Lets go of the hold without starting anything: the canvas did not close after all. */
+export function unpauseMission(fleetId: string) {
+  if (paused.delete(fleetId)) setFleetClosed(fleetId, false);
+}
+
+/** The held Fleet that `nodeId`, just started, is or manages. */
+function pausedFleetOf(nodeId: string): string | undefined {
+  if (paused.size === 0) return undefined;
+  const fleetId = paused.has(nodeId) ? nodeId : managedFleet(nodeId);
+  return fleetId !== undefined && paused.has(fleetId) ? fleetId : undefined;
+}
+
+/** The person started it: its mission goes on, as after a restart of dummyPlane. */
+function resumeMission(fleetId: string) {
+  unpauseMission(fleetId);
+  considered.add(fleetId);
+  void restoreMission(fleetId).catch((error: unknown) => console.warn("mission not taken up after its canvas opened again", error));
+}
 
 /** Agents a restore is starting again: their own "restarted" line is folded into its summary (`./events`). */
 const restoring = new Set<string>();
@@ -193,6 +225,13 @@ export function installMissionRestore(live: readonly string[]): () => void {
   const offStatuses = terminalStatusStore.subscribe((state, previous) => {
     for (const [nodeId, status] of Object.entries(state.statuses)) {
       if (status.state !== "running" || previous.statuses[nodeId]?.state === "running") continue;
+      const held = pausedFleetOf(nodeId);
+      if (held) {
+        // A chat reads as running as soon as it shows: only its work says that the person started it (`offWork`).
+        if (!isEngineNode(nodeId)) resumeMission(held);
+        ranSinceStart.add(nodeId);
+        continue;
+      }
       const fleetId = missionFleetOf(nodeId);
       if (fleetId && !considered.has(fleetId)) {
         considered.add(fleetId);
@@ -203,7 +242,16 @@ export function installMissionRestore(live: readonly string[]): () => void {
       ranSinceStart.add(nodeId);
     }
   });
+  const offWork = agentActivityStore.subscribe((state, previous) => {
+    if (paused.size === 0 || state.activities === previous.activities) return;
+    for (const [nodeId, now] of Object.entries(state.activities)) {
+      if (now.activity !== "working" || previous.activities[nodeId]?.activity === "working") continue;
+      const held = pausedFleetOf(nodeId);
+      if (held) resumeMission(held);
+    }
+  });
   return () => {
+    offWork();
     offSessions();
     offStatuses();
   };

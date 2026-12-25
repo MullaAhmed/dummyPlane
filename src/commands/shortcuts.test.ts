@@ -37,6 +37,11 @@ describe("shortcutOf", () => {
     expect(shortcutOf(key({ key: "m", ctrlKey: true }))).toBeNull();
   });
 
+  it("recognizes Ctrl+Shift+T (the last closed canvas), never Ctrl+T alone", () => {
+    expect(shortcutOf(key({ key: "T", ctrlKey: true, shiftKey: true }))).toBe("Ctrl+Shift+T");
+    expect(shortcutOf(key({ key: "t", ctrlKey: true }))).toBeNull();
+  });
+
   it("recognizes Ctrl+, (the Settings page), with Ctrl alone: no Shift, Alt or AltGr, no held repeat", () => {
     expect(shortcutOf(key({ key: ",", ctrlKey: true }))).toBe("Ctrl+,");
     expect(shortcutOf(key({ key: ",", ctrlKey: true, shiftKey: true }))).toBeNull();

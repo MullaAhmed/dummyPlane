@@ -160,6 +160,11 @@ export function sendCommand(nodeId: string, command: string) {
   flush(nodeId);
 }
 
+/** Drops the lines that wait for these nodes: their canvas closed, and none must start its agent once it opens again. */
+export function forgetEvents(nodeIds: Iterable<string>) {
+  for (const id of nodeIds) queues.delete(id);
+}
+
 export function pendingEvents(fleetId: string): readonly string[] {
   return (queues.get(fleetId) ?? []).map((entry) => entry.line);
 }

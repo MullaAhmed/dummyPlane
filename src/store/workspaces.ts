@@ -1,11 +1,14 @@
 import { createStore, useStore } from "zustand";
 import {
+  closeWorkspace,
   createWorkspace,
   deleteWorkspace,
   getSetting,
   keepSettingAside,
+  listClosedWorkspaces,
   listWorkspaces,
   renameWorkspace,
+  reopenWorkspace,
   setSetting,
   setWorkspaceFolder,
   setWorkspacePantheon,
@@ -15,6 +18,7 @@ import {
 import { nextPantheon } from "@/agents/names";
 import { messages } from "@/i18n";
 import { rebasePath } from "@/lib/paths";
+import { readClosedCanvas, type ClosedCanvas } from "./closedCanvases";
 import { storeMessages } from "./messages";
 
 export type { WorkspaceKind };
@@ -38,6 +42,8 @@ export interface WorkspacesState {
   projectId: string | null;
   workspaces: Workspace[];
   activeId: string | null;
+  /** The project's closed canvases, the last closed first: whole in the database, and in no other list or figure. */
+  closed: ClosedCanvas[];
   /** The last canvas workspace on screen: where the code workspace inserts its files. */
   lastCanvasId: string | null;
   status: "loading" | "ready" | "error";
@@ -58,6 +64,15 @@ export interface WorkspacesState {
   rename: (id: string, name: string) => Promise<void>;
   /** Deletes a workspace (never the last one) and selects its neighbor if it was active. */
   remove: (id: string) => Promise<void>;
+  /** Closes a canvas (never the last open one): it leaves the tabs, its rows stay. False when it is not one to close. */
+  close: (id: string) => Promise<boolean>;
+  /**
+   * Opens a closed canvas again and selects it, at `at` among the tabs (an Undo's), else last. Its name gets a " (2)" when
+   * an open tab took it meanwhile. Null when it is no closed canvas of the project.
+   */
+  reopen: (id: string, at?: number) => Promise<Workspace | null>;
+  /** Deletes a closed canvas for good. */
+  removeClosed: (id: string) => Promise<void>;
   select: (id: string) => void;
   /** Puts a tab at `index` (clamped); the order is saved in the settings, per project. */
   move: (id: string, index: number) => Promise<void>;
@@ -145,11 +160,29 @@ export function inSavedOrder(workspaces: Workspace[], saved: unknown): Workspace
 }
 
 /** "Workspace N" with the smallest N not already taken. */
-export function nextDefaultName(workspaces: Workspace[]): string {
+export function nextDefaultName(workspaces: readonly { name: string }[]): string {
   const taken = new Set(workspaces.map((w) => w.name));
   let n = 1;
   while (taken.has(`Workspace ${n}`)) n++;
   return `Workspace ${n}`;
+}
+
+/** The project's closed canvases; none, said in the console, when they could not be read: the open ones show all the same. */
+const readClosed = (projectId: string): Promise<ClosedCanvas[]> =>
+  listClosedWorkspaces(projectId).then(
+    (rows) => (rows ?? []).map(readClosedCanvas),
+    (error: unknown) => {
+      console.warn("closed canvases not read", error);
+      return [];
+    },
+  );
+
+/** `name`, or the first of "name (2)", "name (3)"… that no open tab has. */
+function freeName(name: string, workspaces: readonly Workspace[]): string {
+  const taken = new Set(workspaces.filter((w) => !isOutput(w)).map((w) => w.name.toLowerCase()));
+  let free = name;
+  for (let n = 2; taken.has(free.toLowerCase()); n++) free = `${name} (${n})`;
+  return free;
 }
 
 export function createWorkspacesStore() {
@@ -160,6 +193,29 @@ export function createWorkspacesStore() {
       // An output's tab is not there at the next start: its canvas is.
       const active = workspaces.find((w) => w.id === id);
       setSetting(activeKey(projectId), isOutput(active) ? active.output.canvasId : id).catch((error: unknown) => console.warn("active workspace not saved", error));
+    };
+
+    /** The order is a convenience: a refused save keeps it for the session. */
+    const saveOrder = async (projectId: string) => {
+      const ids = get().workspaces.filter((w) => !isOutput(w)).map((w) => w.id);
+      await setSetting(orderKey(projectId), ids).catch((error: unknown) => console.warn("workspace order not saved", error));
+    };
+
+    /** Takes a tab out of the row, with the tabs of a canvas's outputs; the one on screen gives way to its neighbour. */
+    const leave = (closing: Workspace, more: Partial<WorkspacesState> = {}) => {
+      const { id } = closing;
+      // Read again: a tab selected while the backend answered stays selected.
+      const { workspaces, activeId } = get();
+      const index = Math.max(0, workspaces.findIndex((w) => w.id === id));
+      // A canvas takes the tabs of its outputs with it.
+      const remaining = workspaces.filter((w) => w.id !== id && w.output?.canvasId !== id);
+      const stays = remaining.some((w) => w.id === activeId);
+      // Closing an output goes back to the canvas it stands on, not to whichever tab is next.
+      const back = isOutput(closing) ? remaining.find((w) => w.id === closing.output.canvasId) : undefined;
+      const nextActive = stays ? activeId : (back ?? remaining[Math.min(index, remaining.length - 1)]).id;
+      set((s) => ({ lastCanvasId: s.lastCanvasId === id ? null : s.lastCanvasId }));
+      set({ workspaces: remaining, activeId: nextActive, ...more });
+      if (nextActive && nextActive !== activeId) rememberActive(nextActive);
     };
 
     /** The project's code, notes or settings tab: one per project, the backend hands back the existing one too. */
@@ -180,20 +236,26 @@ export function createWorkspacesStore() {
       projectId: null,
       workspaces: [],
       activeId: null,
+      closed: [],
       lastCanvasId: null,
       status: "loading",
 
       load: async (projectId) => {
-        set({ projectId, workspaces: [], activeId: null, lastCanvasId: null, status: "loading", error: undefined });
+        set({ projectId, workspaces: [], activeId: null, closed: [], lastCanvasId: null, status: "loading", error: undefined });
         try {
-          const [listed, order, chosen] = await Promise.all([listWorkspaces(projectId), readOrder(projectId), getSetting<string>(activeKey(projectId))]);
+          const [listed, order, chosen, shut] = await Promise.all([listWorkspaces(projectId), readOrder(projectId), getSetting<string>(activeKey(projectId)), readClosed(projectId)]);
+          let closed = shut;
           let workspaces = listed.map(withKind);
-          if (!workspaces.some(isCanvas))
-            workspaces = [withKind(await createWorkspace(projectId, nextDefaultName(workspaces))), ...workspaces];
+          if (!workspaces.some(isCanvas)) {
+            // With none open, the last closed one is what the person had: never an empty one in its place.
+            const last = closed[0];
+            workspaces = [withKind(last ? await reopenWorkspace(last.id) : await createWorkspace(projectId, nextDefaultName(workspaces))), ...workspaces];
+            closed = closed.slice(1);
+          }
           workspaces = inSavedOrder(workspaces, order);
           const saved = chosen ?? (await getSetting<string>(LEGACY_ACTIVE_KEY));
           const activeId = workspaces.some((w) => w.id === saved) ? saved! : workspaces[0].id;
-          if (get().projectId === projectId) set({ workspaces, activeId, status: "ready" });
+          if (get().projectId === projectId) set({ workspaces, activeId, closed, status: "ready" });
         } catch (error) {
           set({ status: "error", error: String(error) });
         }
@@ -202,7 +264,7 @@ export function createWorkspacesStore() {
       create: async () => {
         const projectId = get().projectId;
         if (!projectId) return;
-        const workspace = withKind(await createWorkspace(projectId, nextDefaultName(get().workspaces)));
+        const workspace = withKind(await createWorkspace(projectId, nextDefaultName([...get().workspaces, ...get().closed])));
         set((s) => ({ workspaces: [...s.workspaces, workspace], activeId: workspace.id }));
         rememberActive(workspace.id);
       },
@@ -247,18 +309,44 @@ export function createWorkspacesStore() {
         if (at === -1 || !canRemove(before, before[at])) return;
         const closing = before[at];
         if (!isOutput(closing)) await deleteWorkspace(id);
-        // Read again: a tab selected while the backend deleted this one stays selected.
-        const { workspaces, activeId } = get();
-        const index = Math.max(0, workspaces.findIndex((w) => w.id === id));
-        // A canvas takes the tabs of its outputs with it.
-        const remaining = workspaces.filter((w) => w.id !== id && w.output?.canvasId !== id);
-        const stays = remaining.some((w) => w.id === activeId);
-        // Closing an output goes back to the canvas it stands on, not to whichever tab is next.
-        const back = isOutput(closing) ? remaining.find((w) => w.id === closing.output.canvasId) : undefined;
-        const nextActive = stays ? activeId : (back ?? remaining[Math.min(index, remaining.length - 1)]).id;
-        set((s) => ({ lastCanvasId: s.lastCanvasId === id ? null : s.lastCanvasId }));
-        set({ workspaces: remaining, activeId: nextActive });
-        if (nextActive && nextActive !== activeId) rememberActive(nextActive);
+        leave(closing);
+      },
+
+      close: async (id) => {
+        const { workspaces, projectId } = get();
+        const closing = workspaces.find((w) => w.id === id);
+        if (!projectId || !closing || !isCanvas(closing) || !canRemove(workspaces, closing)) return false;
+        await closeWorkspace(id);
+        const closed = await readClosed(projectId);
+        // Another project was opened meanwhile: its tabs are not this one's to change.
+        if (get().projectId !== projectId) return true;
+        // Closed all the same when the list did not read: the way back must not wait for the next start.
+        leave(closing, { closed: closed.some((c) => c.id === id) ? closed : [readClosedCanvas({ id, name: closing.name, closedAt: Date.now(), nodes: [] }), ...get().closed] });
+        return true;
+      },
+
+      reopen: async (id, at) => {
+        const { projectId, closed } = get();
+        if (!projectId || !closed.some((c) => c.id === id)) return null;
+        let workspace = withKind(await reopenWorkspace(id));
+        if (get().projectId !== projectId) return null;
+        const name = freeName(workspace.name, get().workspaces);
+        if (name !== workspace.name) {
+          await renameWorkspace(id, name);
+          workspace = { ...workspace, name };
+        }
+        const now = get().workspaces.filter((w) => w.id !== id);
+        const index = Math.max(0, Math.min(at ?? now.length, now.length));
+        set({ workspaces: [...now.slice(0, index), workspace, ...now.slice(index)], activeId: id, closed: get().closed.filter((c) => c.id !== id) });
+        rememberActive(id);
+        await saveOrder(projectId);
+        return workspace;
+      },
+
+      removeClosed: async (id) => {
+        if (!get().closed.some((c) => c.id === id)) return;
+        await deleteWorkspace(id);
+        set((s) => ({ closed: s.closed.filter((c) => c.id !== id) }));
       },
 
       select: (id) => {
@@ -274,8 +362,7 @@ export function createWorkspacesStore() {
         const next = workspaces.filter((w) => w.id !== id);
         next.splice(Math.max(0, Math.min(index, next.length)), 0, workspaces[from]);
         set({ workspaces: next });
-        // The order is a convenience: a refused save keeps it for the session.
-        await setSetting(orderKey(projectId), next.filter((w) => !isOutput(w)).map((w) => w.id)).catch((error: unknown) => console.warn("workspace order not saved", error));
+        await saveOrder(projectId);
       },
 
       setPantheon: async (id, pantheon) => {

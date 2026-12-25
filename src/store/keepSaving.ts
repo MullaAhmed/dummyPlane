@@ -67,6 +67,9 @@ export function keepSaving(key: string, write: () => Promise<unknown>): Promise<
   return attempt(key);
 }
 
+/** Whether the last state of `key` could not be written yet. */
+export const notSaved = (key: string): boolean => waiting.has(key);
+
 /** What `key` names is gone, or saved another way: nothing of it waits any more. */
 export function forgetSaving(key: string): void {
   latest.delete(key);

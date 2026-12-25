@@ -38,7 +38,7 @@ vi.mock("./sessions", async () => ({
   unarchive: vi.fn(async () => undefined),
 }));
 vi.mock("./link", () => ({ engineLink: { want: vi.fn(), connection: null, onChange: vi.fn(() => () => undefined) } }));
-vi.mock("./openThread", () => ({ cardOfThread: vi.fn(async () => null) }));
+vi.mock("./openThread", () => ({ cardOfThread: vi.fn(async () => null), closedCardOf: vi.fn(() => null), reopenOn: vi.fn(async (workspaceId: string, nodeId: string) => ({ workspaceId, nodeId })) }));
 vi.mock("./placeChat", () => ({ placeChatOf: vi.fn() }));
 vi.mock("./launchChat", () => ({ launchModel: vi.fn(async () => "claude-sonnet-5-6") }));
 vi.mock("@/ipc/claudeSessions", () => ({ claudeSessionInfo: vi.fn(), claudeSessionLive: vi.fn(async () => false), claudeSessionsList: vi.fn(async () => []), claudeSessionTouch: vi.fn() }));
@@ -47,7 +47,7 @@ import { claudeSessionInfo, claudeSessionLive, claudeSessionsList } from "@/ipc/
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { conversations, openConversation } from "./conversations";
 import { engineMessages } from "./messages";
-import { cardOfThread } from "./openThread";
+import { cardOfThread, closedCardOf, reopenOn } from "./openThread";
 import { placeChatOf } from "./placeChat";
 import { forget, gateThread, holdBack, importSession } from "./sessions";
 
@@ -209,5 +209,22 @@ describe("opening one", () => {
     expect(both[0]).toEqual(both[1]);
     expect(importSession).toHaveBeenCalledTimes(1);
     expect(placeChatOf).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("one on a closed canvas", () => {
+  const canvas = { id: "w9", name: "Sign-in", closedAt: 1, agents: [{ id: "n9", name: "Robin", sessionId: "s9" }], consoles: 0, boards: [], notes: 0, nodes: { n9: "Robin" } };
+  const at = { workspaceId: "w1", center: { x: 0, y: 0 } };
+
+  it("opens its canvas again for the person, and tells an agent where it is; no second card either way", async () => {
+    vi.mocked(placeChatOf).mockClear();
+    vi.mocked(cardOfThread).mockResolvedValue(null);
+    vi.mocked(closedCardOf).mockReturnValue({ canvas, agent: canvas.agents[0] });
+    await expect(openConversation({ thread: "t9" }, at)).resolves.toEqual({ ok: true, workspaceId: "w9", nodeId: "n9", already: true });
+    vi.mocked(reopenOn).mockClear();
+    await expect(openConversation({ thread: "t9" }, { ...at, by: "ada" })).resolves.toEqual({ ok: false, why: why.onClosedCanvas("Robin", "Sign-in") });
+    expect(reopenOn).not.toHaveBeenCalled();
+    expect(placeChatOf).not.toHaveBeenCalled();
+    vi.mocked(closedCardOf).mockReturnValue(null);
   });
 });

@@ -19,16 +19,20 @@ import { elsewhereLinksStore, type LinkEnd } from "./links";
  *   its own parent gives it that, never a link (`reported`, and `resting` for one that sleeps and takes a seat to wake);
  * - `stopped`: no process, or its agent quit to its shell, which would run a message as a command;
  * - `projectClosed`, `tabClosed`: its project, or its tab, was not opened since dummyPlane started: no process of it runs;
+ * - `canvasClosed`: its canvas is closed, the agent on it kept: the person opens it again;
  * - `closed`: the agent is gone; `projectGone`: its whole project is;
  * - `manager`: it runs a mission now, and answers its team alone, whatever it was when the two were linked.
  */
-export type Standing = "live" | "asleep" | "starting" | "reported" | "resting" | "stopped" | "manager" | "tabClosed" | "projectClosed" | "closed" | "projectGone";
+export type Standing = "live" | "asleep" | "starting" | "reported" | "resting" | "stopped" | "manager" | "tabClosed" | "canvasClosed" | "projectClosed" | "closed" | "projectGone";
 
 /** Whether a message reaches it as it stands. */
 export const hearsMessages = (standing: Standing): boolean => standing === "live" || standing === "asleep";
 
 /** The project of an end: its canvas's as the app knows it now, else as the link keeps it. */
 export const projectIdOf = (end: LinkEnd): string | null => workspaceProjectsStore.getState().projectOf[end.workspaceId] ?? end.projectId;
+
+/** The closed canvas of the open project an end stands on. */
+const closedCanvasOf = (end: LinkEnd) => workspacesStore.getState().closed.find((canvas) => canvas.id === end.workspaceId);
 
 /** `peer`, seen from `own`. */
 export function standingOf(peer: LinkEnd, own: LinkEnd): Standing {
@@ -39,6 +43,7 @@ export function standingOf(peer: LinkEnd, own: LinkEnd): Standing {
     // Before the list of projects is read, nothing is said to be gone.
     if (projectId && view !== "loading" && view !== "error" && !projects.some((p) => p.id === projectId)) return "projectGone";
     if (elsewhereLinksStore.getState().gone.has(peer.nodeId)) return "closed";
+    if (closedCanvasOf(peer)) return "canvasClosed";
     return projectId !== null && projectId === projectIdOf(own) ? "tabClosed" : "projectClosed";
   }
   if (nodesStore.getState().isClosed(peer.nodeId)) return "closed";
@@ -79,7 +84,7 @@ export interface Place {
 export function placeOf(peer: LinkEnd, own: LinkEnd): Place {
   const projectId = projectIdOf(peer);
   if (projectId !== null && projectId === projectIdOf(own)) {
-    return { kind: "tab", name: workspacesStore.getState().workspaces.find((w) => w.id === peer.workspaceId)?.name ?? "" };
+    return { kind: "tab", name: workspacesStore.getState().workspaces.find((w) => w.id === peer.workspaceId)?.name ?? closedCanvasOf(peer)?.name ?? "" };
   }
   return { kind: "project", name: projectsStore.getState().projects.find((p) => p.id === projectId)?.name ?? "" };
 }

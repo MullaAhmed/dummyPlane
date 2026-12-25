@@ -863,11 +863,12 @@ export const agentMessages = defineMessages({
       resting: (name: string, where: string) => `Not sent: ${name} is a sub-agent dummyPlane stopped to free memory, and starting it again is for its own canvas, in ${where}. Tell the user if you need it.`,
       stopped: (name: string, where: string) => `Not sent: ${name} is stopped, its session does not run. The user starts it again in ${where}: tell them, then send the message again.`,
       tabClosed: (name: string, where: string) => `Not sent: ${name}'s session does not run, as its tab was not opened since dummyPlane started. The user opens ${where} once: tell them, then send the message again.`,
+      canvasClosed: (name: string, where: string) => `Not sent: the user closed ${name}'s canvas (${where}), so its session does not run. Only they open it again: tell them if you need ${name}, then send the message again.`,
       projectClosed: (name: string, project: string) => `Not sent: ${name}'s session does not run, as its project was not opened since dummyPlane started. The user opens ${project || "its project"} once: tell them, then send the message again.`,
       closed: (name: string) => `Not sent: ${name} was closed, nobody is left to hear it. The user takes the link away with Unlink on its card.`,
       projectGone: (name: string) => `Not sent: ${name}'s project was removed from dummyPlane. The user takes the link away with Unlink on its card.`,
       /** Its state in linked_agents where it has no agent's state. */
-      states: { manager: "runs a mission", asleep: "asleep", resting: "asleep", starting: "starting", reported: "reported", stopped: "stopped", tabClosed: "tab not opened", projectClosed: "project not opened", closed: "closed", projectGone: "project removed" },
+      states: { manager: "runs a mission", asleep: "asleep", resting: "asleep", starting: "starting", reported: "reported", stopped: "stopped", tabClosed: "tab not opened", canvasClosed: "canvas closed", projectClosed: "project not opened", closed: "closed", projectGone: "project removed" },
       /** link_agent across two canvases (`./linkAgent.ts`). */
       linked: (name: string, where: string, told: boolean) =>
         `Linked to ${name}, an agent of ${where}: message_agent reaches it now, and it reaches you the same way. Messages only: neither of you reads the other's terminal, boards or notes. ${
@@ -1051,6 +1052,7 @@ export const agentMessages = defineMessages({
       what: "Give the node's link (link), as dummyPlane wrote it: dummyplane://<kind>/<id>.",
       notALink: (raw: string) => `"${raw}" is not a dummyPlane link: they look like dummyplane://terminal/<id>, dummyplane://subagent/<id> or dummyplane://output/<id>.`,
       notFound: (link: string) => `Nothing in dummyPlane answers to ${link} now: it was closed, or it belongs to a project not opened since dummyPlane started.`,
+      onClosed: (what: string, canvas: string) => `${what} is on the canvas "${canvas}", which the user closed: everything on it is kept, and nothing there runs. Only the user opens it again (the + of the tab bar).`,
       subagentGone: (link: string) => `No subagent answers to ${link} now: a subagent's node lasts only as long as the Claude session that ran it.`,
       /** A member its mission still lists whose terminal is gone, as its mission kept it. */
       memberGone: (name: string, fleet: string) => `${name} is stopped, and its terminal is gone (closed, or its project is not open): ${fleet}'s mission still lists it. No screen to read; this is what the mission kept.`,

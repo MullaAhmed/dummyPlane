@@ -18,6 +18,7 @@ function fakeBackend(initial: string[] = [], activeSetting: string | null = null
   });
   const db = {
     workspaces: initial.map((name, i) => make(name, i)),
+    closed: [] as Workspace[],
     settings: new Map<string, unknown>(activeSetting ? [["ui.activeWorkspaceId.p1", activeSetting]] : []),
     /** The next saves of a folder are refused. */
     folderFails: false,
@@ -43,7 +44,20 @@ function fakeBackend(initial: string[] = [], activeSetting: string | null = null
         return;
       case "delete_workspace":
         db.workspaces = db.workspaces.filter((w) => w.id !== args.id);
+        db.closed = db.closed.filter((w) => w.id !== args.id);
         return;
+      case "close_workspace":
+        db.closed.unshift(...db.workspaces.filter((w) => w.id === args.id));
+        db.workspaces = db.workspaces.filter((w) => w.id !== args.id);
+        return;
+      case "reopen_workspace": {
+        const back = db.closed.find((w) => w.id === args.id)!;
+        db.closed = db.closed.filter((w) => w !== back);
+        db.workspaces.push(back);
+        return { ...back };
+      }
+      case "list_closed_workspaces":
+        return db.closed.map((w) => ({ id: w.id, name: w.name, closedAt: 1, nodes: [] }));
       case "set_workspace_folder":
         if (db.folderFails) throw { kind: "db", message: "database is locked" };
         db.workspaces = db.workspaces.map((w) => (w.id === args.id ? { ...w, folder: args.folder } : w));
@@ -516,5 +530,67 @@ describe("rebaseWorkspaceFolders", () => {
     const before = workspacesStore.getState().workspaces;
     rebaseWorkspaceFolders("p1", "C:\\code\\api", "D:\\api");
     expect(workspacesStore.getState().workspaces).toBe(before);
+  });
+});
+
+describe("a closed canvas", () => {
+  it("leaves the tabs for its neighbour, and comes back in its place by an Undo, last otherwise", async () => {
+    fakeBackend(["A", "B", "C"]);
+    await state().load("p1");
+    state().select("w2");
+    await expect(state().close("w2")).resolves.toBe(true);
+    expect(names()).toEqual(["A", "C"]);
+    expect(state().activeId).toBe("w3");
+    expect(state().closed.map((c) => c.name)).toEqual(["B"]);
+    await state().reopen("w2", 1);
+    expect(names()).toEqual(["A", "B", "C"]);
+    expect(state().activeId).toBe("w2");
+    expect(state().closed).toEqual([]);
+    await state().close("w1");
+    await state().reopen("w1");
+    expect(names()).toEqual(["B", "C", "A"]);
+    // The order holds at the next start.
+    await state().load("p1");
+    expect(names()).toEqual(["B", "C", "A"]);
+  });
+
+  it("is still closed at the next start, and the last open one is never closed", async () => {
+    fakeBackend(["A", "B"]);
+    await state().load("p1");
+    await state().close("w1");
+    await state().load("p1");
+    expect(names()).toEqual(["B"]);
+    expect(state().closed.map((c) => c.id)).toEqual(["w1"]);
+    await expect(state().close("w2")).resolves.toBe(false);
+    expect(names()).toEqual(["B"]);
+  });
+
+  it("keeps its name from new canvases, and gives way to an open one that took it", async () => {
+    fakeBackend(["Workspace 1", "Workspace 2"]);
+    await state().load("p1");
+    await state().close("w1");
+    await state().create();
+    expect(names()).toEqual(["Workspace 2", "Workspace 3"]);
+    await state().rename("w2", "workspace 1");
+    await state().reopen("w1");
+    expect(names()).toEqual(["workspace 1", "Workspace 3", "Workspace 1 (2)"]);
+  });
+
+  it("opens again at the start of a project with no open canvas, rather than an empty one", async () => {
+    const db = fakeBackend(["A"]);
+    db.closed = db.workspaces.splice(0);
+    await state().load("p1");
+    expect(names()).toEqual(["A"]);
+    expect(state().closed).toEqual([]);
+  });
+
+  it("may be deleted for good", async () => {
+    const db = fakeBackend(["A", "B"]);
+    await state().load("p1");
+    await state().close("w1");
+    await state().removeClosed("w1");
+    expect(state().closed).toEqual([]);
+    expect(db.closed).toEqual([]);
+    expect(names()).toEqual(["B"]);
   });
 });

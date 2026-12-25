@@ -21,7 +21,6 @@ import { isMinimized } from "@/nodes/terminal/minimize";
 import { adoptCopies } from "@/agents/terminals";
 import { scheduleWireUpkeep } from "@/agents/wireUpkeep";
 import { fleetLinks } from "@/agents/wires";
-import { saveFiles } from "@/ipc/db";
 import { onFlushAll } from "@/lib/flush";
 import { NodeHost } from "@/nodes/NodeHost";
 import { noteHostsOf, stackedNoteIds } from "@/nodes/note/link";
@@ -63,7 +62,7 @@ import { GroupLabels } from "./overlay/GroupLabels";
 import { StepTimelines } from "./overlay/StepTimelines";
 import { WireActivity } from "./overlay/WireActivity";
 import { wirePaths } from "./overlay/wirePaths";
-import { keepScene, loadScene, rememberScene, type LoadedScene } from "./sceneCache";
+import { keepScene, loadScene, rememberScene, saveImages, type LoadedScene } from "./sceneCache";
 import { EXCALIDRAW_UI_OPTIONS, withSceneDefaults } from "./sceneDefaults";
 import { sceneGone, sceneReady } from "./sceneReady";
 import { createSceneDerivation } from "./sceneDerive";
@@ -239,7 +238,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
         { elements: scene.initialData.elements ?? [], savedFileIds: scene.savedFileIds },
         {
           saveScene: (elementsJson, appStateJson, nodeIds) => keepScene(workspaceId, elementsJson, appStateJson, nodeIds),
-          saveFiles: (files) => saveFiles(workspaceId, files),
+          saveFiles: (files) => saveImages(workspaceId, files),
           imagesNotSaved: reportImagesNotSaved,
           onSceneChanged: (elements, appState, files, savedFileIds) =>
             rememberScene(workspaceId, elements, appState, files, savedFileIds),

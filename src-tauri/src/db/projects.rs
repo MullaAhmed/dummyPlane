@@ -50,7 +50,7 @@ pub fn name_from_path(path: &str) -> String {
 }
 
 const SELECT: &str = "SELECT p.id, p.name, p.path, p.position, p.last_opened_at,
-  (SELECT COUNT(*) FROM workspaces w WHERE w.project_id = p.id) FROM projects p";
+  (SELECT COUNT(*) FROM workspaces w WHERE w.project_id = p.id AND w.closed_at IS NULL) FROM projects p";
 
 fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Project> {
     Ok(Project {

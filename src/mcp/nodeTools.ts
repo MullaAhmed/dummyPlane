@@ -14,6 +14,8 @@ import { subagentAbout, subagentAnswer, subagentType } from "@/nodes/subagent/ti
 import { agentScreen, onScreen } from "@/engine/together/screen";
 import { COMPONENT_NAMES } from "@/openui/detect";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
+import { workspacesStore } from "@/store/workspaces";
+import { closedHolding } from "@/store/closedCanvases";
 import { editMessages } from "./editMessages";
 import { refused, said, type ToolResult } from "./agentTools";
 import { agentMessages } from "./messages";
@@ -96,7 +98,7 @@ export function parseNodeLink(raw: string): { kind: string | null; id: string } 
   if (thread) {
     const { nodes, isClosed } = nodesStore.getState();
     const card = Object.entries(nodes).find(([id, record]) => !isClosed(id) && terminalOf(record)?.engine?.threadId === thread.threadId)?.[0];
-    return { kind: "terminal", id: card ?? "" };
+    return { kind: "terminal", id: card ?? closedHolding(workspacesStore.getState().closed, (agent) => agent.threadId === thread.threadId)?.agent.id ?? "" };
   }
   return /^[\w-]+$/.test(text) ? { kind: null, id: text } : null;
 }
@@ -208,6 +210,8 @@ export async function readNodeTool(args: Record<string, unknown>, callerId = "")
       const group = readGroupNode(callerId, parsed.id);
       if (group) return group;
     }
+    const shut = workspacesStore.getState().closed.find((canvas) => parsed.id in canvas.nodes);
+    if (shut) return refused(r.onClosed(shut.nodes[parsed.id] || link, shut.name));
     return refused(r.notFound(link));
   }
   switch (record.kind) {

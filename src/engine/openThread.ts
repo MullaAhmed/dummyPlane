@@ -1,6 +1,7 @@
 import { loadScene } from "@/canvas/sceneCache";
 import type { Point } from "@/agents/terminals";
 import { nodesStore } from "@/store/nodes";
+import { closedHolding } from "@/store/closedCanvases";
 import { isCanvas, workspacesStore } from "@/store/workspaces";
 import { messages } from "@/i18n";
 import { engineMessages } from "./messages";
@@ -29,6 +30,25 @@ export async function cardOfThread(threadId: string): Promise<ChatCard | null> {
   return found ? { nodeId: found[0], workspaceId: found[1].workspaceId } : null;
 }
 
+/** The closed canvas that holds the card of chat `threadId`, and the card: a chat has one card, whether its canvas is open or not. */
+export const closedCardOf = (threadId: string) => closedHolding(workspacesStore.getState().closed, (agent) => agent.threadId === threadId);
+
+/** The person asked for an agent of a closed canvas: the canvas opens again, on its card. Throws when it does not open: no second card is made instead. */
+export async function reopenOn(workspaceId: string, nodeId: string): Promise<ChatCard> {
+  const { reopenCanvas } = await import("@/shell/workspaceActions");
+  if (!(await reopenCanvas(workspaceId, { nodeId }))) throw new Error(messages(engineMessages).carry.why.canvasNotOpened);
+  await loadScene(workspaceId);
+  return { workspaceId, nodeId };
+}
+
+/** `cardOfThread` for the person, who asked to see the chat: a closed canvas that holds it opens again. */
+export async function cardForPerson(threadId: string): Promise<ChatCard | null> {
+  const card = await cardOfThread(threadId);
+  if (card) return card;
+  const held = closedCardOf(threadId);
+  return held ? reopenOn(held.canvas.id, held.agent.id) : null;
+}
+
 const opening = new Map<string, Promise<ChatCard | null>>();
 
 /**
@@ -48,7 +68,7 @@ export function openThread(workspaceId: string, threadId: string, center: Point)
 const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
 
 async function cardOrNew(workspaceId: string, threadId: string, center: Point): Promise<ChatCard | null> {
-  const card = await cardOfThread(threadId);
+  const card = await cardForPerson(threadId);
   if (card) return card;
   const { records, archived, projects } = shellStore.getState().shell;
   const thread = records[threadId] ?? archived[threadId];

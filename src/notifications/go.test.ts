@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { arrive } from "@/canvas/arrive";
+import { canvasStore } from "@/canvas/canvasStore";
 import { arrivalPending, completeArrival } from "@/commands/pendingArrival";
 import type { Project, Workspace } from "@/ipc/db";
 import { errorToasts } from "@/lib/errorToast.testkit";
@@ -42,6 +43,8 @@ beforeEach(() => {
   vi.mocked(arrive).mockClear().mockReturnValue(true);
   select.mockClear();
   open.mockClear();
+  // The canvas of the active workspace is drawn: going to a node waits for one that is not.
+  canvasStore.setState({ api: {} } as never);
   projectsStore.setState({ view: "project", activeId: "p1", projects: [project("p1", "Alpha"), project("p2", "Beta")], open } as never);
   workspacesStore.setState({ projectId: "p1", activeId: "w1", workspaces: [workspace("w1", "p1", "Main"), workspace("w2", "p1", "Second")], select } as never);
   nodesStore.setState({
@@ -51,7 +54,10 @@ beforeEach(() => {
     },
   } as never);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  canvasStore.setState({ api: null });
+  vi.restoreAllMocks();
+});
 
 describe("a click on a notification", () => {
   it("reads it", async () => {
