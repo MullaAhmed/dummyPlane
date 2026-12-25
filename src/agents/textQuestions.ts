@@ -33,6 +33,8 @@ export function reflectQuestion(nodeId: string, chat: ChatState) {
   }
   const known = `${last.id} ${last.text.length}`;
   if (read.get(nodeId) === known) return;
+  // Its conversation can be read before its node is on the canvas (the app starts): looked at again then (`@/engine/chatSession`).
+  if (!nodesStore.getState().nodes[nodeId]) return;
   read.set(nodeId, known);
   noteLastWords(nodeId, last.text, last.id);
 }

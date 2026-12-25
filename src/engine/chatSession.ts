@@ -117,6 +117,11 @@ function watchAgents() {
   engineGetting.subscribe(() => {
     for (const session of sessions.values()) hear(session, engineLink.link);
   });
+  // A chat read before its node was there: whom its question is for is known now.
+  nodesStore.subscribe((state, previous) => {
+    if (state.nodes === previous.nodes) return;
+    for (const nodeId of sessions.keys()) if (state.nodes[nodeId] && !previous.nodes[nodeId]) reflectQuestion(nodeId, chatOf(nodeId));
+  });
   chatStore.subscribe((state, previous) => {
     for (const nodeId of sessions.keys()) {
       const link = state.links[nodeId];
