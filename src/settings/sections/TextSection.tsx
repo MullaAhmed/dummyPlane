@@ -75,7 +75,9 @@ function TextColorRow({ slot, label, hint, own, swatches, moved, sample }: TextC
                 // The hint hangs on a span: on the swatch itself it would overwrite its `data-state`.
                 <Hint key={id} label={name}>
                   <span className="inline-flex rounded-full">
-                    <ToggleGroupItem value={id} aria-label={name} variant="swatch" className="border border-dp-line-strong" style={{ backgroundColor: color }} />
+                    <ToggleGroupItem value={id} aria-label={name} variant="swatch"
+                      // Chosen is a ring at 2 to 4 px, which focus draws too: the keyboard's mark is an outline further out.
+                      className="border border-dp-line-strong focus-visible:outline-2 focus-visible:outline-offset-[5px] focus-visible:outline-dp-accent focus-visible:outline-solid" style={{ backgroundColor: color }} />
                   </span>
                 </Hint>
               ))}

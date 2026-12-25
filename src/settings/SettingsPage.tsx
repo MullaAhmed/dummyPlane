@@ -158,11 +158,15 @@ function SettingsSections() {
       onValueChange={(next) => showSettingsSection(settingsSection(next as typeof current.id).id)}
       className="flex min-h-0 flex-1"
     >
-      <TabsPrimitive.List aria-label={t.sectionList} className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-dp-line p-2">
+      <TabsPrimitive.List
+        aria-label={t.sectionList}
+        // No stop of its own, which drew no ring: Tab lands on the chosen row, and the arrows walk from there.
+        tabIndex={-1}
+        className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-dp-line p-2">
         {SETTINGS_SECTIONS.map((section) => (
           // The list's row is the one every list of the page uses (`ListRow`); Radix makes it a tab.
           <TabsPrimitive.Trigger key={section.id} value={section.id} asChild>
-            <ListRow data-section={section.id} chosen={section.id === current.id} icon={section.icon} name={section.label(t)} />
+            <ListRow data-section={section.id} tabIndex={section.id === current.id ? 0 : -1} chosen={section.id === current.id} icon={section.icon} name={section.label(t)} />
           </TabsPrimitive.Trigger>
         ))}
       </TabsPrimitive.List>

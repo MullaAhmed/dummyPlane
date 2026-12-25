@@ -140,6 +140,12 @@ describe("Themes", () => {
     themeStore.setState({ choice: "expressive" });
   });
 
+  it("marks a swatch the keyboard is on apart from the chosen one's ring", async () => {
+    const swatch = (await show("themes")).querySelector<HTMLElement>('[data-setting="text-app"] [role="radio"][aria-checked="true"]')!;
+    expect(swatch.className).toContain("focus-visible:outline-offset-[5px]");
+    expect(swatch.className).toContain("focus-visible:outline-solid");
+  });
+
   describe("Text", () => {
     const row = (slot: "app" | "terminal") => document.querySelector<HTMLElement>(`[data-section-content="themes"] [data-setting="text-${slot}"]`)!;
     const swatches = (slot: "app" | "terminal") => [...row(slot).querySelectorAll<HTMLElement>('[role="radio"]')];
