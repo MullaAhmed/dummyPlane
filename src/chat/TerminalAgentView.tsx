@@ -56,7 +56,7 @@ export function TerminalAgentView({ nodeId, payload, menu, bar }: { nodeId: stri
         {carriable && why && <p className="max-w-80 text-xs text-dp-text-2">{why}</p>}
         <div className="flex items-center gap-2">
           {carriable && (
-            <Button type="button" size="sm" aria-disabled={why ? true : undefined} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50" onClick={() => (why ? undefined : void carry())}>
+            <Button type="button" size="sm" aria-disabled={why ? true : undefined} className="aria-disabled:cursor-not-allowed aria-disabled:bg-dp-field aria-disabled:text-dp-text-3 aria-disabled:active:scale-100" onClick={() => (why ? undefined : void carry())}>
               {t.asChat}
             </Button>
           )}

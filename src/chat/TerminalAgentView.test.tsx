@@ -46,6 +46,9 @@ describe("an agent that runs in a terminal, in the Chat view", () => {
     await mount(claude);
     expect(host.textContent).toContain("It is at work");
     expect(button("Open as a chat")!.getAttribute("aria-disabled")).toBe("true");
+    // Greyed as every filled button (components/ui/button.tsx): by its ink, not a grey slab.
+    expect([...button("Open as a chat")!.classList]).toEqual(expect.arrayContaining(["aria-disabled:bg-dp-field", "aria-disabled:text-dp-text-3"]));
+    expect(button("Open as a chat")!.className).not.toContain("aria-disabled:opacity-50");
     await act(async () => button("Open as a chat")!.click());
     expect(continueAsChat).not.toHaveBeenCalled();
     vi.mocked(whyNotConvertible).mockReturnValue(null);
