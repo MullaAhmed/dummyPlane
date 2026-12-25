@@ -10,6 +10,7 @@ import type { EffortLevel } from "@/mission/router";
 import type { Without } from "@/nodes/without/WithoutLine";
 import type { StepDetail } from "@/engine/toolResult";
 import type { ChatMode } from "@/nodes/types";
+import type { BlockedReport } from "./blocked";
 import type { TurnLine } from "./turnLines";
 
 /**
@@ -58,6 +59,8 @@ export interface ChatShown {
   questions: readonly Question[];
   /** Those still to be answered. */
   secrets: readonly SecretRequest[];
+  /** Its last report says it is blocked, and it has not worked since: a message answers it. */
+  blocked?: BlockedReport;
   outcomeOf: (requestId: string) => RequestOutcome;
   stepFailed: (stepId: string) => boolean;
   /** The chat can go back to before this message of the person's, now. */

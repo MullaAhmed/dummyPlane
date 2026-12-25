@@ -24,6 +24,7 @@ import { toastError } from "@/lib/errorToast";
 import { readEffort } from "@/mission/router";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
 import { withoutOf } from "@/nodes/without/WithoutLine";
+import { useBlockedReport } from "./blocked";
 import { openBeside } from "./beside/besideStore";
 import { closeCards } from "./closeCards";
 import { chatMessages } from "./messages";
@@ -101,7 +102,8 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
       errors: chat.errors,
     };
   }, [chat, threadId, writes]);
-  return { name, link, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", effort: readEffort(payload.engine?.effort), turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
+  const blocked = useBlockedReport(payload, facts.phase);
+  return { name, link, blocked, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", effort: readEffort(payload.engine?.effort), turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
 }
 
 /** A stricter choice counts at once, whatever the engine still has; a looser one stands beside the one in force. */

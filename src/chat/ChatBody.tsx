@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
@@ -6,6 +6,7 @@ import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { cn } from "@/lib/utils";
 import { WithoutLine } from "@/nodes/without/WithoutLine";
 import { ApprovalCard } from "./ApprovalCard";
+import { BlockedCard } from "./BlockedCard";
 import { useBlocks, useUndrawn } from "./blocks";
 import { ChatComposer } from "./ChatComposer";
 import { ChatFeed } from "./ChatFeed";
@@ -47,6 +48,7 @@ export interface ChatBodyProps {
  */
 export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, modeInFoot = false }: ChatBodyProps) {
   const root = useRef<HTMLDivElement>(null);
+  const write = useCallback(() => root.current?.querySelector<HTMLElement>("[data-chat-field]")?.focus(), []);
   useNativeKeyDown(root, (event) => {
     if (event.key !== "Escape" || event.isComposing) return;
     (document.activeElement as HTMLElement | null)?.blur();
@@ -88,7 +90,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
             <div className={cn(COLUMN, "flex flex-col gap-2")}>
               {!up && said && pane}
               {shown.without && <WithoutLine without={shown.without} className="px-1" />}
-              <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} actions={actions} />
+              <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} blocked={shown.blocked} write={write} actions={actions} />
               <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />
               <Composer
                 name={shown.name}
@@ -130,14 +132,15 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
   );
 }
 
-/** What waits on the person, one card at a time, the oldest of each kind first: leave to go on, then questions, then secrets. */
-const Asks = memo(function Asks({ refusal, approvals, questions, secrets, actions }: Pick<ChatShown, "refusal" | "approvals" | "questions" | "secrets"> & Pick<ChatBodyProps, "actions">) {
+/** What waits on the person, one card at a time, the oldest of each kind first: leave to go on, then questions, then secrets, then what it reported blocked on. */
+const Asks = memo(function Asks({ refusal, approvals, questions, secrets, blocked, write, actions }: Pick<ChatShown, "refusal" | "approvals" | "questions" | "secrets" | "blocked"> & Pick<ChatBodyProps, "actions"> & { write: () => void }) {
   const more = approvals.length + questions.length + secrets.length - 1;
   // First: nothing else can be asked of a chat that does not run.
   if (refusal) return <RefusalCard refusal={refusal} goOnWithout={actions.goOnWithout} tryAgain={actions.tryPicksAgain} />;
   if (approvals[0]) return <ApprovalCard key={approvals[0].id} approval={approvals[0]} more={more} answer={actions.answer} />;
   if (questions[0]) return <QuestionCard key={questions[0].requestId} ask={questions[0]} more={more} answer={actions.answerQuestion} dismiss={actions.dismissQuestion} />;
   if (secrets[0]) return <SecretCard key={secrets[0].id} request={secrets[0]} more={more} send={actions.sendSecret} />;
+  if (blocked) return <BlockedCard blocked={blocked} write={write} />;
   return null;
 });
 

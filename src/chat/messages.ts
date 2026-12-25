@@ -115,6 +115,14 @@ export const chatMessages = defineMessages({
     more: (count: number) => (count === 1 ? "1 more request waits" : `${count} more requests wait`),
     sending: "Sending…",
   },
+  /** An agent that reported blocked: what it needs, and how it is answered (`BlockedCard`). */
+  blocked: {
+    title: "Blocked: it needs an answer to go on",
+    why: "What it needs",
+    write: "Write an answer",
+    how: "It goes on when you send it a message",
+    told: (name: string) => `It told ${name}, who may answer. A message from you answers it too`,
+  },
   question: {
     title: engineMessages.approval.question,
     own: "Something else",
