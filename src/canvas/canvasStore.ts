@@ -1,3 +1,4 @@
+import { createContext, useContext, useRef } from "react";
 import { createStore, useStore } from "zustand";
 import type { Insets } from "@/shell/layout";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
@@ -205,8 +206,22 @@ export const canvasStore = createStore<CanvasState>()((set, get) => ({
   },
 }));
 
+/**
+ * A canvas kept under another tab: its cards and overlays stay mounted while the store tells of no canvas. Held, they go on
+ * reading what they last read: a folded group's cards would show, and start, against a store without groups. One object
+ * for the canvas's life, changed in place: a context whose value changes draws every card again.
+ */
+export const CanvasHeld = createContext<{ held: boolean }>({ held: false });
+
 export function useCanvas<T>(selector: (state: CanvasState) => T): T {
-  return useStore(canvasStore, selector);
+  const gate = useContext(CanvasHeld);
+  const last = useRef<{ value: T } | null>(null);
+  return useStore(canvasStore, (state) => {
+    if (gate.held && last.current) return last.current.value;
+    const value = selector(state);
+    last.current = { value };
+    return value;
+  });
 }
 
 /** Where the scene sits in the canvas's box: all an overlay places itself with (the offsets are the box's own, 0). */

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode, type Ref } from "react";
 import { CaptureUpdateAction, Excalidraw, getSceneVersion, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, BinaryFiles, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
@@ -34,7 +34,7 @@ import { uiStore } from "@/store/ui";
 import { setActiveTerminal } from "./activeTerminal";
 import { createActivationTracker } from "./activation";
 import { currentWorkArea } from "@/shell/lane";
-import { canvasStore, EMPTY_VIEW, fullSizeView, useCanvas, viewFrom } from "./canvasStore";
+import { CanvasHeld, canvasStore, EMPTY_VIEW, fullSizeView, useCanvas, viewFrom } from "./canvasStore";
 import { installCtrlSelect } from "./ctrlSelect";
 import { installDoubleClickSelect } from "./doubleClickSelect";
 import { arrivedInPlace } from "./arrive";
@@ -59,7 +59,7 @@ import { GroupLabels } from "./overlay/GroupLabels";
 import { StepTimelines } from "./overlay/StepTimelines";
 import { WireActivity } from "./overlay/WireActivity";
 import { wirePaths } from "./overlay/wirePaths";
-import { keepScene, loadScene, rememberScene, type LoadedScene } from "./sceneCache";
+import { cachedElements, keepScene, loadScene, onScenesChanged, rememberScene, type LoadedScene } from "./sceneCache";
 import { EXCALIDRAW_UI_OPTIONS, withSceneDefaults } from "./sceneDefaults";
 import { sceneGone, sceneReady } from "./sceneReady";
 import { createSceneDerivation } from "./sceneDerive";
@@ -75,15 +75,23 @@ const reportImagesNotSaved = (error: unknown) => toastError(messages(canvasMessa
 /**
  * One Excalidraw instance per workspace; remounted (via `key`) when switching. A scene that
  * failed to load says why and offers to try again (a failed read is not kept: loadScene reads anew).
+ *
+ * `covered`: another tab stands over it (Code, Memory, Settings, an output's). It stays mounted, undrawn, so that coming
+ * back rebuilds nothing; for all the rest of the app it is gone, as a canvas taken down is: its place in the canvas store
+ * is empty, and what an agent changes in its scene goes to the stored scene. A scene changed so is no longer the one kept
+ * here: the canvas is then let go, and made anew from the stored one at the return.
  */
-export function Canvas({ workspaceId }: { workspaceId: string }) {
+export function Canvas({ workspaceId, covered = false }: { workspaceId: string; covered?: boolean }) {
   const [scene, setScene] = useState<LoadedScene | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const status = useRef<HTMLDivElement>(null);
   const t = useMessages(canvasMessages);
 
+  const letGo = useCallback(() => setScene(null), []);
+  const wanted = scene === null && !covered;
   useEffect(() => {
+    if (!wanted) return;
     let alive = true;
     loadScene(workspaceId).then(
       (loaded) => alive && setScene(loaded),
@@ -96,7 +104,7 @@ export function Canvas({ workspaceId }: { workspaceId: string }) {
     return () => {
       alive = false;
     };
-  }, [workspaceId, attempt]);
+  }, [workspaceId, attempt, wanted]);
 
   const retry = () => {
     // The button goes with the error: the keyboard on it stays on the status that says "Loading…", not on the page's body.
@@ -112,8 +120,8 @@ export function Canvas({ workspaceId }: { workspaceId: string }) {
         <InlineProblem place="row" role={null} title={t.loadFailed} next={t.loadNext} error={error} action={{ label: t.retryLoad, onClick: retry }} />
       </Centered>
     );
-  if (!scene) return <Centered ref={status}>{t.loading}</Centered>;
-  return <LoadedCanvas workspaceId={workspaceId} scene={scene} />;
+  if (!scene) return covered ? null : <Centered ref={status}>{t.loading}</Centered>;
+  return <LoadedCanvas workspaceId={workspaceId} scene={scene} covered={covered} letGo={letGo} />;
 }
 
 /** The canvas's place while it has no scene: the words said to screen readers too, and a place for the keyboard to wait. */
@@ -125,8 +133,38 @@ function Centered({ ref, children }: { ref?: Ref<HTMLDivElement>; children: Reac
   );
 }
 
-function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: LoadedScene }) {
-  const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
+/** What a canvas taken down loses, and one kept under another tab lets go of too: a node being worked in, the selection, the modes. */
+const AT_REST = {
+  activeEmbeddable: null,
+  selectedElementIds: {},
+  selectedGroupIds: {},
+  selectedLinearElement: null,
+  editingGroupId: null,
+  editingFrame: null,
+  contextMenu: null,
+  openMenu: null,
+  openPopup: null,
+  openDialog: null,
+  viewModeEnabled: false,
+  zenModeEnabled: false,
+};
+
+/** A menu, a panel or a dialog opened from the canvas stands outside it, in the page's body: it goes only with the canvas. */
+const OPEN_FROM_CANVAS = '[aria-haspopup][aria-expanded="true"]';
+const EXCALIDRAW_DIALOG = ".excalidraw-modal-container";
+
+const renderNode = (element: ExcalidrawElement) => <NodeHost element={element as Parameters<typeof NodeHost>[0]["element"]} />;
+
+function LoadedCanvas({ workspaceId, scene, covered, letGo }: { workspaceId: string; scene: LoadedScene; covered: boolean; letGo: () => void }) {
+  const [mounted, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
+  // Null while covered: nothing that acts on the canvas on screen reaches this one.
+  const api = covered ? null : mounted;
+  const root = useRef<HTMLDivElement>(null);
+  /** The elements last handed to the stored scene: while they are still the ones there, this canvas is what is stored. */
+  const stored = useRef<readonly ExcalidrawElement[] | undefined>(scene.initialData.elements ?? undefined);
+  const inStep = useCallback(() => cachedElements(workspaceId) === stored.current, [workspaceId]);
+  const under = useRef(covered);
+  const gate = useMemo(() => ({ held: covered }), []);
   const theme = useTheme();
   const palette = usePalette();
   const initialData = useMemo(() => withSceneDefaults(scene.initialData), [scene]);
@@ -203,8 +241,9 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
   );
 
   // The next workspace must not show this one's groups before its first change.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    if (covered) return;
+    return () => {
       canvasStore.getState().setFrames([]);
       canvasStore.getState().setNodeIds([]);
       canvasStore.getState().setNodeRects({});
@@ -220,9 +259,8 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
       canvasStore.getState().setView({ ...view, selectedIds: [], tool: EMPTY_VIEW.tool, mode: null, editingFrame: null });
       // Emptied: the next change derives them again, even a pan's.
       derive.reset();
-    },
-    [derive],
-  );
+    };
+  }, [derive, covered]);
 
   const sync = useMemo(
     () =>
@@ -232,8 +270,10 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
           saveScene: (elementsJson, appStateJson, nodeIds) => keepScene(workspaceId, elementsJson, appStateJson, nodeIds),
           saveFiles: (files) => saveFiles(workspaceId, files),
           imagesNotSaved: reportImagesNotSaved,
-          onSceneChanged: (elements, appState, files, savedFileIds) =>
-            rememberScene(workspaceId, elements, appState, files, savedFileIds),
+          onSceneChanged: (elements, appState, files, savedFileIds) => {
+            stored.current = elements;
+            rememberScene(workspaceId, elements, appState, files, savedFileIds);
+          },
           // An undo can bring back a node whose row the last scene save purged.
           onNodesAdded: (ids) => {
             const elements = canvasStore.getState().api?.getSceneElementsIncludingDeleted() ?? [];
@@ -260,7 +300,8 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
       unregister();
       void sync.flush()?.catch(reportSaveError);
     };
-  }, [sync]);
+    // Covered, it saves at once too, before anything writes the stored scene.
+  }, [sync, covered]);
 
   // Terminals saved before plan A have no name yet.
   useEffect(() => {
@@ -269,12 +310,13 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
 
   // After the scene is shown, restored terminals have their status.
   useEffect(() => {
+    if (covered) return;
     const timer = setTimeout(() => offerResumeAll(workspaceId), 800);
     return () => {
       clearTimeout(timer);
       dismissResumeOffer(workspaceId);
     };
-  }, [workspaceId]);
+  }, [workspaceId, covered]);
 
   const trackActivation = useMemo(() => createActivationTracker(), []);
   const watchSpawnDrags = useMemo(() => createSpawnDragWatch(workspaceId), [workspaceId]);
@@ -289,11 +331,19 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
   const activateNote = useMemo(() => createNoteActivation(), []);
   // Auto-arrange: a node opened or closed, a terminal minimized or expanded, and the canvas tidies itself.
   const watchLayout = useMemo(() => createAutoArrangeWatch({ isMinimized, arrange: () => arrangeWorkspace(workspaceId, { undoable: false }) }), [workspaceId]);
-  useEffect(() => () => watchLayout.dispose(), [watchLayout]);
+  useEffect(() => () => watchLayout.dispose(), [watchLayout, covered]);
 
   const onChange = useCallback(
     (elements: readonly ExcalidrawElement[], appState: AppState, files: BinaryFiles) => {
       const version = getSceneVersion(elements);
+      // Under another tab, only what was still on its way is kept (a picture loaded, a text just left); the rest waits for the return.
+      if (under.current) {
+        if (!inStep()) return;
+        sync.onChange(elements, appState, files, version);
+        // At once: a save still waiting would land on what an agent writes to the stored scene meanwhile.
+        void sync.flush()?.catch(reportSaveError);
+        return;
+      }
       sync.onChange(elements, appState, files, version);
       const verdict = guardRemovals(elements, removedNow.current);
       removedNow.current = [];
@@ -316,47 +366,79 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
       const active = appState.activeEmbeddable;
       canvasStore.getState().setActiveNode(active?.state === "active" ? active.element.id : null);
       derive(elements, version, appState.selectedElementIds);
-      if (api) scheduleWireUpkeep(api, elements);
+      if (mounted) scheduleWireUpkeep(mounted, elements);
       // The eraser never erases a node: with it active, the nodes are locked, which it skips.
-      if (api) scheduleEraserGuard(api, elements, appState.activeTool.type === "eraser", version);
+      if (mounted) scheduleEraserGuard(mounted, elements, appState.activeTool.type === "eraser", version);
       const activated = trackActivation(appState.activeEmbeddable);
       if (activated) setActiveTerminal(activated);
       // Deferred: changing the view from inside onChange would re-enter it. Not for a press on one of the node's
       // controls (liveControls.ts): the view stays, or the click would land beside the control, and the keyboard stays on it.
       // Nor for an arrival that leaves the view (a launch): the person keeps their zoom, and the view stays where it was.
       const keepView = activated !== null && (activatedByPress(activated) || arrivedInPlace(activated));
-      if (activated && api && !keepView) requestAnimationFrame(() => showAtFullSize(api, activated));
+      if (activated && mounted && !keepView) requestAnimationFrame(() => showAtFullSize(mounted, activated));
     },
-    [sync, guardRemovals, trackActivation, watchSpawnDrags, watchLayout, watchNotes, watchNests, watchGroupItems, watchDeciderHome, activateNote, derive, workspaceId, api],
+    [sync, guardRemovals, trackActivation, watchSpawnDrags, watchLayout, watchNotes, watchNests, watchGroupItems, watchDeciderHome, activateNote, derive, workspaceId, mounted, inStep],
   );
 
+  // On a tab's way out and back, before anything is painted. The canvas on screen first, then this.
+  const changed = useRef(onChange);
+  useLayoutEffect(() => {
+    changed.current = onChange;
+  });
+  useLayoutEffect(() => {
+    if (covered === under.current) return;
+    // Left before it was there: nothing of it to keep.
+    if (!mounted) return covered ? letGo() : undefined;
+    if (covered) {
+      under.current = true;
+      gate.held = true;
+      if (!inStep() || root.current?.querySelector(OPEN_FROM_CANVAS) || document.querySelector(EXCALIDRAW_DIALOG)) return letGo();
+      mounted.updateScene({ appState: AT_REST });
+      if (mounted.getAppState().activeTool.type !== "selection") mounted.setActiveTool({ type: "selection" });
+      return;
+    }
+    under.current = false;
+    // The window may have changed size meanwhile.
+    mounted.refresh();
+    canvasStore.getState().setApi(mounted);
+    changed.current(mounted.getSceneElementsIncludingDeleted(), mounted.getAppState(), mounted.getFiles());
+    gate.held = false;
+    // Heard once by all, with the canvas whole again.
+    canvasStore.setState({});
+  }, [covered, mounted, gate, inStep, letGo]);
+
+  // Covered and its scene changed by an agent, or by an Undo: what is kept here is no longer that scene.
+  useLayoutEffect(() => (covered ? onScenesChanged(() => !inStep() && letGo()) : undefined), [covered, inStep, letGo]);
+
   return (
-    // `data-canvas-view`: what gives the canvas the keyboard closes the floating Settings page over it (src/settings/SettingsPage.tsx).
-    <div data-canvas-view className="absolute inset-0">
-      <DotGrid />
-      <GroupBackdrops />
-      <GroupLabels />
-      <FinishedStrips />
-      <StepTimelines />
-      <ElsewhereCards />
-      <EmptyCanvas show={empty} />
-      <div className="absolute inset-0" data-live-controls={liveControls ? "" : undefined} data-node-alone={nodeAlone ? "" : undefined} onDropCapture={openDroppedLink}>
-        <Excalidraw
-          theme={theme}
-          excalidrawAPI={setApi}
-          initialData={initialData}
-          onChange={onChange}
-          UIOptions={EXCALIDRAW_UI_OPTIONS}
-          validateEmbeddable={isDummyPlaneLink}
-          renderEmbeddable={(element) => <NodeHost element={element} />}
-          onLinkOpen={keepNodeLinks}
-          onPaste={openPastedLink}
-        />
+    <CanvasHeld value={gate}>
+      {/* `data-canvas-view`: what gives the canvas the keyboard closes the floating Settings page over it (src/settings/SettingsPage.tsx). */}
+      <div ref={root} data-canvas-view className="absolute inset-0">
+        <DotGrid />
+        <GroupBackdrops />
+        <GroupLabels />
+        <FinishedStrips />
+        <StepTimelines />
+        <ElsewhereCards />
+        <EmptyCanvas show={empty} />
+        <div className="absolute inset-0" data-live-controls={liveControls ? "" : undefined} data-node-alone={nodeAlone ? "" : undefined} onDropCapture={openDroppedLink}>
+          <Excalidraw
+            theme={theme}
+            excalidrawAPI={setApi}
+            initialData={initialData}
+            onChange={onChange}
+            UIOptions={EXCALIDRAW_UI_OPTIONS}
+            validateEmbeddable={isDummyPlaneLink}
+            renderEmbeddable={renderNode}
+            onLinkOpen={keepNodeLinks}
+            onPaste={openPastedLink}
+          />
+        </div>
+        <ElsewhereWires />
+        <WireActivity />
+        <SelectionPanel />
       </div>
-      <ElsewhereWires />
-      <WireActivity />
-      <SelectionPanel />
-    </div>
+    </CanvasHeld>
   );
 }
 
