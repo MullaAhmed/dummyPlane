@@ -42,7 +42,9 @@ const contrast = (a: string, b: string) => {
  *      can bear, so it reads more chosen than its neighbours. A tint of the canvas stands in only for a scheme and an
  *      opacity where no ink veil is both legible and seen: none within GLASS_DARK's range.
  *   2. The quieter inks (text-2, text-3, ok, wait, danger) are lifted toward the ink, the least that holds 4.5:1,
- *      never past it; a role that cannot reach it is named in `short`.
+ *      never past it; a role that cannot reach it is named in `short`. Text-3 is written neither on a selection's tint
+ *      nor on a hovered row: both step it up to text-2 (index.css: dp-on-soft, and the hover fill itself, bg-dp-hover),
+ *      so a hover that can be seen costs the greys at rest nothing.
  *
  * The maths takes a scheme: the ink, the pane's base colour, the canvas and the worst picture, with the roles' own
  * values. EXPRESSIVE_GLASS and CALM_GLASS are the two palettes'.
@@ -164,7 +166,7 @@ const VISIBLE_SELECTION = 1.1;
 /**
  * A row under the pointer is its own feedback (menu rows, agent rows: nothing else changes), so it is not weakened with
  * the cards: it is raised to the least that is told from the pane at this contrast, up to the palette's own veil (Calm's
- * reads about 1.1 at full strength, where its tertiary ink stops it). A selected row and tab are raised in step, so a
+ * reads about 1.1 at full strength). A selected row and tab are raised in step, so a
  * chosen row still weighs more than one pointed at.
  */
 const AIMED_HOVER = 1.14;
@@ -223,7 +225,7 @@ export interface GlassLook {
   /** The roles that could not reach their floor on a ground, as `role on ground`: empty when all hold. */
   short: string[];
   /** What a text stands on inside a pane over the worst ground, and on a selection's tint: what a chosen text colour is fitted on (textInk.ts). */
-  grounds: { plain: string[]; selected: string[] };
+  grounds: { plain: string[]; hovered: string[]; selected: string[] };
 }
 
 /** An opacity from a slider or a saved setting: held to its range, to two decimals (the step is 0.05). */
@@ -280,6 +282,8 @@ interface Selection {
 interface Grounds {
   /** Roles that stand on a plain ground. */
   plain: Record<string, string>;
+  /** Roles that stand on a row under the pointer: its tertiary text is lifted to text-2. */
+  hovered: Record<string, string>;
   /** Roles that stand on a selection's tint: a selected row lifts its tertiary text to text-2 and writes danger its own way. */
   selected: Record<string, string>;
 }
@@ -317,10 +321,12 @@ function solverFor(scheme: GlassScheme) {
         surface,
         card: blend(pane, tint, alpha["--dp-glass-inner-2"]),
         "card on a surface": blend(surface, tint, alpha["--dp-glass-inner-2"]),
-        "hovered row": blend(pane, tint, tintsAt(hover).alpha["--dp-glass-hover"]),
-        "hovered row on a surface": blend(surface, tint, tintsAt(hover).alpha["--dp-glass-hover"]),
         field: blend(pane, tint, alpha["--dp-glass-field"]),
         "field on a surface": blend(surface, tint, alpha["--dp-glass-field"]),
+      },
+      hovered: {
+        "hovered row": blend(pane, tint, tintsAt(hover).alpha["--dp-glass-hover"]),
+        "hovered row on a surface": blend(surface, tint, tintsAt(hover).alpha["--dp-glass-hover"]),
       },
       selected: { "selected row": blend(pane, hex(selection.rgb), selection.soft), "selected tab": blend(pane, hex(selection.rgb), selection.tab) },
     };
@@ -376,14 +382,15 @@ function solverFor(scheme: GlassScheme) {
 
   /** The roles lifted on the grounds they stand on, the boundary lifted on all of them. */
   const inks = (g: Grounds) => {
-    const everywhere = { ...g.plain, ...g.selected };
+    const pointed = { ...g.plain, ...g.hovered };
+    const everywhere = { ...pointed, ...g.selected };
     const colors = {} as Record<Role, string>;
     const steps = {} as Record<Role, number>;
     const short: string[] = [];
     for (const role of LIFTED_ROLES) {
       const base = scheme.roles[role];
-      // text-3 is not written on a selection's tint: a selected row lifts it to text-2. Danger is, as danger-on-soft, danger mixed toward the ink.
-      const result = role === "--dp-text-3" ? lift(base, g.plain, TEXT_FLOOR) : role === "--dp-danger" ? lift(base, g.plain, TEXT_FLOOR, g.selected) : lift(base, everywhere, TEXT_FLOOR);
+      // text-3 is written neither on a hovered row nor on a selection's tint: both lift it to text-2. Danger is, as danger-on-soft, danger mixed toward the ink.
+      const result = role === "--dp-text-3" ? lift(base, g.plain, TEXT_FLOOR) : role === "--dp-danger" ? lift(base, pointed, TEXT_FLOOR, g.selected) : lift(base, everywhere, TEXT_FLOOR);
       colors[role] = result.color;
       steps[role] = result.step;
       if (result.missed) short.push(`${role} on the ${result.missed}`);
@@ -431,7 +438,7 @@ function solverFor(scheme: GlassScheme) {
     const key = `${opacity}|${picture}`;
     const known = strengthMemo.get(key);
     if (known !== undefined) return known;
-    const bare = inks({ plain: { pane: blend(picture, paneHex, opacity) }, selected: {} });
+    const bare = inks({ plain: { pane: blend(picture, paneHex, opacity) }, hovered: {}, selected: {} });
     // The selection asks nothing here: a canvas tint is always darker than what it lies on.
     const darker = selectionAt(-1);
     const tried = new Map<number, { legible: boolean; roomy: boolean }>();
@@ -440,7 +447,7 @@ function solverFor(scheme: GlassScheme) {
       if (!result) {
         const g = groundsAt(picture, opacity, strength, darker);
         const look = inks(g);
-        const text = Object.values(g.plain).every((ground) => contrast(scheme.ink, ground) >= TEXT_FLOOR);
+        const text = Object.values({ ...g.plain, ...g.hovered }).every((ground) => contrast(scheme.ink, ground) >= TEXT_FLOOR);
         const roomy = LIFTED_ROLES.every((role) => look.steps[role] - bare.steps[role] <= EXTRA_LIFT_MAX + 1e-9);
         tried.set(strength, (result = { legible: text && look.short.length === 0, roomy }));
       }
@@ -502,7 +509,7 @@ function solverFor(scheme: GlassScheme) {
       for (const step of STRENGTHS) {
         if (step > to || step <= from) continue;
         const g = grounds(step);
-        if (inks(g).short.length === 0 && Object.values({ ...g.plain, ...g.selected }).every((ground) => contrast(scheme.ink, ground) >= TEXT_FLOOR)) return step;
+        if (inks(g).short.length === 0 && Object.values({ ...g.plain, ...g.hovered, ...g.selected }).every((ground) => contrast(scheme.ink, ground) >= TEXT_FLOOR)) return step;
       }
       return from;
     };
@@ -546,7 +553,7 @@ function solverFor(scheme: GlassScheme) {
       "--dp-wait": look.colors["--dp-wait"],
       "--dp-danger": look.colors["--dp-danger"],
     } satisfies Record<GlassVar, string>;
-    const result: GlassLook = { vars, opacity, strength, selection: selection.scale, short: look.short, grounds: { plain: Object.values(grounds.plain), selected: Object.values(grounds.selected) } };
+    const result: GlassLook = { vars, opacity, strength, selection: selection.scale, short: look.short, grounds: { plain: Object.values(grounds.plain), hovered: Object.values(grounds.hovered), selected: Object.values(grounds.selected) } };
     memo.set(key, result);
     return result;
   };

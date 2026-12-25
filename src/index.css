@@ -188,6 +188,15 @@
   --dp-text-3: var(--dp-text-2);
 }
 
+/* The hover's fill steps the tertiary text on it up the same way, wherever it is written (hover:, focus:, data-active:, or at
+   rest), so the fill can be strong enough to be seen without text-3 being lifted everywhere for it (src/theme/glass.ts does
+   not measure text-3 on a hovered row). It takes the name of the theme's own utility, so no row can take the fill and
+   forget the step. */
+@utility bg-dp-hover {
+  background-color: var(--dp-hover);
+  --dp-text-3: var(--dp-text-2);
+}
+
 /* A node's chrome text (its header's name and state, its foot's status line): 12 px, or the floor divided by the
    canvas's zoom (`--dp-zoom`, set on each node by nodes/NodeHost.tsx, 0.5 to 1 in steps of 0.05) up to the cap,
    so what is drawn is never under the floor in the held range. The row heights stay the node's own. The status

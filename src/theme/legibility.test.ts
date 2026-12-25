@@ -752,6 +752,13 @@ describe("the glass chrome's panes read over any background, in each palette (to
   };
   /** Where a selection's tint stands, text-3 is lifted to text-2 and danger is written as danger-on-soft (index.css, dp-on-soft). */
   const SELECTED = ["selected row", "selected tab"];
+  /** Where the hover's fill stands, text-3 is lifted to text-2 the same way (index.css, bg-dp-hover). */
+  const HOVERED = ["hovered row", "hovered row on a surface"];
+  /** The inks written on a ground inside a pane, each held at 4.5:1 there. The ink and the accent's ink are the palette's one ink. */
+  const inksOn = (where: string) =>
+    SELECTED.includes(where)
+      ? ["--dp-text", "--dp-text-2", "--dp-ok", "--dp-wait"]
+      : ["--dp-text", "--dp-text-2", ...(HOVERED.includes(where) ? [] : ["--dp-text-3"]), "--dp-accent-ink", "--dp-wait", "--dp-ok", "--dp-danger"];
   const dangerOnSoft = (v: Record<string, string>) => {
     const mix = /^color-mix\(in srgb, var\((--dp-[\w-]+)\) (\d+)%, var\((--dp-[\w-]+)\)\)$/.exec(shared["--dp-danger-on-soft"])!;
     return blend(v[mix[3]], v[mix[1]], Number(mix[2]) / 100);
@@ -780,9 +787,7 @@ describe("the glass chrome's panes read over any background, in each palette (to
           const v = at(palette, opacity, plain);
           for (const [ground, hex] of Object.entries(grounds(palette, plain))) {
             for (const [where, bg] of Object.entries(inside(hex, v))) {
-              // The ink and the accent's ink are the palette's one ink; text-3 and danger stand aside on a selection's tint (SELECTED).
-              const inks = SELECTED.includes(where) ? ["--dp-text", "--dp-text-2", "--dp-ok", "--dp-wait"] : ["--dp-text", "--dp-text-2", "--dp-text-3", "--dp-accent-ink", "--dp-wait", "--dp-ok", "--dp-danger"];
-              for (const ink of inks) expect(contrast(v[ink], bg), `${ink} on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(4.5);
+              for (const ink of inksOn(where)) expect(contrast(v[ink], bg), `${ink} on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(4.5);
               if (SELECTED.includes(where)) expect(contrast(dangerOnSoft(v), bg), `danger-on-soft on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(4.5);
             }
           }
@@ -850,8 +855,7 @@ describe("the glass chrome's panes read over any background, in each palette (to
           const v = { ...tokensOf(palette), ...look.vars } as Record<string, string>;
           for (const picture of ["#FFFFFF", "#000000"]) {
             for (const [where, bg] of Object.entries(inside(blend(picture, canvas, Math.max(dim, dimMin)), v))) {
-              const inks = SELECTED.includes(where) ? ["--dp-text", "--dp-text-2", "--dp-ok", "--dp-wait"] : ["--dp-text", "--dp-text-2", "--dp-text-3", "--dp-accent-ink", "--dp-wait", "--dp-ok", "--dp-danger"];
-              for (const ink of inks) expect(contrast(v[ink], bg), `${ink} on the ${where} over ${picture}, ${at}`).toBeGreaterThanOrEqual(4.5);
+              for (const ink of inksOn(where)) expect(contrast(v[ink], bg), `${ink} on the ${where} over ${picture}, ${at}`).toBeGreaterThanOrEqual(4.5);
               if (SELECTED.includes(where)) expect(contrast(dangerOnSoft(v), bg), `danger-on-soft on the ${where}, ${at}`).toBeGreaterThanOrEqual(4.5);
               for (const mark of MARK_TOKENS) expect(contrast(v[mark], bg), `${mark} on the ${where}, ${at}`).toBeGreaterThanOrEqual(3);
             }
@@ -870,7 +874,18 @@ describe("the glass chrome's panes read over any background, in each palette (to
       const steps = [0.45, 0.55, 0.62, 0.7, 0.85].map((dim) => apart(palette, dim));
       expect(steps, palette).toEqual([...steps].sort((a, b) => a - b));
     }
-    expect(apart("expressive", 0.62)).toBeGreaterThanOrEqual(1.2);
+    expect(apart("expressive", 0.62)).toBeGreaterThanOrEqual(1.25);
+    // At the least Dim, the default, too: what they were before the hover was made to be seen (1.18:1; 1.09:1 when text-3 was measured on it).
+    expect(apart("expressive", 0.45)).toBeGreaterThanOrEqual(1.17);
+  });
+
+  it("carries the third ink's step up in the hover's own fill, so no row can take the one and forget the other", () => {
+    expect(index).toMatch(/@utility bg-dp-hover \{\s*background-color: var\(--dp-hover\);\s*--dp-text-3: var\(--dp-text-2\);\s*\}/);
+    // Nothing writes the fill past the utility but the editor's line and its matches, which step their comments up themselves.
+    const wrote = Object.entries(sourceFiles()).filter(([file, text]) => /\.tsx?$/.test(file) && !file.startsWith("theme/") && /["(]var\(--dp-hover\)|bg-\(--dp-hover\)|bg-\[var\(--dp-hover\)/.test(text)).map(([file]) => file);
+    expect(wrote).toEqual(["studio/CodeEditor.tsx"]);
+    const fills = readSource("studio/CodeEditor.tsx").match(/backgroundColor: "var\(--dp-hover\)"[^}]*/g)!;
+    for (const fill of fills) expect(fill).toContain('"--dp-text-3": "var(--dp-text-2)"');
   });
 
   it("gives Calm a dark hairline for an edge and no line of light, its float shadow under what floats; Expressive its light rims", () => {

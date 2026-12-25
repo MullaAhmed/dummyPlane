@@ -78,12 +78,12 @@ describe("the app's text in a chosen colour", () => {
     it(`${palette}: reads at 4.5:1 in each role on every ground, whatever is picked, at every Opacity, plain or over a picture`, () => {
       const t = tokensOf(palette);
       const { grounds, soft, hover } = TEXT_SCHEMES[palette];
-      const opaque = [...grounds, ...grounds.map((ground) => blend(ground, ...hover))];
       for (const plain of [true, false]) {
         for (const opacity of OPACITY_STEPS) {
           const look = paletteLook(palette, DEFAULT_GLASS_FROST, opacity, plain);
-          const rest = [...look.grounds.plain, ...opaque];
-          const selected = [...look.grounds.selected, ...grounds.map((ground) => blend(ground, ...soft))];
+          const rest = [...look.grounds.plain, ...grounds];
+          // A hovered and a selected row step text-3 up to text-2 (index.css).
+          const selected = [...look.grounds.hovered, ...grounds.map((ground) => blend(ground, ...hover)), ...look.grounds.selected, ...grounds.map((ground) => blend(ground, ...soft))];
           for (const picked of PICKED) {
             const { vars, moved, color } = appInk(palette, picked, look);
             const where = `${picked} at ${opacity}${plain ? "" : " over a picture"}`;
