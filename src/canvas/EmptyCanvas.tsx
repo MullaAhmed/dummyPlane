@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { FUNCTIONS_SHORTCUT } from "@/commands/shortcuts";
 import { useMessages } from "@/i18n";
 import { keyLabel } from "@/i18n/format";
+import { cn } from "@/lib/utils";
 import { BOTTOM_BAR_HEIGHT, TOP_ROW_HEIGHT } from "@/shell/layout";
 import { projectsStore } from "@/store/projects";
 import { canvasMessages } from "./messages";
@@ -25,14 +26,15 @@ export function EmptyCanvas({ show }: { show: boolean }) {
   return (
     <div
       data-empty-canvas
-      className="pointer-events-none absolute inset-0 grid place-items-center text-center"
+      // Over the canvas while it holds a button: the pane under the words is a stacking context of its own.
+      className={cn("pointer-events-none absolute inset-0 grid place-items-center text-center", none && "z-10")}
       style={{ paddingTop: TOP_ROW_HEIGHT, paddingBottom: BOTTOM_BAR_HEIGHT }}
     >
       <div className="grid gap-1">
         {none ? (
           <>
             <p className="text-(length:--text-ui) text-dp-text-2">{t.noAgent}</p>
-            <Button type="button" variant="outline" size="sm" data-install-agent className="pointer-events-auto relative z-10 justify-self-center" onClick={() => projectsStore.getState().goHome()}>
+            <Button type="button" variant="outline" size="sm" data-install-agent className="pointer-events-auto justify-self-center" onClick={() => projectsStore.getState().goHome()}>
               {t.install}
             </Button>
           </>
