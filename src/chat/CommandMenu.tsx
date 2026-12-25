@@ -166,7 +166,7 @@ function Menu({ children }: { children: ReactNode }) {
   }, []);
   return (
     <div className="relative">
-      <div ref={box} data-chat-commands="" style={{ maxHeight: height }} className="absolute inset-x-0 bottom-0 z-10 mb-1.5 overflow-y-auto rounded-lg border border-dp-line-strong bg-(--dp-sticky-ground) p-1 shadow-lg">
+      <div ref={box} data-chat-commands="" style={{ maxHeight: height }} className="absolute inset-x-0 bottom-0 z-10 mb-1.5 overflow-y-auto dp-float rounded-lg border bg-(--dp-sticky-ground) p-1 shadow-dp">
         {children}
       </div>
     </div>

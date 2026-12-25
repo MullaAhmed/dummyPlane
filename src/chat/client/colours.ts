@@ -26,7 +26,7 @@ const ROLES: Record<string, Role> = {
   text: ["--dp-text"],
   "text-muted": ["--dp-text-2"],
   border: ["--dp-line"],
-  input: ["--dp-line-strong"],
+  input: ["--dp-field-edge", "--dp-line-strong"],
   focus: ["--dp-accent"],
   accent: ["--dp-accent"],
   "accent-foreground": ["--dp-on-accent"],

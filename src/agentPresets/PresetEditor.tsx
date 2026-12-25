@@ -146,7 +146,7 @@ function Head(props: Parameters<typeof PresetEditor>[0]) {
             }}
             spellCheck={false}
             // The page's title, written in place: a step over the fields, the field's frame quiet until pointed at.
-            className="-mx-2 h-9 w-[calc(100%+1rem)] border-transparent px-2 text-lg font-medium hover:border-dp-line-strong focus-visible:border-dp-line-strong"
+            className="-mx-2 h-9 w-[calc(100%+1rem)] border-transparent px-2 text-lg font-medium bg-transparent focus-visible:border-dp-field-edge"
           />
           {nameError ? (
             <p id={nameHint} role="alert" className="text-(length:--text-ui) leading-5 text-dp-danger">
@@ -199,7 +199,7 @@ function Head(props: Parameters<typeof PresetEditor>[0]) {
             if (e.key === "Escape") e.currentTarget.value = preset.description ?? "";
             if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
           }}
-          className="-mx-2 w-[calc(100%+1rem)] border-transparent px-2 text-dp-text-2 text-ellipsis hover:border-dp-line-strong focus-visible:border-dp-line-strong focus-visible:text-dp-text"
+          className="-mx-2 w-[calc(100%+1rem)] border-transparent px-2 text-dp-text-2 text-ellipsis bg-transparent focus-visible:border-dp-field-edge focus-visible:text-dp-text"
         />
         {derived && (
           <p id={derivedHint} data-description-derived="" className="text-xs text-dp-text-3">

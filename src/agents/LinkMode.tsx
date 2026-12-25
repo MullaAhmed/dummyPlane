@@ -419,7 +419,7 @@ export function LinkMode() {
       <div
         ref={panel}
         data-link-targets
-        className={cn("dp-glass-strong pointer-events-none fixed z-40 rounded-lg p-1 text-xs text-dp-text-2", reachesOut ? "w-80" : "w-72")}
+        className={cn("dp-glass-strong dp-float pointer-events-none fixed z-40 rounded-lg p-1 text-xs text-dp-text-2", reachesOut ? "w-80" : "w-72")}
         // With nothing to stand beside, under the tabs, in the middle.
         style={place ?? { top: TOP_ROW_HEIGHT + FLOAT_INSET, left: "50%", translate: "-50%" }}
       >
