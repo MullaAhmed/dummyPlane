@@ -188,6 +188,12 @@ describe("focus rings clear 3:1 in every palette", () => {
     }
   });
 
+  it("gives a node's greyed buttons their own cursor, not Excalidraw's hand", () => {
+    const sheet = readSource("theme/excalidraw.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(readSource("../node_modules/@excalidraw/excalidraw/dist/prod/index.css")).toContain(".excalidraw button{cursor:pointer;");
+    expect(sheet).toMatch(/\.excalidraw \.excalidraw__embeddable-container button:is\(:disabled, \[aria-disabled="true"\]\)\s*\{\s*cursor: revert-layer;\s*\}/);
+  });
+
   it("themes Excalidraw's \"Click to interact\" hint as a toast: the surface and the secondary ink, 13 px at 500 in Inter, no tracking", () => {
     const sheet = readSource("theme/excalidraw.css").replace(/\/\*[\s\S]*?\*\//g, "");
     const body = /\.excalidraw \.excalidraw__embeddable-container \.excalidraw__embeddable-hint\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? "";
