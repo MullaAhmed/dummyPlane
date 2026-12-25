@@ -40,7 +40,7 @@ it("moves only while an agent waits for the user; with reduced motion, a slower 
   // A pulse that steps a few times a second, not at the screen's rate: it can last for hours (index.css, .dp-pulsing).
   expect(looks.waiting).toContain("dp-pulsing");
   const css = readSource("index.css");
-  expect(css).toMatch(/\.dp-pulsing \{\s*animation: dp-pulse 2s steps\(6, end\) infinite;/);
+  expect(css).toMatch(/\.dp-pulsing \{\s*animation: dp-pulse 2\.4s steps\(6, end\) infinite;/);
   expect(css).toMatch(/\.dp-pulsing \{\s*animation: dp-breath 3s steps\(6, end\) infinite;/);
   expect(css).toMatch(/\.dp-turning \{\s*animation: none;/);
   // The breath is opacity alone, and shallower than the pulse's 0.5.
