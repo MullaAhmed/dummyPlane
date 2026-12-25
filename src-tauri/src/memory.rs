@@ -57,11 +57,11 @@ pub struct FactList {
 }
 
 fn memory_root(project: &Path, create: bool) -> Result<PathBuf, String> {
-    notes::folder_root(project, MEMORY_FOLDER, create)
+    notes::kept_root(project, MEMORY_FOLDER, create)
 }
 
 fn learned_root(project: &Path, create: bool) -> Result<PathBuf, String> {
-    notes::folder_root(project, LEARNED_FOLDER, create)
+    notes::kept_root(project, LEARNED_FOLDER, create)
 }
 
 /// The user's instructions for this project; None when there are none yet. Reading creates nothing.
@@ -568,6 +568,22 @@ mod tests {
 
     fn block(global: &str, project: &str, facts: &[Fact]) -> String {
         launch_block(global, project, facts).unwrap()
+    }
+
+    #[test]
+    fn a_worktree_opened_as_a_project_keeps_its_memory_in_the_main_checkout() {
+        let at = tempfile::tempdir().unwrap();
+        let (main, tree) = (at.path().join("app"), at.path().join("tree"));
+        let record = main.join(".git").join("worktrees").join("tree");
+        std::fs::create_dir_all(&record).unwrap();
+        std::fs::create_dir_all(&tree).unwrap();
+        std::fs::write(tree.join(".git"), format!("gitdir: {}\n", record.display())).unwrap();
+        save(&tree, "a-fact", AT, "Kept.");
+        write_instructions(&tree, "Be brief.", None).unwrap();
+        assert!(learned_of(&main).join("a-fact.md").is_file());
+        assert!(instructions_of(&main).is_file());
+        assert!(!tree.join(".dummyplane").exists());
+        assert_eq!(names(&learned(&tree).unwrap()), ["a-fact"]);
     }
 
     #[test]

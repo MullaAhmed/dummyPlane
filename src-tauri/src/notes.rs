@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::db::projects::{self, Project};
 use crate::error::{AppError, AppResult};
 use crate::studio::{self, OpenedFile, WriteOutcome};
+use crate::worktrees::home;
 
 /// Beyond these, the search, the links and the graph would freeze the interface.
 pub const MAX_NOTES: usize = 1000;
@@ -84,9 +85,33 @@ pub(crate) fn folder_root(project: &Path, folder: &str, create: bool) -> Result<
     Ok(real)
 }
 
+/// The folder that keeps the project's notes and memory. A project opened from a worktree has its main checkout's, as a
+/// worktree is thrown away with what it holds; its own only where that checkout is gone.
+fn kept_in(project: &Path) -> PathBuf {
+    let own = || project.to_path_buf();
+    let Some(checkout) = project
+        .ancestors()
+        .find(|at| std::fs::symlink_metadata(at.join(".git")).is_ok())
+    else {
+        return own();
+    };
+    let main = home::main_of(checkout);
+    if main == checkout {
+        return own();
+    }
+    let inside = project.strip_prefix(checkout).unwrap_or(Path::new(""));
+    let kept = main.join(inside);
+    if kept.is_dir() { kept } else { own() }
+}
+
+/// A folder of the notes or of the memory: in the project's main checkout, never in a worktree.
+pub(crate) fn kept_root(project: &Path, folder: &str, create: bool) -> Result<PathBuf, String> {
+    folder_root(&kept_in(project), folder, create)
+}
+
 /// The notes folder: `.dummyplane` or `notes` may be a link, and one that leaves the project is refused.
 fn notes_root(project: &Path, create: bool) -> Result<PathBuf, String> {
-    folder_root(project, NOTES_FOLDER, create)
+    kept_root(project, NOTES_FOLDER, create)
 }
 
 /// Names of the folder's files that can be notes, in the list's order, and how many cannot be.
@@ -358,6 +383,41 @@ mod tests {
 
     fn names(list: &NoteList) -> Vec<&str> {
         list.notes.iter().map(|n| n.name.as_str()).collect()
+    }
+
+    /// A repository at `app` and a worktree of it at `tree`, each with a folder `part`.
+    fn with_worktree(at: &Path) -> (PathBuf, PathBuf) {
+        let (main, tree) = (at.join("app"), at.join("tree"));
+        let record = main.join(".git").join("worktrees").join("tree");
+        std::fs::create_dir_all(&record).unwrap();
+        std::fs::create_dir_all(main.join("part")).unwrap();
+        std::fs::create_dir_all(tree.join("part")).unwrap();
+        std::fs::write(tree.join(".git"), format!("gitdir: {}\n", record.display())).unwrap();
+        (main, tree)
+    }
+
+    #[test]
+    fn a_worktree_opened_as_a_project_keeps_its_notes_in_the_main_checkout() {
+        let at = tempfile::tempdir().unwrap();
+        let (main, tree) = with_worktree(at.path());
+        write(&tree, "plan", "one", None).unwrap();
+        assert!(notes_of(&main).join("plan.md").is_file());
+        assert!(!tree.join(".dummyplane").exists());
+        assert_eq!(names(&all(&tree).unwrap()), ["plan"]);
+        assert_eq!(read(&main, "plan").unwrap().text, "one");
+        // A project that is a folder of the repository has that folder's.
+        write(&tree.join("part"), "inner", "two", None).unwrap();
+        assert!(notes_of(&main.join("part")).join("inner.md").is_file());
+        assert!(!tree.join("part").join(".dummyplane").exists());
+    }
+
+    #[test]
+    fn a_worktree_whose_main_checkout_is_gone_keeps_its_own_notes() {
+        let at = tempfile::tempdir().unwrap();
+        let (main, tree) = with_worktree(at.path());
+        std::fs::remove_dir_all(&main).unwrap();
+        write(&tree, "plan", "one", None).unwrap();
+        assert!(notes_of(&tree).join("plan.md").is_file());
     }
 
     #[test]
