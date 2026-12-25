@@ -92,7 +92,7 @@ export const settingsMessages = defineMessages({
     fleetAgent: "Every agent the Fleet starts runs on it too",
     subagentTerminals: "Sub-agents open as terminals you can type into. Off: read-only mirrors",
     maxSpawned: "How many sub-agents run at once, across all agents",
-    stopFinished: "A finished sub-agent stops after a minute; its screen is kept",
+    stopFinished: "A finished sub-agent stops within about a minute; its screen is kept",
     stopIdle: "An agent idle 10 minutes, nothing running, stops; a message wakes it",
     lowPriority: "On a busy PC, your own apps go before what agents run",
     /** The same where a change does not reach the agents that run (macOS, Linux). */

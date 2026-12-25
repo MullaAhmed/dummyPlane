@@ -35,6 +35,7 @@ import { installManagerWords } from "@/agents/manager";
 import { installFoldWatch } from "@/agents/foldWatch";
 import { installHooksNotice } from "@/agents/hooksNotice";
 import { installIdleStops } from "@/agents/idleStop";
+import { installReportedEnds } from "@/agents/reportedEnd";
 import { installFollowWaiting } from "@/agents/followWaiting";
 import { installPanelFold } from "@/agents/panelFold";
 import { installOutputTabs } from "@/nodes/output/outputTabs";
@@ -199,6 +200,8 @@ export function boot(): Promise<void> {
     installFoldWatch();
     // And an agent idle past its time, with nothing running behind it, stops to free its memory; a message wakes it.
     installIdleStops();
+    // A sub-agent that is a chat has its Claude ended once it reported, not three minutes later.
+    installReportedEnds();
     // Someone who turned every Claude hook off is told that dummyPlane's agents have them on.
     installHooksNotice();
     // The chats of the canvas say where they stand from the start, whether their node was shown or not.

@@ -9,6 +9,7 @@ import { chatAgentState, forgetChat, reflectChat } from "./agentState";
 import { chatOf, chatStore, drawUnsent, sendingOf, type ChatLink } from "./chatStore";
 import { judgeLater } from "./keptFields";
 import { noteSession } from "./threadSession";
+import { beginTurn, detachSessions, endingOf, openSessions } from "./endAgent";
 import { type EngineConnection, messageOf, type EngineCallError } from "./connection";
 import { dropFiles, filesToHold, filesToSend, filesUp, forgetFiles, giveBackFiles, isStarting } from "./chatFiles";
 import { waitingOn } from "./chatView";
@@ -141,14 +142,6 @@ function watchAgents() {
  */
 const toStop = new Map<string, string>();
 
-/** The agent's sessions still open in the engine, from a reading of the thread. */
-function openSessions(projection: unknown): string[] {
-  const { providerSessions } = (projection ?? {}) as { providerSessions?: unknown };
-  return (Array.isArray(providerSessions) ? (providerSessions as { id?: unknown; status?: unknown }[]) : []).flatMap(({ id, status }) =>
-    typeof id === "string" && status !== "stopped" ? [id] : [],
-  );
-}
-
 /**
  * Stops all a thread has at work. `thread.stop` ends the run, whatever its stage, and holds what waited its turn; a
  * command the agent left in the background goes on through it, and ends with the agent's session (both seen on 0.1.16).
@@ -162,7 +155,7 @@ async function tellToStop(threadId: string) {
     const open = openSessions(await connection.call("orchestration.getThreadProjection", { threadId, fields: ["providerSessions"] }));
     // An undo can have brought the chat back meanwhile: its next turn's session is not ended.
     if (toStop.get(threadId) !== commandId) return;
-    await Promise.all(open.map((providerSessionId) => connection.call("orchestration.dispatchCommand", { type: "provider-session.detach", commandId: crypto.randomUUID(), threadId, providerSessionId })));
+    await detachSessions(connection, threadId, open);
   } catch (error) {
     if (connection.closed) return;
     // Never launched: there is nothing to stop.
@@ -247,8 +240,22 @@ const settling = new Map<string, { asks: boolean; ready: Promise<void> }>();
  * user has not approved since the last one, so the kit is the one for what the folder holds now, and the chat is moved when
  * that is another. At work, it goes on with what it started with. `asks`: for the person's own message, rejects with
  * `Undecided` when they must decide first. Not shared with a turn of nobody's: an agent's line neither asks nor waits for it.
+ *
+ * An agent being ended after its report (`./endAgent.ts`) is waited for first; from the answer on, it is not ended.
  */
 async function readyForTurn(connection: EngineConnection, nodeId: string, asks = false): Promise<void> {
+  const ending = endingOf(nodeId);
+  if (ending) await ending;
+  // Said before anything else is awaited.
+  const readied = beginTurn(nodeId);
+  try {
+    await kitForTurn(connection, nodeId, asks);
+  } finally {
+    readied();
+  }
+}
+
+async function kitForTurn(connection: EngineConnection, nodeId: string, asks: boolean): Promise<void> {
   const payload = sessionOf(nodesStore.getState().nodes[nodeId]);
   const instance = instanceOf(nodeId);
   // Not known yet: the thread says which, and its kit is asked for then.
@@ -258,7 +265,7 @@ async function readyForTurn(connection: EngineConnection, nodeId: string, asks =
   if (under) {
     await under.ready.catch(() => undefined);
     // It may be at work by now, or on another kit.
-    return readyForTurn(connection, nodeId, asks);
+    return kitForTurn(connection, nodeId, asks);
   }
   const began = now();
   const kit = instance.startsWith("dp-")
@@ -1082,7 +1089,7 @@ export async function restartChat(nodeId: string): Promise<boolean> {
   const { threadId } = session;
   try {
     const open = openSessions(await connection.call("orchestration.getThreadProjection", { threadId, fields: ["providerSessions"] }));
-    await Promise.all(open.map((providerSessionId) => connection.call("orchestration.dispatchCommand", { type: "provider-session.detach", commandId: crypto.randomUUID(), threadId, providerSessionId })));
+    await detachSessions(connection, threadId, open);
     return true;
   } catch (error) {
     chatStore.getState().update(nodeId, (chat) => withError(chat, messageOf(error)));

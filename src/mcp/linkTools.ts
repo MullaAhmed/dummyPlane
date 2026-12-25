@@ -288,26 +288,34 @@ function messageLinked(nodeId: string, args: Record<string, unknown>): ToolResul
     talk(nodeId, peer.nodeId);
     return answered(l.waking(peer.name));
   }
+  // Read before it goes: the message itself sets a resting chat to work.
+  const busy = agentActivityStore.getState().activities[peer.nodeId]?.activity === "working";
   send();
   // The message draws its wire when none joins them yet, and the light runs along it from the sender.
   talk(nodeId, peer.nodeId);
   const waiting = agentActivityStore.getState().activities[peer.nodeId]?.activity === "waiting";
   if (waiting) return answered(l.held(peer.name));
   if (!isEngineNode(peer.nodeId)) return answered(l.sent(peer.name));
-  // A chat's answer says truly what became of the message, as far as a few seconds tell.
-  const late = new Promise<undefined>((resolve) => setTimeout(resolve, TOLD_WITHIN_MS, undefined));
+  // A chat's answer says truly what became of the message, as far as that wait tells.
+  const late = new Promise<undefined>((resolve) => setTimeout(resolve, busy ? TOLD_WITHIN_MS : SENT_WITHIN_MS, undefined));
   return Promise.race([became, late]).then((outcome) => {
     if (outcome === "handed") return answered(l.handed(peer.name));
     if (outcome === "held") return answered(l.stoppedHeld(peer.name));
     if (outcome === "sent") return answered(l.sent(peer.name));
     // Still waiting for its step: if its turn is stopped first, the sender hears it then.
     void became.then((later) => later === "held" && notify(nodeId, l.heldLater(peer.name)));
-    return answered(l.onItsWay(peer.name));
+    return answered(busy ? l.onItsWay(peer.name) : l.leaving(peer.name));
   });
 }
 
-/** How long message_agent waits to say what became of a message to a chat. */
-export const TOLD_WITHIN_MS = 5000;
+/**
+ * How long message_agent waits to say what became of a message to a chat at work. The message is in the chat's mailbox
+ * already, and is read at its next step whatever is answered: a longer wait only held the sender (of 58 such calls on
+ * 2026-12-25, 48 waited 5 s for nothing).
+ */
+export const TOLD_WITHIN_MS = 500;
+/** The same for a chat at rest, which is sent it at once: that takes half a second, more when its agent has to start. */
+export const SENT_WITHIN_MS = 5000;
 
 function readLinked(nodeId: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult> {
   const peer = linkedNamed(nodeId, args.agent);
