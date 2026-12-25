@@ -11,6 +11,7 @@ import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { besideStore } from "./beside/besideStore";
 import { chatViewStore, openChatView, useChatOnScreen } from "./chatViewStore";
 import { ChatWorkspace } from "./ChatWorkspace";
+import { hintOf } from "@/shell/hintOf.testing";
 
 const watched = vi.hoisted(() => ({ seen: [] as string[], stopped: [] as string[] }));
 vi.mock("@/notifications/go", () => ({ goToPlane: vi.fn() }));
@@ -81,11 +82,11 @@ it("names in its head the worktree the chat works in, in its folder's place", as
     return path === "C:/api" ? { root: path, branch: "main", linked: false } : { root: path, branch: "fix/auth", linked: true };
   });
   await act(async () => openChatView("quill"));
-  const place = () => view()!.querySelector("header [title*='C:/']")!;
+  const place = () => view()!.querySelector("header :is([title*='C:/'], [data-worktree])")!;
   expect(place().textContent).toBe("C:/api");
   await act(async () => nodesStore.getState().update("quill", { worksIn: { folder: "C:/api.worktrees/auth" } }));
   expect(place().textContent).toBe("Worktree auth (fix/auth)");
-  expect((place() as HTMLElement).title).toBe("Worktree C:/api.worktrees/auth · branch fix/auth");
+  expect(await hintOf(place())).toBe("Worktree C:/api.worktrees/auth · branch fix/auth");
 });
 
 const goTo = (id: string) => act(async () => document.querySelector<HTMLElement>(`#card-${id}`)!.focus());

@@ -2,7 +2,9 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
-import { AccentButton, IconButton, ToolButton } from "./buttons";
+import { AccentButton, Hint, IconButton, ToolButton } from "./buttons";
+import { hintOf } from "./hintOf.testing";
+import { MOVING_ATTRIBUTE } from "@/canvas/canvasMoving";
 import { tabTo } from "@/components/ui/tabTo";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -142,6 +144,19 @@ it("keeps a button's hint shut on a focus the app hands back (New console after 
   expect(hint()).toBe("New console");
   await act(async () => button.blur());
   expect(hint()).toBeNull();
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+it("refuses to open over a moving canvas, and opens at the next hover once it rests", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () => root.render(<Hint label="Its folder"><span>fact</span></Hint>));
+  const fact = host.querySelector("span")!;
+  document.documentElement.setAttribute(MOVING_ATTRIBUTE, "");
+  expect(await hintOf(fact)).toBe("");
+  document.documentElement.removeAttribute(MOVING_ATTRIBUTE);
+  expect(await hintOf(fact)).toBe("Its folder");
   await act(async () => root.unmount());
   host.remove();
 });
