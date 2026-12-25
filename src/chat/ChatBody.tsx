@@ -58,6 +58,8 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
   const up = talks(shown.link);
   const starting = starts(shown.link);
   const pane = <ChatLinkPane link={shown.link} retry={actions.retry} close={actions.close} />;
+  // `data-node-chrome` below: on a canvas card that is not the active one, those controls still take the first press,
+  // as its header's do (canvas/liveControls.ts). The conversation stays the canvas's.
   // Before it can talk its field stands there all the same: what is sent meanwhile is in the conversation, and waits.
   const said = up || shown.rows.length > 0;
   return (
@@ -86,17 +88,17 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
               roomy={roomy}
             />
           ) : (
-            <div className="flex min-h-0 flex-1 flex-col">{pane}</div>
+            <div data-node-chrome="" className="flex min-h-0 flex-1 flex-col">{pane}</div>
           )}
           {/* Never taller than the card: the conversation gives way first, then what asks and waits scrolls. The field stays whole. */}
           <div className={cn("flex max-h-full min-h-0 shrink-0 flex-col", roomy ? "px-6 pb-4" : "px-2 pb-2")}>
-            <div data-chat-asks="" className={cn(COLUMN, "flex min-h-0 flex-col gap-2 overflow-y-auto not-empty:pb-2")}>
+            <div data-node-chrome="" data-chat-asks="" className={cn(COLUMN, "flex min-h-0 flex-col gap-2 overflow-y-auto not-empty:pb-2")}>
               {!up && said && pane}
               {shown.without && <WithoutLine without={shown.without} className="px-1" />}
               <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} blocked={shown.blocked} asks={shown.asks} write={write} actions={actions} />
               <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />
             </div>
-            <div className={cn(COLUMN, "shrink-0")}>
+            <div data-node-chrome="" className={cn(COLUMN, "shrink-0")}>
               <Composer
                 name={shown.name}
                 phase={shown.phase}
@@ -251,7 +253,7 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
       </div>
       {away && (
         // In a strip of its own under the list: it never lies over a line of the conversation.
-        <div data-chat-latest="" className="flex h-8 shrink-0 items-center justify-center">
+        <div data-node-chrome="" data-chat-latest="" className="flex h-8 shrink-0 items-center justify-center">
           <Button type="button" size="xs" variant="outline" className="bg-(--dp-sticky-ground) hover:bg-(--dp-sticky-ground)" onClick={toLatest}>
             <ArrowDown aria-hidden />
             {t.latest}

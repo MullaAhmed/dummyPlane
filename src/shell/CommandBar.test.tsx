@@ -473,3 +473,17 @@ describe("on a canvas with no agent", () => {
     expect(sendButton().disabled).toBe(true);
   });
 });
+
+it("says no coding agent was found when there is no program to start one, with the way to install one over nodes", async () => {
+  const before = agentsStore.getState();
+  await act(async () => {
+    canvasStore.setState({ nodeIds: ["n1"] });
+    nodesStore.setState({ nodes: {} });
+    agentsStore.setState({ loaded: false, agents: [] });
+  });
+  expect(field().placeholder).not.toBe("No coding agent found");
+  await act(async () => agentsStore.setState({ loaded: true, agents: [] }));
+  expect(field().placeholder).toBe("No coding agent found");
+  expect(host.querySelector("[data-install-agent]")?.textContent).toBe("Install one…");
+  await act(async () => agentsStore.setState(before));
+});

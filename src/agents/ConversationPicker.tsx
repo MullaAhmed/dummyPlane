@@ -37,6 +37,8 @@ export function ConversationPicker() {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Conversation[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  /** The messages are still searched: nothing found is not said yet. */
+  const [searching, setSearching] = useState(false);
   const open = at !== undefined;
   useUiRequest("openConversation", (request) => {
     setAt(request.at ?? null);
@@ -48,13 +50,24 @@ export function ConversationPicker() {
     if (!open) return;
     let gone = false;
     setFound(null);
+    // The engine takes two letters at least.
+    setSearching(query.trim().length > 1);
     const timer = setTimeout(() => {
       engine()
-        .then(({ conversations }) => conversations({ words: query, limit: 30 }))
+        .then(({ conversations }) => {
+          let said: Conversation[] | null = null;
+          return conversations({ words: query, limit: 30 }, (list) => {
+            said = list;
+            if (gone) return;
+            setFound(list);
+            setSearching(false);
+          }).then((titles) => said ?? titles);
+        })
         .then(
         (list) => !gone && setFound(list),
         (error: unknown) => {
           if (gone) return;
+          setSearching(false);
           setFound([]);
           toastError(t.readFailed, { error });
         },
@@ -109,6 +122,7 @@ export function ConversationPicker() {
         className="h-auto w-full flex-col items-start gap-0.5 px-2 py-1.5 text-left font-normal"
       >
         <span className="w-full truncate text-sm text-dp-text">{conversation.title}</span>
+        {conversation.line && <span className="w-full truncate text-xs text-dp-text-2">{conversation.line}</span>}
         {where.length > 0 && <span className="w-full truncate text-xs text-dp-text-2">{where.join(" · ")}</span>}
       </Button>
     );
@@ -126,8 +140,8 @@ export function ConversationPicker() {
         <DialogBody className="flex max-h-[60vh] flex-col gap-2">
           <Input autoFocus value={query} placeholder={linkFirst ? forLink.hint : t.search} aria-label={t.search} onChange={(event) => search(event.target.value)} />
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {found === null && <p className="px-2 py-1 text-sm text-dp-text-2">{t.reading}</p>}
-            {found !== null && found.length === 0 && <p className="px-2 py-1 text-sm text-dp-text-2">{t.none}</p>}
+            {(found === null || (searching && found.length === 0)) && <p className="px-2 py-1 text-sm text-dp-text-2">{t.reading}</p>}
+            {!searching && found !== null && found.length === 0 && <p className="px-2 py-1 text-sm text-dp-text-2">{t.none}</p>}
             {chats.length > 0 && (
               <section aria-label={t.chats}>
                 <h3 className="dp-label px-2 pt-1">{t.chats}</h3>

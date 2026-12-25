@@ -90,6 +90,35 @@ describe("the conversations to open", () => {
   });
 });
 
+describe("words said in a chat", () => {
+  const listed = (more?: (tag: string) => unknown) => {
+    engine.threads = [thread("t-title", { title: "Login page" }), thread("t-said", { title: "Slow start" })];
+    const call = connection.call.getMockImplementation()!;
+    connection.call.mockImplementation(async (tag, payload) => (tag === "orchestration.searchThreads" && more ? (more(tag) as never) : call(tag, payload)));
+    return () => connection.call.mockImplementation(call);
+  };
+  const ids = (list: { id: string; kind: string }[]) => list.filter(({ kind }) => kind === "chat").map(({ id }) => id);
+
+  it("find it too, after the title matches, with the line that has them", async () => {
+    const back = listed(() => ({ matches: [{ threadId: "t-said", snippet: "the login\n page is slow", source: "user" }] }));
+    const later = vi.fn();
+    expect(ids(await conversations({ words: "login" }, later))).toEqual(["t-title"]);
+    await vi.waitFor(() => expect(later).toHaveBeenCalledOnce());
+    expect(ids(later.mock.calls[0][0])).toEqual(["t-title", "t-said"]);
+    expect(later.mock.calls[0][0].find(({ id }: { id: string }) => id === "t-said").line).toBe("the login page is slow");
+    back();
+  });
+
+  it("leave the title matches as they are when the search fails", async () => {
+    const back = listed(() => Promise.reject(new Error("search failed")));
+    const later = vi.fn();
+    expect(ids(await conversations({ words: "login" }, later))).toEqual(["t-title"]);
+    await vi.waitFor(() => expect(later).toHaveBeenCalledOnce());
+    expect(ids(later.mock.calls[0][0])).toEqual(["t-title"]);
+    back();
+  });
+});
+
 describe("opening one", () => {
   it("shows the card a chat has, and places none", async () => {
     vi.mocked(cardOfThread).mockResolvedValueOnce({ nodeId: "n1", workspaceId: "w2" });

@@ -1001,3 +1001,14 @@ it("copies its dummyplane:// link from the board menu, which an agent reads with
   act(() => root.unmount());
   host.remove();
 });
+
+it("takes a press on its heads and its ways to add while it is not the active node, and leaves its cards to the canvas", async () => {
+  const view = await mountBoard("live-board", [{ id: "todo", title: "To do", cardIds: ["c1"] }]);
+  const live = (element: Element) => element.closest("[data-node-chrome]") !== null;
+  const controls = [...view.host.querySelectorAll("header button, [data-new-card], section > div:first-child button"), button("Add a column")];
+  expect(controls.length).toBeGreaterThanOrEqual(4);
+  for (const control of controls) expect(live(control)).toBe(true);
+  expect(live(view.cardButton("c1"))).toBe(false);
+  expect(live(view.host.querySelector("[data-card-id]")!)).toBe(false);
+  await view.unmount();
+});
