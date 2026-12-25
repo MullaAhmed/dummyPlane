@@ -17,6 +17,8 @@ export const NODE_HEADER_HEIGHT = 36;
 export function NodeHeader({ className, ...props }: ComponentProps<"header">) {
   return (
     <header
+      // A card's head, not the page's banner.
+      role="presentation"
       // Its buttons take a press whether or not the node is the active one (canvas/liveControls.ts).
       data-node-chrome=""
       {...props}
