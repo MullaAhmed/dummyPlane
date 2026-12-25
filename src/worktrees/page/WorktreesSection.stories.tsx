@@ -3,6 +3,7 @@ import { userEvent } from "storybook/test";
 import { exampleProjects, fails, withFixtures } from "@sb/fixtures";
 import { inPane } from "@sb/fixtures/settings";
 import { cleanupRulesStore, DEFAULT_RULES } from "../cleanup/rules";
+import type { AgentsFolder, ScratchFolder } from "../agentsFolder";
 import type { CleanupPlan, Offer, Offers, Reason, Space } from "../ipc";
 import { removalStore } from "./removal";
 import { CHATS_UNREAD } from "./view";
@@ -97,12 +98,24 @@ const PLANS: CleanupPlan[] = [
   plan("storybook", { lastUsed: NOW - 2 * 24 * H, noBuild: true, reasons: [{ kind: "notInMain", commits: 1 }] }),
   plan("bisect", { holds: [{ kind: "noTime" }] }),
 ];
+const IN = "D:\\Projects\\example-project\\.dummyplane\\worktrees";
+const FOLDER: AgentsFolder = { folder: IN, project: null, everywhere: null, default: IN, shared: IN };
+const scratch = (name: string, mb: number, hours: number, more: Partial<ScratchFolder> = {}): ScratchFolder => ({ name, path: `${IN}\\.scratch\\${name}`, bytes: mb * 1024 ** 2, atLeast: false, changed: Date.now() - hours * H * 1000, heldBy: [], fresh: false, ...more });
+const SCRATCH = [
+  scratch("quill", 48, 0.02, { heldBy: ["Quill"] }),
+  scratch("measure-start", 12, 0.05, { fresh: true }),
+  scratch("wheel-pictures", 640, 26),
+  scratch("storybook-build", 2355, 75, { atLeast: true }),
+  scratch("login-fix", 0.4, 210),
+];
 const ipc = (offers: unknown = OFFERS, space: Space = SPACE) => ({
   worktrees_space: space as object,
   worktrees_plans: PLANS as object,
   worktrees_sweep: { ran: "cleaned", why: null, firstLook: false, plans: PLANS, gone: [], freed: 0, stopped: [] },
   worktrees_bring_back: `${ROOT}/tab-menu`,
   worktrees_offers: offers as object,
+  worktrees_folder: FOLDER,
+  worktrees_scratch: SCRATCH,
   worktrees_project_file: { setup: ["pnpm install --frozen-lockfile", "cargo fetch"], baseBranch: "main" },
   worktrees_setup_commands: [
     { command: "pnpm install --frozen-lockfile", approved: true },
@@ -193,6 +206,19 @@ export const ChatsUnread: Story = {
 export const None: Story = { parameters: withOffers({ ...OFFERS, worktrees: [] }) };
 export const Failed: Story = { parameters: withOffers(fails("io", "git is not on this PC")) };
 export const NewOnes: Story = { play: press('[data-section-tab="fresh"]') };
+const withFolder = (more: object) => withFixtures({ projects: exampleProjects(), ipc: { ...ipc(), ...more } });
+/** A folder chosen for this project. */
+export const FolderChosen: Story = {
+  parameters: withFolder({ worktrees_folder: { ...FOLDER, folder: "E:\\agents\\example-project-0a1b2c", project: "E:\\agents" } }),
+  play: press('[data-section-tab="fresh"]'),
+};
+/** One that cannot be used, with why: the one in use stays. */
+export const FolderRefused: Story = {
+  parameters: withFolder({ "plugin:dialog|open": "D:\\", worktrees_folder_set: fails("io", "A whole drive cannot be the agents' folder. Choose a folder on it") }),
+  play: press('[data-section-tab="fresh"]', "[data-agents-folder] [data-choose-folder]"),
+};
+/** The question before temporary files are deleted. */
+export const ScratchAsked: Story = { play: press('[aria-label="Remove wheel-pictures"]') };
 /** The drive under 20 GB: the warning with its one button. */
 export const LowDrive: Story = { parameters: withOffers(undefined, undefined, { ...SPACE, free: 14.2 * GB }) };
 /** The cleanup switched off: nothing goes by itself, Clean up now still works. */
