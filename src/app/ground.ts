@@ -192,8 +192,8 @@ export function useTerminalGround(): TerminalGround {
 }
 
 /** The app's text in the colour chosen for this palette, fitted to the panes as they are now; null for the theme's own. */
-function inkFor(palette: ThemeChoice, { frost, opacity }: GroundSettings, plain: boolean, chosen = textColorStore.getState().app[palette]): AppInk | null {
-  return chosen ? appInk(palette, chosen, paletteLook(palette, frost, opacity, plain)) : null;
+function inkFor(palette: ThemeChoice, { frost, opacity, dim }: GroundSettings, plain: boolean, chosen = textColorStore.getState().app[palette]): AppInk | null {
+  return chosen ? appInk(palette, chosen, paletteLook(palette, frost, opacity, plain, dim)) : null;
 }
 
 /** The same, for Settings, which says when the colour chosen was moved to be read. */
@@ -216,7 +216,7 @@ function mirror() {
   const { id, dim, blur, frost, opacity, terminalOpacity } = settings;
   const palette = paletteOf(document.documentElement);
   const plain = id === PLAIN_GROUND;
-  const look = { ...mirroredLook(paletteLook(palette, frost, opacity, plain)), ...inkFor(palette, settings, plain)?.vars };
+  const look = { ...mirroredLook(paletteLook(palette, frost, opacity, plain, dim)), ...inkFor(palette, settings, plain)?.vars };
   try {
     localStorage.setItem("dp.ground", JSON.stringify({ v: GROUND_VERSION, palette, id, dim, blur, frost, opacity, terminalOpacity, look }));
   } catch {
@@ -231,7 +231,7 @@ function mirror() {
  */
 function applyGlass(root: HTMLElement, settings: GroundSettings, plain: boolean) {
   const palette = paletteOf(root);
-  const { vars } = paletteLook(palette, settings.frost, settings.opacity, plain);
+  const { vars } = paletteLook(palette, settings.frost, settings.opacity, plain, settings.dim);
   for (const name of GLASS_VARS) root.style.setProperty(name, vars[name]);
   const ink = inkFor(palette, settings, plain);
   for (const name of TEXT_VARS) {

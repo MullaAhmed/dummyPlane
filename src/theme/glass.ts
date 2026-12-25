@@ -567,12 +567,12 @@ export function glassLook(frostRaw: number, opacityRaw: number, dim: number, sch
 }
 
 /**
- * A palette's glass for its background: over a picture, held over the worst one the palette's Dim floor lets through;
- * on a plain background, over the canvas alone, where nothing is lifted.
+ * A palette's glass for its background: over a picture, held over the worst one the Dim the user set lets through (the
+ * picture is never drawn lighter than that: `dimFor`), so a darker picture lifts the quiet inks less and keeps them
+ * apart; without a Dim, the palette's floor. On a plain background, over the canvas alone, where nothing is lifted.
  */
-export function paletteLook(palette: ThemeChoice, frost: number, opacity: number, plain: boolean): GlassLook {
-  const scheme = GLASS_SCHEMES[palette];
-  return glassLook(frost, opacity, plain ? 1 : scheme.dimMin, scheme);
+export function paletteLook(palette: ThemeChoice, frost: number, opacity: number, plain: boolean, dim: number = GLASS_SCHEMES[palette].dimMin): GlassLook {
+  return glassLook(frost, opacity, plain ? 1 : Math.min(1, dimFor(palette, dim)), GLASS_SCHEMES[palette]);
 }
 
 /** The Dim a picture is drawn at in a palette: the setting, never under the palette's floor. */
