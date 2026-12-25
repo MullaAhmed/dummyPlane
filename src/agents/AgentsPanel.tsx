@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type Ref } from "react";
+import { useComposedRefs } from "radix-ui/internal";
 import { ChevronDown, Ellipsis, Folder, Network, Pause, Play, Plus, Search, Shapes, SquareTerminal, X } from "lucide-react";
 import { useStore } from "zustand";
 import { useCanvas } from "@/canvas/canvasStore";
@@ -14,6 +15,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMessages } from "@/i18n";
 import { formatDuration } from "@/lib/format";
 import { returnFocus, useOpener } from "@/lib/focusReturn";
+import { PANEL_MOTION, unpointed } from "@/lib/panelMotion";
 import { useNow } from "@/lib/useNow";
 import { cn } from "@/lib/utils";
 import { FleetStatusPill } from "@/nodes/fleet/FleetStatusPill";
@@ -158,17 +160,21 @@ function useElsewhere(filter: PanelFilter, query: string): Elsewhere {
  * the project's other canvases; its second tab lists the other projects with an active agent, under the same filters
  * (sessionsView.ts).
  */
-export function AgentsPanel() {
+export function AgentsPanel({ ref }: { ref?: Ref<HTMLElement> }) {
   const t = useMessages(agentsMessages).panel;
   // On screen, it holds the lane: the work area, the work windows and the camera keep clear of it.
   useLaneOccupant("agents");
   const filter = useAgentsPanel((s) => s.filter);
   const view = useAgentsPanel((s) => s.view);
+  // Closed, it is still drawn while its exit runs (ProjectView's `Presence`).
+  const open = useAgentsPanel((s) => s.open);
+  const [openedAtOnce] = useState(unpointed);
   // The room the Resume offer takes, a line more when it names the finished sub-agents it leaves stopped.
   const offerRoom = useStore(resumeOfferStore, resumeOfferRoom);
   // Its Close gives the keyboard back to what opened it (the title bar's count, or what had it before the palette), else to that button.
   const opener = useOpener();
   const panel = useRef<HTMLElement>(null);
+  const panelRefs = useComposedRefs(panel, ref);
   const closePanel = () => {
     returnFocus(opener, panel.current) || returnFocus(document.querySelector<HTMLElement>("[data-agents-toggle]"), panel.current);
     setAgentsPanel(false);
@@ -191,10 +197,13 @@ export function AgentsPanel() {
 
   return (
     <aside
-      ref={panel}
+      ref={panelRefs}
       data-agents-panel=""
+      data-state={open ? "open" : "closed"}
+      data-instant={(open ? openedAtOnce : unpointed()) ? "" : undefined}
+      inert={!open}
       aria-label={t.title}
-      className="dp-glass-strong absolute z-30 flex w-84 flex-col overflow-hidden rounded-xl p-2"
+      className={cn("dp-glass-strong absolute z-30 flex w-84 origin-top-right flex-col overflow-hidden rounded-xl p-2", PANEL_MOTION)}
       // A dropdown: as tall as its content, down to the lane's foot at most, or one gap above the Resume offer.
       style={{ right: LANE_RIGHT, top: LANE_TOP, maxHeight: `calc(100% - ${LANE_TOP + (offerRoom === null ? LANE_BOTTOM : offerRoom + FLOAT_INSET)}px)` }}
     >

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, type RefCallback } from "react";
+import { Presence } from "radix-ui/internal";
 import { Canvas } from "@/canvas/Canvas";
 import { ErrorBoundary, QuietBoundary } from "@/components/ErrorBoundary";
 import { AgentsPanel } from "@/agents/AgentsPanel";
@@ -148,11 +149,12 @@ export function ProjectView() {
             </ErrorBoundary>
           )}
           <ActivityRail />
-          {panelOpen && (
-            <ErrorBoundary scope="agents panel" fallback={panelCrash}>
+          {/* Closed, it stays drawn while its exit runs (lib/panelMotion.ts); asked for again, a failed one tries again. */}
+          <ErrorBoundary scope="agents panel" resetKey={panelOpen} fallback={(error, retry) => panelOpen && panelCrash(error, retry)}>
+            <Presence.Root present={panelOpen}>
               <AgentsPanel />
-            </ErrorBoundary>
-          )}
+            </Presence.Root>
+          </ErrorBoundary>
           <div data-waiting-place="" className="contents">
             <WaitingNotice away={chat.open} />
           </div>

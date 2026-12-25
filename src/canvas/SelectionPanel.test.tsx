@@ -881,7 +881,7 @@ it("shows nothing beside a terminal selected alone, and opens the panel beside i
   const panel = host.firstElementChild as HTMLElement;
   expect([panel.style.left, panel.style.top]).toEqual(["512px", "130px"]);
   expect(panel.className).toContain("animate-in");
-  expect(panel.className).toContain("slide-in-from-left-1");
+  expect(panel.className).toContain("zoom-in-95");
   // Pressed again, it folds.
   await act(async () => pointerClick(edit));
   expect(edit.getAttribute("aria-expanded")).toBe("false");
