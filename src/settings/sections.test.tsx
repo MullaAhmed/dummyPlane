@@ -71,6 +71,19 @@ async function show(section: SettingsSectionId) {
 /** The names a section's rows and buttons show. */
 const names = (content: HTMLElement) => [...content.querySelectorAll("label span:first-child, button")].map((el) => el.textContent?.trim()).filter(Boolean);
 
+it("offers the check of Codex terminals' deletes on Windows, where there is one, and nowhere else", async () => {
+  const agent = vi.spyOn(navigator, "userAgent", "get");
+  for (const [system, rows] of [["Mozilla/5.0 (Windows NT 10.0; Win64; x64)", 1], ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0], ["Mozilla/5.0 (X11; Linux x86_64)", 0]] as const) {
+    agent.mockReturnValue(system);
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await act(async () => root.render(<SettingsHost />));
+    const content = await show("agents");
+    expect(content.querySelectorAll('[data-setting="codex-guard"]').length, system).toBe(rows);
+  }
+  agent.mockRestore();
+});
+
 it("holds every setting the gear menu offered, each in its section", async () => {
   const expected: Record<string, string[]> = {
     // General holds what four sections held: the alerts, the canvas's layout, the updates and help.

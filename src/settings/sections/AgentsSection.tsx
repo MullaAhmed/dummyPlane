@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMessages } from "@/i18n";
 import { AGENT_IDS } from "@/ipc/pty";
+import { isWindows } from "@/lib/platform";
 import { openMemory } from "@/memory/memoryStore";
 import { memoryMessages } from "@/memory/messages";
 import { shellMessages } from "@/shell/messages";
@@ -123,7 +124,10 @@ export function AgentsSection() {
           checked={subagentTerminals}
           onCheckedChange={(on) => void setSubagentTerminalsSetting(on)}
         />
-        <ToggleRow data-setting="codex-guard" label={t.codexGuard} hint={s.hints.codexGuard} checked={codexGuard} onCheckedChange={(on) => void setCodexGuardSetting(on)} />
+        {/* Rust adds the check on Windows alone (`codex_guard_hooks`): elsewhere the switch would do nothing. */}
+        {isWindows() && (
+          <ToggleRow data-setting="codex-guard" label={t.codexGuard} hint={s.hints.codexGuard} checked={codexGuard} onCheckedChange={(on) => void setCodexGuardSetting(on)} />
+        )}
         <SettingRow
           data-setting="max-spawned"
           label={t.maxSpawned}
