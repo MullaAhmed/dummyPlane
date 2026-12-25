@@ -29,3 +29,5 @@ export const CodexUnchecked: Story = { parameters: saying("codexUnchecked") };
 export const CodexOff: Story = { parameters: saying("codexOff") };
 /** A Codex the user typed in a shell. */
 export const CodexByHand: Story = { parameters: saying("codexByHand") };
+/** dummyPlane's local server did not start: the terminal runs without its check. */
+export const CodexNotGiven: Story = { parameters: saying("codexNotGiven") };

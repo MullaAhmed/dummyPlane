@@ -75,6 +75,10 @@ export const nodesMessages = defineMessages(
         title: "Deletes are not checked in this terminal",
         what: "This Codex was started by hand, so dummyPlane does not check its commands: a delete here runs unchecked. One opened from the canvas is checked, unless that is off in Settings › Agents.",
       },
+      codexNotGiven: {
+        title: "Deletes are not checked in this terminal",
+        what: "dummyPlane's own local server did not start, so it could not add its delete check: a delete here runs unchecked. Restart dummyPlane, then this terminal.",
+      },
     },
     boot: {
       title: (cli: string) => `Starting ${cli}`,

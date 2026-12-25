@@ -39,6 +39,8 @@ pub enum Why {
     CodexOff,
     /// A Codex the user started by hand in a shell: dummyPlane gave it no check.
     CodexByHand,
+    /// A Codex terminal dummyPlane could not give its check: the local server did not start.
+    CodexNotGiven,
 }
 
 #[derive(Debug)]

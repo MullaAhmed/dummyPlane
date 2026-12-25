@@ -13,7 +13,7 @@
 //!   work: an untrusted hook does not run, which would look protected.
 //! - The folder an agent may delete in is the one it started in, recorded at its launch (`launched`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -55,6 +55,8 @@ pub enum Notice {
     Off,
     /// The user typed `codex` in a shell: dummyPlane added nothing to its command line.
     ByHand,
+    /// It started without the hook, which dummyPlane could not give it: its local server did not start.
+    NotGiven,
 }
 
 #[derive(Default)]
@@ -64,10 +66,17 @@ struct State {
     /// The folder each Codex terminal started in.
     folders: HashMap<String, String>,
     /// What each Codex binary (by path and time of change) said: its version, and whether our hook is trusted there.
-    versions: HashMap<(PathBuf, Option<SystemTime>), Checked>,
-    /// What each card says now.
+    versions: HashMap<Binary, Checked>,
+    /// What was said of each terminal at its start, or once its Codex was checked.
     notices: HashMap<String, Notice>,
+    /// The Codex each terminal was started with, as `versions` names it.
+    started_with: HashMap<String, Binary>,
+    /// The terminals where a Codex typed by hand runs now: said first, whatever `notices` holds.
+    by_hand: HashSet<String>,
 }
+
+/// A program on disk: its path and its time of change.
+type Binary = (PathBuf, Option<SystemTime>);
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(Default::default);
 
@@ -111,6 +120,73 @@ pub fn ended(node: &str) {
     state.tokens.remove(node);
     state.folders.remove(node);
     state.notices.remove(node);
+    state.started_with.remove(node);
+    state.by_hand.remove(node);
+}
+
+/// A Codex terminal started with the Codex at `bin`: whether it is not known to trust the hook, as its card then says.
+pub fn started_with(node: &str, bin: Option<&Path>) {
+    let known = bin.and_then(checked).is_some();
+    let mut state = state();
+    if let Some(bin) = bin {
+        state.started_with.insert(node.to_string(), binary_key(bin));
+    }
+    if known {
+        state.notices.remove(node);
+    } else {
+        state.notices.insert(node.to_string(), Notice::Unchecked);
+    }
+}
+
+/// The Codex at `bin` was seen to trust the hook: the terminals started with it, and no other, are not unchecked any
+/// more. They are given back, for their cards.
+pub fn passed(bin: &Path) -> Vec<String> {
+    let key = binary_key(bin);
+    let mut state = state();
+    let nodes: Vec<String> = state
+        .started_with
+        .iter()
+        .filter(|(node, with)| {
+            **with == key && state.notices.get(*node) == Some(&Notice::Unchecked)
+        })
+        .map(|(node, _)| node.clone())
+        .collect();
+    for node in &nodes {
+        state.notices.remove(node);
+    }
+    nodes
+}
+
+/// The terminals whose Codex was given the hook: one typed there later has none.
+pub fn hooked() -> Vec<String> {
+    state().folders.keys().cloned().collect()
+}
+
+/// Whether a Codex's command line carries the hook of `node`, as dummyPlane typed it.
+pub fn carries_hook(node: &str, command_line: &str) -> bool {
+    state()
+        .tokens
+        .get(node)
+        .is_some_and(|token| command_line.contains(&format!("{ROUTE}{node}/{token}")))
+}
+
+/// A Codex typed by hand runs in `node`'s terminal, or none does any more. True when that is news.
+pub fn set_by_hand(node: &str, by_hand: bool) -> bool {
+    let mut state = state();
+    if by_hand {
+        state.by_hand.insert(node.to_string())
+    } else {
+        state.by_hand.remove(node)
+    }
+}
+
+/// What the card of `node` says now.
+pub fn notice_of(node: &str) -> Option<Notice> {
+    let state = state();
+    if state.by_hand.contains(node) {
+        return Some(Notice::ByHand);
+    }
+    state.notices.get(node).copied()
 }
 
 pub fn set_notice(node: &str, notice: Option<Notice>) {
@@ -123,10 +199,18 @@ pub fn set_notice(node: &str, notice: Option<Notice>) {
 
 /// What the cards say now: for a page that reloads.
 pub fn notices() -> Vec<(String, Notice)> {
-    state()
-        .notices
-        .iter()
-        .map(|(node, notice)| (node.clone(), *notice))
+    let nodes: HashSet<String> = {
+        let state = state();
+        state
+            .notices
+            .keys()
+            .chain(&state.by_hand)
+            .cloned()
+            .collect()
+    };
+    nodes
+        .into_iter()
+        .filter_map(|node| notice_of(&node).map(|notice| (node, notice)))
         .collect()
 }
 
@@ -233,7 +317,7 @@ pub fn still_the_same(bin: &Path, scratch: &Path) -> bool {
     same
 }
 
-fn binary_key(bin: &Path) -> (PathBuf, Option<SystemTime>) {
+fn binary_key(bin: &Path) -> Binary {
     let changed = std::fs::metadata(bin).and_then(|meta| meta.modified()).ok();
     (bin.to_path_buf(), changed)
 }
@@ -433,6 +517,49 @@ mod tests {
         assert!(!args[1].contains('"'), "{}", args[1]);
         assert_eq!(&args[2..], ["-c", "features.hooks=true"]);
         assert_eq!(launch_args("a'b"), None);
+    }
+
+    #[test]
+    fn a_codex_that_passes_clears_the_terminals_started_with_it_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let (good, bad) = (dir.path().join("good.exe"), dir.path().join("bad.exe"));
+        std::fs::write(&good, "g").unwrap();
+        std::fs::write(&bad, "b").unwrap();
+        for (node, bin) in [("cn-1", &good), ("cn-2", &bad), ("cn-3", &good)] {
+            started_with(node, Some(bin));
+            assert_eq!(notice_of(node), Some(Notice::Unchecked));
+        }
+        started_with("cn-4", None);
+        let mut cleared = passed(&good);
+        cleared.sort();
+        assert_eq!(cleared, ["cn-1", "cn-3"]);
+        assert_eq!(notice_of("cn-1"), None);
+        assert_eq!(notice_of("cn-2"), Some(Notice::Unchecked));
+        assert_eq!(notice_of("cn-4"), Some(Notice::Unchecked));
+        for node in ["cn-1", "cn-2", "cn-3", "cn-4"] {
+            ended(node);
+            assert_eq!(notice_of(node), None);
+        }
+    }
+
+    #[test]
+    fn a_codex_typed_by_hand_is_said_first_and_what_was_said_before_comes_back() {
+        set_notice("ch-1", Some(Notice::Unchecked));
+        assert!(set_by_hand("ch-1", true));
+        assert!(!set_by_hand("ch-1", true));
+        assert_eq!(notice_of("ch-1"), Some(Notice::ByHand));
+        assert!(notices().contains(&("ch-1".into(), Notice::ByHand)));
+        assert!(set_by_hand("ch-1", false));
+        assert_eq!(notice_of("ch-1"), Some(Notice::Unchecked));
+        ended("ch-1");
+        // The hook's line is told by the node's own token.
+        let token = token_for("ch-2");
+        let line = hook_command(4242, "ch-2", &token);
+        assert!(carries_hook("ch-2", &format!("codex.exe -c hooks={line}")));
+        assert!(!carries_hook("ch-2", "codex.exe"));
+        assert!(!carries_hook("ch-3", &format!("codex.exe -c hooks={line}")));
+        ended("ch-2");
+        assert!(!carries_hook("ch-2", &format!("codex.exe -c hooks={line}")));
     }
 
     #[test]

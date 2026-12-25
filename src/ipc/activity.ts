@@ -57,9 +57,9 @@ export function onAgentWithout(handler: (event: WithoutEvent) => void): Promise<
 
 /**
  * Mirrors Rust's `Why`: the person's hooks off, nothing heard from a Claude terminal, the app's add-on not loaded; a
- * Codex terminal whose Codex is not yet seen to take the delete check, started with the check off, or started by hand in a shell.
+ * Codex terminal whose Codex is not yet seen to take the delete check, started with the check off, started by hand in a shell, or that could not be given it.
  */
-export type GuardFault = "hooksOff" | "unheard" | "noAddon" | "codexUnchecked" | "codexOff" | "codexByHand";
+export type GuardFault = "hooksOff" | "unheard" | "noAddon" | "codexUnchecked" | "codexOff" | "codexByHand" | "codexNotGiven";
 
 /** Mirrors Rust's `UnheardEvent`: what is wrong with a Claude terminal's guard, or nothing any more (`why` null). */
 export interface UnheardEvent {
