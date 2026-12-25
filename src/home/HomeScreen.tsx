@@ -31,6 +31,12 @@ import { ProjectCard } from "./ProjectCard";
 import { SetUpCard, useSetUp } from "./SetUpCard";
 import { useHomeView } from "./useHome";
 
+/**
+ * Words that stand on the ground itself take a glass plate where the ground is a picture: a patch of it can be near their
+ * ink. The room is there with or without one, so the page does not move between grounds.
+ */
+const ON_PICTURE = "-mx-3 w-fit rounded-lg px-3 [[data-ground=image]_&]:bg-dp-surface";
+
 /** The week's limit, said at the foot only once it is high: an unknown or a low one says nothing. */
 function WeekLine() {
   const t = useMessages(homeMessages).week;
@@ -39,7 +45,7 @@ function WeekLine() {
   const week = limit ? currentLimit(limit, now) : null;
   if (!week || limitTone(week.usedPercent) === "ok") return null;
   return (
-    <p data-home-week className="text-xs text-dp-text-2">
+    <p data-home-week className={cn(ON_PICTURE, "mx-0 py-1 text-xs text-dp-text-2")}>
       <Figures text={[t.used(Math.round(week.usedPercent)), week.resetsAt !== null && t.resets(formatClock(week.resetsAt, now))].filter(Boolean).join(" · ")} />
     </p>
   );
@@ -97,12 +103,12 @@ export function HomeScreen() {
       <div className={cn("min-h-0 flex-1 overflow-auto", settingsOpen && "invisible")} inert={settingsOpen}>
         <div className="relative mx-auto max-w-6xl px-8 pb-12 pt-8">
           <header className="mb-4 flex items-center justify-between gap-4">
-            <h1 id={heading} data-home-title className="min-w-0 text-2xl font-medium text-dp-text">
+            <h1 id={heading} data-home-title className={cn(ON_PICTURE, "min-w-0 py-0.5 text-2xl font-medium text-dp-text")}>
               {needs.length > 0 ? <Figures text={t.needs.title(needs.length)} /> : t.title}
             </h1>
             {/* With no project it is the first step of "Getting started", the page's filled button; else a quiet one here. */}
             {!none && (
-              <Button type="button" variant="secondary" size="sm" data-add-project onClick={() => void addProject()}>
+              <Button type="button" variant="secondary" size="sm" data-add-project onClick={() => void addProject()} className="[[data-ground=image]_&]:bg-dp-surface">
                 <FolderPlus /> {t.add}
               </Button>
             )}
@@ -110,7 +116,7 @@ export function HomeScreen() {
           {needs.length > 0 && (
             <>
               <NeedsYou agents={needs} several={projects.length > 1} labelledBy={heading} />
-              <h2 className="mt-8 mb-3 text-base font-medium text-dp-text">{t.title}</h2>
+              <h2 className={cn(ON_PICTURE, "mt-8 mb-3 py-0.5 text-base font-medium text-dp-text")}>{t.title}</h2>
             </>
           )}
           <GettingStarted hasProject={!none} />
@@ -140,7 +146,7 @@ export function HomeScreen() {
             variant="ghost"
             size="sm"
             onClick={() => void showTroubleshooting()}
-            className="-ml-2 flex gap-2 px-2 text-xs font-normal text-dp-text-2 hover:text-dp-text [&_svg]:text-dp-text-3"
+            className={cn(ON_PICTURE, "flex gap-2 text-xs font-normal text-dp-text-2 hover:text-dp-text [&_svg]:text-dp-text-3")}
           >
             <LifeBuoy /> {t.troubleshoot}
           </Button>
