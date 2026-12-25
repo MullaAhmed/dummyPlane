@@ -441,6 +441,30 @@ fn a_deleted_skill_comes_back_whole_and_never_over_another() {
 }
 
 #[test]
+fn a_deleted_skill_is_never_git_s_to_commit() {
+    let project = TempDir::new().unwrap();
+    let p = project.path();
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(p)
+            .output()
+            .unwrap()
+    };
+    assert!(git(&["init", "-q"]).status.success());
+    skill_in(p, ".dummyplane/skills", "ship", "body");
+    let version = read(p, Source::Dummyplane, "ship").unwrap().version;
+    let DeleteOutcome::Deleted { kept } = delete(p, "ship", &version).unwrap() else {
+        panic!("not deleted");
+    };
+    let file = format!(".dummyplane/deleted-skills/{kept}/ship/SKILL.md");
+    assert!(p.join(&file).is_file());
+    assert!(git(&["check-ignore", "-q", &file]).status.success());
+    let untracked = git(&["status", "--porcelain", "--untracked-files=all"]);
+    assert!(!String::from_utf8_lossy(&untracked.stdout).contains("deleted-skills"));
+}
+
+#[test]
 fn what_was_kept_aside_goes_at_the_next_start_and_nothing_else() {
     let project = TempDir::new().unwrap();
     let p = project.path();
