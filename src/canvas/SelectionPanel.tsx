@@ -75,6 +75,7 @@ export function SelectionPanel() {
   return (
     <div
       ref={panelRef}
+      data-selection-panel=""
       className={cn(
         "dp-glass-strong absolute",
         // A terminal's panel (PANEL_WIDTH) keeps its title and tabs in place and scrolls the page under them;
