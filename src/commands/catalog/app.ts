@@ -6,10 +6,13 @@ import { addProject } from "@/home/addProject";
 import { closeWindow, minimizeWindow, toggleMaximizeWindow, windowStore } from "@/shell/windowState";
 import { showTroubleshooting } from "@/shell/troubleshoot";
 import { askFresh } from "@/worktrees/fresh/freshStore";
-import { enterSettings, openSettings, openSettingsAt, settingsOpen } from "@/settings/settingsStore";
+import { showShortcutsWindow } from "../shortcutsWindow";
+import { leaveSettings, openSettings, openSettingsAt, settingsShows } from "@/settings/settingsStore";
 import { projectsStore } from "@/store/projects";
 import type { Command, CommandContext } from "../command";
 import { command, sectionNamed } from "./define";
+import { messages } from "@/i18n";
+import { commandsMessages } from "../messages";
 import { catalog } from "./messages";
 import { inProject } from "./navigation";
 
@@ -33,12 +36,13 @@ export const APP: readonly Command[] = [
   }),
   command("window.close", { section: windowSection, available: always, run: () => closeWindow() }),
   // Settings opens as the project's Settings tab (ProjectView draws it), or as its floating page on Home (App draws it):
-  // offered in a project and on Home. On screen already, Ctrl+, hands it the keyboard.
+  // offered in a project and on Home. On screen already, Ctrl+, goes back to what was there before. Never Escape: fields own it.
   command("app.settings", {
+    label: () => (settingsShows() ? messages(commandsMessages).closeSettings : catalog().commands["app.settings"].label),
     section: help,
     shortcut: "Ctrl+,",
     available: settingsAvailable,
-    run: () => (settingsOpen() ? void enterSettings() : openSettings()),
+    run: () => (settingsShows() ? leaveSettings() : openSettings()),
   }),
   // One command for each section of Settings, so the search bar finds a page by its name or what it holds.
   ...(
@@ -61,6 +65,7 @@ export const APP: readonly Command[] = [
   // Opens the choice itself, in its dialog, not Settings: a command opened it, so it shows at once. In Help with the other
   // settings, not in Agents, where "fleet" would rank it between Fleet and Fleet: <type>, the commands that make one.
   command("app.settings.fleetAgent", { section: help, available: inProject, run: () => void chooseFleetAgent({ instant: true }) }),
+  command("app.shortcuts", { section: help, available: always, run: () => showShortcutsWindow({ instant: true }) }),
   command("app.about", { section: help, available: always, run: () => showAbout() }),
   command("app.updates", { section: help, available: always, run: () => checkForUpdate({ manual: true }) }),
   command("app.logs", { section: help, available: always, run: () => openLogDir() }),

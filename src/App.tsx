@@ -32,6 +32,8 @@ import { ProjectView } from "@/shell/ProjectView";
 import { StatusScreen } from "@/shell/StatusScreen";
 import { TroubleshootingDialog } from "@/shell/TroubleshootingDialog";
 import { UpdateDialog } from "@/shell/UpdateDialog";
+import { ShortcutsDialog } from "@/commands/ShortcutsDialog";
+import { closeShortcutsWindow, useShortcutsWindow } from "@/commands/shortcutsWindow";
 import { AccountsDialog } from "@/accounts/AccountsDialog";
 import { useMessages } from "@/i18n";
 import { projectsStore, useProjects } from "@/store/projects";
@@ -61,6 +63,7 @@ const useAccountsOpen = () => useAccounts((s) => s.open);
 const useQuitting = () => useStudio((s) => s.quitting);
 const useUpdateDialogOpen = () => useUpdates((s) => s.dialogOpen);
 const useTroubleshootingOpen = () => useTroubleshoot((s) => s.open);
+const useShortcutsOpen = () => useShortcutsWindow((s) => s.open);
 const useFreshAsked = () => useStore(freshStore, (s) => s.shown);
 const useFleetAgentAsked = () => useFleetAgent((s) => s.asking);
 
@@ -157,6 +160,9 @@ export default function App() {
       </QuietBoundary>
       <QuietBoundary scope="troubleshooting dialog" useResetKey={useTroubleshootingOpen} onError={closeTroubleshooting}>
         <TroubleshootingDialog />
+      </QuietBoundary>
+      <QuietBoundary scope="shortcuts window" useResetKey={useShortcutsOpen} onError={closeShortcutsWindow}>
+        <ShortcutsDialog />
       </QuietBoundary>
       <QuietBoundary scope="confirmation dialog" useResetKey={usePendingConfirm}>
         <ConfirmDialog />

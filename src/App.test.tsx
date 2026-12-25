@@ -12,6 +12,7 @@ vi.mock("@/shell/ProjectView", () => ({ ProjectView: () => null }));
 vi.mock("@/home/HomeScreen", () => ({ HomeScreen: () => null }));
 vi.mock("@/settings/SettingsPage", () => ({ SettingsHost: () => <div data-settings-host /> }));
 vi.mock("@/commands/Palette", () => ({ Palette: () => null }));
+vi.mock("@/commands/ShortcutsDialog", () => ({ ShortcutsDialog: () => null }));
 vi.mock("@/accounts/AccountsDialog", () => ({ AccountsDialog: () => null }));
 vi.mock("@/agents/ArrangeLayoutMenu", () => ({ ArrangeLayoutMenu: () => null }));
 vi.mock("@/agents/GroupAgentMenu", () => ({ GroupAgentMenu: () => null }));

@@ -33,6 +33,24 @@ export const settingsTabOnScreen = (): boolean => tabOnScreen(workspacesStore.ge
 /** Whether the project's Settings tab is the workspace on screen (the gear's "you are here"). */
 export const useSettingsTabOnScreen = (): boolean => useWorkspaces(tabOnScreen);
 
+/** Whether Settings is what shows: the floating page, or the project's tab with its project on screen. */
+export const settingsShows = (): boolean => settingsPageStore.getState().open || (projectsStore.getState().view === "project" && settingsTabOnScreen());
+
+/** The tab left for another, the last one that was not Settings: where `leaveSettings` goes back. */
+let cameFrom: string | null = null;
+workspacesStore.subscribe((s, before) => {
+  if (s.activeId !== before.activeId && !tabOnScreen(before)) cameFrom = before.activeId;
+});
+
+/** Back from Settings: the floating page closes; the project's tab gives way to the tab shown before it, else a canvas. */
+export function leaveSettings() {
+  stopWaitingForSettings();
+  if (settingsPageStore.getState().open) return closeSettings();
+  const { workspaces, lastCanvasId, select } = workspacesStore.getState();
+  const back = [cameFrom, lastCanvasId].find((id) => workspaces.some((w) => w.id === id && !isSettings(w))) ?? workspaces.find((w) => !isSettings(w))?.id;
+  if (back) select(back);
+}
+
 /** How long a request waits for the page, or what it names inside it, to be drawn: a tab created, a section loaded. */
 const WAIT_MS = 5000;
 

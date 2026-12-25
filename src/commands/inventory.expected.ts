@@ -68,6 +68,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "app.settings.themes",
     "app.settings.webAccess",
     "app.settings.worktrees",
+    "app.shortcuts",
     "app.troubleshoot",
     "app.updates",
   ],
