@@ -66,6 +66,7 @@ import { installShellAgents } from "@/nodes/terminal/shellAgent";
 import { installClaudeConversations } from "@/nodes/terminal/claudeSessions";
 import { installInStep } from "@/lib/inStep";
 import { installWindowSeen } from "@/lib/windowSeen";
+import { fetchScreensAhead } from "@/lib/lazyAhead";
 import { projectsStore, setForgetWorkspaces } from "@/store/projects";
 import { isCanvas, workspacesStore } from "@/store/workspaces";
 import { loadScene } from "@/canvas/sceneCache";
@@ -228,6 +229,8 @@ export function boot(): Promise<void> {
     startUpdateChecks();
     // Once the app is up and at rest: this PC gets the engine in the background, so that the first chat finds it there.
     installEnginePrefetch();
+    // Code, Memory and the Settings sections: their code is fetched at rest, so that their first opening does not wait.
+    fetchScreensAhead();
   })();
   return booting;
 }

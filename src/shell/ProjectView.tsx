@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type RefCallback } from "react";
+import { Suspense, useEffect, type RefCallback } from "react";
 import { ErrorBoundary, QuietBoundary } from "@/components/ErrorBoundary";
 import { AgentsPanel } from "@/agents/AgentsPanel";
 import { useAgentsPanel } from "@/agents/agentsPanelState";
@@ -43,10 +43,11 @@ import { shellMessages } from "./messages";
 import { PanelSkeleton } from "./PanelSkeleton";
 import { ZoomControl } from "./ZoomControl";
 import { errorDetail } from "@/lib/errorToast";
+import { lazyAhead } from "@/lib/lazyAhead";
 
-// CodeMirror and its languages load with the first opening, not with the application.
-const CodeWorkspace = lazy(() => import("@/studio/CodeWorkspace").then((m) => ({ default: m.CodeWorkspace })));
-const MemoryWorkspace = lazy(() => import("@/memory/MemoryWorkspace"));
+// CodeMirror and its languages load once the app is at rest, or with an opening before that, not with the application.
+const CodeWorkspace = lazyAhead(() => import("@/studio/CodeWorkspace").then((m) => ({ default: m.CodeWorkspace })));
+const MemoryWorkspace = lazyAhead(() => import("@/memory/MemoryWorkspace"));
 
 const useActiveWorkspace = () => useWorkspaces((s) => s.activeId);
 
