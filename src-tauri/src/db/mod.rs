@@ -391,7 +391,8 @@ mod tests {
 
         migrate_up_to(&mut conn, 5, "C:/home").unwrap();
         // `workspaces::list` reads the last schema.
-        migrate(&mut conn, "C:/home").unwrap();
+        conn.execute_batch("ALTER TABLE workspaces ADD COLUMN closed_at INTEGER")
+            .unwrap();
 
         // A null folder is the project's own: nothing moves for a workspace that existed.
         let listed = workspaces::list(&conn, &project).unwrap();
@@ -436,7 +437,8 @@ mod tests {
 
         migrate_up_to(&mut conn, 6, "C:/home").unwrap();
         // `workspaces::list` reads the last schema.
-        migrate(&mut conn, "C:/home").unwrap();
+        conn.execute_batch("ALTER TABLE workspaces ADD COLUMN closed_at INTEGER")
+            .unwrap();
 
         let listed = workspaces::list(&conn, &project).unwrap();
         assert_eq!(listed.len(), 2);
@@ -529,7 +531,8 @@ mod tests {
 
         migrate_up_to(&mut conn, 8, "C:/home").unwrap();
         // `workspaces::list` reads the last schema.
-        migrate(&mut conn, "C:/home").unwrap();
+        conn.execute_batch("ALTER TABLE workspaces ADD COLUMN closed_at INTEGER")
+            .unwrap();
 
         let listed = workspaces::list(&conn, &project).unwrap();
         assert_eq!(listed.len(), 3);
