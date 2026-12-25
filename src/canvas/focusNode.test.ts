@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { STORED_FLEET_KIND } from "@/canvas/nodeElement";
 import { expect, it, vi } from "vitest";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";

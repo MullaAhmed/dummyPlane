@@ -207,6 +207,14 @@ describe("arrive", () => {
       element.remove();
     });
 
+    it("puts it to the notice's right in a small window, where the centre is under the notice", () => {
+      const element = notice({ left: 70, right: 330, top: 394, bottom: 632 });
+      withScene({ ...at100, width: 1100, height: 700 });
+      arrive("batman");
+      expect(batman.x + updateScene.mock.calls[0][0].appState.scrollX).toBe(338);
+      element.remove();
+    });
+
     it("keeps the view when the notice is clear of the terminal", () => {
       const element = notice({ left: 70, right: 330, top: 700, bottom: 840 });
       withScene(at100);
@@ -225,6 +233,19 @@ describe("arrive", () => {
     expect(focusTerminal).not.toHaveBeenCalled();
     frames.forEach((frame) => frame(0));
     expect(focusTerminal).toHaveBeenCalledWith("batman");
+  });
+
+  it("moves the view alone for a jump of the app's own (`viewOnly`): the keyboard and Send stay with their agent", () => {
+    activeTerminalStore.setState({ id: "robin" });
+    withScene({ ...at100, zoom: 0.5 });
+    expect(arrive("batman", { viewOnly: true })).toBe(true);
+    const { appState } = updateScene.mock.calls[0][0];
+    expect(appState.zoom.value).toBe(1);
+    expect(appState).not.toHaveProperty("activeEmbeddable");
+    frames.forEach((frame) => frame(0));
+    expect(focusTerminal).not.toHaveBeenCalled();
+    expect(activeTerminalStore.getState().id).toBe("robin");
+    activeTerminalStore.setState({ id: null });
   });
 
   it("leaves the view to a launch (`moveView: false`): zoomed out, it still activates the terminal and gives it the keyboard", () => {

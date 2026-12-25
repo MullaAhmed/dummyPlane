@@ -40,7 +40,7 @@ export const cleanupMessages = defineMessages({
   hours: (count: number | null) => (count === null ? "Never" : count < 24 ? `${count} hours` : count === 24 ? "1 day" : `${count / 24} days`),
   now: "Clean up now",
   cleaning: "Cleaning up…",
-  lastRun: (when: string, words: string) => `Last run ${when} · ${words}`,
+  lastRun: (when: string, words: string) => (words ? `Last run ${when} · ${words}` : `Last run ${when}`),
   neverRun: "Not run yet: the first run comes 3 minutes after the start",
   offRun: "Off · Clean up now still works",
   firstDay: (when: string) => `Looking only until ${when}: nothing is removed before`,
