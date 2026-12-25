@@ -14,7 +14,8 @@ import { Hint } from "@/shell/buttons";
 import { useActivity } from "@/store/agentActivity";
 import { terminalOf, useNodes } from "@/store/nodes";
 import { useTerminalStatus } from "@/store/terminalStatus";
-import { canPause, canResume, pauseAgents, resumeAgent } from "./broadcast";
+import { canPause, canResume, pauseAgents, pausedStore, resumeAgent } from "./broadcast";
+import { useStore } from "zustand";
 import { AGENTS, INDIGO } from "./catalog";
 import { agentsMessages } from "./messages";
 import { useRemoteLink } from "./remoteControl";
@@ -60,7 +61,9 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
   const meta = AGENTS[payload.agent];
   const name = payload.name || meta.label;
   const work = workLine(payload);
-  const facts = { agent: payload.agent, running: status.state === "running", activity: activity?.activity, chat: payload.engine !== undefined };
+  // A chat offers Resume only when Pause stopped it.
+  const paused = useStore(pausedStore, (s) => s.pausedAt[id] !== undefined);
+  const facts = { paused, agent: payload.agent, running: status.state === "running", activity: activity?.activity, chat: payload.engine !== undefined };
   return (
     <div data-agent-row className="group flex h-8 items-center gap-2 rounded-md pr-1 pl-2 transition-[background-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover motion-reduce:transition-none">
       {/* The row is the surface (its hover is the row's): the button only carries the click and the focus ring. */}
