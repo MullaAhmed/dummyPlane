@@ -123,6 +123,14 @@ export const chatMessages = defineMessages({
     how: "It goes on when you send it a message",
     told: (name: string) => `It told ${name}, who may answer. A message from you answers it too`,
   },
+  /** A question its last reply ends on (`AskedInTextCard`). */
+  askedInText: {
+    title: "Asks you",
+    yes: "Yes",
+    no: "No",
+    write: "Write an answer",
+    aside: "No answer needed",
+  },
   question: {
     title: engineMessages.approval.question,
     own: "Something else",

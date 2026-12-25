@@ -1,15 +1,15 @@
 import { notifyPerson, withdrawFor } from "@/app/osNotify";
 import { askedWords, endsOnQuestion } from "@/agents/asksPerson";
+import { asksThePerson, forgetQuestion, noteLastWords } from "@/agents/textQuestions";
 import { anyAgent } from "@/agents/waitingAgents";
 import { lastMessageOnScreen } from "@/autonomy/turnQuestion";
 import { chatOf } from "@/engine/chatStore";
 import { isEngineNode } from "@/engine/nodes";
 import { messages } from "@/i18n";
-import { memberOf } from "@/mission/store";
 import { recordNotification } from "@/notifications/capture";
 import { notificationsStore } from "@/notifications/store";
 import { freshText } from "@/nodes/terminal/registry";
-import { isManagerRecord, nodesStore, sessionOf } from "@/store/nodes";
+import { nodesStore, sessionOf } from "@/store/nodes";
 import { shellMessages } from "./messages";
 import { bodyIn } from "./waitingAlert";
 
@@ -19,14 +19,6 @@ import { bodyIn } from "./waitingAlert";
  * a sub-agent's or a mission member's last words are for its parent or its Manager. Taken away once the agent works
  * again (the person answered) or is gone.
  */
-
-/** Asks of the person: a top agent the person launched, not a sub-agent, a mission's team, a Manager or the Decider. */
-export function asksThePerson(nodeId: string): boolean {
-  const record = nodesStore.getState().nodes[nodeId];
-  if (record?.kind !== "terminal" || record.payload.agent === "shell") return false;
-  if (record.payload.spawnedBy || record.payload.decider || isManagerRecord(record)) return false;
-  return memberOf(nodeId) === null;
-}
 
 /** The last thing the agent said: a chat's last reply, a terminal's last message on its screen. */
 export function lastWords(nodeId: string): string {
@@ -49,7 +41,10 @@ export function askIfAsked(nodeId: string, at = Date.now()): boolean {
   if (!asksThePerson(nodeId)) return false;
   let question: string | null = null;
   try {
-    question = endsOnQuestion(lastWords(nodeId));
+    const words = lastWords(nodeId);
+    question = endsOnQuestion(words);
+    // A chat's is kept as its conversation is read (`@/engine/chatSession`); a terminal's screen is read here alone.
+    if (!isEngineNode(nodeId)) noteLastWords(nodeId, words, `${nodeId} ${question}`, at);
   } catch {
     return false;
   }
@@ -71,6 +66,7 @@ export function askIfAsked(nodeId: string, at = Date.now()): boolean {
 
 /** The agent works again, or is gone: its question was answered, or no longer stands. */
 export function askAnswered(nodeId: string) {
+  if (!isEngineNode(nodeId)) forgetQuestion(nodeId);
   if (!told.delete(nodeId)) return;
   notificationsStore.getState().markQuestionsRead(nodeId);
   withdrawFor(nodeId, "ask:");
