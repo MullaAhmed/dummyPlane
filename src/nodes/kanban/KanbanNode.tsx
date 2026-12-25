@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { Calendar, ChevronRight, CircleDot, KanbanSquare, MoreHorizontal, Plus, RefreshCw, SignalHigh, SignalLow, SignalMedium, type LucideIcon } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
+import { Figures } from "@/components/Figures";
 import { Button } from "@/components/ui/button";
 import { GreyedItem } from "@/menus/GreyedItem";
 import { GreyedHint } from "@/shell/GreyedHint";
@@ -448,7 +449,9 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
             {board.github.repo}
           </span>
         )}
-        <span className="ml-auto shrink-0 font-mono text-xs text-dp-text-2 tabular-nums">{t.cardCount(Object.keys(board.cards).length)}</span>
+        <span className="ml-auto shrink-0 text-xs text-dp-text-2">
+          <Figures text={t.cardCount(Object.keys(board.cards).length)} />
+        </span>
         {board.github && (
           <Button size="sm" variant="ghost" className="gap-1 px-2 text-xs font-normal" disabled={syncing} onClick={() => void sync()}>
             {/* Turns while the sync is under way: it is live. */}

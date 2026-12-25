@@ -58,6 +58,8 @@ it("shows its columns with their counts, and adds a card through the dialog (iss
   expect(columns.map((c) => c.querySelector("h3")!.textContent)).toEqual(["À faire", "Fait"]);
   expect(columns.map((c) => c.querySelector('[data-testid="column-count"]')!.textContent)).toEqual(["1", "0"]);
   expect(host.querySelector('[data-card-id="c1"]')!.textContent).toContain("Écrire le test");
+  // The header's count: its figure in the mono face, its word in the interface's (components/Figures).
+  expect([...host.querySelectorAll("header .font-mono")].map((each) => each.textContent)).toEqual(["1"]);
 
   const add = columns[1].querySelector<HTMLButtonElement>("button[data-new-card]")!;
   expect(add.textContent).toBe("New card");
