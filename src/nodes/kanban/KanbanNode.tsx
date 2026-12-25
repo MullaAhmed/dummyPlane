@@ -761,7 +761,14 @@ function sameColumn(before: ColumnViewProps, now: ColumnViewProps): boolean {
 const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
   const { t, column, cards, dragged, spot, acts, stacked, folded } = props;
   const shown = cards.filter((c) => c.id !== dragged);
-  const indicator = <div className="h-0.5 shrink-0 rounded-full bg-dp-accent" />;
+  // The line stands in the gap that is there, its own height and a gap taken back: no card moves for it. At the two
+  // ends it stands in the list's 2px of padding, past which the list cuts.
+  const indicator = (at: "first" | "between" | "last") => (
+    <div
+      data-drop-line={at}
+      className={cn("h-0.5 shrink-0 rounded-full bg-dp-accent", at === "first" ? "-mt-0.5 -mb-2" : at === "between" ? "-my-[5px]" : cards.length ? "-mt-2 -mb-0.5" : "-mb-0.5")}
+    />
+  );
   return (
     // The column a card would land in is tinted, with no fade: it follows the pointer.
     <section
@@ -834,7 +841,7 @@ const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
           const index = shown.indexOf(card);
           return (
             <div key={card.id} className="contents">
-              {spot !== null && index === spot && indicator}
+              {spot !== null && index === spot && indicator(place === 0 ? "first" : "between")}
               <CardView
                 t={t}
                 boardId={props.boardId}
@@ -854,7 +861,7 @@ const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
             </div>
           );
         })}
-        {spot !== null && spot >= shown.length && indicator}
+        {spot !== null && spot >= shown.length && indicator("last")}
       </div>
       {/* The column's one way to add a card, under the last one, where the new card lands: outside the scroll, so it
           stays in view however many cards there are. An empty column draws it as a dashed well, like "Add a column". */}
