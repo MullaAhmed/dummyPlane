@@ -4,9 +4,9 @@ import { setActiveTerminal } from "./activeTerminal";
 import { nodeKindOf } from "./nodeElement";
 
 /**
- * Where a node's controls are: its header, an agent's foot, a Fleet's mission panel, a minimized terminal's card.
- * Marked by the components (NodeHeader, AgentFoot, MissionPanel, MinimizedCard); NodeHost marks the node they
- * belong to (`data-node-id`).
+ * Where a node's controls are: its header, an agent's foot, a chat's field and what asks over it, a Fleet's mission
+ * panel, a minimized terminal's card, a board's header, column heads, "New card" and "Add a column". Marked by the
+ * components; NodeHost marks the node they belong to (`data-node-id`).
  */
 export const CHROME_ATTRIBUTE = "data-node-chrome";
 export const NODE_ID_ATTRIBUTE = "data-node-id";
@@ -17,7 +17,7 @@ export const NODE_ID_ATTRIBUTE = "data-node-id";
  * theme/excalidraw.css that lets the pointer through to these on an inactive node.
  */
 export const LIVE_CONTROL =
-  'button, a[href], input, textarea, select, [role="button"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="tab"], [role="combobox"]';
+  'button, a[href], input, textarea, select, label, [role="button"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="tab"], [role="combobox"]';
 const NOT_LIVE = "[data-task-line], :disabled";
 
 /** How long after its press an activation is still the press's: Excalidraw tells the change within a frame or two. */
@@ -69,8 +69,8 @@ export function activateAsPress(nodeId: string): boolean {
  * goes: the canvas keys must not act on it while a control of this node has the keyboard) and without moving the
  * view: the click lands on the control it was pressed on. A terminal is where Send goes from now on. The wheel
  * over those controls stays the canvas's, as over the rest of an inactive node: Excalidraw pans and zooms only
- * for a wheel aimed at its canvas (or a text field), so it is passed on to it. Returns a function that stops
- * listening.
+ * for a wheel aimed at its canvas (or a text field), so it is passed on to it. Only a text area with more in it
+ * than it shows keeps its wheel. Returns a function that stops listening.
  */
 export function installLiveControls(doc: Document = document): () => void {
   const onPointerDown = (event: PointerEvent) => {
@@ -87,12 +87,15 @@ export function installLiveControls(doc: Document = document): () => void {
   };
   const onWheel = (event: WheelEvent) => {
     const hit = event.isTrusted ? liveControlAt(event.target) : null;
-    // A field's text scrolls (keepFieldWheel), as in the active node.
-    if (!hit || hit.control instanceof HTMLTextAreaElement) return;
+    if (!hit) return;
+    // A field's text scrolls (keepFieldWheel), as in the active node; one with nothing to scroll is as the rest.
+    if (hit.control instanceof HTMLTextAreaElement && hit.control.scrollHeight > hit.control.clientHeight) return;
     const active = canvasStore.getState().api?.getAppState().activeEmbeddable;
     if (!canvasStore.getState().api || (active?.state === "active" && active.element.id === hit.nodeId)) return;
-    // Nor the list it may sit in, nor the page's zoom: the canvas's own.
+    // Nor the list it may sit in, nor the page's zoom: the canvas's own. Nor Excalidraw, which would take a wheel
+    // aimed at a text field a second time.
     event.preventDefault();
+    event.stopPropagation();
     forwardWheel(event);
   };
   // Capture: before the control's own handlers (a menu opens on its press) and before Excalidraw's.

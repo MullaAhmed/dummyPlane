@@ -271,3 +271,15 @@ describe("files that go with a message", () => {
     expect(host.querySelector('[data-chat-sender="agent"]')!.textContent).not.toContain("Your last turn");
   });
 });
+
+describe("on a canvas card that is not the active one", () => {
+  const live = (selector: string) => host.querySelector(selector)!.closest("[data-node-chrome]") !== null;
+
+  it("takes a press on the field, the model and what asks, and leaves the conversation to the canvas", async () => {
+    await body({ approvals: [approval as never] });
+    expect(live("textarea[data-chat-field]")).toBe(true);
+    expect(live('[aria-label^="Model: "]')).toBe(true);
+    expect(live("[data-ask] button")).toBe(true);
+    expect(live('[role="log"]')).toBe(false);
+  });
+});
