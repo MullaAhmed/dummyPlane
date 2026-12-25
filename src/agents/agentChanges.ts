@@ -34,6 +34,9 @@ export interface AgentChange {
   /**
    * Puts back what still stands as the agent left it, and never undoes a later change; a partial one says what
    * stayed. Left out: a plain notice, with no Undo.
+   * It is kept for the session: it must hold no element of a scene nor a canvas's api, but ids and copies, and ask
+   * `sceneAccess` when it runs. One element kept holds the whole canvas it was drawn on, about 90 MB of GPU memory, once
+   * that has left the screen (undoHoldsNoCanvas.test.ts).
    */
   undo?: () => UndoOutcome | Promise<UndoOutcome>;
 }
