@@ -713,7 +713,7 @@ fn a_deleter_runs_by_its_bare_name_and_gh_s_repo_flag_is_read() {
 #[test]
 #[ignore]
 fn everyday_under_full_auto() {
-    let keep = full_auto::keep_for(Some(PROJECT));
+    let keep = full_auto::keep_for(Some(PROJECT), None);
     let rows = [
         ("Bash", "mv src/a.ts src/b.ts"),
         ("Bash", "mv build/out D:/temp/out-old"),

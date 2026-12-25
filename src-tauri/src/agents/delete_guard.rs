@@ -306,7 +306,8 @@ pub fn pre_tool_use_of_chat(json: &Value, url: &str) -> Option<Value> {
 /// drive-relative path stay refused first; a git or gh that may push or delete on a remote other than plainly is refused.
 pub fn pre_tool_use_full_auto(json: &Value, url: &str, chat: bool) -> Judged {
     let scope = scope_of(url).or_else(|| json["cwd"].as_str().map(str::to_string));
-    let keep = full_auto::keep_for(scope.as_deref());
+    // Read from the disk only for a call that deletes or moves something outside the agent's folder.
+    let keep = std::cell::LazyCell::new(|| full_auto::keep_for(scope.as_deref(), node_of(url)));
     let powershell = json["tool_name"].as_str() == Some("PowerShell");
     match pre_tool_use_full_auto_with(
         json,

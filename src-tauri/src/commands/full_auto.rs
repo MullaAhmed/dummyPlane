@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 use crate::db::{Db, projects};
 
 use crate::agents::full_auto::{self, Passed};
+use crate::worktrees::scratch_files::AtWork;
 
 /// The only window whose click may turn it on.
 const MAIN: &str = "main";
@@ -102,14 +103,14 @@ pub async fn full_auto_turn_on(
 
 /// What the app sees of its agents: each chat's thread mode as the engine reports it (`chats`, thread -> auto), and the
 /// nodes whose whole line of parents runs in auto and that are no Decider, Fleet nor Manager (`lines`), and the folders
-/// agents are at work in (`busy`). Each list
-/// replaces the last. From the main window alone.
+/// agents are at work in (`busy`) with those agents (`at_work`). Each list replaces the last. From the main window alone.
 #[tauri::command]
 pub fn full_auto_scopes(
     window: WebviewWindow,
     chats: HashMap<String, bool>,
     lines: HashMap<String, bool>,
     busy: Vec<String>,
+    at_work: Vec<AtWork>,
 ) -> Result<(), String> {
     if window.label() != MAIN {
         return Err("only dummyPlane's own window says this".into());
@@ -117,6 +118,7 @@ pub fn full_auto_scopes(
     full_auto::set_chats(chats);
     full_auto::set_lines(lines);
     full_auto::set_busy(busy);
+    full_auto::set_at_work(at_work);
     Ok(())
 }
 
