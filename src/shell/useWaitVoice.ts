@@ -1,3 +1,4 @@
+import { useEditPanelOverNotice } from "@/canvas/editPanel";
 import { useWaitingAgents, type WaitingAgent } from "@/agents/waitingAgents";
 import { awayVoice, type OnScreen, type WaitVoice } from "@/agents/waitVoice";
 import { useChatOnScreen } from "@/chat/chatViewStore";
@@ -11,7 +12,9 @@ import { useCornerCovered } from "./lane";
 function useOnScreen(): OnScreen {
   const tab = useWorkspaces((s) => s.workspaces.find((w) => w.id === s.activeId));
   const chat = useChatOnScreen().open;
-  const cornerCovered = useCornerCovered();
+  const underWindow = useCornerCovered();
+  const underPanel = useEditPanelOverNotice();
+  const cornerCovered = underWindow || underPanel;
   const page = chat ? "chat" : isSettings(tab) ? "settings" : isNotes(tab) ? "memory" : tab === undefined || isCanvas(tab) ? "canvas" : "other";
   return { page, cornerCovered };
 }

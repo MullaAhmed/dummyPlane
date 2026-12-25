@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canvasStore } from "@/canvas/canvasStore";
+import { editPanelStore } from "@/canvas/editPanel";
 import { goToAgent } from "@/commands/goToRun";
 import { agentActivityStore } from "@/store/agentActivity";
 import { fleetDecisionsStore } from "@/store/fleetDecisions";
@@ -13,7 +14,7 @@ import { workspacesStore } from "@/store/workspaces";
 import { reviewStore } from "@/review/reviewStore";
 import { NEW_MISSION } from "@/mission/mission";
 import { readSource } from "@/theme/cssBlocks";
-import { BOTTOM_GUTTER, BOTTOM_STACK_GAP, COMMAND_BAR_MIN_HEIGHT, LOOPS_ROOM_PROPERTY, WAITING_NOTICE_BOTTOM, WAITING_NOTICE_LEFT, Z } from "./layout";
+import { BOTTOM_GUTTER, BOTTOM_STACK_GAP, COMMAND_BAR_MIN_HEIGHT, coversNotice, LOOPS_ROOM_PROPERTY, WAITING_NOTICE_BOTTOM, WAITING_NOTICE_LEFT, Z } from "./layout";
 import { WaitingNotice } from "./WaitingNotice";
 
 vi.mock("@/commands/goToRun", () => ({ goToAgent: vi.fn() }));
@@ -64,6 +65,21 @@ describe("WaitingNotice", () => {
   it("shows nothing while nobody waits, its live region already mounted so the first question is announced", () => {
     expect(host.querySelector("section")).toBeNull();
     expect(host.querySelector("[aria-live]")).not.toBeNull();
+  });
+
+  it("leaves its words to the bell while an open Edit panel lies over its corner, and comes back after", async () => {
+    await wait("batman");
+    await act(async () => editPanelStore.setState({ openFor: "robin", overNotice: true }));
+    expect(host.querySelector("section")).toBeNull();
+    expect(host.textContent).toContain("Batman");
+    await act(async () => editPanelStore.setState({ openFor: null, overNotice: false }));
+    expect(host.querySelector("section")).not.toBeNull();
+  });
+
+  it("is covered by a panel that reaches its place, not by one that ends above it or stands beside it", () => {
+    expect(coversNotice({ left: 80, bottom: 628 }, 700)).toBe(true);
+    expect(coversNotice({ left: 80, bottom: 380 }, 700)).toBe(false);
+    expect(coversNotice({ left: 400, bottom: 628 }, 700)).toBe(false);
   });
 
   it("appears when an agent starts waiting and disappears when it stops", async () => {

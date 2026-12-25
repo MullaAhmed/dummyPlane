@@ -15,7 +15,7 @@ import { NODE_HEADER_HEIGHT } from "@/nodes/terminal/NodeHeader";
 import { screenRectOf } from "@/agents/placement";
 import { isWire } from "@/agents/wires";
 import { useLaneOccupied } from "@/shell/lane";
-import { workArea } from "@/shell/layout";
+import { coversNotice, workArea } from "@/shell/layout";
 import { useNodes } from "@/store/nodes";
 import { PEN_COLORS } from "@/theme/penColors";
 import { displayColorFor } from "@/theme/sceneColors";
@@ -31,7 +31,7 @@ import {
   type Restyle,
   type Roughness,
 } from "./drawnSelection";
-import { foldEditPanel, takeKeyboardOpen, useEditPanel } from "./editPanel";
+import { foldEditPanel, setOverNotice, takeKeyboardOpen, useEditPanel } from "./editPanel";
 import { canvasMessages } from "./messages";
 import { keepCanvasFocus, PanelAction } from "./PanelAction";
 import { besideRect, type PanelPlace } from "./panelPlace";
@@ -126,6 +126,20 @@ function EditPanel({ ref, open, shown, onFold }: { ref: Ref<HTMLDivElement>; ope
     const box = panel.current;
     if (box && press) box.style.transformOrigin = originFrom(press.box, { left: box.offsetLeft, top: box.offsetTop });
   }, []);
+  // Its height is its page's: read again as that changes. By its own box, which its entrance does not scale.
+  const { left, top, bottom, maxHeight } = shown?.place ?? {};
+  useLayoutEffect(() => {
+    const box = panel.current;
+    if (!open || !box) return;
+    const read = () => setOverNotice(coversNotice({ left: box.offsetLeft, bottom: box.offsetTop + box.offsetHeight }, box.offsetParent?.clientHeight ?? window.innerHeight));
+    read();
+    const watch = new ResizeObserver(read);
+    watch.observe(box);
+    return () => {
+      watch.disconnect();
+      setOverNotice(false);
+    };
+  }, [open, shownId, left, top, bottom, maxHeight]);
   if (!shown) return null;
   const { nodeId, place } = shown;
 
