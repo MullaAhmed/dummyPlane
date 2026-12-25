@@ -13,6 +13,7 @@ import { branchFor } from "../branchNames";
 import { worktreeBranches, worktreeProjectFile, worktreeSetupCommands, type ProjectFile } from "../ipc";
 import { patchProject, projectKey, resolveSettings, saveWorktreeSettings, worktreeSettingsStore, type WorktreeSettings } from "../projectSettings";
 import type { SetupCommand } from "../setupApproval";
+import { AgentsFolder } from "./AgentsFolder";
 import { PROJECT_FILE, worktreesMessages } from "./messages";
 
 const t = worktreesMessages.fresh;
@@ -73,6 +74,7 @@ export function NewWorktrees({ project, file }: { project: string; file: Asked<P
           </QuietButton>
         )}
       </div>
+      <AgentsFolder project={project} scope={scope} />
       <div className="max-w-2xl">
         <SettingsGroup>
           <SettingRow

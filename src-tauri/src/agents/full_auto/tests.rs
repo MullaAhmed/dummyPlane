@@ -263,6 +263,7 @@ static NONE: tree::Keep = tree::Keep {
     keep: Vec::new(),
     inside: Vec::new(),
     except: Vec::new(),
+    homes: Vec::new(),
 };
 
 #[test]
@@ -484,6 +485,7 @@ fn a_target_that_holds_what_must_stay_is_refused() {
         keep: vec![(own.to_string_lossy().to_string(), Kind::Own)],
         inside: vec![(data.to_string_lossy().to_string(), Kind::Data)],
         except: Vec::new(),
+        homes: Vec::new(),
     };
     for target in [
         base.join("work"),
@@ -529,15 +531,19 @@ fn keep_names_every_identity_and_the_known_projects() {
     set_app_dirs(vec!["C:/data/dev.dummyplane.test".into()]);
     let keep = keep_for(Some("D:/work/agent"));
     let has = |list: &[(String, Kind)], folder: &str, kind: Kind| {
-        list.iter().any(|(at, of)| at == folder && *of == kind)
+        let plain = |path: &str| path.replace('\\', "/");
+        list.iter()
+            .any(|(at, of)| plain(at) == plain(folder) && *of == kind)
     };
     assert!(has(&keep.keep, "D:/work/agent", Kind::Own));
     assert!(has(&keep.inside, "D:/work/example-project", Kind::Project));
-    assert!(has(
-        &keep.keep,
+    for folder in [
         "D:/work/example-project.worktrees",
-        Kind::Worktrees
-    ));
+        "D:/work/example-project/.dummyplane/worktrees",
+        "D:/work/example-project/.dummyplane/worktrees/.scratch",
+    ] {
+        assert!(has(&keep.keep, folder, Kind::Worktrees), "{folder}");
+    }
     assert!(has(&keep.inside, "C:/data/dev.dummyplane.test", Kind::Data));
     // The whole home folder, but for the system's Temp folder.
     if let Ok(home) = std::env::var("USERPROFILE") {
@@ -673,6 +679,7 @@ fn inside_the_home_folder_only_what_is_in_its_temp_folder_goes() {
         keep: vec![(text(&temp), Kind::System)],
         inside: vec![(text(&home), Kind::Home)],
         except: vec![text(&temp)],
+        homes: Vec::new(),
     };
     for refused in [
         home.clone(),
@@ -744,6 +751,7 @@ fn a_move_out_of_a_kept_place_is_refused_and_one_within_goes() {
         keep: vec![(agent.clone(), Kind::Own)],
         inside: vec![(text(&home), Kind::Home), (text(&project), Kind::Project)],
         except: Vec::new(),
+        homes: Vec::new(),
     };
     let to_scratch = text(&scratch_place.join("x"));
     for from in [

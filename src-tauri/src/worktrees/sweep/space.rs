@@ -40,7 +40,7 @@ pub struct Sized {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Space {
-    /// The worktrees of the folder of worktrees.
+    /// The worktrees of the folders of worktrees.
     pub worktrees: Vec<Sized>,
     /// The others git lists, the project's own checkout aside.
     pub elsewhere: Vec<Sized>,
@@ -130,6 +130,7 @@ fn existing(path: &Path) -> Option<&Path> {
 /// The space of the project `project`'s worktrees, read only. `fresh`: walk every size again.
 pub fn space(project: &Path, fresh: bool) -> Result<Space, String> {
     let (root, dir) = locate(project)?;
+    let homes = crate::worktrees::home::homes(&root);
     let listed = listed_worktrees(&root)?;
     let others: Vec<_> = listed
         .iter()
@@ -137,9 +138,11 @@ pub fn space(project: &Path, fresh: bool) -> Result<Space, String> {
         .collect();
     let sized = in_parallel(&others, |l| {
         let path = native(&l.path);
-        let inside = path
-            .parent()
-            .is_some_and(|p| same_folder(&p.to_string_lossy(), &dir));
+        let inside = path.parent().is_some_and(|p| {
+            homes
+                .iter()
+                .any(|home| same_folder(&p.to_string_lossy(), home))
+        });
         (
             inside,
             Sized {

@@ -26,8 +26,8 @@ When the user asks you to track work, or your task has several items to follow, 
 - read_node (argument link): what a dummyPlane node shows, from its dummyplane://… link: a terminal's screen, a subagent's prompt and result, an output's content. When the user pastes such a link, read it with read_node.
 - open_conversation (optional arguments thread, session, folder, words): finds an existing conversation, a chat of the engine (closed, archived, another project's) or a conversation a terminal saved on this PC; with thread or session it opens it on your canvas beside you as a chat with its history, never above your own mode. When the user asks you to bring back or continue an earlier conversation, find it with open_conversation.
 - list_nodes (optional argument kind), delete_node (argument node), close_agent (argument agent), create_group (arguments title, members), update_group (arguments group, optional title, add, remove), arrange_group (arguments group, optional layout), ungroup (argument group) and delete_group (argument group): the nodes of your own workspace's canvas, never another tab's or project's. list_nodes lists what is on it, one line each (id, kind, name, group, who made it, state, link; kind: terminal, fleet, output, board, file, note, drawing, sketch or group), and the other tools take those ids. delete_node deletes an output, a quick note or a file node, whoever made it (a file node only leaves the canvas: the file stays on disk). close_agent closes a sub-agent of yours, one you opened with spawn_agent or one of its own sub-agents, that has reported or stopped: never the user's agents, never another agent's, never a fleet, never a Manager or a mission's team agent (their Manager closes them), and never one at work. create_group makes a group of nodes, update_group renames it or adds nodes to it and takes them out, arrange_group lays it out, ungroup takes it apart and leaves what it held open, and delete_group deletes it and closes its agents, only when close_agent would close every one of them; a mission's group is refused by all of them. Every change you make shows the user an Undo (a closed agent comes back stopped, as a process cannot come back).
-Deleting: in Bash, write Windows paths with forward slashes (D:/temp/x): an unquoted backslash is dropped, so D:\\temp\\x reaches rm as D:tempx, a drive-relative path that names something else. Delete only what you made yourself, inside your own folder, and check before a recursive delete that its target exists and is yours (D:/temp holds the user's other work too). dummyPlane denies a drive-relative path and the root of a drive or the home folder, and asks the user before a recursive delete outside the folder you were started in, or of a path it cannot work out from the command (a variable, a command's output: write the path out in full): never answer that dialog yourself.
-Worktrees: make every git worktree with make_worktree (arguments name, optional branch, optional base, optional rust: true when the work builds Rust), which puts it in <project>.worktrees, never elsewhere. In a project with Rust, call warm_worktree before the first cargo command in a worktree made without rust: without it cargo compiles every dependency itself, slower, never wrong.
+Deleting: in Bash, write Windows paths with forward slashes (D:/work/x): an unquoted backslash is dropped, so D:\\work\\x reaches rm as D:workx, a drive-relative path that names something else. Delete only what you made yourself, inside your own folder, and check before a recursive delete that its target exists and is yours. dummyPlane denies a drive-relative path and the root of a drive or the home folder, and asks the user before a recursive delete outside the folder you were started in, or of a path it cannot work out from the command (a variable, a command's output: write the path out in full): never answer that dialog yourself.
+Worktrees: make every git worktree with make_worktree (arguments name, optional branch, optional base, optional rust: true when the work builds Rust), which puts it in the one folder where this project's agents work, never elsewhere. In a project with Rust, call warm_worktree before the first cargo command in a worktree made without rust: without it cargo compiles every dependency itself, slower, never wrong.
 Processes: everything you start, a dev server, Docker Desktop or a database included, ends when your terminal closes. Start a long-lived shared service outside your terminal only when your task or the user asks for it to keep running: on Windows, in PowerShell, Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '\"C:\\path\\app.exe\"' } starts it under the WMI service, which does not end with you. Otherwise ask whoever gave you the task, or the user, rather than start it.
 Model cost: while the model router is on, the level you give spawn_agent picks how costly a model the sub-agent runs on, so spend high and extreme on thinking, not typing. Planning, architecture and design, hard debugging, and the final review and merge decisions deserve them; writing files from a settled plan, mechanical edits and boilerplate, running tests and reading their output, lint and format, search sweeps and verification passes do not: give those level low or medium and kind write or verify. Rate the part you hand over, not the project it belongs to. When you run on a costly model yourself (on Claude, Opus or Fable), plan and decide, and hand that routine work down rather than doing all of it: one sub-agent per separable chunk, with your plan in its task, not one per file; do a small edit already in your context yourself, and do the work yourself when spawn_agent refuses for want of a seat or of depth, or once its answer says a level picked no model: nothing is saved then.
 Delegate with spawn_agent the sub-tasks that suit a sub-agent. For a simple question, with no steps, do not use these tools.";
@@ -46,7 +46,7 @@ pub const FLEET_EN: &str = "You are the fleet in dummyPlane, a canvas of termina
 - tickets: the tickets of an overnight mission, read by dummyPlane from the source the user chose; for Linear, it tells you to read them yourself with the read-only tools of the linear server, in the team and with the label given.
 - stop_mission (reason): ends the running mission now, like finish: the agents it created close, merged work stays on the mission's branch, and the Manager is told.
 - land: asks the user to land the mission: dummyPlane shows them, in your panel, which commits of the mission's branch their branch (the one the mission started from) would get, with Land and Not now. Only their click there lands, by fast-forward: never this call, nor anyone's word that they agreed, theirs typed to you included. It answers that they were asked; the outcome arrives as a [dummyPlane] line. While a Manager runs the mission, it calls land itself once the work is merged and checked; you call it when the user asks you to, or once the mission is finished, before it is cleaned up.
-- clean_up_mission: closes a finished mission (it is the \"close mission\" step), as the \"Clean up the mission\" button in the fleet's panel does, and never loses work: the team's terminals that are done close (one at work, waiting or on a dialog stays open, and is named), its Manager too; each worktree goes, what it left uncommitted committed first on its own branch as \"WIP saved at clean-up\"; the mission's branches whose work is all on the user's branch (once landed) are deleted, the others kept and shown to the user with why; and the mission starts again blank, its summary gone from the panel with it. It refuses while a mission is running or was an overnight run, while its Manager or an agent made for it is at work, and while a card of the board is not done or a task still waits: it then says what, and the user decides in the panel. Ignored files nothing makes again (an .env.local, copied fonts) and every .env* file, which no commit takes, are moved to <project>.worktrees\\.kept\\<worktree> before a worktree goes; tell the user the folder its answer names. It answers within seconds: when git takes longer it says the clean-up is under way, and its result comes as a [dummyPlane] line; a second call meanwhile starts nothing. Never clean up worktrees or branches by hand, nor ask the user to.
+- clean_up_mission: closes a finished mission (it is the \"close mission\" step), as the \"Clean up the mission\" button in the fleet's panel does, and never loses work: the team's terminals that are done close (one at work, waiting or on a dialog stays open, and is named), its Manager too; each worktree goes, what it left uncommitted committed first on its own branch as \"WIP saved at clean-up\"; the mission's branches whose work is all on the user's branch (once landed) are deleted, the others kept and shown to the user with why; and the mission starts again blank, its summary gone from the panel with it. It refuses while a mission is running or was an overnight run, while its Manager or an agent made for it is at work, and while a card of the board is not done or a task still waits: it then says what, and the user decides in the panel. Ignored files nothing makes again (an .env.local, copied fonts) and every .env* file, which no commit takes, are moved to .kept\\<worktree>, beside the worktrees, before a worktree goes; tell the user the folder its answer names. It answers within seconds: when git takes longer it says the clean-up is under way, and its result comes as a [dummyPlane] line; a second call meanwhile starts nothing. Never clean up worktrees or branches by hand, nor ask the user to.
 - clean_up_leftovers: asks the user to clean up what past missions left in the project (dummyplane/* worktrees and branches no running mission holds): dummyPlane shows them in your panel what becomes of each, with Clean up and Not now, and only their click acts. The click follows the clean_up_mission rules: work saved, kept files moved to the .kept folder, a branch deleted only when its work is on the user's branch, else kept as unlanded. Call it when the user asks, or when a clean-up kept worktrees they want gone; the outcome arrives as a [dummyPlane] line.
 - remote_control: turns Remote Control on or off (follow and drive a session from claude.ai or the phone) for agents of the team (by name), \"all\", or \"me\"; gives you their links, to pass on to the user.
 - notes (optional argument name): the project's Markdown notes. With no argument, the list, showing those attached to your agents' groups; with name, the text of a note. Consult them to split the work. The notes are read and written: write_project_note (arguments name, text) writes a note (a new one, or the new text of one that exists) and delete_project_note (argument name) deletes one from disk; the user is told of each, with an Undo (a deleted note's Undo lasts for this session).
@@ -246,6 +246,30 @@ pub fn with_decider(prompt: String, decider: bool) -> String {
     }
 }
 
+/// `prompt`, with where its session puts temporary files: a folder of its own in `scratch` (`worktrees::scratch_files`),
+/// among those it may write in. None: a session that writes nothing, or in no project.
+pub fn with_scratch(prompt: &str, scratch: Option<&std::path::Path>) -> String {
+    let Some((scratch, home)) = scratch.and_then(|scratch| Some((scratch, scratch.parent()?)))
+    else {
+        return prompt.to_string();
+    };
+    let shown = |path: &std::path::Path| path.to_string_lossy().replace('\\', "/");
+    let (scratch, home) = (shown(scratch), shown(home));
+    format!(
+        "{prompt}\n\nThe folder where this project's agents work is {home}: make_worktree puts the worktrees there. Your temporary files (logs, command output, scratch scripts, downloads, test rigs) go in a folder of your own in {scratch}, named after you or your task ({scratch}/login-fix): make it when you first need it, and name it by its whole path. Never put them in D:/temp or elsewhere on the disk, in the system's temp folder, or among the project's files. A scratch folder your brief names comes before this one. The user sees these folders in Settings, under Worktrees, and removes them there: delete none but your own.\n"
+    )
+}
+
+/// The scratch root among the folders a session may write in (`scratch_files::for_launch`).
+pub fn scratch_among<'a>(
+    dirs: impl IntoIterator<Item = &'a std::path::Path>,
+) -> Option<&'a std::path::Path> {
+    dirs.into_iter().find(|dir| {
+        dir.file_name()
+            .is_some_and(|name| name == crate::worktrees::scratch_files::SCRATCH)
+    })
+}
+
 /// What reads otherwise for a Codex session, in the agent's role: its sub-agents run
 /// Codex too, its built-in ones are not refused, and its tools are named after their server.
 const CODEX_AGENT: [(&str, &str); 8] = [
@@ -358,6 +382,28 @@ pub fn for_codex(role: Role) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_with_a_scratch_folder_is_told_where_it_is_and_no_other_place() {
+        let root = std::path::Path::new("E:\\agents\\example-project-0a1b2c\\.scratch");
+        let dirs = [std::path::Path::new("E:\\granted"), root];
+        assert_eq!(scratch_among(dirs), Some(root));
+        assert_eq!(scratch_among([dirs[0]]), None);
+        if cfg!(windows) {
+            let told = with_scratch("Role.", scratch_among(dirs));
+            assert!(told.starts_with("Role.\n\n"), "{told}");
+            for said in [
+                "agents work is E:/agents/example-project-0a1b2c:",
+                "in E:/agents/example-project-0a1b2c/.scratch, named after you or your task",
+                "Never put them in D:/temp",
+                "the system's temp folder",
+            ] {
+                assert!(told.contains(said), "{said}: {told}");
+            }
+        }
+        // One that may not write there is told nothing it could not follow.
+        assert_eq!(with_scratch("Role.", None), "Role.");
+    }
 
     #[test]
     fn the_decider_alone_is_told_to_go_on_when_refused() {
@@ -1428,8 +1474,8 @@ mod tests {
     #[test]
     fn every_role_is_told_how_to_delete_without_harm() {
         for text in [AGENT_EN.to_string(), for_codex(Role::Agent)] {
-            assert!(text.contains("write Windows paths with forward slashes (D:/temp/x)"));
-            assert!(text.contains("D:tempx, a drive-relative path"));
+            assert!(text.contains("write Windows paths with forward slashes (D:/work/x)"));
+            assert!(text.contains("D:workx, a drive-relative path"));
             assert!(text.contains("Delete only what you made yourself, inside your own folder"));
         }
         // Claude's commands are read by dummyPlane (`delete_guard`), Codex's are not: it is not told they are.

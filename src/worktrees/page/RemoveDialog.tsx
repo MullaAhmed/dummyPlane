@@ -37,7 +37,7 @@ export function RemoveDialog({ chosen, offers, sizes, yes, close }: { chosen: Of
                 </p>
                 <p className="text-xs leading-4 text-dp-text-2">{mayGoFor(offer, offers.main)}</p>
               </div>
-              <Holds offer={offer} keptFolder={offers.keptFolder} size={sizes[offer.path]} />
+              <Holds offer={offer} size={sizes[offer.path]} />
             </li>
           ))}
         </ul>

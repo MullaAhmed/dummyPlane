@@ -29,7 +29,7 @@
 //! `"$PWD/$x"`, `.git/$x`) is that folder itself where it is empty: it is **asked** like a target that
 //! cannot be worked out, where a value that only ends a name (`dist/$pkg`) goes on.
 //!
-//! A mission's agent works in a worktree of its own, `<project>.worktrees/<name>`. A `git` command
+//! A mission's agent works in a worktree of its own (`crate::worktrees::home`). A `git` command
 //! that changes the repository of the user's own checkout (`git -C <checkout> checkout`, `cd <checkout>
 //! && git reset`, `--work-tree`, `GIT_DIR`) is **asked**, whatever the shell: the agent is told to run
 //! it in its own worktree. Reading (`status`, `log`, `diff`, `show`, `branch --list`) goes on, and so
@@ -39,7 +39,7 @@
 //! a lease or not, and one that deletes a branch or a tag (`git push --delete`, `:name`, `--mirror`). Chats start in
 //! auto, which runs them unasked, and no Undo brings back what others had there. `gh api` and a script are not read.
 //!
-//! The worktrees of a project are in one folder, `<project>.worktrees` (`worktrees`): `git worktree add` to
+//! The worktrees of a project are in one folder (`worktrees`): `git worktree add` to
 //! another place, and Claude's own tool that makes one in `.claude/worktrees`, are **denied**, and the agent is
 //! told of dummyPlane's `make_worktree`. What cannot be read for sure goes on.
 //!
@@ -778,6 +778,8 @@ struct Run<'a> {
     links: links::Looks,
     /// The command was too long, or too tangled, to be read to its end.
     over: bool,
+    /// It leaves what git ignores (`git clean` without `-x`): the folder where agents work is.
+    spares_ignored: bool,
 }
 
 /// What a command was found to do: the first denial, or the reasons to ask.
@@ -1164,6 +1166,10 @@ struct Guard {
     checkout: Option<String>,
     /// The node the session runs in: whose worktrees are its own (`in_own_worktree`).
     node: Option<String>,
+    /// The folders inside its own where other agents work (`shared_inside`), and those the person chose for any
+    /// project (`chosen_bases`): read once, as a command may name thousands of targets.
+    shared: std::cell::OnceCell<Vec<String>>,
+    bases: std::cell::OnceCell<Vec<String>>,
     /// The app's own folders (`own`).
     own: Vec<String>,
     /// Full auto applies (`full_auto`): a recursive delete outside the agent's folder goes on, written down in `passed`
@@ -1199,6 +1205,8 @@ impl Guard {
             nest: Cell::new(0),
             checkout: None,
             node: None,
+            shared: std::cell::OnceCell::new(),
+            bases: std::cell::OnceCell::new(),
             own: Vec::new(),
             full_auto: false,
             passed: RefCell::new(Vec::new()),
@@ -1878,6 +1886,7 @@ impl Guard {
             stats: 0,
             links: links::Looks::default(),
             over: false,
+            spares_ignored: false,
         };
         let mut cx = Cx::root(self.cwd.clone());
         self.scan(shell, command, &mut cx, 0, &mut run);
@@ -2264,21 +2273,16 @@ impl Guard {
     }
 
     /// The user's own checkout, when the agent was started in a worktree dummyPlane made for a mission of it: a
-    /// folder of `<project>.worktrees` whose `.git` is the link of a linked worktree of `<project>`. Any other
+    /// folder of the project's worktrees (`homes_of`) whose `.git` is the link of a linked worktree of it. Any other
     /// session (the user's own, an agent in a worktree of another kind) has none: a `git` command is no concern of
     /// the guard's there. One small file is read, and only for an agent started in such a folder.
     fn mission_checkout(&self) -> Option<String> {
         let scope = self.scope.as_deref()?;
-        let (folder, _) = scope.rsplit_once('/')?;
-        let (above, worktrees) = folder.rsplit_once('/')?;
-        const SUFFIX: &str = ".worktrees";
-        let split = worktrees.len().checked_sub(SUFFIX.len())?;
-        let project = worktrees.get(..split).filter(|project| {
-            !project.is_empty() && worktrees[split..].eq_ignore_ascii_case(SUFFIX)
-        })?;
-        let checkout = format!("{above}/{project}");
+        let (above, _) = scope.rsplit_once('/')?;
         let linked = self.linked(scope)?;
-        (self.key(&linked.checkout) == self.key(&checkout)).then_some(checkout)
+        (self.homes_of(&linked.checkout).iter())
+            .any(|home| self.key(home) == self.key(above))
+            .then_some(linked.checkout)
     }
 
     /// A `git` command of a mission's agent that changes the user's own checkout: asked (refused, unattended).
@@ -2729,7 +2733,10 @@ impl Guard {
                 return self.unresolved(target, None, Some(empty));
             }
         }
-        if self.inside(prefix, scope)
+        // At the top of its own folder, a name only begun (`build-$n`) is one of its own.
+        let own = self.inside(prefix, scope)
+            && (self.key(prefix) == self.key(scope) || !self.takes_others(prefix));
+        if own
             || self.temps.iter().any(|temp| self.inside(prefix, temp))
             || self.in_own_worktree(prefix)
         {
@@ -2768,8 +2775,12 @@ impl Guard {
         let scope = self.scope.as_deref()?;
         let whole = !glob && (self.key(path) == self.key(scope));
         let history = !glob && self.key(path) == self.key(&format!("{scope}/.git"));
+        let mut others = false;
         if self.inside(path, scope) && !whole && !history {
-            return None;
+            others = !(glob && run.spares_ignored) && self.takes_others(path);
+            if !others {
+                return None;
+            }
         }
         // Neither its root nor what a glob matches directly in it: what is below, which a build makes again.
         if !whole && !history && self.in_own_worktree(path) {
@@ -2784,6 +2795,8 @@ impl Guard {
             "its whole folder"
         } else if history {
             "its git history"
+        } else if others {
+            "where other agents of this project work"
         } else if glob {
             "what matches under it, outside its folder"
         } else {
@@ -2814,7 +2827,12 @@ impl Guard {
             Verdict {
                 deny: false,
                 reason: format!(
-                    "dummyPlane asks before a recursive delete that leaves the agent's own folder: this one removes {shown}, {what}. The agent was started in {scope}. The user approves it only if that really is meant to go. If it is refused or goes unanswered, do not retry it: {INSTEAD}"
+                    "dummyPlane asks before a recursive delete {}: this one removes {shown}, {what}. The agent was started in {scope}. The user approves it only if that really is meant to go. If it is refused or goes unanswered, do not retry it: {INSTEAD}",
+                    if others {
+                        "in the folder this project's agents share"
+                    } else {
+                        "that leaves the agent's own folder"
+                    }
                 ),
             }
         })
