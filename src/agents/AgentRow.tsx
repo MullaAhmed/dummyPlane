@@ -39,8 +39,8 @@ export function useRowPill(id: string): Pill | null {
 }
 
 /**
- * One agent of the Agents dropdown's canvas on screen: its status dot, its name, its CLI's mark, then its state's word;
- * on hover, Center, Review, Pause, Resume and Close in the word's place. The CLI's name follows its mark only in a
+ * One agent of the Agents dropdown's canvas on screen: its status dot, its CLI's mark, its name, then its state's word;
+ * on hover, Center, Review, Pause, Resume and Close in the word's place. The CLI's name follows the agent's only in a
  * mixed group (`showAgent`): where every row would repeat it, it only takes the name's room. Its hint always says it.
  */
 export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: ReactNode; showCenter?: boolean; showAgent?: boolean }) {
@@ -76,8 +76,9 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
         >
           {/* Where it stands first, as the sessions list reads: the word says it again at the row's end. */}
           <StatusDot state={DOT_OF_TONE[pill.tone]} />
-          <span className={cn("truncate text-dp-text", work ? "max-w-[60%] shrink-0" : "min-w-0")}>{name}</span>
+          {/* Its CLI's mark beside the dot, before the name: one column down the list, whatever the names' lengths. */}
           <meta.Icon aria-hidden className="size-3.5 shrink-0" />
+          <span className={cn("truncate text-dp-text", work ? "max-w-[60%] shrink-0" : "min-w-0")}>{name}</span>
           {showAgent && (
             <span data-agent-word className="shrink-0 text-dp-text-2">
               {meta.label}
