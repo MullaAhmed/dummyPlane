@@ -138,4 +138,14 @@ describe("the Auto-arrange watch", () => {
     expect(timers).toHaveLength(0);
     expect(arrange).not.toHaveBeenCalled();
   });
+
+  it("only takes note again of a canvas that comes back from under another tab", () => {
+    const { watch, arrange, minimized, tick } = setup();
+    watch([node("a")], still);
+    watch.dispose();
+    minimized.add("a");
+    watch([node("a"), node("b")], still);
+    tick();
+    expect(arrange).not.toHaveBeenCalled();
+  });
 });

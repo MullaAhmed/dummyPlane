@@ -16,7 +16,9 @@ const mocks = vi.hoisted(() => ({
   ensureKit: vi.fn(),
   forgetKit: vi.fn(),
   engineHoldChat: vi.fn(),
+  claudeSessionLive: vi.fn(),
 }));
+vi.mock("@/ipc/claudeSessions", () => ({ claudeSessionLive: mocks.claudeSessionLive }));
 /** The chats dummyPlane stopped itself, owed a word of it. */
 const owed = vi.hoisted(() => new Set<string>());
 vi.mock("./unheardCalls", async (importOriginal) => ({
@@ -1100,6 +1102,36 @@ describe("stopChat", () => {
     const connection = await openedKnown();
     await session.stopChat("n1", "person");
     expect(connection.calls).toEqual([]);
+  });
+});
+
+describe("a message for a chat whose agent is being ended after its report", () => {
+  const read = { providerSessions: [{ id: "s1", status: "ready" }], providerThreads: [{ id: "pt", driver: "claudeAgent", nativeThreadRef: { nativeId: "claude-1" } }], runs: [] };
+
+  it.each<[string, () => Promise<unknown>, boolean]>([
+    ["the person's, in its card", () => session.sendChat("n1", "Go on"), true],
+    ["another agent's", () => session.sendChatLine("n1", "Go on", { by: "agent" }), true],
+    ["the Chat view's or a browser page's, at the gate", () => session.turnReady("n1"), false],
+  ])("%s, waits until it has ended, then goes, once", async (_whose, say, sends) => {
+    const live = deferred<boolean>();
+    mocks.claudeSessionLive.mockReturnValue(live.promise);
+    const { endAgent } = await import("./endAgent");
+    const connection = await openedKnown();
+    connection.respond = (tag) => Promise.resolve(tag === "orchestration.getThreadProjection" ? read : undefined);
+    const ending = endAgent(connection, "n1", "t1", () => true);
+    await vi.waitFor(() => expect(connection.dispatches("provider-session.detach")).toHaveLength(1));
+
+    let gone = false;
+    const said = say().then(() => (gone = true));
+    await flush();
+    expect(gone).toBe(false);
+    expect(connection.dispatches("message.dispatch")).toHaveLength(0);
+
+    live.resolve(false);
+    await Promise.all([ending, said]);
+    expect(connection.dispatches("message.dispatch")).toHaveLength(sends ? 1 : 0);
+    // Its message may still be on its way: the agent it starts is not ended.
+    await expect(endAgent(connection, "n1", "t1", () => true)).resolves.toBe("held");
   });
 });
 

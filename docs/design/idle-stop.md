@@ -57,6 +57,18 @@ A sub-agent's report, and its "waiting for the user" notice, wake a parent that 
 
 No listener reads a sleep as a crash: the mission's "stopped" news skips an asleep agent, and mission members never sleep anyway.
 
+## A chat that reported (2026-12-25)
+
+A chat of the engine has no process of dummyPlane's: the engine ends its Claude some three minutes after its last turn. A sub-agent that reported done is not waited on that long (`src/agents/reportedEnd.ts`): its Claude is ended 5 to 10 seconds after its reporting turn, which frees about 73 MB of memory each (239 MB committed), measured with five on a scratch engine. A message then waits about a second for its start, against half a second.
+
+- **How:** the engine's own `provider-session.detach` (`src/engine/endAgent.ts`), never a kill. The chat counts as ending until its Claude's session record clears, 10 seconds at most: Claude writes its transcript while it ends.
+- **Never:** a report of *blocked* or *failed*; a Manager, the Decider, a mission's agent, a loop's target; one with a sub-agent at work, a queued message, words or files written and not sent, or a question open; one the person is at (its card has the keyboard, or the Chat view or a browser page shows it); one the engine counts background work for, asked just before.
+- **Crons:** a chat has no `Stop` hook to say what is due. One that ever used `CronCreate`, `ScheduleWakeup` or `Monitor` is left alone.
+- **When unsure, it runs on:** the engine ends it later, as before.
+- **Settings:** both *Stop finished agents* and *Stop idle agents* have to be on.
+- **Its card** does not change: it says its report, and is not marked asleep or stopped.
+- **A message** starts it again on its own conversation, as after the engine's own end. One sent while it ends waits until it has ended, then goes: every message passes `readyForTurn` (`src/engine/chatSession.ts`), the Chat view's and a browser page's too, at the gate. A message made ready in the last 10 seconds holds the end off.
+
 ## Starting again (2026-12-17)
 
 The user reported that a woken agent stayed unresponsive for a few seconds. Only that terminal was affected; the window kept working. Two causes were found:

@@ -208,6 +208,7 @@ export const GLASS_VARS = [
   "--dp-glass-solid",
   "--dp-glass-blur",
   "--dp-glass-blur-node",
+  "--dp-glass-group-blur",
   "--dp-glass-inner",
   "--dp-glass-inner-2",
   "--dp-glass-hover",
@@ -228,7 +229,7 @@ export const GLASS_VARS = [
 export type GlassVar = (typeof GLASS_VARS)[number];
 
 /** What public/first-paint.js cannot work out itself: the inks, the tints and the boundary (it derives the pane's own tokens from Frost and Opacity). */
-const PANE_VARS: readonly GlassVar[] = ["--dp-glass-opacity", "--dp-glass-frost", "--dp-glass-pane", "--dp-glass-solid", "--dp-glass-blur", "--dp-glass-blur-node"];
+const PANE_VARS: readonly GlassVar[] = ["--dp-glass-opacity", "--dp-glass-frost", "--dp-glass-pane", "--dp-glass-solid", "--dp-glass-blur", "--dp-glass-blur-node", "--dp-glass-group-blur"];
 export const GLASS_LOOK_VARS: readonly GlassVar[] = GLASS_VARS.filter((name) => !PANE_VARS.includes(name));
 
 /** The part of a look that the first paint takes as written. */
@@ -606,6 +607,8 @@ function solverFor(scheme: GlassScheme) {
       "--dp-glass-solid": solidPane(opacity),
       "--dp-glass-blur": frost === 0 ? "none" : `blur(${frost}px) saturate(1.5)`,
       "--dp-glass-blur-node": frost === 0 ? "none" : `blur(${Math.round(frost * 0.6)}px) saturate(1.3)`,
+      // A blur of 0 px is still a filter, drawn at each frame: none, as the panes'.
+      "--dp-glass-group-blur": frost === 0 ? "none" : `blur(${frost * 0.5}px) saturate(1.4)`,
       "--dp-glass-inner": rgba(rgb, alpha["--dp-glass-inner"]),
       "--dp-glass-inner-2": rgba(rgb, alpha["--dp-glass-inner-2"]),
       "--dp-glass-hover": rgba(rgb, hoverAlpha),

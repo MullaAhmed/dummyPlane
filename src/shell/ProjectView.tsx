@@ -1,6 +1,5 @@
-import { lazy, Suspense, useEffect, type RefCallback } from "react";
+import { Suspense, useEffect, type RefCallback } from "react";
 import { Presence } from "radix-ui/internal";
-import { Canvas } from "@/canvas/Canvas";
 import { ErrorBoundary, QuietBoundary } from "@/components/ErrorBoundary";
 import { AgentsPanel } from "@/agents/AgentsPanel";
 import { useAgentsPanel } from "@/agents/agentsPanelState";
@@ -24,6 +23,7 @@ import { useChatOnScreen } from "@/chat/chatViewStore";
 import { AddToChatMenu } from "@/chat/terminal/AddToChatMenu";
 import { ViewSwitch } from "@/chat/ViewSwitch";
 import { ActivityRail } from "./ActivityRail";
+import { CanvasLayer } from "./CanvasLayer";
 import { CommandBar } from "./CommandBar";
 import { CrashNotice } from "./CrashNotice";
 import { GitChip } from "./GitChip";
@@ -44,11 +44,11 @@ import { shellMessages } from "./messages";
 import { PanelSkeleton } from "./PanelSkeleton";
 import { ZoomControl } from "./ZoomControl";
 import { errorDetail } from "@/lib/errorToast";
-import { cn } from "@/lib/utils";
+import { lazyAhead } from "@/lib/lazyAhead";
 
-// CodeMirror and its languages load with the first opening, not with the application.
-const CodeWorkspace = lazy(() => import("@/studio/CodeWorkspace").then((m) => ({ default: m.CodeWorkspace })));
-const MemoryWorkspace = lazy(() => import("@/memory/MemoryWorkspace"));
+// CodeMirror and its languages load once the app is at rest, or with an opening before that, not with the application.
+const CodeWorkspace = lazyAhead(() => import("@/studio/CodeWorkspace").then((m) => ({ default: m.CodeWorkspace })));
+const MemoryWorkspace = lazyAhead(() => import("@/memory/MemoryWorkspace"));
 
 const useActiveWorkspace = () => useWorkspaces((s) => s.activeId);
 
@@ -72,6 +72,15 @@ const publishBand: RefCallback<HTMLDivElement> = (band) => {
     view.style.removeProperty("--dp-bottom-band");
   };
 };
+
+/** A workspace's own, in the middle of the work area. */
+function workspaceCrash(error: Error, retry: () => void) {
+  return (
+    <div className="absolute inset-0 px-6 pb-6" style={{ paddingTop: TOP_ROW_HEIGHT + 32 }}>
+      <CrashNotice error={error} retry={retry} />
+    </div>
+  );
+}
 
 /** A floating panel's error, where the panels open: in the right lane, on the layer above it. */
 function panelCrash(error: Error, retry: () => void) {
@@ -112,15 +121,8 @@ export function ProjectView() {
     <div className="dp-ambient relative h-screen w-screen overflow-hidden">
       {status === "ready" && activeId ? (
         <>
-          <ErrorBoundary
-            key={activeId}
-            scope={SCOPES[kind]}
-            fallback={(error, retry) => (
-              <div className="absolute inset-0 px-6 pb-6" style={{ paddingTop: TOP_ROW_HEIGHT + 32 }}>
-                <CrashNotice error={error} retry={retry} />
-              </div>
-            )}
-          >
+          <CanvasLayer chatOpen={chat.open} fallback={workspaceCrash} />
+          <ErrorBoundary key={activeId} scope={SCOPES[kind]} fallback={workspaceCrash}>
             {kind === "code" ? (
               <Suspense fallback={<PanelSkeleton label={t.loading} />}>
                 <CodeWorkspace />
@@ -133,13 +135,8 @@ export function ProjectView() {
               )
             ) : kind === "settings" ? (
               <SettingsWorkspace />
-            ) : outputId !== undefined ? (
-              <OutputWorkspace nodeId={outputId} />
             ) : (
-              // Unseen under the chat view, which is glass and narrower than the window; still there for what goes to an agent.
-              <div className={cn("absolute inset-0", chat.open && "opacity-0")}>
-                <Canvas workspaceId={activeId} />
-              </div>
+              outputId !== undefined && <OutputWorkspace nodeId={outputId} />
             )}
           </ErrorBoundary>
           {canvas && !covered && <ToolRail />}

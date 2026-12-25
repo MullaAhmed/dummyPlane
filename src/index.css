@@ -530,7 +530,9 @@
 /* The marks that can move for minutes on end: a chat at work (its spinner) and an agent waiting (its dot). They step a
    few times a second rather than at the screen's rate: with five chats at work, the window drew 60 frames a second
    for their spinners alone, and 5 once they stepped. A loader seen for a second spins as before. Under reduced
-   motion the spinner stands still; the waiting dot keeps its slow breath, stepped too. */
+   motion the spinner stands still; the waiting dot keeps its slow breath, stepped too.
+   Both step every 200 ms, and src/lib/inStep.ts starts them all at one time, so that they share their frames: each
+   frame draws the glass around them again. */
 @keyframes dp-turn {
   to {
     transform: rotate(360deg);
@@ -545,7 +547,7 @@
   animation: dp-turn 1.6s steps(8, end) infinite;
 }
 .dp-pulsing {
-  animation: dp-pulse 2s steps(6, end) infinite;
+  animation: dp-pulse 2.4s steps(6, end) infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .dp-turning {

@@ -35,6 +35,7 @@ import { installManagerWords } from "@/agents/manager";
 import { installFoldWatch } from "@/agents/foldWatch";
 import { installHooksNotice } from "@/agents/hooksNotice";
 import { installIdleStops } from "@/agents/idleStop";
+import { installReportedEnds } from "@/agents/reportedEnd";
 import { installFollowWaiting } from "@/agents/followWaiting";
 import { installPanelFold } from "@/agents/panelFold";
 import { installOutputTabs } from "@/nodes/output/outputTabs";
@@ -63,7 +64,9 @@ import { installUsage } from "@/usage/usageStore";
 import { installCodexSessions } from "@/nodes/terminal/codexSessions";
 import { installShellAgents } from "@/nodes/terminal/shellAgent";
 import { installClaudeConversations } from "@/nodes/terminal/claudeSessions";
+import { installInStep } from "@/lib/inStep";
 import { installWindowSeen } from "@/lib/windowSeen";
+import { fetchScreensAhead } from "@/lib/lazyAhead";
 import { projectsStore, setForgetWorkspaces } from "@/store/projects";
 import { isCanvas, workspacesStore } from "@/store/workspaces";
 import { loadScene } from "@/canvas/sceneCache";
@@ -136,6 +139,8 @@ export function boot(): Promise<void> {
     connectNotifications();
     // Before any setting is read or written: a list a write resets is said at once, once.
     installResetNotice();
+    // The marks of agents at work and waiting step together.
+    installInStep();
     // What only feeds the screen rests while the window is minimized.
     void installWindowSeen().catch((error: unknown) => console.warn("a minimized window is not known", error));
     // Asked for together, as the listeners below: a start waits for the slowest of them, not for their sum.
@@ -196,6 +201,8 @@ export function boot(): Promise<void> {
     installFoldWatch();
     // And an agent idle past its time, with nothing running behind it, stops to free its memory; a message wakes it.
     installIdleStops();
+    // A sub-agent that is a chat has its Claude ended once it reported, not three minutes later.
+    installReportedEnds();
     // Someone who turned every Claude hook off is told that dummyPlane's agents have them on.
     installHooksNotice();
     // The chats of the canvas say where they stand from the start, whether their node was shown or not.
@@ -222,6 +229,8 @@ export function boot(): Promise<void> {
     startUpdateChecks();
     // Once the app is up and at rest: this PC gets the engine in the background, so that the first chat finds it there.
     installEnginePrefetch();
+    // Code, Memory and the Settings sections: their code is fetched at rest, so that their first opening does not wait.
+    fetchScreensAhead();
   })();
   return booting;
 }

@@ -835,6 +835,9 @@ export const agentMessages = defineMessages({
         `${name} was at work: it got your message after its last step, its work not stopped. An answer, if any, will be typed into your terminal: carry on, do not wait for it.`,
       onItsWay: (name: string) =>
         `${name} is at work: dummyPlane hands it your message after its current step, without stopping it. Do not send it again. An answer, if any, will be typed into your terminal: carry on, do not wait for it.`,
+      /** To a chat at rest, not taken by the engine yet: nothing says it arrived. */
+      leaving: (name: string) =>
+        `Your message to ${name} is on its way, not delivered yet: dummyPlane keeps it and sends it as soon as it can. Do not send it again. An answer, if any, will be typed into your terminal: carry on, do not wait for it.`,
       stoppedHeld: (name: string) =>
         `${name}'s turn was stopped (by the user, or by dummyPlane): your message is held, not delivered, until the user lets it go on. Do not send it again.`,
       /** Told later to the sender of a message that waited for a chat's next step, when its turn was stopped first. */

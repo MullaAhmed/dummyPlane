@@ -16,6 +16,7 @@ import { chatViewStore } from "@/chat/chatViewStore";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { farStore } from "@/nodes/far/farZoom";
 import { nodesStore } from "@/store/nodes";
+import { workspacesStore } from "@/store/workspaces";
 import BrowserNode from "./BrowserNode";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,6 +46,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  workspacesStore.setState({ activeId: null });
   document.body.replaceChildren();
 });
 
@@ -60,6 +62,13 @@ it("is in sight while the canvas is near and uncovered, and names its page when 
   await act(async () => farStore.setState(near));
   await act(async () => chatViewStore.setState({ open: true }));
   expect(asked.inSight).toBe(false);
+});
+
+it("is out of sight under another tab, where its canvas is kept", async () => {
+  await act(async () => workspacesStore.setState({ activeId: "code" }));
+  expect(asked.inSight).toBe(false);
+  await act(async () => workspacesStore.setState({ activeId: "w" }));
+  expect(asked.inSight).toBe(true);
 });
 
 it("says its chat is gone", async () => {

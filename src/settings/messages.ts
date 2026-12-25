@@ -101,7 +101,7 @@ export const settingsMessages = defineMessages({
     fleetAgent: "Every agent the Fleet starts runs on it too",
     subagentTerminals: "On: you can type to each one. Off: you only watch",
     maxSpawned: "How many sub-agents run at once, across all agents",
-    stopFinished: "A finished sub-agent stops after a minute; its screen is kept",
+    stopFinished: "A finished sub-agent stops within about a minute; its screen is kept",
     stopIdle: "An agent idle 10 minutes, nothing running, stops; a message wakes it",
     lowPriority: "On a busy PC, your own apps go before what agents run",
     /** The same where a change does not reach the agents that run (macOS, Linux). */
@@ -121,7 +121,7 @@ export const settingsMessages = defineMessages({
     background: "Shown behind the canvas, under the frosted panes",
     blur: "Softens the picture",
     dim: "Veils the picture in the canvas colour, so the panes stay calm",
-    frost: "How much the panes blur what is behind them",
+    frost: "Blurs what is behind the panes; 0 is lightest on graphics memory",
     opacity: "How much of the picture shows through the panes",
     terminalOpacity: "How much of the picture shows through a terminal",
   },
