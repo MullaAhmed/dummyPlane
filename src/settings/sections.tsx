@@ -1,7 +1,8 @@
-import { lazy, type ComponentType } from "react";
+import type { ComponentType } from "react";
 import { Bot, FolderGit2, Globe, Library, Menu, Network, Palette, Plug, ScrollText, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { FUNCTIONS_SHORTCUT } from "@/commands/shortcuts";
 import { keyLabel } from "@/i18n/format";
+import { lazyAhead } from "@/lib/lazyAhead";
 import type { settingsMessages } from "./messages";
 import type { SettingsSectionId } from "./sectionIds";
 import { AgentsSection } from "./sections/AgentsSection";
@@ -20,7 +21,8 @@ import { ThemesSection } from "./sections/ThemesSection";
  *   sets them in a padded column, scrolling under the head.
  * - "full": the section does, on the whole right side under the head (a list beside tabs, say). The page gives it a
  *   flex column with no padding and no scroll: the section scrolls what it needs to.
- * A component may be lazy (`lazy(() => import(…))`): the page waits for it behind a quiet frame.
+ * A component may be loaded on its own (`lazyAhead(() => import(…))`, `@/lib/lazyAhead`): the page waits behind a quiet
+ * frame only for an opening that comes before its code.
  */
 
 type SettingsText = typeof settingsMessages;
@@ -35,22 +37,22 @@ export interface SettingsSection {
   readonly layout: "form" | "full";
 }
 
-// Agent presets' own module (card 3 owns `src/agentPresets/`): loaded when the section is first shown.
-const AgentPresetsSection = lazy(() => import("@/agentPresets/AgentPresetsSection"));
+// Agent presets' own module (card 3 owns `src/agentPresets/`): loaded on its own.
+const AgentPresetsSection = lazyAhead(() => import("@/agentPresets/AgentPresetsSection"));
 // Fleet types' too (`src/fleetTypes/`): it reads the agent presets, so it comes after them.
-const FleetTypesSection = lazy(() => import("@/fleetTypes/FleetTypesSection"));
+const FleetTypesSection = lazyAhead(() => import("@/fleetTypes/FleetTypesSection"));
 // Skills' too (`src/skills/`): the project's skills, dummyPlane's own and the CLIs' folders'.
-const SkillsSection = lazy(() => import("@/skills/SkillsSection"));
+const SkillsSection = lazyAhead(() => import("@/skills/SkillsSection"));
 // Plugins' too (`src/plugins/`): the CLIs' plugins and the marketplaces they come from.
-const PluginsSection = lazy(() => import("@/plugins/PluginsSection"));
+const PluginsSection = lazyAhead(() => import("@/plugins/PluginsSection"));
 // The Library's (`src/library/`): what the project's people share. Loaded on its own, so nothing an agent reaches holds it.
-const LibrarySection = lazy(() => import("@/library/LibrarySection"));
+const LibrarySection = lazyAhead(() => import("@/library/LibrarySection"));
 // Worktrees' too (`src/worktrees/page/`): which may be removed, and what a new one starts from.
-const WorktreesSection = lazy(() => import("@/worktrees/page/WorktreesSection"));
+const WorktreesSection = lazyAhead(() => import("@/worktrees/page/WorktreesSection"));
 // Web access's too (`src/webAccess/`): the chats in the person's own browser.
-const WebAccessSection = lazy(() => import("@/webAccess/WebAccessSection"));
+const WebAccessSection = lazyAhead(() => import("@/webAccess/WebAccessSection"));
 // Menus' too: the editor of the menus' layouts (`src/menus/`).
-const MenusSection = lazy(() => import("./sections/MenusSection"));
+const MenusSection = lazyAhead(() => import("./sections/MenusSection"));
 
 export const SETTINGS_SECTIONS = [
   { id: "general", label: (t) => t.sections.general, icon: Settings, description: (t) => t.descriptions.general, component: GeneralSection, layout: "form" },
