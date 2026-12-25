@@ -214,24 +214,42 @@ describe("Settings › Skills", () => {
     expect(skillsIntentStore.getState().intent).toBeNull();
   });
 
-  it("asks before a suggestion's skill replaces unsaved changes: kept, the draft is given back; discarded, it opens", async () => {
+  it("asks before a suggestion's skill replaces unsaved changes: kept, the draft is not opened; discarded, it opens", async () => {
     listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
     await show();
     await click($("[data-new-skill]"));
     const nameField = () => $<HTMLInputElement>('[data-skill-editor="new"] input')!;
     await type(nameField(), "mine");
-    const kept = vi.fn();
+    const saved = vi.fn();
     const draft = { name: "audit", description: "Run the audit", body: "Steps" };
-    await act(async () => showNewSkill(PROJECT, draft, kept));
+    await act(async () => showNewSkill(PROJECT, draft, saved));
     await act(async () => answerConfirm(false));
     await settle();
     expect(nameField().value).toBe("mine");
-    expect(kept).toHaveBeenCalledTimes(1);
-    await act(async () => showNewSkill(PROJECT, draft, kept));
+    await act(async () => showNewSkill(PROJECT, draft, saved));
     await act(async () => answerConfirm(true));
     await settle();
     expect(nameField().value).toBe("audit");
-    expect(kept).toHaveBeenCalledTimes(1);
+  });
+
+  it("says an accepted suggestion's skill is saved only once it is, after a change of name too", async () => {
+    const saved = vi.fn();
+    const draft = { name: "audit", description: "Run the audit", body: "Steps" };
+    listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
+    await show();
+    await act(async () => showNewSkill(PROJECT, draft, saved));
+    await settle();
+    await click(button("Cancel"));
+    expect($("[data-skill-editor]")).toBeNull();
+    expect(saved).not.toHaveBeenCalled();
+    await act(async () => showNewSkill(PROJECT, draft, saved));
+    await settle();
+    await type($<HTMLInputElement>('[data-skill-editor="new"] input')!, "audit-two");
+    await leaveAndComeBack();
+    expect(saved).not.toHaveBeenCalled();
+    await click($("[data-skill-save]"));
+    await settle();
+    expect(saved).toHaveBeenCalledTimes(1);
   });
 
   describe("a skill left unsaved", () => {
@@ -279,19 +297,17 @@ describe("Settings › Skills", () => {
       await show();
       await click($("[data-new-skill]"));
       await type(nameField()!, "mine");
-      const kept = vi.fn();
-      const accept = () => showNewSkill(PROJECT, { name: "audit", description: "Run the audit", body: "Steps" }, kept);
+      const saved = vi.fn();
+      const accept = () => showNewSkill(PROJECT, { name: "audit", description: "Run the audit", body: "Steps" }, saved);
       await leaveAndComeBack(accept);
       expect(asking()).toBe(true);
       await act(async () => answerConfirm(false));
       await settle();
       expect(nameField()?.value).toBe("mine");
-      expect(kept).toHaveBeenCalledTimes(1);
       await leaveAndComeBack(accept);
       await act(async () => answerConfirm(true));
       await settle();
       expect(nameField()?.value).toBe("audit");
-      expect(kept).toHaveBeenCalledTimes(1);
     });
 
     it("may be an accepted suggestion's, nothing typed in it: a second one accepted asks before it takes its place", async () => {
@@ -299,13 +315,12 @@ describe("Settings › Skills", () => {
       await leaveAndComeBack(() => showNewSkill(PROJECT, { name: "first", description: "One", body: "1" }));
       await leaveAndComeBack();
       expect(nameField()?.value).toBe("first");
-      const kept = vi.fn();
-      await leaveAndComeBack(() => showNewSkill(PROJECT, { name: "second", description: "Two", body: "2" }, kept));
+      const saved = vi.fn();
+      await leaveAndComeBack(() => showNewSkill(PROJECT, { name: "second", description: "Two", body: "2" }, saved));
       expect(asking()).toBe(true);
       await act(async () => answerConfirm(false));
       await settle();
       expect(nameField()?.value).toBe("first");
-      expect(kept).toHaveBeenCalledTimes(1);
     });
 
     it("is forgotten once saved or cancelled", async () => {

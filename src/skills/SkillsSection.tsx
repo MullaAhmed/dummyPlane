@@ -91,21 +91,23 @@ function ProjectSkills({ projectId }: { projectId: string }) {
     void load(projectId);
   }, [projectId, load]);
 
-  /** Shows `next`, once the user agreed to lose unsaved changes; false when they kept them. */
+  /** Whether the user agrees to lose unsaved changes. */
+  const mayDiscard = useCallback(
+    () => confirmAction({ title: t.discardTitle, description: t.discardBody, confirm: t.discardConfirm, cancel: t.keepEditing, destructive: true }),
+    [t],
+  );
+
+  /** Shows `next`, once the user agreed to lose unsaved changes. */
   const leave = useCallback(
-    async (next: Pane): Promise<boolean> => {
-      if (unsavedSkill(projectId)) {
-        const yes = await confirmAction({ title: t.discardTitle, description: t.discardBody, confirm: t.discardConfirm, cancel: t.keepEditing, destructive: true });
-        if (!yes) return false;
-      }
+    async (next: Pane) => {
+      if (unsavedSkill(projectId) && !(await mayDiscard())) return;
       dropUnsavedSkill(projectId);
       // One that comes filled in (an accepted suggestion's) is in no file yet: unsaved before anything is typed.
       if (next?.kind === "new" && next.draft !== EMPTY_DRAFT) keepUnsavedSkill(projectId, { editing: next, draft: next.draft });
       setTurn((n) => n + 1);
       setPane(next);
-      return true;
     },
-    [projectId, t],
+    [projectId, mayDiscard],
   );
 
   // What another part of the app asked for (`skillsIntentStore`), read once: a new skill filled in, or one to show. It
@@ -115,7 +117,7 @@ function ProjectSkills({ projectId }: { projectId: string }) {
     if (!intent || intent.projectId !== projectId) return;
     const taken = takeSkillsIntent();
     if (!taken) return;
-    if (taken.kind === "new") void leave({ kind: "new", draft: taken.draft }).then((left) => left || taken.onKept?.());
+    if (taken.kind === "new") void leave({ kind: "new", draft: taken.draft, onSaved: taken.onSaved });
     else void leave({ kind: "skill", source: taken.source, name: taken.name });
   }, [intent, projectId, leave]);
 
@@ -427,6 +429,7 @@ function SkillEditor({
       }
       toast.success(t.saved(draft.name));
       void load(projectId);
+      if (pane.kind === "new") pane.onSaved?.();
       onSaved(draft.name);
     } catch (error) {
       setProblem({ title: t.saveFailed, next: t.saveNext, error });

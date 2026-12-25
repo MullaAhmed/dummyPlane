@@ -52,7 +52,7 @@ Drafts:
 |---|---|---|
 | preset | name, skills, plugins, mcpServers, instructions | a preset proposal (`src/agentPresets/proposals.ts`), shown in Settings › Agent presets (`showProposal`), where the user applies it |
 | fleetType | name, description, playbook, roles (name, description, kit, level, maxAtOnce), phases | a new type in the store, opened in Settings › Fleets for the user to edit (its Undo deletes it) |
-| skill | name, description, body (the SKILL.md) | Settings › Skills on a new skill pre-filled (the project's skills store, docs/design/skills.md) |
+| skill | name, description, body (the SKILL.md) | Settings › Skills on a new skill pre-filled (the project's skills store, docs/design/skills.md); accepted only once that skill is saved, so Cancel or a closed app leaves it waiting |
 | plugin | plugin id (`name@marketplace`), why | the existing install path: `installPresetPlugin` (`claude plugin install` typed in a terminal in plain sight) |
 | memory | items: add (text, about), merge (names + versions, new text, about), forget (name + version, why), instructions (text to add) | each item through the memory store with its Undo; per item or all at once |
 
