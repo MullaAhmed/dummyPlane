@@ -38,6 +38,8 @@ export interface NativeTab {
   locked?: boolean;
   /** A lock for an agent was taken out of the person's tab again, and the page shown may still have a part of it. */
   lockLeft?: boolean;
+  /** A part of the person's page did not get its passkey lock: it stays blank, and agents get nothing of the page. */
+  frameSilent?: boolean;
   /** The windows its page asked for that were not opened (no click or key first, or too many at once). */
   popupsDropped?: number;
   mode: ViewMode;

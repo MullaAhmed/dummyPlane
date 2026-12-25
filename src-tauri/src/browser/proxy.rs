@@ -65,10 +65,16 @@ pub struct Starts {
     tokens: Vec<LoadToken>,
     /// The local addresses whose document the guard let through, the newest last.
     passed: VecDeque<String>,
+    /// The local addresses whose document it refused, and let through at no time since.
+    refused: VecDeque<String>,
 }
 
 /// The header a token goes in. The proxy takes it off every request; its name says nothing of the app.
 pub const LOAD_HEADER: &str = "X-Load-Ref";
+
+/// What the header says on a load that leaves a refusal of the guard's in a tab an agent works in: no token, and never the
+/// person's.
+pub const AGENTS_LOAD: &str = "agent";
 
 /// The person's own load, vouched for by the host: random, set as a header on that one request of the top document (at its
 /// `NavigationStarting`, which no page reaches), good once, for its exact address, for a few seconds. No page can read,
@@ -181,11 +187,27 @@ impl Starts {
     /// The guard let a document of this local address through.
     fn pass(&mut self, url: &str) {
         let Some(key) = start_key(url) else { return };
+        self.refused.retain(|k| *k != key);
         self.passed.retain(|k| *k != key);
         if self.passed.len() >= MOST_PASSED {
             self.passed.pop_front();
         }
         self.passed.push_back(key);
+    }
+
+    /// The guard refused a document of this local address.
+    fn refuse(&mut self, url: &str) {
+        let Some(key) = start_key(url) else { return };
+        self.refused.retain(|k| *k != key);
+        if self.refused.len() >= MOST_PASSED {
+            self.refused.pop_front();
+        }
+        self.refused.push_back(key);
+    }
+
+    /// Whether what stands at this address is the guard's refusal, as far as it knows.
+    pub fn refused_last(&self, url: &str) -> bool {
+        start_key(url).is_some_and(|key| self.refused.contains(&key))
     }
 
     /// Whether the guard ever let a document of this address through. A reload, a step back and a page opened again are the
@@ -1210,6 +1232,8 @@ enum Carried {
     None,
     /// One, not good for this request; or more than one.
     Bad,
+    /// An agent's load, by the host's word (`AGENTS_LOAD`).
+    Agents,
     /// The person's own load, and the addresses before it.
     Good(Vec<String>),
 }
@@ -1223,6 +1247,9 @@ fn carried(shared: &Shared, head: &Head, method: &str, url: &str) -> Carried {
     let Some(token) = tokens.next() else {
         return Carried::None;
     };
+    if token == AGENTS_LOAD {
+        return Carried::Agents;
+    }
     let taken = shared
         .config
         .starts
@@ -1676,6 +1703,7 @@ fn handle_http(
         let asker = match &load {
             Carried::None => requester_local(shared, head, Some(target)),
             Carried::Bad => Err(WHY_TOKEN),
+            Carried::Agents => Err(WHY_AGENT_HOME),
             Carried::Good(chain) => {
                 let local = |url: &String| url_host(url).is_some_and(|h| shared.known_local(&h));
                 if chain.iter().all(local) {
@@ -1686,6 +1714,13 @@ fn handle_http(
             }
         };
         if let Err(why) = asker {
+            if is_document(head, method) {
+                let starts = &shared.config.starts;
+                starts
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .refuse(target);
+            }
             refused_why(&mut client, "request from a page that is not local", why);
             return;
         }

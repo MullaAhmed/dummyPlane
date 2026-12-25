@@ -10,6 +10,7 @@ const world = vi.hoisted(() => ({
   lockedTabs: new Set<string>(),
   dropped: new Map<string, number>(),
   left: new Set<string>(),
+  silent: new Set<string>(),
   openedShown: [] as unknown[][],
   closedStore: null as null | { setState: (state: { byThread: Record<string, string> }) => void; getState: () => { byThread: Record<string, string> } },
   nativeFollowed: [] as { threadId: string; folder: string }[],
@@ -45,6 +46,7 @@ vi.mock("@/engine/browser/native", async () => {
     inAgentsProfile: (tabId: string) => world.agentsTabs?.has(tabId) ?? false,
     inLockedTab: (tabId: string) => world.lockedTabs?.has(tabId) ?? false,
     lockLeftIn: (tabId: string) => world.left?.has(tabId) ?? false,
+    frameSilentIn: (tabId: string) => world.silent?.has(tabId) ?? false,
     popupsDroppedOf: (tabId: string) => world.dropped?.get(tabId) ?? 0,
     nativeClosedStore: (world.closedStore = createStore<{ byThread: Record<string, string> }>(() => ({ byThread: {} }))),
     forgetNativeClosed: (threadId: string) => {
@@ -130,6 +132,7 @@ beforeEach(() => {
   world.lockedTabs.clear();
   world.dropped.clear();
   world.left.clear();
+  world.silent.clear();
   world.openedShown = [];
   world.closedStore?.setState({ byThread: {} });
   world.nativeOpened = [];
@@ -297,6 +300,11 @@ describe("the pane with the built-in browser", () => {
     await act(async () => world.tell!([tab("a", { title: "again" })]));
     expect(host.textContent).toContain("An agent could not work in this tab, so it is yours alone again");
     expect([...host.querySelectorAll("button")].some((b) => b.textContent === "Reload")).toBe(true);
+    world.left.clear();
+    world.silent.add("a");
+    await act(async () => world.tell!([tab("a", { title: "silent" })]));
+    expect(host.textContent).not.toContain("yours alone again");
+    expect(host.textContent).toContain("Agents get nothing more of this page until you reload it");
   });
 
   it("says when the page asked for windows that were not opened", async () => {

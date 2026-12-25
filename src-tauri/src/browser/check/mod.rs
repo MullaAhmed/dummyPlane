@@ -119,6 +119,11 @@ pub(super) fn note_request(uri: &str, stale: bool, token: bool) {
     );
 }
 
+/// The view tells the app of a key, and whether it is down on the keyboard.
+pub(super) fn note_key(key: u32, pressed: bool) {
+    log("key", json!({ "key": key, "pressed": pressed }));
+}
+
 /// What the next tabs of the check are locked with (the command `locks`), for the controls: `personal`, nothing, as a
 /// person's tab in the app (no page of the check asks for a passkey, so none reaches Windows); `script`, the agents' script
 /// left out ("none") or read from a file, to compare two of them.

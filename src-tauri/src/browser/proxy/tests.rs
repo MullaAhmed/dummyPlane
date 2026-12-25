@@ -1737,6 +1737,24 @@ fn only_an_address_let_through_counts_as_shown() {
     );
     get(f.proxy.port, &opened, &[local, HOME]);
     assert!(STARTS.lock().unwrap().passed(&opened));
+    // What was refused stands as refused until a page is let through there; a load that leaves it in an agent's tab is
+    // said to be the agent's, and is refused whatever page it names.
+    let home = format!("http://rebind.test:{}/springboard", f.srv.port);
+    assert!(get(f.proxy.port, &home, &[HOME]).starts_with("HTTP/1.1 403"));
+    assert!(STARTS.lock().unwrap().refused_last(&home));
+    let named = [HOME, ("Referer", home.as_str())];
+    let r = get(
+        f.proxy.port,
+        &home,
+        &[named[0], named[1], (LOAD_HEADER, AGENTS_LOAD)],
+    );
+    assert!(
+        r.starts_with("HTTP/1.1 403") && r.contains("An agent does not reach the home network"),
+        "{r}"
+    );
+    let (token, _) = issue(&home, "home", &[]);
+    assert!(get(f.proxy.port, &home, &[HOME, (LOAD_HEADER, &token)]).starts_with("HTTP/1.1 200"));
+    assert!(!STARTS.lock().unwrap().refused_last(&home));
     let mut starts = Starts::default();
     for n in 0..=MOST_PASSED {
         starts.pass(&format!("http://nas.test/{n}"));

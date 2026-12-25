@@ -488,6 +488,25 @@ struct Frame {
     waits: Option<(&'static str, u32)>,
 }
 
+/// What becomes of a tab whose lock had no answer in its time.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Silent {
+    /// An agent's tab: closed.
+    Close,
+    /// A person's tab that was never locked whole: no agent did anything there, it is theirs as before.
+    Undo,
+    /// A person's tab that was locked whole: an agent's script may be in its page, so the lock stays.
+    Keep,
+}
+
+pub fn silent(locked_at_start: bool, whole: bool) -> Silent {
+    match (locked_at_start, whole) {
+        (true, _) => Silent::Close,
+        (false, false) => Silent::Undo,
+        (false, true) => Silent::Keep,
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Held {
     Nobody,
@@ -539,6 +558,15 @@ impl Frames {
             .collect();
         for inside in inside {
             self.gone(&inside);
+        }
+    }
+
+    /// Those that waited their time are waited for no more; they are not let run.
+    pub fn give_up(&mut self) {
+        for frame in self.0.values_mut() {
+            frame.waits = frame
+                .waits
+                .filter(|(_, waited)| *waited < FRAME_LOCK_SECONDS);
         }
     }
 
@@ -744,8 +772,13 @@ mod tests {
         // One that began late has its own time.
         frames.at("late", "WebAuthn.enable");
         assert_eq!(frames.tick(), Held::TooLong("Target.setAutoAttach"));
-        frames.released("slow");
+        frames.give_up();
+        assert!(!frames.none_waits(), "the late one still waits");
         assert_eq!(frames.tick(), Held::Waiting);
+        assert_eq!(silent(true, true), Silent::Close);
+        assert_eq!(silent(true, false), Silent::Close);
+        assert_eq!(silent(false, false), Silent::Undo);
+        assert_eq!(silent(false, true), Silent::Keep);
         // A frame that leaves the page takes the frames in it along, at any depth.
         frames.attached("in", Some("late".to_string()), "iframe");
         frames.attached("deep", Some("in".to_string()), "iframe");

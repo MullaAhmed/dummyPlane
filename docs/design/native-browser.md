@@ -155,9 +155,12 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   One still waiting after 15 s (`rules::FRAME_LOCK_SECONDS`, counted on the UI thread) closes an agent's tab: it is never
   let run without its lock. The host knows a tab's frames from its start (`rules::Frames`), so a person's tab locked late
   has the frames it already had locked too, before the agent's act: the browser does not tell those again. One lock at a
-  time goes in, and every call waits until it is whole. If it cannot be (a frame does not answer), the act is refused and
+  time goes in, and every call waits until it is whole. If it cannot be (a frame or the tab itself has no answer in the
+  same 15 s), the act is refused and
   the lock is taken out again (`undo_lock`): the tab is the person's as before, with what they typed. Meanwhile, and until
   another page is loaded there, agents get nothing of it. What may be left in the page shown, the pane says, with a reload.
+  A lock that was whole is never undone, as a script of an agent's may be in the page: a frame that comes later and has no
+  answer stays held, agents get nothing more of the page, and the pane says so until another is loaded.
   If any of it cannot be put in place, the tab does not open. The host keeps the authenticator's id: it checks that it
   answers (`WebAuthn.getCredentials`) after each navigation and before every act, script or move of an agent
   (`browser_native_lock`; asked twice before it counts as gone), and closes the tab when it does not. A locked tab is
@@ -170,7 +173,9 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   request that follows its `NavigationStarting` (`carry_token`). The proxy takes it off every request; it is good once, for
   that address, a GET, ten seconds. When a frame asks for the same address at the same moment, neither gets one. Agents
   get none: the home network is not theirs. A reload, a step and "Open in a new tab" count as the person's only at an
-  address the guard let a page through at (`Starts::passed`), so a page cannot be refused somewhere and wait for a Reload.
+  address the guard let a page through at (`Starts::passed`), so a page cannot be refused somewhere and wait for a Reload;
+  a key counts only when it is down on the keyboard, so not one an agent sends. The guard's refusal stands at the address
+  refused and could name it as its page: a load that leaves one in a tab an agent works in is said to be the agent's.
   Limits: a `no-referrer` link inside such a site is refused, and so is a redirect from a name to an IP; the mouse's back
   button is not vouched for.
 - A locked tab's pop-up (`window.open`, a link to a new window) is never handed the opener's view: `window.open` answers

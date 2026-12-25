@@ -91,6 +91,7 @@ export const browserMessages = defineMessages({
     openUnlocked: "Open in a new tab",
     lockLeft: "An agent could not work in this tab, so it is yours alone again. Passkeys, print or payment may still be off in this page until you reload it. A reload clears what you typed.",
     lockLeftReload: "Reload",
+    frameSilent: "A part of this page stays blank: it did not get its passkey lock in time. Agents get nothing more of this page until you reload it. A reload clears what you typed.",
     popupsDropped: (n: number) =>
       n === 1
         ? "This page asked to open a window without a click, or too many at once: it was not opened"

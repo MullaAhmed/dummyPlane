@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import type { Size, ViewportSetting } from "@/engine/browser/devices";
 import { useNativeBackend } from "@/engine/browser/backend";
 import { followBrowser, type Browser } from "@/engine/browser/live";
-import { followNativeBrowser, forgetNativeClosed, inAgentsProfile, inLockedTab, lockLeftIn, nativeClosedStore, nativeProxyStore, popupsDroppedOf, type NativeBrowser } from "@/engine/browser/native";
+import { followNativeBrowser, forgetNativeClosed, frameSilentIn, inAgentsProfile, inLockedTab, lockLeftIn, nativeClosedStore, nativeProxyStore, popupsDroppedOf, type NativeBrowser } from "@/engine/browser/native";
 import { moveEngineTabs, previewOffers, takeOffer } from "@/engine/browser/nativeRoutes";
 import { nativeOpen, nativeOpenShown } from "@/ipc/nativeBrowser";
 import { tabSleep } from "@/engine/browser/sleep";
@@ -293,6 +293,9 @@ export function ChatBrowser({
               title={t.native.locked}
               action={current.automationOwner === undefined && !inAgentsProfile(current.tabId) ? { label: t.native.openUnlocked, onClick: () => openUnlocked(current.navStatus.url) } : undefined}
             />
+          )}
+          {native && current && frameSilentIn(current.tabId) && (
+            <InlineProblem place="band" tone="info" role="status" title={t.native.frameSilent} action={{ label: t.native.lockLeftReload, onClick: () => history("reload") }} />
           )}
           {native && current && lockLeftIn(current.tabId) && (
             <InlineProblem place="band" tone="info" role="status" title={t.native.lockLeft} action={{ label: t.native.lockLeftReload, onClick: () => history("reload") }} />

@@ -46,8 +46,17 @@ pub fn call(
     // From the start of a tab's lock, frames always wait for the host's passkey layer (`rules::cdp_params`).
     let params = super::rules::cdp_params(&method, &params, host::frames_wait(tab));
     let answer = reply.clone();
+    let (of, sets_up) = (
+        tab.to_string(),
+        super::commands::SETUP.contains(&method.as_str()),
+    );
     let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
         move |error, result: String| {
+            // On its way when agents lost the tab: its answer is not theirs either.
+            if host::is_barred(&of) && !sets_up {
+                let _ = answer.send(Err(host::BARRED.to_string()));
+                return Ok(());
+            }
             let _ = answer.send(match error {
                 Ok(()) => {
                     Ok(serde_json::from_str::<Value>(&result).unwrap_or(Value::String(result)))

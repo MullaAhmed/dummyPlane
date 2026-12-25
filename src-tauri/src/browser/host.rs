@@ -31,7 +31,9 @@ use windows::{
         Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow},
         System::LibraryLoader::GetModuleHandleW,
         UI::{
-            HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::GetKeyState, WindowsAndMessaging::*,
+            HiDpi::GetDpiForWindow,
+            Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState},
+            WindowsAndMessaging::*,
         },
     },
     core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR},
@@ -39,7 +41,7 @@ use windows::{
 
 use super::{
     TabState, mirror_tab,
-    proxy::{LOAD_HEADER, ProxyConfig, ProxyHandle, Starter, Starts, start_key},
+    proxy::{AGENTS_LOAD, LOAD_HEADER, ProxyConfig, ProxyHandle, Starter, Starts, start_key},
     rules::{self, Rect},
 };
 
@@ -317,6 +319,7 @@ struct Tab {
     nav_start: Option<(u64, Starter, Vec<String>)>,
     /// The person's own load that starts and whose request gets a token: its address, its navigation, the addresses before.
     vouched: Option<(String, u64, Vec<String>)>,
+    vouched_at: Instant,
     /// The loads of frames that began and whose request is still to come, by address (`carry_token`).
     frame_loads: Vec<(String, Instant)>,
     /// When the page last had a window opened: at most `rules::MOST_POPUPS` within `rules::POPUP_WINDOW`.
@@ -343,6 +346,8 @@ struct Tab {
     lock_waits: Vec<Reply<()>>,
     /// The lock scripts a late lock added, by the browser's ids: what `undo_lock` takes out again.
     lock_scripts: Vec<String>,
+    /// The seconds the tab's own lock waits for an answer so far (`held_tick`), while it goes in.
+    own_lock: Option<u32>,
     /// Goes up when a lock is undone: a step of the old one that is answered late goes no further.
     lock_turn: u32,
     /// Agents get nothing of the tab: its lock is under way, or was undone, and no other page was loaded since.
@@ -476,6 +481,7 @@ fn tab_json(id: &str, t: &Tab) -> Value {
         "locked": t.locked,
         "popupsDropped": t.popups_dropped,
         "lockLeft": t.left != (0, false),
+        "frameSilent": t.locked && t.barred,
         "mode": t.mode.as_str(),
     });
     if let Some(opener) = &t.opener {
@@ -1025,6 +1031,7 @@ fn finish_tab(
                 next_start: None,
                 nav_start: None,
                 vouched: None,
+                vouched_at: Instant::now(),
                 frame_loads: Vec::new(),
                 popups: VecDeque::new(),
                 popups_dropped: 0,
@@ -1035,6 +1042,7 @@ fn finish_tab(
                 late: Late::Not,
                 lock_waits: Vec::new(),
                 lock_scripts: Vec::new(),
+                own_lock: None,
                 lock_turn: 0,
                 barred: false,
                 left: (0, false),
@@ -1083,6 +1091,7 @@ fn finish_tab(
     let finish: LockDone = Box::new(move |locked| match locked {
         Ok(authenticator) => {
             with_tab(&locked_id, |t| {
+                t.own_lock = None;
                 t.locked = !authenticator.is_empty();
                 t.authenticator = Some(authenticator).filter(|a| !a.is_empty());
             });
@@ -1097,10 +1106,14 @@ fn finish_tab(
             )));
         }
     });
-    with_tab(&id_for_locks, |t| t.locked_at_start = !locks.is_empty());
+    with_tab(&id_for_locks, |t| {
+        t.locked_at_start = !locks.is_empty();
+        t.own_lock = t.locked_at_start.then_some(0);
+    });
     if locks.is_empty() {
         finish(Ok(String::new()));
     } else {
+        count_held(&id_for_locks);
         lock_tab(id_for_locks, webview_for_locks, locks, finish);
     }
 }
@@ -1113,6 +1126,7 @@ type StepsDone = Box<dyn FnOnce(Result<(), String>)>;
 /// Adds `scripts` to every future document of the tab, in order, then turns on CDP WebAuthn with a virtual authenticator
 /// (no passkey request of the tab reaches Windows); `then` hears whether all of it is in place.
 fn lock_tab(tab: String, webview: ICoreWebView2, mut scripts: Vec<&'static str>, then: LockDone) {
+    let turn = with_tab(&tab, |t| t.lock_turn);
     // Whichever step fails to start, `then` hears it once: the step's own handler holds it until then.
     let slot = Rc::new(RefCell::new(Some(then)));
     let fail = |slot: &Rc<RefCell<Option<LockDone>>>, why: String| {
@@ -1128,6 +1142,10 @@ fn lock_tab(tab: String, webview: ICoreWebView2, mut scripts: Vec<&'static str>,
                 &HSTRING::from("WebAuthn.enable"),
                 &HSTRING::from(rules::WEBAUTHN_ENABLE),
                 &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |error, _| {
+                    // Answered after the lock was undone: nothing more goes in.
+                    if with_tab(&tab, |t| t.lock_turn) != turn {
+                        return Ok(());
+                    }
                     let Some(then) = held.borrow_mut().take() else {
                         return Ok(());
                     };
@@ -1186,6 +1204,10 @@ fn lock_tab(tab: String, webview: ICoreWebView2, mut scripts: Vec<&'static str>,
             &HSTRING::from(script),
             &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(
                 move |error, script: String| {
+                    if with_tab(&tab, |t| t.lock_turn) != turn {
+                        // Answered after the lock was undone: this script goes too.
+                        return next.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(script));
+                    }
                     if let Some(then) = held.borrow_mut().take() {
                         with_tab(&tab, |t| t.lock_scripts.push(script));
                         match error {
@@ -1275,10 +1297,16 @@ fn watch_frames(tab: &str, webview: &ICoreWebView2) -> windows::core::Result<()>
 fn lock_frames(tab: String, webview: ICoreWebView2, authenticator: String, then: LockDone) {
     let there = with_tab(&tab, |t| {
         t.frames_locked = true;
+        // Kept from now on: an undone lock takes it out with its domain.
+        t.authenticator = Some(authenticator.clone());
         t.frames.known()
     });
     for (session, kind) in there.unwrap_or_default() {
         lock_frame(&tab, &webview, &session, &kind);
+    }
+    #[cfg(feature = "browser-check")]
+    if super::check::loses_answer("tab:Target.setAutoAttach") {
+        return;
     }
     let slot = Rc::new(RefCell::new(Some(then)));
     let held = slot.clone();
@@ -1380,6 +1408,21 @@ fn tell_lock_waits(tab: &str) {
     }
 }
 
+/// A frame that came to a person's tab whose lock is whole does not answer. An agent worked there under that lock, and a
+/// script of its may still be in the page: the lock stays, and the frame is held on. Agents get nothing more of the page
+/// (`barred`), and the pane says so, until another is loaded there.
+fn keep_lock(tab: &str) {
+    let waits = with_tab(tab, |t| {
+        t.frames.give_up();
+        t.barred = true;
+        std::mem::take(&mut t.lock_waits)
+    });
+    announce(tab);
+    for reply in waits.unwrap_or_default() {
+        let _ = reply.send(Err(BARRED.to_string()));
+    }
+}
+
 /// A person's tab that cannot be locked whole goes back to being theirs, with what they typed in it: the act that asked is
 /// refused, the lock is taken out of the tab and of every frame, and those that waited run. Agents get nothing of the page
 /// shown (`barred`). What may be left in it, the pane says (`left`): a lock script in a document, or a frame that has not
@@ -1387,8 +1430,7 @@ fn tell_lock_waits(tab: &str) {
 fn undo_lock(tab: &str, why: &str) {
     let undone = with_tab(tab, |t| {
         t.lock_turn += 1;
-        // Whole before: the documents shown have the scripts.
-        t.left.1 |= std::mem::take(&mut t.locked);
+        t.own_lock = None;
         t.late = Late::Not;
         t.frames_locked = false;
         t.barred = true;
@@ -1529,26 +1571,39 @@ fn count_held(tab: &str) {
 
 /// One second more for the tab's waiting frames: whether to go on counting.
 fn held_tick(tab: &str) -> bool {
-    match with_tab(tab, |t| t.frames.tick()) {
+    let held = with_tab(tab, |t| {
+        let own = t.own_lock.as_mut().map(|waited| {
+            *waited += 1;
+            *waited
+        });
+        match (t.frames.tick(), own) {
+            (_, Some(waited)) if waited >= rules::FRAME_LOCK_SECONDS => {
+                rules::Held::TooLong("the tab's own")
+            }
+            (rules::Held::Nobody, Some(_)) => rules::Held::Waiting,
+            (held, _) => held,
+        }
+    });
+    match held {
         Some(rules::Held::Waiting) => true,
         Some(rules::Held::TooLong(step)) => {
-            let agents = with_tab(tab, |t| {
+            let what = with_tab(tab, |t| {
                 t.held_counted = false;
-                t.locked_at_start
-            });
-            let then = if agents == Some(false) {
-                "the person's tab is unlocked again"
-            } else {
-                "its tab is closed"
-            };
+                rules::silent(t.locked_at_start, t.locked)
+            })
+            .unwrap_or(rules::Silent::Close);
             log::warn!(
-                "browser host: a frame waited {} s for its passkey lock ({step}): {then}",
+                "browser host: a passkey lock had no answer for {} s ({step}): {what:?}",
                 rules::FRAME_LOCK_SECONDS
             );
-            if agents == Some(false) {
-                undo_lock(tab, FRAME_SILENT);
-            } else {
-                close_later(tab, "frameHeld");
+            match what {
+                rules::Silent::Close => close_later(tab, "frameHeld"),
+                rules::Silent::Undo => undo_lock(tab, FRAME_SILENT),
+                rules::Silent::Keep => {
+                    keep_lock(tab);
+                    // Others may still wait.
+                    count_held(tab);
+                }
             }
             false
         }
@@ -1768,7 +1823,11 @@ pub fn lock_now(tab: &str, reply: Reply<()>) {
         return verify_twice(
             tab,
             Box::new(move |holds| {
-                if holds {
+                // The bar may have come down while it was asked.
+                let whole = with_tab(&id, |t| t.locked && !t.barred).unwrap_or(false);
+                if holds && !whole {
+                    let _ = reply.send(Err(BARRED.to_string()));
+                } else if holds {
                     with_tab(&id, |t| t.lock_waits.push(reply));
                     tell_lock_waits(&id);
                 } else {
@@ -1787,9 +1846,11 @@ pub fn lock_now(tab: &str, reply: Reply<()>) {
     }
     let turn = with_tab(tab, |t| {
         t.late = Late::UnderWay { own: false };
+        t.own_lock = Some(0);
         t.barred = true;
         t.lock_turn
     });
+    count_held(tab);
     lock_tab(
         id.clone(),
         webview,
@@ -1803,6 +1864,7 @@ pub fn lock_now(tab: &str, reply: Reply<()>) {
                 Ok(authenticator) => {
                     with_tab(&id, |t| {
                         t.authenticator = Some(authenticator);
+                        t.own_lock = None;
                         t.late = Late::UnderWay { own: true };
                     });
                     // The act waits for the frames that were there: each has its lock first.
@@ -2043,6 +2105,8 @@ fn wire(
                             if t.nav_start.as_ref().is_some_and(|(n, _, _)| *n == navigation) {
                                 t.nav_start = None;
                             }
+                            // A step to a page kept in memory asks for nothing.
+                            t.vouched.take_if(|(_, n, _)| *n == navigation);
                         });
                     }
                 }
@@ -2253,7 +2317,11 @@ fn wire(
                 args.VirtualKey(&mut key)?;
                 let held = |vk: i32| GetKeyState(vk) < 0;
                 let (ctrl, shift, alt) = (held(0x11), held(0x10), held(0x12));
-                if let Some(action) = rules::history_key(key, ctrl, alt) {
+                // Down on the keyboard itself: a key an agent's call sends the page (`Input.dispatchKeyEvent`) is not.
+                let pressed = GetAsyncKeyState(key as i32) < 0;
+                #[cfg(feature = "browser-check")]
+                super::check::note_key(key, pressed);
+                if let Some(action) = rules::history_key(key, ctrl, alt).filter(|_| pressed) {
                     // The person's own key, which no page can press: the same as the toolbar's button.
                     args.SetHandled(true)?;
                     if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
@@ -2676,7 +2744,10 @@ fn on_navigation_starting(
         }
         super::check::note_navigation(&uri, redirected, kind.0, vouched.is_some());
     }
-    with_tab(tab, |t| t.vouched = vouched);
+    with_tab(tab, |t| {
+        t.vouched = vouched;
+        t.vouched_at = Instant::now();
+    });
     Ok(())
 }
 
@@ -2704,7 +2775,8 @@ fn carry_token(
     let mine = with_tab(tab, |t| {
         let mine = t
             .vouched
-            .take_if(|(asked, _, _)| key.as_deref() == Some(asked.as_str()));
+            .take_if(|(asked, _, _)| key.as_deref() == Some(asked.as_str()))
+            .filter(|_| t.vouched_at.elapsed() < NEXT_START_WAIT);
         // A frame asks for the same address at the same time: this request may be the frame's, so neither gets a token.
         let frames = t.frame_loads.iter().position(|(asked, at)| {
             key.as_deref() == Some(asked.as_str()) && at.elapsed() < FRAME_LOAD_WAIT
@@ -2718,9 +2790,20 @@ fn carry_token(
     });
     let token = mine
         .flatten()
-        .and_then(|(_, navigation, chain)| lock_starts().issue(&uri, tab, navigation, chain));
+        .and_then(|(_, navigation, chain)| lock_starts().issue(&uri, tab, navigation, chain))
+        .or_else(|| {
+            // The guard's refusal stands at the address refused: a script of an agent's in it could name that address as its
+            // page. What leaves it is said to be an agent's.
+            let (agents, page) = with_tab(tab, |t| (t.opened_by_agent || t.locked, t.url.clone()))?;
+            (agents && rules::needs_token(&uri) && lock_starts().refused_last(&page))
+                .then(|| AGENTS_LOAD.to_string())
+        });
     #[cfg(feature = "browser-check")]
-    super::check::note_request(&uri, there.as_bool(), token.is_some());
+    super::check::note_request(
+        &uri,
+        there.as_bool(),
+        token.as_deref().is_some_and(|token| token != AGENTS_LOAD),
+    );
     if let Some(token) = token {
         unsafe { headers.SetHeader(&name, &HSTRING::from(token))? };
     }
@@ -3656,6 +3739,44 @@ mod watch_tests {
         let calls = include_str!("cdp.rs");
         assert!(calls.contains("cdp_params(&method, &params, host::frames_wait(tab))"));
         assert!(calls.contains("host::is_barred(tab) && !super::commands::SETUP"));
+    }
+
+    /// Every step of a lock has the same time to answer, the tab's own too, and none of an undone lock goes on. A key counts
+    /// as the person's only when it is down on the keyboard.
+    #[test]
+    fn a_lock_with_no_answer_ends_and_an_agents_key_is_not_the_persons() {
+        let code = include_str!("host.rs");
+        let body = |start: &str| {
+            code.split(start)
+                .nth(1)
+                .and_then(|rest| rest.split("\nfn ").next())
+                .unwrap_or_else(|| panic!("{start}"))
+                .to_string()
+        };
+        let asked = body("pub fn lock_now(");
+        assert!(
+            asked.contains("t.own_lock = Some(0)") && asked.contains("count_held(tab)"),
+            "{asked}"
+        );
+        let steps = body("fn lock_tab(");
+        assert_eq!(steps.matches("t.lock_turn) != turn").count(), 2, "{steps}");
+        assert!(body("fn held_tick(").contains("t.own_lock.as_mut()"));
+        assert!(body("fn undo_lock(").contains("t.own_lock = None"));
+        let kept = body("fn keep_lock(");
+        assert!(
+            kept.contains("t.barred = true") && !kept.contains("undo"),
+            "{kept}"
+        );
+        let keys = code
+            .split("controller.add_AcceleratorKeyPressed(")
+            .nth(1)
+            .and_then(|rest| rest.split("&mut token").next())
+            .expect("the keys");
+        assert!(keys.contains("GetAsyncKeyState(key as i32) < 0"), "{keys}");
+        assert!(
+            keys.contains("rules::history_key(key, ctrl, alt).filter(|_| pressed)"),
+            "{keys}"
+        );
     }
 
     /// The host's own word goes on the person's loads alone, is taken off before anything else, and only an address typed or
