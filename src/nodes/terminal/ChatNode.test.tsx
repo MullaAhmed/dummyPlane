@@ -687,3 +687,44 @@ describe("an approval pinned out of the list (the lead's render: rows arriving a
     expect(host!.querySelector("[data-pinned-approval]")!.textContent).toContain("1 more request waits");
   });
 });
+
+describe("a chat whose turn was cut off", () => {
+  const cutOff = (): ChatState => {
+    const state = whole();
+    return { ...state, runs: Object.fromEntries(Object.entries(state.runs).map(([id, run]) => [id, { ...run, status: "interrupted" }])) };
+  };
+  const goOn = () => host!.querySelector<HTMLButtonElement>("[data-agent-foot] [data-chat-continue]");
+
+  it("offers Continue beside its word, a control of the card's, and one press sends one message", async () => {
+    session.sendChat.mockClear();
+    const { nodeId } = await mountChat({ link: { state: "ready" }, chat: cutOff() });
+    const button = goOn()!;
+    expect(button.textContent).toBe("Continue");
+    expect(button.closest("[data-node-chrome]")).not.toBeNull();
+    await act(async () => {
+      button.click();
+      button.click();
+    });
+    expect(session.sendChat.mock.calls).toEqual([[nodeId, "Continue what you were doing."]]);
+    expect(goOn()).toBeNull();
+  });
+
+  it("offers it again when the message did not arrive", async () => {
+    session.sendChat.mockResolvedValueOnce(false);
+    await mountChat({ link: { state: "ready" }, chat: cutOff() });
+    await act(async () => goOn()!.click());
+    expect(goOn()).not.toBeNull();
+  });
+
+  it.each<[string, Parameters<typeof mountChat>[0]]>([
+    ["over words the person typed", { link: { state: "ready" }, chat: cutOff(), draft: "no, do this" }],
+    ["while a message of theirs is on its way", { link: { state: "ready" }, chat: withSent(cutOff(), "sent-1", "go on") }],
+    ["on a finished chat", { link: { state: "ready" }, chat: whole() }],
+    ["on a working chat", { link: { state: "ready" }, chat: upTo(139) }],
+    ["on a waiting chat", { link: { state: "ready" }, chat: upTo(42) }],
+    ["where the chat cannot be reached", { link: { state: "reconnecting" }, chat: cutOff() }],
+  ])("does not offer it %s", async (_, seed) => {
+    await mountChat(seed);
+    expect(goOn()).toBeNull();
+  });
+});
