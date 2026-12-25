@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { chatStore, type ChatLink } from "@/engine/chatStore";
 import raw from "@/engine/fixtures/thread-stream.json";
-import { activeRun, applyItem, emptyChat, pendingApprovals, withSent, withStopAsked, withUnsent, type ChatState } from "@/engine/reducer";
+import { activeRun, applyItem, emptyChat, pendingApprovals, withError, withSent, withStopAsked, withUnsent, type ChatState } from "@/engine/reducer";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { liveControlAt } from "@/canvas/liveControls";
@@ -726,5 +726,20 @@ describe("a chat whose turn was cut off", () => {
   ])("does not offer it %s", async (_, seed) => {
     await mountChat(seed);
     expect(goOn()).toBeNull();
+  });
+});
+
+describe("a failed chat's heading", () => {
+  const failedWith = (error: string): ChatState => {
+    const state = whole();
+    return withError({ ...state, runs: Object.fromEntries(Object.entries(state.runs).map(([id, run]) => [id, { ...run, status: "failed" }])) }, error);
+  };
+
+  it.each([
+    ["only says it stopped over an error the app knows", "Not logged in · Please run /login", "The agent stopped on an error"],
+    ["says a message goes on over one it does not know", "boom", "The agent stopped on an error. Send a message to go on"],
+  ])("%s", async (_, error, heading) => {
+    await mountChat({ link: { state: "ready" }, chat: failedWith(error) });
+    expect(host!.querySelector("[data-chat-failure] > div > p")!.textContent).toBe(heading);
   });
 });
