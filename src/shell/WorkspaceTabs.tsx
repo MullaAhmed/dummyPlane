@@ -198,7 +198,8 @@ function WorkspaceTab(props: WorkspaceTabProps) {
       </HintedButton>
       {canRemove && (
         <IconButton
-          label={output ? t.closeOutput : t.deleteWorkspace}
+          // Only a canvas is deleted: every other tab just closes.
+          label={isCanvas(workspace) ? t.deleteWorkspace : t.closeOutput}
           onClick={() => void removeWorkspace(workspace, running).catch(fail("deleteFailed"))}
           data-tab-close
           className="size-6 w-0 overflow-hidden rounded-full border-x-0 opacity-0 transition-[color,background-color,opacity,scale,width,margin] group-hover:ml-1 group-hover:w-6 group-hover:opacity-100 group-has-[:focus-visible]:ml-1 group-has-[:focus-visible]:w-6 group-has-[:focus-visible]:opacity-100 focus-visible:transition-none [&_svg:not([class*='size-'])]:size-3.5"
@@ -260,10 +261,10 @@ function WorkspaceTab(props: WorkspaceTabProps) {
           </GreyedItem>
           <GreyedItem
             why={canRemove ? null : t.onlyCanvas}
-            variant={output ? "default" : "destructive"}
+            variant={isCanvas(workspace) ? "destructive" : "default"}
             onSelect={() => void removeWorkspace(workspace, running).catch(fail("deleteFailed"))}
           >
-            {output ? t.closeOutput : t.delete}
+            {isCanvas(workspace) ? t.delete : t.closeOutput}
           </GreyedItem>
         </DropdownMenuContent>
       </DropdownMenu>

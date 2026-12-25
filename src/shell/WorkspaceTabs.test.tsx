@@ -332,7 +332,7 @@ it("shows the Settings tab with an icon of its own, and closes it without the er
   expect(settings.querySelector("[data-notes-icon], [data-code-icon]")).toBeNull();
   // The last canvas has no ×; the Settings tab always does.
   expect(canvas.querySelector('[aria-label="Delete the workspace"]')).toBeNull();
-  await act(async () => settings.querySelector<HTMLButtonElement>('[aria-label="Delete the workspace"]')!.click());
+  await act(async () => settings.querySelector<HTMLButtonElement>('[aria-label="Close the tab"]')!.click());
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   await vi.waitFor(() => expect(workspacesStore.getState().workspaces.map((w) => w.id)).toEqual(["w1"]));
   expect(calls).toContain("delete_workspace");
@@ -500,7 +500,7 @@ describe("the folder of a workspace", () => {
     await openMenu("x0");
     expect(item("Folder…")).toBeUndefined();
     await act(async () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-    await act(async () => notes.querySelector<HTMLButtonElement>('[aria-label="Delete the workspace"]')!.click());
+    await act(async () => notes.querySelector<HTMLButtonElement>('[aria-label="Close the tab"]')!.click());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });
@@ -577,4 +577,14 @@ describe("+", () => {
     expect(made).toEqual(["canvas"]);
     expect(folderWrites).toEqual([{ id: "w3", folder: "D:/work/picked" }]);
   });
+});
+
+it("says Close, not Delete, on the × of a tab that is no canvas", async () => {
+  await act(async () =>
+    workspacesStore.setState({
+      workspaces: ["canvas", "settings", "notes", "code"].map((kind, position) => ({ id: `k${position}`, projectId: "p1", name: kind, position, pantheon: null, kind: kind as never, folder: null })),
+      activeId: "k0",
+    }),
+  );
+  expect(tabs().map((tab) => tab.querySelector("[data-tab-close]")?.getAttribute("aria-label") ?? null)).toEqual([null, "Close the tab", "Close the tab", "Close the tab"]);
 });
