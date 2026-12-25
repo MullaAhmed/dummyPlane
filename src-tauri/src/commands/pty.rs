@@ -2,6 +2,7 @@ use serde::Serialize;
 use tauri::ipc::{Channel, Response};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::agents::codex_guard;
 use crate::agents::{self as catalog, AgentInfo, claude_settings, transcripts};
 use crate::commands::agents;
 use crate::db::{Db, scrollback};
@@ -91,11 +92,19 @@ pub fn watch_shells(app: &AppHandle) {
 fn scan_shells(app: &AppHandle) {
     let pty = app.state::<PtyManager>();
     let roots = pty.watched_roots();
-    let procs = if roots.is_empty() {
+    // Codex terminals are shells with a checked Codex typed into them: another one typed there later is not.
+    let hooked = pty.roots_of(&codex_guard::hooked());
+    let procs = if roots.is_empty() && hooked.is_empty() {
         Vec::new()
     } else {
         watch::processes()
     };
+    for (node_id, root) in &hooked {
+        let runs = watch::codex_by_hand(&procs, *root, &SystemProbe, &|line| {
+            codex_guard::carries_hook(node_id, line)
+        });
+        agents::codex_by_hand(app, node_id, runs);
+    }
     let changes = lock(&pty.watch).scan(&roots, &procs, &SystemProbe);
     for (node_id, change) in changes {
         match change {
@@ -107,6 +116,9 @@ fn scan_shells(app: &AppHandle) {
                 );
                 pty.set_interrupt(&node_id, interrupt_sequence(sighting.agent));
                 agents::agent_back(app, &node_id);
+                if sighting.agent == Agent::Codex {
+                    agents::codex_by_hand(app, &node_id, true);
+                }
                 let _ = app.emit("agent-process", AgentProcessEvent { node_id, sighting });
             }
             Change::Ended(pid) => {
@@ -115,6 +127,7 @@ fn scan_shells(app: &AppHandle) {
                 );
                 pty.set_interrupt(&node_id, None);
                 agents::agent_left(app, &node_id);
+                agents::codex_by_hand(app, &node_id, false);
             }
         }
     }
@@ -134,8 +147,13 @@ pub async fn agent_process_snapshot(
 
 /// The user made the terminal a Shell again while its agent runs: that process is not reported again.
 #[tauri::command]
-pub async fn agent_process_dismiss(pty: State<'_, PtyManager>, node_id: String) -> AppResult<()> {
+pub async fn agent_process_dismiss(
+    app: AppHandle,
+    pty: State<'_, PtyManager>,
+    node_id: String,
+) -> AppResult<()> {
     lock(&pty.watch).dismiss(&node_id);
+    agents::codex_by_hand(&app, &node_id, false);
     pty.set_interrupt(&node_id, None);
     Ok(())
 }

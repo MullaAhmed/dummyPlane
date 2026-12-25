@@ -63,6 +63,22 @@ export const nodesMessages = defineMessages(
         title: "dummyPlane cannot ask you in this terminal",
         what: "dummyPlane's own add-on did not load: where it would ask you, it refuses instead. Restart this terminal; if it says so again, update the agent's program.",
       },
+      codexUnchecked: {
+        title: "Deletes are not checked in this terminal yet",
+        what: "dummyPlane has not yet seen this version of Codex take its delete check, so a delete here may run unchecked. This goes away once the check is seen to work.",
+      },
+      codexOff: {
+        title: "Deletes are not checked in this terminal",
+        what: "The check of deletes in Codex terminals is off in Settings › Agents: a delete here runs unchecked. Turn it on and restart this terminal.",
+      },
+      codexByHand: {
+        title: "Deletes are not checked in this terminal",
+        what: "This Codex was started by hand, so dummyPlane does not check its commands: a delete here runs unchecked. One opened from the canvas is checked, unless that is off in Settings › Agents.",
+      },
+      codexNotGiven: {
+        title: "Deletes are not checked in this terminal",
+        what: "dummyPlane's own local server did not start, so it could not add its delete check: a delete here runs unchecked. Restart dummyPlane, then this terminal.",
+      },
     },
     boot: {
       title: (cli: string) => `Starting ${cli}`,

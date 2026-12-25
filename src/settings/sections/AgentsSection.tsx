@@ -7,11 +7,12 @@ import { setSelectCopy, useSelectCopy } from "@/app/selectCopySetting";
 import { linkGemini, refreshGeminiExtension, useGeminiExtension } from "@/agents/geminiExtension";
 import { setDefaultChoice, takesDefault, useDefaultAgent, type DefaultChoice } from "@/agents/defaultAgent";
 import { setModelRouterOn, useModelRouter } from "@/app/modelRouterSetting";
-import { MAX_SPAWNED_CHOICES, setLowPriority, setMaxSpawned, setStopFinished, setStopIdle, setSubagentTerminalsSetting, useSubagentSettings } from "@/app/subagentSettings";
+import { MAX_SPAWNED_CHOICES, setCodexGuardSetting, setLowPriority, setMaxSpawned, setStopFinished, setStopIdle, setSubagentTerminalsSetting, useSubagentSettings } from "@/app/subagentSettings";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMessages } from "@/i18n";
 import { AGENT_IDS } from "@/ipc/pty";
+import { isWindows } from "@/lib/platform";
 import { openMemory } from "@/memory/memoryStore";
 import { memoryMessages } from "@/memory/messages";
 import { shellMessages } from "@/shell/messages";
@@ -31,6 +32,7 @@ export function AgentsSection() {
   const t = useMessages(shellMessages).settings;
   const s = useMessages(settingsMessages);
   const subagentTerminals = useSubagentSettings((state) => state.terminals);
+  const codexGuard = useSubagentSettings((state) => state.codexGuard);
   const copyOnSelect = useSelectCopy();
   const maxSpawned = useSubagentSettings((state) => state.maxSpawned);
   const stopFinished = useSubagentSettings((state) => state.stopFinished);
@@ -122,6 +124,10 @@ export function AgentsSection() {
           checked={subagentTerminals}
           onCheckedChange={(on) => void setSubagentTerminalsSetting(on)}
         />
+        {/* Rust adds the check on Windows alone (`codex_guard_hooks`): elsewhere the switch would do nothing. */}
+        {isWindows() && (
+          <ToggleRow data-setting="codex-guard" label={t.codexGuard} hint={s.hints.codexGuard} checked={codexGuard} onCheckedChange={(on) => void setCodexGuardSetting(on)} />
+        )}
         <SettingRow
           data-setting="max-spawned"
           label={t.maxSpawned}
