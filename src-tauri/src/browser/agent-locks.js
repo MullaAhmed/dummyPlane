@@ -23,16 +23,22 @@
       Object.defineProperty(o, k, { value: v, writable: false, configurable: false, enumerable: false });
     } catch (e) {}
   };
+  // The child windows found to be another site's. Asking one of them for anything of its own throws, which is slow, and
+  // this runs after every insertion: while it is still another site's (its tag reads as undefined, without a throw; a
+  // window of the page's own site says "Window"), it is left alone. One that is the page's site again is locked.
+  const foreign = new WeakSet();
+  const { has, add } = WeakSet.prototype;
+  const { apply } = Reflect;
+  const tag = Symbol.toStringTag;
   const children = (w) => {
     try {
       for (let i = 0; i < w.length; i++) {
         let child;
         try {
           child = w[i];
-        } catch (e) {
-          continue;
-        }
-        lock(child);
+          if (apply(has, foreign, [child]) && child[tag] === undefined) continue;
+        } catch (e) {}
+        if (lock(child) === false) apply(add, foreign, [child]);
       }
     } catch (e) {}
   };
@@ -77,7 +83,7 @@
       if (!w || w.__dpLocked) return;
     } catch (e) {
       // Another site's window: its own process, locked by its own document and the host.
-      return;
+      return false;
     }
     try {
       value(w, "__dpLocked", true);

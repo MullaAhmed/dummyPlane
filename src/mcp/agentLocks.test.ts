@@ -111,6 +111,34 @@ describe("an agent's tab is locked before its page runs", () => {
     expect(child.calls).toEqual([]);
   });
 
+  it("asks another site's window once, not after each insertion, and locks it when it is the page's site again", () => {
+    const w = locked();
+    // As the browser shows one: its tag reads as undefined, all else of its own throws.
+    const child = windowLike();
+    let foreign = true;
+    let threw = 0;
+    const other = new Proxy(child, {
+      get(target, key) {
+        if (key === Symbol.toStringTag) return foreign ? undefined : "Window";
+        if (foreign) {
+          threw += 1;
+          throw new DOMException("another site", "SecurityError");
+        }
+        return Reflect.get(target, key) as unknown;
+      },
+    });
+    const frame = run(w, `new HTMLIFrameElement()`) as { child: unknown };
+    frame.child = other;
+    (w as unknown as { put: unknown }).put = frame;
+    run(w, "document.appendChild(put)");
+    expect(threw).toBe(1);
+    run(w, "for (let i = 0; i < 100; i++) document.appendChild({})");
+    expect(threw).toBe(1);
+    foreign = false;
+    run(w, "document.appendChild({})");
+    expect(child.__dpLocked).toBe(true);
+  });
+
   it("gives the main window no real container through another realm's getter", async () => {
     const w = locked();
     const { frame } = frameOf(w);
