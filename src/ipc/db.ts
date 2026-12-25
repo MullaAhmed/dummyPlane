@@ -64,6 +64,8 @@ const write = createQueue();
 onFlushAll(() => write(() => Promise.resolve()));
 
 export const loadWorkspace = (id: string) => call<WorkspaceData>("load_workspace", { id });
+/** The rows of the agents (terminals and Fleets) of a project, without reading its scenes. */
+export const agentNodes = (projectId: string) => call<(StoredNode & { workspaceId: string })[]>("agent_nodes", { projectId });
 export const getSetting = <T>(key: string) => call<T | null>("get_setting", { key });
 /** The project of each node still saved, on screen or not, by node id; a node gone is left out. */
 export const projectsOfNodes = (nodeIds: string[]) => call<Record<string, string>>("projects_of_nodes", { nodeIds });

@@ -266,6 +266,7 @@ pub fn run() {
             commands::tokens::token_usage,
             commands::workspace::list_workspaces,
             commands::workspace::projects_of_nodes,
+            commands::workspace::agent_nodes,
             commands::workspace::create_workspace,
             commands::workspace::rename_workspace,
             commands::workspace::delete_workspace,
