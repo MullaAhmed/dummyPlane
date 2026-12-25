@@ -187,7 +187,7 @@ function patchesPlugin(): Plugin {
 /**
  * The styles our patches use: Tailwind reads the vendored files as they stand on disk, never the edits above, so a class
  * no upstream file has would be left out of the stylesheet without a word. The patches' new lines are written to a file
- * it is told to read. First in the list too: before Tailwind compiles the sheet.
+ * it is told to read, as it is our overrides' own folder. First in the list too: before Tailwind compiles the sheet.
  */
 function patchStylesPlugin(): Plugin {
   const sheet = norm(path.join(vendor, "apps", "web", "src", "index.css"));
@@ -201,7 +201,7 @@ function patchStylesPlugin(): Plugin {
         if (norm(id.split("?")[0]) !== sheet) return null;
         fs.mkdirSync(path.dirname(lines), { recursive: true });
         fs.writeFileSync(lines, Object.values(manifest.patches ?? {}).flatMap(({ edits }) => edits.map(([, ours]) => ours)).join("\n"));
-        return { code: `${code}\n@source ${JSON.stringify(lines.replace(/\\/g, "/"))};\n`, map: null };
+        return { code: `${code}\n${[lines, overridesDir].map((from) => `@source ${JSON.stringify(from.replace(/\\/g, "/"))};\n`).join("")}`, map: null };
       },
     },
   };

@@ -5,6 +5,7 @@
  */
 import { fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { themeStore } from "@/app/theme";
+import { answerAsk, onAsks } from "@/chat/client/asks";
 import { agentsMessage, bringBack, goBack, handedMessage, nodeOfThread, themeMessage, wordsMessage } from "@/chat/client/bridge";
 import { webAccessSay } from "@/ipc/webAccess";
 import { agentActivityStore } from "@/store/agentActivity";
@@ -29,9 +30,10 @@ const failed = (error: unknown) => console.warn("web access: a page was not told
 /** A page's question, answered to it alone. */
 export function answerPage(page: number, message: unknown): void {
   if (!message || typeof message !== "object") return;
-  const asked = message as { route?: unknown; who?: unknown; back?: unknown };
+  const asked = message as { route?: unknown; who?: unknown; back?: unknown; asked?: unknown };
   if (asked.who !== undefined) webAccessSay(handedMessage(asked.who), page).catch(failed);
   if (typeof asked.back === "string") void goBack(asked.back);
+  if (asked.asked !== undefined) void answerAsk(asked.asked, nodeOfThread).then((not) => not && webAccessSay(not, page).catch(failed));
   if (typeof asked.route === "string") {
     const threadId = threadOf(asked.route);
     if (threadId && !nodeOfThread(threadId)) void bringBack(threadId, false);
@@ -59,6 +61,7 @@ export function feedPages(): () => void {
     workspacesStore.subscribe((state, before) => state.workspaces !== before.workspaces && queue()),
     agentActivityStore.subscribe(queue),
     fullAutoLinesStore.subscribe(queue),
+    onAsks(queue),
     themeStore.subscribe(() => requestAnimationFrame(() => void webAccessSay(themeMessage()).catch(failed))),
   ];
   return () => {

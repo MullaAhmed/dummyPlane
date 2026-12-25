@@ -3,22 +3,28 @@
 // approve), and that a thread an agent in terminal view writes is read only (its composer off, and Back to chat view for
 // a chat in terminal view). With neither there is no slot: who the agent is, its state, its work and Show on canvas stand
 // in the app's own bar over the page (src/chat/side/SideBar.tsx).
+// Here too, as they belong to the thread: the card of a question its last reply ends on (`DpAskedCard`, which the
+// ChatComposer.tsx patch places over the field), and the end of T3's error banner once what it said is over (`useErrorOver`).
 // What it shows comes from the app over the bridge (t3/bridge.ts). The slot stays: it stands in the banner lane's own
 // insets (clear of the details card) and the timeline keeps its height free at the top, so it covers no message.
-import { useEffect, useState, useSyncExternalStore, type ComponentProps } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
-import { MoonIcon } from "lucide-react";
+import { MessageCircleQuestionIcon, MoonIcon } from "lucide-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, PreviewSessionSnapshot, ScopedThreadRef } from "@t3tools/contracts";
 import type { PreviewStreamControl } from "@t3tools/client-runtime/preview/server-browser-stream";
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own sleep rule (src/engine/browser/sleepRule.ts).
 import { createTabSleep, type Watch } from "dp:sleep";
 import { ChatBannerLane as Upstream } from "t3-upstream:apps/web/src/components/chat/ChatBannerLane.tsx";
+import ChatMarkdown from "~/components/ChatMarkdown";
+import { ComposerBanner } from "~/components/chat/ComposerBanner";
+import { Button } from "~/components/ui/button";
 import { closePreviewSession } from "~/components/preview/closePreviewSession";
 import { useClosedViewStore } from "~/closedViewStore";
 import { readThreadPreviewState } from "~/previewStateStore";
 import { reopenClosedView } from "~/reopenClosedView";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
+import { useQuietThreadShell } from "~/state/entities";
 import { previewEnvironment } from "~/state/preview";
 import { useAtomCommand } from "~/state/use-atom-command";
 
@@ -27,7 +33,16 @@ type Agent = {
   readOnly?: string;
   back?: { label: string; why: string | null };
 };
+type Asked = {
+  ask: { key: string; part: string; yesOrNo: boolean };
+  words: { title: string; yes: string; no: string; write: string; aside: string };
+  failed: { why: string } | null;
+};
+type Standing = { threadId: string; run: string | null; approval: boolean; question: string | null };
 type Bridge = {
+  asked?: (threadId: string, version: number) => Asked | null;
+  answerAsked?: (threadId: string, key: string, answer: "yes" | "no" | "aside") => void;
+  errorOver?: (was: Standing, now: Standing) => boolean;
   framed: boolean;
   agent: (threadId: string) => Agent | undefined;
   subscribe: (listener: () => void) => () => void;
@@ -40,21 +55,23 @@ const bridge = (): Bridge | undefined => (window as unknown as { __dpBridge?: Br
 const none = () => () => undefined;
 const zero = () => 0;
 
-/** The room the slot takes, kept free at the top of the timeline (`--dp-slot-reserve`). */
+/** The room the lane takes while the slot is in it, kept free at the top of the timeline (`--dp-slot-reserve`). */
 const RESERVE = "--dp-slot-reserve";
 if (typeof document !== "undefined" && !document.getElementById("dp-slot-reserve")) {
   const style = document.createElement("style");
   style.id = "dp-slot-reserve";
-  style.textContent = `[data-chat-canvas] .messages-timeline-scroll { padding-top: var(${RESERVE}, 0px); }`;
+  // T3's lane stands in ours, above the slot: each at the top by itself, the slot lay over T3's error and its close button.
+  style.textContent = `[data-chat-canvas] .messages-timeline-scroll { padding-top: var(${RESERVE}, 0px); } [data-dp-lane] > .chat-banner-lane { position: static; }`;
   document.head.append(style);
 }
 
 function useReserve(element: HTMLElement | null) {
   useEffect(() => {
-    if (!element) return;
+    const lane = element?.parentElement;
+    if (!lane) return;
     const root = document.documentElement;
-    const observer = new ResizeObserver(() => root.style.setProperty(RESERVE, `${Math.ceil(element.getBoundingClientRect().height) + 12}px`));
-    observer.observe(element);
+    const observer = new ResizeObserver(() => root.style.setProperty(RESERVE, `${Math.ceil(lane.getBoundingClientRect().height) + 4}px`));
+    observer.observe(lane);
     return () => {
       observer.disconnect();
       root.style.removeProperty(RESERVE);
@@ -131,6 +148,89 @@ function AgentSlot({ threadId }: { threadId: string }) {
       )}
     </div>
   );
+}
+
+/** The composer's own field, for "Write an answer". */
+const focusField = (from: HTMLElement) => from.closest("form")?.querySelector<HTMLElement>('[data-testid="composer-editor"]')?.focus();
+
+/**
+ * A question the agent only wrote at the end of its reply, over the field as the canvas card shows it
+ * (src/chat/AskedInTextCard.tsx): Yes and No when one of them answers it whole, the field, or no answer needed. The app
+ * tells what is asked and does what is pressed, so both views say the same.
+ */
+export function DpAskedCard({ threadRef }: { threadRef: ScopedThreadRef }) {
+  const b = bridge();
+  const version = useSyncExternalStore(b?.subscribe ?? none, b?.version ?? zero);
+  const asked = b?.framed ? b.asked?.(threadRef.threadId, version) : null;
+  if (!b || !asked) return null;
+  return <AskedCard key={asked.ask.key} asked={asked} threadRef={threadRef} answer={(answer) => b.answerAsked?.(threadRef.threadId, asked.ask.key, answer)} />;
+}
+
+function AskedCard({ asked: { ask, words, failed }, threadRef, answer }: { asked: Asked; threadRef: ScopedThreadRef; answer: (answer: "yes" | "no" | "aside") => void }) {
+  // Pressed, the card goes as the turn starts; when the answer did not go, its buttons open again and it says why.
+  const [pressed, setPressed] = useState<{ failed: Asked["failed"] } | null>(null);
+  const sending = pressed !== null && pressed.failed === failed;
+  const press = (what: "yes" | "no" | "aside") => {
+    setPressed({ failed });
+    answer(what);
+  };
+  return (
+    <ComposerBanner.Attachment>
+      <ComposerBanner.Root variant="info" role="group" aria-label={words.title} data-dp-asked="">
+        <ComposerBanner.Row>
+          <ComposerBanner.Icon>
+            <MessageCircleQuestionIcon />
+          </ComposerBanner.Icon>
+          <ComposerBanner.Content className="font-medium">{words.title}</ComposerBanner.Content>
+        </ComposerBanner.Row>
+        <ComposerBanner.Scroll>
+          <ComposerBanner.Body className="pe-4 pb-1 wrap-anywhere">
+            <ChatMarkdown text={ask.part} cwd={undefined} threadRef={threadRef} lineBreaks className="text-foreground/85" />
+          </ComposerBanner.Body>
+        </ComposerBanner.Scroll>
+        {failed && !sending ? (
+          <ComposerBanner.Body role="alert" className="pe-4 pb-1 text-destructive wrap-anywhere">
+            {failed.why}
+          </ComposerBanner.Body>
+        ) : null}
+        <ComposerBanner.Body className="flex flex-wrap items-center gap-2 pe-1 pt-1 pb-1">
+          {ask.yesOrNo ? (
+            <>
+              <Button type="button" size="sm" disabled={sending} onClick={() => press("yes")}>
+                {words.yes}
+              </Button>
+              <Button type="button" size="sm" variant="outline" disabled={sending} onClick={() => press("no")}>
+                {words.no}
+              </Button>
+            </>
+          ) : null}
+          <Button type="button" size="sm" variant={ask.yesOrNo ? "outline" : "default"} disabled={sending} onClick={(event) => focusField(event.currentTarget)}>
+            {words.write}
+          </Button>
+          <Button type="button" size="sm" variant="ghost" className="ms-auto" disabled={sending} onClick={() => press("aside")}>
+            {words.aside}
+          </Button>
+        </ComposerBanner.Body>
+      </ComposerBanner.Root>
+    </ComposerBanner.Attachment>
+  );
+}
+
+/** T3 keeps a refused command's words until they are closed: they go once the thread went on, as on the canvas card. */
+function useErrorOver({ environmentId, threadId, setThreadError }: Pick<ComponentProps<typeof Upstream>, "environmentId" | "threadId" | "setThreadError">) {
+  const shell = useQuietThreadShell(scopeThreadRef(environmentId, threadId));
+  const run = shell?.runtime?.activeRunId ?? null;
+  const approval = shell?.hasPendingApprovals === true;
+  const question = shell?.hasPendingUserInput ? (shell.pendingUserInputAt ?? "waits") : null;
+  const before = useRef<Standing | null>(null);
+  useEffect(() => {
+    const was = before.current;
+    const now = { threadId, run, approval, question };
+    before.current = now;
+    if (was && bridge()?.errorOver?.(was, now)) setThreadError(threadId, null);
+    // T3 makes its setter anew at each draw: the one of the draw the thread moved in is the one to call.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threadId, run, approval, question]);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -275,10 +375,11 @@ function SleepingTabs({ threadId }: { threadId: string }) {
 }
 
 export function ChatBannerLane(props: ComponentProps<typeof Upstream>) {
+  useErrorOver(props);
   return (
     <>
-      <Upstream {...props} />
-      <div className="chat-banner-lane pointer-events-none absolute top-0 z-30 flex flex-col items-stretch">
+      <div data-dp-lane="" className="chat-banner-lane pointer-events-none absolute top-0 z-30 flex flex-col items-stretch">
+        <Upstream {...props} />
         <AgentSlot threadId={props.threadId} />
       </div>
       <SleepingTabs threadId={props.threadId} />

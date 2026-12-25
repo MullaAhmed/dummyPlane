@@ -160,6 +160,11 @@ machine at all. An agent's message folds to one line under its sender and what i
 over the bridge): the engine keeps the app's sends as the person's, so `creationSource` "mcp" marks them, and the gate
 holds every send and launch of the page to "web". The delete guard asks in T3's own approval card (an engine request).
 
+A question a reply only ends on, in its text, stands in a card over the field, as on the canvas (`src/chat/AskedInTextCard.tsx`).
+The app alone reads and answers it (`src/chat/client/asks.ts`): the page is told what is asked (`agents`) and says which button
+was pressed (`asked`), never words of its own, so a question put aside in one view is put aside in the other. What T3 says went
+wrong in a thread goes as on the card (`t3/errorOver.ts`): when the request it was said over is settled, or the next run begins.
+
 The list is the canvas's agents (the user's rule: the canvas and the Chat view are two views of the same agents). The
 app tells the page which threads have a card (`src/chat/list/canvasChats.ts`, the one source the own list reads too) and
 who spawned whom; the `useDelegatedUnderParent` patch hides every other thread as T3 hides a task under its parent

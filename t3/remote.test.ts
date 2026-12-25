@@ -57,6 +57,8 @@ it("hears the app once the server knows it, and asks only what can be answered",
   expect(fetched).not.toHaveBeenCalled();
   remote.tell({ route: "/env/thread" });
   expect(fetched).toHaveBeenCalledWith("/dp/tell?page=7", expect.objectContaining({ method: "POST", body: '{"route":"/env/thread"}' }));
+  remote.tell({ asked: { threadId: "t", key: "m1", answer: "aside" } });
+  expect(fetched).toHaveBeenCalledTimes(2);
 });
 
 it("waits for an app that is closed, and goes to pairing once taken off the list", async () => {
