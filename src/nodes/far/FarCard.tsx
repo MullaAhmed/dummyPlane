@@ -3,6 +3,7 @@ import { Network, Scale, TriangleAlert } from "lucide-react";
 import { useStore } from "zustand";
 import { AGENTS, INDIGO } from "@/agents/catalog";
 import { AgentMark } from "@/agents/marks/AgentMark";
+import { plainText } from "@/agents/taskSummary";
 import { workLine } from "@/agents/workLine";
 import { useCanvas } from "@/canvas/canvasStore";
 import { useCanvasWheel } from "@/canvas/canvasWheel";
@@ -48,12 +49,12 @@ function matter(read: Read, mission: string | undefined, t: { asks: string; deci
   if (activity?.deciding) return { box: "quiet", text: activity.message || t.asks };
   if (status.state === "running" && activity?.activity === "waiting") return { box: "wait", text: (activity.decision ? t.decision[activity.decision] : activity.message) || t.asks };
   if (tone === "failed") {
-    const why = status.state === "error" ? status.message : (activity?.failed ?? payload?.lastReport?.summary);
+    const why = status.state === "error" ? status.message : (activity?.failed ?? plainText(payload?.lastReport?.summary ?? ""));
     // No reason known: its word at the foot says Failed already.
     return why ? { box: "danger", text: why } : { box: null, text: "" };
   }
   // A blocked report: it asks for the person in its own words.
-  if (tone === "waiting") return { box: "wait", text: payload?.lastReport?.summary || t.asks };
+  if (tone === "waiting") return { box: "wait", text: plainText(payload?.lastReport?.summary ?? "") || t.asks };
   const line = payload ? cardLine(payload, mission) : "";
   // Its task already stands above: it is not said twice.
   return { box: null, text: line === read.task ? "" : line };
