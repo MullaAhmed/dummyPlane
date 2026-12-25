@@ -178,7 +178,7 @@ export const shellMessages = defineMessages(
         tree: "Tree",
       } satisfies Record<ArrangeLayout, string>,
       subagentTerminals: "Sub-agents as terminals",
-      codexGuard: "Check Codex terminals' commands",
+      codexGuard: "Check deletes in Codex terminals",
       maxSpawned: "Sub-agents at once",
       // On, a finished sub-agent shrunk to its card stops its process a minute later; an expand or new work resumes it.
       stopFinished: "Stop finished agents",

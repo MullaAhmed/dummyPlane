@@ -18,7 +18,7 @@ use super::{
 const WHOSE: &str = "dummyPlane refused this command, not Codex.";
 
 /// Where the user finds this check, said to them, never as advice.
-const WHERE: &str = "(For the user: this check is dummyPlane's setting \"Check Codex terminals' commands\", in Settings › Agents.)";
+const WHERE: &str = "(For the user: this check is dummyPlane's setting \"Check deletes in Codex terminals\", in Settings › Agents.)";
 
 /// Where a question's reason turns to whoever answers it, and to what follows a no: nobody is asked here.
 const ASKED: &str = " The user approves it only if";

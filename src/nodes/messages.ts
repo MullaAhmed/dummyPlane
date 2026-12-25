@@ -69,7 +69,7 @@ export const nodesMessages = defineMessages(
       },
       codexOff: {
         title: "Deletes are not checked in this terminal",
-        what: "The check of Codex terminals' commands is off in Settings › Agents: a delete here runs unchecked. Turn it on and restart this terminal.",
+        what: "The check of deletes in Codex terminals is off in Settings › Agents: a delete here runs unchecked. Turn it on and restart this terminal.",
       },
       codexByHand: {
         title: "Deletes are not checked in this terminal",

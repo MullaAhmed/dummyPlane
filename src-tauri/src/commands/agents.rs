@@ -1480,7 +1480,7 @@ pub(crate) fn codex_by_hand(app: &AppHandle, node_id: &str, by_hand: bool) {
     }
 }
 
-/// The "Check Codex terminals' commands" setting, at boot and on each change: read at each Codex terminal's start.
+/// The "Check deletes in Codex terminals" setting, at boot and on each change: read at each Codex terminal's start.
 #[tauri::command]
 pub fn set_codex_guard(on: bool) {
     codex_guard::set_on(on);

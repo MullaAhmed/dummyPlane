@@ -46,7 +46,7 @@ interface SubagentSettings {
   /** Whether the agents that run follow a change of it at once, as Rust answers: on Windows. Elsewhere it counts from their next start. */
   lowPriorityLive: boolean;
   /**
-   * "Check Codex terminals' commands": each Codex terminal dummyPlane starts posts its calls to the delete guard, which
+   * "Check deletes in Codex terminals": each Codex terminal dummyPlane starts posts its calls to the delete guard, which
    * refuses what it would ask about (Rust's `codex_guard`). Read at each Codex terminal's start. On unless turned off.
    */
   codexGuard: boolean;

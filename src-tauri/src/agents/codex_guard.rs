@@ -35,7 +35,7 @@ const CURL_TIMEOUT: u32 = 50;
 /// Codex's key for the first PreToolUse hook of the command line's own layer (0.175.0, `hooks/list`).
 pub const KEY: &str = r"C:\<session-flags>\config.toml:pre_tool_use:0:0";
 
-/// "Check Codex terminals' commands", read at each Codex terminal's start: on unless the user turned it off.
+/// "Check deletes in Codex terminals", read at each Codex terminal's start: on unless the user turned it off.
 static ON: AtomicBool = AtomicBool::new(true);
 
 pub fn set_on(on: bool) {

@@ -25,7 +25,7 @@ type Story = StoryObj<typeof meta>;
 export const Unheard: Story = {};
 /** A Codex whose version is not yet seen to take the delete check. */
 export const CodexUnchecked: Story = { parameters: saying("codexUnchecked") };
-/** The check of Codex terminals' commands is off in Settings. */
+/** The check of deletes in Codex terminals is off in Settings. */
 export const CodexOff: Story = { parameters: saying("codexOff") };
 /** A Codex the user typed in a shell. */
 export const CodexByHand: Story = { parameters: saying("codexByHand") };
