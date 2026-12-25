@@ -80,6 +80,9 @@ export function canResume(facts: AgentFacts): boolean {
   return facts.running && facts.agent !== "shell" && (facts.activity ?? "idle") === "idle" && (!facts.chat || facts.paused === true);
 }
 
+/** A message is on its way to chat `id` (its card's Continue, one typed): it goes on with that one, a Resume would send a second. */
+const messageOnItsWay = (id: string) => chatOf(id).entries.some((entry) => entry.kind === "message" && entry.pending === true && entry.unsent !== true);
+
 /** The session a command is typed into: a terminal's own, or a Fleet's (`@Fleet` in the command bar). */
 function factsOf(id: string): AgentFacts | null {
   const payload = sessionOf(nodesStore.getState().nodes[id]);
@@ -88,7 +91,7 @@ function factsOf(id: string): AgentFacts | null {
     agent: payload.agent,
     running: statusOf(id).state === "running",
     activity: agentActivityStore.getState().activities[id]?.activity,
-    ...(payload.engine ? { chat: true, paused: pausedStore.getState().pausedAt[id] !== undefined } : {}),
+    ...(payload.engine ? { chat: true, paused: pausedStore.getState().pausedAt[id] !== undefined && !messageOnItsWay(id) } : {}),
   };
 }
 

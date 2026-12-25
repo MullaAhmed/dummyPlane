@@ -52,6 +52,8 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
   const activity = useActivity(id);
   const remote = useRemoteLink(id);
   const pill = useRowPill(id);
+  // A chat offers Resume only when Pause stopped it.
+  const paused = useStore(pausedStore, (s) => s.pausedAt[id] !== undefined);
   // The hint says what the row cuts, so it opens only for a row that cuts its name or its task: read as the pointer or
   // the keyboard arrives, on the width the row has then.
   const [cut, setCut] = useState(false);
@@ -61,8 +63,6 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
   const meta = AGENTS[payload.agent];
   const name = payload.name || meta.label;
   const work = workLine(payload);
-  // A chat offers Resume only when Pause stopped it.
-  const paused = useStore(pausedStore, (s) => s.pausedAt[id] !== undefined);
   const facts = { paused, agent: payload.agent, running: status.state === "running", activity: activity?.activity, chat: payload.engine !== undefined };
   return (
     <div data-agent-row className="group flex h-8 items-center gap-2 rounded-md pr-1 pl-2 transition-[background-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover motion-reduce:transition-none">

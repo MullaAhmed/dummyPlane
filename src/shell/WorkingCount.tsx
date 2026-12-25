@@ -12,13 +12,14 @@ import { shellMessages } from "./messages";
  * agent of the project. It is always there, 0 included, so it never has to be looked for; at 0 its dot is the resting
  * ring, as nothing is at work (StatusDot). Its accessible name starts with the number it shows, "3 agents working"
  * (WCAG 2.5.3 label in name); the hint names what it counts. Where an agent of the project needs the person, a second
- * figure in the waiting colour says how many: the Agents panel's "Needs you" filter, read as the panel reads it.
+ * figure in the waiting colour says how many: the Agents panel's "Needs you" filter, read as the panel reads it;
+ * the other canvases come into it once the app's start is over (`useSessions`).
  */
 export function WorkingCount() {
   const t = useMessages(shellMessages).workingCount;
   const { working } = useWorkspaceAgentCounts();
   const open = useAgentsPanel((s) => s.open);
-  const need = useSessions("all", "").counts.waiting;
+  const need = useSessions("all", "", { atRest: true }).counts.waiting;
   return (
     <HintedButton
       hint={need > 0 ? t.needHint : t.hint}
