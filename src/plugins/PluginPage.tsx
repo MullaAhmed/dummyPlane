@@ -9,6 +9,7 @@ import { useMessages } from "@/i18n";
 import { formatAgo } from "@/lib/format";
 import { SETTING_HINT } from "@/settings/parts";
 import { QuietButton } from "@/shell/buttons";
+import { ChoiceStays } from "./ChoiceStays";
 import type { InstalledPlugin, Marketplace, Where } from "./ipc";
 import { pluginsMessages } from "./messages";
 import { BringsCard, CARD, COLUMN, Fact, Facts, Head, InstallLine, PAGE, Part, PlaceSwitch, Problem, SourceText, Spinner } from "./parts";
@@ -149,6 +150,7 @@ function State({ where, plugin }: { where: Where; plugin: InstalledPlugin }) {
           onChange={(on) => void run(where, { do: "switch", id: plugin.id, on, place: "here" })}
         />
       )}
+      {plugin.can.switchHere && <ChoiceStays />}
       {plugin.can.switchEverywhere && (
         <PlaceSwitch
           data-switch="everywhere"

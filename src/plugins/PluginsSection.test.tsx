@@ -182,6 +182,11 @@ describe("Settings › Plugins", () => {
     expect(switchOf("here")?.getAttribute("aria-checked")).toBe("true");
   });
 
+  it("says that a choice made for one project stays, and offers no way back", async () => {
+    await show();
+    expect($("[data-choice-stays]")?.textContent).toBe("Once set here, the choice stays for this project");
+  });
+
   it("says who decides when it is the project's shared settings", async () => {
     list.plugins[0] = plugin("stripe@tools", { decidedBy: "shared" });
     await show();
