@@ -1,8 +1,12 @@
 import { useId, useState } from "react";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ChevronRight } from "lucide-react";
+import { toast } from "sonner";
 import { Figures } from "@/components/Figures";
 import { Checkbox } from "@/components/ui/checkbox";
+import { toastError } from "@/lib/errorToast";
 import { cn } from "@/lib/utils";
+import { QuietButton } from "@/shell/buttons";
 import type { Offer, Offers, Rebuildable } from "../ipc";
 import { Holds } from "./Holds";
 import { WarmButton } from "./WarmButton";
@@ -76,6 +80,14 @@ export function WorktreeRow({ offer, offers, view, size, pick, used, soon, proje
           <div className="flex flex-col gap-0.5 text-xs leading-5">
             <h6 className="font-medium text-dp-text">{t.folder}</h6>
             <p className="font-mono break-all text-dp-text-2 select-text">{offer.path}</p>
+            <div className="mt-1 flex flex-wrap gap-2">
+              <QuietButton size="xs" onClick={() => void navigator.clipboard.writeText(offer.path).then(() => toast.success(t.pathCopied), (error: unknown) => toastError(t.copyFailed, { error }))}>
+                {t.copyPath}
+              </QuietButton>
+              <QuietButton size="xs" onClick={() => void revealItemInDir(offer.path).catch((error: unknown) => toastError(t.openFailed, { error }))}>
+                {t.openFolder}
+              </QuietButton>
+            </div>
           </div>
           {project && <WarmButton project={project} path={offer.path} />}
           {unsaved?.kind === "unsaved" && (

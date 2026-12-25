@@ -17,8 +17,8 @@ export const homeMessages = defineMessages({
       addProjectHint: "A git repository folder",
       installGit: "No Git? Install it",
       launch: "Launch an agent",
-      // The two routes that exist: the canvas's ring, and the palette's functions, where every agent is a "Launch …".
-      launchHint: (keys: string) => `Right-click the canvas, or ${keys} and type “launch”`,
+      // The route the empty canvas itself shows.
+      launchHint: "Type a task at the bottom of the canvas",
       done: "done",
       agentsFailed: "Could not look for the installed agents",
     },
@@ -87,7 +87,7 @@ export const homeMessages = defineMessages({
         git: { done: "Git found", title: "Install Git", hint: "Changes, review and worktrees need it", action: "Get Git" },
         project: { done: "A project added" },
         instructions: { done: "Your instructions written", title: "Write your instructions", hint: "Every agent reads them at launch", action: "Write" },
-        preset: { done: "An agent preset made", title: "Make an agent preset", hint: "A kit agents can start from", action: "Make one" },
+        preset: { done: "An agent preset made", title: "Make an agent preset", hint: "A ready-made setup agents can start from", action: "Make one" },
       },
     },
     card: {

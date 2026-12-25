@@ -80,8 +80,8 @@ it("folds on the label's chevron, keeps the counters, and unfolds with a click",
   });
   expect(host.textContent).toContain("API2 · ready");
   await act(async () => agentActivityStore.setState({ activities: { a: { activity: "working", since: 0 }, b: { activity: "waiting", since: 0 } } }));
-  expect(host.textContent).toContain("2 · 1 waiting · 1 working");
-  expect(host.querySelector(".text-dp-wait")?.textContent).toBe("1 waiting");
+  expect(host.textContent).toContain("2 · 1 needs you · 1 working");
+  expect(host.querySelector(".text-dp-wait")?.textContent).toBe("1 needs you");
   // Mono is for figures: the counts' digits, never the words after them.
   expect([...host.querySelectorAll(".font-mono")].map((e) => e.textContent)).toEqual(["2", "1", "1"]);
   // One that reported a failure waits for the person too, as the Agents panel counts it.
@@ -89,7 +89,7 @@ it("folds on the label's chevron, keeps the counters, and unfolds with a click",
     agentActivityStore.setState({ activities: { a: { activity: "idle", since: 0 }, b: { activity: "idle", since: 0 } } });
     nodesStore.getState().update("a", { lastReport: { status: "failed", summary: "The tests fail", at: 0 } } as never);
   });
-  expect(host.textContent).toContain("2 · 1 waiting");
+  expect(host.textContent).toContain("2 · 1 needs you");
   await act(async () => {
     nodesStore.setState({ nodes: {} });
     terminalStatusStore.setState({ statuses: {} });

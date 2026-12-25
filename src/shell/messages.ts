@@ -31,7 +31,7 @@ export const shellMessages = defineMessages(
         changes: (name: string) => `${name} proposes changes`,
         land: (name: string) => `${name} is waiting for you`,
         leftovers: (name: string) => `${name} is waiting for you`,
-        gate: (name: string) => `${name} waits at a gate`,
+        gate: (name: string) => `${name} asks to open the next phase`,
         // A team member that reported blocked: its report asks the person (its question is the line under).
         blocked: (name: string) => `${name} is blocked`,
       },
@@ -200,7 +200,7 @@ export const shellMessages = defineMessages(
     modelLevels: {
       title: "Models by level",
       /** Over the rows of another CLI's ladder: a level may open another agent, and its own default leaves it to the CLI. */
-      description: "A level may open another agent; its own default leaves it to the CLI",
+      description: "The model used at each level. A level can also use another agent",
       /** Over Claude's rows: its defaults, and that a level may open another agent. */
       claudeNote: "A level may open another agent; the defaults are Haiku, Sonnet, Opus, Fable",
       /** The switch between the agents' ladders, for a screen reader. */
@@ -352,8 +352,8 @@ export const shellMessages = defineMessages(
       description: (running: number, names: string[] = []) => {
         const who = names.length > 0 ? ` (${names.join(", ")})` : "";
         return running > 0
-          ? `${plural(running, "agent will be stopped", "agents will be stopped")}${who} and the workspace's canvas erased`
-          : "The workspace's canvas will be erased";
+          ? `${plural(running, "agent will be stopped", "agents will be stopped")}${who} and the canvas deleted. Their chats are kept, under “Open a conversation…”`
+          : "The canvas is deleted. Its chats are kept, under “Open a conversation…”";
       },
       ok: "Delete",
       cancel: "Cancel",

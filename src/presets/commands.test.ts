@@ -46,9 +46,9 @@ describe("the lines of the palette", () => {
     expect(commands.map((c) => labelOf(c, project))).toEqual([
       "Save the team as a preset…",
       "Deploy team: Dev HQ (3 agents)",
-      "Delete preset: Dev HQ",
+      "Delete saved team: Dev HQ",
       "Deploy team: Tests (3 agents)",
-      "Delete preset: Tests",
+      "Delete saved team: Tests",
     ]);
     expect(sectionOf(commands[0], project)).toBe("Teams");
   });
@@ -84,14 +84,14 @@ describe("the lines of the palette", () => {
     runCommand(remove, project);
     await vi.waitFor(() => expect(presetsStore.getState().presets).toEqual([]));
     // A search that ranks the delete line first must not cost a preset: the toast takes it back.
-    const [, options] = vi.mocked(toast.success).mock.calls.find(([text]) => text === "Preset “Dev HQ” deleted")! as [string, { action: { label: string; onClick: () => void } }];
+    const [, options] = vi.mocked(toast.success).mock.calls.find(([text]) => text === "Saved team “Dev HQ” deleted")! as [string, { action: { label: string; onClick: () => void } }];
     expect(options.action.label).toBe("Undo");
     options.action.onClick();
     await vi.waitFor(() => expect(presetsStore.getState().presets.map((p) => p.name)).toEqual(["Dev HQ"]));
   });
 
   const undoOf = (name: string) =>
-    (vi.mocked(toast.success).mock.calls.find(([text]) => text === `Preset “${name}” deleted`)! as unknown as [string, { action: { onClick: () => void } }])[1].action.onClick;
+    (vi.mocked(toast.success).mock.calls.find(([text]) => text === `Saved team “${name}” deleted`)! as unknown as [string, { action: { onClick: () => void } }])[1].action.onClick;
 
   it("takes a deleted preset back at its place in the list", async () => {
     const list = [preset("Dev HQ", "1"), preset("QA", "2"), preset("Docs", "3")];

@@ -132,7 +132,7 @@ it("greys an agent not yet known to be installed in the app's hint on a wrapper,
     row.parentElement!.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }));
   });
   await act(async () => new Promise((resolve) => setTimeout(resolve, 450)));
-  expect(hintShown()).toBe("codex not found in PATH");
+  expect(hintShown()).toBe("codex was not found on this PC");
 });
 
 it("greys the Fleet row and says in words what it needs while no installed CLI can run one", async () => {
@@ -647,7 +647,7 @@ it("opens a Markdown file of the project from Files, the menu closing for the sy
   vi.mocked(placeMarkdown).mockClear();
   await openMenu();
   const row = document.body.querySelector<HTMLButtonElement>("[data-markdown-pick]")!;
-  expect(row.textContent).toBe("Markdowna .md file of the project, rendered");
+  expect(row.textContent).toBe("MarkdownA .md file of the project, rendered");
   await act(async () => row.click());
   expect(placeMarkdown).toHaveBeenCalledWith(undefined);
   expect(document.body.querySelector('[data-slot="popover-content"]')).toBeNull();

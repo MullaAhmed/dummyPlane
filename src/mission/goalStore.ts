@@ -21,6 +21,15 @@ export function clearGoalSent(nodeId: string): void {
   });
 }
 
+/**
+ * The Fleet the person just made: its field takes the keyboard when it arrives, though its node is neither active nor
+ * selected yet, and the dialog that asked for its CLI left the keyboard nowhere.
+ */
+let wanted: string | null = null;
+export const wantGoalFocus = (nodeId: string): void => void (wanted = nodeId);
+export const goalFocusWanted = (nodeId: string): boolean => wanted === nodeId;
+export const goalFocusTaken = (): void => void (wanted = null);
+
 /** True for `SENT_MS` after the field sent the goal, so no stale send keeps a field away for long. */
 export function useGoalSent(nodeId: string): boolean {
   const at = useStore(goalStore, (s) => s.at[nodeId]);

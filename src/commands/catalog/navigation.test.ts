@@ -20,6 +20,8 @@ import { answerFleetAgent, fleetAgentStore } from "@/fleet/fleetAgent";
 import { labelOf, sectionOf, type Command, type CommandContext } from "../command";
 import { goToNextWaiting } from "../goToRun";
 import { pendingUiRequest } from "../uiRequests";
+import { freshStore } from "@/worktrees/fresh/freshStore";
+import { SETTINGS_SECTIONS } from "@/settings/sections";
 import { APP } from "./app";
 import { NAVIGATION } from "./navigation";
 import { WORKSPACES } from "./workspaces";
@@ -133,7 +135,7 @@ describe("Navigation", () => {
       "Write an instruction",
       "Hide the Agents panel",
       "Memory",
-      "Improve the harness",
+      "Improve this project's setup",
       "Git window",
       "Home",
       "Close the project",
@@ -198,7 +200,7 @@ describe("Memory", () => {
 describe("Improve the harness", () => {
   it("is offered in a project, and asks the analyst for the project the workspaces are in", () => {
     const improve = find(NAVIGATION, "harness.improve");
-    expect(labelOf(improve, busy)).toBe("Improve the harness");
+    expect(labelOf(improve, busy)).toBe("Improve this project's setup");
     expect(improve.keywords).toEqual(expect.arrayContaining(["suggestions", "preset", "skill"]));
     expect(improve.available(home)).toBe(false);
     expect(improve.available(busy)).toBe(true);
@@ -270,6 +272,24 @@ describe("Projets, Fenêtre, Aide", () => {
     expect(add.available(home)).toBe(true);
     await add.run(home);
     expect(addProject).toHaveBeenCalled();
+  });
+
+  it("has a command for every section of Settings, found by the section's name", () => {
+    for (const { id } of SETTINGS_SECTIONS) {
+      const key = id.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
+      expect(APP.map((each) => each.id), id).toContain(`app.settings.${key}`);
+    }
+    expect(labelOf(find(APP, "app.settings.themes"), busy)).toBe("Settings: Themes");
+    expect(labelOf(find(APP, "app.settings.modelRouter"), busy)).toBe("Model router");
+  });
+
+  it("opens the window of a new chat in a worktree, in a project only", async () => {
+    const make = find(APP, "project.worktreeChat");
+    expect(make.available(home)).toBe(false);
+    expect(labelOf(make, busy)).toBe("New chat in a worktree…");
+    await make.run(busy);
+    expect(freshStore.getState().shown).toBe(true);
+    freshStore.setState({ state: null, shown: false });
   });
 
   it("drives the window and tells the version, everywhere", async () => {
