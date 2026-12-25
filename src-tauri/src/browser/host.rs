@@ -9,6 +9,7 @@
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet, VecDeque},
+    mem::ManuallyDrop,
     path::PathBuf,
     rc::Rc,
     sync::{
@@ -303,7 +304,14 @@ struct Ui {
 }
 
 thread_local! {
-    static UI: RefCell<Ui> = RefCell::new(Ui { env: EnvState::Idle, proxy: None, tabs: HashMap::new() });
+    /// Never dropped: it lives as long as the UI thread, so its drop would run while the process ends. Windows has ended
+    /// every other thread by then, and the guard's `stop`, which joins its own, would abort the app. The guard's
+    /// listener and the views end with the process.
+    static UI: RefCell<ManuallyDrop<Ui>> = RefCell::new(ManuallyDrop::new(Ui {
+        env: EnvState::Idle,
+        proxy: None,
+        tabs: HashMap::new(),
+    }));
 }
 
 /// A short look at the state. Nothing in `f` may call into COM.
@@ -2731,6 +2739,34 @@ pub fn picture(id: &str) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod watch_tests {
     use super::*;
+
+    /// Set for the child of the test below: it starts the guard, then ends as the app does.
+    const ENDS_WITH_THE_GUARD: &str = "DUMMYPLANE_TEST_ENDS_WITH_THE_GUARD";
+
+    #[test]
+    fn the_app_ends_cleanly_while_the_guard_still_runs() {
+        if std::env::var_os(ENDS_WITH_THE_GUARD).is_some() {
+            ensure_proxy().unwrap();
+            std::process::exit(0);
+        }
+        let ended = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "browser::host::watch_tests::the_app_ends_cleanly_while_the_guard_still_runs",
+                "--nocapture",
+            ])
+            .env(ENDS_WITH_THE_GUARD, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&ended.stderr);
+        assert_eq!(ended.status.code(), Some(0), "{said}");
+        // The child did run the test: the harness's own summary comes only when nothing ended it first.
+        let out = String::from_utf8_lossy(&ended.stdout);
+        assert!(
+            out.contains("running 1 test") && !out.contains("test result"),
+            "{out}"
+        );
+    }
 
     #[test]
     fn the_profiles_webrtc_policy_is_laid_over_what_its_file_holds() {
