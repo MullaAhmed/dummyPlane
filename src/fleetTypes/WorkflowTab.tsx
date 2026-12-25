@@ -72,16 +72,16 @@ export function WorkflowTab(props: { projectId: string; type: FleetType; presets
               <table aria-label={w.grid} className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-dp-line">
-                    <th scope="col" className="w-64 px-3 py-2 align-bottom">
+                    <th scope="col" className="w-64 px-3 py-2 align-bottom font-medium">
                       <span className="dp-label">{w.lanes}</span>
                     </th>
                     {type.phases.length === 0 ? (
-                      <th scope="col" className="px-3 py-2 align-bottom">
+                      <th scope="col" className="px-3 py-2 align-bottom font-medium">
                         <span className="dp-label">{w.wholeMission}</span>
                       </th>
                     ) : (
                       type.phases.map((p, index) => (
-                        <th key={p.title} scope="col" className="min-w-24 px-1.5 py-1.5 align-bottom">
+                        <th key={p.title} scope="col" className="min-w-24 px-1.5 py-1.5 align-bottom font-medium">
                           <button
                             type="button"
                             data-workflow-phase={p.title}

@@ -709,6 +709,12 @@ describe("Workflow: phases", () => {
     expect(cell("Auditor", "Plan").firstElementChild!.classList.contains("border-transparent")).toBe(false);
   });
 
+  it("writes the grid's heads at the scale's medium, not a table head's bold", async () => {
+    seed([type("a", "Alpha", { roles: [role("Auditor")], phases: [{ title: "Plan", goal: "", roles: [], gate: "" }] })]);
+    await show();
+    for (const head of host.querySelectorAll('table thead th')) expect(head.classList.contains("font-medium")).toBe(true);
+  });
+
   it("draws a type with no phases as one Whole mission column, and says what a phase would add", async () => {
     seed([type("a", "Alpha", { roles: [role("Auditor")] })]);
     await show();
