@@ -14,14 +14,21 @@ export interface SceneAccess {
   write: (elements: readonly ExcalidrawElement[]) => void;
 }
 
+/** The canvas of `workspaceId` while it is the one on screen: asked each time, so that an access kept (an Undo's) holds no canvas that left. */
+const apiOf = (workspaceId: string) => (workspaceId === workspacesStore.getState().activeId ? canvasStore.getState().api : null);
+
 /** Null when the workspace's scene was never read. */
 export function sceneAccess(workspaceId: string): SceneAccess | null {
   const { api } = canvasStore.getState();
   if (api && workspaceId === workspacesStore.getState().activeId) {
     return {
       shown: true,
-      elements: () => api.getSceneElementsIncludingDeleted(),
-      write: (elements) => api.updateScene({ elements, ...keptActive(api.getAppState?.(), elements), captureUpdate: CaptureUpdateAction.IMMEDIATELY }),
+      elements: () => apiOf(workspaceId)?.getSceneElementsIncludingDeleted() ?? cachedElements(workspaceId) ?? [],
+      write: (elements) => {
+        const now = apiOf(workspaceId);
+        if (now) now.updateScene({ elements, ...keptActive(now.getAppState?.(), elements), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+        else editStoredScene(workspaceId, elements);
+      },
     };
   }
   if (!cachedElements(workspaceId)) return null;
