@@ -55,6 +55,8 @@ export const reviewMessages = defineMessages(
     removeRemark: "Remove the remark",
     remarkCount: (count: number) => plural(count, "remark", "remarks"),
     clear: "Clear",
+    cleared: (count: number) => `${plural(count, "remark", "remarks")} cleared`,
+    undo: "Undo",
     sendTo: (name: string) => `Send to ${name}`,
     /** What could not be read, in the panel's words; git's own line comes under it as a detail. */
     problem: {
