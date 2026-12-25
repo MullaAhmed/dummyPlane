@@ -116,7 +116,7 @@ const control = (text: string) => {
   return l ? host.querySelector<HTMLElement>(`[id="${l.htmlFor}"]`) : null;
 };
 const DEFAULT = "New terminals start from";
-const SUBAGENT = "Sub-agents given no kit get";
+const SUBAGENT = "Sub-agents with no preset start from";
 const optionsOf = async (text: string) => {
   await act(async () => {
     control(text)!.focus();
@@ -196,7 +196,7 @@ describe("the pickers on their own", () => {
     await renderPickers();
     const hint = (text: string) => host.querySelector<HTMLElement>(`[id="${control(text)!.getAttribute("aria-describedby")}"]`)!;
     expect(hint(DEFAULT).textContent).toBe("New terminals in this repo start from it");
-    expect(hint(SUBAGENT).textContent).toBe("Sub-agents opened without a preset or lists get it");
+    expect(hint(SUBAGENT).textContent).toBe("Sub-agents opened with no preset start from it");
     for (const text of [DEFAULT, SUBAGENT]) expect(hint(text).className).toContain("sr-only");
     expect(hint(DEFAULT).id).not.toBe(hint(SUBAGENT).id);
   });

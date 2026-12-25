@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { answerConfirm } from "@/components/confirm";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { openSettings } from "@/settings/settingsStore";
 import { UserActs } from "@/settings/userActs";
 import { projectsStore } from "@/store/projects";
 import SkillsSection from "./SkillsSection";
@@ -12,6 +13,7 @@ import { showNewSkill, skillsIntentStore } from "./skillsIntentStore";
 import { useSkills } from "./skillsStore";
 import type { OpenedSkill, ProjectSkill, SkillList } from "./types";
 import { dropUnsavedSkill } from "./unsavedSkill";
+import { SkillWaits } from "./waiting";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/settings/settingsStore", () => ({ openSettings: vi.fn(async () => {}), closeSettings: vi.fn() }));
@@ -214,24 +216,93 @@ describe("Settings › Skills", () => {
     expect(skillsIntentStore.getState().intent).toBeNull();
   });
 
-  it("asks before a suggestion's skill replaces unsaved changes: kept, the draft is given back; discarded, it opens", async () => {
+  it("asks before a suggestion's skill replaces unsaved changes: kept, the draft is not opened; discarded, it opens", async () => {
     listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
     await show();
     await click($("[data-new-skill]"));
     const nameField = () => $<HTMLInputElement>('[data-skill-editor="new"] input')!;
     await type(nameField(), "mine");
-    const kept = vi.fn();
+    const saved = vi.fn();
     const draft = { name: "audit", description: "Run the audit", body: "Steps" };
-    await act(async () => showNewSkill(PROJECT, draft, kept));
+    await act(async () => showNewSkill(PROJECT, draft, saved));
     await act(async () => answerConfirm(false));
     await settle();
     expect(nameField().value).toBe("mine");
-    expect(kept).toHaveBeenCalledTimes(1);
-    await act(async () => showNewSkill(PROJECT, draft, kept));
+    await act(async () => showNewSkill(PROJECT, draft, saved));
     await act(async () => answerConfirm(true));
     await settle();
     expect(nameField().value).toBe("audit");
-    expect(kept).toHaveBeenCalledTimes(1);
+  });
+
+  it("says an accepted suggestion's skill is saved only once it is, after a change of name too", async () => {
+    const saved = vi.fn();
+    const draft = { name: "audit", description: "Run the audit", body: "Steps" };
+    listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
+    await show();
+    await act(async () => showNewSkill(PROJECT, draft, saved));
+    await settle();
+    await click(button("Cancel"));
+    expect($("[data-skill-editor]")).toBeNull();
+    expect(saved).not.toHaveBeenCalled();
+    await act(async () => showNewSkill(PROJECT, draft, saved));
+    await settle();
+    await type($<HTMLInputElement>('[data-skill-editor="new"] input')!, "audit-two");
+    await leaveAndComeBack();
+    expect(saved).not.toHaveBeenCalled();
+    await click($("[data-skill-save]"));
+    await settle();
+    expect(saved).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks before Cancel throws typed text away, and only then", async () => {
+    listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
+    await show();
+    await click($("[data-new-skill]"));
+    await click(button("Cancel"));
+    expect($("[data-skill-editor]")).toBeNull();
+    await click($("[data-new-skill]"));
+    const name = () => $<HTMLInputElement>('[data-skill-editor="new"] input')!;
+    await type(name(), "mine");
+    await click(button("Cancel"));
+    expect(document.body.textContent).toContain("Discard your changes?");
+    await act(async () => answerConfirm(false));
+    await settle();
+    expect(name().value).toBe("mine");
+    await click(button("Cancel"));
+    await act(async () => answerConfirm(true));
+    await settle();
+    expect($("[data-skill-editor]")).toBeNull();
+  });
+
+  it("says a skill waits for approval, only when that is known, and leads to the Library", async () => {
+    listed = { skills: [skill("deploy", "dummyplane"), skill("review", "claude")], skipped: 0 };
+    const reader = vi.fn(async () => [{ path: ".dummyplane/skills/deploy", held: false }]);
+    const withReader = async (read: typeof reader) => {
+      await act(async () => root.unmount());
+      root = createRoot(host);
+      await act(async () =>
+        root.render(
+          <SkillWaits value={read}>
+            <SkillsSection />
+          </SkillWaits>,
+        ),
+      );
+      await settle();
+      await settle();
+    };
+    await withReader(reader);
+    expect(document.body.textContent).toContain("Waiting for your approval. Agents start without it");
+    expect(document.body.textContent).not.toContain("Agents get it");
+    await click(button("Open the Library"));
+    expect(openSettings).toHaveBeenCalledWith("library");
+    // Another folder's skill of the same state says what it did before.
+    await click($('[data-skill-row="claude/review"]'));
+    await settle();
+    expect($("[data-skill-waits]")).toBeNull();
+    // It could not be read: nothing is said of waiting.
+    await withReader(vi.fn(async () => Promise.reject(new Error("no"))));
+    expect($("[data-skill-waits]")).toBeNull();
+    expect(document.body.textContent).toContain("Agents get it");
   });
 
   describe("a skill left unsaved", () => {
@@ -279,19 +350,17 @@ describe("Settings › Skills", () => {
       await show();
       await click($("[data-new-skill]"));
       await type(nameField()!, "mine");
-      const kept = vi.fn();
-      const accept = () => showNewSkill(PROJECT, { name: "audit", description: "Run the audit", body: "Steps" }, kept);
+      const saved = vi.fn();
+      const accept = () => showNewSkill(PROJECT, { name: "audit", description: "Run the audit", body: "Steps" }, saved);
       await leaveAndComeBack(accept);
       expect(asking()).toBe(true);
       await act(async () => answerConfirm(false));
       await settle();
       expect(nameField()?.value).toBe("mine");
-      expect(kept).toHaveBeenCalledTimes(1);
       await leaveAndComeBack(accept);
       await act(async () => answerConfirm(true));
       await settle();
       expect(nameField()?.value).toBe("audit");
-      expect(kept).toHaveBeenCalledTimes(1);
     });
 
     it("may be an accepted suggestion's, nothing typed in it: a second one accepted asks before it takes its place", async () => {
@@ -299,13 +368,12 @@ describe("Settings › Skills", () => {
       await leaveAndComeBack(() => showNewSkill(PROJECT, { name: "first", description: "One", body: "1" }));
       await leaveAndComeBack();
       expect(nameField()?.value).toBe("first");
-      const kept = vi.fn();
-      await leaveAndComeBack(() => showNewSkill(PROJECT, { name: "second", description: "Two", body: "2" }, kept));
+      const saved = vi.fn();
+      await leaveAndComeBack(() => showNewSkill(PROJECT, { name: "second", description: "Two", body: "2" }, saved));
       expect(asking()).toBe(true);
       await act(async () => answerConfirm(false));
       await settle();
       expect(nameField()?.value).toBe("first");
-      expect(kept).toHaveBeenCalledTimes(1);
     });
 
     it("is forgotten once saved or cancelled", async () => {
@@ -314,6 +382,8 @@ describe("Settings › Skills", () => {
       await click($("[data-new-skill]"));
       await type(nameField()!, "mine");
       await click(button("Cancel"));
+      await act(async () => answerConfirm(true));
+      await settle();
       await leaveAndComeBack();
       expect($("[data-skill-editor]")).toBeNull();
       await click($("[data-new-skill]"));

@@ -7,6 +7,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { Fact } from "./ipc";
 import { LearnedView } from "./LearnedView";
 import { memoryChanged, memoryStore } from "./memoryStore";
+import { resetUnsavedFacts } from "./unsavedFact";
 
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), info: vi.fn() }) }));
 
@@ -81,6 +82,7 @@ beforeEach(() => {
   };
   settings = { "memory.seen.p1": ago(1) };
   asked = [];
+  resetUnsavedFacts();
   serve();
   memoryStore.setState({ view: "learned", revision: 0 });
   vi.mocked(toast.success).mockClear();
@@ -399,6 +401,10 @@ describe("what agents learned", () => {
     await click(textButton("Save"));
     await settle();
     expect(disk["three-workers"].text).toBe("Edited by an agent meanwhile.");
+    // What was typed stays; Cancel shows the fact as it is now.
+    expect(row("three-workers").querySelector("textarea")!.value).toBe("Mine.");
+    expect(row("three-workers").querySelector('[role="alert"]')).not.toBeNull();
+    await click(textButton("Cancel"));
     expect(row("three-workers").textContent).toContain("Edited by an agent meanwhile.");
   });
 
@@ -455,5 +461,42 @@ describe("what agents learned", () => {
     await click(textButton("Refresh"));
     await settle();
     expect(row("pnpm-shim-broken")).not.toBeNull();
+  });
+});
+
+describe("a fact left unsaved", () => {
+  const field = () => host.querySelector<HTMLTextAreaElement>("[data-editing] textarea");
+  const leaveAndComeBack = async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    await mount();
+  };
+
+  it("is still being edited on coming back, the caret at its end, until it is given up", async () => {
+    await mount();
+    await click(button("Edit the fact three-workers"));
+    await type(field()!, "Run vitest with four workers.");
+    await leaveAndComeBack();
+    expect(field()?.value).toBe("Run vitest with four workers.");
+    expect(field()?.selectionStart).toBe(field()!.value.length);
+    await click(textButton("Cancel"));
+    await leaveAndComeBack();
+    expect(field()).toBeNull();
+    expect(commands("memory_write_fact")).toEqual([]);
+  });
+
+  it("says the fact was rewritten meanwhile before the text may be saved over it", async () => {
+    await mount();
+    await click(button("Edit the fact three-workers"));
+    await type(field()!, "Run vitest with four workers.");
+    disk["three-workers"] = { ...disk["three-workers"], text: "Run vitest with two workers." };
+    await leaveAndComeBack();
+    expect(field()?.value).toBe("Run vitest with four workers.");
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    await click(textButton("Save"));
+    await settle();
+    expect(disk["three-workers"].text).toBe("Run vitest with four workers.");
+    await leaveAndComeBack();
+    expect(field()).toBeNull();
   });
 });
