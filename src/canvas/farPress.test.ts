@@ -60,6 +60,7 @@ afterEach(() => {
 describe("a click on a card seen from afar", () => {
   it("goes to its agent from anywhere on it, a wire across it or not", () => {
     click(canvas);
+    vi.advanceTimersByTime(700);
     click(canvas, CORNER, {}, CORNER, { id: "w1", type: "arrow" });
     expect(focusNode.mock.calls).toEqual([["n1"], ["n1"]]);
   });
@@ -71,6 +72,41 @@ describe("a click on a card seen from afar", () => {
     click(card);
     expect(handed).toHaveBeenCalledTimes(1);
     expect(focusNode).toHaveBeenCalledWith("n1");
+  });
+
+  describe("pressed twice", () => {
+    /** The view has arrived: the second press of the same double click lands on bare canvas, or wherever. */
+    function second(gap: number, at = CORNER) {
+      const heard = vi.fn();
+      for (const type of ["pointerdown", "pointerup", "dblclick"]) canvas.addEventListener(type, heard);
+      vi.advanceTimersByTime(gap);
+      send("pointerdown", canvas, at);
+      send("pointerup", canvas, at);
+      canvas.dispatchEvent(new MouseEvent("dblclick", { clientX: at.x, clientY: at.y, bubbles: true }));
+      for (const type of ["pointerdown", "pointerup", "dblclick"]) canvas.removeEventListener(type, heard);
+      return heard.mock.calls.map(([event]) => event.type);
+    }
+
+    it.each([60, 250, 550])("does what one press does, %i ms apart: the canvas hears nothing of the second", (gap) => {
+      click(canvas);
+      elements = [];
+      expect(second(gap)).toEqual([]);
+      expect(focusNode).toHaveBeenCalledTimes(1);
+    });
+
+    it("is not two presses long apart, nor in two places", () => {
+      click(canvas);
+      expect(second(700)).toEqual(["pointerdown", "pointerup", "dblclick"]);
+      vi.advanceTimersByTime(700);
+      click(canvas);
+      expect(second(100, OFF_NODE)).toEqual(["pointerdown", "pointerup", "dblclick"]);
+    });
+
+    it("leaves a double press on bare canvas to the canvas", () => {
+      send("pointerdown", canvas, OFF_NODE);
+      send("pointerup", canvas, OFF_NODE);
+      expect(second(100, OFF_NODE)).toEqual(["pointerdown", "pointerup", "dblclick"]);
+    });
   });
 
   it.each<[string, () => void]>([

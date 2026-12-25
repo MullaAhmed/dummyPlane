@@ -43,6 +43,8 @@ describe("what Rust is told for Full auto", () => {
     nodesStore.setState({ nodes: { w: terminal({ cwd: "D:/work/p.worktrees/busy" }), r: terminal({ cwd: "D:/work/p.worktrees/done" }) } } as never);
     agentActivityStore.setState({ activities: { w: { activity: "working" }, r: { activity: "idle" } } } as never);
     expect(scopes().busy).toEqual(["D:/work/p.worktrees/busy"]);
+    // And who they are, by which their scratch folders are known.
+    expect(scopes().atWork.map(({ node, name }) => [node, name])).toEqual([["w", "Shell"]]);
   });
 
   it("are sent once per change, and again when Rust did not take them", async () => {

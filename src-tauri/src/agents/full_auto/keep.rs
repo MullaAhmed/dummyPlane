@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::tree::{Keep, Kind};
+use super::tree::{Keep, Kind, Open, plain, within};
 use crate::worktrees::{home, scratch_files};
 
 /// What a delete under Full auto must leave whole (`tree::Keep`).
@@ -13,9 +13,11 @@ use crate::worktrees::{home, scratch_files};
 ///   every git worktree that is still one (its `.git` is there, or git lists it), the folders agents are at work in,
 ///   dummyPlane's own data for every identity of the app, and the system's own folders.
 ///
-/// A leftover worktree folder whose git worktree is gone, and a scratch place such as a test folder, are no folder to keep.
-pub fn keep_for(scope: Option<&str>) -> Keep {
+/// And the only places where one may go (`Keep::open`): the system's Temp folder, the scratch files of a known project's
+/// agents, and its leftover worktree folders. `node`: the agent that deletes.
+pub fn keep_for(scope: Option<&str>, node: Option<&str>) -> Keep {
     let (projects, app_dirs, busy) = super::known_folders();
+    let mut open: Vec<Open> = Vec::new();
     let env = |name: &str| {
         std::env::var(name)
             .ok()
@@ -37,23 +39,37 @@ pub fn keep_for(scope: Option<&str>) -> Keep {
         .collect();
     except.extend(env("LOCALAPPDATA").map(|local| format!("{local}/Temp")));
     keep.extend(except.iter().map(|temp| (temp.clone(), Kind::System)));
+    open.extend(
+        except
+            .iter()
+            .cloned()
+            .chain([std::env::temp_dir().to_string_lossy().to_string()])
+            .filter(|temp| is_temp(temp, &[env("USERPROFILE"), env("HOME")]))
+            .map(Open::Temp),
+    );
     // Where other agents are at work now.
     inside.extend(busy.into_iter().map(|folder| (folder, Kind::Busy)));
     for project in &projects {
         let project = project.trim_end_matches(['/', '\\']);
         inside.push((project.to_string(), Kind::Project));
-        for home in home::homes(Path::new(project)) {
+        let (worktrees, sure) = seen_worktrees(Path::new(project));
+        for home in homes_of(Path::new(project)) {
             let scratch = home
                 .join(scratch_files::SCRATCH)
                 .to_string_lossy()
                 .to_string();
             let home = home.to_string_lossy().to_string();
             keep.push((home.clone(), Kind::Worktrees));
-            keep.push((scratch, Kind::Worktrees));
+            keep.push((scratch.clone(), Kind::Worktrees));
+            open.push(Open::Scratch(scratch));
+            // Where git's own list could not be read, no folder is known to be a leftover.
+            if sure {
+                open.push(Open::Leftovers(home.clone()));
+            }
             homes.push(home);
         }
         inside.extend(
-            worktrees_of(Path::new(project))
+            worktrees
                 .into_iter()
                 .map(|folder| (folder.to_string_lossy().to_string(), Kind::Worktree)),
         );
@@ -96,22 +112,67 @@ pub fn keep_for(scope: Option<&str>) -> Keep {
         inside,
         except,
         homes,
+        open,
+        node: node.map(str::to_string),
+        at_work: super::agents_at_work(),
     }
+}
+
+/// Whether `temp`, as a variable names it, is a temp folder: not a drive, nor what holds a home folder (`homes`).
+fn is_temp(temp: &str, homes: &[Option<String>]) -> bool {
+    let real = std::fs::canonicalize(temp).unwrap_or_else(|_| PathBuf::from(temp));
+    let temp = plain(&real);
+    Path::new(&temp).is_absolute()
+        && !temp.ends_with('/')
+        && !(homes.iter().flatten()).any(|home| within(&plain(Path::new(home)), &temp))
+}
+
+/// The folders where the agents of `project` work, whether it was opened by its main checkout or by a folder of it.
+fn homes_of(project: &Path) -> Vec<PathBuf> {
+    let mut homes = home::homes(&home::project_of(project));
+    for home in home::homes(project) {
+        if !homes.contains(&home) {
+            homes.push(home);
+        }
+    }
+    homes
 }
 
 /// The git worktrees of `project` that are still ones: those git lists (each `.git/worktrees/<name>/gitdir` names the
 /// worktree's `.git` file, absolute or relative to the folder it is in), and each folder of its worktrees folders that
 /// has a `.git` of its own or an entry of its name in `.git/worktrees`. A folder is a leftover only when none of these
 /// holds.
+#[cfg(test)]
 pub fn worktrees_of(project: &Path) -> Vec<PathBuf> {
+    seen_worktrees(project).0
+}
+
+/// `worktrees_of`, and whether git's list was read whole: where it was not, any folder may still be one.
+fn seen_worktrees(project: &Path) -> (Vec<PathBuf>, bool) {
     let mut found = Vec::new();
-    let admin = project.join(".git").join("worktrees");
+    let mut sure = true;
+    let admin = home::project_of(project).join(".git").join("worktrees");
     let mut entries: Vec<String> = Vec::new();
-    if let Ok(listed) = std::fs::read_dir(&admin) {
-        for entry in listed.flatten() {
-            entries.push(entry.file_name().to_string_lossy().to_lowercase());
-            let Ok(text) = std::fs::read_to_string(entry.path().join("gitdir")) else {
+    let listed = std::fs::read_dir(&admin);
+    if listed
+        .as_ref()
+        .is_err_and(|err| err.kind() != std::io::ErrorKind::NotFound)
+    {
+        sure = false;
+    }
+    if let Ok(listed) = listed {
+        for entry in listed {
+            let Ok(entry) = entry else {
+                sure = false;
                 continue;
+            };
+            entries.push(entry.file_name().to_string_lossy().to_lowercase());
+            let text = match std::fs::read_to_string(entry.path().join("gitdir")) {
+                Ok(text) => text,
+                Err(err) => {
+                    sure &= err.kind() == std::io::ErrorKind::NotFound;
+                    continue;
+                }
             };
             let gitfile = PathBuf::from(text.trim());
             let gitfile = if gitfile.is_absolute() {
@@ -124,7 +185,7 @@ pub fn worktrees_of(project: &Path) -> Vec<PathBuf> {
             }
         }
     }
-    for home in home::homes(project) {
+    for home in homes_of(project) {
         for entry in std::fs::read_dir(home).into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().to_lowercase();
             // git names its entry after the folder, with a number after it when that name is taken.
@@ -134,10 +195,30 @@ pub fn worktrees_of(project: &Path) -> Vec<PathBuf> {
                         !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit())
                     })
             });
-            if named || std::fs::symlink_metadata(entry.path().join(".git")).is_ok() {
+            // Its `.git` is there, or cannot be told not to be.
+            let has_git = std::fs::symlink_metadata(entry.path().join(".git"))
+                .map_or_else(|err| err.kind() != std::io::ErrorKind::NotFound, |_| true);
+            if named || (has_git && entry.file_type().is_ok_and(|kind| !kind.is_file())) {
                 found.push(entry.path());
             }
         }
     }
-    found
+    (found, sure)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    /// A variable that names a drive, or what holds the home folder, opens nothing.
+    #[test]
+    fn only_a_folder_of_its_own_is_taken_for_a_temp_folder() {
+        let homes = [Some("C:/Users/someone".to_string()), None];
+        for no in ["C:/", "C:\\", "C:/Users", "C:/Users/someone", ""] {
+            assert!(!is_temp(no, &homes), "{no}");
+        }
+        for yes in ["C:/Users/someone/AppData/Local/Temp", "D:/temp"] {
+            assert!(is_temp(yes, &homes), "{yes}");
+        }
+    }
 }

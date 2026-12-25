@@ -141,7 +141,7 @@ describe("the preset editor's footer", () => {
     await press(host.querySelector('[data-kit-edit="skills"]')!);
     await vi.waitFor(() => expect(host.querySelector('[data-kit-picker="skills"] li[data-extension="lint"]')).not.toBeNull());
     expect(footer().textContent).toBe(t.appliesNext);
-    await press(host.querySelector('[data-kit-picker="skills"] li[data-extension="lint"] [role="checkbox"]')!);
+    await press(host.querySelector('[data-kit-picker="skills"] li[data-extension="lint"] [role="switch"]')!);
     await vi.waitFor(() => expect(footer().textContent).toBe(t.appliesSaved));
     expect((settings.get(KEY) as ProjectPresets).presets[0].skills).toEqual(["lint"]);
   });

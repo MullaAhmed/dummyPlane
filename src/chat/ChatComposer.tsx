@@ -117,7 +117,7 @@ export function ChatComposer(props: Props) {
   if (folded) return online || starting ? <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-1.5">{choices}</div> : null;
 
   return (
-    <div className="flex min-w-0 flex-col rounded-lg border border-dp-line-strong bg-dp-field has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-dp-accent/70">
+    <div className="flex min-w-0 flex-col rounded-lg border border-dp-field-edge bg-dp-field transition-[border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:border-dp-field-edge-hover has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-dp-accent/70">
       {commands.menu}
       <FileChips
         files={files}

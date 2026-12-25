@@ -1,4 +1,5 @@
 import { useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { MOVING_ATTRIBUTE } from "@/canvas/canvasMoving";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -16,7 +17,8 @@ export function Hint({ label, side = "top", expanded = false, children }: { labe
   // A menu that opens closes the hint for good: it does not spring back when the menu closes.
   if (expanded && open) setOpen(false);
   return (
-    <Tooltip open={open && !expanded} onOpenChange={setOpen}>
+    // Never opens over a moving canvas: a hover begun just before the move would else land on what passes under it.
+    <Tooltip open={open && !expanded} onOpenChange={(next) => setOpen(next && !document.documentElement.hasAttribute(MOVING_ATTRIBUTE))}>
       <TooltipTrigger asChild onBlur={() => setOpen(false)}>
         {children}
       </TooltipTrigger>

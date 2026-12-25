@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Full auto in the window: the checkbox shows what Rust answers, the title bar's mark turns it off, the modes of chats
+ * Full auto in the window: the switch shows what Rust answers, the title bar's mark turns it off, the modes of chats
  * reach Rust once per change, and no way in leads from an agent's tools or T3's client to turning it on.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -35,7 +35,10 @@ vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), succe
 
 import { FullAutoGroup } from "@/settings/sections/FullAutoGroup";
 import { FullAutoMark } from "@/shell/FullAutoMark";
-import { fullAutoStore, installFullAuto } from "./fullAutoStore";
+import { messages } from "@/i18n";
+import { fullAutoMessages } from "./fullAutoMessages";
+import { toast } from "sonner";
+import { fullAutoStore, installFullAuto, turnOff } from "./fullAutoStore";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -57,6 +60,7 @@ beforeEach(() => {
   fake.off.mockReset().mockResolvedValue(OFF);
   fake.mode.mockReset().mockResolvedValue(undefined);
   fake.listeners.clear();
+  vi.mocked(toast.error).mockClear();
   fullAutoStore.setState({ ...OFF, busy: false });
 });
 
@@ -80,22 +84,61 @@ describe("the store", () => {
     expect(fullAutoStore.getState().passed.some((one) => one.node === "fake")).toBe(false);
   });
 
-  it("reads as off when its state cannot be read", async () => {
+  it("keeps what Rust said last when its state cannot be read: never off on its own word", async () => {
     fullAutoStore.setState({ ...ON, busy: false });
     fake.state.mockRejectedValue(new Error("gone"));
     await installFullAuto();
+    expect(fullAutoStore.getState().on).toBe(true);
+    expect(fullAutoStore.getState().passed).toEqual(ON.passed);
+  });
+
+  it("stays on, with a toast, when Rust fails to turn it off, and shows what Rust holds then", async () => {
+    fullAutoStore.setState({ ...ON, busy: false });
+    fake.off.mockRejectedValue(new Error("no answer"));
+    fake.state.mockResolvedValue(ON);
+    await turnOff();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(fullAutoStore.getState().on).toBe(true);
+    // Neither call answered: still on.
+    fake.state.mockRejectedValue(new Error("no answer"));
+    await turnOff();
+    expect(fullAutoStore.getState().on).toBe(true);
+    // Off after all, its answer lost: off.
+    fake.state.mockResolvedValue(OFF);
+    await turnOff();
+    expect(fullAutoStore.getState().on).toBe(false);
+  });
+
+  it("shows on until Rust has answered that it is off", async () => {
+    fullAutoStore.setState({ ...ON, busy: false });
+    let answer: (state: typeof OFF) => void = () => undefined;
+    fake.off.mockReturnValue(new Promise((done) => (answer = done)));
+    const off = turnOff();
+    expect(fullAutoStore.getState().on).toBe(true);
+    answer(OFF);
+    await off;
     expect(fullAutoStore.getState().on).toBe(false);
   });
 });
 
 describe("the setting", () => {
-  const box = () => host.querySelector<HTMLButtonElement>('[data-setting="full-auto"] [role="checkbox"]')!;
+  const box = () => host.querySelector<HTMLButtonElement>('[data-setting="full-auto"] [role="switch"]')!;
 
-  it("is a checkbox whose words say what goes through, what is refused, and that it is off at each start", async () => {
+  it("says in front what the person takes on, and behind its button what goes through, what is refused, and that it is off at each start", async () => {
     await render(<FullAutoGroup />);
     expect(box().getAttribute("aria-checked")).toBe("false");
-    const words = host.textContent ?? "";
-    for (const part of ["Full auto", "GitHub and Linear", "cannot see what a script or program does", "a drive's root", "your home folder", "force pushes", "decide yourself", "Questions already waiting still need your answer", "Off again each time dummyPlane starts"]) {
+    expect(host.textContent).toContain('Without asking you, agents in Auto or "Edit and run" run commands, delete temporary folders and leftover worktrees, push, merge and post in your name. dummyPlane cannot see what a script or program does once it runs.');
+    expect(host.textContent).not.toContain("force pushes");
+    const more = host.querySelector<HTMLButtonElement>("[data-more-about]")!;
+    expect(more.textContent).toBe("What it allows and refuses");
+    // The row is the switch's label: the press is cancelled, so that a browser hands it to no switch. happy-dom hands it
+    // on all the same; Chrome does not (seen in the story).
+    fake.on.mockResolvedValue(OFF);
+    const press = new MouseEvent("click", { bubbles: true, cancelable: true });
+    await act(async () => void more.dispatchEvent(press));
+    expect(press.defaultPrevented).toBe(true);
+    const words = document.querySelector("[data-more-about-text]")?.textContent ?? "";
+    for (const part of ["Edit and run", "GitHub and Linear", "each noted here and in the chat", "Chrome add-on is not covered", "cannot see what a script or program does", "a drive's root", "your home folder", "force pushes", "decide yourself", "Questions already waiting still need your answer", "Off again each time dummyPlane starts"]) {
       expect(words).toContain(part);
     }
   });
@@ -111,6 +154,21 @@ describe("the setting", () => {
     expect(box().getAttribute("aria-checked")).toBe("true");
     expect(host.textContent).toContain("Let through since");
     expect(host.textContent).toContain("D:/work/example-project-old");
+  });
+
+  it("stays off while the person is asked, and after an error", async () => {
+    await render(<FullAutoGroup />);
+    let answer!: (state: typeof ON) => void;
+    fake.on.mockReturnValueOnce(new Promise((yes) => (answer = yes)));
+    await act(async () => box().click());
+    expect(fake.on).toHaveBeenCalledTimes(1);
+    expect(box().getAttribute("aria-checked")).toBe("false");
+    await act(async () => answer(ON));
+    expect(box().getAttribute("aria-checked")).toBe("true");
+    await act(async () => fullAutoStore.setState({ ...OFF, busy: false }));
+    fake.on.mockRejectedValueOnce(new Error("no dialog"));
+    await act(async () => box().click());
+    expect(box().getAttribute("aria-checked")).toBe("false");
   });
 
   it("unchecked, turns it off", async () => {
@@ -149,16 +207,16 @@ describe("no way in", () => {
 
   it("says the same rule in the setting and in the dialog that turns it on, word for word", () => {
     const dialog = readFileSync(join(ROOT, "src-tauri", "src", "commands", "full_auto.rs"), "utf8").replace(/\\\r?\n\s*/g, "");
-    const setting = readFileSync(join(ROOT, "src", "agents", "fullAutoMessages.ts"), "utf8");
-    const rule = /Under Full auto, a delete outside[^"]*?with or without Full auto\./.exec(setting)?.[0];
-    expect(rule).toBeTruthy();
-    expect(rule).toContain("inside your projects, their live worktrees or your home folder is refused");
-    expect(rule).toContain("leftover worktree folders whose git worktree is gone");
-    expect(dialog).toContain(rule);
-    for (const text of [setting, dialog]) expect(text).toContain("post, merge and run workflows on GitHub and Linear in your name");
-    const line = "Full auto guards against an agent's mistakes and the plain ways of a misled one, not against one that sets out to cheat, which a script can do anyway. Only folders are judged: a single file is not.";
-    expect(setting).toContain(line);
-    expect(dialog).toContain(line);
+    const { front, rules } = messages(fullAutoMessages);
+    const shared = rules.slice(1, 4);
+    expect(shared[0]).toMatch(/^Under Full auto, a delete outside an agent's own folder goes on only in the system's temp folder/);
+    expect(shared[1]).toContain("Claude's own Chrome add-on is not covered.");
+    expect(shared[2]).toContain("a single file is not.");
+    for (const rule of shared) expect(dialog).toContain(rule);
+    for (const text of [rules[0], dialog]) expect(text).toContain("post, merge and run workflows on GitHub and Linear in your name");
+    expect(front).not.toBe("");
+    // The title asks: no line tells which button to press, as it reads otherwise off Windows.
+    expect(dialog).not.toContain("Choose OK");
   });
 
   it("names Full auto's commands in one file only", () => {

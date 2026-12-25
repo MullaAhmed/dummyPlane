@@ -1,6 +1,7 @@
 import { agentStateOf, isAgentNode, isLive, withMission } from "@/agents/agentState";
 import { AGENTS } from "@/agents/catalog";
 import { stateWords } from "@/agents/messages";
+import { workLine } from "@/agents/workLine";
 import type { AgentId } from "@/ipc/pty";
 import type { NotificationEntry } from "@/notifications/store";
 import { pillActivity, pillOf, type PillTone } from "@/nodes/terminal/pill";
@@ -30,6 +31,8 @@ export interface HomeInput {
 export interface HomeAgent {
   id: string;
   name: string;
+  /** What it works on, in a line; "" when nothing says it yet. */
+  task: string;
   cli: AgentId;
   workspaceId: string;
   /** Null until Rust says which. */
@@ -57,10 +60,12 @@ export interface Unread {
   projectId: string;
   projectName: string;
   count: number;
+  /** Those of them that wait for the person: never lost among the others. */
+  waiting: number;
 }
 
 export interface HomeView {
-  /** Those that wait or failed, the longest wait first; one with no time last. */
+  /** Those that wait, the longest wait first, then those that failed; one with no time last. */
   needsYou: HomeAgent[];
   /** The live agents read, the one to look at first: waiting, then working, then the rest, the longest first. */
   live: HomeAgent[];
@@ -90,6 +95,7 @@ function readAgent(id: string, record: NodeRecord, input: HomeInput, projectId: 
   return {
     id,
     name: (fleet ? readFleetPayload(record.payload).name : session?.name) || AGENTS[cli].label,
+    task: record.kind === "terminal" ? workLine(record.payload) : (readFleetPayload(record.payload).mission?.name ?? ""),
     cli,
     workspaceId: record.workspaceId,
     projectId,
@@ -132,12 +138,14 @@ export function readHome(input: HomeInput): HomeView {
   const unread: Unread[] = [];
   for (const project of input.projects) {
     let missing = 0;
+    let waiting = 0;
     if (project.liveAgentIds) {
       // By id, never a count taken from a count: the backend's was read when Home opened, the stores move on.
       for (const id of project.liveAgentIds) {
         if (input.nodes[id] && input.statuses[id]) continue;
         const activity = input.activities[id]?.activity;
         add(project.id, activity === "waiting" ? "waiting" : activity === "working" ? "working" : "ready");
+        if (activity === "waiting") waiting += 1;
         missing += 1;
       }
     } else {
@@ -146,11 +154,11 @@ export function readHome(input: HomeInput): HomeView {
       missing = Math.max(0, project.liveAgents - read);
       if (missing > 0) add(project.id, "ready", missing);
     }
-    if (missing > 0) unread.push({ projectId: project.id, projectName: project.name, count: missing });
+    if (missing > 0) unread.push({ projectId: project.id, projectName: project.name, count: missing, waiting });
   }
 
   return {
-    needsYou: agents.filter((a) => a.needsYou).sort(longestFirst),
+    needsYou: agents.filter((a) => a.needsYou).sort((a, b) => Number(a.tone === "failed") - Number(b.tone === "failed") || longestFirst(a, b)),
     live,
     unread,
     tallies,

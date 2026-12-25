@@ -30,7 +30,7 @@ export function InTerminalView({ nodeId, payload, menu, bar }: { nodeId: string;
     }
   };
   return (
-    <section data-chat-view="" data-in-terminal="" aria-label={name} className="dp-glass-strong flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl">
+    <section data-chat-view="" data-in-terminal="" aria-label={name} className="dp-glass-strong dp-page flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl">
       <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-dp-line pr-2 pl-4 has-[>[data-list-toggle]]:pl-2">
         {menu}
         <Icon aria-hidden className="size-4 shrink-0" />
@@ -49,7 +49,7 @@ export function InTerminalView({ nodeId, payload, menu, bar }: { nodeId: string;
         {why && <p className="max-w-80 text-xs text-dp-text-2">{why}</p>}
         {!why && payload.remoteControl && <p className="max-w-80 text-xs text-dp-text-2">{t.why.remoteEnds}</p>}
         <div className="flex items-center gap-2">
-          <Button type="button" size="sm" aria-disabled={why ? true : undefined} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50" onClick={() => (why ? undefined : void back())}>
+          <Button type="button" size="sm" aria-disabled={why ? true : undefined} className="aria-disabled:cursor-not-allowed aria-disabled:bg-dp-field aria-disabled:text-dp-text-3 aria-disabled:active:scale-100" onClick={() => (why ? undefined : void back())}>
             {t.backToChat}
           </Button>
           <Button type="button" size="sm" variant="ghost" className="text-dp-text-2" onClick={() => showOnCanvas(nodeId)}>

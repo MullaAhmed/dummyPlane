@@ -5,7 +5,8 @@ import { InlineProblem } from "@/components/InlineProblem";
 import { toastError } from "@/lib/errorToast";
 import { GeneratedText } from "@/openui/GeneratedText";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
+import { PANEL_SWITCH } from "@/canvas/SwitchRow";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { boardChoices, chosenBoard, setMissionBoard } from "@/kanban/fleetBoards";
@@ -362,37 +363,30 @@ function RouterRow({ nodeId }: { nodeId: string }) {
   if (unmapped) {
     return (
       <div data-router-unmapped className="flex h-7 items-center gap-2">
-        <Checkbox id={router} role="switch" aria-label={t.routerLabel} checked={false} disabled className="after:-inset-1" />
         <label htmlFor={router} className="text-dp-text-3">
           {t.routerLabel}
         </label>
-        <Button type="button" variant="ghost" size="xs" onClick={() => void openSettings("agents")} className={cn(LINE_ACTION, "ml-auto")}>
+        <Button type="button" variant="ghost" size="xs" onClick={() => void openSettings("agents")} className={cn(LINE_ACTION, "mr-0 ml-auto")}>
           {t.routerUnmapped(AGENTS[cli].label)}
         </Button>
+        <Switch id={router} aria-label={t.routerLabel} checked={false} disabled className={PANEL_SWITCH} />
       </div>
     );
   }
   return (
     <div className="flex h-7 items-center gap-2">
-      <Checkbox
-        id={router}
-        role="switch"
-        aria-label={t.routerLabel}
-        checked={on}
-        onCheckedChange={(checked) => setRouter(nodeId, checked === true)}
-        className="after:-inset-1"
-      />
       <Hint label={t.routerTitle} side="bottom">
-        <label htmlFor={router} className="cursor-pointer">
+        <label htmlFor={router} className="min-w-0 flex-1 cursor-pointer leading-7">
           {t.routerLabel}
         </label>
       </Hint>
       {/* Only while the Fleet's switch is set: it unsets it, the mission follows Settings again. */}
       {follow && (
-        <Button type="button" variant="ghost" size="xs" onClick={() => followRouter(nodeId)} className={cn(LINE_ACTION, "ml-auto")}>
+        <Button type="button" variant="ghost" size="xs" onClick={() => followRouter(nodeId)} className={cn(LINE_ACTION, "mr-0")}>
           {t.routerFollow[follow]}
         </Button>
       )}
+      <Switch id={router} aria-label={t.routerLabel} checked={on} onCheckedChange={(checked) => setRouter(nodeId, checked)} className={PANEL_SWITCH} />
     </div>
   );
 }

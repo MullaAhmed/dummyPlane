@@ -5,10 +5,20 @@ import { canvasStore } from "./canvasStore";
  * The terminal (or Fleet) whose Edit panel is open, null while it is folded. The panel stands beside its node
  * (SelectionPanel), and a work window that opens folds it (agents/panelFold.ts).
  */
-export const editPanelStore = createStore<{ openFor: string | null }>()(() => ({ openFor: null }));
+export const editPanelStore = createStore<{ openFor: string | null; overNotice: boolean }>()(() => ({ openFor: null, overNotice: false }));
 
 export function useEditPanel(): string | null {
   return useStore(editPanelStore, (s) => s.openFor);
+}
+
+/** Whether the open panel lies over the waiting notice's corner: the bell then says who waits (shell/useWaitVoice.ts). */
+export function useEditPanelOverNotice(): boolean {
+  return useStore(editPanelStore, (s) => s.openFor !== null && s.overNotice);
+}
+
+/** The panel tells where it stands, as it is drawn (SelectionPanel). */
+export function setOverNotice(overNotice: boolean) {
+  if (editPanelStore.getState().overNotice !== overNotice) editPanelStore.setState({ overNotice });
 }
 
 /** Opens the Edit panel of `nodeId`, selected alone (SelectionPanel folds a panel whose node is not). */

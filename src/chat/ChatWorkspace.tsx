@@ -164,7 +164,7 @@ function ListColumn({ openId, head }: { openId: string | null; head: ReactNode }
 function NoChat({ menu, bar }: { menu: ReactNode; bar: ReactNode }) {
   const t = useMessages(chatListMessages);
   return (
-    <section data-chat-view="" aria-label={t.title} className="dp-glass-strong flex h-full flex-col rounded-xl">
+    <section data-chat-view="" aria-label={t.title} className="dp-glass-strong dp-page flex h-full flex-col rounded-xl">
       <header className="flex h-12 shrink-0 items-center px-2">{menu}</header>
       {bar}
       <UnlessDamaged>

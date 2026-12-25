@@ -134,12 +134,13 @@ function PaletteBody() {
             if (e.key === "Tab") e.preventDefault();
           }}
         >
+          {/* No ring: the field has the keyboard for as long as the palette is open, so its caret and the line under it say it. */}
           <Command.Input
             autoFocus
             value={query}
             onValueChange={setPaletteQuery}
             placeholder={mode === "goTo" ? t.placeholderGoTo : t.placeholderFunctions}
-            className="h-10 w-full border-b border-dp-line bg-transparent px-3.5 text-(length:--text-ui) text-dp-text outline-none placeholder:text-dp-text-3 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-dp-accent/70"
+            className="h-10 w-full border-b border-dp-line bg-transparent px-3.5 text-(length:--text-ui) text-dp-text outline-none placeholder:text-dp-text-3"
           />
           {/* 4 px in, rows 10 px in: every row's text starts 14 px in, on the field's own line. */}
           <Command.List className={`max-h-[420px] overflow-y-auto p-1 ${HEADING}`}>

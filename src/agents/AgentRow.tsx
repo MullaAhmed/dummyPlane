@@ -83,13 +83,13 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
           <meta.Icon aria-hidden className="size-3.5 shrink-0" />
           <span className={cn("truncate text-dp-text", work ? "max-w-[60%] shrink-0" : "min-w-0")}>{name}</span>
           {showAgent && (
-            <span data-agent-word className="shrink-0 text-dp-text-2">
+            <span data-agent-word className="min-w-0 truncate text-dp-text-2">
               {meta.label}
             </span>
           )}
-          {/* What it works on: a name alone tells no agent from another. */}
+          {/* What it works on: a name alone tells no agent from another. In a full row it gives way before the CLI's word. */}
           {work && (
-            <span data-agent-work className="min-w-0 truncate text-dp-text-2">
+            <span data-agent-work className="min-w-0 shrink-9999 truncate text-dp-text-2">
               {work}
             </span>
           )}

@@ -18,7 +18,7 @@ import { suggestionsStore } from "@/suggestions/store";
 import type { Suggestion } from "@/suggestions/types";
 import type { Fixtures } from "./index";
 import type { IpcAnswers } from "../mocks/ipc";
-import { GROUP_COLUMNS } from "@/settings/parts";
+import { FORM_COLUMN, PAGE_WIDTH } from "@/settings/parts";
 import { cn } from "@/lib/utils";
 
 /* ---------------------------------------------------------------------------------------------------------- frames */
@@ -29,10 +29,10 @@ const PANEL = "dp-glass-strong flex min-w-0 flex-col overflow-hidden rounded-xl 
 export const inPane =
   (height = 720, width?: number) =>
   (Story: ComponentType) =>
-    createElement("section", { className: PANEL, style: { height, width } }, createElement(Story));
+    createElement("section", { className: cn("@container/page", PAGE_WIDTH.list, PANEL), style: { height, width } }, createElement(Story));
 
-/** A decorator for a "form" section's groups: the page's columns, in the page's padding. */
-export const inForm = (Story: ComponentType) => createElement("section", { className: PANEL }, createElement("div", { className: cn(GROUP_COLUMNS, "px-6 pt-5 pb-2") }, createElement(Story)));
+/** A decorator for a "form" section's groups: the page's one column, in its padding. */
+export const inForm = (Story: ComponentType) => createElement("section", { className: PANEL }, createElement("div", { className: "p-6" }, createElement("div", { className: FORM_COLUMN }, createElement(Story))));
 
 /** A decorator for one card or one row group: a panel as wide as asked. */
 export const inCard =

@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { modelLabel } from "@/mission/router";
-import { EmptyPane, LIST_GROUP_LABEL } from "@/settings/parts";
+import { DETAIL, DETAIL_PAGE, EmptyPane, LIST_GROUP_LABEL, LIST_PAGE, PAGE_EDGE, SectionActions, SIDE_LIST, SIDE_ROWS } from "@/settings/parts";
 import { closeSettings } from "@/settings/settingsStore";
 import { useProjects } from "@/store/projects";
 import { useActiveFolder } from "@/store/workspaceFolder";
@@ -200,7 +200,7 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
 
   if (status === "error") {
     return (
-      <div className="p-4">
+      <div className={PAGE_EDGE}>
         <InlineProblem place="pane" title={t.readFailed} next={t.readNext} action={{ label: t.retry, onClick: () => setAttempt((n) => n + 1) }} />
       </div>
     );
@@ -265,17 +265,16 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
   return (
     <>
       {/* The repo's two defaults, said in plain words, over the list and the page: set here and nowhere else. */}
-      <DefaultPresetPickers inline projectId={projectId} className="shrink-0 border-b border-dp-line px-6 py-2" selectClassName="w-44" />
-      {/* A size container: the list gives way on a narrow section (a 960 px window), so the page keeps its room beside it. */}
-      <div className="@container flex min-h-0 flex-1">
-        <div className="flex w-56 shrink-0 flex-col border-r border-dp-line @3xl:w-72">
-          <div className="flex shrink-0 flex-col items-stretch p-2">
-            <Button type="button" variant="outline" size="sm" data-new-preset onClick={() => setDialog({ open: true, initial: BLANK })} className="justify-start">
-              <Plus data-icon="inline-start" />
-              {t.newPresetOpen}
-            </Button>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <DefaultPresetPickers inline projectId={projectId} className={cn("shrink-0 pb-4", PAGE_EDGE)} selectClassName="w-44" />
+      <SectionActions>
+        <Button type="button" variant="outline" size="sm" data-new-preset onClick={() => setDialog({ open: true, initial: BLANK })}>
+          <Plus data-icon="inline-start" />
+          {t.newPresetOpen}
+        </Button>
+      </SectionActions>
+      <div className={LIST_PAGE}>
+        <div className={SIDE_LIST}>
+          <div className={SIDE_ROWS}>
             {proposals.length > 0 && (
               <section aria-label={t.listGroups.proposals}>
                 <p className={LIST_GROUP_LABEL}>{t.listGroups.proposals}</p>
@@ -328,8 +327,8 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
             onDelete={() => void remove(preset)}
           />
         ) : proposal ? (
-          <div data-proposal-pane className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-            <div className="max-w-3xl">
+          <div data-proposal-pane className={DETAIL}>
+            <div className={DETAIL_PAGE}>
               <ProposalCard key={proposal.id} proposal={proposal} focus={proposal.id === proposalFocus} onFocused={() => setProposalFocus(null)} />
             </div>
           </div>

@@ -480,11 +480,16 @@ function withEvent(state: ChatState, event: Rec): ChatState {
       const requestId = str(payload.id);
       const runId = str(event.runId);
       const asked = requestId && runId ? { ...state, requestRuns: { ...state.requestRuns, [requestId]: runId } } : state;
-      return withRequest(asked, payload);
+      const settled = requestId !== undefined && state.approvals[requestId]?.status === "pending" && payload.status !== "pending";
+      return withRequest(settled ? withoutErrors(asked) : asked, payload);
     }
     case "run.created":
-    case "run.updated":
-      return withRun(state, payload);
+    case "run.updated": {
+      // The chat went on to other work: what was refused before it is over.
+      const next = withRun(state, payload);
+      const run = activeRun(next);
+      return run && run.id !== activeRun(state)?.id ? withoutErrors(next) : next;
+    }
     case "checkpoint.captured":
       return withRecord(state, "checkpoints", payload);
     case "plan.updated":
@@ -631,10 +636,12 @@ export function withUnsent(state: ChatState, id: string): ChatState {
 export const holdsMessage = (state: ChatState, id: string) =>
   state.unbegun.some((message) => message.id === id) || state.entries.some((entry) => entry.id === id && entry.kind === "message" && !entry.pending);
 
+/** What went wrong, said once however often it is tried again. */
 export function withError(state: ChatState, message: string): ChatState {
-  return { ...state, errors: [...state.errors, message].slice(-3) };
+  return { ...state, errors: [...state.errors.filter((error) => error !== message), message].slice(-3) };
 }
 
+/** The errors are over: the chat went on, a later try went through, or the person closed them. */
 export function withoutErrors(state: ChatState): ChatState {
   return state.errors.length === 0 ? state : { ...state, errors: [] };
 }

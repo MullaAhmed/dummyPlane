@@ -8,6 +8,7 @@ import { saveFileAsUser } from "@/library/mine";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
+import { EmptyPane } from "@/settings/parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AccentButton, Hint, HintedButton, IconButton, QuietButton, ToolButton } from "@/shell/buttons";
@@ -85,9 +86,9 @@ function StudioContent({ project }: { project: string }) {
         </ToolButton>
       </nav>
       {treeOpen && <FileTree project={project} active={active} expanded={expanded} setExpanded={setExpanded} onOpen={open} />}
-      <section className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+      <section className="dp-glass-strong dp-page flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         <Tabs tabs={tabs} active={active} confirming={confirming} setConfirming={setConfirming} />
-        {tab ? <FilePane key={tab.path} tab={tab} onOpen={open} asking={tabs.some((x) => x.path === confirming)} /> : <EmptyState>{t.pickFile}</EmptyState>}
+        {tab ? <FilePane key={tab.path} tab={tab} onOpen={open} asking={tabs.some((x) => x.path === confirming)} /> : <EmptyPane icon={Code2} title={t.pickFile} />}
       </section>
     </div>
   );
@@ -177,7 +178,7 @@ function FileTree({ project, active, expanded, setExpanded, onOpen }: FileTreePr
   };
 
   return (
-    <aside data-files className="dp-glass-strong flex w-70 shrink-0 flex-col overflow-hidden rounded-xl">
+    <aside data-files className="dp-glass-strong dp-page flex w-70 shrink-0 flex-col overflow-hidden rounded-xl">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3">
         <Input
           aria-label={t.filterLabel}

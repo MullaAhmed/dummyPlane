@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use super::tree::{self, Kind, Stop};
+use super::tree::{self, Kind, Open, Stop};
 use super::*;
 
 fn call(mode: &str, session: &str) -> Value {
@@ -226,7 +226,7 @@ fn answer_of_never_leaves_a_question_and_writes_down_what_goes_on() {
 // ---- the tree ----
 
 /// A new folder of its own for each test, in this crate's own build folder.
-fn scratch(name: &str) -> PathBuf {
+pub(super) fn scratch(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("target")
         .join("full-auto-tests")
@@ -237,7 +237,7 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 /// A link to a folder: a junction on Windows, which needs no right of its own; a symlink elsewhere.
-fn link_dir(link: &Path, to: &Path) {
+pub(super) fn link_dir(link: &Path, to: &Path) {
     #[cfg(windows)]
     {
         let made = std::process::Command::new("cmd")
@@ -253,18 +253,25 @@ fn link_dir(link: &Path, to: &Path) {
 }
 
 /// Removes a junction without going into it, then the scratch folder.
-fn clean(dir: &Path) {
+pub(super) fn clean(dir: &Path) {
     let _ = std::fs::remove_dir_all(dir);
 }
 
 use std::path::PathBuf;
 
-static NONE: tree::Keep = tree::Keep {
-    keep: Vec::new(),
-    inside: Vec::new(),
-    except: Vec::new(),
-    homes: Vec::new(),
-};
+/// Nothing that must stay, and the folder of these tests as a temp folder.
+static NONE: LazyLock<tree::Keep> = LazyLock::new(|| tree::Keep {
+    open: vec![temp_at(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("full-auto-tests"),
+    )],
+    ..tree::Keep::default()
+});
+
+fn temp_at(folder: &Path) -> Open {
+    Open::Temp(folder.to_string_lossy().to_string())
+}
 
 #[test]
 fn a_tree_with_no_link_out_goes_and_one_with_a_link_out_of_it_is_refused() {
@@ -436,7 +443,7 @@ fn tree_of_a_real_folder() {
         return;
     };
     let started = Instant::now();
-    let said = tree::check(Path::new(&folder), false, &keep_for(None));
+    let said = tree::check(Path::new(&folder), false, &keep_for(None, None));
     println!("{folder}: {said:?} in {:?}", started.elapsed());
 }
 
@@ -484,8 +491,8 @@ fn a_target_that_holds_what_must_stay_is_refused() {
     let keep = tree::Keep {
         keep: vec![(own.to_string_lossy().to_string(), Kind::Own)],
         inside: vec![(data.to_string_lossy().to_string(), Kind::Data)],
-        except: Vec::new(),
-        homes: Vec::new(),
+        open: vec![temp_at(&base)],
+        ..tree::Keep::default()
     };
     for target in [
         base.join("work"),
@@ -529,7 +536,7 @@ fn keep_names_every_identity_and_the_known_projects() {
     let _switch = TestSwitch::take();
     set_projects(vec!["D:/work/example-project".into()]);
     set_app_dirs(vec!["C:/data/dev.dummyplane.test".into()]);
-    let keep = keep_for(Some("D:/work/agent"));
+    let keep = keep_for(Some("D:/work/agent"), None);
     let has = |list: &[(String, Kind)], folder: &str, kind: Kind| {
         let plain = |path: &str| path.replace('\\', "/");
         list.iter()
@@ -605,7 +612,7 @@ fn a_finished_worktree_goes_and_a_project_its_worktrees_folder_and_a_busy_worktr
     let text = |path: &Path| path.to_string_lossy().to_string();
     set_projects(vec![text(&project)]);
     set_busy(vec![text(&busy)]);
-    let keep = keep_for(Some(&text(&base.join("agent"))));
+    let keep = keep_for(Some(&text(&base.join("agent"))), None);
     // A finished worktree whose git worktree is gone: only its folder is left.
     assert_eq!(tree::check(&done, false, &keep), Ok(()));
     assert_eq!(tree::check(&done.join("src"), false, &keep), Ok(()));
@@ -630,21 +637,34 @@ fn a_finished_worktree_goes_and_a_project_its_worktrees_folder_and_a_busy_worktr
     clean(&base);
 }
 
-/// A test folder under the temp work folder (D:/temp here) goes, where it exists.
+/// A folder nothing names as a place for temporary files stays, whatever it is called, and one nobody knows; what is
+/// in the system's temp folder goes.
 #[cfg(windows)]
 #[test]
-fn a_test_folder_in_the_temp_work_folder_goes() {
+fn a_test_folder_in_a_work_folder_named_temp_stays_and_one_in_the_systems_goes() {
     let _switch = TestSwitch::take();
-    let root = Path::new("D:/temp/round-3/full-auto/fa-tests");
-    if !Path::new("D:/temp").exists() {
-        return;
-    }
-    // A new folder for each run, left for the person to see (it is listed among the leftovers).
-    let folder = root.join(format!("run-{}", std::process::id()));
+    let base = scratch("own-temp");
+    let folder = base.join("temp/run-1");
     std::fs::create_dir_all(folder.join("out/deep")).unwrap();
-    std::fs::write(folder.join("out/deep/x.txt"), "x").unwrap();
-    let keep = keep_for(Some("D:/work/example-project"));
-    assert_eq!(tree::check(&folder, false, &keep), Ok(()));
+    let keep = keep_for(Some("D:/work/example-project"), None);
+    for target in [
+        folder.clone(),
+        folder.join("out"),
+        base.join("temp/not-there"),
+    ] {
+        let stop = tree::check(&target, false, &keep).unwrap_err();
+        assert!(matches!(stop, Stop::NotOpen { .. }), "{stop:?}");
+        let reason = tree::refusal("it", &stop);
+        assert!(reason.contains("tell the user"), "{reason}");
+        assert!(reason.contains("system's temp folder"), "{reason}");
+    }
+    clean(&base);
+    let temp = tempfile::tempdir().unwrap();
+    let real = std::fs::canonicalize(temp.path()).unwrap();
+    let real = PathBuf::from(tree::plain(&real));
+    std::fs::create_dir_all(real.join("out")).unwrap();
+    assert_eq!(tree::check(&real, false, &keep), Ok(()));
+    assert_eq!(tree::check(&real.join("out"), false, &keep), Ok(()));
     // The system's own folders are not: neither what is in them nor what holds them.
     if let Ok(windows) = std::env::var("SystemRoot") {
         for target in [windows.clone(), format!("{windows}/Temp")] {
@@ -679,7 +699,8 @@ fn inside_the_home_folder_only_what_is_in_its_temp_folder_goes() {
         keep: vec![(text(&temp), Kind::System)],
         inside: vec![(text(&home), Kind::Home)],
         except: vec![text(&temp)],
-        homes: Vec::new(),
+        open: vec![temp_at(&temp)],
+        ..tree::Keep::default()
     };
     for refused in [
         home.clone(),
@@ -710,7 +731,10 @@ fn inside_the_home_folder_only_what_is_in_its_temp_folder_goes() {
     }
     assert_eq!(tree::check(&temp.join("build-1"), false, &keep), Ok(()));
     assert_eq!(tree::check(&temp.join("build-1/out"), false, &keep), Ok(()));
-    assert_eq!(tree::check(&base.join("scratch/old"), false, &keep), Ok(()));
+    assert!(matches!(
+        tree::check(&base.join("scratch/old"), false, &keep),
+        Err(Stop::NotOpen { .. })
+    ));
     clean(&base);
 }
 
@@ -750,8 +774,8 @@ fn a_move_out_of_a_kept_place_is_refused_and_one_within_goes() {
     let keep = tree::Keep {
         keep: vec![(agent.clone(), Kind::Own)],
         inside: vec![(text(&home), Kind::Home), (text(&project), Kind::Project)],
-        except: Vec::new(),
-        homes: Vec::new(),
+        open: vec![temp_at(&scratch_place)],
+        ..tree::Keep::default()
     };
     let to_scratch = text(&scratch_place.join("x"));
     for from in [

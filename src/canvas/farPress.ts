@@ -14,20 +14,43 @@ const CANVAS = ".excalidraw canvas.interactive";
 /** How far (window px) a press may move and still be a click, as for a Ctrl+click (./ctrlSelect.ts). */
 const CLICK_SLOP = 6;
 
+/** How long after a release a press in the same place is the second of a double click: the system's 500 ms, with room for a late event. */
+const DOUBLE_MS = 600;
+
 /**
  * One click anywhere on a card seen from afar (nodes/far) goes to its agent: Excalidraw does so only for a click in a
  * node's middle, not on the active one, and gives the click to a wire that crosses it. A drag stays Excalidraw's: on
  * the active node's card, which keeps the pointer to itself, the press is handed to the canvas so that the node moves.
  * With Ctrl, Shift or Alt, and with a drawing tool, the press means what it did. Returns a function that stops listening.
+ * The second press of a double click on such a card is kept from everyone: the view has moved by then, and on bare
+ * canvas it would open a new text that takes the keyboard from the agent's field.
  */
 export function installFarPress(doc: Document = document): () => void {
   let press: { id: number; x: number; y: number; node: string; on: ExcalidrawElement | null } | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let frame = 0;
+  /** Where and when the last press that went to an agent was let go. */
+  let went: { x: number; y: number; at: number } | null = null;
+  /** The press held is under way (`id`), or was the last one: its release and its `dblclick` are kept too. */
+  let held: { id: number } | null = null;
+
+  const keep = (event: Event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
 
   const onPointerDown = (event: PointerEvent) => {
     if (!event.isTrusted) return;
     press = null;
+    held = null;
+    if (went && event.button === 0 && Date.now() - went.at <= DOUBLE_MS && Math.hypot(event.clientX - went.x, event.clientY - went.y) <= CLICK_SLOP) {
+      held = { id: event.pointerId };
+      // A third press of the same spot belongs to it too.
+      went.at = Date.now();
+      keep(event);
+      return;
+    }
+    went = null;
     const api = canvasStore.getState().api;
     const { target } = event;
     if (!api || !(target instanceof Element) || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -55,12 +78,14 @@ export function installFarPress(doc: Document = document): () => void {
   });
 
   const onPointerUp = (event: PointerEvent) => {
+    if (held?.id === event.pointerId) return keep(event);
     if (!event.isTrusted || press?.id !== event.pointerId) return;
     const { x, y, node, on } = press;
     press = null;
     if (Math.hypot(event.clientX - x, event.clientY - y) > CLICK_SLOP) return;
     // A wire passing over the card is not what was pressed; a shape or a text drawn on it is.
     if (on && on.id !== node && on.type !== "arrow" && on.type !== "line") return;
+    went = { x: event.clientX, y: event.clientY, at: Date.now() };
     // Excalidraw is not done with this release: its own listeners come after this capture one.
     if (timer !== null) clearTimeout(timer);
     timer = setTimeout(() => {
@@ -76,16 +101,21 @@ export function installFarPress(doc: Document = document): () => void {
   };
 
   const onPointerCancel = () => (press = null);
+  const onDoubleClick = (event: MouseEvent) => {
+    if (held) keep(event);
+  };
 
   // Capture: before React's root, Excalidraw's own listeners and the card's own.
   doc.addEventListener("pointerdown", onPointerDown, true);
   doc.addEventListener("pointerup", onPointerUp, true);
   doc.addEventListener("pointercancel", onPointerCancel, true);
+  doc.addEventListener("dblclick", onDoubleClick, true);
   return () => {
     stopPress?.();
     doc.removeEventListener("pointerdown", onPointerDown, true);
     doc.removeEventListener("pointerup", onPointerUp, true);
     doc.removeEventListener("pointercancel", onPointerCancel, true);
+    doc.removeEventListener("dblclick", onDoubleClick, true);
     if (timer !== null) clearTimeout(timer);
     cancelAnimationFrame(frame);
   };

@@ -53,6 +53,8 @@ fn full_auto(tool: &str, command: &str, chat: bool) -> String {
     );
     match judged {
         Judged::Go => "go".into(),
+        // A push or a merge is written down and hands nothing to the tree check.
+        Judged::Passed(_) if checked.borrow().is_empty() => "go".into(),
         Judged::Passed(_) => checked.into_inner().join(" "),
         Judged::Decide(said) => said["hookSpecificOutput"]["permissionDecision"]
             .as_str()

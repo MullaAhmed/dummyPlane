@@ -102,13 +102,13 @@ export function appInk(palette: ThemeChoice, chosen: string, { grounds: panes, o
   const { way, grounds, hover, soft, quiet, dial, terminal } = TEXT_SCHEMES[palette];
   const over = (ground: string, [color, alpha]: Tint) => blend(ground, color, alpha);
   const { canvas, ink: own, pane, terminalOpacityMin } = GLASS_SCHEMES[palette];
-  const rest = [...panes.plain, ...grounds, ...grounds.map((ground) => over(ground, hover))];
-  const everywhere = [...rest, ...panes.selected, ...grounds.map((ground) => over(ground, soft))];
+  const rest = [...panes.plain, ...grounds];
+  const everywhere = [...rest, ...panes.hovered, ...grounds.map((ground) => over(ground, hover)), ...panes.selected, ...grounds.map((ground) => over(ground, soft))];
   const onTerminal = blend(blend(canvas, terminal, terminalOpacityMin), hex(pane), opacity);
   const [onPanes, overTerminal] = [readsOn(everywhere), readsOn([onTerminal], Math.min(TEXT_FLOOR, contrast(own, onTerminal)))];
   const ink = fitInk(chosen, way, (candidate) => onPanes(candidate) && overTerminal(candidate));
   const [second, third] = quiet.map((share) => blend(ink.color, canvas, share));
-  // Text-3 is not written on a selection's tint: a selected row steps it up to text-2 (index.css, dp-on-soft).
+  // Text-3 is written neither on a selection's tint nor on a hovered row: both step it up to text-2 (index.css, dp-on-soft and bg-dp-hover).
   const text2 = fitInk(second, way, onPanes).color;
   const text3 = fitInk(third, way, readsOn(rest)).color;
 

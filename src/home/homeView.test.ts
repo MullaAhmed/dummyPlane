@@ -52,7 +52,7 @@ it("counts the live agents as every count of the app does, the one that asks fir
   expect(view.tallies.api).toEqual(view.total);
 });
 
-it("lists who waits or failed, the longest first, one with no time last; a wait the Decider has is not the person's", () => {
+it("lists who waits, the longest first, then who failed, one with no time last; a wait the Decider has is not the person's", () => {
   const view = readHome(
     scene({
       Thor: { activity: { activity: "waiting", since: 200 } },
@@ -67,9 +67,9 @@ it("lists who waits or failed, the longest first, one with no time last; a wait 
     }),
   );
   expect(view.needsYou.map((a) => [a.name, a.label])).toEqual([
-    ["Nehemia", "Failed"],
     ["Loki", "Blocked"],
     ["Thor", "Waiting"],
+    ["Nehemia", "Failed"],
     ["Elide", "Error"],
     ["Gamora", "Failed"],
   ]);
@@ -88,7 +88,7 @@ it("counts by id what it cannot read, and never twice what it can", () => {
     projects: [project("api", ["Hulk"]), project("web", ["far-1", "far-2"])],
     activities: { Hulk: { activity: "working", since: 1 }, "far-1": { activity: "waiting", since: 1 } },
   });
-  expect(view.unread).toEqual([{ projectId: "web", projectName: "web", count: 2 }]);
+  expect(view.unread).toEqual([{ projectId: "web", projectName: "web", count: 2, waiting: 1 }]);
   expect(view.tallies.web).toEqual({ waiting: 1, working: 0, ready: 1 });
   expect(view.liveCount).toBe(3);
 });

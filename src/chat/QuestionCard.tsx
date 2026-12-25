@@ -11,9 +11,13 @@ import {
 } from "@/engine/ported/pendingUserInput";
 import type { AskedQuestion, Question } from "@/engine/requests";
 import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { AskCard, Sending } from "./AskCard";
 import { chatMessages } from "./messages";
 import type { ChatActions } from "./shown";
+
+/** A ring in the quiet ink, and once chosen the accent's ring round a dot of it. */
+const RADIO = "appearance-none rounded-full border border-dp-text-3 checked:border-dp-accent checked:bg-[radial-gradient(circle,var(--dp-accent)_0_3px,transparent_3.5px)] disabled:opacity-50";
 
 /** The agent's own words come first on the card: its header, or that it asks. */
 const titleOf = (questions: readonly AskedQuestion[], plain: string) => (questions.length === 1 && questions[0].header.trim()) || plain;
@@ -46,7 +50,7 @@ export function QuestionCard({ ask, more, answer, dismiss }: { ask: Question; mo
   return (
     <AskCard kind="question" icon={MessageCircleQuestion} title={titleOf(ask.questions, t.title)} from={ask.from} more={more}>
       <form onSubmit={submit} className="flex min-h-0 min-w-0 flex-col gap-3">
-        <div className="-m-0.5 flex max-h-[max(2.5rem,min(18rem,50cqh,100cqh-11.5rem))] min-h-10 min-w-0 flex-col gap-3 overflow-y-auto p-0.5">
+        <div className="-m-0.5 flex max-h-[max(2.5rem,min(18rem,50cqh,100cqh-11.5rem))] min-h-10 min-w-0 flex-col gap-3 overflow-y-auto p-0.5 [@container_(max-height:18rem)]:max-h-[max(2.5rem,calc(100cqh-10.75rem))]">
           {ask.questions.map((question) => (
             <Asked key={question.id} question={question} draft={drafts[question.id]} shut={sending} change={(draft) => setDrafts((all) => ({ ...all, [question.id]: draft }))} />
           ))}
@@ -69,21 +73,22 @@ function Asked({ question, draft, shut, change }: { question: AskedQuestion; dra
   const t = useMessages(chatMessages).question;
   const own = question.allowCustomAnswer !== false;
   return (
-    <fieldset disabled={shut} className="flex min-w-0 flex-col gap-1.5">
+    <fieldset disabled={shut} className="flex min-w-0 flex-col gap-0.5">
       <legend className="mb-1.5 text-(length:--text-ui) leading-5 break-words text-dp-text">{question.question}</legend>
       {question.options.map((option) => {
         const value = option.value ?? option.label;
         return (
           <label
             key={value}
-            className="flex min-w-0 cursor-pointer items-start gap-2 rounded-md border border-dp-line px-2.5 py-1.5 transition-[background-color,border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover has-checked:border-dp-accent has-checked:bg-dp-accent-soft has-focus-visible:ring-2 has-focus-visible:ring-dp-accent/70"
+            className="flex min-w-0 cursor-pointer items-start gap-2 rounded-md px-1.5 py-1 transition-[background-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover has-checked:bg-dp-accent-soft has-focus-visible:ring-2 has-focus-visible:ring-dp-accent/70"
           >
             <input
               type={question.multiSelect ? "checkbox" : "radio"}
               name={question.id}
               checked={isPendingUserInputOptionSelected(question, draft, value)}
               onChange={() => change(togglePendingUserInputOptionSelection(question, draft, value))}
-              className="mt-0.5 size-3.5 shrink-0 accent-dp-accent outline-none"
+              // The radio is drawn with the app's tokens: the system's is a grey disc that reads as switched off.
+              className={cn("mt-0.5 size-3.5 shrink-0 outline-none", question.multiSelect ? "accent-dp-accent" : RADIO)}
             />
             <span className="min-w-0">
               <span className="block text-(length:--text-ui) leading-[1.125rem] break-words text-dp-text">{option.label}</span>
@@ -94,6 +99,7 @@ function Asked({ question, draft, shut, change }: { question: AskedQuestion; dra
       })}
       {own && (
         <Input
+          className="mt-1.5 shrink-0"
           aria-label={question.options.length > 0 ? t.own : question.question}
           placeholder={question.options.length > 0 ? t.own : t.write}
           value={draft?.customAnswer ?? ""}

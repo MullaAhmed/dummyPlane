@@ -41,7 +41,7 @@ export function TerminalAgentView({ nodeId, payload, menu, bar }: { nodeId: stri
     }
   };
   return (
-    <section data-chat-view="" data-terminal-agent="" aria-label={name} className="dp-glass-strong flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl">
+    <section data-chat-view="" data-terminal-agent="" aria-label={name} className="dp-glass-strong dp-page flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl">
       <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-dp-line pr-2 pl-4 has-[>[data-list-toggle]]:pl-2">
         {menu}
         <meta.Icon aria-hidden className="size-4 shrink-0" />
@@ -56,7 +56,7 @@ export function TerminalAgentView({ nodeId, payload, menu, bar }: { nodeId: stri
         {carriable && why && <p className="max-w-80 text-xs text-dp-text-2">{why}</p>}
         <div className="flex items-center gap-2">
           {carriable && (
-            <Button type="button" size="sm" aria-disabled={why ? true : undefined} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50" onClick={() => (why ? undefined : void carry())}>
+            <Button type="button" size="sm" aria-disabled={why ? true : undefined} className="aria-disabled:cursor-not-allowed aria-disabled:bg-dp-field aria-disabled:text-dp-text-3 aria-disabled:active:scale-100" onClick={() => (why ? undefined : void carry())}>
               {t.asChat}
             </Button>
           )}

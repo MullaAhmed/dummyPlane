@@ -15,12 +15,14 @@ import { Input } from "@/components/ui/input";
 import { messages, useMessages } from "@/i18n";
 import { formatAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { StatusDot } from "@/nodes/terminal/StatusDot";
-import { useActivities } from "@/store/agentActivity";
+import { AGENTS } from "@/agents/catalog";
+import { AgentMark } from "@/agents/marks/AgentMark";
+import { DOT_OF_TONE, StatusDot } from "@/nodes/terminal/StatusDot";
+import { wordInk } from "@/nodes/terminal/pill";
 import { projectsStore, type Project } from "@/store/projects";
-import type { Tally } from "./homeView";
-import { liveTally } from "./liveAgents";
+import type { HomeAgent } from "./homeView";
 import { homeMessages } from "./messages";
+import { goToAgent } from "./NeedsYou";
 
 type Failure = "openFailed" | "renameFailed" | "changeFailed" | "removeFailed";
 
@@ -37,12 +39,8 @@ async function remove(project: Project) {
   if (confirmed) await projectsStore.getState().remove(project.id);
 }
 
-/** The states a card counts, the one to look at first leading, each with its mark. */
-const KINDS = [
-  { kind: "waiting", dot: "waiting" },
-  { kind: "working", dot: "working" },
-  { kind: "ready", dot: "idle" },
-] as const;
+/** A card lists this many agents; the rest are one line, so that one busy project does not take the page. */
+const LISTED = 6;
 
 /**
  * A path on one line, cut in its middle: it starts where the name over it starts, and its last folder, which tells
@@ -60,12 +58,15 @@ function CardPath({ path }: { path: string }) {
   );
 }
 
-/** A project of the home screen. `tally`: what Home read of its live agents; alone, the card reads the project's own count. */
-export function ProjectCard({ project, tally }: { project: Project; tally?: Tally }) {
+/**
+ * A project of the home screen with its live agents. `agents`: those Home has read that do not stand in its list of who
+ * needs the person; `above`: how many of this project do; `unread`: live agents known by their count alone.
+ */
+export function ProjectCard({ project, agents = [], above = 0, unread = 0, unreadWaiting = 0 }: { project: Project; agents?: readonly HomeAgent[]; above?: number; unread?: number; unreadWaiting?: number }) {
   const t = useMessages(homeMessages).card;
-  const activities = useActivities();
-  const counted = tally ?? liveTally(project.liveAgents, project.liveAgentIds, activities);
-  const states = KINDS.filter(({ kind }) => counted[kind] > 0);
+  const more = useMessages(homeMessages).agents;
+  const listed = agents.slice(0, LISTED);
+  const rest = agents.length - listed.length + unread;
   const [editing, setEditing] = useState(false);
   const ids = useId();
   const renaming = useRef(false);
@@ -84,11 +85,7 @@ export function ProjectCard({ project, tally }: { project: Project; tally?: Tall
         openable && "cursor-pointer hover:bg-dp-hover",
       )}
     >
-      <div className="mb-3 flex items-start gap-3">
-        {/* The project's own mark, its first letter, on a surface step: every card had the same folder, which told none apart. */}
-        <div data-project-mark aria-hidden className="grid size-9 shrink-0 place-items-center rounded-md bg-dp-hover text-(length:--text-ui) font-medium text-dp-text-2 uppercase select-none">
-          {[...project.name.trim()][0] ?? "?"}
-        </div>
+      <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           {editing ? (
             <>
@@ -96,7 +93,7 @@ export function ProjectCard({ project, tally }: { project: Project; tally?: Tall
                 autoFocus
                 aria-label={t.nameField}
                 defaultValue={project.name}
-                className="relative z-10 mr-7 h-7 w-[calc(100%-1.75rem)]"
+                className="relative z-10 h-7 w-full"
                 onBlur={(e) => {
                   void projectsStore.getState().rename(project.id, e.currentTarget.value).catch(fail("renameFailed"));
                   setEditing(false);
@@ -124,7 +121,7 @@ export function ProjectCard({ project, tally }: { project: Project; tally?: Tall
                 project.missing ? "cursor-default" : "cursor-pointer",
               )}
             >
-              <span className="block truncate pr-7 font-medium text-dp-text">{project.name}</span>
+              <span className="block truncate font-medium text-dp-text">{project.name}</span>
               {/* Above the stretched layer, so its full text shows on hover; a click on it still opens the project. */}
               <span id={`${ids}-path`} aria-hidden className="relative z-10 flex font-mono text-xs text-dp-text-2" title={project.path}>
                 <CardPath path={project.path} />
@@ -132,14 +129,27 @@ export function ProjectCard({ project, tally }: { project: Project; tally?: Tall
             </button>
           )}
         </div>
+        {/* One cell at the corner: when it was last opened, and on hover or with the keyboard in the card, its menu. */}
+        <div className="grid shrink-0 items-start justify-items-end">
+          {!editing && (
+            // Out of the name's button: the button is named after the project alone.
+            <p data-opened className="pointer-events-none text-xs leading-6 whitespace-nowrap text-dp-text-2 tabular-nums [grid-area:1/1] group-focus-within:opacity-0 group-hover:opacity-0">
+              {project.workspaceCount > 1 && !project.missing && (
+                <>
+                  <Figures text={t.workspaces(project.workspaceCount)} />
+                  {" · "}
+                </>
+              )}
+              <Figures text={formatAgo(project.lastOpenedAt)} />
+            </p>
+          )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
               size="icon-xs"
               aria-label={t.actions}
-              // Out of the row, in the card's corner beside the name: the path under it has the card's whole width.
-              className="absolute top-3 right-3 z-10 text-dp-text-2 opacity-0 transition-[color,background-color,opacity,scale] hover:text-dp-text focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+              className="relative z-10 text-dp-text-2 opacity-0 transition-[color,background-color,opacity,scale] [grid-area:1/1] hover:text-dp-text group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
             >
               <Ellipsis />
             </Button>
@@ -171,49 +181,81 @@ export function ProjectCard({ project, tally }: { project: Project; tally?: Tall
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        </div>
       </div>
-      {/* Two lines of facts, so neither is cut: what its live agents do, then its workspaces and when it was last opened. */}
-      <div data-facts className="flex flex-col gap-1.5 text-xs text-dp-text-2 tabular-nums">
+      <div data-facts className="mt-3 border-t border-dp-line pt-2 text-xs text-dp-text-2">
         {project.missing ? (
-          <p id={`${ids}-missing`} className="flex items-center gap-1.5 text-dp-danger">
-            <CircleAlert className="size-3.5 shrink-0" aria-hidden />
-            {t.missing}
-          </p>
-        ) : (
-          <p data-live className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {states.length === 0 && t.noLive}
-            {states.map(({ kind, dot }) => (
-              <span key={kind} className="flex items-center gap-1.5 whitespace-nowrap">
-                <StatusDot state={dot} />
-                <span>
-                  <Figures text={t.inState(counted[kind], kind)} />
-                </span>
-              </span>
-            ))}
-          </p>
-        )}
-        <p className="flex items-center justify-between gap-3 whitespace-nowrap">
-          {project.missing ? (
-            // The menu's own action, where the workspaces stand: a folder that moved is put right in one press.
+          <div className="flex items-center justify-between gap-3">
+            <p id={`${ids}-missing`} className="flex items-center gap-1.5 text-dp-danger">
+              <CircleAlert className="size-3.5 shrink-0" aria-hidden />
+              {t.missing}
+            </p>
+            {/* The menu's own action, in sight: a folder that moved is put right in one press. */}
             <Button
               type="button"
               variant="ghost"
               size="xs"
               data-change-folder
               onClick={() => void relocate(project).catch(fail("changeFailed"))}
-              className="relative z-10 -mx-2 -my-1 px-2 font-medium text-dp-text-2 hover:text-dp-text"
+              className="relative z-10 -mr-2 px-2 font-medium text-dp-text-2 hover:text-dp-text"
             >
               {t.changeFolder}
             </Button>
-          ) : (
+          </div>
+        ) : null}
+        {listed.length > 0 && (
+          <ul data-agents className="relative z-10 -mx-2">
+            {listed.map((agent) => (
+              <li key={agent.id}>
+                <button
+                  type="button"
+                  data-agent={agent.id}
+                  onClick={() => goToAgent(agent)}
+                  className="flex h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-(length:--text-ui) outline-none hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-dp-accent/70"
+                >
+                  <StatusDot state={DOT_OF_TONE[agent.tone]} />
+                  <AgentMark agent={agent.cli} className="size-3.5 shrink-0" />
+                  <span className="sr-only">{AGENTS[agent.cli].label}</span>
+                  <span className="max-w-[40%] shrink-0 truncate font-medium text-dp-text">{agent.name}</span>
+                  <span data-task className="min-w-0 flex-1 truncate text-dp-text-2" title={agent.task || undefined}>
+                    {agent.task}
+                  </span>
+                  <span className={cn("shrink-0 text-xs whitespace-nowrap", wordInk(agent.tone))}>{agent.label}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {rest > 0 && !project.missing && (
+          <button
+            type="button"
+            data-more
+            onClick={openProject}
+            className="relative z-10 -mx-2 flex h-7 cursor-pointer items-center rounded-md px-2 text-xs text-dp-text-2 outline-none hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-dp-accent/70"
+          >
+            {/* One line of text in the flex box: its figures keep the spaces beside them. */}
             <span>
-              <Figures text={t.workspaces(project.workspaceCount)} />
+              <Figures text={more.more(rest)} />
+              {unreadWaiting > 0 && (
+                <span data-more-waiting className="text-dp-wait">
+                  {", "}
+                  <Figures text={more.waiting(unreadWaiting)} />
+                </span>
+              )}
             </span>
-          )}
-          <span>
-            <Figures text={formatAgo(project.lastOpenedAt)} />
-          </span>
-        </p>
+          </button>
+        )}
+        {!project.missing && (above > 0 || (listed.length === 0 && rest === 0)) && (
+          <p data-live className="flex h-7 items-center">
+            {above > 0 ? (
+              <span>
+                <Figures text={more.above(above)} />
+              </span>
+            ) : (
+              t.noLive
+            )}
+          </p>
+        )}
       </div>
     </div>
   );

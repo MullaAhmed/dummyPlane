@@ -24,6 +24,8 @@ const contrast = (a: string, b: string) => {
  *   Opacity: the alpha of the pane's tint, 55 % to 100 %. The lower it is, the more of the picture shows through. Its
  *   floor is the least at which the status marks still hold 3:1 on the bare pane over the worst picture (2.8:1 at 50 %
  *   in Expressive), and a selected row and a card are still told from their pane while the ink holds 4.5:1.
+ *   A page, a pane that fills the window (Settings, Memory, Code, an output's tab, the Chat view: .dp-page), is read at
+ *   length and lets much less through: pageOpacity, 86 % where a bar is at 60 %. The same slider moves both.
  *   Terminal opacity: how much of the picture a terminal's body lets through (read by the terminal, not measured here).
  *
  * A lighter pane lets a bright picture through, and the inks the palette writes on it (tokens.css) would stop reading.
@@ -42,7 +44,14 @@ const contrast = (a: string, b: string) => {
  *      can bear, so it reads more chosen than its neighbours. A tint of the canvas stands in only for a scheme and an
  *      opacity where no ink veil is both legible and seen: none within GLASS_DARK's range.
  *   2. The quieter inks (text-2, text-3, ok, wait, danger) are lifted toward the ink, the least that holds 4.5:1,
- *      never past it; a role that cannot reach it is named in `short`.
+ *      never past it; a role that cannot reach it is named in `short`. Text-3 is written neither on a selection's tint
+ *      nor on a hovered row: both step it up to text-2 (index.css: dp-on-soft, and the hover fill itself, bg-dp-hover),
+ *      so a hover that can be seen costs the greys at rest nothing.
+ *
+ * The edge of a field (--dp-field-edge: inputs, text areas, selects, the message field) is worked out apart, since it aims
+ * at 3:1 and stops there: 3:1 over a white picture would be past 4:1 over a dark one, brighter than the words inside. So it
+ * is held on the grounds a field stands on, over the picture's own worst place when that has been read (PictureEnds,
+ * src/app/pictureEnds.ts), over the worst picture there is otherwise.
  *
  * The maths takes a scheme: the ink, the pane's base colour, the canvas and the worst picture, with the roles' own
  * values. EXPRESSIVE_GLASS and CALM_GLASS are the two palettes'.
@@ -90,6 +99,8 @@ export interface GlassScheme {
   tints: Record<TintToken, number>;
   /** A control's boundary: the ink's alpha before any lift. */
   lineStrong: number;
+  /** The edge of a field: the ink's alpha that reads 3:1 at least on every opaque ground and on a pane over the canvas. */
+  fieldEdge: number;
   /** How much of danger a selected row writes it in (--dp-danger-on-soft: danger at this share, the ink for the rest). */
   dangerOnSoft: number;
   /** The status marks (--dp-wait-mark, --dp-ok-mark, --dp-danger-mark): never lifted, held at 3:1 by the tints. */
@@ -117,6 +128,7 @@ export const EXPRESSIVE_GLASS: GlassScheme = {
   roles: { "--dp-text-2": "#C9CACD", "--dp-text-3": "#ADAFB5", "--dp-ok": "#7CC492", "--dp-wait": "#DDAA62", "--dp-danger": "#F09591" },
   tints: { "--dp-glass-inner": 0.04, "--dp-glass-inner-2": 0.06, "--dp-glass-hover": 0.06, "--dp-glass-soft": 0.12, "--dp-glass-tab-on": 0.1, "--dp-glass-field": 0.06 },
   lineStrong: 0.45,
+  fieldEdge: 0.33,
   dangerOnSoft: 0.7,
   marks: { "--dp-wait-mark": "#DDAA62", "--dp-ok-mark": "#7CC492", "--dp-danger-mark": "#F09591" },
   dimMin: 0.45,
@@ -139,6 +151,7 @@ export const CALM_GLASS: GlassScheme = {
   roles: { "--dp-text-2": "#315344", "--dp-text-3": "#4D6859", "--dp-ok": "#356A44", "--dp-wait": "#7A5418", "--dp-danger": "#9A3B2C" },
   tints: { "--dp-glass-inner": 0.025, "--dp-glass-inner-2": 0.04, "--dp-glass-hover": 0.05, "--dp-glass-soft": 0.09, "--dp-glass-tab-on": 0.07, "--dp-glass-field": 0.04 },
   lineStrong: 0.6,
+  fieldEdge: 0.56,
   dangerOnSoft: 0.7,
   marks: { "--dp-wait-mark": "#7A5418", "--dp-ok-mark": "#356A44", "--dp-danger-mark": "#9A3B2C" },
   dimMin: 0.55,
@@ -164,7 +177,7 @@ const VISIBLE_SELECTION = 1.1;
 /**
  * A row under the pointer is its own feedback (menu rows, agent rows: nothing else changes), so it is not weakened with
  * the cards: it is raised to the least that is told from the pane at this contrast, up to the palette's own veil (Calm's
- * reads about 1.1 at full strength, where its tertiary ink stops it). A selected row and tab are raised in step, so a
+ * reads about 1.1 at full strength). A selected row and tab are raised in step, so a
  * chosen row still weighs more than one pointed at.
  */
 const AIMED_HOVER = 1.14;
@@ -177,6 +190,15 @@ const AIMED_SELECTION = 1.24;
 const SELECTION_EXTRA_LIFT_MAX = 0.25;
 const SELECTION_INK_MIN = 0.25;
 const SELECTION_CANVAS_GAIN = 2.5;
+
+/** A field's edge under the pointer: this much more of the ink than at rest, a step that is seen (3:1 to about 5:1). */
+const FIELD_HOVER_STEP = 0.16;
+
+/** The lightest and the darkest place of a picture as a pane sees it (blurred), before the scrim. */
+export interface PictureEnds {
+  light: string;
+  dark: string;
+}
 
 /** Everything this module writes on <html>, in the order it is documented. */
 export const GLASS_VARS = [
@@ -195,6 +217,8 @@ export const GLASS_VARS = [
   "--dp-glass-tab-on",
   "--dp-glass-field",
   "--dp-line-strong",
+  "--dp-field-edge",
+  "--dp-field-edge-hover",
   "--dp-text-2",
   "--dp-text-3",
   "--dp-ok",
@@ -223,7 +247,7 @@ export interface GlassLook {
   /** The roles that could not reach their floor on a ground, as `role on ground`: empty when all hold. */
   short: string[];
   /** What a text stands on inside a pane over the worst ground, and on a selection's tint: what a chosen text colour is fitted on (textInk.ts). */
-  grounds: { plain: string[]; selected: string[] };
+  grounds: { plain: string[]; hovered: string[]; selected: string[] };
 }
 
 /** An opacity from a slider or a saved setting: held to its range, to two decimals (the step is 0.05). */
@@ -231,6 +255,36 @@ export function clampOpacity(value: unknown): number {
   const v = typeof value === "number" && Number.isFinite(value) ? value : DEFAULT_GLASS_OPACITY;
   return Math.round(Math.min(GLASS_OPACITY_MAX, Math.max(GLASS_OPACITY_MIN, v)) * 100) / 100;
 }
+
+/** How much of what a bar lets through a page still does. */
+const PAGE_SHARE = 0.35;
+
+/** The opacity of a page for the panes': 0.86 at the default 0.6, 0.84 at the least, solid where they are. */
+export function pageOpacity(opacity: number): number {
+  return clampOpacity(1 - (1 - clampOpacity(opacity)) * PAGE_SHARE);
+}
+
+/** A page's own tokens, each with the token of the look worked out at its opacity: index.css hands them to what a page holds (.dp-page). */
+export const PAGE_VARS = {
+  "--dp-page-pane": "--dp-glass-pane",
+  "--dp-page-solid": "--dp-glass-solid",
+  "--dp-page-inner": "--dp-glass-inner",
+  "--dp-page-inner-2": "--dp-glass-inner-2",
+  "--dp-page-hover": "--dp-glass-hover",
+  "--dp-page-hover-alpha": "--dp-glass-hover-alpha",
+  "--dp-page-soft": "--dp-glass-soft",
+  "--dp-page-tab-on": "--dp-glass-tab-on",
+  "--dp-page-field": "--dp-glass-field",
+  "--dp-page-line-strong": "--dp-line-strong",
+  "--dp-page-field-edge": "--dp-field-edge",
+  "--dp-page-field-edge-hover": "--dp-field-edge-hover",
+  "--dp-page-text-2": "--dp-text-2",
+  "--dp-page-text-3": "--dp-text-3",
+  "--dp-page-ok": "--dp-ok",
+  "--dp-page-wait": "--dp-wait",
+  "--dp-page-danger": "--dp-danger",
+} as const satisfies Record<string, GlassVar>;
+export type PageVar = keyof typeof PAGE_VARS;
 
 /** A terminal's opacity from a slider or a saved setting: held to its range, to two decimals. */
 export function clampTerminalOpacity(value: unknown): number {
@@ -280,6 +334,8 @@ interface Selection {
 interface Grounds {
   /** Roles that stand on a plain ground. */
   plain: Record<string, string>;
+  /** Roles that stand on a row under the pointer: its tertiary text is lifted to text-2. */
+  hovered: Record<string, string>;
   /** Roles that stand on a selection's tint: a selected row lifts its tertiary text to text-2 and writes danger its own way. */
   selected: Record<string, string>;
 }
@@ -317,10 +373,12 @@ function solverFor(scheme: GlassScheme) {
         surface,
         card: blend(pane, tint, alpha["--dp-glass-inner-2"]),
         "card on a surface": blend(surface, tint, alpha["--dp-glass-inner-2"]),
-        "hovered row": blend(pane, tint, tintsAt(hover).alpha["--dp-glass-hover"]),
-        "hovered row on a surface": blend(surface, tint, tintsAt(hover).alpha["--dp-glass-hover"]),
         field: blend(pane, tint, alpha["--dp-glass-field"]),
         "field on a surface": blend(surface, tint, alpha["--dp-glass-field"]),
+      },
+      hovered: {
+        "hovered row": blend(pane, tint, tintsAt(hover).alpha["--dp-glass-hover"]),
+        "hovered row on a surface": blend(surface, tint, tintsAt(hover).alpha["--dp-glass-hover"]),
       },
       selected: { "selected row": blend(pane, hex(selection.rgb), selection.soft), "selected tab": blend(pane, hex(selection.rgb), selection.tab) },
     };
@@ -360,9 +418,9 @@ function solverFor(scheme: GlassScheme) {
     return { color: at(high), step: high, missed: null as string | null };
   };
 
-  /** The least ink alpha, from `from` up, whose boundary reaches `floor` on every ground. */
-  const liftBoundary = (grounds: string[], from: number, floor: number) => {
-    const reads = (alpha: number) => grounds.every((ground) => contrast(blend(ground, scheme.ink, alpha), ground) >= floor);
+  /** The least ink alpha, from `from` up, whose boundary reaches `floor` on every ground; painted over a `fill` of its own, when it has one. */
+  const liftBoundary = (grounds: string[], from: number, floor: number, fill = (ground: string) => ground) => {
+    const reads = (alpha: number) => grounds.every((ground) => contrast(blend(fill(ground), scheme.ink, alpha), ground) >= floor);
     if (reads(from)) return { alpha: from, reached: true };
     if (!reads(1)) return { alpha: 1, reached: false };
     let [low, high] = [from, 1];
@@ -376,14 +434,15 @@ function solverFor(scheme: GlassScheme) {
 
   /** The roles lifted on the grounds they stand on, the boundary lifted on all of them. */
   const inks = (g: Grounds) => {
-    const everywhere = { ...g.plain, ...g.selected };
+    const pointed = { ...g.plain, ...g.hovered };
+    const everywhere = { ...pointed, ...g.selected };
     const colors = {} as Record<Role, string>;
     const steps = {} as Record<Role, number>;
     const short: string[] = [];
     for (const role of LIFTED_ROLES) {
       const base = scheme.roles[role];
-      // text-3 is not written on a selection's tint: a selected row lifts it to text-2. Danger is, as danger-on-soft, danger mixed toward the ink.
-      const result = role === "--dp-text-3" ? lift(base, g.plain, TEXT_FLOOR) : role === "--dp-danger" ? lift(base, g.plain, TEXT_FLOOR, g.selected) : lift(base, everywhere, TEXT_FLOOR);
+      // text-3 is written neither on a hovered row nor on a selection's tint: both lift it to text-2. Danger is, as danger-on-soft, danger mixed toward the ink.
+      const result = role === "--dp-text-3" ? lift(base, g.plain, TEXT_FLOOR) : role === "--dp-danger" ? lift(base, pointed, TEXT_FLOOR, g.selected) : lift(base, everywhere, TEXT_FLOOR);
       colors[role] = result.color;
       steps[role] = result.step;
       if (result.missed) short.push(`${role} on the ${result.missed}`);
@@ -431,7 +490,7 @@ function solverFor(scheme: GlassScheme) {
     const key = `${opacity}|${picture}`;
     const known = strengthMemo.get(key);
     if (known !== undefined) return known;
-    const bare = inks({ plain: { pane: blend(picture, paneHex, opacity) }, selected: {} });
+    const bare = inks({ plain: { pane: blend(picture, paneHex, opacity) }, hovered: {}, selected: {} });
     // The selection asks nothing here: a canvas tint is always darker than what it lies on.
     const darker = selectionAt(-1);
     const tried = new Map<number, { legible: boolean; roomy: boolean }>();
@@ -440,7 +499,7 @@ function solverFor(scheme: GlassScheme) {
       if (!result) {
         const g = groundsAt(picture, opacity, strength, darker);
         const look = inks(g);
-        const text = Object.values(g.plain).every((ground) => contrast(scheme.ink, ground) >= TEXT_FLOOR);
+        const text = Object.values({ ...g.plain, ...g.hovered }).every((ground) => contrast(scheme.ink, ground) >= TEXT_FLOOR);
         const roomy = LIFTED_ROLES.every((role) => look.steps[role] - bare.steps[role] <= EXTRA_LIFT_MAX + 1e-9);
         tried.set(strength, (result = { legible: text && look.short.length === 0, roomy }));
       }
@@ -502,7 +561,7 @@ function solverFor(scheme: GlassScheme) {
       for (const step of STRENGTHS) {
         if (step > to || step <= from) continue;
         const g = grounds(step);
-        if (inks(g).short.length === 0 && Object.values({ ...g.plain, ...g.selected }).every((ground) => contrast(scheme.ink, ground) >= TEXT_FLOOR)) return step;
+        if (inks(g).short.length === 0 && Object.values({ ...g.plain, ...g.hovered, ...g.selected }).every((ground) => contrast(scheme.ink, ground) >= TEXT_FLOOR)) return step;
       }
       return from;
     };
@@ -514,15 +573,31 @@ function solverFor(scheme: GlassScheme) {
     return { strength, hover, selection, grounds, look: inks(grounds) };
   };
 
+  /**
+   * The edge of a field for a look: over its own fill, against the ground it stands on, a pane, a surface or a card. Over
+   * the picture's own worst place when it is known; the canvas alone always counts (a picture not
+   * read yet, and the plain background).
+   */
+  const fieldEdge = (opacity: number, strength: number, selection: Selection, dim: number, seen: string) => {
+    const { rgb, alpha } = tintsAt(strength);
+    const under = [blend(seen, scheme.canvas, dim), scheme.canvas].flatMap((ground) => {
+      const { pane, surface, card, "card on a surface": nested } = groundsAt(ground, opacity, strength, selection).plain;
+      return [pane, surface, card, nested];
+    });
+    return liftBoundary(under, scheme.fieldEdge, BOUNDARY_FLOOR, (ground) => blend(ground, hex(rgb), alpha["--dp-glass-field"])).alpha;
+  };
+
   const memo = new Map<string, GlassLook>();
 
-  return (frost: number, opacity: number, dim: number): GlassLook => {
-    const key = `${frost}|${opacity}|${dim}`;
+  return (frost: number, opacity: number, dim: number, seen: string = scheme.picture): GlassLook => {
+    const key = `${frost}|${opacity}|${dim}|${seen}`;
     const known = memo.get(key);
     if (known) return known;
     const picture = blend(scheme.picture, scheme.canvas, dim);
     const { strength, hover, selection, grounds, look } = solve(opacity, picture);
     const { rgb, alpha } = tintsAt(strength);
+    // On a plain background the edge is the palette's own, as every ink is.
+    const edge = dim === 1 ? scheme.fieldEdge : fieldEdge(opacity, strength, selection, dim, seen);
     const hoverAlpha = tintsAt(hover).alpha["--dp-glass-hover"];
     const vars = {
       "--dp-glass-opacity": alphaText(opacity),
@@ -540,13 +615,15 @@ function solverFor(scheme: GlassScheme) {
       "--dp-glass-tab-on": rgba(selection.rgb, selection.tab),
       "--dp-glass-field": rgba(rgb, alpha["--dp-glass-field"]),
       "--dp-line-strong": rgba(inkRgb, look.boundary),
+      "--dp-field-edge": rgba(inkRgb, edge),
+      "--dp-field-edge-hover": rgba(inkRgb, Math.min(1, edge + FIELD_HOVER_STEP)),
       "--dp-text-2": look.colors["--dp-text-2"],
       "--dp-text-3": look.colors["--dp-text-3"],
       "--dp-ok": look.colors["--dp-ok"],
       "--dp-wait": look.colors["--dp-wait"],
       "--dp-danger": look.colors["--dp-danger"],
     } satisfies Record<GlassVar, string>;
-    const result: GlassLook = { vars, opacity, strength, selection: selection.scale, short: look.short, grounds: { plain: Object.values(grounds.plain), selected: Object.values(grounds.selected) } };
+    const result: GlassLook = { vars, opacity, strength, selection: selection.scale, short: look.short, grounds: { plain: Object.values(grounds.plain), hovered: Object.values(grounds.hovered), selected: Object.values(grounds.selected) } };
     memo.set(key, result);
     return result;
   };
@@ -557,13 +634,16 @@ const solvers = new Map<string, ReturnType<typeof solverFor>>();
 /**
  * Every glass token for a frost (px) and an opacity, held to what `legibility.test.ts` measures. `dim` is the least
  * Dim the picture can have (the scheme's dimMin): the worst ground a pane can lie over is the scheme's worst picture
- * under that scrim; 1 is the canvas alone, a plain background. The scheme is Expressive's unless another is given.
+ * under that scrim; 1 is the canvas alone, a plain background. The scheme is Expressive's unless another is given. `ends`
+ * are the picture's own, when they were read: the edge of a field alone is worked out over them.
  */
-export function glassLook(frostRaw: number, opacityRaw: number, dim: number, scheme: GlassScheme = EXPRESSIVE_GLASS): GlassLook {
+export function glassLook(frostRaw: number, opacityRaw: number, dim: number, scheme: GlassScheme = EXPRESSIVE_GLASS, ends: PictureEnds | null = null): GlassLook {
   const key = JSON.stringify(scheme);
   let solve = solvers.get(key);
   if (!solve) solvers.set(key, (solve = solverFor(scheme)));
-  return solve(clampFrost(frostRaw), clampOpacity(opacityRaw), dim);
+  // The worst place is the lightest under a light ink, the darkest under a dark one.
+  const seen = ends ? (luminance(scheme.ink) > luminance(scheme.canvas) ? ends.light : ends.dark) : undefined;
+  return solve(clampFrost(frostRaw), clampOpacity(opacityRaw), dim, seen);
 }
 
 /**
@@ -571,8 +651,8 @@ export function glassLook(frostRaw: number, opacityRaw: number, dim: number, sch
  * picture is never drawn lighter than that: `dimFor`), so a darker picture lifts the quiet inks less and keeps them
  * apart; without a Dim, the palette's floor. On a plain background, over the canvas alone, where nothing is lifted.
  */
-export function paletteLook(palette: ThemeChoice, frost: number, opacity: number, plain: boolean, dim: number = GLASS_SCHEMES[palette].dimMin): GlassLook {
-  return glassLook(frost, opacity, plain ? 1 : Math.min(1, dimFor(palette, dim)), GLASS_SCHEMES[palette]);
+export function paletteLook(palette: ThemeChoice, frost: number, opacity: number, plain: boolean, dim: number = GLASS_SCHEMES[palette].dimMin, ends: PictureEnds | null = null): GlassLook {
+  return glassLook(frost, opacity, plain ? 1 : Math.min(1, dimFor(palette, dim)), GLASS_SCHEMES[palette], plain ? null : ends);
 }
 
 /** The Dim a picture is drawn at in a palette: the setting, never under the palette's floor. */

@@ -30,8 +30,7 @@ async function reread(): Promise<void> {
     take(state);
     for (const passed of state.passed ?? []) if (!known.has(keyOf(passed))) addFullAutoLine(passed);
   } catch {
-    // Unreadable is off: that is what the window shows.
-    take({ on: false, since: null, passed: [] });
+    // Unreadable: what Rust said last stands. The window never says off on its own word: agents may still run under it.
   }
 }
 
@@ -51,11 +50,11 @@ export async function askToTurnOn(): Promise<void> {
 }
 
 export async function turnOff(): Promise<void> {
-  // Shown off at once: off is always safe, and Rust says so again with its event.
-  fullAutoStore.setState({ on: false, since: null });
+  // Shown off only once Rust says it is.
   try {
     take(await fullAutoTurnOff());
   } catch (error) {
     toastError(messages(fullAutoMessages).notChanged, { error });
+    await reread();
   }
 }

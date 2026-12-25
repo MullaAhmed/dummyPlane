@@ -31,7 +31,7 @@ export function HomeConnect({ onConnected }: { onConnected: () => void }) {
   };
   return (
     <section className="flex flex-col gap-2" data-home-connect="">
-      <ol className="list-decimal pl-5 text-sm text-dp-text">
+      <ol className="list-decimal pl-5 text-(length:--text-ui) leading-5 text-dp-text">
         {t.steps.map((step) => (
           <li key={step}>{step}</li>
         ))}

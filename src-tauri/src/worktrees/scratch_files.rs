@@ -245,6 +245,30 @@ fn holders(used: &Used, name: &str, at_work: &[AtWork]) -> Vec<String> {
         .collect()
 }
 
+/// Whether the folder `name` of the scratch root `root` may be in use by another agent than `node`: one at work that was
+/// heard to use it or has its name, or one nobody was heard to use that changed minutes ago while others work.
+pub fn taken(root: &Path, name: &str, node: Option<&str>, at_work: &[AtWork]) -> bool {
+    if name.starts_with('.') {
+        return true;
+    }
+    let others: Vec<AtWork> = at_work
+        .iter()
+        .filter(|agent| Some(agent.node.as_str()) != node)
+        .cloned()
+        .collect();
+    if others.is_empty() {
+        return false;
+    }
+    let used = used(root);
+    if !holders(&used, name, &others).is_empty() {
+        return true;
+    }
+    let known = used.contains_key(&name.to_ascii_lowercase());
+    !known
+        && changed(&root.join(name), Instant::now() + Duration::from_secs(1))
+            .is_some_and(|at| at.elapsed().map_or(true, |age| age < FRESH))
+}
+
 fn read(root: &Path, name: &str, at_work: &[AtWork], until: Instant) -> Scratch {
     let path = root.join(name);
     let used = used(root);

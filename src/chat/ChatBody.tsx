@@ -219,7 +219,7 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
         onScroll={look}
         // What a press opens grows under the pointer: the list stays where it is, not at its bottom.
         onClickCapture={() => (atBottom.current = false)}
-        className={cn("min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset", roomy ? "px-6 py-5" : "px-3 py-3")}
+        className={cn("group/log min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset", roomy ? "px-6 py-5" : "px-3 py-3")}
       >
         {!listed ? (
           folded ? null : (
@@ -249,7 +249,7 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
               />
             </ChatFolder>
             {(failed || errors.length > 0) && (
-              <FailureBox className="mt-3">
+              <FailureBox className="mt-3" close={errors.length > 0 ? actions.clearErrors : undefined}>
                 {failed && <p className="font-medium text-dp-danger">{errors.some(plainError) ? t.runStopped : t.runFailed}</p>}
                 {errors.map((error, i) => (
                   <div key={i} role="alert">

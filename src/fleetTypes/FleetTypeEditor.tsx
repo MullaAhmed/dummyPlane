@@ -5,7 +5,8 @@ import type { AgentPreset } from "@/agentPresets/types";
 import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useMessages } from "@/i18n";
-import { GROUP_COLUMNS, SettingRow, SettingsGroup } from "@/settings/parts";
+import { DETAIL, DETAIL_HEAD, DETAIL_PAGE, DETAIL_TITLE, DetailPart, PROSE, SETTING_HINT, SettingRow, SettingsGroup } from "@/settings/parts";
+import { cn } from "@/lib/utils";
 import { IconButton } from "@/shell/buttons";
 import { useProjects } from "@/store/projects";
 import { CommitField } from "./fields";
@@ -22,8 +23,6 @@ const TABS: readonly FleetTypeTab[] = ["workflow", "general", "playbook"];
 
 /** A setting's control, at the right of its row: one width for all, as in the other sections. */
 const CONTROL = "w-56";
-/** A tab's page: it scrolls as a whole, its fields keeping the room of their focus rings. */
-const PAGE = "min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-6";
 /** What of the name a refusal is said in place for. */
 const NAME_REFUSALS = ["blankName", "reservedName", "nameTaken"] as const;
 /** What of the scratch folder a refusal is said in place for. */
@@ -54,10 +53,10 @@ export function FleetTypeEditor(props: {
     if (props.fresh) setTab("general");
   }, [props.fresh]);
   return (
-    <section aria-label={type.name} data-fleet-type-editor={type.id} className="@container/editor flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex min-h-12 shrink-0 items-center gap-2 py-2 pr-4 pl-6">
+    <section aria-label={type.name} data-fleet-type-editor={type.id} className={DETAIL}>
+      <header className={cn(DETAIL_HEAD, "flex-nowrap pb-2")}>
         <div className="flex min-w-0 flex-col">
-          <h4 title={type.name} className="min-w-0 truncate text-sm font-medium text-dp-text">
+          <h4 title={type.name} className={DETAIL_TITLE}>
             {type.name}
           </h4>
           {type.description.trim() !== "" && <p className="min-w-0 text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{type.description}</p>}
@@ -72,7 +71,7 @@ export function FleetTypeEditor(props: {
         </span>
       </header>
       <PanelTabs value={tab} onValueChange={(next) => setTab(next as FleetTypeTab)} className="min-h-0 flex-1">
-        <PanelTabsList look="line" className="mx-6 w-auto shrink-0 gap-3 @xl/editor:gap-4">
+        <PanelTabsList look="line" className="w-auto shrink-0 gap-3 @xl/detail:gap-4">
           {TABS.map((value) => (
             <PanelTabsTrigger key={value} value={value} data-fleet-type-tab={value}>
               {t.tabs[value]}
@@ -81,18 +80,25 @@ export function FleetTypeEditor(props: {
         </PanelTabsList>
         {/* Not a scrolling page: the workflow scrolls its grid itself, under the panel that edits a lane or a phase. */}
         <PanelTabsContent value="workflow" className="flex min-h-0 flex-1 flex-col">
-          <WorkflowTab projectId={props.projectId} type={type} presets={props.presets} presetsReady={props.presetsReady} />
+          <WorkflowTab projectId={props.projectId} type={type} presets={props.presets} presetsReady={props.presetsReady} after={<AppliesNext />} />
         </PanelTabsContent>
-        <PanelTabsContent value="general" className={PAGE}>
+        <PanelTabsContent value="general" className={cn(DETAIL_PAGE, "pt-6")}>
           <General {...props} />
+          <AppliesNext />
         </PanelTabsContent>
-        <PanelTabsContent value="playbook" className={PAGE}>
+        <PanelTabsContent value="playbook" className={cn(DETAIL_PAGE, "pt-6")}>
           <Playbook projectId={props.projectId} type={type} />
+          <AppliesNext />
         </PanelTabsContent>
       </PanelTabs>
-      <p className="shrink-0 border-t border-dp-line px-6 py-2 text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.appliesNext}</p>
     </section>
   );
+}
+
+/** When a change counts, at the end of each tab. */
+function AppliesNext() {
+  const t = useMessages(fleetTypesMessages);
+  return <p className={cn("pt-4", PROSE, SETTING_HINT)}>{t.appliesNext}</p>;
 }
 
 function General({ projectId, type, fresh, onFreshDone }: Parameters<typeof FleetTypeEditor>[0]) {
@@ -110,8 +116,7 @@ function General({ projectId, type, fresh, onFreshDone }: Parameters<typeof Flee
     return refusal ? Promise.resolve(fleetTypeErrorText(new FleetTypeError(refusal, scratchFolder))) : refusedText({ scratchFolder }, SCRATCH_REFUSALS);
   };
   return (
-    // The form's columns (`GROUP_COLUMNS`): two groups side by side where the editor is wide.
-    <div className={GROUP_COLUMNS}>
+    <div className="flex flex-col gap-8">
       <SettingsGroup label={g.identity}>
         {/* Both under their names, as wide as the card: a line of text, which a 224 px field at the right cut (FORM-01). */}
         <SettingRow
@@ -210,13 +215,7 @@ function Playbook({ projectId, type }: { projectId: string; type: FleetType }) {
   const id = useId();
   const hint = useId();
   return (
-    <div className="flex max-w-2xl flex-col gap-2">
-      <label htmlFor={id} className="dp-label">
-        {t.label}
-      </label>
-      <p id={hint} className="text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">
-        {t.hint}
-      </p>
+    <DetailPart label={t.label} htmlFor={id} hint={<p id={hint} className={cn(PROSE, SETTING_HINT)}>{t.hint}</p>}>
       <Textarea
         id={id}
         key={`playbook:${type.id}:${type.playbook}`}
@@ -229,6 +228,6 @@ function Playbook({ projectId, type }: { projectId: string; type: FleetType }) {
         }}
         className="min-h-60 text-(length:--text-ui) md:text-(length:--text-ui)"
       />
-    </div>
+    </DetailPart>
   );
 }

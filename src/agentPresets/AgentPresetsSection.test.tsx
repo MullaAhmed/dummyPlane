@@ -616,7 +616,7 @@ describe("the marks", () => {
     // The editor says it under its head, and holds no box for it: the bar over the section is the one place.
     expect([...editor()!.querySelectorAll("header [data-mark]")].map((mark) => mark.textContent)).toEqual(["Default"]);
     expect(host.querySelector("[data-preset-mark]")).toBeNull();
-    expect(editor()!.querySelector('[role="checkbox"]')).toBeNull();
+    expect(editor()!.querySelector('[role="switch"]')).toBeNull();
     expect(editor()!.textContent).not.toContain("Default for new terminals");
     expect(host.querySelector("[data-default-pickers]")).not.toBeNull();
     // The name has its line to itself (audit 3 F-49: beside two marks in a list this narrow it read "Frontend r…").
@@ -947,7 +947,7 @@ describe("the kit", () => {
   const edit = (kind: string) => host.querySelector<HTMLButtonElement>(`[data-kit-edit="${kind}"]`)!;
   const picker = (kind: string) => host.querySelector<HTMLElement>(`[data-kit-picker="${kind}"]`);
   const pickerNames = (kind: string) => [...picker(kind)!.querySelectorAll<HTMLElement>("li[data-extension]")].map((li) => li.dataset.extension);
-  const box = (kind: string, name: string) => picker(kind)!.querySelector<HTMLElement>(`li[data-extension="${name}"] [role="checkbox"]`)!;
+  const box = (kind: string, name: string) => picker(kind)!.querySelector<HTMLElement>(`li[data-extension="${name}"] [role="switch"]`)!;
   const isOn = (kind: string, name: string) => box(kind, name).getAttribute("aria-checked") === "true";
   const openPicker = async (kind: string) => {
     await press(edit(kind));
@@ -1055,7 +1055,7 @@ describe("the kit", () => {
       await show();
       await press(edit("skills"));
       await vi.waitFor(() => expect(kit("skills")!.querySelector('[data-extension="dummyplane:release-notes"]')).not.toBeNull());
-      await press(kit("skills")!.querySelector('[data-extension="dummyplane:release-notes"] [role="checkbox"]')!);
+      await press(kit("skills")!.querySelector('[data-extension="dummyplane:release-notes"] [role="switch"]')!);
       await vi.waitFor(() => expect(saved().presets[0].skills).toEqual(["dummyplane:release-notes"]));
       await press(edit("skills"));
       expect([...kit("skills")!.querySelectorAll("[data-kit-item]")].map((n) => n.textContent)).toEqual(["dummyplane:release-notes"]);
@@ -1153,7 +1153,7 @@ describe("the kit", () => {
   });
 
   describe("Edit", () => {
-    it("opens the kind's whole list in place of its names, a box before each name, and reads Done", async () => {
+    it("opens the kind's whole list in place of its names, a switch at the end of each row, and reads Done", async () => {
       lists(["lint", "pdf", "docs"]);
       seed([preset("a", "Alpha", { skills: ["lint"] })]);
       await show();
@@ -1163,9 +1163,9 @@ describe("the kit", () => {
       expect(pickerNames("skills")).toHaveLength(3);
       // The names stand in the list now, not as chips beside it.
       expect(kit("skills")!.querySelector("[data-kit-item]")).toBeNull();
-      // A box comes first in each row, before the name it turns on.
+      // Its switch stands at the row's end, after the name it turns on.
       const first = picker("skills")!.querySelector("li[data-extension]")!;
-      expect(first.firstElementChild!.getAttribute("role")).toBe("checkbox");
+      expect(first.lastElementChild!.querySelector('[role="switch"]')).not.toBeNull();
       expect(isOn("skills", "lint")).toBe(true);
       expect(isOn("skills", "pdf")).toBe(false);
       // Only the block asked for is open.
@@ -1222,7 +1222,7 @@ describe("the kit", () => {
       seed([preset("p", "Alpha", { skills: ["lint"], plugins: ["pl@market"] })]);
       await show();
       await openPicker("skills");
-      const own = picker("skills")!.querySelector<HTMLElement>('li[data-extension="pl:review"] [role="checkbox"]')!;
+      const own = picker("skills")!.querySelector<HTMLElement>('li[data-extension="pl:review"] [role="switch"]')!;
       expect(own.getAttribute("aria-checked")).toBe("true");
       expect(own.hasAttribute("disabled") || own.getAttribute("aria-disabled") === "true" || own.hasAttribute("data-disabled")).toBe(true);
       const before = settings.get(KEY);
@@ -1235,10 +1235,10 @@ describe("the kit", () => {
       seed([preset("p", "Alpha")]);
       await show();
       await openPicker("mcp");
-      const own = picker("mcp")!.querySelector<HTMLElement>('li[data-extension="dummyplane"] [role="checkbox"]')!;
+      const own = picker("mcp")!.querySelector<HTMLElement>('li[data-extension="dummyplane"] [role="switch"]')!;
       expect(own.getAttribute("aria-checked")).toBe("true");
       expect(own.hasAttribute("disabled") || own.getAttribute("aria-disabled") === "true" || own.hasAttribute("data-disabled")).toBe(true);
-      expect(picker("mcp")!.querySelector('li[data-extension="playwright"] [role="checkbox"]')!.getAttribute("aria-checked")).toBe("false");
+      expect(picker("mcp")!.querySelector('li[data-extension="playwright"] [role="switch"]')!.getAttribute("aria-checked")).toBe("false");
     });
 
     it("has a search from nine items, and none under that", async () => {
@@ -1531,7 +1531,7 @@ describe("how it launches", () => {
     await press(host.querySelector('[data-kit-edit="skills"]')!);
     await vi.waitFor(() => expect(host.querySelector('[data-kit-picker="skills"] li[data-extension="imagegen"]')).not.toBeNull());
     expect(host.querySelector('[data-kit-picker="skills"] li[data-extension="pdf"]')).not.toBeNull();
-    const toggle = host.querySelector<HTMLElement>('[data-kit-picker="skills"] li[data-extension="imagegen"] [role="checkbox"]');
+    const toggle = host.querySelector<HTMLElement>('[data-kit-picker="skills"] li[data-extension="imagegen"] [role="switch"]');
     expect(toggle).not.toBeNull();
     await press(toggle!);
     await vi.waitFor(() => expect(stored("a").skills).toEqual(["imagegen"]));
