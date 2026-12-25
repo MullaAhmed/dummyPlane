@@ -92,6 +92,9 @@ export function createAutoArrangeWatch(options: {
     cancel?.();
     cancel = null;
     pending = false;
+    // Used again (a canvas kept under another tab comes back), its first look only takes note, as on a canvas just opened.
+    seen = null;
+    last = null;
   };
   return watch;
 }

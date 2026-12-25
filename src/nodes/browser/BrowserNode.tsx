@@ -22,6 +22,7 @@ import { nodesMessages } from "@/nodes/messages";
 import { frameStyle, NODE_FRAME } from "@/nodes/terminal/frame";
 import { HeaderButton, NodeHeader, NodeHeaderEnd } from "@/nodes/terminal/NodeHeader";
 import { nodesStore, terminalOf, useNodes } from "@/store/nodes";
+import { useWorkspaces } from "@/store/workspaces";
 import { browserNodeMessages } from "./messages";
 
 export default function BrowserNode({ nodeId }: { nodeId: string }) {
@@ -35,7 +36,10 @@ export default function BrowserNode({ nodeId }: { nodeId: string }) {
   const zoom = useCanvas((s) => Math.ceil(s.view.zoom * 4) / 4);
   const far = useStore(farStore, (s) => s.far);
   // The chat view stands over the canvas, which stays mounted under it.
-  const covered = useChatView((s) => s.open);
+  const chatView = useChatView((s) => s.open);
+  // So does another tab, under which the canvas may be kept.
+  const away = useWorkspaces((s) => record !== undefined && s.activeId !== null && s.activeId !== record.workspaceId);
+  const covered = chatView || away;
   const entering = useEntrance(nodeId);
   const hidden = useInFoldedGroup(nodeId);
   const [address, setAddress] = useState("");
