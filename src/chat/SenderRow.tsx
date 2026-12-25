@@ -42,7 +42,7 @@ export function timeOf(at: string | undefined): string | null {
  * In the Chat view it stands as it did.
  */
 export const CARD_TIME =
-  "transition-opacity duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none in-data-[chat]:opacity-0 group-hover/said:opacity-100 group-focus-within/said:opacity-100 group-data-[under-pointer]/said:opacity-100 group-focus-visible/log:opacity-100";
+  "transition-opacity duration-(--dp-dur-fast) ease-(--dp-ease-out) in-data-[chat]:opacity-0 group-hover/said:opacity-100 group-focus-within/said:opacity-100 group-data-[under-pointer]/said:opacity-100 group-focus-visible/log:opacity-100";
 
 /** An agent's mark: its initial on its tint (`agentMark`), the same in the T3 client. "?" for one only said to be. */
 export function AgentMark({ name }: { name: string | null }) {
