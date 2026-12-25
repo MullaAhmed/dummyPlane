@@ -3930,6 +3930,20 @@ mod tests {
         )
     }
 
+    /// The folder of a leftover worktree of a project Full auto knows: a place where its deletes go.
+    fn leftover_worktree(name: &str) -> String {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("full-auto-tests")
+            .join(format!("hooks-{name}-{}", std::process::id()));
+        let project = base.join("example-project");
+        std::fs::create_dir_all(project.join(".git")).unwrap();
+        let old = base.join("example-project.worktrees").join("old");
+        std::fs::create_dir_all(&old).unwrap();
+        full_auto::set_projects(vec![project.to_string_lossy().into()]);
+        old.to_string_lossy().replace('\\', "/")
+    }
+
     #[test]
     fn full_auto_a_terminal_launched_in_work_is_not_asked_and_what_went_on_is_written_down() {
         let _switch = full_auto::TestSwitch::take();
@@ -3957,7 +3971,8 @@ mod tests {
             );
             decided(status, &body)
         };
-        let outside = || json!({ "command": "rm -rf D:/work/example-project-old" });
+        let old = leftover_worktree("terminal");
+        let outside = || json!({ "command": format!("rm -rf {old}") });
         full_auto::launched_terminal("fa-work", Some("s-work"), true);
         full_auto::launched_terminal("fa-asks", Some("s-asks"), false);
         full_auto::set_lines(
@@ -3996,11 +4011,7 @@ mod tests {
         let passed = full_auto::passed();
         assert_eq!(passed.len(), 1);
         assert_eq!(passed[0].node, "fa-work");
-        assert!(
-            passed[0].what.contains("D:/work/example-project-old"),
-            "{:?}",
-            passed[0]
-        );
+        assert!(passed[0].what.contains(&old), "{:?}", passed[0]);
         // The agent's own question: decide yourself.
         let (status, decision, reason) =
             post("fa-work", "s-work", "dontAsk", "AskUserQuestion", json!({}));
@@ -4150,7 +4161,8 @@ mod tests {
             );
             decided(status, &body)
         };
-        let outside = || json!({ "command": "rm -rf D:/work/example-project-old" });
+        let old = leftover_worktree("chat");
+        let outside = || json!({ "command": format!("rm -rf {old}") });
         full_auto::set_chats([("fa-thread".to_string(), true)].into());
         full_auto::set_lines([("fa-chat-node".to_string(), true)].into());
         // Off: asked, and the agent's own question goes on as before.
