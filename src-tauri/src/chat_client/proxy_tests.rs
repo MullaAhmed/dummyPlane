@@ -216,6 +216,36 @@ fn the_secret_is_traded_for_a_cookie_and_the_page_is_framed_by_the_app_only() {
     );
 }
 
+/// A brought-back chat's thread is `import:<instance>:<session>`: its address is a route of the page like any other.
+/// What a colon could mean on disk (a drive, a file's hidden stream) is still never read.
+#[test]
+fn a_brought_back_chat_s_address_is_the_page_and_a_colon_never_names_a_file() {
+    let bundle = tempfile::tempdir().unwrap();
+    std::fs::create_dir(bundle.path().join("assets")).unwrap();
+    std::fs::write(bundle.path().join("index.html"), "page").unwrap();
+    std::fs::write(bundle.path().join("assets/app.js"), "x").unwrap();
+    let index = Some(bundle.path().join("index.html"));
+    for path in [
+        "/env/import%3AclaudeAgent%3Aabc",
+        "/env/import:claudeAgent:abc",
+    ] {
+        assert_eq!(file_for(bundle.path(), path), index, "{path}");
+    }
+    let own = bundle.path().join("assets/app.js");
+    let own = own.to_str().unwrap().replace('\\', "/");
+    for path in [
+        "/C:/Windows/win.ini",
+        "/C%3A/Windows/win.ini",
+        "/assets/app.js::$DATA",
+        "/assets/app.js:hidden",
+        "/env/import:claudeAgent:abc/../../assets/app.js",
+        own.as_str(),
+    ] {
+        let read = file_for(bundle.path(), path);
+        assert!(read.is_none() || read == index, "{path}: {read:?}");
+    }
+}
+
 #[test]
 fn the_engine_gets_the_proxy_s_session_never_the_page_s_cookies() {
     let (engine_port, heard) = engine();

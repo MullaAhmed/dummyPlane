@@ -33,6 +33,14 @@ pub enum Why {
     Unheard,
     /// The app's own add-on did not load: a project's add-on could stand above the guard.
     NoAddon,
+    /// A Codex terminal whose Codex has not yet been seen to take the delete check (`codex_guard`).
+    CodexUnchecked,
+    /// A Codex terminal started with the check turned off in Settings.
+    CodexOff,
+    /// A Codex the user started by hand in a shell: dummyPlane gave it no check.
+    CodexByHand,
+    /// A Codex terminal dummyPlane could not give its check: the local server did not start.
+    CodexNotGiven,
 }
 
 #[derive(Debug)]

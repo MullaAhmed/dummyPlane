@@ -9,6 +9,7 @@ import {
   readMaxSpawned,
   setMaxSpawned,
   setStopFinished,
+  setCodexGuardSetting,
   setLowPriority,
   setStopIdle,
   setSubagentTerminalsSetting,
@@ -44,19 +45,20 @@ afterEach(() => {
 describe("the sub-agent settings", () => {
   it("open sub-agents as terminals, six at once at most, and stop finished and idle ones, until changed", () => {
     expect(DEFAULT_MAX_SPAWNED).toBe(6);
-    expect(subagentSettingsStore.getInitialState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true });
+    expect(subagentSettingsStore.getInitialState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true, codexGuard: true });
   });
 
   it("read the saved choices at boot and tell the hooks whether to deny the built-in sub-agents", async () => {
     backend({ "agents.subagentTerminals": false, "agents.maxSpawned": 4, "agents.stopFinished": false, "agents.stopIdle": false, "agents.lowPriority": false });
     await loadSubagentSettings();
-    expect(subagentSettingsStore.getState()).toEqual({ terminals: false, maxSpawned: 4, stopFinished: false, stopIdle: false, lowPriority: false, lowPriorityLive: true });
+    expect(subagentSettingsStore.getState()).toEqual({ terminals: false, maxSpawned: 4, stopFinished: false, stopIdle: false, lowPriority: false, lowPriorityLive: true, codexGuard: true });
     expect(calls.filter(([cmd]) => cmd === "get_setting").map(([, args]) => args)).toEqual([
       { key: "agents.subagentTerminals" },
       { key: "agents.maxSpawned" },
       { key: "agents.stopFinished" },
       { key: "agents.stopIdle" },
       { key: "agents.lowPriority" },
+      { key: "agents.codexGuard" },
     ]);
     expect(pushed()).toEqual([{ on: false }]);
     expect(prioritySet()).toEqual([{ on: false }]);
@@ -67,7 +69,7 @@ describe("the sub-agent settings", () => {
   it("keep the defaults when nothing was saved, and push them too", async () => {
     backend();
     await loadSubagentSettings();
-    expect(subagentSettingsStore.getState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true });
+    expect(subagentSettingsStore.getState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true, codexGuard: true });
     expect(pushed()).toEqual([{ on: true }]);
   });
 
@@ -91,10 +93,10 @@ describe("the sub-agent settings", () => {
 
   it("keep the defaults when the settings cannot be read, and still push them", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    subagentSettingsStore.setState({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true });
+    subagentSettingsStore.setState({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true, codexGuard: true });
     backend({}, ["get_setting"]);
     await expect(loadSubagentSettings()).resolves.toBeUndefined();
-    expect(subagentSettingsStore.getState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true });
+    expect(subagentSettingsStore.getState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true, codexGuard: true });
     expect(pushed()).toEqual([{ on: true }]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("sub-agent settings"));
   });
@@ -105,6 +107,27 @@ describe("the sub-agent settings", () => {
     await expect(loadSubagentSettings()).resolves.toBeUndefined();
     expect(subagentSettingsStore.getState().terminals).toBe(false);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("sub-agent terminals"));
+  });
+});
+
+describe("the Codex check", () => {
+  it("checks Codex terminals' commands unless the saved choice is a plain false, and tells Rust at boot", async () => {
+    for (const [saved, on] of [[false, false], [true, true], [null, true], ["off", true], [0, true]] as const) {
+      calls = [];
+      subagentSettingsStore.setState(subagentSettingsStore.getInitialState());
+      backend({ "agents.codexGuard": saved });
+      await loadSubagentSettings();
+      expect(subagentSettingsStore.getState().codexGuard).toBe(on);
+      expect(calls.filter(([cmd]) => cmd === "set_codex_guard").map(([, args]) => args)).toEqual([{ on }]);
+    }
+  });
+
+  it("turned off, tells Rust and saves the choice", async () => {
+    backend();
+    await setCodexGuardSetting(false);
+    expect(subagentSettingsStore.getState().codexGuard).toBe(false);
+    expect(calls.filter(([cmd]) => cmd === "set_codex_guard").map(([, args]) => args)).toEqual([{ on: false }]);
+    expect(savedSettings()).toEqual([{ key: "agents.codexGuard", value: false }]);
   });
 });
 

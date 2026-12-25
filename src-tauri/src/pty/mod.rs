@@ -256,6 +256,15 @@ impl PtyManager {
             .collect()
     }
 
+    /// The shells' processes of those of `nodes` that run.
+    pub fn roots_of(&self, nodes: &[String]) -> Vec<(String, u32)> {
+        let sessions = lock(&self.sessions);
+        nodes
+            .iter()
+            .filter_map(|id| Some((id.clone(), sessions.get(id)?.pid?)))
+            .collect()
+    }
+
     /// The interrupt key of a running terminal: an agent started in its shell, or its end. Its priority follows: a
     /// Shell is an agent's terminal as long as one runs in it.
     pub fn set_interrupt(&self, node_id: &str, key: Option<&'static [u8]>) {

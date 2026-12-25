@@ -62,10 +62,12 @@ use serde_json::{Value, json};
 use super::full_auto::{self, Judged, tree};
 use super::hooks_server::{ASKED_TOOLS, valid_node_id};
 
+pub mod codex;
 mod forms;
 mod git;
 mod links;
 mod moves;
+mod open;
 pub mod own;
 pub(super) mod shell;
 mod spellings;
@@ -85,6 +87,8 @@ mod git_tests;
 #[cfg(test)]
 mod links_tests;
 #[cfg(test)]
+mod never_looser_tests;
+#[cfg(test)]
 mod review_probe_tests;
 #[cfg(test)]
 mod spellings_tests;
@@ -96,8 +100,8 @@ mod tests;
 mod worktrees_tests;
 
 use forms::{
-    cmd_c_script, find_plan, list, powershell_script, remove_item_targets, rm_targets,
-    shell_c_script, xargs_plan,
+    cmd_c_script, find_plan, list, powershell_scripts, remove_item_targets, rm_targets,
+    shell_c_script, unglued, xargs_plan,
 };
 use git::{Loss, git_call, mutates, push_loss};
 use shell::{
@@ -577,6 +581,12 @@ fn judge_command(
         .flatten()
         .filter_map(|folder| folder.to_str())
         .collect();
+    #[cfg(test)]
+    let temps = if is_outside_temp(scope.or(cwd)) {
+        Vec::new()
+    } else {
+        temps
+    };
     let mut guard = Guard::new(scope.or(cwd), cwd, home.as_deref(), &temps, windows);
     guard.unattended = full_auto || mode == Some("dontAsk");
     guard.full_auto = full_auto;
@@ -607,6 +617,26 @@ fn judge_command(
     moved.sort();
     moved.dedup();
     (kept, passed, Pushed { pushed, moved })
+}
+
+/// The folders of tests, which are in the temp folder, that are judged as if they were not (`judged_outside_temp`).
+#[cfg(test)]
+static OUTSIDE_TEMP: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// The sessions started below `folder` have no temp folder where all goes on: a test's own folder is judged as a project's.
+#[cfg(test)]
+pub(super) fn judged_outside_temp(folder: &str) {
+    OUTSIDE_TEMP.lock().unwrap().push(folder.to_string());
+}
+
+#[cfg(test)]
+fn is_outside_temp(scope: Option<&str>) -> bool {
+    let listed = OUTSIDE_TEMP.lock().unwrap();
+    scope.is_some_and(|scope| {
+        listed
+            .iter()
+            .any(|folder| scope.starts_with(folder.as_str()))
+    })
 }
 
 /// The variables of Windows that name a folder, as this process has them.
@@ -939,9 +969,7 @@ fn reads_commands(shell: Shell, words: &[String]) -> Option<String> {
             }
             reads
         }
-        "cmd" => !args
-            .iter()
-            .any(|arg| matches!(arg.as_str(), "/c" | "//c" | "/k" | "//k" | "/r" | "//r")),
+        "cmd" => cmd_c_script(&args).is_none(),
         "iex" | "invoke-expression" => shell == Shell::PowerShell && args.is_empty(),
         _ => false,
     };
@@ -1923,7 +1951,11 @@ impl Guard {
             if run.over {
                 return;
             }
-            if (statement.piped || statement.text_in)
+            // A Codex terminal's command read as cmd's (`codex`, the one text cmd is given whole): single quotes hide
+            // nothing from cmd, and a pattern such as `'foo|bash'` is no pipe. Its other readings see the true ones.
+            let guessed = shell == Shell::Cmd && depth == 0;
+            if !guessed
+                && (statement.piped || statement.text_in)
                 && let Some(name) = reads_commands(shell, &statement.words)
             {
                 run.found.add(self.fed_verdict(&name));
@@ -2041,6 +2073,10 @@ impl Guard {
             self.command(shell, &named, fed, cx, depth + 1, reach, run);
             return;
         }
+        if let Some(apart) = unglued(shell, &words[at], args) {
+            self.command(shell, &apart, fed, cx, depth, reach, run);
+            return;
+        }
         if let Some((program, given)) = started_agent(&name, args)
             && given > self.freedom
         {
@@ -2099,7 +2135,10 @@ impl Guard {
                 if shell != Shell::Bash =>
             {
                 let (mut recursive, mut targets) = remove_item_targets(&name, args);
+                // cmd's own take nothing from a pipe: in a Codex terminal's command read as cmd's (`scan`), that is
+                // PowerShell's `Get-ChildItem x | Remove-Item`, which its own reading judges.
                 if targets.is_empty()
+                    && (shell, depth) != (Shell::Cmd, 0)
                     && let Some(source) = fed
                 {
                     // `Get-ChildItem x | Remove-Item`: what it removes is what the first found.
@@ -2178,7 +2217,7 @@ impl Guard {
             }
             (_, "powershell" | "pwsh") if depth < 3 => {
                 // `-File` and the rest: a script on disk, which this does not read.
-                if let Some(script) = powershell_script(args) {
+                for script in powershell_scripts(args) {
                     self.nested(Shell::PowerShell, &script, cx, depth, run);
                 }
             }

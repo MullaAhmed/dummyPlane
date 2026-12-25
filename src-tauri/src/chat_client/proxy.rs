@@ -473,21 +473,24 @@ fn percent_decode(text: &str) -> Option<String> {
 }
 
 /// The file a path names in the bundle: none outside it. A path with no file and no extension is the app's own
-/// route, answered with `index.html`.
+/// route, answered with `index.html`. A part with a colon (a brought-back chat's thread, `import:...`; on Windows a
+/// drive, or a file's hidden stream) is never looked for on disk: it can only be a route.
 pub fn file_for(bundle: &Path, path: &str) -> Option<PathBuf> {
     let decoded = percent_decode(path)?;
     let parts: Vec<&str> = decoded.split('/').filter(|p| !p.is_empty()).collect();
     if parts
         .iter()
-        .any(|p| *p == ".." || *p == "." || p.contains('\\') || p.contains(':'))
+        .any(|p| *p == ".." || *p == "." || p.contains('\\'))
     {
         return None;
     }
-    let file = parts
-        .iter()
-        .fold(bundle.to_path_buf(), |acc, p| acc.join(p));
-    if file.is_file() {
-        return Some(file);
+    if !parts.iter().any(|p| p.contains(':')) {
+        let file = parts
+            .iter()
+            .fold(bundle.to_path_buf(), |acc, p| acc.join(p));
+        if file.is_file() {
+            return Some(file);
+        }
     }
     let last = parts.last().copied().unwrap_or("");
     (!last.contains('.')).then(|| bundle.join("index.html"))

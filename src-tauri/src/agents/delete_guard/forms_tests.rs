@@ -1213,3 +1213,169 @@ fn what_is_below_the_temp_folder_or_the_worktree_goes_on_with_a_variable_in_its_
     // The drive a path starts with is not `D:$x`.
     assert!(!asks(Shell::Bash, "rm -rf D:$x").is_empty());
 }
+
+/// PowerShell runs a bare word as its command, and takes its switches after `/` or a long dash as after `-`; `cmd`
+/// takes its own joined. Each deleted a real folder in a review (2026-12-25), or is its like.
+#[test]
+fn a_shell_s_script_is_read_however_its_switch_is_written() {
+    for command in [
+        "powershell -NoProfile \"Remove-Item -Recurse -Force 'D:/other/x'\"",
+        "powershell Remove-Item -Recurse D:/other/x",
+        "powershell \"rm -r D:/other/x\"",
+        "powershell -nop -ep bypass \"rm -r D:/other/x\"",
+        "powershell.exe -NoLogo -NonInteractive \"Remove-Item 'D:/other/x' -Recurse\"",
+        "powershell -ExecutionPolicy Bypass -WindowStyle Hidden \"rm -r D:/other/x\"",
+        "powershell -Version 5.1 \"rm -r D:/other/x\"",
+        "pwsh \"rm -r D:/other/x\"",
+        "powershell /c \"rm -r D:/other/x\"",
+        "powershell /Command \"rm -r D:/other/x\"",
+        "powershell /NoProfile /comm \"rm -r D:/other/x\"",
+        "powershell -co \"rm -r D:/other/x\"",
+        "powershell -NoProfile \u{2013}Command \"rm -r D:/other/x\"",
+        "pwsh -cwa \"rm -r D:/other/x\"",
+        "cmd /s/c \"rd /s /q D:\\other\\x\"",
+        "cmd /d/s/c \"rd /s /q D:\\other\\x\"",
+        "cmd /crd /s /q D:/other/x",
+    ] {
+        asks(Shell::PowerShell, command);
+    }
+    // `rm -r D:/other/x` in UTF-16, Base64.
+    let encoded = "cgBtACAALQByACAARAA6AC8AbwB0AGgAZQByAC8AeAA=";
+    for flag in ["-e", "-ec", "-enc", "/enc", "/EncodedCommand"] {
+        asks(Shell::PowerShell, &format!("powershell {flag} {encoded}"));
+    }
+    for command in [
+        "powershell",
+        "powershell Get-Date",
+        "powershell /c Get-Date",
+        "powershell -NoProfile \"Remove-Item -Recurse build\"",
+        "powershell -ep bypass .\\build.ps1 -Recurse D:/other/x",
+        "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Command x",
+        "powershell -File build.ps1 -c \"rm -r D:/other/x\"",
+        "powershell -Version 5.1 -NoProfile -Command ls",
+        "pwsh ./x.ps1",
+        "pwsh -v",
+        "cmd /s/c \"dir\"",
+        "cmd /s/c \"rd /s /q build\"",
+        "cmd /?",
+        "echo hi | cmd /s/c more",
+    ] {
+        passes(Shell::PowerShell, command);
+    }
+}
+
+/// What only the running shell can read before a `-Command` hides nothing behind it (a review, 2026-12-25: two of these
+/// deleted a real folder).
+#[test]
+fn a_command_behind_words_the_reader_does_not_know_is_read() {
+    let delete = "Remove-Item -Recurse -Force D:/other/x";
+    for before in [
+        "$flags",
+        "@flags",
+        "\"$flags\"",
+        "${flags}",
+        "$(echo -NoProfile)",
+        "$env:PSFLAGS",
+        "--% -NoProfile",
+        "''",
+        "-Foo",
+        "-Foo bar",
+        "-ExecutionPolicy:Bypass",
+        "-ExecutionPolicy=Bypass",
+        "-NoProfile @x",
+        "-ep",
+        "-RemoveWorkingDirectoryTrailingCharacter",
+    ] {
+        for flag in [
+            "-Command",
+            "-c",
+            "-comm",
+            "/c",
+            "/Command",
+            "\u{2013}Command",
+            "-cwa",
+        ] {
+            asks(
+                Shell::PowerShell,
+                &format!("powershell {before} {flag} \"{delete}\""),
+            );
+        }
+        // `rm -r D:/other/x` in UTF-16, Base64.
+        for flag in ["-EncodedCommand", "-enc", "-e", "-ec", "/enc"] {
+            let encoded = "cgBtACAALQByACAARAA6AC8AbwB0AGgAZQByAC8AeAA=";
+            asks(
+                Shell::PowerShell,
+                &format!("powershell {before} {flag} {encoded}"),
+            );
+        }
+        passes(
+            Shell::PowerShell,
+            &format!("powershell {before} -Command \"Remove-Item -Recurse build\""),
+        );
+        passes(
+            Shell::PowerShell,
+            &format!("powershell {before} -File build.ps1 -c \"{delete}\""),
+        );
+    }
+    asks(
+        Shell::Bash,
+        &format!("powershell.exe \"${{ARGS[@]}}\" -Command \"{delete}\""),
+    );
+    asks(
+        Shell::PowerShell,
+        &format!("cmd /c powershell %FLAGS% -Command \"{delete}\""),
+    );
+    passes(Shell::PowerShell, "powershell node -e \"console.log(1)\"");
+    passes(Shell::PowerShell, "powershell cmd /c dir");
+    // `${name}` is one word, whatever it holds.
+    asks(Shell::PowerShell, "Remove-Item -Recurse ${x}");
+    asks(
+        Shell::PowerShell,
+        "${d} = 'D:/other/x'; Remove-Item -Recurse ${d}",
+    );
+    passes(Shell::PowerShell, "$d = 'build'; Remove-Item -Recurse ${d}");
+}
+
+/// cmd takes its switches written against the command or the path, and `cd..` as `cd ..`: each of these deleted a real
+/// folder when it was tried on Windows 11 (2026-12-25).
+#[test]
+fn cmd_s_words_are_read_where_no_space_parts_them() {
+    for script in [
+        "rd/s/q D:\\other\\x",
+        "rmdir/s/q \"D:\\other\\x\"",
+        "del/s/q D:\\other\\x",
+        "erase/q/s D:\\other\\x",
+        "@rd/s/q D:\\other\\x",
+        "RD/S/Q D:\\other\\x",
+        "rd D:\\other\\x/s/q",
+        "rd \"D:\\other\\x\"/s/q",
+        "if exist D:\\other\\x rd/s/q D:\\other\\x",
+        "cd..&rd /s /q out",
+        "cd..\\out&rd /s /q x",
+        "cd/d D:\\other&rd /s /q x",
+        "chdir..&rd/s/q out",
+        "pushd..&rd /s /q out",
+    ] {
+        asks(Shell::PowerShell, &format!("cmd /c '{script}'"));
+    }
+    asks(Shell::PowerShell, "cmd /c rd/s/q D:/other/x");
+    asks(Shell::PowerShell, "cd..; Remove-Item -Recurse out");
+    for script in [
+        "rd/s/q build",
+        "rmdir/s/q \"build\"",
+        "rd build/s/q",
+        "del/q build\\*.obj",
+        "del/s/q build\\*.obj",
+        "cd..&npm run build",
+        "cd/d src&dir",
+        "cd src&cd..&rd /s /q build",
+        "rd D:\\other\\empty",
+    ] {
+        passes(Shell::PowerShell, &format!("cmd /c '{script}'"));
+    }
+    passes(
+        Shell::PowerShell,
+        "cd src; cd..; Remove-Item -Recurse build",
+    );
+    passes(Shell::PowerShell, "cd..; npm run build");
+}

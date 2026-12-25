@@ -1,3 +1,4 @@
+import { isWindows } from "@/lib/platform";
 import { logInfo } from "@/app/log";
 import { engineChatKit, engineGet, engineStart, engineSweepKits, engineTurnKit, engineWriteKit, type EngineInfo, type KitChoices, type KitFiles, type KitShape } from "@/ipc/engine";
 import { typeBlockFor } from "@/mission/fleetGrants";
@@ -328,10 +329,6 @@ export function folderKey(path: string, windows = isWindows()): string {
 }
 
 export const sameFolder = (a: string, b: string, windows = isWindows()) => folderKey(a, windows) === folderKey(b, windows);
-
-function isWindows(): boolean {
-  return typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent);
-}
 
 type Rec = Record<string, unknown>;
 const rec = (value: unknown): Rec | undefined => (typeof value === "object" && value !== null ? (value as Rec) : undefined);

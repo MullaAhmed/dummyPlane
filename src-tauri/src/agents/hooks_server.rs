@@ -456,6 +456,8 @@ fn answer_hook(mut request: Request, token: &str, sink: &dyn HookSink, sessions:
             (status_line_of(&mut request, token, sink), None)
         } else if request.url().split('?').next() == Some(CHAT_GUARD_PATH) {
             chat_guard_of(&mut request, token, sink, sessions)
+        } else if request.url().starts_with(super::codex_guard::ROUTE) {
+            codex_guard_of(&mut request)
         } else {
             status_of(&mut request, token, sink)
         }
@@ -1004,6 +1006,50 @@ fn of_no_chat(json: &Value) -> Value {
 
 /// What a chat is told where its question could not be kept the person's.
 const ADDON_MISSING: &str = "In dummyPlane, this call was refused: it needs the person's yes, and dummyPlane's add-on did not load in this chat, so it cannot be sure the question reaches them. Do not retry it; say so, and the person can start the chat again.";
+
+/// `/hook/codex-guard/<node>/<token>`: a call of a Codex terminal, judged by the guard
+/// (`delete_guard::codex::pre_tool_use_codex`). Only that node's own token for this route opens it, never the run's,
+/// and it changes nothing but its answer: whoever reads the token can at most ask for a verdict.
+fn codex_guard_of(request: &mut Request) -> (u16, Option<Value>) {
+    let path = request
+        .url()
+        .split('?')
+        .next()
+        .unwrap_or_default()
+        .to_string();
+    let rest = path
+        .strip_prefix(super::codex_guard::ROUTE)
+        .unwrap_or_default();
+    let Some((node, given)) = rest.split_once('/') else {
+        return (403, None);
+    };
+    if !valid_node_id(node) || !super::codex_guard::token_matches(node, given) {
+        return (403, None);
+    }
+    if *request.method() != Method::Post {
+        return (405, None);
+    }
+    let hint = request.body_length().unwrap_or(0);
+    let HookBody { json, cut } = match parse_hook_body(request.as_reader(), hint, HOOK_MAX_BODY) {
+        Ok(body) => body,
+        Err(status) => return (status, None),
+    };
+    if !cut && json["hook_event_name"].as_str() != Some("PreToolUse") {
+        return (204, None);
+    }
+    let folder =
+        super::codex_guard::folder_of(node).or_else(|| json["cwd"].as_str().map(str::to_string));
+    match delete_guard::codex::pre_tool_use_codex(
+        &json,
+        node,
+        folder.as_deref(),
+        cut,
+        cfg!(windows),
+    ) {
+        Some(decision) => (200, Some(decision)),
+        None => (204, None),
+    }
+}
 
 /// The delete guard, and the judges of the engine's own tools and of its browser, for the engine's chats, which all start with one settings
 /// file: the chat is named by a header, its folder is the one it was bound with. One nobody bound is judged by the
@@ -2499,6 +2545,153 @@ mod tests {
 
     /// Codex's own hook events (a config layer's `hooks`) come to the route `notify` uses: its thread is the `session_id`
     /// they carry, a permission prompt is a question with what it asks, and `notify`'s payload still reads as before.
+    /// A worktree an agent made with `make_worktree` is its own on the route too: the guard is given the terminal's node.
+    /// The folders are real, as git lays them out; the commands are judged, never run.
+    #[test]
+    fn a_codex_terminal_may_clear_a_build_in_a_worktree_it_made_and_in_no_other() {
+        let (tx, _rx) = mpsc::channel();
+        let server = start(Arc::new(TestSink::new(tx))).unwrap();
+        let parent = crate::mission::real_temp_dir();
+        let base = parent.path().to_string_lossy().replace('\\', "/");
+        // What is in the temp folder goes on for every agent: these folders are judged as if they were elsewhere.
+        delete_guard::judged_outside_temp(&base);
+        let project = format!("{base}/proj");
+        for (name, maker) in [("mine", "cg-w1"), ("theirs", "cg-w2")] {
+            let (root, record) = (
+                format!("{base}/proj.worktrees/{name}"),
+                format!("{project}/.git/worktrees/{name}"),
+            );
+            std::fs::create_dir_all(format!("{root}/node_modules")).unwrap();
+            std::fs::create_dir_all(&record).unwrap();
+            std::fs::write(format!("{root}/.git"), format!("gitdir: {record}\n")).unwrap();
+            std::fs::write(format!("{record}/{}", crate::mission::MADE_BY), maker).unwrap();
+        }
+        let status = |node: &str, token: &str, command: &str| {
+            let body = json!({
+                "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": project,
+                "tool_input": { "command": command }, "permission_mode": "default",
+            });
+            let path = format!("{}{node}/{token}", super::super::codex_guard::ROUTE);
+            exchange(server.port, "POST", &path, &[], body.to_string().as_bytes()).0
+        };
+        let tokens = ["cg-w1", "cg-w2"].map(|node| {
+            super::super::codex_guard::launched(node, Path::new(&project));
+            (node, super::super::codex_guard::token_for(node))
+        });
+        for (own, other, (node, token)) in [
+            ("mine", "theirs", &tokens[0]),
+            ("theirs", "mine", &tokens[1]),
+        ] {
+            let build = |name: &str| format!("{base}/proj.worktrees/{name}/node_modules");
+            for delete in ["rm -rf", "Remove-Item -Recurse -Force", "cmd /c rd /s /q"] {
+                assert_eq!(
+                    status(node, token, &format!("{delete} {}", build(own))),
+                    204
+                );
+                assert_eq!(
+                    status(node, token, &format!("{delete} {}", build(other))),
+                    200
+                );
+                // Never the worktree itself.
+                let root = format!("{base}/proj.worktrees/{own}");
+                assert_eq!(status(node, token, &format!("{delete} {root}")), 200);
+            }
+            super::super::codex_guard::ended(node);
+        }
+    }
+
+    #[test]
+    fn a_codex_terminal_s_call_is_judged_on_its_own_route_by_its_own_token() {
+        let (tx, _rx) = mpsc::channel();
+        let server = start(Arc::new(TestSink::new(tx))).unwrap();
+        let token = super::super::codex_guard::token_for("cg-n1");
+        super::super::codex_guard::launched("cg-n1", Path::new("D:/work/example-project"));
+        let path = format!("{}cg-n1/{token}", super::super::codex_guard::ROUTE);
+        let call = |command: &str| {
+            json!({
+                "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": { "command": command },
+                "cwd": "D:/work/example-project", "permission_mode": "default", "session_id": "019a0000-0000-7000-8000-000000000000",
+            })
+            .to_string()
+        };
+        // A delete outside the folder it started in: refused, saying whose refusal it is.
+        let (status, said) = exchange(
+            server.port,
+            "POST",
+            &path,
+            &[],
+            call("rm -rf D:/work/example-project-old").as_bytes(),
+        );
+        assert_eq!(status, 200);
+        let said: Value = serde_json::from_str(&said).unwrap();
+        assert_eq!(said["hookSpecificOutput"]["permissionDecision"], "deny");
+        assert!(
+            said["hookSpecificOutput"]["permissionDecisionReason"]
+                .as_str()
+                .unwrap()
+                .starts_with("dummyPlane refused this command, not Codex.")
+        );
+        // Ordinary work goes on.
+        assert_eq!(
+            exchange(
+                server.port,
+                "POST",
+                &path,
+                &[],
+                call("git status").as_bytes()
+            )
+            .0,
+            204
+        );
+        // Another node's token, the run's token, no token: refused before anything is read.
+        let other = super::super::codex_guard::token_for("cg-n2");
+        for wrong in [
+            format!("{}cg-n1/{other}", super::super::codex_guard::ROUTE),
+            format!("{}cg-n1/{}", super::super::codex_guard::ROUTE, server.token),
+            format!("{}cg-n1/", super::super::codex_guard::ROUTE),
+            format!("{}cg-n1", super::super::codex_guard::ROUTE),
+        ] {
+            assert_eq!(
+                exchange(
+                    server.port,
+                    "POST",
+                    &wrong,
+                    &[],
+                    call("git status").as_bytes()
+                )
+                .0,
+                403,
+                "{wrong}"
+            );
+        }
+        // Its token opens no other route of the node.
+        assert_eq!(
+            exchange(
+                server.port,
+                "POST",
+                &format!("/hook/codex/cg-n1?t={token}"),
+                &[],
+                b"{}"
+            )
+            .0,
+            403
+        );
+        // Ended: its token goes with it.
+        super::super::codex_guard::ended("cg-n1");
+        super::super::codex_guard::ended("cg-n2");
+        assert_eq!(
+            exchange(
+                server.port,
+                "POST",
+                &path,
+                &[],
+                call("git status").as_bytes()
+            )
+            .0,
+            403
+        );
+    }
+
     #[test]
     fn codex_hook_events_and_its_notify_come_to_one_route() {
         let (tx, rx) = mpsc::channel();

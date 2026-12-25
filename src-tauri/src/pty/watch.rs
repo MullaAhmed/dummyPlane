@@ -103,6 +103,54 @@ pub fn find_agent(procs: &[Proc], root: u32) -> Option<(Agent, u32)> {
     None
 }
 
+/// How far below a terminal's shell a Codex is looked for: a package manager's starter may stand between.
+const CODEX_DEPTH: usize = 6;
+
+/// Whether a Codex that runs commands, and whose command line is not one `checked` knows, runs below `root`, a
+/// terminal's shell. What a Codex starts itself is its own.
+pub fn codex_by_hand(
+    procs: &[Proc],
+    root: u32,
+    probe: &dyn Probe,
+    checked: &dyn Fn(&str) -> bool,
+) -> bool {
+    let mut level = vec![root];
+    let mut visited = HashSet::from([root]);
+    for _ in 0..CODEX_DEPTH {
+        let mut below = Vec::new();
+        for proc in procs.iter().filter(|proc| level.contains(&proc.parent)) {
+            if !visited.insert(proc.pid) {
+                continue;
+            }
+            if agent_named(&proc.name) != Some(Agent::Codex) {
+                below.push(proc.pid);
+                continue;
+            }
+            // One that ended since the list was made has no command line.
+            if let Some(line) = probe.command_line(proc.pid)
+                && !checked(&line)
+                && (!one_shot(Agent::Codex, &line) || codex_works(&line))
+            {
+                return true;
+            }
+        }
+        if below.is_empty() {
+            return false;
+        }
+        level = below;
+    }
+    false
+}
+
+/// `codex exec` and `codex review` run once, but they run commands.
+fn codex_works(command_line: &str) -> bool {
+    words(command_line)
+        .iter()
+        .skip(1)
+        .find(|word| !word.starts_with('-'))
+        .is_some_and(|word| matches!(word.as_str(), "exec" | "e" | "review"))
+}
+
 /// What a Claude Code session writes about itself in `<config>/sessions/<pid>.json` as it starts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClaudeRecord {
@@ -1164,6 +1212,54 @@ mod tests {
         // A record that is gone says nothing new: what was reported stands.
         let gone = Fake::default().line(200, "claude");
         assert_eq!(watch.scan(&roots(), &procs, &gone), vec![]);
+    }
+
+    #[test]
+    fn a_codex_typed_again_in_its_own_terminal_is_told_from_the_one_dummyplane_typed() {
+        let ours = |line: &str| line.contains("/hook/codex-guard/n1/abc");
+        let hooked =
+            "codex.exe -c hooks={command='curl http://127.0.0.1:1/hook/codex-guard/n1/abc'}";
+        let by_hand = |procs: &[Proc], probe: &Fake| codex_by_hand(procs, 100, probe, &ours);
+        // The one dummyPlane typed, and the Codex its starter runs, whatever they start in their turn.
+        let procs = tree(&[(200, "codex")]);
+        let mut started = procs.clone();
+        started.push(proc(201, 200, "codex"));
+        let probe = Fake::default()
+            .line(200, hooked)
+            .line(201, "codex.exe app-server");
+        assert!(!by_hand(&procs, &probe));
+        assert!(!by_hand(&started, &probe));
+        // Typed again without it, resumed, or run once: nothing checks it.
+        for line in [
+            "codex.exe",
+            "codex.exe resume --last",
+            "codex.exe exec fix",
+            "codex.exe -m gpt-6.2-sol",
+        ] {
+            assert!(by_hand(&procs, &Fake::default().line(200, line)), "{line}");
+        }
+        // What runs no command.
+        for line in [
+            "codex.exe --version",
+            "codex.exe login",
+            "codex.exe mcp list",
+        ] {
+            assert!(!by_hand(&procs, &Fake::default().line(200, line)), "{line}");
+        }
+        // Behind an npm starter, which is Node.
+        let mut npm = tree(&[(200, "node")]);
+        npm.push(proc(201, 200, "codex"));
+        assert!(by_hand(&npm, &Fake::default().line(201, "codex.exe")));
+        assert!(!by_hand(&npm, &Fake::default().line(201, hooked)));
+        // Another terminal's, one already gone, and none.
+        assert!(!codex_by_hand(
+            &procs,
+            999,
+            &Fake::default().line(200, "codex.exe"),
+            &ours
+        ));
+        assert!(!by_hand(&procs, &Fake::default()));
+        assert!(!by_hand(&tree(&[(200, "git")]), &Fake::default()));
     }
 
     #[test]

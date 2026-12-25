@@ -60,6 +60,8 @@ pub(super) struct Statement {
     pub piped: bool,
     /// A heredoc or a here-string is its input.
     pub text_in: bool,
+    /// A file is its input (`< x.sql`), not the terminal by its name.
+    pub file_in: bool,
     /// The files its redirections name.
     pub files: Vec<String>,
 }
@@ -77,6 +79,7 @@ impl Statement {
             words: vec![word.to_string()],
             piped: false,
             text_in: false,
+            file_in: false,
             files: Vec::new(),
         }
     }
@@ -118,6 +121,9 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
     // The statement being read was fed by a pipe.
     let mut piped = false;
     let mut text_in = false;
+    let mut file_in = false;
+    // The redirection being read hands the command a file.
+    let mut reads = false;
     let mut files: Vec<String> = Vec::new();
     let mut no_end = NoEnd::default();
     let mut chars = command.chars().peekable();
@@ -133,6 +139,10 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
             if in_word {
                 let done = std::mem::take(&mut word);
                 if std::mem::take(&mut skip) {
+                    let typed = ["/dev/tty", "/dev/stdin", "con", "conin$"]
+                        .iter()
+                        .any(|name| done.eq_ignore_ascii_case(name));
+                    file_in |= std::mem::take(&mut reads) && !typed;
                     files.push(done);
                 } else {
                     words.push(done);
@@ -146,6 +156,7 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
             end_word!();
             // A redirection's file does not stand past the statement: `read x < <(rm …)`.
             skip = false;
+            reads = false;
             for script in inner.drain(..) {
                 // Bash runs a substitution in a shell of its own: its `cd` ends with it.
                 if shell == Shell::Bash {
@@ -161,6 +172,7 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
                     words: std::mem::take(&mut words),
                     piped,
                     text_in: std::mem::take(&mut text_in),
+                    file_in: std::mem::take(&mut file_in),
                     files: std::mem::take(&mut files),
                 });
                 piped = $pipe;
@@ -269,6 +281,20 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
                 word.push(')');
                 inner.push(script);
             }
+            // PowerShell's `${name}` is a variable, no block of its own; one that never ends is read as before.
+            '$' if shell == Shell::PowerShell
+                && chars.peek() == Some(&'{')
+                && chars.clone().take_while(|c| *c != '\n').any(|c| c == '}') =>
+            {
+                in_word = true;
+                word.push('$');
+                for q in chars.by_ref() {
+                    word.push(q);
+                    if q == '}' {
+                        break;
+                    }
+                }
+            }
             // PowerShell's parentheses group an argument (`-Path (Join-Path $a b)`); they do not end a statement.
             '(' if groups && shell == Shell::PowerShell => {
                 in_word = true;
@@ -311,6 +337,10 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
                 }
                 // `<<` and `<<<` hand the command its input.
                 text_in |= c == '<' && shell == Shell::Bash && chars.peek() == Some(&'<');
+                // PowerShell knows no `<` at all, a heredoc's neither.
+                reads = c == '<'
+                    && (shell == Shell::PowerShell
+                        || !matches!(chars.peek(), Some('<' | '>' | '&' | '(')));
                 while matches!(chars.peek(), Some('>' | '<')) {
                     chars.next();
                 }

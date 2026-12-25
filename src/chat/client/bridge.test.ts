@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
-import { agentsMessage, connectClient, nodeOnPage, pageThreadStore } from "./bridge";
+import { markHanded, markSentFiles } from "@/engine/together/handed";
+import { agentsMessage, connectClient, handedMessage, nodeOnPage, pageThreadStore, wordsMessage } from "./bridge";
 import { keptSidebarHidden } from "./layout";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" } }));
@@ -53,6 +54,40 @@ describe("what the client lists", () => {
     expect(agentsMessage().listed.sort()).toEqual(["boss", "quill"]);
     nodesStore.getState().close("b");
     expect(agentsMessage().listed).toEqual(["boss"]);
+  });
+});
+
+describe("what the page asks about a message of a saved session", () => {
+  const ID = "05bb332d-89c6-4352-9caf-9b650fd89e8d-cac15924-82cc-45cf-8102-25703cb51b96";
+  const line = (name: string, folder = "C:\\Users\\me\\engine\\home\\userdata\\attachments\\") => `[Attached image "${name}" is saved at: ${folder}${ID}.png]`;
+  const ask = (text: string, saved: unknown = true) => handedMessage([{ id: "m", text, saved }]);
+
+  it("is answered with its files by id, and never a path, when this app sent them", () => {
+    markSentFiles("Look here", ["a.png"]);
+    const answer = ask(`Look here\n\n${line("a.png")}`);
+    expect(answer.files).toEqual({ m: { text: "Look here", files: [{ type: "image", id: ID, name: "a.png" }] } });
+    expect(JSON.stringify(answer)).not.toContain("userdata");
+  });
+
+  it("is answered with their names and lines when nothing says who wrote them", () => {
+    expect(ask(`Typed\n\n${line("mine.png")}`).files).toEqual({ m: { text: "Typed", named: [{ name: "mine.png", line: line("mine.png") }] } });
+  });
+
+  it("holds no file for another folder, nor for a message of a live chat", () => {
+    markSentFiles("Look here", ["a.png"]);
+    expect(ask(`Look here\n\n${line("a.png", "C:\\Users\\me\\Pictures\\")}`).files).toEqual({});
+    for (const saved of [false, undefined, "true"]) expect(ask(`Look here\n\n${line("a.png")}`, saved === undefined ? null : saved).files).toEqual({});
+  });
+
+  it("still knows dummyPlane's own line that went with a file", () => {
+    const words = "[dummyPlane] Message from Boss (a linked agent): look";
+    markHanded(words);
+    markSentFiles(words, ["a.png"]);
+    expect(ask(`${words}\n\n${line("a.png")}`).marks).toEqual({ m: "line" });
+  });
+
+  it("has the words its names are read out with", () => {
+    expect(wordsMessage().sender).toMatchObject({ files: "Attached files", line: "{name}: show its line" });
   });
 });
 

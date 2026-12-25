@@ -2,6 +2,8 @@
 //! `Remove-Item` and cmd's `rd`, `find`'s starting folders, what `xargs` runs, and the script
 //! a `cmd /c` or a `powershell -EncodedCommand` carries.
 
+use super::Shell;
+
 /// `rm`'s arguments: whether it recurses, and what it removes.
 pub(super) fn rm_targets(args: &[String]) -> (bool, Vec<String>) {
     let mut recursive = false;
@@ -87,6 +89,44 @@ fn cmd_switches(word: &str) -> Option<bool> {
     Some(recursive)
 }
 
+/// A command of cmd's own with what is written against it taken off, as cmd reads it: `rd/s/q x`, `del/s/q x`,
+/// `rd x/s/q`, `cd/d x`, `cd..`, `cd\\`. PowerShell has the last two, as functions of its own. `None` where nothing is.
+pub(super) fn unglued(shell: Shell, word: &str, args: &[String]) -> Option<Vec<String>> {
+    #[cfg(test)]
+    if frozen::ON.get() {
+        return None;
+    }
+    let lower = word.trim_start_matches('@').to_ascii_lowercase();
+    if shell == Shell::PowerShell {
+        let to = matches!(lower.as_str(), "cd.." | "cd\\").then(|| lower[2..].to_string())?;
+        return Some(vec!["cd".to_string(), to]);
+    }
+    if shell != Shell::Cmd {
+        return None;
+    }
+    let end = lower.find(['/', '.', '\\']).unwrap_or(lower.len());
+    let (name, against) = lower.split_at(end);
+    let deletes = matches!(name, "rd" | "rmdir" | "del" | "erase");
+    let moves = matches!(name, "cd" | "chdir" | "pushd");
+    if !(moves || deletes && !against.starts_with(['.', '\\'])) {
+        return None;
+    }
+    let mut words = vec![name.to_string()];
+    if !against.is_empty() {
+        words.push(word[word.len() - against.len()..].to_string());
+    }
+    for arg in args {
+        // Outside quotes a `/` starts a switch wherever it stands: `x/s/q` is `x /s/q`.
+        match arg.find('/').filter(|at| *at > 0 && deletes) {
+            Some(at) if cmd_switches(&arg[at..].to_ascii_lowercase()).is_some() => {
+                words.extend([arg[..at].to_string(), arg[at..].to_string()]);
+            }
+            _ => words.push(arg.clone()),
+        }
+    }
+    (words.len() > args.len() + 1).then_some(words)
+}
+
 /// PowerShell's `a, b` is a list of paths.
 pub(super) fn list(arg: &str) -> impl Iterator<Item = String> + '_ {
     arg.split(',')
@@ -102,40 +142,242 @@ pub(super) fn shell_c_script(args: &[String]) -> Option<String> {
     args.get(at + 1).cloned()
 }
 
-/// The script of `cmd /c …` (also `/k`, and `//c` as Git Bash needs it written).
-pub(super) fn cmd_c_script(args: &[String]) -> Option<String> {
-    let at = args.iter().position(|a| {
-        matches!(
-            a.to_ascii_lowercase().as_str(),
-            "/c" | "//c" | "/k" | "//k" | "/r" | "//r"
-        )
-    })?;
-    let script = args[at + 1..].join(" ");
-    let script = script.trim();
-    Some(
-        script
-            .strip_prefix('"')
-            .and_then(|s| s.strip_suffix('"'))
-            .unwrap_or(script)
-            .to_string(),
-    )
+/// What a `cmd` was given to run.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct CmdCall {
+    /// What stands after `/c`, `/r` or `/k`.
+    pub script: Option<String>,
+    /// `/k`: it stays open after its script.
+    pub stays: bool,
+    /// `/?`: it prints its help and ends.
+    pub tells: bool,
 }
 
-/// The script of `powershell -Command …`, or of its `-EncodedCommand`.
-pub(super) fn powershell_script(args: &[String]) -> Option<String> {
+/// `cmd`'s own switches, up to `/c`, `/r` or `/k`, after which all is its script. They may stand joined (`/s/c`,
+/// `/d/s/c`), and the script against its switch (`/crd /s x`); `//c` is how Git Bash needs it written.
+pub(super) fn cmd_call(args: &[String]) -> CmdCall {
+    let mut call = CmdCall::default();
     for (at, arg) in args.iter().enumerate() {
-        let flag = arg.to_ascii_lowercase();
-        let named = |full: &str, least: usize| {
-            flag.len() >= least && flag.starts_with('-') && full.starts_with(&flag)
-        };
-        if named("-command", 2) {
-            return Some(args[at + 1..].join(" "));
-        }
-        if named("-encodedcommand", 2) || flag == "-e" || flag == "-ec" {
-            return args.get(at + 1).and_then(|text| decode_powershell(text));
+        let mut rest = arg.as_str();
+        while let Some(after) = rest.strip_prefix('/') {
+            match after.chars().next().map(|c| c.to_ascii_lowercase()) {
+                Some(switch @ ('c' | 'r' | 'k')) => {
+                    let glued = &after[1..];
+                    let words = std::iter::once(glued)
+                        .filter(|glued| !glued.is_empty())
+                        .chain(args[at + 1..].iter().map(String::as_str));
+                    let script = words.collect::<Vec<_>>().join(" ");
+                    let script = script.trim();
+                    call.script = Some(
+                        script
+                            .strip_prefix('"')
+                            .and_then(|s| s.strip_suffix('"'))
+                            .unwrap_or(script)
+                            .to_string(),
+                    );
+                    call.stays = switch == 'k';
+                    return call;
+                }
+                Some('?') => call.tells = true,
+                _ => {}
+            }
+            rest = after.find('/').map_or("", |next| &after[next..]);
         }
     }
-    None
+    call
+}
+
+/// The script of `cmd /c …`.
+pub(super) fn cmd_c_script(args: &[String]) -> Option<String> {
+    #[cfg(test)]
+    if frozen::ON.get() {
+        return frozen::cmd_c_script(args);
+    }
+    cmd_call(args).script
+}
+
+/// What a `powershell` (or `pwsh`) was given to run.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct PowerShellCall {
+    /// Its command, or the one its `-EncodedCommand` carries. `-` reads it from the input.
+    pub script: Option<String>,
+    /// Something to run was given, readable or not: a command, an encoded one, a file.
+    pub runs: bool,
+    /// `-NoExit`.
+    pub stays: bool,
+    /// Its version or its help: it prints them and ends.
+    pub tells: bool,
+}
+
+/// What stands after the dash of a switch: `-`, `/`, `//` as Git Bash needs it, or a long dash.
+fn switch_name(lower: &str) -> Option<&str> {
+    ["--", "//", "-", "/", "\u{2013}", "\u{2014}", "\u{2015}"]
+        .iter()
+        .find_map(|dash| lower.strip_prefix(dash))
+        .filter(|name| !name.is_empty())
+}
+
+/// PowerShell's own switches, each by any start of its name that is its own, after `-`, `/` or a long dash. The first
+/// word that is none of them starts the command, `-Command` or not: `powershell -NoProfile "Remove-Item x"`.
+pub(super) fn powershell_call(args: &[String]) -> PowerShellCall {
+    let mut call = PowerShellCall::default();
+    let mut at = 0;
+    while at < args.len() {
+        let arg = args[at].to_lowercase();
+        let flag = switch_name(&arg).unwrap_or_default();
+        at += 1;
+        let is = |full: &str, least: usize| flag.len() >= least && full.starts_with(flag);
+        if is("command", 1) {
+            call.script = Some(args[at..].join(" "));
+            call.runs = true;
+            return call;
+        }
+        if flag == "cwa" || is("commandwithargs", 8) {
+            call.script = args.get(at).cloned();
+            call.runs = true;
+            return call;
+        }
+        if is("encodedcommand", 1) || flag == "ec" {
+            call.script = args.get(at).and_then(|text| decode_powershell(text));
+            call.runs = true;
+            return call;
+        }
+        if is("file", 1) {
+            // A script on disk, and what it is given: `-` is the input.
+            call.runs = args.get(at).is_some_and(|file| file != "-");
+            return call;
+        }
+        if is("version", 1) {
+            // Windows PowerShell takes the one to run as; else it is asked which it is.
+            if args
+                .get(at)
+                .is_some_and(|next| next.starts_with(|c: char| c.is_ascii_digit()))
+            {
+                at += 1;
+            } else {
+                call.tells = true;
+            }
+        } else if is("help", 1) || flag == "?" {
+            call.tells = true;
+        } else if is("noexit", 3) {
+            call.stays = true;
+        } else if is("executionpolicy", 2)
+            || is("windowstyle", 1)
+            || is("workingdirectory", 2)
+            || is("inputformat", 2)
+            || is("outputformat", 1)
+            || is("psconsolefile", 1)
+            || is("configurationname", 3)
+            || is("configurationfile", 14)
+            || is("settingsfile", 2)
+            || is("custompipename", 2)
+            || is("encodedarguments", 8)
+            || matches!(flag, "ep" | "ea" | "wd" | "if" | "of")
+        {
+            at += 1;
+        } else if !(is("noprofile", 3)
+            || is("noprofileloadtime", 10)
+            || is("nologo", 3)
+            || is("removeworkingdirectorytrailingcharacter", 2)
+            || is("noninteractive", 4)
+            || is("sta", 2)
+            || is("mta", 1)
+            || is("login", 1)
+            || is("interactive", 1))
+        {
+            call.script = Some(args[at - 1..].join(" "));
+            call.runs = true;
+            return call;
+        }
+    }
+    call
+}
+
+/// The scripts a `powershell` may run: the one `powershell_call` reads, and the one of the first `-Command` or
+/// `-EncodedCommand` anywhere in the line. What stands before that one may be nothing the reader knows (`$flags`,
+/// `@flags`, `--%`, `''`), and only the running shell can tell whether it is a switch, or where the command starts: so
+/// both are read. What follows a `-File` is its script's own.
+pub(super) fn powershell_scripts(args: &[String]) -> Vec<String> {
+    #[cfg(test)]
+    if frozen::ON.get() {
+        return frozen::powershell_script(args).into_iter().collect();
+    }
+    let mut scripts: Vec<String> = powershell_call(args).script.into_iter().collect();
+    for (at, arg) in args.iter().enumerate() {
+        let arg = arg.to_lowercase();
+        let Some(flag) = switch_name(&arg) else {
+            continue;
+        };
+        let rest = &args[at + 1..];
+        // `-f` may be a word of the command (`Remove-Item -f`): it ends nothing where it is not surely `-File`.
+        if flag == "file" || (flag.len() > 1 && "file".starts_with(flag)) {
+            break;
+        }
+        let script = if "command".starts_with(flag) {
+            Some(rest.join(" "))
+        } else if flag == "cwa" || flag == "commandwithargs" {
+            rest.first().cloned()
+        } else if "encodedcommand".starts_with(flag) || flag == "ec" {
+            // One that is no Base64 is another program's `-e`: the line is read on.
+            rest.first().and_then(|text| decode_powershell(text))
+        } else {
+            None
+        };
+        if let Some(script) = script {
+            if !scripts.contains(&script) {
+                scripts.push(script);
+            }
+            break;
+        }
+    }
+    scripts
+}
+
+/// The readers as they were at 1494b507, for the test that this guard is never looser than that one
+/// (`never_looser_tests`): on for one thread at a time.
+#[cfg(test)]
+pub(super) mod frozen {
+    use std::cell::Cell;
+
+    thread_local! {
+        pub static ON: Cell<bool> = const { Cell::new(false) };
+    }
+
+    pub fn cmd_c_script(args: &[String]) -> Option<String> {
+        let at = args.iter().position(|a| {
+            matches!(
+                a.to_ascii_lowercase().as_str(),
+                "/c" | "//c" | "/k" | "//k" | "/r" | "//r"
+            )
+        })?;
+        let script = args[at + 1..].join(" ");
+        let script = script.trim();
+        Some(
+            script
+                .strip_prefix('"')
+                .and_then(|s| s.strip_suffix('"'))
+                .unwrap_or(script)
+                .to_string(),
+        )
+    }
+
+    pub fn powershell_script(args: &[String]) -> Option<String> {
+        for (at, arg) in args.iter().enumerate() {
+            let flag = arg.to_ascii_lowercase();
+            let named = |full: &str, least: usize| {
+                flag.len() >= least && flag.starts_with('-') && full.starts_with(&flag)
+            };
+            if named("-command", 2) {
+                return Some(args[at + 1..].join(" "));
+            }
+            if named("-encodedcommand", 2) || flag == "-e" || flag == "-ec" {
+                return args
+                    .get(at + 1)
+                    .and_then(|text| super::decode_powershell(text));
+            }
+        }
+        None
+    }
 }
 
 /// What `find` was given: where it starts, whether it picks what it removes, and what it runs.

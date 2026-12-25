@@ -429,6 +429,8 @@ pub struct AgentHooks {
     pub mcp_token: Option<String>,
     /// Codex: what goes on its command line after its profile, which a project's config cannot outrank (`codex_profile::cli_args`).
     pub codex_args: Vec<String>,
+    /// Codex: its delete check, a PreToolUse hook with its trust, as raw arguments (`agents::codex_guard::launch_args`).
+    pub codex_guard: Vec<String>,
     /// Claude: `--strict-mcp-config` for an agent too, its MCP servers being a sub-agent's pick (`agents::extras`).
     pub strict_mcp: bool,
     /// Claude: `--chrome` or `--no-chrome`, a sub-agent's MCP pick saying whether it keeps Claude in Chrome.
@@ -1016,6 +1018,15 @@ pub(crate) fn codex_command(
         hooks.codex_notify.as_deref(),
         hooks.curl_config.as_deref(),
     ));
+    // The delete check: flags as they are, their values quoted for the shell.
+    for arg in &hooks.codex_guard {
+        let arg = if arg.starts_with('-') {
+            arg.clone()
+        } else {
+            quote(syntax, arg)
+        };
+        codex.push_str(&format!(" {arg}"));
+    }
     if let Some(id) = resume {
         codex.push_str(&format!(" {id}"));
     }
@@ -2642,6 +2653,50 @@ mod tests {
         assert_eq!(under(ShellSyntax::Cmd), "codex");
         // PowerShell and POSIX shells keep the path as it is.
         assert!(under(ShellSyntax::PowerShell).contains(r"100%Jean"));
+    }
+
+    #[test]
+    fn codex_carries_its_delete_check_as_one_argument_in_every_shell() {
+        let command = crate::agents::codex_guard::hook_command(4242, "n1", "abc123");
+        let guard = crate::agents::codex_guard::launch_args(&command).unwrap();
+        let hooks = AgentHooks {
+            codex_guard: guard.clone(),
+            ..Default::default()
+        };
+        for syntax in [
+            ShellSyntax::PowerShell,
+            ShellSyntax::Cmd,
+            ShellSyntax::Posix,
+        ] {
+            let line = agent_command(&spec(Agent::Codex, None), syntax, &hooks)
+                .unwrap()
+                .unwrap();
+            assert!(
+                line.contains(&format!(" -c {}", quote(syntax, &guard[1]))),
+                "{line}"
+            );
+            assert!(
+                line.ends_with(&format!(" -c {}", quote(syntax, "features.hooks=true"))),
+                "{line}"
+            );
+        }
+        // PowerShell: one literal argument, its single quotes doubled.
+        let line = agent_command(&spec(Agent::Codex, None), ShellSyntax::PowerShell, &hooks)
+            .unwrap()
+            .unwrap();
+        assert!(
+            line.contains("-c 'hooks={PreToolUse=[{matcher=''.*''"),
+            "{line}"
+        );
+        // Off, the line is today's.
+        let off = agent_command(
+            &spec(Agent::Codex, None),
+            ShellSyntax::PowerShell,
+            &AgentHooks::default(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(off, "codex");
     }
 
     #[test]
