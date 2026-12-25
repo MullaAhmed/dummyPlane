@@ -632,14 +632,14 @@
 }
 
 /* A node seen from afar is its card (src/nodes/far), drawn over it: what is under keeps its size and its process,
-   unseen; the ring of an arrival still shows. NodeHost says it is covered: asked with :has(), the browser styled a whole
-   conversation anew when a button in it changed. */
-[data-node-id][data-covered] > :not([data-far-card]) {
-  visibility: hidden;
-}
-
-[data-node-id][data-covered] [data-arrival] {
-  visibility: visible;
+   unseen. NodeHost says it is covered: asked with :has(), the browser styled a whole conversation anew when a button in
+   it changed. By opacity, which no element inherits, never by visibility, which they all do: every conversation in sight
+   was styled anew, in one frame, as the zoom crossed the line, and again on the way back. And by the two names that have
+   such a card, never by :not(), which names all they hold. What visibility did besides is done apart: the presses
+   (theme/excalidraw.css), Tab (NodeHost), the keyboard and the screen reader (far/FarCard.tsx). Important, or a node's
+   entrance would show it for its length. */
+[data-node-id][data-covered] > :is([data-terminal], [data-fleet]) {
+  opacity: 0 !important;
 }
 
 /* What floats over the rest (menus, popovers, lists, dialogs, toasts): one neutral shadow under the light along the top
