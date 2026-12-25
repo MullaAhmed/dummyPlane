@@ -21,19 +21,18 @@ const keydown = (key: string, init: Partial<KeyLike> = {}): KeyLike => ({
 });
 const empty: CommandContext = { project: true, workspaceId: "w1", terminalCount: 0, terminalId: null };
 
-// The Home guide's third step and the empty canvas promise a way to launch an agent: each key they name must work (card 8).
-it("names, in the guide and on the empty canvas, the key that opens the palette's functions", () => {
+// The empty canvas names a key that launches an agent: it must work (card 8). The Home guide's third step names the canvas's field, no key.
+it("names, on the empty canvas, the key that opens the palette's functions", () => {
   const functions = COMMANDS.find((c) => c.id === "palette.functions")!;
   expect(functions.shortcut).toBe(FUNCTIONS_SHORTCUT);
   expect(shortcutOf(keydown("P", { ctrlKey: true, shiftKey: true }))).toBe(FUNCTIONS_SHORTCUT);
-  expect(messages(homeMessages).start.launchHint(FUNCTIONS_SHORTCUT)).toContain(FUNCTIONS_SHORTCUT);
   expect(messages(canvasMessages).empty.palette(FUNCTIONS_SHORTCUT)).toContain(FUNCTIONS_SHORTCUT);
 });
 
 it("has no Ctrl+K: it is a shell's own, kill to the end of the line, and no command is promised on it", () => {
   expect(shortcutOf(keydown("k", { ctrlKey: true }))).toBeNull();
   expect(COMMANDS.flatMap((c) => (c.shortcut ? [c.shortcut] : []))).not.toContain("Ctrl+K");
-  expect(messages(homeMessages).start.launchHint("")).not.toContain("Ctrl+K");
+  expect(messages(homeMessages).start.launchHint).not.toContain("Ctrl+K");
 });
 
 it("finds the launches by the word the guide says to type, on a canvas with no terminal", () => {

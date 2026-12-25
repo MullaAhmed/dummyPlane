@@ -156,7 +156,7 @@ export const agentsMessages = defineMessages({
     /** The list of agents a group's "Add an agent" opens (./GroupAgentMenu.tsx). */
     groupAgentMenu: { label: "Add an agent to the group" },
     agentMenu: {
-      notFound: (binary: string) => `${binary} not found in PATH`,
+      notFound: (binary: string) => `${binary} was not found on this PC`,
       /** The one row after the agents that launch: it opens the ones that are not on this PC, each with its Install. */
       installAnother: "Install another agent…",
       /** Under it: which ones, cut at the row's edge. */
@@ -178,7 +178,7 @@ export const agentsMessages = defineMessages({
       managerHint: (cli: string) => `${cli}, runs other agents`,
       managerNeeds: "Needs a default agent that runs sub-agents",
       fleet: "Fleet",
-      fleetHint: "commands groups and agents",
+      fleetHint: "plans a big goal and runs several agents",
       kanban: "Kanban",
       kanbanHint: "cards to drag onto an agent",
       placedWhereClicked: "launched where you clicked",

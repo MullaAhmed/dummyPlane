@@ -236,7 +236,7 @@ describe("error toasts in the app's voice (docs/design-system.md, Alerts)", () =
     expect(shell.waitingNotice.decision.changes("Atlas")).toBe("Atlas proposes changes");
     expect(shell.waitingNotice.decision.land("Atlas")).toBe(shell.waitingNotice.question("Atlas"));
     expect(shell.waitingNotice.decision.leftovers("Atlas")).toBe(shell.waitingNotice.question("Atlas"));
-    expect(shell.waitingNotice.decision.gate("Atlas")).toBe("Atlas waits at a gate");
+    expect(shell.waitingNotice.decision.gate("Atlas")).toBe("Atlas asks to open the next phase");
     // The notice in the window keeps its own line, which names the agent.
     expect(shell.waitingNotice.question("Batman")).toBe("Batman is waiting for you");
   });

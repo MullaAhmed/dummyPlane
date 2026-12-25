@@ -13,7 +13,7 @@ export const suggestionsMessages = defineMessages({
   detector: {
     presetName: (word: string) => (word ? `${word} kit` : "Repeated kit"),
     presetTitle: (name: string) => `Save “${name}” as a preset`,
-    presetWhy: (count: number, since: string, items: number) => `Spawned ${plural(count, "time", "times")} since ${since} with the same ${plural(items, "item", "items")}`,
+    presetWhy: (count: number, since: string, items: number) => `Started ${plural(count, "time", "times")} since ${since} with the same ${plural(items, "item", "items")}`,
     kitLine: (names: readonly string[]) => `Kit: ${names.join(", ")}`,
     spawnedLine: (title: string) => `Spawned: ${title}`,
     roleWriter: "Writer",
@@ -33,7 +33,7 @@ export const suggestionsMessages = defineMessages({
       `${plural(facts, "fact", "facts")} in the memory are about “${about}”${duplicates ? `, ${plural(duplicates, "duplicate", "duplicates")} among them` : ""}`,
   },
   view: {
-    intro: "Things worth keeping: a kit spawned again and again, a team that keeps coming back, facts that belong in a skill. Nothing changes until you accept",
+    intro: "Things worth keeping, from how you work here: a setup used again and again, a team that keeps coming back, facts that would make a skill. Nothing changes until you accept",
     empty: "No suggestions yet",
     emptyHint: "A preset, fleet type or skill shows up here when work repeats",
     reading: "Reading the suggestions…",
@@ -55,7 +55,7 @@ export const suggestionsMessages = defineMessages({
     list: "Waiting suggestions",
   },
   preview: {
-    kit: "Kit",
+    kit: "What it loads",
     noKit: "No skills, plugins or servers",
     instructions: "Instructions",
     roles: "Roles",
@@ -108,13 +108,13 @@ export const suggestionsMessages = defineMessages({
     review: "Review",
   },
   harness: {
-    button: "Improve the harness",
-    title: "Improve the harness?",
+    button: "Improve this project's setup",
+    title: "Improve this project's setup?",
     description: (sessions: number) =>
       `One agent, at level high, reads this project's agent conversations (${plural(sessions, "session", "sessions")} known here), its memory, presets, fleet types and skills. It changes nothing: what it finds waits in Memory › Suggestions, for you to accept or dismiss`,
     start: "Start the agent",
     cancel: "Cancel",
-    agentTitle: "Improve the harness",
+    agentTitle: "Improve this project's setup",
     started: (name: string) => `${name} is reading this project's conversations`,
     noCanvas: "Open a canvas of this project first",
     failed: "Could not start the agent",

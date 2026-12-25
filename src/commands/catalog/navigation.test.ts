@@ -135,7 +135,7 @@ describe("Navigation", () => {
       "Write an instruction",
       "Hide the Agents panel",
       "Memory",
-      "Improve the harness",
+      "Improve this project's setup",
       "Git window",
       "Home",
       "Close the project",
@@ -200,7 +200,7 @@ describe("Memory", () => {
 describe("Improve the harness", () => {
   it("is offered in a project, and asks the analyst for the project the workspaces are in", () => {
     const improve = find(NAVIGATION, "harness.improve");
-    expect(labelOf(improve, busy)).toBe("Improve the harness");
+    expect(labelOf(improve, busy)).toBe("Improve this project's setup");
     expect(improve.keywords).toEqual(expect.arrayContaining(["suggestions", "preset", "skill"]));
     expect(improve.available(home)).toBe(false);
     expect(improve.available(busy)).toBe(true);

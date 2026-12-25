@@ -38,8 +38,8 @@ it("counts in proper English", () => {
 });
 
 it("tells that the local server is down, and names a new Fleet", () => {
-  expect(messages(appMessages).hooksDown).toBe("Agent states are approximate");
-  expect(messages(appMessages).hooksDownWhy).toBe("The local server is unavailable");
+  expect(messages(appMessages).hooksDown).toBe("dummyPlane cannot see what agents are doing");
+  expect(messages(appMessages).hooksDownWhy).toBe("Working, Waiting and Ready may be wrong. Restart dummyPlane");
   expect(messages(nodesMessages).fleet.defaultName).toBe("Fleet");
 });
 

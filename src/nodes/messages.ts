@@ -31,7 +31,7 @@ export const nodesMessages = defineMessages(
       error: "Error",
       toolsUnavailable: "Tools unavailable",
       // A sub-agent whose spawner's pick of skills, MCP servers and plugins could not be set: it did not start.
-      pickRefused: "Pick not set",
+      pickRefused: "Could not start",
       since: (label: string, duration: string) => `${label} for ${duration}`,
       // An agent whose process dummyPlane stopped, finished or idle (`@/agents/finishedStop`, `@/agents/idleStop`): new work, an expand or a click starts it again.
       asleep: (label: string) => `${label} · stopped to free memory, a message or a click resumes it`,

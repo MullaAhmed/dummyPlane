@@ -61,7 +61,7 @@ describe("the palette's catalogs in English", () => {
 
   it("greys what cannot be installed, in English", () => {
     const shell = functionSections(COMMANDS, busy, "launch terminal").flatMap((s) => s.items).find((l) => l.command.id === "agent.launch.shell");
-    expect(shell?.disabled).toMatch(/not found in PATH$/);
+    expect(shell?.disabled).toMatch(/was not found on this PC$/);
   });
 
   it("shows the shortcuts with English key names", () => {

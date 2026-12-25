@@ -132,7 +132,7 @@ it("greys an agent not yet known to be installed in the app's hint on a wrapper,
     row.parentElement!.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }));
   });
   await act(async () => new Promise((resolve) => setTimeout(resolve, 450)));
-  expect(hintShown()).toBe("codex not found in PATH");
+  expect(hintShown()).toBe("codex was not found on this PC");
 });
 
 it("greys the Fleet row and says in words what it needs while no installed CLI can run one", async () => {

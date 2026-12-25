@@ -180,7 +180,7 @@ describe("the palette", () => {
     await act(async () => setPaletteQuery("> launch terminal"));
     const line = items().find((i) => i.textContent?.startsWith("Launch Terminal"))!;
     expect(line.getAttribute("data-disabled")).toBe("true");
-    expect(line.textContent).toContain("not found in PATH");
+    expect(line.textContent).toContain("was not found on this PC");
     expect(selected()).not.toBe(line);
   });
 
@@ -331,7 +331,7 @@ describe("the team presets in the functions list", () => {
     });
     await act(async () => openPalette("functions", busy));
     await act(async () => setPaletteQuery("> dev hq"));
-    expect(items().map((i) => i.textContent).sort()).toEqual(["Delete preset: Dev HQ", "Deploy team: Dev HQ (2 agents)"]);
+    expect(items().map((i) => i.textContent).sort()).toEqual(["Delete saved team: Dev HQ", "Deploy team: Dev HQ (2 agents)"]);
     expect(document.body.textContent).toContain("Teams");
   });
 });

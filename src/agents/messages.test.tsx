@@ -162,7 +162,7 @@ describe("components in English", () => {
     expect(text).not.toContain("New console");
     expect(text).toContain("dummyPlane terminal");
     expect(text).toContain("Fleet");
-    expect(text).toContain("commands groups and agents");
+    expect(text).toContain("plans a big goal and runs several agents");
     expect(text).toContain("Click the canvas to place it");
     expect(text).toContain("local model");
   });
