@@ -3,7 +3,6 @@ import { useStore } from "zustand";
 import { ListChecks, ListX, RotateCw, Search } from "lucide-react";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { loadAccounts, useAccounts } from "@/accounts/store";
@@ -268,8 +267,8 @@ export interface ExtensionRowState {
  */
 export function ExtensionListView(props: {
   /**
-   * The edit panel's look: a switch per row, the name at the UI step and medium, its description muted, its source a
-   * quiet word at the row's end, a toolbar of words. Without it, the look Settings' preset editor keeps (a checkbox per row).
+   * The edit panel's look: the name at the UI step and medium, its description muted, its source a quiet word at the
+   * row's end, a toolbar of words. Without it, the look Settings' preset editor keeps. Both have a switch at the row's end.
    */
   look?: "panel";
   kind: ExtensionKind;
@@ -306,7 +305,7 @@ export function ExtensionListView(props: {
           canUnselect={switchable.some((item) => stateAt(item).on)}
           onSwitchAll={(on) => props.onSwitchAll(shown, on)}
           onPress={onPress}
-          // Under a scrollbar's stable gutter, the checkboxes' column sits 8 px further in.
+          // Under a scrollbar's stable gutter, the switches' column sits 8 px further in.
           gutter={searchable}
           words={props.look === "panel"}
         />
@@ -315,7 +314,7 @@ export function ExtensionListView(props: {
         <Note>{s.noMatch(query.trim())}</Note>
       ) : (
         // The rows' text starts on the panel's edge, under its title and tabs; their hover runs 8 px past it (-mx-2).
-        // A long list keeps its scrollbar's room: narrowing the search doesn't shift the checkboxes.
+        // A long list keeps its scrollbar's room: narrowing the search doesn't shift the switches.
         <ul ref={keepListWheel} aria-label={s.tabs[kind]} className={cn("-mx-2 min-h-0 flex-1 overflow-y-auto", searchable && "[scrollbar-gutter:stable]")}>
           {shown.map((item) => (
             <ExtensionRow key={item.id} item={item} state={stateAt(item)} panel={props.look === "panel"} onPress={onPress} onToggle={(on) => props.onToggle(item, on)} />
@@ -374,7 +373,7 @@ const QUIET_BUTTON = "font-normal text-dp-text-2 hover:text-dp-text";
  * Over a list, secondary to it: how many of its items are on, in the muted
  * text, and two buttons that switch every item shown on or off. A button that
  * would change nothing is disabled. The count starts on the rows' names; the
- * last button's label ends on the checkboxes' column, its hover as wide as a
+ * last button's label ends on the switches' column, its hover as wide as a
  * row's (-mr-2), or the gutter's 8 px further in.
  */
 function ListToolbar(props: {
@@ -409,18 +408,15 @@ function ListToolbar(props: {
 }
 
 /**
- * The on/off box of a row, quieter than shadcn's filled one, which would be
- * the loudest thing in the panel thirteen times over: an empty frame when off;
- * when on, a faint ink tint and the check in ink. Its frame brightens with the
- * row's hover (HOVERED_BOX), unless the row is locked.
+ * A tick that picks an item in a list, quieter than shadcn's filled one: an empty frame when off; when on, a faint ink
+ * tint and the check in ink. An on/off setting is never this: it is a switch (`PANEL_SWITCH`).
  */
 export const QUIET_BOX =
   "border-dp-text-3 bg-transparent transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out) after:-inset-1 dark:bg-transparent data-checked:border-dp-text-3 data-checked:bg-dp-accent-soft data-checked:text-dp-text dark:data-checked:bg-dp-accent-soft";
-export const HOVERED_BOX = "group-hover/row:border-dp-text-2 data-checked:group-hover/row:border-dp-text-2";
 
 /**
  * A row's second line, cut to one line; its whole text was only in a native title, which the keyboard never shows.
- * With the keyboard on the row's checkbox, it unfolds to four lines at most: a long description stays bounded.
+ * With the keyboard on the row's switch, it unfolds to four lines at most: a long description stays bounded.
  */
 const REVEAL = "group-has-[:focus-visible]/row:line-clamp-4 group-has-[:focus-visible]/row:whitespace-normal";
 
@@ -429,7 +425,7 @@ const REVEAL = "group-has-[:focus-visible]/row:line-clamp-4 group-has-[:focus-vi
  * item the user's own settings (or its plugin) turn off stays off here, and an item that is fixed (a plugin's skill,
  * dummyPlane's own server) stays as it is: each says why on its second line, where the description would be.
  * The panel's look (`panel`): the name at the UI step and medium, the description muted, the source a quiet word at the
- * row's end rather than a mono tag after the name, a switch rather than a box; a row its list's note speaks for
+ * row's end rather than a mono tag after the name; a row its list's note speaks for
  * (`byNote`) is dimmed and keeps its description, its reason read to a screen reader only.
  */
 function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; panel?: boolean; onPress?: (event: React.MouseEvent) => void; onToggle: (on: boolean) => void }) {
@@ -449,25 +445,11 @@ function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; pa
       data-missing={missing ? "" : undefined}
       className={cn(
         "group/row flex min-h-10 gap-3 rounded-md px-2",
-        // The panel's switch centres on its row; the preset's box stands on the name's line, the text under it.
+        // The panel's switch centres on its row; the preset's stands on the name's line, the text under it.
         panel ? "items-center py-0.5" : "items-start py-2",
         !locked && "hover:bg-dp-hover",
       )}
     >
-      {/* The preset's look: the box first, beside the name it turns on, where a box far right of the text was hard to
-          tie to its row (the presets audit of 2026-12-17). The panel keeps its switch at the row's end. */}
-      {!panel && (
-        <Checkbox
-          id={id}
-          aria-label={item.name}
-          aria-describedby={locked || missing ? reason : item.description ? described : undefined}
-          checked={on}
-          disabled={locked}
-          onCheckedChange={(checked) => onToggle(checked === true)}
-          onMouseDown={props.onPress}
-          className={cn(QUIET_BOX, !locked && HOVERED_BOX, "mt-0.5")}
-        />
-      )}
       <label htmlFor={id} onMouseDown={props.onPress} className={cn("min-w-0 flex-1", locked ? "cursor-not-allowed" : "cursor-pointer")}>
         <span className="flex items-baseline gap-2">
           <span className={cn("min-w-0 truncate text-(length:--text-ui) leading-5", panel && "font-medium", locked ? "text-dp-text-3" : "text-dp-text")}>{item.name}</span>
@@ -480,8 +462,8 @@ function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; pa
             </span>
           )}
         </span>
-        {/* Why it is off or fixed, whole: its checkbox is disabled, so no focus could unfold it. A description is
-            cut to one line, its whole text on hover; the keyboard on the row's checkbox unfolds it, up to four lines (REVEAL).
+        {/* Why it is off or fixed, whole: its switch is disabled, so no focus could unfold it. A description is
+            cut to one line, its whole text on hover; the keyboard on the row's switch unfolds it, up to four lines (REVEAL).
             A missing one says why, whole: what to install. */}
         {missing ? (
           <span id={reason} className="block text-(length:--text-ui) text-dp-text-2">
@@ -525,7 +507,7 @@ function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; pa
           </Button>
         </Hint>
       )}
-      {panel ? (
+      <span className={panel ? "flex shrink-0 items-center" : "flex h-5 shrink-0 items-center"}>
         <Switch
           id={id}
           aria-label={item.name}
@@ -534,9 +516,9 @@ function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; pa
           disabled={locked}
           onCheckedChange={onToggle}
           onMouseDown={props.onPress}
-          className={PANEL_SWITCH}
+          className={cn(PANEL_SWITCH, !locked && "data-unchecked:group-hover/row:border-dp-text-2")}
         />
-      ) : null}
+      </span>
     </li>
   );
 }
