@@ -35,6 +35,10 @@ pub(super) fn opens_to_type(shell: Shell, command: &str) -> Option<String> {
 /// `fed`: what holds the command has an input of its own, which its commands read.
 fn opens_in(shell: Shell, command: &str, depth: u8, fed: bool) -> Option<String> {
     let statements = statements(shell, command);
+    // PowerShell runs nothing of a text that holds a `<` ("reserved for future use"): it is Bash's or cmd's.
+    if shell == Shell::PowerShell && statements.iter().any(|statement| statement.file_in) {
+        return None;
+    }
     let mut before: Option<&Statement> = None;
     for statement in &statements {
         let first = statement.words.first().map(String::as_str);
@@ -809,6 +813,7 @@ mod tests {
             "cat x.py | python",
             "1..3 | ForEach-Object { $_ } | python",
             "python <<'EOF'\nprint(1)\nEOF",
+            "cat > notes.md <<'EOF'\nThen run\npython\nEOF",
             "python - <<'EOF'\nprint(1)\nEOF",
             "python < x.py",
             "cmd /c \"python < x.py\"",

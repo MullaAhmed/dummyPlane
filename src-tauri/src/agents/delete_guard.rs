@@ -577,6 +577,12 @@ fn judge_command(
         .flatten()
         .filter_map(|folder| folder.to_str())
         .collect();
+    #[cfg(test)]
+    let temps = if is_outside_temp(scope.or(cwd)) {
+        Vec::new()
+    } else {
+        temps
+    };
     let mut guard = Guard::new(scope.or(cwd), cwd, home.as_deref(), &temps, windows);
     guard.unattended = full_auto || mode == Some("dontAsk");
     guard.full_auto = full_auto;
@@ -607,6 +613,26 @@ fn judge_command(
     moved.sort();
     moved.dedup();
     (kept, passed, Pushed { pushed, moved })
+}
+
+/// The folders of tests, which are in the temp folder, that are judged as if they were not (`judged_outside_temp`).
+#[cfg(test)]
+static OUTSIDE_TEMP: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// The sessions started below `folder` have no temp folder where all goes on: a test's own folder is judged as a project's.
+#[cfg(test)]
+pub(super) fn judged_outside_temp(folder: &str) {
+    OUTSIDE_TEMP.lock().unwrap().push(folder.to_string());
+}
+
+#[cfg(test)]
+fn is_outside_temp(scope: Option<&str>) -> bool {
+    let listed = OUTSIDE_TEMP.lock().unwrap();
+    scope.is_some_and(|scope| {
+        listed
+            .iter()
+            .any(|folder| scope.starts_with(folder.as_str()))
+    })
 }
 
 /// The variables of Windows that name a folder, as this process has them.

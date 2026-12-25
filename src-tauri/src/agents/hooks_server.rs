@@ -1034,7 +1034,13 @@ fn codex_guard_of(request: &mut Request) -> (u16, Option<Value>) {
     }
     let folder =
         super::codex_guard::folder_of(node).or_else(|| json["cwd"].as_str().map(str::to_string));
-    match delete_guard::codex::pre_tool_use_codex(&json, folder.as_deref(), cut, cfg!(windows)) {
+    match delete_guard::codex::pre_tool_use_codex(
+        &json,
+        node,
+        folder.as_deref(),
+        cut,
+        cfg!(windows),
+    ) {
         Some(decision) => (200, Some(decision)),
         None => (204, None),
     }
@@ -2522,6 +2528,61 @@ mod tests {
 
     /// Codex's own hook events (a config layer's `hooks`) come to the route `notify` uses: its thread is the `session_id`
     /// they carry, a permission prompt is a question with what it asks, and `notify`'s payload still reads as before.
+    /// A worktree an agent made with `make_worktree` is its own on the route too: the guard is given the terminal's node.
+    /// The folders are real, as git lays them out; the commands are judged, never run.
+    #[test]
+    fn a_codex_terminal_may_clear_a_build_in_a_worktree_it_made_and_in_no_other() {
+        let (tx, _rx) = mpsc::channel();
+        let server = start(Arc::new(TestSink::new(tx))).unwrap();
+        let parent = crate::mission::real_temp_dir();
+        let base = parent.path().to_string_lossy().replace('\\', "/");
+        // What is in the temp folder goes on for every agent: these folders are judged as if they were elsewhere.
+        delete_guard::judged_outside_temp(&base);
+        let project = format!("{base}/proj");
+        for (name, maker) in [("mine", "cg-w1"), ("theirs", "cg-w2")] {
+            let (root, record) = (
+                format!("{base}/proj.worktrees/{name}"),
+                format!("{project}/.git/worktrees/{name}"),
+            );
+            std::fs::create_dir_all(format!("{root}/node_modules")).unwrap();
+            std::fs::create_dir_all(&record).unwrap();
+            std::fs::write(format!("{root}/.git"), format!("gitdir: {record}\n")).unwrap();
+            std::fs::write(format!("{record}/{}", crate::mission::MADE_BY), maker).unwrap();
+        }
+        let status = |node: &str, token: &str, command: &str| {
+            let body = json!({
+                "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": project,
+                "tool_input": { "command": command }, "permission_mode": "default",
+            });
+            let path = format!("{}{node}/{token}", super::super::codex_guard::ROUTE);
+            exchange(server.port, "POST", &path, &[], body.to_string().as_bytes()).0
+        };
+        let tokens = ["cg-w1", "cg-w2"].map(|node| {
+            super::super::codex_guard::launched(node, Path::new(&project));
+            (node, super::super::codex_guard::token_for(node))
+        });
+        for (own, other, (node, token)) in [
+            ("mine", "theirs", &tokens[0]),
+            ("theirs", "mine", &tokens[1]),
+        ] {
+            let build = |name: &str| format!("{base}/proj.worktrees/{name}/node_modules");
+            for delete in ["rm -rf", "Remove-Item -Recurse -Force", "cmd /c rd /s /q"] {
+                assert_eq!(
+                    status(node, token, &format!("{delete} {}", build(own))),
+                    204
+                );
+                assert_eq!(
+                    status(node, token, &format!("{delete} {}", build(other))),
+                    200
+                );
+                // Never the worktree itself.
+                let root = format!("{base}/proj.worktrees/{own}");
+                assert_eq!(status(node, token, &format!("{delete} {root}")), 200);
+            }
+            super::super::codex_guard::ended(node);
+        }
+    }
+
     #[test]
     fn a_codex_terminal_s_call_is_judged_on_its_own_route_by_its_own_token() {
         let (tx, _rx) = mpsc::channel();

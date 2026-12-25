@@ -19,9 +19,11 @@ const WHERE: &str = "(For the user: this check is dummyPlane's setting \"Check C
 /// Where a question's reason turns to whoever answers it, and to what follows a no: nobody is asked here.
 const ASKED: &str = " The user approves it only if";
 
-/// The answer to a Codex terminal's call: a refusal, or `None` to let it go on.
+/// The answer to a Codex terminal's call: a refusal, or `None` to let it go on. `node` is the terminal's, whose
+/// worktrees are its own, and `folder` the one it was started in.
 pub fn pre_tool_use_codex(
     json: &Value,
+    node: &str,
     folder: Option<&str>,
     cut: bool,
     windows: bool,
@@ -55,7 +57,10 @@ pub fn pre_tool_use_codex(
         }
     }
     let url = folder
-        .map(|folder| with_scope("/hook/codex-guard", std::path::Path::new(folder)))
+        .map(|folder| {
+            let own = format!("/hook/codex-guard/{node}");
+            with_scope(&own, std::path::Path::new(folder))
+        })
         .unwrap_or_default();
     let mut said: Option<(bool, String)> = None;
     for shell in shells {
@@ -151,7 +156,7 @@ mod tests {
             "rm -rf D:/work/example-project-old",
             "rm -rf \"$X\"",
         ] {
-            let said = pre_tool_use_codex(&call(command), folder, false, true)
+            let said = pre_tool_use_codex(&call(command), "n1", folder, false, true)
                 .unwrap_or_else(|| panic!("{command}"));
             let text = reason(&said);
             assert!(text.starts_with(WHOSE), "{text}");
@@ -161,16 +166,17 @@ mod tests {
             assert!(!text.contains(GUARD_MARKER), "{text}");
         }
         // What the guard denies is refused too, with its reason.
-        let said = pre_tool_use_codex(&call("rm -rf ~"), folder, false, true).unwrap();
+        let said = pre_tool_use_codex(&call("rm -rf ~"), "n1", folder, false, true).unwrap();
         assert!(reason(&said).contains("home"), "{said}");
         // A program left open, and a command too long to read.
-        let said = pre_tool_use_codex(&call("powershell -NoProfile"), folder, false, true).unwrap();
+        let said =
+            pre_tool_use_codex(&call("powershell -NoProfile"), "n1", folder, false, true).unwrap();
         assert!(reason(&said).contains("not checked"), "{said}");
         let mut unread = call("");
         unread["tool_input"] = json!({ "cmd": "rm -rf ~" });
-        let said = pre_tool_use_codex(&unread, folder, false, true).unwrap();
+        let said = pre_tool_use_codex(&unread, "n1", folder, false, true).unwrap();
         assert!(reason(&said).contains("could not be read"), "{said}");
-        let said = pre_tool_use_codex(&call("ls"), folder, true, true).unwrap();
+        let said = pre_tool_use_codex(&call("ls"), "n1", folder, true, true).unwrap();
         assert!(reason(&said).contains("too long"), "{said}");
     }
 
@@ -185,7 +191,7 @@ mod tests {
             "python script.py",
         ] {
             assert_eq!(
-                pre_tool_use_codex(&call(command), folder, false, true),
+                pre_tool_use_codex(&call(command), "n1", folder, false, true),
                 None,
                 "{command}"
             );
@@ -193,9 +199,9 @@ mod tests {
         let mut patch = call("");
         patch["tool_name"] = json!("apply_patch");
         patch["tool_input"] = json!({ "command": "*** Begin Patch\n*** Delete File: ../other/a.txt\n*** End Patch\n" });
-        assert_eq!(pre_tool_use_codex(&patch, folder, false, true), None);
+        assert_eq!(pre_tool_use_codex(&patch, "n1", folder, false, true), None);
         let mut mcp = call("");
         mcp["tool_name"] = json!("mcp__dummyplane__report");
-        assert_eq!(pre_tool_use_codex(&mcp, folder, false, true), None);
+        assert_eq!(pre_tool_use_codex(&mcp, "n1", folder, false, true), None);
     }
 }

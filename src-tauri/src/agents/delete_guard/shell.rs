@@ -323,7 +323,10 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
                 }
                 // `<<` and `<<<` hand the command its input.
                 text_in |= c == '<' && shell == Shell::Bash && chars.peek() == Some(&'<');
-                reads = c == '<' && !matches!(chars.peek(), Some('<' | '>' | '&' | '('));
+                // PowerShell knows no `<` at all, a heredoc's neither.
+                reads = c == '<'
+                    && (shell == Shell::PowerShell
+                        || !matches!(chars.peek(), Some('<' | '>' | '&' | '(')));
                 while matches!(chars.peek(), Some('>' | '<')) {
                     chars.next();
                 }
