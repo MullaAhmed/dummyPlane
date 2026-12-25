@@ -7,6 +7,7 @@ import { projectsStore, useProjects } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { rememberWorkspaceProjects, workspaceProjectsStore } from "@/store/workspaceProjects";
 import { useWorkspaces, workspacesStore } from "@/store/workspaces";
+import { canvasAgentsStore, withUnreadAgents } from "./canvasAgents";
 import { waitingAgents, type WaitingAgent } from "./waitingAgents";
 
 /** An agent waiting for the user's answer in a project not on screen. */
@@ -81,7 +82,9 @@ export function lookUpProjects(agents: readonly Pick<ElsewhereAgent, "id" | "wor
 
 /** The agents waiting outside the project on screen (`waitingElsewhere`), every project's, the home screen's included. */
 export function useWaitingElsewhere(): ElsewhereAgent[] {
-  const nodes = useNodes((s) => s.nodes);
+  const held = useNodes((s) => s.nodes);
+  const unread = useStore(canvasAgentsStore, (s) => s.byProject);
+  const nodes = useMemo(() => withUnreadAgents(held, unread), [held, unread]);
   const statuses = useStore(terminalStatusStore, (s) => s.statuses);
   const activities = useActivities();
   const inProject = useProjects((s) => s.view === "project");

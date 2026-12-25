@@ -1,5 +1,6 @@
 import { notifyPerson, onNotificationClick, withdrawFor, type Shown } from "@/app/osNotify";
 import { askedWords } from "@/agents/asksPerson";
+import { knownNode, knownNodes } from "@/agents/canvasAgents";
 import { anyAgent, everyWaitingAgent, type WaitingAgent } from "@/agents/waitingAgents";
 import { otherProjectName } from "@/agents/waitingElsewhere";
 import { engineMessages } from "@/engine/messages";
@@ -86,10 +87,15 @@ function readAnsweredQuestions() {
   for (const nodeId of asked) if (activities[nodeId]?.activity !== "waiting") notificationsStore.getState().markQuestionsRead(nodeId);
 }
 
+/** It is on the team of a running mission, one whose canvas was not read included (`memberOf` knows only the others). */
+export const inMission = (nodeId: string): boolean =>
+  memberOf(nodeId) !== null ||
+  Object.values(knownNodes()).some((record) => record.kind === "fleet" && record.payload.mission?.state === "en_cours" && !nodesStore.getState().nodes[nodeId] && record.payload.mission.members.some((member) => member.nodeId === nodeId));
+
 /** It works for a parent or a Manager, which hears of its waits first. */
 function answeredAbove(nodeId: string): boolean {
-  const record = nodesStore.getState().nodes[nodeId];
-  return (record?.kind === "terminal" && !!record.payload.spawnedBy && !!nodesStore.getState().nodes[record.payload.spawnedBy]) || memberOf(nodeId) !== null;
+  const record = knownNode(nodeId);
+  return (record?.kind === "terminal" && !!record.payload.spawnedBy && !!knownNode(record.payload.spawnedBy)) || inMission(nodeId);
 }
 
 async function alertFor(nodeId: string, since: number) {
