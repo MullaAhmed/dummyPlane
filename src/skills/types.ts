@@ -62,7 +62,7 @@ export interface SkillDraft {
 export type SkillWriteOutcome = { status: "saved"; version: string } | { status: "conflict"; disk: string | null };
 
 /** `disk`: the version found instead of the expected one; null when the skill is already gone. */
-export type SkillDeleteOutcome = { status: "deleted" } | { status: "conflict"; disk: string | null };
+export type SkillDeleteOutcome = { status: "deleted"; kept: string } | { status: "conflict"; disk: string | null };
 
 /** A copy refused because the target folder already holds a skill of that name. */
 export type SkillCopyOutcome = { status: "copied"; files: number } | { status: "exists" };

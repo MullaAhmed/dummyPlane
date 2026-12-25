@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { toast } from "sonner";
 import { answerConfirm } from "@/components/confirm";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { openSettings } from "@/settings/settingsStore";
@@ -49,7 +50,9 @@ beforeEach(() => {
       case "skills_write":
         return writeAnswer;
       case "skills_delete":
-        return { status: "deleted" };
+        return { status: "deleted", kept: "kept-1" };
+      case "skills_restore":
+        return { status: "restored" };
       case "skills_copy":
         return { status: "copied", files: 1 };
       default:
@@ -406,6 +409,21 @@ describe("Settings › Skills", () => {
       await settle();
       expect(nameField()?.value).toBe("mine");
     });
+  });
+
+  it("offers to bring a deleted skill back", async () => {
+    listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
+    const said = vi.spyOn(toast, "success");
+    await show();
+    await click($("[data-skill-delete]"));
+    await act(async () => answerConfirm(true));
+    await settle();
+    const [, options] = said.mock.calls.at(-1)!;
+    expect(options?.duration).toBe(Infinity);
+    await act(async () => (options!.action as unknown as { onClick: () => void }).onClick());
+    await settle();
+    expect(asked.find((call) => call.command === "skills_restore")?.args).toEqual({ projectId: PROJECT, name: "deploy", kept: "kept-1" });
+    said.mockRestore();
   });
 
   it("deletes one of dummyPlane's own once asked, against the version it read", async () => {

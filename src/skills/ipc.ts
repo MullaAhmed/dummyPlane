@@ -33,6 +33,10 @@ export const writeProjectSkill = (projectId: string, draft: SkillDraft, expected
 export const deleteProjectSkill = (projectId: string, name: string, expected: string) =>
   call<SkillDeleteOutcome>("skills_delete", { projectId, name, expected });
 
+/** Brings a deleted skill back by the `kept` its delete answered; `taken` when one of its name was made meanwhile. */
+export const restoreProjectSkill = (projectId: string, name: string, kept: string) =>
+  call<{ status: "restored" | "taken" }>("skills_restore", { projectId, name, kept });
+
 /**
  * Copies a skill's whole folder from one source's folder to another's, on the user's command: into dummyPlane's own
  * (an import) or out of it to a CLI's (an export). Never over a skill of that name already there (`exists`).

@@ -13,7 +13,9 @@ use crate::library::approvals::Approvals;
 use crate::library::setup;
 use crate::library::waiting;
 use crate::notes;
-use crate::skills::{self, CopyOutcome, DeleteOutcome, OpenedSkill, SkillList, Source};
+use crate::skills::{
+    self, CopyOutcome, DeleteOutcome, OpenedSkill, RestoreOutcome, SkillList, Source,
+};
 use crate::studio::WriteOutcome;
 
 fn source_of(key: &str) -> AppResult<Source> {
@@ -63,6 +65,27 @@ pub async fn skills_delete(
 ) -> AppResult<DeleteOutcome> {
     let root = project_root(&db, &project_id)?;
     blocking(move || skills::delete(&root, &name, &expected)).await
+}
+
+/// The Undo of a delete, by the `kept` it answered.
+#[tauri::command]
+pub async fn skills_restore(
+    db: State<'_, Db>,
+    project_id: String,
+    name: String,
+    kept: String,
+) -> AppResult<RestoreOutcome> {
+    let root = project_root(&db, &project_id)?;
+    blocking(move || skills::restore(&root, &name, &kept)).await
+}
+
+/// At the start of the app: the skills deleted in past runs go for good.
+pub fn clear_deleted(db: &Db) {
+    if let Ok(projects) = db.with(|conn| crate::db::projects::list(conn)) {
+        for project in projects {
+            skills::clear_deleted(std::path::Path::new(&project.path));
+        }
+    }
 }
 
 /// Copies a skill's folder to another folder of the project, on the user's command.

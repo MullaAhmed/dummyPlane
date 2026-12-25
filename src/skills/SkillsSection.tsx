@@ -24,6 +24,7 @@ import { closeSettings, openSettings } from "@/settings/settingsStore";
 import { useUserActs } from "@/settings/userActs";
 import { useProjects } from "@/store/projects";
 import { deleteProjectSkill, readProjectSkill } from "./ipc";
+import { offerSkillBack } from "./offerSkillBack";
 import { skillsMessages } from "./messages";
 import { skillsIntentStore, takeSkillsIntent } from "./skillsIntentStore";
 import { useSkills } from "./skillsStore";
@@ -329,7 +330,7 @@ function SkillDetail({
         setAttempt((n) => n + 1);
         return;
       }
-      toast.success(t.deleted(name));
+      offerSkillBack(projectId, name, outcome.kept);
       onGone();
       void load(projectId);
     } catch (error) {
