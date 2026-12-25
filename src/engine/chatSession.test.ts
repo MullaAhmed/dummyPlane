@@ -1412,6 +1412,42 @@ describe("the chat as an agent of the app", () => {
     expect(activityOf()?.message).toBeUndefined();
   });
 
+  describe("a reply that ends on a question", () => {
+    const REPLY = { kind: "snapshot", snapshotSequence: 5, projection: { thread: { id: "t1" }, messages: [{ id: "m1", role: "assistant", text: "Done.\n\nShould I push it?" }] } };
+    const ask = async () => (await import("@/store/textQuestions")).textQuestionsStore.getState().asks.n1;
+    const place = async () => {
+      const { nodesStore } = await import("@/store/nodes");
+      nodesStore.setState({ nodes: { n1: { kind: "terminal", workspaceId: "w1", payload: PAYLOAD } } as never });
+    };
+
+    it("is kept for the person, its own activity still at rest", async () => {
+      await place();
+      const connection = await openedKnown();
+      connection.streams[0].emit(REPLY);
+      await vi.waitFor(async () => expect(await ask()).toMatchObject({ question: "Should I push it?" }));
+      expect(activityOf()).toMatchObject({ activity: "idle" });
+      expect(activities.personActivities().n1).toMatchObject({ activity: "waiting", asks: true });
+    });
+
+    it("is kept too when the conversation was read before its node was on the canvas", async () => {
+      const connection = await openedKnown();
+      connection.streams[0].emit(REPLY);
+      await vi.waitFor(() => expect(chat().entries).toHaveLength(1));
+      expect(await ask()).toBeUndefined();
+      await place();
+      expect(await ask()).toMatchObject({ question: "Should I push it?" });
+    });
+
+    it("goes when the chat closes", async () => {
+      await place();
+      const connection = await openedKnown();
+      connection.streams[0].emit(REPLY);
+      await vi.waitFor(async () => expect(await ask()).toBeDefined());
+      session.closeChat("n1");
+      expect(await ask()).toBeUndefined();
+    });
+  });
+
   it("keeps its last state through a short loss, and reads stopped once the engine cannot be reached", async () => {
     const connection = await openedKnown();
     connection.streams[0].emit(RUN_CREATED);
