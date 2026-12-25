@@ -348,7 +348,7 @@ export const SETTING_HINT = "text-(length:--text-ui) leading-5 text-pretty text-
 
 /** A row's name and, under it, what it does: whole, wrapping, never cut. */
 function RowText({ label, hint, hintId, htmlFor, greyed }: { label: string; hint?: ReactNode; hintId: string; htmlFor?: string; greyed?: boolean }) {
-  const name = <span className={cn("block text-(length:--text-ui) leading-5 font-medium", greyed ? "text-dp-text-3" : "text-dp-text")}>{label}</span>;
+  const name = <span className={cn("block text-(length:--text-ui) leading-5 font-medium", greyed ? "text-dp-text-2" : "text-dp-text")}>{label}</span>;
   return (
     <>
       {htmlFor ? <label htmlFor={htmlFor}>{name}</label> : name}

@@ -120,6 +120,7 @@ export function AgentsSection() {
           />
         )}
       </SettingsGroup>
+      <FullAutoGroup />
       <SettingsGroup label={s.groups.modelRouter}>
         {/* On, every agent routes by level unless a terminal's or a Fleet's switch is set off; its levels' models under it. */}
         <ToggleRow data-setting="model-router" label={t.modelRouter} hint={s.hints.modelRouter} checked={modelRouter} onCheckedChange={(on) => void setModelRouterOn(on)} />
@@ -190,7 +191,6 @@ export function AgentsSection() {
       <AgentAccessSetting>
         <NativeBrowserRow />
       </AgentAccessSetting>
-      <FullAutoGroup />
     </>
   );
 }
