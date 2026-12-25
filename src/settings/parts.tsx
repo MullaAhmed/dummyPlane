@@ -32,23 +32,26 @@ export const PAGE_EDGE = "px-6 @4xl/page:pl-12 @4xl/page:pr-[max(3rem,calc(100%-
 /** How far a page's content reaches from the pane's left: a page of forms, and a page with a list beside a detail. */
 export const PAGE_WIDTH = { form: "[--settings-end:64.5rem]", list: "[--settings-end:85.5rem]" } as const;
 
+/** What scrolls under a head with no rule between them: once scrolled, its first lines fade out instead of being cut. */
+const UNDER_HEAD = "scroll-fade-t [--scroll-fade-size:1.5rem] [--scroll-fade-reveal:1.5rem]";
+
 /** A page of groups, one under the other, scrolling as a whole. `FORM_COLUMN` inside it is what the groups measure. */
 // The scrollbar's 8 px are kept in the right margin whether it scrolls or not: the groups end where the head and the tabs do.
-export const FORM_PAGE = cn("min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]", PAGE_EDGE, "pr-4 @4xl/page:pr-[calc(max(3rem,100%-var(--settings-end,100%))-0.5rem)]");
-export const FORM_COLUMN = "@container/form flex min-w-0 flex-col gap-8 pt-2 pb-10";
+export const FORM_PAGE = cn("min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]", UNDER_HEAD, PAGE_EDGE, "pr-4 @4xl/page:pr-[calc(max(3rem,100%-var(--settings-end,100%))-0.5rem)]");
+export const FORM_COLUMN = "@container/form flex min-w-0 flex-col gap-8 pt-(--page-top,0.5rem) pb-10";
 
 /** What a person reads as sentences keeps a line's length. */
 export const PROSE = "max-w-[62ch]";
 
 /** A list and, beside it, what its chosen row shows. */
-export const LIST_PAGE = cn("flex min-h-0 flex-1 gap-6 pt-2 @4xl/page:gap-12", PAGE_EDGE);
+export const LIST_PAGE = cn("flex min-h-0 flex-1 gap-6 pt-(--page-top,0.5rem) @4xl/page:gap-12", PAGE_EDGE);
 
 /** The page of the chosen row, beside the list: its head stays, `DETAIL_PAGE` scrolls under it, with room for focus rings. */
 export const DETAIL = "@container/detail relative flex min-h-0 min-w-0 flex-1 flex-col";
 export const DETAIL_HEAD = "flex min-h-8 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 pb-4";
 export const DETAIL_TITLE = "min-w-0 truncate text-lg leading-6 font-medium text-dp-text";
 // The gutter is kept whether it scrolls or not, in the page's right margin: the content ends on one line in every page.
-export const DETAIL_PAGE = "-mr-4 -ml-2 min-h-0 flex-1 overflow-y-auto pr-2 pb-8 pl-2 [scrollbar-gutter:stable]";
+export const DETAIL_PAGE = cn("-mr-4 -ml-2 min-h-0 flex-1 overflow-y-auto pr-2 pb-8 pl-2 [scrollbar-gutter:stable]", UNDER_HEAD);
 
 /**
  * A part of a detail: its name in a column at the left, what it holds at the right, a hairline over both. Narrow, the
@@ -153,7 +156,7 @@ export function SectionTabs<T extends string>({
 }
 
 /** A panel of `SectionTabs`: the whole of what is left under the tabs, laid out and scrolled by what it holds. */
-export const SECTION_TAB_PANEL = "flex min-h-0 flex-1 flex-col pt-4";
+export const SECTION_TAB_PANEL = "flex min-h-0 flex-1 flex-col [--page-top:1.5rem]";
 
 /**
  * A choice in one line, its name before it: what stands at the right of a section's tabs. `control` gets the id it
@@ -300,7 +303,7 @@ export function SettingsGroup({ label, count, aside, children, ...data }: { labe
     >
       {label && (
         // Its line stands on the first row's name.
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 @3xl/form:flex-col @3xl/form:items-start @3xl/form:pt-2.5 @2xl/detail:pt-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 self-start @3xl/form:flex-col @3xl/form:items-start @3xl/form:pt-2.5 @2xl/detail:pt-2.5">
           <h4 id={id} className={GROUP_NAME}>
             {label}
             {count !== undefined && <span className="ml-2 font-mono text-xs font-normal text-dp-text-2 tabular-nums">{count}</span>}

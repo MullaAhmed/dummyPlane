@@ -15,7 +15,7 @@ import type { FleetType, FleetTypeTemplate } from "./types";
 export function FleetTemplateGallery({ templates, types, onPick }: { templates: readonly FleetTypeTemplate[]; types: readonly FleetType[]; onPick: (template: FleetTypeTemplate) => void }) {
   const t = useMessages(fleetTypesMessages);
   return (
-    <div data-template-gallery className={cn(FORM_PAGE, "pt-2 pb-8")}>
+    <div data-template-gallery className={cn(FORM_PAGE, "pt-(--page-top) pb-8")}>
       <ul className={CARD_GRID}>
         {templates.map((template) => {
           const here = types.some((type) => sameName(type.name, template.type.name));
