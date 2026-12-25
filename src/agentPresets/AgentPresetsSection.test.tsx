@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { toast } from "sonner";
 import { agentsStore } from "@/agents/agentsStore";
 import { answerConfirm } from "@/components/confirm";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -575,6 +576,26 @@ describe("making and removing presets", () => {
     await act(async () => answerConfirm(true));
     await vi.waitFor(() => expect(host.querySelector("[data-presets-empty]")).not.toBeNull());
     expect(host.querySelector("[data-preset-editor]")).toBeNull();
+  });
+});
+
+describe("undoing a delete", () => {
+  it("brings a deleted preset back in its place and its defaults with it", async () => {
+    const said = vi.spyOn(toast, "success");
+    seed([preset("a", "Alpha"), preset("b", "Beta", { instructions: "Read first" }), preset("c", "Gamma")], "b", "b");
+    await show();
+    await press(row("Beta"));
+    await press(byLabel("Delete"));
+    await act(async () => answerConfirm(true));
+    await vi.waitFor(() => expect(names()).toEqual(["Alpha", "Gamma"]));
+    expect(said).toHaveBeenLastCalledWith("Preset Beta deleted", expect.anything());
+    const { action } = said.mock.lastCall![1] as unknown as { action: { onClick: () => void } };
+    await act(async () => action.onClick());
+    await vi.waitFor(() => expect(names()).toEqual(["Alpha", "Beta", "Gamma"]));
+    expect(saved()).toMatchObject({ defaultId: "b", subagentDefaultId: "b" });
+    expect(saved().presets[1].instructions).toBe("Read first");
+    expect(agentPresetsStore.getState().deleted).toEqual({});
+    said.mockRestore();
   });
 });
 

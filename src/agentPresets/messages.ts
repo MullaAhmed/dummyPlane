@@ -1,4 +1,5 @@
 import { defineMessages, plural } from "@/i18n";
+import { clip } from "@/agents/taskSummary";
 import type { PresetErrorCode } from "./store";
 import type { PresetMissingReason } from "./types";
 
@@ -73,6 +74,8 @@ export const agentPresetsMessages = defineMessages({
   deleteDefault: (name: string) =>
     `Running terminals keep going and start without it next time. New ones no longer start from ${name}`,
   deleteConfirm: "Delete",
+  deleted: (name: string) => `Preset ${clip(name, 30)} deleted`,
+  undo: "Undo",
   cancel: "Cancel",
   saveFailed: "Could not save the preset",
   saveNext: "Try again: what you see will be saved",

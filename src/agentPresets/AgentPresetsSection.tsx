@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { useStore } from "zustand";
 import { FolderOpen, LayoutTemplate, Plus, SlidersHorizontal } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
@@ -181,8 +182,15 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
     const list = agentPresetsStore.getState().list(projectId);
     const at = list.findIndex((p) => p.id === of.id);
     const next = list[at + 1] ?? list[at - 1];
-    await presetsChange(() => agentPresetsStore.getState().delete(projectId, of.id));
+    const was = { isDefault: marked, isSubagentDefault: of.id === subagentDefaultId };
+    const gone = await presetsChange(() => agentPresetsStore.getState().delete(projectId, of.id).then(() => true));
     setChosen(next ? { kind: "preset", id: next.id } : null);
+    if (!gone) return;
+    const undo = async () => {
+      const back = await presetsChange(() => agentPresetsStore.getState().restore(projectId, of, at, was).then(() => true));
+      if (back) setChosen({ kind: "preset", id: of.id });
+    };
+    toast.success(t.deleted(of.name), { action: { label: t.undo, onClick: () => void undo() } });
   };
 
   if (status === "error") {
