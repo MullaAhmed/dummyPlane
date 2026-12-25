@@ -137,3 +137,8 @@ describe("resolveLink (P2-51)", () => {
     expect(out).toContain('href="https://x.dev"');
   });
 });
+
+it("keeps the underscores inside a name: a tool's is not bold", () => {
+  expect(html("Call mcp__staging__run_migration, then __stop__.")).toContain("mcp__staging__run_migration");
+  expect(html("Call mcp__staging__run_migration, then __stop__.")).toMatch(/<strong[^>]*>stop<\/strong>/);
+});
