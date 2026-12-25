@@ -424,14 +424,19 @@ pub async fn engine_write_kit(app: AppHandle, instance_id: String) -> Result<Kit
     .map_err(|err| format!("engine-failed: {err}"))?
 }
 
-/// Why no copy of the chats' database was made, once; `None` when there is nothing to tell.
+/// Why no copy of the chats' database was made, once; `None` when there is nothing to tell. Off the main thread: it waits
+/// for the copy to be read through, some seconds after a start.
 #[tauri::command]
-pub fn engine_copy_missed(engine: State<'_, EngineState>) -> Option<Missed> {
-    engine.copy_missed()
+pub async fn engine_copy_missed(app: AppHandle) -> Option<Missed> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<EngineState>().copy_missed())
+        .await
+        .ok()
+        .flatten()
 }
 
-/// Removes the kits not in `used` (every thread's instance, archived ones too); answers those removed.
-#[tauri::command]
+/// Removes the kits not in `used` (every thread's instance, archived ones too); answers those removed. Off the main
+/// thread: a kit holds a copy of the project's skills, more than a thousand files, and the window would wait for their removal.
+#[tauri::command(async)]
 pub fn engine_sweep_kits(app: AppHandle, used: Vec<String>) -> Result<Vec<String>, String> {
     Ok(chat_kit::sweep(&kits_dir(&app)?, &used))
 }

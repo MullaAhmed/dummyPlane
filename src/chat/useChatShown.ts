@@ -3,13 +3,14 @@ import { useDeferredValue, useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import { notePastedBlock } from "@/agents/typedWords";
 import { approvalText } from "@/engine/approvalText";
-import { chatModeOf, stricter } from "@/engine/chatMode";
+import { chatModeOf, stricter, threadModeOf } from "@/engine/chatMode";
 import { setChatMode } from "@/engine/chatModePicker";
 import { answerApproval, answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "@/engine/chatAnswers";
 import { editQueued, moveQueued, removeQueued, resumeQueue, setChatModel, showStep, steerWithQueued } from "@/engine/chatCommands";
 import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
 import { discardUnsent, retryChat, sendAgain, sendDraft, stopChat } from "@/engine/chatSession";
 import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
+import { chatCommands } from "@/engine/commandList";
 import { rewindable, stepFailed, waitingOn } from "@/engine/chatView";
 import { turnsOf } from "@/engine/code/changes";
 import { chatPhase, emptyChat, pendingApprovals, queuedMessages, type ChatState } from "@/engine/reducer";
@@ -26,6 +27,7 @@ import { openBeside } from "./beside/besideStore";
 import { closeCards } from "./closeCards";
 import { chatMessages } from "./messages";
 import { answerRefusal, useRefusal } from "./refusal";
+import { forgetImageUrl } from "./sentImageUrl";
 import type { ChatActions, ChatShown, LiveWords, RequestOutcome, ShownApproval } from "./shown";
 import { turnLines } from "./turnLines";
 
@@ -75,7 +77,8 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   const lines = useMemo(() => (linesBefore.current = turnLines(rows, turnsOf(chat), linesBefore.current)), [rows, chat]);
   const threadId = payload.engine?.threadId ?? "";
   // Read again at each drawing, so with the card and the conversation; the list's row is all there is before that one is read.
-  const threadMode = useStore(shellStore, () => chatModeOf(nodeId));
+  // Not read yet (the engine starts): the mode its card has, which is the one its thread was last given.
+  const threadMode = useStore(shellStore, () => threadModeOf(nodeId) ?? payload.engine?.mode ?? chatModeOf(nodeId));
   const modes = modesShown(threadMode, payload.engine?.next);
   const refusal = useRefusal(nodeId);
   // After the letter itself is drawn: in a long chat, every message of the person's is drawn again for the first one.
@@ -116,8 +119,12 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       discard: (messageId) => discardUnsent(nodeId, messageId),
       attach: (files) => files.forEach((file) => attachFile(nodeId, file)),
       pasted: (text) => notePastedBlock(nodeId, text),
+      commands: () => chatCommands(nodeId),
       retryFile: (id) => retryFile(nodeId, id),
-      removeFile: (id) => removeFile(nodeId, id),
+      removeFile: (id) => {
+        forgetImageUrl(id);
+        removeFile(nodeId, id);
+      },
       stop: () => void stopChat(nodeId),
       setModel: (model) => void setChatModel(nodeId, model),
       goOnWithout: () => answerRefusal(nodeId, startWithout),

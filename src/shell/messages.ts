@@ -24,13 +24,13 @@ export const shellMessages = defineMessages(
     },
     waitingNotice: {
       label: "Agents waiting for your answer",
-      question: (name: string) => `${name} has a question`,
+      question: (name: string) => `${name} is waiting for you`,
       // A Fleet whose panel asks a decision (`@/mission/decisions`): its row's first line; the line under it says what.
       decision: {
         plan: (name: string) => `${name} has a plan for you`,
         changes: (name: string) => `${name} proposes changes`,
-        land: (name: string) => `${name} has a question`,
-        leftovers: (name: string) => `${name} has a question`,
+        land: (name: string) => `${name} is waiting for you`,
+        leftovers: (name: string) => `${name} is waiting for you`,
         gate: (name: string) => `${name} waits at a gate`,
         // A team member that reported blocked: its report asks the person (its question is the line under).
         blocked: (name: string) => `${name} is blocked`,
@@ -97,11 +97,18 @@ export const shellMessages = defineMessages(
     },
     closeAgent: {
       fallbackName: "this agent",
+      /** "Close N finished" of the Agents list: every one is at rest, its work done. */
+      finished: (names: string[], kept: string[]) =>
+        `Finished: ${names.join(", ")}. ${names.length === 1 ? "The conversation is" : "Their conversations are"} kept, under “Open a conversation…”.` +
+        (kept.length > 0 ? ` Left open, since work ${kept.length === 1 ? "it" : "they"} started may still run: ${kept.join(", ")}` : ""),
       several: (names: string[]) => `These agents are still running; closing them ends their session: ${names.join(", ")}`,
       inMission: (name: string) =>
         `${name} is leading a mission in progress. Closing it stops its session; its agents keep going, but nobody will read their reports. The mission's worktrees and branches stay on disk.`,
       fleet: (name: string) => `${name} is still running. Closing it ends its session.`,
       agent: (name: string) => `${name} is still running. Closing it ends its session.`,
+      /** A chat: its conversation stays with the engine, and "Open a conversation…" brings it back. */
+      chatWorking: (name: string) => `${name} is working: closing it stops the work. The conversation is kept, under “Open a conversation…”.`,
+      chatReady: (name: string) => `The conversation is kept, under “Open a conversation…”. Anything ${name} left running, such as a dev server, stops.`,
       agentWorking: (name: string) => `${name} is working. Closing it ends its session.`,
       agentReady: (name: string) => `${name} is ready. Closing it ends its session.`,
       fleetWorking: (name: string) => `${name} is working. Closing it ends its session.`,
@@ -126,6 +133,9 @@ export const shellMessages = defineMessages(
       placeholder: "Message agents",
       placeholderTo: (name: string) => `Message ${name}`,
       emptyHint: "Select agents or type @",
+      /** On a canvas with no agent: a line starts one. */
+      placeholderStart: "Type a task to start an agent",
+      startHint: "Press Enter to start an agent on this",
       // The first-use tip: the empty field's placeholder, until the first send.
       tip: 'Try "@all run the tests"',
     },

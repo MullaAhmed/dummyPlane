@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Check, ChevronUp, ClipboardCopy, Folder, RotateCw, TriangleAlert } from "lucide-react";
+import { Check, ClipboardCopy, Folder, RotateCw, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
 import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
@@ -120,8 +120,7 @@ const latestSession = (nodeId: string) => sessionOf(nodesStore.getState().nodes[
  * What a selected terminal, or a selected Fleet, lets you do without opening its
  * menu. General, from what is true now to what it runs with: where it
  * stands (its status, step, last report and spending), its name, with a copy
- * (a duplicate beside it; not a Fleet) and a delete (its header's X, with the
- * same confirmation), Remote Control (applied at once), then under "Runs
+ * (a duplicate beside it; not a Fleet), Remote Control (applied at once), then under "Runs
  * with" its preset, model, effort, output style and permissions where its CLI takes them
  * (the capability table), its account (Claude's), folder, shell, or for a
  * custom command the command: a running one restarts on a change by itself
@@ -130,13 +129,12 @@ const latestSession = (nodeId: string) => sessionOf(nodesStore.getState().nodes[
  * subagents, each on or off for it alone. The panel ends with a fold of what its
  * CLI does not do. A Fleet is edited through its agent session (`session`, nested
  * in its node): its model, effort and shell only.
- * The panel folds from its chevron, or from the Edit in its node's header (SelectionPanel).
+ * The panel closes from its X, or from the Edit in its node's header (SelectionPanel).
  */
 export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () => void }) {
   const t = useMessages(canvasMessages).selection;
   const record = useNodes((s) => s.nodes[nodeId]);
   const [tab, setTab] = useState<Tab>("general");
-  const bodyId = useId();
   const fleet = record?.kind === "fleet";
   const session = sessionOf(record);
   const name = nodeNameOf(record);
@@ -160,31 +158,28 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () =>
   const general = <General nodeId={nodeId} record={record} session={session} liveFolder={claude ? live : null} preset={session?.extras ? undefined : preset.preset} />;
   return (
     <section aria-label={t.edit} className="flex min-h-0 flex-col gap-3">
-      {/* The panel's head: its title in the primary text, a step above the field labels; the chevron quiet until pointed at. */}
+      {/* The panel's head: its title in the primary text, a step above the field labels; the X quiet until pointed at. */}
       <div className="flex items-center justify-between gap-2">
         <p className="min-w-0 truncate text-(length:--text-ui) leading-6 font-medium text-dp-text">{t.editTerminal(name || (fleet ? t.thisFleet : t.thisTerminal))}</p>
         {/* Says what it does in the app's hint (a group's chevron, over the canvas, keeps a native title). */}
-        <Hint label={t.foldPanel}>
+        <Hint label={t.closePanel}>
           <Button
             type="button"
             variant="ghost"
             size="icon-xs"
-            aria-label={t.foldPanel}
+            aria-label={t.closePanel}
             // Where the keyboard lands when the panel opens from the keyboard (SelectionPanel).
             data-fold
-            aria-expanded
-            aria-controls={bodyId}
             onMouseDown={keepCanvasFocus}
             onClick={onFold}
-            // Ghost buttons tint while aria-expanded (a menu's trigger); this one is expanded whenever the panel is open.
             // Its glyph stands 4 px from the panel's edge, over the switches' column (-mr-1).
-            className="-mr-1 text-dp-text-3 hover:text-dp-text aria-expanded:bg-transparent aria-expanded:text-dp-text-3 aria-expanded:hover:bg-dp-hover aria-expanded:hover:text-dp-text"
+            className="-mr-1 text-dp-text-3 hover:text-dp-text"
           >
-            <ChevronUp className="size-3.5" />
+            <X className="size-3.5" />
           </Button>
         </Hint>
       </div>
-      <div id={bodyId} className="flex min-h-0 flex-col">
+      <div className="flex min-h-0 flex-col">
         {tabbed && session ? (
           <PanelTabs value={shown} onValueChange={(value) => setTab(value as Tab)} className="min-h-0 flex-1 gap-3">
             {/* The five labels on one hairline, never a scroller: they fit the panel's width (PANEL_WIDTH) with room to spare. */}
@@ -334,7 +329,8 @@ function General({
     setLaunch(patch);
     if (fresh) toast.info(t.accountNewConversation, { description: t.accountConversationKept });
   };
-  // The buttons beside the name are the registry's own Duplicate and Close (their name, glyph and way of running).
+  // The button beside the name is the registry's own Duplicate (its name, glyph and way of running). No Close: an X in a
+  // panel closes the panel, and the agent closes from its node's header and its menu.
   const commandContext: CommandContext = {
     project: true,
     workspaceId: record.workspaceId ?? null,
@@ -364,7 +360,6 @@ function General({
               className={cn(FIELD, "min-w-0 flex-1")}
             />
             {!fleet && <CommandIconButton id="terminal.duplicate" ctx={commandContext} onMouseDown={keepCanvasFocus} />}
-            <CommandIconButton id={fleet ? "fleet.remove" : "terminal.close"} ctx={commandContext} onMouseDown={keepCanvasFocus} />
           </div>
         </Row>
         {claude && !chat && <RemoteRow nodeId={nodeId} wanted={session.remoteControl === true} running={running} />}

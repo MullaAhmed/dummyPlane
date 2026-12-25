@@ -36,6 +36,7 @@ pub async fn worktree_make(
     name: String,
     branch: Option<String>,
     base: Option<String>,
+    rust: Option<bool>,
 ) -> AppResult<Made> {
     blocking(move || {
         mission::make(
@@ -44,6 +45,60 @@ pub async fn worktree_make(
             &name,
             branch.as_deref(),
             base.as_deref(),
+            rust.unwrap_or(false),
+        )
+    })
+    .await
+}
+
+/// `warm_worktree` and the page's "Copy build files": the compiled dependencies of a worktree of `folder`'s project,
+/// copied, waited for a minute at most.
+#[tauri::command]
+pub async fn worktree_warm(
+    folder: String,
+    worktree: Option<String>,
+) -> AppResult<mission::warm::Warm> {
+    blocking(move || mission::warm_worktree(Path::new(&folder), worktree.as_deref())).await
+}
+
+/// At the app's start, for each project: what a copy cut short by the app's closing left in its `.warm`.
+#[tauri::command]
+pub async fn worktree_clear_left_parts(projects: Vec<String>) -> AppResult<()> {
+    blocking(move || {
+        for project in projects {
+            if let Ok((root, _)) = crate::worktrees::safe::locate(Path::new(&project)) {
+                mission::warm::clear_left_parts(&root);
+            }
+        }
+        Ok::<_, String>(())
+    })
+    .await
+}
+
+/// Whether `folder` holds a cargo workspace (its root, or a folder directly in it): an agent of a worktree there is told
+/// of `warm_worktree`.
+#[tauri::command]
+pub fn worktree_has_rust(folder: String) -> bool {
+    mission::warm::has_rust(Path::new(&folder))
+}
+
+/// How the copy of each given worktree of `project` stands, none started: for the page's buttons.
+#[tauri::command]
+pub async fn worktree_warm_states(
+    project: String,
+    worktrees: Vec<String>,
+) -> AppResult<Vec<mission::warm::Warm>> {
+    blocking(move || {
+        Ok::<_, String>(
+            worktrees
+                .iter()
+                .map(
+                    |one| match mission::own_worktree(Path::new(&project), Some(one)) {
+                        Ok((root, _, path)) => mission::warm::peek(&root, &path),
+                        Err(why) => mission::warm::Warm::NotCopied { why },
+                    },
+                )
+                .collect(),
         )
     })
     .await

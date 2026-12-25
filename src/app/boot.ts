@@ -1,9 +1,9 @@
 import { messages } from "@/i18n";
 import { installWorktreeCleanup } from "@/worktrees/cleanup/runner";
+import { worktreeClearLeftParts } from "@/ipc/worktree";
 import { appMessages } from "./messages";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { toast } from "sonner";
-import { loadAgentsPanel } from "@/agents/agentsPanelState";
 import { agentActivitySnapshot, agentUnheardSnapshot, onAgentActivity, onAgentBackground, onAgentUnheard, onAgentWithout, onAgentWorkplace } from "@/ipc/activity";
 import { setUnheard } from "@/store/agentUnheard";
 import { onAgentRam } from "@/ipc/agentRam";
@@ -11,9 +11,10 @@ import { onAgentSubagents } from "@/ipc/mcp";
 import { onPtyExit, ptyList } from "@/ipc/pty";
 import { installMcp } from "@/mcp/router";
 import { installOutsideLinks } from "@/links/outsideLinks";
+import { installChatTitles } from "@/agents/workLine";
 import { forgetPrompted, installQuickNoteSeed } from "@/mcp/quickNoteSeed";
 import { installSeenNotifications } from "@/notifications/seen";
-import { connectNotifications, loadNotifications } from "@/notifications/store";
+import { connectNotifications } from "@/notifications/store";
 import { installMissionClock } from "@/mission/clock";
 import { installFleetDecisions } from "@/mission/decisions";
 import { installKeepAwake } from "@/mission/keepAwake";
@@ -27,7 +28,7 @@ import { keepWentWithout } from "@/nodes/wentWithout";
 import { keepWorkplace } from "@/nodes/terminal/worktree";
 import { forgetLivePty, setLivePtys } from "@/nodes/terminal/registry";
 import { installAnsweredDialogs } from "@/agents/answeredDialogs";
-import { installElsewhereLinks, loadElsewhereLinks } from "@/agents/elsewhere/links";
+import { installElsewhereLinks } from "@/agents/elsewhere/links";
 import { installFinishedStops } from "@/agents/finishedStop";
 import { installManagerWords } from "@/agents/manager";
 import { installFoldWatch } from "@/agents/foldWatch";
@@ -37,7 +38,6 @@ import { installFollowWaiting } from "@/agents/followWaiting";
 import { installPanelFold } from "@/agents/panelFold";
 import { installOutputTabs } from "@/nodes/output/outputTabs";
 import { installWaitingAlerts } from "@/shell/waitingAlert";
-import { installFullAuto } from "@/agents/fullAutoStore";
 import { installFullAutoModes } from "@/engine/fullAutoModes";
 import { installAutonomy } from "@/autonomy/dispatch";
 import { installSuggestionNews } from "@/suggestions/news";
@@ -62,28 +62,67 @@ import { installUsage } from "@/usage/usageStore";
 import { installCodexSessions } from "@/nodes/terminal/codexSessions";
 import { installShellAgents } from "@/nodes/terminal/shellAgent";
 import { installClaudeConversations } from "@/nodes/terminal/claudeSessions";
+import { installWindowSeen } from "@/lib/windowSeen";
 import { projectsStore, setForgetWorkspaces } from "@/store/projects";
+import { isCanvas, workspacesStore } from "@/store/workspaces";
+import { loadScene } from "@/canvas/sceneCache";
+import { loadBootSettings } from "./bootSettings";
 import { saveBeforeClose } from "./close";
 import { forgetWorkspaces } from "./forget";
-import { loadThemeSettings } from "./theme";
-import { loadArrangeLayout } from "./arrangeLayoutSetting";
-import { loadMenuLayout } from "@/menus/menuLayout";
-import { loadAutoArrange } from "./autoArrangeSetting";
-import { loadSelectCopy } from "./selectCopySetting";
-import { loadFollowWaiting } from "./followWaitingSetting";
-import { loadFinishAlerts } from "./finishAlertsSetting";
-import { loadCornerWidget } from "./cornerWidgetSetting";
 import { installWidgetSync } from "@/widget/sync";
-import { loadDefaultAgent } from "@/agents/defaultAgent";
-import { loadFleetAgent } from "@/fleet/fleetAgent";
-import { loadNativeNotifications } from "./nativeNotifications";
-import { loadModelRouter } from "./modelRouterSetting";
 import { installResetNotice } from "./resetNotice";
-import { loadSubagentSettings } from "./subagentSettings";
-import { loadUpdateSettings, startUpdateChecks } from "./updates";
+import { startUpdateChecks } from "./updates";
 import { syncWindowTitle } from "./windowTitle";
 
 let booting: Promise<void> | undefined;
+
+/** Hears what Rust says of the agents, from before any of them starts: every listener asked for at once. */
+async function listenToAgents(): Promise<void> {
+  await Promise.all([
+    onPtyExit(({ nodeId, exitCode }) => {
+      forgetLivePty(nodeId);
+      terminalStatusStore.getState().set(nodeId, { state: "exited", code: exitCode });
+      agentActivityStore.getState().remove(nodeId);
+      agentRamStore.getState().remove(nodeId);
+      setUnheard(nodeId, null);
+      forgetPrompted(nodeId);
+    }),
+    // What each agent holds in memory, for its header's chip: one sample for all of them.
+    onAgentRam((samples) => agentRamStore.getState().apply(samples)),
+    onAgentActivity((event) => agentActivityStore.getState().apply(event)),
+    // Claude terminals nothing is heard from say so on their card.
+    onAgentUnheard(({ nodeId, why }) => setUnheard(nodeId, why)),
+    // The user's first prompt to an agent: its quick note stands beside it at once.
+    installQuickNoteSeed(),
+    // And its words to one that it is the manager mark it so.
+    installManagerWords(),
+    onAgentSubagents(({ nodeId, running }) => subagentsStore.getState().set(nodeId, running)),
+    // What each Claude turn left running behind it: an idle agent with a shell or a cron still going is not stopped.
+    onAgentBackground(({ nodeId, running }) => backgroundTasksStore.getState().set(nodeId, running)),
+    // What a launch went without, kept with its node for its report.
+    onAgentWithout(({ nodeId, ...without }) => keepWentWithout(nodeId, without)),
+    // The worktree each agent works in, for its foot.
+    onAgentWorkplace(keepWorkplace),
+  ]);
+}
+
+/** What the sessions ran before this page loaded: neither their state nor their counts are lost on a reload. */
+function takeActivity(activity: Awaited<ReturnType<typeof agentActivitySnapshot>>) {
+  agentActivityStore.getState().load(activity.activities);
+  for (const { nodeId, running } of activity.subagents ?? []) subagentsStore.getState().set(nodeId, running);
+  for (const { nodeId, running } of activity.background ?? []) backgroundTasksStore.getState().set(nodeId, running);
+  if (!activity.hooksAvailable) toast.warning(messages(appMessages).hooksDown, { description: messages(appMessages).hooksDownWhy });
+}
+
+/** The scene of the canvas a project opens on is read as soon as its tab is known, while the window around it is drawn. */
+function readSceneAhead() {
+  workspacesStore.subscribe((s, previous) => {
+    if (s.status !== "ready" || previous.status === "ready") return;
+    const active = s.workspaces.find((w) => w.id === s.activeId);
+    // A read that fails is not kept: the canvas reads anew, and says why.
+    if (isCanvas(active)) void loadScene(active.id).catch(() => undefined);
+  });
+}
 
 /**
  * Starts the app once (React's StrictMode runs effects twice in development).
@@ -96,71 +135,27 @@ export function boot(): Promise<void> {
     connectNotifications();
     // Before any setting is read or written: a list a write resets is said at once, once.
     installResetNotice();
-    await loadThemeSettings();
-    await loadUpdateSettings();
-    await loadNativeNotifications();
-    await loadFollowWaiting();
-    await loadFinishAlerts();
-    await loadCornerWidget();
-    await loadAutoArrange();
-    await loadSelectCopy();
-    await loadArrangeLayout();
-    await loadMenuLayout();
-    await loadFleetAgent();
-    await loadDefaultAgent();
-    await loadSubagentSettings();
-    await loadModelRouter();
-    // Off at every start: the window shows what Rust holds, and follows it.
-    await installFullAuto();
+    // What only feeds the screen rests while the window is minimized.
+    void installWindowSeen().catch((error: unknown) => console.warn("a minimized window is not known", error));
+    // Asked for together, as the listeners below: a start waits for the slowest of them, not for their sum.
+    // The links between agents of two canvases are among them: read before an agent's tool can read or make one.
+    await Promise.all([loadBootSettings(), listenToAgents()]);
     installFullAutoModes();
-    await loadAgentsPanel();
-    await loadNotifications();
-    // The links between agents of two canvases, before an agent's tool can read or make one.
-    await loadElsewhereLinks();
     installElsewhereLinks();
-    await onPtyExit(({ nodeId, exitCode }) => {
-      forgetLivePty(nodeId);
-      terminalStatusStore.getState().set(nodeId, { state: "exited", code: exitCode });
-      agentActivityStore.getState().remove(nodeId);
-      agentRamStore.getState().remove(nodeId);
-      setUnheard(nodeId, null);
-      forgetPrompted(nodeId);
-    });
-    // What each agent holds in memory, for its header's chip: one sample for all of them.
-    await onAgentRam((samples) => agentRamStore.getState().apply(samples));
-    // Listened to before the snapshot: no change can fall between the two.
-    await onAgentActivity((event) => agentActivityStore.getState().apply(event));
     installAnsweredDialogs();
-    // Claude terminals nothing is heard from say so on their card.
-    await onAgentUnheard(({ nodeId, why }) => setUnheard(nodeId, why));
-    for (const { nodeId, why } of (await agentUnheardSnapshot()) ?? []) setUnheard(nodeId, why);
-    // The user's first prompt to an agent: its quick note stands beside it at once.
-    await installQuickNoteSeed();
-    // And its words to one that it is the manager mark it so.
-    await installManagerWords();
-    await onAgentSubagents(({ nodeId, running }) => subagentsStore.getState().set(nodeId, running));
-    // What each Claude turn left running behind it: an idle agent with a shell or a cron still going is not stopped.
-    await onAgentBackground(({ nodeId, running }) => backgroundTasksStore.getState().set(nodeId, running));
-    // What a launch went without, kept with its node for its report.
-    await onAgentWithout(({ nodeId, ...without }) => keepWentWithout(nodeId, without));
-    // The worktree each agent works in, for its foot.
-    await onAgentWorkplace(keepWorkplace);
-    const activity = await agentActivitySnapshot();
-    agentActivityStore.getState().load(activity.activities);
-    // What the sessions ran before this page loaded: the count is not lost on a reload.
-    for (const { nodeId, running } of activity.subagents ?? []) subagentsStore.getState().set(nodeId, running);
-    for (const { nodeId, running } of activity.background ?? []) backgroundTasksStore.getState().set(nodeId, running);
-    await installSubagentNodes();
-    if (!activity.hooksAvailable) toast.warning(messages(appMessages).hooksDown, { description: messages(appMessages).hooksDownWhy });
-    await installMcp();
-    await installUsage();
-    await installCodexUsage();
-    await installGeminiUsage();
+    installChatTitles();
+    // Read once every listener above is in place, and each taken in as it comes, never after the others: no change can
+    // fall between a read and its listener, nor be undone by a read taken in late.
+    const [live] = await Promise.all([
+      ptyList().then((ids) => (setLivePtys(ids), ids)),
+      agentActivitySnapshot().then(takeActivity),
+      agentUnheardSnapshot().then((unheard) => unheard?.forEach(({ nodeId, why }) => setUnheard(nodeId, why))),
+      installSubagentNodes(),
+    ]);
+    // An agent's tools are answered from here on: with the settings read, and the agents' states known.
+    await Promise.all([installMcp(), installUsage(), installCodexUsage(), installGeminiUsage(), installCodexSessions(), installShellAgents()]);
     // A `/clear` or a `/resume` in a terminal's Claude: its next Resume takes up the conversation it shows.
     installClaudeConversations();
-    await installCodexSessions();
-    // An agent the user starts by hand in a Shell terminal makes it that agent's.
-    await installShellAgents();
     installMissionEvents();
     // A sub-task dummyPlane had not typed before it restarted goes once its agent's terminal runs again.
     installRedelivery();
@@ -192,8 +187,6 @@ export function boot(): Promise<void> {
     installWidgetSync();
     // Worktrees: merged, unused ones and resting build output go by themselves (Settings › Worktrees); the first run on a project only looks.
     void installWorktreeCleanup();
-    const live = await ptyList();
-    setLivePtys(live);
     // Once the sessions alive in Rust are known: a finished agent still running after a webview reload stops too.
     installFinishedStops();
     // The finished sub-agents of the canvas on screen fold into their group's strip, and come out of it when they wait or work again.
@@ -217,7 +210,10 @@ export function boot(): Promise<void> {
     await getCurrentWindow().onCloseRequested(saveBeforeClose);
     setForgetWorkspaces(forgetWorkspaces);
     syncWindowTitle();
+    readSceneAhead();
     await projectsStore.getState().init();
+    // Once the projects are read: what copies of compiled Rust dependencies cut short by the app's closing left behind (past the hour, never through a link).
+    void worktreeClearLeftParts(projectsStore.getState().projects.map((project) => project.path).filter(Boolean)).catch((error: unknown) => console.warn("left copies", error));
     // Links from outside (Windows, the browser extension): a project is open now, so a thread has a canvas to open on.
     void installOutsideLinks().catch((error: unknown) => console.warn("links from outside not heard", error));
     startUpdateChecks();

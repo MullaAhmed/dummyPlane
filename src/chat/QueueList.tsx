@@ -3,12 +3,16 @@ import { ArrowUpToLine, Bot, Info, Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { QueuedMessage } from "@/engine/reducer";
+import { imageRef, piecesOf } from "@/engine/imageRefs";
 import { senderOf } from "@/engine/together/sender";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { HintedButton } from "@/shell/buttons";
+import { picturesOf } from "./FileChips";
 import { chatMessages } from "./messages";
+import { PictureRef } from "./Picture";
+import { RefText } from "./RefText";
 import { useSenderWords } from "./SenderRow";
 import type { ChatActions } from "./shown";
 
@@ -69,6 +73,11 @@ export const QueueList = memo(function QueueList({ queued, steers, queue }: { qu
 function QueuedWords({ message }: { message: QueuedMessage }) {
   const words = useSenderWords();
   const sender = senderOf(message);
+  const pictures = picturesOf(message.files);
+  // What its words do not name is said after them: a message may be its files alone.
+  const named = new Set(piecesOf(message.text, pictures.length).map((piece) => piece.image));
+  const unnamed = pictures.flatMap((file, i) => (named.has(i + 1) ? [] : [{ file, ref: imageRef(i + 1) }]));
+  const others = message.files?.filter((file) => file.type !== "image") ?? [];
   return (
     <span title={message.text} className="flex min-w-0 flex-1 items-center gap-1.5">
       {sender?.from === "agent" && (
@@ -79,7 +88,13 @@ function QueuedWords({ message }: { message: QueuedMessage }) {
         </span>
       )}
       {sender?.from === "app" && <Info role="img" aria-label={words(sender)} className="size-3 shrink-0 text-dp-text-3" />}
-      <span className={cn("min-w-0 truncate", sender ? "text-dp-text-2" : "text-dp-text")}>{sender?.text ?? message.text}</span>
+      <span className={cn("min-w-0 truncate", sender ? "text-dp-text-2" : "text-dp-text")}>{sender?.text ?? <RefText text={message.text} pictures={pictures} />}</span>
+      {unnamed.map(({ file, ref }) => (
+        <span key={file.id} className="shrink-0">
+          <PictureRef file={file} text={ref} />
+        </span>
+      ))}
+      {others.length > 0 && <span className="max-w-32 min-w-0 truncate text-dp-text-2">{others.map((file) => file.name).join(", ")}</span>}
     </span>
   );
 }

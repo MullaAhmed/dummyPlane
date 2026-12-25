@@ -31,3 +31,14 @@ it("re-renders an overlay when the view scrolls or zooms, not when the selection
   expect(seen).toEqual({ scrollX: 40, scrollY: 0, zoom: 2, offsetLeft: 0, offsetTop: 0 });
   await act(async () => root.unmount());
 });
+
+it("keeps the selection the same array while the view moves: what reads it alone is not drawn on each frame of a pan", () => {
+  canvasStore.getState().setView({ ...EMPTY_VIEW, selectedIds: ["a", "b"] });
+  const { selectedIds } = canvasStore.getState().view;
+  // Excalidraw's change makes the array anew each time (viewFrom).
+  canvasStore.getState().setView({ ...EMPTY_VIEW, scrollX: 40, selectedIds: ["a", "b"] });
+  expect(canvasStore.getState().view.scrollX).toBe(40);
+  expect(canvasStore.getState().view.selectedIds).toBe(selectedIds);
+  canvasStore.getState().setView({ ...EMPTY_VIEW, scrollX: 40, selectedIds: ["b"] });
+  expect(canvasStore.getState().view.selectedIds).toEqual(["b"]);
+});

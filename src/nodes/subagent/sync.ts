@@ -98,15 +98,17 @@ let installed: Promise<void> | undefined;
 export function installSubagentNodes(): Promise<void> {
   installed ??= (async () => {
     const store = subagentNodesStore.getState;
-    await onSubagent((info) => {
-      store().upsert(info);
-      ensureSubagentNode(info.agentId);
-    });
-    await onSubagentOutput(({ agentId, lines }) => {
-      store().append(agentId, lines);
-      ensureSubagentNode(agentId);
-    });
-    await onSubagentSessionEnded(removeSubagentNodes);
+    await Promise.all([
+      onSubagent((info) => {
+        store().upsert(info);
+        ensureSubagentNode(info.agentId);
+      }),
+      onSubagentOutput(({ agentId, lines }) => {
+        store().append(agentId, lines);
+        ensureSubagentNode(agentId);
+      }),
+      onSubagentSessionEnded(removeSubagentNodes),
+    ]);
     const running = await subagentSnapshot().catch(() => []);
     for (const { lines, ...info } of running) {
       const known = store().agents[info.agentId];

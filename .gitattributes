@@ -1,2 +1,5 @@
 # The one-line installers are run as served: a CRLF would break the shebang and `sh`.
 site/install.sh text eol=lf
+# The chat client's build writes these with LF: without this, each build leaves them marked as changed.
+t3/manifest.json text eol=lf
+t3/rpc-tags.json text eol=lf

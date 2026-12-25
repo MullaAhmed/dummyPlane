@@ -35,7 +35,7 @@ import { SUB_AGENT_TOOLS, subAgentTool, subAgentTools } from "./subAgentTools";
 import { presetTool, presetTools } from "./presetTools";
 import { SUGGEST_TOOLS, suggestTool, suggestTools } from "./suggestTools";
 import { deciderAnswer } from "./deciderTools";
-import { makeWorktreeSpec, makeWorktreeTool } from "./worktreeTool";
+import { makeWorktreeSpec, makeWorktreeTool, warmWorktreeSpec, warmWorktreeTool } from "./worktreeTool";
 import { openConversationSpec, openConversationTool } from "./conversationTool";
 
 const t = () => messages(agentMessages).router;
@@ -64,7 +64,7 @@ export async function answer(call: McpCall): Promise<unknown> {
       : manager
         ? [...managerTools(), outputGuideSpec()]
         : // quick_note: a top agent's only, the user's own (a sub-agent's task is its parent's to show).
-          [...agentTools(repo), makeWorktreeSpec(), openConversationSpec(), ...(keepsQuickNote(call.nodeId) ? [quickNoteSpec()] : []), ...linkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...presetTools(), ...memoryWriteTools(), ...skillToolSpecs(), ...suggestTools()];
+          [...agentTools(repo), makeWorktreeSpec(), warmWorktreeSpec(), openConversationSpec(), ...(keepsQuickNote(call.nodeId) ? [quickNoteSpec()] : []), ...linkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...presetTools(), ...memoryWriteTools(), ...skillToolSpecs(), ...suggestTools()];
     // hand_off: every ordinary agent has it, wired to a Fleet yet or not (never a Fleet, a Manager or a mission's team).
     // run_command and answer_dialog: every role acts on its own sub-agents (a Manager on its team, a Fleet also on its Manager).
     // browser_*: a chat of the engine has them while the built-in browser is on (Windows, WebView2).
@@ -135,6 +135,8 @@ export async function answer(call: McpCall): Promise<unknown> {
       return installedExtrasTool(call.nodeId);
     case "make_worktree":
       return makeWorktreeTool(call.nodeId, args);
+    case "warm_worktree":
+      return warmWorktreeTool(call.nodeId, args);
     case "open_conversation":
       return openConversationTool(call.nodeId, args);
     case "hand_off":

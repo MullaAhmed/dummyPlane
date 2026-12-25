@@ -155,13 +155,18 @@ const subscribeAgents = (changed: () => void) => {
   return () => offs.forEach((off) => off());
 };
 
+/** `now`, where what is said of a card is the same object as in `before` while it says the same: its card is not drawn again. */
+function kept<T extends object>(before: Readonly<Record<string, T>>, now: Readonly<Record<string, T>>): Record<string, T> {
+  return Object.fromEntries(Object.entries(now).map(([id, view]) => [id, before[id] && JSON.stringify(before[id]) === JSON.stringify(view) ? before[id] : view]));
+}
+
 /** `boardAgents`, live. One reading for the board, not one a card; the same object until something it says changes. */
 export function useBoardAgents(boardId: string): BoardAgents {
   const last = useRef<{ key: string; value: BoardAgents }>({ key: "", value: NONE });
   return useSyncExternalStore(subscribeAgents, () => {
     const value = boardAgents(boardId);
     const key = JSON.stringify(value);
-    if (key !== last.current.key) last.current = { key, value };
+    if (key !== last.current.key) last.current = { key, value: { carriers: kept(last.current.value.carriers, value.carriers), holders: kept(last.current.value.holders, value.holders) } };
     return last.current.value;
   });
 }

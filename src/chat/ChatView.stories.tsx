@@ -2,21 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { FINISHED, shownOf, useStoryChat, WORKING } from "@sb/fixtures/chat";
 import { HeaderMenu } from "@/nodes/terminal/NodeHeader";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { ChatView, type ChatDetails } from "./ChatView";
+import { ChatView } from "./ChatView";
 import type { ChatShown } from "./shown";
 import type { DotState } from "@/nodes/terminal/StatusDot";
 
-const DETAILS: ChatDetails = {
-  steps: [
-    { title: "Find the loop", state: "fait" },
-    { title: "Fix the guard", state: "fait" },
-    { title: "Test it", state: "en_cours" },
-    { title: "Report", state: "a_venir" },
-  ],
-  card: { title: "Fix login", column: "In progress", board: "Sprint board" },
-};
-
-function ViewStory({ chat, dot, label, details = DETAILS, width = 1180, height = 780 }: { chat?: Partial<ChatShown>; dot: DotState; label: string; details?: ChatDetails; width?: number; height?: number }) {
+function ViewStory({ chat, dot, label, width = 1180, height = 780 }: { chat?: Partial<ChatShown>; dot: DotState; label: string; width?: number; height?: number }) {
   const { shown, actions } = useStoryChat(shownOf(chat));
   return (
     <div style={{ width, height }}>
@@ -26,7 +16,6 @@ function ViewStory({ chat, dot, label, details = DETAILS, width = 1180, height =
         folder="example-project · fix/login-loop"
         shown={shown}
         actions={actions}
-        details={details}
         onShowOnCanvas={() => console.info("chat: show on canvas")}
         menu={
           <HeaderMenu label="More">
@@ -48,7 +37,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The same chat as the card's, full size: its steps and its board card beside it. */
+/** The same chat as the card's, full size. */
 export const Working: Story = { args: { chat: { rows: WORKING, phase: "running" } } };
 /** It waits for an answer. */
 export const Waiting: Story = {
@@ -65,14 +54,13 @@ export const Waiting: Story = {
     },
   },
 };
-/** Done, with its report. */
+/** Done. */
 export const Finished: Story = {
   args: {
     dot: "done",
     label: "Done",
     chat: { rows: FINISHED },
-    details: { steps: DETAILS.steps.map((s) => ({ ...s, state: "fait" })), card: { title: "Fix login", column: "Done", board: "Sprint board" }, report: { word: "Done", summary: "The sign-in loop is fixed; 42 tests pass." } },
   },
 };
-/** A small window: the conversation keeps the room, the details leave. */
+/** A small window: the head keeps what matters. */
 export const Small: Story = { args: { width: 640, height: 620, chat: { rows: WORKING, phase: "running" } } };

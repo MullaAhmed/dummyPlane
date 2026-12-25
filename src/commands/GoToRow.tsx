@@ -27,8 +27,9 @@ function TerminalLine({ item }: { item: GoToItem }) {
       >
         <meta.Icon className="size-3.5" />
       </span>
-      <span className="truncate font-medium text-dp-text">{item.label}</span>
-      <span className="shrink-0 text-dp-text-2">{meta.label}</span>
+      <span className="max-w-[40%] shrink-0 truncate font-medium text-dp-text">{item.label}</span>
+      {/* What it works on says more than its CLI, which its mark says already. */}
+      <span className="min-w-0 truncate text-dp-text-2">{item.work ?? meta.label}</span>
       {item.group && (
         <span className="flex shrink-0 items-center gap-1 text-dp-text-2">
           <RoleMark color={item.group.color} />

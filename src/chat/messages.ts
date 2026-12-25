@@ -23,7 +23,7 @@ export const chatMessages = defineMessages({
   latest: "Latest",
   runFailed: "The run failed",
   /** Under a message of the person's that did not reach the engine. */
-  unsent: { label: "Not sent", again: "Send again", drop: "Remove" },
+  unsent: { label: "Not sent", again: "Send again", drop: "Remove", /** Sent while the engine starts. */ waits: "Goes when the engine is ready" },
   /** A step's line: what it did, then what it did it to. */
   step: {
     ran: "Ran",
@@ -167,8 +167,17 @@ export const chatMessages = defineMessages({
     model: "Model",
     modelHint: "For its next turns",
     reconnecting: "Reconnecting… what you write is kept",
+    /** The engine did not start: the reason stands above, with its Try again. */
+    kept: "What you write is kept",
     /** Where that line stands, once the person removed the engine: the field still sends. */
     removed: "The engine is removed. Your next message downloads it again.",
+  },
+  /** The list over the field once a message starts with a slash. */
+  commands: {
+    label: "Commands and skills",
+    skill: "Skill",
+    loading: "Reading this chat's commands…",
+    failed: "The commands could not be read. One typed by hand still runs.",
   },
   /** What was picked for the chat and is not here: it waits for the person rather than go on without it unsaid. */
   refusal: {
@@ -213,6 +222,25 @@ export const chatMessages = defineMessages({
     failed: "Remove or send again the file that failed",
     /** A sent picture's button: it opens large. */
     open: (name: string) => `Open ${name}`,
+    /** A file only named by a saved conversation: a press shows the line that names it. */
+    line: (name: string) => `${name}: show its line`,
+  },
+  /** Errors the chat knows, in plain words (`./plainError.ts`); the raw ones stand behind `details`. */
+  plainErrors: {
+    unreached: { title: "The engine cannot be reached", next: "dummyPlane keeps trying by itself. What you write is kept" },
+    notFound: (cli: string) => ({ title: `${cli} was not found on this PC`, next: `Install it from the ＋ menu, or add its folder to the PATH, then restart dummyPlane` }),
+    notStarted: (cli: string) => ({ title: `${cli} did not start`, next: `Send your message again. If it fails again, open ${cli} in a terminal from the ＋ menu to see what is wrong with it` }),
+    details: "Details",
+  },
+  /** A build made without T3's client (scripts/build-test-app.mjs makes it, or t3/build.mjs alone). */
+  clientMissing: {
+    title: "This build has no full Chat view",
+    next: "The older one is shown. Build again with node scripts/build-test-app.mjs",
+  },
+  /** The full Chat view could not open: said in its place, the error itself under it (`./client/ChatClientWorkspace.tsx`). */
+  clientFailed: {
+    title: "The Chat view could not open",
+    next: "Try again. If it fails again, restart dummyPlane: your chats are kept.",
   },
   link: {
     connecting: "Starting the engine…",
@@ -255,14 +283,10 @@ export const chatMessages = defineMessages({
     loading: "Opening…",
   },
   view: {
-    details: "Details",
     /** The slot beside the conversation: its left edge is dragged to widen or narrow it. */
     resizeSide: "Resize the panel beside the chat",
     /** The list of chats' right edge, dragged to widen or narrow the list. */
     resizeList: "Resize the chat list",
-    steps: "Steps",
-    card: "Board card",
-    report: "Last report",
     showOnCanvas: "Show on canvas",
     openChat: "Open in the chat view",
     switch: "View",

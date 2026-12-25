@@ -282,8 +282,8 @@ export function canRestartNow(nodeId: string): boolean {
  * `ifIdle`: not one that went to work while the question stood. `asked`: that question was put already, for several.
  */
 export function restartNow(nodeId: string, { ifIdle = false, asked = false } = {}) {
-  // A chat is never relaunched as a process: its agent takes its card's choices with a new kit.
-  if (sessionNow(nodeId)?.engine) return applyChoicesAtRest(nodeId);
+  // A chat is never relaunched as a process: its agent takes its card's choices with a new kit, now if it rests.
+  if (sessionNow(nodeId)?.engine) return applyChoicesAtRest(nodeId, undefined, 0);
   const start = () => {
     if (ifIdle && !canRestartNow(nodeId)) return;
     cancelLaunchRestart(nodeId);

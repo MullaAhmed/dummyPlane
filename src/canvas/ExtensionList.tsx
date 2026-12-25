@@ -28,6 +28,7 @@ import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, sessionOf, updateSession, useNodes } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { useNodeFolder } from "@/usage/usageStore";
+import { ChatChoicesLine } from "./ChatChoicesLine";
 import { canvasMessages } from "./messages";
 import { keepCanvasFocus } from "./PanelAction";
 import { launchEdited, restartNow, useRestartLine } from "./launchRestart";
@@ -546,7 +547,12 @@ function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; pa
  * elsewhere), it says, once and before any restart is offered, that a change is kept by name for the next launch in
  * the saved folder; the restart is named after that folder, where it starts.
  */
-function RestartLine({ nodeId, choice, saved }: { nodeId: string; choice: ExtensionChoice | undefined; saved: string | null }) {
+function RestartLine(props: { nodeId: string; choice: ExtensionChoice | undefined; saved: string | null }) {
+  const chat = useNodes((state) => sessionOf(state.nodes[props.nodeId])?.engine !== undefined);
+  return chat ? <ChatChoicesLine nodeId={props.nodeId} choice={props.choice} /> : <TerminalRestartLine {...props} />;
+}
+
+function TerminalRestartLine({ nodeId, choice, saved }: { nodeId: string; choice: ExtensionChoice | undefined; saved: string | null }) {
   const t = useMessages(canvasMessages).selection;
   const pending = useRestartPending(nodeId, choice);
   const fleet = useNodes((state) => state.nodes[nodeId]?.kind === "fleet");

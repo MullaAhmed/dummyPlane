@@ -1,7 +1,7 @@
 // dummyPlane's side inside the Chat view's client (built in by t3/vite.config.ts as /@dp-bridge; no T3 module is
 // touched). It talks with the app that frames the page, by postMessage, with that page's origin alone:
-// - the app opens a thread (`open`), gives its look (`theme`: CSS variables over T3's own) and its words (`words`), and says what each chat's
-//   agent is doing (`agents`: its name, state, steps, board card, report, memory), which the slot in the thread shows;
+// - the app opens a thread (`open`), gives its look (`theme`: CSS variables over T3's own) and its words (`words`), and says what a
+//   chat's thread must tell the person (`agents`: what it waits on, why it is read only), which the slot in it shows;
 // - the page tells the app the thread on screen (`route`), asks for a chat's card (`canvas`) and for dummyPlane's
 //   terminal dock (`terminal`: T3's own terminal is not served);
 // - a drag that began in the page (its sidebar's edge) and is let go over the app, outside the frame, is ended by the
@@ -40,13 +40,7 @@ type Message = { id: string; text: string; createdBy?: string; creationSource?: 
 
 type Agent = {
   threadId: string;
-  name: string;
-  state: string;
-  steps: { title: string; state: string }[];
-  card?: { title: string; board: string; column: string };
-  report?: { word: string; summary: string };
   waiting?: string;
-  memory?: string;
   /** Why the thread is read only: an agent in terminal view writes its conversation. */
   readOnly?: string;
   /** A chat in terminal view: the way back to chat view, and why not now when it cannot. */
@@ -59,12 +53,13 @@ type Agent = {
   marks?: Record<string, { initial: string; tint: string }>;
 };
 /** An agent in terminal view: its conversation's imported thread (`import:<instance>:<session>`) is read only. */
-type Terminal = Omit<Agent, "threadId" | "card" | "report" | "waiting" | "readOnly" | "back" | "guarded"> & { session: string; readOnly: string };
+type Terminal = Omit<Agent, "threadId" | "waiting" | "readOnly" | "back" | "guarded"> & { session: string; readOnly: string };
 type FromApp =
   | { dp: "open"; path: string }
   | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string> }
   | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string> }
   | { dp: "focus" }
+  | { dp: "sidebar" }
   | { dp: "release"; x: number; y: number }
   | { dp: "words"; sender: Words; closed?: string }
   | { dp: "handed"; marks: Record<string, Handed | null> }
@@ -171,6 +166,8 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
     if (typeof message.word === "string" && message.word.length <= 40) copiedWord = message.word;
   }
   if (message.dp === "focus") (document.querySelector<HTMLElement>("[contenteditable=true]") ?? undefined)?.focus();
+  // Ctrl+B pressed in the app's frame round the page: T3's own button is pressed (the one on screen: it has a hidden twin).
+  if (message.dp === "sidebar") [...document.querySelectorAll<HTMLElement>("[data-sidebar-control] [data-slot=sidebar-trigger]")].find((button) => button.offsetWidth > 0)?.click();
   // A drag of the page's (its sidebar's edge) let go over the app, outside the frame: the page ends it here.
   if (message.dp === "release" && Number.isFinite(message.x) && Number.isFinite(message.y)) press.release(message.x, message.y);
 });

@@ -27,6 +27,16 @@ describe("a chat read as any agent", () => {
     expect(chatAgentState(READY, STREAM.reduce(applyItem, emptyChat)).activity).toEqual({ activity: "idle" });
   });
 
+  it("reads failed at rest on a turn that failed, or a first message that started nothing, until the next turn", () => {
+    const runs = [{ id: "r1", ordinal: 1, status: "failed" }];
+    const turnItems = [{ id: "n1", type: "system_notice", runId: "r1", ordinal: 1_000_002, status: "failed", message: "Overloaded" }];
+    const failed = applyItem(emptyChat, { kind: "snapshot", snapshotSequence: 1, projection: { thread: { id: "t" }, runs, turnItems } });
+    expect(chatAgentState(READY, failed).activity).toEqual({ activity: "idle", failed: "Overloaded" });
+    expect(chatAgentState(READY, { ...emptyChat, errors: ["no such program"] }).activity).toEqual({ activity: "idle", failed: "no such program" });
+    const again = applyItem(emptyChat, { kind: "snapshot", snapshotSequence: 1, projection: { thread: { id: "t" }, runs: [...runs, { id: "r2", ordinal: 2, status: "running" }], turnItems } });
+    expect(chatAgentState(READY, again).activity).toEqual({ activity: "working" });
+  });
+
   it("keeps its last state while the engine is being reached again", () => {
     const running = upTo(139);
     expect(chatAgentState({ state: "reconnecting" }, running)).toEqual(chatAgentState(READY, running));

@@ -188,7 +188,8 @@ fn tagged(folder: &Path, tool: Option<&str>) -> bool {
     })
 }
 
-fn is_real_dir(path: &Path) -> bool {
+/// Whether `path` is a folder itself, no link (a symbolic link, a junction) to one.
+pub(crate) fn is_real_dir(path: &Path) -> bool {
     std::fs::symlink_metadata(path)
         .is_ok_and(|meta| meta.is_dir() && !meta.file_type().is_symlink())
 }
@@ -746,6 +747,20 @@ pub(crate) fn move_keepers(
     (moved, failed)
 }
 
+/// The `.trash` of the folder of worktrees `dir`, made when missing. Refused when it is a link: what stands in it is
+/// deleted without asking whose it is, and there it would be somebody else's.
+pub(crate) fn trash_in(dir: &Path) -> Result<PathBuf, String> {
+    let trash = dir.join(TRASH_FOLDER);
+    std::fs::create_dir_all(&trash).map_err(|err| format!("no {TRASH_FOLDER} folder: {err}"))?;
+    if !is_real_dir(&trash) {
+        return Err(format!(
+            "{} is a link to another folder: nothing is removed while it is",
+            trash.display()
+        ));
+    }
+    Ok(trash)
+}
+
 /// Takes the worktree `name` at `path` away for deletion: its folder renamed whole into `.trash` beside the worktrees
 /// (at once: a process that holds a file in it refuses the rename, and the worktree stays as it was, never half
 /// deleted). Where it went, to delete once git's record of it is dropped (`forget`).
@@ -755,8 +770,7 @@ pub(crate) fn take_away(dir: &Path, name: &str, path: &Path) -> Result<PathBuf, 
         assert_test_folder(dir);
         assert_test_folder(path);
     }
-    let trash = dir.join(TRASH_FOLDER);
-    std::fs::create_dir_all(&trash).map_err(|err| format!("no {TRASH_FOLDER} folder: {err}"))?;
+    let trash = trash_in(dir)?;
     let to = (1..)
         .map(|n| {
             if n == 1 {
@@ -804,8 +818,24 @@ pub(crate) fn forget(root: &Path, path: &Path) -> Result<(), String> {
 /// Deletes the worktree folders `trash` took away, all at once (`in_parallel`): what takes long, a `node_modules`'s
 /// thousands of files. A link (pnpm's junctions) goes as a link, never followed (std's `remove_dir_all`), and a path
 /// past Windows' 260 characters is reached all the same (std's long paths). What a process still holds stays in
-/// `.trash`, its work saved already: the clean-up of leftovers deletes it.
+/// `.trash`, its work saved already: the clean-up of leftovers deletes it. A `.trash` that is a link is never emptied:
+/// it holds the folders of whatever it points to (Darkseid's review 4, 2026-12-24).
 pub(crate) fn delete_trash(trash: &[PathBuf]) {
+    let trash: Vec<PathBuf> = trash
+        .iter()
+        .filter(|folder| {
+            let own = folder.parent().is_some_and(is_real_dir);
+            if !own {
+                log::warn!(
+                    "{} not deleted: it is reached through a link",
+                    folder.display()
+                );
+            }
+            own
+        })
+        .cloned()
+        .collect();
+    let trash = trash.as_slice();
     #[cfg(test)]
     trash.iter().for_each(|folder| assert_test_folder(folder));
     for (folder, deleted) in trash

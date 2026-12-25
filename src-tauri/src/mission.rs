@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 mod agent_worktree;
 mod skills;
 pub(crate) mod warm;
-pub use agent_worktree::{MADE_BY, Made, make, project_folders};
+#[cfg(test)]
+pub use agent_worktree::WARM_WAIT;
+pub use agent_worktree::{MADE_BY, Made, make, own_worktree, project_folders, warm_worktree};
 pub use skills::Selection;
 use warm::Filling;
 
@@ -219,15 +221,18 @@ fn branch_exists(root: &Path, branch: &str) -> bool {
 }
 
 /// The worktree `slug` in `dir` (`worktrees_folder`): a mission's, an agent's of it, or one an agent asked for (`make`).
-/// `selection`: what of the project's `.claude` the worktree takes (`skills::copy_into`); none, all of it. Its Rust
-/// dependencies come compiled already, in the background: what is being filled is told beside it (`warm::start`).
+/// `selection`: what of the project's `.claude` the worktree takes (`skills::copy_into`); none, all of it. `rust`: its
+/// maker asked for its Rust dependencies compiled already, copied in the background (`warm::start`), told beside it.
+/// Never otherwise: a worktree that builds Rust asks later (`warm_worktree`), or builds cold. Answers git's own folder
+/// of the worktree too (`safe::record`), which its maker writes in: each look costs a git process.
 fn add_worktree(
     root: &Path,
     dir: &Path,
     slug: &str,
     on: On,
     selection: Option<&Selection>,
-) -> Result<(Worktree, Vec<Filling>), String> {
+    rust: bool,
+) -> Result<(Worktree, Vec<Filling>, Option<PathBuf>), String> {
     if let On::New { branch, .. } = on
         && branch_exists(root, branch)
     {
@@ -253,23 +258,28 @@ fn add_worktree(
             branch
         }
     };
-    if let Some(record) = crate::worktrees::safe::record(&path) {
-        crate::worktrees::safe::mark_ours(&record);
+    let record = crate::worktrees::safe::record(&path);
+    if let Some(record) = &record {
+        crate::worktrees::safe::mark_ours(record);
         // The branch it is made from: merged into it counts as merged for the cleanup.
         if let Some(from) = &from_branch {
-            crate::worktrees::sweep::clock::mark_base(&record, from);
+            crate::worktrees::sweep::clock::mark_base(record, from);
         }
     }
     // Never a failure of the launch: what is not copied is logged.
     skills::copy_into(root, &path, selection);
-    let filling = warm::start(root, dir, &path);
+    let filling = if rust {
+        warm::start(root, dir, &path)
+    } else {
+        Vec::new()
+    };
     let made = Worktree {
         slug: slug.into(),
         branch: branch.into(),
         path: shown,
         base: None,
     };
-    Ok((made, filling))
+    Ok((made, filling, record))
 }
 
 fn no_commit() -> String {
@@ -292,10 +302,8 @@ pub fn prepare(project: &Path, name: &str) -> Result<Worktree, String> {
         from: "HEAD",
     };
     // The mission's own worktree is no agent's: it gets all of the project's skills.
-    let (made, _) = add_worktree(&root, &dir, &slug, on, None)?;
-    if let (Some(branch), Some(record)) =
-        (&base, crate::worktrees::safe::record(Path::new(&made.path)))
-    {
+    let (made, _, record) = add_worktree(&root, &dir, &slug, on, None, false)?;
+    if let (Some(branch), Some(record)) = (&base, record) {
         crate::worktrees::sweep::clock::mark_base(&record, branch);
     }
     Ok(Worktree { base, ..made })
@@ -317,7 +325,7 @@ pub fn add_agent(
         branch: &format!("dummyplane/{name}"),
         from: &format!("dummyplane/{mission}"),
     };
-    add_worktree(&root, &dir, &name, on, selection).map(|(made, _)| made)
+    add_worktree(&root, &dir, &name, on, selection, false).map(|(made, ..)| made)
 }
 
 /// What `sync_agent` did with a lane agent's worktree: brought up to the mission's head (`head`, the head its next merge

@@ -47,6 +47,19 @@ use crate::sync::lock;
 const TICK: Duration = Duration::from_millis(250);
 /// An MCP call the interface has not answered by then fails.
 const MCP_TIMEOUT: Duration = Duration::from_secs(30);
+/// The same for a call that works on the disk: `warm_worktree` alone waits 45 s for its copy, and a worktree that took
+/// 40 s on a loaded PC was made, but answered "not responding" at 30. Under the 60 s a CLI gives a tool.
+const DISK_CALL_TIMEOUT: Duration = Duration::from_secs(55);
+
+/// How long the interface has to answer a call.
+fn answer_limit(method: &str, params: &Value) -> Duration {
+    let tool = params["name"].as_str().unwrap_or_default();
+    if method == "tools/call" && matches!(tool, "make_worktree" | "warm_worktree") {
+        DISK_CALL_TIMEOUT
+    } else {
+        MCP_TIMEOUT
+    }
+}
 /// The subagents' transcripts are read this often.
 const SUBAGENT_POLL: Duration = Duration::from_millis(350);
 /// How often the unheard Claude terminals are looked at: each look lists the PC's processes.
@@ -590,6 +603,7 @@ impl HookSink for AppSink {
             .0
             .try_state::<AgentState>()
             .ok_or_else(|| "dummyPlane is not responding".to_string())?;
+        let limit = answer_limit(method, &params);
         let (call_id, answer) = state.mcp_calls.open();
         let event = McpCallEvent {
             call_id,
@@ -598,7 +612,7 @@ impl HookSink for AppSink {
             params,
         };
         let _ = self.0.emit("mcp-call", event);
-        let result = answer.recv_timeout(MCP_TIMEOUT);
+        let result = answer.recv_timeout(limit);
         state.mcp_calls.close(call_id);
         result.map_err(|_| "dummyPlane is not responding".to_string())
     }
@@ -1829,6 +1843,22 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_call_that_works_on_the_disk_outlasts_the_wait_it_promises_and_no_other_does() {
+        let limit = |method: &str, tool: &str| {
+            answer_limit(
+                method,
+                &serde_json::json!({ "name": tool, "arguments": {} }),
+            )
+        };
+        assert!(limit("tools/call", "warm_worktree") > crate::mission::WARM_WAIT);
+        assert_eq!(limit("tools/call", "make_worktree"), DISK_CALL_TIMEOUT);
+        // A CLI gives a tool 60 s: past it, nobody hears the answer.
+        assert!(DISK_CALL_TIMEOUT < Duration::from_secs(60));
+        assert_eq!(limit("tools/call", "report"), MCP_TIMEOUT);
+        assert_eq!(answer_limit("tools/list", &Value::Null), MCP_TIMEOUT);
+    }
 
     #[test]
     fn a_launch_writes_what_the_version_it_asked_for_takes() {

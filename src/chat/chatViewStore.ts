@@ -1,7 +1,9 @@
-import { useMemo } from "react";
+
 import { createStore, useStore } from "zustand";
+import type { OpenAgent } from "@/agents/waitingAgents";
 import { canvasStore } from "@/canvas/canvasStore";
 import { isEnginePayload } from "@/engine/nodes";
+import { goToAgent } from "@/commands/goToRun";
 import { goToPlane } from "@/notifications/go";
 import { nodeNameOf, nodesStore, terminalOf, useNodes, type NodeRecord } from "@/store/nodes";
 import { useWorkspaces, workspacesStore } from "@/store/workspaces";
@@ -63,6 +65,13 @@ export function openChatView(nodeId?: string) {
 
 export const closeChatView = () => chatViewStore.setState({ open: false });
 
+/** From the view to an agent that waits: its chat here when it is one, else its card, where its question is answered. */
+export function answerAgent(agent: OpenAgent) {
+  if (isEnginePayload(terminalOf(nodesStore.getState().nodes[agent.id]))) return openChatView(agent.id);
+  closeChatView();
+  goToAgent(agent);
+}
+
 /** Whether the chat view is on screen, and the chat it shows. Over a canvas only: the other tabs have no chat to show. */
 export function useChatOnScreen(): { open: boolean; nodeId: string | null } {
   const open = useChatView((s) => s.open);
@@ -70,9 +79,8 @@ export function useChatOnScreen(): { open: boolean; nodeId: string | null } {
   const workspaces = useWorkspaces((s) => s.workspaces);
   const activeId = useWorkspaces((s) => s.activeId);
   const canvas = (workspaces.find((w) => w.id === activeId)?.kind ?? "canvas") === "canvas";
-  const nodes = useNodes((s) => s.nodes);
-  const isClosed = useNodes((s) => s.isClosed);
-  const nodeId = useMemo(() => shownChat(asked, { nodes, isClosed, workspaces, activeId }), [asked, nodes, isClosed, workspaces, activeId]);
+  // The chat alone, never the nodes: the whole project's view reads this, and was drawn again at each change of any node.
+  const nodeId = useNodes(({ nodes, isClosed }) => shownChat(asked, { nodes, isClosed, workspaces, activeId }));
   return { open: open && canvas, nodeId };
 }
 

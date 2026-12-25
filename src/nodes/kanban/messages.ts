@@ -44,6 +44,8 @@ export const kanbanNodeMessages = defineMessages<{
   agentOn: (name: string, state: string) => string;
   agentAlert: Record<KanbanAgentStatus, (name: string) => string>;
   card: {
+    /** On the card of the chat its board is drawn beside. */
+    own: string;
     menu: string;
     moveTo: string;
     moveUp: string;
@@ -100,6 +102,7 @@ export const kanbanNodeMessages = defineMessages<{
     agentOn: (name, state) => `${name}: ${state}`,
     agentAlert: { blocked: (name) => `${name} is blocked`, failed: (name) => `${name} failed`, gone: (name) => `${name} was closed with no report: nobody is on it` },
     card: {
+      own: "This chat's card",
       menu: "Card actions",
       moveTo: "Move to",
       moveUp: "Move up",

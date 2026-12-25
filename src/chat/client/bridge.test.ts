@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
-import { agentsMessage, connectClient } from "./bridge";
+import { agentsMessage, connectClient, nodeOnPage, pageThreadStore } from "./bridge";
+import { keptSidebarHidden } from "./layout";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" } }));
 const engine = vi.hoisted(() => ({ openThread: vi.fn(), chats: {} as Record<string, { inside: boolean }> }));
@@ -52,6 +53,36 @@ describe("what the client lists", () => {
     expect(agentsMessage().listed.sort()).toEqual(["boss", "quill"]);
     nodesStore.getState().close("b");
     expect(agentsMessage().listed).toEqual(["boss"]);
+  });
+});
+
+describe("the thread on the page's screen", () => {
+  it("is what the panel around it goes by: a card's chat, or none on a page of no thread", () => {
+    const { iframe } = frame();
+    nodesStore.setState({ nodes: { a: { workspaceId: "w", kind: "terminal", payload: { title: "", name: "Boss", agent: "claude", cwd: "C:/api", shell: "default", command: "", engine: { threadId: "boss", model: "m", launched: true } } } as NodeRecord } });
+    const off = connectClient(iframe, PAGE, "env");
+    expect(pageThreadStore.getState().threadId).toBeUndefined();
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, route: "/env/boss" });
+    expect(nodeOnPage(pageThreadStore.getState().threadId)).toBe("a");
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, route: "/env" });
+    expect(nodeOnPage(pageThreadStore.getState().threadId)).toBeNull();
+    // Another window's word changes nothing.
+    from({ postMessage: vi.fn() }, ORIGIN, { dpClient: true, route: "/env/boss" });
+    expect(pageThreadStore.getState().threadId).toBeNull();
+    off();
+    expect(pageThreadStore.getState().threadId).toBeUndefined();
+  });
+
+  it("keeps its sidebar hidden for the next start, on a plain yes or no alone", () => {
+    const { iframe } = frame();
+    const off = connectClient(iframe, PAGE, "env");
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, sidebar: false });
+    expect(keptSidebarHidden()).toBe(true);
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, sidebar: { open: true } });
+    expect(keptSidebarHidden()).toBe(true);
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, sidebar: true });
+    expect(keptSidebarHidden()).toBe(false);
+    off();
   });
 });
 

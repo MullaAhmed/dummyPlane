@@ -125,6 +125,29 @@ describe("newWorktreeLine", () => {
       nodesStore.getState().forgetWorkspace("w1");
     });
 
+    it("adds the one line of warm_worktree in a project with Rust, and nothing in another", async () => {
+      projectAt("C:/code/proj");
+      await fleetIn(null);
+      const asked: unknown[] = [];
+      let rust = true;
+      mockIPC((cmd, raw) => {
+        if (cmd === "worktree_has_rust") {
+          asked.push(raw);
+          return rust;
+        }
+        if (cmd === "studio_version") return (raw as { path?: string }).path === "pnpm-lock.yaml" ? "v1" : null;
+        if (cmd === "notes_agent_list") return [];
+        return undefined;
+      });
+      const line = await newWorktreeLine("fleet", "w1");
+      expect(line).toContain("pnpm install --frozen-lockfile");
+      expect(line).toContain("call warm_worktree");
+      expect(line).toContain("slower, never wrong");
+      expect(asked).toEqual([{ folder: "C:/code/proj" }]);
+      rust = false;
+      expect(await newWorktreeLine("fleet", "w1")).not.toContain("Rust");
+    });
+
     it("reads the lockfiles of the project's folder when the mission works there", async () => {
       projectAt("C:/code/proj");
       await fleetIn(null);

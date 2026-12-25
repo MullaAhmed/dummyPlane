@@ -19,6 +19,8 @@ import { AGENTS, INDIGO } from "./catalog";
 import { agentsMessages } from "./messages";
 import { useRemoteLink } from "./remoteControl";
 import { requestClose } from "./terminals";
+import { workLine } from "./workLine";
+import { cn } from "@/lib/utils";
 
 /**
  * Where node `id` stands, as its pill reads it (`StatusPill`, a Fleet's `FleetStatusPill`): the Agents dropdown's rows
@@ -52,11 +54,12 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
   if (!payload || !pill) return null;
   const meta = AGENTS[payload.agent];
   const name = payload.name || meta.label;
+  const work = workLine(payload);
   const facts = { agent: payload.agent, running: status.state === "running", activity: activity?.activity, chat: payload.engine !== undefined };
   return (
     <div data-agent-row className="group flex h-8 items-center gap-2 rounded-md pr-1 pl-2 transition-[background-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover motion-reduce:transition-none">
       {/* The row is the surface (its hover is the row's): the button only carries the click and the focus ring. */}
-      <Hint label={t.named(name, meta.label)}>
+      <Hint label={work ? `${t.named(name, meta.label)} · ${work}` : t.named(name, meta.label)}>
         <Button
           type="button"
           variant="ghost"
@@ -65,11 +68,17 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
         >
           {/* Where it stands first, as the sessions list reads: the word says it again at the row's end. */}
           <StatusDot state={DOT_OF_TONE[pill.tone]} />
-          <span className="min-w-0 truncate text-dp-text">{name}</span>
+          <span className={cn("truncate text-dp-text", work ? "max-w-[60%] shrink-0" : "min-w-0")}>{name}</span>
           <meta.Icon aria-hidden className="size-3.5 shrink-0" />
           {showAgent && (
             <span data-agent-word className="shrink-0 text-dp-text-2">
               {meta.label}
+            </span>
+          )}
+          {/* What it works on: a name alone tells no agent from another. */}
+          {work && (
+            <span data-agent-work className="min-w-0 truncate text-dp-text-2">
+              {work}
             </span>
           )}
         </Button>

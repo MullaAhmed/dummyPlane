@@ -1,11 +1,24 @@
+import { memo } from "react";
 import { Minus, Plus } from "lucide-react";
-import { useCanvas } from "@/canvas/canvasStore";
+import { canvasStore, useCanvas } from "@/canvas/canvasStore";
 import { zoomTo } from "@/canvas/viewActions";
 import { stepZoom } from "@/canvas/zoom";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { Hint, IconButton } from "./buttons";
 import { shellMessages } from "./messages";
+
+const step = (by: 1 | -1) => zoomTo(stepZoom(canvasStore.getState().view.zoom, by));
+
+/** A step button. It reads the zoom when pressed: the percentage alone is drawn on each frame of a zoom. */
+const StepButton = memo(function StepButton({ by }: { by: 1 | -1 }) {
+  const t = useMessages(shellMessages).zoom;
+  return (
+    <IconButton label={by < 0 ? t.out : t.in} hintSide="top" className="size-6" onClick={() => step(by)}>
+      {by < 0 ? <Minus /> : <Plus />}
+    </IconButton>
+  );
+});
 
 /**
  * "− 56 % +" at the bottom right; the percentage resets to
@@ -14,27 +27,23 @@ import { shellMessages } from "./messages";
  */
 export function ZoomControl() {
   const t = useMessages(shellMessages);
-  const zoom = useCanvas((s) => s.view.zoom);
+  const percent = useCanvas((s) => Math.round(s.view.zoom * 100));
 
   return (
     <div className="dp-glass-strong pointer-events-auto flex h-8 items-center gap-0.5 rounded-lg px-1">
-      <IconButton label={t.zoom.out} hintSide="top" className="size-6" onClick={() => zoomTo(stepZoom(zoom, -1))}>
-        <Minus />
-      </IconButton>
+      <StepButton by={-1} />
       <Hint label={t.zoom.reset}>
         <Button
           variant="ghost"
           size="xs"
-          aria-label={`${t.percent(Math.round(zoom * 100))} · ${t.zoom.reset}`}
+          aria-label={`${t.percent(percent)} · ${t.zoom.reset}`}
           className="w-12 px-0 font-mono text-xs font-normal tabular-nums text-dp-text-2 hover:text-dp-text"
           onClick={() => zoomTo(1)}
         >
-          {t.percent(Math.round(zoom * 100))}
+          {t.percent(percent)}
         </Button>
       </Hint>
-      <IconButton label={t.zoom.in} hintSide="top" className="size-6" onClick={() => zoomTo(stepZoom(zoom, 1))}>
-        <Plus />
-      </IconButton>
+      <StepButton by={1} />
     </div>
   );
 }
