@@ -144,6 +144,7 @@ describe("what each context lists", () => {
         "window.minimize",
         "window.maximize",
         "window.close",
+        "app.shortcuts",
         "app.about",
         "app.updates",
         "app.logs",

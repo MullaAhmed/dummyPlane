@@ -443,6 +443,17 @@ describe("the Latest button", () => {
 });
 
 describe("an empty chat", () => {
+  it("whose goal is asked for elsewhere has its choices and no field, until something is said or written", async () => {
+    const draw2 = (extra: Partial<ChatShown>) => <ChatBody shown={shownOf(extra)} actions={actionsOf()} fieldFolded />;
+    await draw(draw2({}));
+    expect(find("textarea")).toBeNull();
+    expect(host.textContent).not.toContain("Ask for anything");
+    expect(all("button").filter((b) => b.getAttribute("aria-label")?.startsWith("Model"))).toHaveLength(1);
+    expect(find('button[aria-label="Send"]')).toBeNull();
+    await act(async () => root!.render(draw2({ draft: "typed before" })));
+    expect(field()).not.toBeNull();
+  });
+
   it("says what it does unasked as its mode does, never that it asks first in auto", async () => {
     const { show } = await body({ mode: "auto", threadMode: "auto" });
     expect(host.textContent).toContain("runs commands and changes files without asking");

@@ -41,6 +41,8 @@ export interface ChatBodyProps {
   roomy?: boolean;
   /** Its permissions are picked in the card's foot (`ChatFoot`), not under the field. */
   modeInFoot?: boolean;
+  /** Its goal is asked for elsewhere (a Fleet's panel): while the chat holds nothing, no field, only its choices. */
+  fieldFolded?: boolean;
 }
 
 /**
@@ -48,7 +50,7 @@ export interface ChatBodyProps {
  * and the message field. The canvas's card and the chat view both draw this. No key typed in it climbs past it: on the
  * canvas Excalidraw would nudge, delete or undo with it (`useNativeKeyDown`).
  */
-export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, modeInFoot = false }: ChatBodyProps) {
+export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, modeInFoot = false, fieldFolded = false }: ChatBodyProps) {
   const root = useRef<HTMLDivElement>(null);
   const write = useCallback(() => root.current?.querySelector<HTMLElement>("[data-chat-field]")?.focus(), []);
   useNativeKeyDown(root, (event) => {
@@ -63,6 +65,8 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
   // as its header's do (canvas/liveControls.ts). The conversation stays the canvas's.
   // Before it can talk its field stands there all the same: what is sent meanwhile is in the conversation, and waits.
   const said = up || shown.rows.length > 0;
+  // Anything already said, waiting or written keeps the field: folded, it could be neither answered nor sent.
+  const folded = fieldFolded && shown.rows.length === 0 && shown.queued.length === 0 && shown.files.length === 0 && shown.draft === "";
   return (
     // Its height is what the cards that ask measure themselves by (`cqh`): in a low card their long parts scroll sooner.
     <div ref={root} className="relative flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]">
@@ -87,6 +91,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
               actions={actions}
               scrollRef={scrollRef}
               roomy={roomy}
+              folded={folded}
             />
           ) : (
             <div data-node-chrome="" className="flex min-h-0 flex-1 flex-col">{pane}</div>
@@ -124,6 +129,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
                 setMode={actions.setMode}
                 leave={actions.leave}
                 modeInFoot={modeInFoot}
+                folded={folded}
                 denies={shown.approvals.length > 0}
                 online={shown.link.state === "ready"}
                 removed={shown.link.state === "removed"}
@@ -154,10 +160,10 @@ const Asks = memo(function Asks({ refusal, approvals, questions, secrets, blocke
   return null;
 });
 
-type ConversationProps = Pick<ChatShown, "name" | "folder" | "rows" | "words" | "phase" | "errors" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines" | "mode"> & { asked?: string; waits: boolean } & Required<Pick<ChatBodyProps, "actions" | "roomy">> & Pick<ChatBodyProps, "scrollRef">;
+type ConversationProps = Pick<ChatShown, "name" | "folder" | "rows" | "words" | "phase" | "errors" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines" | "mode"> & { asked?: string; waits: boolean } & Required<Pick<ChatBodyProps, "actions" | "roomy">> & Pick<ChatBodyProps, "scrollRef"> & { folded: boolean };
 
 /** The conversation in its scroll. It takes what it draws one by one, not the chat whole: a letter typed in the field draws none of it again. */
-const Conversation = memo(function Conversation({ name, folder, rows, words, phase, errors, outcomeOf, stepFailed, canGoBack, turnLines, mode, asked, waits, actions, scrollRef, roomy }: ConversationProps) {
+const Conversation = memo(function Conversation({ name, folder, rows, words, phase, errors, outcomeOf, stepFailed, canGoBack, turnLines, mode, asked, waits, actions, scrollRef, roomy, folded }: ConversationProps) {
   const t = useMessages(chatMessages);
   const own = useRef<HTMLDivElement>(null);
   const box = scrollRef ?? own;
@@ -216,10 +222,12 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
         className={cn("group/log min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset", roomy ? "px-6 py-5" : "px-3 py-3")}
       >
         {!listed ? (
+          folded ? null : (
           <div className="flex h-full flex-col items-center justify-center gap-1 px-4 text-center">
             <p className="text-(length:--text-ui) font-medium text-dp-text">{t.empty}</p>
             <p className="max-w-72 text-(length:--text-ui) leading-5 text-dp-text-2">{t.emptyHint[mode]}</p>
           </div>
+          )
         ) : (
           <div ref={inner} className={COLUMN}>
             <ChatFolder value={folder ?? ""}>

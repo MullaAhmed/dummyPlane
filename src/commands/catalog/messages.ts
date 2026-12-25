@@ -218,6 +218,7 @@ export const catalogMessages = defineMessages({
       "app.settings.menus": e("Customise menus…", "menus", "customise", "customize", "hide", "pin", "reorder", "settings", "rows", "rings"),
       "app.settings.modelLevels": e("Models by level", "model", "router", "level", "codex", "settings"),
       "app.settings.fleetAgent": e("Fleet agent…", "fleet", "cli", "agent", "codex", "claude", "settings"),
+      "app.shortcuts": e("Keyboard shortcuts", "shortcuts", "keys", "keyboard", "hotkeys", "help"),
       "app.about": e("About dummyPlane", "version", "help", "about"),
       "app.updates": e("Check for updates", "update", "version", "new", "upgrade", "help"),
       "app.logs": e("Open the logs folder", "log", "logs", "bug", "help"),

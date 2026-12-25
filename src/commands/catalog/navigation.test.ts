@@ -362,24 +362,22 @@ describe("Settings", () => {
     expect(settingsPageStore.getState()).toEqual({ open: false, section: "agents" });
   });
 
-  it("gives the Settings tab, on screen already, the keyboard instead of opening it again", async () => {
-    document.body.innerHTML = '<div data-settings-workspace><section data-settings-page><button role="tab" data-state="active"></button></section></div>';
-    workspacesStore.setState({ workspaces: [w1, w2, settingsTab] as never, activeId: "s1" });
-    settingsPageStore.setState({ open: false, section: "general" });
-    await find(APP, "app.settings").run(busy);
-    expect(document.activeElement).toBe(document.querySelector('[role="tab"]'));
+  it("goes back to the tab shown before it on Ctrl+, when the Settings tab is what shows", async () => {
+    const settings = find(APP, "app.settings");
+    workspacesStore.setState({ workspaces: [w1, w2, settingsTab] as never, activeId: "w2" });
+    workspacesStore.setState({ activeId: "s1" });
+    expect(labelOf(settings, busy)).toBe("Close settings");
+    await settings.run(busy);
+    expect(workspacesStore.getState().activeId).toBe("w2");
     expect(created).toEqual([]);
-    expect(kindOnScreen()).toBe("settings");
-    expect(settingsPageStore.getState()).toEqual({ open: false, section: "general" });
+    expect(labelOf(settings, busy)).toBe("Open settings");
   });
 
-  it("gives an open floating page the keyboard instead of opening it again", async () => {
-    document.body.innerHTML = '<section data-settings-page data-floating><button role="tab" data-state="active"></button></section>';
+  it("closes the floating page on Ctrl+, when it is open", async () => {
     settingsPageStore.setState({ open: true, section: "general" });
     await find(APP, "app.settings").run(busy);
-    expect(document.activeElement).toBe(document.querySelector('[role="tab"]'));
+    expect(settingsPageStore.getState()).toEqual({ open: false, section: "general" });
     expect(created).toEqual([]);
-    expect(settingsPageStore.getState()).toEqual({ open: true, section: "general" });
   });
 
   it("app.settings.modelLevels goes straight to the Agents section, in the Settings tab, in a project only", async () => {

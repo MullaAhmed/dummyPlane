@@ -14,6 +14,12 @@ export const commandsMessages = defineMessages({
       footer: "↑↓ navigate · Enter open · Esc close",
       recent: "Recent",
     },
+    shortcutsWindow: {
+      title: "Keyboard shortcuts",
+      description: "The keys that work in dummyPlane",
+      settings: "Open or close settings",
+    },
+    closeSettings: "Close settings",
     failed: (label: string) => `Could not run “${clip(label, 30)}”`,
     failedLike: {
       "terminal.duplicate": "Could not duplicate the terminal",
