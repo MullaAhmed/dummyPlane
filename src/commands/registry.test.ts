@@ -160,6 +160,7 @@ describe("what each context lists", () => {
         "Agents",
         "Drawing",
         "Scene",
+        "Projects",
         "Window",
         "Help",
       ]

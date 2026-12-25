@@ -60,12 +60,12 @@ function readAsShift(event: PointerEvent) {
 }
 
 /** The press given to the canvas in place of the control or the header it was on, which never hears it; the canvas then keeps the pointer (Excalidraw captures it). */
-function handToCanvas(event: PointerEvent, canvas: Element) {
+export function handToCanvas(event: PointerEvent, canvas: Element, shiftKey: boolean) {
   event.preventDefault();
   event.stopImmediatePropagation();
   const { pointerId, pointerType, isPrimary, pressure, button, buttons, clientX, clientY, screenX, screenY } = event;
   canvas.dispatchEvent(
-    new PointerEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, pointerId, pointerType, isPrimary, pressure, button, buttons, clientX, clientY, screenX, screenY, shiftKey: true }),
+    new PointerEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, pointerId, pointerType, isPrimary, pressure, button, buttons, clientX, clientY, screenX, screenY, shiftKey }),
   );
 }
 
@@ -139,7 +139,7 @@ export function installCtrlSelect(doc: Document = document): () => void {
     const canvas = spot.on === "chrome" ? doc.querySelector(CANVAS) : null;
     if (canvas) {
       taken = true;
-      handToCanvas(event, canvas);
+      handToCanvas(event, canvas, true);
       // The keys are the canvas's from here on, as after a press on it.
       doc.querySelector<HTMLElement>(CONTAINER)?.focus({ preventScroll: true });
     } else readAsShift(event);

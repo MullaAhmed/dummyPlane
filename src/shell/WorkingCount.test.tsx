@@ -59,11 +59,12 @@ it("stays at 0 while no agent works, with the resting ring: waiting, resting and
   canvasStore.getState().setNodeIds(["ada", "bob", "console"]);
   const bar = await mount();
   const dot = () => bar.count()!.querySelector("[data-status]")!.getAttribute("data-status");
-  expect(bar.count()!.textContent).toBe("0");
-  expect(bar.count()!.getAttribute("aria-label")).toBe("0 agents working");
+  // The first figure is the work; the one waiting stands in the second.
+  expect(bar.count()!.textContent).toBe("01");
+  expect(bar.count()!.getAttribute("aria-label")).toBe("0 agents working, 1 needs you");
   expect(dot()).toBe("idle");
   await act(async () => agentActivityStore.getState().apply({ nodeId: "bob", activity: "working", since: 2 }));
-  expect(bar.count()!.textContent).toBe("1");
+  expect(bar.count()!.textContent).toBe("11");
   expect(dot()).toBe("working");
   await bar.unmount();
 });
@@ -118,4 +119,19 @@ it("off the canvas, counts the last canvas shown", async () => {
   expect(bar.count()!.textContent).toBe("1");
   await bar.unmount();
   workspacesStore.setState({ lastCanvasId: null });
+});
+
+it("says in a second figure how many need the person, as the panel's Needs you does, and nothing when none does", async () => {
+  await agent("ada", "working");
+  await agent("bob", "waiting");
+  canvasStore.getState().setNodeIds(["ada", "bob"]);
+  const bar = await mount();
+  expect(bar.host.querySelector("[data-need-count]")!.textContent).toBe("1");
+  expect(bar.count()!.getAttribute("aria-label")).toBe("1 agent working, 1 needs you");
+  await act(async () => bar.count()!.click());
+  expect(agentsPanelStore.getState().open).toBe(true);
+  await act(async () => agentActivityStore.getState().apply({ nodeId: "bob", activity: "idle", since: 2 }));
+  expect(bar.host.querySelector("[data-need-count]")).toBeNull();
+  expect(bar.count()!.getAttribute("aria-label")).toBe("1 agent working");
+  await bar.unmount();
 });

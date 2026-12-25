@@ -535,8 +535,8 @@ function TargetRow({ id, option, rich, active, onPoint, onPick }: { id: string; 
       )}
     >
       {agent && <StatusDot state={DOT_OF_TONE[agent.pill.tone]} />}
-      <span className={cn("truncate", agent ? "text-dp-text" : "min-w-0 flex-1", agent && (work ? "max-w-[60%] shrink-0" : "min-w-0"))}>{option.name}</span>
       {agent && <agent.Icon aria-hidden className="size-3.5 shrink-0" />}
+      <span className={cn("truncate", agent ? "text-dp-text" : "min-w-0 flex-1", agent && (work ? "max-w-[60%] shrink-0" : "min-w-0"))}>{option.name}</span>
       {work && <span className="min-w-0 truncate text-dp-text-3">{work}</span>}
       <span className={cn("ml-auto shrink-0 text-xs", agent && !option.linked ? cn("text-dp-text-2", wordInk(agent.pill.tone)) : "text-dp-text-3")}>
         {option.linked ? t.linked : (agent?.pill.label ?? t.kinds[option.kind])}

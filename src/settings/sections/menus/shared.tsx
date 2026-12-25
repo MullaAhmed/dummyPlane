@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { AGENTS } from "@/agents/catalog";
+import { canvasMessages } from "@/canvas/messages";
 import { catalogMessages } from "@/commands/catalog/messages";
 import { confirmAction } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { DetailPart } from "../../parts";
 export function nameOfKey(key: string): string {
   const own = messages(menusMessages).keys[key];
   if (own) return own;
+  if (key === "agent.presets") return messages(canvasMessages).presetsMenu.row;
   const launch = key === "agent.custom" ? "custom" : key.startsWith("agent.launch.") ? key.slice("agent.launch.".length) : null;
   if (launch && (AGENT_IDS as readonly string[]).includes(launch)) return AGENTS[launch as AgentId].label;
   return (messages(catalogMessages).commands as Record<string, { label: string } | undefined>)[key]?.label ?? key;

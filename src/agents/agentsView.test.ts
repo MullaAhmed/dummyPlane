@@ -53,7 +53,7 @@ describe("panelStateOf", () => {
 
 it("has the filters All, Waiting, Working and Done (no Active: it listed the same agents as Working and the rest)", () => {
   expect(PANEL_FILTERS.map((f) => f.id)).toEqual(["all", "waiting", "working", "done"]);
-  expect(PANEL_FILTERS.map((f) => f.label)).toEqual(["All", "Waiting", "Working", "Done"]);
+  expect(PANEL_FILTERS.map((f) => f.label)).toEqual(["All", "Needs you", "Working", "Done"]);
 });
 
 describe("panelSections", () => {

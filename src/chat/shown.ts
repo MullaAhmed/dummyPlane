@@ -70,6 +70,8 @@ export interface ChatShown {
   /** The chat can go back to before this message of the person's, now. */
   canGoBack: (messageId: string) => boolean;
   queued: readonly QueuedMessage[];
+  /** A message of the person's is on its way, or did not leave. */
+  sending?: boolean;
   errors: readonly string[];
   draft: string;
   /** What goes with the message being written. */

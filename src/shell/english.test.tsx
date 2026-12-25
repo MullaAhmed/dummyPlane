@@ -93,9 +93,9 @@ it("the close agent dialog speaks English", async () => {
 it("sentences with a count follow English grammar", () => {
   const t = messages(shellMessages);
   expect(t.removeWorkspace.title("API")).toBe("Delete “API”?");
-  expect(t.removeWorkspace.description(1)).toBe("1 agent will be stopped and the workspace's canvas erased");
-  expect(t.removeWorkspace.description(3)).toBe("3 agents will be stopped and the workspace's canvas erased");
-  expect(t.removeWorkspace.description(0)).toBe("The workspace's canvas will be erased");
+  expect(t.removeWorkspace.description(1)).toBe("1 agent will be stopped and the canvas deleted. Their chats are kept, under “Open a conversation…”");
+  expect(t.removeWorkspace.description(3)).toBe("3 agents will be stopped and the canvas deleted. Their chats are kept, under “Open a conversation…”");
+  expect(t.removeWorkspace.description(0)).toBe("The canvas is deleted. Its chats are kept, under “Open a conversation…”");
   expect(t.percent(56)).toBe("56%");
   expect(messages(homeMessages).card.workspaces(0)).toBe("0 workspaces");
 });

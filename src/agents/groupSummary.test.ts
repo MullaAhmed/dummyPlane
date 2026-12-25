@@ -10,8 +10,8 @@ describe("countsText", () => {
   });
 
   it("puts who waits for the user before who works: the most urgent state first", () => {
-    expect(countsText(counts(3, 1, 0, 2))).toBe("3 · 1 waiting");
-    expect(countsText(counts(4, 1, 2, 1))).toBe("4 · 1 waiting · 2 working");
+    expect(countsText(counts(3, 1, 0, 2))).toBe("3 · 1 needs you");
+    expect(countsText(counts(4, 1, 2, 1))).toBe("4 · 1 needs you · 2 working");
   });
 
   it("says ready only when nobody waits or works: every member at rest, else how many", () => {
@@ -24,7 +24,7 @@ describe("countsText", () => {
 
   it("says who is left and who is finished once some are, without the total", () => {
     expect(countsText({ ...counts(10, 0, 2, 0), finished: 7 })).toBe("2 working, 7 finished");
-    expect(countsText({ ...counts(10, 1, 1, 0), finished: 7 })).toBe("1 waiting, 1 working, 7 finished");
+    expect(countsText({ ...counts(10, 1, 1, 0), finished: 7 })).toBe("1 needs you, 1 working, 7 finished");
     expect(countsText({ ...counts(10, 0, 0, 1), finished: 9 })).toBe("9 finished");
     expect(countsText({ ...counts(4, 0, 2, 2), finished: 0 })).toBe("4 · 2 working");
   });
@@ -36,7 +36,7 @@ describe("countsText", () => {
 
 describe("summaryParts", () => {
   it("marks the waiting part, which the label draws in the wait tone", () => {
-    expect(summaryParts(counts(4, 1, 2, 1))).toEqual([{ text: "4" }, { text: "1 waiting", waiting: true }, { text: "2 working" }]);
+    expect(summaryParts(counts(4, 1, 2, 1))).toEqual([{ text: "4" }, { text: "1 needs you", waiting: true }, { text: "2 working" }]);
   });
 });
 

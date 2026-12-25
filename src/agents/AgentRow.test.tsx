@@ -90,15 +90,15 @@ it("opens its hint only for a row that cuts its name or its task", async () => {
   await view.unmount();
 });
 
-it("leads with its status dot, then its name and its CLI's mark; the word of its state comes alone, at the end", async () => {
+it("leads with its status dot, then its CLI's mark and its name; the word of its state comes alone, at the end", async () => {
   terminalStatusStore.getState().set("robin", { state: "running" });
   agentActivityStore.getState().apply({ nodeId: "robin", activity: "waiting", since: 1 });
   const view = await row(robin);
   const button = view.host.querySelector("[data-agent-row] button")!;
-  expect([...button.children].map((c) => c.tagName.toLowerCase())).toEqual(["span", "span", "svg", "span"]);
+  expect([...button.children].map((c) => c.tagName.toLowerCase())).toEqual(["span", "svg", "span", "span"]);
   expect(button.children[0].getAttribute("data-status")).toBe("waiting");
-  expect(button.children[1].textContent).toBe("Robin");
-  // What it works on, after its mark.
+  expect(button.children[2].textContent).toBe("Robin");
+  // What it works on, after its name.
   expect(button.children[3].hasAttribute("data-agent-work")).toBe(true);
   const status = view.host.querySelector("[data-row-actions]")!.previousElementSibling!;
   expect(status.firstElementChild!.textContent).toBe("Waiting");

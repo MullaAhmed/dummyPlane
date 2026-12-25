@@ -458,7 +458,7 @@ describe("Models by level, inline under the model router", () => {
     expect(document.querySelector("[data-model-levels] input")).toBeNull();
     expect(note()).toBe("A level may open another agent; the defaults are Haiku, Sonnet, Opus, Fable");
     await pickCli("codex");
-    expect(note()).toBe("A level may open another agent; its own default leaves it to the CLI");
+    expect(note()).toBe("The model used at each level. A level can also use another agent");
     expect(field("faible").value).toBe("");
     expect(field("faible").placeholder).toBe("Its own");
     expect(field("faible").getAttribute("aria-label")).toBe("Codex model for the low level");

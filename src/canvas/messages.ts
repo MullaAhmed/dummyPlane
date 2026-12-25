@@ -19,6 +19,8 @@ export const canvasMessages = defineMessages(
       noAgent: "No coding agent found",
       install: "Install one…",
     },
+    /** The ＋ menu's one row for the project's agent presets, and the list beside it. */
+    presetsMenu: { row: "Your presets", notFound: (agent: string) => `${agent} is not installed` },
     groupNameLabel: "Group name",
     foldGroup: "Fold the group",
     unfoldGroup: "Unfold the group",

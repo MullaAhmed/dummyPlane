@@ -97,6 +97,14 @@ describe("Settings > Menus", () => {
     expect(names().indexOf("terminal.note")).toBe(3);
   });
 
+  it("keeps the keyboard in the list when a row is hidden: on the row beside it", async () => {
+    await opensMenu("terminal.note");
+    const next = names()[names().indexOf("terminal.note") + 1]!;
+    await choose("Hide");
+    await act(async () => new Promise((done) => setTimeout(done, 0)));
+    expect(document.activeElement?.closest("[data-menu-row]")?.getAttribute("data-menu-row")).toBe(next);
+  });
+
   it("pins a row to the top and moves one up or down, by its buttons and by Alt+Down", async () => {
     await opensMenu("terminal.copyLink");
     await choose("Pin to the top");

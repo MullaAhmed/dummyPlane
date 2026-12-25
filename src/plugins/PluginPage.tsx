@@ -15,6 +15,9 @@ import { BringsCard, CARD, COLUMN, Fact, Facts, Head, InstallLine, PAGE, Part, P
 import { usePlugins } from "./pluginsStore";
 import { useRunPlugin } from "./useRunPlugin";
 
+/** Where a CLI with no command to switch a plugin keeps it. */
+const SETTINGS_FILE: Record<Where["cli"], string> = { claude: "~/.claude/settings.json", codex: "~/.codex/config.toml" };
+
 /**
  * An installed plugin: whether it is on, here and in every project, first; then what it is, what it brings, and where
  * it comes from. Update and Remove stand by its name.
@@ -126,7 +129,7 @@ function State({ where, plugin }: { where: Where; plugin: InstalledPlugin }) {
     return (
       <div data-plugin-state={plugin.on ? "on" : "off"} className="rounded-lg border border-dp-line px-3 py-2">
         <p className="text-(length:--text-ui) leading-5 text-dp-text">{t.stateOnly(plugin.on)}</p>
-        <p className={SETTING_HINT}>{t.stateOnlyHint(cli)}</p>
+        <p className={SETTING_HINT}>{t.stateOnlyHint(cli, SETTINGS_FILE[where.cli])}</p>
       </div>
     );
   // "This project" follows "Every project" until something is set here: both move while the CLI writes it.

@@ -118,7 +118,7 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
       "Add to a chat…",
       "Paste",
       "Copy link",
-      "Copy dummyPlane link",
+      "Copy link for agents",
       "Rename the group",
       "Notes of the group…",
       "Remote Control",

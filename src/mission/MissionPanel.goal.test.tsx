@@ -10,7 +10,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
-import { goalStore, markGoalSent, SENT_MS } from "./goalStore";
+import { goalFocusTaken, goalStore, markGoalSent, SENT_MS, wantGoalFocus } from "./goalStore";
 import { leftoversStore } from "./leftovers";
 import { missionMessages } from "./messages";
 import { NEW_MISSION, type Mission } from "./mission";
@@ -50,6 +50,7 @@ const oneLeftover = {
 beforeEach(() => {
   sent = [];
   goalStore.setState({ at: {} });
+  goalFocusTaken();
   terminalStatusStore.setState({ statuses: { chef: { state: "running" } } });
   agentActivityStore.setState({ activities: {}, under: {} });
   canvasStore.setState({ activeNode: "chef" });
@@ -114,6 +115,13 @@ const working = (since = Date.now()) => act(async () => agentActivityStore.setSt
 const idle = () => act(async () => agentActivityStore.setState({ activities: { chef: { activity: "idle", since: Date.now() } } }));
 
 describe("the goal field", () => {
+  it("takes the keyboard on the Fleet the person just made, which is neither active nor selected yet", async () => {
+    canvasStore.setState({ activeNode: null });
+    wantGoalFocus("chef");
+    await show();
+    expect(document.activeElement).toBe(field());
+  });
+
   it("stands at the head of a Fleet with no goal, takes the keyboard, and the status line says Ready for a goal", async () => {
     await show();
     expect(field()).not.toBeNull();
@@ -359,5 +367,23 @@ describe("any CLI", () => {
     await act(async () => start()!.click());
     await frames();
     expect(sent).toEqual([{ nodeId: "chef", text: "Review the diff" }]);
+  });
+});
+
+describe("a proposed plan", () => {
+  const plan = { state: "plan" as const, name: "Auth", task: "Add a login", plan: [{ title: "Routes", agent: "nouveau" as const, mission: "Add them", brief: "Add them", budgetMin: 30 }] };
+  const stands = () => nodesStore.getState().nodes.chef!.payload as { mission: Mission };
+
+  it("says how to change it, and Discard leaves the Fleet ready for a goal, its Undo bringing the plan back", async () => {
+    await show(plan);
+    expect(host.textContent).toContain(t.changePlan);
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-discard-plan]")!.click());
+    expect(stands().mission).toMatchObject({ state: "redaction" });
+    expect(stands().mission.plan).toBeUndefined();
+    expect(field()).not.toBeNull();
+    const [words, options] = vi.mocked(toast.success).mock.calls.at(-1)! as unknown as [string, { action: { onClick: () => void } }];
+    expect(words).toBe("Plan discarded");
+    await act(async () => options.action.onClick());
+    expect(stands().mission).toMatchObject(plan);
   });
 });

@@ -5,9 +5,7 @@ import { SectionCard, SectionRows } from "@/components/SectionCard";
 import { Button } from "@/components/ui/button";
 import { useAgents } from "@/agents/agentsStore";
 import { loadDiagnostics } from "@/app/diagnostics";
-import { FUNCTIONS_SHORTCUT } from "@/commands/shortcuts";
 import { useMessages } from "@/i18n";
-import { keyLabel } from "@/i18n/format";
 import { homeMessages } from "./messages";
 import { NoAgent } from "./NoAgent";
 import { GIT_DOWNLOAD } from "./SetUpCard";
@@ -55,7 +53,7 @@ export function GettingStarted({ hasProject }: { hasProject: boolean }) {
     // The project first: installing an agent opens its terminal on a project's canvas.
     { id: "project", title: t.addProject, hint: t.addProjectHint, done: hasProject },
     { id: "agent", title: t.installAgent, hint: t.installAgentHint, done: hasAgent === true },
-    { id: "launch", title: t.launch, hint: t.launchHint(keyLabel(FUNCTIONS_SHORTCUT)), done: false },
+    { id: "launch", title: t.launch, hint: t.launchHint, done: false },
   ];
   return (
     <SectionCard data-getting-started title={t.title} className="mb-6">

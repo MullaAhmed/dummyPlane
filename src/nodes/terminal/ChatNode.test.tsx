@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { chatStore, type ChatLink } from "@/engine/chatStore";
 import raw from "@/engine/fixtures/thread-stream.json";
-import { activeRun, applyItem, emptyChat, pendingApprovals, withSent, withStopAsked, withUnsent, type ChatState } from "@/engine/reducer";
+import { activeRun, applyItem, emptyChat, pendingApprovals, withError, withSent, withStopAsked, withUnsent, type ChatState } from "@/engine/reducer";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { liveControlAt } from "@/canvas/liveControls";
@@ -685,5 +685,61 @@ describe("an approval pinned out of the list (the lead's render: rows arriving a
     expect(host!.querySelectorAll("[data-approval]")).toHaveLength(1);
     expect(host!.querySelector("[data-approval]")!.getAttribute("data-approval")).toBe("file-change");
     expect(host!.querySelector("[data-pinned-approval]")!.textContent).toContain("1 more request waits");
+  });
+});
+
+describe("a chat whose turn was cut off", () => {
+  const cutOff = (): ChatState => {
+    const state = whole();
+    return { ...state, runs: Object.fromEntries(Object.entries(state.runs).map(([id, run]) => [id, { ...run, status: "interrupted" }])) };
+  };
+  const goOn = () => host!.querySelector<HTMLButtonElement>("[data-agent-foot] [data-chat-continue]");
+
+  it("offers Continue beside its word, a control of the card's, and one press sends one message", async () => {
+    session.sendChat.mockClear();
+    const { nodeId } = await mountChat({ link: { state: "ready" }, chat: cutOff() });
+    const button = goOn()!;
+    expect(button.textContent).toBe("Continue");
+    expect(button.closest("[data-node-chrome]")).not.toBeNull();
+    await act(async () => {
+      button.click();
+      button.click();
+    });
+    expect(session.sendChat.mock.calls).toEqual([[nodeId, "Continue what you were doing"]]);
+    expect(goOn()).toBeNull();
+  });
+
+  it("offers it again when the message did not arrive", async () => {
+    session.sendChat.mockResolvedValueOnce(false);
+    await mountChat({ link: { state: "ready" }, chat: cutOff() });
+    await act(async () => goOn()!.click());
+    expect(goOn()).not.toBeNull();
+  });
+
+  it.each<[string, Parameters<typeof mountChat>[0]]>([
+    ["over words the person typed", { link: { state: "ready" }, chat: cutOff(), draft: "no, do this" }],
+    ["while a message of theirs is on its way", { link: { state: "ready" }, chat: withSent(cutOff(), "sent-1", "go on") }],
+    ["on a finished chat", { link: { state: "ready" }, chat: whole() }],
+    ["on a working chat", { link: { state: "ready" }, chat: upTo(139) }],
+    ["on a waiting chat", { link: { state: "ready" }, chat: upTo(42) }],
+    ["where the chat cannot be reached", { link: { state: "reconnecting" }, chat: cutOff() }],
+  ])("does not offer it %s", async (_, seed) => {
+    await mountChat(seed);
+    expect(goOn()).toBeNull();
+  });
+});
+
+describe("a failed chat's heading", () => {
+  const failedWith = (error: string): ChatState => {
+    const state = whole();
+    return withError({ ...state, runs: Object.fromEntries(Object.entries(state.runs).map(([id, run]) => [id, { ...run, status: "failed" }])) }, error);
+  };
+
+  it.each([
+    ["only says it stopped over an error the app knows", "Not logged in · Please run /login", "The agent stopped on an error"],
+    ["says a message goes on over one it does not know", "boom", "The agent stopped on an error. Send a message to go on"],
+  ])("%s", async (_, error, heading) => {
+    await mountChat({ link: { state: "ready" }, chat: failedWith(error) });
+    expect(host!.querySelector("[data-chat-failure] > div > p")!.textContent).toBe(heading);
   });
 });

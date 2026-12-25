@@ -13,6 +13,7 @@ import { fleetTypesStore } from "@/fleetTypes/store";
 import { errorToasts } from "@/lib/errorToast.testkit";
 import { showWhatWaits } from "@/nodes/without/waitingAsked";
 import { openSettings } from "@/settings/settingsStore";
+import { takeSkillsIntent } from "@/skills/skillsIntentStore";
 import { projectsStore } from "@/store/projects";
 import { approve, startWithout, takeBack } from "./approve";
 import LibrarySection from "./LibrarySection";
@@ -206,6 +207,14 @@ it("shows a skill's text as text, sends it to Settings, Skills, and says nothing
   expect(page.querySelector("[data-take-out]")).toBeNull();
   await press("[data-open-skills]");
   expect(openSettings).toHaveBeenCalledWith("skills");
+  // On the skill it was asked from, not the first of the list.
+  expect(takeSkillsIntent()).toMatchObject({ kind: "show", source: "dummyplane", name: "lint" });
+});
+
+it("says in the Share menu how a skill is shared, as it has no row there", async () => {
+  await render();
+  await key(one("[data-library-share]")!, "Enter");
+  expect(document.querySelector("[data-library-skills-share]")?.textContent).toBe("Skills are shared once their file is committed");
 });
 
 it("says of a preset what is missing, what each PC needs with a shape and a word, and once that it cannot be used", async () => {

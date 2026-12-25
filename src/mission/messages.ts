@@ -101,10 +101,14 @@ export const missionMessages = defineMessages({
     routerTitle: "Model router: each agent's model follows its task's level",
     // The switch beside a header's chips: its name stays, its state is aria-pressed's.
     routerSwitch: "Model router",
+    // Its hint: it stands beside the chat's own model, which it does not pick.
+    routerHint: "Model router: picks the model of its sub-agents",
     // The switch's word in a terminal's foot, beside Link: its name stays routerSwitch, which holds it.
     routerShort: "Router",
     // Beside a switch the user set, on or off: unsets it, so it follows Settings again, or the Fleet's or spawner's switch above it.
     routerFollow: { settings: "Follow Settings", above: "Follow the switch above" },
+    // The same way back in a menu, where the row stands alone and must name its switch.
+    routerFollowRow: { settings: "Model router: follow Settings", above: "Model router: follow the switch above" },
     // A switch with nothing to route (`routerInert`), greyed out on every terminal that has none: why, in its hint, its menu entry's title and its Edit panel's line.
     routerInert: {
       agent: (who: string) => `${who} can't open sub-agents, so the router has nothing to route here`,
@@ -285,6 +289,11 @@ export const missionMessages = defineMessages({
     showBoard: "Board",
     showBoardTitle: "Show the mission's board",
     launch: "Launch the mission",
+    // Beside it, before the go-ahead: how to change the plan, and the way to drop it.
+    changePlan: "To change the plan, tell the Fleet what you want",
+    discard: "Discard",
+    discarded: "Plan discarded",
+    undoDiscard: "Undo",
     reviewTitle: (name: string) => `Review ${name}'s work`,
     reviewLabel: (name: string) => `Review of ${name}`,
     diff: "diff",

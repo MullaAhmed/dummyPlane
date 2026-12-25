@@ -83,7 +83,7 @@ export const settingsMessages = defineMessages({
     defaultAgent: "Used by New console, the ring and the ＋ menu",
     theme: "The canvas, the panels and the terminals follow it",
     fleetAgent: "Every agent the Fleet starts runs on it too",
-    subagentTerminals: "Sub-agents open as terminals you can type into. Off: read-only mirrors",
+    subagentTerminals: "On: you can type to each one. Off: you only watch",
     codexGuard:
       "Codex cannot ask you, so dummyPlane refuses to delete folders outside the agent's own, and to open a program to type into; the agent gives you the command to run yourself. What a script, inline code or a program does once it runs is not seen, nor is what is typed into one left open. Each command waits for the check: a fraction of a second, some seconds on a busy PC. Counts from a Codex terminal's next start",
     maxSpawned: "How many sub-agents run at once, across all agents",
@@ -92,10 +92,10 @@ export const settingsMessages = defineMessages({
     lowPriority: "On a busy PC, your own apps go before what agents run",
     /** The same where a change does not reach the agents that run (macOS, Linux). */
     lowPriorityNextStart: "Your own apps go before what agents run, from their next start",
-    modelRouter: "Each task's level picks its model",
+    modelRouter: "Harder tasks get a stronger model, by the levels below",
     nativeNotifications: "When an agent asks or finishes while dummyPlane is in the background",
     followWaiting: "The view moves to an agent that starts waiting for you",
-    finishAlerts: "A main agent that reports or ends its turn says so",
+    finishAlerts: "Tells you when an agent you started finishes",
     cornerWidget: "While minimized, a corner window lists who waits and what is unread",
     autoArrange: "Tidies after each node opens or closes, moving what you placed",
     arrangeLayout: "The shape Arrange, a group's Arrange and Auto-arrange give the canvas",
