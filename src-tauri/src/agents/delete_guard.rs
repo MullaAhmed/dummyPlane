@@ -938,9 +938,7 @@ fn reads_commands(shell: Shell, words: &[String]) -> Option<String> {
             }
             reads
         }
-        "cmd" => !args
-            .iter()
-            .any(|arg| matches!(arg.as_str(), "/c" | "//c" | "/k" | "//k" | "/r" | "//r")),
+        "cmd" => cmd_c_script(&args).is_none(),
         "iex" | "invoke-expression" => shell == Shell::PowerShell && args.is_empty(),
         _ => false,
     };

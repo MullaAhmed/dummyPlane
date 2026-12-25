@@ -1213,3 +1213,53 @@ fn what_is_below_the_temp_folder_or_the_worktree_goes_on_with_a_variable_in_its_
     // The drive a path starts with is not `D:$x`.
     assert!(!asks(Shell::Bash, "rm -rf D:$x").is_empty());
 }
+
+/// PowerShell runs a bare word as its command, and takes its switches after `/` or a long dash as after `-`; `cmd`
+/// takes its own joined. Each deleted a real folder in a review (2026-12-25), or is its like.
+#[test]
+fn a_shell_s_script_is_read_however_its_switch_is_written() {
+    for command in [
+        "powershell -NoProfile \"Remove-Item -Recurse -Force 'D:/other/x'\"",
+        "powershell Remove-Item -Recurse D:/other/x",
+        "powershell \"rm -r D:/other/x\"",
+        "powershell -nop -ep bypass \"rm -r D:/other/x\"",
+        "powershell.exe -NoLogo -NonInteractive \"Remove-Item 'D:/other/x' -Recurse\"",
+        "powershell -ExecutionPolicy Bypass -WindowStyle Hidden \"rm -r D:/other/x\"",
+        "powershell -Version 5.1 \"rm -r D:/other/x\"",
+        "pwsh \"rm -r D:/other/x\"",
+        "powershell /c \"rm -r D:/other/x\"",
+        "powershell /Command \"rm -r D:/other/x\"",
+        "powershell /NoProfile /comm \"rm -r D:/other/x\"",
+        "powershell -co \"rm -r D:/other/x\"",
+        "powershell -NoProfile \u{2013}Command \"rm -r D:/other/x\"",
+        "pwsh -cwa \"rm -r D:/other/x\"",
+        "cmd /s/c \"rd /s /q D:\\other\\x\"",
+        "cmd /d/s/c \"rd /s /q D:\\other\\x\"",
+        "cmd /crd /s /q D:/other/x",
+    ] {
+        asks(Shell::PowerShell, command);
+    }
+    // `rm -r D:/other/x` in UTF-16, Base64.
+    let encoded = "cgBtACAALQByACAARAA6AC8AbwB0AGgAZQByAC8AeAA=";
+    for flag in ["-e", "-ec", "-enc", "/enc", "/EncodedCommand"] {
+        asks(Shell::PowerShell, &format!("powershell {flag} {encoded}"));
+    }
+    for command in [
+        "powershell",
+        "powershell Get-Date",
+        "powershell /c Get-Date",
+        "powershell -NoProfile \"Remove-Item -Recurse build\"",
+        "powershell -ep bypass .\\build.ps1 -Recurse D:/other/x",
+        "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Command x",
+        "powershell -File build.ps1 -c \"rm -r D:/other/x\"",
+        "powershell -Version 5.1 -NoProfile -Command ls",
+        "pwsh ./x.ps1",
+        "pwsh -v",
+        "cmd /s/c \"dir\"",
+        "cmd /s/c \"rd /s /q build\"",
+        "cmd /?",
+        "echo hi | cmd /s/c more",
+    ] {
+        passes(Shell::PowerShell, command);
+    }
+}
