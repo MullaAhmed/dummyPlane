@@ -431,7 +431,7 @@ export const CURRENT: readonly Command[] = [
   }),
   // A chat's dummyplane:// address too, as every other node's.
   command("terminal.copyDummyPlaneLink", {
-    icon: "copyLink",
+    icon: "copyAddress",
     section: terminalSection,
     available: (ctx) => payloadOf(ctx)?.engine !== undefined,
     run: (ctx) => copyNodeLink("terminal", terminalId(ctx)),
