@@ -1,6 +1,7 @@
 //! A Codex terminal's calls, as its PreToolUse hook hands them over (`agents::codex_guard`): Codex cannot ask, so what
 //! the guard would ask about is refused, and so is what it would deny. Its shell command (`exec_command`, named `Bash`)
-//! is read as Bash and as PowerShell, the stricter answer standing: on Windows Codex runs it in PowerShell. A command
+//! is read as Bash, as PowerShell and as cmd, the stricter answer standing: on Windows Codex runs it in PowerShell, or
+//! in the `shell` its model names, which the hook is not told (0.180). A command
 //! that opens a program to type into (a shell, an interpreter, a REPL, `ssh` with no command) is refused, as what is
 //! typed into it later (`write_stdin`) reaches no hook. `apply_patch` deletes single files only, which the guard does not
 //! judge for any agent, and MCP tools are not the guard's: both go on.
@@ -8,7 +9,7 @@
 use serde_json::{Value, json};
 
 use super::open::opens_to_type;
-use super::{GUARD_MARKER, Shell, decide, with_scope};
+use super::{GUARD_MARKER, Shell, decide, judge_command, verdict_json, with_scope};
 
 /// What the agent reads first in every refusal: whose it is.
 const WHOSE: &str = "dummyPlane refused this command, not Codex.";
@@ -62,7 +63,20 @@ pub fn pre_tool_use_codex(
             with_scope(&own, std::path::Path::new(folder))
         })
         .unwrap_or_default();
-    let mut said: Option<(bool, String)> = None;
+    let mut decisions = Vec::new();
+    if windows && let Some(line) = cmd_line(&json["tool_input"]["command"]) {
+        let (verdict, ..) = judge_command(
+            &[(Shell::Cmd, line.to_string())],
+            json["cwd"].as_str(),
+            folder,
+            Some(node),
+            Some("default"),
+            false,
+            windows,
+            false,
+        );
+        decisions.extend(verdict.and_then(|verdict| verdict_json(&verdict)));
+    }
     for shell in shells {
         let tool = match shell {
             Shell::PowerShell => "PowerShell",
@@ -73,9 +87,10 @@ pub fn pre_tool_use_codex(
         call["tool_input"] = json!({ "command": command });
         // The guard as for a Claude terminal that can ask: its asks become refusals here, with its reasons.
         call["permission_mode"] = json!("default");
-        let Some(decision) = decide(&call, &url, windows) else {
-            continue;
-        };
+        decisions.extend(decide(&call, &url, windows));
+    }
+    let mut said: Option<(bool, String)> = None;
+    for decision in decisions {
         let deny = decision["hookSpecificOutput"]["permissionDecision"] == "deny";
         let reason = decision["hookSpecificOutput"]["permissionDecisionReason"]
             .as_str()
@@ -121,6 +136,15 @@ fn command_text(value: &Value) -> Option<String> {
         ),
         _ => None,
     }
+}
+
+/// What `cmd /c` runs of a command: its first line that is not empty, and nothing after it. A script's text written
+/// out over several lines is so no command of its own here.
+fn cmd_line(command: &Value) -> Option<&str> {
+    command
+        .as_str()?
+        .lines()
+        .find(|line| !line.trim().is_empty())
 }
 
 #[cfg(test)]
@@ -178,6 +202,48 @@ mod tests {
         assert!(reason(&said).contains("could not be read"), "{said}");
         let said = pre_tool_use_codex(&call("ls"), "n1", folder, true, true).unwrap();
         assert!(reason(&said).contains("too long"), "{said}");
+    }
+
+    /// Codex's `exec_command` takes a `shell`, which the hook is not told: each of these deleted a real folder through
+    /// `cmd.exe` in a review (2026-12-25), or is its like.
+    #[test]
+    fn a_command_is_read_as_cmd_too() {
+        let folder = Some("D:/work/example-project");
+        let out = "D:\\work\\example-project-old";
+        for command in [
+            format!("if exist {out} rd /s /q {out}"),
+            format!("if exist \"{out}\" rmdir /s /q \"{out}\""),
+            format!("for %i in ({out}) do rd /s /q %i"),
+            format!("for /d %i in ({out}\\*) do @rd /s /q \"%i\""),
+            format!("set D={out}& call rd /s /q %D%"),
+            format!("call rd /s /q {out}"),
+            format!("\r\n\r\ncall rd /s /q {out}"),
+        ] {
+            let said = pre_tool_use_codex(&call(&command), "n1", folder, false, true)
+                .unwrap_or_else(|| panic!("{command}"));
+            assert!(
+                reason(&said).contains("outside its folder")
+                    || reason(&said).contains("cannot check"),
+                "{said}"
+            );
+        }
+        for command in [
+            "if exist build rd /s /q build",
+            "call npm run build",
+            "git log --format='%h %s'",
+            // A script's text, written to a file: cmd would run the first line alone.
+            "@'\nif exist D:\\x rd /s /q D:\\x\n'@ | Set-Content clean.cmd",
+            "cat > clean.cmd <<'EOF'\ncall rd /s /q D:\\x\nEOF",
+            // Between single quotes, which are cmd's no more than a letter is.
+            "rg 'foo|bash|python' src",
+            "Select-String -Path src\\*.ts -Pattern 'node|cmd|sh'",
+        ] {
+            assert_eq!(
+                pre_tool_use_codex(&call(command), "n1", folder, false, true),
+                None,
+                "{command}"
+            );
+        }
     }
 
     #[test]

@@ -1947,7 +1947,11 @@ impl Guard {
             if run.over {
                 return;
             }
-            if (statement.piped || statement.text_in)
+            // A Codex terminal's command read as cmd's (`codex`, the one text cmd is given whole): single quotes hide
+            // nothing from cmd, and a pattern such as `'foo|bash'` is no pipe. Its other readings see the true ones.
+            let guessed = shell == Shell::Cmd && depth == 0;
+            if !guessed
+                && (statement.piped || statement.text_in)
                 && let Some(name) = reads_commands(shell, &statement.words)
             {
                 run.found.add(self.fed_verdict(&name));
