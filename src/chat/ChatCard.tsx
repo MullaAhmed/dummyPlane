@@ -46,11 +46,11 @@ function holdSize(card: HTMLElement): () => void {
  * green ones would be lost on it.
  */
 export function ChatCard({ nodeId, header, foot, selected = false, rootRef, enterDelay = null, drawKey = 0, children, ...body }: Props) {
-  const { approvals, questions, secrets, blocked } = body.shown;
+  const { approvals, questions, secrets, blocked, asks } = body.shown;
   const own = useRef<HTMLDivElement>(null);
   const root = rootRef ?? own;
   useEffect(() => (root.current ? holdSize(root.current) : undefined), [root]);
-  const frame = frameStyle(selected, approvals.length + questions.length + secrets.length > 0 || blocked !== undefined);
+  const frame = frameStyle(selected, approvals.length + questions.length + secrets.length > 0 || blocked !== undefined || asks !== undefined);
   return (
     <div
       ref={root}

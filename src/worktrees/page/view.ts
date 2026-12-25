@@ -67,4 +67,4 @@ export function ignoredOf({ ignored, ignoredCount, ignoredCut }: Offer): Ignored
 }
 
 /** The folder a worktree's files are kept aside in, as the app names it. */
-export const asideFolder = (keptFolder: string, name: string) => `${keptFolder.replace(/[\\/]+$/, "")}/${name}`.replace(/\\/g, "/");
+export const asideFolder = (worktree: string) => worktree.replace(/\\/g, "/").replace(/\/([^/]+)\/*$/, "/.kept/$1");

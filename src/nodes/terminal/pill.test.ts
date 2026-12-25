@@ -220,3 +220,9 @@ describe("a running agent whose CLI still boots (./boot.ts)", () => {
     expect(startsOnKeystroke(booting)).toBe(false);
   });
 });
+
+it("says Interrupted, at rest and with no alarm, for a chat whose last turn was cut off, before an earlier report", () => {
+  const read = (activity: "idle" | "working") => pillOf({ state: "running" }, pillActivity({ state: "running" }, { activity, since: 1, interrupted: true }), false, "done");
+  expect(read("idle")).toEqual({ label: "Interrupted", tone: "ready" });
+  expect(read("working").label).toBe("Working");
+});

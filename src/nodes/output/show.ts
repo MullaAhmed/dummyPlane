@@ -157,8 +157,10 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
    */
   const update = (id: string): string => {
     const was = liveOutput(workspaceId, id);
-    const stood = scene.elements().find((e) => e.id === id && !e.isDeleted);
-    if (!was || !stood) return "";
+    const found = scene.elements().find((e) => e.id === id && !e.isDeleted);
+    if (!was || !found) return "";
+    // A copy: the Undo keeps it, and the scene's own object is a key of Excalidraw's caches (it would hold the whole old canvas).
+    const stood = { ...found };
     const plan = sizes ? planSize(stood, was, asked) : null;
     const before = shownOf(was);
     const wrote = shownOf(payload);
@@ -232,6 +234,8 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
   // It comes in once (the go-ahead's entrance), so a node nobody was looking for is seen arriving.
   signalEntrance(element.id);
   const shown = shownOf(payload);
+  // Its id alone in the Undo: the element is the scene's, and would hold the canvas it was drawn on (`stood`, above).
+  const id = element.id;
   agentChanged({
     agentId: sourceId,
     workspaceId,
@@ -239,10 +243,10 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
     text: m.change.outputShown(actor, title),
     // The output goes while it holds what this call showed (with its wire); changed since, it stays. Gone already: nothing to take back.
     undo: (): UndoOutcome => {
-      const now = liveOutput(workspaceId, element.id);
+      const now = liveOutput(workspaceId, id);
       if (!now) return { done: true };
       if (!sameShown(shownOf(now), shown)) return { done: false, why: m.undo.outputChangedSince };
-      removeNodes(workspaceId, [element.id]);
+      removeNodes(workspaceId, [id]);
       return { done: true };
     },
   });

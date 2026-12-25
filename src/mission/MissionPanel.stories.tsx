@@ -136,14 +136,14 @@ export const Leftovers: Story = {
             project: "D:/Projects/example-project",
             leftovers: {
               target: "main",
-              keptFolder: "D:/Projects/example-project.worktrees/.kept",
+              keptFolder: "D:/Projects/example-project/.dummyplane/worktrees/.kept",
               worktrees: [
-                { name: "sign-in-thor", branch: "dummyplane/sign-in-thor", wip: true, moves: [".env"], moveCount: 1, gone: false },
-                { name: "docs-sif", branch: "dummyplane/docs-sif", wip: false, moves: [], moveCount: 0, gone: false, kept: "a terminal still works in it" },
+                { name: "sign-in-thor", path: "D:/Projects/example-project/.dummyplane/worktrees/sign-in-thor", branch: "dummyplane/sign-in-thor", wip: true, moves: [".env"], moveCount: 1, gone: false },
+                { name: "docs-sif", path: "D:/Projects/example-project/.dummyplane/worktrees/docs-sif", branch: "dummyplane/docs-sif", wip: false, moves: [], moveCount: 0, gone: false, kept: "a terminal still works in it" },
               ],
               branches: [{ name: "dummyplane/sign-in", head: "a1b2c3d" }],
               trash: [],
-              strays: ["D:/Projects/example-project.worktrees/old-try"],
+              strays: ["D:/Projects/example-project/.dummyplane/worktrees/old-try"],
             },
           },
         },

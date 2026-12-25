@@ -1,8 +1,10 @@
-//! The worktrees of a project, for the guard: they are made in one folder, `<project>.worktrees`, by dummyPlane's
-//! `make_worktree` (`mission::make`), and an agent clears build output in the ones it made.
+//! The worktrees of a project, for the guard: they are made in one folder (`worktrees::home`), by dummyPlane's
+//! `make_worktree` (`mission::make`), and an agent clears build output in the ones it made. By default that folder is
+//! inside the project: an agent started in the project does not get the others' worktrees for its own with it
+//! (`takes_others`).
 //!
 //! Where a worktree belongs is read from its `.git`, a small file, and only for a command that makes one, or that
-//! deletes below a `<project>.worktrees`. What cannot be read for sure makes no new worktree refused, and no delete let
+//! deletes a tree. What cannot be read for sure makes no new worktree refused, and no delete let
 //! through.
 
 use std::io::Read;
@@ -13,8 +15,7 @@ use serde_json::Value;
 use super::git::{GitCall, new_worktree};
 use super::{Cx, Guard, MAX_STARTS, Resolved, Verdict, assignment, show};
 use crate::mission::MADE_BY;
-
-const SUFFIX: &str = ".worktrees";
+use crate::worktrees::{home, scratch_files};
 
 /// A linked worktree, as its `.git` tells.
 pub(super) struct Linked {
@@ -38,16 +39,16 @@ pub(super) fn entered(json: &Value, scope: Option<&str>, windows: bool) -> Optio
     let project = guard.own_project(guard.cwd.as_deref()?)?;
     Some(one_folder(
         "EnterWorktree makes its worktrees in .claude/worktrees",
-        &project,
+        guard.homes_of(&project).first()?,
     ))
 }
 
-/// The refusal of a worktree made elsewhere than in the folder of `project`'s.
-fn one_folder(what: &str, project: &str) -> Verdict {
+/// The refusal of a worktree made elsewhere than in `home`, the folder of the project's new ones.
+fn one_folder(what: &str, home: &str) -> Verdict {
     Verdict {
         deny: true,
         reason: format!(
-            "In dummyPlane, this worktree was refused: {what}, and every worktree of this project goes in {project}{SUFFIX}. Make it with the dummyplane make_worktree tool (arguments name, optional branch, optional base), which answers its path."
+            "In dummyPlane, this worktree was refused: {what}, and every worktree of this project goes in {home}. Make it with the dummyplane make_worktree tool (arguments name, optional branch, optional base), which answers its path."
         ),
     }
 }
@@ -58,6 +59,72 @@ fn is_link(path: &str) -> bool {
 }
 
 impl Guard {
+    /// The folders where the agents of the project at `checkout` work, the one of its new worktrees first.
+    pub(super) fn homes_of(&self, checkout: &str) -> Vec<String> {
+        home::homes(Path::new(checkout))
+            .iter()
+            .filter_map(|home| match self.resolve(&home.to_string_lossy(), None) {
+                Resolved::Path { path, glob: false } => Some(path),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The folders of the project's agents that are inside the one this session's agent was started in. An agent started
+    /// in a worktree of such a folder has that worktree alone: none.
+    fn shared_inside(&self) -> &[String] {
+        self.shared.get_or_init(|| {
+            let Some(scope) = self.scope.as_deref() else {
+                return Vec::new();
+            };
+            let mut homes = (self.project_of(scope))
+                .map(|project| self.homes_of(&project))
+                .unwrap_or_default();
+            homes.retain(|home| self.inside(home, scope) && !self.inside(scope, home));
+            homes
+        })
+    }
+
+    /// Whether `path` may be in a folder of worktrees, by its text alone.
+    fn names_a_home(&self, path: &str) -> bool {
+        let path = self.ascii_key(path);
+        let bases = self.bases.get_or_init(|| {
+            (home::chosen().bases().iter())
+                .filter_map(|base| match self.resolve(base, None) {
+                    Resolved::Path { path, glob: false } => Some(path),
+                    _ => None,
+                })
+                .collect()
+        });
+        path.contains(".worktrees/")
+            || path.contains("/.dummyplane/worktrees/")
+            || bases.iter().any(|base| self.inside(&path, base))
+    }
+
+    /// Whether a delete of `path`, inside the folder this session's agent was started in, takes what other agents work
+    /// in: the folder of the worktrees when it is there too, anything in it but what a build makes again in this
+    /// agent's own worktrees and the scratch folders no other agent was heard to use. Asked, as beside the project.
+    pub(super) fn takes_others(&self, path: &str) -> bool {
+        for home in self.shared_inside() {
+            if self.inside(path, home) {
+                let rest = path.get(home.len()..).unwrap_or_default();
+                let mut parts = rest.split('/').filter(|part| !part.is_empty());
+                return match (parts.next(), parts.next()) {
+                    (Some(folder), Some(name))
+                        if folder.eq_ignore_ascii_case(scratch_files::SCRATCH) =>
+                    {
+                        scratch_files::of_another(Path::new(home), name, self.node.as_deref())
+                    }
+                    _ => !self.in_own_worktree(path),
+                };
+            }
+            if self.inside(home, path) && Path::new(home).is_dir() {
+                return true;
+            }
+        }
+        false
+    }
+
     /// The linked worktree whose root is `folder`: its `.git` is a file, `gitdir: <repository>/.git/worktrees/<name>`.
     pub(super) fn linked(&self, folder: &str) -> Option<Linked> {
         let mut link = String::new();
@@ -113,7 +180,7 @@ impl Guard {
         (self.key(&self.project_of(folder)?) == self.key(&own)).then_some(own)
     }
 
-    /// The refusal of a `git worktree add` of the session's project to another place than `<project>.worktrees/…`.
+    /// The refusal of a `git worktree add` of the session's project to another place than the one folder of its new ones.
     /// Only where both are certain, the repository it works in and the folder it makes: the rest goes on.
     pub(super) fn stray_worktree(
         &self,
@@ -146,7 +213,7 @@ impl Guard {
         }
         let path = place(target, &dir)?;
         let project = self.own_project(&dir)?;
-        let home = format!("{project}{SUFFIX}");
+        let home = self.homes_of(&project).into_iter().next()?;
         if self.inside(&path, &home) && self.key(&path) != self.key(&home) {
             // In the folder, but not inside a worktree that is there (`.claude/worktrees/x` typed in one).
             let first = home.len() + 1;
@@ -159,7 +226,7 @@ impl Guard {
         }
         Some(one_folder(
             &format!("git worktree add would make it at {}", show(&path, false)),
-            &project,
+            &home,
         ))
     }
 
@@ -172,13 +239,19 @@ impl Guard {
 
     fn below_own_worktree(&self, path: &str) -> Option<()> {
         let node = self.node.as_deref()?;
-        let folder = format!("{SUFFIX}/");
-        let at = self.ascii_key(path).find(&folder)?;
-        let start = at + folder.len();
-        let end = start + path[start..].find('/')?;
+        if !self.names_a_home(path) {
+            return None;
+        }
+        // The nearest checkout around it. One nearer than the worktree's root is another repository's: not a worktree
+        // of a folder where agents work, and refused below.
+        let mut end = path.rfind('/')?;
+        while std::fs::symlink_metadata(format!("{}/.git", &path[..end])).is_err() {
+            end = path[..end].rfind('/')?;
+        }
         let (root, rest) = (&path[..end], &path[end + 1..]);
         let linked = self.linked(root)?;
-        if self.key(&linked.checkout) != self.key(&path[..at]) {
+        let above = self.key(&root[..root.rfind('/')?]);
+        if !(self.homes_of(&linked.checkout).iter()).any(|home| self.key(home) == above) {
             return None;
         }
         let owner = std::fs::read_to_string(format!("{}/{MADE_BY}", linked.record)).ok()?;

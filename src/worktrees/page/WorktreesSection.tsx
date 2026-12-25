@@ -18,6 +18,7 @@ import { worktreesFolder } from "../folders";
 import type { Offer, Offers, ProjectFile } from "../ipc";
 import { resolveSettings, worktreeSettingsStore } from "../projectSettings";
 import { diskSize, worktreesMessages as t } from "./messages";
+import { ScratchList } from "./ScratchList";
 import { NewWorktrees, useProjectFile, type Asked } from "./NewWorktrees";
 import { bringBack, endedWords, putAway, removalStore, removeWorktrees, type RemovalState } from "./removal";
 import { RemoveDialog } from "./RemoveDialog";
@@ -174,6 +175,7 @@ function List({ project, base, worktrees: { offers, reading, error, sizes, look 
           ))}
         </Group>
         {space && <ElsewhereGroup elsewhere={space.elsewhere} />}
+        <ScratchList project={project} turn={offers} />
         {space && <GoneGroup project={project} gone={space.gone} present={new Set(offers.worktrees.map(({ name }) => name))} back={() => { look(); cleanup.look(true); }} />}
       </div>
       {chosen.length > 0 && !removing && (

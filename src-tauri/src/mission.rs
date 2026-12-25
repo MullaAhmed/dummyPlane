@@ -18,11 +18,12 @@ pub use skills::Selection;
 use warm::Filling;
 
 // What the person's own removal of a worktree shares (`crate::worktrees`).
+use crate::worktrees::home;
 use crate::worktrees::safe::{
     Inventory, KEPT_FOLDER, Listed, MOVED_NAMED, Moved, TRASH_FOLDER, claim, current_branch,
     delete_trash, env_file, first_line, forget, git, git_raw, in_parallel, inside, inventory,
     is_ancestor, kept_folder, listed_worktrees, live_name, locate, move_keepers, native,
-    operation_under_way, same_folder, status_of, take_away, worktrees_folder,
+    operation_under_way, same_folder, status_of, take_away,
 };
 #[cfg(test)]
 use crate::worktrees::safe::{READ_WORKERS, status_entries};
@@ -220,7 +221,7 @@ fn branch_exists(root: &Path, branch: &str) -> bool {
     git(root, &["rev-parse", "--verify", "--quiet", &name]).is_ok()
 }
 
-/// The worktree `slug` in `dir` (`worktrees_folder`): a mission's, an agent's of it, or one an agent asked for (`make`).
+/// The worktree `slug` in `dir` (`worktrees::home`): a mission's, an agent's of it, or one an agent asked for (`make`).
 /// `selection`: what of the project's `.claude` the worktree takes (`skills::copy_into`); none, all of it. `rust`: its
 /// maker asked for its Rust dependencies compiled already, copied in the background (`warm::start`), told beside it.
 /// Never otherwise: a worktree that builds Rust asks later (`warm_worktree`), or builds cold. Answers git's own folder
@@ -244,6 +245,7 @@ fn add_worktree(
         return Err(format!("The folder {shown} already exists."));
     }
     let shown = path.to_string_lossy().into_owned();
+    home::ready(dir)?;
     let from_branch = match on {
         On::New { from, .. } if branch_exists(root, from) => Some(from.to_string()),
         _ => None,
@@ -318,8 +320,10 @@ pub fn add_agent(
     agent: &str,
     selection: Option<&Selection>,
 ) -> Result<Worktree, String> {
-    let (root, dir) = locate(project)?;
+    let (root, _) = locate(project)?;
     crate::git::writable(&root)?;
+    // Beside the mission's own worktree, whatever folder was chosen since.
+    let dir = home::home_with(&root, mission);
     let name = format!("{mission}-{}", slug(agent));
     let on = On::New {
         branch: &format!("dummyplane/{name}"),
@@ -567,7 +571,7 @@ fn wip_saved(done: &Cleanup, branch: &str) -> bool {
         .any(|saved| saved.split(" (").next() == Some(branch))
 }
 
-/// The worktree at `path` (a folder of `dir`, `<project>.worktrees`), on its own branch `branch`, cleared alone by the
+/// The worktree at `path` (a folder of `dir`), on its own branch `branch`, cleared alone by the
 /// mission cleanup's rules (`clear_worktree`), read the fast way (`status_of`: an ignored folder is one entry, a
 /// `node_modules` costs nothing to read): its uncommitted work committed on its branch first (never an `.env*`), what
 /// nothing makes again of its ignored files, and its `.env*`, moved to the kept folder, its status read again, then
@@ -622,6 +626,7 @@ pub fn discard(project: &Path, trees: &[Worktree]) -> Result<Cleanup, String> {
     let mut done = Cleanup::default();
     for tree in trees.iter().rev() {
         let path = Path::new(&tree.path);
+        let dir = home::home_of(&root, path).unwrap_or_else(|| dir.clone());
         if path.exists() && !clear_alone(&root, &dir, path, &tree.branch, &mut done) {
             continue;
         }
@@ -715,8 +720,9 @@ fn delete_branch_at(root: &Path, branch: &str, oid: &str) -> Result<(), String> 
 /// squashed branch is no ancestor of the mission's, so git would call it unmerged: it is deleted on that check
 /// instead. What is kept is named with why.
 pub fn remove_agent(project: &Path, mission: &str, agent: &AgentBranch) -> Result<Cleanup, String> {
-    let (root, dir) = locate(project)?;
+    let (root, _) = locate(project)?;
     let name = format!("{mission}-{}", slug(&agent.name));
+    let dir = home::home_with(&root, &name);
     let path = dir.join(&name);
     let branch = format!("dummyplane/{name}");
     let mut done = Cleanup::default();
@@ -1088,6 +1094,25 @@ fn clear_worktree(
     done
 }
 
+/// `clear_worktrees` for each folder of worktrees in `jobs`, one after the other.
+fn clear_each(
+    root: &Path,
+    jobs: Vec<(PathBuf, (String, String, WorktreeRead))>,
+    open: &[HeldOpen],
+    done: &mut Cleanup,
+) -> Vec<PathBuf> {
+    let mut by: Vec<(PathBuf, Vec<_>)> = Vec::new();
+    for (dir, job) in jobs {
+        match by.iter_mut().find(|(home, _)| *home == dir) {
+            Some((_, list)) => list.push(job),
+            None => by.push((dir, vec![job])),
+        }
+    }
+    by.iter()
+        .flat_map(|(dir, jobs)| clear_worktrees(root, dir, jobs, open, done))
+        .collect()
+}
+
 /// Every worktree in `jobs` (its name, its branch, what was read of it) cleared at once (`clear_worktree`: each writes
 /// only in its own worktree and on its own branch), told in `done` in their order; then the folders taken away deleted.
 fn clear_worktrees(
@@ -1265,7 +1290,7 @@ fn clear_branches(
 
 /// "Clean up the mission", which never loses work. Each worktree of the mission, its agents' (`agents`) then its own,
 /// goes (`clear_worktree`): its uncommitted work committed first on its own branch (never an `.env*`), what nothing
-/// makes again of its ignored files moved to `<project>.worktrees\.kept\<worktree>`, its status read again, then its
+/// makes again of its ignored files moved to `.kept\<worktree>` beside it, its status read again, then its
 /// folder taken away and deleted; unless a terminal left open is in it (`open`), it is locked, its HEAD stands on
 /// commits no branch holds or a merge or a rebase is under way there: then it stays, named with why. Then each of the
 /// mission's branches whose work is all on the user's branch is deleted, the others kept and named with why
@@ -1279,7 +1304,7 @@ pub fn cleanup(
     base: Option<&str>,
     open: &[HeldOpen],
 ) -> Result<Cleanup, String> {
-    let (root, dir) = locate(project)?;
+    let (root, _) = locate(project)?;
     let mut done = Cleanup::default();
     // Each agent's worktree and branch, once: two agents may name the same (a hand-over keeps the first's).
     let mut seen = std::collections::HashSet::new();
@@ -1296,15 +1321,22 @@ pub fn cleanup(
         .map(|(_, name, branch)| (name.clone(), branch.clone()))
         .collect();
     worktrees.push((mission.to_string(), format!("dummyplane/{mission}")));
-    let paths: Vec<PathBuf> = worktrees.iter().map(|(name, _)| dir.join(name)).collect();
+    let place = |name: &str| home::home_with(&root, name);
+    let paths: Vec<PathBuf> = (worktrees.iter())
+        .map(|(name, _)| place(name).join(name))
+        .collect();
     let _held = claim(&paths).ok_or_else(|| CLEANUP_UNDER_WAY.to_string())?;
-    let reads = in_parallel(&worktrees, |(name, _)| read_worktree(&dir.join(name)));
+    let reads = in_parallel(&worktrees, |(name, _)| {
+        read_worktree(&place(name).join(name))
+    });
     let jobs: Vec<(String, String, WorktreeRead)> = worktrees
         .into_iter()
         .zip(reads)
         .filter_map(|((name, branch), read)| read.map(|read| (name, branch, read)))
         .collect();
-    let trash = clear_worktrees(&root, &dir, &jobs, open, &mut done);
+    let jobs = jobs.into_iter().map(|job| (place(&job.0), job)).collect();
+    let trash = clear_each(&root, jobs, open, &mut done);
+    let dir = place(mission);
     clear_branches(&root, &dir, mission, &trees, base, &mut done);
     delete_trash(&trash);
     Ok(done)
@@ -1315,6 +1347,7 @@ pub fn cleanup(
 #[serde(rename_all = "camelCase")]
 pub struct LeftoverWorktree {
     pub name: String,
+    pub path: String,
     pub branch: String,
     /// Why it stays as it is; none when it goes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1349,7 +1382,7 @@ pub struct Leftovers {
     /// HEAD: every branch stays.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
-    /// `<project>.worktrees\.kept`.
+    /// The kept folder of the folder new worktrees go in.
     pub kept_folder: String,
     pub worktrees: Vec<LeftoverWorktree>,
     pub branches: Vec<LeftoverBranch>,
@@ -1376,15 +1409,17 @@ pub struct LeftoversChosen {
 struct Found {
     entry: LeftoverWorktree,
     read: Option<WorktreeRead>,
+    /// The folder of worktrees it stands in.
+    dir: PathBuf,
 }
 
-/// The leftovers of past missions in the project at `root`, read only: every worktree git lists in `dir`
-/// (`<project>.worktrees`) on a `dummyplane/*` branch, every `dummyplane/*` branch, and what each would become, by the
-/// mission cleanup's own reads and rules. Never the user's checkout, a worktree outside `dir`, a branch that is not
+/// The leftovers of past missions in the project at `root`, read only: every worktree git lists in one of
+/// `homes` (`worktrees::home::homes`) on a `dummyplane/*` branch, every `dummyplane/*` branch, and what each would become, by the
+/// mission cleanup's own reads and rules. Never the user's checkout, a worktree outside them, a branch that is not
 /// `dummyplane/*`, nor anything of a live mission (`live`). A terminal open in a worktree (`open`) keeps it.
 fn survey(
     root: &Path,
-    dir: &Path,
+    homes: &[PathBuf],
     live: &[String],
     open: &[HeldOpen],
 ) -> Result<(Leftovers, Vec<Found>), String> {
@@ -1394,23 +1429,28 @@ fn survey(
         .filter(|l| l.locked)
         .map(|l| l.path.clone())
         .collect();
-    let mine: Vec<(&Listed, String, String)> = listed
+    let mut names = std::collections::HashSet::new();
+    let mine: Vec<(&Listed, PathBuf, String, String)> = listed
         .iter()
         .filter_map(|l| {
             let path = PathBuf::from(&l.path);
             let parent = path.parent()?;
-            if !same_folder(&parent.to_string_lossy(), dir) {
-                return None;
-            }
+            let dir = homes
+                .iter()
+                .find(|home| same_folder(&parent.to_string_lossy(), home))?
+                .clone();
             let name = path.file_name()?.to_string_lossy().into_owned();
             let branch = l.branch.as_deref()?.strip_prefix("dummyplane/")?;
             if live_name(&name, live) || live_name(branch, live) {
                 return None;
             }
-            Some((l, name, format!("dummyplane/{branch}")))
+            // Two of one name, in two folders of worktrees: the click names them, so the second waits for its own turn.
+            names
+                .insert(name.to_lowercase())
+                .then(|| (l, dir, name, format!("dummyplane/{branch}")))
         })
         .collect();
-    let reads = in_parallel(&mine, |(l, name, _)| {
+    let reads = in_parallel(&mine, |(l, dir, name, _)| {
         if l.prunable {
             None
         } else {
@@ -1420,10 +1460,11 @@ fn survey(
     let found: Vec<Found> = mine
         .iter()
         .zip(reads)
-        .map(|((l, name, branch), read)| {
+        .map(|((l, dir, name, branch), read)| {
             let path = dir.join(name);
             let mut entry = LeftoverWorktree {
                 name: name.clone(),
+                path: path.to_string_lossy().into_owned(),
                 branch: branch.clone(),
                 kept: None,
                 wip: false,
@@ -1443,7 +1484,11 @@ fn survey(
             } else if l.locked {
                 entry.kept = Some("locked by git worktree lock".to_string());
             }
-            Found { entry, read }
+            Found {
+                entry,
+                read,
+                dir: dir.clone(),
+            }
         })
         .collect();
     let target = current_branch(root);
@@ -1527,18 +1572,23 @@ fn survey(
         names.sort();
         names
     };
-    let trash = folders(&dir.join(TRASH_FOLDER));
-    let strays = folders(dir)
-        .into_iter()
-        .filter(|name| !name.starts_with('.') && !live_name(name, live))
-        .filter(|name| {
-            let path = dir.join(name);
+    let trash = homes
+        .iter()
+        .flat_map(|home| folders(&home.join(TRASH_FOLDER)))
+        .collect();
+    let strays = homes
+        .iter()
+        .flat_map(|home| folders(home).into_iter().map(move |name| (home, name)))
+        .filter(|(_, name)| !name.starts_with('.') && !live_name(name, live))
+        .filter(|(home, name)| {
+            let path = home.join(name);
             !listed.iter().any(|l| same_folder(&l.path, &path))
         })
+        .map(|(_, name)| name)
         .collect();
     let leftovers = Leftovers {
         target,
-        kept_folder: dir.join(KEPT_FOLDER).to_string_lossy().into_owned(),
+        kept_folder: homes[0].join(KEPT_FOLDER).to_string_lossy().into_owned(),
         worktrees: found.iter().map(|f| f.entry.clone()).collect(),
         branches,
         trash,
@@ -1550,8 +1600,8 @@ fn survey(
 /// What "Clean up leftovers" would do in the project, read only: the prompt the user answers shows it. `live`, the slugs
 /// of the missions some Fleet still holds; `open`, every terminal's folder.
 pub fn leftovers(project: &Path, live: &[String], open: &[HeldOpen]) -> Result<Leftovers, String> {
-    let (root, dir) = locate(project)?;
-    survey(&root, &dir, live, open).map(|(leftovers, _)| leftovers)
+    let (root, _) = locate(project)?;
+    survey(&root, &home::homes(&root), live, open).map(|(leftovers, _)| leftovers)
 }
 
 /// The user's "Clean up" on the leftovers: what `chosen` names of what the prompt showed, read again now and done by
@@ -1566,12 +1616,12 @@ pub fn clean_leftovers(
     open: &[HeldOpen],
     chosen: &LeftoversChosen,
 ) -> Result<Cleanup, String> {
-    let (root, dir) = locate(project)?;
-    let (now, found) = survey(&root, &dir, live, open)?;
+    let (root, _) = locate(project)?;
+    let (now, found) = survey(&root, &home::homes(&root), live, open)?;
     let mut done = Cleanup::default();
     let mut claims = Vec::new();
     let mut jobs = Vec::new();
-    for Found { entry, read } in found {
+    for Found { entry, read, dir } in found {
         if !chosen.worktrees.contains(&entry.name) {
             continue;
         }
@@ -1588,7 +1638,7 @@ pub fn clean_leftovers(
         };
         claims.push(held);
         match read {
-            Some(read) => jobs.push((entry.name, entry.branch, read)),
+            Some(read) => jobs.push((dir, (entry.name, entry.branch, read))),
             None => match forget(&root, &dir.join(&entry.name)) {
                 Ok(()) => done.removed.push(entry.name),
                 Err(err) => done
@@ -1597,10 +1647,15 @@ pub fn clean_leftovers(
             },
         }
     }
-    let mut trash = clear_worktrees(&root, &dir, &jobs, open, &mut done);
+    let mut trash = clear_each(&root, jobs, open, &mut done);
     for name in now.trash.iter().filter(|name| chosen.trash.contains(name)) {
         done.removed.push(format!("{TRASH_FOLDER}/{name}"));
-        trash.push(dir.join(TRASH_FOLDER).join(name));
+        trash.extend(
+            home::homes(&root)
+                .iter()
+                .map(|home| home.join(TRASH_FOLDER).join(name))
+                .filter(|folder| folder.is_dir()),
+        );
     }
     for shown in &chosen.branches {
         let Some(branch) = now.branches.iter().find(|b| b.name == shown.name) else {
@@ -1980,7 +2035,9 @@ mod tests {
             &tree.path,
             parent
                 .path()
-                .join("proj.worktrees")
+                .join("proj")
+                .join(".dummyplane")
+                .join("worktrees")
                 .join("ajoute-l-authentification")
         ));
         assert!(Path::new(&tree.path).join("a.txt").exists());
@@ -2024,7 +2081,12 @@ mod tests {
         assert_eq!(agent.branch, "dummyplane/auth-hulk");
         assert!(same(
             &agent.path,
-            parent.path().join("proj.worktrees").join("auth-hulk")
+            parent
+                .path()
+                .join("proj")
+                .join(".dummyplane")
+                .join("worktrees")
+                .join("auth-hulk")
         ));
         assert!(Path::new(&agent.path).join("m.txt").exists());
     }
@@ -2559,7 +2621,15 @@ mod tests {
             ]
         );
         assert!(done.saved.is_empty());
-        assert!(!parent.path().join("proj.worktrees").join("auth").exists());
+        assert!(
+            !parent
+                .path()
+                .join("proj")
+                .join(".dummyplane")
+                .join("worktrees")
+                .join("auth")
+                .exists()
+        );
         // Landed by fast-forward, as `land` does: the squashed branches are no ancestors of main, but the mission's
         // records (the heads its squashes took in) and the mission's branch on main say their work is there.
         run(&proj, &["merge", "-q", "--ff-only", "dummyplane/auth"]);
@@ -2595,7 +2665,15 @@ mod tests {
             done.kept,
             vec!["dummyplane/auth-wolverine (branch not merged)".to_string()]
         );
-        assert!(!parent.path().join("proj.worktrees").join("auth").exists());
+        assert!(
+            !parent
+                .path()
+                .join("proj")
+                .join(".dummyplane")
+                .join("worktrees")
+                .join("auth")
+                .exists()
+        );
         assert_eq!(
             run(&proj, &["branch", "--list", "dummyplane/*"]),
             "dummyplane/auth-wolverine"
@@ -2634,7 +2712,15 @@ mod tests {
             done.kept,
             vec!["dummyplane/auth-wolverine (not merged into the mission's branch)".to_string()]
         );
-        assert!(!parent.path().join("proj.worktrees").join("auth").exists());
+        assert!(
+            !parent
+                .path()
+                .join("proj")
+                .join(".dummyplane")
+                .join("worktrees")
+                .join("auth")
+                .exists()
+        );
         let branches = run(&proj, &["branch", "--format=%(refname:short)"]);
         assert_eq!(
             branches.lines().collect::<Vec<_>>(),
@@ -3471,7 +3557,15 @@ main"
             ]
         );
         assert!(Path::new(&hulk.path).exists());
-        assert!(!parent.path().join("proj.worktrees").join("auth").exists());
+        assert!(
+            !parent
+                .path()
+                .join("proj")
+                .join(".dummyplane")
+                .join("worktrees")
+                .join("auth")
+                .exists()
+        );
         assert!(!held(&proj, &late));
     }
 
@@ -4036,7 +4130,13 @@ main"
         let m = Path::new(&mission.path);
         write_in(m, "draft.txt", "draft\n");
         // The first cleanup holds the mission's worktree.
-        let first = claim(&[parent.path().join("proj.worktrees").join("web")]).unwrap();
+        let first = claim(&[parent
+            .path()
+            .join("proj")
+            .join(".dummyplane")
+            .join("worktrees")
+            .join("web")])
+        .unwrap();
         assert_eq!(
             cleanup(&proj, "web", &[], Some("main"), &[]).unwrap_err(),
             CLEANUP_UNDER_WAY
@@ -4111,7 +4211,13 @@ main"
         };
         let h = Path::new(&hulk.path);
         write_in(h, "notes.md", "my notes\n");
-        let held = claim(&[parent.path().join("proj.worktrees").join(&hulk.slug)]).unwrap();
+        let held = claim(&[parent
+            .path()
+            .join("proj")
+            .join(".dummyplane")
+            .join("worktrees")
+            .join(&hulk.slug)])
+        .unwrap();
         let done =
             remove_agent(&proj, &mission.slug, &agent("Hulk", Some(&squashed.head))).unwrap();
         assert!(done.removed.is_empty(), "{done:?}");
@@ -4502,7 +4608,12 @@ main"
 
     /// The folder a worktree's kept files wait in, beside the worktrees.
     fn kept_dir(parent: &Path, worktree: &str) -> PathBuf {
-        parent.join("proj.worktrees").join(".kept").join(worktree)
+        parent
+            .join("proj")
+            .join(".dummyplane")
+            .join("worktrees")
+            .join(".kept")
+            .join(worktree)
     }
 
     #[test]
@@ -4780,7 +4891,13 @@ main"
         std::fs::set_permissions(&file, perms).unwrap();
         let done = cleanup(&proj, "web", &[], Some("main"), &[]).unwrap();
         assert!(!m.exists(), "{done:?}");
-        let trash = proj.parent().unwrap().join("proj.worktrees").join(".trash");
+        let trash = proj
+            .parent()
+            .unwrap()
+            .join("proj")
+            .join(".dummyplane")
+            .join("worktrees")
+            .join(".trash");
         assert_eq!(std::fs::read_dir(&trash).unwrap().count(), 0);
     }
 
@@ -4833,7 +4950,12 @@ main"
         );
         run(&proj, &["branch", "feature"]);
         write_in(
-            &parent.path().join("proj.worktrees").join("old-copy"),
+            &parent
+                .path()
+                .join("proj")
+                .join(".dummyplane")
+                .join("worktrees")
+                .join("old-copy"),
             "file.txt",
             "mine\n",
         );
@@ -4843,7 +4965,9 @@ main"
     fn storm_open(parent: &Path) -> Vec<HeldOpen> {
         vec![HeldOpen {
             path: parent
-                .join("proj.worktrees")
+                .join("proj")
+                .join(".dummyplane")
+                .join("worktrees")
                 .join("alpha-storm")
                 .to_string_lossy()
                 .into_owned(),
@@ -4932,12 +5056,22 @@ main"
         assert!(
             parent
                 .path()
-                .join("proj.worktrees")
+                .join("proj")
+                .join(".dummyplane")
+                .join("worktrees")
                 .join("alpha-thor")
                 .join(".env")
                 .exists()
         );
-        assert!(!parent.path().join("proj.worktrees").join(".kept").exists());
+        assert!(
+            !parent
+                .path()
+                .join("proj")
+                .join(".dummyplane")
+                .join("worktrees")
+                .join(".kept")
+                .exists()
+        );
     }
 
     #[test]
@@ -4946,7 +5080,11 @@ main"
         let Some((parent, proj)) = leftover_project() else {
             return;
         };
-        let dir = parent.path().join("proj.worktrees");
+        let dir = parent
+            .path()
+            .join("proj")
+            .join(".dummyplane")
+            .join("worktrees");
         let live = vec!["gamma".to_string()];
         let open = storm_open(parent.path());
         let shown = leftovers(&proj, &live, &open).unwrap();
@@ -5027,7 +5165,11 @@ main"
         let Some((parent, proj)) = project() else {
             return;
         };
-        let dir = parent.path().join("proj.worktrees");
+        let dir = parent
+            .path()
+            .join("proj")
+            .join(".dummyplane")
+            .join("worktrees");
         let mission = prepare(&proj, "alpha").unwrap();
         write_in(
             Path::new(&mission.path),
@@ -5325,7 +5467,15 @@ main"
         );
         assert!(done.moved.is_empty() && done.kept.is_empty(), "{done:?}");
         assert!(!h.exists());
-        assert!(!parent.path().join("proj.worktrees").join(".kept").exists());
+        assert!(
+            !parent
+                .path()
+                .join("proj")
+                .join(".dummyplane")
+                .join("worktrees")
+                .join(".kept")
+                .exists()
+        );
     }
 
     #[test]
@@ -5720,7 +5870,15 @@ main"
             "{done:?}"
         );
         assert!(!h.exists());
-        assert!(!parent.path().join("proj.worktrees").join(".kept").exists());
+        assert!(
+            !parent
+                .path()
+                .join("proj")
+                .join(".dummyplane")
+                .join("worktrees")
+                .join(".kept")
+                .exists()
+        );
         for (file, content) in SKILLS {
             assert_eq!(read(&proj, file), content, "the project's own: {file}");
         }
@@ -5861,7 +6019,15 @@ main"
             "{done:?}"
         );
         assert!(!Path::new(&hulk.path).exists() && !Path::new(&mission.path).exists());
-        assert!(!parent.path().join("proj.worktrees").join(".kept").exists());
+        assert!(
+            !parent
+                .path()
+                .join("proj")
+                .join(".dummyplane")
+                .join("worktrees")
+                .join(".kept")
+                .exists()
+        );
     }
 
     #[test]
@@ -5869,7 +6035,11 @@ main"
         let Some((parent, proj)) = project_with_skills() else {
             return;
         };
-        let dir = parent.path().join("proj.worktrees");
+        let dir = parent
+            .path()
+            .join("proj")
+            .join(".dummyplane")
+            .join("worktrees");
         let alpha = prepare(&proj, "alpha").unwrap();
         let hulk = add_agent(&proj, "alpha", "Hulk", None).unwrap();
         let thor = add_agent(&proj, "alpha", "Thor", None).unwrap();

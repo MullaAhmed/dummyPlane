@@ -6,7 +6,7 @@
 // <version>   a release, as 0.1.17 or v0.1.17. Without one: the newest stable release. A nightly only when named.
 // --base <ref>          the branch to start from (default HEAD)
 // --branch <name>       the new branch (default t3/update-<version>)
-// --worktree <dir>      where the new worktree goes (default <project>.worktrees/t3-update-<version>)
+// --worktree <dir>      where the new worktree goes (default <project>/.dummyplane/worktrees/t3-update-<version>)
 // --repo <dir>          a git clone of T3 Code to fetch the tags into (default t3/.cache/t3code)
 // --cache <dir>         downloads and clones (default t3/.cache, not tracked)
 // --pnpm <binary>       T3's pnpm for the client's build (else T3_PNPM, else fetched from npm's registry)
@@ -180,7 +180,7 @@ log(
 );
 const projectRoot = path.dirname(path.resolve(root, git(root, "rev-parse", "--git-common-dir")));
 const branch = flags["--branch"] ?? `t3/update-${V}`;
-const worktree = path.resolve(flags["--worktree"] ?? `${projectRoot}.worktrees/${branch.replace(/^t3\//, "t3-").replace(/\//g, "-")}`);
+const worktree = path.resolve(flags["--worktree"] ?? `${projectRoot}/.dummyplane/worktrees/${branch.replace(/^t3\//, "t3-").replace(/\//g, "-")}`);
 if (tryGit(root, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).status === 0) fail(`branch ${branch} exists already: nothing was done`);
 if (fs.existsSync(worktree)) fail(`${worktree} exists already: nothing was done`);
 if (!lock.engine.from.includes(`/${lock.tag}/`)) fail(`t3/lock.json engine.from does not name ${lock.tag}: nothing was done`);

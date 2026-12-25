@@ -3,6 +3,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { toast } from "sonner";
+import { removeNodes as removeUndoably } from "@/agents/nodeRemoval";
 import { removeNodes } from "@/agents/terminals";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
@@ -11,6 +13,10 @@ import { uiStore } from "@/store/ui";
 import { CloseAgentDialog } from "./CloseAgentDialog";
 
 vi.mock("@/agents/terminals", () => ({ removeNodes: vi.fn() }));
+// No canvas is loaded in these tests: null, and the dialog takes the plain way, unless a test says otherwise.
+vi.mock("@/agents/nodeRemoval", () => ({ removeNodes: vi.fn(() => null) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }) }));
+vi.mock("@excalidraw/excalidraw", () => ({}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -124,6 +130,24 @@ it("never says a plain console is working: it runs no agent", async () => {
   expect(document.querySelector('[role="dialog"]')!.textContent).not.toContain("Console is working.");
   terminalStatusStore.getState().remove("console");
   agentActivityStore.getState().remove("console");
+});
+
+it("offers the closed agent back, and gives the canvas the keyboard", async () => {
+  const restore = vi.fn(() => "back" as const);
+  vi.mocked(removeUndoably).mockReturnValueOnce({ ids: ["batman", "wire"], restore });
+  const canvas = document.body.appendChild(document.createElement("div"));
+  canvas.className = "excalidraw-container";
+  canvas.tabIndex = 0;
+  vi.mocked(removeNodes).mockClear();
+  await act(async () => uiStore.getState().setClosing({ agents: ["batman"], remove: ["batman"] }));
+  await act(async () => button("Close the agent").click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  expect(removeUndoably).toHaveBeenLastCalledWith("w1", ["batman"]);
+  expect(removeNodes).not.toHaveBeenCalled();
+  expect(toast.success).toHaveBeenCalledWith("1 agent closed", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }));
+  expect(document.activeElement).toBe(canvas);
+  (vi.mocked(toast.success).mock.calls[0][1]!.action as unknown as { onClick: () => void }).onClick();
+  expect(restore).toHaveBeenCalledOnce();
 });
 
 describe("an agent that opened sub-agents (spawn_agent)", () => {

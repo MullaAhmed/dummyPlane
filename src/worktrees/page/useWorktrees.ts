@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readAgentsFolder } from "../agentsFolder";
 import { worktreeOffers, worktreeRebuildable, type Offers, type Rebuildable } from "../ipc";
 import { mayGo } from "./view";
 
@@ -29,7 +30,8 @@ export function useWorktrees(project: string, base: string): WorktreesRead {
     setReading(true);
     setError(null);
     try {
-      const read = await worktreeOffers(project, base);
+      // The folder too, which the empty list names: it is read whether or not the list can be.
+      const [read] = await Promise.all([worktreeOffers(project, base), readAgentsFolder(project).catch(() => null)]);
       if (mine !== turn.current) return;
       setOffers(read);
       setReading(false);

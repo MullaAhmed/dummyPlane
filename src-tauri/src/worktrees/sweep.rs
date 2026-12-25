@@ -1,15 +1,16 @@
-//! The cleanup that runs by itself: worktrees of `<project>.worktrees` that are merged, clean and unused for the set
+//! The cleanup that runs by itself: worktrees of the project's folders of worktrees (`home`) that are merged, clean and unused for the set
 //! time are removed (their branch stays), and the build output of worktrees at rest goes sooner. The checks of
 //! `offer` decide, with five more: this copy of the app made it, no program runs there, nothing ignored that no build
 //! makes again is in it, it has a time of last use, and that time is old enough. Every check is made before anything
 //! moves; in doubt it stays. Never `--force`, never a branch, never the project's own checkout, never a worktree
-//! outside the folder of worktrees.
+//! outside those folders.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
+use super::home;
 use super::offer::{self, Known, Offer, Offers, Reason, Saved};
 use super::safe::{
     self, TRASH_FOLDER, claim, delete_trash, forget, git, inside, listed_worktrees, locate, native,
@@ -518,6 +519,14 @@ fn size_of(path: &Path) -> u64 {
     offer::files::size(path, Instant::now() + SIZING).0
 }
 
+/// The folder of worktrees `offer` stands in, with the fence round it.
+fn beside(root: &Path, offer: &Offer) -> Result<PathBuf, String> {
+    let path = native(&offer.path);
+    let dir = home::home_of(root, &path)
+        .ok_or_else(|| format!("{} is in no folder of worktrees", offer.path))?;
+    fenced(&dir, &path).map(|()| dir)
+}
+
 /// Takes the build output of the worktree `offer` away: each folder a build makes again renamed whole into `.trash`
 /// (Windows refuses it while a program holds a file there), then deleted with the trash, links as links.
 fn take_build(
@@ -608,14 +617,17 @@ pub fn sweep(
     if !AVAILABLE {
         return Ok(Swept::skipped("not available yet"));
     }
-    let (root, dir) = locate(project)?;
+    let (root, _dir) = locate(project)?;
     #[cfg(test)]
     assert!(
-        tests::in_scratch(&dir),
+        tests::in_scratch(&_dir),
         "the cleanup was run on {}",
-        dir.display()
+        _dir.display()
     );
-    let recovered = recover(&root, &dir, world);
+    let recovered = home::homes(&root)
+        .iter()
+        .flat_map(|dir| recover(&root, dir, world))
+        .collect();
     // The hourly run on a drive under its low mark is told as the drive's.
     let trigger = if trigger == Trigger::Timer && world.drive_low {
         Trigger::LowDrive
@@ -692,7 +704,7 @@ pub fn sweep(
         .filter_map(|p| offers.worktrees.iter().find(|o| o.path == p.path))
         .collect();
     for offer in &due_worktrees {
-        fenced(&dir, &native(&offer.path))?;
+        beside(&root, offer)?;
     }
     // Sized before they go: what the person is told was freed.
     let sizes: Vec<u64> = due_worktrees
@@ -776,7 +788,7 @@ pub fn sweep(
                 .push((offer.name.clone(), "it changed since it was read".into()));
             continue;
         }
-        match take_build(&root, &dir, offer, &mut moved) {
+        match beside(&root, offer).and_then(|dir| take_build(&root, &dir, offer, &mut moved)) {
             Ok((folders, bytes)) if !folders.is_empty() => {
                 done.freed += bytes;
                 done.gone.push(Gone {
