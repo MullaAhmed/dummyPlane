@@ -3,7 +3,7 @@ import { showNode } from "@/canvas/arrive";
 import { focusGroup } from "@/canvas/canvasFocus";
 import { canvasStore } from "@/canvas/canvasStore";
 import { groupOf, isGroup, type SceneGroup } from "@/canvas/groups";
-import { canPause, canResume, pauseAgents, pauseAll, resumeAgent, resumeAll, type AgentFacts } from "@/agents/broadcast";
+import { canPause, canResume, pauseAgents, pauseAll, pausedStore, resumeAgent, resumeAll, type AgentFacts } from "@/agents/broadcast";
 import { AGENTS } from "@/agents/catalog";
 import { arrangeWorkspace } from "@/agents/arrangeCanvas";
 import { groupHolding } from "@/agents/groupHolding";
@@ -68,7 +68,7 @@ function factsOf(ctx: CommandContext): AgentFacts | null {
     agent: payload.agent,
     running: isRunning(ctx.terminalId),
     activity: agentActivityStore.getState().activities[ctx.terminalId]?.activity,
-    ...(payload.engine ? { chat: true } : {}),
+    ...(payload.engine ? { chat: true, paused: pausedStore.getState().pausedAt[ctx.terminalId] !== undefined } : {}),
   };
 }
 
