@@ -232,6 +232,37 @@ pub(super) fn push_loss(args: &[String]) -> Option<Loss> {
     loss
 }
 
+/// Whether `git <sub> <args>` throws away work that is in no commit: changes of the working tree or the index, files git
+/// does not know, a stash. In doubt, yes: a `checkout` that names files is one.
+pub(super) fn discards(sub: &str, args: &[String]) -> bool {
+    let named = args.iter().filter(|arg| !arg.starts_with('-')).count();
+    match sub.to_ascii_lowercase().as_str() {
+        "reset" => has(args, &["--hard", "--merge"]),
+        "checkout" => {
+            let makes = has(args, &["-b", "-B", "--orphan"]);
+            has(args, &["-f", "--force", "--", "--pathspec-from-file"])
+                || (!makes && named >= 2)
+                || args.iter().any(|arg| {
+                    !arg.starts_with('-')
+                        && (arg == "."
+                            || arg.starts_with("./")
+                            || arg.starts_with("../")
+                            || arg.starts_with(":/")
+                            || arg.starts_with(":(")
+                            || arg.ends_with('/')
+                            || arg.contains(['*', '\\']))
+                })
+        }
+        "switch" => has(args, &["-f", "--force", "--discard-changes"]),
+        "restore" => !has(args, &["-S", "--staged"]) || has(args, &["-W", "--worktree"]),
+        "stash" => matches!(action(args), Some("drop" | "clear")),
+        "clean" => !has(args, &["-n", "--dry-run"]),
+        "rm" => has(args, &["-f", "--force"]),
+        "checkout-index" | "read-tree" => true,
+        _ => false,
+    }
+}
+
 /// Whether `git <sub> <args>` changes the repository it works in: its working tree, its index, its HEAD,
 /// its branches, tags or stash, or its worktrees. Reading (`status`, `log`, `diff`, `show`, `rev-parse`,
 /// `branch --list`, `stash list`, `worktree list`) does not.
@@ -319,6 +350,56 @@ mod tests {
 
     fn words(line: &str) -> Vec<String> {
         line.split_whitespace().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn what_throws_away_work_that_is_in_no_commit() {
+        let throws = |line: &str| {
+            let args = words(line);
+            let call = git_call(&args).expect("a subcommand");
+            discards(call.sub, call.args)
+        };
+        for line in [
+            "reset --hard",
+            "reset --hard HEAD~1",
+            "-C D:/x reset --hard",
+            "checkout .",
+            "checkout -- a.txt",
+            "checkout -f main",
+            "checkout HEAD a.txt",
+            "checkout src/",
+            "switch --discard-changes main",
+            "switch -f main",
+            "restore a.txt",
+            "restore -SW a.txt",
+            "restore --staged --worktree a.txt",
+            "stash drop",
+            "stash clear",
+            "clean -f",
+            "clean -fd",
+            "rm -rf src",
+        ] {
+            assert!(throws(line), "{line}");
+        }
+        for line in [
+            "reset",
+            "reset --soft HEAD~1",
+            "checkout main",
+            "checkout -b topic",
+            "checkout -b topic origin/main",
+            "switch main",
+            "switch -c topic",
+            "restore --staged a.txt",
+            "stash",
+            "stash pop",
+            "stash list",
+            "clean -nd",
+            "rm --cached a.txt",
+            "status",
+            "commit -m x",
+        ] {
+            assert!(!throws(line), "{line}");
+        }
     }
 
     fn call(line: &str) -> (Vec<String>, bool) {

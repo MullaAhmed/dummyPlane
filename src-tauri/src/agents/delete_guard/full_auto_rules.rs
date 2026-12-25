@@ -15,6 +15,8 @@
 //!   plain steps (`PUSH_STEPS`) beside it, in a repository whose own config makes it no force push and no mirror (read
 //!   before it passes); `git config` that changes aliases, remotes, push or url rules, includes, hooks or the programs
 //!   git runs, `send-pack`, and a command that may be an alias are refused;
+//! - a git command that throws away uncommitted work (`git::discards`) runs only in the agent's own checkout or worktree
+//!   (`may_discard`), and nothing takes a `.git`, or git's record of a worktree, away by hand;
 //! - a `gh` it lets run is one of gh's own commands, by its whole list (`gh_kind`); refused are aliases and extensions,
 //!   its config, every delete, archiving or renaming a repository, a forced change (a sync, a rebase of a pull request's
 //!   branch, a label or release file written over), a merge or close that deletes the branch, one that runs something
@@ -343,6 +345,111 @@ fn mentions(text: &str, name: &str) -> bool {
     })
 }
 
+/// Whether `text` (in lower case) may name the program `name`, as a word of its own: not `gitignore`, `digit` or
+/// `though `. What is fed or substituted is no text anyone reads whole, so in doubt, yes: after an escape (`\ngit`,
+/// `%0agit`), a `$` or a `-` (`${x:-git}`) the letters before it are no part of a word.
+fn names_program(text: &str, name: &str) -> bool {
+    let bytes = text.as_bytes();
+    let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    text.match_indices(name).any(|(at, _)| {
+        let near = &bytes[at.saturating_sub(4)..at];
+        let begins = !near.last().is_some_and(|byte| word(*byte))
+            || near
+                .iter()
+                .any(|byte| matches!(byte, b'\\' | b'%' | b'`' | b'$' | b'&'));
+        let ends =
+            name.ends_with(' ') || !bytes.get(at + name.len()).is_some_and(|byte| word(*byte));
+        begins && ends
+    })
+}
+
+/// What deletes, moves or empties what it is given.
+const TAKERS: [&str; 24] = [
+    "rm",
+    "rmdir",
+    "rd",
+    "ri",
+    "del",
+    "erase",
+    "unlink",
+    "remove-item",
+    "clear-content",
+    "clc",
+    "mv",
+    "mi",
+    "move",
+    "move-item",
+    "ren",
+    "rename",
+    "rni",
+    "rename-item",
+    "shred",
+    "truncate",
+    "rimraf",
+    "trash",
+    "del-cli",
+    "rm-cli",
+];
+
+/// What runs code given in its words, or runs a command on what it finds.
+const RUNNERS: [&str; 19] = [
+    "bash",
+    "sh",
+    "zsh",
+    "dash",
+    "ksh",
+    "cmd",
+    "powershell",
+    "pwsh",
+    "eval",
+    "iex",
+    "invoke-expression",
+    "python",
+    "python3",
+    "py",
+    "node",
+    "perl",
+    "ruby",
+    "find",
+    "xargs",
+];
+
+/// Whether a command deletes, moves or empties a `.git` by its name. Without it a worktree in use, or a repository, looks
+/// like a leftover folder, which may be deleted unasked (`tree`).
+fn takes_git_file(words: &[String]) -> bool {
+    let name = command_name(&words[0]);
+    let is_git = |path: &str| {
+        // Windows drops the dots and spaces a name ends with.
+        path.trim_matches(['"', '\''])
+            .trim_end_matches(['/', '\\', '.', ' ', '*'])
+            .rsplit(['/', '\\', ':'])
+            .next()
+            .is_some_and(|last| last.eq_ignore_ascii_case(".git"))
+    };
+    if TAKERS.contains(&name.as_str()) {
+        // `a,b/.git`, `-LiteralPath:D:/x/.git`
+        return words[1..]
+            .iter()
+            .any(|word| word.split([',', '=']).any(is_git));
+    }
+    if !RUNNERS.contains(&name.as_str()) {
+        return false;
+    }
+    let text = words[1..].join(" ").to_ascii_lowercase();
+    let named = text.match_indices(".git").any(|(at, _)| {
+        !text[at + 4..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+    });
+    const VERBS: [&str; 11] = [
+        "rm", "rd ", "del", "unlink", "remove", "erase", "mv", "move", "rename", "ren ", "truncate",
+    ];
+    named && VERBS.iter().any(|verb| text.contains(verb))
+}
+
+const GIT_FILE: &str = "In dummyPlane, this command was stopped: under Full auto, a repository's or a worktree's `.git` is not deleted, moved or emptied by hand: without it a folder in use looks like a leftover, which may then be deleted. Do not retry it or go round it. Instead: remove a worktree you made with `git worktree remove <path>`, or say in your report what you wanted removed.";
+
 /// What may stand beside a push in its command: moving about.
 const PUSH_BESIDE: [&str; 6] = [
     "cd",
@@ -411,12 +518,15 @@ pub(super) fn pushes(json: &serde_json::Value, windows: bool) -> Option<String> 
         let Some(commands) = commands(shell, &command) else {
             // What is fed or substituted is not read: only refused where it may run git or gh.
             let lower = command.to_ascii_lowercase();
-            if lower.contains("git") || lower.contains("gh ") {
+            if names_program(&lower, "git") || names_program(&lower, "gh ") {
                 return Some(PUSH_UNREAD.to_string());
             }
             continue;
         };
         for words in commands {
+            if takes_git_file(&words) {
+                return Some(GIT_FILE.to_string());
+            }
             let name = command_name(&words[0]);
             let why = match name.as_str() {
                 "git" => git(&words[1..]),
@@ -606,6 +716,9 @@ fn git(args: &[String]) -> Option<String> {
             .any(|word| word == "-d" || word == "--delete")
             .then(|| refused("tags are not deleted"))
             .flatten(),
+        "worktree" if rest.iter().any(|word| word.eq_ignore_ascii_case("prune")) => refused(
+            "git's records of worktrees are not cleared (`git worktree prune`): a folder with no record looks like a leftover, which may then be deleted",
+        ),
         "worktree" | "submodule" | "version" => None,
         _ => refused(&format!(
             "`git {}` is not one of git's own commands dummyPlane knows, and may be an alias",

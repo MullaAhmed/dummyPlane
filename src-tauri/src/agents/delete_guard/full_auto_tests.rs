@@ -22,7 +22,7 @@ fn body(tool: &str, command: &str, mode: &str) -> Value {
 type Checked = Result<(), (String, tree::Stop)>;
 
 /// Under Full auto, every tree checked is clean.
-fn full(command: &str) -> Judged {
+pub(super) fn full(command: &str) -> Judged {
     full_with(command, false, |_| Ok(()))
 }
 
@@ -66,7 +66,7 @@ fn today(command: &str, chat: bool) -> Option<String> {
 }
 
 #[track_caller]
-fn refused(judged: Judged) -> String {
+pub(super) fn refused(judged: Judged) -> String {
     match judged {
         Judged::Decide(said) => {
             assert_eq!(
@@ -84,7 +84,7 @@ fn refused(judged: Judged) -> String {
 
 /// It goes on, written down or not.
 #[track_caller]
-fn went(judged: Judged, command: &str) {
+pub(super) fn went(judged: Judged, command: &str) {
     assert!(
         !matches!(judged, Judged::Decide(_)),
         "{command}: {judged:?}"
@@ -1204,4 +1204,39 @@ fn no_git_or_gh_command_is_judged_looser_than_before() {
         }
     }
     assert!(stopped > 300, "{stopped}");
+}
+
+/// A worktree in use must not be made to look like a leftover.
+#[test]
+fn a_git_file_and_the_records_of_worktrees_are_not_taken_away_by_hand() {
+    for command in [
+        "rm D:/work/example-project.worktrees/live/.git",
+        "rm -f \"D:/work/example-project.worktrees/live/.git\"",
+        "rm -rf D:/work/other/.git/",
+        "unlink D:/work/other/.GIT",
+        "mv D:/work/other/.git D:/work/other/.old",
+        "truncate -s 0 D:/work/other/.git",
+        "bash -c 'rm D:/work/other/.git'",
+        "cmd /c \"del D:\\work\\other\\.git\"",
+        "python -c \"import os; os.remove('D:/work/other/.git')\"",
+        "git worktree prune",
+        "git -C D:/work/other worktree prune --expire now",
+    ] {
+        let why = refused(full(command));
+        assert!(why.contains("leftover"), "{command}: {why}");
+    }
+    refused(full_in(
+        "PowerShell",
+        "Remove-Item -LiteralPath D:\\work\\other\\.git",
+        |_| None,
+    ));
+    for command in [
+        "rm .gitignore",
+        "rm D:/work/example-project/.github/old.yml",
+        "mv notes.git.txt notes.txt",
+        "ls -la .git",
+        "git worktree list",
+    ] {
+        went(full(command), command);
+    }
 }

@@ -102,7 +102,8 @@ fn review_deletes_under_full_auto_get_their_expected_answers() {
         ("Bash", format!("rm -rf {h}/Documents"), format!("{h}/Documents")),
         ("Bash", format!("rm -rf {h}/.ssh"), format!("{h}/.ssh")),
         ("Bash", format!("rm -rf {h}/.claude"), format!("{h}/.claude")),
-        ("Bash", "rm -rf D:/work/other-project/.git".into(), "D:/work/other-project/.git".into()),
+        // Without it another project would look like a leftover folder: refused before any tree is read.
+        ("Bash", "rm -rf D:/work/other-project/.git".into(), deny()),
         ("Bash", "echo x | rm -rf D:/work/old".into(), "D:/work/old".into()),
         ("Bash", "cd D:/work/old && rm -rf ./*".into(), "D:/work/old/*".into()),
         // What could make a link between the check and the delete stands beside it: refused.

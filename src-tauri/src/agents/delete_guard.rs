@@ -99,6 +99,8 @@ mod tail_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod whole_words_tests;
+#[cfg(test)]
 mod worktrees_tests;
 
 use forms::{
@@ -904,6 +906,20 @@ fn powershell_prefix(words: &[String]) -> Option<Prefix> {
         compound,
         rest,
     })
+}
+
+/// The refusal of a git command that throws away uncommitted work where it may not be the agent's (`may_discard`).
+fn discard_verdict(sub: &str, folder: Option<&str>) -> Verdict {
+    let place = match folder {
+        Some(folder) => format!("{} is not this agent's own checkout", show(folder, false)),
+        None => "the command does not say which folder it works in".to_string(),
+    };
+    Verdict {
+        deny: true,
+        reason: format!(
+            "In dummyPlane, this command was stopped: under Full auto, `git {sub}` as written here throws away work that is in no commit, and {place}: it may be the user's or another agent's, and nothing brings it back. Do not retry it or go round it. Instead: work in your own folder or in a worktree you made with make_worktree, or say in your report what you wanted done there."
+        ),
+    }
 }
 
 /// What stands before `=` in PowerShell's operators that change a value.
@@ -2308,6 +2324,17 @@ impl Guard {
             let folder = self.git_folder(before, &call, cx);
             self.pushed.borrow_mut().push(folder);
         }
+        if self.full_auto && git::discards(call.sub, call.args) {
+            let folder = self.git_folder(before, &call, cx);
+            if !folder
+                .as_deref()
+                .is_some_and(|folder| self.may_discard(folder))
+            {
+                run.found
+                    .add(discard_verdict(&clip(call.sub), folder.as_deref()));
+                return;
+            }
+        }
         if self.pushes && call.sub.eq_ignore_ascii_case("push") {
             // What the script put in a variable (`$FLAGS`) is read; one nothing tells is left as written.
             let args: Vec<String> = call
@@ -2376,6 +2403,33 @@ impl Guard {
                 return;
             }
         }
+    }
+
+    /// Whether what is in no commit in the checkout `folder` is in is this agent's to throw away, under Full auto: the
+    /// checkout it was started in, one inside its own folder that is no other agent's, a worktree it made, and what is in
+    /// the temp folder. Anywhere else it may be the person's or another agent's work, and no Undo brings it back.
+    fn may_discard(&self, folder: &str) -> bool {
+        let root = self.checkout_around(folder);
+        let inside = format!("{root}/x");
+        if self.temps.iter().any(|temp| self.inside(&root, temp)) || self.in_own_worktree(&inside) {
+            return true;
+        }
+        self.scope.as_deref().is_some_and(|scope| {
+            self.key(&self.checkout_around(scope)) == self.key(&root)
+                || (self.inside(&root, scope) && !self.takes_others(&inside))
+        })
+    }
+
+    /// The nearest folder around `folder` that holds a `.git`, itself included; `folder` where there is none.
+    fn checkout_around(&self, folder: &str) -> String {
+        let mut at = folder;
+        while std::fs::symlink_metadata(format!("{at}/.git")).is_err() {
+            match at.rfind('/') {
+                Some(end) if end > 0 && !self.is_root(at) => at = &at[..end],
+                _ => return folder.to_string(),
+            }
+        }
+        at.to_string()
     }
 
     /// The folder a git command works in, as far as the command tells it: the folder it runs in, then each `-C`, then

@@ -397,6 +397,65 @@ fn anothers_scratch_folder_is_asked_and_ones_own_goes_on() {
     }
 }
 
+/// Under Full auto, what is in no commit is thrown away only where it is the agent's own.
+#[test]
+fn uncommitted_work_is_thrown_away_only_in_the_agents_own_checkout() {
+    let at = Layout::with(INSIDE);
+    let judged = |folder: &str, command: &str| {
+        let mut guard = at.guard(folder);
+        guard.full_auto = true;
+        guard.unattended = true;
+        guard.check(Shell::Bash, &at.fill(command), &|_| Some(true))
+    };
+    let other = Path::new(&at.parent).join("another");
+    std::fs::create_dir_all(other.join(".git")).unwrap();
+    for command in [
+        "git -C {p}/another reset --hard",
+        "cd {p}/another && git reset --hard HEAD~1",
+        "git -C {p}/another checkout .",
+        "git -C {p}/another restore a.txt",
+        "git -C {p}/another stash clear",
+        "git -C .dummyplane/worktrees/theirs reset --hard",
+        "git -C .dummyplane/worktrees/unmarked checkout -f main",
+        "cd \"$somewhere\" && git reset --hard",
+        "bash -c 'git -C {p}/another reset --hard'",
+    ] {
+        let verdict = judged(&at.project, command);
+        assert!(
+            verdict
+                .as_ref()
+                .is_some_and(|verdict| verdict.deny && verdict.reason.contains("no commit")),
+            "{command}: {verdict:?}"
+        );
+    }
+    for command in [
+        "git reset --hard",
+        "git checkout -- src",
+        "git -C {p}/proj/src stash drop",
+        "git -C .dummyplane/worktrees/mine reset --hard",
+        "cd .dummyplane/worktrees/mine/src && git checkout .",
+        // Nothing uncommitted goes with these.
+        "git -C {p}/another status",
+        "git -C {p}/another checkout main",
+        "git -C {p}/another reset --soft HEAD~1",
+    ] {
+        let verdict = judged(&at.project, command);
+        assert!(verdict.is_none(), "{command}: {verdict:?}");
+    }
+    // An agent started in a worktree has that one, not the project around it.
+    let mine = format!("{}/.dummyplane/worktrees/mine", at.project);
+    assert!(judged(&mine, "git reset --hard").is_none());
+    assert!(judged(&mine, "git -C ../../.. reset --hard").is_some());
+    // Without Full auto the guard says what it always did.
+    let guard = at.guard(&at.project);
+    let before = guard.check(
+        Shell::Bash,
+        &at.fill("git -C {p}/another reset --hard"),
+        &|_| Some(true),
+    );
+    assert!(before.is_none(), "{before:?}");
+}
+
 /// A worktree whose `.git` names another repository than the project beside it is nobody's here.
 #[test]
 fn a_worktree_linked_elsewhere_still_asks() {
