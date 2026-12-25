@@ -1,9 +1,10 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { Maximize2 } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
 import { duplicateTerminal, requestClose } from "@/agents/terminals";
 import { canvasStore, useCanvas } from "@/canvas/canvasStore";
 import { useEntrance } from "@/canvas/entranceSignal";
+import { Button } from "@/components/ui/button";
 import { ChatCard } from "@/chat/ChatCard";
 import { starts } from "@/chat/ChatLinkPane";
 import { openChatView } from "@/chat/chatViewStore";
@@ -68,6 +69,9 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
   const header = <ChatHeader nodeId={nodeId} payload={payload} />;
   // Its word, not its process status: a chat also starts, reconnects, and can be deleted (`chatWord`).
   const word = chatWord(shown);
+  // Cut off, and nothing else said of it or by the person: one press goes on. What is typed stays theirs to send.
+  const cutOff =
+    shown.link.state === "ready" && shown.phase === "interrupted" && word.tone === "ready" && !shown.blocked && !shown.asks && !shown.sending && shown.draft.trim() === "" && shown.files.length === 0 && shown.queued.length === 0;
   const foot = (
     <ChatFoot
       nodeId={nodeId}
@@ -80,6 +84,7 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
       works={shown.phase === "running" || shown.phase === "stopping"}
       // As its model, under the field: only while a choice can be taken.
       setMode={shown.link.state === "ready" || starts(shown.link) ? actions.setMode : undefined}
+      action={cutOff && actions.say ? <ContinueButton say={actions.say} /> : undefined}
     />
   );
   return (
@@ -120,6 +125,35 @@ export const ChatHeader = memo(function ChatHeader({ nodeId, payload }: { nodeId
   );
 });
 
+/** Asks a cut-off chat to go on, as a message of the person's. Gone with the press: once is enough; back if it did not arrive. */
+function ContinueButton({ say }: { say: (words: string) => Promise<boolean> }) {
+  const t = useMessages(chatMessages).goOn;
+  const [pressed, setPressed] = useState(false);
+  // Two presses before it is drawn again still send one.
+  const sent = useRef(false);
+  if (pressed) return null;
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="xs"
+      data-chat-continue=""
+      onClick={() => {
+        if (sent.current) return;
+        sent.current = true;
+        setPressed(true);
+        void say(t.line).then((arrived) => {
+          if (arrived) return;
+          sent.current = false;
+          setPressed(false);
+        });
+      }}
+    >
+      {t.button}
+    </Button>
+  );
+}
+
 /** A terminal's foot, for a chat: where it stands in its own word and for how long, its worktree, its permissions, its router, Link. */
 export const ChatFoot = memo(function ChatFoot({
   nodeId,
@@ -131,10 +165,11 @@ export const ChatFoot = memo(function ChatFoot({
   threadMode,
   works,
   setMode,
-}: { nodeId: string; payload: TerminalPayload; label: string; tone: PillTone; works: boolean; setMode?: ChatActions["setMode"] } & Pick<ChatShown, "mode" | "nextMode" | "threadMode">) {
+  action,
+}: { nodeId: string; payload: TerminalPayload; label: string; tone: PillTone; works: boolean; setMode?: ChatActions["setMode"]; action?: ReactNode } & Pick<ChatShown, "mode" | "nextMode" | "threadMode">) {
   const status = useTerminalStatus(nodeId);
   const activity = useActivity(nodeId);
   const word: FootWord = { label, tone };
   const permissions = setMode && <ModeChoice foot mode={mode} next={nextMode} threadMode={threadMode} works={works} setMode={setMode} />;
-  return <AgentFoot nodeId={nodeId} payload={payload} status={status} activity={activity} word={word} permissions={permissions} />;
+  return <AgentFoot nodeId={nodeId} payload={payload} status={status} activity={activity} word={word} permissions={permissions} action={action} />;
 });

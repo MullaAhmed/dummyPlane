@@ -37,12 +37,13 @@ export function presetAgentOf(presetId: string): AgentId {
  * `client` (where it was dropped), else in the middle of the work area, clear of the open lane. The person asked for it:
  * it takes the keyboard and arrives in place, like any launch from the rail (`launchAt`). A preset the repo no longer
  * has gives the repo's Default (`withDefaultPreset`). Nothing starts, and the toast says why, when its CLI is not
- * installed: a preset must never start another CLI, nor a shell that says "command not found".
+ * installed: a preset must never start another CLI, nor a shell that says "command not found". `at`, a point of the
+ * scene, is where the + menu was opened for.
  */
-export async function launchPresetAt(presetId: string, client?: Point): Promise<string | null> {
+export async function launchPresetAt(presetId: string, client?: Point, at?: Point): Promise<string | null> {
   if (!(await showCanvas())) return null;
   const view = canvasStore.getState().view;
-  const center = client ? sceneOf(client, view) : viewportCenter(view, currentWorkArea());
+  const center = at ?? (client ? sceneOf(client, view) : viewportCenter(view, currentWorkArea()));
   const t = messages(agentPresetsMessages).panel;
   const agent = presetAgentOf(presetId);
   if (!(await agentInstalled(agent).catch(() => false))) {

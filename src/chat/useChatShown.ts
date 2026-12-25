@@ -102,6 +102,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
       stepFailed: (stepId: string) => stepFailed(chat, stepId),
       queued: queuedMessages(chat),
       errors: chat.errors,
+      sending: chat.entries.some((entry) => entry.kind === "message" && entry.pending === true),
     };
   }, [chat, threadId, writes]);
   const blocked = useBlockedReport(payload, facts.phase);

@@ -21,6 +21,7 @@ const BLOCKS = new Set([
   "group.speciality",
   "group.pantheon",
   "agent.install",
+  "agent.presets",
   "studio.markdown",
   "gear.theme",
   "gear.autoArrange",

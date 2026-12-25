@@ -21,6 +21,9 @@ export const shellMessages = defineMessages(
       hint: "Agents working",
       // A count's name says its number first, as the count shows it (WCAG 2.5.3 label in name).
       name: agentsWorking,
+      // The second figure, shown only when someone does: the Agents panel's "Needs you".
+      needHint: "Agents working, and agents that need you",
+      withNeed: (working: number, need: number) => `${agentsWorking(working)}, ${need} ${need === 1 ? "needs" : "need"} you`,
     },
     waitingNotice: {
       label: "Agents waiting for your answer",

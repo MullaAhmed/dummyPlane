@@ -14,6 +14,7 @@ import { ChatFeed } from "./ChatFeed";
 import { ErrorWords, FailureBox } from "./ErrorWords";
 import { ChatLinkPane, starts, talks } from "./ChatLinkPane";
 import { chatMessages } from "./messages";
+import { plainError } from "./plainError";
 import { QuestionCard } from "./QuestionCard";
 import { RefusalCard } from "./RefusalCard";
 import { QueueList } from "./QueueList";
@@ -241,7 +242,7 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
             </ChatFolder>
             {(failed || errors.length > 0) && (
               <FailureBox className="mt-3">
-                {failed && <p className="font-medium text-dp-danger">{t.runFailed}</p>}
+                {failed && <p className="font-medium text-dp-danger">{errors.some(plainError) ? t.runStopped : t.runFailed}</p>}
                 {errors.map((error, i) => (
                   <div key={i} role="alert">
                     <ErrorWords error={error} />
