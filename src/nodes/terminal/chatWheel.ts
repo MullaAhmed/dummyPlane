@@ -7,28 +7,56 @@ import { sameGesture, startsSideways, type WheelSample } from "./terminalWheel";
  * wheel lands on the canvas under it, so the chat is found by its box and scrolled here. Over the active one, the
  * conversation scrolls natively and only Excalidraw is kept from it. Who takes the wheel is decided once per gesture; a
  * conversation with nothing to scroll leaves it to the canvas.
+ *
+ * Over what asks for an answer or waits its turn (`data-chat-asks`), the long part under the pointer scrolls instead: a
+ * question's choices, a command, the reason of one.
  */
 export function keepChatWheel(root: HTMLElement, scroller: () => HTMLElement | null, canvas: HTMLElement): () => void {
   let last: WheelSample | undefined;
   let owned = false;
+  /** What the gesture began over, above the field: read once per gesture, as measuring is not free. */
+  let parts: HTMLElement[] = [];
   const onWheel = (event: WheelEvent) => {
     if (event.defaultPrevented) return;
     const sample = { time: event.timeStamp, x: event.clientX, y: event.clientY };
     const modifier = event.ctrlKey || event.metaKey || event.shiftKey;
     const box = scroller();
     if (modifier || !sameGesture(last, sample)) {
-      owned = !modifier && !startsSideways(event.deltaX, event.deltaY) && inView(root) && box !== null && box.scrollHeight > box.clientHeight && !coveredByCard(root) && over(root, event);
+      const mine = !modifier && !startsSideways(event.deltaX, event.deltaY) && inView(root) && !coveredByCard(root) && over(root, event);
+      parts = mine ? askedPartsAt(root, event) : [];
+      owned = mine && (parts.length > 0 || (box !== null && box.scrollHeight > box.clientHeight));
     }
     last = sample;
-    if (!owned || !box) return;
+    if (!owned) return;
     event.stopPropagation();
     const target = event.target;
+    if (parts.length > 0) {
+      // In the active node the browser scrolls them itself, the one around once the inner one is at its end.
+      if (target instanceof Node && parts[0].contains(target)) return;
+      event.preventDefault();
+      const part = parts.find((one) => (event.deltaY < 0 ? one.scrollTop > 0 : one.scrollTop + one.clientHeight < one.scrollHeight - 1));
+      if (part) part.scrollTop += wheelPixels(event.deltaY, event.deltaMode, part.clientHeight);
+      return;
+    }
+    if (!box) return;
     if (target instanceof Node && box.contains(target)) return;
     event.preventDefault();
     box.scrollTop += wheelPixels(event.deltaY, event.deltaMode, box.clientHeight);
   };
   canvas.addEventListener("wheel", onWheel, { capture: true, passive: false });
   return () => canvas.removeEventListener("wheel", onWheel, { capture: true });
+}
+
+/**
+ * What scrolls under the pointer over the chat's field, the innermost first: found by its box, as an inactive node takes
+ * no pointer. Empty when nothing there is longer than its place.
+ */
+function askedPartsAt(root: HTMLElement, event: WheelEvent): HTMLElement[] {
+  const asks = root.querySelector<HTMLElement>("[data-chat-asks]");
+  if (!asks || !holds(asks, event)) return [];
+  return [asks, ...asks.querySelectorAll<HTMLElement>("*")]
+    .filter((one) => one.scrollHeight > one.clientHeight + 1 && holds(one, event) && /auto|scroll/.test(getComputedStyle(one).overflowY))
+    .reverse();
 }
 
 /**
@@ -40,7 +68,12 @@ const inView = (root: HTMLElement) => root.checkVisibility?.() !== false;
 /** The event is over the chat: its target is in it (the active node), else the pointer is in its box. */
 function over(root: HTMLElement, event: WheelEvent): boolean {
   if (event.target instanceof Node && root.contains(event.target)) return true;
-  const rect = root.getBoundingClientRect();
+  return holds(root, event);
+}
+
+/** The pointer is in its box. */
+function holds(element: HTMLElement, event: WheelEvent): boolean {
+  const rect = element.getBoundingClientRect();
   return rect.width > 0 && rect.height > 0 && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom;
 }
 
