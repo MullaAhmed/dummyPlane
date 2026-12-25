@@ -130,7 +130,7 @@ export const memoryMessages = defineMessages({
     emptyText: "A fact needs its text",
     tooLong: (length: number, max: number) => `${count(length)} characters: a fact holds ${count(max)} at most`,
     saveFailed: "Could not save the fact",
-    changedSince: "This fact changed on the disk meanwhile: the list was read again, nothing was saved",
+    changedSince: "This fact changed on the disk meanwhile: nothing was saved. Save again to replace it, or Cancel to read it",
     removed: "Fact deleted",
     undo: "Undo",
     removeFailed: "Could not delete the fact",

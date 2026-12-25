@@ -14,9 +14,14 @@ export const skillsMessages = defineMessages({
   },
   /** Who gets a skill of each folder, under its name in the detail. */
   reach: {
-    dummyplane: "Agents without a preset get it; a preset must tick it",
+    dummyplane: "Agents get it, unless they start from a preset that does not list it",
     other: "The agent CLIs that read this folder find it on their own",
   },
+  /** In place of the line above, of a skill the user has not approved. */
+  waiting: "Waiting for your approval. Agents start without it",
+  /** The same, of one that cannot be checked, so cannot be approved as it is. */
+  heldBack: "Agents start without it. The Library says why",
+  openLibrary: "Open the Library",
   noProjectTitle: "No project open",
   noProject: "Skills belong to a repo: open one to see its skills",
   toProjects: "Go to projects",
@@ -50,7 +55,7 @@ export const skillsMessages = defineMessages({
   copyFolderHint: (folder: string) => `Into ${folder}`,
   delete: "Delete",
   deleteTitle: (name: string) => `Delete the skill ${name}?`,
-  deleteBody: "Its folder goes from .dummyplane/skills, with every file in it. Agents already running keep their copy until they restart",
+  deleteBody: "Its folder in .dummyplane/skills is deleted, with every file in it. This cannot be undone. Agents already running keep their copy until they restart",
   deleteConfirm: "Delete",
   cancel: "Cancel",
   deleted: (name: string) => `Skill ${clip(name, 30)} deleted`,

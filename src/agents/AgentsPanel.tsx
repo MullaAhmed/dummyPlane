@@ -1,10 +1,9 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type Ref } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type Ref } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { ChevronDown, Ellipsis, Folder, Network, Pause, Play, Plus, Search, Shapes, SquareTerminal, X } from "lucide-react";
 import { useStore } from "zustand";
 import { useCanvas } from "@/canvas/canvasStore";
 import { focusNode } from "@/canvas/focusNode";
-import { loadScene } from "@/canvas/sceneCache";
 import { Figures } from "@/components/Figures";
 import { RoleMark } from "@/components/marks";
 import { Button } from "@/components/ui/button";
@@ -14,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMessages } from "@/i18n";
 import { formatDuration } from "@/lib/format";
-import { returnFocus, useOpener } from "@/lib/focusReturn";
+import { focusOpener, returnFocus, useOpener } from "@/lib/focusReturn";
 import { PANEL_MOTION, unpointed } from "@/lib/panelMotion";
 import { useNow } from "@/lib/useNow";
 import { cn } from "@/lib/utils";
@@ -31,12 +30,12 @@ import { nodesStore, terminalOf, useNodes } from "@/store/nodes";
 import { useProjects } from "@/store/projects";
 import { terminalStatusStore, useTerminalStatus } from "@/store/terminalStatus";
 import { workspaceProjectsStore } from "@/store/workspaceProjects";
-import { isCanvas, isOutput, useWorkspaces, type Workspace } from "@/store/workspaces";
+import { useWorkspaces } from "@/store/workspaces";
 import { AgentMenu } from "./AgentMenu";
 import { CloseFinishedButton } from "./CloseFinishedButton";
 import { AgentRow, useRowPill } from "./AgentRow";
-import { setAgentsFilter, setAgentsPanel, setAgentsView, useAgentsPanel, type AgentsPanelView } from "./agentsPanelState";
-import { canPause, canResume, pauseAll, resumeAll, workspaceTerminalIds } from "./broadcast";
+import { setAgentsFilter, setAgentsPanel, takeAgentsKeyboard, setAgentsView, useAgentsPanel, type AgentsPanelView } from "./agentsPanelState";
+import { canPause, canResume, pauseAll, pausedStore, resumeAll, workspaceTerminalIds } from "./broadcast";
 import { AGENTS, INDIGO } from "./catalog";
 import { PANEL_FILTERS, type PanelFilter } from "./agentsView";
 import { GroupMenu } from "./GroupMenu";
@@ -46,8 +45,9 @@ import { useSubagentsByNode, type SubagentRow } from "./subagentRows";
 import { OutsideNamesMenu } from "./NamesMenu";
 import { NewFleetButton } from "./NewFleetButton";
 import { newConsole } from "./quickActions";
+import { useSessions } from "./useSessions";
 import { resumeOfferRoom, resumeOfferStore } from "./ResumeAllToast";
-import { elsewhereProjects, sessionsTree, type Elsewhere, type SessionRow, type SessionsTree } from "./sessionsView";
+import { elsewhereProjects, type Elsewhere, type SessionRow, type SessionsTree } from "./sessionsView";
 import { lookUpProjects } from "./waitingElsewhere";
 
 const OUTSIDE = "outside";
@@ -78,58 +78,6 @@ const HEADER_MENU = "absolute top-1 right-1 flex";
 /** A row of the tree that goes somewhere: one line, the row's own hover. */
 const GO_ROW = "h-8 w-full justify-start gap-2 rounded-md px-2 text-left text-(length:--text-ui) font-normal active:scale-100";
 
-/** The canvas whose scene is on screen: the active tab, an output's canvas, else the last canvas shown (a Code or Notes tab keeps it). */
-function sceneWorkspaceOf(workspaces: readonly Workspace[], activeId: string | null, lastCanvasId: string | null): string | null {
-  const active = workspaces.find((w) => w.id === activeId);
-  if (isCanvas(active)) return active.id;
-  if (isOutput(active)) return active.output.canvasId;
-  return lastCanvasId;
-}
-
-/**
- * What the dropdown lists, read from the stores: the open project's canvases, the scene on screen as it stands, the
- * others as the scene cache reads them once a session, as "Go to" does.
- */
-function useSessions(filter: PanelFilter, query: string): SessionsTree {
-  const workspaces = useWorkspaces((s) => s.workspaces);
-  const activeId = useWorkspaces((s) => s.activeId);
-  const lastCanvasId = useWorkspaces((s) => s.lastCanvasId);
-  const sceneNodeIds = useCanvas((s) => s.nodeIds);
-  const frames = useCanvas((s) => s.frames);
-  const nodes = useNodes((s) => s.nodes);
-  const statuses = useStore(terminalStatusStore, (s) => s.statuses);
-  const activities = useActivities();
-  const subagents = useSubagentsByNode();
-  // Off the canvas (a Code, Memory, Settings or output tab) its scene is taken down: its agents list with their canvas.
-  const taken = sceneNodeIds.length === 0 && !isCanvas(workspaces.find((w) => w.id === activeId));
-  const sceneWorkspaceId = taken ? null : sceneWorkspaceOf(workspaces, activeId, lastCanvasId);
-
-  // The other canvases' nodes come into memory with their scene, as the palette's "Go to" reads them.
-  useEffect(() => {
-    for (const workspace of workspaces) {
-      if (!isCanvas(workspace) || workspace.id === sceneWorkspaceId) continue;
-      loadScene(workspace.id).catch((error: unknown) => console.warn(`agents panel: ${workspace.name} not read`, error));
-    }
-  }, [workspaces, sceneWorkspaceId]);
-
-  return useMemo(
-    () =>
-      sessionsTree({
-        workspaces,
-        sceneWorkspaceId,
-        sceneNodeIds,
-        frames,
-        nodes,
-        isClosed: (id) => nodesStore.getState().isClosed(id),
-        statuses,
-        activities,
-        subagents,
-        filter,
-        query,
-      }),
-    [workspaces, sceneWorkspaceId, sceneNodeIds, frames, nodes, statuses, activities, subagents, filter, query],
-  );
-}
 
 /** The other projects' agents, read from the stores; the ones Rust has not placed yet are asked of it. */
 function useElsewhere(filter: PanelFilter, query: string): Elsewhere {
@@ -176,8 +124,30 @@ export function AgentsPanel({ ref }: { ref?: Ref<HTMLElement> }) {
   const panel = useRef<HTMLElement>(null);
   const panelRefs = useComposedRefs(panel, ref);
   const closePanel = () => {
-    returnFocus(opener, panel.current) || returnFocus(document.querySelector<HTMLElement>("[data-agents-toggle]"), panel.current);
+    returnFocus(from.current, panel.current) || returnFocus(document.querySelector<HTMLElement>("[data-agents-toggle]"), panel.current);
     setAgentsPanel(false);
+  };
+  // Asked for again while it still leaves, it is the same panel: it takes the keyboard again, from where it is now.
+  const left = useRef(false);
+  const from = useRef(opener);
+  useEffect(() => {
+    if (!open) return void (left.current = true);
+    if (left.current) from.current = focusOpener() ?? from.current;
+    left.current = false;
+    if (!takeAgentsKeyboard()) return;
+    // A mouse press on the title's count leaves the keyboard on it: every other way in was a key or the search, so it comes in.
+    if (from.current?.matches("[data-agents-toggle]:not(:focus-visible)")) return;
+    // After the search has closed and given the keyboard back to where it was.
+    const timer = setTimeout(() => panel.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true }));
+    return () => clearTimeout(timer);
+  }, [open]);
+  /** Escape closes the panel, the last thing to hear it: a field, a menu or a dialog of the panel has it first, and no agent gets it. */
+  const onEscape = (e: ReactKeyboardEvent) => {
+    const target = e.target as HTMLElement;
+    if (e.key !== "Escape" || e.defaultPrevented || !panel.current?.contains(target) || target.closest("input, textarea, [contenteditable]")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closePanel();
   };
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
@@ -199,6 +169,7 @@ export function AgentsPanel({ ref }: { ref?: Ref<HTMLElement> }) {
     <aside
       ref={panelRefs}
       data-agents-panel=""
+      onKeyDown={onEscape}
       data-state={open ? "open" : "closed"}
       data-instant={(open ? openedAtOnce : unpointed()) ? "" : undefined}
       inert={!open}
@@ -297,11 +268,12 @@ function AgentsActions() {
   const nodes = useNodes((s) => s.nodes);
   const statuses = useStore(terminalStatusStore, (s) => s.statuses);
   const activities = useActivities();
+  const pausedAt = useStore(pausedStore, (s) => s.pausedAt);
   // What Pause all and Resume all would act on, read as the broadcast reads it: running agents at work, running agents at rest.
   const facts = nodeIds.flatMap((id) => {
     const payload = terminalOf(nodes[id]);
     if (!payload || payload.oneShot) return [];
-    return [{ agent: payload.agent, running: statuses[id]?.state === "running", activity: activities[id]?.activity }];
+    return [{ agent: payload.agent, running: statuses[id]?.state === "running", activity: activities[id]?.activity, chat: payload.engine !== undefined, paused: pausedAt[id] !== undefined }];
   });
   const canPauseAny = facts.some(canPause);
   const canResumeAny = facts.some(canResume);

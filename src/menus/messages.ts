@@ -31,7 +31,7 @@ export const menusMessages = defineMessages({
     "terminal.arrange": "Arrange",
     "fleet.arrange": "Arrange",
     "terminal.restart": "Restart",
-    "router.follow": "Follow Settings (model router)",
+    "router.follow": "Model router: follow Settings",
     "terminal.model": "Default model",
     "group.speciality": "Speciality",
     "group.pantheon": "Pantheon",

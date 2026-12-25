@@ -19,6 +19,7 @@ export const kanbanNodeMessages = defineMessages<{
   columnRemoved: (title: string) => string;
   columnRemovedNext: (cards: number) => string;
   cardRemoved: (title: string) => string;
+  boardRemoved: (count: number) => string;
   undo: string;
   doubleClickRename: string;
   cardCount: (count: number) => string;
@@ -102,6 +103,7 @@ export const kanbanNodeMessages = defineMessages<{
     columnRemoved: (title) => `Column “${clip(title, 24)}” deleted`,
     columnRemovedNext: (cards) => `With its ${cards} card${cards === 1 ? "" : "s"}`,
     cardRemoved: (title) => `Card “${clip(title, 32)}” deleted`,
+    boardRemoved: (count) => (count === 1 ? "Board deleted" : `${count} boards deleted`),
     undo: "Undo",
     agentChip: (name) => `${name}'s card`,
     agentOn: (name, state) => `${name}: ${state}`,

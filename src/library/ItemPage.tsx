@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { CARD, COLUMN, Fact, Facts, Head, PAGE, Part } from "@/plugins/parts";
 import { SETTING_HINT } from "@/settings/parts";
 import { openSettings } from "@/settings/settingsStore";
+import { showSkill } from "@/skills/skillsIntentStore";
 import { AddToMine, canAdd } from "./AddDialog";
 import { libraryMessages } from "./messages";
 import { otherVersion } from "./own";
@@ -230,7 +231,10 @@ function Out({ projectId, item }: { projectId: string; item: LibraryItem }) {
     return (
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className={SETTING_HINT}>{t.skillFolder}</span>
-        <Button type="button" variant="outline" size="sm" data-open-skills onClick={() => void openSettings("skills")}>
+        <Button type="button" variant="outline" size="sm" data-open-skills onClick={() => {
+          showSkill(projectId, "dummyplane", item.key);
+          void openSettings("skills");
+        }}>
           {t.openSkills}
         </Button>
       </p>

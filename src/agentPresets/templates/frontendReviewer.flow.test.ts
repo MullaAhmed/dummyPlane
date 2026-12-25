@@ -90,7 +90,7 @@ describe("a terminal started from the Frontend reviewer", () => {
 
     const spec = buildSpawnSpec(payload, "new", preset);
     expect(spec.claude).toMatchObject({ permission: "work", effort: "medium" });
-    // The router decides the model: the preset names none.
+    // Picked for each task the model: the preset names none.
     expect(spec.claude).not.toHaveProperty("model");
     expect(spec.claude?.preset).toEqual(presetLaunchOf(added));
     expect(spec.claude?.preset).toMatchObject({

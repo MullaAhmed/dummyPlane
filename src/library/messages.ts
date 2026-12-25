@@ -55,6 +55,7 @@ export const libraryMessages = defineMessages({
   pick: "Pick an item to see what it holds",
   shareOwn: "Share one of yours",
   noneToShare: "None to share",
+  skillsShare: "Skills are shared once their file is committed",
   differs: "Yours differs",
   readingPlugins: "Reading your plugins…",
   pluginsFailed: "Could not read your plugins",

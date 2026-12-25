@@ -154,7 +154,7 @@ it("starts a team with a Fleet, where Compose a group was: New fleet places one 
 
 it("filters on the store's filter: All, Waiting, Working, Done, in that order, no Active", async () => {
   const filters = [...host.querySelectorAll<HTMLButtonElement>("[data-filter]")];
-  expect(filters.map((f) => f.textContent?.replace(/\d+$/, ""))).toEqual(["All", "Waiting", "Working", "Done"]);
+  expect(filters.map((f) => f.textContent?.replace(/\d+$/, ""))).toEqual(["All", "Needs you", "Working", "Done"]);
   expect(host.querySelector('[data-filter="active"]')).toBeNull();
   await act(async () => filters[3].click());
   expect(agentsPanelStore.getState().filter).toBe("done");
@@ -180,7 +180,7 @@ it("counts and lists the agents by Waiting, Working and Done; one that starts, o
   await act(async () => canvasStore.getState().setNodeIds(["ada", ...states.map(([id]) => id)]));
   const counts = () => [...host.querySelectorAll<HTMLButtonElement>("[data-filter]")].map((f) => f.textContent);
   // Dee (Ready) and Eve (Done) are at rest and Ada's process ended: the Done filter. Gus (activity unknown) and Hal (starting) are in All alone.
-  expect(counts()).toEqual(["All8", "Waiting1", "Working2", "Done3"]);
+  expect(counts()).toEqual(["All8", "Needs you1", "Working2", "Done3"]);
   // "Active": the agents that run with the agent in them: Bob, Cy, Fay at work or waiting, Dee at rest, Gus not known yet.
   expect(host.querySelector("[data-sidebar-lead]")!.textContent).toBe("Active 5");
   const shown = async (filter: string) => {
@@ -198,14 +198,14 @@ it("counts and lists the agents by Waiting, Working and Done; one that starts, o
   expect([dot("Eve"), dot("Dee"), dot("Fay")]).toEqual(["done", "idle", "working"]);
 });
 
-it("leads each agent row with its dot, then its name and CLI's mark, and ends it with its state's word", async () => {
+it("leads each agent row with its dot, then its CLI's mark and name, and ends it with its state's word", async () => {
   await seed("bob", "Bob", "w1", { state: "running" }, "waiting");
   await act(async () => canvasStore.getState().setNodeIds(["ada", "bob"]));
   const row = agentRowOf("Bob");
   const button = row.querySelector("button")!;
-  // In the button, in this order: the dot (named by the word beside it, so hidden), the name, the CLI's mark.
+  // In the button, in this order: the dot (named by the word beside it, so hidden), the CLI's mark, the name.
   const parts = [...button.children].map((c) => c.tagName.toLowerCase() + (c.getAttribute("data-status") ? `:${c.getAttribute("data-status")}` : ""));
-  expect(parts).toEqual(["span:waiting", "span", "svg"]);
+  expect(parts).toEqual(["span:waiting", "svg", "span"]);
   expect(button.querySelector("[data-status]")!.getAttribute("aria-hidden")).toBe("true");
   // The word, once, at the row's end, without a dot of its own: the dot leads the row.
   const status = row.querySelector("[data-row-actions]")!.previousElementSibling!;
@@ -232,7 +232,7 @@ it("lists and counts the open project's agents alone on its first tab: no other 
   await settle();
   expect(agentRows()).toEqual(["Ada"]);
   expect(sessionRows()).toEqual([]);
-  expect([...host.querySelectorAll("[data-filter]")].map((f) => f.textContent)).toEqual(["All1", "Waiting0", "Working0", "Done1"]);
+  expect([...host.querySelectorAll("[data-filter]")].map((f) => f.textContent)).toEqual(["All1", "Needs you0", "Working0", "Done1"]);
   expect(host.querySelector("[data-sidebar-lead]")!.textContent).toBe("Active 0");
   // ("dummyPlane" is another project's name too: the ones elsewhere are what may not show.)
   for (const { name } of PROJECTS) expect(host.querySelector("[data-sessions-tree]")!.textContent, name).not.toContain(name);
@@ -562,7 +562,7 @@ it("lists the other projects with an active agent on its second tab, under the s
   expect(section.querySelector('[data-section="project:p2"]')!.textContent).toBe("example-project3");
   expect(sessionRows()).toEqual(["fay", "eve", "ida"]);
   expect(host.querySelector('[data-project-section="p3"]')).toBeNull();
-  expect([...host.querySelectorAll("[data-filter]")].map((f) => f.textContent)).toEqual(["All3", "Waiting1", "Working1", "Done1"]);
+  expect([...host.querySelectorAll("[data-filter]")].map((f) => f.textContent)).toEqual(["All3", "Needs you1", "Working1", "Done1"]);
   expect(host.querySelector("[data-sidebar-lead]")!.textContent).toBe("Active 3");
   // What acts on the canvas on screen is the first tab's; the fold menu is both's.
   for (const label of ["Pause all", "Resume all"]) expect(byLabel(label), label).toBeNull();
@@ -616,4 +616,38 @@ it("comes back on this project's agents when reopened", async () => {
   await act(async () => byLabel("Close the panel")!.click());
   await act(async () => setAgentsPanel(true));
   expect(agentsPanelStore.getState()).toMatchObject({ open: true, view: "agents", filter: "all" });
+});
+
+const escape = (element: Element) => act(async () => void element.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+const tick = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+it("takes the keyboard when the search opens it, and Escape closes it and gives the keyboard back", async () => {
+  await act(async () => root.unmount());
+  const field = document.body.appendChild(document.createElement("textarea"));
+  field.focus();
+  setAgentsPanel(false);
+  setAgentsPanel(true);
+  root = createRoot(host);
+  await act(async () => root.render(<AgentsPanel />));
+  await tick();
+  const inside = document.activeElement!;
+  expect(host.contains(inside)).toBe(true);
+  const heard = vi.fn();
+  document.body.addEventListener("keydown", heard);
+  await escape(inside);
+  expect(agentsPanelStore.getState().open).toBe(false);
+  expect(document.activeElement).toBe(field);
+  expect(heard).not.toHaveBeenCalled();
+  document.body.removeEventListener("keydown", heard);
+  field.remove();
+});
+
+it("leaves the keyboard where it is as it comes back of itself, and an Escape in a field of its own is the field's", async () => {
+  const field = document.body.appendChild(document.createElement("textarea"));
+  field.focus();
+  await tick();
+  expect(document.activeElement).toBe(field);
+  await escape(field);
+  expect(agentsPanelStore.getState().open).toBe(true);
+  field.remove();
 });

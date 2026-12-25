@@ -332,7 +332,7 @@ it("shows the Settings tab with an icon of its own, and closes it without the er
   expect(settings.querySelector("[data-notes-icon], [data-code-icon]")).toBeNull();
   // The last canvas has no ×; the Settings tab always does.
   expect(canvas.querySelector('[aria-label="Delete the workspace"]')).toBeNull();
-  await act(async () => settings.querySelector<HTMLButtonElement>('[aria-label="Delete the workspace"]')!.click());
+  await act(async () => settings.querySelector<HTMLButtonElement>('[aria-label="Close the tab"]')!.click());
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   await vi.waitFor(() => expect(workspacesStore.getState().workspaces.map((w) => w.id)).toEqual(["w1"]));
   expect(calls).toContain("delete_workspace");
@@ -353,13 +353,21 @@ it("moves a tab with Alt+arrows from the keyboard, or by dragging it onto anothe
   const first = tabs()[0].querySelector("button")!;
   await act(async () => void first.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", altKey: true, bubbles: true })));
   expect(tabs().map((t) => t.dataset.tab)).toEqual(["w2", "w1"]);
-  // Dragging w2 (now first) onto the tab at the right puts it there.
-  await act(async () => {
-    tabs()[0].dispatchEvent(new Event("dragstart", { bubbles: true }));
-    const drop = new Event("drop", { bubbles: true, cancelable: true });
-    tabs()[1].dispatchEvent(new Event("dragover", { bubbles: true, cancelable: true }));
-    tabs()[1].dispatchEvent(drop);
-  });
+  // Dragging w2 (now first) onto the tab at the right puts it there: it dims, and a line marks the far edge of that tab.
+  const fire = (tab: number, type: string) => act(async () => void tabs()[tab].dispatchEvent(new Event(type, { bubbles: true, cancelable: true })));
+  await fire(0, "dragstart");
+  expect(tabs()[0].classList.contains("border-dashed")).toBe(true);
+  await fire(1, "dragover");
+  expect(tabs()[1].querySelector("[data-tab-drop]")?.getAttribute("data-tab-drop")).toBe("after");
+  await fire(1, "drop");
+  expect(row().querySelector("[data-tab-drop]")).toBeNull();
+  expect(tabs().some((t) => t.classList.contains("border-dashed"))).toBe(false);
+  // Back the other way the line stands before the tab, and a drag let go elsewhere leaves nothing.
+  await fire(1, "dragstart");
+  await fire(0, "dragover");
+  expect(tabs()[0].querySelector("[data-tab-drop]")?.getAttribute("data-tab-drop")).toBe("before");
+  await fire(1, "dragend");
+  expect(row().querySelector("[data-tab-drop]")).toBeNull();
   expect(tabs().map((t) => t.dataset.tab)).toEqual(["w1", "w2"]);
 });
 
@@ -492,7 +500,7 @@ describe("the folder of a workspace", () => {
     await openMenu("x0");
     expect(item("Folder…")).toBeUndefined();
     await act(async () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-    await act(async () => notes.querySelector<HTMLButtonElement>('[aria-label="Delete the workspace"]')!.click());
+    await act(async () => notes.querySelector<HTMLButtonElement>('[aria-label="Close the tab"]')!.click());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });
@@ -569,4 +577,14 @@ describe("+", () => {
     expect(made).toEqual(["canvas"]);
     expect(folderWrites).toEqual([{ id: "w3", folder: "D:/work/picked" }]);
   });
+});
+
+it("says Close, not Delete, on the × of a tab that is no canvas", async () => {
+  await act(async () =>
+    workspacesStore.setState({
+      workspaces: ["canvas", "settings", "notes", "code"].map((kind, position) => ({ id: `k${position}`, projectId: "p1", name: kind, position, pantheon: null, kind: kind as never, folder: null })),
+      activeId: "k0",
+    }),
+  );
+  expect(tabs().map((tab) => tab.querySelector("[data-tab-close]")?.getAttribute("aria-label") ?? null)).toEqual([null, "Close the tab", "Close the tab", "Close the tab"]);
 });

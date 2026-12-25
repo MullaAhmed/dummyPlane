@@ -515,6 +515,12 @@ function Remarks({ nodeId, name }: { nodeId: string; name: string }) {
     else if (starting.length > 0) toast.warning(messages(reviewMessages).starting(name), { description: messages(reviewMessages).startingNext });
     else if (skipped.length > 0) toast.warning(messages(reviewMessages).stopped(name), { description: messages(reviewMessages).stoppedNext });
   };
+  // A press drops every comment typed, with no question: the toast puts them back.
+  const clear = () => {
+    reviewStore.getState().clear();
+    const t = messages(reviewMessages);
+    toast.success(t.cleared(remarks.length), { action: { label: t.undo, onClick: () => reviewStore.getState().restore(nodeId, remarks) } });
+  };
   return (
     <footer className="flex max-h-[30%] shrink-0 flex-col gap-2 border-t border-dp-line px-3 py-2">
       <ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto text-(length:--text-ui)">
@@ -533,7 +539,7 @@ function Remarks({ nodeId, name }: { nodeId: string; name: string }) {
       </ul>
       <div className="flex items-center gap-2">
         <span className="font-mono text-xs text-dp-text-3 tabular-nums">{t.remarkCount(remarks.length)}</span>
-        <Button variant="ghost" size="sm" className="ml-auto text-dp-text-2 hover:text-dp-text" onClick={() => reviewStore.getState().clear()}>
+        <Button variant="ghost" size="sm" className="ml-auto text-dp-text-2 hover:text-dp-text" onClick={clear}>
           {t.clear}
         </Button>
         <AccentButton size="sm" onClick={() => void send()}>

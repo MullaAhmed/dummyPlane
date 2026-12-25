@@ -10,7 +10,8 @@ import FreshChatDialog from "./FreshChatDialog";
 import { askFresh, freshStore } from "./freshStore";
 import { SetupApproval } from "./SetupApproval";
 
-const app = vi.hoisted(() => ({ make: vi.fn(), addChat: vi.fn(), openView: vi.fn(), branches: vi.fn(), file: vi.fn(), commands: vi.fn(), approve: vi.fn(), run: vi.fn(), success: vi.fn(), warning: vi.fn(), error: vi.fn() }));
+const app = vi.hoisted(() => ({ make: vi.fn(), addChat: vi.fn(), openView: vi.fn(), branches: vi.fn(), file: vi.fn(), commands: vi.fn(), approve: vi.fn(), run: vi.fn(), success: vi.fn(), warning: vi.fn(), error: vi.fn(), canvas: vi.fn() }));
+vi.mock("@/canvas/canvasOnScreen", () => ({ canvasOnScreen: app.canvas }));
 vi.mock("@/ipc/worktree", () => ({ NO_AGENT: "", worktreeMake: app.make }));
 vi.mock("@/engine/placeChat", () => ({ addChat: app.addChat }));
 vi.mock("@/chat/chatViewStore", () => ({ openChatView: app.openView }));
@@ -63,6 +64,18 @@ afterEach(async () => {
 });
 
 describe("a new chat in a worktree", () => {
+  it("opened from a tab that is no canvas, puts the chat on the last canvas", async () => {
+    const settings = { id: "s", projectId: "p", kind: "settings", name: "Settings", folder: null } as unknown as Workspace;
+    workspacesStore.setState((s) => ({ workspaces: [...s.workspaces, settings], activeId: "s" }));
+    app.canvas.mockImplementation(async () => {
+      workspacesStore.setState({ activeId: "w1" });
+      return {};
+    });
+    await ask();
+    await click("Make it");
+    expect(app.addChat.mock.calls[0]![0]).toBe("w1");
+  });
+
   it("names the branch from the words, makes the worktree and opens the chat in it", async () => {
     await ask();
     expect(document.body.textContent).toContain("me/fix-the-sign-in-page");

@@ -16,11 +16,13 @@ export function StatusLine(props: {
   /** Texts, or an element for a fact with an icon or a hint of its own (an agent's worktree). */
   facts?: readonly (ReactNode | false | null | undefined)[];
   end?: ReactNode;
+  /** A button that goes on from the state, right beside its word: never cut. */
+  action?: ReactNode;
   className?: string;
   /** The state's word: the mission panel's reads at the UI step, medium (its status is what its decision is about). */
   labelClassName?: string;
 }) {
-  const { dot, label, title, facts = [], end, className, labelClassName } = props;
+  const { dot, label, title, facts = [], end, action, className, labelClassName } = props;
   const shown = facts.filter((fact) => fact !== null && fact !== undefined && fact !== false && fact !== "");
   return (
     <div data-status-line className={cn("flex h-8 min-w-0 items-center gap-2 px-3 dp-chrome-text", className)}>
@@ -40,6 +42,7 @@ export function StatusLine(props: {
           </span>
         )}
       </span>
+      {action && <span className="shrink-0">{action}</span>}
       {end && <div className="ml-auto flex shrink-0 items-center gap-2">{end}</div>}
     </div>
   );

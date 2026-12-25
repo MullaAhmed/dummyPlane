@@ -577,7 +577,7 @@ describe("its header, the same chrome as a terminal's", () => {
       await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Fleet menu"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
       // The Remote Control row is the one checked row: no switch for the router beside it.
       expect([...document.querySelectorAll('[role="menuitemcheckbox"]')].map((item) => item.textContent)).toEqual(["Remote Control for the team"]);
-      expect([...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).not.toContain("Follow Settings");
+      expect([...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).not.toContain("Model router: follow Settings");
     });
 
     it("is the panel's row, which writes the mission's router and goes back to following Settings", async () => {

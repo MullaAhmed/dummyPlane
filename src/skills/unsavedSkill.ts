@@ -8,7 +8,7 @@ import type { OpenedSkill, SkillDraft } from "./types";
  */
 
 /** What the editor was opened on: a new skill, filled in or not, or one of dummyPlane's own as it was read. */
-export type SkillEditing = { kind: "new"; draft: SkillDraft } | { kind: "edit"; skill: OpenedSkill };
+export type SkillEditing = { kind: "new"; draft: SkillDraft; /** Told once it is saved (an accepted suggestion). */ onSaved?: () => void } | { kind: "edit"; skill: OpenedSkill };
 
 export interface UnsavedSkill {
   editing: SkillEditing;

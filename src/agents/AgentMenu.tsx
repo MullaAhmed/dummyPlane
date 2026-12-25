@@ -32,6 +32,7 @@ import { LaunchOptionsForm } from "./LaunchOptionsForm";
 import { managerAgent } from "./manager";
 import { brandTile, FOOT, NAME, NEUTRAL_TILE, NOTE, ROW, SUB, TILE } from "./menuRows";
 import { OllamaPicker } from "./OllamaPicker";
+import { PresetsMenuRow, useMenuPresets } from "./PresetsMenuRow";
 import { placeFleet } from "./quickActions";
 import { ShellIcon, ShellPicker } from "./ShellPicker";
 import type { Point } from "./terminals";
@@ -297,11 +298,13 @@ export function AgentMenu({
   const toInstall = launchOrder(agents).filter((id) => id !== "shell" && missing(id));
 
   const entries = useMenuEntries("menu.add");
+  const presets = useMenuPresets();
   const sectionTitle = (id: string) => (t.agentMenu.sections as Record<string, string>)[id] ?? id;
   const agentOf = (key: string): AgentId | null => (key === "agent.custom" ? "custom" : key.startsWith("agent.launch.") ? (key.slice("agent.launch.".length) as AgentId) : null);
   /** Whether a key of the menu shows now: an agent known not to be installed is behind "Install another agent…", not here. */
   const shows = (key: string) => {
     if (key === "agent.install") return toInstall.length > 0;
+    if (key === "agent.presets") return presets.length > 0;
     const id = agentOf(key);
     return id === null ? true : !missing(id);
   };
@@ -423,10 +426,23 @@ export function AgentMenu({
         </Button>
     </>
   );
-  /** One key of the menu: an agent's row, or the Manager, the Install row, the Shell, the Fleet, the board, a saved conversation or the Markdown file. */
+  /** One key of the menu: an agent's row, or the Manager, the presets, the Install row, the Shell, the Fleet, the board, a saved conversation or the Markdown file. */
   const row = (key: string): ReactNode => {
     if (key === "agent.install") return installRow();
     if (key === "agent.manager") return managerRow();
+    if (key === "agent.presets")
+      return (
+        <PresetsMenuRow
+          presets={presets}
+          side={side === "left" ? "left" : "right"}
+          at={placeAt ?? undefined}
+          onStart={() => {
+            // The new agent takes the keyboard, as on any launch from here.
+            launched.current = true;
+            setOpen(false);
+          }}
+        />
+      );
     if (key === "agent.launch.shell") return shellRow();
     if (key === "agent.fleet") return fleetRow();
     if (key === "studio.kanban") return kanbanRow();

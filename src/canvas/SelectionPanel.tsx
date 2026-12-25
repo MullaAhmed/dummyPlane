@@ -13,6 +13,7 @@ import { PANEL_MOTION, unpointed } from "@/lib/panelMotion";
 import { cn } from "@/lib/utils";
 import { NODE_HEADER_HEIGHT } from "@/nodes/terminal/NodeHeader";
 import { screenRectOf } from "@/agents/placement";
+import { isWire } from "@/agents/wires";
 import { useLaneOccupied } from "@/shell/lane";
 import { workArea } from "@/shell/layout";
 import { useNodes } from "@/store/nodes";
@@ -37,6 +38,7 @@ import { besideRect, type PanelPlace } from "./panelPlace";
 import { selectedEditId, TerminalEdit } from "./TerminalEdit";
 
 const TRANSPARENT = "transparent";
+const NOTHING_DRAWN: ExcalidrawElement[] = [];
 /** Excalidraw's roughness 0, 1 and 2: its architect, artist and cartoonist. */
 const SLOPPINESS = ["clean", "sketchy", "rough"] as const;
 const ROUGHNESS_LEVELS: readonly Roughness[] = [0, 1, 2];
@@ -55,7 +57,9 @@ const ARROW_TYPES: readonly ArrowType[] = ["sharp", "round", "elbow"];
  * until then: its Edit is in its header. It does not show in reading mode.
  */
 export function SelectionPanel() {
-  const drawn = useCanvas((s) => s.drawnSelection);
+  const selection = useCanvas((s) => s.drawnSelection);
+  // A wire is an arrow, but no drawing: agents, their nodes and wires selected bring no colours.
+  const drawn = selection.some((element) => !isWire(element)) ? selection : NOTHING_DRAWN;
   const readOnly = useCanvas((s) => s.view.mode === "reading");
   const selectedIds = useCanvas((s) => s.view.selectedIds);
   // The terminal or Fleet selected alone: the one with an edit panel (the names below say terminal, as the code does).
@@ -72,6 +76,7 @@ export function SelectionPanel() {
   // The header's Edit and the panel hand the keyboard to each other (P2 #1).
   const panelRef = useRef<HTMLDivElement>(null);
   const foldingFrom = useKeyboardHandOff(open, terminalId, panelRef);
+  useEscapeFolds(open ? terminalId : null, panelRef);
   // What the panel last showed: folded, it is drawn as it was while its exit runs.
   const shown = useRef<{ nodeId: string; place: PanelPlace | undefined }>(null);
   if (open && terminalId) shown.current = { nodeId: terminalId, place: beside };
@@ -175,6 +180,29 @@ function useKeyboardHandOff(open: boolean, nodeId: string | null, panelRef: RefO
     const active = document.activeElement;
     back.current = active !== null && (panelRef.current?.contains(active) ?? false);
   };
+}
+
+/**
+ * Escape closes the open Edit panel and gives its Edit the keyboard: pressed in the panel, on that Edit, on the canvas (where
+ * a mouse press on the Edit leaves the keyboard), or with nothing holding the keyboard. A field's is the field's, a menu or a dialog closes itself first, and an agent's never comes here.
+ */
+function useEscapeFolds(nodeId: string | null, panelRef: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    if (!nodeId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target as HTMLElement;
+      const ours = target === document.body || target === editButtonOf(nodeId) || target.classList.contains("excalidraw-container") || (panelRef.current?.contains(target) ?? false);
+      if (!ours || target.closest("input, textarea, [contenteditable]")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      foldEditPanel();
+      editButtonOf(nodeId)?.focus({ preventScroll: true });
+    };
+    // Heard on the way down: inside the canvas, a press on the way up stops before the document.
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [nodeId, panelRef]);
 }
 
 function DrawnControls({ drawn }: { drawn: ExcalidrawElement[] }) {

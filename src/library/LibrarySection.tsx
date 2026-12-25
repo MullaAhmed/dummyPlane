@@ -309,6 +309,10 @@ function ShareMenu({ projectId, items, yours, plugins, onShare }: { projectId: s
           }}
           onShare={onShare}
         />
+        {/* The section names skills too: they have no row here, being files already. */}
+        <p data-library-skills-share className="max-w-56 px-2 py-1.5 text-xs leading-4 text-dp-text-2">
+          {t.skillsShare}
+        </p>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -21,13 +21,14 @@ import { isRunning } from "@/store/terminalStatus";
 import { sameKit } from "./fingerprint";
 import { suggestionsMessages } from "./messages";
 import { openNewSkill } from "./skillsAdapter";
-import { decideMemoryItem, decideSuggestion, endFollowUp, loadSuggestions, restoreSuggestion, suggestionsStore } from "./store";
+import { decideMemoryItem, decideSuggestion, endFollowUp, loadSuggestions, refreshWaiting, restoreSuggestion, suggestionsStore } from "./store";
 import type { FleetTypeDraft, MemoryItem, PresetDraft, Suggestion } from "./types";
 
 /**
  * The user's answers in the Suggestions inbox (docs/design/suggestions.md). Accept opens the right editor pre-filled: a
  * preset becomes a preset proposal shown in Settings › Agent presets, a fleet type is added and shown in Settings ›
- * Fleets (with an Undo), a skill opens Settings › Skills filled in, a plugin opens its install terminal. A memory edit
+ * Fleets (with an Undo), a skill opens Settings › Skills filled in (and counts as accepted once it is saved there, not
+ * before), a plugin opens its install terminal. A memory edit
  * applies at once through the memory's files, each checked against the version it was suggested from, with an Undo.
  * Dismiss keeps the fingerprint: never suggested again. An agent that suggested hears the answer while it runs.
  */
@@ -95,6 +96,19 @@ async function addFleetType(projectId: string, draft: FleetTypeDraft): Promise<s
   return type.id;
 }
 
+/**
+ * The skill an accepted suggestion filled in was saved: only now is the suggestion answered. `taken` is the suggestion as
+ * it stood when the editor was opened on it, so that the facts asked about are those the skill was drafted from. One
+ * answered meanwhile (dismissed, or saved before) stays as it is.
+ */
+async function skillSaved(projectId: string, taken: Suggestion & { draft: { kind: "skill" } }) {
+  await loadSuggestions(projectId);
+  if (find(projectId, taken.id)?.status !== "new") return;
+  await refreshWaiting(projectId, taken);
+  await decideSuggestion(projectId, taken.id, "accepted", taken.draft.facts?.length ? "facts" : undefined);
+  tellAgent(taken, messages(suggestMessages).told.accepted(taken.title));
+}
+
 /** Accept, for every kind but memory (whose edits are applied one by one or all: `acceptAllMemory`). */
 export async function acceptSuggestion(projectId: string, id: string): Promise<void> {
   await loadSuggestions(projectId);
@@ -146,10 +160,8 @@ export async function acceptSuggestion(projectId: string, id: string): Promise<v
       return;
     }
     case "skill": {
-      // Kept the skill they were editing instead: the suggestion waits again, as it was.
-      openNewSkill(projectId, { name: draft.name, description: draft.description, body: draft.body }, () => void restoreSuggestion(projectId, suggestion));
-      await decideSuggestion(projectId, id, "accepted", draft.facts?.length ? "facts" : undefined);
-      tellAgent(suggestion, messages(suggestMessages).told.accepted(suggestion.title));
+      // Nothing is answered here: Cancel, another skill kept, Settings or the app closed all leave it waiting.
+      openNewSkill(projectId, { name: draft.name, description: draft.description, body: draft.body }, () => void skillSaved(projectId, { ...suggestion, draft }));
       return;
     }
     case "plugin": {

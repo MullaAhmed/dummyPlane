@@ -34,8 +34,10 @@ import { uiStore } from "@/store/ui";
 import { setActiveTerminal } from "./activeTerminal";
 import { createActivationTracker } from "./activation";
 import { currentWorkArea } from "@/shell/lane";
+import { skipCanvasStop } from "./tabStops";
 import { canvasStore, EMPTY_VIEW, fullSizeView, useCanvas, viewFrom } from "./canvasStore";
 import { installCtrlSelect } from "./ctrlSelect";
+import { installFarPress } from "./farPress";
 import { installDoubleClickSelect } from "./doubleClickSelect";
 import { arrivedInPlace } from "./arrive";
 import { activatedByPress, installLiveControls } from "./liveControls";
@@ -156,8 +158,11 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
   useEffect(() => (api ? installCtrlSelect() : undefined), [api]);
   // While it moves, the glass lays no blur (canvasMoving.ts, index.css).
   useEffect(() => watchCanvasMoving(), []);
+  useEffect(() => (api ? skipCanvasStop() : undefined), [api]);
   // A click or a double-click on a terminal or the Fleet selects it, whatever tool is active (a drag still draws or pans).
   useEffect(() => (api ? installDoubleClickSelect() : undefined), [api]);
+  // A click anywhere on a card seen from afar goes to its agent. After the double-click's, whose selection it replaces.
+  useEffect(() => (api ? installFarPress() : undefined), [api]);
   // A press on a control of a node that is not the active one activates it and stays the control's.
   useEffect(() => (api ? installLiveControls() : undefined), [api]);
   // Ctrl+wheel and a pinch inside the active board or file zoom the canvas too (pinchZoom.ts).

@@ -235,21 +235,28 @@ describe("whole suggestions", () => {
     expect(installPresetPlugin).toHaveBeenCalledWith("lint@tools");
   });
 
-  it("opens a skill in Settings › Skills, and keeps asking about the facts it holds", async () => {
+  it("leaves a skill suggestion waiting until the skill is saved, then asks about the facts it holds", async () => {
     const a = fact("a", "One");
     const outcome = await fileSuggestion("p1", { kind: "skill", title: "x", why: "y", evidence: [], draft: { kind: "skill", name: "notes", description: "d", body: "b", facts: [a] }, source: "memory", fingerprint: "skill:memory:y" });
-    await acceptSuggestion("p1", "filed" in outcome ? outcome.filed.id : "");
+    const id = "filed" in outcome ? outcome.filed.id : "";
+    await acceptSuggestion("p1", id);
     expect(openNewSkill).toHaveBeenCalledWith("p1", { name: "notes", description: "d", body: "b" }, expect.any(Function));
-    expect(suggestionsStore.getState().byProject.p1.items[0]).toMatchObject({ status: "accepted", followUp: "facts" });
+    // Cancel, Settings or the app closed: nothing was answered, and nothing is offered to be forgotten.
+    expect(suggestionsStore.getState().byProject.p1.items).toMatchObject([{ id, status: "new" }]);
+    expect(suggestionsStore.getState().byProject.p1.decided).toEqual([]);
+    vi.mocked(openNewSkill).mock.lastCall?.[2]?.();
+    await vi.waitFor(() => expect(suggestionsStore.getState().byProject.p1.items[0]).toMatchObject({ status: "accepted", followUp: "facts" }));
   });
 
-  it("puts a skill back in the inbox when the user keeps the one they were editing instead", async () => {
+  it("answers a skill suggestion once, however often it was opened and saved", async () => {
     const outcome = await fileSuggestion("p1", { kind: "skill", title: "x", why: "y", evidence: [], draft: { kind: "skill", name: "release", description: "", body: "Steps" }, source: "agent", fingerprint: "skill:release" });
     const id = "filed" in outcome ? outcome.filed.id : "";
     await acceptSuggestion("p1", id);
-    expect(suggestionsStore.getState().byProject.p1.items).toEqual([]);
-    vi.mocked(openNewSkill).mock.lastCall?.[2]?.();
-    await vi.waitFor(() => expect(suggestionsStore.getState().byProject.p1.items).toMatchObject([{ id, status: "new" }]));
+    await acceptSuggestion("p1", id);
+    for (const call of vi.mocked(openNewSkill).mock.calls.slice(-2)) call[2]?.();
+    await vi.waitFor(() => expect(suggestionsStore.getState().byProject.p1.items).toEqual([]));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(suggestionsStore.getState().byProject.p1.decided).toHaveLength(1);
   });
 
   it("dismisses, and the Undo brings it back", async () => {
