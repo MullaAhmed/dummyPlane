@@ -42,7 +42,7 @@ describe("catalogs in English", () => {
     expect(PANTHEONS.map((p) => p.label)).toEqual(["DC", "Marvel", "Throne of Glass", "Star Wars", "Lord of the Rings"]);
     // The characters keep their names.
     expect(PANTHEONS.find((p) => p.id === "marvel")!.names[0]).toBe("Thor");
-    expect(PANEL_FILTERS.map((f) => f.label)).toEqual(["All", "Waiting", "Working", "Done"]);
+    expect(PANEL_FILTERS.map((f) => f.label)).toEqual(["All", "Needs you", "Working", "Done"]);
     expect(panelSections([{ id: "a", name: "Batman", agent: "claude", state: "idle" }], [], "all")[0].name).toBe("No group");
   });
 
@@ -60,7 +60,7 @@ describe("catalogs in English", () => {
   it("words the group counters and the plurals", () => {
     expect(countsText({ members: 4, waiting: 0, working: 2, ready: 2 })).toBe("4 · 2 working");
     expect(countsText({ members: 4, waiting: 0, working: 0, ready: 4 })).toBe("4 · ready");
-    expect(countsText({ members: 4, waiting: 1, working: 2, ready: 1 })).toBe("4 · 1 waiting · 2 working");
+    expect(countsText({ members: 4, waiting: 1, working: 2, ready: 1 })).toBe("4 · 1 needs you · 2 working");
     expect(agentsText(0)).toBe("0 agents");
     expect(agentsText(1)).toBe("1 agent");
     expect(groupsText(2)).toBe("2 groups");
@@ -140,7 +140,7 @@ describe("components in English", () => {
       expect(byLabel(label), label).not.toBeNull();
     }
     const filters = [...host.querySelectorAll<HTMLButtonElement>("[data-filter]")];
-    expect(filters.map((f) => f.textContent?.replace(/\d+$/, ""))).toEqual(["All", "Waiting", "Working", "Done"]);
+    expect(filters.map((f) => f.textContent?.replace(/\d+$/, ""))).toEqual(["All", "Needs you", "Working", "Done"]);
     await act(async () => agentsPanelStore.setState({ filter: "working" }));
     expect(host.textContent).toContain("No agent in this filter");
     // Hovering buttons of the row.

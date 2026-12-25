@@ -60,12 +60,13 @@ export const agentsMessages = defineMessages({
       "star-wars": "Star Wars",
       "lord-of-the-rings": "Lord of the Rings",
     },
+    // The `waiting` filter and a group's count hold what needs the person: asking, failed or blocked.
     // The `done` filter lists every agent not working nor waiting, the stopped ones too.
-    filters: { all: "All", waiting: stateWords.waiting, working: stateWords.working, done: stateWords.done },
+    filters: { all: "All", waiting: "Needs you", working: stateWords.working, done: stateWords.done },
     outsideGroup: "No group",
     // A group's label, worst first: "3 · 1 waiting · 1 working". Nobody waiting or working: every member at rest says "ready", else the count at rest.
     summary: {
-      waiting: (count: number) => `${count} ${inLine(stateWords.waiting)}`,
+      waiting: (count: number) => (count === 1 ? "1 needs you" : `${count} need you`),
       working: (count: number) => `${count} ${inLine(stateWords.working)}`,
       ready: (count: number) => `${count} ${inLine(stateWords.ready)}`,
       allReady: inLine(stateWords.ready),
@@ -223,7 +224,7 @@ export const agentsMessages = defineMessages({
       resumeAll: "Resume all",
       /** The two buttons, greyed while no agent could be paused or resumed. */
       nothingToPause: "No agent is working",
-      nothingToResume: "No agent is idle",
+      nothingToResume: "No agent is paused",
       moreActions: "More actions",
       foldAll: "Collapse all",
       unfoldAll: "Expand all",

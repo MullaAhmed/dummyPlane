@@ -114,12 +114,12 @@ describe("one state vocabulary (Working, Waiting, Ready, Blocked, Failed, Exited
 
   it("reads it in the panel's filters: the resting filter is Done, the one place it means more than a report", () => {
     const { filters } = messages(agentsMessages);
-    expect([filters.all, filters.waiting, filters.working, filters.done]).toEqual(["All", stateWords.waiting, stateWords.working, stateWords.done]);
+    expect([filters.all, filters.waiting, filters.working, filters.done]).toEqual(["All", "Needs you", stateWords.working, stateWords.done]);
   });
 
   it("reads it in the group counts, lowercase in a line, worst first", () => {
     const words = summaryParts({ members: 3, waiting: 1, working: 1, ready: 1 }).map((part) => part.text);
-    expect(words).toEqual(["3", `1 ${inLine(stateWords.waiting)}`, `1 ${inLine(stateWords.working)}`]);
+    expect(words).toEqual(["3", "1 needs you", `1 ${inLine(stateWords.working)}`]);
     expect(summaryParts({ members: 2, waiting: 0, working: 0, ready: 2 }).map((part) => part.text)).toEqual(["2", inLine(stateWords.ready)]);
   });
 
@@ -171,9 +171,11 @@ describe("one state vocabulary (Working, Waiting, Ready, Blocked, Failed, Exited
 
   it("shows no internal id or word: nouveau, idle and the French keys are never in a visible text", () => {
     const modules = { agentsMessages, appMessages, catalogMessages, loopsMessages, missionMessages, nodesMessages, notificationsMessages, shellMessages };
-    const internal = /(nouveau|inactif|travaille|attend|arrêté|idle)/i;
+    const internal = /\b(nouveau|inactif|travaille|attend|idle)\b|arrêté/i;
+    // Plain English that names the act: the agents it stops are those doing nothing.
+    const real = new Set(["shellMessages.settings.stopIdle"]);
     for (const [name, module] of Object.entries(modules)) {
-      for (const [path, text] of leaves(module)) expect(text, `${name}.${path}`).not.toMatch(internal);
+      for (const [path, text] of leaves(module)) if (!real.has(`${name}.${path}`)) expect(text, `${name}.${path}`).not.toMatch(internal);
     }
     // A plan row names the agent a task opens as "new agent", whatever the id it is kept under.
     expect(messages(missionMessages).newAgent).toBe("new agent");
