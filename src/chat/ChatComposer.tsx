@@ -35,6 +35,8 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "e
   Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "commands" | "stop" | "setModel" | "setEffort" | "setMode" | "leave"> & {
     /** Its permissions are picked in the card's foot instead. */
     modeInFoot?: boolean;
+    /** No field, no files and no Send: the model, its effort and the permissions alone (`ChatBody`'s `fieldFolded`). */
+    folded?: boolean;
     /** Leave is asked for above: sending a message denies it, as the agent cannot wait for both. */
     denies: boolean;
     /** The engine can be reached: while it cannot, the words are kept and nothing is sent. */
@@ -53,7 +55,7 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "e
  * sends behind that work and Ctrl+Enter hands the words to it; both are buttons too once something is written.
  */
 export function ChatComposer(props: Props) {
-  const { name, phase, draft, files, model, effort, mode, nextMode, threadMode, denies, online, removed = false, starting = false, stopped = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setEffort, setMode, leave, modeInFoot = false } = props;
+  const { name, phase, draft, files, model, effort, mode, nextMode, threadMode, denies, online, removed = false, starting = false, stopped = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setEffort, setMode, leave, modeInFoot = false, folded = false } = props;
   const { field: t, files: f } = useMessages(chatMessages);
   const picker = useRef<HTMLInputElement>(null);
   const own = useRef<HTMLTextAreaElement>(null);
@@ -103,6 +105,16 @@ export function ChatComposer(props: Props) {
     watch.observe(field);
     return () => watch.disconnect();
   }, [fieldRef]);
+
+  const choices = (
+    <>
+      <ModelChoice model={model} setModel={setModel} />
+      <EffortChoice model={model} effort={effort} setEffort={setEffort} />
+      {!modeInFoot && <ModeChoice mode={mode} next={nextMode} threadMode={threadMode} works={works} setMode={setMode} />}
+    </>
+  );
+  // While the engine cannot be reached there is nothing to choose: the reason stands above.
+  if (folded) return online || starting ? <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-1.5">{choices}</div> : null;
 
   return (
     <div className="flex min-w-0 flex-col rounded-lg border border-dp-line-strong bg-dp-field has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-dp-accent/70">
@@ -171,11 +183,7 @@ export function ChatComposer(props: Props) {
             {t.kept}
           </span>
         ) : online || starting ? (
-          <>
-            <ModelChoice model={model} setModel={setModel} />
-            <EffortChoice model={model} effort={effort} setEffort={setEffort} />
-            {!modeInFoot && <ModeChoice mode={mode} next={nextMode} threadMode={threadMode} works={works} setMode={setMode} />}
-          </>
+          choices
         ) : (
           <span role="status" className="flex min-w-0 items-center gap-1.5 px-1.5 text-xs text-dp-text-2">
             <Loader2 aria-hidden className="size-3.5 shrink-0 dp-turning" />

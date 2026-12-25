@@ -4,7 +4,6 @@ import { cn } from "@/lib/utils";
 import { InlineProblem } from "@/components/InlineProblem";
 import { toastError } from "@/lib/errorToast";
 import { GeneratedText } from "@/openui/GeneratedText";
-import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -20,11 +19,8 @@ import { useNow } from "@/lib/useNow";
 import { StatusLine } from "@/nodes/foot/StatusLine";
 import { AccentButton, Hint, HintedButton } from "@/shell/buttons";
 import type { DotState } from "@/nodes/terminal/StatusDot";
-import { agentActivityStore } from "@/store/agentActivity";
 import { FLEET_CAPABLE } from "@/fleet/capable";
 import { nodeNameOf, nodesStore, terminalOf, useNodes } from "@/store/nodes";
-import { useTerminalStatus } from "@/store/terminalStatus";
-import { pillOf } from "@/nodes/terminal/pill";
 import { openSettings } from "@/settings/settingsStore";
 import { AGENTS } from "@/agents/catalog";
 import { uiStore, useUi } from "@/store/ui";
@@ -37,7 +33,8 @@ import { blockedMembers, decisionOf } from "./decisions";
 import type { FleetDecisionKind } from "@/store/fleetDecisions";
 import { FocusHome, keepFocusIn, useKeepFocus } from "./focusHome";
 import { GoalField } from "./GoalField";
-import { clearGoalSent, useGoalSent } from "./goalStore";
+import { clearGoalSent } from "./goalStore";
+import { useGoalState } from "./useGoalState";
 import { answerLand, landAgain, useLandRefusal, type LandRefusal } from "./land";
 import { teamAgent } from "./teamModel";
 import { stopMissionAsked } from "@/nodes/fleet/stopAsked";
@@ -53,7 +50,6 @@ import { OvernightDialog } from "./OvernightDialog";
 import { useModelRouter } from "@/app/modelRouterSetting";
 import { cliRouted } from "./router";
 import { followRouter, setRouter, useRouterFollow, useRouterOn } from "./routerState";
-import { agentStateOf } from "@/agents/agentState";
 import { missionOf, setMission } from "./store";
 import { useFleetType } from "@/fleetTypes/useFleetType";
 import { typeMaxOf } from "./fleetType";
@@ -117,16 +113,8 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
   const refused = useLandRefusal(nodeId, mission);
   // As the question itself: nothing of Land while a phase is left (`land` refuses it too).
   const refusal = running && !phasesLeft(mission) ? refused : undefined;
-  // A Fleet that cannot start (its tools are unavailable) has no terminal to write in: the foot says the header's word.
-  const fleetStatus = useTerminalStatus(nodeId);
-  const stuck = mission.state === "redaction" && fleetStatus.state === "error" ? pillOf(fleetStatus).label : undefined;
   const morning = morningShown(mission, now);
-  // A Fleet with no goal asks for it in a field. While its own turn runs before any plan (the goal sent here, or typed in its
-  // terminal) it is working, as its pill says, and the field is away; its turn over with no plan, the field is back.
-  const goalSent = useGoalSent(nodeId);
-  const activity = useStore(agentActivityStore, (s) => s.activities[nodeId]);
-  const drafting = mission.state === "redaction" && !stuck && (goalSent || agentStateOf(fleetStatus, activity) === "working");
-  const asksGoal = mission.state === "redaction" && !stuck && !decision && !drafting && mission.task === undefined;
+  const { stuck, drafting, asksGoal } = useGoalState(nodeId, mission);
   useEffect(() => {
     if (mission.state !== "redaction" || stuck) clearGoalSent(nodeId);
   }, [mission.state, stuck, nodeId]);

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { defaultAgentStore } from "@/agents/defaultAgent";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -138,6 +139,16 @@ describe("the dialog", () => {
     expect(use().textContent).toBe("Use Codex");
     expect(use().hasAttribute("disabled")).toBe(false);
     await act(async () => answerFleetAgent(null));
+  });
+
+  it("ticks the default agent when no choice is saved: the one set, or the one launched last", async () => {
+    for (const standard of [{ choice: "codex", last: null }, { choice: "last", last: "codex" }] as const) {
+      defaultAgentStore.setState(standard);
+      await act(async () => void chooseFleetAgent());
+      expect(option("Codex").getAttribute("data-state")).toBe("on");
+      await act(async () => answerFleetAgent(null));
+    }
+    defaultAgentStore.setState({ choice: "last", last: null });
   });
 
   it("ticks the one CLI that can carry a Fleet, and the saved choice when it still can", async () => {

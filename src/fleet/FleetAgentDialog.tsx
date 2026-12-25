@@ -3,6 +3,7 @@ import { OptionItem, OptionList } from "@/components/OptionList";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AGENTS } from "@/agents/catalog";
 import { useAgents } from "@/agents/agentsStore";
+import { useDefaultAgent } from "@/agents/defaultAgent";
 import { useMessages } from "@/i18n";
 import type { AgentId } from "@/ipc/pty";
 import { AccentButton, QuietButton } from "@/shell/buttons";
@@ -23,8 +24,11 @@ function Choice() {
   const usable = (id: AgentId) => installed(id) && whyNot(id) === null;
   const saved = useFleetAgent((s) => s.agent);
   const usableIds = FLEET_CANDIDATES.filter(usable);
-  // The saved choice, else the only CLI that can: with two or more that can, nothing is ticked before the person chooses.
-  const [picked, setPicked] = useState<AgentId | null>(() => (saved && usableIds.includes(saved) ? saved : usableIds.length === 1 ? usableIds[0] : null));
+  // The default agent: the one set in Settings, or the one launched last where that is the choice.
+  const standard = useDefaultAgent((s) => (s.choice === "last" ? s.last : s.choice));
+  // The saved choice, else the only CLI that can, else the default agent: with neither a default nor a launch, nothing
+  // is ticked before the person chooses.
+  const [picked, setPicked] = useState<AgentId | null>(() => [saved, usableIds.length === 1 ? usableIds[0] : null, standard].find((id) => id && usableIds.includes(id)) ?? null);
   const help = (id: AgentId) => {
     const why = whyNot(id);
     if (!installed(id)) return !why ? t.missing : why.kind === "limit" ? t.missingLimit(why.why) : t.missingWhy;

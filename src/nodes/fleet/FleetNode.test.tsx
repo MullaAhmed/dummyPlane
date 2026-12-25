@@ -152,8 +152,8 @@ it("has no message field but its own chat's: its agents are written to from the 
   const root = createRoot(host);
   await act(async () => root.render(<FleetNode nodeId="chef" />));
   expect(host.querySelector("[data-fleet-input], [data-message-line]")).toBeNull();
-  // The field of its own chat, there while the engine starts too, and the goal field of the mission panel.
-  expect([...host.querySelectorAll("textarea")].map((field) => field.getAttribute("aria-label"))).toEqual(["Message to Chef", "Goal"]);
+  // With no goal yet there is one field, the mission panel's: its own chat keeps only its choices.
+  expect([...host.querySelectorAll("textarea")].map((field) => field.getAttribute("aria-label"))).toEqual(["Goal"]);
   await act(async () => root.unmount());
   host.remove();
 });
