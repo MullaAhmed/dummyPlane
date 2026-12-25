@@ -9,7 +9,7 @@ import { beginBoot, endBoot } from "@/nodes/terminal/boot";
 import { resumeQueue } from "@/engine/chatCommands";
 import { sendChatLine, stopChat } from "@/engine/chatSession";
 import { chatOf, chatStore } from "@/engine/chatStore";
-import { withStopAsked, withStopFailed } from "@/engine/reducer";
+import { withSendFailed, withSent, withStopAsked, withStopFailed } from "@/engine/reducer";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
@@ -397,6 +397,20 @@ describe("a chat run by the engine", () => {
     expect(sendChatLine).toHaveBeenCalledExactlyOnceWith("jocasta", "continue");
     expect(resumeQueue).toHaveBeenCalledExactlyOnceWith("jocasta");
     expect(await resumeAgent("homer")).toBe(false);
+  });
+
+  it("is not resumed while its card's Continue is on its way, and is again if that did not arrive", async () => {
+    await working("okoye");
+    await pauseAgents(["okoye"], 1000);
+    rests("okoye");
+    chatStore.getState().update("okoye", (state) => withSent(state, "m1", "Continue what you were doing"));
+    expect(resumableAmong(["okoye"], 2000)).toEqual([]);
+    expect(await resumeAgents(["okoye"], 2000)).toBe(0);
+    expect(await resumeAgent("okoye")).toBe(false);
+    expect(sendChatLine).not.toHaveBeenCalled();
+    chatStore.getState().update("okoye", (state) => withSendFailed(state, "m1"));
+    expect(await resumeAgents(["okoye"], 2000)).toBe(1);
+    expect(sendChatLine).toHaveBeenCalledExactlyOnceWith("okoye", "continue");
   });
 
   it("keeps its mark when its continue did not reach the engine", async () => {
