@@ -8,8 +8,8 @@ import { SettingsGroup, ToggleRow } from "../parts";
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /**
- * Settings > Agents > Auto mode: Full auto's checkbox, and what it let through. Checking it asks Rust, which asks the
- * person in a native dialog: the box shows their answer, never the click alone.
+ * Settings > Agents > Auto mode: Full auto's switch, and what it let through. Turning it on asks Rust, which asks
+ * the person in a native dialog: the switch shows their answer, never the click alone.
  */
 export function FullAutoGroup() {
   const t = useMessages(fullAutoMessages);
@@ -21,7 +21,7 @@ export function FullAutoGroup() {
     <SettingsGroup label={t.group}>
       <ToggleRow data-setting="full-auto" label={t.label} hint={t.hint} checked={on} onCheckedChange={(next) => void (next ? askToTurnOn() : turnOff())} />
       {newest.length > 0 && (
-        <div data-full-auto-passed="" className="px-3 py-2">
+        <div data-full-auto-passed="" className="py-3">
           <div className="pb-1 text-(length:--text-ui) font-medium text-dp-text-2">{on && since !== null ? t.since(clock(since)) : t.whileOn}</div>
           <ul className="flex max-h-60 flex-col overflow-y-auto">
             {newest.map((one, index) => {

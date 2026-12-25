@@ -12,7 +12,7 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { useMessages } from "@/i18n";
 import { AppError } from "@/ipc/invoke";
 import { cn } from "@/lib/utils";
-import { EmptyPane, LIST_GROUP_LABEL, ListRow, SIDE_LIST } from "@/settings/parts";
+import { DETAIL, EmptyPane, LIST_GROUP_LABEL, LIST_PAGE, ListRow, SectionActions, SIDE_LIST, SIDE_ROWS } from "@/settings/parts";
 import { useProjects } from "@/store/projects";
 import { FindPlugins, FoundPlugin, type Finding } from "./FindPlugins";
 import { PLUGIN_CLIS, type AvailablePlugin, type InstalledPlugin, type PluginCli, type PluginsList, type Where } from "./ipc";
@@ -88,10 +88,10 @@ function CliPlugins({ where, clis, account }: { where: Where; clis: PluginCli[];
   const picker = <CliPicker clis={clis} cli={where.cli} account={account} />;
   if (!list) {
     return (
-      <div className="@container flex min-h-0 flex-1">
+      <div className={LIST_PAGE}>
         {/* The other CLI stays in reach while this one is read, or cannot be. */}
         {clis.length > 1 && <div className={SIDE_LIST}>{picker}</div>}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className={DETAIL}>
           {entry?.status === "error" ? (
             entry.error instanceof AppError && entry.error.kind === "toolsUnavailable" ? (
               <InlineProblem title={t.tooOld(cli)} next={t.tooOldNext} error={entry.error} action={{ label: t.retry, onClick: () => void load(where) }} />
@@ -108,17 +108,17 @@ function CliPlugins({ where, clis, account }: { where: Where; clis: PluginCli[];
 
   const chosen = shownPane(pane, list);
   return (
-    <div className="@container flex min-h-0 flex-1">
+    <div className={LIST_PAGE}>
+      <SectionActions>
+        <Button type="button" variant="outline" size="sm" data-add-plugin onClick={() => setPane({ kind: "find" })}>
+          <Plus data-icon="inline-start" />
+          {t.add}
+        </Button>
+      </SectionActions>
       <div className={SIDE_LIST}>
         {picker}
-        <div className="flex shrink-0 flex-col p-2">
-          <Button type="button" variant="outline" size="sm" data-add-plugin onClick={() => setPane({ kind: "find" })} className="justify-start">
-            <Plus data-icon="inline-start" />
-            {t.add}
-          </Button>
-        </div>
         <PluginRows list={list} inProject={where.projectId !== null} chosen={chosen?.kind === "plugin" ? chosen.id : null} onChoose={(id) => setPane({ kind: "plugin", id })} />
-        <div className="shrink-0 border-t border-dp-line p-2">
+        <div className="shrink-0 border-t border-dp-line py-2">
           <ListRow
             chosen={chosen?.kind === "marketplaces"}
             aria-current={chosen?.kind === "marketplaces" ? "true" : undefined}
@@ -130,7 +130,7 @@ function CliPlugins({ where, clis, account }: { where: Where; clis: PluginCli[];
           />
         </div>
       </div>
-      <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className={DETAIL}>
         {chosen?.kind === "plugin" ? (
           <PluginPage
             key={chosen.id}
@@ -194,7 +194,7 @@ function CliPicker({ clis, cli, account }: { clis: PluginCli[]; cli: PluginCli; 
   const t = useMessages(pluginsMessages);
   if (clis.length < 2 && !account) return null;
   return (
-    <div className="flex shrink-0 flex-col gap-1 p-2 pb-0">
+    <div className="flex shrink-0 flex-col gap-1 px-2 pb-3">
       {clis.length > 1 && (
         <ToggleGroup type="single" aria-label={t.cliPicker} value={cli} onValueChange={(next) => next && usePlugins.setState({ cli: next as PluginCli })} className="w-full">
           {clis.map((id) => (
@@ -204,7 +204,7 @@ function CliPicker({ clis, cli, account }: { clis: PluginCli[]; cli: PluginCli; 
           ))}
         </ToggleGroup>
       )}
-      {account && <p className="truncate px-2 text-xs text-dp-text-3">{t.account(account)}</p>}
+      {account && <p className="truncate text-xs text-dp-text-3">{t.account(account)}</p>}
     </div>
   );
 }
@@ -228,7 +228,7 @@ function PluginRows({ list, inProject, chosen, onChoose }: { list: PluginsList; 
     </ul>
   );
   return (
-    <nav aria-label={t.listLabel} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+    <nav aria-label={t.listLabel} className={SIDE_ROWS}>
       {(["on", "off", "elsewhere"] as const).map((group) => {
         const plugins = of(group);
         if (plugins.length === 0) return null;
@@ -275,7 +275,7 @@ function StaleAgents({ cli }: { cli: PluginCli }) {
   if (all.length === 0) return null;
   const atWork = all.length - idle.length;
   return (
-    <div role="status" data-stale-agents className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-dp-line py-2 pr-4 pl-6">
+    <div role="status" data-stale-agents className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-dp-line py-3">
       <p className="min-w-0 flex-1 text-(length:--text-ui) leading-5 text-dp-text">
         <Figures text={t.stale(all.length)} />
         {atWork > 0 && (

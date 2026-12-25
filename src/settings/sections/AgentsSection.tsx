@@ -28,6 +28,7 @@ import { GroupBlock, SETTING_HINT, SettingRow, SettingsGroup, ToggleRow } from "
  * Agents: what a launch starts, how sub-agents run, and the model router with its models by level, and the way to where
  * routing is steered in words (the Memory tab's instructions). The CLI the Fleet runs on is with the Fleets
  * (`FleetAgentRow`, Settings > Fleets).
+ * In the order they are used; Auto mode, which lets agents go on without asking, is last.
  */
 export function AgentsSection() {
   const t = useMessages(shellMessages).settings;
@@ -89,7 +90,7 @@ export function AgentsSection() {
           )}
         />
         {/* Where people look first for "what does a new terminal start with" (NAV-02): the repo's presets answer it too. */}
-        <p data-setting="default-preset-pointer" className={`${SETTING_HINT} px-3 pb-2`}>
+        <p data-setting="default-preset-pointer" className={`${SETTING_HINT} pb-3`}>
           {s.presetsPointer}{" "}
           <button
             type="button"
@@ -116,6 +117,25 @@ export function AgentsSection() {
             }
           />
         )}
+      </SettingsGroup>
+      <SettingsGroup label={s.groups.modelRouter}>
+        {/* On, every agent routes by level unless a terminal's or a Fleet's switch is set off; its levels' models under it. */}
+        <ToggleRow data-setting="model-router" label={t.modelRouter} hint={s.hints.modelRouter} checked={modelRouter} onCheckedChange={(on) => void setModelRouterOn(on)} />
+        <GroupBlock>
+          <ModelLevels />
+        </GroupBlock>
+        {/* What no list can say ("searches to the cheapest, design to the strongest") is an instruction: agents read it before they hand work out. */}
+        <SettingRow
+          data-setting="routing-guidance"
+          label={guidance.label}
+          hint={inProject ? guidance.line : guidance.noProject}
+          labels={false}
+          control={({ describedBy }) => (
+            <Button type="button" variant="outline" size="sm" aria-describedby={describedBy} disabled={!inProject} onClick={() => openMemory("instructions")}>
+              {guidance.open}
+            </Button>
+          )}
+        />
       </SettingsGroup>
       <SettingsGroup label={s.groups.subagents}>
         <ToggleRow
@@ -164,29 +184,10 @@ export function AgentsSection() {
       <SettingsGroup label={s.groups.selecting}>
         <ToggleRow data-setting="copy-on-select" label={s.copyOnSelect} hint={s.hints.copyOnSelect} checked={copyOnSelect} onCheckedChange={(on) => void setSelectCopy(on)} />
       </SettingsGroup>
-      <FullAutoGroup />
       <AgentAccessSetting>
         <NativeBrowserRow />
       </AgentAccessSetting>
-      <SettingsGroup label={s.groups.modelRouter}>
-        {/* On, every agent routes by level unless a terminal's or a Fleet's switch is set off; its levels' models under it. */}
-        <ToggleRow data-setting="model-router" label={t.modelRouter} hint={s.hints.modelRouter} checked={modelRouter} onCheckedChange={(on) => void setModelRouterOn(on)} />
-        <GroupBlock>
-          <ModelLevels />
-        </GroupBlock>
-        {/* What no list can say ("searches to the cheapest, design to the strongest") is an instruction: agents read it before they hand work out. */}
-        <SettingRow
-          data-setting="routing-guidance"
-          label={guidance.label}
-          hint={inProject ? guidance.line : guidance.noProject}
-          labels={false}
-          control={({ describedBy }) => (
-            <Button type="button" variant="outline" size="sm" aria-describedby={describedBy} disabled={!inProject} onClick={() => openMemory("instructions")}>
-              {guidance.open}
-            </Button>
-          )}
-        />
-      </SettingsGroup>
+      <FullAutoGroup />
     </>
   );
 }

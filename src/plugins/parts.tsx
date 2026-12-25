@@ -4,14 +4,12 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { AGENTS } from "@/agents/catalog";
 import { installPresetPlugin } from "@/agentPresets/installPlugin";
 import { KIT_CHIP } from "@/agentPresets/PresetKit";
-import { PANEL_SWITCH } from "@/canvas/SwitchRow";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { GROUP_HEADING, SETTING_HINT } from "@/settings/parts";
+import { DETAIL_HEAD, DETAIL_PAGE, DETAIL_TITLE, DetailPart, SETTING_HINT, ToggleRow } from "@/settings/parts";
 import type { Brings, PluginAction, Where } from "./ipc";
 import { pluginsMessages } from "./messages";
 import { failedTitle, nameOf, placeKey, subjectOf, usePlugins } from "./pluginsStore";
@@ -19,17 +17,17 @@ import { useRunPlugin } from "./useRunPlugin";
 
 /** The parts the pages of Settings › Plugins are written with. Every name and description here is other people's: plain text. */
 
-/** A page of the right side: it scrolls as a whole, its fields keeping the room of their focus rings. */
-export const PAGE = "min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-6";
-export const COLUMN = "flex max-w-2xl flex-col gap-6";
-/** Rows in one frame, parted by hairlines: a settings group's card. */
-export const CARD = "flex flex-col divide-y divide-dp-line rounded-lg border border-dp-line";
+/** A page of the right side, and what stands in it, one under the other. */
+export const PAGE = DETAIL_PAGE;
+export const COLUMN = "flex flex-col gap-4";
+/** Rows parted by hairlines, with no box round them, as a settings group's. */
+export const CARD = "flex flex-col divide-y divide-dp-line";
 
 /** The head of the right side: what is shown, a quiet word on it, and what can be done to it. */
 export function Head({ title, aside, children }: { title: string; aside?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 py-2 pr-4 pl-6">
-      <h4 title={title} className="min-w-0 truncate text-sm font-medium text-dp-text">
+    <header className={DETAIL_HEAD}>
+      <h4 title={title} className={DETAIL_TITLE}>
         {title}
       </h4>
       {aside}
@@ -38,17 +36,7 @@ export function Head({ title, aside, children }: { title: string; aside?: ReactN
   );
 }
 
-export function Part({ label, children }: { label: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h5 id={id} className={GROUP_HEADING}>
-        {label}
-      </h5>
-      {children}
-    </section>
-  );
-}
+export const Part = DetailPart;
 
 /** Work under way, beside the words that say so; still under reduced motion. */
 export const Spinner = () => <Loader2 aria-hidden data-icon="inline-start" className="motion-safe:animate-spin" />;
@@ -71,20 +59,7 @@ export function PlaceSwitch({
   disabled: boolean;
   onChange: (on: boolean) => void;
 } & { [key: `data-${string}`]: string | undefined }) {
-  const id = useId();
-  const hintId = useId();
-  return (
-    <div {...data} className="flex min-h-12 items-center gap-3 px-3 py-2">
-      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
-        <span className="block text-(length:--text-ui) leading-5 text-dp-text">{label}</span>
-        <span id={hintId} className={cn("block", SETTING_HINT)}>
-          {hint}
-        </span>
-      </label>
-      {pending && <Loader2 aria-hidden className="size-4 text-dp-text-3 motion-safe:animate-spin" />}
-      <Switch id={id} aria-label={label} aria-describedby={hintId} aria-busy={pending || undefined} checked={on} disabled={disabled} onCheckedChange={onChange} className={PANEL_SWITCH} />
-    </div>
-  );
+  return <ToggleRow {...data} label={label} hint={hint} checked={on} disabled={disabled} pending={pending && <Loader2 aria-hidden className="size-4 text-dp-text-3 motion-safe:animate-spin" />} onCheckedChange={onChange} />;
 }
 
 /** How many names of a kind show before the rest is asked for. */
@@ -110,7 +85,7 @@ function KindRow({ part }: { part: Brings }) {
   const cut = !whole && part.items.length > SHOWN_NAMES + 2;
   const shown = cut ? part.items.slice(0, SHOWN_NAMES) : part.items;
   return (
-    <div data-brings={part.kind} className="flex flex-col gap-1.5 px-3 py-2.5 @2xl:flex-row @2xl:gap-4">
+    <div data-brings={part.kind} className="flex flex-col gap-1.5 py-2.5 first:pt-0 last:pb-0 @2xl/detail:flex-row @2xl/detail:gap-4">
       <p className="w-36 shrink-0 text-(length:--text-ui) leading-6 text-dp-text">
         {t.kinds[part.kind]} <span className="ml-1 font-mono text-xs text-dp-text-3 tabular-nums">{part.items.length}</span>
       </p>

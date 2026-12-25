@@ -113,9 +113,8 @@ it("holds every setting the gear menu offered, each in its section", async () =>
 
 it("stands an on/off setting's box on its name's line, however long what it does runs", async () => {
   const content = await show("agents");
-  const box = content.querySelector<HTMLElement>('[data-setting="stop-finished"] [role="checkbox"]')!;
-  expect(box.parentElement!.classList.contains("items-start")).toBe(true);
-  expect(box.parentElement!.classList.contains("items-center")).toBe(false);
+  const box = content.querySelector<HTMLElement>('[data-setting="stop-finished"] [role="switch"]')!;
+  expect([...box.parentElement!.classList]).toEqual(expect.arrayContaining(["self-start", "h-10"]));
 });
 
 it("gives a list to choose from the width of its choice, and its explanation the rest of the row", async () => {
@@ -354,7 +353,7 @@ describe("Agents", () => {
 
   it("turns the model router off from its row, saved", async () => {
     const content = await show("agents");
-    const box = content.querySelector<HTMLElement>('[data-setting="model-router"] [role="checkbox"]')!;
+    const box = content.querySelector<HTMLElement>('[data-setting="model-router"] [role="switch"]')!;
     expect(box.getAttribute("aria-checked")).toBe("true");
     await act(async () => box.click());
     expect(modelRouterStore.getState().on).toBe(false);
@@ -419,7 +418,7 @@ describe("Agents", () => {
     const content = await show("agents");
     const row = () => content.querySelector<HTMLElement>('[data-setting="low-priority"]')!;
     expect(row().textContent).toContain(messages(settingsMessages).hints.lowPriority);
-    await act(async () => row().querySelector<HTMLElement>('[role="checkbox"]')!.click());
+    await act(async () => row().querySelector<HTMLElement>('[role="switch"]')!.click());
     expect(subagentSettingsStore.getState().lowPriority).toBe(false);
     expect(saved).toContainEqual({ key: "agents.lowPriority", value: false });
     await act(async () => subagentSettingsStore.setState({ lowPriorityLive: false }));

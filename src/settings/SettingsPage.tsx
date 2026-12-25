@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useRef } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Settings, X } from "lucide-react";
 import { Tabs as TabsPrimitive } from "radix-ui";
@@ -17,7 +17,7 @@ import { shellMessages } from "@/shell/messages";
 import { useKeepToastsOff } from "@/shell/toastLift";
 import { workspacesStore } from "@/store/workspaces";
 import { settingsMessages } from "./messages";
-import { GROUP_COLUMNS, ListRow, SectionHeader } from "./parts";
+import { FORM_COLUMN, FORM_PAGE, HeadActions, ListRow, PAGE_EDGE, PAGE_WIDTH, SectionHeader } from "./parts";
 import { SETTINGS_SECTIONS, settingsSection, type SettingsSection } from "./sections";
 import { closeSettings, enterSettings, settingsPageStore, showSettingsSection, useSettingsPage } from "./settingsStore";
 
@@ -174,7 +174,7 @@ function SettingsSections() {
         // No tab stop of its own (Radix gives a panel one, for a panel with nothing to focus in it): every section holds
         // controls, so from the list Tab goes to the first of them, not to a ring round half the window that does
         // nothing (the Settings audit of 2026-12-11, A11Y-01).
-        <TabsPrimitive.Content key={section.id} value={section.id} data-section-content={section.id} tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
+        <TabsPrimitive.Content key={section.id} value={section.id} data-section-content={section.id} tabIndex={-1} className={cn("@container/page flex min-w-0 flex-1 flex-col outline-none", PAGE_WIDTH[section.width])}>
           <SectionBody section={section} />
         </TabsPrimitive.Content>
       ))}
@@ -188,12 +188,14 @@ function SectionBody({ section }: { section: SettingsSection }) {
   const loading = useMessages(shellMessages).loading;
   const Component = section.component;
   const label = section.label(t);
+  // Where the head takes the section's own action (`SectionActions`): known once the head is drawn.
+  const [actions, setActions] = useState<HTMLElement | null>(null);
   const content = (
     <ErrorBoundary
       scope={t.sectionScope(label)}
-      // In a form, the notice stands on the rows' edge: the column pads it. A full section has no column: it pads its own.
+      // In a form, the column pads the notice. A full section has no column: it takes the page's edge itself.
       fallback={(error, retry) => (
-        <div className={section.layout === "full" ? "min-h-0 flex-1 p-4" : "min-h-0 flex-1"}>
+        <div className={cn("min-h-0 flex-1", section.layout === "full" && PAGE_EDGE)}>
           <CrashNotice error={error} retry={retry} compact />
         </div>
       )}
@@ -203,23 +205,19 @@ function SectionBody({ section }: { section: SettingsSection }) {
       </Suspense>
     </ErrorBoundary>
   );
-  // The head is the page's, the same for every section: its name and its line, over whatever the section lays out.
-  const header = <SectionHeader title={label} description={section.description?.(t)} />;
-  if (section.layout === "full") {
-    return (
-      <>
-        {header}
-        {content}
-      </>
-    );
-  }
-  // A form: the section's groups in as many columns as the pane holds, scrolling under the head.
+  // The head is the page's, the same for every section: its name, its line and its action, over whatever the section lays out.
+  const header = <SectionHeader title={label} description={section.description?.(t)} actionsRef={setActions} />;
   return (
-    <>
+    <HeadActions.Provider value={actions}>
       {header}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className={cn(GROUP_COLUMNS, "px-6 pt-5 pb-2")}>{content}</div>
-      </div>
-    </>
+      {section.layout === "full" ? (
+        content
+      ) : (
+        // A form: the section's groups one under the other, scrolling under the head.
+        <div className={FORM_PAGE}>
+          <div className={FORM_COLUMN}>{content}</div>
+        </div>
+      )}
+    </HeadActions.Provider>
   );
 }

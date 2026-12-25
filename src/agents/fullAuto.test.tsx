@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Full auto in the window: the checkbox shows what Rust answers, the title bar's mark turns it off, the modes of chats
+ * Full auto in the window: the switch shows what Rust answers, the title bar's mark turns it off, the modes of chats
  * reach Rust once per change, and no way in leads from an agent's tools or T3's client to turning it on.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -89,9 +89,9 @@ describe("the store", () => {
 });
 
 describe("the setting", () => {
-  const box = () => host.querySelector<HTMLButtonElement>('[data-setting="full-auto"] [role="checkbox"]')!;
+  const box = () => host.querySelector<HTMLButtonElement>('[data-setting="full-auto"] [role="switch"]')!;
 
-  it("is a checkbox whose words say what goes through, what is refused, and that it is off at each start", async () => {
+  it("is a switch whose words say what goes through, what is refused, and that it is off at each start", async () => {
     await render(<FullAutoGroup />);
     expect(box().getAttribute("aria-checked")).toBe("false");
     const words = host.textContent ?? "";
@@ -111,6 +111,21 @@ describe("the setting", () => {
     expect(box().getAttribute("aria-checked")).toBe("true");
     expect(host.textContent).toContain("Let through since");
     expect(host.textContent).toContain("D:/work/example-project-old");
+  });
+
+  it("stays off while the person is asked, and after an error", async () => {
+    await render(<FullAutoGroup />);
+    let answer!: (state: typeof ON) => void;
+    fake.on.mockReturnValueOnce(new Promise((yes) => (answer = yes)));
+    await act(async () => box().click());
+    expect(fake.on).toHaveBeenCalledTimes(1);
+    expect(box().getAttribute("aria-checked")).toBe("false");
+    await act(async () => answer(ON));
+    expect(box().getAttribute("aria-checked")).toBe("true");
+    await act(async () => fullAutoStore.setState({ ...OFF, busy: false }));
+    fake.on.mockRejectedValueOnce(new Error("no dialog"));
+    await act(async () => box().click());
+    expect(box().getAttribute("aria-checked")).toBe("false");
   });
 
   it("unchecked, turns it off", async () => {
