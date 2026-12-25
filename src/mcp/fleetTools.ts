@@ -1130,7 +1130,7 @@ async function interrupt(mission: Mission, args: Record<string, unknown>): Promi
   const member = memberNamed(mission, args.agent);
   if (typeof member === "string") return refused(member);
   // The same as "Pause": "Resume all" knows it.
-  if ((await pauseAgents([member.nodeId])) === 0) return refused(t().fleet.notWorking(member.name));
+  if ((await pauseAgents([member.nodeId], "agent")) === 0) return refused(t().fleet.notWorking(member.name));
   return said(t().fleet.interrupted(member.name));
 }
 

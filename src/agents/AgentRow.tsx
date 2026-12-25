@@ -127,7 +127,7 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
             <FileDiff />
           </HeaderButton>
           {canPause(facts) && (
-            <HeaderButton label={t.pause(name)} onClick={() => void pauseAgents([id])}>
+            <HeaderButton label={t.pause(name)} onClick={() => void pauseAgents([id], "person")}>
               <Pause />
             </HeaderButton>
           )}

@@ -92,12 +92,12 @@ afterEach(() => {
 describe("taking the user to an agent that starts waiting", () => {
   it("goes to it at once when nothing is in the way", () => {
     wait("a");
-    expect(goToAgent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "a", kind: "terminal", name: "A", workspaceId: "w1" }));
+    expect(goToAgent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "a", kind: "terminal", name: "A", workspaceId: "w1" }), { viewOnly: true });
   });
 
   it("goes to a fleet's session as well", () => {
     wait("chef");
-    expect(goToAgent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "chef", kind: "fleet" }));
+    expect(goToAgent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "chef", kind: "fleet" }), { viewOnly: true });
   });
 
   it("goes once per wait: a new question during the wait changes nothing", () => {
@@ -135,7 +135,7 @@ describe("while the user writes", () => {
     pass(TYPING_MS - 1);
     expect(goToAgent).not.toHaveBeenCalled();
     pass(1);
-    expect(goToAgent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "a" }));
+    expect(goToAgent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "a" }), { viewOnly: true });
   });
 
   it("starts the pause over at each key", () => {
@@ -260,6 +260,22 @@ describe("while the user writes", () => {
     expect(gone()).toEqual(["a"]);
     // The line is still there for dummyPlane's own notices to leave alone.
     expect(hasUnsentInput("c")).toBe(true);
+  });
+
+  it("holds for a message half written in a chat as long as for a terminal's line", () => {
+    const node = document.createElement("div");
+    node.setAttribute("data-terminal", "c");
+    node.innerHTML = '<textarea data-chat-field=""></textarea>';
+    document.body.append(node);
+    const message = node.querySelector("textarea")!;
+    message.value = "half a sentence";
+    message.focus();
+    type(message);
+    wait("a");
+    pass(LINE_MS - 1);
+    expect(goToAgent).not.toHaveBeenCalled();
+    pass(RETRY_MS);
+    expect(gone()).toEqual(["a"]);
   });
 
   it("starts the minute over at each change to the line", () => {

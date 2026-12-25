@@ -91,7 +91,7 @@ function leaving(fleetId: string, member: Member): () => Promise<void> {
   const family = member.linked ? [] : [member.nodeId, ...spawnedUnder(member.nodeId)].filter((id) => isRunning(id));
   for (const id of family) nodesStore.getState().update(id, { stoppedFinished: true });
   return async () => {
-    await pauseAgents([member.nodeId]).catch(() => 0);
+    await pauseAgents([member.nodeId], "agent").catch(() => 0);
     for (const id of family) stopTerminal(id);
   };
 }

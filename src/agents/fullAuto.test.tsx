@@ -61,7 +61,7 @@ beforeEach(() => {
   fake.mode.mockReset().mockResolvedValue(undefined);
   fake.listeners.clear();
   vi.mocked(toast.error).mockClear();
-  fullAutoStore.setState({ ...OFF, busy: false });
+  fullAutoStore.setState({ ...OFF, busy: false, known: true, unread: false });
 });
 
 afterEach(() => {
@@ -85,7 +85,7 @@ describe("the store", () => {
   });
 
   it("keeps what Rust said last when its state cannot be read: never off on its own word", async () => {
-    fullAutoStore.setState({ ...ON, busy: false });
+    fullAutoStore.setState({ ...ON, busy: false, known: true, unread: false });
     fake.state.mockRejectedValue(new Error("gone"));
     await installFullAuto();
     expect(fullAutoStore.getState().on).toBe(true);
@@ -93,7 +93,7 @@ describe("the store", () => {
   });
 
   it("stays on, with a toast, when Rust fails to turn it off, and shows what Rust holds then", async () => {
-    fullAutoStore.setState({ ...ON, busy: false });
+    fullAutoStore.setState({ ...ON, busy: false, known: true, unread: false });
     fake.off.mockRejectedValue(new Error("no answer"));
     fake.state.mockResolvedValue(ON);
     await turnOff();
@@ -110,7 +110,7 @@ describe("the store", () => {
   });
 
   it("shows on until Rust has answered that it is off", async () => {
-    fullAutoStore.setState({ ...ON, busy: false });
+    fullAutoStore.setState({ ...ON, busy: false, known: true, unread: false });
     let answer: (state: typeof OFF) => void = () => undefined;
     fake.off.mockReturnValue(new Promise((done) => (answer = done)));
     const off = turnOff();
@@ -165,14 +165,14 @@ describe("the setting", () => {
     expect(box().getAttribute("aria-checked")).toBe("false");
     await act(async () => answer(ON));
     expect(box().getAttribute("aria-checked")).toBe("true");
-    await act(async () => fullAutoStore.setState({ ...OFF, busy: false }));
+    await act(async () => fullAutoStore.setState({ ...OFF, busy: false, known: true, unread: false }));
     fake.on.mockRejectedValueOnce(new Error("no dialog"));
     await act(async () => box().click());
     expect(box().getAttribute("aria-checked")).toBe("false");
   });
 
   it("unchecked, turns it off", async () => {
-    fullAutoStore.setState({ ...ON, busy: false });
+    fullAutoStore.setState({ ...ON, busy: false, known: true, unread: false });
     await render(<FullAutoGroup />);
     await act(async () => box().click());
     expect(fake.off).toHaveBeenCalledTimes(1);
@@ -185,7 +185,7 @@ describe("the title bar's mark", () => {
   it("shows only while on, and its × turns it off", async () => {
     await render(<FullAutoMark />);
     expect(host.querySelector("[data-full-auto-mark]")).toBeNull();
-    await act(async () => fullAutoStore.setState({ ...ON }));
+    await act(async () => fullAutoStore.setState({ ...ON, busy: false, known: true, unread: false }));
     expect(host.querySelector("[data-full-auto-mark]")?.textContent).toContain("Full auto");
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Turn off Full auto"]')!.click());
     expect(fake.off).toHaveBeenCalledTimes(1);

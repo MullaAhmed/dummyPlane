@@ -183,7 +183,9 @@ export const engineMessages = defineMessages({
     /** The engine was lost while the chat was open, and is being reached again. */
     reconnecting: "Reconnecting",
     stopping: "Stopping",
-    /** The last turn was cut off: Stop, or the app closed. */
+    /** The person's own Stop ended the last turn. */
+    stopped: "Stopped",
+    /** The last turn was cut off, and not by the person. */
     interrupted: "Interrupted",
   },
   approval: {

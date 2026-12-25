@@ -17,8 +17,11 @@ import { catalog } from "./messages";
 import { inProject } from "./navigation";
 
 const always = () => true;
-/** Settings opens in a project (its tab) and on Home (its floating page). */
-const settingsAvailable = (ctx: CommandContext) => ctx.project || projectsStore.getState().view === "home";
+/**
+ * Settings opens in a project (its tab) and on Home (its floating page). On screen, its own commands stay: under its tab
+ * the canvas is not live, so the context says no project.
+ */
+const settingsAvailable = (ctx: CommandContext) => ctx.project || projectsStore.getState().view === "home" || settingsShows();
 const projects = sectionNamed((s) => s.projects);
 const windowSection = sectionNamed((s) => s.window);
 const help = sectionNamed((s) => s.help);

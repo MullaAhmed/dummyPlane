@@ -66,6 +66,21 @@ export function arrivalView(rect: Rect, viewport: { width: number; height: numbe
   return fullSizeView(rect, viewport, area);
 }
 
+/** The gap an arrival leaves between the waiting notice and the node it moves clear of it. */
+const NOTICE_GAP = 8;
+
+/**
+ * The arrival's view, clear of the waiting notice: in a small window the centred node would stand under it, its answers
+ * hidden. It then goes to the notice's right, where the window holds it whole; its edge may pass under the right rail.
+ */
+function clearArrivalView(rect: Rect, view: Viewport, area: Insets) {
+  const to = arrivalView(rect, view, area);
+  const notice = document.querySelector("[data-waiting-notice]")?.getBoundingClientRect();
+  if (!notice || !underWaitingNotice(rect, { ...view, scrollX: to.scrollX, scrollY: to.scrollY })) return to;
+  const left = notice.right + NOTICE_GAP;
+  return left + rect.width <= view.width ? { ...to, scrollX: left - rect.x } : to;
+}
+
 /** How long the activation an arrival in place made is told apart from another (Canvas reads it on its next change). */
 const IN_PLACE_MS = 1000;
 
@@ -121,9 +136,10 @@ function focusNodeInput(nodeId: string, kind: NodeKind | null): boolean {
  * canvas keys (Suppr, arrows) must not act on a node out of sight. A terminal
  * takes the keyboard and flashes; a fleet gets the cursor in its
  * field. False when the node is not on the canvas. `moveView: false` leaves the view to the
- * caller: a launch, which has already shown its terminal (or its group) as it does.
+ * caller: a launch, which has already shown its terminal (or its group) as it does. `viewOnly`: the view moves and the
+ * terminal flashes, but it is not activated and the keyboard stays where it is.
  */
-export function arrive(nodeId: string, { moveView = true, keepZoom = false }: { moveView?: boolean; keepZoom?: boolean } = {}): boolean {
+export function arrive(nodeId: string, { moveView = true, keepZoom = false, viewOnly = false }: { moveView?: boolean; keepZoom?: boolean; viewOnly?: boolean } = {}): boolean {
   const api = canvasStore.getState().api;
   let element = api?.getSceneElements().find((e) => e.id === nodeId);
   if (!api || !element) return false;
@@ -132,7 +148,7 @@ export function arrive(nodeId: string, { moveView = true, keepZoom = false }: { 
   if (folded) {
     void import("@/agents/groups").then(({ setGroupFolded }) => {
       setGroupFolded(folded.id, false);
-      setTimeout(() => arrive(nodeId, { moveView }), 0);
+      setTimeout(() => arrive(nodeId, { moveView, viewOnly }), 0);
     });
     return true;
   }
@@ -149,8 +165,14 @@ export function arrive(nodeId: string, { moveView = true, keepZoom = false }: { 
         ? centredIn(element, app, area)
         : {}
       : needsMove(element, view, area) || underWaitingNotice(element, view)
-        ? arrivalView(element, view, area)
+        ? clearArrivalView(element, view, area)
         : {};
+  // A jump of the app's own: what the person types goes on to where they were writing, and Send keeps its agent.
+  if (viewOnly) {
+    api.updateScene({ appState: { ...move, selectedElementIds: {}, selectedGroupIds: {} } });
+    if (nodeKindOf(element) === "terminal") signalArrival(nodeId);
+    return true;
+  }
   // Left where the launch showed it, at the person's zoom: the activation below must not zoom to 100 % (Canvas).
   inPlace = moveView && !keepZoom ? null : { nodeId, at: Date.now() };
   api.updateScene({

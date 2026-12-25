@@ -156,7 +156,7 @@ describe("Allow or Deny with the engine away", () => {
 describe("a stop", () => {
   it("holds what waits its turn: the next message does not start by itself right after", async () => {
     await open({ runs: [run(1, "running"), run(2, "queued")] });
-    await stopChat("n1");
+    await stopChat("n1", "person");
     expect(commands()).toEqual([{ tag: "orchestration.dispatchCommand", type: "run.interrupt", runId: "run-1", holdQueue: true }]);
   });
 });

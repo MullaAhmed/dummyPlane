@@ -13,6 +13,8 @@ export interface PendingArrival {
   quiet?: boolean;
   /** Pans to it at the zoom the person has, never to 100 %: the Show of a notice that a node arrived on its own. */
   keepZoom?: boolean;
+  /** The view alone moves: the keyboard stays where the person has it. */
+  viewOnly?: boolean;
 }
 
 let pending: PendingArrival | null = null;
@@ -42,5 +44,5 @@ export function completeArrival(workspaceId: string) {
   }
   const target = pending;
   pending = null;
-  if (!reach(target.kind, target.id, target.keepZoom) && !target.quiet) toastError(messages(commandsMessages).goTo.gone(target.label));
+  if (!reach(target.kind, target.id, target.keepZoom, target.viewOnly) && !target.quiet) toastError(messages(commandsMessages).goTo.gone(target.label));
 }

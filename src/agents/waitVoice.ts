@@ -13,8 +13,8 @@ export type WaitVoice = "card" | "notice" | "bell" | "chatBar" | "chip";
 
 /** What the window shows, apart from the agent. */
 export interface OnScreen {
-  /** `other`: a tab that is neither the canvas nor a page of rows (the code, an output). */
-  page: "canvas" | "chat" | "settings" | "memory" | "other";
+  /** `code`: its tree of files stands in the notice's corner. `other`: a tab that is neither the canvas nor a page of rows (an output). */
+  page: "canvas" | "chat" | "settings" | "memory" | "code" | "other";
   /** A window (the review, the branch's, the floating Settings page) lies over the notice's corner. */
   cornerCovered: boolean;
 }
@@ -22,7 +22,7 @@ export interface OnScreen {
 /** Who says the waits the canvas does not show: one answer for all of them. */
 export function awayVoice({ page, cornerCovered }: OnScreen): Exclude<WaitVoice, "card" | "chip"> {
   if (page === "chat") return "chatBar";
-  return page === "settings" || page === "memory" || cornerCovered ? "bell" : "notice";
+  return page === "settings" || page === "memory" || page === "code" || cornerCovered ? "bell" : "notice";
 }
 
 /** The one place that says the wait of an agent. `here`: it is of the project on screen; `inSight`: its question is, whole. */

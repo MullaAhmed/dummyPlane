@@ -1,8 +1,8 @@
 import { createStore, useStore } from "zustand";
+import { knownNode } from "@/agents/canvasAgents";
 import { getSetting, setSetting } from "@/ipc/db";
 import { debounce } from "@/lib/debounce";
 import { onFlushAll } from "@/lib/flush";
-import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { workspaceProjectsStore } from "@/store/workspaceProjects";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
@@ -185,7 +185,7 @@ function remember(workspaces: readonly Workspace[]) {
  */
 export function planeOf(context: PlaneContext | null): Plane {
   const workspaces = workspacesStore.getState();
-  const record = context?.nodeId ? nodesStore.getState().nodes[context.nodeId] : undefined;
+  const record = context?.nodeId ? knownNode(context.nodeId) : undefined;
   const onScreen = projectsStore.getState().view === "project" ? workspaces.activeId : null;
   const workspaceId = record?.workspaceId ?? context?.workspaceId ?? onScreen;
   const live = workspaceId ? workspaces.workspaces.find((w) => w.id === workspaceId) : undefined;

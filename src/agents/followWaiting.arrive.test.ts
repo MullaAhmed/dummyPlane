@@ -55,12 +55,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("brings the view to the terminal that asks, and gives it the keyboard", () => {
+it("brings the view to the terminal that asks, and leaves the keyboard where it is", () => {
   agentActivityStore.getState().apply({ nodeId: "batman", activity: "waiting", since: 1 });
   const { appState } = updateScene.mock.calls[0][0];
   expect(appState.zoom.value).toBe(1);
   expect(appState.scrollX).toBe(1400 / 2 - (100 + 720 / 2));
-  expect(appState.activeEmbeddable).toEqual({ element: batman, state: "active" });
+  expect(appState).not.toHaveProperty("activeEmbeddable");
   frames.forEach((frame) => frame(0));
-  expect(terminalWithKeyboard()).toBe("batman");
+  expect(focusTerminal).not.toHaveBeenCalled();
+  expect(terminalWithKeyboard()).toBeNull();
 });

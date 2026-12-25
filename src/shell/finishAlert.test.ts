@@ -628,10 +628,10 @@ it("is on the Settings page", () => {
   expect(readSource("settings/sections/AlertsSection.tsx")).toContain("setFinishAlerts(on === true)");
 });
 
-it("a turn that was cut off alerts nothing: the person may have pressed Stop", async () => {
-  // The way a chat's state reaches the store: only a chat is ever cut off.
+it("a turn the person stopped alerts nothing", async () => {
+  // The way a chat's state reaches the store. Cut off by anything else: `./cutOffAlert.test.ts`.
   reflectChat("batman", { status: null, activity: { activity: "working" } }, 1_000);
-  reflectChat("batman", { status: null, activity: { activity: "idle", interrupted: true } }, 1_000 + LONG);
+  reflectChat("batman", { status: null, activity: { activity: "idle", interrupted: true, stop: "person" } }, 1_000 + LONG);
   expect(agentActivityStore.getState().activities.batman).toMatchObject({ activity: "idle", interrupted: true });
   await vi.advanceTimersByTimeAsync(SETTLE_MS);
   expect(notified()).toEqual([]);

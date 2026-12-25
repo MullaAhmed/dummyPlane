@@ -315,7 +315,7 @@ export const CURRENT: readonly Command[] = [
     tone: "danger",
     available: (ctx) => payloadOf(ctx)?.engine !== undefined && chatWorks(ctx) !== null,
     unavailable: () => catalog().reasons.notRunning,
-    run: (ctx) => stopChat(terminalId(ctx)),
+    run: (ctx) => stopChat(terminalId(ctx), "person"),
   }),
   // The router's pick, or the person's, cleared: the next start uses the default model.
   command("terminal.modelDefault", {
@@ -342,7 +342,7 @@ export const CURRENT: readonly Command[] = [
     // A stopped terminal has nothing to pause (a paused one shows Resume in its place).
     unavailable: () => catalog().reasons.notRunning,
     run: async (ctx) => {
-      await pauseAgents([terminalId(ctx)]);
+      await pauseAgents([terminalId(ctx)], "person");
     },
   }),
   command("terminal.resume", {

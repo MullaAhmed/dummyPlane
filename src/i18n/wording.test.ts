@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { accountsMessages } from "@/accounts/messages";
+import { engineMessages } from "@/engine/messages";
 import { agentsMessages, inLine, stateWords } from "@/agents/messages";
 import { geminiExtensionMessages } from "@/agents/geminiExtensionMessages";
 import { summaryParts } from "@/agents/groupSummary";
@@ -136,7 +137,7 @@ describe("one state vocabulary (Working, Waiting, Ready, Blocked, Failed, Exited
 
   it("reads it in the alerts: a report says its own word, a turn that ended without one says Ready", () => {
     const { finishAlert, notification } = messages(shellMessages);
-    expect(finishAlert.states).toEqual({ done: stateWords.done, blocked: stateWords.blocked, failed: stateWords.failed, finished: stateWords.ready });
+    expect(finishAlert.states).toEqual({ done: stateWords.done, blocked: stateWords.blocked, failed: stateWords.failed, finished: stateWords.ready, interrupted: messages(engineMessages).states.interrupted });
     expect(notification.waiting).toBe(stateWords.waiting);
     expect(notification.title("Batman", finishAlert.states.finished)).toBe("Batman · Ready");
   });

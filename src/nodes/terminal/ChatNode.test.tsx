@@ -26,7 +26,7 @@ const session = vi.hoisted(() => ({
   },
   sendAgain: vi.fn((_nodeId: string, _messageId: string) => Promise.resolve(true)),
   discardUnsent: vi.fn(),
-  stopChat: vi.fn((_nodeId: string) => Promise.resolve()),
+  stopChat: vi.fn((_nodeId: string, _by: string) => Promise.resolve()),
   answerChat: vi.fn((_nodeId: string, _requestId: string, _decision: string) => Promise.resolve(true)),
   closeChat: vi.fn(),
   // Asked only when an answer did not reach the engine: here it did, and was refused.
@@ -559,7 +559,7 @@ describe("stopping a run", () => {
     expect(stop.disabled).toBe(false);
     await act(async () => stop.click());
     expect(session.stopChat).toHaveBeenCalledTimes(1);
-    expect(session.stopChat).toHaveBeenCalledWith(view.nodeId);
+    expect(session.stopChat).toHaveBeenCalledWith(view.nodeId, "person");
   });
 
   it("offers no Stop when nothing runs", async () => {

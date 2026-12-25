@@ -1,11 +1,11 @@
 import { createStore } from "zustand";
 import { cachedElements } from "@/canvas/sceneCache";
 import { agentNodes } from "@/ipc/db";
-import { readStoredNode, type NodeRecord } from "@/store/nodes";
+import { nodesStore, readStoredNode, type NodeRecord } from "@/store/nodes";
 
 /*
- * The agents of canvases not read this run, from their rows alone: what the title bar's "need you" figure counts and the
- * roster follows. A canvas read whole (`loadScene`) holds every stroke and picture for the rest of the run. Kept apart
+ * The agents of canvases not read this run, from their rows alone: what the title bar's "need you" figure counts, the
+ * roster follows and the notices name (`knownNodes`). A canvas read whole (`loadScene`) holds every stroke and picture for the rest of the run. Kept apart
  * from `nodesStore`: a node there is one whose scene can be read and written (`sceneAccess`).
  */
 type Agents = Readonly<Record<string, NodeRecord>>;
@@ -36,3 +36,9 @@ export function withUnreadAgents(nodes: Agents, byProject: Readonly<Record<strin
   const unread = Object.values(byProject).flatMap((agents) => Object.entries(agents).filter(([, record]) => cachedElements(record.workspaceId) === undefined));
   return unread.length > 0 ? { ...Object.fromEntries(unread), ...nodes } : nodes;
 }
+
+/** Every node known now: those in memory, and the agents of the canvases not read. For telling the person of an agent, never for acting on its canvas. */
+export const knownNodes = (): Agents => withUnreadAgents(nodesStore.getState().nodes, canvasAgentsStore.getState().byProject);
+
+/** The node `nodeId` as it is known now (`knownNodes`). */
+export const knownNode = (nodeId: string): NodeRecord | undefined => nodesStore.getState().nodes[nodeId] ?? knownNodes()[nodeId];

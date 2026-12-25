@@ -383,6 +383,8 @@ describe("Settings", () => {
     workspacesStore.setState({ workspaces: [w1, w2, settingsTab] as never, activeId: "w2" });
     workspacesStore.setState({ activeId: "s1" });
     expect(labelOf(settings, busy)).toBe("Close settings");
+    // Under the Settings tab the canvas is not live: the context says no project, and the command stays.
+    expect(settings.available({ project: false, workspaceId: null, terminalCount: 0, terminalId: null })).toBe(true);
     await settings.run(busy);
     expect(workspacesStore.getState().activeId).toBe("w2");
     expect(created).toEqual([]);

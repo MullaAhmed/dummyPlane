@@ -9,6 +9,7 @@ import { readAttached, type NamedFile } from "./together/attached";
 import { ownWords } from "./connection";
 import { withoutMark } from "./requests";
 import type { SentFile } from "./sentMessages";
+import { stopBy, type StopBy } from "./stops";
 
 /**
  * A message of the conversation. `pending`: sent from here, not echoed by the engine yet. Every entry has `run`, the
@@ -673,19 +674,33 @@ export function queuedMessages(state: ChatState): QueuedMessage[] {
   });
 }
 
-/** `queued`: nothing works, and a message waits its turn. */
-export type ChatPhase = "idle" | "queued" | "running" | "stopping" | "interrupted" | "failed";
+/** `queued`: nothing works, and a message waits its turn. `stopped`: the person's own Stop ended the last run; `interrupted`: anything else cut it off. */
+export type ChatPhase = "idle" | "queued" | "running" | "stopping" | "stopped" | "interrupted" | "failed";
+
+/** The run the chat rests on. */
+const lastRun = (state: ChatState) =>
+  Object.values(state.runs)
+    .filter(stands)
+    .sort(newestFirst)[0];
+
+/** Who asked for the stop of the chat's last run, the first to ask; undefined when nobody did. */
+export function lastStop(state: ChatState): StopBy | undefined {
+  const run = lastRun(state);
+  if (!run) return undefined;
+  const asked = Object.values(state.records.items)
+    .filter((item) => item.type === "run_interrupt_request" && item.runId === run.id && item.status !== "cancelled")
+    .sort((a, b) => (num(a.ordinal) ?? 0) - (num(b.ordinal) ?? 0))[0];
+  return asked && stopBy(asked.message);
+}
 
 /** Where the chat stands: the work under way (or being stopped), what waits to start, else how the last run ended. */
 export function chatPhase(state: ChatState): ChatPhase {
   const active = activeRun(state);
   if (active) return state.stopping.includes(active.id) ? "stopping" : "running";
   if (queuedRuns(state).some((run) => !run.held)) return "queued";
-  const last = Object.values(state.runs)
-    .filter(stands)
-    .sort(newestFirst)[0];
+  const last = lastRun(state);
   if (last?.status === "failed") return "failed";
-  if (last?.status === "interrupted" || last?.status === "cancelled") return "interrupted";
+  if (last?.status === "interrupted" || last?.status === "cancelled") return lastStop(state) === "person" ? "stopped" : "interrupted";
   return "idle";
 }
 

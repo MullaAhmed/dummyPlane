@@ -63,7 +63,7 @@ afterEach(() => {
 
 describe("a chat's state from its row in the engine's list", () => {
   const up = { phase: "connected", generation: 1 } as const;
-  const rowOf = (more: Partial<ChatRow>): ChatRow => ({ id: "t1", projectId: "p", title: "", status: "idle", activeRunId: null, pendingRequest: null, lastError: null, updatedAt: "", ...more });
+  const rowOf = (more: Partial<ChatRow>): ChatRow => ({ id: "t1", projectId: "p", title: "", status: "idle", activeRunId: null, pendingRequest: null, stopAsked: false, lastError: null, updatedAt: "", ...more });
 
   it("works while its run does, waits while it asks, is ready at rest, and failed when its last run failed", () => {
     for (const status of ["preparing", "queued", "starting", "running"]) {
