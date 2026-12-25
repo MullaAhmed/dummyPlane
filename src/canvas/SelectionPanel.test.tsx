@@ -2151,3 +2151,12 @@ it("closes the Edit panel with Escape and gives its Edit the keyboard; one press
   expect(editButton("t1")!.getAttribute("aria-expanded")).toBe("false");
   expect(document.activeElement).toBe(editButton("t1"));
 });
+
+const wire = (id: string) => ({ ...box(id, "arrow"), customData: { dummyplane: { kind: "wire" } } }) as unknown as ExcalidrawElement;
+
+it("stays away when only wires are selected, and comes with a drawing among them", async () => {
+  await mount({}, [wire("w1")]);
+  expect(host.innerHTML).toBe("");
+  await act(async () => canvasStore.setState({ drawnSelection: [wire("w1"), box("a")] }));
+  expect(button("Stroke: Ink")).not.toBeNull();
+});

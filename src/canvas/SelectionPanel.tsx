@@ -10,6 +10,7 @@ import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { NODE_HEADER_HEIGHT } from "@/nodes/terminal/NodeHeader";
 import { screenRectOf } from "@/agents/placement";
+import { isWire } from "@/agents/wires";
 import { useLaneOccupied } from "@/shell/lane";
 import { workArea } from "@/shell/layout";
 import { useNodes } from "@/store/nodes";
@@ -34,6 +35,7 @@ import { besideRect, type PanelPlace } from "./panelPlace";
 import { selectedEditId, TerminalEdit } from "./TerminalEdit";
 
 const TRANSPARENT = "transparent";
+const NOTHING_DRAWN: ExcalidrawElement[] = [];
 /** Excalidraw's roughness 0, 1 and 2: its architect, artist and cartoonist. */
 const SLOPPINESS = ["clean", "sketchy", "rough"] as const;
 const ROUGHNESS_LEVELS: readonly Roughness[] = [0, 1, 2];
@@ -52,7 +54,9 @@ const ARROW_TYPES: readonly ArrowType[] = ["sharp", "round", "elbow"];
  * until then: its Edit is in its header. It does not show in reading mode.
  */
 export function SelectionPanel() {
-  const drawn = useCanvas((s) => s.drawnSelection);
+  const selection = useCanvas((s) => s.drawnSelection);
+  // A wire is an arrow, but no drawing: agents, their nodes and wires selected bring no colours.
+  const drawn = selection.some((element) => !isWire(element)) ? selection : NOTHING_DRAWN;
   const readOnly = useCanvas((s) => s.view.mode === "reading");
   const selectedIds = useCanvas((s) => s.view.selectedIds);
   // The terminal or Fleet selected alone: the one with an edit panel (the names below say terminal, as the code does).
