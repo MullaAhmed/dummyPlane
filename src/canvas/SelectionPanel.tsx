@@ -1,15 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { CaptureUpdateAction, mutateElement } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { Copy, Trash2 } from "lucide-react";
+import { Presence, useComposedRefs } from "radix-ui/internal";
 import { useTheme } from "@/app/theme";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMessages } from "@/i18n";
+import { originFrom, recentPress } from "@/lib/nearPress";
+import { PANEL_MOTION, unpointed } from "@/lib/panelMotion";
 import { cn } from "@/lib/utils";
 import { NODE_HEADER_HEIGHT } from "@/nodes/terminal/NodeHeader";
 import { screenRectOf } from "@/agents/placement";
+import { isWire } from "@/agents/wires";
 import { useLaneOccupied } from "@/shell/lane";
 import { workArea } from "@/shell/layout";
 import { useNodes } from "@/store/nodes";
@@ -34,6 +38,7 @@ import { besideRect, type PanelPlace } from "./panelPlace";
 import { selectedEditId, TerminalEdit } from "./TerminalEdit";
 
 const TRANSPARENT = "transparent";
+const NOTHING_DRAWN: ExcalidrawElement[] = [];
 /** Excalidraw's roughness 0, 1 and 2: its architect, artist and cartoonist. */
 const SLOPPINESS = ["clean", "sketchy", "rough"] as const;
 const ROUGHNESS_LEVELS: readonly Roughness[] = [0, 1, 2];
@@ -52,7 +57,9 @@ const ARROW_TYPES: readonly ArrowType[] = ["sharp", "round", "elbow"];
  * until then: its Edit is in its header. It does not show in reading mode.
  */
 export function SelectionPanel() {
-  const drawn = useCanvas((s) => s.drawnSelection);
+  const selection = useCanvas((s) => s.drawnSelection);
+  // A wire is an arrow, but no drawing: agents, their nodes and wires selected bring no colours.
+  const drawn = selection.some((element) => !isWire(element)) ? selection : NOTHING_DRAWN;
   const readOnly = useCanvas((s) => s.view.mode === "reading");
   const selectedIds = useCanvas((s) => s.view.selectedIds);
   // The terminal or Fleet selected alone: the one with an edit panel (the names below say terminal, as the code does).
@@ -69,35 +76,70 @@ export function SelectionPanel() {
   // The header's Edit and the panel hand the keyboard to each other (P2 #1).
   const panelRef = useRef<HTMLDivElement>(null);
   const foldingFrom = useKeyboardHandOff(open, terminalId, panelRef);
+  useEscapeFolds(open ? terminalId : null, panelRef);
+  // What the panel last showed: folded, it is drawn as it was while its exit runs.
+  const shown = useRef<{ nodeId: string; place: PanelPlace | undefined }>(null);
+  if (open && terminalId) shown.current = { nodeId: terminalId, place: beside };
   // A node selected alone shows nothing here until its Edit opens the panel.
-  if ((drawn.length === 0 && !terminalId) || readOnly || (terminalId && !open)) return null;
-
   return (
-    <div
-      ref={panelRef}
-      className={cn(
-        "dp-glass-strong absolute",
-        // A terminal's panel (PANEL_WIDTH) keeps its title and tabs in place and scrolls the page under them;
-        // a drawing's is one native scroller. Either way bounded by a max-height only, which a ScrollArea's viewport cannot follow.
-        // Both stand on the canvas's layer (canvas furniture, shell/layout.ts): the terminal's beside its node, a drawing's at the left edge.
-        // The terminal's is a panel (16 px corners and padding, as the Agents panel); a drawing's stays the small card it is.
-        terminalId ? "z-10 flex w-84 flex-col overflow-hidden rounded-xl p-4" : "z-10 w-56 overflow-y-auto rounded-lg p-3",
-        // Opened from its header's Edit, beside its node: it eases in (opacity and a 4 px slide); folding is instant.
-        terminalId && "animate-in fade-in-0 slide-in-from-left-1 duration-(--dp-dur) ease-(--dp-ease-out) motion-reduce:animate-none",
-        !beside && "left-[70px] top-1/2 max-h-[calc(100%-120px)] -translate-y-1/2",
-      )}
-      style={beside}
-    >
-      {terminalId && (
-        <TerminalEdit
-          nodeId={terminalId}
+    <>
+      <Presence.Root present={open && !readOnly}>
+        <EditPanel
+          ref={panelRef}
+          open={open}
+          shown={shown.current}
           onFold={() => {
             foldingFrom();
             foldEditPanel();
           }}
         />
+      </Presence.Root>
+      {drawn.length > 0 && !readOnly && !terminalId && (
+        // A drawing's panel is one native scroller, the small card it is, at the canvas's left edge.
+        <div data-selection-panel="" className={cn("z-10 w-56 overflow-y-auto rounded-lg p-3", "dp-glass-strong absolute top-1/2 left-[70px] max-h-[calc(100%-120px)] -translate-y-1/2")}>
+          <DrawnControls drawn={drawn} />
+        </div>
       )}
-      {drawn.length > 0 && <DrawnControls drawn={drawn} />}
+    </>
+  );
+}
+
+/**
+ * A terminal's or a Fleet's panel (PANEL_WIDTH): it keeps its title and tabs in place and scrolls the page under them,
+ * bounded by a max-height only, which a ScrollArea's viewport cannot follow. It stands on the canvas's layer (canvas
+ * furniture, shell/layout.ts), beside its node, with 16 px corners and padding, as the Agents panel.
+ */
+function EditPanel({ ref, open, shown, onFold }: { ref: Ref<HTMLDivElement>; open: boolean; shown: { nodeId: string; place: PanelPlace | undefined } | null; onFold: () => void }) {
+  const [openedAtOnce] = useState(unpointed);
+  const panel = useRef<HTMLDivElement>(null);
+  const refs = useComposedRefs(panel, ref);
+  // Opened from the keyboard (Enter or Space on that Edit), the panel gives it to its X, the control that closes it, as a
+  // disclosure's button keeps it; a press leaves the keyboard where it was. Taken here: `Presence` draws the panel a
+  // commit after it is asked for.
+  const shownId = shown?.nodeId;
+  useLayoutEffect(() => {
+    if (open && takeKeyboardOpen()) panel.current?.querySelector<HTMLElement>("[data-fold]")?.focus({ preventScroll: true });
+  }, [open, shownId]);
+  // From the Edit that opened it, as a popover grows from its button.
+  useLayoutEffect(() => {
+    const press = recentPress();
+    const box = panel.current;
+    if (box && press) box.style.transformOrigin = originFrom(press.box, { left: box.offsetLeft, top: box.offsetTop });
+  }, []);
+  if (!shown) return null;
+  const { nodeId, place } = shown;
+
+  return (
+    <div
+      ref={refs}
+      data-selection-panel=""
+      data-state={open ? "open" : "closed"}
+      data-instant={(open ? openedAtOnce : unpointed()) ? "" : undefined}
+      inert={!open}
+      className={cn("z-10 flex w-84 flex-col overflow-hidden rounded-xl p-4 dp-glass-strong absolute", PANEL_MOTION, !place && "top-1/2 left-[70px] max-h-[calc(100%-120px)] -translate-y-1/2")}
+      style={place}
+    >
+      <TerminalEdit nodeId={nodeId} onFold={onFold} />
     </div>
   );
 }
@@ -124,23 +166,43 @@ function useTerminalPlace(terminalId: string | null): PanelPlace | undefined {
 const editButtonOf = (nodeId: string) => document.querySelector<HTMLElement>(`[data-edit-node="${nodeId}"]`);
 
 /**
- * Where the keyboard goes when the header's Edit opens the panel or the panel folds back. Opened from the keyboard
- * (Enter or Space on that Edit), the panel gives it to its X, the control that closes it, as a
- * disclosure's button keeps it; a press leaves the keyboard where it was. Closed from its X with the keyboard
+ * Where the keyboard goes when the panel folds back (EditPanel takes it as it opens). Closed from its X with the keyboard
  * in it, the panel hands it back to the header's Edit; a panel folded by a new selection leaves it alone. Without
  * this, it fell to the page's body. Returns what the panel calls as it folds itself.
  */
 function useKeyboardHandOff(open: boolean, nodeId: string | null, panelRef: RefObject<HTMLDivElement | null>) {
   const back = useRef(false);
   useLayoutEffect(() => {
-    if (open && takeKeyboardOpen()) panelRef.current?.querySelector<HTMLElement>("[data-fold]")?.focus({ preventScroll: true });
     if (!open && back.current && nodeId) editButtonOf(nodeId)?.focus({ preventScroll: true });
     back.current = false;
-  }, [open, nodeId, panelRef]);
+  }, [open, nodeId]);
   return () => {
     const active = document.activeElement;
     back.current = active !== null && (panelRef.current?.contains(active) ?? false);
   };
+}
+
+/**
+ * Escape closes the open Edit panel and gives its Edit the keyboard: pressed in the panel, on that Edit, on the canvas (where
+ * a mouse press on the Edit leaves the keyboard), or with nothing holding the keyboard. A field's is the field's, a menu or a dialog closes itself first, and an agent's never comes here.
+ */
+function useEscapeFolds(nodeId: string | null, panelRef: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    if (!nodeId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target as HTMLElement;
+      const ours = target === document.body || target === editButtonOf(nodeId) || target.classList.contains("excalidraw-container") || (panelRef.current?.contains(target) ?? false);
+      if (!ours || target.closest("input, textarea, [contenteditable]")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      foldEditPanel();
+      editButtonOf(nodeId)?.focus({ preventScroll: true });
+    };
+    // Heard on the way down: inside the canvas, a press on the way up stops before the document.
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [nodeId, panelRef]);
 }
 
 function DrawnControls({ drawn }: { drawn: ExcalidrawElement[] }) {

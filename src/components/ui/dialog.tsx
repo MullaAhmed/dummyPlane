@@ -7,7 +7,7 @@ import { XIcon } from "lucide-react"
 import { useMessages } from "@/i18n"
 import { componentsMessages } from "@/components/messages"
 import { closeAutoFocusTo, RememberOpener } from "@/lib/focusReturn"
-import { placeDialog, recentPress } from "@/lib/nearPress"
+import { originFrom, placeDialog, recentPress } from "@/lib/nearPress"
 
 function Dialog({
   ...props
@@ -66,6 +66,7 @@ function StandByButton() {
       box.style.translate = at ? "none" : ""
       box.style.left = at ? `${at.left}px` : ""
       box.style.top = at ? `${at.top}px` : ""
+      box.style.transformOrigin = at ? originFrom(press.box, at) : ""
     }
     place()
     // Content that grows once read (a list, an error) stays in the window.

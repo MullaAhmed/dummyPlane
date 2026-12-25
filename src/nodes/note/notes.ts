@@ -11,12 +11,14 @@ import { spawnTreeOf } from "@/agents/spawnLayout";
 import { withFamilyLaidOut } from "@/agents/families";
 import { reflowSpawnTree, spawnedBy } from "@/agents/spawnTree";
 import { revealNode } from "@/canvas/arrive";
+import { releaseToCanvas } from "@/canvas/canvasFocus";
 import { canvasStore } from "@/canvas/canvasStore";
 import { withFoldedDrawingsShown, type Rect } from "@/canvas/groups";
 import { createNodeElement, nodeKindOf } from "@/canvas/nodeElement";
 import { canvasMessages } from "@/canvas/messages";
 import { allowRemoval } from "@/canvas/removalGuard";
 import { messages } from "@/i18n";
+import { kanbanNodeMessages } from "@/nodes/kanban/messages";
 import { toastError } from "@/lib/errorToast";
 import { nodesStore } from "@/store/nodes";
 import {
@@ -152,6 +154,8 @@ export function deleteNote(noteId: string) {
   const api = canvasStore.getState().api;
   const elements = api?.getSceneElementsIncludingDeleted() ?? [];
   if (!api || !elements.some((e) => e.id === noteId && !e.isDeleted)) return;
+  // The ✕ goes with its note: the keyboard goes to the canvas, so that Ctrl+Z is heard there.
+  releaseToCanvas();
   allowRemoval([noteId]);
   api.updateScene({
     elements: elements.map((e) => (e.id === noteId ? { ...e, isDeleted: true, version: e.version + 1, versionNonce: random(), updated: Date.now() } : e)),
@@ -171,7 +175,7 @@ export function noteBackBeside(noteId: string) {
   api.updateScene({ elements: next, ...keptActive(api.getAppState(), next), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
 }
 
-/** Deleted notes back where they were, in one undo step: the toast's Undo. Their rows are saved again as they come back. */
+/** Deleted notes (or boards) back where they were, in one undo step: the toast's Undo. Their rows are saved again as they come back. */
 export function restoreNotes(workspaceId: string, ids: readonly string[]) {
   const scene = sceneAccess(workspaceId);
   if (!scene) return;
@@ -208,6 +212,12 @@ export function onNodesGone(workspaceId: string, ids: readonly string[]) {
       const t = messages(noteMessages);
       toast.success(t.deleted(alone.length), { action: { label: t.undo, onClick: () => restoreNotes(workspaceId, alone) } });
     }
+  }
+  // A board goes with one press of Delete and no question: said, with its Undo.
+  const boards = ids.filter((id) => !quiet.has(id) && nodes[id]?.kind === "kanban");
+  if (boards.length > 0) {
+    const t = messages(kanbanNodeMessages);
+    toast.success(t.boardRemoved(boards.length), { action: { label: t.undo, onClick: () => restoreNotes(workspaceId, boards) } });
   }
   const hosts = ids.filter((id) => canHaveNotes(id));
   if (hosts.length === 0) return;

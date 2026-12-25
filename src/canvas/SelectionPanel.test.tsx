@@ -881,7 +881,7 @@ it("shows nothing beside a terminal selected alone, and opens the panel beside i
   const panel = host.firstElementChild as HTMLElement;
   expect([panel.style.left, panel.style.top]).toEqual(["512px", "130px"]);
   expect(panel.className).toContain("animate-in");
-  expect(panel.className).toContain("slide-in-from-left-1");
+  expect(panel.className).toContain("zoom-in-95");
   // Pressed again, it folds.
   await act(async () => pointerClick(edit));
   expect(edit.getAttribute("aria-expanded")).toBe("false");
@@ -2138,4 +2138,34 @@ describe("the Edit panel of a Shell terminal an agent was started in", () => {
     expect(routerSwitch()).toBeNull();
     expect((nodesStore.getState().nodes.t1 as { payload: TerminalPayload }).payload.fromShell).toBeUndefined();
   });
+});
+
+const pressEscape = (target: Element) => act(async () => void target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+
+it("closes the Edit panel with Escape and gives its Edit the keyboard; one pressed in a field stays the field's", async () => {
+  await mountTerminal(terminal());
+  const inField = host.querySelector("input")!;
+  await pressEscape(inField);
+  expect(editButton("t1")!.getAttribute("aria-expanded")).toBe("true");
+  await pressEscape(editButton("t1")!);
+  expect(editButton("t1")!.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(editButton("t1"));
+});
+
+it("closes it with Escape pressed on the canvas too, where a mouse press on its Edit leaves the keyboard", async () => {
+  await mountTerminal(terminal());
+  const canvas = document.body.appendChild(document.createElement("div"));
+  canvas.className = "excalidraw-container";
+  await pressEscape(canvas);
+  expect(editButton("t1")!.getAttribute("aria-expanded")).toBe("false");
+  canvas.remove();
+});
+
+const wire = (id: string) => ({ ...box(id, "arrow"), customData: { dummyplane: { kind: "wire" } } }) as unknown as ExcalidrawElement;
+
+it("stays away when only wires are selected, and comes with a drawing among them", async () => {
+  await mount({}, [wire("w1")]);
+  expect(host.innerHTML).toBe("");
+  await act(async () => canvasStore.setState({ drawnSelection: [wire("w1"), box("a")] }));
+  expect(button("Stroke: Ink")).not.toBeNull();
 });

@@ -31,7 +31,7 @@ export function PresetNotOn({ agent }: { agent: AgentId }) {
         onClick={() => setOpen((was) => !was)}
         className="flex w-full items-center gap-1 rounded-sm py-1 text-left text-xs text-dp-text-2 hover:text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent focus-visible:outline-none"
       >
-        <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")} />
+        <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", open && "rotate-90")} />
         {t.title(cli)}
       </button>
       {open && (

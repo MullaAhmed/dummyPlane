@@ -5,8 +5,11 @@ import { signalWire } from "@/canvas/wireActivity";
 import { messages } from "@/i18n";
 import type { Activity } from "@/ipc/activity";
 import { ptyInterrupt, ptySendText, type AgentId } from "@/ipc/pty";
-import { sendChatLine } from "@/engine/chatSession";
+import { resumeQueue } from "@/engine/chatCommands";
+import { sendChatLine, stopChat } from "@/engine/chatSession";
+import { chatOf } from "@/engine/chatStore";
 import { isEngineNode } from "@/engine/nodes";
+import { activeRun } from "@/engine/reducer";
 import { afterBoot } from "@/nodes/terminal/boot";
 import { ATTACHES_PASTED_IMAGES } from "@/nodes/terminal/imagePaste";
 import { agentActivityStore } from "@/store/agentActivity";
@@ -15,6 +18,7 @@ import { statusOf, terminalStatusStore } from "@/store/terminalStatus";
 import { AGENTS } from "./catalog";
 import { heardFromCommandBar } from "./manager";
 import { agentsMessages } from "./messages";
+import { pauseMessages } from "./pauseMessages";
 import { isSlashCommand, spelledFor, takesCommands } from "./slashCommands";
 
 /** "Tout reprendre" only restarts agents dummyPlane paused less than this ago. */
@@ -60,18 +64,20 @@ export interface AgentFacts {
   agent: AgentId;
   running: boolean;
   activity: Activity | undefined;
-  /** A chat run by the engine (`@/engine`): it has no PTY to interrupt or type "continue" into, so it is never paused or resumed. */
+  /** A chat run by the engine (`@/engine`): it has no PTY, so the engine stops its run and takes its "continue". */
   chat?: boolean;
+  /** dummyPlane paused it (`pausedStore`): the only chat a Resume goes on with, one stopped by hand stays stopped. */
+  paused?: boolean;
 }
 
-/** A running agent at work, other than a plain shell or a chat. */
+/** A running agent at work, other than a plain shell. */
 export function canPause(facts: AgentFacts): boolean {
-  return facts.running && !facts.chat && facts.agent !== "shell" && facts.activity === "working";
+  return facts.running && facts.agent !== "shell" && facts.activity === "working";
 }
 
-/** A running agent that is idle, other than a plain shell. */
+/** A running agent that is idle, other than a plain shell; a chat only when dummyPlane paused it. */
 export function canResume(facts: AgentFacts): boolean {
-  return facts.running && !facts.chat && facts.agent !== "shell" && (facts.activity ?? "idle") === "idle";
+  return facts.running && facts.agent !== "shell" && (facts.activity ?? "idle") === "idle" && (!facts.chat || facts.paused === true);
 }
 
 /** The session a command is typed into: a terminal's own, or a Fleet's (`@Fleet` in the command bar). */
@@ -82,7 +88,7 @@ function factsOf(id: string): AgentFacts | null {
     agent: payload.agent,
     running: statusOf(id).state === "running",
     activity: agentActivityStore.getState().activities[id]?.activity,
-    ...(payload.engine ? { chat: true } : {}),
+    ...(payload.engine ? { chat: true, paused: pausedStore.getState().pausedAt[id] !== undefined } : {}),
   };
 }
 
@@ -204,38 +210,68 @@ export function resumableAmong(ids: readonly string[], now = Date.now()): string
   });
 }
 
-/** Interrupts the agents of `ids` that are at work, and remembers them for "Tout reprendre". */
-export async function pauseAgents(ids: readonly string[], now = Date.now()): Promise<number> {
+/**
+ * Stops the run of chat `id` as its field's Stop does, which holds what waits its turn. False when the engine was not
+ * reached, refused, or had no run to stop.
+ */
+async function stopRun(id: string): Promise<boolean> {
+  const run = activeRun(chatOf(id));
+  if (!run) return false;
+  await stopChat(id);
+  // It reads stopping once asked, and no more if the call failed; or it settled already.
+  return chatOf(id).stopping.includes(run.id) || activeRun(chatOf(id))?.id !== run.id;
+}
+
+/** Interrupts the agents of `ids` that are at work, and remembers them for "Resume all": who was, and who could not be. */
+async function interrupt(ids: readonly string[], now: number): Promise<{ done: string[]; failed: string[] }> {
   const targets = pausableAmong(ids);
-  const paused = await Promise.all(targets.map((id) => ptyInterrupt(id).then((sent) => (sent ? id : null), () => null)));
-  const done = paused.filter((id): id is string => id !== null);
+  const stopped = await Promise.all(targets.map((id) => (isEngineNode(id) ? stopRun(id) : ptyInterrupt(id)).catch(() => false)));
+  const done = targets.filter((_, at) => stopped[at]);
   pausedStore.getState().mark(done, now);
-  return done.length;
+  return { done, failed: targets.filter((_, at) => !stopped[at]) };
+}
+
+/** `interrupt`, for a caller that only counts them. */
+export async function pauseAgents(ids: readonly string[], now = Date.now()): Promise<number> {
+  return (await interrupt(ids, now)).done.length;
+}
+
+/**
+ * "continue" to one paused agent. A chat gets it as a message of the person's, then its held queue goes on. Its mark is
+ * taken before the send, so that a second press sends nothing, and given back if the send fails.
+ */
+async function goOn(id: string): Promise<boolean> {
+  const at = pausedStore.getState().pausedAt[id];
+  pausedStore.getState().clear([id]);
+  try {
+    if (!isEngineNode(id)) await ptySendText(id, RESUME_TEXT);
+    else {
+      await sendChatLine(id, RESUME_TEXT.trim());
+      await resumeQueue(id);
+    }
+    return true;
+  } catch {
+    if (at !== undefined) pausedStore.getState().mark([id], at);
+    return false;
+  }
 }
 
 /** Sends "continue" to the idle agents of `ids` dummyPlane paused less than 24 h ago. */
 export async function resumeAgents(ids: readonly string[], now = Date.now()): Promise<number> {
   const targets = resumableAmong(ids, now);
-  const resumed = await Promise.all(targets.map((id) => ptySendText(id, RESUME_TEXT).then(() => id, () => null)));
-  const done = resumed.filter((id): id is string => id !== null);
-  pausedStore.getState().clear(done);
-  return done.length;
+  const resumed = await Promise.all(targets.map(goOn));
+  return resumed.filter(Boolean).length;
 }
 
 /** "Resume" of one agent: an explicit request, so no 24 h limit. */
 export async function resumeAgent(id: string): Promise<boolean> {
   const facts = factsOf(id);
   if (!facts || !canResume(facts)) return false;
-  try {
-    await ptySendText(id, RESUME_TEXT);
-  } catch {
-    // The process died between the click and the send.
-    const t = messages(agentsMessages).broadcast;
-    toast.warning(t.resumeFailed(nameOf(id)), { description: t.resumeFailedNext });
-    return false;
-  }
-  pausedStore.getState().clear([id]);
-  return true;
+  if (await goOn(id)) return true;
+  // The process died between the click and the send.
+  const t = messages(agentsMessages).broadcast;
+  toast.warning(t.resumeFailed(nameOf(id)), { description: t.resumeFailedNext });
+  return false;
 }
 
 /** A toast of who a send left out: how many and why, then who, and what to do. */
@@ -300,8 +336,13 @@ export async function sendCommand(ids: readonly string[], text: string, images: 
 
 /** "Tout mettre en pause" of the chips, a group or a fleet. */
 export async function pauseAll(ids: readonly string[]) {
-  const count = await pauseAgents(ids);
-  (count > 0 ? toast.success : toast.info)(pausedText(count));
+  const { done, failed } = await interrupt(ids, Date.now());
+  // One that could not be stopped goes on working: said, and not counted.
+  if (failed.length > 0) {
+    const t = messages(pauseMessages).notPaused(failed.map(nameOf));
+    toast.warning(t.title, { description: t.description });
+  }
+  if (done.length > 0 || failed.length === 0) (done.length > 0 ? toast.success : toast.info)(pausedText(done.length));
 }
 
 /** "Tout reprendre" of the chips, a group or a fleet. */

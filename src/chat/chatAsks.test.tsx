@@ -111,6 +111,15 @@ describe("a question the agent asks", () => {
     expect(button("Answer").disabled).toBe(true);
   });
 
+  it("gives way in a short card, so that its buttons stay; an approval keeps its height", async () => {
+    await body({ questions: [question()] });
+    const card = () => host.querySelector("[data-ask]")!.classList;
+    expect([card().contains("shrink-0"), card().contains("min-h-36")]).toEqual([false, true]);
+    expect(host.querySelector("[data-ask] form")!.classList.contains("min-h-0")).toBe(true);
+    await act(async () => root!.render(<ChatBody shown={shownOf({ approvals: [approval] })} actions={actionsOf()} />));
+    expect(card().contains("shrink-0")).toBe(true);
+  });
+
   it("takes the person's own words in place of a choice", async () => {
     const actions = await body({ questions: [question()] });
     await click(all<HTMLInputElement>('input[type="radio"]')[0]);

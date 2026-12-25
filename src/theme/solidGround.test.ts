@@ -32,7 +32,7 @@ describe("what is laid over other words", () => {
     for (const slot of ["dropdown-menu-content", "dropdown-menu-sub-content", "popover-content", "select-content", "dialog-content"]) expect(rule![1]).toContain(`[data-slot="${slot}"]`);
     expect(rule![1]).toContain("[data-palette-backdrop] > .dp-glass-strong");
     expect(rule![1]).toContain("[data-agents-panel]");
-    expect(readSource("agents/AgentsPanel.tsx")).toMatch(/data-agents-panel[\s\S]{0,400}className="dp-glass-strong /);
+    expect(readSource("agents/AgentsPanel.tsx")).toMatch(/data-agents-panel[\s\S]{0,400}className=\{cn\("dp-glass-strong /);
     expect(readSource("commands/Palette.tsx")).toMatch(/data-palette-backdrop[\s\S]{0,300}<div\s+className="dp-glass-strong /);
     // Expressive's dark pane hides what is under it: it keeps its glass.
     const tokens = readSource("theme/tokens.css");

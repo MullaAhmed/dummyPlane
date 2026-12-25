@@ -17,7 +17,9 @@ import { OutputNode } from "./output/OutputNode";
 import { SubagentNode } from "./subagent/SubagentNode";
 import { TerminalNode } from "./terminal/TerminalNode";
 import { useMessages } from "@/i18n";
-import { useNodes } from "@/store/nodes";
+import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
+import { spawnedTask } from "@/agents/taskSummary";
+import type { NodeRecord } from "@/store/nodes";
 import { nodesMessages } from "./messages";
 import { isNodeHidden } from "@/canvas/groups";
 
@@ -44,8 +46,10 @@ export const NodeHost = memo(function NodeHost({ element }: { element: NonDelete
   // Nor the active one under its card: Tab would step through controls nobody sees.
   const reachable = active && !covered;
   useEffect(() => (box.current && !reachable ? keepOutOfTabOrder(box.current) : undefined), [reachable]);
+  // Whose "Close" and "Stop" these are, to a screen reader: an agent's node is a group named with it and its task.
+  const label = useNodes((s) => agentLabel(s.nodes[element.id]));
   return (
-    <div ref={box} data-node-id={element.id} data-covered={covered ? "" : undefined} className="contents" style={{ "--dp-zoom": zoom } as CSSProperties}>
+    <div ref={box} role={label ? "group" : undefined} aria-label={label || undefined} data-node-id={element.id} data-covered={covered ? "" : undefined} className="contents" style={{ "--dp-zoom": zoom } as CSSProperties}>
       <ErrorBoundary scope="node" fallback={(error, retry) => <CrashNotice error={error} retry={retry} compact />}>
         <NodeOfKind element={element} />
         {covered && <FarCard nodeId={element.id} />}
@@ -53,6 +57,12 @@ export const NodeHost = memo(function NodeHost({ element }: { element: NonDelete
     </div>
   );
 }, (prev, next) => prev.element.id === next.element.id);
+
+function agentLabel(record: NodeRecord | undefined): string {
+  const session = terminalOf(record);
+  if (!session) return nodeNameOf(record);
+  return [session.name || session.title, spawnedTask(session)?.line].filter(Boolean).join(": ");
+}
 
 /** Memoized: the wrapper above is drawn again at each step of a zoom, and the node itself has nothing new to draw. */
 const NodeOfKind = memo(function NodeOfKind({ element }: { element: NonDeleted<ExcalidrawEmbeddableElement> }) {

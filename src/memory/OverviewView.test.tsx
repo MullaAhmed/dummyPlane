@@ -133,3 +133,11 @@ describe("the memory at a glance", () => {
     expect(rowOf("learned").textContent).toContain("4 facts in 2 subjects");
   });
 });
+
+it("says the facts could not be read at launch, not that there is none (audit 54)", async () => {
+  failing = "memory_learned";
+  await mount();
+  const launch = host.querySelector("[data-overview-launch]")!.textContent;
+  expect(launch).toContain("Could not read the memory");
+  expect(launch).not.toContain("No fact yet");
+});

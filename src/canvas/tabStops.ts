@@ -55,3 +55,11 @@ export function keepOutOfTabOrder(root: Element): () => void {
     restoreAll(root);
   };
 }
+
+/**
+ * Takes Excalidraw's container out of the Tab order: it has no name and shows no ring, and was the first stop. A click and
+ * the app still give it the keyboard (`tabindex="-1"` keeps it focusable).
+ */
+export function skipCanvasStop(doc: Document = document): void {
+  doc.querySelector<HTMLElement>(".excalidraw-container")?.setAttribute("tabindex", "-1");
+}

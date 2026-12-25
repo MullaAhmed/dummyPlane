@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { Calendar, ChevronRight, CircleDot, KanbanSquare, MoreHorizontal, Plus, RefreshCw, SignalHigh, SignalLow, SignalMedium, type LucideIcon } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
+import { Figures } from "@/components/Figures";
 import { Button } from "@/components/ui/button";
 import { GreyedItem } from "@/menus/GreyedItem";
 import { GreyedHint } from "@/shell/GreyedHint";
@@ -439,7 +440,7 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
       </span>
       {/* The header, the column heads and the two ways to add are live before the board is the active node
           (canvas/liveControls.ts). Never the card lists: the rule would give the pointer to a card's button, and break its drag. */}
-      <header data-node-chrome="" className="flex h-9 shrink-0 items-center gap-2 border-b border-dp-line px-3">
+      <header role="presentation" data-node-chrome="" className="flex h-9 shrink-0 items-center gap-2 border-b border-dp-line px-3">
         <KanbanSquare className="size-4 shrink-0 text-dp-text-2" />
         {/* An agent's board (open_board) carries its name; the user's own is "Kanban". */}
         {head ?? <span className="truncate text-(length:--text-ui) font-medium text-dp-text">{board.title || t.title}</span>}
@@ -448,7 +449,9 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
             {board.github.repo}
           </span>
         )}
-        <span className="ml-auto shrink-0 font-mono text-xs text-dp-text-2 tabular-nums">{t.cardCount(Object.keys(board.cards).length)}</span>
+        <span className="ml-auto shrink-0 text-xs text-dp-text-2">
+          <Figures text={t.cardCount(Object.keys(board.cards).length)} />
+        </span>
         {board.github && (
           <Button size="sm" variant="ghost" className="gap-1 px-2 text-xs font-normal" disabled={syncing} onClick={() => void sync()}>
             {/* Turns while the sync is under way: it is live. */}
@@ -501,7 +504,7 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
-      <div ref={scroller} data-stacked={stacked || undefined} className={cn("flex min-h-0 flex-1", stacked ? "flex-col gap-2 overflow-x-hidden overflow-y-auto px-2 pt-1 pb-2" : "gap-3 overflow-x-auto overflow-y-hidden p-3")}>
+      <div ref={scroller} data-stacked={stacked || undefined} className={cn("flex min-h-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset", !paned && "rounded-b-[11px]", stacked ? "flex-col gap-2 overflow-x-hidden overflow-y-auto px-2 pt-1 pb-2" : "gap-3 overflow-x-auto overflow-y-hidden p-3")}>
         {board.columns.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-xs text-dp-text-2">
             <p>{t.empty}</p>
@@ -758,7 +761,14 @@ function sameColumn(before: ColumnViewProps, now: ColumnViewProps): boolean {
 const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
   const { t, column, cards, dragged, spot, acts, stacked, folded } = props;
   const shown = cards.filter((c) => c.id !== dragged);
-  const indicator = <div className="h-0.5 shrink-0 rounded-full bg-dp-accent" />;
+  // The line stands in the gap that is there, its own height and a gap taken back: no card moves for it. At the two
+  // ends it stands in the list's 2px of padding, past which the list cuts.
+  const indicator = (at: "first" | "between" | "last") => (
+    <div
+      data-drop-line={at}
+      className={cn("h-0.5 shrink-0 rounded-full bg-dp-accent", at === "first" ? "-mt-0.5 -mb-2" : at === "between" ? "-my-[5px]" : cards.length ? "-mt-2 -mb-0.5" : "-mb-0.5")}
+    />
+  );
   return (
     // The column a card would land in is tinted, with no fade: it follows the pointer.
     <section
@@ -831,7 +841,7 @@ const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
           const index = shown.indexOf(card);
           return (
             <div key={card.id} className="contents">
-              {spot !== null && index === spot && indicator}
+              {spot !== null && index === spot && indicator(place === 0 ? "first" : "between")}
               <CardView
                 t={t}
                 boardId={props.boardId}
@@ -851,7 +861,7 @@ const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
             </div>
           );
         })}
-        {spot !== null && spot >= shown.length && indicator}
+        {spot !== null && spot >= shown.length && indicator("last")}
       </div>
       {/* The column's one way to add a card, under the last one, where the new card lands: outside the scroll, so it
           stays in view however many cards there are. An empty column draws it as a dashed well, like "Add a column". */}

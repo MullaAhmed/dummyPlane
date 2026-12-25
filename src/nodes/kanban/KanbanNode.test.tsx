@@ -58,6 +58,8 @@ it("shows its columns with their counts, and adds a card through the dialog (iss
   expect(columns.map((c) => c.querySelector("h3")!.textContent)).toEqual(["À faire", "Fait"]);
   expect(columns.map((c) => c.querySelector('[data-testid="column-count"]')!.textContent)).toEqual(["1", "0"]);
   expect(host.querySelector('[data-card-id="c1"]')!.textContent).toContain("Écrire le test");
+  // The header's count: its figure in the mono face, its word in the interface's (components/Figures).
+  expect([...host.querySelectorAll("header .font-mono")].map((each) => each.textContent)).toEqual(["1"]);
 
   const add = columns[1].querySelector<HTMLButtonElement>("button[data-new-card]")!;
   expect(add.textContent).toBe("New card");
@@ -184,6 +186,10 @@ it("tints the column a dragged card would land in, and clears the drag on every 
   expect(column("done").hasAttribute("data-drop-target")).toBe(true);
   expect(column("todo").hasAttribute("data-drop-target")).toBe(false);
   expect(column("done").className).toContain("data-drop-target:bg-dp-hover");
+  // The line stands in the gap there is: it takes its own height back, and no card moves for it.
+  expect(column("done").querySelector("[data-drop-line]")?.className).toContain("-mb-0.5");
+  // The strip of columns takes the keyboard when it scrolls: it rings as every other stop, not with the browser's line.
+  expect(column("done").parentElement!.className).toContain("focus-visible:ring-dp-accent/70");
   // No fade on the tint: it follows the pointer.
   expect(column("done").className).not.toMatch(/transition/);
   await act(async () => fire(host.querySelector('[data-card-id="c1"]')!, "dragend"));
