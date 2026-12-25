@@ -16,11 +16,18 @@ const NOT_FOUND = /\bspawn (?:"?[^\n"]*[\\/])?claude(?:\.\w+)?"? ENOENT\b|\(`cla
 /** A turn whose agent did not start: all the engine says of it (t3 0.1.16), the reason being in its own log. */
 const NOT_STARTED = /^The provider could not start this turn\b/;
 
+/**
+ * The agent's program has no sign-in: its own words send the person to \`/login\`, which a chat cannot run. Only those
+ * words, or "Not logged in" opening the line: a tool's own "you are not logged in to …" keeps its words.
+ */
+const NOT_SIGNED_IN = /\brun \/login(?![\w/-]|\.\w)|^(?:Claude(?: Code)? is )?not logged in(?=\s*(?:[·.:,]|$))/i;
+
 /** Null for an error the app does not know: it is shown in its own words, never behind a vague sentence. */
 export function plainError(raw: string): PlainError | null {
   const t = messages(chatMessages).plainErrors;
   if (UNREACHED.test(raw)) return t.unreached;
   if (NOT_FOUND.test(raw)) return t.notFound(AGENTS.claude.label);
   if (NOT_STARTED.test(raw)) return t.notStarted(AGENTS.claude.label);
+  if (NOT_SIGNED_IN.test(raw)) return t.notSignedIn(AGENTS.claude.label);
   return null;
 }

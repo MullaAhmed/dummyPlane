@@ -3,10 +3,11 @@
 use std::path::{Path, PathBuf};
 
 use super::tree::{Keep, Kind};
+use crate::worktrees::{home, scratch_files};
 
 /// What a delete under Full auto must leave whole (`tree::Keep`).
 ///
-/// - Neither the target nor inside it: the agent's own folder (`scope`), each project's worktrees folder, the system's
+/// - Neither the target nor inside it: the agent's own folder (`scope`), each project's folders of worktrees and of scratch files, the system's
 ///   Temp folder.
 /// - Not inside it either: the home folder (but for what is in the system's Temp folder), the projects dummyPlane knows,
 ///   every git worktree that is still one (its `.git` is there, or git lists it), the folders agents are at work in,
@@ -25,6 +26,7 @@ pub fn keep_for(scope: Option<&str>) -> Keep {
         .into_iter()
         .collect();
     let mut inside: Vec<(String, Kind)> = Vec::new();
+    let mut homes: Vec<String> = Vec::new();
     for name in ["USERPROFILE", "HOME"] {
         inside.extend(env(name).map(|home| (home, Kind::Home)));
     }
@@ -40,7 +42,16 @@ pub fn keep_for(scope: Option<&str>) -> Keep {
     for project in &projects {
         let project = project.trim_end_matches(['/', '\\']);
         inside.push((project.to_string(), Kind::Project));
-        keep.push((format!("{project}.worktrees"), Kind::Worktrees));
+        for home in home::homes(Path::new(project)) {
+            let scratch = home
+                .join(scratch_files::SCRATCH)
+                .to_string_lossy()
+                .to_string();
+            let home = home.to_string_lossy().to_string();
+            keep.push((home.clone(), Kind::Worktrees));
+            keep.push((scratch, Kind::Worktrees));
+            homes.push(home);
+        }
         inside.extend(
             worktrees_of(Path::new(project))
                 .into_iter()
@@ -84,11 +95,12 @@ pub fn keep_for(scope: Option<&str>) -> Keep {
         keep,
         inside,
         except,
+        homes,
     }
 }
 
 /// The git worktrees of `project` that are still ones: those git lists (each `.git/worktrees/<name>/gitdir` names the
-/// worktree's `.git` file, absolute or relative to the folder it is in), and each folder of its worktrees folder that
+/// worktree's `.git` file, absolute or relative to the folder it is in), and each folder of its worktrees folders that
 /// has a `.git` of its own or an entry of its name in `.git/worktrees`. A folder is a leftover only when none of these
 /// holds.
 pub fn worktrees_of(project: &Path) -> Vec<PathBuf> {
@@ -112,10 +124,8 @@ pub fn worktrees_of(project: &Path) -> Vec<PathBuf> {
             }
         }
     }
-    let mut worktrees = project.as_os_str().to_os_string();
-    worktrees.push(".worktrees");
-    if let Ok(listed) = std::fs::read_dir(PathBuf::from(worktrees)) {
-        for entry in listed.flatten() {
+    for home in home::homes(project) {
+        for entry in std::fs::read_dir(home).into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().to_lowercase();
             // git names its entry after the folder, with a number after it when that name is taken.
             let named = entries.iter().any(|admin| {

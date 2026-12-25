@@ -37,6 +37,18 @@ describe("a chat read as any agent", () => {
     expect(chatAgentState(READY, again).activity).toEqual({ activity: "working" });
   });
 
+  it("reads interrupted at rest on a turn that was cut off, until the next turn", () => {
+    const cut = (status: string) => applyItem(emptyChat, { kind: "snapshot", snapshotSequence: 1, projection: { thread: { id: "t" }, runs: [{ id: "r1", ordinal: 1, status, startedAt: "2026-12-25T10:00:00Z" }], turnItems: [] } });
+    for (const status of ["interrupted", "cancelled"]) expect(chatAgentState(READY, cut(status)).activity).toEqual({ activity: "idle", interrupted: true });
+    agentActivityStore.setState({ activities: {} });
+    reflectChat("cut", chatAgentState(READY, cut("completed")), 1);
+    reflectChat("cut", chatAgentState(READY, cut("interrupted")), 2);
+    expect(agentActivityStore.getState().activities.cut).toMatchObject({ activity: "idle", interrupted: true });
+    reflectChat("cut", chatAgentState(READY, cut("completed")), 3);
+    expect(agentActivityStore.getState().activities.cut.interrupted).toBeUndefined();
+    forgetChat("cut");
+  });
+
   it("keeps its last state while the engine is being reached again", () => {
     const running = upTo(139);
     expect(chatAgentState({ state: "reconnecting" }, running)).toEqual(chatAgentState(READY, running));

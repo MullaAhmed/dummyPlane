@@ -31,7 +31,7 @@ const CORRECTNESS = `# Correctness
 - State: what the change assumes ran before it; the order of async calls, events and retries, and their races; what happens when it runs twice, stops half way, or the app restarts in the middle.
 - Contracts: callers that relied on the old behaviour; types that lie (a cast, a non-null assertion, an any); a changed default; a renamed field read elsewhere; a stored format an older version reads.
 - Resources: what is opened and never closed, listeners never removed, processes never stopped, files left behind.
-Prove a suspicion by reading the caller, or by a test of your own in a scratch folder outside the repo.`;
+Prove a suspicion by reading the caller, or by a test of your own in your scratch folder.`;
 
 const SECURITY = `# Security
 - Inputs from outside (IPC or API handlers, command-line arguments, files and folders read, URLs and deep links, environment variables, text from another program, a model or an agent) followed to what they reach: a shell, a path, a query, HTML, a deserialiser, a redirect.
@@ -61,7 +61,7 @@ const PERFORMANCE = `# Performance
 - Waiting: a blocking call on the main or the interface's thread, awaits in series that could run side by side, a poll where an event exists.
 - Memory: a cache with no bound, listeners and subscriptions never released, large copies.
 - Size: a heavy dependency, or a whole library imported for one function.
-Measure when you can (a benchmark or a profile in a scratch folder outside the repo, the build's size report), and say which findings are measured and which are read from the code.`;
+Measure when you can (a benchmark or a profile in your scratch folder, the build's size report), and say which findings are measured and which are read from the code.`;
 
 export const REVIEW_LENSES: readonly ReviewLens[] = [
   { key: "correctness", lens: "correctness", effort: "high", line: (t) => t.templateLines.reviewerCorrectness, section: CORRECTNESS },

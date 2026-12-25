@@ -56,7 +56,7 @@ user for input, and the smartest model available decides."*
   terminal's hooks into a refusal there (`hooks_server::refuse_unattended`), the user's own allow rules or not. Its
   settings allow it to read and search two folders, as real paths (`claude_settings::read_rules`,
   `mission::project_folders`): the project's main checkout, proved from files (its own `.git` folder, or a linked
-  worktree that the main one names back), and `<project>.worktrees` beside it, but for `.kept` and `.trash` (what
+  worktree that the main one names back), and the folders its worktrees stand in (`worktrees/home.rs`), but for `.kept` and `.trash` (what
   removed worktrees left, their `.env*` files). Never a worktree that git lists elsewhere (git names whatever a
   `.git/worktrees/<id>/gitdir` file says), a drive's root, nor the home folder. Claude judges a read by its real path, so a
   junction or a `..` in a folder it may read leads nowhere. Its system prompt and brief tell it to decide with what it

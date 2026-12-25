@@ -11,6 +11,7 @@ import type { EffortLevel } from "@/mission/router";
 import type { Without } from "@/nodes/without/WithoutLine";
 import type { StepDetail } from "@/engine/toolResult";
 import type { ChatMode } from "@/nodes/types";
+import type { AskedInText } from "./askedInText";
 import type { BlockedReport } from "./blocked";
 import type { TurnLine } from "./turnLines";
 
@@ -62,6 +63,8 @@ export interface ChatShown {
   secrets: readonly SecretRequest[];
   /** Its last report says it is blocked, and it has not worked since: a message answers it. */
   blocked?: BlockedReport;
+  /** Its last reply ends on a question to the person, asked in its text: a message answers it. */
+  asks?: AskedInText;
   outcomeOf: (requestId: string) => RequestOutcome;
   stepFailed: (stepId: string) => boolean;
   /** The chat can go back to before this message of the person's, now. */
@@ -116,6 +119,10 @@ export interface ChatActions {
   answer: (approvalId: string, decision: "accept" | "acceptForSession" | "decline") => Promise<boolean>;
   answerQuestion: (requestId: string, answers: Record<string, unknown>) => Promise<boolean>;
   dismissQuestion: (requestId: string) => Promise<boolean>;
+  /** Sends `words` as the person's message, the field left alone. */
+  say?: (words: string) => Promise<boolean>;
+  /** The question its last reply ends on needs no answer: it is asked no more. */
+  putAside?: () => void;
   /** Rejects when the engine did not take it. */
   sendSecret: (requestId: string, answer: SecretAnswer) => Promise<void>;
   /** Takes the chat back to before a message, whose words return to the field. The files stay as they are. */

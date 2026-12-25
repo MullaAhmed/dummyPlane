@@ -232,6 +232,21 @@ describe("the legibility it holds over the worst picture (legibility.test.ts com
     }
   });
 
+  it("tells a row under the pointer from its pane over a picture too, and a chosen one more than that", () => {
+    for (const palette of PALETTE_IDS) {
+      const scheme = GLASS_SCHEMES[palette];
+      for (const opacity of OPACITIES) {
+        const { vars } = paletteLook(palette, 20, opacity, false);
+        const pane = over(scheme.canvas, vars["--dp-glass-pane"]);
+        const seen = (tint: "--dp-glass-hover" | "--dp-glass-soft" | "--dp-glass-tab-on") => contrast(over(pane, vars[tint]), pane);
+        // Calm's own veil is its most: its tertiary ink would not read on a stronger one.
+        expect(seen("--dp-glass-hover"), `${palette} hover at ${opacity}`).toBeGreaterThanOrEqual(palette === "calm" ? 1.085 : 1.14);
+        expect(seen("--dp-glass-soft"), `${palette} selected row at ${opacity}`).toBeGreaterThan(seen("--dp-glass-hover") + 0.04);
+        expect(seen("--dp-glass-tab-on"), `${palette} selected tab at ${opacity}`).toBeGreaterThan(seen("--dp-glass-hover"));
+      }
+    }
+  });
+
   it("names the role and the ground it cannot reach when it cannot, and writes the best it has: a white picture with no scrim at all", () => {
     const { short, vars } = glassLook(20, 0.55, 0);
     expect(short.length).toBeGreaterThan(0);

@@ -49,6 +49,7 @@ export function rowAgentState(link: EngineLink, listed: boolean, row: ChatRow | 
   if (!listed) return NOTHING;
   if (row?.pendingRequest) return { status: "running", activity: { activity: "waiting", message: approvalLine({ ...row.pendingRequest, status: "pending" }) } };
   if (row?.status === "failed") return { status: "running", activity: { activity: "idle", failed: row.lastError ?? "" } };
+  if (row?.status === "interrupted") return { status: "running", activity: { activity: "idle", interrupted: true } };
   const working = row !== undefined && row.status !== "idle" && !isSettled(row.status);
   return { status: "running", activity: { activity: working ? "working" : "idle" } };
 }

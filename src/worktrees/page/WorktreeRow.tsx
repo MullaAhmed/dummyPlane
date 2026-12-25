@@ -89,7 +89,7 @@ export function WorktreeRow({ offer, offers, view, size, pick, used, soon, proje
               {unsaved.count > unsaved.files.length && <span className="text-dp-text-2">{t.more(unsaved.count - unsaved.files.length)}</span>}
             </div>
           )}
-          <Holds offer={offer} keptFolder={offers.keptFolder} size={size} />
+          <Holds offer={offer} size={size} />
         </div>
       )}
     </li>

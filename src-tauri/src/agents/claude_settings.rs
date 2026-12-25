@@ -601,9 +601,10 @@ pub fn read_rules(folders: &[PathBuf], home: &Path) -> Reads {
     let rule = |folder: &Path| format!("Read({}/**)", named(folder));
     Reads {
         allow: taken.iter().map(|folder| rule(folder)).collect(),
+        // The first is the checkout, the others the folders of its worktrees.
         deny: taken
             .iter()
-            .filter(|folder| folder.extension().is_some_and(|end| end == "worktrees"))
+            .filter(|folder| Some(**folder) != folders.first())
             .flat_map(|folder| [KEPT_FOLDER, TRASH_FOLDER].map(|left| rule(&folder.join(left))))
             .collect(),
     }
@@ -1060,6 +1061,8 @@ mod tests {
             [
                 "Read(//c/Users/a/code/proj.worktrees/.kept/**)",
                 "Read(//c/Users/a/code/proj.worktrees/.trash/**)",
+                "Read(//d/else/wt/.kept/**)",
+                "Read(//d/else/wt/.trash/**)",
             ]
         );
         // A home kept in git, a folder around it, a drive and a name a rule reads as a pattern give no rule.

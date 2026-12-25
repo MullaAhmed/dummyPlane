@@ -69,6 +69,27 @@ it("names the CLI after the agent only where a group mixes CLIs, and always in i
   await act(async () => root.unmount());
 });
 
+it("opens its hint only for a row that cuts its name or its task", async () => {
+  const view = await row(robin);
+  const button = view.host.querySelector<HTMLButtonElement>("button")!;
+  const part = button.querySelector<HTMLElement>(".truncate")!;
+  const arrive = async () => {
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+      button.blur();
+      button.focus();
+    });
+    return document.querySelector("[data-slot='tooltip-content']");
+  };
+  expect(await arrive()).toBeNull();
+  Object.defineProperty(part, "scrollWidth", { configurable: true, get: () => 200 });
+  Object.defineProperty(part, "clientWidth", { configurable: true, get: () => 100 });
+  const hint = await arrive();
+  expect(hint?.textContent).toContain("Robin · Claude · Release");
+  expect(hint?.getAttribute("data-side")).toBe("left");
+  await view.unmount();
+});
+
 it("leads with its status dot, then its name and its CLI's mark; the word of its state comes alone, at the end", async () => {
   terminalStatusStore.getState().set("robin", { state: "running" });
   agentActivityStore.getState().apply({ nodeId: "robin", activity: "waiting", since: 1 });

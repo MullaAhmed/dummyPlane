@@ -71,6 +71,17 @@ export function withWiresListed(elements: readonly ExcalidrawElement[], wireIds:
   return changed ? next : elements;
 }
 
+/** What leaves with the nodes `ids`. A function of its own: its callbacks hold the scene's elements, and `restore`, kept by an Undo, must not. */
+function leavingWith(elements: readonly ExcalidrawElement[], ids: readonly string[]) {
+  const gone = [...new Set(ids)].filter((id) => elements.some((e) => e.id === id && !e.isDeleted));
+  if (gone.length === 0) return null;
+  const nodes = new Set(gone);
+  // The wires only (`isWire`): an arrow the user drew by hand stays, as it does when the user deletes a node.
+  const wires = elements.filter((e) => !e.isDeleted && e.type === "arrow" && isWire(e) && endsOf(e).some((id) => nodes.has(id))).map((e) => e.id);
+  const out = new Set([...gone, ...wires]);
+  return { gone, wires, out };
+}
+
 /**
  * Takes the nodes `ids` off the canvas of `workspaceId` in one scene write (one undo step on screen), their elements and the
  * wires bound to them marked deleted, `allowRemoval` first. Their rows are closed, so that no late change saves one again
@@ -80,12 +91,9 @@ export function removeNodes(workspaceId: string, ids: readonly string[]): NodeRe
   const scene = sceneAccess(workspaceId);
   if (!scene) return null;
   const elements = scene.elements();
-  const gone = [...new Set(ids)].filter((id) => elements.some((e) => e.id === id && !e.isDeleted));
-  if (gone.length === 0) return null;
-  const nodes = new Set(gone);
-  // The wires only (`isWire`): an arrow the user drew by hand stays, as it does when the user deletes a node.
-  const wires = elements.filter((e) => !e.isDeleted && e.type === "arrow" && isWire(e) && endsOf(e).some((id) => nodes.has(id))).map((e) => e.id);
-  const out = new Set([...gone, ...wires]);
+  const leaving = leavingWith(elements, ids);
+  if (!leaving) return null;
+  const { gone, wires, out } = leaving;
 
   allowRemoval(gone);
   if (scene.shown) for (const id of gone) if (["note", "kanban"].includes(nodesStore.getState().nodes[id]?.kind ?? "")) quietlyRemoved.add(id);
