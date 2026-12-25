@@ -242,6 +242,15 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
 - **TLS to this PC.** While a tab is on an https address of this PC or a private network that the person or a guarded
   call sent it to, any page in any tab of the environment reaches that one host and port by TLS.
 
+- **NTLM sign-in over plain http does not finish** (seen live, two sites, a made-up name): the browser sends NTLM's first
+  message again and again and never the last. Negotiate did not finish either. Basic and Digest do; NTLM over https was not
+  tried. The person is asked once, and after the answer is not signed in and not asked again (none came in the seconds the
+  check watched); by the code, what stands in the tab is then the site's own refusal page, with no word from the pane.
+  Cause, as read and not proven by a changed build: NTLM needs its whole exchange on one connection, and the guard sends
+  each plain-http request on one of its own (`Connection: close`). A fix would keep one connection to the server for the
+  length of one sign-in, tied to one browser connection, site and pinned address, with every request on it still judged
+  alone. No Windows account name was sent, and nothing before the person answered.
+
 ## Guard proxy (`proxy.rs`)
 ```rust
 pub struct ProxyConfig { pub app_ports: Arc<RwLock<HashSet<u16>>>, pub tls_local_allowed: Arc<RwLock<HashSet<(String, u16)>>>, pub browser_pids: Arc<RwLock<HashSet<u32>>> }
