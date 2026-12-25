@@ -9,6 +9,8 @@ export const kanbanNodeMessages = defineMessages<{
   empty: string;
   addColumn: string;
   linkAgent: string;
+  deleteBoard: string;
+  deleteBoardRefused: string;
   newColumn: string;
   columnMenu: (title: string) => string;
   /** Read top to bottom beside a chat: a column folds to its title, and takes a card from its own button. */
@@ -93,6 +95,8 @@ export const kanbanNodeMessages = defineMessages<{
     empty: "No columns yet",
     addColumn: "Add a column",
     linkAgent: "Link an agent…",
+    deleteBoard: "Delete board",
+    deleteBoardRefused: "A mission works this board",
     newColumn: "New column",
     columnMenu: (title) => `${title} column menu`,
     fold: (title) => `Fold ${title}`,

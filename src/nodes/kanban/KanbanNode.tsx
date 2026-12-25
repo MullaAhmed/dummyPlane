@@ -43,6 +43,9 @@ import { keptActive } from "@/canvas/keptActive";
 import { withBoardWidth } from "@/kanban/place";
 import { removeCardUndoable as removeCardWithUndo, removeColumnUndoable as removeColumnWithUndo } from "@/kanban/undoable";
 import { kanbanWidth } from "@/kanban/width";
+import { missionRunsBoard } from "@/agents/boardLinks";
+import { removeNodes } from "@/agents/nodeRemoval";
+import { releaseToCanvas } from "@/canvas/canvasFocus";
 import { useInFoldedGroup } from "@/nodes/foldedGroup";
 import { copyNodeLink } from "@/nodes/copyLink";
 import { nodesMessages } from "@/nodes/messages";
@@ -142,6 +145,25 @@ function removeCardUndoable(nodeId: string, cardId: string, t: Messages) {
   const removed = removeCardWithUndo(nodeId, cardId);
   if (!removed) return;
   toast.success(t.cardRemoved(removed.card.title), { action: { label: t.undo, onClick: () => void removed.restore() } });
+}
+
+/** The last row of the board's menu; greyed, with why, while a mission works the board: its Manager moves the cards. */
+function DeleteBoardRow({ boardId, label, why, onSelect }: { boardId: string; label: string; why: string; onSelect: () => void }) {
+  const worked = useNodes(() => missionRunsBoard(boardId));
+  return (
+    <GreyedItem variant="destructive" why={worked ? why : null} onSelect={onSelect}>
+      {label}
+    </GreyedItem>
+  );
+}
+
+/** The board off the canvas with its wires, with the toast and Undo a board deleted by the Delete key has (`onNodesGone`). */
+function deleteBoard(nodeId: string, t: Messages) {
+  const workspaceId = nodesStore.getState().nodes[nodeId]?.workspaceId;
+  if (!workspaceId || missionRunsBoard(nodeId)) return;
+  releaseToCanvas();
+  const removal = removeNodes(workspaceId, [nodeId]);
+  if (removal) toast.success(t.boardRemoved(1), { action: { label: t.undo, onClick: () => void removal.restore() } });
 }
 
 /**
@@ -258,6 +280,8 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
   const [folds, setFolds] = useState(() => foldsOf.get(nodeId) ?? {});
   // "Link an agent…" was picked: the link mode starts as the menu closes.
   const linkAfterMenu = useRef(false);
+  // "Delete board" was picked: the board goes as its menu closes, as the menu goes with it.
+  const deleteAfterMenu = useRef(false);
 
   const landedColumn = record?.kind === "kanban" && landing ? record.payload.columns.find((c) => c.id === landing.columnId) : undefined;
   const landed = landing !== null && landedColumn?.cardIds[landing.index] === landing.cardId;
@@ -472,6 +496,12 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
             // The mode starts once the menu has closed: while it is open it holds the keyboard, and the mode's list could
             // not take it. The menu then hands nothing back to its button: the list has the keyboard.
             onCloseAutoFocus={(e) => {
+              if (deleteAfterMenu.current) {
+                deleteAfterMenu.current = false;
+                e.preventDefault();
+                deleteBoard(nodeId, t);
+                return;
+              }
               if (!linkAfterMenu.current) return;
               linkAfterMenu.current = false;
               e.preventDefault();
@@ -501,6 +531,8 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
             <DropdownMenuItem onSelect={newColumn}>{t.addColumn}</DropdownMenuItem>
             {/* Its dummyplane:// address, which an agent reads with read_node. */}
             <DropdownMenuItem onSelect={() => void copyNodeLink("kanban", nodeId)}>{copyLinkLabel}</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DeleteBoardRow boardId={nodeId} label={t.deleteBoard} why={t.deleteBoardRefused} onSelect={() => (deleteAfterMenu.current = true)} />
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
