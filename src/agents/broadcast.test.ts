@@ -351,6 +351,7 @@ describe("a chat run by the engine", () => {
   const rests = (id: string) => agentActivityStore.getState().apply({ nodeId: id, activity: "idle", since: 1 });
 
   beforeEach(() => {
+    pausedStore.setState({ pausedAt: {} });
     vi.mocked(resumeQueue).mockClear();
     vi.mocked(stopChat).mockReset();
     vi.mocked(stopChat).mockImplementation(async (id) => chatStore.getState().update(id, (state) => withStopAsked(state, `run-${id}`)));
