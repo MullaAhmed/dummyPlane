@@ -5,6 +5,7 @@ import type { ChatCommand } from "@/engine/commandList";
 import type { ChatPhase, QueuedMessage } from "@/engine/reducer";
 import type { Question } from "@/engine/requests";
 import type { SecretAnswer, SecretRequest } from "@/engine/secretRequest";
+import type { SentFile } from "@/engine/sentMessages";
 import type { Refusal } from "@/engine/together/choices";
 import type { EffortLevel } from "@/mission/router";
 import type { Without } from "@/nodes/without/WithoutLine";
@@ -129,7 +130,8 @@ export interface ChatActions {
   /** Takes the card of a chat that was deleted off its canvas. */
   close: () => void;
   queue: {
-    edit: (runId: string, text: string) => Promise<boolean>;
+    /** `files`: all it goes with from now on; absent, they stay as they are. */
+    edit: (runId: string, text: string, files?: readonly SentFile[]) => Promise<boolean>;
     remove: (runId: string) => Promise<boolean>;
     move: (runId: string, before: string | null) => Promise<boolean>;
     steer: (runId: string) => Promise<boolean>;

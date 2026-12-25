@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
-import { attachFile, removeFile, retryFile } from "./chatFiles";
+import { attachFile, beginEdit, editOf, endEdit, filesToSend, removeEditFile, removeFile, retryFile } from "./chatFiles";
 import { closeChat, forgetWritten, openChat, sendAgain, sendDraft } from "./chatSession";
 import { chatOf, chatStore } from "./chatStore";
 import { EngineCallError } from "./connection";
@@ -48,6 +48,36 @@ async function uploaded(file = picture()) {
   await vi.waitFor(() => expect(files().find((one) => one.id === id)?.state.status).toBe("ready"));
   return id;
 }
+
+describe("a waiting message being changed", () => {
+  const own = { id: "own-1", type: "image" as const, name: "own.png", mimeType: "image/png", sizeBytes: 5 };
+  const added = async () => {
+    const before = mocks.uploads.length;
+    attachFile(editOf("run-2"), picture());
+    await vi.waitFor(() => expect(mocks.uploads).toHaveLength(before + 1));
+    mocks.uploads[before].done();
+    await vi.waitFor(() => expect(filesToSend(editOf("run-2"))).not.toBeNull());
+  };
+  const deleted = () => asked().filter(([tag]) => tag === "attachments.delete");
+
+  it("goes with its own files and those added, beside the field's", async () => {
+    beginEdit("run-2", "See [Image 1]", [own]);
+    await added();
+    expect(filesToSend(editOf("run-2"))!.map((file) => file.name)).toEqual(["own.png", "shot.png"]);
+    expect(files()).toEqual([]);
+    endEdit("run-2", [own], true);
+    expect(deleted()).toEqual([]);
+  });
+
+  it("dropped, takes what was added out of the engine, and never what the message has", async () => {
+    beginEdit("run-2", "See", [own]);
+    await added();
+    removeEditFile("run-2", "own-1", [own]);
+    endEdit("run-2", [own], false);
+    expect(deleted()).toEqual([["attachments.delete", { attachmentId: "up-1" }]]);
+    expect(filesToSend(editOf("run-2"))).toEqual([]);
+  });
+});
 
 beforeEach(async () => {
   mocks.uploads = [];

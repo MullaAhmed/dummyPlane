@@ -60,7 +60,8 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
   // Before it can talk its field stands there all the same: what is sent meanwhile is in the conversation, and waits.
   const said = up || shown.rows.length > 0;
   return (
-    <div ref={root} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+    // Its height is what the cards that ask measure themselves by (`cqh`): in a low card their long parts scroll sooner.
+    <div ref={root} className="relative flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]">
       {shown.link.state !== "gone" ? (
         <>
           {said ? (
@@ -86,12 +87,15 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
           ) : (
             <div className="flex min-h-0 flex-1 flex-col">{pane}</div>
           )}
-          <div className={cn("shrink-0", roomy ? "px-6 pb-4" : "px-2 pb-2")}>
-            <div className={cn(COLUMN, "flex flex-col gap-2")}>
+          {/* Never taller than the card: the conversation gives way first, then what asks and waits scrolls. The field stays whole. */}
+          <div className={cn("flex max-h-full min-h-0 shrink-0 flex-col", roomy ? "px-6 pb-4" : "px-2 pb-2")}>
+            <div data-chat-asks="" className={cn(COLUMN, "flex min-h-0 flex-col gap-2 overflow-y-auto not-empty:pb-2")}>
               {!up && said && pane}
               {shown.without && <WithoutLine without={shown.without} className="px-1" />}
               <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} blocked={shown.blocked} write={write} actions={actions} />
               <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />
+            </div>
+            <div className={cn(COLUMN, "shrink-0")}>
               <Composer
                 name={shown.name}
                 phase={shown.phase}
