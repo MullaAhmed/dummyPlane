@@ -81,9 +81,17 @@ pub fn agents_of(conn: &Connection, project_id: &str) -> AppResult<Vec<AgentNode
         "SELECT n.id, n.workspace_id, n.kind, n.payload_json FROM nodes n JOIN workspaces w ON w.id = n.workspace_id
          WHERE w.project_id = ?1 AND n.kind IN (?2, ?3)",
     )?;
-    let rows = stmt.query_map([project_id, NodeKind::Terminal.as_str(), STORED_FLEET_KIND], |row| {
-        Ok(AgentNode { id: row.get(0)?, workspace_id: row.get(1)?, kind: row.get(2)?, payload_json: row.get(3)? })
-    })?;
+    let rows = stmt.query_map(
+        [project_id, NodeKind::Terminal.as_str(), STORED_FLEET_KIND],
+        |row| {
+            Ok(AgentNode {
+                id: row.get(0)?,
+                workspace_id: row.get(1)?,
+                kind: row.get(2)?,
+                payload_json: row.get(3)?,
+            })
+        },
+    )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
@@ -117,7 +125,12 @@ mod tests {
             .with(|conn| {
                 let a = test_workspace(conn, "A")?;
                 let second = crate::db::workspaces::create(conn, &a.project_id, "second", "canvas")?;
-                let other = test_workspace(conn, "B")?;
+                // `test_workspace` keeps to one project: another one is made by hand.
+                conn.execute(
+                    "INSERT INTO projects (id, name, path, position, created_at, last_opened_at) VALUES ('p2', 'other', 'C:/other', 1, 0, 0)",
+                    [],
+                )?;
+                let other = crate::db::workspaces::create(conn, "p2", "B", "canvas")?;
                 save(conn, "t", &a.id, NodeKind::Terminal, r#"{"name":"t"}"#)?;
                 save(conn, "f", &second.id, NodeKind::Fleet, "{}")?;
                 save(conn, "n", &a.id, NodeKind::Note, "{}")?;
