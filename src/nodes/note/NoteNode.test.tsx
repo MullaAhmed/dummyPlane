@@ -132,3 +132,10 @@ it("plays its entrance once for a note an agent just wrote, and not before", asy
   expect(note().className).toContain("dp-enter");
   forgetEntrances();
 });
+
+it("takes a press on its header's buttons while it is not the active node, and leaves its text to the canvas", async () => {
+  const view = await mount();
+  expect(view.host.querySelector('button[aria-label="Delete the note"]')!.closest("[data-node-chrome]")).not.toBeNull();
+  expect(view.host.querySelector("textarea")!.closest("[data-node-chrome]")).toBeNull();
+  await view.unmount();
+});

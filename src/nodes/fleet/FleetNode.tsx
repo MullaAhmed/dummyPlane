@@ -1,3 +1,4 @@
+import { Figures } from "@/components/Figures";
 import { useEffect, useRef, useState } from "react";
 import { Network, X } from "lucide-react";
 import { useCanvas } from "@/canvas/canvasStore";
@@ -146,8 +147,8 @@ function FleetHeader(props: {
         {/* From 28rem of header on, like a terminal's chips. The model router is not here: it is the mission panel's labelled row, and the Edit panel's. */}
         {clock && (
           <div className={cn(WIDE_ONLY, "items-center gap-1")}>
-            <span title={t.clockTitle} className="font-mono text-dp-text-2 tabular-nums">
-              {clock}
+            <span title={t.clockTitle} className="text-dp-text-2">
+              <Figures text={clock} />
             </span>
           </div>
         )}
