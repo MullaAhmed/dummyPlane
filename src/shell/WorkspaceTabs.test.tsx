@@ -49,6 +49,7 @@ beforeEach(async () => {
       { id: "w2", projectId: "p1", name: "Backend", position: 1, pantheon: null, folder: null },
     ],
     activeId: "w2",
+    closed: [],
   } as never);
   host = document.createElement("div");
   document.body.append(host);
