@@ -118,6 +118,7 @@ export const worktreesMessages = defineMessages({
     close: "Close",
   },
   fresh: {
+    group: "New worktrees",
     scope: "For",
     project: "This project",
     everywhere: "Every project",

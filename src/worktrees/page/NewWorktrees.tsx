@@ -77,7 +77,7 @@ export function NewWorktrees({ project, file }: { project: string; file: Asked<P
       </div>
       <AgentsFolder project={project} scope={scope} />
       <div className="flex flex-col gap-2">
-        <SettingsGroup>
+        <SettingsGroup label={t.group}>
           <SettingRow
             label={t.base}
             hint={sentences(t.baseHint, t.source[sources.baseBranch])}
