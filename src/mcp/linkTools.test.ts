@@ -175,17 +175,19 @@ describe("linked agents' tools", () => {
       expect(await told("held")).toMatch(/^Cyborg's turn was stopped .*held, not delivered/);
     });
 
-    it("still waiting for its step after a few seconds: on its way, and the sender told later if it is held", async () => {
+    it("still waiting for its step after half a second: on its way, and the sender told later if it is held", async () => {
       vi.useFakeTimers();
       let later: ((outcome: "held") => void) | undefined;
       vi.mocked(notify).mockImplementation((_id, _line, typed) => void (later = typed));
       scene = withAgentLink(nodes, "batman", "cyborg");
+      agentActivityStore.getState().apply({ nodeId: "cyborg", activity: "working", since: 1 });
       const answer = call("batman", "message_agent", { agent: "cyborg", text: "Rebase, please." });
       await vi.advanceTimersByTimeAsync(TOLD_WITHIN_MS);
       expect(textOf(await answer)).toMatch(/^Cyborg is at work: dummyPlane hands it your message after its current step, without stopping it\. Do not send it again/);
       later?.("held");
       await vi.advanceTimersByTimeAsync(0);
       expect(notify).toHaveBeenLastCalledWith("batman", expect.stringMatching(/^Cyborg's turn was stopped before it read your message/));
+      agentActivityStore.getState().remove("cyborg");
     });
   });
 
