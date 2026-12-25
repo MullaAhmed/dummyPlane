@@ -57,6 +57,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   await act(async () => root.unmount());
   host.remove();
   clearMocks();
@@ -129,6 +130,8 @@ function team() {
 }
 
 it("begins with who needs the person: the longest wait first, failures after, each in its own words", async () => {
+  // At noon: an hour before is the same day, so the time stands without its day.
+  vi.useFakeTimers({ now: new Date(2026, 0, 14, 12), toFake: ["Date"] });
   team();
   await render();
   expect(title()).toBe("3 agents need you");
