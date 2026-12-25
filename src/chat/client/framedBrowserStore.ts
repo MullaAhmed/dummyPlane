@@ -4,7 +4,7 @@
  * where that slot is, whether it is shown and whether something of T3's lies over it (a menu, a dialog, a tooltip, the
  * command menu, a toast); the app lays its own browser there (`./FramedBrowser.tsx`). What the page says is a wish,
  * checked here like any other: the thread must be the one the frame shows, the rectangle is clipped to the frame, and a
- * flood is cut off (shown nothing for a while). The page reaches none of the browser's commands. Design:
+ * flood is cut off (shown nothing for a second, then its last wish). The page reaches none of the browser's commands. Design:
  * docs/design/native-browser.md.
  */
 import { createStore } from "zustand";
@@ -85,9 +85,44 @@ const same = (a: PanelWish | null, b: PanelWish | null) =>
     a.rect.width === b.rect.width &&
     a.rect.height === b.rect.height);
 
-/** Sets the store from one message of the page's, through the gate: a flood or a bad wish shows nothing. */
-export function takeWish(gate: ReturnType<typeof createWishGate>, raw: unknown, frame: { width: number; height: number }, onScreen: string | undefined): void {
-  const passed = gate(readPanelWish(raw, frame, onScreen));
-  const wish = passed === "flood" ? null : passed;
+const show = (wish: PanelWish | null) => {
   if (!same(framedBrowserStore.getState().wish, wish)) framedBrowserStore.setState({ wish });
+};
+
+/**
+ * Sets the store from the page's messages, through a gate of its own: a flood or a bad wish shows nothing. The page says
+ * a place once, so the last wish of a flood is kept and taken when the quiet is over, read again as things are then.
+ * `look` gives the frame's size and the thread it shows.
+ */
+export function createWishTaker(look: () => { frame: { width: number; height: number }; onScreen: string | undefined }) {
+  const gate = createWishGate();
+  let last: unknown;
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+  const read = (raw: unknown) => {
+    const { frame, onScreen } = look();
+    return readPanelWish(raw, frame, onScreen);
+  };
+  const stop = () => {
+    clearTimeout(quiet);
+    quiet = undefined;
+    last = undefined;
+  };
+  return {
+    take(raw: unknown) {
+      const passed = gate(read(raw));
+      if (passed !== "flood") {
+        stop();
+        show(passed);
+        return;
+      }
+      last = raw;
+      show(null);
+      quiet ??= setTimeout(() => {
+        const wish = read(last);
+        stop();
+        show(wish);
+      }, QUIET_MS);
+    },
+    stop,
+  };
 }

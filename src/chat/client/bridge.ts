@@ -44,7 +44,7 @@ import { chatListMessages } from "../list/messages";
 import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 import { backendStore } from "@/engine/browser/backend";
-import { createWishGate, framedBrowserStore, takeWish } from "./framedBrowserStore";
+import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
 
 /** What the page says. */
 type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; sidebar?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown };
@@ -243,7 +243,10 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
   window.addEventListener("pointerup", onRelease, true);
   // The built-in browser over T3's right panel (`./framedBrowserStore.ts`): the thread the frame shows, and the page's wishes.
   let onScreen: string | undefined;
-  const wishes = createWishGate();
+  const wishes = createWishTaker(() => {
+    const { width, height } = iframe.getBoundingClientRect();
+    return { frame: { width, height }, onScreen };
+  });
   const onMessage = (event: MessageEvent<FromClient>) => {
     if (event.source !== iframe.contentWindow || event.origin !== origin || !event.data?.dpClient) return;
     const message = event.data;
@@ -270,10 +273,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       tellClient(agentsMessage());
       tellClient(browserMessage());
     }
-    if (message.browser !== undefined) {
-      const at = iframe.getBoundingClientRect();
-      takeWish(wishes, message.browser, { width: at.width, height: at.height }, onScreen);
-    }
+    if (message.browser !== undefined) wishes.take(message.browser);
     if (typeof message.route === "string") {
       onScreen = threadOfPath(message.route, environmentId);
       if (framedBrowserStore.getState().wish?.threadId !== onScreen) framedBrowserStore.setState({ wish: null });
@@ -321,6 +321,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     window.removeEventListener("pointerup", onRelease, true);
     for (const off of unsubscribe) off();
     frame = null;
+    wishes.stop();
     framedBrowserStore.setState({ wish: null });
     pageThreadStore.setState({ threadId: undefined });
   };

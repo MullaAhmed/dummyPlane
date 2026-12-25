@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { createWishGate, readPanelWish, WISHES_A_SECOND } from "./framedBrowserStore";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createWishGate, createWishTaker, framedBrowserStore, readPanelWish, WISHES_A_SECOND } from "./framedBrowserStore";
 
 const FRAME = { width: 800, height: 600 };
 const good = { threadId: "t", rect: { x: 10, y: 20, width: 300, height: 400 }, visible: true, covered: false };
@@ -28,5 +28,63 @@ describe("a wish of the page's for the browser's slot", () => {
     expect(gate(wish)).toBe("flood");
     now = 2_100;
     expect(gate(wish)).toBe(wish);
+  });
+});
+
+describe("the page's wishes taken", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    framedBrowserStore.setState({ wish: null });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const at = (x: number) => ({ ...good, rect: { ...good.rect, x } });
+  const shown = () => framedBrowserStore.getState().wish;
+  /** A resize on a 240 Hz screen: a place each frame, for `ms`. Answers the last one. */
+  const resize = (taker: ReturnType<typeof createWishTaker>, ms: number) => {
+    let x = 0;
+    for (let t = 0; t < ms; t += 1000 / 240) {
+      x = (x + 1) % 400;
+      taker.take(at(x));
+      vi.advanceTimersByTime(1000 / 240);
+    }
+    return x;
+  };
+
+  it("end at the last place of a fast resize, though the page says it once and then nothing", () => {
+    const taker = createWishTaker(() => ({ frame: FRAME, onScreen: "t" }));
+    for (const ms of [600, 1_300, 1_700, 3_100]) {
+      const last = resize(taker, ms);
+      vi.advanceTimersByTime(1_000);
+      expect(shown()?.rect.x).toBe(last);
+      vi.advanceTimersByTime(5_000);
+      expect(shown()?.rect.x).toBe(last);
+    }
+  });
+
+  it("are still cut off while the flood lasts", () => {
+    const taker = createWishTaker(() => ({ frame: FRAME, onScreen: "t" }));
+    let changes = 0;
+    const off = framedBrowserStore.subscribe(() => (changes += 1));
+    resize(taker, 10_000);
+    off();
+    // 2,400 were sent: at most a second's worth in each second, with its cut and its last one.
+    expect(changes).toBeLessThanOrEqual(10 * (WISHES_A_SECOND + 2));
+  });
+
+  it("are read again when the quiet is over: another chat is shown by then, or the view is gone", () => {
+    let onScreen = "t";
+    const taker = createWishTaker(() => ({ frame: FRAME, onScreen }));
+    resize(taker, 600);
+    onScreen = "other";
+    vi.advanceTimersByTime(1_000);
+    expect(shown()).toBeNull();
+    onScreen = "t";
+    vi.advanceTimersByTime(1_000);
+    resize(taker, 600);
+    taker.stop();
+    framedBrowserStore.setState({ wish: null });
+    vi.advanceTimersByTime(5_000);
+    expect(shown()).toBeNull();
   });
 });
