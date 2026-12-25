@@ -12,6 +12,7 @@ import { projectsStore } from "@/store/projects";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
 import AgentPresetsSection from "./AgentPresetsSection";
 import { installPresetPlugin } from "./installPlugin";
+import { agentPresetsMessages } from "./messages";
 import { launchPresetAt } from "./launchPreset";
 import { presetsIntentStore } from "./presetsIntentStore";
 import { propose, resetProposals } from "./proposals";
@@ -1660,17 +1661,33 @@ describe("the New preset dialog", () => {
   const choose = (id: string) => press(option(id));
 
   describe("its list", () => {
-    it("holds the blank preset first, then the templates under General and Fleet roles", async () => {
+    it("holds the blank preset first, then the templates under General and the fleet they are for", async () => {
       seed([preset("a", "Alpha")]);
       await open();
       expect(optionIds()).toEqual(["blank", "playwright", "fixer"]);
       // One place to start a preset from: no drop-down of templates, no gallery, no tab is left beside New preset….
       expect([...host.querySelectorAll("button")].some((b) => b.textContent?.includes("New from template"))).toBe(false);
       expect(host.querySelector("[data-template-gallery], [data-template-menu], [data-section-tab]")).toBeNull();
-      expect(headings()).toEqual(["General", "Fleet roles"]);
+      expect(headings()).toEqual(["General", "Bug sweep fleet"]);
       expect(dialog()!.querySelector("ul[role=listbox]")!.getAttribute("aria-label")).toBe("Blank or a template");
       const groups = [...dialog()!.querySelectorAll<HTMLElement>("ul[role=group]")].map((group) => [group.getAttribute("aria-label"), [...group.querySelectorAll<HTMLElement>("[data-template]")].map((o) => o.dataset.template)]);
-      expect(groups).toEqual([["General", ["playwright"]], ["Fleet roles", ["fixer"]]]);
+      expect(groups).toEqual([["General", ["playwright"]], ["Bug sweep fleet", ["fixer"]]]);
+    });
+
+    it("has a heading for each fleet type of the registry, in their order, and walks the rows as they are listed", async () => {
+      seed([preset("a", "Alpha")]);
+      await open(AGENT_PRESET_TEMPLATES);
+      expect(headings()).toEqual(["General", "Design audit fleet", "Bug sweep fleet", "Code review fleet", "Security sweep fleet", "Docs drift fleet"]);
+      const ids = optionIds();
+      for (const next of ids.slice(1)) {
+        await key(document.activeElement as HTMLElement, "ArrowDown");
+        expect(selected()).toEqual([next]);
+      }
+    });
+
+    it("says something else of each of its templates: no two rows share their line", () => {
+      const shorts = Object.values(agentPresetsMessages.templateShorts);
+      expect(new Set(shorts).size).toBe(shorts.length);
     });
 
     it("leaves a heading out when it would have nothing under it", async () => {
@@ -1822,6 +1839,28 @@ describe("the New preset dialog", () => {
       expect(confirmButton().textContent).toBe("Create blank preset");
     });
 
+    it("offers to clear a search that matches nothing, the keyboard back in the field", async () => {
+      seed([preset("a", "Alpha")]);
+      await open();
+      await fill(search(), "zzz");
+      await press(dialogButton("Clear the search"));
+      expect(search().value).toBe("");
+      expect(document.activeElement).toBe(search());
+      expect(optionIds()).toEqual(["blank", "playwright", "fixer"]);
+    });
+
+    it("empties the search on Escape, then closes", async () => {
+      seed([preset("a", "Alpha")]);
+      await open();
+      await act(async () => search().focus());
+      await fill(search(), "play");
+      await key(search(), "Escape");
+      expect(dialog()).not.toBeNull();
+      expect(search().value).toBe("");
+      await key(search(), "Escape");
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+    });
+
     it("adds nothing on Enter in the search when nothing matches", async () => {
       seed([preset("a", "Alpha")]);
       await open();
@@ -1865,17 +1904,24 @@ describe("the New preset dialog", () => {
       expect(preview().dataset.templatePreview).toBe("fixer");
       expect(text).toContain("Fixer");
       expect(text).toContain("Fixes one bug, test first");
-      expect(text).toContain(`Model: ${modelLabel("claude-opus-5-6")}`);
-      expect(text).toContain("Effort: High");
+      const facts = [...preview().querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling!.textContent]);
+      expect(facts).toEqual([["Model", modelLabel("claude-opus-5-6")], ["Effort", "High"], ["Skills", "tdd"], ["Plugins", "linear"], ["Subagents", "checker"]]);
       // The kit by name, kind by kind, a plugin without its marketplace.
       const chip = (name: string) => [...preview().querySelectorAll("li")].some((li) => li.textContent === name);
       expect(chip("tdd") && chip("linear") && chip("checker")).toBe(true);
-      expect(text).toContain("Skills 1");
-      expect(text).toContain("Plugins 1");
-      expect(text).toContain("Subagents 1");
-      expect(text).toContain("Its instructions");
+      expect(text).toContain("Instructions");
       expect(text).toContain("Write the failing test first");
       expect(confirmButton().textContent).toBe("Add to this repo");
+    });
+
+    it("shows the instructions as the agent gets them: a tool's underscores stay, a heading and a list take their look", async () => {
+      seed([preset("a", "Alpha")]);
+      await open([{ id: "plain", description: () => "Named tools", preset: { name: "Plain", instructions: "# Tools\nUse mcp__playwright__browser_<name>.\n- **Never** edit" } }]);
+      await choose("plain");
+      const shown = preview().querySelector("[data-template-instructions]")!;
+      expect(shown.querySelector("h5")!.textContent).toBe("Tools");
+      expect(shown.textContent).toContain("Use mcp__playwright__browser_<name>.");
+      expect(shown.textContent).toContain("**Never** edit");
     });
 
     it("says the router decides when the template names no model, and that nothing is loaded when its kit is empty", async () => {
@@ -1884,7 +1930,7 @@ describe("the New preset dialog", () => {
       await choose("plain");
       expect(preview().textContent).toContain("The router decides");
       expect(preview().textContent).toContain("No skills, plugins or servers: its instructions do the work");
-      expect(preview().textContent).not.toContain("Its instructions");
+      expect(preview().textContent).not.toContain("Instructions");
     });
 
     it("counts what this PC lacks of it, each item with why, read in the repo's folder, adding nothing", async () => {
@@ -1895,18 +1941,18 @@ describe("the New preset dialog", () => {
       await choose("playwright");
       await vi.waitFor(() => expect(preview().querySelector('[data-template-missing] [data-missing-item="playwright"]')).not.toBeNull());
       const missing = preview().querySelector("[data-template-missing]")!;
-      expect(missing.textContent).toContain("1 missing here: it still works, without them");
+      expect(missing.textContent).toContain("1 thing it uses is missing on this PC");
       expect(missing.querySelector('[data-missing-item="playwright"]')!.textContent).toContain("Node.js");
       expect(missingAsked.find((a) => a.preset.mcpServers?.includes("playwright") && a.cwd === FOLDER)).toBeDefined();
       expect(names()).toEqual(["Alpha"]);
       expect(settings.get(KEY)).toBe(before);
     });
 
-    it("says everything it names is here when nothing is missing", async () => {
+    it("says everything it uses is here when nothing is missing", async () => {
       seed([preset("a", "Alpha")]);
       await open();
       await choose("playwright");
-      await vi.waitFor(() => expect(preview().querySelector("[data-template-missing]")?.textContent).toContain("Everything it names is here"));
+      await vi.waitFor(() => expect(preview().querySelector("[data-template-missing]")?.textContent).toContain("Everything it uses is on this PC"));
       expect(preview().querySelector("[data-missing-item]")).toBeNull();
     });
 
@@ -1915,7 +1961,7 @@ describe("the New preset dialog", () => {
       await open();
       await choose("playwright");
       // Before the answer comes, a line says what it waits for (or the answer is already in: the line is one of the two).
-      expect(preview().querySelector("[data-template-missing]")!.textContent).toMatch(/Checking what this PC has…|Everything it names is here/);
+      expect(preview().querySelector("[data-template-missing]")!.textContent).toMatch(/Checking what this PC has…|Everything it uses is on this PC/);
     });
 
     it("marks a template the repo has already, whatever the case, and says under which name it would be added", async () => {
