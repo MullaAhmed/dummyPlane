@@ -353,13 +353,21 @@ it("moves a tab with Alt+arrows from the keyboard, or by dragging it onto anothe
   const first = tabs()[0].querySelector("button")!;
   await act(async () => void first.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", altKey: true, bubbles: true })));
   expect(tabs().map((t) => t.dataset.tab)).toEqual(["w2", "w1"]);
-  // Dragging w2 (now first) onto the tab at the right puts it there.
-  await act(async () => {
-    tabs()[0].dispatchEvent(new Event("dragstart", { bubbles: true }));
-    const drop = new Event("drop", { bubbles: true, cancelable: true });
-    tabs()[1].dispatchEvent(new Event("dragover", { bubbles: true, cancelable: true }));
-    tabs()[1].dispatchEvent(drop);
-  });
+  // Dragging w2 (now first) onto the tab at the right puts it there: it dims, and a line marks the far edge of that tab.
+  const fire = (tab: number, type: string) => act(async () => void tabs()[tab].dispatchEvent(new Event(type, { bubbles: true, cancelable: true })));
+  await fire(0, "dragstart");
+  expect(tabs()[0].classList.contains("border-dashed")).toBe(true);
+  await fire(1, "dragover");
+  expect(tabs()[1].querySelector("[data-tab-drop]")?.getAttribute("data-tab-drop")).toBe("after");
+  await fire(1, "drop");
+  expect(row().querySelector("[data-tab-drop]")).toBeNull();
+  expect(tabs().some((t) => t.classList.contains("border-dashed"))).toBe(false);
+  // Back the other way the line stands before the tab, and a drag let go elsewhere leaves nothing.
+  await fire(1, "dragstart");
+  await fire(0, "dragover");
+  expect(tabs()[0].querySelector("[data-tab-drop]")?.getAttribute("data-tab-drop")).toBe("before");
+  await fire(1, "dragend");
+  expect(row().querySelector("[data-tab-drop]")).toBeNull();
   expect(tabs().map((t) => t.dataset.tab)).toEqual(["w1", "w2"]);
 });
 

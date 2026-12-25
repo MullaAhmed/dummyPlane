@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { BookOpen, Check, ChevronDown, Code2, Folder, LayoutPanelTop, Plus, Settings, Shapes, X } from "lucide-react";
 import { toastError } from "@/lib/errorToast";
 import {
@@ -43,11 +43,29 @@ function KindIcon({ workspace, className }: { workspace: Workspace; className?: 
   return null;
 }
 
-/** The tab being dragged (a drag stays inside this row). */
-let dragged: string | null = null;
+/** A drag of a tab (it stays inside this row): which one, where it was, and the tab it is over. */
+interface TabDrag {
+  id: string;
+  from: number;
+  over: string | null;
+}
 
-function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; active: boolean; canRemove: boolean; index: number; count: number }) {
-  const { workspace, projectFolder, active, canRemove, index, count } = props;
+interface WorkspaceTabProps {
+  workspace: Workspace;
+  projectFolder: string;
+  active: boolean;
+  canRemove: boolean;
+  index: number;
+  count: number;
+  drag: TabDrag | null;
+  setDrag: Dispatch<SetStateAction<TabDrag | null>>;
+}
+
+function WorkspaceTab(props: WorkspaceTabProps) {
+  const { workspace, projectFolder, active, canRemove, index, count, drag, setDrag } = props;
+  // The dragged tab dims; a line at the target's edge says where it lands: after it when it comes from the left.
+  const dragging = drag?.id === workspace.id;
+  const lands = drag && !dragging && drag.over === workspace.id ? (drag.from < index ? "after" : "before") : null;
   const t = useMessages(shellMessages).tabs;
   const scene = useMessages(shellMessages).settings;
   const [editing, setEditing] = useState(false);
@@ -96,18 +114,25 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
       data-active={active}
       draggable
       onDragStart={(e) => {
-        dragged = workspace.id;
+        setDrag({ id: workspace.id, from: index, over: null });
         if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
       }}
       onDragOver={(e) => {
-        if (dragged && dragged !== workspace.id) e.preventDefault();
+        if (!drag) return;
+        if (!dragging) e.preventDefault();
+        const over = dragging ? null : workspace.id;
+        if (drag.over !== over) setDrag({ ...drag, over });
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        setDrag((now) => (now?.over === workspace.id ? { ...now, over: null } : now));
       }}
       onDrop={(e) => {
         e.preventDefault();
-        if (dragged && dragged !== workspace.id) void workspacesStore.getState().move(dragged, index);
-        dragged = null;
+        if (drag && !dragging) void workspacesStore.getState().move(drag.id, index);
+        setDrag(null);
       }}
-      onDragEnd={() => (dragged = null)}
+      onDragEnd={() => setDrag(null)}
       onContextMenu={(e) => {
         e.preventDefault();
         setMenuOpen(true);
@@ -118,6 +143,8 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
         // The × keeps no room at rest: the tab opens by its width under the pointer, or with the keyboard in it.
         canRemove && "hover:pr-1 has-[:focus-visible]:pr-1",
         active ? "border-dp-line bg-dp-pill-on text-dp-text" : "border-transparent text-dp-text-2 hover:bg-dp-hover hover:text-dp-text",
+        // The dragged tab steps back: a quieter ink and a dashed edge, never a fade of its words.
+        dragging && "border-dashed border-dp-line text-dp-text-3",
       )}
     >
       {/*
@@ -178,6 +205,14 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
         >
           <X />
         </IconButton>
+      )}
+      {/* Over the gap between two tabs, so that nothing moves to make room for it. */}
+      {lands && (
+        <span
+          aria-hidden
+          data-tab-drop={lands}
+          className={cn("pointer-events-none absolute inset-y-1 w-0.5 rounded-full bg-dp-accent", lands === "before" ? "-left-0.5" : "-right-0.5")}
+        />
       )}
       {/* The context menu (right click) anchors on the tab itself. */}
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -289,6 +324,7 @@ export function WorkspaceTabs() {
   const projectFolder = useProjects((s) => s.projects.find((p) => p.id === s.activeId)?.path ?? "");
   const scroller = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const [drag, setDrag] = useState<TabDrag | null>(null);
   const [cut, setCut] = useState<Cut>({ start: false, end: false, hidden: 0, menu: false });
   const measure = useCallback(() => {
     const row = scroller.current;
@@ -360,6 +396,8 @@ export function WorkspaceTabs() {
             projectFolder={projectFolder}
             active={workspace.id === activeId}
             canRemove={removable(workspaces, workspace)}
+            drag={drag}
+            setDrag={setDrag}
           />
         ))}
       </div>
