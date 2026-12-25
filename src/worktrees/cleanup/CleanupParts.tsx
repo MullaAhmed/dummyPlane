@@ -6,7 +6,7 @@ import { Figures } from "@/components/Figures";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toastError } from "@/lib/errorToast";
-import { GROUP_HEADING, GroupBlock, SettingRow, SettingsGroup, ToggleRow } from "@/settings/parts";
+import { GroupBlock, SettingRow, SettingsGroup, ToggleRow } from "@/settings/parts";
 import { QuietButton } from "@/shell/buttons";
 import { worktreeBringBack, type CleanupPlan, type Gone, type SizedWorktree, type Space } from "../ipc";
 import { diskSize } from "../page/messages";
@@ -19,16 +19,21 @@ const nowSecs = () => Math.floor(Date.now() / 1000);
 export function CleanupGroup({ id, title, count, hint, aside, children }: { id: string; title: string; count: number; hint?: string; aside?: ReactNode; children: ReactNode }) {
   if (count === 0) return null;
   return (
-    <section data-worktree-group={id} aria-labelledby={`worktrees-${id}`} className="mb-6">
-      <div className="mb-2 flex min-h-7 items-center gap-2">
-        <h4 id={`worktrees-${id}`} className={GROUP_HEADING}>
-          {title} <span className="ml-1 font-mono text-xs font-normal text-dp-text-2 tabular-nums">{count}</span>
-        </h4>
-        {hint && <span className="text-xs text-dp-text-2">{hint}</span>}
-        {aside && <div className="ml-auto">{aside}</div>}
-      </div>
-      <ul className="divide-y divide-dp-line overflow-hidden rounded-lg border border-dp-line">{children}</ul>
-    </section>
+    <SettingsGroup
+      data-worktree-group={id}
+      label={title}
+      count={count}
+      aside={
+        (hint || aside) && (
+          <>
+            {hint && <p className="text-xs leading-4 text-pretty text-dp-text-2">{hint}</p>}
+            {aside && <div className="@3xl/form:-ml-2.5">{aside}</div>}
+          </>
+        )
+      }
+    >
+      <ul className="divide-y divide-dp-line">{children}</ul>
+    </SettingsGroup>
   );
 }
 
@@ -71,7 +76,7 @@ export function SpaceBlock({ space }: { space: Space }) {
   const ours = capacity > 0 ? Math.min(used, space.total.bytes / capacity) : 0;
   const atLeast = space.total.atLeast ? "≥ " : "";
   return (
-    <div data-space="" className="mb-6 flex flex-col gap-2">
+    <div data-space="" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
         <p className="text-(length:--text-ui) text-dp-text">
           <span className="text-lg font-semibold">
@@ -119,7 +124,7 @@ export function RulesGroup({ space, cleaning, available, cleanNow }: { space: Sp
   const rules = useStore(cleanupRulesStore, (s) => s.rules);
   if (available && !rules)
     return (
-      <div className="mb-6">
+      <>
         <SettingsGroup label={t.group}>
           <GroupBlock className="flex items-center gap-3 text-xs text-dp-text-2">
             <span data-rules-unread="" className="mr-auto">
@@ -130,17 +135,17 @@ export function RulesGroup({ space, cleaning, available, cleanNow }: { space: Sp
             </QuietButton>
           </GroupBlock>
         </SettingsGroup>
-      </div>
+      </>
     );
   if (!available || !rules)
     return (
-      <div className="mb-6">
+      <>
         <SettingsGroup label={t.group}>
           <GroupBlock className="text-xs text-dp-text-2">
             <span data-cleanup-unavailable="">{t.unavailable}</span>
           </GroupBlock>
         </SettingsGroup>
-      </div>
+      </>
     );
   const now = nowSecs();
   const firstDayEnds = space?.firstSeen != null ? space.firstSeen + 86_400 : null;
@@ -152,7 +157,7 @@ export function RulesGroup({ space, cleaning, available, cleanNow }: { space: Sp
         ? t.lastRun(ago(space.lastRun, now), space.lastWords || "")
         : t.neverRun;
   return (
-    <div className="mb-6">
+    <>
       <SettingsGroup label={t.group}>
         <ToggleRow label={t.on} hint={t.onHint} checked={rules.on} onCheckedChange={(on) => void changeCleanupRule({ field: "on", value: on })} data-cleanup-on="" />
         <SettingRow
@@ -203,7 +208,7 @@ export function RulesGroup({ space, cleaning, available, cleanNow }: { space: Sp
           </QuietButton>
         </GroupBlock>
       </SettingsGroup>
-    </div>
+    </>
   );
 }
 
@@ -231,7 +236,7 @@ export function ElsewhereGroup({ elsewhere }: { elsewhere: SizedWorktree[] }) {
   return (
     <CleanupGroup id="elsewhere" title={t.groups.elsewhere} count={elsewhere.length} hint={t.groups.elsewhereHint}>
       {elsewhere.map((one) => (
-        <li key={one.path} data-elsewhere={one.name} className="flex items-start gap-2 px-3 py-2 pl-9">
+        <li key={one.path} data-elsewhere={one.name} className="flex items-start gap-2 py-2.5">
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-(length:--text-ui) leading-5">
               <span className="font-medium text-dp-text">{one.name}</span>
@@ -276,7 +281,7 @@ export function GoneGroup({ project, gone, present, back }: { project: string; g
               : t.gone.worktree(ago(one.at, now), by, diskSize(one.bytes));
         const canBack = one.what === "worktree" && one.branch !== null && !present.has(one.name);
         return (
-          <li key={`${one.path}:${one.at}:${one.what}`} data-gone={one.name} className="flex items-center gap-2 px-3 py-2 pl-9">
+          <li key={`${one.path}:${one.at}:${one.what}`} data-gone={one.name} className="flex items-center gap-2 py-2.5">
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-(length:--text-ui) leading-5">
                 <span className="font-medium text-dp-text">{one.name}</span>

@@ -153,3 +153,12 @@ describe("the Chat | Terminal switch", () => {
     await view.unmount();
   });
 });
+
+it("answers the pointer on the view it is not in, and takes a press past the 20 px it is drawn at", async () => {
+  const view = await mount(chat);
+  const classes = [...view.part("Terminal").classList];
+  expect(classes).toEqual(expect.arrayContaining(["aria-[pressed=false]:hover:bg-dp-hover", "active:scale-[0.97]", "relative", "after:absolute", "after:-inset-y-1", "h-5"]));
+  // A greyed part does neither.
+  expect(classes).toEqual(expect.arrayContaining(["aria-disabled:hover:bg-transparent", "aria-disabled:active:!scale-100"]));
+  await view.unmount();
+});

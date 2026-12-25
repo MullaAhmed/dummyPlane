@@ -96,6 +96,15 @@ pub async fn save_node(
     db.with(|conn| nodes::save(conn, &id, &workspace_id, kind, &payload_json))
 }
 
+/// The agents' rows of a project, its scenes left unread.
+#[tauri::command]
+pub async fn agent_nodes(
+    db: State<'_, Db>,
+    project_id: String,
+) -> AppResult<Vec<nodes::AgentNode>> {
+    db.with(|conn| nodes::agents_of(conn, &project_id))
+}
+
 /// The project each of these nodes belongs to, on screen or not (a loop's targets); a node gone is left out.
 #[tauri::command]
 pub async fn projects_of_nodes(

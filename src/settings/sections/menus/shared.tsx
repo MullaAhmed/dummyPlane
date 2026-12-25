@@ -1,4 +1,3 @@
-import { useId } from "react";
 import { toast } from "sonner";
 import { AGENTS } from "@/agents/catalog";
 import { canvasMessages } from "@/canvas/messages";
@@ -10,7 +9,7 @@ import { AGENT_IDS, type AgentId } from "@/ipc/pty";
 import { resetAllMenus, resetMenu, setMenuLayout, useMenuLayouts } from "@/menus/menuLayout";
 import type { MenuId } from "@/menus/menus";
 import { menusMessages } from "@/menus/messages";
-import { GROUP_HEADING } from "../../parts";
+import { DetailPart } from "../../parts";
 
 /** A key's name in the editor: a block's own, an agent's, else its command's full name in the catalog. */
 export function nameOfKey(key: string): string {
@@ -23,24 +22,19 @@ export function nameOfKey(key: string): string {
 }
 
 /**
- * A group of rows under its heading: pinned, in the menu, hidden. The form's group (`SettingsGroup`, `../parts`): the
- * same heading over the same card, here with a menu's own anatomy inside (4 px round its rows, a hairline only where
- * the menu draws one), since the card stands for the menu.
+ * A group of rows under its name: pinned, in the menu, hidden. A part of the page's detail (`DetailPart`, `../parts`),
+ * with a menu's own anatomy inside: a hairline only where the menu draws one. Its rows' text stands on the part's edge.
  */
 export function Group({ label, children }: { label: string; children: React.ReactNode }) {
-  const id = useId();
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h4 id={id} className={GROUP_HEADING}>
-        {label}
-      </h4>
-      <ul className="flex flex-col rounded-lg border border-dp-line p-1">{children}</ul>
-    </section>
+    <DetailPart heading="h4" label={label}>
+      <ul className="-mx-2 flex min-w-0 flex-col">{children}</ul>
+    </DetailPart>
   );
 }
 
-/** The column an editor's groups stand in: the form's measure, so a row's name and its buttons are a glance apart (VIS-03). */
-export const EDITOR_COLUMN = "flex min-w-0 max-w-2xl flex-1 flex-col gap-5";
+/** The column an editor's groups stand in. */
+export const EDITOR_COLUMN = "flex min-w-0 flex-1 flex-col";
 
 /** "Reset this menu" (at once, with an Undo) and "Reset all menus…" (asks first), under any menu's editor. */
 export function ResetBar({ menu }: { menu: MenuId }) {
@@ -56,7 +50,7 @@ export function ResetBar({ menu }: { menu: MenuId }) {
     toast.success(t.resetDone(t.menus[menu as keyof typeof t.menus]), { action: { label: t.undo, onClick: () => was && void setMenuLayout(menu, was) } });
   };
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 border-t border-dp-line pt-4.5">
       <Button type="button" variant="outline" size="sm" disabled={!changed} onClick={() => void reset()}>
         {t.reset}
       </Button>

@@ -16,7 +16,7 @@ import { StatusDot } from "./StatusDot";
 
 /** One part of the switch: the view it is in pressed, as the title bar's Canvas | Chat (`@/chat/ViewSwitch`). */
 const SIDE =
-  "flex h-5 items-center rounded-sm border border-transparent px-1.5 text-xs text-dp-text-2 outline-none transition-[background-color,color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent/70 aria-pressed:border-dp-line aria-pressed:bg-dp-pill-on aria-pressed:text-dp-text aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:text-dp-text-2";
+  "relative after:absolute after:inset-x-0 after:-inset-y-1 flex h-5 items-center rounded-sm border border-transparent px-1.5 text-xs text-dp-text-2 outline-none transition-[background-color,color,scale] duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-[background-color,color] hover:text-dp-text aria-[pressed=false]:hover:bg-dp-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-dp-accent/70 aria-pressed:border-dp-line aria-pressed:bg-dp-pill-on aria-pressed:text-dp-text aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:text-dp-text-2 aria-disabled:hover:bg-transparent aria-disabled:active:!scale-100";
 
 /** Whether `payload` is an agent with the two views: a Claude chat, one in terminal view, or an old Claude terminal with a conversation. */
 export const hasTwoViews = (payload: TerminalPayload): boolean =>

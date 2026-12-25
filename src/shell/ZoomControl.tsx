@@ -38,7 +38,8 @@ export function ZoomControl() {
           size="xs"
           aria-label={`${t.percent(percent)} · ${t.zoom.reset}`}
           className="w-12 px-0 font-mono text-xs font-normal tabular-nums text-dp-text-2 hover:text-dp-text"
-          onClick={() => zoomTo(1)}
+          // Enter and Space press with no click count: the keyboard's move lands at once (canvas/viewActions.ts).
+          onClick={(e) => zoomTo(1, e.detail === 0 ? "keyboard" : "pointer")}
         >
           {t.percent(percent)}
         </Button>

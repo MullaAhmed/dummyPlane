@@ -73,6 +73,10 @@ afterEach(async () => {
 const modal = () => document.querySelector<HTMLElement>("[data-code-workspace]")!;
 const click = (el: Element | null) => act(async () => (el as HTMLElement).click());
 
+it("says that nothing is picked as a page with nothing on it does, not as one small line", () => {
+  expect(modal().querySelector("[data-empty-pane]")?.textContent).toBe("Pick a file in the tree");
+});
+
 it("says when the project has more files than the tree lists, so that a file past the cut is not taken for a missing one", async () => {
   await vi.waitFor(() => expect(modal().querySelector('[data-path="docs"]')).not.toBeNull());
   expect(modal().textContent).not.toContain("are listed");

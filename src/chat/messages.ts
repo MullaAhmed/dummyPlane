@@ -21,6 +21,7 @@ export const chatMessages = defineMessages({
     plan: "It reads this folder and writes a plan: it changes nothing",
   },
   latest: "Latest",
+  closeError: "Close this message",
   /** A turn that was cut off: the button beside "Interrupted", and the message it sends. */
   goOn: { button: "Continue", line: "Continue what you were doing" },
   runFailed: "The agent stopped on an error. Send a message to go on",

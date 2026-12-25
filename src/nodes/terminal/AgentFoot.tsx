@@ -46,8 +46,8 @@ export function AgentFoot(props: { nodeId: string; payload: TerminalPayload; sta
   // No key typed in the foot reaches the canvas: Backspace on Link would delete the node.
   useNativeKeyDown(foot, () => undefined);
   return (
-    // Its Link and its switch take a press whether or not the node is the active one (canvas/liveControls.ts).
-    <footer ref={foot} data-agent-foot={nodeId} data-node-chrome="" className="shrink-0 border-t border-dp-line bg-dp-terminal-head">
+    // Under a chat its own ground sets it apart, with no line. Its Link and its switch take a press whether or not the node is the active one (canvas/liveControls.ts).
+    <footer ref={foot} data-agent-foot={nodeId} data-node-chrome="" className="shrink-0 border-t border-dp-line bg-dp-terminal-head in-data-[chat]:border-transparent">
       {payload.decider ? (
         <DeciderStatus nodeId={nodeId} payload={payload} status={status} activity={activity} />
       ) : (
@@ -85,9 +85,9 @@ function DeciderStatus(props: { nodeId: string; payload: TerminalPayload; status
       title={status.state === "error" ? status.message : undefined}
       facts={[
         since,
-        <span key="for" data-decider-for title={t.answersForHint}>
-          {t.answersFor(names ? names.split("\n") : [])}
-        </span>,
+        <Hint key="for" label={t.answersForHint}>
+          <span data-decider-for>{t.answersFor(names ? names.split("\n") : [])}</span>
+        </Hint>,
       ]}
     />
   );

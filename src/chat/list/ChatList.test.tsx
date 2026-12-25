@@ -8,6 +8,7 @@ import { ChatList } from "./ChatList";
 import { chatSections } from "./listView";
 import type { ChatListActions, ChatListShown } from "./shown";
 import { asking, chat, minutesAgo, NOW } from "./testChats";
+import { hintOf } from "@/shell/hintOf.testing";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -170,7 +171,7 @@ describe("a chat's pull request on its row", () => {
     await draw({ pulls: { busy: { number: 42, state: "open", others: 2 }, a: { number: 7, state: "merged", others: 0 } } });
     const mark = (id: string) => row(id).querySelector("[data-row-pull]");
     expect(mark("busy")?.textContent).toBe("Pull request#42Open+2");
-    expect(mark("busy")?.getAttribute("title")).toBe("Pull request #42, open");
+    expect(await hintOf(mark("busy")!)).toBe("Pull request #42, open");
     expect(mark("a")?.textContent).toBe("Pull request#7Merged");
     expect(mark("b")).toBeNull();
   });

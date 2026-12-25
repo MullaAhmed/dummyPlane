@@ -7,12 +7,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useMessages } from "@/i18n";
 import { formatAgo } from "@/lib/format";
-import { SETTING_HINT } from "@/settings/parts";
+import { cn } from "@/lib/utils";
+import { PROSE, Rows, SETTING_HINT } from "@/settings/parts";
 import { QuietButton } from "@/shell/buttons";
 import { ChoiceStays } from "./ChoiceStays";
 import type { InstalledPlugin, Marketplace, Where } from "./ipc";
 import { pluginsMessages } from "./messages";
-import { BringsCard, CARD, COLUMN, Fact, Facts, Head, InstallLine, PAGE, Part, PlaceSwitch, Problem, SourceText, Spinner } from "./parts";
+import { BringsCard, COLUMN, Fact, Facts, Head, InstallLine, PAGE, Part, PlaceSwitch, Problem, SourceText, Spinner } from "./parts";
 import { usePlugins } from "./pluginsStore";
 import { useRunPlugin } from "./useRunPlugin";
 
@@ -61,7 +62,7 @@ export function PluginPage({ where, plugin, marketplace, onMarketplaces }: { whe
         <div className={COLUMN}>
           <Problem where={where} subject={plugin.id} />
           <State where={where} plugin={plugin} />
-          <p className="text-(length:--text-ui) leading-5 text-pretty break-words text-dp-text">{description || t.noDescription}</p>
+          <p className={cn("text-(length:--text-ui) leading-5 text-pretty break-words text-dp-text", PROSE)}>{description || t.noDescription}</p>
           {plugin.group !== "builtIn" || plugin.brings.length > 0 ? (
             <Part label={t.brings}>
               <BringsCard key={plugin.id} brings={plugin.brings} />
@@ -119,7 +120,7 @@ function State({ where, plugin }: { where: Where; plugin: InstalledPlugin }) {
 
   if (plugin.group === "elsewhere")
     return (
-      <div data-plugin-state="elsewhere" className="flex flex-col gap-3 rounded-lg border border-dp-line px-3 py-3">
+      <div data-plugin-state="elsewhere" className="flex flex-col gap-3 border-y border-dp-line py-3">
         <p className="text-(length:--text-ui) leading-5 text-dp-text">
           {where.projectId === null ? t.elsewhereNoProject(projectNames(plugin.otherProjects)) : t.elsewhere(projectNames(plugin.otherProjects))}
         </p>
@@ -128,7 +129,7 @@ function State({ where, plugin }: { where: Where; plugin: InstalledPlugin }) {
     );
   if (!plugin.can.switchHere && !plugin.can.switchEverywhere)
     return (
-      <div data-plugin-state={plugin.on ? "on" : "off"} className="rounded-lg border border-dp-line px-3 py-2">
+      <div data-plugin-state={plugin.on ? "on" : "off"} className="border-y border-dp-line py-3">
         <p className="text-(length:--text-ui) leading-5 text-dp-text">{t.stateOnly(plugin.on)}</p>
         <p className={SETTING_HINT}>{t.stateOnlyHint(cli, SETTINGS_FILE[where.cli])}</p>
       </div>
@@ -138,7 +139,7 @@ function State({ where, plugin }: { where: Where; plugin: InstalledPlugin }) {
   const followsAll = plugin.decidedBy === undefined || plugin.decidedBy === "everywhere";
   const here = turning && (turning.place === "here" || followsAll) ? turning.on : plugin.on;
   return (
-    <div data-plugin-state={here ? "on" : "off"} className={CARD}>
+    <Rows data-plugin-state={here ? "on" : "off"}>
       {plugin.can.switchHere && (
         <PlaceSwitch
           data-switch="here"
@@ -162,7 +163,7 @@ function State({ where, plugin }: { where: Where; plugin: InstalledPlugin }) {
           onChange={(on) => void run(where, { do: "switch", id: plugin.id, on, place: "everywhere" })}
         />
       )}
-    </div>
+    </Rows>
   );
 }
 

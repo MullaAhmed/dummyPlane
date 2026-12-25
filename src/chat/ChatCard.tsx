@@ -42,7 +42,8 @@ function holdSize(card: HTMLElement): () => void {
 
 /**
  * A chat on the canvas: a node's frame, header and foot, a terminal's own, then the chat on a pane of its own between
- * them. Not on a terminal's ground, which is dark in every palette: a chat's words are the interface's, and Calm's dark
+ * them. Its words are read at length, so that pane lets through as little of the picture as a page's (`dp-page`), the
+ * header and the foot as much as a bar. Not on a terminal's ground, which is dark in every palette: a chat's words are the interface's, and Calm's dark
  * green ones would be lost on it.
  */
 export function ChatCard({ nodeId, header, foot, selected = false, rootRef, enterDelay = null, drawKey = 0, children, ...body }: Props) {
@@ -60,7 +61,7 @@ export function ChatCard({ nodeId, header, foot, selected = false, rootRef, ente
       style={enterDelay === null ? frame : { ...frame, animationDelay: `${enterDelay}ms` }}
     >
       {header}
-      <div data-chat-body="" className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-dp-surface" style={NO_ZOOM}>
+      <div data-chat-body="" className="dp-page relative flex min-h-0 min-w-0 flex-1 flex-col bg-dp-surface" style={NO_ZOOM}>
         <ChatBody key={drawKey} {...body} />
       </div>
       {foot}

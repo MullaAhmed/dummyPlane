@@ -69,10 +69,14 @@ it("the home screen speaks English", async () => {
 
 it("a project card counts in English", async () => {
   const project = { id: "p1", name: "mk", path: "C:/mk", position: 0, lastOpenedAt: Date.now(), workspaceCount: 1, missing: false, liveAgents: 2 };
-  await act(async () => root.render(<ProjectCard project={project} />));
-  expect(host.textContent).toContain("1 workspace");
-  expect(host.textContent).toContain("2 ready");
+  await act(async () => root.render(<ProjectCard project={project} unread={1} />));
+  expect(host.textContent).toContain("1 more agent");
+  expect(host.textContent).not.toContain("1 more agents");
+  expect(host.textContent).not.toContain("workspace");
   expect(host.textContent).toContain("just now");
+  await act(async () => root.render(<ProjectCard project={{ ...project, workspaceCount: 2 }} unread={2} />));
+  expect(host.textContent).toContain("2 more agents");
+  expect(host.textContent).toContain("2 workspaces");
 });
 
 it("the close agent dialog speaks English", async () => {

@@ -64,7 +64,7 @@ export function WebAccessView({
   const now = Date.now();
   return (
     <>
-      <SettingsGroup>
+      <SettingsGroup label={t.group}>
         <ToggleRow data-setting="web-access" label={t.toggle} hint={busy && !url ? t.turningOn : t.toggleHint} checked={url !== null} onCheckedChange={onToggle} />
         {url && (
           <GroupBlock>

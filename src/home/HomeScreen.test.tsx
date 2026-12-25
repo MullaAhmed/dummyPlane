@@ -34,7 +34,9 @@ it("puts the title bar on top and scrolls the projects under it, never into it",
   expect(bar.textContent).toContain("dummyPlane");
   const header = host.querySelector("header")!;
   expect(header.textContent).toContain("Projects");
-  expect(header.textContent).toContain("Add a project");
+  // With no project, adding one is the page's main thing, not a button at the corner.
+  expect(header.textContent).not.toContain("Add a project");
+  expect(host.querySelector("[data-getting-started] [data-add-project]")!.textContent).toContain("Add a project");
   let scroller = header.parentElement;
   while (scroller && !scroller.className.includes("overflow-auto")) scroller = scroller.parentElement;
   expect(bar.compareDocumentPosition(scroller!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

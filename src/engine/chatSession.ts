@@ -24,7 +24,7 @@ import { engineMessages } from "./messages";
 import { logStage, now } from "./timing";
 import { noteTold, watchUnheard, withOwedNote } from "./unheardCalls";
 import { markHanded, markSentFiles } from "./together/handed";
-import { activeRun, applyItem, chatPhase, pendingApprovals, emptyChat, holdsMessage, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed, withUnsent, withWaiting, isSettled } from "./reducer";
+import { activeRun, applyItem, chatPhase, pendingApprovals, emptyChat, holdsMessage, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed, withUnsent, withWaiting, withoutErrors, isSettled } from "./reducer";
 import { callCut, confirmed, discard, hold, notArrived, release, send, sendAgain as again, withFiles, snapshotCame, type MessageIds, type SentFile, type SentMessage } from "./sentMessages";
 import type { EngineLink } from "./supervisor";
 import { personSaid } from "./personSaid";
@@ -617,6 +617,7 @@ export async function command(nodeId: string, what: { type: string } & Record<st
   if (!live) return false;
   try {
     await live.connection.call("orchestration.dispatchCommand", { ...what, commandId, threadId: live.session.threadId });
+    chatStore.getState().update(nodeId, withoutErrors);
     return true;
   } catch (error) {
     chatStore.getState().update(nodeId, (chat) => withError(chat, messageOf(error)));
@@ -893,6 +894,7 @@ async function handOver(nodeId: string, written: SentMessage, how: How): Promise
   if (live.session.over) return why === null;
   if (why === null) {
     setSending(nodeId, confirmed(sendingOf(nodeId), [message.messageId]));
+    update(nodeId, withoutErrors);
     return true;
   }
   cameBack(nodeId, message, why === HELD ? undefined : why);
@@ -949,6 +951,9 @@ export async function sendAgain(nodeId: string, messageId: string): Promise<bool
   return handOver(nodeId, message, {});
 }
 
+/** The person closed what the chat said went wrong. */
+export const clearErrors = (nodeId: string) => chatStore.getState().update(nodeId, withoutErrors);
+
 /** Drops a message that stayed in the chat as not sent, or that waits for the engine. */
 export function discardUnsent(nodeId: string, messageId: string) {
   const before = sendingOf(nodeId);
@@ -978,7 +983,9 @@ export async function sendChat(nodeId: string, text: string, how: How = {}): Pro
   if (live.session.over) return false;
   update(nodeId, (chat) => {
     const back = withSendFailed(chat, message.messageId);
-    return why === HELD ? back : withError(back, why);
+    // Another agent's line: its sender hears it did not arrive and tries again, and the person can do nothing about it.
+    // A chat that never started still says why.
+    return why === HELD || (how.by === "agent" && chat.launched) ? back : withError(back, why);
   });
   return false;
 }

@@ -7,6 +7,7 @@ import { nodesStore, useNodes } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { isCanvas, isOutput, useWorkspaces, type Workspace } from "@/store/workspaces";
 import type { PanelFilter } from "./agentsView";
+import { canvasAgentsStore, readCanvasAgents, withUnreadAgents } from "./canvasAgents";
 import { sessionsTree, type SessionsTree } from "./sessionsView";
 import { useSubagentsByNode } from "./subagentRows";
 
@@ -62,8 +63,9 @@ export function forgetStarted() {
 
 /**
  * What the dropdown lists, read from the stores: the open project's canvases, the scene on screen as it stands, the
- * others as the scene cache reads them once a session, as "Go to" does. `atRest`: not before the app's start is over,
- * for what nobody asked to see (the title bar's figure); the panel, opened by hand, reads them at once.
+ * others as the scene cache reads them once a session, as "Go to" does. `atRest`, for what nobody asked to see (the title
+ * bar's figure): not before the app's start is over, and of the others only their agents' rows (`./canvasAgents`), never
+ * a scene. The panel, opened by hand, reads the scenes at once.
  */
 export function useSessions(filter: PanelFilter, query: string, { atRest = false } = {}): SessionsTree {
   const over = useStarted(atRest);
@@ -73,7 +75,8 @@ export function useSessions(filter: PanelFilter, query: string, { atRest = false
   const lastCanvasId = useWorkspaces((s) => s.lastCanvasId);
   const sceneNodeIds = useCanvas((s) => s.nodeIds);
   const frames = useCanvas((s) => s.frames);
-  const nodes = useNodes((s) => s.nodes);
+  const held = useNodes((s) => s.nodes);
+  const unread = useStore(canvasAgentsStore, (s) => s.byProject);
   const statuses = useStore(terminalStatusStore, (s) => s.statuses);
   const activities = useActivities();
   const subagents = useSubagentsByNode();
@@ -81,14 +84,19 @@ export function useSessions(filter: PanelFilter, query: string, { atRest = false
   const taken = sceneNodeIds.length === 0 && !isCanvas(workspaces.find((w) => w.id === activeId));
   const sceneWorkspaceId = taken ? null : sceneWorkspaceOf(workspaces, activeId, lastCanvasId);
 
-  // The other canvases' nodes come into memory with their scene, as the palette's "Go to" reads them.
+  const nodes = useMemo(() => withUnreadAgents(held, unread), [held, unread]);
+
   useEffect(() => {
     if (!read) return;
-    for (const workspace of workspaces) {
-      if (!isCanvas(workspace) || workspace.id === sceneWorkspaceId) continue;
-      loadScene(workspace.id).catch((error: unknown) => console.warn(`agents panel: ${workspace.name} not read`, error));
+    const failed = (what: string) => (error: unknown) => console.warn(`agents panel: ${what} not read`, error);
+    const others = workspaces.filter((w) => isCanvas(w) && w.id !== sceneWorkspaceId);
+    if (atRest) {
+      const project = workspaces[0]?.projectId;
+      if (project !== undefined) readCanvasAgents(project).catch(failed("the other canvases"));
+      return;
     }
-  }, [read, workspaces, sceneWorkspaceId]);
+    for (const workspace of others) loadScene(workspace.id).catch(failed(workspace.name));
+  }, [read, atRest, workspaces, sceneWorkspaceId]);
 
   return useMemo(
     () =>

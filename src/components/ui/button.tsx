@@ -8,7 +8,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-dp-accent text-dp-on-accent hover:bg-dp-accent/85",
+        // Greyed by its ink on the field's fill: at half opacity the filled button was a solid grey slab, the heaviest thing on its card.
+        default: "bg-dp-accent text-dp-on-accent hover:bg-dp-accent/85 disabled:bg-dp-field disabled:text-dp-text-3 disabled:opacity-100",
         outline:
           "border-dp-line bg-dp-surface text-dp-text hover:bg-dp-hover hover:text-dp-text aria-expanded:bg-dp-hover aria-expanded:text-dp-text",
         secondary:

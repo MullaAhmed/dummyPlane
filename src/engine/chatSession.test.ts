@@ -794,6 +794,28 @@ describe("sendChat", () => {
     expect(userTexts()).toEqual([]);
     expect(chat().errors).toEqual(["dispatch refused"]);
   });
+
+  it("says nothing in the chat of another agent's line that was refused, only to its sender", async () => {
+    const connection = await openedKnown();
+    connection.respond = () => Promise.reject(new Error("dispatch refused"));
+    await expect(session.sendChatLine("n1", "hello", { by: "agent" })).rejects.toThrow();
+    expect(userTexts()).toEqual([]);
+    expect(chat().errors).toEqual([]);
+  });
+
+  it("takes an error away when the person closes it, or when a later message goes", async () => {
+    const connection = await openedKnown();
+    const answers = connection.respond;
+    connection.respond = () => Promise.reject(new Error("dispatch refused"));
+    await session.sendChat("n1", "hello");
+    session.clearErrors("n1");
+    expect(chat().errors).toEqual([]);
+    await session.sendChat("n1", "hello");
+    connection.respond = answers;
+    await session.stopChat("n1");
+    await expect(session.command("n1", { type: "thread.test" })).resolves.toBe(true);
+    expect(chat().errors).toEqual([]);
+  });
 });
 
 describe("the kit of a turn", () => {

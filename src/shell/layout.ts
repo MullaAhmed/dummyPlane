@@ -80,6 +80,9 @@ export const WAITING_NOTICE_LEFT = RAIL_ROOM;
 /** The waiting notice's width: the column of the corner's stack ends at its right edge. */
 export const WAITING_NOTICE_WIDTH = 260;
 
+/** The most the waiting notice takes in height: three agents, two lines of question each. */
+export const WAITING_NOTICE_ROOM = 232;
+
 /** The right edge of the corner's column (the loops pill and the waiting notice): what a work window must clear to leave them in view. */
 export const CORNER_COLUMN_RIGHT = WAITING_NOTICE_LEFT + WAITING_NOTICE_WIDTH;
 
@@ -165,6 +168,14 @@ export function workWindowPlace(windowWidth: number, laneOccupied: boolean): Wor
   const beside = laneOccupied && windowWidth - LANE_ROOM - WORK_WINDOW_LEFT >= WORK_WINDOW_MIN;
   const right = beside ? LANE_ROOM : RAIL_ROOM;
   return { right, width: Math.max(0, Math.min(WORK_WINDOW_MAX, windowWidth - right - WORK_WINDOW_LEFT)) };
+}
+
+/**
+ * Whether a panel on the canvas, from `left` and down to `bottom` in a canvas `height` tall, lies over the waiting
+ * notice's place. Any part of it: a notice cut by a panel's edge reads as a broken border.
+ */
+export function coversNotice({ left, bottom }: { left: number; bottom: number }, height: number): boolean {
+  return left < CORNER_COLUMN_RIGHT && bottom > height - WAITING_NOTICE_BOTTOM - WAITING_NOTICE_ROOM;
 }
 
 /** Whether a work window standing at `place` reaches left over the corner's column (the loops pill and the waiting notice). */

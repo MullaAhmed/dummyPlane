@@ -55,3 +55,16 @@ it("zooms around the view's center (Zoom 100% and the zoom control)", () => {
   zoomTo(1);
   expect(updateScene.mock.calls[0][0].appState.zoom.value).toBe(1);
 });
+
+it("glides to 100% around the view's center for the pointer alone, and lands at once under reduced motion", () => {
+  reducedMotion(false);
+  withScene([]);
+  zoomTo(1, "pointer");
+  // At zoom 0.5 the 1000 x 800 view's center is the scene's (1000, 800).
+  expect(scrollToContent).toHaveBeenCalledWith(expect.objectContaining({ x: 999.5, y: 799.5, width: 1, height: 1 }), { animate: true, duration: CAMERA_MS, fitToContent: true, minZoom: 1, maxZoom: 1 });
+  expect(updateScene).not.toHaveBeenCalled();
+  reducedMotion(true);
+  zoomTo(1, "pointer");
+  expect(updateScene).toHaveBeenCalledTimes(1);
+  expect(scrollToContent).toHaveBeenCalledTimes(1);
+});

@@ -73,6 +73,9 @@ it("names the CLI after the agent only where a group mixes CLIs, and always in i
   await act(async () => root.render(<AgentRow id="robin" showAgent />));
   // A word of its own after the CLI's mark, not run into the name.
   expect(host.querySelector("[data-agent-word]")!.textContent).toBe("Claude");
+  // Cut where the row is full: whole, a long one ran into the state's word.
+  expect(host.querySelector("[data-agent-word]")!.classList).toContain("truncate");
+  expect(host.querySelector("[data-agent-work]")!.classList).toContain("shrink-9999");
   await act(async () => root.unmount());
 });
 

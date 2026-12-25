@@ -17,9 +17,10 @@ import { ThemesSection } from "./sections/ThemesSection";
  * section's head (`SectionHeader`, `parts.tsx`): its name and that line, at one place; no section names itself.
  * `layout` says who lays out what stands under the head:
  * - "form": the page does. The section's component returns its groups (`SettingsGroup`, `parts.tsx`) and the page
- *   sets them in a padded column, scrolling under the head.
+ *   sets them one under the other on its edge, scrolling under the head.
  * - "full": the section does, on the whole right side under the head (a list beside tabs, say). The page gives it a
  *   flex column with no padding and no scroll: the section scrolls what it needs to.
+ * `width` says how far the page reaches: "form", or "list" where a list stands beside what its chosen row shows.
  * A component may be lazy (`lazy(() => import(…))`): the page waits for it behind a quiet frame.
  */
 
@@ -33,6 +34,7 @@ export interface SettingsSection {
   readonly description?: (t: SettingsText) => string;
   readonly component: ComponentType;
   readonly layout: "form" | "full";
+  readonly width: "form" | "list";
 }
 
 // Agent presets' own module (card 3 owns `src/agentPresets/`): loaded when the section is first shown.
@@ -53,17 +55,17 @@ const WebAccessSection = lazy(() => import("@/webAccess/WebAccessSection"));
 const MenusSection = lazy(() => import("./sections/MenusSection"));
 
 export const SETTINGS_SECTIONS = [
-  { id: "general", label: (t) => t.sections.general, icon: Settings, description: (t) => t.descriptions.general, component: GeneralSection, layout: "form" },
-  { id: "themes", label: (t) => t.sections.themes, icon: Palette, description: (t) => t.descriptions.themes, component: ThemesSection, layout: "form" },
-  { id: "agents", label: (t) => t.sections.agents, icon: Bot, description: (t) => t.descriptions.agents, component: AgentsSection, layout: "form" },
-  { id: "agent-presets", label: (t) => t.sections.agentPresets, icon: SlidersHorizontal, description: (t) => t.descriptions.agentPresets, component: AgentPresetsSection, layout: "full" },
-  { id: "fleets", label: (t) => t.sections.fleets, icon: Network, description: (t) => t.descriptions.fleets, component: FleetTypesSection, layout: "full" },
-  { id: "skills", label: (t) => t.sections.skills, icon: ScrollText, description: (t) => t.descriptions.skills, component: SkillsSection, layout: "full" },
-  { id: "plugins", label: (t) => t.sections.plugins, icon: Plug, description: (t) => t.descriptions.plugins, component: PluginsSection, layout: "full" },
-  { id: "library", label: (t) => t.sections.library, icon: Library, description: (t) => t.descriptions.library, component: LibrarySection, layout: "full" },
-  { id: "worktrees", label: (t) => t.sections.worktrees, icon: FolderGit2, description: (t) => t.descriptions.worktrees, component: WorktreesSection, layout: "full" },
-  { id: "web-access", label: (t) => t.sections.webAccess, icon: Globe, description: (t) => t.descriptions.webAccess, component: WebAccessSection, layout: "form" },
-  { id: "menus", label: (t) => t.sections.menus, icon: Menu, description: (t) => t.descriptions.menus(keyLabel(FUNCTIONS_SHORTCUT)), component: MenusSection, layout: "full" },
+  { id: "general", label: (t) => t.sections.general, icon: Settings, description: (t) => t.descriptions.general, component: GeneralSection, layout: "form", width: "form" },
+  { id: "themes", label: (t) => t.sections.themes, icon: Palette, description: (t) => t.descriptions.themes, component: ThemesSection, layout: "form", width: "form" },
+  { id: "agents", label: (t) => t.sections.agents, icon: Bot, description: (t) => t.descriptions.agents, component: AgentsSection, layout: "form", width: "form" },
+  { id: "agent-presets", label: (t) => t.sections.agentPresets, icon: SlidersHorizontal, description: (t) => t.descriptions.agentPresets, component: AgentPresetsSection, layout: "full", width: "list" },
+  { id: "fleets", label: (t) => t.sections.fleets, icon: Network, description: (t) => t.descriptions.fleets, component: FleetTypesSection, layout: "full", width: "list" },
+  { id: "skills", label: (t) => t.sections.skills, icon: ScrollText, description: (t) => t.descriptions.skills, component: SkillsSection, layout: "full", width: "list" },
+  { id: "plugins", label: (t) => t.sections.plugins, icon: Plug, description: (t) => t.descriptions.plugins, component: PluginsSection, layout: "full", width: "list" },
+  { id: "library", label: (t) => t.sections.library, icon: Library, description: (t) => t.descriptions.library, component: LibrarySection, layout: "full", width: "list" },
+  { id: "worktrees", label: (t) => t.sections.worktrees, icon: FolderGit2, description: (t) => t.descriptions.worktrees, component: WorktreesSection, layout: "full", width: "form" },
+  { id: "web-access", label: (t) => t.sections.webAccess, icon: Globe, description: (t) => t.descriptions.webAccess, component: WebAccessSection, layout: "form", width: "form" },
+  { id: "menus", label: (t) => t.sections.menus, icon: Menu, description: (t) => t.descriptions.menus(keyLabel(FUNCTIONS_SHORTCUT)), component: MenusSection, layout: "full", width: "list" },
 ] as const satisfies readonly (SettingsSection & { id: SettingsSectionId })[];
 
 export type { SettingsSectionId };

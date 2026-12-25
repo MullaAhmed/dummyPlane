@@ -14,6 +14,7 @@ import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
+import { usageStore } from "@/usage/usageStore";
 import { workspaceProjectsStore } from "@/store/workspaceProjects";
 import { HomeScreen } from "./HomeScreen";
 
@@ -107,31 +108,98 @@ it("lists the steps left, counts them, and takes each to where the app already d
   open.mockRestore();
 });
 
-it("says who waits, where and since when, and goes there", async () => {
-  waitingThor();
+const title = () => host.querySelector("[data-home-title]")!.textContent;
+const rows = () => [...card("needs-you")!.querySelectorAll<HTMLElement>("li[data-agent]")];
+const terminal = (name: string, more: object = {}) => ({ workspaceId: "w1", kind: "terminal" as const, payload: { title: `Task of ${name}`, name, agent: "claude" as const, cwd: "C:/code/api", shell: "default" as const, command: "", ...more } });
+
+/** Thor waits for two minutes, Hela for five, Loki failed an hour ago, Sif works. */
+function team() {
+  projects = [{ ...project, liveAgents: 4, liveAgentIds: ["t-thor", "t-hela", "t-loki", "t-sif"] }];
+  nodesStore.setState({ nodes: { "t-thor": terminal("Thor"), "t-hela": terminal("Hela"), "t-loki": terminal("Loki"), "t-sif": terminal("Sif") } });
+  terminalStatusStore.setState({ statuses: Object.fromEntries(["t-thor", "t-hela", "t-loki", "t-sif"].map((id) => [id, { state: "running" as const }])) });
+  agentActivityStore.setState({
+    activities: {
+      "t-thor": { activity: "waiting", since: Date.now() - 120_000, message: "Wants to run a command: pnpm install" },
+      "t-hela": { activity: "waiting", since: Date.now() - 300_000, message: "Has a question: Which page?" },
+      "t-loki": { activity: "idle", since: Date.now() - 3_600_000, failed: "API Error: 529 Overloaded" },
+      "t-sif": { activity: "working", since: Date.now() },
+    },
+  });
+  workspaceProjectsStore.setState({ projectOf: { w1: "p1" } });
+}
+
+it("begins with who needs the person: the longest wait first, failures after, each in its own words", async () => {
+  team();
   await render();
-  const needs = card("needs-you")!;
-  expect(needs.textContent).toMatch(/Thor.*api.*Waiting since \d\d:\d\d/);
-  expect(host.querySelector("[data-home-status]")!.textContent).toBe("1 needs you · 1 live agent");
-  expect(card("live-agents")!.textContent).toContain("2 min");
-  await act(async () => needs.querySelector<HTMLElement>("[data-agent='t-thor']")!.click());
+  expect(title()).toBe("3 agents need you");
+  expect(card("needs-you")!.getAttribute("aria-labelledby")).toBe(host.querySelector("[data-home-title]")!.id);
+  expect(rows().map((row) => row.dataset.agent)).toEqual(["t-hela", "t-thor", "t-loki"]);
+  expect(rows().map((row) => row.querySelector("[data-head]")!.textContent)).toEqual(["Has a question", "Wants to run a command", "The run failed"]);
+  expect(rows().map((row) => row.querySelector("[data-words]")!.textContent)).toEqual(["Which page?", "pnpm install", "API Error: 529 Overloaded"]);
+  expect(rows()[1].querySelector("[data-task]")!.textContent).toBe("Task of Thor");
+  expect(rows()[1].querySelector("[data-when]")!.textContent).toMatch(/^since \d\d:\d\d$/);
+  expect(rows()[2].querySelector("[data-when]")!.textContent).toMatch(/^at \d\d:\d\d$/);
+  // One project: it is not said in the rows.
+  expect(card("needs-you")!.querySelector("[data-project]")).toBeNull();
+  // They are listed once: the card has the others only, and says where the rest are.
+  const own = host.querySelector("[data-project-card]")!;
+  expect([...own.querySelectorAll<HTMLElement>("[data-agents] [data-agent]")].map((row) => row.dataset.agent)).toEqual(["t-sif"]);
+  expect(own.querySelector("[data-live]")!.textContent).toBe("3 listed above");
+});
+
+it("gives each row one button, which leads to the agent and answers nothing", async () => {
+  team();
+  await render();
+  const buttons = rows().map((row) => [...row.querySelectorAll("button")]);
+  expect(buttons.map((all) => all.length)).toEqual([1, 1, 1]);
+  expect(buttons.map(([button]) => [button.textContent, button.getAttribute("aria-label")])).toEqual([
+    ["Answer", "Answer: Hela"],
+    ["Review", "Review: Thor"],
+    ["Open", "Open: Loki"],
+  ]);
+  // A native button: the keyboard reaches and presses it.
+  expect(buttons[1][0].tagName).toBe("BUTTON");
+  await act(async () => buttons[1][0].click());
   expect(goToPlane).toHaveBeenCalledWith({ projectId: "p1", workspaceId: "w1", nodeId: "t-thor" }, "Thor");
+  expect(card("needs-you")!.textContent).not.toMatch(/Allow|Deny/);
 });
 
-it("draws a dash and why for what it does not know yet", async () => {
+it("speaks of one agent in the singular, and names the project once there are several", async () => {
+  waitingThor();
+  projects = [project, { ...project, id: "p2", name: "web", liveAgents: 0, liveAgentIds: [] }];
+  await render();
+  expect(title()).toBe("1 agent needs you");
+  expect(card("needs-you")!.querySelector("[data-project]")!.textContent).toBe("api");
+  expect(host.querySelector("h2")!.textContent).toBe("Projects");
+});
+
+it("shows no count of waiting agents in the title bar: the page is that list", async () => {
+  team();
+  await render();
+  expect(host.querySelector("[data-tauri-drag-region]")!.textContent).not.toMatch(/waiting/i);
+});
+
+it("lets the projects lead when nobody waits, with nothing empty in the list's place", async () => {
+  await render();
+  expect(title()).toBe("Projects");
+  expect(card("needs-you")).toBeNull();
+  expect(host.querySelector("h2")).toBeNull();
+  expect(host.querySelector("header [data-add-project]")).not.toBeNull();
+  // An agent of a canvas not read is counted on its project's card.
+  expect(host.querySelector("[data-project-card] [data-more]")!.textContent).toBe("1 more agent");
+});
+
+it("says the week's limit only once it is high, and no figure it does not know", async () => {
   waitingThor();
   await render();
-  expect(card("week")!.textContent).toContain("—");
-  expect(card("week")!.textContent).toContain("Shows after Claude's first answer");
-  expect(card("memory")!.textContent).toContain("Not measured yet");
-});
-
-it("counts an agent of a canvas not read, in a row that opens its project", async () => {
-  await render();
-  const row = card("live-agents")!.querySelector<HTMLElement>("[data-unread='p1']")!;
-  expect(row.textContent).toBe("1 more in api");
-  const open = vi.spyOn(projectsStore.getState(), "open").mockResolvedValue();
-  await act(async () => row.click());
-  expect(open).toHaveBeenCalledWith("p1");
-  open.mockRestore();
+  expect(host.querySelector("[data-home-week]")).toBeNull();
+  expect(host.textContent).not.toContain("—");
+  const resetsAt = Date.now() + 86_400_000;
+  const used = (usedPercent: number) =>
+    act(async () => usageStore.setState({ accountLimits: { "": { sevenDay: { usedPercent, resetsAt } } }, nodeAccounts: { "t-thor": { account: "", at: 1 } } } as never));
+  await used(40);
+  expect(host.querySelector("[data-home-week]")).toBeNull();
+  await used(86);
+  expect(host.querySelector("[data-home-week]")!.textContent).toMatch(/^86 % of the week's limit used · resets (\w{3} )?\d\d:\d\d$/);
+  await act(async () => usageStore.setState({ accountLimits: {}, nodeAccounts: {} }));
 });

@@ -111,7 +111,7 @@ function List({ shown, actions, head }: ListProps) {
   };
 
   return (
-    <aside aria-label={t.title} data-chat-list="" className="dp-glass-strong flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl">
+    <aside aria-label={t.title} data-chat-list="" className="dp-glass-strong dp-page flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl">
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-dp-line px-2">
         {head}
         {archive ? (

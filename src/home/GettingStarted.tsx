@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, FolderPlus } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { SectionCard, SectionRows } from "@/components/SectionCard";
 import { Button } from "@/components/ui/button";
+import { AccentButton } from "@/shell/buttons";
+import { addProject } from "./addProject";
 import { useAgents } from "@/agents/agentsStore";
 import { loadDiagnostics } from "@/app/diagnostics";
 import { useMessages } from "@/i18n";
@@ -64,6 +66,12 @@ export function GettingStarted({ hasProject }: { hasProject: boolean }) {
               <Button variant="ghost" size="sm" data-link onClick={() => void openUrl(GIT_DOWNLOAD)} className="shrink-0 px-2 text-xs font-normal text-dp-text-2 hover:text-dp-text">
                 {t.installGit} <ExternalLink />
               </Button>
+            )}
+            {/* The page's main thing while there is no project: its one filled button. */}
+            {step.id === "project" && !hasProject && (
+              <AccentButton size="sm" data-add-project onClick={() => void addProject()} className="shrink-0">
+                <FolderPlus /> {t.addProject}
+              </AccentButton>
             )}
           </SetUpStep>
         ))}
