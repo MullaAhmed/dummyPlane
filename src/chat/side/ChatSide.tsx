@@ -1,14 +1,14 @@
 import { useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { Maximize2, Minimize2, X } from "lucide-react";
 import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
 import { SplitHandle } from "@/components/SplitHandle";
 import { useMessages } from "@/i18n";
-import { useSplitSize } from "@/lib/split";
+import { setSplit, useSplitSize } from "@/lib/split";
 import { IconButton } from "@/shell/buttons";
 import { BoardTab } from "./BoardTab";
 import { chatSideMessages } from "./messages";
 import { NotesTab } from "./NotesTab";
-import { SIDE_MIN, SIDE_SPLIT, SIDE_WIDTH, type Side, type SideTab } from "./sideStore";
+import { SIDE_MIN, SIDE_SPLIT, SIDE_WIDE, SIDE_WIDTH, type Side, type SideTab } from "./sideStore";
 import { StepsTab } from "./StepsTab";
 
 /** What the conversation keeps while the panel is widened. */
@@ -21,8 +21,19 @@ const CHAT_MIN = 420;
 export function ChatSide({ nodeId, side }: { nodeId: string | null; side: Side }) {
   const t = useMessages(chatSideMessages);
   const pane = useRef<HTMLElement>(null);
-  const width = useSplitSize(SIDE_SPLIT) ?? SIDE_WIDTH;
+  const width = Math.min(useSplitSize(SIDE_SPLIT) ?? SIDE_WIDTH, side.most);
+  // The width it had before it was widened: what the button gives back.
+  const before = useRef<number | null>(null);
   if (nodeId === null || side.tab === null) return null;
+  const wide = Math.min(SIDE_WIDE, side.most);
+  const widened = width >= Math.min(wide, SIDE_WIDE * 0.75) && width > SIDE_WIDTH;
+  // Only where it gains a column at least; and wherever it is wide, the way back.
+  const canWiden = side.tab === "board" && wide - width >= 200;
+  const widen = () => {
+    if (!widened) before.current = width;
+    setSplit(SIDE_SPLIT, widened ? before.current : wide);
+    if (widened) before.current = null;
+  };
   const page = (tab: SideTab, body: ReactNode) => (
     <PanelTabsContent value={tab} className="flex-1">
       {body}
@@ -35,7 +46,7 @@ export function ChatSide({ nodeId, side }: { nodeId: string | null; side: Side }
         axis="x"
         grow={-1}
         label={t.resize}
-        measure={() => ({ size: pane.current?.getBoundingClientRect().width ?? SIDE_WIDTH, min: SIDE_MIN, max: Math.max(SIDE_MIN, (pane.current?.parentElement?.clientWidth ?? 0) - CHAT_MIN) })}
+        measure={() => ({ size: pane.current?.getBoundingClientRect().width ?? SIDE_WIDTH, min: SIDE_MIN, max: Math.max(SIDE_MIN, Math.min(side.most, (pane.current?.parentElement?.clientWidth ?? 0) - CHAT_MIN)) })}
         className="-left-3"
       />
       <PanelTabs value={side.tab} onValueChange={(tab) => side.show(tab as SideTab)} className="dp-glass-strong flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl">
@@ -47,9 +58,16 @@ export function ChatSide({ nodeId, side }: { nodeId: string | null; side: Side }
               </PanelTabsTrigger>
             ))}
           </PanelTabsList>
-          <IconButton label={t.close} className="ml-auto" onClick={side.close}>
-            <X />
-          </IconButton>
+          <span className="ml-auto flex shrink-0 items-center">
+            {(widened || canWiden) && (
+              <IconButton label={widened ? t.narrow : t.widen} data-side-widen="" aria-pressed={widened} onClick={widen}>
+                {widened ? <Minimize2 /> : <Maximize2 />}
+              </IconButton>
+            )}
+            <IconButton label={t.close} onClick={side.close}>
+              <X />
+            </IconButton>
+          </span>
         </header>
         {page("notes", <NotesTab key={nodeId} nodeId={nodeId} />)}
         {page("steps", <StepsTab nodeId={nodeId} />)}

@@ -15,6 +15,7 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { chatViewStore } from "../chatViewStore";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { goToAgent } from "@/commands/goToRun";
+import { FLOAT_INSET } from "@/shell/layout";
 import { ChatSide } from "./ChatSide";
 import { SideBar } from "./SideBar";
 import { sideStore, useSide } from "./sideStore";
@@ -133,6 +134,71 @@ it("draws the wired board alone, its agent's card marked, and changes the canvas
   expect((nodesStore.getState().nodes.b1.payload as KanbanPayload).columns.map((column) => column.cardIds)).toEqual([[], ["c2", "c1"]]);
 });
 
+const box = (id: string) => pane()!.querySelector<HTMLElement>(`[data-column-id="${id}"]`)!;
+const boardNow = () => nodesStore.getState().nodes.b1.payload as KanbanPayload;
+const withDone = () => {
+  const { columns, cards } = board("Sprint");
+  return { title: "Sprint", columns: [...columns, { id: "done", title: "Done", cardIds: ["c3"] }], cards: { ...cards, c3: { id: "c3", title: "Read the code", notes: "", priority: "none" } } } as KanbanPayload;
+};
+
+it("reads top to bottom in a narrow pane, each column foldable, the finished one folded at first", async () => {
+  await act(async () => nodesStore.getState().update("b1", withDone()));
+  await draw();
+  await press("board");
+  expect(pane()!.querySelector("[data-stacked]")).not.toBeNull();
+  const shut = () => ["todo", "doing", "done"].map((id) => box(id).querySelector("[data-column-fold]")!.getAttribute("aria-expanded"));
+  expect(shut()).toEqual(["true", "true", "false"]);
+  expect(box("done").querySelector("[data-card-id]")).toBeNull();
+  await act(async () => box("done").querySelector<HTMLElement>("[data-column-fold]")!.click());
+  await act(async () => box("todo").querySelector<HTMLElement>("[data-column-fold]")!.click());
+  expect(shut()).toEqual(["false", "true", "true"]);
+  // Another tab and back: as it was left.
+  await press("notes");
+  await press("board");
+  expect(shut()).toEqual(["false", "true", "true"]);
+});
+
+it("shows the finished column when the chat's own card is in it", async () => {
+  await add("b3", "kanban", withDone());
+  const { cachedElements } = await import("@/canvas/sceneCache");
+  const elements = cachedElements("w1")!;
+  const b3 = at("kanban", "b3", 6000);
+  await act(async () => editStoredScene("w1", [...elements, b3, createWire(elements.find((e) => e.id === "quill")!, b3) as ExcalidrawElement]));
+  await act(async () => nodesStore.getState().update("quill", { forCards: [{ board: "b3", card: "c3" }] }));
+  await draw();
+  await press("board");
+  expect(box("done").querySelector('[data-own-card][data-card-id="c3"]')).not.toBeNull();
+});
+
+it("moves a card from its menu in two presses, into a folded column too", async () => {
+  await act(async () => nodesStore.getState().update("b1", withDone()));
+  await draw();
+  await press("board");
+  if (box("done").querySelector("[data-card-id]")) await act(async () => box("done").querySelector<HTMLElement>("[data-column-fold]")!.click());
+  const menu = pane()!.querySelector<HTMLElement>('[data-card-id="c2"] [aria-label="Card actions"]')!;
+  await act(async () => menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+  await act(async () => document.querySelector<HTMLElement>('[data-move-to="done"]')!.click());
+  expect(boardNow().columns.map((column) => column.cardIds)).toEqual([["c1"], [], ["c3", "c2"]]);
+});
+
+it("widens for the board where there is room, and gives its width back", async () => {
+  room = 1800;
+  await draw();
+  await press("notes");
+  const widen = () => pane()!.querySelector<HTMLElement>("[data-side-widen]");
+  expect(widen()).toBeNull();
+  await press("board");
+  await act(async () => widen()!.click());
+  expect(pane()!.style.width).toBe("820px");
+  await act(async () => widen()!.click());
+  expect(pane()!.style.width).toBe("336px");
+  // Widened, a smaller window narrows it; it does not take the board away.
+  await act(async () => widen()!.click());
+  room = 900;
+  await draw();
+  expect(pane()!.style.width).toBe(`${900 - 500 - FLOAT_INSET}px`);
+});
+
 it("names the board once: by its title when it is alone, by its picker when there are several", async () => {
   await draw();
   await press("board");
@@ -164,7 +230,7 @@ it("says over T3's page who the agent is, where it stands and what it reported",
   const bar = () => document.querySelector("[data-side-agent]");
   await draw();
   expect(bar()).toBeNull();
-  await act(async () => root.render(<SideBar nodeId="quill" side={{ tab: null, toggle: () => undefined, show: () => undefined, close: () => undefined }} agent />));
+  await act(async () => root.render(<SideBar nodeId="quill" side={{ tab: null, most: 600, toggle: () => undefined, show: () => undefined, close: () => undefined }} agent />));
   expect(bar()!.textContent).toContain("Quill");
   expect(bar()!.textContent).toContain("Ready· reported: blocked");
   expect(bar()!.querySelector('[aria-label="Show on canvas"]')).not.toBeNull();

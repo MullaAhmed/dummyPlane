@@ -8,6 +8,9 @@ export const chatSideMessages = defineMessages({
   open: { notes: "Show the notes", steps: "Show the steps", board: "Show the board" },
   close: "Close the panel",
   resize: "Resize the panel",
+  /** On the board: room for its columns side by side, and back. */
+  widen: "Widen the board",
+  narrow: "Back to a narrow panel",
   /** On the button of an agent that waits for the person, when it says nothing of what it asks. */
   goAnswer: "Go and answer",
   notes: {
