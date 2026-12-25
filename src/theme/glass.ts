@@ -162,6 +162,14 @@ const EXTRA_LIFT_MAX = 0.1;
 const VISIBLE_CARD = 1.05;
 const VISIBLE_SELECTION = 1.1;
 /**
+ * A row under the pointer is its own feedback (menu rows, agent rows: nothing else changes), so it is not weakened with
+ * the cards: it is raised to the least that is told from the pane at this contrast, up to the palette's own veil (Calm's
+ * reads about 1.1 at full strength, where its tertiary ink stops it). A selected row and tab are raised in step, so a
+ * chosen row still weighs more than one pointed at.
+ */
+const AIMED_HOVER = 1.14;
+const AIMED_SELECTION = 1.24;
+/**
  * A selected row or tab stays an ink veil, lighter than the cards and the pane it lies on (a darker one reads as less
  * chosen than its neighbours), as long as lifting the roles it holds costs no more than this beyond the rest. Its veil
  * weakens to the least that is still seen, then gives way to a stronger canvas tint (SELECTION_CANVAS_GAIN).
@@ -298,7 +306,7 @@ function solverFor(scheme: GlassScheme) {
   };
 
   /** The grounds a text can stand on inside a pane that lies over `picture`, each as the browser composes it. */
-  const groundsAt = (picture: string, opacity: number, strength: number, selection: Selection): Grounds => {
+  const groundsAt = (picture: string, opacity: number, strength: number, selection: Selection, hover = strength): Grounds => {
     const { rgb, alpha } = tintsAt(strength);
     const tint = hex(rgb);
     const pane = blend(picture, paneHex, opacity);
@@ -309,8 +317,8 @@ function solverFor(scheme: GlassScheme) {
         surface,
         card: blend(pane, tint, alpha["--dp-glass-inner-2"]),
         "card on a surface": blend(surface, tint, alpha["--dp-glass-inner-2"]),
-        "hovered row": blend(pane, tint, alpha["--dp-glass-hover"]),
-        "hovered row on a surface": blend(surface, tint, alpha["--dp-glass-hover"]),
+        "hovered row": blend(pane, tint, tintsAt(hover).alpha["--dp-glass-hover"]),
+        "hovered row on a surface": blend(surface, tint, tintsAt(hover).alpha["--dp-glass-hover"]),
         field: blend(pane, tint, alpha["--dp-glass-field"]),
         "field on a surface": blend(surface, tint, alpha["--dp-glass-field"]),
       },
@@ -478,17 +486,32 @@ function solverFor(scheme: GlassScheme) {
     return found;
   };
 
+  /** The least ink strength, from the weakest up, that `seenAt` tells from the pane at `aim`; full strength when none does. */
+  const aimed = (seenAt: (strength: number) => number, aim: number) => [...STRENGTHS.slice(0, -1)].reverse().find((strength) => seenAt(strength) >= aim) ?? 1;
+
   /**
    * The tints and the lifts for an opacity. Each is never stronger than the next step up the slider has (a weaker tint
    * is a darker ground, so it holds wherever the stronger did), so a drag never flips back and forth.
    */
-  const solve = (opacity: number, picture: string): { strength: number; selection: Selection; grounds: Grounds; look: Inks } => {
+  const solve = (opacity: number, picture: string): { strength: number; hover: number; selection: Selection; grounds: Grounds; look: Inks } => {
     const steps = [opacity, ...OPACITY_STEPS.filter((step) => step > opacity)];
     const strength = Math.min(...steps.map((step) => plainStrengthAt(step, picture)));
     const scale = Math.min(...steps.map((step) => selectionScaleAt(step, picture, strength)));
-    const selection = selectionAt(scale);
-    const grounds = groundsAt(picture, opacity, strength, selection);
-    return { strength, selection, grounds, look: inks(grounds) };
+    // Neither is raised past what every ink and mark still holds on it: it steps back down until they do.
+    const raise = (from: number, to: number, grounds: (at: number) => Grounds) => {
+      for (const step of STRENGTHS) {
+        if (step > to || step <= from) continue;
+        const g = grounds(step);
+        if (inks(g).short.length === 0 && Object.values({ ...g.plain, ...g.selected }).every((ground) => contrast(scheme.ink, ground) >= TEXT_FLOOR)) return step;
+      }
+      return from;
+    };
+    // Under 0 the tints are the canvas's, which no floor of the ink's applies to.
+    const picked = scale < 0 ? scale : raise(scale, aimed((s) => selectionSeen(opacity, selectionAt(s)), AIMED_SELECTION), (s) => groundsAt(picture, opacity, strength, selectionAt(s)));
+    const selection = selectionAt(picked);
+    const hover = strength < 0 ? strength : raise(strength, aimed((s) => seen(opacity, inkRgb, tintsAt(s).alpha["--dp-glass-hover"]), AIMED_HOVER), (s) => groundsAt(picture, opacity, strength, selection, s));
+    const grounds = groundsAt(picture, opacity, strength, selection, hover);
+    return { strength, hover, selection, grounds, look: inks(grounds) };
   };
 
   const memo = new Map<string, GlassLook>();
@@ -498,8 +521,9 @@ function solverFor(scheme: GlassScheme) {
     const known = memo.get(key);
     if (known) return known;
     const picture = blend(scheme.picture, scheme.canvas, dim);
-    const { strength, selection, grounds, look } = solve(opacity, picture);
+    const { strength, hover, selection, grounds, look } = solve(opacity, picture);
     const { rgb, alpha } = tintsAt(strength);
+    const hoverAlpha = tintsAt(hover).alpha["--dp-glass-hover"];
     const vars = {
       "--dp-glass-opacity": alphaText(opacity),
       "--dp-glass-frost": `${frost}px`,
@@ -509,9 +533,9 @@ function solverFor(scheme: GlassScheme) {
       "--dp-glass-blur-node": frost === 0 ? "none" : `blur(${Math.round(frost * 0.6)}px) saturate(1.3)`,
       "--dp-glass-inner": rgba(rgb, alpha["--dp-glass-inner"]),
       "--dp-glass-inner-2": rgba(rgb, alpha["--dp-glass-inner-2"]),
-      "--dp-glass-hover": rgba(rgb, alpha["--dp-glass-hover"]),
+      "--dp-glass-hover": rgba(rgb, hoverAlpha),
       "--dp-glass-hover-tone": hex(rgb),
-      "--dp-glass-hover-alpha": alphaText(alpha["--dp-glass-hover"]),
+      "--dp-glass-hover-alpha": alphaText(hoverAlpha),
       "--dp-glass-soft": rgba(selection.rgb, selection.soft),
       "--dp-glass-tab-on": rgba(selection.rgb, selection.tab),
       "--dp-glass-field": rgba(rgb, alpha["--dp-glass-field"]),
