@@ -1694,7 +1694,12 @@ pub fn ended(app: &AppHandle, node_id: &str) {
     lock(&state.claude_json).remove(node_id);
     full_auto::ended_terminal(node_id);
     hooks_server::forget_node_token(node_id);
+    // What its card says of its check is over with it: a Fleet refused before it started would keep it.
+    let said = codex_guard::notice_of(node_id).is_some();
     codex_guard::ended(node_id);
+    if said {
+        say_codex(app, node_id);
+    }
     claude_settings::remove(&state.hooks_dir, node_id);
     state.mcp_tokens.revoke(node_id);
     mcp_files::remove(&state.mcp_dir, node_id);
