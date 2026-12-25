@@ -24,7 +24,7 @@ export function BoardTab({ nodeId }: { nodeId: string }) {
     () =>
       boards.length > 1 && boardId ? (
         <Select value={boardId} onValueChange={setPicked}>
-          <SelectTrigger size="sm" aria-label={t.pick} className="-ml-1 h-7 min-w-0 border-transparent bg-transparent px-1.5 text-(length:--text-ui) font-medium text-dp-text hover:bg-dp-hover">
+          <SelectTrigger size="sm" aria-label={t.pick} className="-ml-1 h-7 min-w-0 border-transparent bg-transparent px-1.5 hover:border-transparent text-(length:--text-ui) font-medium text-dp-text hover:bg-dp-hover">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

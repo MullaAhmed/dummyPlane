@@ -44,8 +44,8 @@ export const PROBLEM = "px-2 text-(length:--text-ui) leading-5 text-dp-danger";
 /** An empty or loading line: 12 px, muted, on the text column. */
 export const META = "px-2 text-xs leading-4 text-dp-text-3";
 
-/** The one field look (as the Edit panel's): one surface step off the menu, a hairline edge that turns to the control edge under the pointer, 32 px, its text on the text column. */
-export const FIELD = "h-8 rounded-md border-dp-line bg-dp-field px-2 hover:border-dp-line-strong";
+/** A field of these views: the primitives' own look, 32 px, its text on the text column. */
+export const FIELD = "h-8 rounded-md px-2";
 
 /** A view's foot: a hairline the menu's width, then its sentence, muted, on the text column. */
 export const FOOT = "-mx-1 mt-1 flex h-8 shrink-0 items-center justify-between gap-2 border-t border-dp-line px-3 text-(length:--text-ui) text-dp-text-3";

@@ -60,7 +60,7 @@ export function LaunchFolderBar({ compact = false }: { /** The group's window: t
         )}
       </div>
       {/* One field: the folder's name, and Change… inside it at its right. */}
-      <div data-launch-folder-box className="flex h-8 min-w-0 items-center gap-2 rounded-md border border-dp-line bg-dp-field pr-1 pl-2">
+      <div data-launch-folder-box className="flex h-8 min-w-0 items-center gap-2 rounded-md border border-dp-field-edge bg-dp-field pr-1 pl-2">
         {/* The full path on hover: the name alone is what fits. Change… says it too, for the keyboard. */}
         <Hint label={<PathHint path={folder} />}>
           <span className="flex min-w-0 flex-1 items-center gap-2">

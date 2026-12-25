@@ -49,7 +49,7 @@ export function ChatSide({ nodeId, side }: { nodeId: string | null; side: Side }
         measure={() => ({ size: pane.current?.getBoundingClientRect().width ?? SIDE_WIDTH, min: SIDE_MIN, max: Math.max(SIDE_MIN, Math.min(side.most, (pane.current?.parentElement?.clientWidth ?? 0) - CHAT_MIN)) })}
         className="-left-3"
       />
-      <PanelTabs value={side.tab} onValueChange={(tab) => side.show(tab as SideTab)} className="dp-glass-strong flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl">
+      <PanelTabs value={side.tab} onValueChange={(tab) => side.show(tab as SideTab)} className="dp-glass-strong dp-page flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl">
         <header className="flex h-12 shrink-0 items-center gap-1 border-b border-dp-line px-2">
           <PanelTabsList>
             {(["notes", "steps", "board"] as const).map((tab) => (
