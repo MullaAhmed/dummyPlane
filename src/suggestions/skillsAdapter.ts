@@ -10,11 +10,10 @@ import { MAX_SKILL_DESCRIPTION, skillNameFrom, type SkillDraft } from "@/skills/
 
 /**
  * Opens Settings › Skills on a new skill filled in from `draft`, for the user to save: its name one the format takes and
- * its description within its limit, so it can be saved as it opens. `onKept`: the user had unsaved changes in another
- * skill there and kept them, so the draft was not opened.
+ * its description within its limit, so it can be saved as it opens. `onSaved`: told once the user saves it.
  */
-export const openNewSkill = (projectId: string, draft: SkillDraft, onKept?: () => void): void =>
-  showNewSkill(projectId, { name: skillNameFrom(draft.name), description: cutWhole(draft.description, MAX_SKILL_DESCRIPTION), body: draft.body }, onKept);
+export const openNewSkill = (projectId: string, draft: SkillDraft, onSaved?: () => void): void =>
+  showNewSkill(projectId, { name: skillNameFrom(draft.name), description: cutWhole(draft.description, MAX_SKILL_DESCRIPTION), body: draft.body }, onSaved);
 
 /** The names of the project's skills, every folder's, lowercase; none when they cannot be read. */
 export async function projectSkillNames(projectId: string): Promise<string[]> {

@@ -311,6 +311,34 @@ describe("making and removing types", () => {
   });
 });
 
+describe("undoing a delete", () => {
+  const undo = () => act(async () => void (vi.mocked(toast.success).mock.lastCall![1] as unknown as { action: { onClick: () => void } }).action.onClick());
+
+  it("brings a deleted type back in its place, chosen", async () => {
+    seed([type("a", "Alpha"), type("b", "Beta", { playbook: "Read first" }), type("c", "Gamma")]);
+    await show();
+    await press(row("Beta"));
+    await press(byLabel("Delete"));
+    await act(async () => answerConfirm(true));
+    await vi.waitFor(() => expect(saved().types.map((t) => t.id)).toEqual(["a", "c"]));
+    expect(toast.success).toHaveBeenLastCalledWith("Fleet type Beta deleted", expect.anything());
+    await undo();
+    await vi.waitFor(() => expect(saved().types.map((t) => t.id)).toEqual(["a", "b", "c"]));
+    expect(savedType("b").playbook).toBe("Read first");
+  });
+
+  it("writes over nothing made under its name meanwhile", async () => {
+    seed([type("a", "Alpha")]);
+    await show();
+    await press(byLabel("Delete"));
+    await act(async () => answerConfirm(true));
+    await vi.waitFor(() => expect(saved().types).toEqual([]));
+    const newer = await act(async () => fleetTypesStore.getState().create(PROJECT, { name: "Alpha" }));
+    await undo();
+    expect(saved().types.map((t) => t.id)).toEqual([newer.id]);
+  });
+});
+
 describe("New from template", () => {
   const frontend = AGENT_PRESET_TEMPLATES[0];
   const template: FleetTypeTemplate = {

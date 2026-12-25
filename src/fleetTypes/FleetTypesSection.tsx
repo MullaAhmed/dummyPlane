@@ -125,8 +125,14 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
     const list = fleetTypesStore.getState().list(projectId);
     const at = list.findIndex((candidate) => candidate.id === type.id);
     const next = list[at + 1] ?? list[at - 1];
-    await fleetTypesChange(() => fleetTypesStore.getState().remove(projectId, type.id));
+    const gone = await fleetTypesChange(() => fleetTypesStore.getState().remove(projectId, type.id).then(() => true));
     setChosenId(next?.id ?? GENERIC_ROW);
+    if (!gone) return;
+    const undo = async () => {
+      const back = await fleetTypesChange(() => fleetTypesStore.getState().restore(projectId, type, at).then(() => true));
+      if (back) setChosenId(type.id);
+    };
+    toast.success(t.deleted(type.name), { action: { label: t.undo, onClick: () => void undo() } });
   };
 
   if (status === "error") {

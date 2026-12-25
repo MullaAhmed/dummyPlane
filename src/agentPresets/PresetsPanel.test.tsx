@@ -829,7 +829,7 @@ describe("the panel's defaults and proposals", () => {
     expect(pickers.getAttribute("role")).toBe("group");
     expect(pickers.getAttribute("aria-label")).toBe("Defaults of this repo");
     const labels = [...pickers.querySelectorAll("label")];
-    expect(labels.map((l) => l.textContent)).toEqual(["New terminals start from", "Sub-agents given no kit get"]);
+    expect(labels.map((l) => l.textContent)).toEqual(["New terminals start from", "Sub-agents with no preset start from"]);
     // Each name is the label of its own picker.
     expect(labels.map((l) => document.getElementById(l.htmlFor))).toEqual([pickerOf("default"), pickerOf("subagent")]);
     // Stacked rows in the pop-up, the name before its picker.

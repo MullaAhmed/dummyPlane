@@ -20,7 +20,7 @@ import { toastError } from "@/lib/errorToast";
 import { cn } from "@/lib/utils";
 import { NoteReader } from "@/notes/NoteReader";
 import { EmptyPane, LIST_GROUP_LABEL, ListRow, SETTING_HINT, SIDE_LIST } from "@/settings/parts";
-import { closeSettings } from "@/settings/settingsStore";
+import { closeSettings, openSettings } from "@/settings/settingsStore";
 import { useUserActs } from "@/settings/userActs";
 import { useProjects } from "@/store/projects";
 import { deleteProjectSkill, readProjectSkill } from "./ipc";
@@ -38,6 +38,7 @@ import {
   type SkillSource,
 } from "./types";
 import { dropUnsavedSkill, keepUnsavedSkill, unsavedSkill, type SkillEditing } from "./unsavedSkill";
+import { useSkillWaitsReader, waitOf, type SkillWait } from "./waiting";
 
 /*
  * Settings › Skills (docs/design/skills.md): the repo's skills, grouped by the folder they live in, dummyPlane's own
@@ -91,21 +92,23 @@ function ProjectSkills({ projectId }: { projectId: string }) {
     void load(projectId);
   }, [projectId, load]);
 
-  /** Shows `next`, once the user agreed to lose unsaved changes; false when they kept them. */
+  /** Whether the user agrees to lose unsaved changes. */
+  const mayDiscard = useCallback(
+    () => confirmAction({ title: t.discardTitle, description: t.discardBody, confirm: t.discardConfirm, cancel: t.keepEditing, destructive: true }),
+    [t],
+  );
+
+  /** Shows `next`, once the user agreed to lose unsaved changes. */
   const leave = useCallback(
-    async (next: Pane): Promise<boolean> => {
-      if (unsavedSkill(projectId)) {
-        const yes = await confirmAction({ title: t.discardTitle, description: t.discardBody, confirm: t.discardConfirm, cancel: t.keepEditing, destructive: true });
-        if (!yes) return false;
-      }
+    async (next: Pane) => {
+      if (unsavedSkill(projectId) && !(await mayDiscard())) return;
       dropUnsavedSkill(projectId);
       // One that comes filled in (an accepted suggestion's) is in no file yet: unsaved before anything is typed.
       if (next?.kind === "new" && next.draft !== EMPTY_DRAFT) keepUnsavedSkill(projectId, { editing: next, draft: next.draft });
       setTurn((n) => n + 1);
       setPane(next);
-      return true;
     },
-    [projectId, t],
+    [projectId, mayDiscard],
   );
 
   // What another part of the app asked for (`skillsIntentStore`), read once: a new skill filled in, or one to show. It
@@ -115,11 +118,26 @@ function ProjectSkills({ projectId }: { projectId: string }) {
     if (!intent || intent.projectId !== projectId) return;
     const taken = takeSkillsIntent();
     if (!taken) return;
-    if (taken.kind === "new") void leave({ kind: "new", draft: taken.draft }).then((left) => left || taken.onKept?.());
+    if (taken.kind === "new") void leave({ kind: "new", draft: taken.draft, onSaved: taken.onSaved });
     else void leave({ kind: "skill", source: taken.source, name: taken.name });
   }, [intent, projectId, leave]);
 
   const list = entry?.list;
+  // Read when the page opens and with each new list (a save, a copy); an approval is given on another section, so coming
+  // back reads it again. Undefined while it is read; empty when it cannot be, or with no reader: nothing is said then.
+  const readWaits = useSkillWaitsReader();
+  const [waits, setWaits] = useState<SkillWait[] | undefined>(readWaits ? undefined : []);
+  useEffect(() => {
+    if (!readWaits) return;
+    let live = true;
+    readWaits(projectId).then(
+      (read) => live && setWaits(read),
+      () => live && setWaits([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [readWaits, projectId, list]);
   const skills = list?.skills ?? [];
   const firstRead = !list && entry?.status !== "error";
 
@@ -197,6 +215,7 @@ function ProjectSkills({ projectId }: { projectId: string }) {
             projectId={projectId}
             source={shown.source}
             name={shown.name}
+            wait={waits && (waitOf(waits, shown.source, shown.name) ?? null)}
             onEdit={(skill) => setPane({ kind: "edit", skill })}
             onGone={() => setPane(null)}
           />
@@ -209,7 +228,8 @@ function ProjectSkills({ projectId }: { projectId: string }) {
               dropUnsavedSkill(projectId);
               setPane({ kind: "skill", source: "dummyplane", name });
             }}
-            onCancel={() => {
+            onCancel={async (typed) => {
+              if (typed && !(await mayDiscard())) return;
               dropUnsavedSkill(projectId);
               setPane(shown.kind === "edit" ? { kind: "skill", source: "dummyplane", name: shown.skill.name } : null);
             }}
@@ -254,7 +274,22 @@ function Head({ title, folder, children }: { title: string; folder?: string; chi
   );
 }
 
-function SkillDetail({ projectId, source, name, onEdit, onGone }: { projectId: string; source: SkillSource; name: string; onEdit: (skill: OpenedSkill) => void; onGone: () => void }) {
+function SkillDetail({
+  projectId,
+  source,
+  name,
+  wait,
+  onEdit,
+  onGone,
+}: {
+  projectId: string;
+  source: SkillSource;
+  name: string;
+  /** Why agents start without it; null: nothing says so. Undefined while that is read. */
+  wait: SkillWait | null | undefined;
+  onEdit: (skill: OpenedSkill) => void;
+  onGone: () => void;
+}) {
   const t = useMessages(skillsMessages);
   const load = useSkills((s) => s.load);
   const [read, setRead] = useState<{ state: "loading" } | { state: "ready"; skill: OpenedSkill } | { state: "error"; error: unknown }>({ state: "loading" });
@@ -344,7 +379,15 @@ function SkillDetail({ projectId, source, name, onEdit, onGone }: { projectId: s
       ) : (
         <div className={PAGE}>
           <div className="flex max-w-2xl flex-col gap-6">
-            <p className={SETTING_HINT}>{own ? t.reach.dummyplane : t.reach.other}</p>
+            {wait === null && <p className={SETTING_HINT}>{own ? t.reach.dummyplane : t.reach.other}</p>}
+            {wait && (
+              <div data-skill-waits className="flex flex-wrap items-center gap-2">
+                <p className="text-(length:--text-ui) leading-5 text-dp-text">{wait.held ? t.heldBack : t.waiting}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => void openSettings("library")}>
+                  {t.openLibrary}
+                </Button>
+              </div>
+            )}
             <Part label={t.whenToUse}>
               <p className="text-(length:--text-ui) leading-5 text-pretty text-dp-text">{read.skill.description || t.noDescription}</p>
             </Part>
@@ -386,7 +429,8 @@ function SkillEditor({
   projectId: string;
   pane: SkillEditing;
   onSaved: (name: string) => void;
-  onCancel: () => void;
+  /** `typed`: its fields are not as they were when it opened. */
+  onCancel: (typed: boolean) => void;
 }) {
   const t = useMessages(skillsMessages);
   const load = useSkills((s) => s.load);
@@ -427,6 +471,7 @@ function SkillEditor({
       }
       toast.success(t.saved(draft.name));
       void load(projectId);
+      if (pane.kind === "new") pane.onSaved?.();
       onSaved(draft.name);
     } catch (error) {
       setProblem({ title: t.saveFailed, next: t.saveNext, error });
@@ -514,7 +559,7 @@ function SkillEditor({
             <Button type="submit" size="sm" data-skill-save disabled={saving}>
               {saving ? t.saving : t.save}
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => onCancel((["name", "description", "body"] as const).some((field) => draft[field] !== start[field]))}>
               {t.cancel}
             </Button>
             {!descriptionOk && draft.description.trim().length === 0 && nameTouched && <span className="text-xs text-dp-danger">{t.descriptionMissing}</span>}
