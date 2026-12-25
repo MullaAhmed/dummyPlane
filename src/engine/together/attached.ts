@@ -3,7 +3,7 @@
  * (`[Attached image "a.png" is saved at: ...]`, t3 0.1.16 attachmentPrompt.ts), the CLI keeps that text, and an import
  * gives it back with no files: the path would be shown as if the person had written it.
  *
- * Only an imported message is read so (`../reducer.ts`), and only lines at its very end, in the engine's exact words, that
+ * Only an imported message is read so (`../reducer.ts`; for T3's page, `@/chat/client/bridge` answers it), and only lines at its very end, in the engine's exact words, that
  * name a file of the engine's own attachments folder by its own naming. The path itself is never opened: the picture is
  * asked of the engine by its id, which it looks up in that folder alone.
  * - `files`: this app sent those words with files of those names (`./handed.ts`), so the lines are the engine's.
@@ -20,7 +20,12 @@ export interface NamedFile {
 }
 
 const UUID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
-const LINE = new RegExp(`(?:^|\\n\\n)(\\[Attached (image|file) "([^\\n]{1,255}?)" is saved at: [^\\n]*[\\\\/]userdata[\\\\/]attachments[\\\\/](${UUID}-${UUID})\\.[a-z0-9]{1,8}(?: \\(text extracted to: [^\\n]*\\))?\\])$`, "i");
+/**
+ * An id as the engine makes it (t3 0.1.16 attachmentStore.ts, ATTACHMENT_ID_PATTERN): its thread's own, made safe (an
+ * imported thread's is "import-claudeagent-..."), a UUID, and for a file that is no picture its extension ("...-md.md").
+ */
+const ID = `[a-z0-9_]+(?:-[a-z0-9_]+)*-${UUID}(?:-[a-z0-9]{1,10})?`;
+const LINE = new RegExp(`(?:^|\\n\\n)(\\[Attached (image|file) "([^\\n]{1,255}?)" is saved at: [^\\n]*[\\\\/]userdata[\\\\/]attachments[\\\\/](${ID})\\.[a-z0-9]{1,10}(?: \\(text extracted to: [^\\n]*\\))?\\])$`, "i");
 
 export function readAttached(whole: string): { text: string; files?: SentFile[]; named?: NamedFile[] } {
   const files: SentFile[] = [];
