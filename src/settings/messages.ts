@@ -78,14 +78,19 @@ export const settingsMessages = defineMessages({
   presetsPointerLink: "Agent presets",
   /** The switch of `@/app/selectCopySetting`. */
   copyOnSelect: "Copy selected text",
+  /** "Check deletes in Codex terminals": the line in front, its button, and what is behind it, a paragraph each. */
+  codexGuard: {
+    front: "These terminals cannot ask you, so dummyPlane refuses commands that delete a folder outside the agent's own. It does not check single files, nor see what a script or program does once it runs.",
+    more: "What it refuses and what it misses",
+    rules:
+      "Codex cannot ask you, so dummyPlane refuses to delete folders outside the agent's own, and to open a program to type into; the agent gives you the command to run yourself.\n\nWhat a script, inline code or a program does once it runs is not seen, nor is what is typed into one left open. A single file named in full is not checked. A Codex you started by hand, or one dummyPlane has not yet seen take the check, may run unchecked: its card says so.\n\nEach command waits for the check: a fraction of a second, some seconds on a busy PC. Counts from a Codex terminal's next start.",
+  },
   hints: {
     copyOnSelect: "Text you select with the mouse is copied when you let go",
     defaultAgent: "Used by New console, the ring and the ＋ menu",
     theme: "The canvas, the panels and the terminals follow it",
     fleetAgent: "Every agent the Fleet starts runs on it too",
     subagentTerminals: "Sub-agents open as terminals you can type into. Off: read-only mirrors",
-    codexGuard:
-      "Codex cannot ask you, so dummyPlane refuses to delete folders outside the agent's own, and to open a program to type into; the agent gives you the command to run yourself. What a script, inline code or a program does once it runs is not seen, nor is what is typed into one left open. Each command waits for the check: a fraction of a second, some seconds on a busy PC. Counts from a Codex terminal's next start",
     maxSpawned: "How many sub-agents run at once, across all agents",
     stopFinished: "A finished sub-agent stops after a minute; its screen is kept",
     stopIdle: "An agent idle 10 minutes, nothing running, stops; a message wakes it",
