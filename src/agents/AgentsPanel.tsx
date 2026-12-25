@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ChevronDown, Ellipsis, Folder, Network, Pause, Play, Plus, Search, Shapes, SquareTerminal, X } from "lucide-react";
 import { useStore } from "zustand";
 import { useCanvas } from "@/canvas/canvasStore";
@@ -173,6 +173,23 @@ export function AgentsPanel() {
     returnFocus(opener, panel.current) || returnFocus(document.querySelector<HTMLElement>("[data-agents-toggle]"), panel.current);
     setAgentsPanel(false);
   };
+  useEffect(() => {
+    if (!agentsPanelStore.getState().asked) return;
+    agentsPanelStore.setState({ asked: false });
+    // A mouse press on the title's count leaves the keyboard on it: every other way in was a key or the search, so it comes in.
+    if (opener?.matches("[data-agents-toggle]:not(:focus-visible)")) return;
+    // After the search has closed and given the keyboard back to where it was.
+    const timer = setTimeout(() => panel.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true }));
+    return () => clearTimeout(timer);
+  }, [opener]);
+  /** Escape closes the panel, the last thing to hear it: a field, a menu or a dialog of the panel has it first, and no agent gets it. */
+  const onEscape = (e: ReactKeyboardEvent) => {
+    const target = e.target as HTMLElement;
+    if (e.key !== "Escape" || e.defaultPrevented || !panel.current?.contains(target) || target.closest("input, textarea, [contenteditable]")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closePanel();
+  };
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const searchToggle = useRef<HTMLButtonElement>(null);
@@ -193,6 +210,7 @@ export function AgentsPanel() {
     <aside
       ref={panel}
       data-agents-panel=""
+      onKeyDown={onEscape}
       aria-label={t.title}
       className="dp-glass-strong absolute z-30 flex w-84 flex-col overflow-hidden rounded-xl p-2"
       // A dropdown: as tall as its content, down to the lane's foot at most, or one gap above the Resume offer.

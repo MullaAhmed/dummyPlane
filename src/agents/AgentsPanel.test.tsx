@@ -617,3 +617,37 @@ it("comes back on this project's agents when reopened", async () => {
   await act(async () => setAgentsPanel(true));
   expect(agentsPanelStore.getState()).toMatchObject({ open: true, view: "agents", filter: "all" });
 });
+
+const escape = (element: Element) => act(async () => void element.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+const tick = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+it("takes the keyboard when the search opens it, and Escape closes it and gives the keyboard back", async () => {
+  await act(async () => root.unmount());
+  const field = document.body.appendChild(document.createElement("textarea"));
+  field.focus();
+  setAgentsPanel(false);
+  setAgentsPanel(true);
+  root = createRoot(host);
+  await act(async () => root.render(<AgentsPanel />));
+  await tick();
+  const inside = document.activeElement!;
+  expect(host.contains(inside)).toBe(true);
+  const heard = vi.fn();
+  document.body.addEventListener("keydown", heard);
+  await escape(inside);
+  expect(agentsPanelStore.getState().open).toBe(false);
+  expect(document.activeElement).toBe(field);
+  expect(heard).not.toHaveBeenCalled();
+  document.body.removeEventListener("keydown", heard);
+  field.remove();
+});
+
+it("leaves the keyboard where it is as it comes back of itself, and an Escape in a field of its own is the field's", async () => {
+  const field = document.body.appendChild(document.createElement("textarea"));
+  field.focus();
+  await tick();
+  expect(document.activeElement).toBe(field);
+  await escape(field);
+  expect(agentsPanelStore.getState().open).toBe(true);
+  field.remove();
+});
