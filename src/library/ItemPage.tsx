@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { CARD, COLUMN, Fact, Facts, Head, PAGE, Part } from "@/plugins/parts";
 import { SETTING_HINT } from "@/settings/parts";
 import { openSettings } from "@/settings/settingsStore";
+import { showSkill } from "@/skills/skillsIntentStore";
 import { AddToMine, canAdd } from "./AddDialog";
 import { libraryMessages } from "./messages";
 import { otherVersion } from "./own";
@@ -47,7 +48,7 @@ export function ItemPage({ projectId, item, items, configDir, onChoose, onStale 
             <Part label={t.whatRuns}>
               <div className={CARD}>
                 {groups.map((group) => (
-                  <div key={group.what} data-parts={group.what} className="flex flex-col gap-1.5 px-3 py-2.5 @2xl:flex-row @2xl:gap-4">
+                  <div key={group.what} data-parts={group.what} className="flex flex-col gap-1.5 py-2.5 first:pt-0 last:pb-0 @2xl/detail:flex-row @2xl/detail:gap-4">
                     <p className="w-36 shrink-0 text-(length:--text-ui) leading-5 text-dp-text">{t.parts[group.what]}</p>
                     <ul className="flex min-w-0 flex-1 flex-col gap-1.5">
                       {group.parts.map((part) => (
@@ -91,7 +92,7 @@ export function ItemPage({ projectId, item, items, configDir, onChoose, onStale 
                   const here = hereOf(need.here);
                   const { icon: Mark, ink } = HERE[here];
                   return (
-                    <li key={`${need.kind}:${need.name}`} data-need={here} className="flex min-h-9 items-center gap-2 px-3 py-1.5 text-(length:--text-ui)">
+                    <li key={`${need.kind}:${need.name}`} data-need={here} className="flex min-h-9 items-center gap-2 py-1.5 text-(length:--text-ui)">
                       <Mark aria-hidden className={cn("size-4 shrink-0", ink)} />
                       <span className="shrink-0 text-dp-text-2">{t.needKinds[need.kind]}</span>
                       <span className="min-w-0 flex-1 break-all text-dp-text">{need.name}</span>
@@ -170,7 +171,7 @@ function Content({ item }: { item: LibraryItem }) {
   if (item.kind === "preset")
     return (
       <>
-        <Facts>
+        <Facts alone>
           <Fact label={t.agent}>{AGENTS[item.content.agent]?.label ?? item.content.agent}</Fact>
           <Fact label={t.model}>{item.content.model ?? t.ownChoice}</Fact>
         </Facts>
@@ -185,7 +186,7 @@ function Content({ item }: { item: LibraryItem }) {
         ) : (
           <ul className={CARD}>
             {item.content.roles.map((role) => (
-              <li key={role.name} data-role={role.name} className="flex flex-col gap-0.5 px-3 py-2">
+              <li key={role.name} data-role={role.name} className="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0">
                 <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-(length:--text-ui) text-dp-text">
                   {role.name}
                   {role.presetId && <span className="text-xs text-dp-text-2">{t.rolePreset(role.presetId.split(":").pop()!)}</span>}
@@ -198,7 +199,7 @@ function Content({ item }: { item: LibraryItem }) {
       </Part>
     );
   return (
-    <Facts>
+    <Facts alone>
       <Fact label={t.pluginId}>{item.content.plugin}</Fact>
       <Fact label={t.marketplace}>{item.content.marketplace}</Fact>
       <Fact label={t.version}>{item.content.release}</Fact>
@@ -230,7 +231,10 @@ function Out({ projectId, item }: { projectId: string; item: LibraryItem }) {
     return (
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className={SETTING_HINT}>{t.skillFolder}</span>
-        <Button type="button" variant="outline" size="sm" data-open-skills onClick={() => void openSettings("skills")}>
+        <Button type="button" variant="outline" size="sm" data-open-skills onClick={() => {
+          showSkill(projectId, "dummyplane", item.key);
+          void openSettings("skills");
+        }}>
           {t.openSkills}
         </Button>
       </p>

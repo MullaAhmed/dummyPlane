@@ -167,7 +167,7 @@ export function OverviewView({ projectId }: { projectId: string }) {
             <p className="text-xs text-dp-text-3">{o.launchRule}</p>
           </div>
           {atLaunch.length === 0 ? (
-            <p className="text-xs text-dp-text-3">{o.launchNone}</p>
+            <p className="text-xs text-dp-text-3">{summary.facts === null ? o.readFailed : o.launchNone}</p>
           ) : (
             // The facts an agent gets, the newest first, two lines each: Learned shows them whole.
             <ol className="divide-y divide-dp-line rounded-lg border border-dp-line">

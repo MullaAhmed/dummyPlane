@@ -2,6 +2,7 @@ import { defineMessages } from "@/i18n";
 
 /** Settings › Web access. */
 export const webAccessMessages = defineMessages({
+  group: "This PC",
   toggle: "Use dummyPlane in a browser",
   toggleHint: "On this PC only, while dummyPlane is open",
   turningOn: "Turning on…",

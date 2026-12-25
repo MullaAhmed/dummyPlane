@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMessages } from "@/i18n";
-import { EmptyPane } from "@/settings/parts";
+import { cn } from "@/lib/utils";
+import { DETAIL_HEAD, DETAIL_TITLE, EmptyPane, PROSE } from "@/settings/parts";
 import { searchPlugins, type AvailablePlugin, type Marketplace, type PluginSearch, type Where } from "./ipc";
 import { pluginsMessages } from "./messages";
 import { COLUMN, Fact, Facts, Head, InstallLine, PAGE, Problem, SourceText } from "./parts";
@@ -88,7 +89,7 @@ export function FindPlugins({
   return (
     <section aria-label={t.findTitle} data-find-plugins className="flex min-h-0 min-w-0 flex-1 flex-col">
       <Head title={t.findTitle} />
-      <div className="flex shrink-0 flex-wrap gap-2 px-6 pt-2 pb-3">
+      <div className="flex shrink-0 flex-wrap gap-2 pb-3">
         <div className="relative min-w-48 flex-1">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-dp-text-3" />
           <Input
@@ -121,16 +122,16 @@ export function FindPlugins({
       ) : !found ? (
         <EmptyState grace>{t.searching}</EmptyState>
       ) : found.plugins.length === 0 ? (
-        <div className="px-6 py-6">
+        <div className="py-6">
           <p className="text-(length:--text-ui) text-dp-text">{t.noMatch(read.query)}</p>
           <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.noMatchNext}</p>
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-          <p role="status" className="px-2 pb-1 text-xs text-dp-text-3">
+        <div className={PAGE}>
+          <p role="status" className="pb-1 text-xs text-dp-text-3">
             <Figures text={read.query.trim() ? t.matches(found.plugins.length, found.total) : t.shown(found.plugins.length, found.total.toLocaleString("en"))} />
           </p>
-          <ul className="flex flex-col">
+          <ul className="-mx-2 flex flex-col">
             {found.plugins.map((plugin) => (
               <li key={plugin.id}>
                 <button
@@ -148,7 +149,7 @@ export function FindPlugins({
                       </span>
                     )}
                   </span>
-                  {plugin.description && <span className="line-clamp-2 max-w-2xl text-(length:--text-ui) leading-5 break-words text-dp-text-2">{plugin.description}</span>}
+                  {plugin.description && <span className={cn("line-clamp-2 text-(length:--text-ui) leading-5 break-words text-dp-text-2", PROSE)}>{plugin.description}</span>}
                 </button>
               </li>
             ))}
@@ -164,12 +165,12 @@ export function FoundPlugin({ where, plugin, onBack }: { where: Where; plugin: A
   const t = useMessages(pluginsMessages);
   return (
     <section aria-label={plugin.name} data-found-page={plugin.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex min-h-12 shrink-0 items-center gap-2 py-2 pr-4 pl-4">
-        <Button type="button" variant="ghost" size="sm" data-find-back onClick={onBack} className="text-dp-text-2 hover:text-dp-text">
+      <header className={DETAIL_HEAD}>
+        <Button type="button" variant="ghost" size="sm" data-find-back onClick={onBack} className="-ml-2.5 text-dp-text-2 hover:text-dp-text">
           <ChevronLeft data-icon="inline-start" />
           {t.back}
         </Button>
-        <h4 title={plugin.name} className="min-w-0 truncate text-sm font-medium text-dp-text">
+        <h4 title={plugin.name} className={DETAIL_TITLE}>
           {plugin.name}
         </h4>
         {plugin.installs !== undefined && (
@@ -181,7 +182,7 @@ export function FoundPlugin({ where, plugin, onBack }: { where: Where; plugin: A
       <div className={PAGE}>
         <div className={COLUMN}>
           {/* What is about to be trusted, named over the button that installs it. */}
-          <div className="flex flex-col gap-4 rounded-lg border border-dp-line px-3 py-3">
+          <div className="flex flex-col gap-4 border-y border-dp-line py-4.5">
             <Facts>
               <Fact label={t.marketplace}>{plugin.marketplace}</Fact>
               <Fact label={t.source}>
@@ -201,7 +202,7 @@ export function FoundPlugin({ where, plugin, onBack }: { where: Where; plugin: A
             <Problem where={where} subject={plugin.id} />
             <InstallLine where={where} id={plugin.id} name={plugin.name} />
           </div>
-          <p className="text-(length:--text-ui) leading-5 text-pretty break-words text-dp-text">{plugin.description?.trim() || t.noDescription}</p>
+          <p className={cn("text-(length:--text-ui) leading-5 text-pretty break-words text-dp-text", PROSE)}>{plugin.description?.trim() || t.noDescription}</p>
         </div>
       </div>
     </section>

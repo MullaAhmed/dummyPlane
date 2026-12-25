@@ -76,6 +76,9 @@ describe("a chat in terminal view, in the Chat view", () => {
     const view = await mount();
     expect(view.host.textContent).toContain("It is working: it switches once it rests");
     expect(view.button("Back to chat view").getAttribute("aria-disabled")).toBe("true");
+    // Greyed as every filled button (components/ui/button.tsx): by its ink, not a grey slab.
+    expect([...view.button("Back to chat view").classList]).toEqual(expect.arrayContaining(["aria-disabled:bg-dp-field", "aria-disabled:text-dp-text-3"]));
+    expect(view.button("Back to chat view").className).not.toContain("aria-disabled:opacity-50");
     await act(async () => view.button("Back to chat view").click());
     expect(continueAsChat).not.toHaveBeenCalled();
     await view.unmount();

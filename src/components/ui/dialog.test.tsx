@@ -314,6 +314,9 @@ it("stands in the middle when it is a window, though a button opened it, and goe
     width = 384;
     window.dispatchEvent(new Event("resize"));
     expect(at()).toEqual(["88px", "300px", "none"]);
+    // It grows from the button's middle.
+    const pressed = button.getBoundingClientRect();
+    expect(style.transformOrigin).toBe(`${Math.round((pressed.left + pressed.right) / 2 - 88)}px ${Math.round((pressed.top + pressed.bottom) / 2 - 300)}px`);
     width = 896;
     window.dispatchEvent(new Event("resize"));
     expect(at()).toEqual(["", "", ""]);

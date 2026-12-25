@@ -81,13 +81,11 @@ interface Item {
   unread: boolean;
   plane: Pick<Plane, "projectId" | "workspaceId" | "nodeId">;
   where: string | null;
-  /** It asks for the person: the word that says where a press goes. */
-  asks: boolean;
   onPress: () => void;
   entry?: NotificationEntry;
 }
 
-/** One notification: its mark, what it told and when. A click goes there. */
+/** One notification: its mark, what it told and when. The whole row is one button, which goes there. */
 function Row({ item, index, focusable, now }: { item: Item; index: number; focusable: boolean; now: number }) {
   const t = useMessages(notificationsMessages);
   return (
@@ -103,6 +101,8 @@ function Row({ item, index, focusable, now }: { item: Item; index: number; focus
       >
         {item.mark}
         <span className="min-w-0 flex-1">
+          {/* Said, not shown: the whole row is the button, and its name says that a press goes to what it tells. */}
+          <span className="sr-only">{`${t.open}: `}</span>
           <span className="flex items-baseline gap-2">
             {/* Unread is the row's weight and ink, its title and its time: no dot, the round dot is an agent's mark. */}
             <span data-unread-dot={item.unread ? true : undefined} className={cn("min-w-0 flex-1 text-(length:--text-ui) break-words", item.unread ? "font-medium text-dp-text" : "text-dp-text-2")}>
@@ -115,19 +115,9 @@ function Row({ item, index, focusable, now }: { item: Item; index: number; focus
           </span>
           {item.description && <span className={cn("mt-0.5 line-clamp-2 break-words text-dp-text-2", item.meta ? "text-xs leading-4" : "text-(length:--text-ui) leading-5")}>{item.description}</span>}
           {/* A row with none says nothing under its title: "Flash · Ready" is one line. */}
-          {(item.where !== null || item.asks) && (
-            <span className="mt-0.5 flex items-baseline gap-2 text-xs">
-              {item.where !== null && (
-                <span data-where className="min-w-0 truncate text-dp-text-3">
-                  {item.where}
-                </span>
-              )}
-              {/* The row is the button: the word says where a press goes, it is not a second one. */}
-              {item.asks && (
-                <span aria-hidden data-open className="ml-auto shrink-0 font-medium text-dp-text-2">
-                  {t.open}
-                </span>
-              )}
+          {item.where !== null && (
+            <span data-where className="mt-0.5 block truncate text-xs text-dp-text-3">
+              {item.where}
             </span>
           )}
         </span>
@@ -180,7 +170,7 @@ function Panel({ onGo, onLive, onClose }: { onGo: (entry: NotificationEntry) => 
   const listed = entries.filter((e) => (filter === "changes" ? e.type === "change" : e.type !== "change" && !replaced(e, held)));
   const several = new Set(listed.filter((e) => e.plane.projectId === openProjectId).map((e) => e.plane.workspaceId)).size > 1;
 
-  const itemOf = (entry: NotificationEntry, asks: boolean): Item => ({
+  const itemOf = (entry: NotificationEntry): Item => ({
     key: entry.id,
     mark: <NewsMark type={entry.type} kind={entry.kind} by={entry.by} className="mt-0.5" />,
     title: entry.title,
@@ -190,7 +180,6 @@ function Panel({ onGo, onLive, onClose }: { onGo: (entry: NotificationEntry) => 
     unread: !entry.read,
     plane: entry.plane,
     where: whereOf(entry.plane, several),
-    asks,
     onPress: () => onGo(entry),
     entry,
   });
@@ -206,7 +195,6 @@ function Panel({ onGo, onLive, onClose }: { onGo: (entry: NotificationEntry) => 
       unread: false,
       plane,
       where: whereOf(plane, false),
-      asks: false,
       onPress: () => onLive(row),
     };
   };
@@ -225,18 +213,17 @@ function Panel({ onGo, onLive, onClose }: { onGo: (entry: NotificationEntry) => 
       unread: true,
       plane,
       where: whereOf(plane, several),
-      asks: true,
       onPress: () => onLive({ nodeId: agent.id, name: agent.name, workspaceId: agent.workspaceId, projectId: openProjectId }),
     };
   };
 
   const waiting = (nodeId: string) => person[nodeId]?.activity === "waiting";
-  const sectioned = NEWS_SECTIONS.map((id) => ({ id, items: listed.filter((e) => sectionOf(e, waiting) === id).map((e) => itemOf(e, id === "needs")) }));
+  const sectioned = NEWS_SECTIONS.map((id) => ({ id, items: listed.filter((e) => sectionOf(e, waiting) === id).map(itemOf) }));
   const [needs, finished, earlier] = sectioned;
   const told = new Set(needs!.items.map((item) => item.plane.nodeId));
   needs!.items.unshift(...waits.filter((agent) => !told.has(agent.id)).map(waitItem));
   const sections: { id: keyof typeof t.section; items: Item[] }[] = (
-    filter === "changes" ? [{ id: "changes" as const, items: listed.map((e) => itemOf(e, false)) }] : [needs!, { id: "decider" as const, items: deciding.map(deciderItem) }, finished!, earlier!]
+    filter === "changes" ? [{ id: "changes" as const, items: listed.map(itemOf) }] : [needs!, { id: "decider" as const, items: deciding.map(deciderItem) }, finished!, earlier!]
   ).filter((section) => section.items.length > 0);
   // The rows are numbered in the order they show, which the arrows follow.
   const shown = sections.reduce((n, section) => n + section.items.length, 0);

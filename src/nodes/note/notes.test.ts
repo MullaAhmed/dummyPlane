@@ -173,6 +173,35 @@ describe("deleting, and closing a terminal", () => {
     expect(last(canvas.updates)?.captureUpdate).toBe("IMMEDIATELY");
   });
 
+  it("gives the canvas the keyboard as a note's ✕ goes with it, so that Ctrl+Z is heard", () => {
+    const host = terminal("batman");
+    fakeCanvas([host, noteBeside("n1", host, W + NOTE_GAP, 0)]);
+    const container = document.body.appendChild(document.createElement("div"));
+    container.className = "excalidraw-container";
+    container.tabIndex = 0;
+    const button = document.body.appendChild(document.createElement("button"));
+    button.focus();
+    deleteNote("n1");
+    expect(document.activeElement).toBe(container);
+    container.remove();
+    button.remove();
+  });
+
+  it("offers a deleted board back, and says nothing of one an agent's tool deleted", async () => {
+    await nodesStore.getState().create("b1", { workspaceId: "w1", kind: "kanban", payload: { title: "Sprint", columns: [] } as never });
+    const board = { ...createNodeElement("kanban", { x: 0, y: 0 }), id: "b1", isDeleted: true } as ExcalidrawElement;
+    const canvas = fakeCanvas([board]);
+    onNodesGone("w1", ["b1"]);
+    const [text, options] = vi.mocked(toast).mock.calls[0] as [string, { action: { label: string; onClick: () => void } }];
+    expect([text, options.action.label]).toEqual(["Board deleted", "Undo"]);
+    options.action.onClick();
+    expect(canvas.elements()[0].isDeleted).toBe(false);
+    vi.mocked(toast).mockClear();
+    removeNodes("w1", ["b1"]);
+    onNodesGone("w1", ["b1"]);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
   it("offers a deleted note with text back: Undo puts it where it was", async () => {
     const host = terminal("batman");
     await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "note", payload: { text: "ask about the schema" } });

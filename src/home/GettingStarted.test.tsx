@@ -102,7 +102,7 @@ it("tells, from the capability table, what each card's CLI gets from dummyPlane"
 it("names, for launching an agent, only the routes that exist: the canvas's right-click and the palette's Ctrl+Shift+P, never Ctrl+K", async () => {
   await render();
   const hint = panel()!.querySelector("li[data-step='launch']")!.textContent!;
-  expect(hint).toContain("Right-click the canvas, or Ctrl+Shift+P and type “launch”");
+  expect(hint).toContain("Type a task at the bottom of the canvas");
   expect(hint).not.toContain("Ctrl+K");
 });
 

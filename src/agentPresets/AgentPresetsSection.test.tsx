@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { toast } from "sonner";
 import { agentsStore } from "@/agents/agentsStore";
 import { answerConfirm } from "@/components/confirm";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -418,12 +419,12 @@ describe("the defaults bar", () => {
     expect(bar.getAttribute("role")).toBe("group");
     expect(bar.getAttribute("aria-label")).toBe("Defaults of this repo");
     expect(picker("default")!.textContent).toContain("New terminals start from");
-    expect(picker("subagent")!.textContent).toContain("Sub-agents given no kit get");
+    expect(picker("subagent")!.textContent).toContain("Sub-agents with no preset start from");
     // The bar stands before the list, over the list and the page both.
     expect(bar.compareDocumentPosition(host.querySelector("[data-new-preset]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(bar.contains(row("Alpha"))).toBe(false);
     expect(control("New terminals start from")!.textContent).toBe("Alpha");
-    expect(control("Sub-agents given no kit get")!.textContent).toBe("Beta");
+    expect(control("Sub-agents with no preset start from")!.textContent).toBe("Beta");
   });
 
   it("offers each picker a No preset row first, then the repo's presets", async () => {
@@ -432,7 +433,7 @@ describe("the defaults bar", () => {
     expect(control("New terminals start from")!.textContent).toBe("No preset");
     expect((await open("New terminals start from")).map((o) => o.textContent)).toEqual(["No preset", "Alpha", "Beta"]);
     await close();
-    expect((await open("Sub-agents given no kit get")).map((o) => o.textContent)).toEqual(["No preset", "Alpha", "Beta"]);
+    expect((await open("Sub-agents with no preset start from")).map((o) => o.textContent)).toEqual(["No preset", "Alpha", "Beta"]);
     await close();
   });
 
@@ -442,7 +443,7 @@ describe("the defaults bar", () => {
     await pickOption("New terminals start from", "Beta");
     await vi.waitFor(() => expect(saved().defaultId).toBe("b"));
     expect(marksOf("Beta")).toEqual([["default", "Default"]]);
-    await pickOption("Sub-agents given no kit get", "Alpha");
+    await pickOption("Sub-agents with no preset start from", "Alpha");
     await vi.waitFor(() => expect(saved().subagentDefaultId).toBe("a"));
     expect(marksOf("Alpha")).toEqual([["subagent", "Sub-agents"]]);
     // No preset clears it.
@@ -578,6 +579,34 @@ describe("making and removing presets", () => {
   });
 });
 
+describe("undoing a delete, and the first preset", () => {
+  it("brings a deleted preset back in its place and its defaults with it", async () => {
+    const said = vi.spyOn(toast, "success");
+    seed([preset("a", "Alpha"), preset("b", "Beta", { instructions: "Read first" }), preset("c", "Gamma")], "b", "b");
+    await show();
+    await press(row("Beta"));
+    await press(byLabel("Delete"));
+    await act(async () => answerConfirm(true));
+    await vi.waitFor(() => expect(names()).toEqual(["Alpha", "Gamma"]));
+    expect(said).toHaveBeenLastCalledWith("Preset Beta deleted", expect.anything());
+    const { action } = said.mock.lastCall![1] as unknown as { action: { onClick: () => void } };
+    await act(async () => action.onClick());
+    await vi.waitFor(() => expect(names()).toEqual(["Alpha", "Beta", "Gamma"]));
+    expect(saved()).toMatchObject({ defaultId: "b", subagentDefaultId: "b" });
+    expect(saved().presets[1].instructions).toBe("Read first");
+    expect(agentPresetsStore.getState().deleted).toEqual({});
+    said.mockRestore();
+  });
+
+  it("gives the keyboard to the first preset's name, as to the next one's", async () => {
+    await show();
+    await press(host.querySelector("[data-empty-blank]")!);
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"] [data-template-add]')).not.toBeNull());
+    await press(document.querySelector('[role="dialog"] [data-template-add]')!);
+    await vi.waitFor(() => expect(document.activeElement).toBe(nameField()));
+  });
+});
+
 describe("the marks", () => {
   it("says which preset is the Default and which the sub-agents' by a tag, in the list and under the head, and sets neither in the editor", async () => {
     seed([preset("a", "Alpha"), preset("b", "Beta"), preset("c", "Gamma")], "a", "b");
@@ -587,7 +616,7 @@ describe("the marks", () => {
     // The editor says it under its head, and holds no box for it: the bar over the section is the one place.
     expect([...editor()!.querySelectorAll("header [data-mark]")].map((mark) => mark.textContent)).toEqual(["Default"]);
     expect(host.querySelector("[data-preset-mark]")).toBeNull();
-    expect(editor()!.querySelector('[role="checkbox"]')).toBeNull();
+    expect(editor()!.querySelector('[role="switch"]')).toBeNull();
     expect(editor()!.textContent).not.toContain("Default for new terminals");
     expect(host.querySelector("[data-default-pickers]")).not.toBeNull();
     // The name has its line to itself (audit 3 F-49: beside two marks in a list this narrow it read "Frontend r…").
@@ -918,7 +947,7 @@ describe("the kit", () => {
   const edit = (kind: string) => host.querySelector<HTMLButtonElement>(`[data-kit-edit="${kind}"]`)!;
   const picker = (kind: string) => host.querySelector<HTMLElement>(`[data-kit-picker="${kind}"]`);
   const pickerNames = (kind: string) => [...picker(kind)!.querySelectorAll<HTMLElement>("li[data-extension]")].map((li) => li.dataset.extension);
-  const box = (kind: string, name: string) => picker(kind)!.querySelector<HTMLElement>(`li[data-extension="${name}"] [role="checkbox"]`)!;
+  const box = (kind: string, name: string) => picker(kind)!.querySelector<HTMLElement>(`li[data-extension="${name}"] [role="switch"]`)!;
   const isOn = (kind: string, name: string) => box(kind, name).getAttribute("aria-checked") === "true";
   const openPicker = async (kind: string) => {
     await press(edit(kind));
@@ -934,7 +963,7 @@ describe("the kit", () => {
       const blocks = [...host.querySelectorAll<HTMLElement>("[data-preset-kit] [data-kit]")].map((block) => block.dataset.kit);
       expect(blocks).toEqual(["skills", "plugins", "mcp", "agents"]);
       expect([...host.querySelectorAll("[data-preset-kit] h5")].map((h) => h.textContent).slice(0, 3)).toEqual(["Skills", "Plugins", "MCP servers"]);
-      expect(host.querySelector("[data-preset-kit] h4")?.textContent).toBe("Kit");
+      expect(host.querySelector("[data-preset-kit] h4")?.textContent).toBe("What it loads");
     });
 
     it("has one for each kind Codex takes, and none of Claude's own files: no subagents, no carried servers", async () => {
@@ -1026,7 +1055,7 @@ describe("the kit", () => {
       await show();
       await press(edit("skills"));
       await vi.waitFor(() => expect(kit("skills")!.querySelector('[data-extension="dummyplane:release-notes"]')).not.toBeNull());
-      await press(kit("skills")!.querySelector('[data-extension="dummyplane:release-notes"] [role="checkbox"]')!);
+      await press(kit("skills")!.querySelector('[data-extension="dummyplane:release-notes"] [role="switch"]')!);
       await vi.waitFor(() => expect(saved().presets[0].skills).toEqual(["dummyplane:release-notes"]));
       await press(edit("skills"));
       expect([...kit("skills")!.querySelectorAll("[data-kit-item]")].map((n) => n.textContent)).toEqual(["dummyplane:release-notes"]);
@@ -1124,7 +1153,7 @@ describe("the kit", () => {
   });
 
   describe("Edit", () => {
-    it("opens the kind's whole list in place of its names, a box before each name, and reads Done", async () => {
+    it("opens the kind's whole list in place of its names, a switch at the end of each row, and reads Done", async () => {
       lists(["lint", "pdf", "docs"]);
       seed([preset("a", "Alpha", { skills: ["lint"] })]);
       await show();
@@ -1134,9 +1163,9 @@ describe("the kit", () => {
       expect(pickerNames("skills")).toHaveLength(3);
       // The names stand in the list now, not as chips beside it.
       expect(kit("skills")!.querySelector("[data-kit-item]")).toBeNull();
-      // A box comes first in each row, before the name it turns on.
+      // Its switch stands at the row's end, after the name it turns on.
       const first = picker("skills")!.querySelector("li[data-extension]")!;
-      expect(first.firstElementChild!.getAttribute("role")).toBe("checkbox");
+      expect(first.lastElementChild!.querySelector('[role="switch"]')).not.toBeNull();
       expect(isOn("skills", "lint")).toBe(true);
       expect(isOn("skills", "pdf")).toBe(false);
       // Only the block asked for is open.
@@ -1193,7 +1222,7 @@ describe("the kit", () => {
       seed([preset("p", "Alpha", { skills: ["lint"], plugins: ["pl@market"] })]);
       await show();
       await openPicker("skills");
-      const own = picker("skills")!.querySelector<HTMLElement>('li[data-extension="pl:review"] [role="checkbox"]')!;
+      const own = picker("skills")!.querySelector<HTMLElement>('li[data-extension="pl:review"] [role="switch"]')!;
       expect(own.getAttribute("aria-checked")).toBe("true");
       expect(own.hasAttribute("disabled") || own.getAttribute("aria-disabled") === "true" || own.hasAttribute("data-disabled")).toBe(true);
       const before = settings.get(KEY);
@@ -1206,10 +1235,10 @@ describe("the kit", () => {
       seed([preset("p", "Alpha")]);
       await show();
       await openPicker("mcp");
-      const own = picker("mcp")!.querySelector<HTMLElement>('li[data-extension="dummyplane"] [role="checkbox"]')!;
+      const own = picker("mcp")!.querySelector<HTMLElement>('li[data-extension="dummyplane"] [role="switch"]')!;
       expect(own.getAttribute("aria-checked")).toBe("true");
       expect(own.hasAttribute("disabled") || own.getAttribute("aria-disabled") === "true" || own.hasAttribute("data-disabled")).toBe(true);
-      expect(picker("mcp")!.querySelector('li[data-extension="playwright"] [role="checkbox"]')!.getAttribute("aria-checked")).toBe("false");
+      expect(picker("mcp")!.querySelector('li[data-extension="playwright"] [role="switch"]')!.getAttribute("aria-checked")).toBe("false");
     });
 
     it("has a search from nine items, and none under that", async () => {
@@ -1340,7 +1369,7 @@ describe("the kit", () => {
       seed([preset("p", "Alpha")]);
       await show();
       const carried = kit("mcp")!.querySelector<HTMLElement>("[data-carried-servers]")!;
-      expect(carried.textContent).toContain("Servers it carries");
+      expect(carried.textContent).toContain("Its own MCP servers");
       expect(carried.textContent).toContain("Started for this preset alone; nothing is installed on this PC");
       expect([...carried.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["Add a server"]);
       expect(carried.querySelector("ul")).toBeNull();
@@ -1468,10 +1497,10 @@ describe("how it launches", () => {
       // The label comes before its control in the page: it stands over it.
       expect(l.compareDocumentPosition(control(text)!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-    expect(control("Model")!.textContent).toBe("The router decides");
+    expect(control("Model")!.textContent).toBe("Picked for each task");
     expect(control("Permissions")!.textContent).toBe("Edit files");
     // What it does, under the permission chosen, and under a model not chosen.
-    expect(host.textContent).toContain("Empty: the router picks, else the agent's own");
+    expect(host.textContent).toContain("The model router picks it; when that is off, the agent's own");
   });
 
   it("changes the CLI of a preset, clearing the model and the effort that were the old one's", async () => {
@@ -1488,7 +1517,7 @@ describe("how it launches", () => {
   it("gives a Codex preset its own models and the levels of the model chosen, Ultra among them only where its sub-agents are on", async () => {
     seed([preset("a", "Alpha", { agent: "codex" })]);
     await show();
-    await vi.waitFor(() => expect(optionsOf("Model")).resolves.toEqual(["The router decides", "GPT-6-Sol"]));
+    await vi.waitFor(() => expect(optionsOf("Model")).resolves.toEqual(["Picked for each task", "GPT-6-Sol"]));
     await pick("Model", "GPT-6-Sol");
     await vi.waitFor(() => expect(stored("a").model).toBe("gpt-6-sol"));
     // Sub-agents open as terminals by default, which keeps Codex's own off: no Ultra.
@@ -1502,7 +1531,7 @@ describe("how it launches", () => {
     await press(host.querySelector('[data-kit-edit="skills"]')!);
     await vi.waitFor(() => expect(host.querySelector('[data-kit-picker="skills"] li[data-extension="imagegen"]')).not.toBeNull());
     expect(host.querySelector('[data-kit-picker="skills"] li[data-extension="pdf"]')).not.toBeNull();
-    const toggle = host.querySelector<HTMLElement>('[data-kit-picker="skills"] li[data-extension="imagegen"] [role="checkbox"]');
+    const toggle = host.querySelector<HTMLElement>('[data-kit-picker="skills"] li[data-extension="imagegen"] [role="switch"]');
     expect(toggle).not.toBeNull();
     await press(toggle!);
     await vi.waitFor(() => expect(stored("a").skills).toEqual(["imagegen"]));
@@ -1526,7 +1555,7 @@ describe("how it launches", () => {
       "Plugins: Not yet on Gemini",
       "MCP servers: Not yet on Gemini",
       "Subagents: Gemini has none of its own",
-      "Servers it carries: Gemini has none of its own",
+      "Its own MCP servers: Gemini has none of its own",
     ]);
   });
 
@@ -1928,7 +1957,7 @@ describe("the New preset dialog", () => {
       seed([preset("a", "Alpha")]);
       await open([{ id: "plain", description: () => "Nothing set", preset: { name: "Plain" } }]);
       await choose("plain");
-      expect(preview().textContent).toContain("The router decides");
+      expect(preview().textContent).toContain("Picked for each task");
       expect(preview().textContent).toContain("No skills, plugins or servers: its instructions do the work");
       expect(preview().textContent).not.toContain("Instructions");
     });

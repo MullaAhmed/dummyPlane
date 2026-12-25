@@ -54,6 +54,13 @@ it("shows no badge on the row of a sub-agent that does the work, nor of a missio
   await mission.unmount();
 });
 
+it("goes quietly when its agent leaves the stores before the list does", async () => {
+  const view = await row(robin);
+  await act(async () => nodesStore.setState({ nodes: {} }));
+  expect(view.host.textContent).toBe("");
+  await view.unmount();
+});
+
 it("names the CLI after the agent only where a group mixes CLIs, and always in its hint", async () => {
   await nodesStore.getState().create("robin", { workspaceId: "w1", kind: "terminal", payload: robin });
   const host = document.createElement("div");
@@ -66,18 +73,42 @@ it("names the CLI after the agent only where a group mixes CLIs, and always in i
   await act(async () => root.render(<AgentRow id="robin" showAgent />));
   // A word of its own after the CLI's mark, not run into the name.
   expect(host.querySelector("[data-agent-word]")!.textContent).toBe("Claude");
+  // Cut where the row is full: whole, a long one ran into the state's word.
+  expect(host.querySelector("[data-agent-word]")!.classList).toContain("truncate");
+  expect(host.querySelector("[data-agent-work]")!.classList).toContain("shrink-9999");
   await act(async () => root.unmount());
 });
 
-it("leads with its status dot, then its name and its CLI's mark; the word of its state comes alone, at the end", async () => {
+it("opens its hint only for a row that cuts its name or its task", async () => {
+  const view = await row(robin);
+  const button = view.host.querySelector<HTMLButtonElement>("button")!;
+  const part = button.querySelector<HTMLElement>(".truncate")!;
+  const arrive = async () => {
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+      button.blur();
+      button.focus();
+    });
+    return document.querySelector("[data-slot='tooltip-content']");
+  };
+  expect(await arrive()).toBeNull();
+  Object.defineProperty(part, "scrollWidth", { configurable: true, get: () => 200 });
+  Object.defineProperty(part, "clientWidth", { configurable: true, get: () => 100 });
+  const hint = await arrive();
+  expect(hint?.textContent).toContain("Robin · Claude · Release");
+  expect(hint?.getAttribute("data-side")).toBe("left");
+  await view.unmount();
+});
+
+it("leads with its status dot, then its CLI's mark and its name; the word of its state comes alone, at the end", async () => {
   terminalStatusStore.getState().set("robin", { state: "running" });
   agentActivityStore.getState().apply({ nodeId: "robin", activity: "waiting", since: 1 });
   const view = await row(robin);
   const button = view.host.querySelector("[data-agent-row] button")!;
-  expect([...button.children].map((c) => c.tagName.toLowerCase())).toEqual(["span", "span", "svg", "span"]);
+  expect([...button.children].map((c) => c.tagName.toLowerCase())).toEqual(["span", "svg", "span", "span"]);
   expect(button.children[0].getAttribute("data-status")).toBe("waiting");
-  expect(button.children[1].textContent).toBe("Robin");
-  // What it works on, after its mark.
+  expect(button.children[2].textContent).toBe("Robin");
+  // What it works on, after its name.
   expect(button.children[3].hasAttribute("data-agent-work")).toBe(true);
   const status = view.host.querySelector("[data-row-actions]")!.previousElementSibling!;
   expect(status.firstElementChild!.textContent).toBe("Waiting");

@@ -23,9 +23,9 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Agents at work in two projects, nothing asking: the figures and the live list. */
+/** Agents at work in two projects, nothing asking: the projects lead. */
 export const Projects: Story = { parameters: withFixtures(homeScene({ agents: ["t-hulk", "t-loki"], week: null, finishes: false })) };
-/** Every card: one waits, one failed, one is with the Decider, two finished today, three steps of five done. */
+/** Who needs the person first (one waits, one failed), then the projects, what finished today and the steps left. */
 export const LiveAgents: Story = { parameters: { ...withFixtures(homeScene()), docs: { story: { height: "900px", inline: false } } } };
 /** Nothing runs and every step is done: the projects alone. */
 export const Quiet: Story = { parameters: home({ presets: examplePresets(), settings: { "memory.instructions": "Be brief" } }) };

@@ -284,6 +284,11 @@ it("links two agents from the keyboard: the search takes the focus, the arrows a
   expect(document.getElementById(listbox()!.getAttribute("aria-labelledby")!)?.textContent).toContain("or pick below");
   // In the canvas's reading order; not the agent itself, not a plain shell.
   expect(options().map((o) => o.textContent)).toEqual(["AtlasFleet", "CyborgStopped"]);
+  // Another agent reads as in the Agents panel: its dot, its CLI's mark in one place, then its name and its state.
+  const [dot, mark, name] = options()[1].children;
+  expect(dot.getAttribute("data-status")).toBe("stopped");
+  expect(mark.tagName.toLowerCase()).toBe("svg");
+  expect(name.textContent).toBe("Cyborg");
   expect(listbox()!.hasAttribute("aria-activedescendant")).toBe(false);
   expect(outline()).toBeNull();
 

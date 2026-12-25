@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
-import { keepOutOfTabOrder } from "./tabStops";
+import { keepOutOfTabOrder, skipCanvasStop } from "./tabStops";
 
 /** Lets a MutationObserver's records arrive. */
 const settle = () => new Promise((done) => setTimeout(done, 0));
@@ -63,5 +63,16 @@ describe("keepOutOfTabOrder", () => {
     root.insertAdjacentHTML("beforeend", '<button id="after">After</button>');
     await settle();
     expect(byId("after").tabIndex).toBe(0);
+  });
+});
+
+describe("skipCanvasStop", () => {
+  it("takes the canvas out of the Tab order and leaves it focusable", () => {
+    document.body.innerHTML = '<div class="excalidraw-container" tabindex="0"></div>';
+    skipCanvasStop();
+    const canvas = document.querySelector<HTMLElement>(".excalidraw-container")!;
+    expect(canvas.tabIndex).toBe(-1);
+    canvas.focus();
+    expect(document.activeElement).toBe(canvas);
   });
 });

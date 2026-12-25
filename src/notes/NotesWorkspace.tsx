@@ -82,6 +82,8 @@ export default function NotesWorkspace({ projectId }: { projectId: string }) {
     if (version && list?.notes.find((note) => note.name === file)?.version !== version) void refresh();
   }, [version]);
 
+  const editorPane = useRef<HTMLDivElement>(null);
+
   /** The list, the open note as it stands in the editor. */
   const notes = useMemo(() => (list?.notes ?? []).map((note) => (note.name === file ? { ...note, text: draft } : note)), [list, file, draft]);
   const hits = useMemo(() => searchNotes(notes, query), [notes, query]);
@@ -162,7 +164,10 @@ export default function NotesWorkspace({ projectId }: { projectId: string }) {
             </span>
           )}
           <PanelTabsList className="ml-auto">
-            <PanelTabsTrigger value="edit">{t.tabEdit}</PanelTabsTrigger>
+            {/* A press goes on to the text. Not the arrow keys along the tabs, which change the view and must stay there. */}
+            <PanelTabsTrigger value="edit" onClick={() => requestAnimationFrame(() => editorPane.current?.querySelector<HTMLElement>(".cm-content")?.focus())}>
+              {t.tabEdit}
+            </PanelTabsTrigger>
             <PanelTabsTrigger value="read">{t.tabRead}</PanelTabsTrigger>
             <PanelTabsTrigger value="graph">{t.tabGraph}</PanelTabsTrigger>
           </PanelTabsList>
@@ -262,7 +267,7 @@ export default function NotesWorkspace({ projectId }: { projectId: string }) {
             </PanelTabsContent>
             <PanelTabsContent value="read">{waiting ?? <NoteReader text={draft} notes={notes} onOpen={open} onCreate={askName} />}</PanelTabsContent>
             {/* Mounted while hidden: the views come and go, the editor's undo history stays. */}
-            <PanelTabsContent value="edit" forceMount className="data-[state=inactive]:hidden">
+            <PanelTabsContent ref={editorPane} value="edit" forceMount className="data-[state=inactive]:hidden">
               {waiting ?? (
                 <CodeEditor path={`${file}.md`} text={draft} revision={state.revision} onChange={state.edit} onSave={() => void state.save()} />
               )}

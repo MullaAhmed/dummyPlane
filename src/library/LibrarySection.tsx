@@ -19,7 +19,7 @@ import {
 import { fleetTypesStore, useFleetTypes } from "@/fleetTypes/store";
 import { useMessages } from "@/i18n";
 import { listPlugins } from "@/plugins/ipc";
-import { EmptyPane, LIST_GROUP_LABEL, ListRow, SIDE_LIST } from "@/settings/parts";
+import { DETAIL, EmptyPane, LIST_GROUP_LABEL, LIST_PAGE, ListRow, SectionActions, SIDE_LIST, SIDE_ROWS } from "@/settings/parts";
 import { waitingAsked } from "@/nodes/without/waitingAsked";
 import { useProjects } from "@/store/projects";
 import { ExportDialog } from "./ExportDialog";
@@ -178,11 +178,11 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
           {t.what}
         </EmptyPane>
       ) : (
-        <div className="@container flex min-h-0 flex-1">
+        <div className={LIST_PAGE}>
+          <SectionActions>{menu}</SectionActions>
           <div className={SIDE_LIST}>
-            <div className="flex shrink-0 flex-col p-2">{menu}</div>
             <ItemRows items={items} waiting={waits?.waits.length ?? 0} folders={others} chosen={folder !== null ? chosen : atWaiting ? WAITING : (shown?.id ?? null)} onChoose={setChosen} />
-            <div className="shrink-0 border-t border-dp-line p-2">
+            <div className="shrink-0 border-t border-dp-line py-2">
               <ImportButton projectId={projectId} onBrought={brought} className="w-full" />
               <TakeBack projectId={projectId} approved={approved} onTaken={again} />
               <Button type="button" variant="ghost" size="sm" data-library-export onClick={() => setExporting(true)} className="w-full justify-start text-dp-text-2 hover:text-dp-text">
@@ -190,7 +190,7 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
               </Button>
             </div>
           </div>
-          <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className={DETAIL}>
             {atWaiting && waiting && <WaitingPage projectId={projectId} waiting={waiting} onDecided={again} />}
             {folder !== null &&
               (there?.waiting ? (
@@ -216,7 +216,7 @@ const firstOf = (items: readonly LibraryItem[]): LibraryItem | undefined => LIBR
 function ItemRows({ items, waiting, folders, chosen, onChoose }: { items: readonly LibraryItem[]; waiting: number; folders: readonly FolderWaits[]; chosen: string | null; onChoose: (id: string) => void }) {
   const t = useMessages(libraryMessages);
   return (
-    <nav aria-label={t.listLabel} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+    <nav aria-label={t.listLabel} className={SIDE_ROWS}>
       {waiting > 0 && (
         <ListRow
           chosen={chosen === WAITING}
@@ -290,12 +290,12 @@ function ShareMenu({ projectId, items, yours, plugins, onShare }: { projectId: s
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="outline" size="sm" data-library-share className="justify-start">
+        <Button type="button" variant="outline" size="sm" data-library-share>
           <Plus data-icon="inline-start" />
           {t.shareOwn}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      <DropdownMenuContent align="end">
         <Kind kind="preset" label={t.kinds.preset} list={presets} onShare={onShare} />
         <Kind kind="fleet" label={t.kinds.fleet} list={fleets} onShare={onShare} />
         <Kind
@@ -309,6 +309,10 @@ function ShareMenu({ projectId, items, yours, plugins, onShare }: { projectId: s
           }}
           onShare={onShare}
         />
+        {/* The section names skills too: they have no row here, being files already. */}
+        <p data-library-skills-share className="max-w-56 px-2 py-1.5 text-xs leading-4 text-dp-text-2">
+          {t.skillsShare}
+        </p>
       </DropdownMenuContent>
     </DropdownMenu>
   );

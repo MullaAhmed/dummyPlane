@@ -5,7 +5,7 @@ import { closeChatView, openChatView, useChatView } from "./chatViewStore";
 import { chatMessages } from "./messages";
 
 const SIDE =
-  "flex h-6 items-center rounded-md border border-transparent px-2 text-xs text-dp-text-2 outline-none transition-[background-color,color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent/70 aria-pressed:border-dp-line aria-pressed:bg-dp-pill-on aria-pressed:text-dp-text";
+  "flex h-6 items-center rounded-md border border-transparent px-2 text-xs text-dp-text-2 outline-none transition-[background-color,color,scale] duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-[background-color,color] hover:text-dp-text aria-[pressed=false]:hover:bg-dp-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-dp-accent/70 aria-pressed:border-dp-line aria-pressed:bg-dp-pill-on aria-pressed:text-dp-text";
 
 /** Canvas or Chat: the two views of the project's agents, in the title bar, while a canvas is the tab on screen. */
 export function ViewSwitch() {

@@ -159,7 +159,7 @@ describe("the Suggestions inbox", () => {
     await mount();
     const empty = host.querySelector("[data-suggestions='empty']")!;
     expect(empty.textContent).toContain("No suggestions yet");
-    await click(button(empty, "Improve the harness"));
+    await click(button(empty, "Improve this project's setup"));
     expect(startHarnessReview).toHaveBeenCalledWith("p1");
   });
 

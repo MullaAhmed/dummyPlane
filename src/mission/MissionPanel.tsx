@@ -6,14 +6,16 @@ import { toastError } from "@/lib/errorToast";
 import { GeneratedText } from "@/openui/GeneratedText";
 import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
+import { PANEL_SWITCH } from "@/canvas/SwitchRow";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { boardChoices, chosenBoard, setMissionBoard } from "@/kanban/fleetBoards";
 import { useCanvas } from "@/canvas/canvasStore";
 import { focusNode } from "@/canvas/focusNode";
 import { linkedAgents, NO_LINKS } from "@/agents/wires";
-import { useMessages } from "@/i18n";
+import { toast } from "sonner";
+import { messages, useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { useNow } from "@/lib/useNow";
 import { StatusLine } from "@/nodes/foot/StatusLine";
@@ -21,7 +23,7 @@ import { AccentButton, Hint, HintedButton } from "@/shell/buttons";
 import type { DotState } from "@/nodes/terminal/StatusDot";
 import { agentActivityStore } from "@/store/agentActivity";
 import { FLEET_CAPABLE } from "@/fleet/capable";
-import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
+import { nodeNameOf, nodesStore, terminalOf, useNodes } from "@/store/nodes";
 import { useTerminalStatus } from "@/store/terminalStatus";
 import { pillOf } from "@/nodes/terminal/pill";
 import { openSettings } from "@/settings/settingsStore";
@@ -373,37 +375,30 @@ function RouterRow({ nodeId }: { nodeId: string }) {
   if (unmapped) {
     return (
       <div data-router-unmapped className="flex h-7 items-center gap-2">
-        <Checkbox id={router} role="switch" aria-label={t.routerLabel} checked={false} disabled className="after:-inset-1" />
         <label htmlFor={router} className="text-dp-text-3">
           {t.routerLabel}
         </label>
-        <Button type="button" variant="ghost" size="xs" onClick={() => void openSettings("agents")} className={cn(LINE_ACTION, "ml-auto")}>
+        <Button type="button" variant="ghost" size="xs" onClick={() => void openSettings("agents")} className={cn(LINE_ACTION, "mr-0 ml-auto")}>
           {t.routerUnmapped(AGENTS[cli].label)}
         </Button>
+        <Switch id={router} aria-label={t.routerLabel} checked={false} disabled className={PANEL_SWITCH} />
       </div>
     );
   }
   return (
     <div className="flex h-7 items-center gap-2">
-      <Checkbox
-        id={router}
-        role="switch"
-        aria-label={t.routerLabel}
-        checked={on}
-        onCheckedChange={(checked) => setRouter(nodeId, checked === true)}
-        className="after:-inset-1"
-      />
       <Hint label={t.routerTitle} side="bottom">
-        <label htmlFor={router} className="cursor-pointer">
+        <label htmlFor={router} className="min-w-0 flex-1 cursor-pointer leading-7">
           {t.routerLabel}
         </label>
       </Hint>
       {/* Only while the Fleet's switch is set: it unsets it, the mission follows Settings again. */}
       {follow && (
-        <Button type="button" variant="ghost" size="xs" onClick={() => followRouter(nodeId)} className={cn(LINE_ACTION, "ml-auto")}>
+        <Button type="button" variant="ghost" size="xs" onClick={() => followRouter(nodeId)} className={cn(LINE_ACTION, "mr-0")}>
           {t.routerFollow[follow]}
         </Button>
       )}
+      <Switch id={router} aria-label={t.routerLabel} checked={on} onCheckedChange={(checked) => setRouter(nodeId, checked)} className={PANEL_SWITCH} />
     </div>
   );
 }
@@ -609,13 +604,40 @@ function BoardPick({ nodeId }: { nodeId: string }) {
   );
 }
 
+/**
+ * Drops the plan under review: the Fleet and its chat stay, ready for another goal. Its Undo brings the plan back, unless
+ * the Fleet proposed another one meanwhile.
+ */
+function discardPlan(nodeId: string): void {
+  const mission = missionOf(nodesStore.getState().nodes[nodeId]);
+  if (mission?.state !== "plan") return;
+  const { name, task, plan, flow, error } = mission;
+  setMission(nodeId, { state: "redaction", name: undefined, task: undefined, plan: undefined, flow: undefined, error: undefined });
+  const t = messages(missionMessages);
+  toast.success(t.discarded, {
+    action: {
+      label: t.undoDiscard,
+      onClick: () => {
+        const now = missionOf(nodesStore.getState().nodes[nodeId]);
+        if (now?.state === "redaction" && !now.plan) setMission(nodeId, { state: "plan", name, task, plan, flow, error });
+      },
+    },
+  });
+}
+
 /** The go-ahead: "Launch the mission" at the right end, its total on the status line, out of the waiting notice's corner. */
 function PlanActions({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const t = useMessages(missionMessages);
   const keepFocus = useKeepFocus();
   const launching = mission.state === "lancement";
   return (
-    <footer data-mission-actions className="flex shrink-0 items-center justify-end gap-2 border-t border-dp-line px-3 py-2">
+    <footer data-mission-actions className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-dp-line px-3 py-2">
+      {mission.state === "plan" && <p className="w-full text-right text-dp-text-3">{t.changePlan}</p>}
+      {mission.state === "plan" && (
+        <Button variant="outline" size="sm" data-discard-plan="" onClick={() => keepFocus(() => discardPlan(nodeId))}>
+          {t.discard}
+        </Button>
+      )}
       <AccentButton size="sm" disabled={launching} onClick={() => keepFocus(() => launchMission(nodeId))}>
         {launching ? t.launching : t.launch}
       </AccentButton>

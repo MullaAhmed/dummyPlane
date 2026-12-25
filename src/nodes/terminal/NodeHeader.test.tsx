@@ -7,6 +7,7 @@ import { readSource } from "@/theme/cssBlocks";
 import { NODE_FRAME, TERMINAL_BODY } from "./frame";
 import { NameField } from "./NameField";
 import { StatusPill } from "./StatusPill";
+import { hintOf } from "@/shell/hintOf.testing";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -112,12 +113,12 @@ describe("StatusPill", () => {
   it("can hand its word to the screen readers and the tooltip, the dot alone staying on a narrow header", async () => {
     const view = await mount(<StatusPill status={{ state: "stopped" }} labelClassName="@max-xs/head:sr-only" />);
     const pill = view.host.firstElementChild!;
-    expect(pill.getAttribute("title")).toBe("Stopped");
+    expect(await hintOf(pill)).toBe("Stopped");
     expect(pill.querySelector("span:not([data-status])")!.className).toBe("@max-xs/head:sr-only");
     await view.unmount();
     // Beside a full row of text (a list), no tooltip repeats the word.
     const plain = await mount(<StatusPill status={{ state: "stopped" }} />);
-    expect(plain.host.firstElementChild!.hasAttribute("title")).toBe(false);
+    expect(plain.host.firstElementChild!.getAttribute("data-slot")).toBeNull();
     await plain.unmount();
   });
 });

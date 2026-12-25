@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FolderGit2 } from "lucide-react";
 import { useStore } from "zustand";
 import { EmptyState } from "@/components/EmptyState";
@@ -7,7 +7,8 @@ import { InlineProblem } from "@/components/InlineProblem";
 import { PanelTabsContent } from "@/components/PanelTabs";
 import { Button } from "@/components/ui/button";
 import { errorText } from "@/lib/format";
-import { EmptyPane, GROUP_HEADING, SECTION_TAB_PANEL, SectionTabs } from "@/settings/parts";
+import { cn } from "@/lib/utils";
+import { EmptyPane, FORM_COLUMN, FORM_PAGE, PAGE_EDGE, SECTION_TAB_PANEL, SectionActions, SectionTabs } from "@/settings/parts";
 import { QuietButton } from "@/shell/buttons";
 import { useProjects } from "@/store/projects";
 import { CleanupGroup, ElsewhereGroup, freeable, GoneGroup, LowDriveBand, lowDrive, RulesGroup, soonOf, SpaceBlock } from "../cleanup/CleanupParts";
@@ -15,6 +16,8 @@ import { cleanupMessages as c } from "../cleanup/messages";
 import { cleanupRulesStore } from "../cleanup/rules";
 import { planOf, useCleanup, type CleanupRead } from "../cleanup/useCleanup";
 import { worktreesFolder } from "../folders";
+import { askFresh } from "../fresh/freshStore";
+import { freshMessages as f } from "../fresh/messages";
 import type { Offer, Offers, ProjectFile } from "../ipc";
 import { resolveSettings, worktreeSettingsStore } from "../projectSettings";
 import { diskSize, worktreesMessages as t } from "./messages";
@@ -85,6 +88,11 @@ function Tabs({ project, base, file }: { project: string; base: string; file: As
         )
       }
     >
+      <SectionActions>
+        <Button type="button" variant="outline" size="sm" data-new-worktree="" onClick={askFresh}>
+          {f.menu}
+        </Button>
+      </SectionActions>
       <PanelTabsContent value="list" className={SECTION_TAB_PANEL}>
         <List project={project} base={base} worktrees={worktrees} last={last} cleanup={cleanup} />
       </PanelTabsContent>
@@ -132,27 +140,26 @@ function List({ project, base, worktrees: { offers, reading, error, sizes, look 
     void cleanNow().then(look);
   };
   return (
-    <div className="@container flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       {last && <Ended state={last} offers={offers} />}
       {space && lowDrive(space) && <LowDriveBand space={space} free={freeable(space, plans)} cleaning={cleaning} available={cleanup.available} cleanNow={clean} />}
       {error !== null && <InlineProblem place="band" title={t.failed} error={errorText(error)} />}
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+      <div className={FORM_PAGE}>
+      <div className={FORM_COLUMN}>
         {space && <SpaceBlock space={space} />}
         <RulesGroup space={space} cleaning={cleaning} available={cleanup.available} cleanNow={clean} />
         {view.forAll && (
-          <div role="status" data-worktrees-notice="" className="mb-6 rounded-lg border border-dp-line p-3 text-(length:--text-ui) leading-5">
+          <div role="status" data-worktrees-notice="" className="rounded-lg border border-dp-line p-3 text-(length:--text-ui) leading-5">
             <p className="text-dp-text">{view.forAll === CHATS_UNREAD ? t.chatsUnread : t.allUnread(view.forAll)}</p>
             {view.forAll === CHATS_UNREAD && <p className="text-dp-text-2">{t.chatsUnreadNext}</p>}
           </div>
         )}
         {offers.worktrees.length === 0 && (
-          <div className="mb-6 rounded-lg border border-dp-line">
-            <EmptyPane icon={FolderGit2} title={t.none} data-worktrees-none="">
-              {t.noneHint(worktreesFolder(project))}
-            </EmptyPane>
-          </div>
+          <EmptyPane icon={FolderGit2} title={t.none} data-worktrees-none="">
+            {t.noneHint(worktreesFolder(project))}
+          </EmptyPane>
         )}
-        <Group
+        <CleanupGroup
           id="removable"
           title={t.groups.removable}
           hint={cleanupOn ? c.groups.removableHint : undefined}
@@ -168,18 +175,19 @@ function List({ project, base, worktrees: { offers, reading, error, sizes, look 
           {view.removable.map((offer) => (
             <WorktreeRow key={offer.path} offer={offer} offers={offers} view={view} size={sizes[offer.path]} {...rowOf(offer)} project={project} pick={{ on: picked.has(offer.path), disabled: removing, toggle: () => toggle(offer.path) }} />
           ))}
-        </Group>
-        <Group id="kept" title={t.groups.kept} count={view.kept.length}>
+        </CleanupGroup>
+        <CleanupGroup id="kept" title={t.groups.kept} count={view.kept.length}>
           {view.kept.map((offer) => (
             <WorktreeRow key={offer.path} offer={offer} offers={offers} view={view} size={sizes[offer.path]} {...rowOf(offer)} project={project} />
           ))}
-        </Group>
+        </CleanupGroup>
         {space && <ElsewhereGroup elsewhere={space.elsewhere} />}
         <ScratchList project={project} turn={offers} />
         {space && <GoneGroup project={project} gone={space.gone} present={new Set(offers.worktrees.map(({ name }) => name))} back={() => { look(); cleanup.look(true); }} />}
       </div>
+      </div>
       {chosen.length > 0 && !removing && (
-        <div data-picked-worktrees="" className="flex shrink-0 flex-wrap items-center gap-2 border-t border-dp-line px-6 py-3">
+        <div data-picked-worktrees="" className={cn("flex shrink-0 flex-wrap items-center gap-2 border-t border-dp-line py-3", PAGE_EDGE)}>
           <p className="mr-auto text-(length:--text-ui) text-dp-text">
             <Figures text={[t.picked(chosen.length), ...(freed > 0 ? [t.frees(diskSize(freed), measured.some(({ atLeast }) => atLeast))] : [])].join(" · ")} />
           </p>
@@ -208,27 +216,11 @@ function List({ project, base, worktrees: { offers, reading, error, sizes, look 
   );
 }
 
-function Group({ id, title, count, hint, aside, children }: { id: string; title: string; count: number; hint?: string; aside?: ReactNode; children: ReactNode }) {
-  if (count === 0) return null;
-  if (hint) return <CleanupGroup id={id} title={title} count={count} hint={hint} aside={aside}>{children}</CleanupGroup>;
-  return (
-    <section data-worktree-group={id} aria-labelledby={`worktrees-${id}`} className="mb-6">
-      <div className="mb-2 flex min-h-7 items-center gap-2">
-        <h4 id={`worktrees-${id}`} className={GROUP_HEADING}>
-          {title} <span className="ml-1 font-mono text-xs font-normal text-dp-text-2 tabular-nums">{count}</span>
-        </h4>
-        {aside && <div className="ml-auto">{aside}</div>}
-      </div>
-      <ul className="divide-y divide-dp-line overflow-hidden rounded-lg border border-dp-line">{children}</ul>
-    </section>
-  );
-}
-
 /** How the last removal goes, or went: what is gone, where files were kept, and what was left with why. */
 function Ended({ state: { running, ended }, offers }: { state: RemovalState; offers: Offers }) {
   if (running > 0) {
     return (
-      <p role="status" data-removal="running" className="shrink-0 border-b border-dp-line px-6 py-3 text-(length:--text-ui) text-dp-text">
+      <p role="status" data-removal="running" className={cn("shrink-0 border-b border-dp-line py-3 text-(length:--text-ui) text-dp-text", PAGE_EDGE)}>
         {t.removing(running)}
       </p>
     );
@@ -237,7 +229,7 @@ function Ended({ state: { running, ended }, offers }: { state: RemovalState; off
   if ("error" in ended) return <InlineProblem place="band" title={t.stopped} error={errorText(ended.error)} action={{ label: t.done.close, onClick: putAway }} />;
   const { removal } = ended;
   return (
-    <div role="status" data-removal="ended" className="flex max-h-60 shrink-0 items-start gap-3 overflow-y-auto border-b border-dp-line px-6 py-3 text-(length:--text-ui) leading-5">
+    <div role="status" data-removal="ended" className={cn("flex max-h-60 shrink-0 items-start gap-3 overflow-y-auto border-b border-dp-line py-3 text-(length:--text-ui) leading-5", PAGE_EDGE)}>
       <div className="flex min-w-0 flex-1 flex-col gap-1 text-dp-text-2">
         <p className="font-medium text-dp-text">
           <Figures text={endedWords(removal)} />

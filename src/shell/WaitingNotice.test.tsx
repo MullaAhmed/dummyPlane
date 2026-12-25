@@ -13,7 +13,7 @@ import { workspacesStore } from "@/store/workspaces";
 import { reviewStore } from "@/review/reviewStore";
 import { NEW_MISSION } from "@/mission/mission";
 import { readSource } from "@/theme/cssBlocks";
-import { BOTTOM_GUTTER, BOTTOM_STACK_GAP, COMMAND_BAR_MIN_HEIGHT, LOOPS_ROOM_PROPERTY, WAITING_NOTICE_BOTTOM, WAITING_NOTICE_LEFT } from "./layout";
+import { BOTTOM_GUTTER, BOTTOM_STACK_GAP, COMMAND_BAR_MIN_HEIGHT, LOOPS_ROOM_PROPERTY, WAITING_NOTICE_BOTTOM, WAITING_NOTICE_LEFT, Z } from "./layout";
 import { WaitingNotice } from "./WaitingNotice";
 
 vi.mock("@/commands/goToRun", () => ({ goToAgent: vi.fn() }));
@@ -286,4 +286,13 @@ it("leaves its words to the bell while a work window covers its corner, below ab
   await act(async () => reviewStore.setState({ nodeId: null }));
   expect(notice()).not.toBeNull();
   Object.assign(window, { innerWidth: width });
+});
+
+// The rig's pictures show both; these hold the two rules they rest on.
+it("stands on the solid ground, not its pane's tint, and under the Edit panel where they meet", () => {
+  const css = readSource("index.css");
+  expect(css).toMatch(/:root\[data-palette\] \[data-waiting-notice\] \{\s*--dp-surface: var\(--dp-glass-solid\);/);
+  const layer = Number(/\[data-selection-panel\] \{\s*z-index: (\d+);/.exec(css)?.[1]);
+  expect(layer).toBeGreaterThan(Z.canvas);
+  expect(layer).toBeLessThan(Z.window);
 });

@@ -881,7 +881,7 @@ it("shows nothing beside a terminal selected alone, and opens the panel beside i
   const panel = host.firstElementChild as HTMLElement;
   expect([panel.style.left, panel.style.top]).toEqual(["512px", "130px"]);
   expect(panel.className).toContain("animate-in");
-  expect(panel.className).toContain("slide-in-from-left-1");
+  expect(panel.className).toContain("zoom-in-95");
   // Pressed again, it folds.
   await act(async () => pointerClick(edit));
   expect(edit.getAttribute("aria-expanded")).toBe("false");
@@ -1248,7 +1248,7 @@ it("shows a sub-agent's pick under Runs with, on Codex as on Claude, and nothing
   expect(picked.textContent).toContain("MCP servers: none");
   // A kind left out is its CLI's defaults: not shown, said under the row.
   expect(picked.textContent).not.toContain("Plugins");
-  expect(host.textContent).toContain("Any other kind is its CLI's defaults");
+  expect(host.textContent).toContain("Kinds not listed follow its own settings");
   await mountTerminal(terminal());
   expect(host.querySelector("[data-extras]")).toBeNull();
 });
@@ -1257,12 +1257,12 @@ it("shows a Claude sub-agent's lists as its spawner's pick leaves them, the swit
   serveExtensions();
   await mountTerminal(terminal({ extras: { skills: ["review"], plugins: ["figma@claude"] } }));
   await openTab("Skills");
-  expect(host.textContent).toContain("Picked by its spawner: what it left out is off");
+  expect(host.textContent).toContain("Chosen by the agent that opened it: what it left out is off");
   // Left out by the pick: off, no switch, and why.
   const commit = checkbox("commit")!;
   expect(commit.getAttribute("aria-checked")).toBe("false");
   expect(commit.disabled).toBe(true);
-  expect(host.querySelector("[data-extension='commit']")?.textContent).toContain("Left out by its spawner's pick");
+  expect(host.querySelector("[data-extension='commit']")?.textContent).toContain("Left out by the agent that opened it");
   // Picked, though the user's settings turn it off: on, and switched off here like any other.
   const review = checkbox("review")!;
   expect(review.getAttribute("aria-checked")).toBe("true");
@@ -2138,4 +2138,34 @@ describe("the Edit panel of a Shell terminal an agent was started in", () => {
     expect(routerSwitch()).toBeNull();
     expect((nodesStore.getState().nodes.t1 as { payload: TerminalPayload }).payload.fromShell).toBeUndefined();
   });
+});
+
+const pressEscape = (target: Element) => act(async () => void target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+
+it("closes the Edit panel with Escape and gives its Edit the keyboard; one pressed in a field stays the field's", async () => {
+  await mountTerminal(terminal());
+  const inField = host.querySelector("input")!;
+  await pressEscape(inField);
+  expect(editButton("t1")!.getAttribute("aria-expanded")).toBe("true");
+  await pressEscape(editButton("t1")!);
+  expect(editButton("t1")!.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(editButton("t1"));
+});
+
+it("closes it with Escape pressed on the canvas too, where a mouse press on its Edit leaves the keyboard", async () => {
+  await mountTerminal(terminal());
+  const canvas = document.body.appendChild(document.createElement("div"));
+  canvas.className = "excalidraw-container";
+  await pressEscape(canvas);
+  expect(editButton("t1")!.getAttribute("aria-expanded")).toBe("false");
+  canvas.remove();
+});
+
+const wire = (id: string) => ({ ...box(id, "arrow"), customData: { dummyplane: { kind: "wire" } } }) as unknown as ExcalidrawElement;
+
+it("stays away when only wires are selected, and comes with a drawing among them", async () => {
+  await mount({}, [wire("w1")]);
+  expect(host.innerHTML).toBe("");
+  await act(async () => canvasStore.setState({ drawnSelection: [wire("w1"), box("a")] }));
+  expect(button("Stroke: Ink")).not.toBeNull();
 });

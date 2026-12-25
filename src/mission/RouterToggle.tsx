@@ -41,7 +41,7 @@ function ActiveFootRouterToggle({ nodeId }: { nodeId: string }) {
   const on = useRouterOn(nodeId);
   return (
     <HintedButton
-      hint={t.routerSwitch}
+      hint={t.routerHint}
       hintSide="top"
       variant="ghost"
       size="xs"
@@ -99,7 +99,7 @@ export function RouterFollowItem({ nodeId }: { nodeId: string }) {
   return (
     <>
       <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={() => followRouter(nodeId)}>{t.routerFollow[follow]}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => followRouter(nodeId)}>{t.routerFollowRow[follow]}</DropdownMenuItem>
     </>
   );
 }

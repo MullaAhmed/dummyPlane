@@ -3,9 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import { errorToasts } from "@/lib/errorToast.testkit";
-import { CALM_GLASS, EXPRESSIVE_GLASS, GLASS_VARS, glassLook, mirroredLook, paletteLook } from "@/theme/glass";
+import { luminance } from "@/theme/colorMath";
+import { cssBlock, readSource } from "@/theme/cssBlocks";
+import { CALM_GLASS, EXPRESSIVE_GLASS, GLASS_VARS, PAGE_VARS, glassLook, mirroredLook, paletteLook } from "@/theme/glass";
 import {
   applyGround,
+  BUILT_IN_ENDS,
+  BUILT_IN_GROUNDS,
   startGround,
   DEFAULT_FROST,
   DEFAULT_GROUND_SETTINGS,
@@ -37,7 +41,7 @@ const FRAME = [0, 0, 0, 0, 0, 0, 0, 0, 1, 0x89, 0x50, 0x4e, 0x47];
 let urls = 0;
 
 beforeEach(() => {
-  groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS, imageUrl: null, failed: null });
+  groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS, imageUrl: null, ends: null, failed: null });
   root.dataset.palette = "expressive";
   delete root.dataset.ground;
   root.removeAttribute("style");
@@ -192,9 +196,15 @@ describe("the panes' glass on the root", () => {
     groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "aurora" } });
     applyGround();
     expect(value("--dp-text-3")).toBe(glassLook(20, 0.6, EXPRESSIVE_GLASS.dimMin, EXPRESSIVE_GLASS).vars["--dp-text-3"]);
+    // A page's own, worked out at its opacity (glass.ts, pageOpacity): denser, so its quiet inks are lifted less.
+    const page = paletteLook("expressive", 20, 0.86, false, undefined, BUILT_IN_ENDS.aurora).vars;
+    for (const [name, from] of Object.entries(PAGE_VARS)) expect(value(name), name).toBe(page[from]);
+    expect(value("--dp-page-pane")).toBe("rgba(20,22,29,0.86)");
+    expect(value("--dp-page-text-3")).not.toBe(value("--dp-text-3"));
     root.dataset.palette = "calm";
     applyGround();
     expect(value("--dp-glass-pane")).toBe("rgba(247,242,232,0.6)");
+    expect(value("--dp-page-pane")).toBe("rgba(247,242,232,0.86)");
     expect(value("--dp-text-3")).toBe(glassLook(20, 0.6, CALM_GLASS.dimMin, CALM_GLASS).vars["--dp-text-3"]);
     groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS });
     applyGround();
@@ -244,7 +254,7 @@ describe("choosing", () => {
       frost: 20,
       opacity: 0.6,
       terminalOpacity: 0.85,
-      look: mirroredLook(paletteLook("expressive", 20, 0.6, false)),
+      look: mirroredLook(paletteLook("expressive", 20, 0.6, false, undefined, BUILT_IN_ENDS.tide)),
     });
   });
 
@@ -300,6 +310,36 @@ describe("choosing", () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:ground/old");
     expect(settings.get(GROUND_KEY)).toMatchObject({ id: "plain", file: null });
     expect(groundStore.getState().imageUrl).toBeNull();
+  });
+});
+
+describe("the picture's own light, which a field's edge is worked out for", () => {
+  it("is each built-in's lightest and darkest colour, as tokens.css draws it", () => {
+    const shared = cssBlock(readSource("theme/tokens.css"), ":root");
+    for (const id of BUILT_IN_GROUNDS) {
+      const stops = shared[`--dp-ground-${id}`].match(/#[0-9A-Fa-f]{6}/g)!.sort((a, b) => luminance(a) - luminance(b));
+      expect(BUILT_IN_ENDS[id], id).toEqual({ dark: stops[0], light: stops[stops.length - 1] });
+    }
+  });
+
+  it("is the user's image's once read, and never another image's", () => {
+    const edge = () => root.style.getPropertyValue("--dp-field-edge");
+    const ends = { light: "#8A7A70", dark: "#101010" };
+    groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "image", file: "bg-1.png" } });
+    applyGround();
+    const worst = paletteLook("expressive", 20, 0.6, false).vars["--dp-field-edge"];
+    expect(edge()).toBe(worst);
+    groundStore.setState({ ends: { ...ends, file: "bg-1.png" } });
+    applyGround();
+    expect(edge()).toBe(paletteLook("expressive", 20, 0.6, false, undefined, ends).vars["--dp-field-edge"]);
+    expect(edge()).not.toBe(worst);
+    // With next to no blur over it a bright spot shows as it is, which the small reading does not know of.
+    groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "image", file: "bg-1.png", frost: 4 } });
+    applyGround();
+    expect(edge()).toBe(worst);
+    groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "image", file: "bg-2.png" } });
+    applyGround();
+    expect(edge()).toBe(worst);
   });
 });
 
@@ -392,6 +432,25 @@ describe("the mirror for the first paint", () => {
     notify();
     expect(kept()).toMatchObject({ palette: "calm" });
     expect(kept().look).toEqual(mirroredLook(paletteLook("calm", 20, 0.7, true)));
+  });
+});
+
+describe("the inks over the Dim set", () => {
+  it("follow the Dim slider on the root, and the mirror for the first paint carries the same", async () => {
+    backend();
+    root.dataset.palette = "expressive";
+    startGround(() => () => undefined);
+    void setGroundLevel({ opacity: 0.6 }, false);
+    groundStore.setState({ settings: { ...groundStore.getState().settings, id: "dusk" } });
+    const inks = () => ["--dp-text-2", "--dp-text-3", "--dp-wait"].map((name) => root.style.getPropertyValue(name));
+    const at = (dim: number) => ["--dp-text-2", "--dp-text-3", "--dp-wait"].map((name) => paletteLook("expressive", 20, 0.6, false, dim).vars[name as "--dp-wait"]);
+    await setGroundLevel({ dim: 0.45 }, false);
+    expect(inks()).toEqual(at(0.45));
+    await setGroundLevel({ dim: 0.62 }, false);
+    expect(inks()).toEqual(at(0.62));
+    expect(at(0.62)).not.toEqual(at(0.45));
+    await setGroundLevel({ dim: 0.62 }, true);
+    expect(JSON.parse(localStorage.getItem("dp.ground")!).look).toEqual(mirroredLook(paletteLook("expressive", 20, 0.6, false, 0.62, BUILT_IN_ENDS.dusk)));
   });
 });
 

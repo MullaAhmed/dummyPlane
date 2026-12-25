@@ -12,6 +12,7 @@ import { StatusPill } from "./terminal/StatusPill";
 import { TerminalHeader } from "./terminal/TerminalHeader";
 import { TerminalOptionsDialog } from "./terminal/TerminalOptionsDialog";
 import { ToolsUnavailable } from "./fleet/ToolsUnavailable";
+import { hintOf } from "@/shell/hintOf.testing";
 
 // The header's model router switch reads the mission store, which reaches the canvas.
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -47,7 +48,7 @@ it("labels the status pill in English", () => {
 it("tells in English how long the agent has been in its state", async () => {
   const { host, root } = await mount(<StatusPill status={{ state: "running" }} activity={{ activity: "idle", since: Date.now() - 45_000 }} />);
   expect(host.textContent).toBe("Ready");
-  expect(host.querySelector("span")!.title).toMatch(/^Ready for \d+ s$/);
+  expect(await hintOf(host.querySelector("span")!)).toMatch(/^Ready for \d+ s$/);
   await act(async () => root.unmount());
 });
 

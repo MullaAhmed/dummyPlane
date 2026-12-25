@@ -40,18 +40,18 @@ export function hasAgentFoot(agent: AgentId): boolean {
  * the bottom of the canvas (shell/CommandBar.tsx), where selecting it puts its
  * `@` chip, not from a field of its own.
  */
-export function AgentFoot(props: { nodeId: string; payload: TerminalPayload; status: TerminalStatus; activity?: AgentActivity; word?: FootWord; permissions?: ReactNode }) {
-  const { nodeId, payload, status, activity, word, permissions } = props;
+export function AgentFoot(props: { nodeId: string; payload: TerminalPayload; status: TerminalStatus; activity?: AgentActivity; word?: FootWord; permissions?: ReactNode; action?: ReactNode }) {
+  const { nodeId, payload, status, activity, word, permissions, action } = props;
   const foot = useRef<HTMLElement>(null);
   // No key typed in the foot reaches the canvas: Backspace on Link would delete the node.
   useNativeKeyDown(foot, () => undefined);
   return (
-    // Its Link and its switch take a press whether or not the node is the active one (canvas/liveControls.ts).
-    <footer ref={foot} data-agent-foot={nodeId} data-node-chrome="" className="shrink-0 border-t border-dp-line bg-dp-terminal-head">
+    // Under a chat its own ground sets it apart, with no line. Its Link and its switch take a press whether or not the node is the active one (canvas/liveControls.ts).
+    <footer ref={foot} data-agent-foot={nodeId} data-node-chrome="" className="shrink-0 border-t border-dp-line bg-dp-terminal-head in-data-[chat]:border-transparent">
       {payload.decider ? (
         <DeciderStatus nodeId={nodeId} payload={payload} status={status} activity={activity} />
       ) : (
-        <AgentStatus nodeId={nodeId} payload={payload} status={status} activity={activity} word={word} permissions={permissions} />
+        <AgentStatus nodeId={nodeId} payload={payload} status={status} activity={activity} word={word} permissions={permissions} action={action} />
       )}
     </footer>
   );
@@ -85,9 +85,9 @@ function DeciderStatus(props: { nodeId: string; payload: TerminalPayload; status
       title={status.state === "error" ? status.message : undefined}
       facts={[
         since,
-        <span key="for" data-decider-for title={t.answersForHint}>
-          {t.answersFor(names ? names.split("\n") : [])}
-        </span>,
+        <Hint key="for" label={t.answersForHint}>
+          <span data-decider-for>{t.answersFor(names ? names.split("\n") : [])}</span>
+        </Hint>,
       ]}
     />
   );
@@ -103,8 +103,8 @@ export interface FootWord {
 }
 
 /** "● Working · 4 min · from Atlas", in the words of its header pill and minimized card (pillOf). */
-function AgentStatus(props: { nodeId: string; payload: TerminalPayload; status: TerminalStatus; activity?: AgentActivity; word?: FootWord; permissions?: ReactNode }) {
-  const { nodeId, payload, status, activity, word, permissions } = props;
+function AgentStatus(props: { nodeId: string; payload: TerminalPayload; status: TerminalStatus; activity?: AgentActivity; word?: FootWord; permissions?: ReactNode; action?: ReactNode }) {
+  const { nodeId, payload, status, activity, word, permissions, action } = props;
   const t = useMessages(nodesMessages).foot;
   const now = useNow(15_000);
   const links = useCanvas((s) => s.links);
@@ -131,6 +131,7 @@ function AgentStatus(props: { nodeId: string; payload: TerminalPayload; status: 
       dot={DOT_OF_TONE[pill.tone]}
       label={pill.label}
       title={status.state === "error" ? status.message : undefined}
+      action={action}
       facts={[since, from && t.from(from), worktree && <WorktreeFact worktree={worktree} />]}
       end={
         <>

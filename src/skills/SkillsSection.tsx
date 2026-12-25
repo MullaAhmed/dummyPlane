@@ -19,8 +19,8 @@ import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { cn } from "@/lib/utils";
 import { NoteReader } from "@/notes/NoteReader";
-import { EmptyPane, LIST_GROUP_LABEL, ListRow, SETTING_HINT, SIDE_LIST } from "@/settings/parts";
-import { closeSettings } from "@/settings/settingsStore";
+import { DETAIL, DETAIL_HEAD, DETAIL_PAGE, DETAIL_TITLE, DetailPart, EmptyPane, LIST_GROUP_LABEL, LIST_PAGE, ListRow, PROSE, SectionActions, SETTING_HINT, SIDE_LIST, SIDE_ROWS } from "@/settings/parts";
+import { closeSettings, openSettings } from "@/settings/settingsStore";
 import { useUserActs } from "@/settings/userActs";
 import { useProjects } from "@/store/projects";
 import { deleteProjectSkill, readProjectSkill } from "./ipc";
@@ -38,6 +38,7 @@ import {
   type SkillSource,
 } from "./types";
 import { dropUnsavedSkill, keepUnsavedSkill, unsavedSkill, type SkillEditing } from "./unsavedSkill";
+import { useSkillWaitsReader, waitOf, type SkillWait } from "./waiting";
 
 /*
  * Settings › Skills (docs/design/skills.md): the repo's skills, grouped by the folder they live in, dummyPlane's own
@@ -50,9 +51,6 @@ import { dropUnsavedSkill, keepUnsavedSkill, unsavedSkill, type SkillEditing } f
 type Pane = { kind: "skill"; source: SkillSource; name: string } | SkillEditing | null;
 
 const EMPTY_DRAFT: SkillDraft = { name: "", description: "", body: "" };
-
-/** A page of the right side: it scrolls as a whole, its fields keeping the room of their focus rings. */
-const PAGE = "min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-6";
 
 export default function SkillsSection() {
   const t = useMessages(skillsMessages);
@@ -91,21 +89,23 @@ function ProjectSkills({ projectId }: { projectId: string }) {
     void load(projectId);
   }, [projectId, load]);
 
-  /** Shows `next`, once the user agreed to lose unsaved changes; false when they kept them. */
+  /** Whether the user agrees to lose unsaved changes. */
+  const mayDiscard = useCallback(
+    () => confirmAction({ title: t.discardTitle, description: t.discardBody, confirm: t.discardConfirm, cancel: t.keepEditing, destructive: true }),
+    [t],
+  );
+
+  /** Shows `next`, once the user agreed to lose unsaved changes. */
   const leave = useCallback(
-    async (next: Pane): Promise<boolean> => {
-      if (unsavedSkill(projectId)) {
-        const yes = await confirmAction({ title: t.discardTitle, description: t.discardBody, confirm: t.discardConfirm, cancel: t.keepEditing, destructive: true });
-        if (!yes) return false;
-      }
+    async (next: Pane) => {
+      if (unsavedSkill(projectId) && !(await mayDiscard())) return;
       dropUnsavedSkill(projectId);
       // One that comes filled in (an accepted suggestion's) is in no file yet: unsaved before anything is typed.
       if (next?.kind === "new" && next.draft !== EMPTY_DRAFT) keepUnsavedSkill(projectId, { editing: next, draft: next.draft });
       setTurn((n) => n + 1);
       setPane(next);
-      return true;
     },
-    [projectId, t],
+    [projectId, mayDiscard],
   );
 
   // What another part of the app asked for (`skillsIntentStore`), read once: a new skill filled in, or one to show. It
@@ -115,11 +115,26 @@ function ProjectSkills({ projectId }: { projectId: string }) {
     if (!intent || intent.projectId !== projectId) return;
     const taken = takeSkillsIntent();
     if (!taken) return;
-    if (taken.kind === "new") void leave({ kind: "new", draft: taken.draft }).then((left) => left || taken.onKept?.());
+    if (taken.kind === "new") void leave({ kind: "new", draft: taken.draft, onSaved: taken.onSaved });
     else void leave({ kind: "skill", source: taken.source, name: taken.name });
   }, [intent, projectId, leave]);
 
   const list = entry?.list;
+  // Read when the page opens and with each new list (a save, a copy); an approval is given on another section, so coming
+  // back reads it again. Undefined while it is read; empty when it cannot be, or with no reader: nothing is said then.
+  const readWaits = useSkillWaitsReader();
+  const [waits, setWaits] = useState<SkillWait[] | undefined>(readWaits ? undefined : []);
+  useEffect(() => {
+    if (!readWaits) return;
+    let live = true;
+    readWaits(projectId).then(
+      (read) => live && setWaits(read),
+      () => live && setWaits([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [readWaits, projectId, list]);
   const skills = list?.skills ?? [];
   const firstRead = !list && entry?.status !== "error";
 
@@ -153,15 +168,15 @@ function ProjectSkills({ projectId }: { projectId: string }) {
   );
 
   return (
-    <div className="@container flex min-h-0 flex-1">
+    <div className={LIST_PAGE}>
+      <SectionActions>
+        <Button type="button" variant="outline" size="sm" data-new-skill onClick={() => void leave({ kind: "new", draft: EMPTY_DRAFT })}>
+          <Plus data-icon="inline-start" />
+          {t.newSkill}
+        </Button>
+      </SectionActions>
       <div className={SIDE_LIST}>
-        <div className="flex shrink-0 flex-col items-stretch p-2">
-          <Button type="button" variant="outline" size="sm" data-new-skill onClick={() => void leave({ kind: "new", draft: EMPTY_DRAFT })} className="justify-start">
-            <Plus data-icon="inline-start" />
-            {t.newSkill}
-          </Button>
-        </div>
-        <nav aria-label={t.listLabel} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        <nav aria-label={t.listLabel} className={SIDE_ROWS}>
           {groups.map((group) => (
             <section key={group.source} data-skill-folder={group.source} aria-labelledby={`skills-${group.source}`} className="not-first:pt-3">
               <h5 id={`skills-${group.source}`} className={cn(LIST_GROUP_LABEL, "truncate font-mono")} title={t.folders[group.source]}>
@@ -188,15 +203,16 @@ function ProjectSkills({ projectId }: { projectId: string }) {
             </section>
           ))}
         </nav>
-        {(list?.skipped ?? 0) > 0 && <p className="shrink-0 border-t border-dp-line px-3 py-2 text-xs text-dp-text-3">{t.skipped(list?.skipped ?? 0)}</p>}
+        {(list?.skipped ?? 0) > 0 && <p className="shrink-0 border-t border-dp-line px-2 py-2 text-xs text-dp-text-3">{t.skipped(list?.skipped ?? 0)}</p>}
       </div>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className={DETAIL}>
         {shown?.kind === "skill" ? (
           <SkillDetail
             key={`${shown.source}/${shown.name}`}
             projectId={projectId}
             source={shown.source}
             name={shown.name}
+            wait={waits && (waitOf(waits, shown.source, shown.name) ?? null)}
             onEdit={(skill) => setPane({ kind: "edit", skill })}
             onGone={() => setPane(null)}
           />
@@ -209,7 +225,8 @@ function ProjectSkills({ projectId }: { projectId: string }) {
               dropUnsavedSkill(projectId);
               setPane({ kind: "skill", source: "dummyplane", name });
             }}
-            onCancel={() => {
+            onCancel={async (typed) => {
+              if (typed && !(await mayDiscard())) return;
               dropUnsavedSkill(projectId);
               setPane(shown.kind === "edit" ? { kind: "skill", source: "dummyplane", name: shown.skill.name } : null);
             }}
@@ -224,28 +241,11 @@ function ProjectSkills({ projectId }: { projectId: string }) {
 
 const firstLine = (text: string) => text.split(/\r?\n/, 1)[0].trim();
 
-/** A part of the detail or the editor: its label over what it holds. */
-function Part({ label, htmlFor, children, hint }: { label: string; htmlFor?: string; children: ReactNode; hint?: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2">
-      {htmlFor ? (
-        <label htmlFor={htmlFor} className="dp-label">
-          {label}
-        </label>
-      ) : (
-        <h5 className="dp-label">{label}</h5>
-      )}
-      {hint}
-      {children}
-    </div>
-  );
-}
-
 /** The head of the right side: the skill's name, its folder, and what can be done to it. */
 function Head({ title, folder, children }: { title: string; folder?: string; children?: ReactNode }) {
   return (
-    <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 py-2 pr-4 pl-6">
-      <h4 title={title} className="min-w-0 truncate text-sm font-medium text-dp-text">
+    <header className={DETAIL_HEAD}>
+      <h4 title={title} className={DETAIL_TITLE}>
         {title}
       </h4>
       {folder && <span className="shrink-0 font-mono text-xs text-dp-text-3">{folder}</span>}
@@ -254,7 +254,22 @@ function Head({ title, folder, children }: { title: string; folder?: string; chi
   );
 }
 
-function SkillDetail({ projectId, source, name, onEdit, onGone }: { projectId: string; source: SkillSource; name: string; onEdit: (skill: OpenedSkill) => void; onGone: () => void }) {
+function SkillDetail({
+  projectId,
+  source,
+  name,
+  wait,
+  onEdit,
+  onGone,
+}: {
+  projectId: string;
+  source: SkillSource;
+  name: string;
+  /** Why agents start without it; null: nothing says so. Undefined while that is read. */
+  wait: SkillWait | null | undefined;
+  onEdit: (skill: OpenedSkill) => void;
+  onGone: () => void;
+}) {
   const t = useMessages(skillsMessages);
   const load = useSkills((s) => s.load);
   const [read, setRead] = useState<{ state: "loading" } | { state: "ready"; skill: OpenedSkill } | { state: "error"; error: unknown }>({ state: "loading" });
@@ -342,23 +357,30 @@ function SkillDetail({ projectId, source, name, onEdit, onGone }: { projectId: s
       ) : read.state === "error" ? (
         <InlineProblem title={t.readFailed} next={t.readNext} error={read.error} action={{ label: t.retry, onClick: () => setAttempt((n) => n + 1) }} />
       ) : (
-        <div className={PAGE}>
-          <div className="flex max-w-2xl flex-col gap-6">
-            <p className={SETTING_HINT}>{own ? t.reach.dummyplane : t.reach.other}</p>
-            <Part label={t.whenToUse}>
-              <p className="text-(length:--text-ui) leading-5 text-pretty text-dp-text">{read.skill.description || t.noDescription}</p>
-            </Part>
-            <Part label={t.instructions}>
+        <div className={DETAIL_PAGE}>
+            {wait === null && <p className={cn("pb-4", SETTING_HINT)}>{own ? t.reach.dummyplane : t.reach.other}</p>}
+            {wait && (
+              <div data-skill-waits className="flex flex-wrap items-center gap-2 pb-4">
+                <p className="text-(length:--text-ui) leading-5 text-dp-text">{wait.held ? t.heldBack : t.waiting}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => void openSettings("library")}>
+                  {t.openLibrary}
+                </Button>
+              </div>
+            )}
+            <DetailPart label={t.whenToUse}>
+              <p className={cn("text-(length:--text-ui) leading-5 text-pretty text-dp-text", PROSE)}>{read.skill.description || t.noDescription}</p>
+            </DetailPart>
+            <DetailPart label={t.instructions}>
               <div
                 data-skill-body
-                // The notes' reader, at the card's own edge: its page padding and centred measure give way to the card's.
-                className="rounded-lg border border-dp-line text-(length:--text-ui) leading-5 [&_[data-reader]]:px-4 [&_[data-reader]]:py-3 [&_[data-reader]>div]:mx-0 [&_[data-reader]>div]:max-w-none"
+                // The notes' reader, on the part's own edge: its page padding and its centring give way.
+                className="text-(length:--text-ui) leading-5 [&_[data-reader]]:p-0 [&_[data-reader]>div]:mx-0"
               >
-                {read.skill.body.trim() ? <NoteReader text={read.skill.body} notes={[]} onOpen={() => {}} onCreate={() => {}} /> : <p className="px-4 py-3 text-dp-text-3">{t.noInstructions}</p>}
+                {read.skill.body.trim() ? <NoteReader text={read.skill.body} notes={[]} onOpen={() => {}} onCreate={() => {}} /> : <p className="text-dp-text-3">{t.noInstructions}</p>}
               </div>
-            </Part>
+            </DetailPart>
             {read.skill.files.length > 0 && (
-              <Part label={t.files(read.skill.files.length)}>
+              <DetailPart label={t.files(read.skill.files.length)}>
                 <ul className="flex flex-col gap-1 font-mono text-xs text-dp-text-2">
                   {read.skill.files.map((file) => (
                     <li key={file} className="truncate" title={file}>
@@ -366,9 +388,8 @@ function SkillDetail({ projectId, source, name, onEdit, onGone }: { projectId: s
                     </li>
                   ))}
                 </ul>
-              </Part>
+              </DetailPart>
             )}
-          </div>
         </div>
       )}
     </section>
@@ -386,7 +407,8 @@ function SkillEditor({
   projectId: string;
   pane: SkillEditing;
   onSaved: (name: string) => void;
-  onCancel: () => void;
+  /** `typed`: its fields are not as they were when it opened. */
+  onCancel: (typed: boolean) => void;
 }) {
   const t = useMessages(skillsMessages);
   const load = useSkills((s) => s.load);
@@ -427,6 +449,7 @@ function SkillEditor({
       }
       toast.success(t.saved(draft.name));
       void load(projectId);
+      if (pane.kind === "new") pane.onSaved?.();
       onSaved(draft.name);
     } catch (error) {
       setProblem({ title: t.saveFailed, next: t.saveNext, error });
@@ -440,14 +463,13 @@ function SkillEditor({
     <section aria-label={fresh ? t.newTitle : t.editTitle(start.name)} data-skill-editor={fresh ? "new" : start.name} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <Head title={fresh ? t.newTitle : t.editTitle(start.name)} folder={SKILL_FOLDERS.dummyplane} />
       <form
-        className={PAGE}
+        className={DETAIL_PAGE}
         onSubmit={(event) => {
           event.preventDefault();
           void save();
         }}
       >
-        <div className="flex max-w-2xl flex-col gap-6">
-          <Part label={t.nameLabel} htmlFor={ids.name}>
+          <DetailPart label={t.nameLabel} htmlFor={ids.name}>
             {fresh ? (
               <>
                 <Input
@@ -475,8 +497,8 @@ function SkillEditor({
                 {start.name} <span className="font-sans text-xs text-dp-text-3">· {t.nameFixed}</span>
               </p>
             )}
-          </Part>
-          <Part
+          </DetailPart>
+          <DetailPart
             label={t.descriptionLabel}
             htmlFor={ids.description}
             hint={
@@ -498,8 +520,8 @@ function SkillEditor({
             <p className={cn("self-end font-mono text-xs tabular-nums", draft.description.length > MAX_SKILL_DESCRIPTION ? "text-dp-danger" : "text-dp-text-3")}>
               {t.descriptionCount(draft.description.length, MAX_SKILL_DESCRIPTION)}
             </p>
-          </Part>
-          <Part label={t.bodyLabel} htmlFor={ids.body}>
+          </DetailPart>
+          <DetailPart label={t.bodyLabel} htmlFor={ids.body}>
             <Textarea
               id={ids.body}
               value={draft.body}
@@ -508,18 +530,17 @@ function SkillEditor({
               onChange={(e) => change({ body: e.currentTarget.value })}
               className="min-h-80 font-mono text-(length:--text-ui) md:text-(length:--text-ui)"
             />
-          </Part>
+          </DetailPart>
           {problem && <InlineProblem place="row" title={problem.title} next={problem.next} error={problem.error} />}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 border-t border-dp-line pt-4.5">
             <Button type="submit" size="sm" data-skill-save disabled={saving}>
               {saving ? t.saving : t.save}
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => onCancel((["name", "description", "body"] as const).some((field) => draft[field] !== start[field]))}>
               {t.cancel}
             </Button>
             {!descriptionOk && draft.description.trim().length === 0 && nameTouched && <span className="text-xs text-dp-danger">{t.descriptionMissing}</span>}
           </div>
-        </div>
       </form>
     </section>
   );

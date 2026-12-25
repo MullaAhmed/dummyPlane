@@ -69,10 +69,14 @@ it("the home screen speaks English", async () => {
 
 it("a project card counts in English", async () => {
   const project = { id: "p1", name: "mk", path: "C:/mk", position: 0, lastOpenedAt: Date.now(), workspaceCount: 1, missing: false, liveAgents: 2 };
-  await act(async () => root.render(<ProjectCard project={project} />));
-  expect(host.textContent).toContain("1 workspace");
-  expect(host.textContent).toContain("2 ready");
+  await act(async () => root.render(<ProjectCard project={project} unread={1} />));
+  expect(host.textContent).toContain("1 more agent");
+  expect(host.textContent).not.toContain("1 more agents");
+  expect(host.textContent).not.toContain("workspace");
   expect(host.textContent).toContain("just now");
+  await act(async () => root.render(<ProjectCard project={{ ...project, workspaceCount: 2 }} unread={2} />));
+  expect(host.textContent).toContain("2 more agents");
+  expect(host.textContent).toContain("2 workspaces");
 });
 
 it("the close agent dialog speaks English", async () => {
@@ -93,9 +97,9 @@ it("the close agent dialog speaks English", async () => {
 it("sentences with a count follow English grammar", () => {
   const t = messages(shellMessages);
   expect(t.removeWorkspace.title("API")).toBe("Delete “API”?");
-  expect(t.removeWorkspace.description(1)).toBe("1 agent will be stopped and the workspace's canvas erased");
-  expect(t.removeWorkspace.description(3)).toBe("3 agents will be stopped and the workspace's canvas erased");
-  expect(t.removeWorkspace.description(0)).toBe("The workspace's canvas will be erased");
+  expect(t.removeWorkspace.description(1)).toBe("1 agent will be stopped and the canvas deleted. Their chats are kept, under “Open a conversation…”");
+  expect(t.removeWorkspace.description(3)).toBe("3 agents will be stopped and the canvas deleted. Their chats are kept, under “Open a conversation…”");
+  expect(t.removeWorkspace.description(0)).toBe("The canvas is deleted. Its chats are kept, under “Open a conversation…”");
   expect(t.percent(56)).toBe("56%");
   expect(messages(homeMessages).card.workspaces(0)).toBe("0 workspaces");
 });

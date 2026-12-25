@@ -71,6 +71,13 @@ describe("the palette", () => {
     expect(document.body.textContent).toContain("↑↓ navigate · Enter open · Esc close");
   });
 
+  it("draws no ring round its field, which has the keyboard for as long as it is open", async () => {
+    await act(async () => openPalette("goTo", home));
+    expect(document.activeElement).toBe(input());
+    expect(input().className).not.toMatch(/ring-/);
+    expect(input().className).toContain("border-b");
+  });
+
   it("chooses the first line again after each keystroke, and Entrée closes before going there", async () => {
     await act(async () => openPalette("goTo", home));
     await act(async () => setPaletteQuery("mk"));
@@ -180,7 +187,7 @@ describe("the palette", () => {
     await act(async () => setPaletteQuery("> launch terminal"));
     const line = items().find((i) => i.textContent?.startsWith("Launch Terminal"))!;
     expect(line.getAttribute("data-disabled")).toBe("true");
-    expect(line.textContent).toContain("not found in PATH");
+    expect(line.textContent).toContain("was not found on this PC");
     expect(selected()).not.toBe(line);
   });
 
@@ -331,7 +338,7 @@ describe("the team presets in the functions list", () => {
     });
     await act(async () => openPalette("functions", busy));
     await act(async () => setPaletteQuery("> dev hq"));
-    expect(items().map((i) => i.textContent).sort()).toEqual(["Delete preset: Dev HQ", "Deploy team: Dev HQ (2 agents)"]);
+    expect(items().map((i) => i.textContent).sort()).toEqual(["Delete saved team: Dev HQ", "Deploy team: Dev HQ (2 agents)"]);
     expect(document.body.textContent).toContain("Teams");
   });
 });

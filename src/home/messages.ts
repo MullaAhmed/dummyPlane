@@ -5,8 +5,6 @@ import { defineMessages, plural } from "@/i18n";
 export const homeMessages = defineMessages({
     title: "Projects",
     add: "Add a project",
-    none: "No projects",
-    noneHint: "A project is a repository folder; agents start there",
     pickFolder: "Project folder",
     addFailed: "Could not add the project",
     start: {
@@ -17,8 +15,8 @@ export const homeMessages = defineMessages({
       addProjectHint: "A git repository folder",
       installGit: "No Git? Install it",
       launch: "Launch an agent",
-      // The two routes that exist: the canvas's ring, and the palette's functions, where every agent is a "Launch …".
-      launchHint: (keys: string) => `Right-click the canvas, or ${keys} and type “launch”`,
+      // The route the empty canvas itself shows.
+      launchHint: "Type a task at the bottom of the canvas",
       done: "done",
       agentsFailed: "Could not look for the installed agents",
     },
@@ -47,35 +45,7 @@ export const homeMessages = defineMessages({
       recheckHint: "Reads Windows' PATH again: no need to restart dummyPlane",
       recheckFailed: "Could not check the agents again",
     },
-    /** The line under "Projects"; a part that counts nothing is left out. */
-    status: {
-      needYou: (count: number) => `${count} ${count === 1 ? "needs" : "need"} you`,
-      working: (count: number) => `${count} ${inLine(stateWords.working)}`,
-      live: (count: number) => plural(count, "live agent", "live agents"),
-      doneToday: (count: number) => `${count} done today`,
-    },
-    needsYou: {
-      title: "Needs you",
-      /** A wait still holds: "Waiting since 14:32". */
-      since: (state: string, time: string) => `${state} since ${time}`,
-      /** A report or a failure happened once: "Failed at 14:29". */
-      at: (state: string, time: string) => `${state} at ${time}`,
-    },
     doneToday: { title: "Done today" },
-    figures: {
-      live: (count: number) => (count === 1 ? "live agent" : "live agents"),
-      memory: "memory in use",
-      noneRuns: "No agent runs",
-      notMeasured: "Not measured yet",
-      week: "week used",
-      weekUnknown: "Shows after Claude's first answer",
-      resets: (time: string) => `Resets ${time}`,
-    },
-    liveList: {
-      title: "Live agents",
-      /** Agents of a project whose canvases are not read: the row opens it. */
-      more: (count: number, project: string) => `${count} more in ${project}`,
-    },
     setUp: {
       title: "Set up",
       count: (done: number, total: number) => `${done} of ${total}`,
@@ -87,7 +57,7 @@ export const homeMessages = defineMessages({
         git: { done: "Git found", title: "Install Git", hint: "Changes, review and worktrees need it", action: "Get Git" },
         project: { done: "A project added" },
         instructions: { done: "Your instructions written", title: "Write your instructions", hint: "Every agent reads them at launch", action: "Write" },
-        preset: { done: "An agent preset made", title: "Make an agent preset", hint: "A kit agents can start from", action: "Make one" },
+        preset: { done: "An agent preset made", title: "Make an agent preset", hint: "A ready-made setup agents can start from", action: "Make one" },
       },
     },
     card: {
@@ -104,12 +74,42 @@ export const homeMessages = defineMessages({
       removeFromList: "Remove from the list",
       missing: "Folder not found",
       workspaces: (count: number) => plural(count, "workspace", "workspaces"),
-      /** How many live agents are in one state, in the state table's words: "2 working". */
-      inState: (count: number, state: "waiting" | "working" | "ready") => `${count} ${inLine(stateWords[state])}`,
       noLive: "No live agent",
       openFailed: "Could not open the project",
       renameFailed: "Could not rename the project",
       changeFailed: "Could not change the project's folder",
       removeFailed: "Could not remove the project",
+    },
+    /** The list Home begins with: who needs the person. Its title is its heading. */
+    needs: {
+      title: (count: number) => (count === 1 ? "1 agent needs you" : `${count} agents need you`),
+      since: (time: string) => `since ${time}`,
+      at: (time: string) => `at ${time}`,
+      /** The one button of a row: it leads to the agent and answers nothing. */
+      go: { review: "Review", answer: "Answer", open: "Open" },
+      goTo: (word: string, name: string) => `${word}: ${name}`,
+    },
+    /** What an agent asks, where its chat has no words of its own for it. */
+    asks: {
+      waits: "Waits for you",
+      decision: "Needs your decision",
+      blocked: "Is blocked",
+      failed: "The run failed",
+      reportedFailure: "Reports that it failed",
+      notStarted: "It did not start",
+    },
+    /** The agents of a project's card. */
+    agents: {
+      /** Those of this project that need the person stand in the list above, not twice. */
+      above: (count: number) => `${count} listed above`,
+      /** Agents the card does not list: past its few, or of a canvas not read this run. The line opens the project. */
+      more: (count: number) => `${count} more ${count === 1 ? "agent" : "agents"}`,
+      /** Of those, the ones that wait for the person. */
+      waiting: (count: number) => `${count} ${inLine(stateWords.waiting)}`,
+    },
+    /** The week's limit, once it is high: a quiet line at the foot. */
+    week: {
+      used: (percent: number) => `${percent} % of the week's limit used`,
+      resets: (time: string) => `resets ${time}`,
     },
   });

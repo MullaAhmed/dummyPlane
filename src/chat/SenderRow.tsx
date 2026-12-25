@@ -35,6 +35,15 @@ export function timeOf(at: string | undefined): string | null {
   return date && !Number.isNaN(date.getTime()) ? date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
 }
 
+/**
+ * On the canvas's card a message's time is out of sight until the pointer or the keyboard is on the message (or the
+ * keyboard on the conversation): the words come first there. By opacity: its place is kept, so nothing moves, and a
+ * screen reader reads it always. The resting card, which takes no pointer, is told by `@/canvas/messageUnderPointer`.
+ * In the Chat view it stands as it did.
+ */
+export const CARD_TIME =
+  "transition-opacity duration-(--dp-dur-fast) ease-(--dp-ease-out) in-data-[chat]:opacity-0 group-hover/said:opacity-100 group-focus-within/said:opacity-100 group-data-[under-pointer]/said:opacity-100 group-focus-visible/log:opacity-100";
+
 /** An agent's mark: its initial on its tint (`agentMark`), the same in the T3 client. "?" for one only said to be. */
 export function AgentMark({ name }: { name: string | null }) {
   const marks = useContext(ChatMarks);
@@ -79,7 +88,7 @@ export function NoticeRow({ text, short }: { text: string; short?: string }) {
           {/* A line written for the person names dummyPlane itself ("dummyPlane stopped this turn"). */}
           {short === undefined && <span className="shrink-0 font-medium">dummyPlane</span>}
           <span className={cn("min-w-0 select-text", short !== undefined && "font-medium", open ? "whitespace-normal" : "truncate")}>{short === undefined ? `· ${line}` : line}</span>
-          {more && <ChevronDown aria-hidden className={cn("size-3 shrink-0 transition-transform", open && "rotate-180")} />}
+          {more && <ChevronDown aria-hidden className={cn("size-3 shrink-0 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", open && "rotate-180")} />}
         </button>
         <span aria-hidden className="h-px min-w-3 flex-1 bg-dp-line" />
       </div>
@@ -117,7 +126,7 @@ export function SenderRow({ sender, at }: { sender: Sender; at?: string }) {
             </span>
           )}
           <span className={cn("shrink-0", failed ? "text-dp-danger" : "text-dp-text-2")}>{words(sender)}</span>
-          {timeOf(at) && <span className="shrink-0 text-dp-text-2 tabular-nums">· {timeOf(at)}</span>}
+          {timeOf(at) && <span data-said-at="" className={cn("shrink-0 text-dp-text-2 tabular-nums", CARD_TIME)}>· {timeOf(at)}</span>}
         </header>
         <div className={cn("mt-1 w-fit max-w-full rounded-2xl rounded-tl-md border bg-dp-surface text-(length:--text-ui) leading-5 text-dp-text", claimed ? "border-dashed border-dp-line-strong" : "border-dp-line", open && "w-full")}>
           {!long ? (
@@ -133,7 +142,7 @@ export function SenderRow({ sender, at }: { sender: Sender; at?: string }) {
               >
                 <span className={cn("min-w-0 flex-1", open ? "truncate" : "line-clamp-4 break-words")}>{firstLine(sender.text)}</span>
                 <span className="shrink-0 text-xs leading-5 text-dp-text-2">{open ? t.fold : t.open}</span>
-                <ChevronDown aria-hidden className={cn("mb-[3px] size-3.5 shrink-0 text-dp-text-3 transition-transform", open && "rotate-180")} />
+                <ChevronDown aria-hidden className={cn("mb-[3px] size-3.5 shrink-0 text-dp-text-3 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", open && "rotate-180")} />
               </button>
               {open && (
                 <div id={id} className="max-h-96 overflow-y-auto border-t border-dp-line px-3 pt-2 pb-3">

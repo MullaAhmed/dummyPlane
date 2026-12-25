@@ -24,15 +24,16 @@ export function FullAutoMark() {
           {t.mark}
         </span>
       </Hint>
-      <button
-        type="button"
-        aria-label={t.turnOff}
-        title={t.turnOff}
-        onClick={() => void turnOff()}
-        className="ml-1 flex size-7 items-center justify-center rounded-full hover:bg-dp-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
-      >
-        <X aria-hidden className="size-3.5" />
-      </button>
+      <Hint label={t.turnOff} side="bottom">
+        <button
+          type="button"
+          aria-label={t.turnOff}
+          onClick={() => void turnOff()}
+          className="ml-1 flex size-7 items-center justify-center rounded-full hover:bg-dp-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
+        >
+          <X aria-hidden className="size-3.5" />
+        </button>
+      </Hint>
     </div>
   );
 }

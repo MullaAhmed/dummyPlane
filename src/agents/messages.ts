@@ -60,12 +60,13 @@ export const agentsMessages = defineMessages({
       "star-wars": "Star Wars",
       "lord-of-the-rings": "Lord of the Rings",
     },
+    // The `waiting` filter and a group's count hold what needs the person: asking, failed or blocked.
     // The `done` filter lists every agent not working nor waiting, the stopped ones too.
-    filters: { all: "All", waiting: stateWords.waiting, working: stateWords.working, done: stateWords.done },
+    filters: { all: "All", waiting: "Needs you", working: stateWords.working, done: stateWords.done },
     outsideGroup: "No group",
     // A group's label, worst first: "3 · 1 waiting · 1 working". Nobody waiting or working: every member at rest says "ready", else the count at rest.
     summary: {
-      waiting: (count: number) => `${count} ${inLine(stateWords.waiting)}`,
+      waiting: (count: number) => (count === 1 ? "1 needs you" : `${count} need you`),
       working: (count: number) => `${count} ${inLine(stateWords.working)}`,
       ready: (count: number) => `${count} ${inLine(stateWords.ready)}`,
       allReady: inLine(stateWords.ready),
@@ -155,7 +156,7 @@ export const agentsMessages = defineMessages({
     /** The list of agents a group's "Add an agent" opens (./GroupAgentMenu.tsx). */
     groupAgentMenu: { label: "Add an agent to the group" },
     agentMenu: {
-      notFound: (binary: string) => `${binary} not found in PATH`,
+      notFound: (binary: string) => `${binary} was not found on this PC`,
       /** The one row after the agents that launch: it opens the ones that are not on this PC, each with its Install. */
       installAnother: "Install another agent…",
       /** Under it: which ones, cut at the row's edge. */
@@ -165,11 +166,11 @@ export const agentsMessages = defineMessages({
       /** What the ＋ menu adds, in its sections: the agents, the terminals, the fleet and the boards, then the files. */
       sections: { pinned: "Pinned", agents: "Agents", terminals: "Terminals", boards: "Fleet and boards", files: "Files" },
       markdown: "Markdown",
-      markdownHint: "a .md file of the project, rendered",
+      markdownHint: "A .md file of the project, rendered",
       /** The app's own plain terminal, by its whole name; "Terminal" where the room is small (the catalog's label). */
       terminal: "dummyPlane terminal",
       /** Under it before the shells are known: what it opens. */
-      plainShell: "a terminal without an agent",
+      plainShell: "A terminal without an agent",
       /** Under it: the shells it offers, "PowerShell, Command Prompt, Git Bash". */
       shellChoices: (names: readonly string[]) => names.join(", "),
       /** The row after the agents: the Default agent (`cli`) with its Manager switch on. */
@@ -177,9 +178,9 @@ export const agentsMessages = defineMessages({
       managerHint: (cli: string) => `${cli}, runs other agents`,
       managerNeeds: "Needs a default agent that runs sub-agents",
       fleet: "Fleet",
-      fleetHint: "commands groups and agents",
+      fleetHint: "Plans a big goal and runs several agents",
       kanban: "Kanban",
-      kanbanHint: "cards to drag onto an agent",
+      kanbanHint: "Cards to drag onto an agent",
       placedWhereClicked: "launched where you clicked",
       thenClickCanvas: "Click the canvas to place it",
       options: "Options",
@@ -223,7 +224,7 @@ export const agentsMessages = defineMessages({
       resumeAll: "Resume all",
       /** The two buttons, greyed while no agent could be paused or resumed. */
       nothingToPause: "No agent is working",
-      nothingToResume: "No agent is idle",
+      nothingToResume: "No agent is paused",
       moreActions: "More actions",
       foldAll: "Collapse all",
       unfoldAll: "Expand all",

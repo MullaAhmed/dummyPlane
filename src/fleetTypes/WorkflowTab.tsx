@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { DoorClosed, Plus, X } from "lucide-react";
 import type { AgentPreset } from "@/agentPresets/types";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { DETAIL_PAGE, PROSE } from "@/settings/parts";
 import { IconButton } from "@/shell/buttons";
 import { fleetTypesMessages } from "./messages";
 import { PhaseCard } from "./PhaseCard";
@@ -24,7 +25,7 @@ type Save = (change: Parameters<typeof saveFleetType>[2], inline?: Parameters<ty
  * it is renamed, moved and removed; "Add a lane" and "Add a phase" stand at the grid's edges. Every change is saved at once,
  * from the type as the store holds it then, as the old Roster and Phases tabs did (their cards are the panel's).
  */
-export function WorkflowTab(props: { projectId: string; type: FleetType; presets: readonly AgentPreset[]; presetsReady: boolean }) {
+export function WorkflowTab(props: { projectId: string; type: FleetType; presets: readonly AgentPreset[]; presetsReady: boolean; /** At the page's end, under the grid. */ after?: ReactNode }) {
   const { projectId, type } = props;
   const t = useMessages(fleetTypesMessages);
   const w = t.workflow;
@@ -60,28 +61,28 @@ export function WorkflowTab(props: { projectId: string; type: FleetType; presets
         }
       }}
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pt-4 pb-6">
-      <p className="max-w-3xl text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{w.lead}</p>
+      <div className={cn(DETAIL_PAGE, "flex flex-col gap-4 pt-4")}>
+      <p className="text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{w.lead}</p>
         <div className="flex min-w-0 flex-col gap-3">
           {type.roles.length === 0 && type.phases.length === 0 ? (
             <div data-workflow-empty className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-dp-line p-4">
-              <p className="max-w-xl text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{w.noLanes}</p>
+              <p className={cn("text-(length:--text-ui) leading-5 text-pretty text-dp-text-2", PROSE)}>{w.noLanes}</p>
             </div>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-dp-line">
               <table aria-label={w.grid} className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-dp-line">
-                    <th scope="col" className="w-64 px-3 py-2 align-bottom">
+                    <th scope="col" className="w-64 px-3 py-2 align-bottom font-medium">
                       <span className="dp-label">{w.lanes}</span>
                     </th>
                     {type.phases.length === 0 ? (
-                      <th scope="col" className="px-3 py-2 align-bottom">
+                      <th scope="col" className="px-3 py-2 align-bottom font-medium">
                         <span className="dp-label">{w.wholeMission}</span>
                       </th>
                     ) : (
                       type.phases.map((p, index) => (
-                        <th key={p.title} scope="col" className="min-w-24 px-1.5 py-1.5 align-bottom">
+                        <th key={p.title} scope="col" className="min-w-24 px-1.5 py-1.5 align-bottom font-medium">
                           <button
                             type="button"
                             data-workflow-phase={p.title}
@@ -170,7 +171,7 @@ export function WorkflowTab(props: { projectId: string; type: FleetType; presets
                                       "block h-6 w-full rounded-md border transition-colors group-focus-visible/cell:ring-2 group-focus-visible/cell:ring-dp-accent",
                                       on
                                         ? "border-dp-accent/60 bg-dp-accent/30 group-hover/cell:bg-dp-accent/40"
-                                        : "border-transparent group-hover/cell:border-dashed group-hover/cell:border-dp-line-strong",
+                                        : "border-dashed border-dp-line group-hover/cell:border-dp-line-strong",
                                       on && before && "rounded-l-none border-l-transparent",
                                       on && after && "rounded-r-none border-r-transparent",
                                     )}
@@ -187,7 +188,7 @@ export function WorkflowTab(props: { projectId: string; type: FleetType; presets
               </table>
             </div>
           )}
-          {type.roles.length > 0 && type.phases.length === 0 && <p className="max-w-3xl text-xs leading-5 text-pretty text-dp-text-3">{w.noPhases}</p>}
+          {type.roles.length > 0 && type.phases.length === 0 && <p className="text-xs leading-5 text-pretty text-dp-text-3">{w.noPhases}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" size="sm" data-add-role onClick={addLane}>
               <Plus data-icon="inline-start" />
@@ -198,6 +199,7 @@ export function WorkflowTab(props: { projectId: string; type: FleetType; presets
               {w.addPhase}
             </Button>
           </div>
+          {props.after}
         </div>
       </div>
         {open && (

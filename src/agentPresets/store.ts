@@ -50,6 +50,11 @@ export interface AgentPresetsState {
   /** Removes a preset, and its Default or Sub-agent default mark. */
   delete: (projectId: string, id: string) => Promise<void>;
   /** The preset new terminals of the project start from; null: none. */
+  /**
+   * Undoes `delete`: the preset back at place `at`, and a default it was is it again unless another was chosen since.
+   * Refused (`nameTaken`) when its name went to another meanwhile: nothing is written over.
+   */
+  restore: (projectId: string, preset: AgentPreset, at: number, was: { isDefault: boolean; isSubagentDefault: boolean }) => Promise<void>;
   setDefault: (projectId: string, id: string | null) => Promise<void>;
   /** The preset a sub-agent gets when its spawner gives neither lists nor preset; null: none. */
   setSubagentDefault: (projectId: string, id: string | null) => Promise<void>;
@@ -209,6 +214,23 @@ export function createAgentPresetsStore() {
           },
           id,
         );
+      },
+
+      restore: async (projectId, preset, at, was) => {
+        await loaded(projectId);
+        const current = of(projectId);
+        if (current.presets.some((p) => p.id === preset.id)) return;
+        const back = checkPreset(preset, current.presets);
+        set((state) => {
+          const deleted = { ...state.deleted };
+          delete deleted[back.id];
+          return { deleted };
+        });
+        await commit(projectId, {
+          presets: [...current.presets.slice(0, at), back, ...current.presets.slice(at)],
+          defaultId: was.isDefault ? (current.defaultId ?? back.id) : current.defaultId,
+          subagentDefaultId: was.isSubagentDefault ? (current.subagentDefaultId ?? back.id) : current.subagentDefaultId,
+        });
       },
 
       setDefault: async (projectId, id) => {

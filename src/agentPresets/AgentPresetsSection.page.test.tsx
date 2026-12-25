@@ -149,7 +149,7 @@ describe("the Agent presets section in the Settings page", () => {
   it("leaves an Escape in an open kit list to the list: it closes, the page stays", async () => {
     await act(async () => document.querySelector<HTMLElement>('[data-settings-page] [data-kit-edit="skills"]')!.click());
     await vi.waitFor(() => expect(document.querySelector('[data-kit-picker="skills"] li[data-extension]')).not.toBeNull());
-    const box = document.querySelector<HTMLElement>('[data-kit-picker="skills"] li[data-extension="skill0"] [role="checkbox"]')!;
+    const box = document.querySelector<HTMLElement>('[data-kit-picker="skills"] li[data-extension="skill0"] [role="switch"]')!;
     await act(async () => box.focus());
     await escape(box);
     expect(document.querySelector('[data-kit-picker="skills"]')).toBeNull();

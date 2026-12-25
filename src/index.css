@@ -34,6 +34,8 @@
   --color-dp-command: var(--dp-command);
   --color-dp-line: var(--dp-line);
   --color-dp-line-strong: var(--dp-line-strong);
+  --color-dp-field-edge: var(--dp-field-edge);
+  --color-dp-field-edge-hover: var(--dp-field-edge-hover);
   --color-dp-hover: var(--dp-hover);
   --color-dp-selected: var(--dp-selected);
   --color-dp-text: var(--dp-text);
@@ -188,6 +190,15 @@
   --dp-text-3: var(--dp-text-2);
 }
 
+/* The hover's fill steps the tertiary text on it up the same way, wherever it is written (hover:, focus:, data-active:, or at
+   rest), so the fill can be strong enough to be seen without text-3 being lifted everywhere for it (src/theme/glass.ts does
+   not measure text-3 on a hovered row). It takes the name of the theme's own utility, so no row can take the fill and
+   forget the step. */
+@utility bg-dp-hover {
+  background-color: var(--dp-hover);
+  --dp-text-3: var(--dp-text-2);
+}
+
 /* A node's chrome text (its header's name and state, its foot's status line): 12 px, or the floor divided by the
    canvas's zoom (`--dp-zoom`, set on each node by nodes/NodeHost.tsx, 0.5 to 1 in steps of 0.05) up to the cap,
    so what is drawn is never under the floor in the held range. The row heights stay the node's own. The status
@@ -335,21 +346,34 @@
   align-self: start;
 }
 
-/* A floating surface stacked on another (a menu or a popover over a panel, a dialog over its veil, a toast) has no
-   shadow in the dark palettes, and its fill is the fill beneath it: only its edge sets it apart. The hairline reads
-   1.0:1 to 1.4:1 there; the edge is the control's boundary token instead, 2.9:1 to 4.4:1 against the fill and the
-   grounds beneath. Dividers, panels and the nodes keep the hairline. Calm keeps it too: its float shadow does this
-   there. legibility.test.ts measures the pairs. The two toasts the app draws itself (a decision, the resume offer) are not
-   Sonner's styled ones, so each carries its own mark. */
-:root[data-theme="dark"] :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-slot="select-content"], [data-slot="dialog-content"], [data-decision-toast], [data-resume-toast]),
-:root[data-theme="dark"] [data-sonner-toaster] [data-sonner-toast][data-styled="true"][data-type="error"] {
-  border-color: var(--dp-line-strong);
+/* The one edge of what floats over the rest: menus and sub-menus, popovers, lists, dialogs, the Agents and Edit panels, the
+   search, the notices, and what a component builds itself (.dp-float). Its fill is often the fill beneath it, a panel over
+   a card, so the edge must be seen, but it stands round a whole panel: about 1.7:1 (--dp-float-edge), its shadow doing the
+   rest, where a field's is 3:1. In every palette. The bars, the rails, the pages and the nodes keep the hairline. No
+   component writes this edge by hand. legibility.test.ts measures the pairs. The two toasts the app draws itself (a
+   decision, the resume offer) are not Sonner's styled ones, so each carries its own mark. */
+:root[data-palette]
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="dialog-content"],
+    [data-agents-panel],
+    [data-selection-panel],
+    [data-palette-backdrop] > .dp-glass-strong,
+    [data-waiting-notice],
+    [data-decision-toast],
+    [data-resume-toast],
+    .dp-float
+  ),
+:root[data-palette] [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  border-color: var(--dp-float-edge);
 }
 
-/* News asks nothing and leaves by itself: its edge is half as strong, enough to lift it off what it stands on (1.5:1), so
-   that a failure and a question are told from it at a glance. */
-:root[data-theme="dark"] [data-sonner-toaster] [data-sonner-toast][data-styled="true"]:not([data-type="error"]) {
-  border-color: color-mix(in srgb, var(--dp-line-strong) 55%, transparent);
+/* A failure stays until it is closed: its edge is the stronger line in the dark palettes, told at a glance from news. */
+:root[data-theme="dark"] [data-sonner-toaster] [data-sonner-toast][data-styled="true"][data-type="error"] {
+  border-color: var(--dp-line-strong);
 }
 
 /* A toast that waits for the person (a question, an agent held on them) takes the waiting colour at its edge, as a terminal
@@ -638,6 +662,33 @@
   backdrop-filter: var(--dp-glass-blur);
 }
 
+/* A page: a pane that fills the window and is read at length (Settings, Memory, Code, an output's tab, the Chat view, and
+   what stands in for them while they load). The same glass, but far less of the picture comes through (86 % where a bar is
+   at 60 %, src/theme/glass.ts, pageOpacity), and what it holds is worked out at that opacity. What opens over it is no
+   part of it, and keeps the panes' own. */
+:root[data-palette] :where(.dp-page) {
+  --dp-surface: var(--dp-page-pane);
+  --dp-terminal-head: var(--dp-page-pane);
+  --dp-hover: color-mix(in srgb, var(--dp-glass-hover-tone) calc(var(--dp-page-hover-alpha) * 100%), var(--dp-page-pane));
+  --dp-sticky-ground: var(--dp-page-solid);
+  --dp-glass-solid: var(--dp-page-solid);
+  --dp-glass-inner: var(--dp-page-inner);
+  --dp-glass-inner-2: var(--dp-page-inner-2);
+  --dp-glass-hover: var(--dp-page-hover);
+  --dp-glass-soft: var(--dp-page-soft);
+  --dp-glass-tab-on: var(--dp-page-tab-on);
+  --dp-glass-field: var(--dp-page-field);
+  --dp-card: var(--dp-page-inner-2);
+  --dp-line-strong: var(--dp-page-line-strong);
+  --dp-field-edge: var(--dp-page-field-edge);
+  --dp-field-edge-hover: var(--dp-page-field-edge-hover);
+  --dp-text-2: var(--dp-page-text-2);
+  --dp-text-3: var(--dp-page-text-3);
+  --dp-ok: var(--dp-page-ok);
+  --dp-wait: var(--dp-page-wait);
+  --dp-danger: var(--dp-page-danger);
+}
+
 /* A node seen from afar is its card (src/nodes/far), drawn over it: what is under keeps its size and its process,
    unseen. NodeHost says it is covered: asked with :has(), the browser styled a whole conversation anew when a button in
    it changed. By opacity, which no element inherits, never by visibility, which they all do: every conversation in sight
@@ -647,20 +698,6 @@
    entrance would show it for its length. */
 [data-node-id][data-covered] > :is([data-terminal], [data-fleet]) {
   opacity: 0 !important;
-}
-
-/* What floats over the rest (menus, popovers, lists, dialogs, toasts): one neutral shadow under the light along the top
-   (Calm draws no line of light, its float shadow alone). */
-:root[data-palette]
-  :where(
-    [data-slot="dropdown-menu-content"],
-    [data-slot="dropdown-menu-sub-content"],
-    [data-slot="popover-content"],
-    [data-slot="select-content"],
-    [data-slot="dialog-content"],
-    [data-sonner-toaster] [data-sonner-toast][data-styled="true"]
-  ) {
-  --dp-shadow: var(--dp-glass-light), var(--dp-glass-shadow);
 }
 
 /* What opens over the page (menus, popovers, lists, dialogs, the search, the Agents panel) stands on the palette's own choice
@@ -733,6 +770,38 @@
   backdrop-filter: none !important;
 }
 
+/* A pane that floats over the canvas has other words under it: with no blur to soften them its tint let them read
+   through its own, so it stands on the pane's opaque reading while the canvas moves. The panes by name (the Edit and
+   Agents panels, menus, popovers, lists, dialogs, toasts, the search), never the canvas's nodes, which move with what
+   is under them. */
+:root[data-palette][data-canvas-moving]
+  :is(
+    [data-agents-panel],
+    [data-selection-panel],
+    [data-palette-backdrop] > .dp-glass-strong,
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="dialog-content"],
+    [data-sonner-toaster] [data-sonner-toast][data-styled="true"],
+    [data-waiting-notice]
+  ) {
+  --dp-surface: var(--dp-glass-solid);
+}
+
+/* The corner notice lies over cards' words, which its pane's tint let run into its own: it stands on the pane's opaque
+   reading. Its edge and shadow are those of everything that floats (the two lists above and below). Where it meets the
+   Edit panel (src/canvas/SelectionPanel.tsx, on the same layer and drawn before it), the panel the person opened is over
+   it. */
+:root[data-palette] [data-waiting-notice] {
+  --dp-surface: var(--dp-glass-solid);
+}
+
+[data-selection-panel] {
+  z-index: 11;
+}
+
 /* Inside a pane: the surfaces as thin tints of the ink, the hover the ink's own, no shadow handed down. */
 :root[data-palette]
   :where(
@@ -763,6 +832,29 @@
   --dp-field: var(--dp-glass-field);
   --dp-float-shadow: 0 0 #0000;
   --dp-shadow: 0 0 #0000;
+}
+
+/* What floats over the rest (the same list as its edge, above): one neutral shadow under the light along the top (Calm draws
+   no line of light, its float shadow alone). After the rule for what a pane holds: a list a pane opens inside itself
+   floats too. */
+:root[data-palette]
+  :where(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="dialog-content"],
+    [data-agents-panel],
+    [data-selection-panel],
+    [data-palette-backdrop] > .dp-glass-strong,
+    [data-waiting-notice],
+    [data-decision-toast],
+    [data-resume-toast],
+    .dp-float,
+    [data-sonner-toaster] [data-sonner-toast][data-styled="true"]
+  ) {
+  --dp-shadow: var(--dp-glass-light), var(--dp-glass-shadow);
+  --dp-float-shadow: var(--dp-glass-light), var(--dp-glass-shadow);
 }
 
 /* What must hide what lies under it inside a pane takes the pane's opaque reading: a list's scroll arrows, a slider's

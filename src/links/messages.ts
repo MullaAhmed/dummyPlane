@@ -50,7 +50,7 @@ export const linkMessages = defineMessages({
   },
   copy: {
     t3: "Copy link",
-    dummyPlane: "Copy dummyPlane link",
+    dummyPlane: "Copy link for agents",
     copied: "Link copied",
     copiedNext: "It opens this chat in dummyPlane, and in T3 Code where this engine is reached",
     noThread: "This chat has no thread yet",

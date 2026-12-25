@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readSource } from "@/theme/cssBlocks";
 import type { ThemeChoice } from "@/app/theme";
 import { appInk, TEXT_VARS } from "@/theme/textInk";
-import { CALM_GLASS, EXPRESSIVE_GLASS, GLASS_LOOK_VARS, GLASS_VARS, glassLook, mirroredLook, paletteLook } from "@/theme/glass";
+import { CALM_GLASS, EXPRESSIVE_GLASS, GLASS_LOOK_VARS, GLASS_VARS, glassLook, mirroredLook, pageOpacity, paletteLook } from "@/theme/glass";
 
 /** Runs public/first-paint.js against a fake page. matchMedia throws: the palette must not depend on it. */
 function paint(stored: Record<string, string>) {
@@ -77,6 +77,7 @@ describe("the panes' glass, as src/app/ground.ts mirrors it", () => {
         const root = paint({ "dp.theme": palette, "dp.ground": mirror(palette, frost, opacity) });
         const look = paletteLook(palette, frost, opacity, false);
         for (const name of GLASS_VARS) expect(root.style[name], `${palette} ${name} at ${frost} px, ${opacity}`).toBe(look.vars[name]);
+        expect(root.style["--dp-page-pane"], `${palette} a page's pane at ${opacity}`).toBe(paletteLook(palette, frost, pageOpacity(opacity), false).vars["--dp-glass-pane"]);
         expect(root.style["--dp-terminal-opacity"]).toBe("0.85");
       }
     }

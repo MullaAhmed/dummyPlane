@@ -5,10 +5,13 @@ import { describe, expect, it, vi } from "vitest";
 import { open } from "@tauri-apps/plugin-dialog";
 import { confirmAction } from "@/components/confirm";
 import { getByRole, queryAllByRole } from "@/lib/a11y";
-import { agentActivityStore } from "@/store/agentActivity";
+import { goToPlane } from "@/notifications/go";
 import { projectsStore, type Project } from "@/store/projects";
+import type { HomeAgent } from "./homeView";
 import { ProjectCard } from "./ProjectCard";
 
+vi.mock("@excalidraw/excalidraw", () => ({}));
+vi.mock("@/notifications/go", () => ({ goToPlane: vi.fn(() => Promise.resolve()) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("@/components/confirm", () => ({ confirmAction: vi.fn(() => Promise.resolve(false)) }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -34,80 +37,88 @@ it("offers Rename for a project that exists, not for a missing one", async () =>
   expect(await menuOf(true)).not.toContain("Rename");
 });
 
-it("shows its running agents with an agent's own status dot, never a dot of its own", async () => {
+const agent = (id: string, more: Partial<HomeAgent> = {}): HomeAgent => ({
+  id,
+  name: id,
+  task: `Task of ${id}`,
+  cli: "claude",
+  workspaceId: "w1",
+  projectId: "p",
+  projectName: "api",
+  label: "Working",
+  tone: "working",
+  since: 1,
+  live: true,
+  needsYou: false,
+  ...more,
+});
+
+it("lists its live agents with their task, state word and an agent's own status dot, and each leads to its agent", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  await act(async () => root.render(<ProjectCard project={{ ...project(false), liveAgents: 2 }} />));
-  const dot = host.querySelector<HTMLElement>("[data-status]")!;
-  // Live processes whose activity the app has none of (no ids from an older backend): at rest, the ring a terminal's header shows Ready.
-  expect(dot.getAttribute("data-status")).toBe("idle");
-  expect(dot.parentElement!.textContent).toBe("2 ready");
-  expect(dot.parentElement!.parentElement!.querySelectorAll("[data-status]")).toHaveLength(1);
-  expect(host.querySelectorAll(".rounded-full:not([data-status])")).toHaveLength(0);
+  await act(async () => root.render(<ProjectCard project={project(false)} agents={[agent("Thor"), agent("Loki", { label: "Ready", tone: "ready", task: "" })]} />));
+  const rows = [...host.querySelectorAll<HTMLElement>("[data-agents] button")];
+  expect(rows.map((row) => row.textContent)).toEqual(["ClaudeThorTask of ThorWorking", "ClaudeLokiReady"]);
+  expect(rows.map((row) => row.querySelector("[data-status]")!.getAttribute("data-status"))).toEqual(["working", "idle"]);
+  expect(host.querySelector("[data-live]")).toBeNull();
+  // Above the card's stretched button, never inside it: a press on a row is the agent's, not the project's.
+  expect(host.querySelector("[data-agents]")!.className).toContain("z-10");
+  const open = vi.spyOn(projectsStore.getState(), "open").mockResolvedValue();
+  await act(async () => rows[0].click());
+  expect(goToPlane).toHaveBeenCalledWith({ projectId: "p", workspaceId: "w1", nodeId: "Thor" }, "Thor");
+  expect(open).not.toHaveBeenCalled();
+  open.mockRestore();
   await act(async () => root.unmount());
   document.body.replaceChildren();
 });
 
-it("says what its live agents do in the state words, the one that asks first leading and giving the dot (audit 3 F-64)", async () => {
-  agentActivityStore.setState({
-    activities: {
-      a: { activity: "working", since: 1 },
-      b: { activity: "working", since: 1 },
-      c: { activity: "waiting", since: 1 },
-      d: { activity: "idle", since: 1 },
-    },
-  });
+it("counts in one line what it does not list: past six, and agents of a canvas not read", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  await act(async () => root.render(<ProjectCard project={{ ...project(false), liveAgents: 4, liveAgentIds: ["a", "b", "c", "d"] }} />));
-  // One mark, count and word per state, the one that asks first leading.
-  const states = () => [...host.querySelectorAll("[data-live] [data-status]")].map((d) => [d.getAttribute("data-status"), d.parentElement!.textContent]);
-  expect(states()).toEqual([
-    ["waiting", "1 waiting"],
-    ["working", "2 working"],
-    ["idle", "1 ready"],
-  ]);
-  // No room for all on one line: they take a second one, and none is cut.
-  const facts = host.querySelector("[data-live]")!;
-  expect(facts.className).toContain("flex-wrap");
-  expect(facts.querySelector(".truncate")).toBeNull();
-  // Only the work, only the rest, and never the word that said a process runs.
-  await act(async () => root.render(<ProjectCard project={{ ...project(false), liveAgents: 1, liveAgentIds: ["a"] }} />));
-  expect(host.querySelector<HTMLElement>("[data-status]")!.getAttribute("data-status")).toBe("working");
-  expect(host.textContent).toContain("1 working");
-  expect(host.textContent).not.toContain("running");
-  agentActivityStore.setState({ activities: {} });
+  const agents = Array.from({ length: 8 }, (_, i) => agent(`a${i}`));
+  await act(async () => root.render(<ProjectCard project={project(false)} agents={agents} unread={1} />));
+  expect(host.querySelectorAll("[data-agents] button")).toHaveLength(6);
+  expect(host.querySelector("[data-more]")!.textContent).toBe("3 more agents");
+  const open = vi.spyOn(projectsStore.getState(), "open").mockResolvedValue();
+  await act(async () => host.querySelector<HTMLElement>("[data-more]")!.click());
+  expect(open).toHaveBeenCalledWith("p");
+  open.mockRestore();
   await act(async () => root.unmount());
   document.body.replaceChildren();
 });
 
-it("shows its facts unbroken, in the text face, its path with the last folder kept, and the project's own letter for a mark", async () => {
+it("says its agents that need the person stand above, and not that none is live", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<ProjectCard project={project(false)} above={2} />));
+  expect(host.querySelector("[data-live]")!.textContent).toBe("2 listed above");
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+});
+
+it("says when it was opened, and its workspaces once there are several, with its path's last folder kept", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   await act(async () => root.render(<ProjectCard project={{ ...project(false), name: "acme-api", path: "C:/Users/demo/src/acme-api", liveAgents: 1, workspaceCount: 2, lastOpenedAt: Date.now() }} />));
-  // A letter of its own, not the folder every card shared.
-  expect(host.querySelector("[data-project-mark]")!.textContent).toBe("a");
-  expect(host.querySelector("svg.lucide-folder")).toBeNull();
   // The path starts where the name does and is cut before its last folder, which stays whole; all of it in its title.
   const path = host.querySelector<HTMLElement>("[data-card-path]")!;
   expect([...path.children].map((part) => part.textContent)).toEqual(["C:/Users/demo/src", "/acme-api"]);
   expect(path.firstElementChild!.className).toContain("shrink-[9999]");
   expect(path.textContent).toBe("C:/Users/demo/src/acme-api");
-  // The facts: the words in the text face, the figures alone in mono, nothing broken inside.
-  const facts = host.querySelector<HTMLElement>("[data-facts]")!;
-  expect(facts.className).not.toContain("font-mono");
-  expect([...facts.querySelectorAll(".font-mono")].every((mono) => /^\d+$/.test(mono.textContent!))).toBe(true);
-  expect(facts.lastElementChild!.className).toContain("whitespace-nowrap");
-  expect(facts.textContent).toContain("2 workspaces");
-  expect(facts.textContent).toContain("1 ready");
+  const opened = host.querySelector<HTMLElement>("[data-opened]")!;
+  expect(opened.textContent).toContain("2 workspaces");
+  expect(opened.className).toContain("whitespace-nowrap");
+  await act(async () => root.render(<ProjectCard project={project(false)} />));
+  expect(host.querySelector("[data-opened]")!.textContent).not.toContain("workspace");
   await act(async () => root.unmount());
   document.body.replaceChildren();
 });
 
-it("says no agent is live, and offers a missing folder's way out where its workspaces stand", async () => {
+it("says no agent is live, and offers a missing folder's way out", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -120,7 +131,6 @@ it("says no agent is live, and offers a missing folder's way out where its works
   // Above the card's own stretched button, never inside it.
   expect(change.className).toContain("z-10");
   expect(getByRole(host, "button", "api").contains(change)).toBe(false);
-  expect(host.textContent).not.toContain("1 workspace");
   vi.mocked(open).mockResolvedValue("C:/moved/api");
   const relocate = vi.spyOn(projectsStore.getState(), "relocate").mockResolvedValue();
   await act(async () => change.click());

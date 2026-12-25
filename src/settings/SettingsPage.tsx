@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useRef } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Settings, X } from "lucide-react";
 import { Tabs as TabsPrimitive } from "radix-ui";
@@ -17,7 +17,7 @@ import { shellMessages } from "@/shell/messages";
 import { useKeepToastsOff } from "@/shell/toastLift";
 import { workspacesStore } from "@/store/workspaces";
 import { settingsMessages } from "./messages";
-import { GROUP_COLUMNS, ListRow, SectionHeader } from "./parts";
+import { FORM_COLUMN, FORM_PAGE, HeadActions, ListRow, PAGE_EDGE, PAGE_WIDTH, SectionHeader } from "./parts";
 import { SETTINGS_SECTIONS, settingsSection, type SettingsSection } from "./sections";
 import { closeSettings, enterSettings, settingsPageStore, showSettingsSection, useSettingsPage } from "./settingsStore";
 
@@ -68,7 +68,7 @@ export function SettingsWorkspace() {
   const place = useWorkWindowPlace();
   return (
     <div data-settings-workspace className="absolute inset-0 flex pb-3 pl-3 text-dp-text" style={{ paddingTop: LANE_TOP, paddingRight: place.right }}>
-      <section data-settings-page aria-label={t.title} className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+      <section data-settings-page aria-label={t.title} className="dp-glass-strong dp-page flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         <SettingsSections />
       </section>
     </div>
@@ -132,7 +132,7 @@ export function SettingsPage({ home = false }: { home?: boolean }) {
       // Over the canvas: Go to agents that ask waits for it, as for a dialog (agents/followWaiting.ts). The tab does not.
       data-floating
       aria-label={t.title}
-      className="dp-glass-strong absolute z-20 flex flex-col overflow-hidden rounded-xl text-dp-text"
+      className="dp-glass-strong dp-page absolute z-20 flex flex-col overflow-hidden rounded-xl text-dp-text"
       style={{ top: LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: home ? FLOAT_INSET : place.right }}
     >
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line pr-1.5 pl-3">
@@ -158,11 +158,15 @@ function SettingsSections() {
       onValueChange={(next) => showSettingsSection(settingsSection(next as typeof current.id).id)}
       className="flex min-h-0 flex-1"
     >
-      <TabsPrimitive.List aria-label={t.sectionList} className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-dp-line p-2">
+      <TabsPrimitive.List
+        aria-label={t.sectionList}
+        // No stop of its own, which drew no ring: Tab lands on the chosen row, and the arrows walk from there.
+        tabIndex={-1}
+        className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-dp-line p-2">
         {SETTINGS_SECTIONS.map((section) => (
           // The list's row is the one every list of the page uses (`ListRow`); Radix makes it a tab.
           <TabsPrimitive.Trigger key={section.id} value={section.id} asChild>
-            <ListRow data-section={section.id} chosen={section.id === current.id} icon={section.icon} name={section.label(t)} />
+            <ListRow data-section={section.id} tabIndex={section.id === current.id ? 0 : -1} chosen={section.id === current.id} icon={section.icon} name={section.label(t)} />
           </TabsPrimitive.Trigger>
         ))}
       </TabsPrimitive.List>
@@ -170,7 +174,7 @@ function SettingsSections() {
         // No tab stop of its own (Radix gives a panel one, for a panel with nothing to focus in it): every section holds
         // controls, so from the list Tab goes to the first of them, not to a ring round half the window that does
         // nothing (the Settings audit of 2026-12-11, A11Y-01).
-        <TabsPrimitive.Content key={section.id} value={section.id} data-section-content={section.id} tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
+        <TabsPrimitive.Content key={section.id} value={section.id} data-section-content={section.id} tabIndex={-1} className={cn("@container/page flex min-w-0 flex-1 flex-col outline-none", PAGE_WIDTH[section.width])}>
           <SectionBody section={section} />
         </TabsPrimitive.Content>
       ))}
@@ -184,12 +188,14 @@ function SectionBody({ section }: { section: SettingsSection }) {
   const loading = useMessages(shellMessages).loading;
   const Component = section.component;
   const label = section.label(t);
+  // Where the head takes the section's own action (`SectionActions`): known once the head is drawn.
+  const [actions, setActions] = useState<HTMLElement | null>(null);
   const content = (
     <ErrorBoundary
       scope={t.sectionScope(label)}
-      // In a form, the notice stands on the rows' edge: the column pads it. A full section has no column: it pads its own.
+      // In a form, the column pads the notice. A full section has no column: it takes the page's edge itself.
       fallback={(error, retry) => (
-        <div className={section.layout === "full" ? "min-h-0 flex-1 p-4" : "min-h-0 flex-1"}>
+        <div className={cn("min-h-0 flex-1", section.layout === "full" && PAGE_EDGE)}>
           <CrashNotice error={error} retry={retry} compact />
         </div>
       )}
@@ -199,23 +205,19 @@ function SectionBody({ section }: { section: SettingsSection }) {
       </Suspense>
     </ErrorBoundary>
   );
-  // The head is the page's, the same for every section: its name and its line, over whatever the section lays out.
-  const header = <SectionHeader title={label} description={section.description?.(t)} />;
-  if (section.layout === "full") {
-    return (
-      <>
-        {header}
-        {content}
-      </>
-    );
-  }
-  // A form: the section's groups in as many columns as the pane holds, scrolling under the head.
+  // The head is the page's, the same for every section: its name, its line and its action, over whatever the section lays out.
+  const header = <SectionHeader title={label} description={section.description?.(t)} actionsRef={setActions} />;
   return (
-    <>
+    <HeadActions.Provider value={actions}>
       {header}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className={cn(GROUP_COLUMNS, "px-6 pt-5 pb-2")}>{content}</div>
-      </div>
-    </>
+      {section.layout === "full" ? (
+        content
+      ) : (
+        // A form: the section's groups one under the other, scrolling under the head.
+        <div className={FORM_PAGE}>
+          <div className={FORM_COLUMN}>{content}</div>
+        </div>
+      )}
+    </HeadActions.Provider>
   );
 }

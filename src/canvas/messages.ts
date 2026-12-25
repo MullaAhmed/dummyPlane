@@ -16,7 +16,11 @@ export const canvasMessages = defineMessages(
       typeOr: "Or right-click the canvas",
       rightClick: "Right-click to launch an agent",
       palette: (keys: string) => `Or ${keys}, then type “launch”`,
+      noAgent: "No coding agent found",
+      install: "Install one…",
     },
+    /** The ＋ menu's one row for the project's agent presets, and the list beside it. */
+    presetsMenu: { row: "Your presets", notFound: (agent: string) => `${agent} is not installed` },
     groupNameLabel: "Group name",
     foldGroup: "Fold the group",
     unfoldGroup: "Unfold the group",
@@ -270,9 +274,9 @@ export const canvasMessages = defineMessages(
       offInSettings: "Off in your Claude settings",
       offWithPlugin: "Its plugin is off: turn it on in Plugins first",
       // A sub-agent's spawner picked this kind with spawn_agent and left this one out: it has no switch to turn it on.
-      leftOutByPick: "Left out by its spawner's pick",
+      leftOutByPick: "Left out by the agent that opened it",
       // Above a list whose kind a sub-agent's spawner picked: what is on follows the pick, the switches act on top of it.
-      pickedKind: "Picked by its spawner: what it left out is off",
+      pickedKind: "Chosen by the agent that opened it: what it left out is off",
       // The same for a terminal started from an agent preset: a fixed set, the switches turn off more on top of it.
       presetKind: "Set by its preset: what the preset leaves out is off",
       // A row its preset leaves out: no switch here turns it on; the preset does (Settings, Agent presets).
@@ -306,7 +310,7 @@ export const canvasMessages = defineMessages(
       extrasKinds: { skills: "Skills", mcpServers: "MCP servers", plugins: "Plugins" },
       extrasNone: "none",
       // Under the row: a kind it does not show is the CLI's defaults; dummyPlane's own server is always kept.
-      extrasNote: "By its spawner, at spawn. Any other kind is its CLI's defaults; dummyPlane's own server is always kept",
+      extrasNote: "Chosen by the agent that opened it. Kinds not listed follow its own settings. dummyPlane's tools are always on",
       // A plugin's skill: Claude's skill overrides don't reach it, so it has no switch of its own.
       followsPlugin: "Comes with its plugin: switch the plugin in Plugins",
       // dummyPlane's own server has no switch: its tools are how the terminal reports, marks steps and opens agents.

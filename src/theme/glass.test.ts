@@ -25,6 +25,8 @@ import {
   MARK_TOKENS,
   mirroredLook,
   OPACITY_STEPS,
+  PAGE_VARS,
+  pageOpacity,
   paletteLook,
   terminalOpacityFor,
 } from "./glass";
@@ -124,6 +126,24 @@ describe("the pane", () => {
   });
 });
 
+describe("a page: a pane that fills the window", () => {
+  it("lets about a third of what a bar lets through, 86 % at the default, and still follows the slider from end to end", () => {
+    expect(OPACITIES.map(pageOpacity)).toEqual([0.84, 0.86, 0.88, 0.9, 0.91, 0.93, 0.95, 0.97, 0.98, 1]);
+    expect(pageOpacity(DEFAULT_GLASS_OPACITY)).toBe(0.86);
+    // Still glass at its least: over a white picture the two ends of the slider are told apart by more than a hover is.
+    const over = (opacity: number) => blend(blend("#FFFFFF", EXPRESSIVE_GLASS.canvas, EXPRESSIVE_GLASS.dimMin), "#14161D", pageOpacity(opacity));
+    expect(contrast(over(GLASS_OPACITY_MIN), over(GLASS_OPACITY_MAX))).toBeGreaterThan(1.2);
+  });
+
+  it("starts from the same panes in tokens.css, and holds what the panes hold until the look is written", () => {
+    for (const palette of PALETTE_IDS) {
+      const t = tokensOf(palette);
+      const { vars } = paletteLook(palette, DEFAULT_GLASS_FROST, pageOpacity(DEFAULT_GLASS_OPACITY), true);
+      for (const [name, from] of Object.entries(PAGE_VARS)) expect(t[name], `${palette} ${name}`).toBe(["--dp-page-pane", "--dp-page-solid"].includes(name) ? vars[from] : `var(${from})`);
+    }
+  });
+});
+
 describe("the constants it starts from are the tokens'", () => {
   it("names each palette's canvas, ink, pane's color, lifted roles, marks, tints and boundary as tokens.css writes them", () => {
     expect(GLASS_SCHEMES).toEqual({ calm: CALM_GLASS, expressive: EXPRESSIVE_GLASS });
@@ -137,6 +157,8 @@ describe("the constants it starts from are the tokens'", () => {
       for (const [mark, value] of Object.entries(scheme.marks)) expect(t[mark], `${palette} ${mark}`).toBe(value);
       for (const [token, alpha] of Object.entries(scheme.tints)) expect(t[token], `${palette} ${token}`).toBe(`rgba(${rgb(scheme.ink)},${alpha})`);
       expect(t["--dp-line-strong"], palette).toBe(`rgba(${rgb(scheme.ink)},${scheme.lineStrong})`);
+      expect(t["--dp-field-edge"], palette).toBe(`rgba(${rgb(scheme.ink)},${scheme.fieldEdge})`);
+      expect(t["--dp-field-edge-hover"], palette).toBe(paletteLook(palette, DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, true).vars["--dp-field-edge-hover"]);
       expect(cssBlock(css, ":root")["--dp-danger-on-soft"]).toBe(`color-mix(in srgb, var(--dp-danger) ${scheme.dangerOnSoft * 100}%, var(--dp-accent-ink))`);
       expect(t["--dp-glass-hover-alpha"], palette).toBe(String(scheme.tints["--dp-glass-hover"]));
       expect(t["--dp-glass-hover-tone"], palette).toBe(scheme.ink);
@@ -154,6 +176,7 @@ describe("the constants it starts from are the tokens'", () => {
         for (const role of LIFTED_ROLES) expect(vars[role], `${palette} ${role} at ${opacity}`).toBe(scheme.roles[role]);
         for (const [token, alpha] of Object.entries(scheme.tints)) expect(vars[token as keyof typeof vars], `${palette} ${token} at ${opacity}`).toBe(`rgba(${rgb(scheme.ink)},${alpha})`);
         expect(vars["--dp-line-strong"], palette).toBe(tokensOf(palette)["--dp-line-strong"]);
+        expect(vars["--dp-field-edge"], palette).toBe(tokensOf(palette)["--dp-field-edge"]);
       }
     }
   });
@@ -229,6 +252,21 @@ describe("the legibility it holds over the worst picture (legibility.test.ts com
       if (strength <= 0 || selection <= 0) continue;
       const pane = over(EXPRESSIVE_GLASS.canvas, vars["--dp-glass-pane"]);
       expect(luminance(over(pane, vars["--dp-glass-soft"])), `${opacity}`).toBeGreaterThanOrEqual(luminance(over(pane, vars["--dp-glass-inner-2"])));
+    }
+  });
+
+  it("tells a row under the pointer from its pane over a picture too, and a chosen one more than that", () => {
+    for (const palette of PALETTE_IDS) {
+      const scheme = GLASS_SCHEMES[palette];
+      for (const opacity of OPACITIES) {
+        const { vars } = paletteLook(palette, 20, opacity, false);
+        const pane = over(scheme.canvas, vars["--dp-glass-pane"]);
+        const seen = (tint: "--dp-glass-hover" | "--dp-glass-soft" | "--dp-glass-tab-on") => contrast(over(pane, vars[tint]), pane);
+        // Calm's own veil is its most: its tertiary ink would not read on a stronger one.
+        expect(seen("--dp-glass-hover"), `${palette} hover at ${opacity}`).toBeGreaterThanOrEqual(palette === "calm" ? 1.085 : 1.14);
+        expect(seen("--dp-glass-soft"), `${palette} selected row at ${opacity}`).toBeGreaterThan(seen("--dp-glass-hover") + 0.04);
+        expect(seen("--dp-glass-tab-on"), `${palette} selected tab at ${opacity}`).toBeGreaterThan(seen("--dp-glass-hover"));
+      }
     }
   });
 

@@ -1,4 +1,4 @@
-import { FileText, LifeBuoy } from "lucide-react";
+import { ChevronRight, FileText, LifeBuoy } from "lucide-react";
 // The notices of what dummyPlane is built from: the MIT text of T3 Code, whose source the engine and the Chat view come from.
 import NOTICES from "../../../THIRD-PARTY-NOTICES.md?raw";
 import { openLogDir } from "@/app/logs";
@@ -28,7 +28,11 @@ export function HelpSection() {
       </GroupBlock>
       <GroupBlock>
         <details data-licences="">
-          <summary className="cursor-pointer text-(length:--text-ui) text-dp-text">{groups.licences}</summary>
+          {/* The app's own chevron, not the browser's triangle. */}
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-sm text-(length:--text-ui) text-dp-text outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 [&::-webkit-details-marker]:hidden">
+            <ChevronRight aria-hidden className="size-4 shrink-0 text-dp-text-3 [[open]>summary>&]:rotate-90" />
+            {groups.licences}
+          </summary>
           <p className={SETTING_HINT}>{hints.licences}</p>
           <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-dp-surface p-3 text-xs whitespace-pre-wrap text-dp-text-2">{NOTICES}</pre>
         </details>

@@ -19,7 +19,7 @@ import { NamedFiles, picturesOf, SentFiles } from "./FileChips";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown, LiveWords } from "./shown";
 import { underTurns } from "./TurnRow";
-import { ChatMarks, NoticeRow, SenderRow, timeOf } from "./SenderRow";
+import { CARD_TIME, ChatMarks, NoticeRow, SenderRow, timeOf } from "./SenderRow";
 import { RefText } from "./RefText";
 import { WorkRow } from "./WorkRow";
 
@@ -149,7 +149,7 @@ function VisitRow({ text }: { text: string }) {
       {/* A chevron says it opens: the transcript of the visit is folded under its line. */}
       <summary className="flex cursor-pointer list-none items-start gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-dp-accent">
         {line}
-        <ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 transition-transform group-open:rotate-90" />
+        <ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none group-open:rotate-90" />
       </summary>
       <div className="mt-1.5 ml-4.5 flex flex-col gap-1 break-words whitespace-pre-wrap select-text">
         {/* The person's lines (`> `) as theirs, the agent's replies as its words. */}
@@ -189,7 +189,8 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
   const said = sender ? (
     <SenderRow sender={sender} at={row.entry.createdAt} />
   ) : (
-    <div data-chat-user="" className="flex min-w-0 flex-1 flex-col items-end gap-1">
+    // On the card its time is laid under the bubble, in the gap before what follows: that room is there, shown or not.
+    <div data-chat-user="" className={cn("flex min-w-0 flex-1 flex-col items-end gap-1", time && "relative in-data-[chat]:mb-1.5")}>
       {/* What was sent with the words stands above them, as in the field it was written in: pictures as themselves. */}
       <SentFiles files={files} />
       <NamedFiles files={named} />
@@ -199,7 +200,7 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
         </div>
       )}
       {time && (
-        <span className="pe-1 text-xs text-dp-text-2 tabular-nums">
+        <span data-said-at="" className={cn("pe-1 text-xs text-dp-text-2 tabular-nums in-data-[chat]:absolute in-data-[chat]:top-full in-data-[chat]:right-0 in-data-[chat]:leading-3 in-data-[chat]:whitespace-nowrap", CARD_TIME)}>
           {you} · {time}
         </span>
       )}
@@ -214,9 +215,9 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
   ) : (
     said
   );
-  if (!goBack) return <div className={cn(TURN, "flex min-w-0")}>{mine}</div>;
+  if (!goBack) return <div data-said="" className={cn(TURN, "group/said flex min-w-0")}>{mine}</div>;
   return (
-    <div className={cn(TURN, "group/mine flex min-w-0 flex-col gap-1.5")}>
+    <div data-said="" className={cn(TURN, "group/said flex min-w-0 flex-col gap-1.5")}>
       <div className="flex min-w-0 items-start gap-1">
         {sender && mine}
         {/* In sight under the pointer and on the keyboard: a button beside every message would be louder than the words. */}
@@ -227,7 +228,7 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
           aria-expanded={asking}
           hint={t.open}
           hintSide="top"
-          className="mt-1 ml-auto text-dp-text-2 opacity-0 group-hover/mine:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
+          className="mt-1 ml-auto text-dp-text-2 opacity-0 group-hover/said:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
           onClick={() => setAsking(!asking)}
         >
           <Undo2 />

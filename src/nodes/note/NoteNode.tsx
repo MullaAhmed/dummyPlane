@@ -82,7 +82,8 @@ export function NoteNode({ nodeId }: { nodeId: string }) {
       className={cn("flex h-full flex-col overflow-hidden rounded-lg bg-dp-surface text-dp-text", entering !== null && "dp-enter")}
       style={entering !== null ? { ...frameStyle(selected, false), animationDelay: `${entering}ms` } : frameStyle(selected, false)}
     >
-      <header className="flex h-9 shrink-0 items-center gap-2 border-b border-dp-line pr-1 pl-3">
+      {/* Its buttons are live before the note is the active node (canvas/liveControls.ts). */}
+      <header role="presentation" data-node-chrome="" className="flex h-9 shrink-0 items-center gap-2 border-b border-dp-line pr-1 pl-3">
         <StickyNote aria-hidden className="size-3.5 shrink-0 text-dp-text-2" />
         {hostId ? (
           <span className="min-w-0 truncate text-xs text-dp-text-2">{title}</span>

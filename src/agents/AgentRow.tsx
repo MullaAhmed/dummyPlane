@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode, type SyntheticEvent } from "react";
 import { Crosshair, FileDiff, Pause, Play, Smartphone, X } from "lucide-react";
 import { focusNode } from "@/canvas/focusNode";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,8 @@ import { Hint } from "@/shell/buttons";
 import { useActivity } from "@/store/agentActivity";
 import { terminalOf, useNodes } from "@/store/nodes";
 import { useTerminalStatus } from "@/store/terminalStatus";
-import { canPause, canResume, pauseAgents, resumeAgent } from "./broadcast";
+import { canPause, canResume, pauseAgents, pausedStore, resumeAgent } from "./broadcast";
+import { useStore } from "zustand";
 import { AGENTS, INDIGO } from "./catalog";
 import { agentsMessages } from "./messages";
 import { useRemoteLink } from "./remoteControl";
@@ -39,8 +40,8 @@ export function useRowPill(id: string): Pill | null {
 }
 
 /**
- * One agent of the Agents dropdown's canvas on screen: its status dot, its name, its CLI's mark, then its state's word;
- * on hover, Center, Review, Pause, Resume and Close in the word's place. The CLI's name follows its mark only in a
+ * One agent of the Agents dropdown's canvas on screen: its status dot, its CLI's mark, its name, then its state's word;
+ * on hover, Center, Review, Pause, Resume and Close in the word's place. The CLI's name follows the agent's only in a
  * mixed group (`showAgent`): where every row would repeat it, it only takes the name's room. Its hint always says it.
  */
 export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: ReactNode; showCenter?: boolean; showAgent?: boolean }) {
@@ -51,33 +52,44 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
   const activity = useActivity(id);
   const remote = useRemoteLink(id);
   const pill = useRowPill(id);
+  // A chat offers Resume only when Pause stopped it.
+  const paused = useStore(pausedStore, (s) => s.pausedAt[id] !== undefined);
+  // The hint says what the row cuts, so it opens only for a row that cuts its name or its task: read as the pointer or
+  // the keyboard arrives, on the width the row has then.
+  const [cut, setCut] = useState(false);
+  const readCut = (event: SyntheticEvent<HTMLElement>) =>
+    setCut([...event.currentTarget.querySelectorAll<HTMLElement>(".truncate")].some((part) => part.scrollWidth > part.clientWidth));
   if (!payload || !pill) return null;
   const meta = AGENTS[payload.agent];
   const name = payload.name || meta.label;
   const work = workLine(payload);
-  const facts = { agent: payload.agent, running: status.state === "running", activity: activity?.activity, chat: payload.engine !== undefined };
+  const facts = { paused, agent: payload.agent, running: status.state === "running", activity: activity?.activity, chat: payload.engine !== undefined };
   return (
     <div data-agent-row className="group flex h-8 items-center gap-2 rounded-md pr-1 pl-2 transition-[background-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover motion-reduce:transition-none">
       {/* The row is the surface (its hover is the row's): the button only carries the click and the focus ring. */}
-      <Hint label={work ? `${t.named(name, meta.label)} · ${work}` : t.named(name, meta.label)}>
+      {/* On the panel's open side: over the row it hid the rows above. */}
+      <Hint label={work ? `${t.named(name, meta.label)} · ${work}` : t.named(name, meta.label)} side="left" expanded={!cut}>
         <Button
           type="button"
           variant="ghost"
           onClick={onOpen}
+          onPointerEnter={readCut}
+          onFocus={readCut}
           className="h-auto min-w-0 flex-1 justify-start gap-2 px-0 text-left text-(length:--text-ui) font-normal hover:bg-transparent active:scale-100"
         >
           {/* Where it stands first, as the sessions list reads: the word says it again at the row's end. */}
           <StatusDot state={DOT_OF_TONE[pill.tone]} />
-          <span className={cn("truncate text-dp-text", work ? "max-w-[60%] shrink-0" : "min-w-0")}>{name}</span>
+          {/* Its CLI's mark beside the dot, before the name: one column down the list, whatever the names' lengths. */}
           <meta.Icon aria-hidden className="size-3.5 shrink-0" />
+          <span className={cn("truncate text-dp-text", work ? "max-w-[60%] shrink-0" : "min-w-0")}>{name}</span>
           {showAgent && (
-            <span data-agent-word className="shrink-0 text-dp-text-2">
+            <span data-agent-word className="min-w-0 truncate text-dp-text-2">
               {meta.label}
             </span>
           )}
-          {/* What it works on: a name alone tells no agent from another. */}
+          {/* What it works on: a name alone tells no agent from another. In a full row it gives way before the CLI's word. */}
           {work && (
-            <span data-agent-work className="min-w-0 truncate text-dp-text-2">
+            <span data-agent-work className="min-w-0 shrink-9999 truncate text-dp-text-2">
               {work}
             </span>
           )}

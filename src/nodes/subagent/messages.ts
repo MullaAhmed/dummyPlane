@@ -7,7 +7,7 @@ export const subagentMessages = defineMessages({
   working: stateWords.working,
   done: "Done",
   close: "Close",
-  ended: "This subagent has ended",
+  ended: "This sub-agent has ended",
   waiting: "Waiting for its first output…",
   report: "Report",
   /** Over its last words once it is done: what it hands back. */

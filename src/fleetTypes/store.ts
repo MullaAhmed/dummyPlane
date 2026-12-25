@@ -61,6 +61,8 @@ export interface FleetTypesState {
   duplicate: (projectId: string, id: string) => Promise<FleetType>;
   /** Removes a type; the agent presets its roles named stay. */
   remove: (projectId: string, id: string) => Promise<void>;
+  /** Undoes `remove`: the type back at place `at`. Refused when its name went to another meanwhile. */
+  restore: (projectId: string, type: FleetType, at: number) => Promise<void>;
 }
 
 const isCount = (n: number | null) => n === null || (Number.isInteger(n) && n >= 1);
@@ -204,6 +206,14 @@ export function createFleetTypesStore() {
         const current = of(projectId);
         find(current, id);
         await commit(projectId, { types: current.types.filter((t) => t.id !== id) });
+      },
+
+      restore: async (projectId, type, at) => {
+        await loaded(projectId);
+        const current = of(projectId);
+        if (current.types.some((t) => t.id === type.id)) return;
+        const back = checked(type, current.types);
+        await commit(projectId, { types: [...current.types.slice(0, at), back, ...current.types.slice(at)] });
       },
     };
   });

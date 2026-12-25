@@ -18,7 +18,7 @@ import { isWire } from "./wires";
  */
 
 /**
- * The quick notes `removeNodes` took off: `onNodesGone` (`@/nodes/note/notes`) offers a note with text back in a
+ * The quick notes and boards `removeNodes` took off: `onNodesGone` (`@/nodes/note/notes`) offers a note with text back in a
  * toast of its own, which an agent's change, already told once with an Undo, must not double. Whoever skips an id
  * deletes it from the set. Only notes are listed: no other node has such a toast, and only on screen: a stored canvas
  * has no `onNodesGone` to consume an id. The notes of a host that went (`removeNodes` of an agent) are not listed: they
@@ -96,7 +96,7 @@ export function removeNodes(workspaceId: string, ids: readonly string[]): NodeRe
   const { gone, wires, out } = leaving;
 
   allowRemoval(gone);
-  if (scene.shown) for (const id of gone) if (nodesStore.getState().nodes[id]?.kind === "note") quietlyRemoved.add(id);
+  if (scene.shown) for (const id of gone) if (["note", "kanban"].includes(nodesStore.getState().nodes[id]?.kind ?? "")) quietlyRemoved.add(id);
   scene.write(elements.map((e) => (out.has(e.id) ? withDeleted(e, true) : e)));
   for (const id of gone) nodesStore.getState().close(id);
 

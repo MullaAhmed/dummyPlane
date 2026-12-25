@@ -128,7 +128,8 @@
 
 /* A node's controls are live whether or not it is the active node (canvas/liveControls.ts): Excalidraw
    keeps the pointer from an inactive node (`pointer-events: none` on its container); its header's
-   buttons, an agent's foot, a Fleet's mission panel and a minimized card's Expand take it back, with the selection tool only (a
+   buttons, an agent's foot, a chat's field and ask cards, a Fleet's mission panel, a board's heads and "New card",
+   and a minimized card's Expand take it back, with the selection tool only (a
    drawing tool's press on a node is the tool's: doubleClickSelect.ts). The rest of the node, a
    sub-agent's task line included, stays where it is dragged and selected. The list is LIVE_CONTROL's. Not under a node's
    card from afar (nodes/far), which covers them. */
@@ -136,7 +137,7 @@
   .excalidraw__embeddable-container
   [data-node-id]:not([data-covered])
   [data-node-chrome]
-  :is(button, a[href], input, textarea, select, [role="button"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="tab"], [role="combobox"]):not(
+  :is(button, a[href], input, textarea, select, label, [role="button"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="tab"], [role="combobox"]):not(
     [data-task-line],
     :disabled
   ) {
@@ -175,10 +176,11 @@
   initial-value: 0px;
 }
 
-/* A chat's fields on the canvas. Excalidraw's unlayered `.excalidraw textarea` and `input[type=text]` rules beat
+/* The fields of our nodes on the canvas (a chat's, a quick note's, a board's, a Fleet's, a name). Excalidraw's unlayered `.excalidraw textarea` and `input[type=text]` rules beat
    every utility (a second box inside the composer's, no wrapping), so reverting to the layer below hands the fields
-   back to their own classes; the specificity is over its `:hover` and `:focus` rules too, in either sheet order. */
-:root .excalidraw.excalidraw [data-chat-body] :is(textarea, input[type="text"]) {
+   back to their own classes; the specificity is over its `:hover` and `:focus` rules too, in either sheet order.
+   Excalidraw's own panels and dialogs stand outside every `[data-node-id]`, and keep its look. */
+:root .excalidraw.excalidraw :is([data-node-id], [data-chat-body]) :is(textarea, input[type="text"]) {
   border: revert-layer;
   border-radius: revert-layer;
   padding: revert-layer;
@@ -197,6 +199,12 @@
   :is(button, a[href], input, textarea, select, [role="button"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="tab"], [role="combobox"]):focus-visible {
   outline: revert-layer;
   box-shadow: revert-layer;
+}
+
+/* A greyed control in a node has the cursor it has in a bar. Excalidraw's unlayered `.excalidraw button` gives every
+   one the hand, over the control's own `cursor-not-allowed` too. */
+.excalidraw .excalidraw__embeddable-container button:is(:disabled, [aria-disabled="true"]) {
+  cursor: revert-layer;
 }
 
 /* "Click to interact", over a node that is not the active one: Excalidraw draws it as a black pill with bold,

@@ -71,7 +71,7 @@ it("saves the team on screen under the name typed, on the button and on Enter", 
   const [preset] = presetsStore.getState().presets as TeamPreset[];
   expect(preset).toMatchObject({ name: "Dev HQ", groups: [{ name: "Backend", role: "backend", agents: ["claude"] }] });
   expect(saved[0].key).toBe("presets.teams");
-  expect(toast.success).toHaveBeenCalledWith("Preset “Dev HQ” saved");
+  expect(toast.success).toHaveBeenCalledWith("Saved team “Dev HQ” saved");
   expect(field()).toBeNull();
 });
 

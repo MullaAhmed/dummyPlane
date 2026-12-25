@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import type { ExtensionItem } from "@/ipc/claudeExtensions";
 import { cn } from "@/lib/utils";
-import { GROUP_HEADING, SETTING_HINT } from "@/settings/parts";
+import { DetailPart, PROSE, SETTING_HINT } from "@/settings/parts";
 import { openSettings } from "@/settings/settingsStore";
 import { Hint } from "@/shell/buttons";
 import { CarriedServers } from "./CarriedServers";
@@ -27,23 +27,16 @@ import type { AgentPreset, PresetMissing } from "./types";
  */
 export function PresetKit(props: { projectId: string; preset: AgentPreset; cwd: string; lists: ExtensionLists; onRetryLists: () => void; missing: PresetMissing[] | null }) {
   const t = useMessages(agentPresetsMessages);
-  const headingId = useId();
   const kinds = (["skills", "plugins", "mcp", "agents"] as const).filter((kind) => presetTakes(props.preset.agent, kind));
   if (kinds.length === 0) return null;
   return (
-    <section aria-labelledby={headingId} data-preset-kit className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <h4 id={headingId} className={GROUP_HEADING}>
-          {t.kit.title}
-        </h4>
-        <p className={cn(SETTING_HINT, "text-dp-text-3")}>{t.kit.hint}</p>
-      </div>
-      <div className="flex flex-col divide-y divide-dp-line rounded-lg border border-dp-line">
+    <DetailPart heading="h4" data-preset-kit="" label={t.kit.title} hint={<p className={cn(PROSE, SETTING_HINT, "text-dp-text-3")}>{t.kit.hint}</p>}>
+      <div className="flex flex-col divide-y divide-dp-line">
         {kinds.map((kind) => (
           <KitKind key={kind} kind={kind} {...props} />
         ))}
       </div>
-    </section>
+    </DetailPart>
   );
 }
 
@@ -79,7 +72,7 @@ function KitKind(props: Parameters<typeof PresetKit>[0] & { kind: ExtensionKind 
     window.setTimeout(() => edit.current?.focus(), 0);
   };
   return (
-    <div data-kit={kind} aria-labelledby={titleId} role="group" className="flex flex-col gap-1.5 px-3 py-2">
+    <div data-kit={kind} aria-labelledby={titleId} role="group" className="flex flex-col gap-1.5 py-2 last:pb-0">
       <div className="flex min-h-7 items-center gap-2">
         <h5 id={titleId} className="text-(length:--text-ui) leading-5 font-medium text-dp-text">
           {label}
@@ -196,8 +189,8 @@ function MissingRows({ kind, names, missing }: { kind: ExtensionKind; names: rea
 }
 
 /**
- * A kind's whole list, in place of its names (the edit panel's list, `ExtensionListView`, in the preset's look: a box
- * before each name): what this folder has, what the preset turns on first, in the order it had when the list opened, so
+ * A kind's whole list, in place of its names (the edit panel's list, `ExtensionListView`, a switch
+ * at each row's end): what this folder has, what the preset turns on first, in the order it had when the list opened, so
  * a row never moves under the pointer; then each name the folder lacks, missing and still on. Escape, Done, close it.
  */
 function KitPicker(props: Parameters<typeof PresetKit>[0] & { kind: ExtensionKind; onClose: () => void }) {

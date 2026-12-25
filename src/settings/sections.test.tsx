@@ -111,6 +111,26 @@ it("holds every setting the gear menu offered, each in its section", async () =>
   expect((await show("general")).querySelector('[data-setting="arrange-layout"] [role="combobox"]')?.textContent).toBe("Grid");
 });
 
+it("stands an on/off setting's switch level with its name, however long what it does runs", async () => {
+  const content = await show("agents");
+  const box = content.querySelector<HTMLElement>('[data-setting="stop-finished"] [role="switch"]')!;
+  expect([...box.parentElement!.classList]).toEqual(expect.arrayContaining(["self-start", "h-10"]));
+});
+
+it("gives a list to choose from the width of its choice, and its explanation the rest of the row", async () => {
+  for (const [section, setting] of [["general", "arrange-layout"], ["agents", "default-agent"]] as const) {
+    const trigger = (await show(section)).querySelector<HTMLElement>(`[data-setting="${setting}"] [role="combobox"]`)!;
+    expect([...trigger.classList], setting).toEqual(expect.arrayContaining(["w-auto", "min-w-32", "max-w-56"]));
+  }
+});
+
+it("writes T3 Code's steps at the card's size, and opens the licences with the app's own chevron", async () => {
+  const content = await show("general");
+  expect(content.querySelector("[data-home-connect] ol")!.className).toContain("text-(length:--text-ui)");
+  expect(content.querySelector("[data-licences] summary svg")).not.toBeNull();
+  expect(content.querySelector("[data-licences] summary")!.classList.contains("list-none")).toBe(true);
+});
+
 describe("Themes", () => {
   it("offers the two palettes as one choice, the current one marked, and the background under either", async () => {
     for (const choice of ["calm", "expressive"] as const) {
@@ -124,6 +144,12 @@ describe("Themes", () => {
     }
     expect((await show("general")).querySelector("[data-palette-choice]")).toBeNull();
     themeStore.setState({ choice: "expressive" });
+  });
+
+  it("marks a swatch the keyboard is on apart from the chosen one's ring", async () => {
+    const swatch = (await show("themes")).querySelector<HTMLElement>('[data-setting="text-app"] [role="radio"][aria-checked="true"]')!;
+    expect(swatch.className).toContain("focus-visible:outline-offset-[5px]");
+    expect(swatch.className).toContain("focus-visible:outline-solid");
   });
 
   describe("Text", () => {
@@ -244,7 +270,7 @@ describe("Themes", () => {
     groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS, imageUrl: null });
     let content = await show("themes");
     const slider = (setting: string) => content.querySelector<HTMLElement>(`[data-setting="${setting}"] [role="slider"]`);
-    const groups = () => [...content.querySelectorAll("[data-settings-group] > h4")].map((heading) => heading.textContent);
+    const groups = () => [...content.querySelectorAll("[data-settings-group] h4")].map((heading) => heading.textContent);
     expect(groups()).toEqual(expect.arrayContaining(["Background", "Glass"]));
     // The defaults: 20 px of frost, 60 % of tint, a terminal at 85 %.
     expect(slider("glass-frost")?.getAttribute("aria-valuetext")).toBe("20 px");
@@ -327,7 +353,7 @@ describe("Agents", () => {
 
   it("turns the model router off from its row, saved", async () => {
     const content = await show("agents");
-    const box = content.querySelector<HTMLElement>('[data-setting="model-router"] [role="checkbox"]')!;
+    const box = content.querySelector<HTMLElement>('[data-setting="model-router"] [role="switch"]')!;
     expect(box.getAttribute("aria-checked")).toBe("true");
     await act(async () => box.click());
     expect(modelRouterStore.getState().on).toBe(false);
@@ -392,7 +418,7 @@ describe("Agents", () => {
     const content = await show("agents");
     const row = () => content.querySelector<HTMLElement>('[data-setting="low-priority"]')!;
     expect(row().textContent).toContain(messages(settingsMessages).hints.lowPriority);
-    await act(async () => row().querySelector<HTMLElement>('[role="checkbox"]')!.click());
+    await act(async () => row().querySelector<HTMLElement>('[role="switch"]')!.click());
     expect(subagentSettingsStore.getState().lowPriority).toBe(false);
     expect(saved).toContainEqual({ key: "agents.lowPriority", value: false });
     await act(async () => subagentSettingsStore.setState({ lowPriorityLive: false }));
@@ -432,7 +458,7 @@ describe("Models by level, inline under the model router", () => {
     expect(document.querySelector("[data-model-levels] input")).toBeNull();
     expect(note()).toBe("A level may open another agent; the defaults are Haiku, Sonnet, Opus, Fable");
     await pickCli("codex");
-    expect(note()).toBe("A level may open another agent; its own default leaves it to the CLI");
+    expect(note()).toBe("The model used at each level. A level can also use another agent");
     expect(field("faible").value).toBe("");
     expect(field("faible").placeholder).toBe("Its own");
     expect(field("faible").getAttribute("aria-label")).toBe("Codex model for the low level");

@@ -4,8 +4,8 @@ import { defineMessages } from "@/i18n";
 export const appMessages = defineMessages(
   {
     loading: "Loading…",
-    hooksDown: "Agent states are approximate",
-    hooksDownWhy: "The local server is unavailable",
+    hooksDown: "dummyPlane cannot see what agents are doing",
+    hooksDownWhy: "Working, Waiting and Ready may be wrong. Restart dummyPlane",
     /** Claude's settings turn every hook off, which dummyPlane's agents do not follow (`@/agents/hooksNotice`). */
     hooksOn: "Hooks are on in dummyPlane's agents",
     hooksOnInChats: "Hooks are on in dummyPlane's chats",

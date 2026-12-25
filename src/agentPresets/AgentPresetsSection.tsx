@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { useStore } from "zustand";
 import { FolderOpen, LayoutTemplate, Plus, SlidersHorizontal } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
@@ -11,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { modelLabel } from "@/mission/router";
-import { EmptyPane, LIST_GROUP_LABEL } from "@/settings/parts";
+import { DETAIL, DETAIL_PAGE, EmptyPane, LIST_GROUP_LABEL, LIST_PAGE, PAGE_EDGE, SectionActions, SIDE_LIST, SIDE_ROWS } from "@/settings/parts";
 import { closeSettings } from "@/settings/settingsStore";
 import { useProjects } from "@/store/projects";
 import { useActiveFolder } from "@/store/workspaceFolder";
@@ -143,10 +144,15 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
   const [focusId, setFocusId] = useState<string | null>(null);
   const adding = useRef(false);
   const closeDialog = () => setDialog((d) => ({ ...d, open: false }));
+  // The first preset is the list's own choice as soon as the store holds it: its editor waits until it is known as new,
+  // or it would open without the keyboard in its name.
+  const [makingFirst, setMakingFirst] = useState(false);
   const createBlank = async () => {
     adding.current = true;
     closeDialog();
+    setMakingFirst(presets.length === 0);
     const made = await createBlankPreset(projectId);
+    setMakingFirst(false);
     if (!made) {
       adding.current = false;
       return;
@@ -181,13 +187,20 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
     const list = agentPresetsStore.getState().list(projectId);
     const at = list.findIndex((p) => p.id === of.id);
     const next = list[at + 1] ?? list[at - 1];
-    await presetsChange(() => agentPresetsStore.getState().delete(projectId, of.id));
+    const was = { isDefault: marked, isSubagentDefault: of.id === subagentDefaultId };
+    const gone = await presetsChange(() => agentPresetsStore.getState().delete(projectId, of.id).then(() => true));
     setChosen(next ? { kind: "preset", id: next.id } : null);
+    if (!gone) return;
+    const undo = async () => {
+      const back = await presetsChange(() => agentPresetsStore.getState().restore(projectId, of, at, was).then(() => true));
+      if (back) setChosen({ kind: "preset", id: of.id });
+    };
+    toast.success(t.deleted(of.name), { action: { label: t.undo, onClick: () => void undo() } });
   };
 
   if (status === "error") {
     return (
-      <div className="p-4">
+      <div className={PAGE_EDGE}>
         <InlineProblem place="pane" title={t.readFailed} next={t.readNext} action={{ label: t.retry, onClick: () => setAttempt((n) => n + 1) }} />
       </div>
     );
@@ -196,6 +209,8 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
 
   const newDialog = (
     <NewPresetDialog
+      // Kept as one dialog when the page goes from empty to its list, with the first preset.
+      key="new-preset"
       open={dialog.open}
       initial={dialog.initial}
       templates={templates}
@@ -250,17 +265,16 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
   return (
     <>
       {/* The repo's two defaults, said in plain words, over the list and the page: set here and nowhere else. */}
-      <DefaultPresetPickers inline projectId={projectId} className="shrink-0 border-b border-dp-line px-6 py-2" selectClassName="w-44" />
-      {/* A size container: the list gives way on a narrow section (a 960 px window), so the page keeps its room beside it. */}
-      <div className="@container flex min-h-0 flex-1">
-        <div className="flex w-56 shrink-0 flex-col border-r border-dp-line @3xl:w-72">
-          <div className="flex shrink-0 flex-col items-stretch p-2">
-            <Button type="button" variant="outline" size="sm" data-new-preset onClick={() => setDialog({ open: true, initial: BLANK })} className="justify-start">
-              <Plus data-icon="inline-start" />
-              {t.newPresetOpen}
-            </Button>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <DefaultPresetPickers inline projectId={projectId} className={cn("shrink-0 pb-4", PAGE_EDGE)} selectClassName="w-44" />
+      <SectionActions>
+        <Button type="button" variant="outline" size="sm" data-new-preset onClick={() => setDialog({ open: true, initial: BLANK })}>
+          <Plus data-icon="inline-start" />
+          {t.newPresetOpen}
+        </Button>
+      </SectionActions>
+      <div className={LIST_PAGE}>
+        <div className={SIDE_LIST}>
+          <div className={SIDE_ROWS}>
             {proposals.length > 0 && (
               <section aria-label={t.listGroups.proposals}>
                 <p className={LIST_GROUP_LABEL}>{t.listGroups.proposals}</p>
@@ -296,7 +310,7 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
             ))}
           </div>
         </div>
-        {preset ? (
+        {preset && !makingFirst ? (
           <PresetEditor
             key={preset.id}
             projectId={projectId}
@@ -313,8 +327,8 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
             onDelete={() => void remove(preset)}
           />
         ) : proposal ? (
-          <div data-proposal-pane className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-            <div className="max-w-3xl">
+          <div data-proposal-pane className={DETAIL}>
+            <div className={DETAIL_PAGE}>
               <ProposalCard key={proposal.id} proposal={proposal} focus={proposal.id === proposalFocus} onFocused={() => setProposalFocus(null)} />
             </div>
           </div>

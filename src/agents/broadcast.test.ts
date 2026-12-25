@@ -6,7 +6,10 @@ import { clearWirePulses, wireActivityStore } from "@/canvas/wireActivity";
 import type { Activity } from "@/ipc/activity";
 import type { AgentId } from "@/ipc/pty";
 import { beginBoot, endBoot } from "@/nodes/terminal/boot";
-import { sendChatLine } from "@/engine/chatSession";
+import { resumeQueue } from "@/engine/chatCommands";
+import { sendChatLine, stopChat } from "@/engine/chatSession";
+import { chatOf, chatStore } from "@/engine/chatStore";
+import { withSendFailed, withSent, withStopAsked, withStopFailed } from "@/engine/reducer";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
@@ -14,6 +17,7 @@ import {
   canPause,
   canResume,
   pauseAgents,
+  pauseAll,
   pausableAmong,
   pausedStore,
   pausedText,
@@ -30,7 +34,8 @@ import {
   waitingText,
 } from "./broadcast";
 
-vi.mock("@/engine/chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatSession")>()), sendChatLine: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/engine/chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatSession")>()), sendChatLine: vi.fn(() => Promise.resolve()), stopChat: vi.fn() }));
+vi.mock("@/engine/chatCommands", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatCommands")>()), resumeQueue: vi.fn(() => Promise.resolve(true)) }));
 
 let calls: { cmd: string; nodeId: string; text?: string; images?: string[] }[];
 let dead: Set<string>;
@@ -337,33 +342,101 @@ describe("a chat run by the engine", () => {
     vi.mocked(sendChatLine).mockResolvedValue(undefined);
   });
 
-  it("is never paused or resumed: it has no PTY to interrupt or type continue into", () => {
-    expect(canPause({ agent: "claude", running: true, activity: "working", chat: true })).toBe(false);
-    expect(canResume({ agent: "claude", running: true, activity: "idle", chat: true })).toBe(false);
-    expect(canResume({ agent: "claude", running: true, activity: undefined, chat: true })).toBe(false);
-    // The same facts of a terminal agent, for contrast.
-    expect(canPause({ agent: "claude", running: true, activity: "working", chat: false })).toBe(true);
-    expect(canResume({ agent: "claude", running: true, activity: "idle", chat: false })).toBe(true);
+  /** A chat at work: its run under way, as the engine's stream would have it. */
+  async function working(id: string) {
+    await chat(id, "running", "working");
+    chatStore.getState().update(id, (state) => ({ ...state, runs: { [`run-${id}`]: { id: `run-${id}`, ordinal: 1, status: "running", begun: true } } }) as typeof state);
+  }
+  /** The engine settles the run: the chat rests. */
+  const rests = (id: string) => agentActivityStore.getState().apply({ nodeId: id, activity: "idle", since: 1 });
+
+  beforeEach(() => {
+    pausedStore.setState({ pausedAt: {} });
+    vi.mocked(resumeQueue).mockClear();
+    vi.mocked(stopChat).mockReset();
+    vi.mocked(stopChat).mockImplementation(async (id) => chatStore.getState().update(id, (state) => withStopAsked(state, `run-${id}`)));
   });
 
-  it("leaves it alone when its group is paused or resumed", async () => {
-    await chat("jarvis", "running", "working");
-    await chat("friday", "running", "idle");
-    await agent("ironman2", "claude", "running", "working");
-    expect(pausableAmong(["jarvis", "friday", "ironman2"])).toEqual(["ironman2"]);
-    expect(await pauseAgents(["jarvis", "friday", "ironman2"], 1000)).toBe(1);
-    expect(calls).toEqual([{ cmd: "pty_interrupt", nodeId: "ironman2", text: undefined }]);
-    expect(pausedStore.getState().pausedAt.jarvis).toBeUndefined();
+  it("pauses while at work, and is resumed only when dummyPlane paused it", () => {
+    expect(canPause({ agent: "claude", running: true, activity: "working", chat: true })).toBe(true);
+    // Stopped by hand, or at rest of itself: it stays so.
+    expect(canResume({ agent: "claude", running: true, activity: "idle", chat: true })).toBe(false);
+    expect(canResume({ agent: "claude", running: true, activity: "idle", chat: true, paused: true })).toBe(true);
+    expect(canPause({ agent: "claude", running: true, activity: "waiting", chat: true })).toBe(false);
+  });
 
-    calls = [];
-    pausedStore.getState().mark(["friday"], 1000);
-    expect(resumableAmong(["friday"], 2000)).toEqual([]);
-    expect(await resumeAgents(["friday"], 2000)).toBe(0);
-    expect(await resumeAgent("friday")).toBe(false);
-    expect(calls).toEqual([]);
+  it("has its run stopped, once, and only the ones at work: a question stays, a chat at rest too", async () => {
+    await working("jarvis");
+    await chat("friday", "running", "idle");
+    await chat("karen", "running", "waiting");
+    await agent("ironman2", "claude", "running", "working");
+    const all = ["jarvis", "friday", "karen", "ironman2"];
+    expect(pausableAmong(all)).toEqual(["jarvis", "ironman2"]);
+    expect(await pauseAgents(all, 1000)).toBe(2);
+    expect(stopChat).toHaveBeenCalledExactlyOnceWith("jarvis");
+    expect(calls).toEqual([{ cmd: "pty_interrupt", nodeId: "ironman2", text: undefined }]);
+    expect(Object.keys(pausedStore.getState().pausedAt).sort()).toEqual(["ironman2", "jarvis"]);
+  });
+
+  it("stops the one agent named, no other (the Fleet's interrupt)", async () => {
+    await working("edith");
+    await working("veronica");
+    expect(await pauseAgents(["edith"], 1000)).toBe(1);
+    expect(stopChat).toHaveBeenCalledExactlyOnceWith("edith");
+    expect(chatOf("veronica").stopping).toEqual([]);
+  });
+
+  it("gets continue and its held queue goes on, once, and only where Pause stopped it", async () => {
+    await working("jocasta");
+    await chat("homer", "running", "idle");
+    await pauseAgents(["jocasta", "homer"], 1000);
+    rests("jocasta");
+    expect(resumableAmong(["jocasta", "homer"], 2000)).toEqual(["jocasta"]);
+    const both = await Promise.all([resumeAgents(["jocasta", "homer"], 2000), resumeAgents(["jocasta", "homer"], 2000)]);
+    expect(both).toEqual([1, 0]);
+    expect(sendChatLine).toHaveBeenCalledExactlyOnceWith("jocasta", "continue");
+    expect(resumeQueue).toHaveBeenCalledExactlyOnceWith("jocasta");
+    expect(await resumeAgent("homer")).toBe(false);
+  });
+
+  it("is not resumed while its card's Continue is on its way, and is again if that did not arrive", async () => {
+    await working("okoye");
+    await pauseAgents(["okoye"], 1000);
+    rests("okoye");
+    chatStore.getState().update("okoye", (state) => withSent(state, "m1", "Continue what you were doing"));
+    expect(resumableAmong(["okoye"], 2000)).toEqual([]);
+    expect(await resumeAgents(["okoye"], 2000)).toBe(0);
+    expect(await resumeAgent("okoye")).toBe(false);
     expect(sendChatLine).not.toHaveBeenCalled();
-    // Nothing resumed it: its mark stays.
-    expect(pausedStore.getState().pausedAt.friday).toBe(1000);
+    chatStore.getState().update("okoye", (state) => withSendFailed(state, "m1"));
+    expect(await resumeAgents(["okoye"], 2000)).toBe(1);
+    expect(sendChatLine).toHaveBeenCalledExactlyOnceWith("okoye", "continue");
+  });
+
+  it("keeps its mark when its continue did not reach the engine", async () => {
+    await working("ultron");
+    await pauseAgents(["ultron"], 1000);
+    rests("ultron");
+    vi.mocked(sendChatLine).mockRejectedValueOnce(new Error("not sent"));
+    expect(await resumeAgents(["ultron"], 2000)).toBe(0);
+    expect(resumeQueue).not.toHaveBeenCalled();
+    expect(pausedStore.getState().pausedAt.ultron).toBe(1000);
+  });
+
+  it("is not counted when it could not be stopped, and Pause all says who", async () => {
+    const success = vi.spyOn(toast, "success");
+    const warning = vi.spyOn(toast, "warning");
+    await working("mantis");
+    await working("drax");
+    vi.mocked(stopChat).mockImplementation(async (id) =>
+      chatStore.getState().update(id, (state) => (id === "drax" ? withStopFailed(withStopAsked(state, `run-${id}`), `run-${id}`) : withStopAsked(state, `run-${id}`))),
+    );
+    await pauseAll(["mantis", "drax"]);
+    expect(success).toHaveBeenCalledExactlyOnceWith(pausedText(1));
+    expect(warning).toHaveBeenCalledExactlyOnceWith("1 agent could not be paused", { description: "Drax: still working, stop it from its card" });
+    expect(pausedStore.getState().pausedAt.drax).toBeUndefined();
+    success.mockRestore();
+    warning.mockRestore();
   });
 
   it("gets the text as a message through the engine, never typed into a PTY", async () => {

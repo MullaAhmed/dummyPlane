@@ -94,6 +94,12 @@ describe("the floating page, with no project open", () => {
       expect(page()!.querySelector("h3")?.textContent).toBe("General");
     });
 
+    it("gives Tab one stop in the list, on the chosen row, and none on the list itself", async () => {
+      await act(async () => openSettings("themes"));
+      expect(document.querySelector<HTMLElement>('[data-settings-page] [role="tablist"]')!.tabIndex).toBe(-1);
+      expect(rows().filter((row) => row.tabIndex === 0)).toEqual([chosen()]);
+    });
+
     it("opens on the section asked for, a full one laid out by itself", async () => {
       await act(async () => openSettings("agent-presets"));
       await vi.waitFor(() => expect(document.querySelector("[data-agent-presets]")).not.toBeNull());

@@ -35,11 +35,12 @@ export default function MemoryWorkspace({ projectId }: { projectId: string }) {
   return (
     // Under the bars, left of the activity rail, or of an occupied lane where it fits (shell/layout.ts).
     <div data-memory aria-label={t.title} className="absolute inset-0 flex pb-3 pl-3 text-dp-text" style={{ paddingTop: LANE_TOP, paddingRight: place.right }}>
-      <section className="dp-glass-strong @container flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+      <section className="dp-glass-strong dp-page @container flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         {view !== null && (
           <PanelTabs value={view} onValueChange={(next) => showMemoryView(next as MemoryView)} className="min-h-0 flex-1">
             <header className="flex h-10 shrink-0 items-end gap-5 border-b border-dp-line px-3">
-              <span className="flex h-10 shrink-0 items-center gap-2">
+              {/* As tall as the views and at the bar's foot with them: one line of words. */}
+              <span className="flex h-8 shrink-0 items-center gap-2">
                 <BookOpen aria-hidden className="size-4 shrink-0 text-dp-text-2" />
                 {/* The workspace's tab already says it: where the views need the room, only a screen reader hears it. */}
                 <h2 className="text-sm font-medium @max-2xl:sr-only">{t.title}</h2>
