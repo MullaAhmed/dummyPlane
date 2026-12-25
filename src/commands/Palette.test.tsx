@@ -71,6 +71,13 @@ describe("the palette", () => {
     expect(document.body.textContent).toContain("↑↓ navigate · Enter open · Esc close");
   });
 
+  it("draws no ring round its field, which has the keyboard for as long as it is open", async () => {
+    await act(async () => openPalette("goTo", home));
+    expect(document.activeElement).toBe(input());
+    expect(input().className).not.toMatch(/ring-/);
+    expect(input().className).toContain("border-b");
+  });
+
   it("chooses the first line again after each keystroke, and Entrée closes before going there", async () => {
     await act(async () => openPalette("goTo", home));
     await act(async () => setPaletteQuery("mk"));
