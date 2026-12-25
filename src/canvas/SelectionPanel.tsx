@@ -165,8 +165,9 @@ function useEscapeFolds(nodeId: string | null, panelRef: RefObject<HTMLDivElemen
       foldEditPanel();
       editButtonOf(nodeId)?.focus({ preventScroll: true });
     };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    // Heard on the way down: inside the canvas, a press on the way up stops before the document.
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [nodeId, panelRef]);
 }
 
