@@ -34,6 +34,7 @@ import { uiStore } from "@/store/ui";
 import { setActiveTerminal } from "./activeTerminal";
 import { createActivationTracker } from "./activation";
 import { currentWorkArea } from "@/shell/lane";
+import { skipCanvasStop } from "./tabStops";
 import { canvasStore, EMPTY_VIEW, fullSizeView, useCanvas, viewFrom } from "./canvasStore";
 import { installCtrlSelect } from "./ctrlSelect";
 import { installDoubleClickSelect } from "./doubleClickSelect";
@@ -156,6 +157,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
   useEffect(() => (api ? installCtrlSelect() : undefined), [api]);
   // While it moves, the glass lays no blur (canvasMoving.ts, index.css).
   useEffect(() => watchCanvasMoving(), []);
+  useEffect(() => (api ? skipCanvasStop() : undefined), [api]);
   // A click or a double-click on a terminal or the Fleet selects it, whatever tool is active (a drag still draws or pans).
   useEffect(() => (api ? installDoubleClickSelect() : undefined), [api]);
   // A press on a control of a node that is not the active one activates it and stays the control's.
