@@ -54,6 +54,13 @@ it("shows no badge on the row of a sub-agent that does the work, nor of a missio
   await mission.unmount();
 });
 
+it("goes quietly when its agent leaves the stores before the list does", async () => {
+  const view = await row(robin);
+  await act(async () => nodesStore.setState({ nodes: {} }));
+  expect(view.host.textContent).toBe("");
+  await view.unmount();
+});
+
 it("names the CLI after the agent only where a group mixes CLIs, and always in its hint", async () => {
   await nodesStore.getState().create("robin", { workspaceId: "w1", kind: "terminal", payload: robin });
   const host = document.createElement("div");
