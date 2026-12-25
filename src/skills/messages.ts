@@ -14,9 +14,14 @@ export const skillsMessages = defineMessages({
   },
   /** Who gets a skill of each folder, under its name in the detail. */
   reach: {
-    dummyplane: "Agents without a preset get it; a preset must tick it",
+    dummyplane: "Agents get it, unless they start from a preset that does not list it",
     other: "The agent CLIs that read this folder find it on their own",
   },
+  /** In place of the line above, of a skill the user has not approved. */
+  waiting: "Waiting for your approval. Agents start without it",
+  /** The same, of one that cannot be checked, so cannot be approved as it is. */
+  heldBack: "Agents start without it. The Library says why",
+  openLibrary: "Open the Library",
   noProjectTitle: "No project open",
   noProject: "Skills belong to a repo: open one to see its skills",
   toProjects: "Go to projects",

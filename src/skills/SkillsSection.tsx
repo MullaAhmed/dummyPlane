@@ -20,7 +20,7 @@ import { toastError } from "@/lib/errorToast";
 import { cn } from "@/lib/utils";
 import { NoteReader } from "@/notes/NoteReader";
 import { EmptyPane, LIST_GROUP_LABEL, ListRow, SETTING_HINT, SIDE_LIST } from "@/settings/parts";
-import { closeSettings } from "@/settings/settingsStore";
+import { closeSettings, openSettings } from "@/settings/settingsStore";
 import { useUserActs } from "@/settings/userActs";
 import { useProjects } from "@/store/projects";
 import { deleteProjectSkill, readProjectSkill } from "./ipc";
@@ -38,6 +38,7 @@ import {
   type SkillSource,
 } from "./types";
 import { dropUnsavedSkill, keepUnsavedSkill, unsavedSkill, type SkillEditing } from "./unsavedSkill";
+import { useSkillWaitsReader, waitOf, type SkillWait } from "./waiting";
 
 /*
  * Settings › Skills (docs/design/skills.md): the repo's skills, grouped by the folder they live in, dummyPlane's own
@@ -122,6 +123,21 @@ function ProjectSkills({ projectId }: { projectId: string }) {
   }, [intent, projectId, leave]);
 
   const list = entry?.list;
+  // Read when the page opens and with each new list (a save, a copy); an approval is given on another section, so coming
+  // back reads it again. Undefined while it is read; empty when it cannot be, or with no reader: nothing is said then.
+  const readWaits = useSkillWaitsReader();
+  const [waits, setWaits] = useState<SkillWait[] | undefined>(readWaits ? undefined : []);
+  useEffect(() => {
+    if (!readWaits) return;
+    let live = true;
+    readWaits(projectId).then(
+      (read) => live && setWaits(read),
+      () => live && setWaits([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [readWaits, projectId, list]);
   const skills = list?.skills ?? [];
   const firstRead = !list && entry?.status !== "error";
 
@@ -199,6 +215,7 @@ function ProjectSkills({ projectId }: { projectId: string }) {
             projectId={projectId}
             source={shown.source}
             name={shown.name}
+            wait={waits && (waitOf(waits, shown.source, shown.name) ?? null)}
             onEdit={(skill) => setPane({ kind: "edit", skill })}
             onGone={() => setPane(null)}
           />
@@ -257,7 +274,22 @@ function Head({ title, folder, children }: { title: string; folder?: string; chi
   );
 }
 
-function SkillDetail({ projectId, source, name, onEdit, onGone }: { projectId: string; source: SkillSource; name: string; onEdit: (skill: OpenedSkill) => void; onGone: () => void }) {
+function SkillDetail({
+  projectId,
+  source,
+  name,
+  wait,
+  onEdit,
+  onGone,
+}: {
+  projectId: string;
+  source: SkillSource;
+  name: string;
+  /** Why agents start without it; null: nothing says so. Undefined while that is read. */
+  wait: SkillWait | null | undefined;
+  onEdit: (skill: OpenedSkill) => void;
+  onGone: () => void;
+}) {
   const t = useMessages(skillsMessages);
   const load = useSkills((s) => s.load);
   const [read, setRead] = useState<{ state: "loading" } | { state: "ready"; skill: OpenedSkill } | { state: "error"; error: unknown }>({ state: "loading" });
@@ -347,7 +379,15 @@ function SkillDetail({ projectId, source, name, onEdit, onGone }: { projectId: s
       ) : (
         <div className={PAGE}>
           <div className="flex max-w-2xl flex-col gap-6">
-            <p className={SETTING_HINT}>{own ? t.reach.dummyplane : t.reach.other}</p>
+            {wait === null && <p className={SETTING_HINT}>{own ? t.reach.dummyplane : t.reach.other}</p>}
+            {wait && (
+              <div data-skill-waits className="flex flex-wrap items-center gap-2">
+                <p className="text-(length:--text-ui) leading-5 text-dp-text">{wait.held ? t.heldBack : t.waiting}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => void openSettings("library")}>
+                  {t.openLibrary}
+                </Button>
+              </div>
+            )}
             <Part label={t.whenToUse}>
               <p className="text-(length:--text-ui) leading-5 text-pretty text-dp-text">{read.skill.description || t.noDescription}</p>
             </Part>

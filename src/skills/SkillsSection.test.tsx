@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { answerConfirm } from "@/components/confirm";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { openSettings } from "@/settings/settingsStore";
 import { UserActs } from "@/settings/userActs";
 import { projectsStore } from "@/store/projects";
 import SkillsSection from "./SkillsSection";
@@ -12,6 +13,7 @@ import { showNewSkill, skillsIntentStore } from "./skillsIntentStore";
 import { useSkills } from "./skillsStore";
 import type { OpenedSkill, ProjectSkill, SkillList } from "./types";
 import { dropUnsavedSkill } from "./unsavedSkill";
+import { SkillWaits } from "./waiting";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/settings/settingsStore", () => ({ openSettings: vi.fn(async () => {}), closeSettings: vi.fn() }));
@@ -270,6 +272,37 @@ describe("Settings › Skills", () => {
     await act(async () => answerConfirm(true));
     await settle();
     expect($("[data-skill-editor]")).toBeNull();
+  });
+
+  it("says a skill waits for approval, only when that is known, and leads to the Library", async () => {
+    listed = { skills: [skill("deploy", "dummyplane"), skill("review", "claude")], skipped: 0 };
+    const reader = vi.fn(async () => [{ path: ".dummyplane/skills/deploy", held: false }]);
+    const withReader = async (read: typeof reader) => {
+      await act(async () => root.unmount());
+      root = createRoot(host);
+      await act(async () =>
+        root.render(
+          <SkillWaits value={read}>
+            <SkillsSection />
+          </SkillWaits>,
+        ),
+      );
+      await settle();
+      await settle();
+    };
+    await withReader(reader);
+    expect(document.body.textContent).toContain("Waiting for your approval. Agents start without it");
+    expect(document.body.textContent).not.toContain("Agents get it");
+    await click(button("Open the Library"));
+    expect(openSettings).toHaveBeenCalledWith("library");
+    // Another folder's skill of the same state says what it did before.
+    await click($('[data-skill-row="claude/review"]'));
+    await settle();
+    expect($("[data-skill-waits]")).toBeNull();
+    // It could not be read: nothing is said of waiting.
+    await withReader(vi.fn(async () => Promise.reject(new Error("no"))));
+    expect($("[data-skill-waits]")).toBeNull();
+    expect(document.body.textContent).toContain("Agents get it");
   });
 
   describe("a skill left unsaved", () => {
