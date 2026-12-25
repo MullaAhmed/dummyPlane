@@ -46,7 +46,7 @@ describe("what is missing", () => {
         { kind: "mcpServer", name: "unknown", here: null },
       ],
     });
-    expect(missingLines(item)).toEqual(["The skill lint is not in this project", "The server docs needs a value for TOKEN", "The plugin absent is not on this PC"]);
+    expect(missingLines(item)).toEqual(["The skill lint is not in this project", "The MCP server docs needs a value for TOKEN", "The plugin absent is not on this PC"]);
     expect(missingLines(libraryItem("plugin", "p"))).toEqual(["Not installed on this PC"]);
     expect(missingLines(libraryItem("plugin", "p", { installed: "1.0.0" }))).toEqual([]);
   });

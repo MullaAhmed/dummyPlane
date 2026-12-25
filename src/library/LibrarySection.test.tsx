@@ -223,7 +223,7 @@ it("says of a preset what is missing, what each PC needs with a shape and a word
   await press('[data-library-row="shared:preset:short"]');
   const page = one("[data-library-item]")!;
   expect(page.textContent).toContain("Add it to yours, and agents can start from it");
-  expect(page.querySelector('[data-said="missing"]')!.textContent).toContain("The server docs needs a value for TOKEN");
+  expect(page.querySelector('[data-said="missing"]')!.textContent).toContain("The MCP server docs needs a value for TOKEN");
   expect(page.querySelector('[data-said="missing"]')!.textContent).toContain("The skill review is not on this PC");
   expect(all("[data-need]").map((row) => [row.dataset.need, row.querySelector("svg") !== null, row.lastElementChild!.textContent])).toEqual([
     ["missing", true, "Not on this PC"],
@@ -269,10 +269,10 @@ it("takes one out after a question that names its file, and says when it changed
   expect(commands("library_unshare")).toHaveLength(0);
   removed = false;
   await press("[data-take-out]");
-  await act(async () => button("Take out").click());
+  await act(async () => one<HTMLButtonElement>("[role=alertdialog] button:last-of-type, [role=dialog] button:last-of-type")!.click());
   await tick();
   expect(commands("library_unshare")).toEqual([{ projectId: "p1", kind: "preset", key: "short", expected: "d".repeat(64) }]);
-  expect(errorToasts(vi.mocked(toast.error)).map((shown) => shown.title)).toEqual(["Not taken out: this item changed in the project's files. Look at it again first."]);
+  expect(errorToasts(vi.mocked(toast.error)).map((shown) => shown.title)).toEqual(["Still shared: this item changed in the project's files. Look at it again first."]);
 });
 
 it("shares one of yours after showing what would be written", async () => {

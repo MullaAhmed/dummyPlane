@@ -295,7 +295,7 @@ function Launch(props: Parameters<typeof PresetEditor>[0]) {
           </Field>
         )}
         {presetTakes(agent, "permission") && (
-          <Field label={g.permission} hint={preset.permission ? permissionHelpFor(sel, agent)[preset.permission] : undefined}>
+          <Field label={g.permission} hint={preset.permission ? [permissionHelpFor(sel, agent)[preset.permission], ...(preset.permission === "work" ? [g.permissionChat] : [])].join(". ") : undefined}>
             {({ id, describedBy }) => (
               <Choice
                 id={id}

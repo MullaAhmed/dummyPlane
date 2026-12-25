@@ -46,7 +46,7 @@ export const CommandMissing: Story = {
 /** A new server's form. */
 export const AddForm: Story = {
   play: async ({ canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Add a server" }));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Add an MCP server" }));
   },
 };
 
@@ -54,7 +54,7 @@ export const AddForm: Story = {
 export const Refused: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Add a server" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Add an MCP server" }));
     await userEvent.type(await canvas.findByRole("textbox", { name: "Name" }), "dummyplane");
     await userEvent.type(canvas.getByRole("textbox", { name: "Command" }), "npx{Enter}");
   },

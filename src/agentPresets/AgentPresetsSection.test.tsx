@@ -1100,7 +1100,7 @@ describe("the kit", () => {
       missingAnswer = [{ kind: "mcpServer", name: "proj", reason: "notApproved" }];
       await show();
       await vi.waitFor(() => expect(missingRows("mcp")).toEqual(["proj"]));
-      expect(kit("mcp")!.querySelector('[data-preset-missing-item="proj"]')!.textContent).toContain("A project server you haven't approved: approve it in Claude to let it run");
+      expect(kit("mcp")!.querySelector('[data-preset-missing-item="proj"]')!.textContent).toContain("A project MCP server you haven't approved: approve it in Claude to let it run");
       expect(chips("mcp")).toEqual([]);
     });
 
@@ -1365,13 +1365,13 @@ describe("the kit", () => {
   });
 
   describe("the MCP servers' block holds the servers the preset carries", () => {
-    it("is one quiet line with Add a server when it carries none", async () => {
+    it("is one quiet line with Add an MCP server when it carries none", async () => {
       seed([preset("p", "Alpha")]);
       await show();
       const carried = kit("mcp")!.querySelector<HTMLElement>("[data-carried-servers]")!;
       expect(carried.textContent).toContain("Its own MCP servers");
       expect(carried.textContent).toContain("Started for this preset alone; nothing is installed on this PC");
-      expect([...carried.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["Add a server"]);
+      expect([...carried.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["Add an MCP server"]);
       expect(carried.querySelector("ul")).toBeNull();
       expect(host.querySelectorAll("[data-carried-servers]")).toHaveLength(1);
     });
@@ -1386,10 +1386,10 @@ describe("the kit", () => {
       expect(kit("mcp")!.textContent).toContain("None: only dummyPlane's own tools");
     });
 
-    it("opens a form on Add a server, and saves what is filled in as a server the preset carries", async () => {
+    it("opens a form on Add an MCP server, and saves what is filled in as a server the preset carries", async () => {
       seed([preset("p", "Alpha")]);
       await show();
-      await press([...kit("mcp")!.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Add a server")!);
+      await press([...kit("mcp")!.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Add an MCP server")!);
       const form = host.querySelector<HTMLFormElement>("[data-server-form]")!;
       const [name, command, args] = form.querySelectorAll("input");
       await fill(name, "playwright");
@@ -1409,7 +1409,7 @@ describe("the kit", () => {
       expect(server.textContent).toContain("playwright");
       expect(server.textContent).toContain("npx a b");
       expect(kit("mcp")!.querySelector("[data-kit-count]")?.textContent).toBe("2");
-      expect(kit("mcp")!.querySelector("[data-carried-servers] button")!.textContent).toContain("Add a server");
+      expect(kit("mcp")!.querySelector("[data-carried-servers] button")!.textContent).toContain("Add an MCP server");
       expect(server.querySelector('button[aria-label="Edit playwright"]')).not.toBeNull();
     });
 
@@ -1428,11 +1428,11 @@ describe("the kit", () => {
     it("says a refusal under its form and keeps the form open", async () => {
       seed([preset("p", "Alpha")]);
       await show();
-      await press([...kit("mcp")!.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Add a server")!);
+      await press([...kit("mcp")!.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Add an MCP server")!);
       const form = host.querySelector<HTMLFormElement>("[data-server-form]")!;
       await fill(form.querySelectorAll("input")[0], "playwright");
       await press([...form.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")!);
-      await vi.waitFor(() => expect(form.querySelector('[role="alert"]')?.textContent).toBe("A server needs a name and a command"));
+      await vi.waitFor(() => expect(form.querySelector('[role="alert"]')?.textContent).toBe("An MCP server needs a name and a command"));
       expect(host.querySelector("[data-server-form]")).not.toBeNull();
       expect(saved().presets[0].carriedMcpServers).toEqual([]);
     });
@@ -1958,7 +1958,7 @@ describe("the New preset dialog", () => {
       await open([{ id: "plain", description: () => "Nothing set", preset: { name: "Plain" } }]);
       await choose("plain");
       expect(preview().textContent).toContain("Picked for each task");
-      expect(preview().textContent).toContain("No skills, plugins or servers: its instructions do the work");
+      expect(preview().textContent).toContain("No skills, plugins or MCP servers: its instructions do the work");
       expect(preview().textContent).not.toContain("Instructions");
     });
 

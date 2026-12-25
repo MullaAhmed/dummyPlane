@@ -25,7 +25,7 @@ export const libraryMessages = defineMessages({
   held: ({ why, subject }: Held): string => HELD[why](subject),
   /** What an item lacks, one line each. */
   missingItem: (key: string) => `The skill ${key} is not in this project`,
-  missingValue: (server: string, name: string) => `The server ${server} needs a value for ${name}`,
+  missingValue: (server: string, name: string) => `The MCP server ${server} needs a value for ${name}`,
   need: ({ kind, name, here }: Need): string =>
     here === null ? `Needs the ${NEED[kind]} ${name}` : here ? `The ${NEED[kind]} ${name} is on this PC` : `The ${NEED[kind]} ${name} is not on this PC`,
   notInstalled: "Not installed on this PC",
@@ -38,8 +38,8 @@ export const libraryMessages = defineMessages({
   shared: (name: string) => `${name} is shared in this project`,
   /** Sharing over a file that changed since the user saw it. */
   conflict: "This item changed in the project's files. Look at it again before you replace it.",
-  unshare: "Take out of the Library",
-  unshareChanged: "Not taken out: this item changed in the project's files. Look at it again first.",
+  unshare: "Stop sharing",
+  unshareChanged: "Still shared: this item changed in the project's files. Look at it again first.",
   export: "Export…",
   exported: (count: number) => `${plural(count, "item", "items")} exported`,
   exportHint: "One file to send someone, who brings it in with Import",
@@ -97,11 +97,11 @@ export const libraryMessages = defineMessages({
   openPlugins: "Open in Plugins",
 
   /* Taking one out. */
-  takeOutTitle: (name: string) => `Take ${name} out of the Library?`,
+  takeOutTitle: (name: string) => `Stop sharing ${name}?`,
   takeOutHint: (path: string) => `${path} is deleted. Once committed, it is gone for everyone`,
-  takeOut: "Take out",
+  takeOut: "Stop sharing",
   cancel: "Cancel",
-  takeOutFailed: "Could not take it out",
+  takeOutFailed: "Could not stop sharing it",
 
   /* Sharing one of the user's own. */
   shareTitle: (name: string) => `Share ${name}`,

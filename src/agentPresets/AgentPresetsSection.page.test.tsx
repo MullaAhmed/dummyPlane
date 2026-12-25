@@ -256,7 +256,7 @@ describe("the Agent presets section in the Settings page", () => {
     const form = () => document.querySelector<HTMLFormElement>("[data-server-form]");
     try {
       // The servers a preset carries stand in the kit's MCP block: no tab to open first.
-      await act(async () => pageButton("Add a server").click());
+      await act(async () => pageButton("Add an MCP server").click());
       // The form brought itself into view, through the mock (by its attribute: happy-dom hands a form out as a proxy).
       expect(scroll.mock.contexts.map((element) => (element as unknown as Element).matches("[data-server-form]"))).toContain(true);
 

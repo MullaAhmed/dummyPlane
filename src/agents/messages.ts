@@ -412,7 +412,7 @@ export const agentsMessages = defineMessages({
     firstQuestion: {
       trust: (yes?: string, preselected?: string) =>
         yes ? `Asks whether you trust this folder: choose “${yes}”${preselected && preselected !== yes ? ` (“${preselected}” is preselected)` : ""}` : "Asks whether you trust this folder",
-      mcp: "Asks you to approve this project's servers",
+      mcp: "Asks you to approve this project's MCP servers",
       login: "Asks you to sign in",
     },
     resumeAll: {

@@ -665,7 +665,7 @@ describe("with no preset", () => {
     hold([]);
     await show();
     const empty = document.body.querySelector<HTMLElement>("[data-presets-empty]")!;
-    expect(empty.querySelector("p")?.textContent).toBe("Model, skills, plugins, servers and instructions for one kind of agent");
+    expect(empty.querySelector("p")?.textContent).toBe("Model, skills, plugins, MCP servers and instructions for one kind of agent");
     expect(rows()).toEqual([]);
     expect([...empty.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["New preset…", "Edit presets"]);
     expect(empty.querySelector("button[data-new-preset]")).not.toBeNull();

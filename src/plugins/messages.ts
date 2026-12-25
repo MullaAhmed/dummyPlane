@@ -35,7 +35,7 @@ export const pluginsMessages = defineMessages({
   noCliTitle: "No agent with plugins",
   noCli: (clis: string) => `Plugins come with ${clis}: install one to manage its plugins here`,
   emptyTitle: "No plugins yet",
-  empty: "A plugin packs skills, sub-agents, servers and hooks that an agent loads together",
+  empty: "A plugin packs skills, sub-agents, MCP servers and hooks that an agent loads together",
 
   /** What a plugin brings, counted: "12 skills". */
   count: (kind: BringsKind, n: number): string => {

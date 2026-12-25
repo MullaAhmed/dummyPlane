@@ -218,7 +218,7 @@ describe("the Suggestions inbox", () => {
   it("says a preset with no kit has none", async () => {
     seed([{ ...preset, draft: { ...(preset.draft as Extract<Suggestion["draft"], { kind: "preset" }>), skills: [], plugins: [] } }]);
     await mount();
-    expect(card("s-preset").querySelector("[data-draft='preset']")!.textContent).toContain("No skills, plugins or servers");
+    expect(card("s-preset").querySelector("[data-draft='preset']")!.textContent).toContain("No skills, plugins or MCP servers");
   });
 
   it("shows a fleet type's roles, with how many at once, and its phases in order", async () => {

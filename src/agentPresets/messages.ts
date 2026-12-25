@@ -10,7 +10,7 @@ import type { PresetMissingReason } from "./types";
  */
 export const agentPresetsMessages = defineMessages({
   /** One line under the section's name, and the rail pop-up's empty state: what a preset is. */
-  what: "Model, skills, plugins, servers and instructions for one kind of agent",
+  what: "Model, skills, plugins, MCP servers and instructions for one kind of agent",
   noProject: "Open a project to see its agent presets",
   /** With no project open: what is missing, over that line, and the way to the projects. */
   noProjectTitle: "No project open",
@@ -23,7 +23,7 @@ export const agentPresetsMessages = defineMessages({
   /** The way to the templates from a repo with no preset. */
   gallery: { here: "In this project", browse: "Browse templates" },
   /** Under "No presets in this repo yet": what one is. */
-  emptyLine: "A preset sets up one kind of agent in advance: its model, the skills, plugins and servers it loads, and its instructions",
+  emptyLine: "A preset sets up one kind of agent in advance: its model, the skills, plugins and MCP servers it loads, and its instructions",
   /** The empty state's first way: the New preset dialog on its blank preset. */
   emptyBlank: "New blank preset",
   /** The section's and the pop-up's button: it opens the New preset dialog (blank, or a template). */
@@ -51,7 +51,7 @@ export const agentPresetsMessages = defineMessages({
     clearSearch: "Clear the search",
     /** What is chosen, read before it is added: the pane's name to a screen reader. */
     preview: "What it sets up",
-    noKit: "No skills, plugins or servers: its instructions do the work",
+    noKit: "No skills, plugins or MCP servers: its instructions do the work",
   },
   reading: "Reading the presets…",
   readFailed: "Could not read the presets",
@@ -154,6 +154,8 @@ export const agentPresetsMessages = defineMessages({
     ultraOff: "No Ultra here: its own sub-agents are off",
     permission: "Permissions",
     permissionOwn: "The agent's settings",
+    /** Under "Edit and run": a chat has no mode of that name, so it says which it gets (`@/engine/launchChat`). */
+    permissionChat: "A chat started from it runs in Auto",
   },
   /** The editor's last line: what a preset of this CLI cannot hold, folded (the Edit panel's "Not on <CLI>"). */
   notOn: {
@@ -175,15 +177,15 @@ export const agentPresetsMessages = defineMessages({
     blankName: "A preset needs a name",
     nameTaken: (name: string) => `Another preset is already named ${name}`,
     notFound: "This preset was deleted meanwhile",
-    blankServer: "A server needs a name and a command",
+    blankServer: "An MCP server needs a name and a command",
     reservedServerName: (name: string) => `${name} is dummyPlane's own name: pick another`,
-    serverTwice: (name: string) => `This preset already has a server named ${name}`,
+    serverTwice: (name: string) => `This preset already has an MCP server named ${name}`,
     notRead: "The presets could not be read",
   } satisfies Record<PresetErrorCode, string | ((subject: string) => string)>,
   carried: {
     title: "Its own MCP servers",
     hint: "Started for this preset alone; nothing is installed on this PC",
-    add: "Add a server",
+    add: "Add an MCP server",
     edit: (name: string) => `Edit ${name}`,
     remove: (name: string) => `Remove ${name}`,
     name: "Name",
@@ -201,10 +203,10 @@ export const agentPresetsMessages = defineMessages({
     count: (n: number) => `${n} missing`,
     reasons: {
       notInstalled: "Not installed in this folder",
-      notApproved: "A project server you haven't approved: approve it in Claude to let it run",
+      notApproved: "A project MCP server you haven't approved: approve it in Claude to let it run",
       needsPluginSetup: "Its plugin needs a setting first: run /plugin in a Claude terminal",
       commandNotFound: "Its command isn't on this PC",
-      reservedName: "Named like dummyPlane's own server: rename it",
+      reservedName: "Named like dummyPlane's own MCP server: rename it",
       presetDeleted: "Its preset was deleted: it starts without one",
     } satisfies Record<PresetMissingReason, string>,
     /** A missing plugin's offer: Claude's own install, in a terminal on the canvas. */

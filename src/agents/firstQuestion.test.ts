@@ -69,7 +69,7 @@ describe("a launch the user made", () => {
     expect(activity()?.message).toBe("Asks whether you trust this folder: choose “Yes, I trust this folder” (“No, exit” is preselected)");
     shows(MCP_ONE);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(activity()?.message).toBe("Asks you to approve this project's servers");
+    expect(activity()?.message).toBe("Asks you to approve this project's MCP servers");
   });
 
   it("names Codex's trust choice too, without a preselection to warn of when the cursor is on it", async () => {

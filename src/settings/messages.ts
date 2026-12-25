@@ -29,7 +29,7 @@ export const settingsMessages = defineMessages({
     general: "Alerts, the canvas's layout, updates and help",
     themes: "The colours, the text, the background and the glass",
     agents: "How agents start, how sub-agents run and which model a task gets",
-    agentPresets: "Model, skills, plugins, servers and instructions for one kind of agent",
+    agentPresets: "Model, skills, plugins, MCP servers and instructions for one kind of agent",
     fleets: "Lanes of agents, their phases and gates, for one kind of mission, in this project",
     skills: "Procedures for one kind of work, for the agents of this project",
     plugins: "Skills, sub-agents, MCP servers and hooks, packed together. An MCP server for one kind of agent is added in its preset",

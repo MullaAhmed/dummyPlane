@@ -56,7 +56,7 @@ export const suggestionsMessages = defineMessages({
   },
   preview: {
     kit: "What it loads",
-    noKit: "No skills, plugins or servers",
+    noKit: "No skills, plugins or MCP servers",
     instructions: "Instructions",
     roles: "Roles",
     phases: "Phases",
