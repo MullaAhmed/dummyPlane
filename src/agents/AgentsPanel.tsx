@@ -33,7 +33,7 @@ import { isCanvas, isOutput, useWorkspaces, type Workspace } from "@/store/works
 import { AgentMenu } from "./AgentMenu";
 import { CloseFinishedButton } from "./CloseFinishedButton";
 import { AgentRow, useRowPill } from "./AgentRow";
-import { setAgentsFilter, setAgentsPanel, setAgentsView, useAgentsPanel, type AgentsPanelView } from "./agentsPanelState";
+import { setAgentsFilter, setAgentsPanel, takeAgentsKeyboard, setAgentsView, useAgentsPanel, type AgentsPanelView } from "./agentsPanelState";
 import { canPause, canResume, pauseAll, pausedStore, resumeAll, workspaceTerminalIds } from "./broadcast";
 import { AGENTS, INDIGO } from "./catalog";
 import { PANEL_FILTERS, type PanelFilter } from "./agentsView";
@@ -174,8 +174,7 @@ export function AgentsPanel() {
     setAgentsPanel(false);
   };
   useEffect(() => {
-    if (!agentsPanelStore.getState().asked) return;
-    agentsPanelStore.setState({ asked: false });
+    if (!takeAgentsKeyboard()) return;
     // A mouse press on the title's count leaves the keyboard on it: every other way in was a key or the search, so it comes in.
     if (opener?.matches("[data-agents-toggle]:not(:focus-visible)")) return;
     // After the search has closed and given the keyboard back to where it was.

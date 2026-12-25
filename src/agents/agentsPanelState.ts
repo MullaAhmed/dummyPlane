@@ -20,8 +20,6 @@ interface AgentsPanelState {
   filter: PanelFilter;
   /** A work window folded the panel, which was open: it comes back with the window unless the person chose since. */
   held: boolean;
-  /** The person just asked for it: the panel, as it comes, may take the keyboard. Boot and a work window's release ask nothing. */
-  asked?: boolean;
 }
 
 export const agentsPanelStore = createStore<AgentsPanelState>()(() => ({ open: true, view: "agents", filter: "all", held: false }));
@@ -49,11 +47,22 @@ export async function loadAgentsPanel(width = window.innerWidth) {
   agentsPanelStore.setState({ open: open && width >= NARROW_WINDOW, held: false });
 }
 
+/** The person just asked for the panel. Boot and a work window's release ask nothing. */
+let asked = false;
+
+/** Whether the panel that comes may take the keyboard: true once, after the person asked for it. */
+export function takeAgentsKeyboard(): boolean {
+  const take = asked;
+  asked = false;
+  return take;
+}
+
 /** The person's choice, saved; it also ends a fold a work window made (the person's choice wins). */
 export function setAgentsPanel(open: boolean) {
   // Reopened, the panel shows this project's agents, everyone: neither the other tab nor a filter left
   // by a counter is remembered.
-  agentsPanelStore.setState((s) => (open && !s.open ? { open, held: false, view: "agents", filter: "all", asked: true } : { open, held: false, asked: false }));
+  asked = open && !agentsPanelStore.getState().open;
+  agentsPanelStore.setState((s) => (open && !s.open ? { open, held: false, view: "agents", filter: "all" } : { open, held: false }));
   void setSetting(AGENTS_PANEL_KEY, open ? "open" : "closed").catch((error: unknown) => {
     toastError(messages(agentsMessages).settingNotSaved, { error, next: messages(agentsMessages).settingForNow });
   });
