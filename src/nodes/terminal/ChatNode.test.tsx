@@ -11,6 +11,7 @@ import { nodesStore } from "@/store/nodes";
 import { liveControlAt } from "@/canvas/liveControls";
 import { TerminalNode } from "./TerminalNode";
 import { forgetWorktrees, keepWorkplace } from "./worktree";
+import { hintOf } from "@/shell/hintOf.testing";
 
 const session = vi.hoisted(() => ({
   openChat: vi.fn(),
@@ -641,7 +642,7 @@ describe("the worktree a chat works in", () => {
 
   it("stands there from the start for a chat opened in one", async () => {
     await mounted({ cwd: "C:/api.worktrees/auth" });
-    expect(shown()!.title).toBe("Worktree C:/api.worktrees/auth · branch fix/auth");
+    expect(await hintOf(shown()!)).toBe("Worktree C:/api.worktrees/auth · branch fix/auth");
   });
 });
 

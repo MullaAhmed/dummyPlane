@@ -3,6 +3,7 @@ import { Image } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { SentFile } from "@/engine/sentMessages";
 import { useMessages } from "@/i18n";
+import { Hint } from "@/shell/buttons";
 import { cn } from "@/lib/utils";
 import { chatMessages } from "./messages";
 import { knownImageUrl, sentImageUrl } from "./sentImageUrl";
@@ -57,9 +58,11 @@ export function Picture({ file, number, online = true, className, children }: { 
   return (
     <div className="relative w-fit">
       {drawn ? (
-        <button type="button" data-chat-image="" aria-label={t.open(file.name)} title={file.name} onClick={() => setOpen(true)} className={cn(FRAME, "block cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70", className)}>
-          <img src={url} alt={file.name} decoding="async" className="block h-full w-auto max-w-40 min-w-16 object-cover" />
-        </button>
+        <Hint label={file.name}>
+          <button type="button" data-chat-image="" aria-label={t.open(file.name)} onClick={() => setOpen(true)} className={cn(FRAME, "block cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70", className)}>
+            <img src={url} alt={file.name} decoding="async" className="block h-full w-auto max-w-40 min-w-16 object-cover" />
+          </button>
+        </Hint>
       ) : (
         <div data-chat-image={url === null ? "loading" : "failed"} title={file.name} className={cn(FRAME, "flex w-28 items-center justify-center gap-1.5 bg-dp-card px-2 text-xs text-dp-text-2", className)}>
           <Image aria-hidden className="size-3.5 shrink-0" />
@@ -85,9 +88,11 @@ export function PictureRef({ file, text }: { file: PictureFile; text: string }) 
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" data-chat-ref="" aria-label={`${text} ${t.open(file.name)}`} title={file.name} onClick={() => setOpen(true)} className={cn(REF_CHIP, "inline cursor-pointer text-start outline-none hover:bg-dp-accent/25 focus-visible:ring-2 focus-visible:ring-dp-accent/70")}>
-        {text}
-      </button>
+      <Hint label={file.name}>
+        <button type="button" data-chat-ref="" aria-label={`${text} ${t.open(file.name)}`} onClick={() => setOpen(true)} className={cn(REF_CHIP, "inline cursor-pointer text-start outline-none hover:bg-dp-accent/25 focus-visible:ring-2 focus-visible:ring-dp-accent/70")}>
+          {text}
+        </button>
+      </Hint>
       {open && url !== null && url !== "failed" && <Large url={url} name={file.name} open setOpen={setOpen} />}
     </>
   );
