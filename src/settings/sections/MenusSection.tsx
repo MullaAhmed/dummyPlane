@@ -1,4 +1,4 @@
-import { Fragment, useState, type KeyboardEvent } from "react";
+import { Fragment, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowDown, ArrowUp, Ellipsis, Lock } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useMessages } from "@/i18n";
@@ -24,6 +24,22 @@ function Row({ def, menu, k, where }: { def: MenuDef; menu: MenuId; k: string; w
     if (saved) void setMenuLayout(menu, saved);
   };
   const move = (delta: -1 | 1) => apply(moveRow(list, k, delta));
+  // Hiding takes the row, and the keyboard with it: the row beside it gets the keyboard, else this one where it lands.
+  const row = useRef<HTMLLIElement>(null);
+  const beside = useRef<Element | null | undefined>(undefined);
+  const hide = () => {
+    beside.current = row.current?.nextElementSibling ?? row.current?.previousElementSibling ?? null;
+    apply(hideRow(def, list, k));
+  };
+  const onCloseAutoFocus = (event: Event) => {
+    if (beside.current === undefined) return;
+    const next = beside.current ?? document.querySelector(`[data-menu-row="${k}"]`);
+    beside.current = undefined;
+    const button = [...(next?.querySelectorAll("button") ?? [])].at(-1);
+    if (!button) return;
+    event.preventDefault();
+    button.focus();
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // Alt+Up and Alt+Down move the focused row, as the buttons do.
     if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
@@ -31,7 +47,7 @@ function Row({ def, menu, k, where }: { def: MenuDef; menu: MenuId; k: string; w
     move(event.key === "ArrowUp" ? -1 : 1);
   };
   return (
-    <li data-menu-row={k} className="flex min-h-8 items-center gap-2 rounded-md px-2 py-1 hover:bg-dp-hover" onKeyDown={onKeyDown}>
+    <li ref={row} data-menu-row={k} className="flex min-h-8 items-center gap-2 rounded-md px-2 py-1 hover:bg-dp-hover" onKeyDown={onKeyDown}>
       <span className="min-w-0 flex-1">
         <span className={cn("block truncate text-(length:--text-ui) leading-5", where === "hidden" ? "text-dp-text-3" : "text-dp-text")}>{name}</span>
         {reason && (
@@ -57,7 +73,7 @@ function Row({ def, menu, k, where }: { def: MenuDef; menu: MenuId; k: string; w
             <Ellipsis />
           </IconButton>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
           {where === "pinned" ? (
             <DropdownMenuItem onSelect={() => apply(unpinRow(def, list, k))}>{t.actions.unpin}</DropdownMenuItem>
           ) : where === "menu" ? (
@@ -67,7 +83,7 @@ function Row({ def, menu, k, where }: { def: MenuDef; menu: MenuId; k: string; w
           {where === "hidden" ? (
             <DropdownMenuItem onSelect={() => apply(showRow(def, list, k))}>{t.actions.show}</DropdownMenuItem>
           ) : (
-            !reason && <DropdownMenuItem onSelect={() => apply(hideRow(def, list, k))}>{t.actions.hide}</DropdownMenuItem>
+            !reason && <DropdownMenuItem onSelect={hide}>{t.actions.hide}</DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>

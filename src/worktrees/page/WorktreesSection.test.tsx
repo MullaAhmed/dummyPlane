@@ -15,7 +15,8 @@ import { CHATS_UNREAD, reasonWords } from "./view";
 import WorktreesSection from "./WorktreesSection";
 import { freshStore } from "../fresh/freshStore";
 
-const app = vi.hoisted(() => ({ offers: vi.fn(), remove: vi.fn(), rebuildable: vi.fn(), file: vi.fn(), setup: vi.fn(), branches: vi.fn(), success: vi.fn(), plans: vi.fn(), space: vi.fn(), sweep: vi.fn(), back: vi.fn(), info: vi.fn(), rules: vi.fn(), change: vi.fn() }));
+const app = vi.hoisted(() => ({ offers: vi.fn(), remove: vi.fn(), rebuildable: vi.fn(), file: vi.fn(), setup: vi.fn(), branches: vi.fn(), success: vi.fn(), plans: vi.fn(), space: vi.fn(), sweep: vi.fn(), back: vi.fn(), info: vi.fn(), rules: vi.fn(), change: vi.fn(), reveal: vi.fn(() => Promise.resolve()) }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: app.reveal }));
 vi.mock("../ipc", () => ({
   worktreeOffers: app.offers,
   worktreeRemove: app.remove,
@@ -116,6 +117,17 @@ afterEach(async () => {
 });
 
 describe("the worktrees' list", () => {
+  it("gives a kept worktree's folder a way there: its path copied, or the folder opened", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await open(list(KEPT));
+    await click(query('[aria-label="What is in kept"]')!);
+    await click(button("Copy the path"));
+    expect(writeText).toHaveBeenCalledWith("C:/api.worktrees/kept");
+    await click(button("Open folder"));
+    expect(app.reveal).toHaveBeenCalledWith("C:/api.worktrees/kept");
+  });
+
   it("opens the window of a new chat in a worktree from its header, on both tabs", async () => {
     await open(list());
     await click(query("[data-new-worktree]")!);

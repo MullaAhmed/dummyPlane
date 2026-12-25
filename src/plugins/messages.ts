@@ -81,7 +81,7 @@ export const pluginsMessages = defineMessages({
   comesWith: (cli: string) => `Comes with ${cli}`,
   /** A CLI with no command to turn a plugin on or off. */
   stateOnly: (on: boolean) => (on ? "On" : "Off"),
-  stateOnlyHint: (cli: string) => `${cli} has no command to switch it: its settings file does`,
+  stateOnlyHint: (cli: string, file: string) => `${cli} has no command to switch it: change it in ${file}`,
   noDescription: "No description",
   brings: "What it brings",
   bringsNothing: "Nothing dummyPlane can list",
