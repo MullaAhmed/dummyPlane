@@ -237,7 +237,7 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
               />
             </ChatFolder>
             {(failed || errors.length > 0) && (
-              <FailureBox className="mt-3">
+              <FailureBox className="mt-3" close={errors.length > 0 ? actions.clearErrors : undefined}>
                 {failed && <p className="font-medium text-dp-danger">{t.runFailed}</p>}
                 {errors.map((error, i) => (
                   <div key={i} role="alert">

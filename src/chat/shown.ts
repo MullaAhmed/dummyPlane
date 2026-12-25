@@ -133,6 +133,8 @@ export interface ChatActions {
   /** A message that did not reach the engine (`ChatMessage.unsent`): tried again, or dropped. */
   sendAgain: (messageId: string) => void;
   discard: (messageId: string) => void;
+  /** Closes what the chat said went wrong. */
+  clearErrors?: () => void;
   retry: () => void;
   /** Takes the card of a chat that was deleted off its canvas. */
   close: () => void;

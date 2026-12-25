@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
-import { ChevronRight, TriangleAlert } from "lucide-react";
+import { ChevronRight, TriangleAlert, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { chatMessages } from "./messages";
@@ -25,12 +26,18 @@ export function RawWords({ text }: { text: string }) {
   );
 }
 
-/** What went wrong in a chat, set apart from the agent's words. */
-export function FailureBox({ children, className }: { children: ReactNode; className?: string }) {
+/** What went wrong in a chat, set apart from the agent's words. `close`: the person may put it away. */
+export function FailureBox({ children, className, close }: { children: ReactNode; className?: string; close?: () => void }) {
+  const t = useMessages(chatMessages);
   return (
     <div data-chat-failure="" className={cn("flex min-w-0 items-start gap-2 rounded-lg border border-dp-danger/50 bg-dp-danger/10 px-3 py-2 text-(length:--text-ui) leading-5", className)}>
       <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-dp-danger" />
-      <div className="min-w-0">{children}</div>
+      <div className="min-w-0 flex-1">{children}</div>
+      {close && (
+        <Button type="button" size="icon-xs" variant="ghost" aria-label={t.closeError} title={t.closeError} className="-my-0.5 -mr-1 shrink-0" onClick={close}>
+          <X aria-hidden />
+        </Button>
+      )}
     </div>
   );
 }

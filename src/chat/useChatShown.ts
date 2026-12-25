@@ -8,7 +8,7 @@ import { setChatMode } from "@/engine/chatModePicker";
 import { answerApproval, answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "@/engine/chatAnswers";
 import { editQueued, moveQueued, removeQueued, resumeQueue, setChatEffort, setChatModel, showStep, steerWithQueued } from "@/engine/chatCommands";
 import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
-import { discardUnsent, retryChat, sendAgain, sendChat, sendDraft, stopChat } from "@/engine/chatSession";
+import { clearErrors, discardUnsent, retryChat, sendAgain, sendChat, sendDraft, stopChat } from "@/engine/chatSession";
 import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
 import { chatCommands } from "@/engine/commandList";
 import { rewindable, stepFailed, waitingOn } from "@/engine/chatView";
@@ -123,6 +123,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       send: (how) => void sendDraft(nodeId, how),
       sendAgain: (messageId) => void sendAgain(nodeId, messageId),
       discard: (messageId) => discardUnsent(nodeId, messageId),
+      clearErrors: () => clearErrors(nodeId),
       attach: (files) => files.forEach((file) => attachFile(nodeId, file)),
       pasted: (text) => notePastedBlock(nodeId, text),
       commands: () => chatCommands(nodeId),

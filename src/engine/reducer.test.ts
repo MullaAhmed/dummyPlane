@@ -7,6 +7,7 @@ import {
   emptyChat,
   fromSnapshot,
   pendingApprovals,
+  withError,
   withSendFailed,
   withSent,
   withStopAsked,
@@ -197,5 +198,28 @@ describe("a chat reopened after a restart", () => {
     const sent = withSent(emptyChat, "m1", "hi");
     const state = fromSnapshot(sent, { runs: [], messages: [], turnItems: [], runtimeRequests: [] }, 3);
     expect(messages(state)).toEqual([expect.objectContaining({ id: "m1", pending: true })]);
+  });
+});
+
+describe("what a chat says went wrong", () => {
+  const event = (type: string, payload: Record<string, unknown>, runId?: string) => ({ kind: "event", event: { type, payload, ...(runId ? { runId } : {}) } });
+  const REFUSED = "This question needs an answer. Answer it or stop the turn.";
+  const running = applyItem(emptyChat, event("run.updated", { id: "r1", ordinal: 1, status: "running" }));
+  const asked = applyItem(running, event("runtime-request.updated", { id: "q1", kind: "user_input", status: "pending" }, "r1"));
+
+  it("says one refusal once, however often it came", () => {
+    expect([REFUSED, "other", REFUSED].reduce(withError, asked).errors).toEqual(["other", REFUSED]);
+  });
+
+  it("keeps it while the question waits, and drops it once the question is answered", () => {
+    const said = withError(asked, REFUSED);
+    expect(applyItem(said, event("run.updated", { id: "r1", ordinal: 1, status: "running" })).errors).toEqual([REFUSED]);
+    expect(applyItem(said, event("runtime-request.updated", { id: "q1", kind: "user_input", status: "resolved" }, "r1")).errors).toEqual([]);
+  });
+
+  it("drops it when the next run begins, not when the one under way ends", () => {
+    const ended = applyItem(withError(asked, REFUSED), event("run.updated", { id: "r1", ordinal: 1, status: "interrupted" }));
+    expect(ended.errors).toEqual([REFUSED]);
+    expect(applyItem(ended, event("run.updated", { id: "r2", ordinal: 2, status: "running" })).errors).toEqual([]);
   });
 });

@@ -21,6 +21,7 @@ export const chatMessages = defineMessages({
     plan: "It reads this folder and writes a plan: it changes nothing",
   },
   latest: "Latest",
+  closeError: "Close this message",
   runFailed: "The agent stopped on an error. Send a message to go on",
   /** Under a message of the person's that did not reach the engine. */
   unsent: { label: "Not sent", again: "Send again", drop: "Remove", /** Sent while the engine starts. */ waits: "Goes when the engine is ready" },
