@@ -390,6 +390,8 @@ mod tests {
         .unwrap();
 
         migrate_up_to(&mut conn, 5, "C:/home").unwrap();
+        // `workspaces::list` reads the last schema.
+        migrate(&mut conn, "C:/home").unwrap();
 
         // A null folder is the project's own: nothing moves for a workspace that existed.
         let listed = workspaces::list(&conn, &project).unwrap();
@@ -433,6 +435,8 @@ mod tests {
         assert!(notes(&conn, "n0").is_err());
 
         migrate_up_to(&mut conn, 6, "C:/home").unwrap();
+        // `workspaces::list` reads the last schema.
+        migrate(&mut conn, "C:/home").unwrap();
 
         let listed = workspaces::list(&conn, &project).unwrap();
         assert_eq!(listed.len(), 2);
@@ -524,6 +528,8 @@ mod tests {
         assert!(settings(&conn, "s0").is_err());
 
         migrate_up_to(&mut conn, 8, "C:/home").unwrap();
+        // `workspaces::list` reads the last schema.
+        migrate(&mut conn, "C:/home").unwrap();
 
         let listed = workspaces::list(&conn, &project).unwrap();
         assert_eq!(listed.len(), 3);
