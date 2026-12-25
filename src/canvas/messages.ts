@@ -16,6 +16,8 @@ export const canvasMessages = defineMessages(
       typeOr: "Or right-click the canvas",
       rightClick: "Right-click to launch an agent",
       palette: (keys: string) => `Or ${keys}, then type “launch”`,
+      noAgent: "No coding agent found",
+      install: "Install one…",
     },
     groupNameLabel: "Group name",
     foldGroup: "Fold the group",
