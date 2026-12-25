@@ -4,7 +4,8 @@
 //! folder the agent starts in). `CODEX_LIVE_TURNS` is what is typed, one turn per `|`; the stand-in writes
 //! `turn-<n>.done` as each ends. `CODEX_LIVE_GUARD`: `on`, `off` (no check), or `gone` (a port nothing listens on).
 //! `CODEX_LIVE_SHELL`: `powershell` (the default) or `cmd`. What the terminal showed after each turn is kept in
-//! `screen-<n>.raw`.
+//! `screen-<n>.raw`. A turn `GO-AGAIN` quits Codex and types `codex` by hand in the same shell: `by-hand.txt` says
+//! whether the watch (`watch::codex_by_hand`) sees it, before and after.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -21,6 +22,7 @@ use super::subagents::SubagentHook;
 use crate::pty::shell::{
     Agent, AgentHooks, CodexLaunch, Permission, ShellKind, SpawnSpec, build_plan, which_locate,
 };
+use crate::pty::watch::{self, SystemProbe};
 
 struct Quiet;
 
@@ -201,6 +203,31 @@ fn the_check_answers_a_codex_started_from_the_typed_line() {
             typed("\x1bOQ");
             quiet_for(Duration::from_millis(1200), Duration::from_secs(6));
             std::fs::write(base.join("screen-key.raw"), &*shown.lock().unwrap()).unwrap();
+            break;
+        }
+        if turn == "GO-AGAIN" {
+            let seen = || {
+                let root = child.process_id().unwrap();
+                watch::codex_by_hand(&watch::processes(), root, &SystemProbe, &|line| {
+                    codex_guard::carries_hook(node, line)
+                })
+            };
+            let first = seen();
+            for _ in 0..3 {
+                typed("\x03");
+                std::thread::sleep(Duration::from_millis(700));
+            }
+            quiet_for(Duration::from_secs(2), Duration::from_secs(10));
+            let between = seen();
+            typed("codex -s read-only\r");
+            quiet_for(Duration::from_secs(3), Duration::from_secs(30));
+            let again = seen();
+            std::fs::write(
+                base.join("by-hand.txt"),
+                format!("dummyPlane's own: {first}; none: {between}; typed again: {again}"),
+            )
+            .unwrap();
+            std::fs::write(base.join("screen-again.raw"), &*shown.lock().unwrap()).unwrap();
             break;
         }
         typed(turn);
