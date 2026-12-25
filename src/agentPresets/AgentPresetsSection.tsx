@@ -144,10 +144,15 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
   const [focusId, setFocusId] = useState<string | null>(null);
   const adding = useRef(false);
   const closeDialog = () => setDialog((d) => ({ ...d, open: false }));
+  // The first preset is the list's own choice as soon as the store holds it: its editor waits until it is known as new,
+  // or it would open without the keyboard in its name.
+  const [makingFirst, setMakingFirst] = useState(false);
   const createBlank = async () => {
     adding.current = true;
     closeDialog();
+    setMakingFirst(presets.length === 0);
     const made = await createBlankPreset(projectId);
+    setMakingFirst(false);
     if (!made) {
       adding.current = false;
       return;
@@ -204,6 +209,8 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
 
   const newDialog = (
     <NewPresetDialog
+      // Kept as one dialog when the page goes from empty to its list, with the first preset.
+      key="new-preset"
       open={dialog.open}
       initial={dialog.initial}
       templates={templates}
@@ -304,7 +311,7 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
             ))}
           </div>
         </div>
-        {preset ? (
+        {preset && !makingFirst ? (
           <PresetEditor
             key={preset.id}
             projectId={projectId}

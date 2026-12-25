@@ -579,7 +579,7 @@ describe("making and removing presets", () => {
   });
 });
 
-describe("undoing a delete", () => {
+describe("undoing a delete, and the first preset", () => {
   it("brings a deleted preset back in its place and its defaults with it", async () => {
     const said = vi.spyOn(toast, "success");
     seed([preset("a", "Alpha"), preset("b", "Beta", { instructions: "Read first" }), preset("c", "Gamma")], "b", "b");
@@ -596,6 +596,14 @@ describe("undoing a delete", () => {
     expect(saved().presets[1].instructions).toBe("Read first");
     expect(agentPresetsStore.getState().deleted).toEqual({});
     said.mockRestore();
+  });
+
+  it("gives the keyboard to the first preset's name, as to the next one's", async () => {
+    await show();
+    await press(host.querySelector("[data-empty-blank]")!);
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"] [data-template-add]')).not.toBeNull());
+    await press(document.querySelector('[role="dialog"] [data-template-add]')!);
+    await vi.waitFor(() => expect(document.activeElement).toBe(nameField()));
   });
 });
 
