@@ -157,6 +157,13 @@ describe("a terminal node that is a chat", () => {
     expect(foot.textContent).toContain("Router");
   });
 
+  it("has its permissions in its foot, once, and its model and effort under its field", async () => {
+    await mountChat({ link: { state: "ready" } });
+    const modes = [...host!.querySelectorAll("[data-chat-mode]")];
+    expect(modes.map((mode) => mode.closest("[data-agent-foot]") !== null)).toEqual([true]);
+    expect(host!.querySelector("[data-chat-effort]")!.closest("[data-chat-body]")).not.toBeNull();
+  });
+
   it("takes a press on its header and foot whether or not it is the active node, as a terminal's (liveControls)", async () => {
     const view = await mountChat({ link: { state: "ready" } });
     // On the canvas: inside `.excalidraw`, under the node's own element (NodeHost).

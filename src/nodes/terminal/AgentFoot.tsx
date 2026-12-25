@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { useCanvas } from "@/canvas/canvasStore";
 import { Button } from "@/components/ui/button";
@@ -40,8 +40,8 @@ export function hasAgentFoot(agent: AgentId): boolean {
  * the bottom of the canvas (shell/CommandBar.tsx), where selecting it puts its
  * `@` chip, not from a field of its own.
  */
-export function AgentFoot(props: { nodeId: string; payload: TerminalPayload; status: TerminalStatus; activity?: AgentActivity; word?: FootWord }) {
-  const { nodeId, payload, status, activity, word } = props;
+export function AgentFoot(props: { nodeId: string; payload: TerminalPayload; status: TerminalStatus; activity?: AgentActivity; word?: FootWord; permissions?: ReactNode }) {
+  const { nodeId, payload, status, activity, word, permissions } = props;
   const foot = useRef<HTMLElement>(null);
   // No key typed in the foot reaches the canvas: Backspace on Link would delete the node.
   useNativeKeyDown(foot, () => undefined);
@@ -51,7 +51,7 @@ export function AgentFoot(props: { nodeId: string; payload: TerminalPayload; sta
       {payload.decider ? (
         <DeciderStatus nodeId={nodeId} payload={payload} status={status} activity={activity} />
       ) : (
-        <AgentStatus nodeId={nodeId} payload={payload} status={status} activity={activity} word={word} />
+        <AgentStatus nodeId={nodeId} payload={payload} status={status} activity={activity} word={word} permissions={permissions} />
       )}
     </footer>
   );
@@ -103,8 +103,8 @@ export interface FootWord {
 }
 
 /** "● Working · 4 min · from Atlas", in the words of its header pill and minimized card (pillOf). */
-function AgentStatus(props: { nodeId: string; payload: TerminalPayload; status: TerminalStatus; activity?: AgentActivity; word?: FootWord }) {
-  const { nodeId, payload, status, activity, word } = props;
+function AgentStatus(props: { nodeId: string; payload: TerminalPayload; status: TerminalStatus; activity?: AgentActivity; word?: FootWord; permissions?: ReactNode }) {
+  const { nodeId, payload, status, activity, word, permissions } = props;
   const t = useMessages(nodesMessages).foot;
   const now = useNow(15_000);
   const links = useCanvas((s) => s.links);
@@ -134,6 +134,8 @@ function AgentStatus(props: { nodeId: string; payload: TerminalPayload; status: 
       facts={[since, from && t.from(from), worktree && <WorktreeFact worktree={worktree} />]}
       end={
         <>
+          {/* A chat's alone: a terminal's CLI says its own. */}
+          {permissions}
           {/* Greyed out, with why, where it has nothing to route (a Manager, a CLI without dummyPlane's tools). */}
           <FootRouterToggle nodeId={nodeId} inert={routerInertText(payload)} />
           <AgentLink nodeId={nodeId} />

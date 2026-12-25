@@ -5,7 +5,7 @@ import { chatMessages } from "./messages";
 import type { ChatShown } from "./shown";
 
 /** Where a chat stands, as its header says it, in the agents' one vocabulary (Working, Waiting, Ready, Failed) and the pill's tones. */
-export function chatWord({ link, phase, refusal, approvals, questions, secrets }: Pick<ChatShown, "link" | "phase" | "refusal" | "approvals" | "questions" | "secrets">): { label: string; tone: PillTone } {
+export function chatWord({ link, phase, refusal, approvals, questions, secrets, blocked }: Pick<ChatShown, "link" | "phase" | "refusal" | "approvals" | "questions" | "secrets" | "blocked">): { label: string; tone: PillTone } {
   const t = engineMessages.states;
   if (link.state === "connecting" || link.state === "getting") return { label: t.starting, tone: "starting" };
   if (link.state === "reconnecting") return { label: t.reconnecting, tone: "starting" };
@@ -18,5 +18,7 @@ export function chatWord({ link, phase, refusal, approvals, questions, secrets }
   if (phase === "stopping") return { label: t.stopping, tone: "working" };
   if (phase === "running" || phase === "queued") return { label: stateWords.working, tone: "working" };
   if (phase === "failed") return { label: stateWords.failed, tone: "failed" };
+  // Its last report stands: the word its card has from afar (`pillOf`).
+  if (blocked) return { label: stateWords.blocked, tone: "waiting" };
   return { label: stateWords.ready, tone: "ready" };
 }

@@ -5,6 +5,7 @@ import { chatOf } from "./chatStore";
 import { openStep } from "./chatView";
 import { modelSelection } from "./engine";
 import { activeRun } from "./reducer";
+import type { SentFile } from "./sentMessages";
 import type { StepDetail } from "./toolResult";
 
 /**
@@ -12,10 +13,10 @@ import type { StepDetail } from "./toolResult";
  * false when it did not reach it or was refused, the reason said in the chat; the engine's own news then shows the change.
  */
 
-/** Changes the words of a message that waits its turn. */
-export async function editQueued(nodeId: string, runId: string, text: string): Promise<boolean> {
-  if (!text.trim()) return false;
-  return command(nodeId, { type: "queued-run.edit", runId, text });
+/** Changes a message that waits its turn: its words, and what it goes with when `files` says (all of it; absent, it is left as it is). */
+export async function editQueued(nodeId: string, runId: string, text: string, files?: readonly SentFile[]): Promise<boolean> {
+  if (!text.trim() && !files?.length) return false;
+  return command(nodeId, { type: "queued-run.edit", runId, text, ...(files ? { attachments: files } : {}) });
 }
 
 /** Takes a message out of the queue. */

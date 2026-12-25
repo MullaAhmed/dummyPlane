@@ -1,20 +1,26 @@
-import { memo, useRef, useState } from "react";
-import { ArrowUpToLine, Bot, Info, Pencil, X } from "lucide-react";
+import { memo, useEffect, useRef, useState } from "react";
+import { ArrowUpToLine, Bot, Info, Paperclip, Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { readyToSend } from "@/engine/attachments";
+import { attachFile, beginEdit, editOf, endEdit, filesToSend, isPicture, removeEditFile, retryFile } from "@/engine/chatFiles";
+import { chatStore, useChatDraft, useChatFiles } from "@/engine/chatStore";
 import type { QueuedMessage } from "@/engine/reducer";
+import type { SentFile } from "@/engine/sentMessages";
 import { imageRef, piecesOf } from "@/engine/imageRefs";
 import { senderOf } from "@/engine/together/sender";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { HintedButton } from "@/shell/buttons";
-import { picturesOf } from "./FileChips";
+import { FileChips, picturesOf } from "./FileChips";
 import { chatMessages } from "./messages";
 import { PictureRef } from "./Picture";
-import { RefText } from "./RefText";
+import { RefText, useRefs } from "./RefText";
 import { useSenderWords } from "./SenderRow";
 import type { ChatActions } from "./shown";
+
+const NO_FILES: readonly SentFile[] = [];
 
 /**
  * What was sent and waits its turn, out of the conversation until the agent takes it up, so it is never read as
@@ -22,11 +28,18 @@ import type { ChatActions } from "./shown";
  */
 export const QueueList = memo(function QueueList({ queued, steers, queue }: { queued: readonly QueuedMessage[]; steers: boolean; queue: ChatActions["queue"] }) {
   const t = useMessages(chatMessages).queue;
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ runId: string; own: readonly SentFile[] } | null>(null);
+  // Gone from the queue meanwhile (the agent took it up), or the card gone: what was attached for the change goes too.
+  const here = editing !== null && queued.some((message) => message.runId === editing.runId) ? editing : null;
+  useEffect(() => (here ? () => endEdit(here.runId, here.own, false) : undefined), [here]);
+  const edit = ({ runId, text, files = NO_FILES }: QueuedMessage) => {
+    beginEdit(runId, text, files);
+    setEditing({ runId, own: files });
+  };
   if (queued.length === 0) return null;
   const held = queued.some((message) => message.held);
   return (
-    <div data-chat-queue={held ? "held" : "next"} className="min-w-0 rounded-lg border border-dp-line bg-dp-card">
+    <div data-chat-queue={held ? "held" : "next"} className="min-w-0 shrink-0 rounded-lg border border-dp-line bg-dp-card">
       {held && (
         <div className="flex min-h-9 items-center gap-2 border-b border-dp-line py-1 pr-1.5 pl-3 text-xs text-dp-text-2">
           <span className="min-w-0 truncate">{t.held}</span>
@@ -35,10 +48,19 @@ export const QueueList = memo(function QueueList({ queued, steers, queue }: { qu
           </Button>
         </div>
       )}
-      <ul aria-label={t.label} className="flex max-h-40 flex-col divide-y divide-dp-line overflow-y-auto">
+      <ul aria-label={t.label} className={cn("flex flex-col divide-y divide-dp-line overflow-y-auto", here ? "max-h-72" : "max-h-40")}>
         {queued.map((message, i) =>
-          editing === message.runId ? (
-            <EditLine key={message.messageId} message={message} save={(text) => queue.edit(message.runId, text)} done={() => setEditing(null)} />
+          here?.runId === message.runId ? (
+            <EditLine
+              key={message.messageId}
+              message={message}
+              own={here.own}
+              save={(text, files) => (files ? queue.edit(message.runId, text, files) : queue.edit(message.runId, text))}
+              done={(saved) => {
+                if (saved) endEdit(message.runId, here.own, true);
+                setEditing(null);
+              }}
+            />
           ) : (
             <li key={message.messageId} className="flex min-h-9 min-w-0 items-center gap-2 py-1 pr-1.5 pl-3 text-xs">
               <span className="w-7 shrink-0 text-dp-text-2">{i === 0 ? t.next : t.then}</span>
@@ -54,7 +76,7 @@ export const QueueList = memo(function QueueList({ queued, steers, queue }: { qu
                     <ArrowUpToLine />
                   </HintedButton>
                 )}
-                <HintedButton size="icon-xs" variant="ghost" aria-label={t.edit} hint={t.edit} hintSide="top" className="text-dp-text-2" onClick={() => setEditing(message.runId)}>
+                <HintedButton size="icon-xs" variant="ghost" aria-label={t.edit} hint={t.edit} hintSide="top" className="text-dp-text-2" onClick={() => edit(message)}>
                   <Pencil />
                 </HintedButton>
                 <HintedButton size="icon-xs" variant="ghost" aria-label={t.remove} hint={t.remove} hintSide="top" className="text-dp-text-2" onClick={() => void queue.remove(message.runId)}>
@@ -99,24 +121,41 @@ function QueuedWords({ message }: { message: QueuedMessage }) {
   );
 }
 
-/** A waiting message being changed, in its place. Not taken by the engine, the words stay here to be saved again. */
-function EditLine({ message, save, done }: { message: QueuedMessage; save: (text: string) => Promise<boolean>; done: () => void }) {
-  const t = useMessages(chatMessages).queue;
-  const [text, setText] = useState(message.text);
+/**
+ * A waiting message being changed, in its place: its words and what it goes with, pictures pasted as in the field. Not
+ * taken by the engine, all of it stays here to be saved again.
+ */
+function EditLine({ message, own, save, done }: { message: QueuedMessage; own: readonly SentFile[]; save: (text: string, files?: readonly SentFile[]) => Promise<boolean>; done: (saved: boolean) => void }) {
+  const { queue: t, files: f } = useMessages(chatMessages);
+  const at = editOf(message.runId);
+  const text = useChatDraft(at);
+  const files = useChatFiles(at);
+  const setText = (words: string) => chatStore.getState().setDraft(at, words);
+  const picker = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const addRefs = useRefs(field, files.filter((file) => file.image).length, setText);
+  const attach = (added: readonly File[]) => {
+    addRefs(added.filter(isPicture).length);
+    added.forEach((file) => attachFile(at, file));
+  };
+  const sent = readyToSend(files);
+  const waitsFor = "waitsFor" in sent ? f[sent.waitsFor] : null;
+  const ready = !saving && waitsFor === null && (text.trim() !== "" || files.length > 0);
   const keep = () => {
-    if (!text.trim() || saving) return;
-    if (text === message.text) return done();
+    const now = filesToSend(at);
+    if (!ready || !now) return;
+    const same = now.length === own.length && now.every((file, i) => file.id === own[i].id);
+    if (text === message.text && same) return done(false);
     setSaving(true);
-    void save(text).then(
-      (taken) => (taken ? done() : setSaving(false)),
+    void save(text, same ? undefined : now).then(
+      (taken) => (taken ? done(true) : setSaving(false)),
       () => setSaving(false),
     );
   };
   useNativeKeyDown(field, (event) => {
     if (event.isComposing) return;
-    if (event.key === "Escape") done();
+    if (event.key === "Escape") done(false);
     else if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       keep();
@@ -124,14 +163,43 @@ function EditLine({ message, save, done }: { message: QueuedMessage; save: (text
   });
   return (
     <li className="flex flex-col gap-1.5 p-2">
-      <Textarea ref={field} autoFocus value={text} aria-label={t.editing} className="max-h-28 min-h-8 resize-none py-1.5" onChange={(event) => setText(event.target.value)} />
+      <FileChips files={files} online remove={(id) => (removeEditFile(message.runId, id, own), field.current?.focus())} retry={(id) => retryFile(at, id)} />
+      <Textarea
+        ref={field}
+        autoFocus
+        value={text}
+        aria-label={t.editing}
+        className="max-h-28 min-h-8 resize-none py-1.5"
+        onChange={(event) => setText(event.target.value)}
+        onPaste={(event) => {
+          // As in the message field: a picture is attached, and is not the canvas's to paste.
+          const pasted = [...event.clipboardData.files];
+          if (pasted.length === 0) return;
+          event.preventDefault();
+          event.stopPropagation();
+          attach(pasted);
+        }}
+      />
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        hidden
+        onChange={(event) => {
+          attach([...(event.target.files ?? [])]);
+          event.target.value = "";
+        }}
+      />
       <div className="flex gap-1.5">
-        <Button type="button" size="xs" disabled={saving || !text.trim()} onClick={keep}>
+        <Button type="button" size="xs" disabled={!ready} title={waitsFor ?? undefined} onClick={keep}>
           {t.save}
         </Button>
-        <Button type="button" size="xs" variant="ghost" onClick={done}>
+        <Button type="button" size="xs" variant="ghost" onClick={() => done(false)}>
           {t.cancel}
         </Button>
+        <HintedButton size="icon-xs" variant="ghost" aria-label={f.add} hint={f.add} hintSide="top" className="ml-auto text-dp-text-2" onClick={() => picker.current?.click()}>
+          <Paperclip />
+        </HintedButton>
       </div>
     </li>
   );

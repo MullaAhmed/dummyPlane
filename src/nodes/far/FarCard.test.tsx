@@ -228,3 +228,17 @@ it("draws a Fleet's card: its name, its CLI, its task, and the word its pill rea
   expect(foot()).toContain("In progress");
   expect(host.querySelector("[data-shown='fleet']")).not.toBeNull();
 });
+
+it("says Blocked in a word on the smallest card, where a colour alone would not say what, and nothing when all is well", async () => {
+  await card({ lastReport: { status: "blocked", summary: "**What I need:** may I run `0042`?" } }, { state: "running" }, { activity: "idle", since: Date.now() });
+  const word = () => far()!.querySelector("[data-far-word]");
+  // Where there is room for its reason, that reads as words, without its Markdown marks.
+  expect(matter()!.textContent).toBe("What I need: may I run 0042?");
+  expect(word()!.textContent).toBe("Blocked");
+  expect(word()!.className).toContain("text-dp-wait");
+  // Only drawn small, and only where one more line fits.
+  expect(word()!.className.split(" ")).toContain("hidden");
+  expect(word()!.className).toContain("_and_(height>=52px)]:block");
+  await act(async () => nodesStore.getState().update("a", { lastReport: undefined }));
+  expect(word()).toBeNull();
+});

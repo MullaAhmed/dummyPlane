@@ -115,6 +115,14 @@ export const chatMessages = defineMessages({
     more: (count: number) => (count === 1 ? "1 more request waits" : `${count} more requests wait`),
     sending: "Sending…",
   },
+  /** An agent that reported blocked: what it needs, and how it is answered (`BlockedCard`). */
+  blocked: {
+    title: "Blocked: it needs an answer to go on",
+    why: "What it needs",
+    write: "Write an answer",
+    how: "It goes on when you send it a message",
+    told: (name: string) => `It told ${name}, who may answer. A message from you answers it too`,
+  },
   question: {
     title: engineMessages.approval.question,
     own: "Something else",
@@ -166,6 +174,11 @@ export const chatMessages = defineMessages({
     stopping: "Stopping…",
     model: "Model",
     modelHint: "For its next turns",
+    effort: "Effort",
+    effortHint: "How hard it thinks, for its next turns",
+    /** No level of its own: its button then says "Effort" alone. */
+    effortOwn: "Default",
+    effortOwnHint: "Your settings, else the model's own",
     reconnecting: "Reconnecting… what you write is kept",
     /** The engine did not start: the reason stands above, with its Try again. */
     kept: "What you write is kept",

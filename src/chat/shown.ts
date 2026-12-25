@@ -5,10 +5,13 @@ import type { ChatCommand } from "@/engine/commandList";
 import type { ChatPhase, QueuedMessage } from "@/engine/reducer";
 import type { Question } from "@/engine/requests";
 import type { SecretAnswer, SecretRequest } from "@/engine/secretRequest";
+import type { SentFile } from "@/engine/sentMessages";
 import type { Refusal } from "@/engine/together/choices";
+import type { EffortLevel } from "@/mission/router";
 import type { Without } from "@/nodes/without/WithoutLine";
 import type { StepDetail } from "@/engine/toolResult";
 import type { ChatMode } from "@/nodes/types";
+import type { BlockedReport } from "./blocked";
 import type { TurnLine } from "./turnLines";
 
 /**
@@ -57,6 +60,8 @@ export interface ChatShown {
   questions: readonly Question[];
   /** Those still to be answered. */
   secrets: readonly SecretRequest[];
+  /** Its last report says it is blocked, and it has not worked since: a message answers it. */
+  blocked?: BlockedReport;
   outcomeOf: (requestId: string) => RequestOutcome;
   stepFailed: (stepId: string) => boolean;
   /** The chat can go back to before this message of the person's, now. */
@@ -68,6 +73,8 @@ export interface ChatShown {
   files: readonly Attachment[];
   /** The model of its next turns. */
   model: string;
+  /** How hard its next turns think; absent: the person's settings, else the model's own. */
+  effort?: EffortLevel;
   /** What was picked for it and cannot be given: it takes no message until the person answers. */
   refusal?: Pick<Refusal, "missing" | "why">;
   /** What of its project it works without, as the person has not approved it. */
@@ -99,6 +106,8 @@ export interface ChatActions {
   removeFile: (id: string) => void;
   stop: () => void;
   setModel: (model: string) => void;
+  /** Undefined: back to the person's settings, else the model's own. */
+  setEffort: (effort: EffortLevel | undefined) => void;
   setMode: (mode: ChatMode) => void;
   /** Without what is missing, from now on; and once more with all of it. */
   goOnWithout: () => Promise<RefusalAnswer>;
@@ -121,7 +130,8 @@ export interface ChatActions {
   /** Takes the card of a chat that was deleted off its canvas. */
   close: () => void;
   queue: {
-    edit: (runId: string, text: string) => Promise<boolean>;
+    /** `files`: all it goes with from now on; absent, they stay as they are. */
+    edit: (runId: string, text: string, files?: readonly SentFile[]) => Promise<boolean>;
     remove: (runId: string) => Promise<boolean>;
     move: (runId: string, before: string | null) => Promise<boolean>;
     steer: (runId: string) => Promise<boolean>;

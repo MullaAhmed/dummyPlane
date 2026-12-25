@@ -3,6 +3,7 @@ import { Network, Scale, TriangleAlert } from "lucide-react";
 import { useStore } from "zustand";
 import { AGENTS, INDIGO } from "@/agents/catalog";
 import { AgentMark } from "@/agents/marks/AgentMark";
+import { plainText } from "@/agents/taskSummary";
 import { workLine } from "@/agents/workLine";
 import { useCanvas } from "@/canvas/canvasStore";
 import { useCanvasWheel } from "@/canvas/canvasWheel";
@@ -48,12 +49,12 @@ function matter(read: Read, mission: string | undefined, t: { asks: string; deci
   if (activity?.deciding) return { box: "quiet", text: activity.message || t.asks };
   if (status.state === "running" && activity?.activity === "waiting") return { box: "wait", text: (activity.decision ? t.decision[activity.decision] : activity.message) || t.asks };
   if (tone === "failed") {
-    const why = status.state === "error" ? status.message : (activity?.failed ?? payload?.lastReport?.summary);
+    const why = status.state === "error" ? status.message : (activity?.failed ?? plainText(payload?.lastReport?.summary ?? ""));
     // No reason known: its word at the foot says Failed already.
     return why ? { box: "danger", text: why } : { box: null, text: "" };
   }
   // A blocked report: it asks for the person in its own words.
-  if (tone === "waiting") return { box: "wait", text: payload?.lastReport?.summary || t.asks };
+  if (tone === "waiting") return { box: "wait", text: plainText(payload?.lastReport?.summary ?? "") || t.asks };
   const line = payload ? cardLine(payload, mission) : "";
   // Its task already stands above: it is not said twice.
   return { box: null, text: line === read.task ? "" : line };
@@ -171,6 +172,10 @@ function Card({ nodeId, read, mission }: { nodeId: string; read: Read; mission: 
               </span>
             )}
           </div>
+          {/* Drawn small, what asks for the person says so in a word where one more line fits: a colour alone does not say what. */}
+          {(tone === "waiting" || tone === "failed") && (
+            <p data-far-word className={cn("hidden max-w-full shrink-0 truncate text-center text-xs font-medium [@container_dp-far_((width<180px)_or_(height<100px))_and_(height>=52px)]:block", wordInk(tone))}>{label}</p>
+          )}
           <div data-far-more className="flex min-h-0 flex-1 flex-col gap-1 [@container_dp-far_(height>=170px)]:gap-1.5 [@container_dp-far_(width<180px)_or_(height<100px)]:hidden">
             {task && <p className="shrink-0 truncate pl-6 text-dp-text-2">{task}</p>}
             {said.text && (

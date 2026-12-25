@@ -47,24 +47,27 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
   );
   return (
     <AskCard kind={approval.kind} icon={icon} title={title} from={approval.from} more={more}>
-      {approval.text ? (
-        <code
-          tabIndex={0}
-          className="block max-h-36 overflow-y-auto rounded-md border border-dp-line bg-dp-field px-2.5 py-2 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-dp-text outline-none select-text focus-visible:ring-2 focus-visible:ring-dp-accent/70"
-        >
-          {approval.text}
-        </code>
-      ) : (
-        <p className="text-xs text-dp-text-2">{t.noWords}</p>
-      )}
-      {approval.reason && (
-        <p className={cn("flex items-start gap-1.5 text-xs leading-4", approval.guarded ? "text-dp-text" : "text-dp-text-2")}>
-          {approval.guarded && <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-dp-wait" />}
-          <span data-approval-reason="" className="max-h-32 min-w-0 overflow-y-auto break-words select-text">
-            {approval.guarded ? approval.reason : `${t.reason} ${approval.reason}`}
-          </span>
-        </p>
-      )}
+      {/* In a low card the request and its reason scroll as one, so that the answers under them stay in sight. */}
+      <div data-approval-words="" className="-m-0.5 flex max-h-[max(2.5rem,calc(100cqh-11.5rem))] min-w-0 shrink-0 flex-col gap-2 overflow-y-auto p-0.5 *:shrink-0">
+        {approval.text ? (
+          <code
+            tabIndex={0}
+            className="block max-h-[max(3rem,min(9rem,20cqh))] [@container_(max-height:18rem)]:max-h-none overflow-y-auto rounded-md border border-dp-line bg-dp-field px-2.5 py-2 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-dp-text outline-none select-text focus-visible:ring-2 focus-visible:ring-dp-accent/70"
+          >
+            {approval.text}
+          </code>
+        ) : (
+          <p className="text-xs text-dp-text-2">{t.noWords}</p>
+        )}
+        {approval.reason && (
+          <p className={cn("flex items-start gap-1.5 text-xs leading-4", approval.guarded ? "text-dp-text" : "text-dp-text-2")}>
+            {approval.guarded && <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-dp-wait" />}
+            <span data-approval-reason="" className="max-h-[max(2rem,min(8rem,16cqh))] [@container_(max-height:18rem)]:max-h-none min-w-0 overflow-y-auto break-words select-text">
+              {approval.guarded ? approval.reason : `${t.reason} ${approval.reason}`}
+            </span>
+          </p>
+        )}
+      </div>
       {warnings.length > 0 && (
         <p className="flex items-start gap-1.5 text-xs leading-4 text-dp-text">
           <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-dp-wait" />

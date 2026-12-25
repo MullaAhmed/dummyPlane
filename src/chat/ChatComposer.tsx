@@ -9,6 +9,7 @@ import { MODEL_CHOICES, modelLabel } from "@/mission/router";
 import { HintedButton } from "@/shell/buttons";
 import { isPicture } from "@/engine/chatFiles";
 import { useCommandMenu } from "./CommandMenu";
+import { EffortChoice } from "./EffortChoice";
 import { FileChips } from "./FileChips";
 import { chatMessages } from "./messages";
 import { ModeChoice } from "./ModeChoice";
@@ -30,8 +31,10 @@ function fitField(field: HTMLTextAreaElement) {
   field.style.overflowY = needed > FIELD_MAX_PX ? "auto" : "hidden";
 }
 
-type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "mode" | "nextMode" | "threadMode"> &
-  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "commands" | "stop" | "setModel" | "setMode" | "leave"> & {
+type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "effort" | "mode" | "nextMode" | "threadMode"> &
+  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "commands" | "stop" | "setModel" | "setEffort" | "setMode" | "leave"> & {
+    /** Its permissions are picked in the card's foot instead. */
+    modeInFoot?: boolean;
     /** Leave is asked for above: sending a message denies it, as the agent cannot wait for both. */
     denies: boolean;
     /** The engine can be reached: while it cannot, the words are kept and nothing is sent. */
@@ -46,11 +49,11 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "m
   };
 
 /**
- * The message field and what goes with it: the model, Stop while something works, Send. While the agent works Enter
+ * The message field and what goes with it: the model, its effort, Stop while something works, Send. While the agent works Enter
  * sends behind that work and Ctrl+Enter hands the words to it; both are buttons too once something is written.
  */
 export function ChatComposer(props: Props) {
-  const { name, phase, draft, files, model, mode, nextMode, threadMode, denies, online, removed = false, starting = false, stopped = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setMode, leave } = props;
+  const { name, phase, draft, files, model, effort, mode, nextMode, threadMode, denies, online, removed = false, starting = false, stopped = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setEffort, setMode, leave, modeInFoot = false } = props;
   const { field: t, files: f } = useMessages(chatMessages);
   const picker = useRef<HTMLInputElement>(null);
   const own = useRef<HTMLTextAreaElement>(null);
@@ -170,7 +173,8 @@ export function ChatComposer(props: Props) {
         ) : online || starting ? (
           <>
             <ModelChoice model={model} setModel={setModel} />
-            <ModeChoice mode={mode} next={nextMode} threadMode={threadMode} works={works} setMode={setMode} />
+            <EffortChoice model={model} effort={effort} setEffort={setEffort} />
+            {!modeInFoot && <ModeChoice mode={mode} next={nextMode} threadMode={threadMode} works={works} setMode={setMode} />}
           </>
         ) : (
           <span role="status" className="flex min-w-0 items-center gap-1.5 px-1.5 text-xs text-dp-text-2">

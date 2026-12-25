@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
@@ -6,6 +6,7 @@ import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { cn } from "@/lib/utils";
 import { WithoutLine } from "@/nodes/without/WithoutLine";
 import { ApprovalCard } from "./ApprovalCard";
+import { BlockedCard } from "./BlockedCard";
 import { useBlocks, useUndrawn } from "./blocks";
 import { ChatComposer } from "./ChatComposer";
 import { ChatFeed } from "./ChatFeed";
@@ -36,6 +37,8 @@ export interface ChatBodyProps {
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
   /** The chat view: wider margins. */
   roomy?: boolean;
+  /** Its permissions are picked in the card's foot (`ChatFoot`), not under the field. */
+  modeInFoot?: boolean;
 }
 
 /**
@@ -43,8 +46,9 @@ export interface ChatBodyProps {
  * and the message field. The canvas's card and the chat view both draw this. No key typed in it climbs past it: on the
  * canvas Excalidraw would nudge, delete or undo with it (`useNativeKeyDown`).
  */
-export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }: ChatBodyProps) {
+export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, modeInFoot = false }: ChatBodyProps) {
   const root = useRef<HTMLDivElement>(null);
+  const write = useCallback(() => root.current?.querySelector<HTMLElement>("[data-chat-field]")?.focus(), []);
   useNativeKeyDown(root, (event) => {
     if (event.key !== "Escape" || event.isComposing) return;
     (document.activeElement as HTMLElement | null)?.blur();
@@ -56,7 +60,8 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
   // Before it can talk its field stands there all the same: what is sent meanwhile is in the conversation, and waits.
   const said = up || shown.rows.length > 0;
   return (
-    <div ref={root} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+    // Its height is what the cards that ask measure themselves by (`cqh`): in a low card their long parts scroll sooner.
+    <div ref={root} className="relative flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]">
       {shown.link.state !== "gone" ? (
         <>
           {said ? (
@@ -82,18 +87,22 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
           ) : (
             <div className="flex min-h-0 flex-1 flex-col">{pane}</div>
           )}
-          <div className={cn("shrink-0", roomy ? "px-6 pb-4" : "px-2 pb-2")}>
-            <div className={cn(COLUMN, "flex flex-col gap-2")}>
+          {/* Never taller than the card: the conversation gives way first, then what asks and waits scrolls. The field stays whole. */}
+          <div className={cn("flex max-h-full min-h-0 shrink-0 flex-col", roomy ? "px-6 pb-4" : "px-2 pb-2")}>
+            <div data-chat-asks="" className={cn(COLUMN, "flex min-h-0 flex-col gap-2 overflow-y-auto not-empty:pb-2")}>
               {!up && said && pane}
               {shown.without && <WithoutLine without={shown.without} className="px-1" />}
-              <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} actions={actions} />
+              <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} blocked={shown.blocked} write={write} actions={actions} />
               <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />
+            </div>
+            <div className={cn(COLUMN, "shrink-0")}>
               <Composer
                 name={shown.name}
                 phase={shown.phase}
                 draft={shown.draft}
                 files={shown.files}
                 model={shown.model}
+                effort={shown.effort}
                 mode={shown.mode}
                 nextMode={shown.nextMode}
                 threadMode={shown.threadMode}
@@ -106,8 +115,10 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
                 removeFile={actions.removeFile}
                 stop={actions.stop}
                 setModel={actions.setModel}
+                setEffort={actions.setEffort}
                 setMode={actions.setMode}
                 leave={actions.leave}
+                modeInFoot={modeInFoot}
                 denies={shown.approvals.length > 0}
                 online={shown.link.state === "ready"}
                 removed={shown.link.state === "removed"}
@@ -125,14 +136,15 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
   );
 }
 
-/** What waits on the person, one card at a time, the oldest of each kind first: leave to go on, then questions, then secrets. */
-const Asks = memo(function Asks({ refusal, approvals, questions, secrets, actions }: Pick<ChatShown, "refusal" | "approvals" | "questions" | "secrets"> & Pick<ChatBodyProps, "actions">) {
+/** What waits on the person, one card at a time, the oldest of each kind first: leave to go on, then questions, then secrets, then what it reported blocked on. */
+const Asks = memo(function Asks({ refusal, approvals, questions, secrets, blocked, write, actions }: Pick<ChatShown, "refusal" | "approvals" | "questions" | "secrets" | "blocked"> & Pick<ChatBodyProps, "actions"> & { write: () => void }) {
   const more = approvals.length + questions.length + secrets.length - 1;
   // First: nothing else can be asked of a chat that does not run.
   if (refusal) return <RefusalCard refusal={refusal} goOnWithout={actions.goOnWithout} tryAgain={actions.tryPicksAgain} />;
   if (approvals[0]) return <ApprovalCard key={approvals[0].id} approval={approvals[0]} more={more} answer={actions.answer} />;
   if (questions[0]) return <QuestionCard key={questions[0].requestId} ask={questions[0]} more={more} answer={actions.answerQuestion} dismiss={actions.dismissQuestion} />;
   if (secrets[0]) return <SecretCard key={secrets[0].id} request={secrets[0]} more={more} send={actions.sendSecret} />;
+  if (blocked) return <BlockedCard blocked={blocked} write={write} />;
   return null;
 });
 
