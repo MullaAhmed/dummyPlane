@@ -3,7 +3,6 @@ import { ChevronDown, Ellipsis, Folder, Network, Pause, Play, Plus, Search, Shap
 import { useStore } from "zustand";
 import { useCanvas } from "@/canvas/canvasStore";
 import { focusNode } from "@/canvas/focusNode";
-import { loadScene } from "@/canvas/sceneCache";
 import { Figures } from "@/components/Figures";
 import { RoleMark } from "@/components/marks";
 import { Button } from "@/components/ui/button";
@@ -29,7 +28,7 @@ import { nodesStore, terminalOf, useNodes } from "@/store/nodes";
 import { useProjects } from "@/store/projects";
 import { terminalStatusStore, useTerminalStatus } from "@/store/terminalStatus";
 import { workspaceProjectsStore } from "@/store/workspaceProjects";
-import { isCanvas, isOutput, useWorkspaces, type Workspace } from "@/store/workspaces";
+import { useWorkspaces } from "@/store/workspaces";
 import { AgentMenu } from "./AgentMenu";
 import { CloseFinishedButton } from "./CloseFinishedButton";
 import { AgentRow, useRowPill } from "./AgentRow";
@@ -44,8 +43,9 @@ import { useSubagentsByNode, type SubagentRow } from "./subagentRows";
 import { OutsideNamesMenu } from "./NamesMenu";
 import { NewFleetButton } from "./NewFleetButton";
 import { newConsole } from "./quickActions";
+import { useSessions } from "./useSessions";
 import { resumeOfferRoom, resumeOfferStore } from "./ResumeAllToast";
-import { elsewhereProjects, sessionsTree, type Elsewhere, type SessionRow, type SessionsTree } from "./sessionsView";
+import { elsewhereProjects, type Elsewhere, type SessionRow, type SessionsTree } from "./sessionsView";
 import { lookUpProjects } from "./waitingElsewhere";
 
 const OUTSIDE = "outside";
@@ -76,58 +76,6 @@ const HEADER_MENU = "absolute top-1 right-1 flex";
 /** A row of the tree that goes somewhere: one line, the row's own hover. */
 const GO_ROW = "h-8 w-full justify-start gap-2 rounded-md px-2 text-left text-(length:--text-ui) font-normal active:scale-100";
 
-/** The canvas whose scene is on screen: the active tab, an output's canvas, else the last canvas shown (a Code or Notes tab keeps it). */
-function sceneWorkspaceOf(workspaces: readonly Workspace[], activeId: string | null, lastCanvasId: string | null): string | null {
-  const active = workspaces.find((w) => w.id === activeId);
-  if (isCanvas(active)) return active.id;
-  if (isOutput(active)) return active.output.canvasId;
-  return lastCanvasId;
-}
-
-/**
- * What the dropdown lists, read from the stores: the open project's canvases, the scene on screen as it stands, the
- * others as the scene cache reads them once a session, as "Go to" does.
- */
-function useSessions(filter: PanelFilter, query: string): SessionsTree {
-  const workspaces = useWorkspaces((s) => s.workspaces);
-  const activeId = useWorkspaces((s) => s.activeId);
-  const lastCanvasId = useWorkspaces((s) => s.lastCanvasId);
-  const sceneNodeIds = useCanvas((s) => s.nodeIds);
-  const frames = useCanvas((s) => s.frames);
-  const nodes = useNodes((s) => s.nodes);
-  const statuses = useStore(terminalStatusStore, (s) => s.statuses);
-  const activities = useActivities();
-  const subagents = useSubagentsByNode();
-  // Off the canvas (a Code, Memory, Settings or output tab) its scene is taken down: its agents list with their canvas.
-  const taken = sceneNodeIds.length === 0 && !isCanvas(workspaces.find((w) => w.id === activeId));
-  const sceneWorkspaceId = taken ? null : sceneWorkspaceOf(workspaces, activeId, lastCanvasId);
-
-  // The other canvases' nodes come into memory with their scene, as the palette's "Go to" reads them.
-  useEffect(() => {
-    for (const workspace of workspaces) {
-      if (!isCanvas(workspace) || workspace.id === sceneWorkspaceId) continue;
-      loadScene(workspace.id).catch((error: unknown) => console.warn(`agents panel: ${workspace.name} not read`, error));
-    }
-  }, [workspaces, sceneWorkspaceId]);
-
-  return useMemo(
-    () =>
-      sessionsTree({
-        workspaces,
-        sceneWorkspaceId,
-        sceneNodeIds,
-        frames,
-        nodes,
-        isClosed: (id) => nodesStore.getState().isClosed(id),
-        statuses,
-        activities,
-        subagents,
-        filter,
-        query,
-      }),
-    [workspaces, sceneWorkspaceId, sceneNodeIds, frames, nodes, statuses, activities, subagents, filter, query],
-  );
-}
 
 /** The other projects' agents, read from the stores; the ones Rust has not placed yet are asked of it. */
 function useElsewhere(filter: PanelFilter, query: string): Elsewhere {
