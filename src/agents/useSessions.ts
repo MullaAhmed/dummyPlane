@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import { useCanvas } from "@/canvas/canvasStore";
 import { loadScene } from "@/canvas/sceneCache";
@@ -18,11 +18,56 @@ function sceneWorkspaceOf(workspaces: readonly Workspace[], activeId: string | n
   return lastCanvasId;
 }
 
+/** How long the canvas on screen has stood before the title bar's figure reads the others. */
+export const OTHERS_AFTER_MS = 3000;
+/** With no canvas on screen (the app opened on Settings, say), how long the figure waits. */
+export const OTHERS_AT_LATEST_MS = 10_000;
+/** The longest an idle moment is waited for past that. */
+const IDLE_LIMIT_MS = 5000;
+
+/**
+ * True once the app's start is over, the first canvas drawn and an idle moment found: reading a canvas is a database
+ * read and a scene to lay out, which must not stand before the first one. From then on it stays true.
+ */
+let started = false;
+function useStarted(wanted: boolean): boolean {
+  const [over, setOver] = useState(started);
+  const drawn = useCanvas((s) => s.api !== null);
+  useEffect(() => {
+    if (over || !wanted) return;
+    let idle: number | undefined;
+    const end = () => {
+      started = true;
+      setOver(true);
+    };
+    const timer = setTimeout(
+      () => {
+        if (typeof requestIdleCallback === "function") idle = requestIdleCallback(end, { timeout: IDLE_LIMIT_MS });
+        else end();
+      },
+      drawn ? OTHERS_AFTER_MS : OTHERS_AT_LATEST_MS,
+    );
+    return () => {
+      clearTimeout(timer);
+      if (idle !== undefined) cancelIdleCallback(idle);
+    };
+  }, [over, wanted, drawn]);
+  return over;
+}
+
+/** For the tests: the app starts again. */
+export function forgetStarted() {
+  started = false;
+}
+
 /**
  * What the dropdown lists, read from the stores: the open project's canvases, the scene on screen as it stands, the
- * others as the scene cache reads them once a session, as "Go to" does.
+ * others as the scene cache reads them once a session, as "Go to" does. `atRest`: not before the app's start is over,
+ * for what nobody asked to see (the title bar's figure); the panel, opened by hand, reads them at once.
  */
-export function useSessions(filter: PanelFilter, query: string): SessionsTree {
+export function useSessions(filter: PanelFilter, query: string, { atRest = false } = {}): SessionsTree {
+  const over = useStarted(atRest);
+  const read = over || !atRest;
   const workspaces = useWorkspaces((s) => s.workspaces);
   const activeId = useWorkspaces((s) => s.activeId);
   const lastCanvasId = useWorkspaces((s) => s.lastCanvasId);
@@ -38,11 +83,12 @@ export function useSessions(filter: PanelFilter, query: string): SessionsTree {
 
   // The other canvases' nodes come into memory with their scene, as the palette's "Go to" reads them.
   useEffect(() => {
+    if (!read) return;
     for (const workspace of workspaces) {
       if (!isCanvas(workspace) || workspace.id === sceneWorkspaceId) continue;
       loadScene(workspace.id).catch((error: unknown) => console.warn(`agents panel: ${workspace.name} not read`, error));
     }
-  }, [workspaces, sceneWorkspaceId]);
+  }, [read, workspaces, sceneWorkspaceId]);
 
   return useMemo(
     () =>
