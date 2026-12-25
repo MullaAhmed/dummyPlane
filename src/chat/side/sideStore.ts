@@ -35,6 +35,8 @@ sideStore.subscribe(({ open, tab }) => {
 export const SIDE_SPLIT = "chat-around";
 export const SIDE_WIDTH = 336;
 export const SIDE_MIN = 260;
+/** The panel widened for the board: three columns and the next one's edge. */
+export const SIDE_WIDE = 820;
 
 export interface Side {
   /** The tab on screen, or null while the panel is closed or gave way. */
@@ -43,6 +45,8 @@ export interface Side {
   toggle: (tab: SideTab) => void;
   show: (tab: SideTab) => void;
   close: () => void;
+  /** The widest it may be before it would give way; no limit of its own where it already shows by force. */
+  most: number;
 }
 
 /**
@@ -51,7 +55,8 @@ export interface Side {
  */
 export function useSide(room: number, least: number): Side {
   const { open, tab } = useStore(sideStore);
-  const squeezed = room - (useSplitSize(SIDE_SPLIT) ?? SIDE_WIDTH) - FLOAT_INSET < least;
+  // Widened, it narrows to its own width with the window before it gives way (`most`).
+  const squeezed = room - Math.min(useSplitSize(SIDE_SPLIT) ?? SIDE_WIDTH, SIDE_WIDTH) - FLOAT_INSET < least;
   const [forced, setForced] = useState(false);
   useEffect(() => {
     if (!squeezed) setForced(false);
@@ -62,5 +67,6 @@ export function useSide(room: number, least: number): Side {
     setForced(squeezed);
   };
   const close = () => sideStore.setState({ open: false });
-  return { tab: shown, show, close, toggle: (next) => (shown === next ? close() : show(next)) };
+  const most = squeezed ? Number.POSITIVE_INFINITY : room - least - FLOAT_INSET;
+  return { tab: shown, most, show, close, toggle: (next) => (shown === next ? close() : show(next)) };
 }

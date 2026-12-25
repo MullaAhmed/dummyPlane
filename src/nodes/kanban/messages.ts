@@ -11,6 +11,9 @@ export const kanbanNodeMessages = defineMessages<{
   linkAgent: string;
   newColumn: string;
   columnMenu: (title: string) => string;
+  /** Read top to bottom beside a chat: a column folds to its title, and takes a card from its own button. */
+  fold: (title: string) => string;
+  unfold: (title: string) => string;
   rename: string;
   removeColumn: string;
   columnRemoved: (title: string) => string;
@@ -91,6 +94,8 @@ export const kanbanNodeMessages = defineMessages<{
     linkAgent: "Link an agent…",
     newColumn: "New column",
     columnMenu: (title) => `${title} column menu`,
+    fold: (title) => `Fold ${title}`,
+    unfold: (title) => `Show ${title}`,
     rename: "Rename",
     removeColumn: "Delete the column",
     // Said by the toast that can take the delete back.

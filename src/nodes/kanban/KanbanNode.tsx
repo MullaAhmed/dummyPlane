@@ -1,7 +1,7 @@
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { cn } from "@/lib/utils";
-import { Calendar, CircleDot, KanbanSquare, MoreHorizontal, Plus, RefreshCw, SignalHigh, SignalLow, SignalMedium, type LucideIcon } from "lucide-react";
+import { Calendar, ChevronRight, CircleDot, KanbanSquare, MoreHorizontal, Plus, RefreshCw, SignalHigh, SignalLow, SignalMedium, type LucideIcon } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuSub,
@@ -49,6 +50,7 @@ import { useEntrance } from "@/canvas/entranceSignal";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { endCardDrag, sendCardToTerminal, startCardDrag } from "@/kanban/dropOnTerminal";
 import { createIssueForCard, detectRepo, linkBoard, moveCardWithGithub, parseProject, syncBoard } from "@/kanban/github";
+import { namedDoneColumn } from "@/kanban/githubSync";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { AccentButton, Hint, IconButton, QuietButton } from "@/shell/buttons";
 import { nodesStore, terminalOf, useNodes } from "@/store/nodes";
@@ -156,6 +158,7 @@ interface BoardActs {
   renameStart: (columnId: string) => void;
   renameDone: (columnId: string, title: string | null) => void;
   removeColumn: (columnId: string) => void;
+  fold: (columnId: string, folded: boolean) => void;
   newCard: (columnId: string) => void;
   openCard: (cardId: string) => void;
   moveCard: (cardId: string, columnId: string, index?: number) => void;
@@ -173,6 +176,7 @@ function lastingActs(latest: RefObject<BoardActs | null>): BoardActs {
     renameStart: (...args) => latest.current?.renameStart(...args),
     renameDone: (...args) => latest.current?.renameDone(...args),
     removeColumn: (...args) => latest.current?.removeColumn(...args),
+    fold: (...args) => latest.current?.fold(...args),
     newCard: (...args) => latest.current?.newCard(...args),
     openCard: (...args) => latest.current?.openCard(...args),
     moveCard: (...args) => latest.current?.moveCard(...args),
@@ -202,11 +206,34 @@ const NO_ZOOM = { "--dp-zoom": 1 } as CSSProperties;
 
 const NO_COLUMNS: readonly KanbanColumn[] = [];
 
+/** Beside a chat, columns stand side by side only where two whole ones and more fit: under this (px) they read top to bottom. */
+const SIDE_BY_SIDE = 620;
+
+/** Whether the board's pane is too narrow for its columns side by side. Until it is measured, a pane is. */
+function useStacked(root: RefObject<HTMLElement | null>, paned: boolean): boolean {
+  const [stacked, setStacked] = useState(paned);
+  useLayoutEffect(() => {
+    const element = root.current;
+    if (!paned || !element) return;
+    const measure = () => setStacked(element.clientWidth < SIDE_BY_SIDE);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(element);
+    return () => watch.disconnect();
+  }, [root, paned]);
+  return paned && stacked;
+}
+
+/** The columns folded or opened by hand, by board: kept while the app runs, as the pane is drawn anew at each chat and tab. */
+const foldsOf = new Map<string, Readonly<Record<string, boolean>>>();
+
 /**
  * A Kanban board on the canvas (issue #29): columns of cards, dragged between them or onto a terminal. `beside`: drawn
  * beside a chat in the Chat view (@/chat/side) instead, the same board on the same record, filling its pane; the cards
  * named there are its agent's, marked and brought into view. What is the canvas's alone (its width, its fold, the link
- * mode) is then left out. `head` takes the place of its title there: the picker of the chat's boards.
+ * mode) is then left out. In a narrow pane its columns stand under one another, each foldable, the finished one folded at
+ * first (`useStacked`). `head` takes the place of its title there: the picker of the chat's boards.
  */
 export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: readonly string[]; head?: ReactNode }) {
   const t = useMessages(kanbanNodeMessages);
@@ -226,6 +253,8 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
   const [announcement, setAnnouncement] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const stacked = useStacked(rootRef, paned);
+  const [folds, setFolds] = useState(() => foldsOf.get(nodeId) ?? {});
   // "Link an agent…" was picked: the link mode starts as the menu closes.
   const linkAfterMenu = useRef(false);
 
@@ -235,7 +264,8 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
     if (!landing || !landed) return;
     const column = [...(rootRef.current?.querySelectorAll<HTMLElement>("[data-column-id]") ?? [])].find((c) => c.dataset.columnId === landing.columnId);
     const card = [...(column?.querySelectorAll<HTMLElement>("[data-card-id]") ?? [])].find((c) => c.dataset.cardId === landing.cardId);
-    card?.querySelector<HTMLElement>("[data-card-open]")?.focus();
+    // Into a folded column, where it does not show: the column's own button.
+    (card?.querySelector<HTMLElement>("[data-card-open]") ?? column?.querySelector<HTMLElement>("[data-column-fold]"))?.focus();
     setLanding(null);
   }, [landing, landed]);
 
@@ -260,8 +290,8 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
   useEffect(() => {
     if (!own) return;
     const card = [...(scroller.current?.querySelectorAll<HTMLElement>("[data-card-id]") ?? [])].find((c) => c.dataset.cardId === own);
-    card?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [own]);
+    card?.scrollIntoView({ block: stacked ? "center" : "nearest", inline: "center" });
+  }, [own, stacked]);
   // Where the agents on its cards stand, live.
   const agents = useBoardAgents(nodeId);
   // In a group, a folded group hides it with its members.
@@ -280,6 +310,15 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
     } finally {
       setSyncing(false);
     }
+  };
+
+  // Finished work is folded until asked for, unless the chat's own card is in it.
+  const finished = stacked ? namedDoneColumn(board) : undefined;
+  const foldedOf = (column: KanbanColumn) => stacked && (folds[column.id] ?? (column.id === finished?.id && !column.cardIds.some((id) => beside?.includes(id))));
+  const fold = (columnId: string, folded: boolean) => {
+    const next = { ...folds, [columnId]: folded };
+    foldsOf.set(nodeId, next);
+    setFolds(next);
   };
 
   const newColumn = () => {
@@ -306,6 +345,9 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
 
   /** The index among the column's cards, the dragged one left out, above which the pointer is. */
   const spotIn = (e: DragEvent<HTMLElement>, columnId: string): DropSpot => {
+    // Folded, its cards do not show: at its end.
+    const column = board.columns.find((c) => c.id === columnId);
+    if (column && foldedOf(column)) return { columnId, index: column.cardIds.filter((id) => id !== dragged).length };
     const cards = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-card-id]")].filter((el) => el.dataset.cardId !== dragged);
     const index = cards.filter((el) => {
       const rect = el.getBoundingClientRect();
@@ -361,7 +403,12 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
       setRenaming(null);
     },
     removeColumn: (columnId) => removeColumnUndoable(nodeId, columnId, t),
-    newCard: (columnId) => setEditing({ mode: "new", columnId }),
+    fold,
+    newCard: (columnId) => {
+      // The new card shows where it lands.
+      if (stacked) fold(columnId, false);
+      setEditing({ mode: "new", columnId });
+    },
     openCard: (cardId) => setEditing({ mode: "edit", cardId }),
     moveCard: moveCardTo,
     stepCard,
@@ -452,7 +499,7 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
-      <div ref={scroller} className="flex min-h-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden p-3">
+      <div ref={scroller} data-stacked={stacked || undefined} className={cn("flex min-h-0 flex-1", stacked ? "flex-col gap-2 overflow-x-hidden overflow-y-auto px-2 pt-1 pb-2" : "gap-3 overflow-x-auto overflow-y-hidden p-3")}>
         {board.columns.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-xs text-dp-text-2">
             <p>{t.empty}</p>
@@ -478,6 +525,9 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
                 spot={spot?.columnId === column.id ? spot.index : null}
                 today={today}
                 acts={acts}
+                paned={paned}
+                stacked={stacked}
+                folded={foldedOf(column)}
               />
             ))}
             {/* Where the next column goes: a dashed outline of one. */}
@@ -486,7 +536,7 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
               variant="outline"
               size="lg"
               onClick={newColumn}
-              className="w-56 justify-start gap-2 rounded-lg border-dashed bg-transparent px-3 text-(length:--text-ui) font-normal text-dp-text-2 hover:text-dp-text"
+              className={cn("justify-start gap-2 rounded-lg border-dashed bg-transparent px-3 text-(length:--text-ui) font-normal text-dp-text-2 hover:text-dp-text", stacked ? "mt-1 w-full shrink-0" : "w-56")}
             >
               <Plus className="size-4" />
               {t.addColumn}
@@ -676,6 +726,10 @@ interface ColumnViewProps {
   spot: number | null;
   today: string;
   acts: BoardActs;
+  /** Beside a chat; there, under one another, and whether this one shows its title alone. */
+  paned: boolean;
+  stacked: boolean;
+  folded: boolean;
 }
 
 /** Whether a column has nothing new to draw: its own cards, what is said of their agents, and which of them are its chat's, whatever changed in the others. */
@@ -696,7 +750,7 @@ function sameColumn(before: ColumnViewProps, now: ColumnViewProps): boolean {
 
 /** Memoized: a board of 66 cards was drawn whole each time one card moved or one agent's state changed. */
 const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
-  const { t, column, cards, dragged, spot, acts } = props;
+  const { t, column, cards, dragged, spot, acts, stacked, folded } = props;
   const shown = cards.filter((c) => c.id !== dragged);
   const indicator = <div className="h-0.5 shrink-0 rounded-full bg-dp-accent" />;
   return (
@@ -705,14 +759,31 @@ const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
       data-column-id={column.id}
       data-drop-target={spot !== null || undefined}
       aria-label={column.title}
-      className="flex w-60 shrink-0 flex-col rounded-lg bg-dp-surface data-drop-target:bg-dp-hover"
+      className={cn("flex shrink-0 flex-col rounded-lg data-drop-target:bg-dp-hover", stacked ? "w-full" : "w-60 bg-dp-surface")}
       onDragOver={(e) => acts.dragOver(e, column.id)}
       onDragLeave={(e) => acts.dragLeave(e, column.id)}
       onDrop={(e) => acts.drop(e, column.id)}
     >
-      <div className="flex h-9 shrink-0 items-center gap-2 px-3">
+      <div className={cn("flex h-9 shrink-0 items-center", stacked ? "gap-0.5" : "gap-2 px-3")}>
         {props.renaming ? (
           <TitleInput initial={column.title} onDone={(title) => acts.renameDone(column.id, title)} />
+        ) : stacked ? (
+          <h3 className="min-w-0 flex-1">
+            <button
+              type="button"
+              data-column-fold
+              aria-expanded={!folded}
+              aria-label={folded ? t.unfold(column.title) : t.fold(column.title)}
+              onClick={() => acts.fold(column.id, !folded)}
+              className="flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-(length:--text-ui) font-medium text-dp-text outline-none hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset"
+            >
+              <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 text-dp-text-2 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", !folded && "rotate-90")} />
+              <span className="truncate">{column.title}</span>
+              <span data-testid="column-count" className="font-mono text-xs font-normal text-dp-text-2 tabular-nums">
+                {cards.length}
+              </span>
+            </button>
+          </h3>
         ) : (
           <Hint label={t.doubleClickRename} side="bottom">
             <h3 className="truncate text-(length:--text-ui) font-medium text-dp-text" onDoubleClick={() => acts.renameStart(column.id)}>
@@ -721,10 +792,17 @@ const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
           </Hint>
         )}
         {/* A count is quiet text, not a pill. */}
-        <span data-testid="column-count" className="font-mono text-xs text-dp-text-2 tabular-nums">
-          {cards.length}
-        </span>
-        <span className="ml-auto flex items-center">
+        {!stacked && (
+          <span data-testid="column-count" className="font-mono text-xs text-dp-text-2 tabular-nums">
+            {cards.length}
+          </span>
+        )}
+        <span className="ml-auto flex shrink-0 items-center">
+          {stacked && (
+            <IconButton label={t.addCardTo(column.title)} data-new-card onClick={() => acts.newCard(column.id)}>
+              <Plus />
+            </IconButton>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton label={t.columnMenu(column.title)}>
@@ -741,9 +819,9 @@ const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
           </DropdownMenu>
         </span>
       </div>
-      {/* As tall as its cards and no taller than the column: past it, it scrolls. Its 2px above and below keep a card's focus ring whole. */}
-      <div className="flex min-h-0 flex-col gap-2 overflow-y-auto px-2 py-0.5">
-        {cards.map((card, place) => {
+      {/* As tall as its cards and no taller than the column: past it, it scrolls (under one another, the board does). Its 2px above and below keep a card's focus ring whole. */}
+      <div hidden={folded} className={cn("flex min-h-0 flex-col gap-2 py-0.5", folded && "hidden", stacked ? "px-0.5" : "overflow-y-auto px-2")}>
+        {!folded && cards.map((card, place) => {
           const index = shown.indexOf(card);
           return (
             <div key={card.id} className="contents">
@@ -762,6 +840,7 @@ const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
                 dragging={card.id === dragged}
                 today={props.today}
                 acts={acts}
+                paned={props.paned}
               />
             </div>
           );
@@ -770,7 +849,7 @@ const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
       </div>
       {/* The column's one way to add a card, under the last one, where the new card lands: outside the scroll, so it
           stays in view however many cards there are. An empty column draws it as a dashed well, like "Add a column". */}
-      <div className="shrink-0 px-2 pt-1.5 pb-2">
+      {!stacked && <div className="shrink-0 px-2 pt-1.5 pb-2">
         <Button
           type="button"
           variant={cards.length === 0 ? "outline" : "ghost"}
@@ -784,7 +863,7 @@ const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
           <Plus className="size-4" />
           {t.newCard}
         </Button>
-      </div>
+      </div>}
     </section>
   );
 }, sameColumn);
@@ -809,10 +888,12 @@ interface CardViewProps {
   /** The day its due word was written for. */
   today: string;
   acts: BoardActs;
+  /** Beside a chat: its menu shows at rest, and its columns are in it at once. */
+  paned: boolean;
 }
 
 /** Memoized: only what changed in a column is drawn again, not the cards beside it. */
-const CardView = memo(function CardView({ t, boardId, card, columnId, columns, carrier, holder, own, first, last, dragging, acts }: CardViewProps) {
+const CardView = memo(function CardView({ t, boardId, card, columnId, columns, carrier, holder, own, first, last, dragging, acts, paned }: CardViewProps) {
   const onOpen = () => acts.openCard(card.id);
   const onStep = (step: CardStep) => acts.stepCard(card.id, step);
   const due = card.due === undefined ? undefined : dueState(card.due);
@@ -870,6 +951,7 @@ const CardView = memo(function CardView({ t, boardId, card, columnId, columns, c
         focusCard={() => button.current?.focus()}
         onMove={(to) => acts.moveCard(card.id, to)}
         onStep={onStep}
+        paned={paned}
       />
       {/* The card's words first, title then notes; its facts close it. */}
       {card.notes.trim() && <p className="mt-1 line-clamp-2 text-(length:--text-ui) leading-5 break-words text-dp-text-2">{card.notes}</p>}
@@ -935,6 +1017,7 @@ function CardMenu({
   focusCard,
   onMove,
   onStep,
+  paned,
 }: {
   t: Messages;
   boardId: string;
@@ -948,6 +1031,7 @@ function CardMenu({
   focusCard: () => void;
   onMove: (columnId: string) => void;
   onStep: (step: CardStep) => void;
+  paned: boolean;
 }) {
   // After a move the keyboard goes back to the card, not to this button: the board focuses it where it lands.
   const moved = useRef(false);
@@ -957,6 +1041,14 @@ function CardMenu({
   };
   const here = columns.findIndex((c) => c.id === columnId);
   const keyOf = (index: number) => (index === here - 1 ? "Alt+←" : index === here + 1 ? "Alt+→" : null);
+  const others = columns.map((column, index) =>
+    column.id === columnId ? null : (
+      <DropdownMenuItem key={column.id} data-move-to={column.id} onSelect={move(() => onMove(column.id))}>
+        <span className="min-w-0 truncate">{column.title}</span>
+        {keyOf(index) && <DropdownMenuShortcut>{keyOf(index)}</DropdownMenuShortcut>}
+      </DropdownMenuItem>
+    ),
+  );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -964,7 +1056,7 @@ function CardMenu({
           label={t.card.menu}
           onClick={(e) => e.stopPropagation()}
           // Shown with the pointer on the card or the keyboard in it, at once.
-          className="absolute top-1.5 right-1.5 size-6 opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 aria-expanded:opacity-100"
+          className={cn("absolute top-1.5 right-1.5 size-6", !paned && "opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 aria-expanded:opacity-100")}
         >
           <MoreHorizontal />
         </IconButton>
@@ -981,23 +1073,23 @@ function CardMenu({
           focusCard();
         }}
       >
-        <DropdownMenuSub>
-          <GreyedHint label={columns.length < 2 ? t.card.noOtherColumn : null} side="right">
-            <DropdownMenuSubTrigger disabled={columns.length < 2} className={cn(columns.length < 2 && "text-dp-text-3 data-disabled:opacity-100")}>
-              {t.card.moveTo}
-            </DropdownMenuSubTrigger>
-          </GreyedHint>
-          <DropdownMenuSubContent className="w-48">
-            {columns.map((column, index) =>
-              column.id === columnId ? null : (
-                <DropdownMenuItem key={column.id} onSelect={move(() => onMove(column.id))}>
-                  <span className="min-w-0 truncate">{column.title}</span>
-                  {keyOf(index) && <DropdownMenuShortcut>{keyOf(index)}</DropdownMenuShortcut>}
-                </DropdownMenuItem>
-              ),
-            )}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+        {paned && columns.length > 1 ? (
+          // In a narrow pane no other column may be in sight to drag to: a move is two presses.
+          <>
+            <DropdownMenuLabel>{t.card.moveTo}</DropdownMenuLabel>
+            {others}
+            <DropdownMenuSeparator />
+          </>
+        ) : (
+          <DropdownMenuSub>
+            <GreyedHint label={columns.length < 2 ? t.card.noOtherColumn : null} side="right">
+              <DropdownMenuSubTrigger disabled={columns.length < 2} className={cn(columns.length < 2 && "text-dp-text-3 data-disabled:opacity-100")}>
+                {t.card.moveTo}
+              </DropdownMenuSubTrigger>
+            </GreyedHint>
+            <DropdownMenuSubContent className="w-48">{others}</DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
         <GreyedItem why={first ? t.card.alreadyFirst : null} onSelect={move(() => onStep("up"))}>
           {t.card.moveUp}
           <DropdownMenuShortcut>Alt+↑</DropdownMenuShortcut>

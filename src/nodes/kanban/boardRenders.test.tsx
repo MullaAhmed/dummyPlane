@@ -26,7 +26,7 @@ vi.mock("./AgentChip", async (original) => ({
 const COLUMNS = ["todo", "doing", "done"];
 const ids = Array.from({ length: 12 }, (_, i) => `c${i}`);
 const payload = (): KanbanPayload => ({
-  columns: COLUMNS.map((id, k) => ({ id, title: id, cardIds: ids.filter((_, i) => i % 3 === k) })),
+  columns: COLUMNS.map((id, k) => ({ id, title: `Column ${k + 1}`, cardIds: ids.filter((_, i) => i % 3 === k) })),
   cards: Object.fromEntries(ids.map((id, i) => [id, { id, title: id, notes: "", priority: "none" as const, agent: i === 1 ? "Ada" : i === 4 ? "Bea" : "Someone" }])),
 });
 const agent = (name: string, card: string) => ({
