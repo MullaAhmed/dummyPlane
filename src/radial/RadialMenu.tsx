@@ -80,12 +80,13 @@ interface WedgeProps {
  * accent (the danger fill for a danger one) with the ink written on it, moved out and grown a little from the hub;
  * greyed, the quieter fill (--dp-dial-wedge-off) and the third text step, never opacity; greyed and pointed, the
  * selection's tint over it and a firmer edge, never the fill that means "this runs"; marked (the saved layout, the
- * default agent), an accent edge and a tick. A wedge that opens a level carries a chevron by its glyph (a greyed one
- * opens none, and carries none).
+ * default agent), an accent edge and a tick. A wedge that opens a level carries a chevron (a greyed one opens none, and
+ * carries none). Both marks stand under the name, on its middle, so that glyph and name stay centered in every wedge.
  */
 function Wedge({ line, place, count, pointed, pressed, data, expanded, onFocus, onBlur, onClick }: WedgeProps) {
   const lit = pointed && line.enabled;
   const held = pointed && !line.enabled;
+  const opens = line.opens && line.enabled && !line.more;
   const path = wedgePath(place, count);
   const center = slotPosition(place, count);
   const pop = popOffset(place, count);
@@ -146,16 +147,18 @@ function Wedge({ line, place, count, pointed, pressed, data, expanded, onFocus, 
         className="absolute flex flex-col items-center justify-center gap-1"
         style={{ left: DIAL_RADIUS + center.x - width / 2, top: DIAL_RADIUS + center.y - LABEL_H / 2, width, height: LABEL_H }}
       >
-        <span className="relative">
+        <span>
           {/* An agent's mark is the vendor's own, in its colour where that reads: never on the accent fill, where it is drawn in the ink. */}
           <line.Icon className={cn("size-4", !lit && line.enabled && (line.danger ? "text-dp-danger" : "text-dp-text-2"))} {...(lit && line.Icon.displayName?.startsWith("AgentMark") ? { tone: "ink" } : {})} />
-          {line.opens && line.enabled && !line.more && (
-            <ICONS.opensLevel aria-hidden data-radial-opens className={cn("absolute top-0.5 -right-4 size-3", lit ? "text-dp-on-accent" : "text-dp-text-3")} />
-          )}
-          {line.marked && <Check aria-hidden data-radial-marked className={cn("absolute -top-1 -left-4 size-3", lit ? "text-dp-on-accent" : "text-dp-accent")} />}
         </span>
         {/* One line, never wrapped: a name that outgrows the wedge ends in an ellipsis, and the hub tells it whole. */}
         <span className="block max-w-full truncate text-center text-xs leading-4 font-semibold">{line.short}</span>
+        {(opens || line.marked) && (
+          <span className={cn("absolute top-full flex", lit ? "text-dp-on-accent" : "text-dp-text-3")}>
+            {line.marked && <Check aria-hidden data-radial-marked className={cn("size-3", !lit && "text-dp-accent")} />}
+            {opens && <ICONS.opensLevel aria-hidden data-radial-opens className="size-3 rotate-90" />}
+          </span>
+        )}
       </span>
     </button>
   );

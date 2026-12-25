@@ -712,7 +712,7 @@ describe("the dial and its wedges", () => {
     expect(["brand", "ink"]).toContain(rest);
   });
 
-  it("puts a chevron by the glyph of a wedge that opens a level, and none on More (its ⋯ is its mark) or a wedge that runs", async () => {
+  it("puts a chevron under the name of a wedge that opens a level, and none on More (its ⋯ is its mark) or a wedge that runs", async () => {
     agentsStore.setState({ agents: [{ id: "claude", available: true }, { id: "codex", available: true }], loaded: true } as never);
     await act(async () =>
       openRadial({ kind: "canvas", client: { x: 300, y: 300 }, center: { x: 300, y: 300 }, context: { project: true, workspaceId: "w1", terminalCount: 1, terminalId: null, at: { x: 40, y: 60 } }, pressed: false, sliding: false, hovered: null }),
@@ -740,7 +740,7 @@ describe("the dial and its wedges", () => {
     vi.restoreAllMocks();
   });
 
-  it("marks the saved layout with an accent edge and a tick by its glyph", async () => {
+  it("marks the saved layout with an accent edge and a tick under its name", async () => {
     arrangeLayoutStore.setState({ layout: "tree" });
     await act(async () =>
       openRadial({ kind: "canvas", client: { x: 300, y: 300 }, center: { x: 300, y: 300 }, context: { project: true, workspaceId: "w1", terminalCount: 1, terminalId: null, at: { x: 40, y: 60 } }, pressed: false, sliding: false, hovered: null }),
@@ -749,7 +749,10 @@ describe("the dial and its wedges", () => {
     await pointer(hit(), "click", arrange.x, arrange.y);
     expect(edgeOf(items()[6])).toEqual(expect.arrayContaining(["stroke-dp-accent", "stroke-[4]"]));
     expect(edgeOf(items()[0])).not.toContain("stroke-dp-accent");
-    expect(items()[6].querySelector("[data-radial-marked]")!.getAttribute("class")).toContain("-top-1");
+    // Under the name, out of the flow: the glyph and the name stay on the wedge's middle.
+    const marks = items()[6].querySelector("[data-radial-label]")!.lastElementChild!;
+    expect(marks.querySelector("[data-radial-marked]")).not.toBeNull();
+    expect(marks.className).toContain("absolute top-full");
     expect(items()[0].querySelector("[data-radial-marked]")).toBeNull();
     arrangeLayoutStore.setState({ layout: "grid" });
   });
