@@ -29,7 +29,7 @@ export const engineMessages = defineMessages({
     action: "Continue as chat",
     done: (name: string) => `${name} goes on as a chat`,
     doneNote: "The same conversation, now a chat. Its terminal is closed",
-    failed: (name: string) => `Could not carry ${name} over`,
+    failed: (name: string) => `Could not turn ${name} into a chat`,
     failedNext: "Its terminal goes on as it was",
     noEngine: "The engine could not be reached",
     notImported: "The engine did not find this conversation's saved file",
@@ -38,7 +38,7 @@ export const engineMessages = defineMessages({
       gone: "This agent is gone",
       already: "It is a chat already",
       notClaude: "Only a Claude agent can go on as a chat",
-      noSession: "It has no Claude conversation to carry over yet",
+      noSession: "It has no conversation yet: send it a first message",
       ollama: "Claude on Ollama stays a terminal for now",
       otherAccount: "It runs on another account: chats run on your default one for now",
       mission: "A Fleet's own session stays a terminal for now",
@@ -180,6 +180,8 @@ export const engineMessages = defineMessages({
     /** The engine was lost while the chat was open, and is being reached again. */
     reconnecting: "Reconnecting",
     stopping: "Stopping",
+    /** The last turn was cut off: Stop, or the app closed. */
+    interrupted: "Interrupted",
   },
   approval: {
     fileChange: "Wants to change a file",

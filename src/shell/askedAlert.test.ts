@@ -15,7 +15,8 @@ import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
-import { askAnswered, askIfAsked, asksThePerson, forgetAsks, lastWords } from "./askedAlert";
+import { asksThePerson } from "@/agents/textQuestions";
+import { askAnswered, askIfAsked, forgetAsks, lastWords } from "./askedAlert";
 import { installFinishAlerts, MIN_WORK_MS, SETTLE_MS } from "./finishAlert";
 
 const win = vi.hoisted(() => ({ isFocused: vi.fn(() => Promise.resolve(false)), requestUserAttention: vi.fn(() => Promise.resolve()) }));

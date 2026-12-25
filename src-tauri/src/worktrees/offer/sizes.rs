@@ -37,10 +37,8 @@ pub fn rebuildable(
     within: Duration,
 ) -> Result<Rebuildable, String> {
     let until = Instant::now() + within;
-    let (root, dir) = locate(project)?;
-    let ours = worktree
-        .parent()
-        .is_some_and(|parent| same_folder(&parent.to_string_lossy(), &dir))
+    let (root, _) = locate(project)?;
+    let ours = crate::worktrees::home::home_of(&root, worktree).is_some()
         && listed_worktrees(&root)?
             .iter()
             .any(|l| same_folder(&l.path, worktree));

@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use super::{Known, Offer, Reason, Removal, Saved, offers, unsaved};
+use crate::worktrees::home;
 use crate::worktrees::safe::{
     self, Moved, claim, delete_trash, forget, git, kept_folder, locate, move_keepers, native,
     same_folder, take_away,
@@ -107,7 +108,7 @@ pub fn remove(
     saved: &Saved,
     chosen: &[Offer],
 ) -> Result<Removal, String> {
-    let (root, dir) = locate(project)?;
+    let (root, _) = locate(project)?;
     let paths: Vec<PathBuf> = chosen.iter().map(|offer| native(&offer.path)).collect();
     // Never beside a mission's clean-up, or a second click, on the same folders.
     let Some(_held) = claim(&paths) else {
@@ -133,7 +134,14 @@ pub fn remove(
             offer.reasons.push(Reason::Changed);
         }
         if offer.reasons.is_empty() {
-            match take(&root, &dir, &offer, &mut done.moved, &mut done.kept_refs) {
+            // Beside it, wherever it stands: a rename stays on its disk.
+            let dir = home::home_of(&root, &native(&offer.path));
+            let gone = dir
+                .ok_or_else(|| Reason::Unreadable {
+                    what: "it is in no folder of worktrees".to_string(),
+                })
+                .and_then(|dir| take(&root, &dir, &offer, &mut done.moved, &mut done.kept_refs));
+            match gone {
                 Ok(folder) => {
                     trash.push(folder);
                     done.removed.push(offer.name);

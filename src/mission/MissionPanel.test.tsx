@@ -136,7 +136,7 @@ const oneLeftover = {
   leftovers: {
     target: "main",
     keptFolder: "C:\\code\\proj.worktrees\\.kept",
-    worktrees: [{ name: "alpha-thor", branch: "dummyplane/alpha-thor", wip: false, moves: [], moveCount: 0, gone: false }],
+    worktrees: [{ name: "alpha-thor", path: "C:\\code\\proj.worktrees\\alpha-thor", branch: "dummyplane/alpha-thor", wip: false, moves: [], moveCount: 0, gone: false }],
     branches: [{ name: "dummyplane/alpha", head: "a1" }],
     trash: [],
     strays: [],
@@ -1273,8 +1273,8 @@ it("shows the leftovers' question with what becomes of each before any click: wh
     target: "main",
     keptFolder: "C:\\code\\proj.worktrees\\.kept",
     worktrees: [
-      { name: "alpha-thor", branch: "dummyplane/alpha-thor", wip: true, moves: [".env", ".env.local"], moveCount: 7, gone: false },
-      { name: "alpha-storm", branch: "dummyplane/alpha-storm", kept: "Storm is open there", wip: false, moves: [], moveCount: 0, gone: false },
+      { name: "alpha-thor", path: "C:\\code\\proj.worktrees\\alpha-thor", branch: "dummyplane/alpha-thor", wip: true, moves: [".env", ".env.local"], moveCount: 7, gone: false },
+      { name: "alpha-storm", path: "C:\\code\\proj.worktrees\\alpha-storm", branch: "dummyplane/alpha-storm", kept: "Storm is open there", wip: false, moves: [], moveCount: 0, gone: false },
     ],
     branches: [
       { name: "dummyplane/alpha", head: "a1" },

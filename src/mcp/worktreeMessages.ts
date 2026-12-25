@@ -3,7 +3,7 @@ import { defineMessages } from "@/i18n";
 /** What the agents' `make_worktree` tool says (`./worktreeTool`). Text an agent reads keeps its periods. */
 export const worktreeMessages = defineMessages({
   description:
-    "Makes a git worktree of your project, on a branch of its own, in the project's one folder for worktrees (<project>.worktrees, beside the checkout), and answers its absolute path and its branch. " +
+    "Makes a git worktree of your project, on a branch of its own, in the project's one folder for its agents' work (.dummyplane/worktrees in the project, or the folder the user chose in Settings), and answers its absolute path and its branch. " +
     "Make every worktree of the project with it, never elsewhere and never with git worktree add. Your session stays in its folder: work in the worktree by its absolute path, and take it away with git worktree remove once its work is merged.",
   name: "What it is for, in a word or two (login-redirect): the folder's name, and the branch's unless you give one. Refused when a worktree or a branch has it already.",
   branch: "Optional: the new branch's name (feat/login-redirect), or a branch that exists, taken as it stands.",
@@ -23,7 +23,7 @@ export const worktreeMessages = defineMessages({
     description:
       "Copies the main checkout's compiled Rust dependencies (never the project's own crates) into a worktree of your project that dummyPlane made, before its first cargo command, so that cargo compiles the project alone. It waits 45 s at most, then says how long the copy still takes. Do not call it when you set CARGO_TARGET_DIR or a target-dir yourself: cargo then builds elsewhere and reads no copy. " +
       "Nothing is done when a target is there already (cargo runs or ran there), when cargo builds elsewhere (a target-dir is set) or when the disk would be left with under 20 GB. Without it, cargo compiles them all itself: slower, never wrong, so never wait for a copy it did not promise.",
-    worktree: "Optional: the worktree, by its absolute path or its name in <project>.worktrees. By default, the one your folder is in.",
+    worktree: "Optional: the worktree, by its absolute path or its name. By default, the one your folder is in.",
     notText: "worktree is text: give it as a string.",
     noRust: "This worktree has no cargo workspace: nothing to copy.",
     elsewhere: "cargo builds elsewhere here (a target-dir is set): nothing to copy.",

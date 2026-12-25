@@ -4,6 +4,7 @@ import { messages } from "@/i18n";
 import { engineBindChat, engineUnbindChat } from "@/ipc/engine";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodeNameOf, nodesStore, sessionOf, updateSession } from "@/store/nodes";
+import { forgetQuestion, reflectQuestion } from "@/agents/textQuestions";
 import { chatAgentState, forgetChat, reflectChat } from "./agentState";
 import { chatOf, chatStore, drawUnsent, sendingOf, type ChatLink } from "./chatStore";
 import { judgeLater } from "./keptFields";
@@ -116,6 +117,11 @@ function watchAgents() {
   engineGetting.subscribe(() => {
     for (const session of sessions.values()) hear(session, engineLink.link);
   });
+  // A chat read before its node was there: whom its question is for is known now.
+  nodesStore.subscribe((state, previous) => {
+    if (state.nodes === previous.nodes) return;
+    for (const nodeId of sessions.keys()) if (state.nodes[nodeId] && !previous.nodes[nodeId]) reflectQuestion(nodeId, chatOf(nodeId));
+  });
   chatStore.subscribe((state, previous) => {
     for (const nodeId of sessions.keys()) {
       const link = state.links[nodeId];
@@ -124,6 +130,7 @@ function watchAgents() {
       const told = chatAgentState(link, chat ?? emptyChat);
       // While it connects it has nothing to say yet: what the engine's list said of it stays (`./roster.ts`).
       if (told.status !== null) reflectChat(nodeId, told);
+      if (chat !== previous.chats[nodeId]) reflectQuestion(nodeId, chat ?? emptyChat);
     }
   });
 }
@@ -385,6 +392,7 @@ export function closeChat(nodeId: string) {
   }
   if (session) end(session);
   forgetChat(nodeId);
+  forgetQuestion(nodeId);
   // What was on its way is judged by what the engine holds, should an Undo open the chat again.
   for (const message of sendingOf(nodeId).sent) {
     const { messageId, state } = message;
@@ -408,6 +416,7 @@ export function leaveChat(nodeId: string) {
   const session = sessions.get(nodeId);
   if (session) end(session);
   forgetChat(nodeId);
+  forgetQuestion(nodeId);
   chatStore.getState().setLink(nodeId, { state: "connecting" });
   void engineUnbindChat(nodeId).catch((error: unknown) => console.warn("chat not unbound", error));
 }

@@ -9,6 +9,8 @@ import { uiStore } from "@/store/ui";
 import { CloseAgentDialog } from "./CloseAgentDialog";
 import { CloseGroupDialog } from "./CloseGroupDialog";
 
+vi.mock("@excalidraw/excalidraw", () => ({}));
+
 /**
  * A dialog that stays mounted once closed, as Radix keeps one through its exit animation
  * (happy-dom runs no animation, so Radix would unmount it at once): what it shows while it

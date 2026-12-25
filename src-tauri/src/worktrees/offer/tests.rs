@@ -644,7 +644,8 @@ fn a_click_removes_what_was_shown_keeps_the_branch_and_keeps_aside_what_nothing_
     assert!(done.kept.is_empty(), "{:?}", done.kept);
     assert!(!at.exists());
     assert!(repo.has_branch("done"));
-    let kept = Path::new(&shown.kept_folder).join("done/local.db");
+    // Beside the worktree itself, which stood in the folder used before.
+    let kept = repo.folder().join(".kept/done/local.db");
     assert_eq!(std::fs::read_to_string(kept).unwrap(), "rows");
     assert!(repo.offers().worktrees.is_empty());
 }

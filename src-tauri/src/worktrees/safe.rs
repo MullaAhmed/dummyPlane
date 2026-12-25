@@ -101,13 +101,14 @@ pub(crate) fn in_parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R 
         .collect()
 }
 
-/// The repository's root, and the folder of its worktrees: `<parent>/<folder>.worktrees`.
+/// The repository's root, and the folder its new worktrees go in (`home::home`). One that is there already may stand in
+/// another (`home::homes`).
 pub(crate) fn locate(project: &Path) -> Result<(PathBuf, PathBuf), String> {
     // The folder is named: a workspace may work in another one than the project's.
     let root = git(project, &["rev-parse", "--show-toplevel"])
         .map_err(|_| format!("The folder {} is not a git repository.", project.display()))?;
     let root = native(&root);
-    let dir = worktrees_folder(&root)?;
+    let dir = super::home::home(&root);
     Ok((root, dir))
 }
 
@@ -118,19 +119,6 @@ pub(crate) fn native(path: &str) -> PathBuf {
     } else {
         path.to_string()
     })
-}
-
-/// The one folder of the worktrees of the repository at `root`, beside it.
-pub(crate) fn worktrees_folder(root: &Path) -> Result<PathBuf, String> {
-    let name = root
-        .file_name()
-        .ok_or_else(|| "The repository has no folder name.".to_string())?
-        .to_string_lossy()
-        .into_owned();
-    let parent = root
-        .parent()
-        .ok_or_else(|| "The repository has no parent folder.".to_string())?;
-    Ok(parent.join(format!("{name}.worktrees")))
 }
 
 /// The branch checked out in `dir`, None on a detached HEAD.
@@ -671,7 +659,8 @@ pub(crate) fn assert_test_folder(path: &Path) {
 /// How many moved files a cleanup names: the others are counted.
 pub(crate) const MOVED_NAMED: usize = 5;
 
-/// The files a cleanup moved out of a worktree before removing it, into `folder`: `<project>.worktrees\.kept\<worktree>`.
+/// The files a cleanup moved out of a worktree before removing it, into `folder`: `.kept\<worktree>` beside
+/// the worktrees.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Moved {
