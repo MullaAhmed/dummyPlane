@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode, type SyntheticEvent } from "react";
 import { Crosshair, FileDiff, Pause, Play, Smartphone, X } from "lucide-react";
 import { focusNode } from "@/canvas/focusNode";
 import { Button } from "@/components/ui/button";
@@ -51,6 +51,11 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
   const activity = useActivity(id);
   const remote = useRemoteLink(id);
   const pill = useRowPill(id);
+  // The hint says what the row cuts, so it opens only for a row that cuts its name or its task: read as the pointer or
+  // the keyboard arrives, on the width the row has then.
+  const [cut, setCut] = useState(false);
+  const readCut = (event: SyntheticEvent<HTMLElement>) =>
+    setCut([...event.currentTarget.querySelectorAll<HTMLElement>(".truncate")].some((part) => part.scrollWidth > part.clientWidth));
   if (!payload || !pill) return null;
   const meta = AGENTS[payload.agent];
   const name = payload.name || meta.label;
@@ -59,11 +64,14 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
   return (
     <div data-agent-row className="group flex h-8 items-center gap-2 rounded-md pr-1 pl-2 transition-[background-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover motion-reduce:transition-none">
       {/* The row is the surface (its hover is the row's): the button only carries the click and the focus ring. */}
-      <Hint label={work ? `${t.named(name, meta.label)} · ${work}` : t.named(name, meta.label)}>
+      {/* On the panel's open side: over the row it hid the rows above. */}
+      <Hint label={work ? `${t.named(name, meta.label)} · ${work}` : t.named(name, meta.label)} side="left" expanded={!cut}>
         <Button
           type="button"
           variant="ghost"
           onClick={onOpen}
+          onPointerEnter={readCut}
+          onFocus={readCut}
           className="h-auto min-w-0 flex-1 justify-start gap-2 px-0 text-left text-(length:--text-ui) font-normal hover:bg-transparent active:scale-100"
         >
           {/* Where it stands first, as the sessions list reads: the word says it again at the row's end. */}
