@@ -14,17 +14,18 @@ export function BlockedCard({ blocked, write }: { blocked: BlockedReport; write:
   const t = useMessages(chatMessages).blocked;
   return (
     <AskCard kind="blocked" icon={OctagonPause} title={t.title} more={0}>
-      {/* It scrolls when long, so it takes the keyboard. */}
+      {/* It scrolls when long, so it takes the keyboard; sooner in a low card (`cqh`: the chat's height), whose field and button stay in sight. */}
       <div
         data-blocked-why=""
         tabIndex={0}
         role="region"
         aria-label={t.why}
-        className="max-h-36 min-w-0 overflow-y-auto rounded-md outline-none select-text focus-visible:ring-2 focus-visible:ring-dp-accent/70"
+        className="max-h-[max(2.5rem,min(14rem,45cqh,100cqh-11.5rem))] min-w-0 overflow-y-auto rounded-md outline-none select-text focus-visible:ring-2 focus-visible:ring-dp-accent/70"
       >
         <Markdown reading text={blocked.summary} />
       </div>
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+      {/* Live before the chat is the active node (canvas/liveControls.ts): the first press puts the keyboard in the field. */}
+      <div data-node-chrome="" className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <Button type="button" size="sm" data-write-answer="" onClick={write}>
           {t.write}
         </Button>

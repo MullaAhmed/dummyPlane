@@ -56,7 +56,10 @@ describe("a chat that reported blocked", () => {
 
   it("puts the keyboard in the message field", async () => {
     await body({ blocked: { summary: WHY } });
-    await act(async () => card()!.querySelector<HTMLButtonElement>("[data-write-answer]")!.click());
+    const write = card()!.querySelector<HTMLButtonElement>("[data-write-answer]")!;
+    // On the canvas its first press is its own, not the node's selection.
+    expect(write.closest("[data-node-chrome]")).not.toBeNull();
+    await act(async () => write.click());
     expect(document.activeElement).toBe(host.querySelector("[data-chat-field]"));
   });
 
