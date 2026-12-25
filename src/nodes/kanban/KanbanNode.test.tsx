@@ -58,6 +58,8 @@ it("shows its columns with their counts, and adds a card through the dialog (iss
   expect(columns.map((c) => c.querySelector("h3")!.textContent)).toEqual(["À faire", "Fait"]);
   expect(columns.map((c) => c.querySelector('[data-testid="column-count"]')!.textContent)).toEqual(["1", "0"]);
   expect(host.querySelector('[data-card-id="c1"]')!.textContent).toContain("Écrire le test");
+  // The header's count: its figure in the mono face, its word in the interface's (components/Figures).
+  expect([...host.querySelectorAll("header .font-mono")].map((each) => each.textContent)).toEqual(["1"]);
 
   const add = columns[1].querySelector<HTMLButtonElement>("button[data-new-card]")!;
   expect(add.textContent).toBe("New card");
@@ -1000,4 +1002,15 @@ it("copies its dummyplane:// link from the board menu, which an agent reads with
   expect(toast.success).toHaveBeenCalledWith("Link copied", { description: "Paste it to an agent" });
   act(() => root.unmount());
   host.remove();
+});
+
+it("takes a press on its heads and its ways to add while it is not the active node, and leaves its cards to the canvas", async () => {
+  const view = await mountBoard("live-board", [{ id: "todo", title: "To do", cardIds: ["c1"] }]);
+  const live = (element: Element) => element.closest("[data-node-chrome]") !== null;
+  const controls = [...view.host.querySelectorAll("header button, [data-new-card], section > div:first-child button"), button("Add a column")];
+  expect(controls.length).toBeGreaterThanOrEqual(4);
+  for (const control of controls) expect(live(control)).toBe(true);
+  expect(live(view.cardButton("c1"))).toBe(false);
+  expect(live(view.host.querySelector("[data-card-id]")!)).toBe(false);
+  await view.unmount();
 });

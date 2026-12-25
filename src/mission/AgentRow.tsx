@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Figures } from "@/components/Figures";
 import { Check, TriangleAlert } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
 import { focusNode } from "@/canvas/focusNode";
@@ -112,8 +113,8 @@ function AgentRow(props: { nodeId: string; mission: Mission; member: Member; nod
       </span>
       {/* The steps it went through, counted and named: a column of its own, a cell where it has none. */}
       {(flat || steps.length > 0) && (
-        <span data-member-steps className={cn("justify-self-end font-mono text-dp-text-3 tabular-nums", !flat && "col-start-5 -col-end-1 row-start-2")}>
-          {steps.length > 0 ? t.steps(done, steps.length) : ""}
+        <span data-member-steps className={cn("justify-self-end text-dp-text-3", !flat && "col-start-5 -col-end-1 row-start-2")}>
+          {steps.length > 0 && <Figures text={t.steps(done, steps.length)} />}
         </span>
       )}
       {(withModel || !flat) && (
@@ -180,7 +181,11 @@ function DoneRow({ report, merged, title, agent, time, children }: { report?: Pi
         {title}
       </span>
       <span className="shrink-0 text-dp-text-3">{agent}</span>
-      {time && <span className="shrink-0 font-mono text-dp-text-3 tabular-nums">{time}</span>}
+      {time && (
+        <span className="shrink-0 text-dp-text-3">
+          <Figures text={time} />
+        </span>
+      )}
       {children}
     </li>
   );
@@ -252,9 +257,9 @@ function BudgetTime({ spent, budget, target, className }: { spent: number; budge
   const { tone } = budgetBar(spent, budget, undefined, target);
   const minutes = Math.floor(spent);
   return (
-    <span data-budget={tone} className={cn("shrink-0 justify-self-end font-mono tabular-nums", className)} style={{ color: BUDGET_COLOR[tone] }}>
+    <span data-budget={tone} className={cn("shrink-0 justify-self-end", className)} style={{ color: BUDGET_COLOR[tone] }}>
       {tone === "over" && <TriangleAlert aria-hidden className="mr-1 inline size-3 align-[-1px]" />}
-      {target ? t.spentTarget(minutes, budget) : tone === "over" ? t.spentOver(minutes, budget) : t.spent(minutes, budget)}
+      <Figures text={target ? t.spentTarget(minutes, budget) : tone === "over" ? t.spentOver(minutes, budget) : t.spent(minutes, budget)} />
     </span>
   );
 }

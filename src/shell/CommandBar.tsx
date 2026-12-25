@@ -3,15 +3,18 @@ import { ChevronRight } from "lucide-react";
 import { useStore } from "zustand";
 import { useActiveTerminal } from "@/canvas/activeTerminal";
 import { useCanvas } from "@/canvas/canvasStore";
+import { canvasMessages } from "@/canvas/messages";
 import { isGroup } from "@/canvas/groups";
 import { AGENTS } from "@/agents/catalog";
-import { useBarStarts } from "@/agents/barStarts";
+import { useBarStarts, useNoAgentProgram } from "@/agents/barStarts";
 import { CommandInput } from "@/agents/CommandInput";
 import { HINT_KEY, historyStore } from "@/agents/history";
 import { activeTarget, broadcastAgents, selectionChips, selectionTargets, targetAgents, type Target } from "@/agents/targets";
 import { useMessages } from "@/i18n";
 import { getSetting, setSetting } from "@/ipc/db";
 import { terminalOf, useNodes } from "@/store/nodes";
+import { projectsStore } from "@/store/projects";
+import { Button } from "@/components/ui/button";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { useWorkspaces } from "@/store/workspaces";
 import { barStore, leaveCommandBar, useBar } from "./commandBarFocus";
@@ -85,6 +88,9 @@ export function CommandBar() {
   const groups = useMemo(() => frames.filter(isGroup), [frames]);
   // Nobody to write to: a line starts an agent on it, where a chat is what starts (another CLI takes no first line).
   const startsOne = useBarStarts() && agents.length === 0;
+  // Nor any program to start one with: the bar says so. The empty canvas has the button; over nodes it is here.
+  const noProgram = useNoAgentProgram() && agents.length === 0;
+  const missing = useMessages(canvasMessages).empty;
   // Without `@`: the selection, else, with nothing selected at all, the terminal the user last entered if it is still alive.
   const selected = useMemo(
     () => selectionTargets(selectedIds, frames, agents.map((a) => a.id)),
@@ -138,16 +144,21 @@ export function CommandBar() {
         groups={groups}
         fallback={fallback}
         onNobody={startsOne ? startAgent : undefined}
-        placeholder={startsOne ? t.placeholderStart : tip ? t.tip : activeName ? t.placeholderTo(activeName) : t.placeholder}
+        placeholder={noProgram ? missing.noAgent : startsOne ? t.placeholderStart : tip ? t.tip : activeName ? t.placeholderTo(activeName) : t.placeholder}
         // The name stays generic: the active terminal's chip can be removed or replaced, the name would then lie.
         label={t.placeholder}
-        emptyHint={startsOne ? t.startHint : t.emptyHint}
+        emptyHint={noProgram ? missing.noAgent : startsOne ? t.startHint : t.emptyHint}
         sendsTo={activeName}
         autoTargets={autoTargets}
         fromSelection={!nothingSelected}
         onEscape={() => leaveCommandBar()}
         onDraft={setDraft}
       />
+      {noProgram && nodeIds.length > 0 && (
+        <Button type="button" variant="outline" size="sm" data-install-agent className="mb-0.5 shrink-0" onClick={() => projectsStore.getState().goHome()}>
+          {missing.install}
+        </Button>
+      )}
     </div>
   );
 }
