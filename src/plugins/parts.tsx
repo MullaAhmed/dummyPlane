@@ -107,9 +107,9 @@ function KindRow({ part }: { part: Brings }) {
   );
 }
 
-/** Facts, each a name and its value. */
-export function Facts({ children }: { children: ReactNode }) {
-  return <dl className="grid grid-cols-[9rem_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-(length:--text-ui) leading-5">{children}</dl>;
+/** Facts, each a name and its value. `alone`: a part of the page of its own, under a hairline, its names in the label column. */
+export function Facts({ children, alone = false }: { children: ReactNode; alone?: boolean }) {
+  return <dl className={cn("grid grid-cols-[9rem_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-(length:--text-ui) leading-5", alone && "border-t border-dp-line py-4.5 @2xl/detail:grid-cols-[9.5rem_minmax(0,1fr)] @2xl/detail:gap-x-8")}>{children}</dl>;
 }
 
 export function Fact({ label, children }: { label: string; children: ReactNode }) {

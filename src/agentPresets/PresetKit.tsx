@@ -30,7 +30,7 @@ export function PresetKit(props: { projectId: string; preset: AgentPreset; cwd: 
   const kinds = (["skills", "plugins", "mcp", "agents"] as const).filter((kind) => presetTakes(props.preset.agent, kind));
   if (kinds.length === 0) return null;
   return (
-    <DetailPart data-preset-kit="" label={t.kit.title} hint={<p className={cn(PROSE, SETTING_HINT, "text-dp-text-3")}>{t.kit.hint}</p>}>
+    <DetailPart heading="h4" data-preset-kit="" label={t.kit.title} hint={<p className={cn(PROSE, SETTING_HINT, "text-dp-text-3")}>{t.kit.hint}</p>}>
       <div className="flex flex-col divide-y divide-dp-line">
         {kinds.map((kind) => (
           <KitKind key={kind} kind={kind} {...props} />

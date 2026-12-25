@@ -267,7 +267,7 @@ function Launch(props: Parameters<typeof PresetEditor>[0]) {
   const withUltra = effortLevelsShown(listsModels ? listed : null, preset.model ?? undefined);
   if (!(["model", "effort", "permission"] as const).some((part) => presetTakes(agent, part))) return null;
   return (
-    <DetailPart label={g.launch}>
+    <DetailPart heading="h4" label={g.launch}>
       <div className="grid grid-cols-1 gap-x-4 gap-y-3 @lg/detail:grid-cols-3">
         {presetTakes(agent, "model") && (
           <Field label={g.model} hint={preset.model ? undefined : routedAgents().includes(agent) ? g.modelHint : undefined}>

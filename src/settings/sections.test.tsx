@@ -270,7 +270,7 @@ describe("Themes", () => {
     groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS, imageUrl: null });
     let content = await show("themes");
     const slider = (setting: string) => content.querySelector<HTMLElement>(`[data-setting="${setting}"] [role="slider"]`);
-    const groups = () => [...content.querySelectorAll("[data-settings-group] > h4")].map((heading) => heading.textContent);
+    const groups = () => [...content.querySelectorAll("[data-settings-group] h4")].map((heading) => heading.textContent);
     expect(groups()).toEqual(expect.arrayContaining(["Background", "Glass"]));
     // The defaults: 20 px of frost, 60 % of tint, a terminal at 85 %.
     expect(slider("glass-frost")?.getAttribute("aria-valuetext")).toBe("20 px");

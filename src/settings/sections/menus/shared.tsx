@@ -27,7 +27,7 @@ export function nameOfKey(key: string): string {
  */
 export function Group({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <DetailPart label={label}>
+    <DetailPart heading="h4" label={label}>
       <ul className="-mx-2 flex min-w-0 flex-col">{children}</ul>
     </DetailPart>
   );

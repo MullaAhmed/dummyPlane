@@ -1,7 +1,5 @@
 import { expect, it } from "vitest";
-import { sourceFiles } from "@/theme/cssBlocks";
-import { PAGE_EDGE, PAGE_WIDTH } from "./parts";
-import { SETTINGS_SECTIONS } from "./sections";
+import { readSource, sourceFiles } from "@/theme/cssBlocks";
 
 /*
  * Every Settings page is one column on one left edge, and reaches as far as its kind says (docs/design-system.md,
@@ -24,13 +22,10 @@ const PAGES = [
   /^webAccess\/WebAccessSection\.tsx$/,
 ];
 
-/** Files another branch holds until it lands: they move to the parts then. */
-const PENDING = new Set<string>([]);
-
-const pages = Object.entries(sourceFiles()).filter(([file]) => PAGES.some((page) => page.test(file)) && !PENDING.has(file));
+const pages = Object.entries(sourceFiles()).filter(([file]) => PAGES.some((page) => page.test(file)));
 
 it("finds the pages it holds", () => {
-  for (const page of PAGES) expect(pages.some(([file]) => page.test(file)) || PENDING.size > 0, String(page)).toBe(true);
+  for (const page of PAGES) expect(pages.some(([file]) => page.test(file)), String(page)).toBe(true);
 });
 
 it("leaves the page's edge, its width and its columns to the shared parts", () => {
@@ -42,8 +37,11 @@ it("leaves the page's edge, its width and its columns to the shared parts", () =
 });
 
 it("gives a page one of two widths: a form's, or a list's with its detail", () => {
-  expect(Object.keys(PAGE_WIDTH)).toEqual(["form", "list"]);
-  const lists = SETTINGS_SECTIONS.filter((section) => section.width === "list").map((section) => section.id);
-  expect(lists).toEqual(["agent-presets", "fleets", "skills", "plugins", "library", "menus"]);
-  expect(PAGE_EDGE).toContain("var(--settings-end");
+  const parts = readSource("settings/parts.tsx");
+  const widths = /export const PAGE_WIDTH = \{(.*)\}/.exec(parts)![1];
+  expect([...widths.matchAll(/(\w+): "\[--settings-end:/g)].map(([, name]) => name)).toEqual(["form", "list"]);
+  expect(/export const PAGE_EDGE = "([^"]*)"/.exec(parts)![1]).toContain("var(--settings-end");
+  const sections = [...readSource("settings/sections.tsx").matchAll(/\{ id: "([\w-]+)".*? width: "(\w+)" \}/g)].map(([, id, width]) => [id, width]);
+  expect(sections).toHaveLength(11);
+  expect(sections.filter(([, width]) => width === "list").map(([id]) => id)).toEqual(["agent-presets", "fleets", "skills", "plugins", "library", "menus"]);
 });

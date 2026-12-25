@@ -4,7 +4,7 @@ import type { AgentPreset } from "@/agentPresets/types";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { DETAIL_PAGE } from "@/settings/parts";
+import { DETAIL_PAGE, PROSE } from "@/settings/parts";
 import { IconButton } from "@/shell/buttons";
 import { fleetTypesMessages } from "./messages";
 import { PhaseCard } from "./PhaseCard";
@@ -66,7 +66,7 @@ export function WorkflowTab(props: { projectId: string; type: FleetType; presets
         <div className="flex min-w-0 flex-col gap-3">
           {type.roles.length === 0 && type.phases.length === 0 ? (
             <div data-workflow-empty className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-dp-line p-4">
-              <p className="max-w-xl text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{w.noLanes}</p>
+              <p className={cn("text-(length:--text-ui) leading-5 text-pretty text-dp-text-2", PROSE)}>{w.noLanes}</p>
             </div>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-dp-line">

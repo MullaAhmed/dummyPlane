@@ -46,29 +46,28 @@ export const LIST_PAGE = cn("flex min-h-0 flex-1 gap-6 pt-2 @4xl/page:gap-12", P
 export const DETAIL = "@container/detail relative flex min-h-0 min-w-0 flex-1 flex-col";
 export const DETAIL_HEAD = "flex min-h-8 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 pb-4";
 export const DETAIL_TITLE = "min-w-0 truncate text-lg leading-6 font-medium text-dp-text";
-export const DETAIL_PAGE = "-mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-8";
+// The gutter is kept whether it scrolls or not, in the page's right margin: the content ends on one line in every page.
+export const DETAIL_PAGE = "-mr-4 -ml-2 min-h-0 flex-1 overflow-y-auto pr-2 pb-8 pl-2 [scrollbar-gutter:stable]";
 
 /**
  * A part of a detail: its name in a column at the left, what it holds at the right, a hairline over both. Narrow, the
- * name stands over it. `htmlFor`: the name labels one field; `hint`: a line under the name's content, before the field.
+ * name stands over it. `heading`: its step, h4 where the detail has no heading of its own over it. `htmlFor`: the name
+ * labels one field; `hint`: a line before the field.
  */
-export function DetailPart({ label, aside, htmlFor, hint, children, ...data }: { label: ReactNode; aside?: ReactNode; htmlFor?: string; hint?: ReactNode; children: ReactNode } & { [key: `data-${string}`]: string | undefined }) {
+export function DetailPart({ label, heading: Heading = "h5", htmlFor, hint, children, ...data }: { label: ReactNode; heading?: "h4" | "h5"; htmlFor?: string; hint?: ReactNode; children: ReactNode } & { [key: `data-${string}`]: string | undefined }) {
   const id = useId();
   const name = "text-(length:--text-ui) leading-5 font-medium text-dp-text";
   return (
     <section {...data} aria-labelledby={id} className="grid gap-x-8 gap-y-2 border-t border-dp-line py-4.5 @2xl/detail:grid-cols-[9.5rem_minmax(0,1fr)]">
-      <div className="flex min-w-0 flex-col items-start gap-1">
-        {htmlFor ? (
-          <label id={id} htmlFor={htmlFor} className={name}>
-            {label}
-          </label>
-        ) : (
-          <h5 id={id} className={name}>
-            {label}
-          </h5>
-        )}
-        {aside}
-      </div>
+      {htmlFor ? (
+        <label id={id} htmlFor={htmlFor} className={name}>
+          {label}
+        </label>
+      ) : (
+        <Heading id={id} className={name}>
+          {label}
+        </Heading>
+      )}
       <div className="flex min-w-0 flex-col gap-2">
         {hint}
         {children}
@@ -286,26 +285,41 @@ export const ListRow = forwardRef<
 
 /**
  * A group of rows: its name in the label column, which names the group for a screen reader too, and its rows at the
- * right between hairlines. Unlabelled, its rows stand where the others do. Narrow, the name folds above them.
+ * right between hairlines. Under the name, how it is meant or what acts on all of it (`aside`). Unlabelled, its rows
+ * stand where the others do. Narrow, the name folds above them.
  */
-export function SettingsGroup({ label, children }: { label?: string; children: ReactNode }) {
+export function SettingsGroup({ label, count, aside, children, ...data }: { label?: string; count?: ReactNode; aside?: ReactNode; children: ReactNode } & { [key: `data-${string}`]: string | undefined }) {
   const id = useId();
   return (
     <section
       data-settings-group
+      {...data}
       aria-labelledby={label ? id : undefined}
       className="grid gap-y-2 @3xl/form:grid-cols-[14.5rem_minmax(0,1fr)] @3xl/form:gap-x-12 @2xl/detail:grid-cols-[9.5rem_minmax(0,1fr)] @2xl/detail:gap-x-8"
     >
       {label && (
         // Its line stands on the first row's name.
-        <h4 id={id} className={cn(GROUP_NAME, "@3xl/form:pt-2.5 @2xl/detail:pt-2.5")}>
-          {label}
-        </h4>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 @3xl/form:flex-col @3xl/form:items-start @3xl/form:pt-2.5 @2xl/detail:pt-2.5">
+          <h4 id={id} className={GROUP_NAME}>
+            {label}
+            {count !== undefined && <span className="ml-2 font-mono text-xs font-normal text-dp-text-2 tabular-nums">{count}</span>}
+          </h4>
+          {aside}
+        </div>
       )}
-      <InGroup.Provider value>
-        <div className="flex min-w-0 flex-col divide-y divide-dp-line border-y border-dp-line @3xl/form:col-start-2 @2xl/detail:col-start-2">{children}</div>
-      </InGroup.Provider>
+      <Rows className="@3xl/form:col-start-2 @2xl/detail:col-start-2">{children}</Rows>
     </section>
+  );
+}
+
+/** Rows parted by hairlines, one over the first and one under the last: a group's, or alone at the head of a detail. */
+export function Rows({ children, className, ...data }: { children: ReactNode; className?: string } & { [key: `data-${string}`]: string | undefined }) {
+  return (
+    <InGroup.Provider value>
+      <div {...data} className={cn("flex min-w-0 flex-col divide-y divide-dp-line border-y border-dp-line", className)}>
+        {children}
+      </div>
+    </InGroup.Provider>
   );
 }
 
