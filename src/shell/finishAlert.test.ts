@@ -685,6 +685,15 @@ describe("a turn that failed", () => {
     expect(recorded).toMatchObject([{ read: true }]);
   });
 
+  it("is told of a turn already under way when the alerts came up", async () => {
+    uninstall();
+    at("batman", "working", 1_000);
+    uninstall = installFinishAlerts();
+    agentActivityStore.getState().apply({ nodeId: "batman", activity: "idle", since: 2_000, failed: "boom" });
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(notified().map((n) => n.title)).toEqual(["Batman · Failed"]);
+  });
+
   it("from before the app started is not told again", async () => {
     agentActivityStore.getState().apply({ nodeId: "batman", activity: "idle", since: 1_000, failed: "boom" });
     await vi.advanceTimersByTimeAsync(SETTLE_MS);

@@ -226,7 +226,7 @@ function changed(nodeId: string, before: AgentActivity | undefined, now: AgentAc
   const starts = !pausing && (before === undefined || before.activity === "idle") && now.activity !== "idle";
   if (!turn || (starts && !turn.held)) turn = { worked: 0, held: false };
   turns.set(nodeId, turn);
-  turn.ran ||= now.activity !== "idle";
+  turn.ran ||= now.activity !== "idle" || (before !== undefined && before.activity !== "idle");
   if (before?.activity === "working") turn.worked += Math.max(0, now.since - before.since);
   if (now.activity === "idle") turn.settling = setTimeout(() => settle(nodeId), SETTLE_MS);
   // Out of idle: the person answered its question, or it went on by itself.
