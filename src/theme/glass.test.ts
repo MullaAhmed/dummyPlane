@@ -83,10 +83,10 @@ describe("the pane", () => {
     }
   });
 
-  it("blurs by the frost, a node's by 0.6 of it, and not at all at 0: the string none", () => {
-    expect(look(0.6, 0).vars).toMatchObject({ "--dp-glass-frost": "0px", "--dp-glass-blur": "none", "--dp-glass-blur-node": "none" });
+  it("blurs by the frost, a node's by 0.6 of it, a group's by half, and not at all at 0: the string none", () => {
+    expect(look(0.6, 0).vars).toMatchObject({ "--dp-glass-frost": "0px", "--dp-glass-blur": "none", "--dp-glass-blur-node": "none", "--dp-glass-group-blur": "none" });
     expect(look(0.6, 1).vars).toMatchObject({ "--dp-glass-blur": "blur(1px) saturate(1.5)", "--dp-glass-blur-node": "blur(1px) saturate(1.3)" });
-    expect(look(0.6, 40).vars).toMatchObject({ "--dp-glass-blur": "blur(40px) saturate(1.5)", "--dp-glass-blur-node": "blur(24px) saturate(1.3)" });
+    expect(look(0.6, 40).vars).toMatchObject({ "--dp-glass-blur": "blur(40px) saturate(1.5)", "--dp-glass-blur-node": "blur(24px) saturate(1.3)", "--dp-glass-group-blur": "blur(20px) saturate(1.4)" });
     expect(look(0.6, 99).vars["--dp-glass-frost"]).toBe("40px");
   });
 

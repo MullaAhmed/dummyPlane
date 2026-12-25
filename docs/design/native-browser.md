@@ -32,7 +32,8 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   deadlocked the UI thread in the trial).
 - Modes: `live` (container shown at the rect, `SetIsVisible(true)`), `parked` (shown and visible, but moved outside
   the window's client area: it renders and takes CDP input), `hidden` (container hidden, `SetIsVisible(false)`: ~0 CPU,
-  but input and screenshots stall). A tab an agent works in is parked, never hidden.
+  but input and screenshots stall). A tab an agent works in is parked, never hidden. A hidden one gets WebView2's low
+  memory target, which gives back 12 to 108 MB; suspending it as well gave nothing more (2026-12-25).
 - Pictures: `PrintWindow(container, PW_RENDERFULLCONTENT)` into a 32-bit DIB: 7-9 ms, pixel-exact. Not
   `CapturePreview` / `Page.captureScreenshot` (500-900 ms on a still page).
 - Rounded corners of a live view: `SetWindowRgn` on the container.
